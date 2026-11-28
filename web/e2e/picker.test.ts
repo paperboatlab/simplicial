@@ -100,7 +100,10 @@ test("opening a .psf goes to its flow and never asks for a station", { skip: mis
   } finally { await stop(); }
 });
 
-test("with no file, Open .pst… on a station package opens its station", { skip: missing, timeout: 240_000 }, async () => {
+// A python station's runtime comes from paperboatd (as remote_test.cpp's): none on CI's runners.
+const daemon = !!process.env.PAPERBOATD || (process.env.PATH ?? "").split(path.delimiter).some((d) => fs.existsSync(path.join(d, "paperboatd")));
+
+test("with no file, Open .pst… on a station package opens its station", { skip: missing || (!daemon && "no paperboatd: install Paperboat or set PAPERBOATD"), timeout: 240_000 }, async () => {
   const { page, base, folder, env, stop } = await start("pst");
   try {
     const { cmd, run, until, click, key } = page;
