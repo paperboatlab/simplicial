@@ -1,5 +1,6 @@
 // The block library's lookups (BlockLibrary.tsx), pure: the palette groups in their order, a block's kind in
 // words, a search over names first, then descriptions, ports and params, and the toolkits on their shelves.
+import type { ReactNode } from "react";
 import type { BlockDef, ToolkitStatus } from "../protocol.ts";
 import { hasStepPorts } from "./flowModel.ts";
 
@@ -48,6 +49,9 @@ export type LibraryToolkit = {
   repo?: string;
   version?: string;
   blocks?: string[];
+  /** Its own icon in place of the kit's mark (the kit's Toolkit.art): none yet. For the User toolkit (#82) and a toolkit
+   *  that ships an icon (its toolkit.toml), once the station says so. */
+  art?: ReactNode;
 };
 
 /** Every palette group as a toolkit on its shelf: the built-in packages, the station's own blocks, the optional toolkits
