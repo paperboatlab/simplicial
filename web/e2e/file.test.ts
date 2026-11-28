@@ -51,8 +51,8 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     // edit, right away (#55: an edit while the opened flow settled wasn't marked): a block from the library, and the
     // run's length in Run settings…
     await click(".pg-flow .key", "Add block");
-    await until("the block library", `document.querySelector(".lib-card")`);
-    await click(".lib-card");
+    await until("the block library", `document.querySelector(".tk-block")`);
+    await click(".tk-block");
     await until("the block on the Flow", `(${flowHead}).includes("1 block")`);
     await until("the block to be unsaved", `document.querySelector(".pg-flow .dirty")`);
     await click(".menubar .menu-title", "Run");
