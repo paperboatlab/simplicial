@@ -1,4 +1,5 @@
 #include "paperboat/toolkit/platform.hpp"
+#include "paperboat/toolkit/self.hpp"  // paperboat_home(): the Windows runtime dir
 
 #include <cstdlib>
 #include <fstream>
@@ -89,7 +90,7 @@ fs::path runtime_dir() {
   const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
   if (own && *own) return own;
 #ifdef _WIN32
-  return shared_tmp_dir() / "paperboat-runtime";
+  return toolkit::paperboat_home() / "run";
 #else
   const char* xdg = std::getenv("XDG_RUNTIME_DIR");
   if (xdg && *xdg) return fs::path(xdg) / "paperboat";

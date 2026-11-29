@@ -150,6 +150,65 @@ TEST_CASE("StationManager port inspection and registry") {
   xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
 }
 
+TEST_CASE("StationManager mirrors its records into the legacy dir for an older Julix, and trusts only its own there") {
+  const auto kept = [](const char* name) { const char* v = std::getenv(name); return v ? std::optional<std::string>(v) : std::nullopt; };
+  const auto own = kept("PAPERBOAT_RUNTIME_DIR"), xdg = kept("XDG_RUNTIME_DIR");
+  const fs::path tmp = fs::temp_directory_path() / ("pb-test-legacy-" + std::to_string(getpid()));
+  const fs::path kept_legacy = core::StationManager::legacy_dir;
+  fs::remove_all(tmp);
+  core::StationManager::legacy_dir = tmp / "legacy";  // not the machine's /tmp/paperboat-runtime
+  unsetenv("PAPERBOAT_RUNTIME_DIR");
+  setenv("XDG_RUNTIME_DIR", tmp.c_str(), 1);
+
+  // a station listening on a port of its own
+  const int sock = socket(AF_INET, SOCK_STREAM, 0);
+  REQUIRE(sock >= 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  REQUIRE(bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
+  REQUIRE(listen(sock, 1) == 0);
+  socklen_t len = sizeof(addr);
+  REQUIRE(getsockname(sock, reinterpret_cast<sockaddr*>(&addr), &len) == 0);
+  core::RunningStation mock;
+  mock.port = ntohs(addr.sin_port);
+  mock.pid = getpid();
+  const std::string file = "station-" + std::to_string(mock.port) + ".json";
+
+  // (2) written to both, 0600 and ours; listed once
+  core::StationManager::register_running_station(mock);
+  const fs::path mirror = tmp / "legacy" / file;
+  CHECK(fs::is_regular_file(tmp / "paperboat" / file));
+  REQUIRE(fs::is_regular_file(mirror));
+  CHECK((fs::status(mirror).permissions() & fs::perms::all) == (fs::perms::owner_read | fs::perms::owner_write));
+  const auto listed = core::StationManager::list_running_stations();
+  CHECK(std::ranges::count_if(listed, [&](const core::RunningStation& r) { return r.port == mock.port; }) == 1);
+
+  // (3) another user's record there (a link to a root-owned file stands in) is neither read nor removed;
+  // a half-written one of ours is pruned
+  fs::create_symlink("/etc/passwd", tmp / "legacy" / "station-1.json");
+  { std::ofstream(tmp / "legacy" / "station-2.json") << "{ half"; }
+  core::StationManager::list_running_stations();
+  CHECK(fs::is_symlink(tmp / "legacy" / "station-1.json"));
+  CHECK_FALSE(fs::exists(tmp / "legacy" / "station-2.json"));
+
+  core::StationManager::unregister_running_station(mock.port);
+  CHECK_FALSE(fs::exists(mirror));
+
+  // a runtime dir of one's own: no mirror
+  setenv("PAPERBOAT_RUNTIME_DIR", (tmp / "own").c_str(), 1);
+  core::StationManager::register_running_station(mock);
+  CHECK(fs::is_regular_file(tmp / "own" / file));
+  CHECK_FALSE(fs::exists(mirror));
+  core::StationManager::unregister_running_station(mock.port);
+
+  close(sock);
+  fs::remove_all(tmp);
+  core::StationManager::legacy_dir = kept_legacy;
+  own ? setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : unsetenv("PAPERBOAT_RUNTIME_DIR");
+  xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
+}
+
 TEST_CASE("StationManager check_station validates missing vs valid descriptors") {
   auto non_existent = core::StationManager::check_station("/non/existent/path");
   CHECK_FALSE(non_existent.ok);

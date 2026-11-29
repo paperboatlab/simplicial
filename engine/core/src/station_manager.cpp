@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <optional>
 #include <iostream>
 #include <sstream>
 #include <thread>
@@ -31,6 +32,7 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 #ifdef __APPLE__
@@ -431,14 +433,47 @@ bool StationManager::free_port(int port, int timeout_ms) {
 
 fs::path StationManager::runtime_dir() { return platform::runtime_dir(); }
 
+// shortcut: the beta's fixed registry, kept for one release so a beta and an older Julix still meet
+// this one there (read, and each station record mirrored); drop it the release after.
+fs::path StationManager::legacy_dir = platform::shared_tmp_dir() / "paperboat-runtime";
+
+// The legacy dir in use: not with a runtime dir of one's own (a test run's), nor when it is the runtime dir.
+static std::optional<fs::path> legacy() {
+  const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  if ((own && *own) || StationManager::legacy_dir == StationManager::runtime_dir()) return std::nullopt;
+  return StationManager::legacy_dir;
+}
+
 std::vector<fs::path> StationManager::registry_dirs() {
   std::vector<fs::path> dirs{runtime_dir()};
-  // shortcut: the beta's fixed registry, read (never written) so a station it runs is still found
-  // after an upgrade; drop it the release after. Not with a runtime dir of one's own: a test run's.
-  const fs::path legacy = platform::shared_tmp_dir() / "paperboat-runtime";
-  const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
-  if (!(own && *own) && legacy != dirs[0]) dirs.push_back(legacy);
+  if (const auto l = legacy()) dirs.push_back(*l);
   return dirs;
+}
+
+// Whether a record is this user's: only those are read or removed, so another user's (in the shared
+// legacy dir) are neither trusted nor pruned. stat follows a link: it's the content that is read.
+static bool ours(const fs::path& p) {
+#ifdef _WIN32
+  (void)p;
+  return true;  // the legacy dir is in the user's own temp dir
+#else
+  struct stat st {};
+  return ::stat(p.c_str(), &st) == 0 && st.st_uid == getuid();
+#endif
+}
+
+// A record written whole (0600), then renamed into place: a reader never sees half of it.
+static void write_record(const fs::path& path, const std::string& text) {
+  std::error_code ec;
+  const fs::path tmp = path.string() + ".tmp";
+  {
+    std::ofstream out(tmp);
+    if (!out) return;
+    out << text;
+  }
+  fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, ec);
+  fs::rename(tmp, path, ec);
+  if (ec) fs::remove(tmp, ec);
 }
 
 // The runtime dir, made if missing: the user's alone (0700), as paperboatd makes it.
@@ -469,13 +504,21 @@ void StationManager::register_running_station(const RunningStation& station) {
       {"started_at", station.started_at > 0 ? station.started_at : current_timestamp()}};
   if (station.page) doc["page"] = true;
 
-  std::ofstream out(p);
-  if (out) out << doc.dump(2) << '\n';
+  const std::string text = doc.dump(2) + '\n';
+  write_record(p, text);
+  // the mirror an older Julix (and a beta) reads: into the legacy dir only when it is ours
+  if (const auto l = legacy()) {
+    std::error_code ec;
+    fs::create_directories(*l, ec);
+    if (ours(*l)) write_record(*l / p.filename(), text);
+  }
 }
 
 void StationManager::unregister_running_station(int port) {
   std::error_code ec;
-  fs::remove(runtime_record_path(port), ec);
+  const fs::path p = runtime_record_path(port);
+  fs::remove(p, ec);
+  if (const auto l = legacy(); l && ours(*l / p.filename())) fs::remove(*l / p.filename(), ec);
 }
 
 std::vector<RunningStation> StationManager::list_running_stations() {
@@ -488,6 +531,7 @@ std::vector<RunningStation> StationManager::list_running_stations() {
       if (!entry.is_regular_file()) continue;
       const auto path = entry.path();
       if (!path.filename().string().starts_with("station-") || path.extension() != ".json") continue;
+      if (!ours(path)) continue;
 
       try {
         std::ifstream in(path);
@@ -495,6 +539,7 @@ std::vector<RunningStation> StationManager::list_running_stations() {
         auto doc = json::parse(in);
         int port = doc.value("port", 0);
         int pid = doc.value("pid", 0);
+        if (std::ranges::find(found_ports, port) != found_ports.end()) continue;  // its legacy mirror
 
         if (doc.value("page", false)) {  // a page's server (serve_files): no station; its process prunes it
           if (pid <= 0 || !ProcessRunner::is_alive(pid)) {
@@ -635,7 +680,7 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
     for (const auto& entry : fs::directory_iterator(rdir, ec)) {
       const auto path = entry.path();
       const std::string file = path.filename().string();
-      if (!file.starts_with("starting-") || path.extension() != ".json") continue;
+      if (!file.starts_with("starting-") || path.extension() != ".json" || !ours(path)) continue;
       StartingStation b;
       try {
         std::ifstream in(path);
