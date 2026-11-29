@@ -154,11 +154,13 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   await page.key("3", "Digit3", 51, 1);  // back to the Board
   await until("the Scope", `document.querySelector(".pg-board .scope")`);
 
-  // play at 10×: the playhead moves on; loop on, it goes round past the end
+  // loop on, then play at 10×: the playhead moves on, and goes round past the end (loop first: at
+  // 10× a slow machine reaches the end, and stops there, before a click after Play lands)
   await pick(page, "Replay speed", "10");
+  await page.mouse(`document.querySelector('.replay-bar .key[aria-pressed]')`);  // loop
+  await until("loop on", `document.querySelector('.replay-bar .key[aria-pressed="true"]')`);
   await page.click(".replay-bar .key", "");  // the first key: Play
   await until("the playhead moving", `Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) > 8`, 5000);
-  await page.mouse(`document.querySelector('.replay-bar .key[aria-pressed]')`);  // loop
   await until("round the loop", `Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) < 5`, 8000);
   await shot("replay-playing");
   await page.click(".replay-bar .key", "");  // pause
