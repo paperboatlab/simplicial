@@ -21,17 +21,20 @@ const KEYS = `(() => {
   });
 })()`;
 
-test("the bar fits 960 px at 75, 100 and 125 %", { skip: missing, timeout: 180_000 }, async () => {
+test("the bar fits 960 px at 75, 100 and 125 %; a wide window's keeps its well and the switch's names", { skip: missing, timeout: 180_000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), "simplicial-e2e-bar-"));
-  const folder = path.join(tmp, "a folder with a long name for the well"), profile = path.join(tmp, "profile"), home = path.join(tmp, "home");
-  fs.mkdirSync(folder);
+  const folder = path.join(tmp, "a folder with a long name for the well"), short = path.join(tmp, "sp"), profile = path.join(tmp, "profile"), home = path.join(tmp, "home");
   fs.mkdirSync(home);
-  fs.writeFileSync(path.join(folder, "one.psf"), `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } })}\n`);
+  for (const f of [folder, short]) {
+    fs.mkdirSync(f);
+    fs.writeFileSync(path.join(f, "one.psf"), `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } })}\n`);
+  }
   const env = { ...process.env, HOME: home, PAPERBOAT_HOME: home, PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
-  const [station, web, debug] = [port(), port(), port()];
+  const [station, web, web2, debug] = [port(), port(), port(), port()];
   const kids: ChildProcess[] = [
     spawn(STATION, ["--port", String(station)], { cwd: folder, env, stdio: "ignore" }),
     spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
+    spawn(ENGINE, ["web", "start", "--port", String(web2), "--host", "127.0.0.1", "--folder", short], { cwd: short, env, stdio: "ignore" }),
   ];
   const [bin, pre] = browser()!;
   const flatpak = bin === "flatpak" ? [`--filesystem=${tmp}`] : [];
@@ -42,7 +45,7 @@ test("the bar fits 960 px at 75, 100 and 125 %", { skip: missing, timeout: 180_0
     page = await connect(debug);
     const { cmd, run, until, key } = page;
     await cmd("Page.addScriptToEvaluateOnNewDocument", { source: WINDOW });
-    for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
+    for (const w of [web, web2]) for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${w}/`); break; } catch { await sleep(250); } }
 
     for (const scale of [0.75, 1, 1.25]) {
       // the scale is the shared setting (the page asks its server); the window zooms, so the page sees 960 px
@@ -75,10 +78,28 @@ test("the bar fits 960 px at 75, 100 and 125 %", { skip: missing, timeout: 180_0
     await until("Commander", `document.querySelector(".win").dataset.mode === "commander"`);
     await key("ArrowRight", "ArrowRight", 39);
     await until("Lookout", `document.querySelector(".win").dataset.mode === "lookout"`);
+
+    // the well shrinks before the switch folds: at 1200 px the names fit beside a shrunk well, and come back on a resize
+    await cmd("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+    await until("the switch's names", `!document.querySelector(".modes svg") && document.querySelector(".bar").classList.contains("tight")`);
+    await sleep(300);
+    assert.ok(await run(`(() => { const b = document.querySelector(".bar"); return b.scrollWidth <= b.clientWidth; })()`), "at 1200 px the bar is too wide");
+
+    // a wide window with room to spare: a short name's well keeps the kit's 150 px, the switch keeps its names
+    fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ version: 1, theme: "light", scale: 1 }));
+    await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await cmd("Page.navigate", { url: `http://127.0.0.1:${web2}/?station=ws://localhost:${station}&open=:one.psf` });
+    await until("the flow and the well", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("one.psf") && document.querySelector(".window-keys") && document.querySelector(".ws-well")`, 40000);
+    await sleep(400);
+    const wide = await run<{ well: number; names: string; tight: boolean }>(`(() => ({ well: document.querySelector(".ws-well").getBoundingClientRect().width,
+      names: [...document.querySelectorAll('.modes [role="radio"]')].map((b) => b.querySelector("svg") ? "" : b.textContent).join(" "), tight: document.querySelector(".bar").classList.contains("tight") }))()`);
+    assert.ok(wide.well >= 150, `at 1440 px, sp's well is ${wide.well} px`);
+    assert.deepEqual([wide.names, wide.tight], ["Navigator Commander Lookout", false]);
   } finally {
     page?.close();
     for (const k of kids) k.kill("SIGKILL");
     await sleep(300);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    // Chromium may still be writing its profile: a leftover folder never takes the test's own failure's place
+    try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.error(`left ${tmp}: ${e}`); }
   }
 });

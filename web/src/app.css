@@ -15,11 +15,11 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .bar .menu { min-width: 250px; }
 .bar .menu-item { white-space: nowrap; }
 .modes { margin-right: var(--space-2); }
-/* a narrow bar (#52): the workspace well gives up its width first (its name ends in an ellipsis), the rest keeps its own;
-   the view switch folds to its pictures (App's FOLD) */
+/* a bar out of room (#52, App's fitBar): the workspace well gives up its width first, from its width with room (--well)
+   down to WELL_MIN, its name ending in an ellipsis; the rest keeps its own; then the view switch folds to its pictures */
 .bar > * { flex: none; }
-.bar > .ws-well-wrap { flex: 0 1 auto; min-width: 72px; }
-.bar .ws-well { min-width: 0; width: 100%; }
+.bar.tight > .ws-well-wrap { flex: 0 1 var(--well); min-width: 72px; }
+.bar.tight .ws-well { min-width: 0; width: 100%; }
 .modes .seg button { display: inline-flex; align-items: center; }
 .mode-pic { fill: none; stroke: currentColor; stroke-width: 4; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
