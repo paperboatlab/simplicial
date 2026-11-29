@@ -195,6 +195,38 @@ TEST_CASE("StationManager mirrors its records into the legacy dir for an older J
   core::StationManager::unregister_running_station(mock.port);
   CHECK_FALSE(fs::exists(mirror));
 
+  // a planted link to a record of ours (the reviewer's case) is never followed: not listed, not removed
+  { std::ofstream(tmp / "elsewhere.json") << "{\"port\": " << mock.port << ", \"pid\": " << getpid() << "}"; }
+  fs::create_symlink(tmp / "elsewhere.json", tmp / "legacy" / "station-3.json");
+  CHECK(std::ranges::none_of(core::StationManager::list_running_stations(), [&](const core::RunningStation& r) { return r.port == mock.port; }));
+  CHECK(fs::is_symlink(tmp / "legacy" / "station-3.json"));
+
+  // the mirror's temp file planted as a link to a file of ours: not followed, the file untouched
+  const fs::path planted = mirror.string() + "." + std::to_string(getpid()) + ".tmp";
+  { std::ofstream(tmp / "victim") << "keep"; }
+  fs::create_symlink(tmp / "victim", planted);
+  core::StationManager::register_running_station(mock);
+  CHECK(fs::is_regular_file(tmp / "paperboat" / file));
+  { std::ifstream in(tmp / "victim"); std::string got; std::getline(in, got); CHECK(got == "keep"); }
+  CHECK(fs::is_symlink(planted));
+  fs::remove(planted);
+  core::StationManager::unregister_running_station(mock.port);
+
+  // a legacy dir that isn't ours alone is skipped whole: another user's, a link, group/other-writable
+  core::StationManager::legacy_dir = "/usr";  // root's
+  CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{tmp / "paperboat"});
+  fs::create_directory_symlink(tmp / "legacy", tmp / "link");
+  core::StationManager::legacy_dir = tmp / "link";
+  CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{tmp / "paperboat"});
+  core::StationManager::legacy_dir = tmp / "legacy";
+  fs::permissions(tmp / "legacy", fs::perms::all);
+  CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{tmp / "paperboat"});
+  core::StationManager::register_running_station(mock);
+  CHECK_FALSE(fs::exists(mirror));
+  core::StationManager::unregister_running_station(mock.port);
+  fs::permissions(tmp / "legacy", fs::perms::owner_all);
+  CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{tmp / "paperboat", tmp / "legacy"});
+
   // a runtime dir of one's own: no mirror
   setenv("PAPERBOAT_RUNTIME_DIR", (tmp / "own").c_str(), 1);
   core::StationManager::register_running_station(mock);

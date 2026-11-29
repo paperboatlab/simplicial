@@ -153,7 +153,8 @@ class StationManager {
   static std::filesystem::path runtime_dir();
   static std::vector<std::filesystem::path> registry_dirs();  // the ones read: runtime_dir() first
   // The beta's /tmp/paperboat-runtime, read and mirrored into for one release while PAPERBOAT_RUNTIME_DIR
-  // is unset; only this user's records there are read or removed. Tests point it elsewhere.
+  // is unset, and only when it is this user's alone (a real dir, ours, not group/other-writable); only
+  // this user's records are read or removed, never through a link. Tests point it elsewhere.
   static std::filesystem::path legacy_dir;
   static std::filesystem::path runtime_record_path(int port);
   static void register_running_station(const RunningStation& station);

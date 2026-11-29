@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <iostream>
 #include <sstream>
@@ -437,11 +438,29 @@ fs::path StationManager::runtime_dir() { return platform::runtime_dir(); }
 // this one there (read, and each station record mirrored); drop it the release after.
 fs::path StationManager::legacy_dir = platform::shared_tmp_dir() / "paperboat-runtime";
 
-// The legacy dir in use: not with a runtime dir of one's own (a test run's), nor when it is the runtime dir.
-static std::optional<fs::path> legacy() {
+// The legacy dir wanted: not with a runtime dir of one's own (a test run's), nor when it is the runtime dir.
+static std::optional<fs::path> legacy_path() {
   const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
   if ((own && *own) || StationManager::legacy_dir == StationManager::runtime_dir()) return std::nullopt;
   return StationManager::legacy_dir;
+}
+
+// A dir only this user can change: a real dir (lstat: not a link), ours, not group- or other-writable.
+// Another user's /tmp/paperboat-runtime (whoever ran a beta first) is skipped whole: in it, entries can
+// be planted, linked and swapped under us.
+static bool trusted_dir(const fs::path& dir) {
+#ifdef _WIN32
+  return fs::is_directory(dir);  // in the user's own temp dir
+#else
+  struct stat st {};
+  return ::lstat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid() && (st.st_mode & 022) == 0;
+#endif
+}
+
+// The legacy dir in use: wanted, and trusted.
+static std::optional<fs::path> legacy() {
+  const auto l = legacy_path();
+  return l && trusted_dir(*l) ? l : std::nullopt;
 }
 
 std::vector<fs::path> StationManager::registry_dirs() {
@@ -450,28 +469,55 @@ std::vector<fs::path> StationManager::registry_dirs() {
   return dirs;
 }
 
-// Whether a record is this user's: only those are read or removed, so another user's (in the shared
-// legacy dir) are neither trusted nor pruned. stat follows a link: it's the content that is read.
-static bool ours(const fs::path& p) {
+// A record's text, when it is a regular file of this user's: opened without following a link and its
+// owner checked on the open file, so nothing can be swapped in between. False: not ours, or unreadable.
+static bool read_record(const fs::path& path, std::string& text) {
 #ifdef _WIN32
-  (void)p;
-  return true;  // the legacy dir is in the user's own temp dir
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return false;
+  text.assign(std::istreambuf_iterator<char>(in), {});
+  return true;
 #else
+  const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0) return false;
   struct stat st {};
-  return ::stat(p.c_str(), &st) == 0 && st.st_uid == getuid();
+  bool ok = ::fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == getuid();
+  text.clear();
+  char buf[4096];
+  for (ssize_t n; ok && (n = ::read(fd, buf, sizeof buf)) != 0;) {
+    if (n < 0) ok = false;
+    else text.append(buf, static_cast<std::size_t>(n));
+  }
+  ::close(fd);
+  return ok;
 #endif
 }
 
-// A record written whole (0600), then renamed into place: a reader never sees half of it.
+// A record written whole, then renamed into place: a reader never sees half of it. The temp file is
+// new (O_EXCL, never a link followed), 0600 from the start, and named for this process.
 static void write_record(const fs::path& path, const std::string& text) {
   std::error_code ec;
-  const fs::path tmp = path.string() + ".tmp";
+  const fs::path tmp = path.string() + "." + std::to_string(platform::current_pid()) + ".tmp";
+#ifdef _WIN32
   {
-    std::ofstream out(tmp);
+    std::ofstream out(tmp, std::ios::binary);
     if (!out) return;
     out << text;
   }
-  fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, ec);
+#else
+  const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+  if (fd < 0) return;
+  bool ok = true;
+  for (std::size_t at = 0; ok && at < text.size();) {
+    const ssize_t n = ::write(fd, text.data() + at, text.size() - at);
+    if (n <= 0) ok = false;
+    else at += static_cast<std::size_t>(n);
+  }
+  if (::close(fd) != 0 || !ok) {
+    fs::remove(tmp, ec);
+    return;
+  }
+#endif
   fs::rename(tmp, path, ec);
   if (ec) fs::remove(tmp, ec);
 }
@@ -506,11 +552,15 @@ void StationManager::register_running_station(const RunningStation& station) {
 
   const std::string text = doc.dump(2) + '\n';
   write_record(p, text);
-  // the mirror an older Julix (and a beta) reads: into the legacy dir only when it is ours
-  if (const auto l = legacy()) {
+  // the mirror an older Julix (and a beta) reads: into the legacy dir only when it is trusted
+  if (const auto l = legacy_path()) {
+#ifdef _WIN32
     std::error_code ec;
-    fs::create_directories(*l, ec);
-    if (ours(*l)) write_record(*l / p.filename(), text);
+    fs::create_directory(*l, ec);
+#else
+    ::mkdir(l->c_str(), 0755);  // as a beta makes it, and never group-writable whatever the umask
+#endif
+    if (trusted_dir(*l)) write_record(*l / p.filename(), text);
   }
 }
 
@@ -518,7 +568,7 @@ void StationManager::unregister_running_station(int port) {
   std::error_code ec;
   const fs::path p = runtime_record_path(port);
   fs::remove(p, ec);
-  if (const auto l = legacy(); l && ours(*l / p.filename())) fs::remove(*l / p.filename(), ec);
+  if (const auto l = legacy()) fs::remove(*l / p.filename(), ec);
 }
 
 std::vector<RunningStation> StationManager::list_running_stations() {
@@ -528,15 +578,14 @@ std::vector<RunningStation> StationManager::list_running_stations() {
     if (!fs::is_directory(rdir)) continue;
     std::error_code ec;
     for (const auto& entry : fs::directory_iterator(rdir, ec)) {
-      if (!entry.is_regular_file()) continue;
+      if (entry.is_symlink() || !entry.is_regular_file()) continue;  // a record is never a link
       const auto path = entry.path();
       if (!path.filename().string().starts_with("station-") || path.extension() != ".json") continue;
-      if (!ours(path)) continue;
+      std::string text;
+      if (!read_record(path, text)) continue;  // not ours: neither read nor pruned
 
       try {
-        std::ifstream in(path);
-        if (!in) continue;
-        auto doc = json::parse(in);
+        auto doc = json::parse(text);
         int port = doc.value("port", 0);
         int pid = doc.value("pid", 0);
         if (std::ranges::find(found_ports, port) != found_ports.end()) continue;  // its legacy mirror
@@ -680,11 +729,12 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
     for (const auto& entry : fs::directory_iterator(rdir, ec)) {
       const auto path = entry.path();
       const std::string file = path.filename().string();
-      if (!file.starts_with("starting-") || path.extension() != ".json" || !ours(path)) continue;
+      if (!file.starts_with("starting-") || path.extension() != ".json" || entry.is_symlink()) continue;
+      std::string text;
+      if (!read_record(path, text)) continue;  // not ours: neither read nor pruned
       StartingStation b;
       try {
-        std::ifstream in(path);
-        const json doc = json::parse(in);
+        const json doc = json::parse(text);
         b.name = doc.value("name", "");
         b.dir = doc.value("dir", "");
         b.port = doc.value("port", 0);
