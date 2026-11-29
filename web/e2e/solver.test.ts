@@ -129,6 +129,31 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   assert.notEqual(scrubbed, end, "the Scope follows the playhead");
   await shot("replay-scrubbed");
 
+  // the Station follows the playhead too, even after a run at max: x = cos 5 at 5 s, cos 15 at 15 s
+  await page.key("1", "Digit1", 49, 1);  // Alt 1: the Station
+  await until("the Station's view", `document.querySelector(".pg-station canvas")`);
+  const station = async () => {
+    await sleep(600);  // a frame or two of the 3D view
+    const box = await run<{ x: number; y: number; width: number; height: number }>(`(() => { const b = document.querySelector(".pg-station canvas").getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })()`);
+    const { result } = await cmd("Page.captureScreenshot", { format: "png", clip: { ...box, scale: 1 } }) as { result?: { data?: string } };
+    return result?.data ?? "";
+  };
+  const at5 = await station();
+  await shot("replay-station-5s");
+  const seek = async (fraction: number) => {
+    const p = await run<[number, number]>(`(() => { const b = document.querySelector('.replay-bar [role=slider]').getBoundingClientRect(); return [b.x + b.width * ${fraction}, b.y + b.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await cmd("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 });
+  };
+  await seek(0.75);
+  await until("the playhead at 15 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 15) < 0.3`);
+  const at15 = await station();
+  await shot("replay-station-15s");
+  assert.notEqual(at15, at5, "the Station follows the playhead");
+  await seek(0.25);  // back to 5 s for what follows (the 3D view isn't pixel-for-pixel the same twice)
+  await until("the playhead back at 5 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 5) < 0.3`);
+  await page.key("3", "Digit3", 51, 1);  // back to the Board
+  await until("the Scope", `document.querySelector(".pg-board .scope")`);
+
   // play at 10×: the playhead moves on; loop on, it goes round past the end
   await pick(page, "Replay speed", "10");
   await page.click(".replay-bar .key", "");  // the first key: Play

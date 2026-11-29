@@ -64,9 +64,9 @@ plays it back on a timeline: play and pause, drag the line (or ← and →, a sa
 End) to scrub, the replay's speed (0.1× to 10×), loop, and **Done** to go back to where the run ended.
 The Board's instruments, the Station page and the 3D view follow the playhead. To watch a run as it
 goes instead, pace it: the dock's speed (**at**) is **max** (as fast as it can), or times real time:
-0.1×, 0.5×, **1× (real time)**, 2×, 10×. A flow with a block someone works during the run (a Key, a
-Key Hold, a Switch, a Choice) runs live: at max it is paced in real time anyway, and the Console says
-so.
+0.1×, 0.5×, **1× (real time)**, 2×, 10×. At max, a run is paced in real time anyway, and the
+Console says why, when it is meant to be worked or heard as it goes: a flow with a Key, a Key Hold,
+a Switch, a Choice or a Speaker, a flow with a tunable variable, or a run until cancelled (∞).
 
 **Run settings.** Run › Run settings… says how the next run goes: its **length** (0 runs until
 cancelled), its **speed** (as fast as it can, or times real time; during a run, a new speed changes

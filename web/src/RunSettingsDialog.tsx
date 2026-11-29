@@ -44,7 +44,7 @@ export function RunSettingsDialog({ defaults, value, onChange, onClose, name }: 
           <SettingRow label="Length" hint={hint("0 runs until cancelled", value.duration, defaults.duration, " s")}>
             <NumberField className="well" aria-label="Run length, s" value={duration} valid={(v) => v >= 0} onChange={(v) => set({ duration: v })} /><small className="unit">s</small>
           </SettingRow>
-          <SettingRow label="Speed" hint={hint("As fast as it can, then replay it on the timeline; or paced, times real time. During a run it changes the run at once. A flow with a Key or a Switch runs live, in real time", value.speed, defaults.speed ?? 0, "×")}>
+          <SettingRow label="Speed" hint={hint("As fast as it can, then replay it on the timeline; or paced, times real time. During a run it changes the run at once. A flow with a Key, a Switch, a Speaker or a tunable variable, or one run until cancelled, runs live, in real time", value.speed, defaults.speed ?? 0, "×")}>
             <select className="well" aria-label="Speed" value={speed} onChange={(e) => set({ speed: Number(e.target.value) })}>
               {SPEEDS.map((x) => <option key={x} value={x}>{x === 0 ? "as fast as it can" : x === 1 ? "1× (real time)" : `${x}×`}</option>)}
             </select><small className="unit" />

@@ -270,7 +270,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...s, varValues: { ...s.varValues, ...m.values } };
     case "scene.patch": {
       // During a run, keep the patch on the run clock: that is what replay puts back (#284).
-      if (s.run?.status === "running") s.sceneHistory.add(s.run.simTime ?? 0, m.entities);
+      if (s.run?.status === "running") s.sceneHistory.add(m.t ?? s.run.simTime ?? 0, m.entities);
       const entities = { ...s.entities };
       for (const p of m.entities) if (entities[p.id]) entities[p.id] = { ...entities[p.id], ...p };
       return { ...s, entities };

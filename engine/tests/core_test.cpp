@@ -1704,3 +1704,68 @@ TEST_CASE("a run goes as fast as it can by default; a flow with an interactive b
   keyed["nodes"].back()["commented"] = true;
   CHECK(timed(keyed).first < 0.25);
 }
+
+TEST_CASE("at max, a Speaker, a tunable variable or a run without end runs live") {
+  const auto said = [](const std::vector<json>& messages, const std::string& why) {
+    return std::ranges::any_of(messages, [](const json& m) { return m["type"] == "run.speed" && m["speed"] == 1.0; }) &&
+           std::ranges::any_of(messages, [&](const json& m) { return m["type"] == "log" && m.value("text", "") == "running live, in real time: " + why; });
+  };
+  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.3}};
+  {  // heard as it plays
+    Collected out;
+    json graph = starter_graph();
+    graph["nodes"].push_back({{"id", "speaker-1"}, {"type", "speaker"}});
+    REQUIRE(core::run("r", graph, starter_station(), station, out.emit(), nullptr, {}) == "done");
+    CHECK(said(out.messages, "the flow has interactive blocks (Speaker)"));
+  }
+  {  // tuned from the Variables card as it runs
+    Collected out;
+    const json variables = json::array({{{"name", "k"}, {"type", "number"}, {"value", 1}, {"tunable", true}}});
+    REQUIRE(core::run("r", starter_graph(), starter_station(), station, out.emit(), nullptr, {}, nullptr, variables) == "done");
+    CHECK(said(out.messages, "the flow has tunable variables (k)"));
+  }
+  {  // until cancelled: paced, not a stream without end
+    Collected out;
+    const core::Station forever{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0}};
+    std::stop_source stop;
+    std::jthread cancel([&] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      stop.request_stop();
+    });
+    REQUIRE(core::run("r", starter_graph(), starter_station(), forever, out.emit(), nullptr, stop.get_token()) == "cancelled");
+    CHECK(said(out.messages, "it runs until cancelled"));
+    double last = 0;
+    for (const auto& m : out.messages)
+      if (m["type"] == "signal") last = m["t"];
+    CHECK(last < 1);  // about 0.3 s of sim time in 0.3 s, not hundreds
+  }
+}
+
+TEST_CASE("a run at max keeps the Station's motion: a scene.patch per 1/30 s of sim time, stamped") {
+  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 2, .real_time = true}};
+  std::vector<json> sent;
+  std::mutex mutex;
+  core::Session session(station, [&](const std::string& text) {
+    std::lock_guard lock(mutex);
+    receive(sent, text);
+  });
+  session.on_message(R"({"type": "graph.run", "graph": )" + rig::catalog().graph + R"(, "station": )" + rig::catalog().station + "}");
+  for (int i = 0; i < 500; ++i) {
+    {
+      std::lock_guard lock(mutex);
+      if (!sent.empty() && sent.back()["type"] == "run.finished") break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  std::lock_guard lock(mutex);
+  REQUIRE(sent.back()["type"] == "run.finished");
+  std::vector<double> at;
+  for (const auto& m : sent)
+    if (m["type"] == "scene.patch") at.push_back(m.value("t", -1.0));
+  INFO(at.size() << " scene.patch");
+  CHECK(at.size() >= 45);  // 2 s at 1/30 s, give or take the 0.04 s between frames
+  CHECK(at.size() <= 70);
+  CHECK(std::ranges::is_sorted(at));
+  CHECK(at.front() >= 0);
+  CHECK(at.back() > 1.9);
+}

@@ -30,7 +30,8 @@ struct RunSettings {
   bool real_time = true;   // pace emits at wall-clock speed (tests turn it off)
   // Times real time when paced; 0: as fast as it can, the default (a run.speed may change it, #219).
   // The page replays a finished run on a timeline at any speed. A flow with an interactive block
-  // (BlockDef::interactive: a Key, a Switch) runs live: at 0 it is paced at 1× instead.
+  // (BlockDef::interactive: a Key, a Switch, a Speaker), a tunable variable, or no end (duration
+  // 0) runs live: at 0 it is paced at 1× instead.
   double speed = 0.0;
   // The run's solver and its options: what a block or object whose `solver` is "auto" uses
   // ("rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida": solve::names()).
