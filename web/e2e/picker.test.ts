@@ -85,7 +85,7 @@ async function start(t: string, o: { daemon?: boolean; example?: boolean } = {})
   if (o.example) {
     fs.mkdirSync(example, { recursive: true });
     fs.writeFileSync(path.join(example, "CMakeLists.txt"), "");
-    fs.writeFileSync(path.join(example, "station.toml"), `[station]\nformat = 0\nname = "scratchpad"\nlanguage = "cpp"\nrun = ${JSON.stringify(STATION)}\n`);
+    fs.writeFileSync(path.join(example, "station.toml"), `[station]\nformat = 0\nname = "scratchpad"\nversion = "0.0.1-e2e"\nlanguage = "cpp"\nrun = ${JSON.stringify(STATION)}\n`);
   }
   const [web, debug] = [await freePort(), await freePort()];
   kids.push(o.example
@@ -169,8 +169,8 @@ test("opening a .psf goes to its flow and never asks for a station", { skip: mis
   } finally { await stop(); }
 });
 
-test("an example's window opens on its own station, never the picker", { skip: missing, timeout: 240_000 }, async () => {
-  const { page, base, station, stop } = await start("example", { example: true });
+test("an example's window opens on its own station, never the picker, and a reload finds it again", { skip: missing, timeout: 240_000 }, async () => {
+  const { page, base, station, example, stop } = await start("example", { example: true });
   try {
     const { cmd, run, until } = page;
     await cmd("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("DOMContentLoaded", () => new MutationObserver(() => {
@@ -181,9 +181,21 @@ test("an example's window opens on its own station, never the picker", { skip: m
     await until("its banner", `[...document.querySelectorAll("[role=note]")].some((n) => n.textContent.includes("read-only"))`, 20000);
     const q = new URLSearchParams(await run<string>("location.search"));
     assert.notEqual(q.get("station"), `ws://localhost:${station}`, "its own station, not the one running");
-    assert.match(q.get("start") ?? "", /"path":"scratchpad"/, "started from the example's folder");
+    assert.match(q.get("start") ?? "", /"path":"scratchpad"/, `started from the example's folder: ${q}`);
     assert.equal(q.get("example"), "simplicial/scratchpad", "still the example");
     assert.equal(await run<boolean>(`!!sessionStorage.getItem("asked") || !!(${picker})`), false, "no Choose a station");
+
+    // loaded again, three times: the station running for the example, never one more (the review of #100)
+    const url = `${base}/?example=simplicial/scratchpad&name=Scratchpad`;
+    for (let i = 0; i < 3; i++) {
+      await cmd("Page.navigate", { url });
+      await until(`load ${i + 2} on a station`, `location.search.includes("station=ws") && !document.querySelector(".splash")`, 60000);
+      assert.equal(new URLSearchParams(await run<string>("location.search")).get("station"), q.get("station"), `load ${i + 2}: the same station`);
+    }
+    const ours = fs.readdirSync(RECORDS).filter((f) => f.startsWith("station-")).filter((f) => {
+      try { const r = JSON.parse(fs.readFileSync(path.join(RECORDS, f), "utf8")); return r.cwd === example && !r.page; } catch { return false; }  // not the page's server's
+    });
+    assert.equal(ours.length, 1, `one station for the example: ${ours.join(", ")}`);
   } finally { await stop(); }
 });
 

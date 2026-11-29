@@ -174,8 +174,10 @@ Elsewhere elsewhere() {
   }
   out.installed = stations(dirs);
   for (const auto& r : StationManager::list_running_stations()) {
-    const auto m = StationManager::load_manifest(r.station_dir);
-    out.running.push_back({r.station_dir, r.engine, m.name.empty() ? "" : m.version, "", r.port});
+    // a station records its folder as its cwd (station_dir is the CLI's); "" would read this server's own folder
+    const fs::path dir = r.station_dir.empty() ? r.cwd : r.station_dir;
+    const auto m = dir.empty() ? StationManifest{} : StationManager::load_manifest(dir);
+    out.running.push_back({dir, r.engine, m.name.empty() ? "" : m.version, "", r.port});
   }
   return out;
 }

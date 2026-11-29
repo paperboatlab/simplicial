@@ -259,7 +259,7 @@ export function App() {
   const [file, setFile] = useState<OpenedFile | null>(null);
   // New flow: the canvas, with no file yet; a window opened on a station alone (Articula's Start in Simplicial) starts on its starter
   const [untitled, setUntitled] = useState(!!OPENING.station && !OPENING.open && !WITHOUT);
-  const [pending, setPending] = useState(!!OPENING.open || (!!EXAMPLE && BARE));  // ?open= (an example's station) is on its way: no Start page meanwhile
+  const [pending, setPending] = useState(!!OPENING.open || BARE);  // ?open= (or, until the workspace says, an example's station) is on its way: no Start page meanwhile
   const [filePick, setFilePick] = useState<"open" | "save" | "find" | null>(null);
   const [ask, setAsk] = useState<null | "open" | "connect" | "connect-open" | "folder" | "file" | "copy-to">(null);
   const [openTypes, setOpenTypes] = useState<readonly string[]>(TYPES);  // what Open file… offers: flows and stations, or (the station picker's) stations
@@ -271,10 +271,10 @@ export function App() {
       setWs(r.workspace);
       setUserHome(r.home);
       // an example's window (`paperboat example open`: its folder, no station named): the example is a station folder, and
-      // opens on it, as a window on a .psf opens on the flow's
+      // opens on it, as a window on a .psf opens on the flow's: its station running already, else started
       const at = r.workspace?.kind === "folder" && r.workspace.example ? r.workspace.root : "";
-      if (BARE && at) void switchTo({ folder: at.replace(/[\\/][^\\/]+[\\/]*$/, "") || "/", path: baseName(at) }, null).then((ok) => ok || setPending(false));
-      else if (EXAMPLE && BARE) setPending(false);
+      if (BARE && at) void openExampleStation(at).then((ok) => ok || setPending(false));
+      else if (BARE) setPending(false);
     }, () => setPending(!!OPENING.open));
     loadRecent();
     void listHubs().then(setHubs);
@@ -389,6 +389,14 @@ export function App() {
       failed(`Can't start ${"name" in to && to.name ? to.name : "the station"}`, e);
       return false;
     }
+  };
+  /** An example's window: the station of its folder `at`, the one running if there is one (findStation, as a .psf's). */
+  const openExampleStation = async (at: string) => {
+    const root = { folder: at.replace(/[\\/][^\\/]+[\\/]*$/, "") || "/" }, path = baseName(at);
+    const st = await listHub(root).then(() => listedAt(root, path)?.station, () => undefined);
+    const f = st?.name ? await findStation({ ...root, name: st.name, version: st.version }).catch(() => null) : null;
+    const running = f && "found" in f && f.found.port ? f.found : null;
+    return switchTo(running ?? { ...root, path }, null);
   };
   /** Open the flow without a station: read only, its blocks lost blocks, nothing runs. */
   const without = (at: OpenedFile) => { location.search = toSearch({ open: { hub: at.hub, path: at.path }, nostation: true }, location.search); };
