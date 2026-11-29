@@ -100,6 +100,19 @@ function sketch(mode: Mode, station: boolean): Record<string, PaneRect> {
   }
   return out;
 }
+/** A view mode's picture: its window sketch, for the view switch folded in a narrow bar. */
+const modePic = (m: Mode, name: string) => (
+  <><svg className="mode-pic" viewBox="0 0 64 44" width="23" height="16" aria-hidden="true">
+    {Object.values(sketch(m, true)).map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} rx="3" />)}
+  </svg><span className="vh">{name}</span></>
+);
+const MODE_KEYS: [Mode, string, string][] = [
+  ["navigator", "Navigator", "One page at a time"],
+  ["commander", "Commander", "Station and Flow side by side, the Board under them"],
+  ["lookout", "Lookout", "The Board fills the window; Station and Flow at its sides"],
+];
+/** Below this, the bar's width (px), the view switch shows only its pictures (#52): a 960 px window's bar fits. */
+const FOLD = 1180;
 const PANE_NAME: Record<Pane, [string, string?]> = { r: ["Variables", "Ctrl Alt B"], st: ["Station"], fl: ["Flow"], bd: ["Board", "Ctrl J"] };
 /** The Flow fitted with room round it; in Navigator the run dock and the minimap float over its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 };  // clear of the canvas tools
@@ -178,6 +191,15 @@ export function App() {
   const [picker, setPicker] = useState(false);   // Choose a station, from File; over the splash while none answers
   const [still, setStill] = useState(true);       // nothing moves at start-up: the saved layout is simply there
   const conKey = useRef<HTMLButtonElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  const [folded, setFolded] = useState(false);  // the view switch as pictures: the bar is narrow
+  useEffect(() => {
+    const b = bar.current;
+    if (!b) return;
+    const ro = new ResizeObserver(() => setFolded(b.clientWidth < FOLD));
+    ro.observe(b);
+    return () => ro.disconnect();
+  }, []);
   const flowBody = useRef<HTMLDivElement>(null);
   const mouse = useRef<{ x: number; y: number } | null>(null);
 
@@ -753,7 +775,7 @@ export function App() {
 
   return (
     <div className={`win frame${still ? " still" : ""}${station ? "" : " nost"}${(["st", "fl", "bd"] as Pane[]).map((p) => (hid(p) ? ` hide-${p}` : "")).join("")}`} data-mode={mode}>
-      <header className="bar">
+      <header ref={bar} className="bar">
         <span className="lk"><AppMark app="simplicial" size={26} idle paused={!booted} label="Simplicial" /><span className="wm">Simplicial</span></span>
         {booted && <>
           <MenuBar commands={commands} menus={MENUS} groupTitles={{ theme: "Theme" }} />
@@ -763,11 +785,8 @@ export function App() {
             onUseFolder={() => void openFolder()} />}
           <span className="bend">
             <span className="modes" title="View mode (Alt M steps through them)">
-              <Segmented label="View mode" value={mode} onChange={setMode} options={[
-                { value: "navigator", label: "Navigator", hint: "One page at a time" },
-                { value: "commander", label: "Commander", hint: "Station and Flow side by side, the Board under them" },
-                { value: "lookout", label: "Lookout", hint: "The Board fills the window; Station and Flow at its sides" },
-              ]} />
+              <Segmented label="View mode" value={mode} onChange={setMode} options={MODE_KEYS.map(([value, name, hint]) => (
+                folded ? { value, label: modePic(value, name), hint: `${name}: ${hint}` } : { value, label: name, hint }))} />
             </span>
             <button ref={conKey} type="button" className="key round bar-key" aria-label="Console (Ctrl `)" title="Console (Ctrl `)" aria-pressed={consoleOpen} onClick={() => setConsoleOpen((o) => !o)}>
               <Icon name="a-console" />{errors > 0 && <b className="badge bad">{errors}</b>}
