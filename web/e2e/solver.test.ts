@@ -174,7 +174,9 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   await until("round the loop", `Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) < 5`, 8000);
   await shot("replay-playing");
   await page.click(".replay-bar .key", "");  // pause
-  await page.click(".replay-bar .key", "Done");
+  assert.equal(await run<boolean>(`[...document.querySelectorAll(".replay-bar .key")].some((k) => k.textContent.trim() === "Done")`), false, "no Done key");
+  await run(`document.activeElement?.blur()`);
+  await page.key("Escape", "Escape", 27);  // Esc leaves the replay
   await until("back to the run's end", `Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) === 20`);
   assert.equal(await settled(page), end);
 
@@ -261,3 +263,43 @@ test("the scratchpad: with nothing for the solver, Run settings disables it and 
     assert.equal(await page.run<boolean>(`[...document.querySelectorAll(".run-settings .set-row input")].filter((i) => !i.closest(".set-row").textContent.match(/Length|Clock step/)).every((i) => i.disabled)`), true);
   });
 }, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
+
+/** Every visible control the run dock (with its replay keys) covers, or that covers one of the dock's: "" when none. */
+const OVERLAPS = `(() => {
+  const docks = [...document.querySelectorAll(".dock")];
+  const inDock = (e) => docks.some((d) => d.contains(e));
+  const sel = "button, input, select, a[href], [role=slider], [role=tab], [role=radio], [role=button], .key";
+  const all = [...document.querySelectorAll(sel)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; });
+  const points = (e) => { const r = e.getBoundingClientRect(); const i = Math.min(r.width, r.height) / 4;  // inside a round key too
+    return [[r.x + r.width / 2, r.y + r.height / 2], [r.x + i, r.y + i], [r.right - i, r.y + i], [r.x + i, r.bottom - i], [r.right - i, r.bottom - i]]; };
+  const name = (e) => (e.getAttribute("aria-label") || e.title || e.textContent.trim() || e.tagName).slice(0, 40);
+  const bad = [];
+  // a control outside the dock that shows with the dock hidden, and is under the dock with it shown
+  for (const d of docks) d.style.visibility = "hidden";
+  const shown = all.filter((e) => !inDock(e) && points(e).some(([x, y]) => e.contains(document.elementFromPoint(x, y))));
+  for (const d of docks) d.style.visibility = "";
+  for (const e of shown) if (points(e).some(([x, y]) => inDock(document.elementFromPoint(x, y)))) bad.push("under the dock: " + name(e));
+  // the dock's own controls: each is what a click on it lands on, whole
+  for (const e of all.filter(inDock)) if (!points(e).every(([x, y]) => e.contains(document.elementFromPoint(x, y)))) bad.push("covered in the dock: " + name(e));
+  for (const d of docks) if (d.scrollWidth > d.clientWidth + 1) bad.push("the dock overflows");
+  return bad.join("; ");
+})()`;
+
+test("the replay keys sit in the run dock and cover nothing, at 960 and 1440 px in every view", { skip, timeout: 180_000 }, () => onStation("replay-layout", async (page, shot) => {
+  const { cmd, run, until, key } = page;
+  await timedRun(page);
+  await until("the replay keys", `document.querySelector('.replay-bar [role=slider]')`);
+  for (const [w, h] of [[960, 640], [1440, 900]]) {
+    await cmd("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    for (const mode of ["navigator", "commander", "lookout"]) {
+      await run(`document.querySelector('.modes [role="radio"][aria-checked="true"]').focus()`);
+      for (let i = 0; i < 3 && await run<string>(`document.querySelector(".win").dataset.mode`) !== mode; i++) await key("ArrowRight", "ArrowRight", 39);
+      await until(mode, `document.querySelector(".win").dataset.mode === "${mode}"`);
+      if (mode === "navigator") { await key("3", "Digit3", 51, 1); await until("the Board", `document.querySelector(".pg-board .scope")`); }
+      await sleep(700);  // the mode's slide
+      await shot(`layout-${w}-${mode}`);
+      assert.equal(await run<string>(OVERLAPS), "", `${w} px, ${mode}`);
+    }
+  }
+  await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+}));
