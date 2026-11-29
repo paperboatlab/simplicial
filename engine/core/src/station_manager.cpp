@@ -139,11 +139,15 @@ double seconds_since(std::chrono::steady_clock::time_point start) {
 
 std::string ws_url(int port) { return "ws://localhost:" + std::to_string(port); }
 
-// A record's address only on this machine (127.0.0.1, ::1, localhost, then a port): a record can't send
-// the page, or Julix, anywhere else.
+// A record's address only on this machine: ws://(127.0.0.1|[::1]|localhost):<port>, then the end or a
+// path (Julix's LOCAL). Anchored there, so no userinfo gets by (ws://127.0.0.1:1@evil.example/ is evil's).
 bool local_ws(std::string_view url) {
-  for (const std::string_view host : {"ws://127.0.0.1:", "ws://[::1]:", "ws://localhost:"})
-    if (url.starts_with(host)) return url.size() > host.size() && std::isdigit(static_cast<unsigned char>(url[host.size()]));
+  for (const std::string_view host : {"ws://127.0.0.1:", "ws://[::1]:", "ws://localhost:"}) {
+    if (!url.starts_with(host)) continue;
+    std::size_t at = host.size();
+    while (at < url.size() && std::isdigit(static_cast<unsigned char>(url[at]))) ++at;
+    return at > host.size() && (at == url.size() || url[at] == '/');
+  }
   return false;
 }
 
@@ -455,14 +459,22 @@ static std::optional<fs::path> legacy_path() {
 }
 
 // A dir only this user can change: a real dir (lstat: not a link), ours, not group- or other-writable.
-// Another user's /tmp/paperboat-runtime (whoever ran a beta first) is skipped whole: in it, entries can
-// be planted, linked and swapped under us.
+// One of ours that is (a beta's under umask 0002: 0775) is tightened to 0755 through an fd that can't
+// be a link. Another user's /tmp/paperboat-runtime (whoever ran a beta first) is skipped whole: in it,
+// entries can be planted, linked and swapped under us.
 static bool trusted_dir(const fs::path& dir) {
 #ifdef _WIN32
   return fs::is_directory(dir);  // in the user's own temp dir
 #else
   struct stat st {};
-  return ::lstat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid() && (st.st_mode & 022) == 0;
+  if (::lstat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid()) return false;
+  if ((st.st_mode & 022) == 0) return true;
+  const int fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0) return false;
+  const bool ok = ::fstat(fd, &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == getuid() &&
+                  ::fchmod(fd, (st.st_mode & 0777) & ~mode_t{022}) == 0;
+  ::close(fd);
+  return ok;
 #endif
 }
 

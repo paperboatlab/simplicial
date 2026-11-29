@@ -174,7 +174,7 @@ TEST_CASE("StationManager mirrors its records into the legacy dir for an older J
   addr.sin_family = AF_INET;
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   REQUIRE(bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
-  REQUIRE(listen(sock, 1) == 0);
+  REQUIRE(listen(sock, 128) == 0);  // each listing connects (is_port_listening) and nothing accepts
   socklen_t len = sizeof(addr);
   REQUIRE(getsockname(sock, reinterpret_cast<sockaddr*>(&addr), &len) == 0);
   core::RunningStation mock;
@@ -202,17 +202,28 @@ TEST_CASE("StationManager mirrors its records into the legacy dir for an older J
   core::StationManager::unregister_running_station(mock.port);
   CHECK_FALSE(fs::exists(mirror));
 
-  // only addresses on this machine: a remote ws_url is never written, and a record with one never listed
-  mock.ws_url = "ws://10.0.0.9:9";
-  core::StationManager::register_running_station(mock);
-  {
-    std::ifstream in(tmp / "paperboat" / file);
-    CHECK(nlohmann::json::parse(in).value("ws_url", "") == "ws://localhost:" + std::to_string(mock.port));
+  // only addresses on this machine: a remote ws_url (or one with userinfo, whose host is the part after
+  // the @) is never written, and a record with one never listed
+  for (const std::string remote : {"ws://10.0.0.9:9", "ws://127.0.0.1:1@evil.example:80/", "ws://localhost:1:2", "ws://[::1]:"}) {
+    mock.ws_url = remote;
+    core::StationManager::register_running_station(mock);
+    {
+      std::ifstream in(tmp / "paperboat" / file);
+      CHECK(nlohmann::json::parse(in).value("ws_url", "") == "ws://localhost:" + std::to_string(mock.port));
+    }
+    { std::ofstream(tmp / "paperboat" / file) << nlohmann::json{{"port", mock.port}, {"pid", getpid()}, {"ws_url", remote}}.dump(); }
+    fs::remove(mirror);
+    CHECK(std::ranges::none_of(core::StationManager::list_running_stations(), [&](const core::RunningStation& r) { return r.port == mock.port; }));
+    core::StationManager::unregister_running_station(mock.port);
   }
-  { std::ofstream(tmp / "paperboat" / file) << "{\"port\": " << mock.port << ", \"pid\": " << getpid() << ", \"ws_url\": \"ws://10.0.0.9:9\"}"; }
-  fs::remove(mirror);
-  CHECK(std::ranges::none_of(core::StationManager::list_running_stations(), [&](const core::RunningStation& r) { return r.port == mock.port; }));
-  core::StationManager::unregister_running_station(mock.port);
+  // and the local ones, a path too, are kept
+  for (const std::string local : {"ws://127.0.0.1:" + std::to_string(mock.port) + "/__paperboat/share", "ws://[::1]:" + std::to_string(mock.port)}) {
+    mock.ws_url = local;
+    core::StationManager::register_running_station(mock);
+    const auto listed = core::StationManager::list_running_stations();
+    CHECK(std::ranges::any_of(listed, [&](const core::RunningStation& r) { return r.port == mock.port && r.ws_url == local; }));
+    core::StationManager::unregister_running_station(mock.port);
+  }
   mock.ws_url.clear();
 
   // a planted link to a record of ours (the reviewer's case) is never followed: not listed, not removed
@@ -239,13 +250,18 @@ TEST_CASE("StationManager mirrors its records into the legacy dir for an older J
   core::StationManager::legacy_dir = tmp / "link";
   CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{tmp / "paperboat"});
   core::StationManager::legacy_dir = tmp / "legacy";
-  fs::permissions(tmp / "legacy", fs::perms::all);
-  CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{tmp / "paperboat"});
-  core::StationManager::register_running_station(mock);
-  CHECK_FALSE(fs::exists(mirror));
-  core::StationManager::unregister_running_station(mock.port);
   fs::permissions(tmp / "legacy", fs::perms::owner_all);
   CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{tmp / "paperboat", tmp / "legacy"});
+
+  // one of ours left group-writable (a beta's under umask 0002: 0775), or 0777: tightened to 0755 and used
+  for (const auto mode : {fs::perms(0775), fs::perms::all}) {
+    fs::permissions(tmp / "legacy", mode);
+    CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{tmp / "paperboat", tmp / "legacy"});
+    CHECK((fs::status(tmp / "legacy").permissions() & fs::perms::all) == fs::perms(0755));
+  }
+  core::StationManager::register_running_station(mock);
+  CHECK(fs::is_regular_file(mirror));
+  core::StationManager::unregister_running_station(mock.port);
 
   // a runtime dir of one's own: no mirror
   setenv("PAPERBOAT_RUNTIME_DIR", (tmp / "own").c_str(), 1);
