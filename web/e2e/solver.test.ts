@@ -77,6 +77,7 @@ test("changing rtol changes the plotted trace", { skip: missing || (!fs.existsSy
     page?.close();
     for (const k of kids) k.kill();
     await sleep(300);
+    fs.rmSync(path.join("/tmp/paperboat-runtime", `station-${station}.json`), { force: true });  // a station stopped leaves its own (simplicial#97)
     // a loaded machine's Chromium may still be writing its profile: retry, and never fail a passed test on it (as bar.test.ts)
     try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.error(`left ${tmp}: ${e}`); }
   }
