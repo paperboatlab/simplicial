@@ -12,6 +12,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <cctype>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -137,6 +138,14 @@ double seconds_since(std::chrono::steady_clock::time_point start) {
 }
 
 std::string ws_url(int port) { return "ws://localhost:" + std::to_string(port); }
+
+// A record's address only on this machine (127.0.0.1, ::1, localhost, then a port): a record can't send
+// the page, or Julix, anywhere else.
+bool local_ws(std::string_view url) {
+  for (const std::string_view host : {"ws://127.0.0.1:", "ws://[::1]:", "ws://localhost:"})
+    if (url.starts_with(host)) return url.size() > host.size() && std::isdigit(static_cast<unsigned char>(url[host.size()]));
+  return false;
+}
 
 void add_unique(std::vector<std::string>& list, const std::string& item) {
   if (std::ranges::find(list, item) == list.end()) list.push_back(item);
@@ -546,7 +555,7 @@ void StationManager::register_running_station(const RunningStation& station) {
       {"cwd", station.cwd.string()},
       {"station_dir", station.station_dir.string()},
       {"executable", station.executable},
-      {"ws_url", station.ws_url.empty() ? ws_url(station.port) : station.ws_url},
+      {"ws_url", local_ws(station.ws_url) ? station.ws_url : ws_url(station.port)},
       {"started_at", station.started_at > 0 ? station.started_at : current_timestamp()}};
   if (station.page) doc["page"] = true;
 
@@ -613,6 +622,7 @@ std::vector<RunningStation> StationManager::list_running_stations() {
         b.station_dir = doc.value("station_dir", "");
         b.executable = doc.value("executable", "");
         b.ws_url = doc.value("ws_url", ws_url(port));
+        if (!local_ws(b.ws_url)) continue;  // not on this machine: never connected to
         b.started_at = doc.value("started_at", int64_t{0});
 
         result.push_back(std::move(b));

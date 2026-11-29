@@ -202,6 +202,19 @@ TEST_CASE("StationManager mirrors its records into the legacy dir for an older J
   core::StationManager::unregister_running_station(mock.port);
   CHECK_FALSE(fs::exists(mirror));
 
+  // only addresses on this machine: a remote ws_url is never written, and a record with one never listed
+  mock.ws_url = "ws://10.0.0.9:9";
+  core::StationManager::register_running_station(mock);
+  {
+    std::ifstream in(tmp / "paperboat" / file);
+    CHECK(nlohmann::json::parse(in).value("ws_url", "") == "ws://localhost:" + std::to_string(mock.port));
+  }
+  { std::ofstream(tmp / "paperboat" / file) << "{\"port\": " << mock.port << ", \"pid\": " << getpid() << ", \"ws_url\": \"ws://10.0.0.9:9\"}"; }
+  fs::remove(mirror);
+  CHECK(std::ranges::none_of(core::StationManager::list_running_stations(), [&](const core::RunningStation& r) { return r.port == mock.port; }));
+  core::StationManager::unregister_running_station(mock.port);
+  mock.ws_url.clear();
+
   // a planted link to a record of ours (the reviewer's case) is never followed: not listed, not removed
   { std::ofstream(tmp / "elsewhere.json") << "{\"port\": " << mock.port << ", \"pid\": " << getpid() << "}"; }
   fs::create_symlink(tmp / "elsewhere.json", tmp / "legacy" / "station-3.json");
