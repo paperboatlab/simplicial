@@ -1168,7 +1168,7 @@ TEST_CASE("a tunable variable reaches the Variable block and bound params during
 
 TEST_CASE("variables.set during a run goes to the run, not to the scene") {
   const auto& catalog = tune_catalog();
-  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.6, .emit_every = 1, .real_time = true}};
+  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.6, .emit_every = 1, .real_time = true, .speed = 1}};
   std::vector<json> sent;
   std::mutex mutex;
   core::Session session(station, [&](const std::string& text) {
@@ -1676,4 +1676,31 @@ TEST_CASE("a block on the auto solver follows the run's solver: no 'changes noth
   CHECK(std::ranges::none_of(out.messages, [](const json& m) {
     return m["type"] == "log" && m.value("text", "").find("the solver settings change nothing") != std::string::npos;
   }));
+}
+
+TEST_CASE("a run goes as fast as it can by default; a flow with an interactive block runs live") {
+  CHECK(core::RunSettings{}.speed == 0);
+  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.5}};
+  const auto timed = [&](const json& graph) {
+    Collected out;
+    const auto start = std::chrono::steady_clock::now();
+    REQUIRE(core::run("r", graph, starter_station(), station, out.emit(), nullptr, {}) == "done");
+    return std::pair{std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), out};
+  };
+  // The starter (a PD loop): 0.5 s of sim time at once, and no run.speed.
+  const auto [fast, quiet] = timed(starter_graph());
+  CHECK(fast < 0.25);
+  CHECK(std::ranges::none_of(quiet.messages, [](const json& m) { return m["type"] == "run.speed"; }));
+  // With a Switch someone may flip: in real time, and the UI hears why.
+  json keyed = starter_graph();
+  keyed["nodes"].push_back({{"id", "switch-1"}, {"type", "switch"}});
+  const auto [live, said] = timed(keyed);
+  CHECK(live > 0.4);
+  CHECK(std::ranges::any_of(said.messages, [](const json& m) { return m["type"] == "run.speed" && m["speed"] == 1.0; }));
+  CHECK(std::ranges::any_of(said.messages, [](const json& m) {
+    return m["type"] == "log" && m.value("text", "").find("running live, in real time: the flow has interactive blocks (Switch)") == 0;
+  }));
+  // …unless it is commented out.
+  keyed["nodes"].back()["commented"] = true;
+  CHECK(timed(keyed).first < 0.25);
 }

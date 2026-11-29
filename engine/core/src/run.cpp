@@ -354,6 +354,7 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     return finish("failed");
   }
   emit_(scene_message(objects_, state_.get(), spec_.view));
+  live();
   const auto is_model = [](const StationItem& item) { return dynamic_cast<const toolkit::Model*>(item.instance.get()) != nullptr; };
   // The solver advances Models and blocks whose `solver` is auto (a Lag, an Integrator): a station
   // whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
@@ -526,6 +527,18 @@ void Run::at_time(double t) {
   if (keys_now_) keys_ = keys_now_();
   if (tune_now_)
     if (const auto list = tune_now_()) tune(*list);
+}
+
+void Run::live() {
+  if (settings_.speed > 0 || !settings_.real_time) return;
+  std::string what;
+  for (const auto& [id, node] : g_.nodes)
+    if (node.def.interactive && !node.commented)
+      if (what.find(node.def.label) == std::string::npos) what += (what.empty() ? "" : ", ") + node.def.label;
+  if (what.empty()) return;
+  settings_.speed = 1;
+  emit_({{"type", "run.speed"}, {"run", id_}, {"speed", 1.0}});
+  log("info", "running live, in real time: the flow has interactive blocks (" + what + ")");
 }
 
 double Run::next_step(double left) {

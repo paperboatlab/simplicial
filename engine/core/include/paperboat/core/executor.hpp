@@ -133,6 +133,9 @@ class Run {
   void send_event(json message);
   // Warns once per `key` in the Console, tagged with the block.
   void warn_once(std::string_view node, const std::string& key, const std::string& text);
+  // A run as fast as it can with an interactive block (a Key, a Switch) runs live instead: at 1×,
+  // saying so (run.speed, a log).
+  void live();
   // A new speed from the UI, if one came (#219): pacing goes on from where it is at that speed,
   // and the UI hears it took it (run.speed).
   void take_speed();
