@@ -7,6 +7,7 @@ So `paperboat check` runs on any host with a python3, no packages installed.
 
 import asyncio
 import base64
+import hashlib
 import json
 import os
 import re
@@ -175,11 +176,17 @@ class WebSocket:
                 (n,) = struct.unpack("!Q", await self._r.readexactly(8))
             data = await self._r.readexactly(n)  # a server never masks
             op = b0 & 0x0F
+            if b0 & 0x70:
+                raise ConnectionError(f"station sent a frame with RSV bits set (0x{b0:02x}): no extension was agreed")
             if op == 0x8:
-                raise ConnectionError(f"station closed the connection: {data[2:].decode(errors='replace')}")
+                code = struct.unpack("!H", data[:2])[0] if len(data) >= 2 else "none"
+                raise ConnectionError(f"station closed the connection (code {code}): {data[2:].decode(errors='replace')}")
             if op == 0x9:
                 await self._frame(0xA, data)
             elif op in (0x0, 0x1, 0x2):
+                if (op == 0x0) != bool(parts):  # a continuation needs a message to continue; a new one must not interrupt
+                    raise ConnectionError("station sent a continuation frame with no message before it" if op == 0x0
+                                          else "station started a new message inside a fragmented one")
                 parts.append(data)
                 if b0 & 0x80:
                     return b"".join(parts).decode()
@@ -207,6 +214,10 @@ class connect:
         if not head.startswith("HTTP/1.1 101"):
             writer.close()
             raise ConnectionError(f"no WebSocket upgrade: {head.splitlines()[0] if head else '(nothing)'}")
+        accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+        if not re.search(rf"^sec-websocket-accept:[ \t]*{re.escape(accept)}[ \t]*\r?$", head, re.I | re.M):
+            writer.close()
+            raise ConnectionError("bad or missing Sec-WebSocket-Accept in the upgrade")
         self.ws = WebSocket(reader, writer)
         return self.ws
 
@@ -234,10 +245,31 @@ def _self_check() -> None:
     except ValueError:
         pass
 
+    def accept_of(request: bytes) -> bytes:
+        key = re.search(rb"Sec-WebSocket-Key: (\S+)", request).group(1)
+        return base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+
+    async def against(reply: bytes, accept: bool = True) -> str:
+        """Connect to a server that answers the upgrade, then sends `reply`; what recv() gives or raises."""
+        async def serve(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
+            request = await r.readuntil(b"\r\n\r\n")
+            w.write(b"HTTP/1.1 101 Switching Protocols\r\nSec-WebSocket-Accept: " +
+                    (accept_of(request) if accept else b"bm90IHRoZSByaWdodCBrZXk=") + b"\r\n\r\n" + reply)
+            await w.drain()
+            await r.read()
+        server = await asyncio.start_server(serve, "127.0.0.1", 0)
+        try:
+            async with connect("127.0.0.1", server.sockets[0].getsockname()[1]) as ws:
+                return await ws.recv()
+        except ConnectionError as e:
+            return f"error: {e}"
+        finally:
+            server.close()
+
     async def echo() -> None:
         async def serve(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
-            await r.readuntil(b"\r\n\r\n")
-            w.write(b"HTTP/1.1 101 Switching Protocols\r\n\r\n")
+            request = await r.readuntil(b"\r\n\r\n")
+            w.write(b"HTTP/1.1 101 Switching Protocols\r\nSec-WebSocket-Accept: " + accept_of(request) + b"\r\n\r\n")
             b0, b1 = await r.readexactly(2)
             n = b1 & 0x7F
             if n == 126:
@@ -256,6 +288,13 @@ def _self_check() -> None:
             assert await ws.recv() == "x" * 1000
         server.close()
     asyncio.run(echo())
+    run = asyncio.run
+    assert run(against(bytes([0x81, 2]) + b"hi")) == "hi"
+    assert "Sec-WebSocket-Accept" in run(against(bytes([0x81, 2]) + b"hi", accept=False))
+    assert "RSV" in run(against(bytes([0xC1, 2]) + b"hi"))  # RSV1: a compressed frame nobody agreed to
+    assert "no message before it" in run(against(bytes([0x80, 2]) + b"hi"))
+    assert "inside a fragmented" in run(against(bytes([0x01, 1]) + b"h" + bytes([0x81, 1]) + b"i"))
+    assert "code 1011" in run(against(bytes([0x88, 6]) + struct.pack("!H", 1011) + b"oops"))
     print("ok")
 
 

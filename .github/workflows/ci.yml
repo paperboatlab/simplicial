@@ -50,9 +50,21 @@ jobs:
       - run: dnf install -y --setopt=install_weak_deps=False git gcc-c++ cmake ninja-build python3
       - uses: actions/checkout@v5
       - name: No websockets or jsonschema
+        # `if`, not `!`: sh -e ignores a failing `! cmd`
         run: |
-          ! python3 -c 'import websockets' 2>/dev/null
-          ! python3 -c 'import jsonschema' 2>/dev/null
+          absent() {
+            for m in websockets jsonschema; do
+              if python3 -c "import $m" 2>/dev/null; then echo "$m is installed"; return 1; fi
+            done
+          }
+          # the guard itself: a stand-in module for each must trip it
+          for m in websockets jsonschema; do
+            echo "self-test, a stand-in $m installed:"
+            mkdir -p "$RUNNER_TEMP/fake-$m" && touch "$RUNNER_TEMP/fake-$m/$m.py"
+            if PYTHONPATH="$RUNNER_TEMP/fake-$m" absent; then echo "the guard missed an installed $m"; exit 1; fi
+          done
+          if ! absent; then exit 1; fi
+          echo "neither websockets nor jsonschema is installed"
       - run: python3 protocol/conformance.py
       - name: Build
         run: |

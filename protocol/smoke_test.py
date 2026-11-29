@@ -13,6 +13,7 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # beside us, even under -I or PYTHONSAFEPATH
 from conformance import Validator, WebSocket as ClientConnection, connect
 
 SCHEMA = json.loads((Path(__file__).parent / "schema" / "paperboat-0.schema.json").read_text())
