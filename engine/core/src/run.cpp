@@ -1084,7 +1084,8 @@ void Run::frame(const json& samples, std::optional<double> progress) {
   if (state_)
     for (const auto& e : entities_json(state_->patch())) patch.push_back(e);
   for (const auto& e : scene_of_blocks(blocks())) patch.push_back(e);
-  if (!patch.empty()) emit_({{"type", "scene.patch"}, {"t", sample_time(ctx_.t)}, {"entities", patch}});
+  // the state after advance(): the end of the step just taken, not its start (an adaptive step is long)
+  if (!patch.empty()) emit_({{"type", "scene.patch"}, {"t", sample_time(ctx_.t + ctx_.dt)}, {"entities", patch}});
   if (progress) emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", *progress}});
   if (settings_.real_time) {
     take_speed();

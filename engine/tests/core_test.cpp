@@ -1769,3 +1769,19 @@ TEST_CASE("a run at max keeps the Station's motion: a scene.patch per 1/30 s of 
   CHECK(at.front() >= 0);
   CHECK(at.back() > 1.9);
 }
+
+TEST_CASE("a scene.patch is stamped with the end of the step it shows, also on adaptive steps") {
+  // The spring's body is at x = cos t: a patch's position matches its own t, never a step ahead.
+  for (const auto& settings : {json{{"solver", "rk4"}}, json{{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}}}}}) {
+    const auto run = spring_run(settings);
+    int patches = 0;
+    for (const auto& m : run.messages) {
+      if (m["type"] != "scene.patch") continue;
+      ++patches;
+      const double t = m["t"];
+      for (const auto& e : m["entities"])
+        if (e["id"] == "spring-1/body") CHECK_THAT(e["pos"][0].get<double>(), WithinAbs(std::cos(t), 1e-6));
+    }
+    CHECK(patches > 10);
+  }
+}
