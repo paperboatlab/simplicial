@@ -120,7 +120,14 @@ TEST_CASE("StationManager port inspection and registry") {
   unsetenv("PAPERBOAT_RUNTIME_DIR");
   setenv("XDG_RUNTIME_DIR", "/run/user/test", 1);
   CHECK(core::StationManager::runtime_dir() == fs::path("/run/user/test/paperboat"));
-  CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{"/run/user/test/paperboat", "/tmp/paperboat-runtime"});
+  CHECK(core::StationManager::legacy_dir == fs::path("/tmp/paperboat-runtime"));
+  const fs::path kept_legacy = core::StationManager::legacy_dir;
+  core::StationManager::legacy_dir = run.string() + "-legacy";  // ours, 0700: the machine's may be anyone's, or missing
+  fs::create_directory(core::StationManager::legacy_dir);
+  fs::permissions(core::StationManager::legacy_dir, fs::perms::owner_all);
+  CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{"/run/user/test/paperboat", core::StationManager::legacy_dir});
+  fs::remove_all(core::StationManager::legacy_dir);
+  core::StationManager::legacy_dir = kept_legacy;
   setenv("PAPERBOAT_RUNTIME_DIR", run.c_str(), 1);
   CHECK(core::StationManager::runtime_dir() == run);
   CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{run});
