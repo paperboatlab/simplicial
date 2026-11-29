@@ -3097,7 +3097,7 @@
             "max_step": {
               "type": "number",
               "minimum": 0,
-              "description": "Largest rk45, cvode or ida sub-step, s (0: the clock step)."
+              "description": "Largest rk45, cvode or ida step, s (0: automatic, a fiftieth of the run). A run whose station objects use an adaptive solver steps as that solver does, so its samples are the solver's accepted steps."
             },
             "max_steps": {
               "type": "integer",

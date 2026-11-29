@@ -61,11 +61,15 @@ class Run {
 
   // Sets the run clock and reads the keys held in the UI now.
   void at_time(double t);
+  // The next major step, into the context's dt: the clock step, unless a station object's solver
+  // is adaptive: then the smallest step those solvers would take next (Solver::next_step), at most
+  // max_step (0: a fiftieth of the run, as Simulink's auto) and never past `left` (0: no end).
+  double next_step(double left);
   // Every signal block outside stories, once, in order. Returns the monitors' samples
   // (signal messages, sent by frame()).
   json pass();
   json pass_over(const std::vector<std::string>& order);
-  // A Scope is an instrument: its samples go out on every pass, not once per frame. This
+  // A Scope (or a Graph) is an instrument: its samples go out on every pass, not once per frame. This
   // sends those and returns the other monitors' samples for frame().
   json emit_scope_samples(json samples);
   bool is_scope_sample(const json& sample) const;

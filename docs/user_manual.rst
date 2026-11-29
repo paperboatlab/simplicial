@@ -63,7 +63,11 @@ cancelled), its **speed** (times real time, or as fast as it can; during a run, 
 the run at once) and its **clock step** (how often blocks run and monitors sample), then the
 **solver** every block and station object whose own solver is auto integrates with, and that
 solver's options (the tolerances and steps of RK45, CVODE and IDA; the sub-steps of RK4, RK2 and
-Euler). Each row says what the station's default is; a change applies as made, and the flow keeps
+Euler). A fixed-step solver steps by the clock step. An adaptive one (RK45, CVODE, IDA) picks its
+own steps to meet its tolerances, and the run follows it: blocks run and the Scope and Graph sample
+at the steps it took, so a tighter tolerance draws a finer, more accurate trace. The solver advances
+station objects that are Models (their equations, ``derivatives``); objects that step themselves
+follow only the clock step, and the Console says so when a solver setting can't reach any. Each row says what the station's default is; a change applies as made, and the flow keeps
 only what differs from its station in its file. **Reset to the station's** drops them all. The run
 dock's length and speed are the same settings.
 

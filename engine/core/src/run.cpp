@@ -2,6 +2,7 @@
 
 #include "paperboat/core/executor.hpp"
 
+#include <paperboat/toolkit/model.hpp>
 #include <paperboat/toolkit/solve.hpp>
 #include <paperboat/toolkit/variables.hpp>
 
@@ -353,6 +354,13 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     return finish("failed");
   }
   emit_(scene_message(objects_, state_.get(), spec_.view));
+  // The solver advances Models only: a station whose objects step themselves (x += v·dt) can't
+  // follow a solver or tolerance picked in Run settings. Say so rather than change nothing silently.
+  if (settings_.mode == RunSettings::Mode::Clock &&
+      (settings_.solver != spec_.run.solver || !(settings_.solver_options == spec_.run.solver_options)) &&
+      std::ranges::none_of(objects_, [](const auto& item) { return dynamic_cast<const toolkit::Model*>(item.instance.get()); }))
+    log("warn", "the solver settings change nothing here: no station object is a Model the solver advances "
+                "(they step themselves every clock step, so only the clock step changes them)");
   try {
     auto executor = spec_.executor ? spec_.executor(g_, settings_) : nullptr;
     if (!executor) executor = default_executor(g_, settings_);
@@ -415,8 +423,9 @@ void Run::send_event(json message) {
   emit_(message);
 }
 
-// A sample's x: the run clock to 0.1 ms, as signals have it.
-static double sample_time(double t) { return std::round(t * 1e4) / 1e4; }
+// A sample's x: the run clock to the nanosecond, as signals have it: k·dt's rounding noise
+// (0.30000000000000004) goes, an adaptive solver's own step times stay.
+static double sample_time(double t) { return std::round(t * 1e9) / 1e9; }
 
 void Run::metric(std::string_view node, std::string_view series, std::optional<double> x, double y, std::string_view unit) {
   if (node.empty()) return;
@@ -484,6 +493,22 @@ void Run::at_time(double t) {
   if (keys_now_) keys_ = keys_now_();
   if (tune_now_)
     if (const auto list = tune_now_()) tune(*list);
+}
+
+double Run::next_step(double left) {
+  double h = 0;
+  for (const auto& item : objects_)
+    if (const auto* model = dynamic_cast<const toolkit::Model*>(item.instance.get()))
+      if (const double p = model->next_step(); p > 0) h = h > 0 ? std::min(h, p) : p;
+  if (h > 0) {
+    const auto& o = settings_.solver_options;
+    h = std::min(h, o.max_step > 0 ? o.max_step : settings_.duration > 0 ? std::max(settings_.dt, settings_.duration / 50) : 50 * settings_.dt);
+    if (left > 0 && h > left * 0.99) h = left;  // the end, not a sliver short of it
+  } else {
+    h = settings_.dt;
+  }
+  ctx_.dt = h;
+  return h;
 }
 
 // Tunable variables (#75). Only a variable the run started with, marked `tunable`, and not a
@@ -638,7 +663,8 @@ json Run::pass() {
 bool Run::is_scope_sample(const json& sample) const {
   if (!sample.is_object() || sample.value("type", "") != "signal") return false;
   const auto it = g_.nodes.find(sample.value("node", ""));
-  return it != g_.nodes.end() && it->second.def.instrument == "scope";
+  // A graph plots over time too: both sample every pass, so they show every step a solver took.
+  return it != g_.nodes.end() && (it->second.def.instrument == "scope" || it->second.def.instrument == "graph");
 }
 
 json Run::emit_scope_samples(json samples) {
@@ -656,7 +682,7 @@ json Run::pass_over(const std::vector<std::string>& order) {
   // came from, for a vector's component names.
   // `input` names the monitor's input it came in by, for one with several (`sample_per_input`); "" is `in`.
   const auto sample = [&](const Node& node, const toolkit::Values& shown, const toolkit::PortDef* port, const std::string& input = {}) {
-    const double t = std::round(ctx_.t * 1e4) / 1e4;
+    const double t = sample_time(ctx_.t);
     const auto first = samples.size();
     if (const auto* text = toolkit::get_if<std::string>(shown, "in")) {
       samples.push_back({{"type", "signal"}, {"node", node.id}, {"t", t}, {"v", *text}});
@@ -1161,7 +1187,11 @@ std::string run(const std::string& id, const json& graph, const json& station, c
     emit({{"type", "run.finished"}, {"run", id}, {"status", "failed"}});
     return "failed";
   }
-  toolkit::solve::set_defaults({s.solver, s.solver_options});  // this thread's "auto" solvers
+  struct Restore {  // this thread's "auto" solvers: the run's while it runs, as they were after
+    toolkit::solve::Defaults before = toolkit::solve::defaults();
+    ~Restore() { toolkit::solve::set_defaults(before); }
+  } restore;
+  toolkit::solve::set_defaults({s.solver, s.solver_options});
   return Run(id, spec, s, emit, keys, stop, tune, speed, cache).go(graph, station, variables);
 }
 

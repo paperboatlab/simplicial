@@ -15,44 +15,42 @@ namespace {
 
 constexpr int kMaxHops = 100;  // instant blocks one path passes in a clock step: more is a loop
 
-// A Signal flow on a clock: every block once per step, for the run's duration.
+// A Signal flow on a clock: every block once per step, for the run's duration. The step is the
+// clock step, or, once a station object's solver is adaptive (rk45, cvode, ida), the step that
+// solver takes under its tolerances (Run::next_step): the run's samples are its accepted steps.
 class Clock final : public Executor {
  public:
   std::string execute(Run& run) override {
     const auto& s = run.settings();
-    if (s.duration <= 0) {
-      char what[96];
+    char what[96];
+    if (s.duration <= 0)
       std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects indefinitely",
                     run.graph().order.size(), run.station().size());
-      run.log("info", what);
-      for (int k = 0;; ++k) {
-        if (run.cancelled()) return "cancelled";
-        run.at_time(k * s.dt);
-        const json samples = run.pass();
-        const auto ended = run.advance();
-        if (k % s.emit_every == 0 || ended) run.frame(samples, std::nullopt);
-        if (ended) {
-          run.log("warn", *ended);
-          break;
-        }
-      }
-      return "done";
-    }
-    char what[96];
-    std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects for %g s", run.graph().order.size(),
-                  run.station().size(), s.duration);
+    else
+      std::snprintf(what, sizeof what, "running %zu blocks on %zu station objects for %g s", run.graph().order.size(),
+                    run.station().size(), s.duration);
     run.log("info", what);
-    const int steps = static_cast<int>(std::lround(s.duration / s.dt));
-    for (int k = 0; k <= steps; ++k) {
+    const int steps = s.duration > 0 ? static_cast<int>(std::lround(s.duration / s.dt)) : 0;
+    const double eps = 1e-9 * std::max(1.0, s.duration);
+    bool fixed = true;  // every step so far the clock step: t is k·dt, as it always was
+    double t = 0;
+    for (int k = 0;; ++k) {
       if (run.cancelled()) return "cancelled";
-      run.at_time(k * s.dt);
+      const double h = run.next_step(s.duration > 0 ? s.duration - t : 0);
+      fixed = fixed && h == s.dt;
+      run.at_time(t);
       const json samples = run.pass();
       const auto ended = run.advance();
-      if (k % s.emit_every == 0 || k == steps || ended) run.frame(samples, steps ? static_cast<double>(k) / steps : 1.0);
+      const bool last = s.duration > 0 && (fixed ? k == steps : t >= s.duration - eps);
+      const auto progress = s.duration > 0 ? std::optional(last ? 1.0 : std::min(1.0, t / s.duration)) : std::nullopt;
+      // emit_every counts clock steps; a solver's own steps are already as long as it can make them
+      if (!fixed || k % s.emit_every == 0 || last || ended) run.frame(samples, progress);
       if (ended) {
         run.log("warn", *ended);
         break;
       }
+      if (last) break;
+      t = fixed ? (k + 1) * s.dt : t + h;
     }
     return "done";
   }
