@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <thread>
 #include <utility>
@@ -151,6 +152,23 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
     std::stringstream body;
     body << in.rdbuf();
     return respond(200, "text/plain; charset=utf-8", body.str());
+  }
+  // POST /__paperboat/station/install?port=: the start on that port failed for optional toolkits it needs (its
+  // status' `missing`): install them as `paperboat toolkit install` does (each brings what it requires), then start
+  // the station again on that port, answered once installed; the page waits on /__paperboat/status as for any start.
+  if (path == "/__paperboat/station/install") {
+    if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page installs a toolkit\n");
+    const std::string port = query(request->uri, "port");
+    if (port.empty() || port.find_first_not_of("0123456789") != std::string::npos || port.size() > 5) return respond(400, "text/plain", "a port\n");
+    std::optional<StartingStation> failed;
+    for (const auto& b : StationManager::list_starting_stations())
+      if (b.port == std::stoi(port)) failed = b;  // the latest on the port
+    if (!failed || failed->state != "failed" || failed->missing.empty()) return respond(404, "text/plain", "no start on that port is missing a toolkit\n");
+    for (const auto& name : failed->missing)
+      if (const auto r = toolkit::install_toolkit(name); !r.ok) return respond(502, "text/plain", name + ": " + r.message + "\n");
+    const int pid = ProcessRunner::run_detached({platform::exe_path().string(), "start", failed->dir.string(), "--port", port}, {}, {}, start_log(std::stoi(port)));
+    if (pid <= 0) return respond(500, "text/plain", "can't start " + failed->name + "\n");
+    return respond(200, "application/json", json{{"port", std::stoi(port)}}.dump());
   }
   if (path != "/__paperboat/station/start") return respond(404, "text/plain", "not found\n");
   if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page starts a station\n");
