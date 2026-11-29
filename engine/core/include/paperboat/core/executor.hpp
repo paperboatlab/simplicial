@@ -61,9 +61,11 @@ class Run {
 
   // Sets the run clock and reads the keys held in the UI now.
   void at_time(double t);
-  // The next major step, into the context's dt: the clock step, unless a station object's solver
-  // is adaptive: then the smallest step those solvers would take next (Solver::next_step), at most
-  // max_step (0: a fiftieth of the run, as Simulink's auto) and never past `left` (0: no end).
+  // The next major step: the clock step, unless the station's Models are all the graph computes
+  // (see go) and one's solver is adaptive: then the smallest step those solvers would take next
+  // (Solver::next_step), at most max_step (0: a fiftieth of the run, as Simulink's auto) and never
+  // past `left` (0: no end). The executor puts it in the context's dt for advance(); the next
+  // pass then sees it as the step since the last one, as dt always was.
   double next_step(double left);
   // Every signal block outside stories, once, in order. Returns the monitors' samples
   // (signal messages, sent by frame()).
@@ -189,6 +191,7 @@ class Run {
   std::chrono::steady_clock::time_point pace_wall_{};
   double pace_t_ = 0;
   bool paced_ = false;
+  bool solver_steps_ = false;  // an adaptive solver may set the major steps (go, next_step)
   std::chrono::steady_clock::time_point last_lag_warn_{};
   toolkit::Context ctx_;
   json graph_given_;               // as the UI sent it, references and all (to resolve again when a variable is tuned)

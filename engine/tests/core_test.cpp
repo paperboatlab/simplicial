@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <map>
+#include <tuple>
 #include <optional>
 #include <stdexcept>
 #include <mutex>
@@ -1515,16 +1517,25 @@ namespace {
 // A spring Model (rig.hpp) plotted by a graph: x = cos t from x0 = 1, k = 1.
 struct Trace {
   std::vector<double> t, x;
-  std::vector<json> logs;
+  std::vector<json> logs, messages;
 };
-Trace spring_run(const json& settings) {
+// The rig's blocks and objects, with base's (Interval) too.
+const tk::Catalog& spring_catalog() {
+  static const tk::Catalog catalog = tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"board\", \"control\"]\n", rig::registry());
+  return catalog;
+}
+// `nodes` and `edges`: more of the graph, beside the spring and its graph `g`.
+Trace spring_run(const json& settings, const json& nodes = json::array(), const json& edges = json::array()) {
   Collected out;
   const json station = {{"objects", {{{"id", "spring-1"}, {"type", "spring"}, {"props", {{"k", 1}, {"x0", 1}}}}}}};
-  const json graph = {{"nodes", {{{"id", "spring-1"}, {"type", "spring"}}, {{"id", "g"}, {"type", "graph"}}}},
-                      {"edges", {{{"from", {"spring-1", "x"}}, {"to", {"g", "in"}}}}}};
-  const core::Station spec{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 10, .real_time = false}};
+  json graph = {{"nodes", {{{"id", "spring-1"}, {"type", "spring"}}, {{"id", "g"}, {"type", "graph"}}}},
+                {"edges", {{{"from", {"spring-1", "x"}}, {"to", {"g", "in"}}}}}};
+  for (const auto& n : nodes) graph["nodes"].push_back(n);
+  for (const auto& e : edges) graph["edges"].push_back(e);
+  const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 10, .real_time = false}};
   REQUIRE(core::run("r", graph, station, spec, out.emit(), nullptr, {}, settings) == "done");
   Trace trace;
+  trace.messages = out.messages;
   for (const auto& m : out.messages) {
     if (m["type"] == "signal" && m["node"] == "g") {
       trace.t.push_back(m["t"]);
@@ -1534,10 +1545,13 @@ Trace spring_run(const json& settings) {
   }
   return trace;
 }
-double worst_error(const Trace& trace) {
+double worst_error(const Trace& trace, const std::function<double(double)>& exact = [](double t) { return std::cos(t); }) {
   double worst = 0;
-  for (std::size_t i = 0; i < trace.t.size(); ++i) worst = std::max(worst, std::abs(trace.x[i] - std::cos(trace.t[i])));
+  for (std::size_t i = 0; i < trace.t.size(); ++i) worst = std::max(worst, std::abs(trace.x[i] - exact(trace.t[i])));
   return worst;
+}
+bool on_the_clock(const Trace& trace) {
+  return std::ranges::all_of(trace.t, [](double t) { return std::abs(t * 100 - std::round(t * 100)) < 1e-6; });
 }
 
 }  // namespace
@@ -1590,5 +1604,69 @@ TEST_CASE("the Console says when no station object follows the solver settings")
   // A spring is a Model: the solver advances it, so nothing to say.
   CHECK(std::ranges::none_of(spring_run({{"solver", "rk45"}}).logs, [](const json& m) {
     return m.value("text", "").find("the solver settings change nothing") != std::string::npos;
+  }));
+}
+
+TEST_CASE("a feedback loop through a block keeps the clock step on an adaptive solver") {
+  // The rig's PD on x drives the spring's force. P: x'' = -1.5x, x = cos(√1.5 t). D: x'' = -0.5x' - x,
+  // ζ = 0.25. A block holds its output for a whole step, so the step stays the clock step: the loop
+  // is as accurate on rk45 or cvode as on rk4 (the clock step sizes its error), never 20× worse.
+  const auto loop = [](double kp, double kd) {
+    return std::pair{json::array({{{"id", "pd"}, {"type", "pd"}, {"params", {{"kp", kp}, {"kd", kd}}}}}),
+                     json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}}, {{"from", {"pd", "u"}}, {"to", {"spring-1", "force"}}}})};
+  };
+  const double wd = std::sqrt(1 - 0.0625);
+  const auto p_exact = [](double t) { return std::cos(std::sqrt(1.5) * t); };
+  const auto d_exact = [wd](double t) { return std::exp(-0.25 * t) * (std::cos(wd * t) + 0.25 / wd * std::sin(wd * t)); };
+  for (const auto& [kp, kd, exact] : {std::tuple<double, double, std::function<double(double)>>{-0.5, 0, p_exact}, {0, -0.5, d_exact}}) {
+    const auto [nodes, edges] = loop(kp, kd);
+    const double reference = worst_error(spring_run({{"solver", "rk4"}}, nodes, edges), exact);
+    for (const std::string solver : {"rk45", "cvode", "ida"}) {
+      if (std::ranges::find(tk::solve::names(), solver) == tk::solve::names().end()) continue;
+      for (const double rtol : {1e-3, 1e-6, 1e-9}) {
+        const auto run = spring_run({{"solver", solver}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}}}}, nodes, edges);
+        INFO(solver << " kp " << kp << " kd " << kd << " rtol " << rtol << ": error " << worst_error(run, exact) << ", rk4 " << reference);
+        CHECK(run.t.size() == 1001);
+        CHECK(on_the_clock(run));
+        CHECK(worst_error(run, exact) < 1.5 * reference + 10 * rtol);
+      }
+    }
+  }
+}
+
+TEST_CASE("blocks beside an adaptive Model keep the clock, and dt is the step since their last pass") {
+  // A PD reading x (its D term (e - prev) / dt) and a 50 ms Interval, off the spring's loop: they
+  // still need an even clock, so the run keeps it, and dt is what passed since the last pass.
+  const json nodes = json::array({{{"id", "pd"}, {"type", "pd"}, {"params", {{"kp", 0}, {"kd", 1}}}},
+                                  {{"id", "dx"}, {"type", "graph"}},
+                                  {{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 50}}}},
+                                  {{"id", "ticks"}, {"type", "graph"}}});
+  const json edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}}, {{"from", {"pd", "u"}}, {"to", {"dx", "in"}}},
+                                  {{"from", {"tick", "y"}}, {"to", {"ticks", "in"}}}});
+  const auto run = spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-3}}}}, nodes, edges);
+  CHECK(run.t.size() == 1001);
+  CHECK(on_the_clock(run));
+  double worst = 0;
+  int pulses = 0;
+  for (const auto& m : run.messages) {
+    if (m["type"] != "signal") continue;
+    const double t = m["t"];
+    if (m["node"] == "dx" && t > 0.05) worst = std::max(worst, std::abs(m["v"].get<double>() + std::sin(t - 0.005)));  // Δx/Δt ≈ x'(t - dt/2)
+    if (m["node"] == "ticks" && m["v"].get<double>() > 0.5) ++pulses;
+  }
+  CHECK(worst < 1e-4);
+  CHECK(pulses >= 195);  // one every 50 ms for 10 s
+  CHECK(pulses <= 202);
+}
+
+TEST_CASE("a block on the auto solver follows the run's solver: no 'changes nothing' note") {
+  Collected out;
+  const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.duration = 0.1, .real_time = false}};
+  json graph = starter_graph();
+  graph["nodes"].push_back({{"id", "lag-1"}, {"type", "lag"}});
+  graph["edges"].push_back({{"from", {"slider-1", "x"}}, {"to", {"lag-1", "u"}}});
+  core::run("r", graph, starter_station(), station, out.emit(), nullptr, {}, {{"solver", "euler"}});
+  CHECK(std::ranges::none_of(out.messages, [](const json& m) {
+    return m["type"] == "log" && m.value("text", "").find("the solver settings change nothing") != std::string::npos;
   }));
 }

@@ -33,18 +33,23 @@ class Clock final : public Executor {
     const int steps = s.duration > 0 ? static_cast<int>(std::lround(s.duration / s.dt)) : 0;
     const double eps = 1e-9 * std::max(1.0, s.duration);
     bool fixed = true;  // every step so far the clock step: t is k·dt, as it always was
-    double t = 0;
+    double t = 0, framed = 0;
     for (int k = 0;; ++k) {
       if (run.cancelled()) return "cancelled";
       const double h = run.next_step(s.duration > 0 ? s.duration - t : 0);
       fixed = fixed && h == s.dt;
       run.at_time(t);
-      const json samples = run.pass();
+      const json samples = run.pass();  // blocks see dt as the step since the last pass
+      run.context().dt = h;              // the step the station objects now take
       const auto ended = run.advance();
       const bool last = s.duration > 0 && (fixed ? k == steps : t >= s.duration - eps);
       const auto progress = s.duration > 0 ? std::optional(last ? 1.0 : std::min(1.0, t / s.duration)) : std::nullopt;
-      // emit_every counts clock steps; a solver's own steps are already as long as it can make them
-      if (!fixed || k % s.emit_every == 0 || last || ended) run.frame(samples, progress);
+      // a frame every emit_every clock steps, or that much sim time when a solver sets the steps
+      const bool due = fixed ? k % s.emit_every == 0 : t - framed >= s.emit_every * s.dt - eps;
+      if (due || last || ended) {
+        run.frame(samples, progress);
+        framed = t;
+      }
       if (ended) {
         run.log("warn", *ended);
         break;

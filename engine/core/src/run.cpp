@@ -354,13 +354,31 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     return finish("failed");
   }
   emit_(scene_message(objects_, state_.get(), spec_.view));
-  // The solver advances Models only: a station whose objects step themselves (x += v·dt) can't
-  // follow a solver or tolerance picked in Run settings. Say so rather than change nothing silently.
+  const auto is_model = [](const StationItem& item) { return dynamic_cast<const toolkit::Model*>(item.instance.get()) != nullptr; };
+  // The solver advances Models and blocks whose `solver` is auto (a Lag, an Integrator): a station
+  // whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
+  // picked in Run settings. Say so rather than change nothing silently.
+  const bool auto_block = std::ranges::any_of(g_.nodes, [](const auto& entry) {
+    const Node& n = entry.second;
+    const auto text = n.text.find("solver");
+    return !n.commented && std::ranges::any_of(n.def.params, [](const toolkit::ParamDef& p) { return p.id == "solver"; }) &&
+           (text == n.text.end() || text->second.empty() || text->second == "auto");
+  });
   if (settings_.mode == RunSettings::Mode::Clock &&
       (settings_.solver != spec_.run.solver || !(settings_.solver_options == spec_.run.solver_options)) &&
-      std::ranges::none_of(objects_, [](const auto& item) { return dynamic_cast<const toolkit::Model*>(item.instance.get()); }))
-    log("warn", "the solver settings change nothing here: no station object is a Model the solver advances "
-                "(they step themselves every clock step, so only the clock step changes them)");
+      std::ranges::none_of(objects_, is_model) && !auto_block)
+    log("warn", "the solver settings change nothing here: no station object is a Model and no block follows the run's "
+                "solver (they step themselves every clock step, so only the clock step changes them)");
+  // An adaptive solver sets the run's steps only where nothing else depends on the clock: every
+  // station object a Model, no domain state, no wire into them, and no block but monitors. A block
+  // between steps would hold its output across a long step (a feedback loop off by far more than
+  // rtol), and a timer or a derivative would see a coarse, uneven clock; those keep the clock step.
+  solver_steps_ = !state_ && !objects_.empty() && std::ranges::all_of(objects_, is_model) &&
+                  std::ranges::all_of(g_.nodes, [](const auto& entry) {
+                    const Node& n = entry.second;
+                    return n.commented || n.object || (n.def.kind == toolkit::Kind::Monitor && n.def.outputs.empty());
+                  }) &&
+                  std::ranges::none_of(g_.wires, [&](const auto& wire) { return g_.nodes.at(wire.first.first).object != nullptr; });
   try {
     auto executor = spec_.executor ? spec_.executor(g_, settings_) : nullptr;
     if (!executor) executor = default_executor(g_, settings_);
@@ -496,6 +514,7 @@ void Run::at_time(double t) {
 }
 
 double Run::next_step(double left) {
+  if (!solver_steps_) return settings_.dt;
   double h = 0;
   for (const auto& item : objects_)
     if (const auto* model = dynamic_cast<const toolkit::Model*>(item.instance.get()))
@@ -503,11 +522,10 @@ double Run::next_step(double left) {
   if (h > 0) {
     const auto& o = settings_.solver_options;
     h = std::min(h, o.max_step > 0 ? o.max_step : settings_.duration > 0 ? std::max(settings_.dt, settings_.duration / 50) : 50 * settings_.dt);
-    if (left > 0 && h > left * 0.99) h = left;  // the end, not a sliver short of it
+    if (left > 0 && h > left) h = left;
   } else {
     h = settings_.dt;
   }
-  ctx_.dt = h;
   return h;
 }
 
