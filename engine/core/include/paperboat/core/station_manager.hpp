@@ -148,8 +148,10 @@ class StationManager {
   static bool free_port(int port, int timeout_ms = 2000);
   static bool stop_user_service(const std::string& unit_name);
 
-  // Runtime registry (/tmp/paperboat-runtime/station-<port>.json)
+  // Runtime registry (<runtime dir>/station-<port>.json): paperboat's runtime dir, paperboatd's
+  // (platform::runtime_dir()), so a Paperboat with a runtime dir of its own sees only its stations
   static std::filesystem::path runtime_dir();
+  static std::vector<std::filesystem::path> registry_dirs();  // the ones read: runtime_dir() first
   static std::filesystem::path runtime_record_path(int port);
   static void register_running_station(const RunningStation& station);
   static void unregister_running_station(int port);

@@ -85,6 +85,19 @@ fs::path shared_tmp_dir() {
 #endif
 }
 
+fs::path runtime_dir() {
+  const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  if (own && *own) return own;
+#ifdef _WIN32
+  return shared_tmp_dir() / "paperboat-runtime";
+#else
+  const char* xdg = std::getenv("XDG_RUNTIME_DIR");
+  if (xdg && *xdg) return fs::path(xdg) / "paperboat";
+  std::error_code ec;
+  return fs::temp_directory_path(ec) / ("paperboat-" + std::to_string(getuid()));
+#endif
+}
+
 std::string cmake_command(const fs::path& build_dir) {
   const auto from_cache = [](const fs::path& dir, std::string& out) {
     std::ifstream in(dir / "CMakeCache.txt");

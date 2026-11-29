@@ -429,8 +429,24 @@ bool StationManager::free_port(int port, int timeout_ms) {
   return true;
 }
 
-fs::path StationManager::runtime_dir() {
-  return platform::shared_tmp_dir() / "paperboat-runtime";
+fs::path StationManager::runtime_dir() { return platform::runtime_dir(); }
+
+std::vector<fs::path> StationManager::registry_dirs() {
+  std::vector<fs::path> dirs{runtime_dir()};
+  // shortcut: the beta's fixed registry, read (never written) so a station it runs is still found
+  // after an upgrade; drop it the release after. Not with a runtime dir of one's own: a test run's.
+  const fs::path legacy = platform::shared_tmp_dir() / "paperboat-runtime";
+  const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  if (!(own && *own) && legacy != dirs[0]) dirs.push_back(legacy);
+  return dirs;
+}
+
+// The runtime dir, made if missing: the user's alone (0700), as paperboatd makes it.
+static fs::path made_runtime_dir() {
+  std::error_code ec;
+  const fs::path dir = StationManager::runtime_dir();
+  if (fs::create_directories(dir, ec)) fs::permissions(dir, fs::perms::owner_all, ec);
+  return dir;
 }
 
 fs::path StationManager::runtime_record_path(int port) {
@@ -438,8 +454,7 @@ fs::path StationManager::runtime_record_path(int port) {
 }
 
 void StationManager::register_running_station(const RunningStation& station) {
-  std::error_code ec;
-  fs::create_directories(runtime_dir(), ec);
+  made_runtime_dir();
   const auto p = runtime_record_path(station.port);
 
   json doc = {
@@ -466,9 +481,8 @@ void StationManager::unregister_running_station(int port) {
 std::vector<RunningStation> StationManager::list_running_stations() {
   std::vector<RunningStation> result;
   std::vector<int> found_ports;
-  const auto rdir = runtime_dir();
-
-  if (fs::is_directory(rdir)) {
+  for (const auto& rdir : registry_dirs()) {
+    if (!fs::is_directory(rdir)) continue;
     std::error_code ec;
     for (const auto& entry : fs::directory_iterator(rdir, ec)) {
       if (!entry.is_regular_file()) continue;
@@ -590,7 +604,7 @@ fs::path StationManager::start_record_path(int pid) {
 
 void StationManager::write_start_record(StartingStation& b) {
   std::error_code ec;
-  fs::create_directories(runtime_dir(), ec);
+  made_runtime_dir();
   b.updated_at_ms = now_ms();
   if (b.started_at_ms == 0) b.started_at_ms = b.updated_at_ms;
   json doc = {{"name", b.name}, {"dir", b.dir.string()}, {"port", b.port}, {"pid", b.pid},
@@ -615,36 +629,38 @@ void StationManager::remove_start_record(int pid) {
 
 std::vector<StartingStation> StationManager::list_starting_stations() {
   std::vector<StartingStation> out;
-  std::error_code ec;
   const int64_t now = now_ms();
-  for (const auto& entry : fs::directory_iterator(runtime_dir(), ec)) {
-    const auto path = entry.path();
-    const std::string file = path.filename().string();
-    if (!file.starts_with("starting-") || path.extension() != ".json") continue;
-    StartingStation b;
-    try {
-      std::ifstream in(path);
-      const json doc = json::parse(in);
-      b.name = doc.value("name", "");
-      b.dir = doc.value("dir", "");
-      b.port = doc.value("port", 0);
-      b.pid = doc.value("pid", 0);
-      b.state = doc.value("state", "");
-      b.stage = doc.value("stage", "");
-      b.started_at_ms = doc.value("started_at_ms", int64_t{0});
-      b.updated_at_ms = doc.value("updated_at_ms", int64_t{0});
-      b.error = doc.value("error", "");
-    } catch (...) {
-      b.pid = 0;  // unreadable: pruned below
+  for (const auto& rdir : registry_dirs()) {
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(rdir, ec)) {
+      const auto path = entry.path();
+      const std::string file = path.filename().string();
+      if (!file.starts_with("starting-") || path.extension() != ".json") continue;
+      StartingStation b;
+      try {
+        std::ifstream in(path);
+        const json doc = json::parse(in);
+        b.name = doc.value("name", "");
+        b.dir = doc.value("dir", "");
+        b.port = doc.value("port", 0);
+        b.pid = doc.value("pid", 0);
+        b.state = doc.value("state", "");
+        b.stage = doc.value("stage", "");
+        b.started_at_ms = doc.value("started_at_ms", int64_t{0});
+        b.updated_at_ms = doc.value("updated_at_ms", int64_t{0});
+        b.error = doc.value("error", "");
+      } catch (...) {
+        b.pid = 0;  // unreadable: pruned below
+      }
+      // A failed start is kept a minute (its process has usually exited); any other dies with its process.
+      const bool stale = b.state == "failed" ? now - b.updated_at_ms > kFailedKeptMs : (b.pid <= 0 || !ProcessRunner::is_alive(b.pid));
+      if (stale) {
+        std::error_code rm;
+        fs::remove(path, rm);
+        continue;
+      }
+      out.push_back(std::move(b));
     }
-    // A failed start is kept a minute (its process has usually exited); any other dies with its process.
-    const bool stale = b.state == "failed" ? now - b.updated_at_ms > kFailedKeptMs : (b.pid <= 0 || !ProcessRunner::is_alive(b.pid));
-    if (stale) {
-      std::error_code rm;
-      fs::remove(path, rm);
-      continue;
-    }
-    out.push_back(std::move(b));
   }
   std::ranges::sort(out, [](const StartingStation& a, const StartingStation& b) {
     return std::tie(a.started_at_ms, a.updated_at_ms) < std::tie(b.started_at_ms, b.updated_at_ms);
@@ -1989,7 +2005,7 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   }
 
   fs::path log_path = runtime_dir() / ("smoke-" + std::to_string(smoke_port) + ".log");
-  fs::create_directories(runtime_dir());
+  made_runtime_dir();
 
   auto smoke_env = run_env(manifest, {});
   int station_pid = ProcessRunner::run_detached(launch_cmd, dir, smoke_env, log_path);

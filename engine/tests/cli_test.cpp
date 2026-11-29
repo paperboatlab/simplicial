@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <thread>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -112,9 +113,18 @@ TEST_CASE("StationManager port inspection and registry") {
   // Random high port should not be listening
   CHECK_FALSE(core::StationManager::is_port_listening(59483));
 
-  // Runtime registry paths
-  CHECK(core::StationManager::runtime_dir() == fs::path("/tmp/paperboat-runtime"));
-  CHECK(core::StationManager::runtime_record_path(51301) == fs::path("/tmp/paperboat-runtime/station-51301.json"));
+  // Runtime registry paths: paperboat's runtime dir (#97), the beta's /tmp one read too unless the dir is one's own
+  const auto kept = [](const char* name) { const char* v = std::getenv(name); return v ? std::optional<std::string>(v) : std::nullopt; };
+  const auto own = kept("PAPERBOAT_RUNTIME_DIR"), xdg = kept("XDG_RUNTIME_DIR");
+  const fs::path run = fs::temp_directory_path() / ("pb-test-run-" + std::to_string(getpid()));
+  unsetenv("PAPERBOAT_RUNTIME_DIR");
+  setenv("XDG_RUNTIME_DIR", "/run/user/test", 1);
+  CHECK(core::StationManager::runtime_dir() == fs::path("/run/user/test/paperboat"));
+  CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{"/run/user/test/paperboat", "/tmp/paperboat-runtime"});
+  setenv("PAPERBOAT_RUNTIME_DIR", run.c_str(), 1);
+  CHECK(core::StationManager::runtime_dir() == run);
+  CHECK(core::StationManager::registry_dirs() == std::vector<fs::path>{run});
+  CHECK(core::StationManager::runtime_record_path(51301) == run / "station-51301.json");
 
   // Register a mock running station
   core::RunningStation mock;
@@ -134,6 +144,10 @@ TEST_CASE("StationManager port inspection and registry") {
   // Unregister cleans up
   core::StationManager::unregister_running_station(59483);
   CHECK_FALSE(fs::exists(rec_path));
+  CHECK((fs::status(run).permissions() & fs::perms::all) == fs::perms::owner_all);
+  fs::remove_all(run);
+  own ? setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : unsetenv("PAPERBOAT_RUNTIME_DIR");
+  xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
 }
 
 TEST_CASE("StationManager check_station validates missing vs valid descriptors") {
