@@ -1621,6 +1621,13 @@ TEST_CASE("a feedback loop through a block keeps the clock step on an adaptive s
   for (const auto& [kp, kd, exact] : {std::tuple<double, double, std::function<double(double)>>{-0.5, 0, p_exact}, {0, -0.5, d_exact}}) {
     const auto [nodes, edges] = loop(kp, kd);
     const double reference = worst_error(spring_run({{"solver", "rk4"}}, nodes, edges), exact);
+    // the Console says why rk45 keeps the clock here
+    CHECK(std::ranges::any_of(spring_run({{"solver", "rk45"}}, nodes, edges).logs, [](const json& m) {
+      return m.value("text", "") == "rk45 runs on the 0.01 s clock: PD feeds the run; the tolerances set the steps only in a flow of Models and monitors";
+    }));
+    CHECK(std::ranges::none_of(spring_run({{"solver", "rk45"}}).logs, [](const json& m) {  // Model-only: no note
+      return m.value("text", "").find("runs on the 0.01 s clock") != std::string::npos;
+    }));
     for (const std::string solver : {"rk45", "cvode", "ida"}) {
       if (std::ranges::find(tk::solve::names(), solver) == tk::solve::names().end()) continue;
       for (const double rtol : {1e-3, 1e-6, 1e-9}) {

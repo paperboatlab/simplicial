@@ -379,6 +379,21 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
                     return n.commented || n.object || (n.def.kind == toolkit::Kind::Monitor && n.def.outputs.empty());
                   }) &&
                   std::ranges::none_of(g_.wires, [&](const auto& wire) { return g_.nodes.at(wire.first.first).object != nullptr; });
+  // An adaptive run solver held to the clock step: say why, or the tolerances seem to do nothing.
+  const bool adaptive = settings_.solver == "rk45" || settings_.solver == "cvode" || settings_.solver == "ida";
+  if (settings_.mode == RunSettings::Mode::Clock && adaptive && !solver_steps_ && std::ranges::any_of(objects_, is_model)) {
+    std::string blocks;
+    for (const auto& [id, n] : g_.nodes)
+      if (!n.commented && !n.object && !(n.def.kind == toolkit::Kind::Monitor && n.def.outputs.empty()) &&
+          blocks.find(n.def.label) == std::string::npos)
+        blocks += (blocks.empty() ? "" : ", ") + n.def.label;
+    char clock[48];
+    std::snprintf(clock, sizeof clock, "%g s", settings_.dt);
+    log("info", settings_.solver + " runs on the " + clock + " clock: " +
+                    (blocks.empty() ? std::string("the station's objects or wires between Models need it")
+                                    : blocks + " feed" + (blocks.find(',') == std::string::npos ? "s" : "") + " the run") +
+                    "; the tolerances set the steps only in a flow of Models and monitors");
+  }
   try {
     auto executor = spec_.executor ? spec_.executor(g_, settings_) : nullptr;
     if (!executor) executor = default_executor(g_, settings_);
