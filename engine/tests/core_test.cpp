@@ -1521,7 +1521,7 @@ struct Trace {
 };
 // The rig's blocks and objects, with base's (Interval) too.
 const tk::Catalog& spring_catalog() {
-  static const tk::Catalog catalog = tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"board\", \"control\"]\n", rig::registry());
+  static const tk::Catalog catalog = tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"board\", \"control\", \"math\", \"signal\"]\n", rig::registry());
   return catalog;
 }
 // `nodes` and `edges`: more of the graph, beside the spring and its graph `g`.
@@ -1623,10 +1623,10 @@ TEST_CASE("a feedback loop through a block keeps the clock step on an adaptive s
     const double reference = worst_error(spring_run({{"solver", "rk4"}}, nodes, edges), exact);
     // the Console says why rk45 keeps the clock here
     CHECK(std::ranges::any_of(spring_run({{"solver", "rk45"}}, nodes, edges).logs, [](const json& m) {
-      return m.value("text", "") == "rk45 runs on the 0.01 s clock: PD feeds the run; the tolerances set the steps only in a flow of Models and monitors";
+      return m.value("text", "") == "sample times: continuous, at rk45's steps: spring-1; discrete, every 0.01 s (rk45's steps stop at each): PD";
     }));
-    CHECK(std::ranges::none_of(spring_run({{"solver", "rk45"}}).logs, [](const json& m) {  // Model-only: no note
-      return m.value("text", "").find("runs on the 0.01 s clock") != std::string::npos;
+    CHECK(std::ranges::any_of(spring_run({{"solver", "rk45"}}).logs, [](const json& m) {  // Model-only: nothing discrete
+      return m.value("text", "") == "sample times: continuous, at rk45's steps: spring-1";
     }));
     for (const std::string solver : {"rk45", "cvode", "ida"}) {
       if (std::ranges::find(tk::solve::names(), solver) == tk::solve::names().end()) continue;
@@ -1784,4 +1784,116 @@ TEST_CASE("a scene.patch is stamped with the end of the step it shows, also on a
     }
     CHECK(patches > 10);
   }
+}
+namespace {
+
+// The spring's force from a Gain on x (k = -0.5): x'' = -1.5x, x = cos(√1.5 t). A Gain is
+// continuous (#108): evaluated at the solver's minor steps, it closes the loop without a hold.
+const json gain_loop_nodes = json::array({{{"id", "gain-1"}, {"type", "gain"}, {"params", {{"k", -0.5}}}}});
+const json gain_loop_edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"gain-1", "u"}}}, {{"from", {"gain-1", "y"}}, {"to", {"spring-1", "force"}}}});
+double cos15(double t) { return std::cos(std::sqrt(1.5) * t); }
+bool has(const std::string& solver) { return std::ranges::find(tk::solve::names(), solver) != tk::solve::names().end(); }
+
+}  // namespace
+
+TEST_CASE("continuous blocks run at the solver's minor steps: a loop through a Gain follows rtol (#108)") {
+  // rk4 on the clock: the loop no longer holds the Gain's output for a step.
+  const auto rk4 = spring_run({{"solver", "rk4"}}, gain_loop_nodes, gain_loop_edges);
+  CHECK(rk4.t.size() == 1001);
+  CHECK(worst_error(rk4, cos15) < 1e-7);
+  for (const std::string solver : {"rk45", "cvode", "ida"}) {
+    if (!has(solver)) continue;
+    std::vector<std::pair<double, std::size_t>> runs;  // worst error, samples
+    for (const double rtol : {1e-3, 1e-6, 1e-9}) {
+      const auto run = spring_run({{"solver", solver}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}, {"max_step", 10}}}},
+                                  gain_loop_nodes, gain_loop_edges);
+      INFO(solver << " rtol " << rtol << ": error " << worst_error(run, cos15) << " in " << run.t.size() << " samples");
+      CHECK(worst_error(run, cos15) < 300 * rtol);
+      CHECK_FALSE(on_the_clock(run));  // the solver's own steps: nothing discrete forces the clock
+      runs.emplace_back(worst_error(run, cos15), run.t.size());
+    }
+    INFO(solver << ": errors " << runs[0].first << ", " << runs[1].first << ", " << runs[2].first);
+    CHECK(runs[0].first > 10 * runs[1].first);  // the tolerance decides, and the trace shows it
+    CHECK(runs[1].first > 10 * runs[2].first);
+    CHECK(runs[0].second < runs[2].second);
+  }
+}
+
+TEST_CASE("a continuous PID around the plant: rk45's trace follows rtol (#108)") {
+  // The rig's continuous PID (its states the run's) on x drives the spring: no exact solution, so
+  // a tight run is the reference for x(10). n = 5: a faster derivative filter makes the loop stiff,
+  // and rk45's step is then held by stability, not by rtol (a job for cvode).
+  const json nodes = json::array({{{"id", "pid"}, {"type", "cpid"}, {"params", {{"kp", -2}, {"ki", -1}, {"kd", -0.5}, {"n", 5}}}}});
+  const json edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"pid", "e"}}}, {{"from", {"pid", "u"}}, {"to", {"spring-1", "force"}}}});
+  const auto at_end = [&](double rtol) {
+    const auto run = spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}, {"max_step", 10}}}}, nodes, edges);
+    REQUIRE(run.t.back() == 10);
+    return run;
+  };
+  const double reference = at_end(1e-12).x.back();
+  const auto loose = at_end(1e-3), tight = at_end(1e-7);  // measured: 1e-2 → 1.4e-2 off, 1e-4 → 3e-5, 1e-6 → 8e-7, 1e-8 → 9e-9
+  INFO("x(10): reference " << reference << ", rtol 1e-3 " << loose.x.back() << ", 1e-7 " << tight.x.back());
+  CHECK(loose.x != tight.x);  // not bit-identical: the tolerance reaches the loop
+  CHECK(std::abs(loose.x.back() - reference) > 10 * std::abs(tight.x.back() - reference));
+  CHECK(std::abs(tight.x.back() - reference) < 1e-6);
+  CHECK(loose.t.size() < tight.t.size());
+  CHECK(std::ranges::any_of(loose.logs, [](const json& m) {
+    return m.value("text", "") == "sample times: continuous, at rk45's steps: spring-1, Continuous PID";
+  }));
+}
+
+TEST_CASE("discrete blocks fire exactly on their hits beside continuous ones; inherited sample times (#108)") {
+  // The Gain loop (continuous), a PD on x (discrete: Δx/dt), a 50 ms Interval (discrete) and an
+  // Absolute fed by it (inherited: discrete). The hits force rk45's steps onto the clock.
+  json nodes = gain_loop_nodes, edges = gain_loop_edges;
+  for (const auto& n : json::array({{{"id", "pd"}, {"type", "pd"}, {"params", {{"kp", 0}, {"kd", 1}}}}, {{"id", "dx"}, {"type", "graph"}},
+                                    {{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 50}}}},
+                                    {{"id", "abs-1"}, {"type", "absolute"}}, {{"id", "ticks"}, {"type", "graph"}}}))
+    nodes.push_back(n);
+  for (const auto& e : json::array({{{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}}, {{"from", {"pd", "u"}}, {"to", {"dx", "in"}}},
+                                    {{"from", {"tick", "y"}}, {"to", {"abs-1", "u"}}}, {{"from", {"abs-1", "y"}}, {"to", {"ticks", "in"}}}}))
+    edges.push_back(e);
+  for (const std::string solver : {"rk45", "cvode", "ida"}) {
+    if (!has(solver)) continue;
+    const auto run = spring_run({{"solver", solver}, {"solver_options", {{"rtol", 1e-8}, {"atol", 1e-11}}}}, nodes, edges);
+    INFO(solver);
+    CHECK(run.t.size() == 1001);
+    CHECK(on_the_clock(run));
+    CHECK(worst_error(run, cos15) < 1e-6);  // the continuous loop is as exact as rtol, on the clock too
+    double worst = 0;
+    int pulses = 0;
+    for (const auto& m : run.messages) {
+      if (m["type"] != "signal") continue;
+      const double t = m["t"];
+      const double w = std::sqrt(1.5);
+      if (m["node"] == "dx" && t > 0.05) worst = std::max(worst, std::abs(m["v"].get<double>() + w * std::sin(w * (t - 0.005))));
+      if (m["node"] == "ticks" && m["v"].get<double>() > 0.5) ++pulses;
+    }
+    CHECK(worst < 1e-4);  // PD's dt is the step since its last hit
+    CHECK(pulses >= 195);
+    CHECK(pulses <= 202);
+    CHECK(std::ranges::any_of(run.logs, [&](const json& m) {
+      return m.value("text", "") == "sample times: continuous, at " + solver + "'s steps: spring-1, Gain; discrete, every 0.01 s (" +
+                                        solver + "'s steps stop at each): Interval, PD, Absolute";
+    }));
+  }
+}
+
+TEST_CASE("an algebraic loop through continuous blocks fails the run, naming it (#108)") {
+  // x into a Sum whose other input is a Gain on the Sum: s = x + 0.5·s, continuous, no state between
+  json nodes = gain_loop_nodes, edges = gain_loop_edges;
+  nodes.push_back({{"id", "s1"}, {"type", "sum"}});
+  nodes.push_back({{"id", "g1"}, {"type", "gain"}, {"params", {{"k", 0.5}}}});
+  edges.push_back({{"from", {"spring-1", "x"}}, {"to", {"s1", "a"}}});
+  edges.push_back({{"from", {"g1", "y"}}, {"to", {"s1", "b"}}});
+  edges.push_back({{"from", {"s1", "y"}}, {"to", {"g1", "u"}}});
+  Collected out;
+  const json station = {{"objects", {{{"id", "spring-1"}, {"type", "spring"}, {"props", {{"k", 1}, {"x0", 1}}}}}}};
+  json graph = {{"nodes", {{{"id", "spring-1"}, {"type", "spring"}}}}, {"edges", edges}};
+  for (const auto& n : nodes) graph["nodes"].push_back(n);
+  const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 1, .real_time = false}};
+  CHECK(core::run("r", graph, station, spec, out.emit(), nullptr, {}) == "failed");
+  CHECK(std::ranges::any_of(out.messages, [](const json& m) {
+    return m["type"] == "log" && m["level"] == "error" && m.value("text", "").find("an algebraic loop through continuous blocks (") != std::string::npos;
+  }));
 }

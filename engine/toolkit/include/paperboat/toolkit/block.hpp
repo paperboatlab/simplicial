@@ -485,6 +485,17 @@ class Block {
   // it). The default is none: an analysis may linearize a stateless block by differences of
   // step(), and names any other block it can't.
   virtual std::optional<LinearModel> linearize(const Values& /*in*/) const { return std::nullopt; }
+
+  // Continuous states (#108, Simulink's continuous sample time): a block in continuous form (an
+  // integrator, a transfer function, a continuous PID) gives how many it has, its state now, takes
+  // one, and gives its derivatives at its state for the inputs `in`. The run integrates them with
+  // the Models in one solver and calls step() (or outputs(), without feedthrough) at the solver's
+  // minor steps: step() must then give the outputs at its state and never integrate itself.
+  // shortcut: such a block doesn't run as lanes (BlockDef::elementwise), give it vector ports instead.
+  virtual std::size_t states() const { return 0; }
+  virtual std::vector<double> state() const { return {}; }
+  virtual void set_state(const std::vector<double>& /*x*/) {}
+  virtual std::vector<double> derivatives(const Context& /*ctx*/, const Values& /*in*/) const { return {}; }
 };
 
 // One instance of a block on a Step flow's path (a block with step ports). A path is at
