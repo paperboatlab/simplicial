@@ -205,13 +205,16 @@ class Run {
     Node* block = nullptr;            // a block's continuous states
     const Node* linked = nullptr;     // the Model's linked block, if it has one: its inputs
     std::size_t size = 0;
+    toolkit::solve::State scratch = {};  // its part of a minor step's state, reused
   };
   void sample_times();
   // dX/dt at (t, X) for every continuous state, the continuous blocks evaluated there.
   toolkit::solve::State derivatives(double t, const toolkit::solve::State& x);
   void put_states(const toolkit::solve::State& x);
   std::vector<Continuous> continuous_;
-  std::vector<std::string> minor_;  // what the derivatives evaluate, in order: Models' linked blocks, continuous blocks
+  std::vector<Node*> minor_;  // what the derivatives evaluate, in order: what a continuous state reads
+  // the held discrete outputs the minor steps read, and their value at the last hit
+  std::vector<std::pair<PortRef, std::optional<toolkit::Value>>> held_;
   bool hits_ = false;               // discrete blocks: every major step is a sample hit (the clock step)
   std::unique_ptr<toolkit::solve::Solver> solver_;  // the run's, over every continuous state
   std::chrono::steady_clock::time_point last_lag_warn_{};

@@ -85,6 +85,8 @@ struct TestPid final : tk::Block {
     prev = e;
     return {{"u", kp * e + ki * integral + kd * derivative}};
   }
+  // What step() would give, from a copy: an algebraic loop through it is solved at the hits.
+  std::optional<tk::Values> outputs_for(const tk::Context& ctx, const tk::Values& in) const override { return TestPid(*this).step(ctx, in); }
   bool set_param(std::string_view id, double value) override {
     double* gain = id == "kp" ? &kp : id == "ki" ? &ki : id == "kd" ? &kd : nullptr;
     if (gain) *gain = value;

@@ -47,7 +47,7 @@ class Model : public StationObject {
   // bounce) should name a solver of its own, until the engine has events and zero crossings.
   bool follows_run() const { return follows_run_; }
   // Its state, set by a run that integrates it (#108).
-  void set_x(solve::State x) { x_ = std::move(x); }
+  void set_x(const solve::State& x) { x_.assign(x.begin(), x.end()); }
 
   // Change the solver advancing this model.
   void set_solver(std::string_view solver);

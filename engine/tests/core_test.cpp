@@ -1635,7 +1635,9 @@ TEST_CASE("a feedback loop through a block keeps the clock step on an adaptive s
         INFO(solver << " kp " << kp << " kd " << kd << " rtol " << rtol << ": error " << worst_error(run, exact) << ", rk4 " << reference);
         CHECK(run.t.size() == 1001);
         CHECK(on_the_clock(run));
-        CHECK(worst_error(run, exact) < 1.5 * reference + 10 * rtol);
+        // cvode and ida start afresh at each hit the PD's output changes (a BDF's history is no history
+        // across a jump): at a loose rtol, their low-order start costs some accuracy
+        CHECK(worst_error(run, exact) < 1.5 * reference + (solver == "rk45" ? 10 : 100) * rtol);
       }
     }
   }
@@ -1896,4 +1898,93 @@ TEST_CASE("an algebraic loop through continuous blocks fails the run, naming it 
   CHECK(std::ranges::any_of(out.messages, [](const json& m) {
     return m["type"] == "log" && m["level"] == "error" && m.value("text", "").find("an algebraic loop through continuous blocks (") != std::string::npos;
   }));
+}
+
+TEST_CASE("cvode and ida finish runs whose free steps go past the next end (#109 review)") {
+  // CV_ONE_STEP may take a longer step than it proposed: the state at the end is interpolated, never a
+  // stop time behind the solver's own t ("tstop is behind current t").
+  const json pid = json::array({{{"id", "pid"}, {"type", "cpid"}, {"params", {{"kp", -2}, {"ki", -0.5}, {"kd", -0.5}, {"n", 10}}}}});
+  const json pid_edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"pid", "e"}}}, {{"from", {"pid", "u"}}, {"to", {"spring-1", "force"}}}});
+  for (const std::string solver : {"cvode", "ida"}) {
+    if (!has(solver)) continue;
+    for (const double rtol : {1e-2, 1e-3, 1e-4}) {
+      INFO(solver << " rtol " << rtol);
+      const auto open = spring_run({{"solver", solver}, {"solver_options", {{"rtol", rtol}}}});  // spring + graph, 10 s
+      CHECK(open.t.back() == 10);
+      CHECK(worst_error(open) < 300 * rtol);
+      const auto closed = spring_run({{"solver", solver}, {"solver_options", {{"rtol", rtol}}}}, pid, pid_edges);
+      CHECK(closed.t.back() == 10);
+    }
+  }
+}
+
+TEST_CASE("an algebraic loop runs at the hits unless a continuous state reaches its pure blocks (#109 review)") {
+  const auto ran = [](const json& nodes, const json& edges) {
+    Collected out;
+    const json station = {{"objects", {{{"id", "spring-1"}, {"type", "spring"}, {"props", {{"k", 1}, {"x0", 1}}}}}}};
+    json graph = {{"nodes", {{{"id", "spring-1"}, {"type", "spring"}}}}, {"edges", edges}};
+    for (const auto& n : nodes) graph["nodes"].push_back(n);
+    const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 1, .real_time = false}};
+    const bool done = core::run("r", graph, station, spec, out.emit(), nullptr, {}, {{"solver", "rk45"}}) == "done";
+    for (const auto& m : out.messages)
+      if (m["type"] == "log" && m["level"] == "error") UNSCOPED_INFO(m.value("text", ""));
+    return done;
+  };
+  const json sum_gain = json::array({{{"id", "s1"}, {"type", "sum"}}, {{"id", "g1"}, {"type", "gain"}, {"params", {{"k", 0.5}}}}});
+  // a Step into Sum ↔ Gain, the Model untouched: solved at the hits, as before
+  json nodes = sum_gain;
+  nodes.push_back({{"id", "step-1"}, {"type", "step"}});
+  CHECK(ran(nodes, json::array({{{"from", {"step-1", "y"}}, {"to", {"s1", "a"}}}, {{"from", {"g1", "y"}}, {"to", {"s1", "b"}}},
+                                {{"from", {"s1", "y"}}, {"to", {"g1", "u"}}}})));
+  // x into Sum ↔ a discrete PID: the loop has state, solved at the hits
+  CHECK(ran(json::array({{{"id", "s1"}, {"type", "sum"}}, {{"id", "pd"}, {"type", "pid"}, {"params", {{"kp", 0.5}}}}}),
+            json::array({{{"from", {"spring-1", "x"}}, {"to", {"s1", "a"}}}, {{"from", {"pd", "u"}}, {"to", {"s1", "b"}}},
+                         {{"from", {"s1", "y"}}, {"to", {"pd", "e"}}}})));
+}
+
+TEST_CASE("cvode around a discrete PID starts afresh at each hit its output changes (#109 review)") {
+  // The rig's PID (discrete: Δe/dt, Σe·dt) on x drives the spring: its output jumps at every hit, and
+  // BDF history from before a jump is no history for after it.
+  const json nodes = json::array({{{"id", "pid"}, {"type", "pid"}, {"params", {{"kp", -2}, {"ki", -0.5}, {"kd", -0.5}}}}});
+  const json edges = json::array({{{"from", {"spring-1", "x"}}, {"to", {"pid", "e"}}}, {{"from", {"pid", "u"}}, {"to", {"spring-1", "force"}}}});
+  const double reference = spring_run({{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-12}, {"atol", 1e-15}}}}, nodes, edges).x.back();
+  for (const std::string solver : {"cvode", "ida"}) {
+    if (!has(solver)) continue;
+    for (const double rtol : {1e-6, 1e-9}) {
+      const auto run = spring_run({{"solver", solver}, {"solver_options", {{"rtol", rtol}, {"atol", rtol * 1e-3}}}}, nodes, edges);
+      INFO(solver << " rtol " << rtol << ": x(10) " << run.x.back() << ", reference " << reference);
+      REQUIRE(run.t.back() == 10);
+      CHECK(std::abs(run.x.back() - reference) < 1e4 * rtol);
+    }
+  }
+}
+
+TEST_CASE("the minor steps evaluate only what a continuous state reads: a long chain to a Scope costs no more (#109 review)") {
+  // 1500 Gains from x to a graph, nothing fed back: evaluated at the major steps only, as fast as the
+  // same chain fed by a discrete block (on the clock).
+  const auto chain = [](const std::string& from) {
+    json nodes = json::array(), edges = json::array();
+    std::string last = from, port = from == "spring-1" ? "x" : "u";
+    for (int i = 0; i < 1500; ++i) {
+      const std::string id = "c" + std::to_string(i);
+      nodes.push_back({{"id", id}, {"type", "gain"}, {"params", {{"k", 1.0}}}});
+      edges.push_back({{"from", {last, port}}, {"to", {id, "u"}}});
+      last = id, port = "y";
+    }
+    nodes.push_back({{"id", "end"}, {"type", "graph"}});
+    edges.push_back({{"from", {last, "y"}}, {"to", {"end", "in"}}});
+    return std::pair{nodes, edges};
+  };
+  const auto timed = [](const json& nodes, const json& edges) {
+    const auto start = std::chrono::steady_clock::now();
+    spring_run({{"solver", "rk4"}, {"duration", 2}}, nodes, edges);
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  };
+  auto [continuous_nodes, continuous_edges] = chain("spring-1");
+  auto [clock_nodes, clock_edges] = chain("pd");
+  clock_nodes.push_back({{"id", "pd"}, {"type", "pd"}, {"params", {{"kp", 1}, {"kd", 0}}}});
+  clock_edges.push_back({{"from", {"spring-1", "x"}}, {"to", {"pd", "e"}}});
+  const double on_clock = timed(clock_nodes, clock_edges), continuous = timed(continuous_nodes, continuous_edges);
+  INFO("clock " << on_clock << " s, continuous " << continuous << " s");
+  CHECK(continuous < 2 * on_clock);
 }

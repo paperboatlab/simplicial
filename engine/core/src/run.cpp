@@ -533,11 +533,16 @@ void Run::live() {
 
 void Run::sample_times() {
   if (settings_.mode != RunSettings::Mode::Clock || g_.has_steps) return;  // a Step flow keeps the clock
-  std::set<std::string, std::less<>> continuous;  // nodes whose outputs change between sample hits
-  std::vector<std::string> discrete;              // what runs on the hits, in words
+  using Ids = std::set<std::string, std::less<>>;
   const auto add = [](std::string& list, const std::string& what) {
     if (list.find(what) == std::string::npos) list += (list.empty() ? "" : ", ") + what;
   };
+  const auto feeds = [&](const Ids& from, const std::string& id) {
+    return std::ranges::any_of(g_.wires, [&](const auto& w) { return w.first.first == id && from.contains(w.second.first); });
+  };
+  Ids continuous;                  // nodes whose outputs change between sample hits
+  std::vector<std::string> discrete;  // what runs on the hits, in words
+  Ids states;                      // the continuous states' nodes: auto Models' linked blocks, blocks with states
   for (auto& item : objects_) {
     auto* model = dynamic_cast<toolkit::Model*>(item.instance.get());
     const auto linked = g_.nodes.find(item.id);
@@ -546,59 +551,83 @@ void Run::sample_times() {
       const Node* from = linked != g_.nodes.end() && linked->second.object && !passive ? &linked->second : nullptr;
       continuous_.push_back({.model = model, .linked = from, .size = model->x().size()});
       continuous.insert(item.id);
+      states.insert(item.id);
     } else {
       discrete.push_back(item.id);  // it steps itself, or on a solver of its own, at the hits
     }
   }
   if (state_) discrete.push_back("the station's domain");
+  const auto pure = [](const Node& n) {
+    return n.block && n.block->states() == 0 && (n.commented || n.block->stateless()) && n.def.cacheable != false;
+  };
+  for (auto& [id, n] : g_.nodes)
+    if (n.block && !n.commented && n.block->states() > 0) states.insert(id);
+  // What a continuous state reaches, through blocks: a loop there must be solved at every minor step.
+  Ids reached = states;
+  for (bool more = true; more;) {
+    more = false;
+    for (const auto& [to, from] : g_.wires)
+      if (reached.contains(from.first) && !reached.contains(to.first) && g_.nodes.at(to.first).block) more = reached.insert(to.first).second;
+  }
+  // An algebraic loop runs at the hits, solved as before (inherited: discrete), unless it is made only
+  // of pure blocks and a continuous state reaches it: there it has no solution at the minor steps.
+  Ids looped;
+  for (const auto& [first, loop] : g_.loops) {
+    const bool all_pure = std::ranges::all_of(loop.blocks, [&](const std::string& b) { return pure(g_.nodes.at(b)); });
+    if (all_pure && std::ranges::any_of(loop.blocks, [&](const std::string& b) { return reached.contains(b); })) {
+      std::string through;
+      for (const auto& b : loop.blocks) through += (through.empty() ? "" : ", ") + b;
+      throw GraphError(first, "an algebraic loop through continuous blocks (" + through +
+                                  "): the solver evaluates them at its minor steps, where the loop has no solution; "
+                                  "put a block with state in it (a Delay, an Integrator) or close it through a Model");
+    }
+    looped.insert(loop.blocks.begin(), loop.blocks.end());
+  }
   std::string fast, slow;  // in words: what runs at the solver's steps, what at the hits
+  std::vector<std::string> evaluated;  // the continuous nodes, in order
   for (const auto& id : g_.order) {
     Node& n = g_.nodes.at(id);
     if (n.commented && n.comment_mode == "out") continue;
     if (n.object) {
       if (continuous.contains(id)) {
-        minor_.push_back(id);  // read at each minor step's state
+        evaluated.push_back(id);
         add(fast, id);
       }
       continue;
     }
     if (!n.block) continue;  // a monitor: it samples the major steps
-    const bool wired = std::ranges::any_of(g_.wires, [&](const auto& w) { return w.first.first == id; });
-    const bool fed = std::ranges::any_of(g_.wires, [&](const auto& w) { return w.first.first == id && continuous.contains(w.second.first); });
     if (n.block->states() > 0 && !n.commented) {
       continuous_.push_back({.block = &n, .size = n.block->states()});
-    } else {
-      const bool pure = (n.commented || n.block->stateless()) && n.def.cacheable != false;
-      if (!pure) {  // state of its own, a clock, keys or randomness (cacheable false): a discrete block
-        discrete.push_back(n.def.label);
-        add(slow, n.def.label);
-        continue;
-      }
-      if (wired && !fed) {  // inherited from discrete inputs: its outputs change only at the hits
-        add(slow, n.def.label);
-        continue;
-      }
+      n.block->integrated();  // its step() now gives outputs only
+    } else if (!pure(n)) {  // state of its own, a clock, keys or randomness (cacheable false): a discrete block
+      discrete.push_back(n.def.label);
+      add(slow, n.def.label);
+      continue;
+    } else if (looped.contains(id) ||
+               (std::ranges::any_of(g_.wires, [&](const auto& w) { return w.first.first == id; }) && !feeds(continuous, id))) {
+      add(slow, n.def.label);  // inherited from discrete inputs, or a loop solved at the hits
+      continue;
     }
     continuous.insert(id);
-    minor_.push_back(id);
+    evaluated.push_back(id);
     add(fast, n.def.label);
   }
-  if (continuous_.empty()) {
-    minor_.clear();
-    return;  // nothing to integrate: every block runs on the clock, as it always has
+  if (continuous_.empty()) return;  // nothing to integrate: every block runs on the clock, as it always has
+  // The minor steps evaluate only what a continuous state's derivatives read; the rest of the
+  // continuous blocks (a chain to a Scope) take their values at the major steps, exact there.
+  Ids needed;  // seeded with what the states' own inputs come from
+  for (const auto& [to, from] : g_.wires)
+    if (states.contains(to.first) && continuous.contains(from.first)) needed.insert(from.first);
+  for (bool more = true; more;) {
+    more = false;
+    for (const auto& [to, from] : g_.wires)
+      if (needed.contains(to.first) && continuous.contains(from.first) && !needed.contains(from.first)) more = needed.insert(from.first).second;
   }
-  for (const auto& [first, loop] : g_.loops) {
-    std::string through;
-    bool any = false;
-    for (const auto& b : loop.blocks) {
-      through += (through.empty() ? "" : ", ") + b;
-      any = any || continuous.contains(b);
-    }
-    if (any)
-      throw GraphError(first, "an algebraic loop through continuous blocks (" + through +
-                                  "): the solver evaluates them at its minor steps, where the loop has no solution; "
-                                  "put a block with state in it (a Delay, an Integrator) or close it through a Model");
-  }
+  for (const auto& id : evaluated)
+    if (needed.contains(id)) minor_.push_back(&g_.nodes.at(id));  // a Model's outputs are read at the minor step's state
+  // Held discrete outputs the minor steps read: when one changes at a hit, the solver starts afresh.
+  for (const auto& [to, from] : g_.wires)
+    if ((needed.contains(to.first) || states.contains(to.first)) && !continuous.contains(from.first)) held_.push_back({from, std::nullopt});
   hits_ = !discrete.empty();
   solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);
   char clock[48];
@@ -612,9 +641,9 @@ void Run::sample_times() {
 void Run::put_states(const toolkit::solve::State& x) {
   std::size_t at = 0;
   for (auto& c : continuous_) {
-    toolkit::solve::State part(x.begin() + static_cast<std::ptrdiff_t>(at), x.begin() + static_cast<std::ptrdiff_t>(at + c.size));
-    if (c.model) c.model->set_x(std::move(part));
-    else c.block->block->set_state(part);
+    c.scratch.assign(x.begin() + static_cast<std::ptrdiff_t>(at), x.begin() + static_cast<std::ptrdiff_t>(at + c.size));
+    if (c.model) c.model->set_x(c.scratch);
+    else c.block->block->set_state(c.scratch);
     at += c.size;
   }
 }
@@ -622,9 +651,9 @@ void Run::put_states(const toolkit::solve::State& x) {
 toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x) {
   ctx_.t = t;
   put_states(x);
-  for (const auto& id : minor_) {
-    const auto call = calling(id);
-    give_outputs(g_.nodes.at(id));
+  for (Node* node : minor_) {
+    const auto call = calling(node->id);
+    give_outputs(*node);
   }
   toolkit::solve::State dx;
   dx.reserve(x.size());
@@ -1169,6 +1198,27 @@ std::optional<std::string> Run::advance() {
       const auto part = c.model ? c.model->x() : c.block->block->state();
       x.insert(x.end(), part.begin(), part.end());
     }
+    // A held discrete output the continuous part reads changed at this hit: what the solver carries
+    // (rk45's step, a BDF's history) was for the old one, so it starts afresh (Simulink's reset).
+    const auto same = [](const std::optional<toolkit::Value>& a, const std::optional<toolkit::Value>& b) {
+      if (!a || !b || a->index() != b->index()) return !a && !b;
+      if (const auto* x = std::get_if<double>(&*a)) return *x == std::get<double>(*b);
+      if (const auto* x = std::get_if<toolkit::Vector>(&*a)) return *x == std::get<toolkit::Vector>(*b);
+      if (const auto* x = std::get_if<toolkit::Table>(&*a)) return *x == std::get<toolkit::Table>(*b);
+      if (const auto* x = std::get_if<std::string>(&*a)) return *x == std::get<std::string>(*b);
+      return false;  // a handle: taken as changed
+    };
+    bool changed = false;
+    for (auto& [from, last] : held_) {
+      const auto& out = outputs_[from.first];
+      const auto now = out.find(from.second);
+      std::optional<toolkit::Value> value = now == out.end() ? std::nullopt : std::optional(now->second);
+      if (!same(value, last)) {
+        changed = true;
+        last = std::move(value);
+      }
+    }
+    if (changed) solver_->restart();
     const double t = ctx_.t;
     solver_->step(x, t, ctx_.dt, [this](double at, const toolkit::solve::State& s) { return derivatives(at, s); });
     put_states(x);
