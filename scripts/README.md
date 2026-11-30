@@ -9,6 +9,7 @@ unless `JOBS` says otherwise (CI sets `JOBS=4`). A build goes through ccache whe
 | `test.sh [<ctest args>]` | the engine's tests (ctest) | after `build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
 | `check_bare_host.sh` | `check` on a bare Fedora host: no websockets or jsonschema, the protocol's conformance, a new C++ station | in `fedora:43` (CI); it fails on a machine with either module |
 | `changed.sh <name>=<paths>...` | whether a group of paths changed since the base (`BASE`), as `<name>=true\|false` | CI's `Changed paths`: what a pull request must run |
+| `lint-workflows.sh [<workflow>...]` | lint `.github/workflows/*.yml`: actionlint when installed, else a YAML parse | CI (Protocol types current); before you push a workflow change |
 | `pack.sh <folder> [<build>]` | the release tarball's folder | release.yml |
 | `check_bundle.py` | no optional toolkit in a release artifact | `--help` |
 | `package_station.py` | pack and verify a station package (.pst) | `--help` |
