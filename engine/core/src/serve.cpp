@@ -154,7 +154,7 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
     return respond(200, "text/plain; charset=utf-8", body.str());
   }
   // POST /__paperboat/station/install?port=: the start on that port failed for optional toolkits it needs (its
-  // status' `missing`): install them as `paperboat toolkit install` does (each brings what it requires), then start
+  // status' `missing`): install them as `simplicial toolkit install` does (each brings what it requires), then start
   // the station again on that port, answered once installed; the page waits on /__paperboat/status as for any start.
   if (path == "/__paperboat/station/install") {
     if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page installs a toolkit\n");
@@ -164,8 +164,18 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
     for (const auto& b : StationManager::list_starting_stations())
       if (b.port == std::stoi(port)) failed = b;  // the latest on the port
     if (!failed || failed->state != "failed" || failed->missing.empty()) return respond(404, "text/plain", "no start on that port is missing a toolkit\n");
-    for (const auto& name : failed->missing)
-      if (const auto r = toolkit::install_toolkit(name); !r.ok) return respond(502, "text/plain", name + ": " + r.message + "\n");
+    // what it does goes to the start's log, which the wait screen's Show log reads; one an earlier install brought
+    // with it (control brings optimization) is skipped, not built again
+    std::ofstream log(start_log(std::stoi(port)), std::ios::app);
+    const auto line = [&](std::string_view level, std::string_view text) { log << "[" << level << "] " << text << std::endl; };
+    for (const auto& name : failed->missing) {
+      const auto all = toolkit::list_toolkits(toolkit::find_repo_root());
+      if (std::ranges::any_of(all, [&](const toolkit::ToolkitEntry& t) { return t.name == name && t.installed; })) continue;
+      if (const auto r = toolkit::install_toolkit(name, {}, {}, {}, line); !r.ok) {
+        line("error", name + ": " + r.message);
+        return respond(502, "text/plain", name + ": " + r.message + "\n");
+      }
+    }
     const int pid = ProcessRunner::run_detached({platform::exe_path().string(), "start", failed->dir.string(), "--port", port}, {}, {}, start_log(std::stoi(port)));
     if (pid <= 0) return respond(500, "text/plain", "can't start " + failed->name + "\n");
     return respond(200, "application/json", json{{"port", std::stoi(port)}}.dump());

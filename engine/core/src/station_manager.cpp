@@ -1382,7 +1382,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
       std::string names, commands;
       for (const auto& n : start.missing) {
         names += (names.empty() ? "" : n == start.missing.back() ? " and " : ", ") + n;
-        commands += (commands.empty() ? "" : "; ") + ("paperboat toolkit install " + n);
+        commands += (commands.empty() ? "" : "; ") + ("simplicial toolkit install " + n);
       }
       return failed("needs the " + names + " toolkit" + (start.missing.size() > 1 ? "s" : "") + ", not installed (" + commands + ")");
     }

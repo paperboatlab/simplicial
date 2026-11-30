@@ -28,7 +28,7 @@ test("a station that needs a toolkit not installed: its start says so before a b
   // the start, as `paperboat example open` runs it: it fails at once, with the toolkit named, and never runs cmake
   const start = spawnSync(ENGINE, ["start", station, "--port", String(at)], { env, encoding: "utf8", timeout: 60_000 });
   assert.equal(start.status, 1);
-  assert.match(start.stderr, /needs the meshop toolkit, not installed \(paperboat toolkit install meshop\)/);
+  assert.match(start.stderr, /needs the meshop toolkit, not installed \(simplicial toolkit install meshop\)/);
   assert.doesNotMatch(start.stdout + start.stderr, /FATAL_ERROR|configuring|cmake/);
   assert.equal(fs.existsSync(path.join(station, "build")), false, "no build");
 
