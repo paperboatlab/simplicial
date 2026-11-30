@@ -94,7 +94,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: scripts/lint-workflows.sh  # a workflow GitHub can't parse never runs, and says so nowhere
       - run: python3 protocol/gen_ts.py --check
       # every workflow parses: release.yml didn't after #125, and GitHub ran none of its jobs, a tag's included
       - name: Workflows parse
