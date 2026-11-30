@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v5
         with: { fetch-depth: 2 }
       - id: c
-        run: scripts/changed.sh "engine=engine,protocol,bin,scripts,toolkits.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows"
+        run: scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows"
 
   engine:
     name: Engine (build and tests)
@@ -47,6 +47,11 @@ jobs:
           key: ccache-engine-${{ github.sha }}
           restore-keys: ccache-engine-
       - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON
+      # the toolkit registry is the platform's toolkits.toml (#132): its main branch, for the tests and the e2e below
+      - name: Toolkit registry
+        run: |
+          git clone -q --depth 1 https://github.com/paperboatlab/paperboat.git "$RUNNER_TEMP/platform"
+          echo "PAPERBOAT_DATA_DIR=$RUNNER_TEMP/platform" >> "$GITHUB_ENV"
       - run: scripts/test.sh
       # toolkits on a release install (#124): pack, `simplicial toolkit install control` (clones them and OSQP), a
       # control PID on the scratchpad, then the cart-pole example built against the release's SDK
