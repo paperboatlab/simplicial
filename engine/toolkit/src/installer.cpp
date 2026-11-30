@@ -558,9 +558,11 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
     if (!k.builtin) known_names.insert(k.name);
   }
 
+  // a built-in package (base, board, …) is never a toolkit to install, registry or none (#132)
+  const auto packages = builtins().packages();
   std::vector<std::string> reqs;
   auto add = [&](const std::string& name) {
-    if (name.empty() || name == "builtin") return;
+    if (name.empty() || name == "builtin" || std::ranges::find(packages, name) != packages.end()) return;
     if (!known_names.empty() && !known_names.contains(name)) return;
     if (std::ranges::find(reqs, name) == reqs.end()) reqs.push_back(name);
   };

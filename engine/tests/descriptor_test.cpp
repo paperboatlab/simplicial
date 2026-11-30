@@ -675,6 +675,9 @@ description = "Quadratic and linear programs."
   fs::remove(registry / "toolkits.toml");
   CHECK(tk::toolkit_registry(root).empty());
   CHECK(tk::list_toolkits(root, station_dir).size() == 1);
+  // ...and the built-in packages a station imports are never toolkits to install
+  std::ofstream(station_dir / "descriptor.toml") << "import = [\"base\", \"signal\"]\n";
+  CHECK(tk::load_toolkit_requirements(station_dir, tk::list_toolkits(root, station_dir)) == std::vector<std::string>{"opencv"});
   CHECK(tk::install_toolkit("opencv", "dev", root, {.source_dir = {}, .build_dir = {}, .skip_rebuild = true}, logger).message ==
         tk::kNoToolkitRegistry);
 
