@@ -11,11 +11,19 @@
 namespace paperboat::toolkit::signal {
 namespace {
 
-class Pulse final : public Generator {
+// On or off is a mode, as a Relay's (#158 review): it changes only at a major step (where a crossing of an edge
+// ends one), and holds while the solver tries a point inside a step, so an Integrator after it is exact on any
+// solver, fixed-step too.
+class Pulse final : public Block {
  public:
   Pulse(double amplitude, double period, double width, double delay)
       : amplitude_(amplitude), period_(period), width_(width / 100), delay_(delay) {}
-  double value(double t) const override { return t >= delay_ && phase(t) < width_ ? amplitude_ : 0.0; }
+  Values step(const Context& ctx, const Values& in) override {
+    const double t = in.contains("t") ? get_or(in, "t") : ctx.t;
+    if (!ctx.minor || !known_) on_ = t >= delay_ && phase(t) < width_, known_ = true;
+    return {{"y", on_ ? amplitude_ : 0.0}};
+  }
+  bool stateless() const override { return true; }  // its mode is its input's and t's again at the next major step
   // the start (t − delay) and, within a period, the phase past the width: its rising edge is where the phase
   // wraps (+ to −), its falling edge where it passes the width (− to +)
   std::vector<double> zero_crossings(const Context& ctx, const Values& in) const override {
@@ -29,6 +37,7 @@ class Pulse final : public Generator {
     return p < 0 ? p + 1 : p;
   }
   double amplitude_, period_, width_, delay_;
+  bool on_ = false, known_ = false;
 };
 
 }  // namespace
