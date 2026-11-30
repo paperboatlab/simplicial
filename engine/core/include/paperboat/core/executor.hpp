@@ -42,6 +42,16 @@ class Calling {
   int exceptions_;
 };
 
+// While alive, the run is at a point inside a step (Context::minor): blocks with modes keep them.
+struct Minor {
+  explicit Minor(toolkit::Context& c) : ctx(c), was(c.minor) { ctx.minor = true; }
+  Minor(const Minor&) = delete;
+  Minor& operator=(const Minor&) = delete;
+  ~Minor() { ctx.minor = was; }
+  toolkit::Context& ctx;
+  bool was;
+};
+
 // A discrete sample time of its own (#126): hits at offset + k·period, s.
 struct Rate {
   double period = 0, offset = 0;

@@ -771,6 +771,7 @@ void Run::put_states(const toolkit::solve::State& x) {
 }
 
 toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x) {
+  const Minor inside(ctx_);
   ctx_.t = t;
   put_states(x);
   for (Node* node : minor_) {
@@ -1058,6 +1059,7 @@ void Run::log_between(double t0, double h, const toolkit::solve::State& x0, cons
   const auto f1 = x1.empty() ? toolkit::solve::State{} : derivatives(t0 + h, x1);
   toolkit::solve::State x(x1.size());
   logging_ = true;
+  const Minor inside(ctx_);
   for (const double tau : at) {
     if (!x1.empty()) {
       const double s = (tau - t0) / h, s2 = s * s, s3 = s2 * s;
@@ -1609,6 +1611,7 @@ std::optional<std::string> Run::advance() {
 // Every continuous block evaluated at (t, x), then their zero crossings and the Models' events, in order;
 // crossing_owner_ says whose each is.
 toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
+  const Minor inside(ctx_);
   ctx_.t = t;
   if (!x.empty()) put_states(x);
   for (Node* n : continuous_nodes_) {
@@ -1626,7 +1629,7 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
     }
   for (Node* n : continuous_nodes_)
     if (n->block && !asleep(n))
-      for (const double v : n->block->zero_crossings(inputs_of(*n))) {
+      for (const double v : n->block->zero_crossings(ctx_, inputs_of(*n))) {
         g.push_back(v);
         crossing_owner_.emplace_back(kNoModel, 0);
       }

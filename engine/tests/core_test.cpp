@@ -2630,3 +2630,82 @@ TEST_CASE("a story's continuous states hold while no path is at it, and go on wh
   const auto held = std::ranges::count_if(g, [](const auto& s) { return std::abs(s.second - 0.49) < 1e-9; });
   CHECK(held > 20);  // through the Wait (0.25 s at 0.01 s), not climbing
 }
+
+// ---- Simulink's discrete and switching blocks (#126, approved by the owner) ----
+
+namespace {
+
+// `block` fed by `source`'s y, into a Graph `g`: its samples.
+Samples through(const json& source, const json& block, const std::string& port, const json& settings, double duration) {
+  return sample_run({{"nodes", {source, block, {{"id", "g"}, {"type", "graph"}}}},
+                     {"edges", {{{"from", {source["id"], "y"}}, {"to", {block["id"], port}}}, {{"from", {block["id"], "y"}}, {"to", {"g", "in"}}}}}},
+                    settings, duration);
+}
+// the last hit of period T at or before t
+double last_hit(double t, double T) { return T * std::floor(t / T + 1e-9); }
+
+}  // namespace
+
+TEST_CASE("Unit delay, Zero-order hold, Discrete integrator and Rate transition at their own rates, exactly (#126)") {
+  const json ramp = {{"id", "r"}, {"type", "ramp"}};
+  const json sine = {{"id", "s"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}};
+  const json one = {{"id", "k"}, {"type", "constant"}};
+  const auto all = [](const Samples& run, const std::function<double(double)>& exact) {
+    for (const auto& [t, v] : run.by_node.at("g")) REQUIRE_THAT(v, WithinAbs(exact(t), 1e-9));
+    return run.by_node.at("g").size();
+  };
+  // z⁻¹ every 0.1 s: the Ramp at the previous hit, 0 before
+  CHECK(all(through(ramp, {{"id", "d"}, {"type", "unit_delay"}, {"params", {{"sample_time", 0.1}}}}, "u", {{"solver", "rk4"}}, 1),
+            [](double t) { return std::max(0.0, last_hit(t, 0.1) - 0.1); }) == 101);
+  // ZOH every 0.25 s: sin(πt) at the last hit
+  CHECK(all(through(sine, {{"id", "z"}, {"type", "zoh"}, {"params", {{"sample_time", 0.25}}}}, "u", {{"solver", "rk4"}}, 2),
+            [](double t) { return std::sin(std::numbers::pi * last_hit(t, 0.25)); }) == 201);
+  // forward Euler of 1 every 0.1 s: the sum before this hit's input, 0.1·k (a Number and it: nothing continuous or
+  // on the clock, so the run steps from hit to hit)
+  CHECK(all(through(one, {{"id", "i"}, {"type", "discrete_integrator"}, {"params", {{"sample_time", 0.1}}}}, "u", {{"solver", "rk4"}}, 1),
+            [](double t) { return last_hit(t, 0.1); }) == 11);
+  // Rate transition every 0.2 s: hold (the Ramp at the last hit), delay (at the hit before, 0 first)
+  CHECK(all(through(ramp, {{"id", "rt"}, {"type", "rate_transition"}, {"params", {{"sample_time", 0.2}}}}, "u", {{"solver", "rk4"}}, 1),
+            [](double t) { return last_hit(t, 0.2); }) == 101);
+  CHECK(all(through(ramp, {{"id", "rt"}, {"type", "rate_transition"}, {"params", {{"sample_time", 0.2}, {"mode", "delay"}}}}, "u",
+                    {{"solver", "rk4"}}, 1),
+            [](double t) { return std::max(0.0, last_hit(t, 0.2) - 0.2); }) == 101);
+}
+
+TEST_CASE("Relay, Pulse and Signal switch: a step ends at each switch, and what integrates them is exact (#126)") {
+  const json loose = {{"solver", "rk45"}, {"solver_options", {{"rtol", 1e-9}, {"atol", 1e-12}}}};
+  const auto stepped_at = [](const Samples& run, double t) {
+    return std::ranges::any_of(run.by_node.at("g"), [&](const auto& s) { return std::abs(s.first - t) < 1e-9; });
+  };
+  // sin(πt) → Relay (on at 0.5, off at −0.5, 1 or 0) → Integrator: on over [1/6, 7/6) and [13/6, 2.5]
+  const json relay = {{"nodes", {{{"id", "s"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
+                                 {{"id", "relay"}, {"type", "relay"}, {"params", {{"on_at", 0.5}, {"off_at", -0.5}}}},
+                                 {{"id", "int"}, {"type", "integrator"}},
+                                 {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges", {{{"from", {"s", "y"}}, {"to", {"relay", "u"}}}, {{"from", {"relay", "y"}}, {"to", {"int", "u"}}},
+                                 {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+  const auto r = sample_run(relay, loose, 2.5);
+  for (const double edge : {1.0 / 6, 7.0 / 6, 13.0 / 6}) CHECK(stepped_at(r, edge));
+  CHECK_THAT(r.by_node.at("g").back().second, WithinAbs(1.0 + (2.5 - 13.0 / 6), 1e-6));
+  // Pulse (2 for 30 % of each 1 s, from 0.2 s) → Integrator: 0.6 a period; 3 s: [0.2, 0.5], [1.2, 1.5], [2.2, 2.5]
+  const json pulse = {{"nodes", {{{"id", "p"}, {"type", "pulse"}, {"params", {{"amplitude", 2}, {"period", 1}, {"width", 30}, {"delay", 0.2}}}},
+                                 {{"id", "int"}, {"type", "integrator"}},
+                                 {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges", {{{"from", {"p", "y"}}, {"to", {"int", "u"}}}, {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+  const auto p = sample_run(pulse, loose, 3);
+  for (const double edge : {0.2, 0.5, 1.2, 1.5, 2.2, 2.5}) CHECK(stepped_at(p, edge));
+  CHECK_THAT(p.by_node.at("g").back().second, WithinAbs(1.8, 1e-6));
+  // Signal switch: 1 while sin(πt) ≥ 0.5, else −1, integrated over 2 s: 2/3 − 4/3
+  const json sw = {{"nodes", {{{"id", "s"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},
+                              {{"id", "plus"}, {"type", "constant"}, {"params", {{"value", 1}}}},
+                              {{"id", "minus"}, {"type", "constant"}, {"params", {{"value", -1}}}},
+                              {{"id", "sw"}, {"type", "signal_switch"}, {"params", {{"threshold", 0.5}}}},
+                              {{"id", "int"}, {"type", "integrator"}},
+                              {{"id", "g"}, {"type", "graph"}}}},
+                   {"edges", {{{"from", {"plus", "y"}}, {"to", {"sw", "u1"}}}, {{"from", {"s", "y"}}, {"to", {"sw", "u2"}}},
+                              {{"from", {"minus", "y"}}, {"to", {"sw", "u3"}}}, {{"from", {"sw", "y"}}, {"to", {"int", "u"}}},
+                              {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+  const auto s = sample_run(sw, loose, 2);
+  for (const double edge : {1.0 / 6, 5.0 / 6}) CHECK(stepped_at(s, edge));
+  CHECK_THAT(s.by_node.at("g").back().second, WithinAbs(2.0 / 3 - 4.0 / 3, 1e-6));
+}
