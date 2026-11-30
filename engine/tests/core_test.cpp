@@ -2106,6 +2106,15 @@ TEST_CASE("sample times propagate: inherited from the inputs, constants, discret
     REQUIRE(std::abs(g[i].second - (std::sin(2 * std::numbers::pi * g[i].first) + 6)) < 1e-9);
   }
   CHECK(run.logged("sample times: continuous, at rk45's steps: Sine, Sum; discrete, every 0.01 s (rk45's steps stop at each): Interval, Absolute; constant: Number, Gain"));
+  // No continuous state, and the Interval's hits hold every step to the clock: no solver setting changes
+  // anything (rk45 and Euler draw the same), so the run says so, as before (#116; #142 review).
+  const auto finished = std::ranges::find_if(run.messages, [](const json& m) { return m["type"] == "run.finished"; });
+  REQUIRE(finished != run.messages.end());
+  CHECK(finished->value("integrated", "") == "none");
+  CHECK(std::ranges::any_of(run.messages, [](const json& m) {
+    return m.value("text", "").find("the solver settings change nothing here") != std::string::npos;
+  }));
+  CHECK(sample_run(graph, {{"solver", "euler"}}).by_node.at("g") == g);
   // nothing continuous: as before, every block on the clock and the solver settings change nothing
   const json discrete_only = {{"nodes", {{{"id", "k"}, {"type", "constant"}}, {{"id", "g"}, {"type", "graph"}}}},
                               {"edges", {{{"from", {"k", "y"}}, {"to", {"g", "in"}}}}}};
@@ -2114,6 +2123,24 @@ TEST_CASE("sample times propagate: inherited from the inputs, constants, discret
   const auto done = std::ranges::find_if(still.messages, [](const json& m) { return m["type"] == "run.finished"; });
   REQUIRE(done != still.messages.end());
   CHECK(done->value("integrated", "") == "none");
+}
+
+TEST_CASE("a generator with its t wired, or an f(t) of other inputs, inherits its sample time, as Simulink's Fcn (#126)") {
+  const json graph = {{"nodes",
+                       {{{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 50}}}},
+                        {{"id", "shaped"}, {"type", "ease"}},  // t wired: a function of the Interval
+                        {{"id", "k"}, {"type", "constant"}},
+                        {{"id", "twice"}, {"type", "function"}, {"params", {{"f", "2 * u"}}}},  // of a Number only
+                        {{"id", "wave"}, {"type", "function"}, {"params", {{"f", "sin(t)"}}}},  // of the clock
+                        {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"tick", "y"}}, {"to", {"shaped", "t"}}},
+                        {{"from", {"k", "y"}}, {"to", {"twice", "u"}}},
+                        {{"from", {"wave", "y"}}, {"to", {"g", "in"}}}}}};
+  const auto run = sample_run(graph, {{"solver", "rk4"}}, 1);
+  CHECK(run.times["shaped"] == json{{"kind", "discrete"}, {"period", 0.01}});
+  CHECK(run.times["twice"] == json{{"kind", "constant"}});
+  CHECK(run.times["wave"] == json{{"kind", "continuous"}});
 }
 
 TEST_CASE("a Step flow's signal blocks get sample times too, at the Step flow's clock (#126)") {

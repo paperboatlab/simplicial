@@ -374,7 +374,9 @@ std::string Run::go(const json& graph_given, const json& station_given, const js
     return finish("failed");
   }
   // A continuous block (a Sine) is evaluated at the solver's steps, so it follows the solver too.
-  const bool follows = std::ranges::any_of(objects_, is_model) || auto_block || (continuous_blocks_ && !g_.has_steps);
+  // (With no continuous state, the hits of a discrete block hold every step to the clock: nothing follows it then.)
+  const bool follows = std::ranges::any_of(objects_, is_model) || auto_block ||
+                       (continuous_blocks_ && !g_.has_steps && (!continuous_.empty() || !hits_));
   if (settings_.mode == RunSettings::Mode::Clock &&
       (settings_.solver != spec_.run.solver || !(settings_.solver_options == spec_.run.solver_options)) && !follows)
     log("warn", "the solver settings change nothing here: no station object is a Model and no block follows the run's "
@@ -617,6 +619,10 @@ void Run::sample_times() {
     }
     if (!n.block) continue;  // a monitor: it samples the major steps
     const bool wired = std::ranges::any_of(g_.wires, [&](const auto& w) { return w.first.first == id; });
+    // Declared continuous, it reads the run clock: a Sine with its t unwired, Now, f(t) with t unwired. With t
+    // wired, or an f(t) of other inputs only, it is a function of its inputs and inherits, as Simulink's Fcn.
+    const bool has_t = std::ranges::any_of(n.def.inputs, [](const toolkit::PortDef& p) { return p.id == "t"; });
+    const bool clock = n.def.sample_time == "continuous" && (has_t ? !g_.wires.contains({id, "t"}) : n.def.inputs_from.empty());
     if (n.block->states() > 0 && !n.commented && !steps) {
       continuous_.push_back({.block = &n, .size = n.block->states()});
       n.block->integrated();  // its step() now gives outputs only
@@ -625,13 +631,13 @@ void Run::sample_times() {
       add(slow, n.def.label);
       kind(id, "discrete");
       continue;
-    } else if (looped.contains(id) || (wired && n.def.sample_time != "continuous" && !feeds(continuous, id) && !std::ranges::all_of(g_.wires, [&](const auto& w) {
+    } else if (looped.contains(id) || (wired && !clock && !feeds(continuous, id) && !std::ranges::all_of(g_.wires, [&](const auto& w) {
                                          return w.first.first != id || constant.contains(w.second.first);
                                        }))) {
       add(slow, n.def.label);  // inherited from discrete inputs, or a loop solved at the hits
       kind(id, "discrete");
       continue;
-    } else if (n.def.sample_time == "constant" || (n.def.sample_time != "continuous" && !feeds(continuous, id))) {
+    } else if (n.def.sample_time == "constant" || (!clock && !feeds(continuous, id))) {
       constant.insert(id);  // a Constant, or inherited from constants only (or from nothing)
       add(fixed, n.def.label);
       kind(id, "constant");

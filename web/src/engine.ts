@@ -301,6 +301,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
         metrics: {},
         monitorStates: {},
         frames: {},
+        sampleTimes: {},  // the run's come in run.sample_times; a run with none (a run-once) leaves none
       };
     case "run.progress":
       return s.run?.id === m.run ? { ...s, run: { ...s.run, progress: m.fraction } } : s;

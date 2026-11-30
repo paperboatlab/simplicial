@@ -69,4 +69,5 @@ test("run.sample_times: the run's resolved sample times, by node, for View › S
   const s = play([{ type: "run.started", run: "r1" }, { type: "run.sample_times", run: "r1", nodes }]);
   assert.deepEqual(s.sampleTimes, nodes);
   assert.deepEqual(play([{ type: "run.sample_times", run: "old", nodes: {} }], s).sampleTimes, nodes, "another run's are ignored");
+  assert.deepEqual(play([{ type: "run.started", run: "r2" }], s).sampleTimes, {}, "a new run starts without the last one's");
 });
