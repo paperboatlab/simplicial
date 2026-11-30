@@ -5,6 +5,7 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <numbers>
 #include <tuple>
 #include <optional>
 #include <stdexcept>
@@ -2006,4 +2007,129 @@ TEST_CASE("the minor steps evaluate only what a continuous state reads: a long c
   const double on_clock = timed(clock_nodes, clock_edges), continuous = timed(continuous_nodes, continuous_edges);
   INFO("clock " << on_clock << " s, continuous " << continuous << " s");
   CHECK(continuous < 2 * on_clock);
+}
+
+namespace {
+
+// A graph on no station objects, its graph monitors' samples by node (#126).
+struct Samples {
+  std::map<std::string, std::vector<std::pair<double, double>>> by_node;
+  std::vector<json> messages;
+  json times;  // run.sample_times' nodes
+  bool logged(const std::string& text) const {
+    return std::ranges::any_of(messages, [&](const json& m) { return m["type"] == "log" && m.value("text", "") == text; });
+  }
+};
+const tk::Catalog& sample_catalog() {
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"board\", \"control\", \"math\", \"signal\", \"step\"]\n", rig::registry());
+  return catalog;
+}
+Samples sample_run(const json& graph, const json& settings, double duration = 10) {
+  Collected out;
+  const core::Station spec{.engine = "test", .catalog = &sample_catalog(), .run = {.duration = duration, .real_time = false}};
+  REQUIRE(core::run("r", graph, json{{"objects", json::array()}}, spec, out.emit(), nullptr, {}, settings) == "done");
+  Samples s;
+  s.messages = out.messages;
+  for (const auto& m : out.messages) {
+    if (m["type"] == "signal" && m["v"].is_number()) s.by_node[m["node"]].emplace_back(m["t"], m["v"]);
+    if (m["type"] == "run.sample_times") s.times = m["nodes"];
+  }
+  return s;
+}
+const json sine_to_graph = {{"nodes", {{{"id", "sine"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}}, {{"id", "g"}, {"type", "graph"}}}},
+                            {"edges", {{{"from", {"sine", "y"}}, {"to", {"g", "in"}}}}}};
+
+}  // namespace
+
+TEST_CASE("a Sine on its own is continuous: it follows the solver's steps and max step (#126)") {
+  const auto exact = [](double t) { return std::sin(std::numbers::pi * t); };
+  const auto check_exact = [&](const Samples& s) {
+    for (const auto& [t, v] : s.by_node.at("g")) REQUIRE(std::abs(v - exact(t)) < 1e-12);  // evaluated at each major step, exactly
+  };
+  // A fixed-step solver: the clock step, as it always was.
+  const auto rk4 = sample_run(sine_to_graph, {{"solver", "rk4"}});
+  CHECK(rk4.by_node.at("g").size() == 1001);
+  check_exact(rk4);
+  // rk45 with no state to control: its largest step, a fiftieth of the run (0.2 s) by default, as Simulink's.
+  const auto coarse = sample_run(sine_to_graph, {{"solver", "rk45"}});
+  CHECK(coarse.by_node.at("g").size() == 51);
+  CHECK(std::abs(coarse.by_node.at("g")[1].first - 0.2) < 1e-9);
+  check_exact(coarse);
+  // max step decides how finely the sine is drawn
+  const auto fine = sample_run(sine_to_graph, {{"solver", "rk45"}, {"solver_options", {{"max_step", 0.05}}}});
+  CHECK(fine.by_node.at("g").size() == 201);
+  CHECK(std::abs(fine.by_node.at("g").back().first - 10) < 1e-9);
+  check_exact(fine);
+  // It follows the solver: no "changes nothing" note, Run settings hears "solver", the Console and run.sample_times say why.
+  CHECK(std::ranges::none_of(coarse.messages, [](const json& m) {
+    return m.value("text", "").find("the solver settings change nothing") != std::string::npos;
+  }));
+  const auto done = std::ranges::find_if(coarse.messages, [](const json& m) { return m["type"] == "run.finished"; });
+  REQUIRE(done != coarse.messages.end());
+  CHECK(done->value("integrated", "") == "solver");
+  CHECK(coarse.logged("sample times: continuous, at rk45's steps: Sine"));
+  CHECK(coarse.times == json{{"sine", {{"kind", "continuous"}}}});
+}
+
+TEST_CASE("sample times propagate: inherited from the inputs, constants, discrete hits (#126)") {
+  // Number → Gain: constant. Sine + Number → Sum: continuous. Interval → Absolute: discrete, at the clock.
+  const json graph = {
+      {"nodes",
+       {{{"id", "k"}, {"type", "constant"}, {"params", {{"value", 2}}}},
+        {{"id", "gain"}, {"type", "gain"}, {"params", {{"k", 3}}}},
+        {{"id", "sine"}, {"type", "sine"}},
+        {{"id", "sum"}, {"type", "sum"}},
+        {{"id", "tick"}, {"type", "interval"}, {"params", {{"interval", 50}}}},
+        {{"id", "abs-1"}, {"type", "absolute"}},
+        {{"id", "g"}, {"type", "graph"}},
+        {{"id", "h"}, {"type", "graph"}}}},
+      {"edges",
+       {{{"from", {"k", "y"}}, {"to", {"gain", "u"}}},
+        {{"from", {"sine", "y"}}, {"to", {"sum", "a"}}},
+        {{"from", {"gain", "y"}}, {"to", {"sum", "b"}}},
+        {{"from", {"sum", "y"}}, {"to", {"g", "in"}}},
+        {{"from", {"tick", "y"}}, {"to", {"abs-1", "u"}}},
+        {{"from", {"abs-1", "y"}}, {"to", {"h", "in"}}}}}};
+  const auto run = sample_run(graph, {{"solver", "rk45"}});
+  CHECK(run.times == json{{"k", {{"kind", "constant"}}},
+                          {"gain", {{"kind", "constant"}}},
+                          {"sine", {{"kind", "continuous"}}},
+                          {"sum", {{"kind", "continuous"}}},
+                          {"tick", {{"kind", "discrete"}, {"period", 0.01}}},
+                          {"abs-1", {{"kind", "discrete"}, {"period", 0.01}}}});
+  // the Interval's hits are forced major steps: rk45 keeps the clock, every hit exact
+  const auto& g = run.by_node.at("g");
+  CHECK(g.size() == 1001);
+  for (std::size_t i = 0; i < g.size(); ++i) {
+    REQUIRE(std::abs(g[i].first - static_cast<double>(i) * 0.01) < 1e-9);
+    REQUIRE(std::abs(g[i].second - (std::sin(2 * std::numbers::pi * g[i].first) + 6)) < 1e-9);
+  }
+  CHECK(run.logged("sample times: continuous, at rk45's steps: Sine, Sum; discrete, every 0.01 s (rk45's steps stop at each): Interval, Absolute; constant: Number, Gain"));
+  // nothing continuous: as before, every block on the clock and the solver settings change nothing
+  const json discrete_only = {{"nodes", {{{"id", "k"}, {"type", "constant"}}, {{"id", "g"}, {"type", "graph"}}}},
+                              {"edges", {{{"from", {"k", "y"}}, {"to", {"g", "in"}}}}}};
+  const auto still = sample_run(discrete_only, {{"solver", "rk45"}});
+  CHECK(still.by_node.at("g").size() == 1001);
+  const auto done = std::ranges::find_if(still.messages, [](const json& m) { return m["type"] == "run.finished"; });
+  REQUIRE(done != still.messages.end());
+  CHECK(done->value("integrated", "") == "none");
+}
+
+TEST_CASE("a Step flow's signal blocks get sample times too, at the Step flow's clock (#126)") {
+  const json graph = {{"nodes",
+                       {{{"id", "start"}, {"type", "start"}},
+                        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.5}}}},
+                        {{"id", "stop"}, {"type", "stop"}},
+                        {{"id", "sine"}, {"type", "sine"}},
+                        {{"id", "k"}, {"type", "constant"}},
+                        {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"start", "next"}}, {"to", {"wait", "in"}}},
+                        {{"from", {"wait", "next"}}, {"to", {"stop", "in"}}},
+                        {{"from", {"sine", "y"}}, {"to", {"g", "in"}}}}}};
+  const auto run = sample_run(graph, {{"solver", "rk45"}});
+  CHECK(run.times == json{{"sine", {{"kind", "continuous"}}}, {"k", {{"kind", "constant"}}}});
+  CHECK(run.logged("sample times, at the Step flow's clock (every 0.01 s): continuous: Sine; constant: Number"));
+  for (const auto& [t, v] : run.by_node.at("g")) REQUIRE(std::abs(t * 100 - std::round(t * 100)) < 1e-6);  // on the clock
 }

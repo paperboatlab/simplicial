@@ -19,6 +19,9 @@ export type RunState = {
   integrated?: "none" | "clock" | "solver";
 };
 
+/** Each block's resolved sample time in the last run (run.sample_times, #126), by node id. */
+export type SampleTimes = Extract<ServerMsg, { type: "run.sample_times" }>["nodes"];
+
 export type EngineState = {
   connection: "connecting" | "open" | "closed";
   engine: string;
@@ -78,6 +81,8 @@ export type EngineState = {
   vectorComponents: Record<string, VectorComponent[]>;
   /** Blocks whose last `node.state` was running (where a Step flow run is). */
   active: string[];
+  /** The last run's sample times (View › Sample times). */
+  sampleTimes: SampleTimes;
   /** Blocks the last run named as failing it. */
   failed: string[];
   /** Blocks waiting their turn in the run (node.state queued); none once it has finished. */
@@ -127,6 +132,7 @@ export const initial: EngineState = {
   latest: {},
   vectorComponents: {},
   active: [],
+  sampleTimes: {},
   failed: [],
   queued: [],
   cached: [],
@@ -301,6 +307,8 @@ export function reduce(s: EngineState, m: Action): EngineState {
     case "run.finished":
       // What never got its turn (the run failed or was cancelled first) is no longer waiting.
       return s.run?.id === m.run ? { ...s, run: { ...s.run, status: m.status, integrated: m.integrated }, active: [], queued: [] } : s;
+    case "run.sample_times":
+      return s.run?.id === m.run ? { ...s, sampleTimes: m.nodes } : s;
     case "run.speed":
       // The run took a new speed (#219): from here on it paces at it.
       if (!s.run || s.run.status !== "running" || (m.run !== undefined && m.run !== s.run.id)) return s;
