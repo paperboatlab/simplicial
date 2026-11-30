@@ -230,6 +230,15 @@ class Run {
   // Logging inside a major step (#126 c, RunSettings::refine and output_step): the continuous blocks and the
   // monitors, in order (empty: only the major steps are logged), and whether a pass is at such a point.
   std::vector<Node*> logged_;
+  // Zero crossings and events (#114): the continuous blocks, in order; whether the last step had any functions
+  // to watch (until it has none); whose each is ((continuous_ index, event) for a Model's, kNoModel for a
+  // block's); and those the last event left at zero.
+  std::vector<Node*> continuous_nodes_;
+  bool crossings_ = true;
+  static constexpr std::size_t kNoModel = static_cast<std::size_t>(-1);
+  std::vector<std::pair<std::size_t, std::size_t>> crossing_owner_;
+  std::vector<bool> at_rest_;
+  toolkit::solve::State crossings(double t, const toolkit::solve::State& x);
   bool logging_ = false;
   bool on_output_grid(double t) const;
   void log_between(double t0, double h, const toolkit::solve::State& x0, const toolkit::solve::State& f0,
@@ -241,7 +250,7 @@ class Run {
   std::map<std::string, double, std::less<>> last_hit_;
   std::vector<Rate> rates_;
   static bool hit(const Rate& r, double t);
-  double base_step(double left);
+  double base_step(double t, double left);
   // How the run's solver took part (run.finished.integrated): "none", "clock" or "solver"; "" before it is known.
   std::string integrated_;
   std::unique_ptr<toolkit::solve::Solver> solver_;  // the run's, over every continuous state
