@@ -2369,6 +2369,31 @@ TEST_CASE("an Integrator inside a story integrates while the story runs, for its
   CHECK(g.back().first > 1.9);                          // sampled through the Wait too
 }
 
+TEST_CASE("a Step flow's steps end at a Pulse's edges too, so what integrates it is exact (#158 review)") {
+  // Pulse (1 for 37 % of each 1 s, from 0.2033 s, edges off the clock) → Integrator beside a 3 s Wait: 3 × 0.37
+  const json graph = {{"nodes",
+                       {{{"id", "start"}, {"type", "start"}},
+                        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 3}}}},
+                        {{"id", "stop"}, {"type", "stop"}},
+                        {{"id", "p"}, {"type", "pulse"}, {"params", {{"period", 1}, {"width", 37}, {"delay", 0.2033}}}},
+                        {{"id", "int"}, {"type", "integrator"}},
+                        {{"id", "g"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"start", "next"}}, {"to", {"wait", "in"}}},
+                        {{"from", {"wait", "next"}}, {"to", {"stop", "in"}}},
+                        {{"from", {"p", "y"}}, {"to", {"int", "u"}}},
+                        {{"from", {"int", "y"}}, {"to", {"g", "in"}}}}}};
+  for (const char* solver : {"rk4", "rk45"}) {
+    INFO(solver);
+    const auto run = sample_run(graph, {{"solver", solver}}, 10);
+    const auto& g = run.by_node.at("g");
+    for (const double edge : {0.2033, 0.5733, 1.2033, 1.5733, 2.2033, 2.5733})
+      CHECK(std::ranges::any_of(g, [&](const auto& s) { return std::abs(s.first - edge) < 1e-9; }));
+    REQUIRE(g.back().first > 2.6);
+    CHECK_THAT(g.back().second, WithinAbs(3 * 0.37, 1e-6));
+  }
+}
+
 TEST_CASE("Refine: a Scope logs refine − 1 more points inside each major step, the continuous signals evaluated there (#126 c)") {
   const auto exact = [](double t) { return std::sin(std::numbers::pi * t); };
   // rk45 with no state steps every 0.2 s; refine 4 draws the Sine at every 0.05 s, exactly

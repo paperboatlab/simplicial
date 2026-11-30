@@ -827,7 +827,12 @@ double Run::next_step(double t, double left) {
     }
     if (left > 0 && h > left) h = left;
   }
-  // and a block's breakpoints (a Pulse's edges, #158 review)
+  return to_breakpoint(t, h);
+}
+
+// A step `h` from `t`, ended at the nearest block breakpoint (a Pulse's edge, #158 review): every step the solver
+// takes comes through here, from a flow (next_step) or a Step flow (story_step).
+double Run::to_breakpoint(double t, double h) const {
   for (Node* n : breakpoint_nodes_)
     if (!asleep(n)) h = std::min(h, n->block->next_breakpoint(t) - t);
   return h;
@@ -838,7 +843,7 @@ double Run::story_step(double t) {
   double h = hit(grid, t) ? settings_.dt : next_hit(grid, t) - t;
   for (const auto& [gid, story] : g_.stories)
     if (const auto end = story.step->ends_at(); end && *end > t + 1e-9 * std::max(1.0, t)) h = std::min(h, *end - t);
-  return h;
+  return to_breakpoint(t, h);
 }
 
 double Run::base_step(double t, double left) {

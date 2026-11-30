@@ -83,10 +83,11 @@ class Run {
   // next (Solver::next_step; with no continuous state, an adaptive solver's largest), at most max_step (0: a fiftieth of the run, as Simulink's auto) and
   // never past `left` (0: no end). The executor puts it in the context's dt for advance(); the next
   // pass then sees it as the step since the last one, as dt always was.
-  // `t`: the run clock now. A block's own sample time (Rate) forces a major step at each of its hits.
+  // `t`: the run clock now. A block's own sample time (Rate) forces a major step at each of its hits, and a
+  // block's breakpoint (a Pulse's edge) one there.
   double next_step(double t, double left);
   // A Step flow's next step from `t`: the clock step (back onto its grid after an event), ending at an
-  // active story's end (#126).
+  // active story's end (#126) or a block's breakpoint.
   double story_step(double t);
   // Every signal block outside stories, once, in order. Returns the monitors' samples
   // (signal messages, sent by frame()).
@@ -277,6 +278,7 @@ class Run {
   std::vector<Rate> rates_;
   static bool hit(const Rate& r, double t);
   double base_step(double t, double left);
+  double to_breakpoint(double t, double h) const;
   // How the run's solver took part (run.finished.integrated): "none", "clock" or "solver"; "" before it is known.
   std::string integrated_;
   std::unique_ptr<toolkit::solve::Solver> solver_;  // the run's, over every continuous state
