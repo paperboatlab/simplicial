@@ -1324,7 +1324,8 @@ void Run::frame(const json& samples, std::optional<double> progress) {
 
 // A patch of what changed since the scene or the last patch, field by field (#126): a mesh that only
 // moves sends its pos and rot, not its vertices, every frame. A field an entity dropped goes back to its
-// default (entity_json leaves out a zero rot, a unit scale).
+// default (entity_json leaves out a zero rot, a unit scale). `patch` holds whole entities (entity_json of
+// each, what objects, the domain's patch() and blocks give): a field it lacks is a default, never "unchanged".
 json Run::changed(json patch) {
   static const json defaults = {{"rot", {0, 0, 0}}, {"scale", {1, 1, 1}}, {"range", {0, 0}}};
   json out = json::array();

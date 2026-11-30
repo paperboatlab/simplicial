@@ -1808,6 +1808,21 @@ TEST_CASE("a scene.patch is stamped with the end of the step it shows, also on a
   }
 }
 
+TEST_CASE("a scene.patch sends a field an entity stops sending as its default: a rot back to zero (#126)") {
+  Collected out;
+  const core::Station spec{.engine = "test", .catalog = &spring_catalog(), .run = {.duration = 1, .real_time = false}};
+  REQUIRE(core::run("r", json{{"nodes", json::array()}, {"edges", json::array()}}, json{{"objects", {{{"id", "s"}, {"type", "spinner"}}}}},
+                    spec, out.emit(), nullptr, {}) == "done");
+  json top;  // the page's: the scene, then every patch over it
+  for (const auto& m : out.messages) {
+    if (m["type"] == "scene")
+      for (const auto& e : m["entities"]) top = e;
+    if (m["type"] == "scene.patch")
+      for (const auto& e : m["entities"]) top.update(e);
+  }
+  CHECK(top["rot"] == json::array({0, 0, 0}));  // upright again, not left turned at 0.49
+}
+
 TEST_CASE("a scene.patch sends what changed since the scene, field by field: a moving body its pos alone (#126)") {
   const auto run = spring_run({{"solver", "rk4"}});
   const auto scene = std::ranges::find_if(run.messages, [](const json& m) { return m["type"] == "scene"; });
