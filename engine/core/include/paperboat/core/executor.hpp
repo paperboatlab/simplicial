@@ -237,7 +237,13 @@ class Run {
   bool crossings_ = true;
   static constexpr std::size_t kNoModel = static_cast<std::size_t>(-1);
   std::vector<std::pair<std::size_t, std::size_t>> crossing_owner_;
-  std::vector<bool> at_rest_;
+  std::vector<double> rest_side_;  // the side each function was on before the last event left it at zero (0: none)
+  struct Chatter {
+    double last = -1e300;  // its last event, s
+    int close = 0;         // events in a row closer than 1e-6 s
+    bool on = false;       // chattering: taken at each step's end, no longer ending steps
+  };
+  std::map<std::pair<std::size_t, std::size_t>, Chatter> chatter_;  // by owner (kNoModel, index for a block's)
   toolkit::solve::State crossings(double t, const toolkit::solve::State& x);
   bool logging_ = false;
   bool on_output_grid(double t) const;

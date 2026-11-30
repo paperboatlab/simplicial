@@ -1496,16 +1496,26 @@ std::optional<std::string> Run::advance() {
   std::vector<std::pair<std::size_t, std::size_t>> events;  // (continuous_ index, its event) at the step's end
   if (crossings_ && continuous_blocks_) {
     auto g0 = crossings(t0, x0);
-    for (std::size_t i = 0; i < g0.size() && i < at_rest_.size(); ++i)
-      if (at_rest_[i]) g0[i] = 0;  // where the last event left it: no crossing again from there
+    // a function the last event left at zero (a Model reset its state there: a ball on the floor) is on the side it
+    // came from, so it crosses again when it goes back over (the ball falling once more), not when it moves off zero
+    // the other way (the bounce)
+    for (std::size_t i = 0; i < g0.size() && i < rest_side_.size(); ++i)
+      if (rest_side_[i] != 0 && g0[i] == 0) g0[i] = rest_side_[i] * 1e-300;
     auto g1 = crossings(t0 + ctx_.dt, x1);
+    const auto owners = crossing_owner_;
     crossings_ = !g1.empty();
+    const auto across = [](double a, double b) { return (a < 0 && b >= 0) || (a > 0 && b <= 0); };
+    // a function whose events chatter (a ball coming to rest: ever closer bounces, a Zeno point) no longer ends
+    // steps: it is taken at the end of a step it crossed in (#156 review), so the run goes on
+    const auto key = [&](std::size_t i) { return owners[i].first == kNoModel ? std::pair{kNoModel, i} : owners[i]; };
+    const auto cuts = [&](std::size_t i) { return !chatter_[key(i)].on; };
     const auto crossed = [&](const toolkit::solve::State& a, const toolkit::solve::State& b) {
       for (std::size_t i = 0; i < a.size() && i < b.size(); ++i)
-        if ((a[i] < 0 && b[i] >= 0) || (a[i] > 0 && b[i] <= 0)) return true;
+        if (cuts(i) && across(a[i], b[i])) return true;
       return false;
     };
-    at_rest_.assign(g1.size(), false);
+    rest_side_.assign(g1.size(), 0.0);
+    std::vector<bool> fired(g1.size(), false);
     if (g0.size() == g1.size() && crossed(g0, g1)) {
       const double h = ctx_.dt;
       // the state at t0 + s: integrated afresh from the step's start (events are rare; exact to the tolerances)
@@ -1523,12 +1533,30 @@ std::optional<std::string> Run::advance() {
       }
       x1 = state_at(hi);
       const auto g = crossings(t0 + hi, x1);
-      for (std::size_t i = 0; i < g.size() && i < g0.size(); ++i) {
-        at_rest_[i] = (g0[i] < 0 && g[i] >= 0) || (g0[i] > 0 && g[i] <= 0);
-        if (at_rest_[i] && crossing_owner_[i].first != kNoModel) events.push_back(crossing_owner_[i]);
-      }
+      for (std::size_t i = 0; i < g.size() && i < g0.size(); ++i) fired[i] = cuts(i) && across(g0[i], g[i]);
       ctx_.dt = hi;  // the step taken: to the crossing
       if (solver_) solver_->restart();
+    } else if (g0.size() == g1.size()) {
+      for (std::size_t i = 0; i < g1.size(); ++i) fired[i] = !cuts(i) && across(g0[i], g1[i]);  // chattering, at the step's end
+    }
+    for (std::size_t i = 0; i < fired.size(); ++i) {
+      if (!fired[i]) continue;
+      rest_side_[i] = g0[i] > 0 ? 1.0 : -1.0;
+      if (owners[i].first != kNoModel) events.push_back(owners[i]);
+      // ever closer events of one function: chattering (Simulink's consecutive zero crossings), from the tenth
+      auto& c = chatter_[key(i)];
+      const double at = t0 + ctx_.dt;
+      c.close = at - c.last < 1e-6 * std::max(1.0, at) ? c.close + 1 : 0;
+      c.last = at;
+      if (c.close >= 10 && !c.on) {
+        c.on = true;
+        char when[64];
+        std::snprintf(when, sizeof when, "%g s", at);
+        const auto& who = owners[i].first == kNoModel ? std::string("a block's zero crossing")
+                          : continuous_[owners[i].first].linked ? continuous_[owners[i].first].linked->id + "'s event " + std::to_string(owners[i].second)
+                                                                : std::string("a Model's event");
+        log("warn", who + " chatters at " + when + " (a Zeno point: ever closer events): from here it is taken at each step's end");
+      }
     }
   }
   if (!logged_.empty()) {
