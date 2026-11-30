@@ -160,6 +160,10 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
     if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page installs a toolkit\n");
     const std::string port = query(request->uri, "port");
     if (port.empty() || port.find_first_not_of("0123456789") != std::string::npos || port.size() > 5) return respond(400, "text/plain", "a port\n");
+    // one install at a time: two windows waiting on the same station would clone into the same stage folder; the
+    // second then finds the start the first one began in place of the failure, and nothing to install
+    static std::mutex installing;
+    const std::lock_guard one(installing);
     std::optional<StartingStation> failed;
     for (const auto& b : StationManager::list_starting_stations())
       if (b.port == std::stoi(port)) failed = b;  // the latest on the port

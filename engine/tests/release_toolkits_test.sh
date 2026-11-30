@@ -17,6 +17,7 @@ export PAPERBOAT_HOME="$here/home" PAPERBOAT_RUNTIME_DIR="$here/rt" PAPERBOAT_RO
 cd "$here"
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
 app=$here/simplicial/bin
+[ -f "$here/simplicial/share/doc/paperboat/LICENSE" ] && [ -d "$here/simplicial/share/doc/paperboat/sundials" ] || { echo "FAIL: the licences aren't in the release"; exit 1; }
 fail() { echo "FAIL: $*"; exit 1; }
 
 # the cart-pole, started as `paperboat example open` starts it: no toolkits yet, so it fails before any build
@@ -46,23 +47,30 @@ done
 
 # the scratchpad loads them: a PID (control) around an Integrator (control), r = 1, on RK45
 "$app/paperboat-scratchpad" --catalog | grep -q '"pid"' || fail "the scratchpad has no pid block"
+# flow <name> <run settings>: the PID flow run headless on the scratchpad, and its Scope's trace in <name>.trace
 flow() {
   cat > "$here/pid-$1.psf" <<PSF
-{"paperboat": 1, "station": {"name": "scratchpad"}, "run": {"duration": 5, "solver": "rk45", "solver_options": {"rtol": $1, "atol": 1e-9, "max_step": 10}},
+{"paperboat": 1, "station": {"name": "scratchpad"}, "run": $2,
  "flow": {"nodes": [{"id": "r", "type": "constant", "params": {"value": 1}}, {"id": "e", "type": "sum", "params": {"signs": "+-"}},
    {"id": "pid", "type": "pid", "params": {"kp": 2, "ki": 1}}, {"id": "plant", "type": "integrator"}, {"id": "scope", "type": "scope"}],
   "edges": [{"from": ["r", "y"], "to": ["e", "a"]}, {"from": ["plant", "y"], "to": ["e", "b"]}, {"from": ["e", "y"], "to": ["pid", "e"]},
    {"from": ["pid", "u"], "to": ["plant", "u"]}, {"from": ["plant", "y"], "to": ["scope", "a"]}]}}
 PSF
-  ("$app/paperboat-scratchpad" --psf "pid-$1.psf" --run) > "$here/pid-$1.out" || { tail -5 "$here/pid-$1.out"; fail "the PID flow didn't run (rtol $1)"; }
+  ("$app/paperboat-scratchpad" --psf "pid-$1.psf" --run) > "$here/pid-$1.out" || { tail -5 "$here/pid-$1.out"; fail "the PID flow didn't run ($1)"; }
   grep '"type":"signal"' "$here/pid-$1.out" | grep '"node":"scope"' > "$here/pid-$1.trace"
 }
-flow 1e-2
-flow 1e-9
+flow 1e-2 '{"duration": 5, "solver": "rk45", "solver_options": {"rtol": 1e-2, "atol": 1e-9, "max_step": 10}}'
+flow 1e-9 '{"duration": 5, "solver": "rk45", "solver_options": {"rtol": 1e-9, "atol": 1e-9, "max_step": 10}}'
 grep -q '"integrated":"solver"' "$here/pid-1e-2.out" || fail "the PID flow didn't run on the solver: $(grep run.finished "$here/pid-1e-2.out")"
 [ -s "$here/pid-1e-2.trace" ] || fail "no Scope trace"
 cmp -s "$here/pid-1e-2.trace" "$here/pid-1e-9.trace" && fail "rtol 1e-2 and 1e-9 drew the same trace"
 echo "ok: the scratchpad's PID follows the solver ($(wc -l < "$here/pid-1e-2.trace") and $(wc -l < "$here/pid-1e-9.trace") samples)"
+# a fixed-step solver's sub-steps reach it too: Euler at a 0.2 s clock step, 1 and 20 sub-steps
+flow euler-1 '{"duration": 5, "dt": 0.2, "solver": "euler", "solver_options": {"sub_steps": 1}}'
+flow euler-20 '{"duration": 5, "dt": 0.2, "solver": "euler", "solver_options": {"sub_steps": 20}}'
+[ -s "$here/pid-euler-1.trace" ] || fail "no Scope trace on Euler"
+cmp -s "$here/pid-euler-1.trace" "$here/pid-euler-20.trace" && fail "1 and 20 sub-steps drew the same trace"
+echo "ok: its sub-steps change the trace on Euler"
 
 # and the cart-pole the restart built runs its starter
 bin=$(find "$here/cart-pole" "$PAPERBOAT_HOME" -name paperboat-cart-pole -type f 2> /dev/null | head -1)

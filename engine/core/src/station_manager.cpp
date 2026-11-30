@@ -722,7 +722,11 @@ void StationManager::write_start_record(StartingStation& b) {
   std::error_code ec;
   made_runtime_dir();
   b.updated_at_ms = now_ms();
-  if (b.started_at_ms == 0) b.started_at_ms = b.updated_at_ms;
+  if (b.started_at_ms == 0) {  // a new start: it replaces what earlier ones on its port left (a failure kept for its Install)
+    b.started_at_ms = b.updated_at_ms;
+    for (const auto& old : list_starting_stations())
+      if (old.port == b.port && old.pid != b.pid) remove_start_record(old.pid);
+  }
   json doc = {{"name", b.name}, {"dir", b.dir.string()}, {"port", b.port}, {"pid", b.pid},
               {"state", b.state}, {"stage", b.stage}, {"started_at_ms", b.started_at_ms},
               {"updated_at_ms", b.updated_at_ms}};
@@ -772,7 +776,10 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
         b.pid = 0;  // unreadable: pruned below
       }
       // A failed start is kept a minute (its process has usually exited); any other dies with its process.
-      const bool stale = b.state == "failed" ? now - b.updated_at_ms > kFailedKeptMs : (b.pid <= 0 || !ProcessRunner::is_alive(b.pid));
+      // One that failed for toolkits it needs stays until a later start on its port replaces it (write_start_record):
+      // the wait screen offers to install them, and the install route reads them from it, however long that takes.
+      const bool stale = b.state == "failed" ? b.missing.empty() && now - b.updated_at_ms > kFailedKeptMs
+                                             : (b.pid <= 0 || !ProcessRunner::is_alive(b.pid));
       if (stale) {
         std::error_code rm;
         fs::remove(path, rm);
