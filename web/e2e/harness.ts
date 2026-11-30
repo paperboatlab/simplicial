@@ -26,7 +26,8 @@ export const missing = !fs.existsSync(ENGINE) || !fs.existsSync(STATION) ? "no e
   : !fs.existsSync(PAGE) ? "no page build (npm run build)" : !browser() ? "no Chromium" : false;
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export const port = () => 40000 + Math.floor(Math.random() * 20000);
+// below Linux's ephemeral range (32768-60999): a port there may be an outgoing connection's, and a server then can't bind it
+export const port = () => 20000 + Math.floor(Math.random() * 12000);
 
 /** A page over CDP: evaluate, wait for, type, press. */
 export async function connect(debug: number) {
