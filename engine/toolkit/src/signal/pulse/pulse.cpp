@@ -1,7 +1,10 @@
 // signal/pulse: as Simulink's Pulse Generator (time based): amplitude for width % of each period, from `delay`
-// on, else 0. Its edges are zero crossings, so on a solver a step ends at each one.
+// on, else 0. On the run's clock its edges are breakpoints, so on a solver a step ends at each one; on a wired
+// time `t`, they are zero crossings.
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 
@@ -11,23 +14,37 @@
 namespace paperboat::toolkit::signal {
 namespace {
 
-// On or off is a mode, as a Relay's (#158 review): it changes only at a major step (where a crossing of an edge
-// ends one), and holds while the solver tries a point inside a step, so an Integrator after it is exact on any
-// solver, fixed-step too.
+// On or off is a mode, as a Relay's (#158 review): it changes only at a major step (one ends at each edge), and
+// holds while the solver tries a point inside a step, so an Integrator after it is exact on any solver, fixed-step
+// too.
 class Pulse final : public Block {
  public:
   Pulse(double amplitude, double period, double width, double delay)
       : amplitude_(amplitude), period_(period), width_(width / 100), delay_(delay) {}
   Values step(const Context& ctx, const Values& in) override {
-    const double t = in.contains("t") ? get_or(in, "t") : ctx.t;
-    if (!ctx.minor || !known_) on_ = t >= delay_ && phase(t) < width_, known_ = true;
+    clocked_ = !in.contains("t");
+    const double t = clocked_ ? ctx.t : get_or(in, "t");
+    // at a major step at an edge (a breakpoint), the value after it: t may come a rounding short of the edge
+    const double at = t + 1e-9 * std::max(1.0, std::abs(t));
+    if (!ctx.minor || !known_) on_ = at >= delay_ && phase(at) < width_, known_ = true;
     return {{"y", on_ ? amplitude_ : 0.0}};
   }
   bool stateless() const override { return true; }  // its mode is its input's and t's again at the next major step
-  // the start (t − delay) and, within a period, the phase past the width: its rising edge is where the phase
-  // wraps (+ to −), its falling edge where it passes the width (− to +)
-  std::vector<double> zero_crossings(const Context& ctx, const Values& in) const override {
-    const double t = in.contains("t") ? get_or(in, "t") : ctx.t;
+  // On the run's clock: its next edge, a rise at delay + k·period or a fall a width later (#158 review: a pulse
+  // shorter than an adaptive step has both edges inside it, so no crossing would see it).
+  double next_breakpoint(double t) const override {
+    if (!clocked_) return std::numeric_limits<double>::infinity();
+    const double eps = 1e-9 * std::max(1.0, std::abs(t));
+    if (t < delay_ - eps) return delay_;
+    const double k = std::floor((t + eps - delay_) / period_);
+    const double rise = delay_ + k * period_, fall = rise + width_ * period_;
+    return fall > t + eps ? fall : rise + period_;
+  }
+  // On a wired t: the start (t − delay) and, within a period, the phase past the width: its rising edge is where
+  // the phase wraps (+ to −), its falling edge where it passes the width (− to +)
+  std::vector<double> zero_crossings(const Context&, const Values& in) const override {
+    if (!in.contains("t")) return {};
+    const double t = get_or(in, "t");
     return {t - delay_, phase(t) - width_};
   }
 
@@ -37,7 +54,7 @@ class Pulse final : public Block {
     return p < 0 ? p + 1 : p;
   }
   double amplitude_, period_, width_, delay_;
-  bool on_ = false, known_ = false;
+  bool on_ = false, known_ = false, clocked_ = true;
 };
 
 }  // namespace

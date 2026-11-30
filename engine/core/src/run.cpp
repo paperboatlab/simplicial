@@ -707,6 +707,7 @@ void Run::sample_times() {
   for (const auto& id : evaluated) {
     continuous_nodes_.push_back(&g_.nodes.at(id));
     if (const auto s = g_.story_of.find(id); s != g_.story_of.end()) story_of_node_[&g_.nodes.at(id)] = g_.stories.at(s->second).step;
+    if (const Node& n = g_.nodes.at(id); n.block && std::isfinite(n.block->next_breakpoint(0))) breakpoint_nodes_.push_back(&g_.nodes.at(id));
   }
   // What a Scope or Graph logs between major steps: the continuous blocks and the monitors (discrete outputs hold).
   if (!steps && (settings_.refine > 1 || settings_.output_step > 0)) {
@@ -813,18 +814,22 @@ bool Run::hit(const Rate& r, double t) {
 
 double Run::next_step(double t, double left) {
   double h = base_step(t, left);
-  if (rates_.empty()) return h;
-  // the hits of every rate are forced major steps (#126), and with nothing continuous or on the clock, the run
-  // steps from hit to hit; on the clock, to its next multiple
-  double next = std::numeric_limits<double>::infinity();
-  for (const auto& r : rates_) next = std::min(next, next_hit(r, t));
-  if (hits_ || continuous_blocks_) {
-    if (hits_) h = next_hit({.period = settings_.dt, .offset = 0}, t) - t;
-    h = std::min(h, next - t);
-  } else {
-    h = next - t;
+  if (!rates_.empty()) {
+    // the hits of every rate are forced major steps (#126), and with nothing continuous or on the clock, the run
+    // steps from hit to hit; on the clock, to its next multiple
+    double next = std::numeric_limits<double>::infinity();
+    for (const auto& r : rates_) next = std::min(next, next_hit(r, t));
+    if (hits_ || continuous_blocks_) {
+      if (hits_) h = next_hit({.period = settings_.dt, .offset = 0}, t) - t;
+      h = std::min(h, next - t);
+    } else {
+      h = next - t;
+    }
+    if (left > 0 && h > left) h = left;
   }
-  if (left > 0 && h > left) h = left;
+  // and a block's breakpoints (a Pulse's edges, #158 review)
+  for (Node* n : breakpoint_nodes_)
+    if (!asleep(n)) h = std::min(h, n->block->next_breakpoint(t) - t);
   return h;
 }
 

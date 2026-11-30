@@ -5,6 +5,7 @@
 
 #include <array>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -512,6 +513,11 @@ class Block {
   // a limited Integrator: y − upper, y − lower). A run on a solver locates a change inside a step and ends
   // the step there, so the solver never steps over the corner. None (the default): it has none.
   virtual std::vector<double> zero_crossings(const Context& /*ctx*/, const Values& /*in*/) const { return {}; }
+
+  // Breakpoints (#158 review, Simulink's): the next time after `t` where its output jumps on its own, known ahead
+  // (a Pulse's next edge). A run on a solver ends a step there, as at a rate's hit, so no step holds a whole pulse
+  // that a crossing would miss. Infinity (the default): none.
+  virtual double next_breakpoint(double /*t*/) const { return std::numeric_limits<double>::infinity(); }
 };
 
 // One instance of a block on a Step flow's path (a block with step ports). A path is at

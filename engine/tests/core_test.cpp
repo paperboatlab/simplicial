@@ -2699,6 +2699,13 @@ TEST_CASE("Relay, Pulse and Signal switch: a step ends at each switch, and what 
     const auto p = sample_run(pulse, settings, 3);
     for (const double edge : {0.2033, 0.5033, 1.2033, 1.5033, 2.2033, 2.5033}) CHECK(stepped_at(p, edge));
     CHECK_THAT(p.by_node.at("g").back().second, WithinAbs(1.8, 1e-6));
+    // a pulse shorter than an adaptive step (5 % of 1 s, 10 s: 0.5): its edges are breakpoints, so each ends a step
+    // where no crossing would see a pulse whole inside one (#158 review: rk45 gave 0.05)
+    json narrow = pulse;
+    narrow["nodes"][0]["params"] = {{"amplitude", 1}, {"period", 1}, {"width", 5}, {"delay", 0.5}};
+    const auto n = sample_run(narrow, settings, 10);
+    for (const double edge : {0.5, 0.55, 5.5, 5.55, 9.5, 9.55}) CHECK(stepped_at(n, edge));
+    CHECK_THAT(n.by_node.at("g").back().second, WithinAbs(0.5, 1e-6));
     // Signal switch: 1 while sin(πt) ≥ 0.5, else −1, integrated: 1/3 at 1 s (1/6 to 1 on −1… 1/6 at −1, then 2/3 at
     // +1 up to 5/6, then 1/6 at −1), and 2/3 − 4/3 over 2 s
     const json sw = {{"nodes", {{{"id", "s"}, {"type", "sine"}, {"params", {{"frequency", 0.5}}}},

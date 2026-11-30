@@ -248,6 +248,7 @@ class Run {
   // to watch (until it has none); whose each is ((continuous_ index, event) for a Model's, kNoModel for a
   // block's); and those the last event left at zero.
   std::vector<Node*> continuous_nodes_;
+  std::vector<Node*> breakpoint_nodes_;  // the continuous ones with breakpoints (a Pulse on the clock): steps end there
   std::map<const Node*, const StoryStep*> story_of_node_;  // a continuous node's story: evaluated while it is active
   bool asleep(const Node* n) const {
     const auto s = story_of_node_.find(n);
