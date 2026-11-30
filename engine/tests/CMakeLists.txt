@@ -31,6 +31,7 @@ if(WIN32)
 endif()
 
 add_executable(paperboat_tests
+  sandbox_guard.cpp
   descriptor_test.cpp
   toolkit_install_test.cpp
   solve_test.cpp

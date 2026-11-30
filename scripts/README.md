@@ -6,7 +6,7 @@ unless `JOBS` says otherwise (CI sets `JOBS=4`). A build goes through ccache whe
 | script | what | when |
 | --- | --- | --- |
 | `build.sh [<cmake args>]` | configure and build the engine into `engine/build` (`BUILD_DIR`, `BUILD_TYPE`, `TARGET`) | before the tests or the e2e: `scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
-| `test.sh [<ctest args>]` | the engine's tests (ctest), in a sandbox (`sandbox.sh --`); run by ctest directly, the ones with paperboatd refuse outside one | after `build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
+| `test.sh [<ctest args>]` | the engine's tests (ctest), in a sandbox (`sandbox.sh --`); run directly or by ctest, `paperboat_tests` refuses outside one | after `build.sh -DPAPERBOAT_BUILD_TESTS=ON` |
 | `check_bare_host.sh` | `check` on a bare Fedora host: no websockets or jsonschema, the protocol's conformance, a new C++ station | in `fedora:43` (CI); it fails on a machine with either module |
 | `changed.sh <name>=<paths>...` | whether a group of paths changed since the base (`BASE`), as `<name>=true\|false` | CI's `Changed paths`: what a pull request must run |
 | `check_workflows.py` | every workflow parses as YAML and has jobs | CI (Protocol types current); before you push a workflow change |
