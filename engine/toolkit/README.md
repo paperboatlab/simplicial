@@ -7,7 +7,7 @@ with the engine; optional toolkits (`control`, `optimization`, `opencv`, `meshop
 
 **Docs:** <https://paperboatlab.org/#toolkits> and
 <https://paperboatlab.org/paperboat/descriptor.html> (sources in `src/<package>/docs/` and
-paperboat-legacy's [`docs/api/descriptor.rst`](https://github.com/paperboatlab/paperboat-legacy/blob/dev/docs/api/descriptor.rst))
+[`docs/stations.rst`](../../docs/stations.rst))
 
 ## Layout
 
