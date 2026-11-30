@@ -438,10 +438,14 @@ fs::path toolkit_registry(const fs::path& repo_root) {
     constexpr char sep = ':';
     const char* const names[] = {"paperboat"};
 #endif
+    // as a shell finds the command: absolute entries only (never `.`, a project folder), an executable file
+    const auto runnable = [&](const fs::path& f) {
+      return fs::is_regular_file(f, ec) && (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none;
+    };
     std::istringstream dirs(path);
     for (std::string dir; std::getline(dirs, dir, sep);)
       for (const char* name : names)
-        if (!dir.empty() && fs::is_regular_file(fs::path(dir) / name, ec))
+        if (fs::path(dir).is_absolute() && runnable(fs::path(dir) / name))
           if (auto p = beside(fs::path(dir) / name); !p.empty()) return p;
   }
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;

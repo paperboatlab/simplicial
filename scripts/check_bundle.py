@@ -39,7 +39,11 @@ def repo_root() -> Path:
 
 
 def registry(root: Path) -> Path:
-    """The toolkit registry, the platform's toolkits.toml (simplicial#132)."""
+    """The toolkit registry, the platform's toolkits.toml (simplicial#132).
+
+    Only $PAPERBOAT_DATA_DIR and a sibling checkout, not the engine's whole lookup (toolkit_registry: an
+    installed paperboat, $PAPERBOAT_BIN, PATH) on purpose: this guards a build, so it reads the registry CI
+    clones beside it, and without one still catches every toolkit installed in engine/toolkit."""
     data_dir = os.environ.get("PAPERBOAT_DATA_DIR")
     return Path(data_dir) / "toolkits.toml" if data_dir else root.parent / "paperboat" / "toolkits.toml"
 

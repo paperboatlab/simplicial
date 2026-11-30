@@ -10,6 +10,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -323,5 +325,37 @@ TEST_CASE("installing a toolkit rebuilds the host, and a broken host build fails
   CHECK(recovered.ok);
   CHECK(list_toolkits(fixture.root, fixture.station)[1].installed);
 
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("the registry beside the paperboat on PATH: an absolute entry's executable, never `.` or a plain file (#132)") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_registry_on_path";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const auto command = [&](const fs::path& dir, bool executable) {
+    write_file(dir / "paperboat", "#!/bin/sh\n");
+    if (executable) fs::permissions(dir / "paperboat", fs::perms::owner_all, fs::perm_options::replace);
+    write_file(dir / "toolkits.toml", "toolkits = []\n");  // a build folder's layout: the registry beside it
+  };
+  command(tmp / "dot", true);
+  command(tmp / "plain", false);
+  command(tmp / "prefix" / "bin", false);
+  fs::permissions(tmp / "prefix" / "bin" / "paperboat", fs::perms::owner_all, fs::perm_options::replace);
+  fs::remove(tmp / "prefix" / "bin" / "toolkits.toml");
+  write_file(tmp / "prefix" / "share" / "paperboat" / "toolkits.toml", "toolkits = []\n");
+
+  std::map<std::string, std::optional<std::string>> saved;
+  for (const char* v : {"PAPERBOAT_DATA_DIR", "PAPERBOAT_BIN", "PATH"}) {
+    const char* old = std::getenv(v);
+    saved[v] = old ? std::optional<std::string>(old) : std::nullopt;
+    unsetenv(v);
+  }
+  const fs::path cwd = fs::current_path();
+  fs::current_path(tmp / "dot");
+  setenv("PATH", (".:" + (tmp / "plain").string() + ":" + (tmp / "prefix" / "bin").string()).c_str(), 1);
+  const fs::path found = toolkit_registry(tmp / "root");  // no paperboat checkout beside this root
+  fs::current_path(cwd);
+  for (const auto& [v, old] : saved) old ? setenv(v.c_str(), old->c_str(), 1) : unsetenv(v.c_str());
+  CHECK(found == fs::weakly_canonical(tmp / "prefix" / "share" / "paperboat" / "toolkits.toml"));
   fs::remove_all(tmp, ec);
 }
