@@ -69,7 +69,7 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .win:not([data-mode="navigator"]) .pg-station { grid-area: st; }
 .win:not([data-mode="navigator"]) .pg-flow { grid-area: fl; }
 .win:not([data-mode="navigator"]) .pg-board { grid-area: bd; }
-.win[data-mode="commander"] .pcol { --bdh: 330px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); grid-template-rows: minmax(0, 1fr) var(--bdh); grid-template-areas: "st fl" "bd bd"; transition: grid-template-rows var(--slide); }
+.win[data-mode="commander"] .pcol { --bdh: 330px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); grid-template-rows: minmax(0, 1fr) minmax(0, min(var(--bdh), 60%)); grid-template-areas: "st fl" "bd bd"; transition: grid-template-rows var(--slide); }
 .win[data-mode="commander"].hide-bd .pcol { --bdh: var(--panel-head-height); }
 .win[data-mode="commander"].nost .pcol { grid-template-areas: "fl fl" "bd bd"; }
 /* Lookout: the Board fills the window, Station and Flow drawers at its sides that hide to slim bars (slide, never squeeze) */
@@ -78,6 +78,7 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .win[data-mode="lookout"].hide-fl .pcol { --flw: 38px; }
 .win[data-mode="lookout"].nost .pcol { grid-template-columns: minmax(0, 1fr) var(--flw); grid-template-areas: "bd fl"; }
 .dock .sep { margin-right: 4px; }
+.dock .run-options { flex-wrap: wrap; justify-content: center; row-gap: 8px; max-width: 100%; }  /* a narrow column: "at" and the speed wrap */
 .dock .run-options input { width: 64px; text-align: right; }
 .dock .run-options select { appearance: none; width: 52px; text-align: right; cursor: pointer; }
 /* ∞: runs until cancelled; a kit key, pressed while chosen */
@@ -88,12 +89,12 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* The dock wraps rather than overflow a narrow bay; the replay keys take a row of their own at its top */
 .dock { flex-wrap: wrap; justify-content: center; row-gap: 8px; }
 .dock:has(.replay-bar) { width: min(600px, calc(100% - 24px)); }
-.dock .replay-bar { order: -1; flex: 1 0 100%; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dock .replay-bar { order: -1; flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; min-width: 0; }  /* a narrow column: speed and loop go to a row of their own */
 .replay-bar .replay-time { font: var(--size-xs) var(--font-mono); font-variant-numeric: tabular-nums; }
 .replay-bar .replay-time i { font-style: normal; color: var(--text-muted); }
 .replay-bar select { appearance: none; width: 52px; text-align: right; cursor: pointer; }
 .replay-bar .key[aria-pressed="true"] { color: var(--accent-text); }
-.replay-line { position: relative; flex: 1; min-width: 80px; height: 18px; cursor: pointer; touch-action: none; border-radius: 2px; }
+.replay-line { position: relative; flex: 1 1 120px; min-width: 80px; height: 18px; cursor: pointer; touch-action: none; border-radius: 2px; }
 .replay-line::before, .replay-line i.done { content: ""; position: absolute; left: 0; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; }
 .replay-line::before { right: 0; background: var(--line); }
 .replay-line i.done { background: var(--accent); }

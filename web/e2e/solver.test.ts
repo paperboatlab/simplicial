@@ -282,23 +282,37 @@ const OVERLAPS = `(() => {
   // the dock's own controls: each is what a click on it lands on, whole
   for (const e of all.filter(inDock)) if (!points(e).every(([x, y]) => e.contains(document.elementFromPoint(x, y)))) bad.push("covered in the dock: " + name(e));
   for (const d of docks) if (d.scrollWidth > d.clientWidth + 1) bad.push("the dock overflows");
+  // never over a card (the Board, Station or Flow): where one meets the dock, what shows there with the dock hidden is not the card
+  for (const d of docks) {
+    const r = d.getBoundingClientRect();
+    for (const c of document.querySelectorAll(".pg > .panel")) {
+      const p = c.getBoundingClientRect(), x0 = Math.max(r.left, p.left), x1 = Math.min(r.right, p.right), y0 = Math.max(r.top, p.top), y1 = Math.min(r.bottom, p.bottom);
+      if (x1 - x0 < 2 || y1 - y0 < 2) continue;
+      d.style.visibility = "hidden";
+      const under = document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2);
+      d.style.visibility = "";
+      if (c.contains(under)) bad.push("over the " + (c.closest(".pg").className.match(/pg-(\w+)/)?.[1] ?? "a") + " card");
+    }
+  }
   return bad.join("; ");
 })()`;
 
-test("the replay keys sit in the run dock and cover nothing, at 960 and 1440 px in every view", { skip, timeout: 180_000 }, () => onStation("replay-layout", async (page, shot) => {
+test("the replay keys sit in the run dock and cover nothing, down to 960×600 at 75, 100 and 125 %, in every view", { skip, timeout: 300_000 }, () => onStation("replay-layout", async (page, shot) => {
   const { cmd, run, until, key } = page;
   await timedRun(page);
   await until("the replay keys", `document.querySelector('.replay-bar [role=slider]')`);
-  for (const [w, h] of [[960, 640], [1440, 900]]) {
-    await cmd("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  // a Paperboat window at interface scale s zooms itself: a viewport of its size / s CSS px, s device px each
+  for (const [w, h, s] of [960, 1440].flatMap((w) => [600, 900].flatMap((h) => [0.75, 1, 1.25].map((s) => [w, h, s])))) {
+    const at = `${w}×${h} at ${s * 100} %`;
+    await cmd("Emulation.setDeviceMetricsOverride", { width: Math.round(w / s), height: Math.round(h / s), deviceScaleFactor: s, mobile: false });
     for (const mode of ["navigator", "commander", "lookout"]) {
       await run(`document.querySelector('.modes [role="radio"][aria-checked="true"]').focus()`);
       for (let i = 0; i < 3 && await run<string>(`document.querySelector(".win").dataset.mode`) !== mode; i++) await key("ArrowRight", "ArrowRight", 39);
       await until(mode, `document.querySelector(".win").dataset.mode === "${mode}"`);
       if (mode === "navigator") { await key("3", "Digit3", 51, 1); await until("the Board", `document.querySelector(".pg-board .scope")`); }
       await sleep(700);  // the mode's slide
-      await shot(`layout-${w}-${mode}`);
-      assert.equal(await run<string>(OVERLAPS), "", `${w} px, ${mode}`);
+      await shot(`layout-${w}x${h}-${s * 100}-${mode}`);
+      assert.equal(await run<string>(OVERLAPS), "", `${at}, ${mode}`);
     }
   }
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
