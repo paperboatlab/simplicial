@@ -1,7 +1,10 @@
 // signal/generator: The parent: f(t) as an expression `f` (config, or a text param a user edits) over t and
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,16 +22,45 @@ class Expression final : public Block {
   Expression(const BlockDef& def, const Values& params, const Config& config)
       : f_(text_of(config), names(def, text_of(config))),
         params_(params),
-        values_(f_.variables().size(), 0.0) {}
+        values_(f_.variables().size(), 0.0),
+        break_at_(over_params(config, "break_at")),
+        break_every_(over_params(config, "break_every")) {}
 
   Values step(const Context& ctx, const Values& in) override {
+    clocked_ = !in.contains("t");
+    double t = clocked_ ? ctx.t : get_or(in, "t");
+    // At its breaks (a Step's jump, a Square's edge, #126): a minor step evaluates it just before the coming one,
+    // so a step ending there integrates what held over it; a major step on one, just after it (t may come a
+    // rounding short).
+    if (clocked_ && break_at_) {
+      const double eps = 1e-9 * std::max(1.0, std::abs(t));
+      if (!ctx.minor) {
+        // on a break: just past it, by a few roundings (a Ramp's corner moves by nothing that shows)
+        if (const double b = next_breakpoint(t - 2 * eps); b <= t + eps)
+          t = std::max(t, b + 16 * std::numeric_limits<double>::epsilon() * std::max(1.0, std::abs(b)));
+        next_ = next_breakpoint(t);
+      } else if (t >= next_ - eps) {
+        t = next_ - eps;
+      }
+    }
     const auto& vars = f_.variables();
     for (std::size_t i = 0; i < vars.size(); ++i) {
-      if (vars[i] == "t") values_[i] = in.contains("t") ? get_or(in, "t") : ctx.t;
+      if (vars[i] == "t") values_[i] = t;
       else if (params_.contains(vars[i])) values_[i] = get_or(params_, vars[i]);
       else values_[i] = get_or(in, vars[i]);
     }
     return {{"y", f_(values_)}};
+  }
+  // On the run's clock, its next break: break_at, then every break_every after (none: only the one), where the
+  // run ends a step (#126), as at a Pulse's edge.
+  double next_breakpoint(double t) const override {
+    constexpr double none = std::numeric_limits<double>::infinity();
+    if (!clocked_ || !break_at_) return none;
+    const double at = of_params(*break_at_), every = break_every_ ? of_params(*break_every_) : 0;
+    const double eps = 1e-9 * std::max(1.0, std::abs(t));
+    if (t < at - eps) return at;
+    if (!(every > 0)) return none;
+    return at + (std::floor((t + eps - at) / every) + 1) * every;
   }
   bool stateless() const override { return true; }  // f(t): values_ is scratch, not state
 
@@ -41,15 +73,29 @@ class Expression final : public Block {
       if (p.is_number() || p.type == "enum") out.push_back(p.id);  // an enum by its index
     return out;
   }
-  static std::string text_of(const Config& config) {
-    auto it = config.find("f");
+  static std::string text_of(const Config& config, const std::string& key = "f") {
+    auto it = config.find(key);
     return it == config.end() ? "" : it->second;
+  }
+  // A break time, an expression over the params (config `break_at`, `break_every`), if the definition has one
+  static std::optional<toolkit::Expression> over_params(const Config& config, const std::string& key) {
+    const auto text = text_of(config, key);
+    if (text.empty()) return std::nullopt;
+    return toolkit::Expression(text, toolkit::Expression::free_names(text));
   }
 
  private:
+  double of_params(const toolkit::Expression& e) const {
+    std::vector<double> v;
+    for (const auto& name : e.variables()) v.push_back(get_or(params_, name));
+    return e(v);
+  }
   toolkit::Expression f_;
   Values params_;
   std::vector<double> values_;
+  std::optional<toolkit::Expression> break_at_, break_every_;
+  bool clocked_ = true;
+  double next_ = std::numeric_limits<double>::infinity();  // the break after the last major step
 };
 
 }  // namespace
@@ -71,6 +117,17 @@ void add_generator(Registry& registry) {
       const toolkit::Expression f(text, Expression::names(def, text));
     } catch (const ExpressionError& err) {
       throw ExpressionError("f: " + std::string(err.what()));
+    }
+    for (const char* key : {"break_at", "break_every"}) {  // over the params only
+      const auto text = Expression::text_of(config, key);
+      if (text.empty()) continue;
+      auto params = Expression::names(def, text);
+      std::erase(params, "t");
+      try {
+        const toolkit::Expression e(text, params);
+      } catch (const ExpressionError& err) {
+        throw ExpressionError(std::string(key) + ": " + err.what());
+      }
     }
   };
   // Each definition on it makes its own Template (a copy); fixed-formula generators check
