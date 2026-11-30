@@ -107,3 +107,4 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` is writte
    (``/__paperboat/share``), as it does a station. The server closes a WebSocket at any other path, so a
    page that takes it for its station (Simplicial started with no file) sees nothing answers and asks
    for one (#88). The page shows them with no station, and hands them to the station it connects to.
+
