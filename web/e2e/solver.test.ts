@@ -247,7 +247,7 @@ test("the scratchpad: max step and sub-steps change the trace of a block that fo
 test("the scratchpad: a Sine into a Scope follows the solver, so max step changes its trace (#126)", { skip: missing, timeout: 240_000 }, () => onStation("scratch-sine", async (page, shot) => {
   const at = async (label: string, value: string) => {
     const picture = await runWith(page, async () => {
-      await page.run(SOLVER_PICK("rk45"));
+      await choose(page, "Solver", "RK45", `document.querySelector(".run-settings")`);
       await page.until(label, `document.querySelector('.run-settings input[aria-label="${label}"]')`);
       assert.equal(await page.run<boolean>(`!!document.querySelector(".run-settings .solver-unused")`), false, "the solver isn't disabled: the Sine follows it");
       await typeIn(page, label, value);
