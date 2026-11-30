@@ -656,6 +656,7 @@ void Run::sample_times() {
       at_rate(id, *r);
       continue;
     } else if (!pure(n) || (n.block->states() > 0 && !n.commented)) {  // state of its own, a clock, keys or randomness (cacheable false): a discrete block
+      on_clock_.insert(id);  // it runs at the clock's hits only
       discrete.push_back(n.def.label);
       add(slow, n.def.label);
       kind(id, "discrete");
@@ -1121,7 +1122,11 @@ json Run::pass_over(const std::vector<Node*>& order) {
     return it == source.def.outputs.end() ? nullptr : &*it;
   };
   // A block with a rate of its own runs only at its hits, its dt the time since its last one (#126).
+  // A discrete block on the clock likewise, at the clock's hits only: another rate's hit, or an event, between
+  // them is not its (#155 review); there it holds, and its dt is the clock step.
+  const bool clock_hit = hit({.period = settings_.dt, .offset = 0}, ctx_.t);
   const auto off_hit = [&](const std::string& id) {
+    if (!clock_hit && on_clock_.contains(id)) return true;
     const auto r = own_rate_.find(id);
     return r != own_rate_.end() && !hit(r->second, ctx_.t);
   };
@@ -1136,6 +1141,7 @@ json Run::pass_over(const std::vector<Node*>& order) {
     ~OwnDt() { ctx.dt = was; }
   };
   const auto own_dt = [&](const std::string& id) -> std::optional<double> {
+    if (on_clock_.contains(id)) return settings_.dt;
     const auto r = own_rate_.find(id);
     if (r == own_rate_.end()) return std::nullopt;
     const auto last = last_hit_.find(id);

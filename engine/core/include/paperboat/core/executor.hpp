@@ -237,6 +237,7 @@ class Run {
   // Blocks with a sample time of their own (#126): they run only at its hits, their outputs held between, and
   // their dt is the time since their last hit. rates_: every such rate, fastest first.
   std::map<std::string, Rate, std::less<>> own_rate_;
+  std::set<std::string, std::less<>> on_clock_;  // discrete blocks at the clock's rate: they run at its hits only
   std::map<std::string, double, std::less<>> last_hit_;
   std::vector<Rate> rates_;
   static bool hit(const Rate& r, double t);

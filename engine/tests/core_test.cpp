@@ -2481,3 +2481,25 @@ TEST_CASE("a discrete flow of its own rates steps from hit to hit (#126)") {
   for (std::size_t i = 0; i < g.size(); ++i) REQUIRE(std::abs(g[i].first - 0.25 * static_cast<double>(i)) < 1e-9);
   CHECK(run.logged("sample times: discrete; discrete, every 0.25 s: Discrete PD; constant: Number (the run steps from hit to hit)"));
 }
+
+TEST_CASE("a discrete block on the clock runs at the clock's hits only, beside another rate's (#155 review)") {
+  // t² into a PD on Δe/dt at the clock (0.01 s), and a discrete PD at 0.025 s whose hits fall between the clock's:
+  // the clock's PD gives (t_k² − t_{k−1}²) / 0.01 = 2 t_k − 0.01 at each of its hits, and holds it between
+  const json graph = {{"nodes",
+                       {{{"id", "sq"}, {"type", "function"}, {"params", {{"f", "t * t"}}}},
+                        {{"id", "clock"}, {"type", "pd"}, {"params", {{"kp", 0}, {"kd", 1}}}},
+                        {{"id", "other"}, {"type", "dpd"}, {"params", {{"kp", 1}, {"kd", 0}, {"sample_time", 0.025}}}},
+                        {{"id", "g"}, {"type", "graph"}},
+                        {{"id", "h"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"sq", "y"}}, {"to", {"clock", "e"}}},
+                        {{"from", {"sq", "y"}}, {"to", {"other", "e"}}},
+                        {{"from", {"clock", "u"}}, {"to", {"g", "in"}}},
+                        {{"from", {"other", "u"}}, {"to", {"h", "in"}}}}}};
+  const auto run = sample_run(graph, {{"solver", "rk4"}}, 1);
+  CHECK(std::ranges::any_of(run.by_node.at("g"), [](const auto& s) { return std::abs(s.first - 0.025) < 1e-9; }));  // off the clock
+  for (const auto& [t, v] : run.by_node.at("g")) {
+    const double tk = 0.01 * std::floor(t / 0.01 + 1e-9);
+    REQUIRE_THAT(v, WithinAbs(tk < 0.005 ? 0.0 : 2 * tk - 0.01, 1e-9));
+  }
+}
