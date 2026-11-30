@@ -16,8 +16,8 @@
     "build": "node web/scripts/build.ts",
     "dev": "node web/scripts/build.ts --watch",
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./web/scripts/kit.ts --test web/test/*.test.ts engine/toolkit/src/*/*/web/*.test.ts",
-    "e2e": "node --test web/e2e/*.test.ts"
+    "test": "scripts/sandbox.sh -- node --import ./web/scripts/kit.ts --test web/test/*.test.ts engine/toolkit/src/*/*/web/*.test.ts",
+    "e2e": "scripts/sandbox.sh -- node --test web/e2e/*.test.ts"
   },
   "devDependencies": {
     "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#310c9b192a4d2174c4e1982f56ed8c6b7c1d468a",

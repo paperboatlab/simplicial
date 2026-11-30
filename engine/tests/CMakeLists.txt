@@ -81,7 +81,7 @@ if(TARGET paperboat_toolkit_opencv)
   target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_HAS_OPENCV)
 endif()
 target_compile_definitions(paperboat_tests
-  PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+  PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data" SIMPLICIAL_SANDBOX="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/sandbox.sh")
 # The e2e tests' solver station (web/e2e): a spring Model on a Scope, the rig's.
 add_executable(paperboat_solver_station solver-station/main.cpp)
 target_link_libraries(paperboat_solver_station PRIVATE paperboat::toolkit paperboat::core paperboat_warnings)
