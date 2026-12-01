@@ -54,5 +54,8 @@ test("the toolkits on their shelves: built in, the station's own, installed, the
   assert.deepEqual([opencv.installed, opencv.version, opencv.blocks], [false, "0.2.0", ["gray", "blur"]]);
   assert.deepEqual(libraryToolkits([def("blur", "Blur", "opencv")], toolkits).filter((t) => t.name === "opencv").map((t) => t.group), ["Installed"],
     "a toolkit whose blocks the station offers is listed once, with them");
+  const older = libraryToolkits([sine, gain, start, rig], toolkits.map((t) => (t.builtin ? { ...t, packages: undefined } : t)));
+  assert.deepEqual(older.filter((t) => t.group === "Built in").map((t) => t.name), ["signal", "math", "step"],
+    "a station that doesn't name its packages: the library's own as built in");
   assert.ok(SHELVES.indexOf("User toolkit") > SHELVES.indexOf("Installed") && SHELVES.indexOf("User toolkit") < SHELVES.indexOf("Not installed"), "a place kept for simplicial#82");
 });

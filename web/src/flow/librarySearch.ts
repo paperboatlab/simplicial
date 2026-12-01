@@ -5,7 +5,7 @@ import type { BlockDef, ToolkitStatus } from "../protocol.ts";
 import { hasStepPorts } from "./flowModel.ts";
 
 /** The order the library prefers for groups it knows; any other group follows by name. Only an order: which packages are
- *  built in, the station says (its built-in toolkit's `packages`). */
+ *  built in, the station says (its built-in toolkit's `packages`); these only when it names none. */
 const ORDER = ["base", "signal", "continuous", "discrete", "math", "board", "step", "string", "group", "list"];
 
 export const groupOf = (b: BlockDef) => b.group ?? "other";
@@ -59,7 +59,9 @@ export type LibraryToolkit = {
  *  installed; then the optional toolkits not installed. In the shelves' order, each shelf in groupsOf's. */
 export function libraryToolkits(blocks: BlockDef[], toolkits: ToolkitStatus[]): LibraryToolkit[] {
   const optional = new Map(toolkits.filter((t) => !t.builtin).map((t) => [t.name, t]));
-  const builtIn = new Set(toolkits.flatMap((t) => (t.builtin ? t.packages ?? [] : [])));
+  const sent = toolkits.find((t) => t.builtin && t.packages)?.packages;
+  // a station from before #195 names none: the preferred order's packages, as before
+  const builtIn = new Set(sent ?? ORDER);
   const known = (v?: string) => (v && v !== "unknown" ? v : undefined);
   const offered = groupsOf(blocks).map((g): LibraryToolkit => {
     const count = blocks.filter((b) => groupOf(b) === g).length;
