@@ -828,14 +828,14 @@ TEST_CASE("paperboat open validates project file and station") {
 
   const fs::path valid_proj = fs::temp_directory_path() / "test_run.psf";
   std::ofstream(valid_proj) << "{\"paperboat\": 0, \"station\": \"" + station_dir.string() + "\", \"flow\": {\"nodes\": [], \"edges\": []}}";
-  auto res5 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build"});
+  auto res5 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build", "--port", std::to_string(core::StationManager::find_free_port(23000, 23999))});
   CHECK(res5.exit_code == 0);
 
   // --record is handed to the station as PAPERBOAT_RECORD (#277), for open and run alike.
   const fs::path record_dir = fs::temp_directory_path() / "pb_test_record";
   fs::remove_all(record_dir);
   script("printf %s \"$PAPERBOAT_RECORD\" > seen.txt");
-  auto res6 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build", "--record", record_dir.string()});
+  auto res6 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--run", "--no-build", "--record", record_dir.string(), "--port", std::to_string(core::StationManager::find_free_port(23000, 23999))});
   CHECK(res6.exit_code == 0);
   std::ifstream seen(station_dir / "seen.txt");
   std::string record_seen;
@@ -870,7 +870,7 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
                                          {"flow", {{"nodes", nlohmann::json::array()}, {"edges", nlohmann::json::array()}}}}
                               .dump();
     fs::remove(station / "ran.txt");
-    return core::ProcessRunner::run_sync({cli.string(), "open", psf.string(), "--run", "--no-build"});
+    return core::ProcessRunner::run_sync({cli.string(), "open", psf.string(), "--run", "--no-build", "--port", std::to_string(core::StationManager::find_free_port(23000, 23999))});
   };
 
   const auto at_path = flow("../stations/rig");
