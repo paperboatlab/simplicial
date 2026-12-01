@@ -554,7 +554,12 @@ TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes bui
   REQUIRE(again.ok);
   CHECK(fs::is_regular_file(unpack_dir / "build" / "station.o"));
 
-  // the same version repacked with a change: the new files, and build/ kept for an incremental build
+  // the same version repacked with a change: the new files, and build/ kept for an incremental build. The sources
+  // were unpacked before the last build (older than its object): an unchanged one keeps its time, so it isn't
+  // rebuilt; the changed one is newer than the object, so it is
+  const auto long_ago = fs::last_write_time(unpack_dir / "build" / "station.o") - std::chrono::hours(1);
+  fs::last_write_time(unpack_dir / "server.py", long_ago);
+  fs::last_write_time(unpack_dir / "descriptor.toml", long_ago);
   std::ofstream(src_dir / "server.py") << "# changed\n";
   REQUIRE(core::StationManager::pack_station(src_dir, pkg_path, /*fast=*/true).ok);
   const auto repacked = core::StationManager::unpack_station(pkg_path, unpack_dir, /*verify=*/true);
@@ -562,6 +567,8 @@ TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes bui
   CHECK(fs::is_regular_file(unpack_dir / "build" / "station.o"));
   std::ifstream changed(unpack_dir / "server.py");
   CHECK(std::string(std::istreambuf_iterator<char>(changed), {}) == "# changed\n");
+  CHECK(fs::last_write_time(unpack_dir / "server.py") > fs::last_write_time(unpack_dir / "build" / "station.o"));
+  CHECK(fs::last_write_time(unpack_dir / "descriptor.toml") == long_ago);
 
   // Clean up
   fs::remove_all(src_dir, ec);

@@ -16,8 +16,8 @@ import os
 import shutil
 import subprocess
 import sys
+import filecmp
 import tempfile
-import time
 import zipfile
 from pathlib import Path
 
@@ -284,10 +284,7 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
         try:
             extracted = 0
             for i, member in enumerate(members, 1):
-                out = zf.extract(member, path=stage)
-                if not member.is_dir():  # the packed mtime: a kept build/ recompiles only what changed
-                    stamp_time = time.mktime(member.date_time + (0, 0, -1))
-                    os.utime(out, (stamp_time, stamp_time))
+                zf.extract(member, path=stage)
                 extracted += member.file_size
                 progress(i, len(members), extracted)
 
@@ -313,6 +310,13 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
                 if (before.get("name"), before.get("version")) == (name, version) and (old / "d" / "build").is_dir():
                     os.replace(old / "d" / "build", stage / "build")
                     kept = True
+                    # a file with the same bytes keeps its old mtime, so the kept build/ skips it; a changed one is
+                    # newer than its object and recompiles
+                    for f in stage.rglob("*"):
+                        was = old / "d" / f.relative_to(stage)
+                        if f.is_file() and was.is_file() and stage / "build" not in f.parents and filecmp.cmp(f, was, shallow=False):
+                            st = was.stat()
+                            os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))
             try:
                 os.replace(stage, dest_dir)
             except OSError:
