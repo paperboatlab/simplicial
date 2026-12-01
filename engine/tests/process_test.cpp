@@ -222,3 +222,12 @@ TEST_CASE("process: is_alive is false for nothing") {
   CHECK_FALSE(ProcessRunner::is_alive(0));
   CHECK_FALSE(ProcessRunner::is_alive(-5));
 }
+
+TEST_CASE("run_sync feeds `input` to its stdin as it reads it: past a pipe's 64 KiB, and a child that never reads ends") {
+  const std::string big(300000, 'x');
+  const auto r = paperboat::core::ProcessRunner::run_sync({"cat"}, {}, {}, std::chrono::seconds(10), big);
+  CHECK(r.ok());
+  CHECK(r.stdout_text == big);
+  const auto deaf = paperboat::core::ProcessRunner::run_sync({"sleep", "30"}, {}, {}, std::chrono::milliseconds(500), big);
+  CHECK(deaf.timed_out);
+}

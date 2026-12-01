@@ -29,9 +29,11 @@ void remember(const std::string& kind, const std::filesystem::path& path, const 
 // Clear recent.
 void forget();
 
-/** settings.json as it is ({} when there is none): every app's settings, read through the kit's schema. Written only by
- *  `paperboat settings set` (its lock), never here. */
-nlohmann::json settings();
+/** settings.json as `paperboat settings` (`cli`) reads it ({} when there is none): every app's settings, read through the
+ *  kit's schema. Written only by `paperboat settings set` (its lock), never here. */
+nlohmann::json settings(const std::string& cli);
+/** When and how big settings.json is now ("" when there is none): a change to it changes this. */
+std::string settings_stamp();
 
 // The workspace a folder is: the hub whose folder holds it (`hubs` as hubs::known gives them), else the folder
 // itself: {kind: "folder" | "hub", root, name, hub?, example?} (`example`: {id, name} in an example, which is

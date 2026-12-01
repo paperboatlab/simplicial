@@ -62,18 +62,19 @@ TEST_CASE("recent.json: newest first, one per kind and path, 40 at most, written
   else unsetenv("PAPERBOAT_BIN");
 }
 
-TEST_CASE("settings.json as it is: {} without one, a broken one, every key kept (the kit's schema reads it)") {
-  const fs::path home = fs::temp_directory_path() / "pb_ws_settings";
-  fs::remove_all(home);
-  setenv("PAPERBOAT_HOME", home.c_str(), 1);
-  CHECK(ws::settings() == json::object());
-  fs::create_directories(home);
-  std::ofstream(home / "settings.json") << R"({"version": 1, "theme": "light", "editor.keymap": "vim", "launcher": {"tray": true}})";
-  CHECK(ws::settings()["editor.keymap"] == "vim");
-  CHECK(ws::settings()["launcher"]["tray"] == true);
-  std::ofstream(home / "settings.json") << R"({"theme": )";
-  CHECK(ws::settings() == json::object());
-  fs::remove_all(home);
+TEST_CASE("settings.json as paperboat settings reads it: {} without a CLI or an answer that isn't an object") {
+  const fs::path dir = fs::temp_directory_path() / "pb_ws_settings";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const fs::path cli = dir / "paperboat";
+  std::ofstream(cli) << "#!/bin/sh\n[ \"$*\" = \"settings --json\" ] && echo '{\"version\": 1, \"editor.keymap\": \"vim\", \"launcher\": {\"tray\": true}}'\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  CHECK(ws::settings(cli.string())["editor.keymap"] == "vim");   // what the CLI says, every key
+  CHECK(ws::settings(cli.string())["launcher"]["tray"] == true);
+  CHECK(ws::settings((dir / "none").string()) == json::object());
+  std::ofstream(cli) << "#!/bin/sh\necho '[1]'\n";
+  CHECK(ws::settings(cli.string()) == json::object());
+  fs::remove_all(dir);
 }
 
 TEST_CASE("a folder in a hub is the hub; any other is itself; a typed path") {

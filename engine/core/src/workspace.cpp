@@ -3,6 +3,7 @@
 #include "paperboat/core/workspace.hpp"
 
 #include "paperboat/core/examples.hpp"
+#include "paperboat/core/process.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -95,11 +96,20 @@ void remember(const std::string& kind, const fs::path& path, const std::string& 
 
 void forget() { write(home() / "recent.json", {{"version", 1}, {"recent", json::array()}}); }
 
-// settings.json as it is: every app's and the Launcher's settings, which the page reads through the kit's schema
-// (paperboat-ui#124). {} when there is none.
-json settings() {
-  const json doc = read(home() / "settings.json");
+// settings.json as `paperboat settings` reads it, the one reader as it is the one writer: its checks (a file nested past
+// any setting's depth is none) are every app's. Every app's and the Launcher's settings, which the page reads through
+// the kit's schema (paperboat-ui#124). {} when there is none, or the CLI can't be run.
+json settings(const std::string& cli) {
+  const auto r = ProcessRunner::run_sync({cli, "settings", "--json"}, {}, {}, std::chrono::seconds(10));
+  const json doc = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
   return doc.is_object() ? doc : json::object();
+}
+
+std::string settings_stamp() {
+  std::error_code ec;
+  const fs::path f = home() / "settings.json";
+  const auto t = fs::last_write_time(f, ec);
+  return ec ? "" : std::to_string(t.time_since_epoch().count()) + ":" + std::to_string(fs::file_size(f, ec));
 }
 
 json place_of(const fs::path& dir, const json& hubs) {

@@ -333,33 +333,28 @@ ix::HttpResponsePtr workspace_route(const std::string& path, const ix::HttpReque
   }
   if (path == "/__paperboat/settings") {
     if (post) {  // a patch: `paperboat settings set` writes it, under the lock every app's writes share
-#ifdef _WIN32
-      const auto r = ProcessRunner::run_sync({cli, "settings", "set", body.dump(), "--json"}, {}, {}, std::chrono::seconds(10));
-#else
-      // on its stdin, from a file of its own: a patch of any size (an argument stops at 128 KiB)
-      static std::atomic<int> n{0};
-      const fs::path patch = fs::temp_directory_path() / ("simplicial-settings-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" + std::to_string(++n) + ".json");
-      std::ofstream(patch, std::ios::binary) << body.dump();
-      const auto r = ProcessRunner::run_sync({"sh", "-c", R"(exec "$0" settings set --json < "$1")", cli, patch.string()}, {}, {}, std::chrono::seconds(10));
-      std::error_code gone;
-      fs::remove(patch, gone);
-#endif
+      // on its stdin, piped: a patch of any size (an argument stops at 128 KiB, 32 K on Windows), no file of its own
+      const auto r = ProcessRunner::run_sync({cli, "settings", "set", "--json"}, {}, {}, std::chrono::seconds(10), body.dump());
       if (r.timed_out) return respond(504, "text/plain", "paperboat settings set: no answer in 10 s (another app may hold its lock)\n");
       if (!r.ok()) {
         const json said = json::parse(r.stdout_text, nullptr, false);
         return respond(502, "text/plain", (said.is_object() && said.contains("error") ? said["error"].get<std::string>()
                                            : r.stderr_text.empty() ? "can't run " + cli : r.stderr_text) + "\n");
       }
-      return respond(200, "application/json", workspace::settings().dump());
+      return respond(200, "application/json", workspace::settings(cli).dump());
     }
     // ?after=<rev>: the page's live settings. Held while the file is the one it has (its rev, then its content: a hand
-    // edit keeps the rev), 25 s at most; then the file as it is
-    json now = workspace::settings();
+    // edit keeps the rev; read again only when its time or size moves), 25 s at most; then the file as it is
+    std::string stamp = workspace::settings_stamp();
+    json now = workspace::settings(cli);
     const std::string after = query(request->uri, "after");
     if (!after.empty() && std::to_string(now.value("rev", 0)) == after)
       for (int i = 0; i < 100; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
-        if (const json next = workspace::settings(); next != now) { now = next; break; }
+        if (const std::string s = workspace::settings_stamp(); s != stamp) {
+          stamp = s;
+          if (const json next = workspace::settings(cli); next != now) { now = next; break; }
+        }
       }
     return respond(200, "application/json", now.dump());
   }
@@ -617,7 +612,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     std::string text = body.str();
     // the page's first frame in the user's theme (a picked light or dark; system: the browser's own), before its script
     if (file.filename() == "index.html") {
-      const json s = workspace::settings();
+      const json s = workspace::settings(paperboat_cli());
       const std::string theme = s.contains("theme") && s["theme"].is_string() ? s["theme"].get<std::string>() : "";
       if (const auto at = text.find("<html"); (theme == "light" || theme == "dark") && at != std::string::npos)
         text.insert(at + 5, " data-theme=\"" + theme + "\"");

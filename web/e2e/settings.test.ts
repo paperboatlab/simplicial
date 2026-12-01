@@ -1,6 +1,7 @@
 // settings.json through the page server (paperboat-ui#124): GET is the file as it is; POST a patch, written by
 // `paperboat settings set` (here a stand-in that writes down what it was given); `?after=<rev>` is held until the file
-// changes, then answers it (the page's live settings); index.html comes with <html data-theme> from the file.
+// changes, then answers it (the page's live settings); index.html comes with <html data-theme> from the file. Read
+// through `paperboat settings` too (the one reader; here the stand-in prints the file).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -17,7 +18,7 @@ test("settings: the file as it is, a patch through the CLI, held until it change
   fs.mkdirSync(home);
   fs.writeFileSync(file, JSON.stringify({ version: 1, rev: 3, theme: "dark", "simplicial.minimap": false }));
   // settings set: what it was given (its arguments, then its stdin) written down; a patch saying "hang" never answers
-  fs.writeFileSync(cli, `#!/bin/sh\n[ "$1 $2" = "settings set" ] && { echo "$*" > ${said}; cat >> ${said}; grep -q hang ${said} && exec sleep 60; echo '{}'; exit 0; }\necho '[]'\n`, { mode: 0o755 });
+  fs.writeFileSync(cli, `#!/bin/sh\n[ "$*" = "settings --json" ] && { cat ${file}; exit 0; }\n[ "$1 $2" = "settings set" ] && { echo "$*" > ${said}; cat >> ${said}; grep -q hang ${said} && exec sleep 60; echo '{}'; exit 0; }\necho '[]'\n`, { mode: 0o755 });
   const port = 30800 + Math.floor(Math.random() * 90), base = `http://127.0.0.1:${port}`;
   const env = { ...process.env, PAPERBOAT_HOME: home, PAPERBOAT_BIN: cli, PAPERBOAT_NO_SCRATCHPAD: "1" };
   const server = spawn(ENGINE, ["web", "start", "--port", String(port), "--host", "127.0.0.1", "--folder", tmp], { cwd: tmp, env, stdio: "ignore" });
