@@ -333,7 +333,18 @@ ix::HttpResponsePtr workspace_route(const std::string& path, const ix::HttpReque
   }
   if (path == "/__paperboat/settings") {
     if (post) {  // a patch: `paperboat settings set` writes it, under the lock every app's writes share
+#ifdef _WIN32
       const auto r = ProcessRunner::run_sync({cli, "settings", "set", body.dump(), "--json"}, {}, {}, std::chrono::seconds(10));
+#else
+      // on its stdin, from a file of its own: a patch of any size (an argument stops at 128 KiB)
+      static std::atomic<int> n{0};
+      const fs::path patch = fs::temp_directory_path() / ("simplicial-settings-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" + std::to_string(++n) + ".json");
+      std::ofstream(patch, std::ios::binary) << body.dump();
+      const auto r = ProcessRunner::run_sync({"sh", "-c", R"(exec "$0" settings set --json < "$1")", cli, patch.string()}, {}, {}, std::chrono::seconds(10));
+      std::error_code gone;
+      fs::remove(patch, gone);
+#endif
+      if (r.timed_out) return respond(504, "text/plain", "paperboat settings set: no answer in 10 s (another app may hold its lock)\n");
       if (!r.ok()) {
         const json said = json::parse(r.stdout_text, nullptr, false);
         return respond(502, "text/plain", (said.is_object() && said.contains("error") ? said["error"].get<std::string>()
