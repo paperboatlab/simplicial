@@ -2771,12 +2771,20 @@ TEST_CASE("Step, Ramp and Square: a step ends at each jump or corner, and what i
     const auto ramp = sample_run(into_integrator({{"type", "ramp"}, {"params", {{"start", 0.2033}}}}), settings, 3);
     CHECK(stepped_at(ramp, 0.2033));
     if (!euler) CHECK_THAT(ramp.by_node.at("g").back().second, WithinAbs((3 - 0.2033) * (3 - 0.2033) / 2, 1e-6));
-    // Square at 1.3 Hz: an edge every 1/2.6 s, integrated half period by half period up to 3 s
-    const auto square = sample_run(into_integrator({{"type", "square"}, {"params", {{"frequency", 1.3}}}}), settings, 3);
-    const double half = 0.5 / 1.3;
-    double exact = 0;
-    for (int k = 0; k * half < 3; ++k) exact += (k % 2 == 0 ? 1 : -1) * (std::min(3.0, (k + 1) * half) - k * half);
-    for (int k = 1; k * half < 3; ++k) CHECK(stepped_at(square, k * half));
-    CHECK_THAT(square.by_node.at("g").back().second, WithinAbs(exact, 1e-6));
+    // Square at 1.3 Hz (an edge every 1/2.6 s) and with a 0.74 s period (every 0.37 s, where the edges computed as
+    // 0.37·k come a rounding short of where frac(frequency·t) turns: #165 review), integrated half period by half
+    // period up to 2.75 s
+    for (const double frequency : {1.3, 1 / 0.74}) {
+      INFO(frequency << " Hz");
+      const auto square = sample_run(into_integrator({{"type", "square"}, {"params", {{"frequency", frequency}}}}), settings, 2.75);
+      const double half = 0.5 / frequency;
+      double exact = 0;
+      for (int k = 0; k * half < 2.75; ++k) exact += (k % 2 == 0 ? 1 : -1) * (std::min(2.75, (k + 1) * half) - k * half);
+      for (int k = 1; k * half < 2.75; ++k) CHECK(stepped_at(square, k * half));
+      CHECK_THAT(square.by_node.at("g").back().second, WithinAbs(exact, 1e-6));
+    }
+    // and a Step on the clock (at 0.5 s)
+    const auto on_clock = sample_run(into_integrator({{"type", "step"}, {"params", {{"at", 0.5}, {"value", 2}}}}), settings, 3);
+    CHECK_THAT(on_clock.by_node.at("g").back().second, WithinAbs(2 * (3 - 0.5), 1e-6));
   }
 }

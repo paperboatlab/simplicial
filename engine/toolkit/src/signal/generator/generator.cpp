@@ -29,20 +29,9 @@ class Expression final : public Block {
   Values step(const Context& ctx, const Values& in) override {
     clocked_ = !in.contains("t");
     double t = clocked_ ? ctx.t : get_or(in, "t");
-    // At its breaks (a Step's jump, a Square's edge, #126): a minor step evaluates it just before the coming one,
-    // so a step ending there integrates what held over it; a major step on one, just after it (t may come a
-    // rounding short).
-    if (clocked_ && break_at_) {
-      const double eps = 1e-9 * std::max(1.0, std::abs(t));
-      if (!ctx.minor) {
-        // on a break: just past it, by a few roundings (a Ramp's corner moves by nothing that shows)
-        if (const double b = next_breakpoint(t - 2 * eps); b <= t + eps)
-          t = std::max(t, b + 16 * std::numeric_limits<double>::epsilon() * std::max(1.0, std::abs(b)));
-        next_ = next_breakpoint(t);
-      } else if (t >= next_ - eps) {
-        t = next_ - eps;
-      }
-    }
+    // at its breaks (a Step's jump, a Square's edge, #126): the value past one a step starts on, and before the
+    // one it ends on
+    if (clocked_ && break_at_) t = breaks_.at(t, ctx.minor, [this](double x) { return next_breakpoint(x); });
     const auto& vars = f_.variables();
     for (std::size_t i = 0; i < vars.size(); ++i) {
       if (vars[i] == "t") values_[i] = t;
@@ -95,7 +84,7 @@ class Expression final : public Block {
   std::vector<double> values_;
   std::optional<toolkit::Expression> break_at_, break_every_;
   bool clocked_ = true;
-  double next_ = std::numeric_limits<double>::infinity();  // the break after the last major step
+  Breaks breaks_;
 };
 
 }  // namespace
