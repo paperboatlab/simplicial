@@ -62,29 +62,17 @@ TEST_CASE("recent.json: newest first, one per kind and path, 40 at most, written
   else unsetenv("PAPERBOAT_BIN");
 }
 
-TEST_CASE("settings.json: the theme and the scale, its other keys kept") {
+TEST_CASE("settings.json as it is: {} without one, a broken one, every key kept (the kit's schema reads it)") {
   const fs::path home = fs::temp_directory_path() / "pb_ws_settings";
   fs::remove_all(home);
   setenv("PAPERBOAT_HOME", home.c_str(), 1);
-  CHECK(ws::settings()["theme"] == "system");
+  CHECK(ws::settings() == json::object());
   fs::create_directories(home);
-  std::ofstream(home / "settings.json") << R"({"version": 1, "theme": "light", "launcher": {"tray": true}})";
-  CHECK(ws::settings()["theme"] == "light");
-  CHECK(ws::settings()["scale"] == 1);
-  CHECK(ws::save_settings({{"theme", "dark"}}));
-  CHECK_FALSE(ws::save_settings({{"theme", "blue"}}));
-  CHECK(ws::save_settings({{"scale", 1.25}}));
-  CHECK_FALSE(ws::save_settings({{"scale", 2}}));
-  CHECK(ws::settings()["scale"] == 1.25);
-  // morph mode's two (paperboat-ui#116): passed through as written, refused out of range
-  CHECK(ws::save_settings({{"open", "window"}, {"keepMinutes", 5}}));
-  CHECK_FALSE(ws::save_settings({{"open", "tab"}}));
-  CHECK_FALSE(ws::save_settings({{"keepMinutes", 99999}}));
-  CHECK(ws::settings()["open"] == "window");
-  CHECK(ws::settings()["keepMinutes"] == 5);
-  const json doc = ws::read(home / "settings.json");
-  CHECK(doc["theme"] == "dark");
-  CHECK(doc["launcher"]["tray"] == true);
+  std::ofstream(home / "settings.json") << R"({"version": 1, "theme": "light", "editor.keymap": "vim", "launcher": {"tray": true}})";
+  CHECK(ws::settings()["editor.keymap"] == "vim");
+  CHECK(ws::settings()["launcher"]["tray"] == true);
+  std::ofstream(home / "settings.json") << R"({"theme": )";
+  CHECK(ws::settings() == json::object());
   fs::remove_all(home);
 }
 
