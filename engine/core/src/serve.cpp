@@ -15,6 +15,7 @@
 #include <mutex>
 #include <optional>
 #include <sstream>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -131,6 +132,37 @@ std::string query(const std::string& uri, const std::string& name) {
 }
 
 bool from_here(const std::string& remote) { return remote == "127.0.0.1" || remote == "::1" || remote == "::ffff:127.0.0.1"; }
+
+// This computer's name in a Host header or an Origin's host: localhost, 127.0.0.1 or [::1], with any port or none.
+bool local_name(std::string_view host) {
+  bool known = false;
+  for (const std::string_view name : {"localhost", "127.0.0.1", "[::1]"})
+    if (host.starts_with(name)) {
+      host.remove_prefix(name.size());
+      known = true;
+      break;
+    }
+  return known && (host.empty() || (host.size() > 1 && host.front() == ':' && host.find_first_not_of("0123456789", 1) == std::string_view::npos));
+}
+
+// Asked by its name on this computer: not by another site's name that its DNS rebinds to 127.0.0.1, which a
+// browser takes for that site's own origin and lets it send anything (#136).
+bool local_host(const ix::HttpRequestPtr& request) {
+  const auto host = request->headers.find("Host");
+  return host != request->headers.end() && local_name(host->second);
+}
+
+// A WebSocket a page on this computer opens, or a program: Julix and the SDKs send no Origin, IXWebSocket sends
+// its own address (ws://127.0.0.1:<port>). Never another site's page, which a browser lets open ws://localhost as
+// freely as its own (#173).
+bool local_origin(const ix::WebSocketHttpHeaders& headers) {
+  const auto origin = headers.find("Origin");
+  if (origin == headers.end()) return true;
+  std::string_view o = origin->second;
+  for (const std::string_view scheme : {"http://", "ws://"})
+    if (o.starts_with(scheme)) return local_name(o.substr(scheme.size()));
+  return false;
+}
 bool from_page(const ix::HttpRequestPtr& request) { return request->headers.find("X-Paperboat-Page") != request->headers.end(); }
 
 // The hub `id` as Malachite's `hub list` names it: its folder, or empty.
@@ -305,6 +337,7 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   const bool example = path == "/__paperboat/examples" || path == "/__paperboat/example/open" || path == "/__paperboat/example/copy";
   if (!path.starts_with("/__paperboat/hub") && !station && !store && !launcher && !example) return nullptr;
   if (!from_here(remote)) return respond(403, "text/plain", "hubs are only for this computer\n");
+  if (!local_host(request)) return respond(403, "text/plain", "ask by this computer's name: localhost or 127.0.0.1\n");
   const std::string cli = paperboat_cli();
   if (launcher) {  // Run › Manage runtimes…: the Launcher on its Runtimes page (paperboat#69)
     if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
@@ -435,6 +468,9 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     // Julix comes to the record's path; anything else is a page taking this server for its station: it isn't one, and
     // the close lets the page say so (Choose a station)
     if (msg->type == ix::WebSocketMessageType::Open && msg->openInfo.uri != kSharePath) return ws.close(4404, "not a station");
+    // what Julix shares is this computer's own (#174)
+    if (msg->type == ix::WebSocketMessageType::Open && (!from_here(conn->getRemoteIp()) || !local_origin(msg->openInfo.headers)))
+      return ws.close(4403, "only for this computer");
     std::lock_guard lock(live_mutex);
     if (msg->type == ix::WebSocketMessageType::Close) {
       live.drop(id);
@@ -583,16 +619,16 @@ Server::Server(const Station& station, int port) : state_(std::make_unique<State
             variables = s.live.merged;
             label = s.live.label;
           }
-          auto response = respond(200, "application/json", json{{"source", label}, {"variables", variables}}.dump());
-          response->headers["Access-Control-Allow-Origin"] = "*";
-          return response;
+          return respond(200, "application/json", json{{"source", label}, {"variables", variables}}.dump());
         }
         return http(s.station, request);
       }));
   s.server.setOnClientMessageCallback(guarded_ws(
       [&s](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
         const std::string& id = conn->getId();
-        if (msg->type == ix::WebSocketMessageType::Open) {
+        if (msg->type == ix::WebSocketMessageType::Open && !local_origin(msg->openInfo.headers)) {
+          ws.close(4403, "not from a page on this computer");  // no session: what it sends next goes nowhere
+        } else if (msg->type == ix::WebSocketMessageType::Open) {
           // sendText is thread-safe in IXWebSocket, so runs can send from their own thread.
           auto session = std::make_unique<Session>(
               s.station, [&ws](const std::string& text) { ws.sendText(text); },
@@ -611,8 +647,8 @@ Server::Server(const Station& station, int port) : state_(std::make_unique<State
             remote_snapshot = s.live.merged;
             remote_label = s.live.label;
           }
-          // A client that opens after Julix sent its variables gets them too.
-          if (created && !remote_snapshot.empty())
+          // A client that opens gets what Julix shares now, none too: the page takes them only from here (#175).
+          if (created)
             created->send_message({{"type", "variables.remote"}, {"source", remote_label}, {"variables", remote_snapshot}});
         } else if (msg->type == ix::WebSocketMessageType::Close) {
           std::unique_ptr<Session> gone;  // destroyed outside the lock: joins its run
