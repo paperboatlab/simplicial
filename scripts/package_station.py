@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -27,6 +28,7 @@ DEFAULT_IGNORES = [
     "cmake-build-*",
     "cmake-build-*/**",
     ".paperboat-build.stamp",
+    ".pst-stamp.json",
     "__pycache__",
     "__pycache__/*",
     "__pycache__/**",
@@ -80,6 +82,9 @@ def is_ignored(rel_path: str, patterns: list[str]) -> bool:
             return True
     return False
 
+
+# In an unpacked station: the .pst it came from (sha256, name, version), so the same .pst isn't unpacked again.
+STAMP = ".pst-stamp.json"
 
 # The most a .pst may unpack to (its entries' file_size summed): a zip bomb stops before a byte is written.
 MAX_UNPACK_BYTES = 8 << 30
@@ -256,6 +261,15 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
             if member.startswith("/") or member.startswith("\\") or ".." in member.split("/"):
                 return {"ok": False, "error": f"malicious entry in package: {member}"}
 
+        digest = sha256_file(pkg_path)
+        try:
+            before = json.loads((dest_dir / STAMP).read_text())
+        except (OSError, ValueError):
+            before = {}
+        if before.get("sha256") == digest:  # unpacked already: its build/ and the rest stay as they are
+            return {"ok": True, "dir": str(dest_dir), "name": name, "version": version,
+                    "file_count": len(pkg_meta.get("files", [])), "unchanged": True}
+
         members = [m for m in zf.infolist() if m.filename != "PACKAGE.json"]
         total = sum(m.file_size for m in members)
         if total > MAX_UNPACK_BYTES:
@@ -264,11 +278,16 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
         # Into a fresh folder beside the destination, then renamed over it: an older version's files never stay, and a
         # failed unpack leaves the destination as it was.
         dest_dir.parent.mkdir(parents=True, exist_ok=True)
+        for left in [*dest_dir.parent.glob(f".{dest_dir.name}.unpack-*"), *dest_dir.parent.glob(f".{dest_dir.name}.old-*")]:
+            shutil.rmtree(left, ignore_errors=True)  # an unpack killed before it finished
         stage = Path(tempfile.mkdtemp(prefix=f".{dest_dir.name}.unpack-", dir=dest_dir.parent))
         try:
             extracted = 0
             for i, member in enumerate(members, 1):
-                zf.extract(member, path=stage)
+                out = zf.extract(member, path=stage)
+                if not member.is_dir():  # the packed mtime: a kept build/ recompiles only what changed
+                    stamp_time = time.mktime(member.date_time + (0, 0, -1))
+                    os.utime(out, (stamp_time, stamp_time))
                 extracted += member.file_size
                 progress(i, len(members), extracted)
 
@@ -284,13 +303,21 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
                             "error": f"checksum mismatch for {item['path']}: expected {item['sha256']}, got {actual_hash}",
                         }
 
+            (stage / STAMP).write_text(json.dumps({"sha256": digest, "name": name, "version": version}))
             old = None
+            kept = False
             if dest_dir.exists():  # a folder can't be renamed over another (Windows, or not empty): move it aside first
                 old = Path(tempfile.mkdtemp(prefix=f".{dest_dir.name}.old-", dir=dest_dir.parent))
                 os.replace(dest_dir, old / "d")
+                # the same version again (a rebuilt .pst): its build/ stays, so a start doesn't rebuild from scratch
+                if (before.get("name"), before.get("version")) == (name, version) and (old / "d" / "build").is_dir():
+                    os.replace(old / "d" / "build", stage / "build")
+                    kept = True
             try:
                 os.replace(stage, dest_dir)
             except OSError:
+                if kept:
+                    os.replace(stage / "build", old / "d" / "build")
                 if old:
                     os.replace(old / "d", dest_dir)
                 raise
