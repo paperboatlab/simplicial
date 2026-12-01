@@ -3,8 +3,8 @@
 // the same trace. A run goes as fast as it can, then replays on the timeline: scrubbing moves the Scope; paced at 2×,
 // a run takes half its sim time. On the scratchpad: Run settings disables what changes nothing (no block there follows the
 // solver), a Sine into a Scope follows the solver's steps (#126), and with a continuous Integrator installed, max step and
-// sub-steps change the trace. The Scope's time axis follows the run, a window of it slides along a paced run, and a finished
-// run or a replay's playhead fits whole (#206).
+// sub-steps change the trace. The Scope's time axis follows the run, a window of it slides along a paced run and a replay's
+// playhead, and a finished run fits whole (#206).
 // SIMPLICIAL_E2E_SHOTS=<folder> keeps a screenshot of each step.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -368,7 +368,7 @@ test("the scratchpad: the Scope's time axis follows the run, at any length, Refi
   near(await xRange(page), [0, 7], "the run after a pan");
 }, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
 
-test("the scratchpad: a Scope with a time window slides it along a paced run, then fits the whole run, and the playhead in replay", { skip: missing, timeout: 240_000 }, () => onStation("scratch-window", async (page, shot) => {
+test("the scratchpad: a Scope with a time window slides it along a paced run and a replay's playhead, and fits a finished run whole", { skip: missing, timeout: 240_000 }, () => onStation("scratch-window", async (page, shot) => {
   await timedRun(page);
   // ⋯ › window 5 s
   await page.run(`document.querySelector('.pg-board .scope button[aria-label="More"]').click()`);
@@ -383,11 +383,13 @@ test("the scratchpad: a Scope with a time window slides it along a paced run, th
   await settled(page);
   await shot("window-end");
   near(await xRange(page), [0, 20], "a finished 20 s run, window 5 s");
-  await seek(page, 0.25);
-  await page.until("the playhead at 5 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 5) < 0.3`);
+  // in replay the window slides with the playhead, as Simulink's Scope does
+  await seek(page, 0.5);
+  await page.until("the playhead at 10 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 10) < 0.3`);
   await settled(page);
   await shot("window-replay");
-  near(await xRange(page), [0, await playhead(page)], "scrubbed to 5 s in replay");
+  const at10 = await playhead(page);
+  near(await xRange(page), [at10 - 5, at10], "scrubbed to 10 s in replay");
   await page.run(`document.activeElement?.blur()`);
   await page.key("Escape", "Escape", 27);  // out of the replay
   // paced at 1×: the 5 s window slides along with the run
@@ -403,11 +405,12 @@ test("the scratchpad: a Scope with a time window slides it along a paced run, th
   await settled(page);
   await shot("window-paced-end");
   near(await xRange(page), [0, 12], "the paced run, done");
-  await seek(page, 0.25);
-  await page.until("the playhead at 3 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 3) < 0.3`);
+  await seek(page, 0.75);
+  await page.until("the playhead at 9 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 9) < 0.3`);
   await settled(page);
   await shot("window-paced-replay");
-  near(await xRange(page), [0, await playhead(page)], "the paced run scrubbed to 3 s");
+  const at9 = await playhead(page);
+  near(await xRange(page), [at9 - 5, at9], "the paced run scrubbed to 9 s");
 }, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
 
 test("the scratchpad: with nothing for the solver, Run settings disables it and says why", { skip: missing, timeout: 180_000 }, () => onStation("scratch-unused", async (page) => {
