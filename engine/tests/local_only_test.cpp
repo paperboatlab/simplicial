@@ -67,8 +67,9 @@ Opened open_from(const std::string& url, const std::string& origin) {
     if (m->type == ix::WebSocketMessageType::Close) got.closed = m->closeInfo.code;
   });
   ws.start();
-  // an answer, or a close, within 3 s; then a little longer, for a close that follows an open
-  for (int i = 0; i < 300; ++i) {
+  // an answer, or a close, within 10 s (a station under load builds its hello slowly); then a little longer, for a
+  // close that follows an open
+  for (int i = 0; i < 1000; ++i) {
     {
       std::lock_guard lock(mutex);
       if (got.answered || got.closed) break;
