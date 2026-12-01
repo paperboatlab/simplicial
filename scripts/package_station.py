@@ -13,6 +13,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -78,6 +79,10 @@ def is_ignored(rel_path: str, patterns: list[str]) -> bool:
         if fnmatch.fnmatch(norm, pat_norm + "/*") or fnmatch.fnmatch(norm, pat_norm + "/**"):
             return True
     return False
+
+
+# The most a .pst may unpack to (its entries' file_size summed): a zip bomb stops before a byte is written.
+MAX_UNPACK_BYTES = 8 << 30
 
 
 def progress(done: int, total: int, nbytes: int) -> None:
@@ -251,27 +256,48 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
             if member.startswith("/") or member.startswith("\\") or ".." in member.split("/"):
                 return {"ok": False, "error": f"malicious entry in package: {member}"}
 
-        dest_dir.mkdir(parents=True, exist_ok=True)
-
-        # Extract files
         members = [m for m in zf.infolist() if m.filename != "PACKAGE.json"]
-        extracted = 0
-        for i, member in enumerate(members, 1):
-            zf.extract(member, path=dest_dir)
-            extracted += member.file_size
-            progress(i, len(members), extracted)
+        total = sum(m.file_size for m in members)
+        if total > MAX_UNPACK_BYTES:
+            return {"ok": False, "error": f"package unpacks to {total} bytes, over the {MAX_UNPACK_BYTES} limit"}
 
-        if verify and "files" in pkg_meta:
-            for item in pkg_meta["files"]:
-                target = dest_dir / item["path"]
-                if not target.is_file():
-                    return {"ok": False, "error": f"missing extracted file: {item['path']}"}
-                actual_hash = sha256_file(target)
-                if actual_hash != item["sha256"]:
-                    return {
-                        "ok": False,
-                        "error": f"checksum mismatch for {item['path']}: expected {item['sha256']}, got {actual_hash}",
-                    }
+        # Into a fresh folder beside the destination, then renamed over it: an older version's files never stay, and a
+        # failed unpack leaves the destination as it was.
+        dest_dir.parent.mkdir(parents=True, exist_ok=True)
+        stage = Path(tempfile.mkdtemp(prefix=f".{dest_dir.name}.unpack-", dir=dest_dir.parent))
+        try:
+            extracted = 0
+            for i, member in enumerate(members, 1):
+                zf.extract(member, path=stage)
+                extracted += member.file_size
+                progress(i, len(members), extracted)
+
+            if verify and "files" in pkg_meta:
+                for item in pkg_meta["files"]:
+                    target = stage / item["path"]
+                    if not target.is_file():
+                        return {"ok": False, "error": f"missing extracted file: {item['path']}"}
+                    actual_hash = sha256_file(target)
+                    if actual_hash != item["sha256"]:
+                        return {
+                            "ok": False,
+                            "error": f"checksum mismatch for {item['path']}: expected {item['sha256']}, got {actual_hash}",
+                        }
+
+            old = None
+            if dest_dir.exists():  # a folder can't be renamed over another (Windows, or not empty): move it aside first
+                old = Path(tempfile.mkdtemp(prefix=f".{dest_dir.name}.old-", dir=dest_dir.parent))
+                os.replace(dest_dir, old / "d")
+            try:
+                os.replace(stage, dest_dir)
+            except OSError:
+                if old:
+                    os.replace(old / "d", dest_dir)
+                raise
+            if old:
+                shutil.rmtree(old, ignore_errors=True)
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
 
     return {
         "ok": True,

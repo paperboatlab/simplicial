@@ -517,9 +517,23 @@ TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes bui
   REQUIRE(pack_res.ok);
   CHECK(fs::is_regular_file(pkg_path));
 
-  // Unpack station and verify checksums
+  // Unpack over an older unpack (#171): its stale file goes, the package's files replace it
+  fs::create_directories(unpack_dir);
+  std::ofstream(unpack_dir / "stale.txt") << "from an older version\n";
   auto unpack_res = core::StationManager::unpack_station(pkg_path, unpack_dir, /*verify=*/true);
   REQUIRE(unpack_res.ok);
+  CHECK_FALSE(fs::exists(unpack_dir / "stale.txt"));
+  for (const auto& e : fs::directory_iterator(unpack_dir.parent_path()))  // no stage or old folder left beside it
+    CHECK_FALSE(e.path().filename().string().starts_with("." + unpack_dir.filename().string()));
+
+  // Over the size cap: refused before a byte is written (a zip bomb)
+  const auto capped = core::ProcessRunner::run_sync(
+      {"python3", "-c", "import package_station as p, pathlib, sys; p.MAX_UNPACK_BYTES = 3; "
+                        "print(p.cmd_unpack(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), True))",
+       pkg_path.string(), (unpack_dir.string() + "_capped")},
+      {}, {{"PYTHONPATH", (tk::find_repo_root() / "scripts").string()}});
+  CHECK_THAT(capped.stdout_text, ContainsSubstring("over the 3 limit"));
+  CHECK_FALSE(fs::exists(unpack_dir.string() + "_capped"));
   CHECK(unpack_res.file_count == pack_res.file_count);
   CHECK(fs::is_regular_file(unpack_dir / "station.toml"));
   CHECK(fs::is_regular_file(unpack_dir / "descriptor.toml"));
