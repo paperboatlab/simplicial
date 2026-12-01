@@ -740,6 +740,10 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
     if (!available.empty()) {
       version = available.front();
       git_ref = "v" + version;
+    } else if (source_text == entry.repo && !entry.commits.empty()) {
+      // pinned, but no pinned tag can be fetched: never fall back to main, which no pin covers (#170)
+      return {false, "no pinned release of toolkit \"" + entry.name + "\" can be fetched from " + source_text +
+                         ": install --version dev to build its main branch"};
     } else {
       version = "dev";
       git_ref = "main";

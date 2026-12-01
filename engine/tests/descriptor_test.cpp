@@ -674,6 +674,15 @@ description = "Quadratic and linear programs."
     INFO(pinned.message);
     CHECK(pinned.ok);
     CHECK(tk::uninstall_toolkit("opencv", root, host, logger).ok);
+
+    // the pinned tag gone: a default install refuses, never main; only an explicit dev install takes main
+    REQUIRE(std::system(("git -C '" + remote.string() + "' tag -d v0.1.0 >/dev/null").c_str()) == 0);
+    const auto gone = tk::install_toolkit("opencv", "", root, host, logger);
+    CHECK_FALSE(gone.ok);
+    CHECK_THAT(gone.message, ContainsSubstring("no pinned release"));
+    CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "opencv"));
+    CHECK(tk::install_toolkit("opencv", "dev", root, host, logger).ok);
+    CHECK(tk::uninstall_toolkit("opencv", root, host, logger).ok);
     std::ofstream(registry / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\nrepo = \"" << remote.string()
                                               << "\"\ndescription = \"OpenCV toolkit\"\n";
   }
