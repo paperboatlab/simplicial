@@ -441,3 +441,14 @@ test("one Esc closes only the topmost layer: Run settings over the open run notc
   await key("Escape", "Escape", 27);
   await until("then the notch", `!document.querySelector(".notch[data-open]")`);
 }, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
+
+test("a morph lands in the focus panel with the run notch hidden till it is done", { skip: missing, timeout: 180_000 }, () => onStation("notch-morph", async (page) => {
+  const { run, until, cmd } = page;
+  const url = await run<string>(`location.href`);
+  await cmd("Page.navigate", { url: `${url}${url.includes("?") ? "&" : "?"}morph=simplicial` });
+  // the arriving card holds while the station starts, then shrinks into the focus panel: the notch is there, hidden
+  await until("the card and the notch", `document.querySelector("body > .morph") && document.querySelector(".notch")`, 40000);
+  assert.equal(await run<string>(`getComputedStyle(document.querySelector(".notch")).visibility`), "hidden");
+  await until("landed", `!document.querySelector("body > .morph")`, 30000);
+  assert.equal(await run<string>(`getComputedStyle(document.querySelector(".notch")).visibility`), "visible");
+}, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
