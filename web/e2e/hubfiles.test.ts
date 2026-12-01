@@ -63,13 +63,23 @@ esac
       return !!n && n.width > 0 && (n.left >= f.right || n.right <= f.left); })()`;
     await until("the notch past the tree", clear);
 
-    // Esc closes it; Ctrl Shift E opens it again
+    // Esc closes it, the focus back on the Files key; the key again opens it, and a second press closes it
     await key("Escape", "Escape", 27);
     await until("the tree gone", `!document.querySelector(".hub-fly")`);
+    await until("the focus on the Files key", `document.activeElement?.classList.contains("ws-files")`);
+    await mouse(`document.querySelector(".ws-files")`);
+    await until("the tree open", `document.querySelector(".hub-fly .file-row")`);
+    await mouse(`document.querySelector(".ws-files")`);
+    await until("the tree closed by its key", `!document.querySelector(".hub-fly") && document.querySelector(".ws-files").getAttribute("aria-expanded") === "false"`);
+    await sleep(300);
+    assert.ok(await run<boolean>(`!document.querySelector(".hub-fly")`), "it stays closed");
     await key("E", "KeyE", 69, 2 | 8);
     await until("the tree again", `document.querySelector(".hub-fly .file-row")`);
 
     // a .md: Malachite's (apps.toml opens), so the window morphs there, at the file, saying where it came from
+    // folders start closed (a big hub draws only its top), but those holding the open file
+    assert.ok(await run<boolean>(`![...document.querySelectorAll(".hub-fly .file-row")].some((r) => r.textContent.includes("step.md"))`), "notes/ starts closed");
+    await mouse(`[...document.querySelectorAll(".hub-fly .file-row")].find((r) => r.textContent.includes("notes"))`);
     await until("the folder's file", `[...document.querySelectorAll(".hub-fly .file-row")].some((r) => r.textContent.includes("step.md"))`);
     await mouse(`[...document.querySelectorAll(".hub-fly .file-row")].find((r) => r.textContent.includes("step.md"))`);
     await until("Malachite's page", `location.href.startsWith(${JSON.stringify(`${there}/?open=notes%2Fstep.md&morph=malachite&back=`)})`, 20000);

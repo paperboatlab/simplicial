@@ -683,6 +683,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the hub's files (the well's Files key: Simplicial has no Files panel, so the kit's flyout over the bay) and its
   // other apps (Switch app…, Alt A), paperboat-ui#129. A flow or a station opens here; another app's file in that app.
   const showFiles = () => setFly((o) => !o);
+  /** Unsaved work settled before the window leaves for another app (a file there, Switch app…, Back): Save or Don't
+   *  save goes on; Cancel stays (the promise waits). */
+  const settled = () => new Promise<boolean>((ok) => guard(() => ok(true)));
   const openHubFile = (p: string) => {
     const root = rootOf(ws);
     if (!root) return;
@@ -690,7 +693,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       apps, self: "simplicial", mode: shared.open, openIn: (app, path) => openInApp(root, app, path),
       here: (path) => (TYPES.some((t) => path.toLowerCase().endsWith(`.${t}`)) ? guard(() => void openIn(root, path))
         : notes.show({ title: `No app opens ${baseName(path)}`, detail: "Install the app that does in the Launcher's Apps", state: "warning" })),
-      before: () => new Promise((ok) => guard(() => ok(true))),
+      before: settled,
     }).catch((e) => failed(`Can't open ${baseName(p)}`, e));
   };
   const openSwitcher = () => { if (ws) void listSessions().then((s) => setSwitcher(switchItems(s, recent, ws.root, "simplicial"))); };
@@ -810,7 +813,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   return (
     <div className={`win frame${still ? " still" : ""}${station ? "" : " nost"}${(["st", "fl", "bd"] as Pane[]).map((p) => (hid(p) ? ` hide-${p}` : "")).join("")}`} data-mode={mode}>
-      <Morph app="simplicial" label="Simplicial" ready={booted} failed={!!startFailed && !installing} say="Starting the station" />
+      <Morph app="simplicial" label="Simplicial" ready={booted} failed={!!startFailed && !installing} say="Starting the station" before={settled} />
       <header ref={bar} className="bar">
         <span className="lk"><AppMark app="simplicial" size={26} idle paused={!booted} label="Simplicial" /><span className="wm">Simplicial</span></span>
         {booted && <>
