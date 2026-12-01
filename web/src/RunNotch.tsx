@@ -1,11 +1,11 @@
 // The run notch (simplicial#204): the run player in the bay's bottom edge, on the kit's Notch, so the pages keep their
 // full height. At rest, the run as its key visual (runNotch.ts `peekOf`): a glyph or a ring, a grabber that fills, the
-// time. Open (hover, focus, Ctrl . from the Run menu, or a run's start): Run or Stop, the replay's play key, the run's
+// time. Open (hover, focus or its key, Ctrl . or Run › Run controls, or a run's start): Run or Stop, the replay's play key, the run's
 // one line (progress while it runs, the replay's timeline after: ReplayBar.tsx), the speed, the fidelity (it opens Run
 // settings) and ⋯ (the next run's length and ∞, loop, Run settings…). It never covers the Flow's canvas tools; the
 // minimap steps aside when there is no room.
-import { useEffect, useRef, useState } from "react";
-import { Key, Notch, NotchKey, Select, useDismiss, type NotchAvoid } from "@paperboatlab/ui";
+import { useEffect, useRef, useState, type Ref } from "react";
+import { Key, Notch, NotchKey, Select, useDismiss, type NotchAvoid, type NotchHandle } from "@paperboatlab/ui";
 import type { RunState } from "./engine.ts";
 import type { RunSettings } from "./protocol.ts";
 import { REPLAY_SPEEDS, type ReplayState } from "./replay.ts";
@@ -69,8 +69,8 @@ export type RunNotchProps = Next & {
   /** What failed, in words ("pid1 failed"). */
   failed?: string;
   onSettings?: () => void;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  /** For the Run menu's Run controls: opens or closes it, as Ctrl . does. */
+  handle?: Ref<NotchHandle>;
 };
 
 export function RunNotch(p: RunNotchProps) {
@@ -89,9 +89,9 @@ export function RunNotch(p: RunNotchProps) {
   return (
     <>
       <span className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}`} data-status={p.run?.status ?? ""} aria-live="polite" aria-atomic="true">{status}</span>
-      <Notch label="Run controls" shortcut={null} open={p.open} onOpenChange={p.onOpenChange} openOn={p.run?.id} avoid={AVOID}
+      <Notch label="Run controls" handle={p.handle} openOn={p.run?.id} avoid={AVOID}
         peek={<NotchKey icon={peek.icon} ring={peek.ring} progress={peek.progress} tone={peek.tone}>{peek.time}{peek.unit && <i> {peek.unit}</i>}</NotchKey>}>
-        {/* Esc here closes the notch, not the run (the page's Esc stops a run) */}
+        {/* Esc closes the notch while it is open (the kit handles it); only a closed notch leaves Esc to stop a run */}
         <span className="run-player" data-own-keys>
           {p.running
             ? <Key kind="primary" icon="debug-stop" title="Stop the run (Esc)" onClick={p.onCancel}>Stop</Key>

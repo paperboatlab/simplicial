@@ -16,7 +16,7 @@
 import {
   About, AppMark, ConsoleWindow, Dialog, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
   Toasts, WindowKeys, exampleCommands, exampleFromUrl, isEnabled, isScale, isTheme, readStored, typeLine, typing, ownKeys, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
-  type Credit, type Example, type PaneRect, type Scale, type SearchItem, type Theme, type Toast,
+  type Credit, type Example, type NotchHandle, type PaneRect, type Scale, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
@@ -170,8 +170,8 @@ export function App() {
   useEffect(() => { if (state.engine) remember(URL_); }, [state.engine]);
   const [about, setAbout] = useState(false);
   const [runDialog, setRunDialog] = useState(false);  // Run › Run settings…
-  // the run notch, open (hover and focus open it too; Ctrl . from the Run menu toggles it and moves focus into it)
-  const [playerOpen, setPlayerOpen] = useState(false);
+  // the run notch: Run › Run controls opens or closes it as its own Ctrl . does (hover, focus and its key open it too)
+  const player = useRef<NotchHandle>(null);
   const [toolkits, setToolkits] = useState(false);    // Run › Toolkits…
   const [picker, setPicker] = useState(false);   // Choose a station, from File; over the splash while none answers
   const [still, setStill] = useState(true);       // nothing moves at start-up: the saved layout is simply there
@@ -702,7 +702,7 @@ export function App() {
     },
     {
       setMode, go, toggle, console: () => setConsoleOpen((o) => !o), setTheme: pickTheme, search: () => setSearch((s) => (s ? null : {})),
-      run, cancel, player: () => { setPlayerOpen(!playerOpen); if (!playerOpen) requestAnimationFrame(() => document.querySelector<HTMLElement>(".notch-full .key")?.focus()); },
+      run, cancel, player: () => player.current?.toggle(),
       station: () => setPicker(true), runSettings: WITHOUT ? undefined : () => setRunDialog(true), toolkits: WITHOUT ? undefined : () => setToolkits(true), runtimes: () => void manageRuntimes().catch((e) => failed("Can't open the Launcher", e)), report: () => window.open(ISSUES, "_blank", "noopener"), about: () => setAbout(true), shortcuts: () => setSettings("shortcuts"),
       undo: history.undo, redo: history.redo, cut: () => flow.current?.cut(), copy: () => flow.current?.copy(), paste: () => flow.current?.paste(),
       all: () => { go("flow"); flow.current?.selectAll(); }, arrange: () => void flow.current?.arrange(), arrangeBoard,
@@ -723,7 +723,8 @@ export function App() {
   // very key that re-renders the page, as the run notch's Esc does, and never hear it)
   const onPageKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onPageKey.current = (e: KeyboardEvent) => {
-    if (!booted || typing(e.target) || ownKeys(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    // a key something took already (the run notch's Esc closing it) is not the page's
+    if (!booted || e.defaultPrevented || typing(e.target) || ownKeys(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "Escape" && running) { e.preventDefault(); cancel(); }
     else if (e.key === "Escape" && state.replay) { e.preventDefault(); replay.exit(); }
     else if (e.key === "/" && !search) { e.preventDefault(); quickAdd(); }
@@ -771,7 +772,7 @@ export function App() {
     <RunNotch run={state.run ?? null} running={running} whyNot={whyNot} onRun={run} onCancel={cancel} clock={state.runDefaults.mode === "clock"}
       defaults={state.runDefaults} value={runSettings} onChange={setRun} replay={state.replay} span={span} controls={replay}
       failed={state.failed.length ? `${state.failed[0]} failed` : undefined} onSettings={WITHOUT ? undefined : () => setRunDialog(true)}
-      open={playerOpen} onOpenChange={setPlayerOpen} />
+      handle={player} />
   );
   const [hoverVar, setHoverVar] = useState<string | null>(null); // the Variables row the pointer is on: its blocks are marked
   // what a param can be bound to: the flow's variables, then Julix's live ones they don't hide (the station resolves them so)

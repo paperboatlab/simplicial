@@ -51,7 +51,8 @@ async function onStation(name: string, body: (page: Awaited<ReturnType<typeof co
     for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
     if (on.before) await cmd("Page.addScriptToEvaluateOnNewDocument", { source: on.before });
     await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}${on.flow ? "&open=:flow.psf" : ""}` });
-    await until("the station's starter", `document.querySelector('.notch-full .key:not([disabled])')?.textContent.includes("Run")`, 40000);
+    // the station's starter (a flow of the test's own is waited for next: it may leave Run disabled)
+    if (!on.flow) await until("the station's starter", `document.querySelector('.notch-content .key:not([disabled])')?.textContent.includes("Run")`, 40000);
     if (on.flow) await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("flow.psf")`, 40000);
     await key("3", "Digit3", 51, 1);  // Alt 3: the Board
     await until("the Scope", `document.querySelector(".pg-board .scope")`);
@@ -81,11 +82,15 @@ async function settled(page: Page) {
   }
   return last;
 }
-/** Opens the run notch with Ctrl . (its focus goes in, which keeps it open), unless it is open. */
+/** The run notch open with its focus in, which holds it open (Ctrl ., or focus moved into it when it is open already). */
 async function openNotch(page: Page) {
-  if (await page.run<boolean>(`!!document.querySelector(".notch[data-open]")`)) return;
-  await page.key(".", "Period", 190, 2);
-  await page.until("the run notch open", `document.querySelector(".notch[data-open]") && document.activeElement?.closest(".notch-full")`);
+  const held = `document.querySelector(".notch[data-open]") && document.activeElement?.closest(".notch-content")`;
+  for (let i = 0; i < 3 && !await page.run<boolean>(`!!(${held})`); i++) {
+    if (await page.run<boolean>(`!!document.querySelector(".notch[data-open]")`)) await page.run(`document.querySelector(".notch-content button:not(:disabled)")?.focus()`);
+    else await page.key(".", "Period", 190, 2);
+    await page.until("the run notch open", held, 3000).catch(() => {});
+  }
+  await page.until("the run notch open, its focus in", held);
 }
 /** Runs, and gives how long the run took on the wall clock, s: from Run to done. */
 async function timedRun(page: Page, ms = 60000) {
@@ -182,7 +187,9 @@ test("a run goes as fast as it can, then replays and scrubs; paced at 2× it tak
   await page.click('.notch-full .key[aria-label="Pause the replay"]');  // pause
   assert.equal(await run<boolean>(`[...document.querySelectorAll(".notch-full .key")].some((k) => k.textContent.trim() === "Done")`), false, "no Done key");
   await run(`document.activeElement?.blur()`);
-  await page.key("Escape", "Escape", 27);  // Esc leaves the replay
+  await page.key("Escape", "Escape", 27);  // the first Esc closes the open notch (simplicial#211) ...
+  await until("the notch closed", `!document.querySelector(".notch[data-open]")`);
+  await page.key("Escape", "Escape", 27);  // ... then, with it closed, Esc leaves the replay
   await until("back to the run's end", `Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) === 20`);
   assert.equal(await settled(page), end);
 
@@ -327,7 +334,10 @@ const OVERLAPS = `(() => {
   const name = (e) => (e.getAttribute("aria-label") || e.title || e.textContent.trim() || e.tagName).slice(0, 40);
   const bad = [];
   if (!notch) return "no run notch";
-  // a panel that scrolls keeps the notch's band at its end (the Board's grid): it is checked scrolled there
+  if (!notch.hasAttribute("data-open")) return "the notch closed before the check";
+  // a panel that scrolls keeps the notch's band at its end (the Board's grid): it is checked scrolled there. Decided
+  // (simplicial#211): at its default scroll, the open notch may lie over its last row's foot while it is open, as a
+  // popover would; it hides again, and the row scrolls clear of it
   for (const el of document.querySelectorAll(".pg .board-grid")) el.scrollTop = el.scrollHeight;
   // a control outside the notch that shows with the notch hidden, and is under it with it shown
   notch.style.visibility = "hidden";
@@ -338,17 +348,21 @@ const OVERLAPS = `(() => {
   hit.remove();
   // the notch's own controls: each is what a click on it lands on, whole
   for (const e of all.filter(inNotch)) if (!points(e).every(([x, y]) => e.contains(document.elementFromPoint(x, y)))) bad.push("covered in the notch: " + name(e));
-  const full = notch.querySelector(".notch-full");
-  if (full && full.scrollWidth > full.clientWidth + 1) bad.push("the notch overflows");
-  // the cards in view reach the bay's foot, a gutter in: no strip of the dock's under them
+  // its content in its box, the box in its room, its fillets (8) clear of the bay's corners (a card's rounded foot)
   const bay = document.querySelector(".bay").getBoundingClientRect(), g = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gutter"));
+  const content = notch.querySelector(".notch-content"), c = content.getBoundingClientRect(), room = notch.querySelector(".notch-full").getBoundingClientRect();
+  if (content.scrollWidth > content.clientWidth + 1 || content.scrollHeight > content.clientHeight + 1) bad.push("the notch's content overflows it");
+  if (c.left < room.left - 0.5 || c.right > room.right + 0.5) bad.push("the notch past its room");
+  const corner = parseFloat(getComputedStyle(document.querySelector(".bay")).borderBottomLeftRadius);
+  if (c.left - 8 < bay.left + corner - 0.5 || c.right + 8 > bay.right - corner + 0.5) bad.push("the notch into a card's rounded foot");
+  // the cards in view reach the bay's foot, a gutter in: no strip of the dock's under them
   const feet = [...document.querySelectorAll(".pg > .panel")].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0 && r.bottom > bay.top && r.top < bay.bottom).map((r) => r.bottom);
   const gap = bay.bottom - 1 - g - Math.max(...feet);
   if (gap > 1.5) bad.push("a strip under the cards: " + Math.round(gap) + " px");
   return bad.join("; ");
 })()`;
 
-test("the run notch covers nothing and the cards keep the bay's height, down to 960×600 at 75, 100 and 125 %, in every view", { skip, timeout: 300_000 }, () => onStation("replay-layout", async (page, shot) => {
+test("the run notch covers nothing and the cards keep the bay's height, down to 960×600 at 75, 100 and 125 %, in every view", { skip, timeout: 420_000 }, () => onStation("replay-layout", async (page, shot) => {
   const { cmd, run, until, key } = page;
   await timedRun(page);
   await until("the replay keys", `document.querySelector('.notch-full [role=slider]')`);
@@ -360,13 +374,58 @@ test("the run notch covers nothing and the cards keep the bay's height, down to 
       await run(`document.querySelector('.modes [role="radio"][aria-checked="true"]').focus()`);
       for (let i = 0; i < 3 && await run<string>(`document.querySelector(".win").dataset.mode`) !== mode; i++) await key("ArrowRight", "ArrowRight", 39);
       await until(mode, `document.querySelector(".win").dataset.mode === "${mode}"`);
-      if (mode === "navigator") { await key("3", "Digit3", 51, 1); await until("the Board", `document.querySelector(".pg-board .scope")`); }
-      await sleep(700);  // the mode's slide
-      await openNotch(page);
-      await sleep(600);  // it rises, then widens; a yielding minimap steps aside
-      await shot(`layout-${w}x${h}-${s * 100}-${mode}`);
-      assert.equal(await run<string>(OVERLAPS), "", `${at}, ${mode}`);
+      // in Navigator each page in turn: the Flow (its canvas tools and minimap at the foot), then the Board
+      for (const pg of mode === "navigator" ? ["flow", "board"] : [mode]) {
+        if (pg === "flow") { await key("2", "Digit2", 50, 1); await until("the Flow", `!document.querySelector(".pg-flow").inert`); }
+        if (pg === "board") { await key("3", "Digit3", 51, 1); await until("the Board", `!document.querySelector(".pg-board").inert && document.querySelector(".pg-board .scope")`); }
+        await sleep(700);  // the mode's or the page's slide
+        await openNotch(page);
+        await sleep(600);  // it rises, then widens; a yielding minimap steps aside
+        await shot(`layout-${w}x${h}-${s * 100}-${pg}`);
+        assert.equal(await run<string>(OVERLAPS), "", `${at}, ${pg}`);
+      }
     }
   }
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 }));
+
+const running = `document.querySelector(".run-state").dataset.status === "running"`;
+
+test("Esc closes the run notch while it is open, even only hovered, and stops a run only once it is closed", { skip: missing, timeout: 180_000 }, () => onStation("notch-esc", async (page, shot) => {
+  const { run, until, key, cmd } = page;
+  await openNotch(page);
+  await page.click(".notch-content .key", "Run");
+  await until("running", running);
+  await run(`document.activeElement?.blur()`);
+  // the pointer on it (a run's start opened it): Esc closes it, and the run goes on
+  const at = await run<[number, number]>(`(() => { const b = document.querySelector(".notch-content").getBoundingClientRect(); return [b.x + 12, b.y + b.height / 2]; })()`);
+  await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+  await until("open under the pointer", `document.querySelector(".notch[data-open]")`);
+  await key("Escape", "Escape", 27);
+  await until("closed", `!document.querySelector(".notch[data-open]")`);
+  await sleep(300);
+  assert.equal(await run<boolean>(running), true, "Esc on the open notch stopped the run");
+  await shot("notch-esc-closed");
+  // closed, the pointer away: Esc stops the run, as before
+  await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 300 });
+  await key("Escape", "Escape", 27);
+  await until("the run stopped", `document.querySelector(".run-state").dataset.status === "cancelled"`);
+}, { bin: STATION, flow: { ...sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]), run: { duration: 60, dt: 0.2, speed: 1 } } }));
+
+test("Ctrl . with Run disabled puts focus in the run notch (its first enabled control), and again gives it back", { skip: missing, timeout: 180_000 }, () => onStation("notch-disabled", async (page) => {
+  const { run, until, key } = page;
+  await until("Run disabled", `document.querySelector(".notch-content .key.primary")?.disabled`);
+  await key("2", "Digit2", 50, 1);  // Alt 2: the Flow, its canvas tools
+  await until("the Flow", `!document.querySelector(".pg-flow").inert`);
+  await sleep(700);  // the page's slide
+  const tool = `document.querySelector(".pg-flow .canvas-tools button")`;
+  await run(`${tool}.focus()`);
+  await until("a canvas tool focused", `document.activeElement === ${tool}`);
+  await key(".", "Period", 190, 2);
+  await until("open, focus in it", `document.querySelector(".notch[data-open]") && document.activeElement?.closest(".notch-content") && !document.activeElement.disabled`);
+  await sleep(3000);  // past the idle time: focus in it holds it open
+  assert.equal(await run<boolean>(`!!document.querySelector(".notch[data-open]")`), true);
+  await key(".", "Period", 190, 2);
+  await until("closed", `!document.querySelector(".notch[data-open]")`);
+  assert.equal(await run<boolean>(`document.activeElement === ${tool}`), true, "focus back where it came from");
+}, { bin: STATION, flow: { flow: { nodes: [{ id: "x", type: "no-such-block", pos: [0, 0] }, { id: "scope", type: "scope", pos: [400, 0] }], edges: [] } } }));
