@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -48,17 +49,20 @@ std::string status_of(int port, const std::string& path, const std::string& host
   return out.substr(0, out.find("\r\n"));
 }
 
-// A WebSocket to `url` from `origin` ("": no Origin, a program): whether the server answered it (a message came) and
-// the code it closed with (0: still open).
+// A WebSocket to `url` from `origin` ("": no Origin, a program), asking by the name `host` ("": the url's): whether
+// the server answered it (a message came) and the code it closed with (0: still open).
 struct Opened {
   bool answered = false;
   int closed = 0;
 };
-Opened open_from(const std::string& url, const std::string& origin) {
+Opened open_from(const std::string& url, const std::string& origin, const std::string& host = "") {
   ix::WebSocket ws;
   ws.setUrl(url);
   ws.disableAutomaticReconnection();
-  if (!origin.empty()) ws.setExtraHeaders({{"Origin", origin}});
+  ix::WebSocketHttpHeaders headers;
+  if (!origin.empty()) headers["Origin"] = origin;
+  if (!host.empty()) headers["Host"] = host;
+  ws.setExtraHeaders(headers);
   std::mutex mutex;
   Opened got;
   ws.setOnMessageCallback([&](const ix::WebSocketMessagePtr& m) {
@@ -107,6 +111,18 @@ TEST_CASE("a station's WebSocket takes a page on this computer or a program, not
     CHECK_FALSE(got.answered);  // no hello, nor the open flow
     CHECK(got.closed == 4403);
   }
+  // nor by another site's name that its DNS rebinds to 127.0.0.1 (the browser then sends that site's origin as its own)
+  const auto rebound = open_from(url, "", "evil.example:" + std::to_string(port));
+  CHECK_FALSE(rebound.answered);
+  CHECK(rebound.closed == 4403);
+
+  // its HTTP routes likewise: the live variables, its page's bridge
+  const std::string here = "127.0.0.1:" + std::to_string(port);
+  for (const std::string route : {"/variables.remote", "/paperboat/station.js"}) {
+    INFO(route);
+    CHECK(status_of(port, route, here) == "HTTP/1.1 200 OK");
+    CHECK(status_of(port, route, "evil.example:" + std::to_string(port)).starts_with("HTTP/1.1 403"));
+  }
 }
 
 #ifdef PAPERBOAT_TEST_CLI
@@ -127,20 +143,24 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
   const std::string here = "127.0.0.1:" + std::to_string(port);
   for (int i = 0; i < 100 && status_of(port, "/", here).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-  for (const std::string ok : {here, "localhost:" + std::to_string(port), "[::1]:" + std::to_string(port)}) {
-    INFO(ok);
-    CHECK(status_of(port, "/__paperboat/workspace", ok) == "HTTP/1.1 200 OK");
+  // every route: what each one answers this computer's names, and a 403 to another site's name that its DNS rebinds
+  // to 127.0.0.1 (the browser takes the page server for that site's own, and lets the site read what it answers)
+  const std::vector<std::string> routes = {"/", "/index.html", "/__paperboat/variables.remote", "/__paperboat/status", "/__paperboat/stations",
+                                           "/__paperboat/toolkits", "/__paperboat/workspace", "/__paperboat/recent", "/__paperboat/settings",
+                                           "/__paperboat/hubs", "/__paperboat/examples", "/__paperboat/station/log?port=1",
+                                           "/__paperboat/station/find?name=x", "/__paperboat/hub/files?folder=" + root.string()};
+  for (const auto& route : routes) {
+    INFO(route);
+    for (const std::string ok : {here, "localhost:" + std::to_string(port), "[::1]:" + std::to_string(port)})
+      CHECK_FALSE(status_of(port, route, ok).starts_with("HTTP/1.1 403"));
+    for (const std::string rebound : {"evil.example:" + std::to_string(port), std::string("localhost.evil.example"), std::string()})
+      CHECK(status_of(port, route, rebound).starts_with("HTTP/1.1 403"));
   }
-  // a site whose name its DNS rebinds to 127.0.0.1: the browser takes the page server for that site's own
-  for (const std::string rebound : {"evil.example:" + std::to_string(port), std::string("localhost.evil.example"), std::string()}) {
-    INFO(rebound);
-    CHECK(status_of(port, "/__paperboat/workspace", rebound).starts_with("HTTP/1.1 403"));
-  }
-  CHECK(status_of(port, "/", "evil.example") == "HTTP/1.1 200 OK");  // the page itself is no secret
 
   const std::string share = "ws://" + here + "/__paperboat/share";
   CHECK(open_from(share, "").closed == 0);  // Julix
   CHECK(open_from(share, "https://evil.example").closed == 4403);
+  CHECK(open_from(share, "", "evil.example:" + std::to_string(port)).closed == 4403);
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);

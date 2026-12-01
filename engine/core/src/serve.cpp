@@ -146,10 +146,10 @@ bool local_name(std::string_view host) {
 }
 
 // Asked by its name on this computer: not by another site's name that its DNS rebinds to 127.0.0.1, which a
-// browser takes for that site's own origin and lets it send anything (#136).
-bool local_host(const ix::HttpRequestPtr& request) {
-  const auto host = request->headers.find("Host");
-  return host != request->headers.end() && local_name(host->second);
+// browser takes for that site's own origin and lets it read and send anything (#136).
+bool local_host(const ix::WebSocketHttpHeaders& headers) {
+  const auto host = headers.find("Host");
+  return host != headers.end() && local_name(host->second);
 }
 
 // A WebSocket a page on this computer opens, or a program: Julix and the SDKs send no Origin, IXWebSocket sends
@@ -163,6 +163,12 @@ bool local_origin(const ix::WebSocketHttpHeaders& headers) {
     if (o.starts_with(scheme)) return local_name(o.substr(scheme.size()));
   return false;
 }
+
+// The one check every request and WebSocket of both servers passes first: asked by this computer's name, and
+// not from another site's page (#136, #173, #175). A server here is for this computer only: a station listens on
+// 127.0.0.1, the page server there by default.
+bool this_computer(const ix::WebSocketHttpHeaders& headers) { return local_host(headers) && local_origin(headers); }
+const char* const kNotHere = "only for this computer: ask by its name (localhost or 127.0.0.1), from its own pages\n";
 bool from_page(const ix::HttpRequestPtr& request) { return request->headers.find("X-Paperboat-Page") != request->headers.end(); }
 
 // The hub `id` as Malachite's `hub list` names it: its folder, or empty.
@@ -337,7 +343,6 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   const bool example = path == "/__paperboat/examples" || path == "/__paperboat/example/open" || path == "/__paperboat/example/copy";
   if (!path.starts_with("/__paperboat/hub") && !station && !store && !launcher && !example) return nullptr;
   if (!from_here(remote)) return respond(403, "text/plain", "hubs are only for this computer\n");
-  if (!local_host(request)) return respond(403, "text/plain", "ask by this computer's name: localhost or 127.0.0.1\n");
   const std::string cli = paperboat_cli();
   if (launcher) {  // Run › Manage runtimes…: the Launcher on its Runtimes page (paperboat#69)
     if (request->method != "POST" || !from_page(request)) return respond(405, "text/plain", "POST from the page\n");
@@ -469,7 +474,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     // the close lets the page say so (Choose a station)
     if (msg->type == ix::WebSocketMessageType::Open && msg->openInfo.uri != kSharePath) return ws.close(4404, "not a station");
     // what Julix shares is this computer's own (#174)
-    if (msg->type == ix::WebSocketMessageType::Open && (!from_here(conn->getRemoteIp()) || !local_origin(msg->openInfo.headers)))
+    if (msg->type == ix::WebSocketMessageType::Open && (!from_here(conn->getRemoteIp()) || !this_computer(msg->openInfo.headers)))
       return ws.close(4403, "only for this computer");
     std::lock_guard lock(live_mutex);
     if (msg->type == ix::WebSocketMessageType::Close) {
@@ -481,6 +486,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     }
   }));
   server.setOnConnectionCallback(guarded_http([&root, &live_mutex, &live](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>& conn) {
+    if (!this_computer(request->headers)) return respond(403, "text/plain", kNotHere);
     std::string path = decode(request->uri.substr(0, request->uri.find('?')));
     if (path == "/__paperboat/variables.remote") {
       std::lock_guard lock(live_mutex);
@@ -610,6 +616,7 @@ Server::Server(const Station& station, int port) : state_(std::make_unique<State
   auto& s = *state_;
   s.server.setOnConnectionCallback(guarded_http(
       [&s](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>&) {
+        if (!this_computer(request->headers)) return respond(403, "text/plain", kNotHere);
         const std::string path = decode(request->uri.substr(0, request->uri.find('?')));
         if (path == "/variables.remote") {
           json variables;
@@ -626,7 +633,7 @@ Server::Server(const Station& station, int port) : state_(std::make_unique<State
   s.server.setOnClientMessageCallback(guarded_ws(
       [&s](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
         const std::string& id = conn->getId();
-        if (msg->type == ix::WebSocketMessageType::Open && !local_origin(msg->openInfo.headers)) {
+        if (msg->type == ix::WebSocketMessageType::Open && !this_computer(msg->openInfo.headers)) {
           ws.close(4403, "not from a page on this computer");  // no session: what it sends next goes nowhere
         } else if (msg->type == ix::WebSocketMessageType::Open) {
           // sendText is thread-safe in IXWebSocket, so runs can send from their own thread.
