@@ -35,14 +35,15 @@ test("the toolkits on their shelves: built in, the station's own, installed, the
   const rig = def("cart", "Cart", "rig");
   const pid = def("pid", "PID", "control");
   const toolkits: ToolkitStatus[] = [
-    { name: "builtin", repo: "", installed: true, builtin: true },
+    { name: "builtin", repo: "", installed: true, builtin: true, packages: ["base", "continuous", "math", "signal", "step"] },
     { name: "control", repo: "https://github.com/paperboatlab/simplicial-toolkit-control.git", installed: true, version: "0.1.2", description: "Control blocks" },
     { name: "optimization", repo: "https://github.com/paperboatlab/simplicial-toolkit-optimization.git", installed: true, version: "unknown" },
     { name: "opencv", repo: "https://github.com/paperboatlab/simplicial-toolkit-opencv.git", installed: false, versions: ["0.2.0", "0.1.0"], blocks: ["gray", "blur"] },
   ];
-  const shelves = libraryToolkits([qp, pid, rig, sine, gain, rad, start], toolkits);
+  const integrator = def("integrator", "Integrator", "continuous");
+  const shelves = libraryToolkits([qp, pid, rig, sine, gain, rad, start, integrator], toolkits);
   assert.deepEqual(shelves.map((t) => [t.name, t.group, t.count]), [
-    ["signal", "Built in", 1], ["math", "Built in", 2], ["step", "Built in", 1],
+    ["signal", "Built in", 1], ["continuous", "Built in", 1], ["math", "Built in", 2], ["step", "Built in", 1],
     ["rig", "This station", 1],
     ["control", "Installed", 1], ["optimization", "Installed", 1],
     ["opencv", "Not installed", 0],

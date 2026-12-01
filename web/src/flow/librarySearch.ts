@@ -4,8 +4,9 @@ import type { ReactNode } from "react";
 import type { BlockDef, ToolkitStatus } from "../protocol.ts";
 import { hasStepPorts } from "./flowModel.ts";
 
-/** The built-in packages in the order the library lists them; other groups (installed toolkits, domains) follow by name. */
-const ORDER = ["base", "signal", "math", "board", "step", "string", "group", "list"];
+/** The order the library prefers for groups it knows; any other group follows by name. Only an order: which packages are
+ *  built in, the station says (its built-in toolkit's `packages`). */
+const ORDER = ["base", "signal", "continuous", "discrete", "math", "board", "step", "string", "group", "list"];
 
 export const groupOf = (b: BlockDef) => b.group ?? "other";
 
@@ -58,11 +59,12 @@ export type LibraryToolkit = {
  *  installed; then the optional toolkits not installed. In the shelves' order, each shelf in groupsOf's. */
 export function libraryToolkits(blocks: BlockDef[], toolkits: ToolkitStatus[]): LibraryToolkit[] {
   const optional = new Map(toolkits.filter((t) => !t.builtin).map((t) => [t.name, t]));
+  const builtIn = new Set(toolkits.flatMap((t) => (t.builtin ? t.packages ?? [] : [])));
   const known = (v?: string) => (v && v !== "unknown" ? v : undefined);
   const offered = groupsOf(blocks).map((g): LibraryToolkit => {
     const count = blocks.filter((b) => groupOf(b) === g).length;
     const t = optional.get(g);
-    if (ORDER.includes(g)) return { name: g, kind: "built in", installed: true, group: "Built in", count };
+    if (builtIn.has(g)) return { name: g, kind: "built in", installed: true, group: "Built in", count };
     if (t) return { name: g, kind: "optional", installed: true, group: "Installed", count, description: t.description, repo: t.repo, version: known(t.version) };
     return { name: g, kind: "this station", installed: true, group: "This station", count };
   });
