@@ -43,9 +43,9 @@ TEST_CASE("self: the engine outside a checkout installs nothing, and has no use 
 
   const auto cmds = core::ProcessRunner::run_sync({standalone.string(), "commands", "--json"}, tmp / "standalone", env);
   CHECK(cmds.ok());
-  CHECK_FALSE(cmds.stdout_text.contains("installing paperboat"));
-  CHECK_FALSE(cmds.stdout_text.contains("\"use\""));
-  CHECK_FALSE(cmds.stdout_text.contains("--channel"));
+  CHECK_THAT(cmds.stdout_text, !ContainsSubstring("installing paperboat"));
+  CHECK_THAT(cmds.stdout_text, !ContainsSubstring("\"use\""));
+  CHECK_THAT(cmds.stdout_text, !ContainsSubstring("--channel"));
   CHECK_FALSE(fs::exists(tmp / "home" / "self"));
   CHECK_FALSE(fs::exists(tmp / "bin"));
 
