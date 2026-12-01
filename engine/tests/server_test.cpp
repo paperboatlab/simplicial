@@ -34,6 +34,7 @@ struct Client {
   std::mutex mutex;
   json remote;  // null until one arrives
   bool open = false;
+  bool hello = false;  // the station's hello came: its session is there
 
   explicit Client(int port) {
     ws.setUrl("ws://127.0.0.1:" + std::to_string(port));
@@ -44,6 +45,7 @@ struct Client {
       if (m->type != ix::WebSocketMessageType::Message) return;
       const json msg = json::parse(m->str, nullptr, false);
       if (msg.is_object() && msg.value("type", "") == "variables.remote") remote = msg;
+      if (msg.is_object() && msg.value("type", "") == "hello") hello = true;
     });
     ws.start();
     REQUIRE(wait([this] { return open; }));
@@ -51,7 +53,7 @@ struct Client {
   ~Client() { ws.stop(); }
 
   bool wait(const std::function<bool()>& ready) {
-    for (int i = 0; i < 300; ++i) {
+    for (int i = 0; i < 1000; ++i) {
       {
         std::lock_guard lock(mutex);
         if (ready()) return true;
@@ -144,11 +146,14 @@ TEST_CASE("a request or message the station can't take is refused, and the stati
   CHECK(raw_get(port, "/%zz").starts_with("HTTP/1.1 404"));
   {
     Client client(port);
+    // its session is there before anything is sent: a message before it would go nowhere and prove nothing
+    REQUIRE(client.wait([&] { return client.hello; }));
     // fields of the wrong type
-    client.ws.sendText(R"({"type": 1})");
-    client.ws.sendText(R"({"type": "input", "key": 2, "down": true})");
-    client.ws.sendText(R"({"type": "toolkit.install", "name": ["x"]})");
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    for (const char* bad : {R"({"type": 1})", R"({"type": "input", "key": 2, "down": true})", R"({"type": "toolkit.install", "name": ["x"]})"}) {
+      client.ws.sendText(bad);
+      // each is taken in turn (without the guard, the first ends the station, and this test binary with it)
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    }
   }
   Client after(port);  // still there
   CHECK(raw_get(port, "/variables.remote").starts_with("HTTP/1.1 200"));
