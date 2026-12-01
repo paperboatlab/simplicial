@@ -231,3 +231,17 @@ TEST_CASE("run_sync feeds `input` to its stdin as it reads it: past a pipe's 64 
   const auto deaf = paperboat::core::ProcessRunner::run_sync({"sleep", "30"}, {}, {}, std::chrono::milliseconds(500), big);
   CHECK(deaf.timed_out);
 }
+
+#ifdef __linux__
+TEST_CASE("run_sync's pipes are close-on-exec: a child another thread starts meanwhile holds none of them") {
+  using paperboat::core::ProcessRunner;
+  const auto fds = [] { return ProcessRunner::run_sync({"ls", "/proc/self/fd"}).stdout_text; };
+  const std::string alone = fds();
+  // one run holding its three pipes open (stdin fed, sleeping) while another thread starts a child
+  std::thread held([] { ProcessRunner::run_sync({"sh", "-c", "sleep 1"}, {}, {}, std::chrono::seconds(5), std::string(10, 'x')); });
+  std::this_thread::sleep_for(300ms);
+  const std::string meanwhile = fds();
+  held.join();
+  CHECK(meanwhile == alone);
+}
+#endif

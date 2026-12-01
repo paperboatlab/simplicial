@@ -256,15 +256,16 @@ bool create(const std::vector<std::string>& args, const fs::path& cwd, const Env
 
 // `in`: the write end of a pipe its stdin reads (else its stdin is NUL).
 bool spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, Child& child, HANDLE* in = nullptr) {
-  SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+  // made not inheritable, then only the child's ends made so: this side's ends are never another child's
+  SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, FALSE};
   HANDLE out_r = nullptr, out_w = nullptr, err_r = nullptr, err_w = nullptr, in_w = nullptr;
   if (!CreatePipe(&out_r, &out_w, &sa, 0) || !CreatePipe(&err_r, &err_w, &sa, 0)) return false;
-  SetHandleInformation(out_r, HANDLE_FLAG_INHERIT, 0);
-  SetHandleInformation(err_r, HANDLE_FLAG_INHERIT, 0);
+  SetHandleInformation(out_w, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+  SetHandleInformation(err_w, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
   HANDLE nul = nullptr;
   if (in) {
     if (!CreatePipe(&nul, &in_w, &sa, 0)) return false;
-    SetHandleInformation(in_w, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(nul, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
   } else {
     nul = open_nul(GENERIC_READ);
   }
