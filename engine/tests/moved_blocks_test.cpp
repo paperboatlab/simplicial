@@ -1,6 +1,7 @@
 // The continuous and discrete blocks that moved here from the control toolkit (#126): their tests came with
 // them, run on the blocks by themselves (stepped directly, each on its own solver), as the toolkit ran them.
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <stdexcept>
@@ -11,6 +12,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "paperboat/toolkit/registry.hpp"
+#include "paperboat/toolkit/solve.hpp"
 
 using namespace paperboat::toolkit;
 using Catch::Matchers::WithinAbs;
@@ -183,4 +185,205 @@ TEST_CASE("Transfer function and state space name the parameter their bad text i
         std::string::npos);
   CHECK(error_of([] { make("continuous/state_space", {{"A", "1 2 3; 4 5 6"}, {"B", "1"}, {"C", "1"}}); }).find("A") !=
         std::string::npos);
+}
+
+TEST_CASE("PID: proportional, integral e·dt, a derivative that starts at zero, and instances apart") {
+  const double dt = 0.1;
+  auto u = [&](Block& b, double t, double e) { return out(b, t, {{"e", e}}, "u", dt); };
+  SECTION("proportional only") {
+    auto p = make("continuous/pid", {{"kp", 4}, {"ki", 0}, {"kd", 0}});
+    CHECK(u(*p, 0, 0.5) == 2.0);
+  }
+  SECTION("integral accumulates e·dt") {
+    auto i = make("continuous/pid", {{"kp", 0}, {"ki", 1}, {"kd", 0}});
+    u(*i, 0.0, 1);
+    u(*i, 0.1, 1);
+    CHECK_THAT(u(*i, 0.2, 1), WithinAbs(0.3, 1e-12));
+  }
+  SECTION("derivative is zero on the first step, then a backward difference") {
+    auto d = make("continuous/pid", {{"kp", 0}, {"ki", 0}, {"kd", 1}});
+    CHECK(u(*d, 0.0, 1) == 0.0);
+    CHECK_THAT(u(*d, 0.1, 1.5), WithinAbs(5.0, 1e-12));
+  }
+  SECTION("instances don't share state") {
+    auto a = make("continuous/pid", {{"kp", 0}, {"ki", 1}, {"kd", 0}});
+    auto b = make("continuous/pid", {{"kp", 0}, {"ki", 1}, {"kd", 0}});
+    u(*a, 0, 10);
+    CHECK_THAT(u(*b, 0, 1), WithinAbs(0.1, 1e-12));
+  }
+}
+
+TEST_CASE("Integrator: no feedthrough, outputs() before step(), and on a solver of its own") {
+  const double dt = 0.1;
+  // As a run calls one: read its outputs during the pass, then give it the step's input.
+  auto run_from_outputs = [dt](Block& b, int steps, double u) {
+    double y = 0;
+    for (int k = 0; k < steps; ++k) {
+      y = get_or(b.outputs(), "y");
+      b.step({.t = k * dt, .dt = dt}, {{"u", u}});
+    }
+    return y;
+  };
+  auto integ = make("continuous/integrator", {{"initial", 1}});
+  CHECK_THAT(run_from_outputs(*integ, 11, 2), WithinAbs(1 + 2 * 1.0, 1e-9));  // at t = 1: the state before that step's input
+  CHECK_FALSE(builtins().find("continuous/integrator")->def.feedthrough);
+  CHECK(builtins().find("continuous/pid")->def.feedthrough);
+
+  auto integ_rk4 = make("continuous/integrator", {{"initial", 0.0}, {"solver", "rk4"}});
+  for (int k = 0; k < 100; ++k) integ_rk4->step({.t = k * 0.01, .dt = 0.01}, {{"u", 5.0}});
+  CHECK_THAT(get_or(integ_rk4->outputs(), "y"), WithinAbs(5.0, 1e-9));
+}
+
+TEST_CASE("Transfer function and state space: their ports, feedthrough, and an s step response") {
+  for (const char* name : {"continuous/transfer_fn", "continuous/state_space", "continuous/pid", "continuous/integrator"}) {
+    const Template* t = builtins().find(name);
+    REQUIRE(t != nullptr);
+    CHECK(std::string(name).ends_with("/" + t->def.type));
+  }
+  const auto& state_space = builtins().find("continuous/state_space")->def;
+  REQUIRE(state_space.inputs.size() == 1);
+  CHECK(state_space.inputs[0].id == "u");
+  CHECK(state_space.inputs[0].type == "numbers");
+  CHECK(state_space.outputs[0].type == "numbers");
+  CHECK(builtins().find("continuous/transfer_fn")->def.feedthrough);
+  CHECK(state_space.feedthrough);
+
+  auto transfer = make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 1"}, {"domain", "s"}, {"solver", "rk4"}});
+  double y = 0.0;
+  for (int k = 0; k < 1000; ++k) y = out(*transfer, k * 0.01, {{"u", 1.0}}, "y", 0.01);
+  CHECK_THAT(y, WithinAbs(1.0, 1e-3));
+  auto gain = make("continuous/transfer_fn", {{"num", "[5]"}, {"den", "1"}, {"domain", "s"}});
+  CHECK_THAT(out(*gain, 0.0, {{"u", 2.0}}), WithinAbs(10.0, 1e-12));
+
+  auto model = make("continuous/state_space", {{"A", "0"}, {"B", "1"}, {"C", "1"}, {"D", "0"}, {"domain", "s"}, {"solver", "rk4"}});
+  Values last;
+  for (int k = 0; k < 100; ++k) last = model->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", Vector{1.0}}});
+  REQUIRE(get_vector(last, "y") != nullptr);
+  REQUIRE(get_vector(last, "x") != nullptr);
+  CHECK_THAT((*get_vector(last, "y"))[0], WithinAbs(1.0, 1e-3));
+  CHECK_THAT((*get_vector(last, "x"))[0], WithinAbs(1.0, 1e-3));
+}
+
+TEST_CASE("Transfer function by Tustin reaches the dc gain") {
+  auto lag = make("continuous/transfer_fn", {{"num", "2"}, {"den", "1 1"}, {"realize", "tustin"}});
+  double y = 0;
+  for (int k = 0; k < 2000; ++k) y = get_or(lag->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 1.0}}), "y");
+  CHECK_THAT(y, WithinAbs(2.0, 1e-6));
+}
+
+TEST_CASE("Transfer function: sample_time holds the output between samples") {
+  // y[k] = u[k-1] at 0.1 s samples, in a 0.01 s run.
+  auto delay = make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 0"}, {"domain", "z"}, {"sample_time", 0.1}});
+  std::vector<double> ys;
+  for (int k = 0; k < 25; ++k) ys.push_back(get_or(delay->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", double(k)}}), "y"));
+  CHECK(ys[0] == 0.0);
+  CHECK(ys[9] == 0.0);   // held
+  CHECK(ys[10] == 0.0);  // second sample: the input at t = 0
+  CHECK(ys[19] == 0.0);
+  CHECK(ys[20] == 10.0);  // third sample: the input at t = 0.1
+  CHECK(ys[24] == 10.0);
+}
+
+TEST_CASE("Transfer function: start = steady begins at the steady state for the first input") {
+  for (const char* realize : {"solver", "tustin"}) {
+    auto lag = make("continuous/transfer_fn", {{"num", "2"}, {"den", "1 1"}, {"realize", realize}, {"start", "steady"}});
+    for (int k = 0; k < 5; ++k)
+      CHECK_THAT(get_or(lag->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 3.0}}), "y"), WithinAbs(6.0, 1e-9));
+  }
+  auto z = make("continuous/transfer_fn", {{"num", "0.5"}, {"den", "1 -0.5"}, {"domain", "z"}, {"start", "steady"}});
+  CHECK_THAT(get_or(z->step(Context{.t = 0, .dt = 0.01}, {{"u", 4.0}}), "y"), WithinAbs(4.0, 1e-12));
+}
+
+TEST_CASE("A strictly proper transfer function has no feedthrough: outputs() is what step() returns") {
+  for (const Values& params : std::vector<Values>{{{"num", "2"}, {"den", "1 1"}}, {{"num", "0.5"}, {"den", "1 -0.5"}, {"domain", "z"}}}) {
+    auto lag = make("continuous/transfer_fn", params);
+    CHECK_FALSE(lag->feedthrough());
+    for (int k = 0; k < 50; ++k) {
+      const double before = get_or(lag->outputs(), "y");
+      CHECK(get_or(lag->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 1.0}}), "y") == before);
+    }
+  }
+  CHECK(make("continuous/transfer_fn", {{"num", "1 0"}, {"den", "1 1"}})->feedthrough());                       // biproper
+  CHECK(make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 1"}, {"realize", "tustin"}})->feedthrough());  // Tustin
+  CHECK(make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 1"}, {"start", "steady"}})->feedthrough());
+}
+
+TEST_CASE("A biproper transfer function gives outputs_for(u) without stepping") {
+  auto h = make("continuous/transfer_fn", {{"num", "1 2"}, {"den", "1 1"}});  // D = 1
+  for (int k = 0; k < 20; ++k) {
+    const auto peek = h->outputs_for(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 3.0}});
+    REQUIRE(peek);
+    CHECK(get_or(*peek, "y") == get_or(h->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 3.0}}), "y"));
+  }
+  const Context ctx{.t = 0, .dt = 0.01};
+  CHECK_FALSE(make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 0"}, {"domain", "z"}, {"sample_time", 0.1}})->outputs_for(ctx, {}));
+}
+
+namespace {
+
+// PID (kp 2, ki 1, kd 0.5, n 20) on e = 1 - y around the plant 1/(s² + 0.4 s + 1), for 10 s with `solver` at
+// `rtol`, both in continuous form under one solver, as a run integrates them (here without the engine). Returns y(10).
+double closed_loop(const std::string& solver, double rtol) {
+  std::unique_ptr<Block> pid = make("continuous/pid", {{"kp", 2}, {"ki", 1}, {"kd", 0.5}, {"n", 20}});
+  std::unique_ptr<Block> plant = make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 0.4 1"}});
+  REQUIRE(pid->states() == 2);
+  REQUIRE(plant->states() == 2);
+  pid->integrated();
+  plant->integrated();
+  Context ctx{0, 0.01};
+  const auto outputs = [&](double t) {
+    ctx.t = t;
+    const double y = get_or(plant->outputs(), "y");  // strictly proper: from its state alone
+    const double u = get_or(pid->step(ctx, {{"e", 1 - y}}), "u");
+    return std::pair{y, u};
+  };
+  outputs(0);  // the first step: the PID's derivative filter starts at e, no kick
+  const auto f = [&](double t, const solve::State& s) {
+    pid->set_state({s[0], s[1]});
+    plant->set_state({s[2], s[3]});
+    const auto [y, u] = outputs(t);
+    const auto dp = pid->derivatives(ctx, {{"e", 1 - y}});
+    const auto dq = plant->derivatives(ctx, {{"u", u}});
+    return solve::State{dp[0], dp[1], dq[0], dq[1]};
+  };
+  const auto s = pid->state(), q = plant->state();
+  solve::State x = {s[0], s[1], q[0], q[1]};
+  auto stepper = solve::make(solver, {.rtol = rtol, .atol = rtol * 1e-3, .max_steps = 1000000});
+  for (double t = 0; t < 10 - 1e-9;) {
+    const double h = std::min(stepper->next_step() > 0 ? stepper->next_step() : 0.01, 10 - t);
+    stepper->step(x, t, h, f);
+    t += h;
+  }
+  plant->set_state({x[2], x[3]});
+  return get_or(plant->outputs(), "y");
+}
+
+}  // namespace
+
+TEST_CASE("PID, Integrator and a transfer function in continuous form follow the solver's tolerance") {
+  std::unique_ptr<Block> integ = make("continuous/integrator", {});
+  CHECK(integ->states() == 1);
+  CHECK(make("continuous/integrator", {{"solver", "rk4"}})->states() == 0);  // its own solver: discrete
+  CHECK(make("continuous/pid", {{"kd", 1}, {"n", 0}})->states() == 0);       // an unfiltered derivative: discrete
+  integ->integrated();
+  integ->set_state({2.5});
+  CHECK(get_or(integ->step(Context{0, 0.01}, {{"u", 3}}), "y") == 2.5);  // outputs only: the run integrates
+  CHECK(integ->derivatives(Context{0, 0.01}, {{"u", 3}}) == std::vector<double>{3});
+  // The loop settles y to 1 (integral action); the error at t = 10 tracks rtol on rk45, and cvode agrees.
+  const double reference = closed_loop("rk45", 1e-12);
+  const double loose = std::abs(closed_loop("rk45", 1e-3) - reference), tight = std::abs(closed_loop("rk45", 1e-7) - reference);
+  INFO("y(10) " << reference << ": rk45 off by " << loose << " at rtol 1e-3, " << tight << " at 1e-7");
+  CHECK(loose > 10 * tight);
+  CHECK(tight < 1e-6);
+  CHECK(std::abs(reference - 1) < 0.1);
+  if (std::ranges::find(solve::names(), "cvode") != solve::names().end())
+    CHECK(std::abs(closed_loop("cvode", 1e-8) - reference) < 1e-5);
+}
+
+TEST_CASE("Relay switches with hysteresis, and refuses on_at below off_at; Zero-order hold samples every sample_time") {
+  auto relay = make("discrete/relay", {{"on_at", 1.0}, {"off_at", -1.0}, {"on_value", 5.0}, {"off_value", -5.0}});
+  check_series(run(*relay, 5, 0.1, [](double, int k) { return u_is(std::vector<double>{0, 1, 0, -1, 0}[k]); }), {-5, 5, 5, -5, -5});
+  CHECK_THROWS(make("discrete/relay", {{"on_at", -1.0}, {"off_at", 1.0}}));
+  auto zoh = make("discrete/zoh", {{"sample_time", 0.3}});
+  check_series(run(*zoh, 7, 0.1, [](double t, int) { return u_is(t); }), {0, 0, 0, 0.3, 0.3, 0.3, 0.6}, 1e-9);
 }
