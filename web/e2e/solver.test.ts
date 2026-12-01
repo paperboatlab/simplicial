@@ -315,17 +315,33 @@ async function xRange(page: Page): Promise<[number, number]> {
   await page.mouse(ab);  // off again
   return [2 * c1 - c2, 2 * c2 - c1];
 }
-/** Clicks the replay line `fraction` along it. */
+/** Clicks the run's line in the notch `fraction` along it: a replay's playhead there. */
 async function seek(page: Page, fraction: number) {
-  const at = await page.run<[number, number]>(`(() => { const b = document.querySelector('.replay-bar [role=slider]').getBoundingClientRect(); return [b.x + b.width * ${fraction}, b.y + b.height / 2]; })()`);
+  await openNotch(page);
+  const at = await page.run<[number, number]>(`(() => { const b = document.querySelector('.notch-full [role=slider]').getBoundingClientRect(); return [b.x + b.width * ${fraction}, b.y + b.height / 2]; })()`);
   for (const type of ["mousePressed", "mouseReleased"]) await page.cmd("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
 }
-const playhead = (page: Page) => page.run<number>(`Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow"))`);
-/** Types a run length into the dock. */
-async function length(page: Page, s: string) {
-  await page.run(`document.querySelector('.dock input[aria-label^="Run length"]').select()`);
+const playhead = (page: Page) => page.run<number>(`Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow"))`);
+/** Does `set` in the run notch's ⋯ (the run's length and speed are there), then closes it. */
+async function inMore(page: Page, set: () => Promise<unknown>) {
+  await openNotch(page);
+  await page.mouse(`document.querySelector('.run-more .key')`);
+  await page.until("the notch's ⋯", `document.querySelector(".run-more-pop")`);
+  await set();
+  await page.mouse(`document.querySelector('.run-more .key')`);
+}
+/** Types a run length into the run notch. */
+const length = (page: Page, s: string) => inMore(page, async () => {
+  await page.run(`document.querySelector('.run-more-pop input[aria-label^="Run length"]').select()`);
   await page.cmd("Input.insertText", { text: s });
   await page.key("Enter", "Enter", 13);
+});
+/** Leaves a replay: the first Esc closes the open notch, the next leaves the replay. */
+async function leaveReplay(page: Page) {
+  await page.run(`document.activeElement?.blur()`);
+  await page.key("Escape", "Escape", 27);
+  await page.until("the notch closed", `!document.querySelector(".notch[data-open]")`);
+  await page.key("Escape", "Escape", 27);
 }
 const near = ([a, b]: [number, number], [x, y]: [number, number], what: string) =>
   assert.ok(Math.abs(a - x) < 0.2 && Math.abs(b - y) < 0.3, `${what}: the Scope shows ${a.toFixed(2)}…${b.toFixed(2)} s, not ${x}…${y} s`);
@@ -349,12 +365,11 @@ test("the scratchpad: the Scope's time axis follows the run, at any length, Refi
   near(await xRange(page), [0, 7], "a shorter run after it");
   // replay: scrubbed to a quarter, the Scope shows the run up to the playhead
   await seek(page, 0.25);
-  await page.until("the playhead near 1.75 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 1.75) < 0.3`);
+  await page.until("the playhead near 1.75 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 1.75) < 0.3`);
   await settled(page);
   near(await xRange(page), [0, await playhead(page)], "scrubbed in replay");
   await shot("follow-replay");
-  await page.run(`document.activeElement?.blur()`);
-  await page.key("Escape", "Escape", 27);  // out of the replay
+  await leaveReplay(page);
   // a pan on the result freezes it; the next run follows again
   const over = await page.run<[number, number]>(`(() => { const b = document.querySelector(".pg-board .scope .u-over").getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
   await page.cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: over[0], y: over[1] });
@@ -385,28 +400,28 @@ test("the scratchpad: a Scope with a time window slides it along a paced run and
   near(await xRange(page), [0, 20], "a finished 20 s run, window 5 s");
   // in replay the window slides with the playhead, as Simulink's Scope does
   await seek(page, 0.5);
-  await page.until("the playhead at 10 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 10) < 0.3`);
+  await page.until("the playhead at 10 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 10) < 0.3`);
   await settled(page);
   await shot("window-replay");
   const at10 = await playhead(page);
   near(await xRange(page), [at10 - 5, at10], "scrubbed to 10 s in replay");
-  await page.run(`document.activeElement?.blur()`);
-  await page.key("Escape", "Escape", 27);  // out of the replay
+  await leaveReplay(page);
   // paced at 1×: the 5 s window slides along with the run
   await length(page, "12");
-  await choose(page, "Speed", "1×", `document.querySelector(".dock")`);
-  await page.click(".dock .key", "Run");
-  await page.until("the run started", `document.querySelector(".dock .run-status.status-running")`, 5000);
-  await page.until("8 s into the run", `parseFloat(document.querySelector(".dock .run-status")?.textContent.match(/([\\d.]+) \\//)?.[1] ?? "0") >= 8`, 20000);
+  await inMore(page, () => choose(page, "Speed", "1×", `document.querySelector(".run-more-pop")`));
+  await openNotch(page);
+  await page.click(".notch-full .key", "Run");
+  await page.until("the run started", `document.querySelector('.run-state[data-status="running"]')`, 5000);
+  await page.until("8 s into the run", `parseFloat(document.querySelector(".notch-full .run-time")?.textContent ?? "0") >= 8`, 20000);
   const [from, to] = await xRange(page);
   await shot("window-paced");
   assert.ok(Math.abs(to - from - 5) < 0.3 && to > 7.5 && to < 11, `mid-run, the Scope shows ${from.toFixed(2)}…${to.toFixed(2)} s, not a 5 s window ending near 8 s`);
-  await page.until("the run done", `document.querySelector(".dock .run-status.status-done")`, 30000);
+  await page.until("the run done", `document.querySelector('.run-state[data-status="done"]')`, 30000);
   await settled(page);
   await shot("window-paced-end");
   near(await xRange(page), [0, 12], "the paced run, done");
   await seek(page, 0.75);
-  await page.until("the playhead at 9 s", `Math.abs(Number(document.querySelector('.replay-bar [role=slider]').getAttribute("aria-valuenow")) - 9) < 0.3`);
+  await page.until("the playhead at 9 s", `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 9) < 0.3`);
   await settled(page);
   await shot("window-paced-replay");
   const at9 = await playhead(page);
