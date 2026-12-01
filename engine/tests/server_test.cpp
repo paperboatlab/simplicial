@@ -10,6 +10,11 @@
 #include <string>
 #include <thread>
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
 #include <catch2/catch_test_macros.hpp>
 #include <ixwebsocket/IXNetSystem.h>
 #include <ixwebsocket/IXWebSocket.h>
@@ -107,4 +112,44 @@ TEST_CASE("live variables from several clients are merged; an empty list or a cl
     julix.reset();
     CHECK(page.sees("server_test_k", nullptr));
   }
+}
+
+namespace {
+// What the server answers a raw HTTP GET of `path` ("" when it closed without one).
+std::string raw_get(int port, const std::string& path) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(static_cast<uint16_t>(port));
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  std::string out;
+  if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
+    const std::string req = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\nConnection: close\r\n\r\n";
+    (void)::send(fd, req.data(), req.size(), 0);
+    char buf[512];
+    for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) out.append(buf, static_cast<std::size_t>(n));
+  }
+  ::close(fd);
+  return out;
+}
+}  // namespace
+
+TEST_CASE("a request or message the station can't take is refused, and the station keeps serving") {
+  ix::initNetSystem();
+  static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
+  const int port = 22000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  core::Server server(station, port);
+  REQUIRE(server.start().empty());
+  // a bad escape in the path (any web page can ask for one: <img src="http://localhost:<port>/%zz">)
+  CHECK(raw_get(port, "/%zz").starts_with("HTTP/1.1 404"));
+  {
+    Client client(port);
+    // fields of the wrong type
+    client.ws.sendText(R"({"type": 1})");
+    client.ws.sendText(R"({"type": "input", "key": 2, "down": true})");
+    client.ws.sendText(R"({"type": "toolkit.install", "name": ["x"]})");
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  }
+  Client after(port);  // still there
+  CHECK(raw_get(port, "/variables.remote").starts_with("HTTP/1.1 200"));
 }
