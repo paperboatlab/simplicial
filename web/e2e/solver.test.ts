@@ -429,3 +429,15 @@ test("Ctrl . with Run disabled puts focus in the run notch (its first enabled co
   await until("closed", `!document.querySelector(".notch[data-open]")`);
   assert.equal(await run<boolean>(`document.activeElement === ${tool}`), true, "focus back where it came from");
 }, { bin: STATION, flow: { flow: { nodes: [{ id: "x", type: "no-such-block", pos: [0, 0] }, { id: "scope", type: "scope", pos: [400, 0] }], edges: [] } } }));
+
+test("one Esc closes only the topmost layer: Run settings over the open run notch first, then the notch", { skip: missing, timeout: 180_000 }, () => onStation("notch-dialog", async (page) => {
+  const { run, until, key } = page;
+  await openNotch(page);
+  await run(`document.querySelector(".notch-content .run-fidelity").click()`);  // the fidelity opens Run settings
+  await until("Run settings", `document.querySelector(".run-settings")`);
+  await key("Escape", "Escape", 27);
+  await until("Run settings closed", `!document.querySelector(".run-settings")`);
+  assert.equal(await run<boolean>(`!!document.querySelector(".notch[data-open]")`), true, "the notch under it closed too");
+  await key("Escape", "Escape", 27);
+  await until("then the notch", `!document.querySelector(".notch[data-open]")`);
+}, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));

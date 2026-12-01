@@ -4,8 +4,9 @@
 // one line (progress while it runs, the replay's timeline after: ReplayBar.tsx), the speed, the fidelity (it opens Run
 // settings) and ⋯ (the next run's length and ∞, loop, Run settings…). It never covers the Flow's canvas tools; the
 // minimap steps aside when there is no room.
-import { useEffect, useRef, useState, type Ref } from "react";
-import { Key, Notch, NotchKey, Select, useDismiss, type NotchAvoid, type NotchHandle } from "@paperboatlab/ui";
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from "react";
+import { createPortal } from "react-dom";
+import { Key, Notch, NotchKey, pageZoom, Select, useDismiss, type NotchAvoid, type NotchHandle } from "@paperboatlab/ui";
 import type { RunState } from "./engine.ts";
 import type { RunSettings } from "./protocol.ts";
 import { REPLAY_SPEEDS, type ReplayState } from "./replay.ts";
@@ -69,7 +70,7 @@ export type RunNotchProps = Next & {
   /** What failed, in words ("pid1 failed"). */
   failed?: string;
   onSettings?: () => void;
-  /** For the Run menu's Run controls: opens or closes it, as Ctrl . does. */
+  /** For Run › Run controls (Ctrl ., the page's registry): opens it with focus in, or closes it. */
   handle?: Ref<NotchHandle>;
 };
 
@@ -83,19 +84,34 @@ export function RunNotch(p: RunNotchProps) {
   const peek = peekOf(p.run, duration, p.replay);
   const failed = !p.running && p.run?.status === "failed";
   const [more, setMore] = useState(false);
-  const moreRef = useRef<HTMLSpanElement>(null);
-  useDismiss(moreRef, () => setMore(false), { enabled: more });
+  const moreRef = useRef<HTMLSpanElement>(null), popRef = useRef<HTMLDivElement>(null);
+  useDismiss(popRef, () => setMore(false), { enabled: more, triggerRef: moreRef });
+  // ⋯ floats over the page (a portal, fixed, as the kit's Select menus): the notch's content may scroll and would clip
+  // it. It also takes the player's speed when the notch is too narrow to show it (app.css)
+  const [moreAt, setMoreAt] = useState<{ at: CSSProperties; speed: boolean }>({ at: {}, speed: false });
+  const toggleMore = () => {
+    const key = moreRef.current;
+    if (!more && key) {
+      const r = key.getBoundingClientRect(), z = pageZoom(), inline = key.closest(".run-player")?.querySelector(".run-speed");
+      setMoreAt({ at: { left: r.right / z, top: r.top / z }, speed: !!inline && getComputedStyle(inline).display === "none" });
+    }
+    setMore(!more);
+  };
   const status = p.running ? "running" : failed ? (p.failed ?? "failed") : p.run?.status ?? "";
+  // the player's speed: the replay's once one is on the timeline, else the run's (in a narrow notch, under ⋯)
+  const speed = timeline
+    ? <Select label="Replay speed" title="Replay speed, times real time" value={p.replay?.speed ?? 1} onChange={p.controls.speed} options={REPLAY_SPEEDS.map((x) => ({ value: x, label: `${x}×` }))} />
+    : p.clock && <RunSpeed defaults={p.defaults} value={p.value} onChange={p.onChange} />;
   return (
     <>
       <span className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}`} data-status={p.run?.status ?? ""} aria-live="polite" aria-atomic="true">{status}</span>
-      <Notch label="Run controls" handle={p.handle} openOn={p.run?.id} avoid={AVOID}
+      <Notch label="Run controls" shortcut={null} keys="Ctrl ." handle={p.handle} openOn={p.run?.id} avoid={AVOID}
         peek={<NotchKey icon={peek.icon} ring={peek.ring} progress={peek.progress} tone={peek.tone}>{peek.time}{peek.unit && <i> {peek.unit}</i>}</NotchKey>}>
         {/* Esc closes the notch while it is open (the kit handles it); only a closed notch leaves Esc to stop a run */}
         <span className="run-player" data-own-keys>
           {p.running
-            ? <Key kind="primary" icon="debug-stop" title="Stop the run (Esc)" onClick={p.onCancel}>Stop</Key>
-            : <Key kind="primary" icon="play" disabled={!!p.whyNot} title={p.whyNot || "Run (Ctrl R)"} onClick={p.onRun}>Run</Key>}
+            ? <Key kind="primary" icon="debug-stop" aria-label="Stop" title="Stop the run (Esc)" onClick={p.onCancel}><span className="run-word">Stop</span></Key>
+            : <Key kind="primary" icon="play" aria-label="Run" disabled={!!p.whyNot} title={p.whyNot || "Run (Ctrl R)"} onClick={p.onRun}><span className="run-word">Run</span></Key>}
           {timeline && <Key kind="quiet" round icon={playing ? "debug-pause" : "play"} label={playing ? "Pause the replay" : "Replay the run"} onClick={() => p.controls.play(!playing)} />}
           {/* Pause and Step for a run in progress go here once paperboat/0 has run.pause and run.step (simplicial#204) */}
           <i className="sep" />
@@ -103,20 +119,18 @@ export function RunNotch(p: RunNotchProps) {
             <span className="run-time">{time.toFixed(digits)} <i>/ {duration > 0 || timeline ? `${+to.toFixed(digits)} s` : "∞"}</i></span>
             <RunLine from={from} to={to} time={time} playing={playing} controls={timeline ? p.controls : undefined} />
           </>}
-          {timeline
-            ? <Select label="Replay speed" title="Replay speed, times real time" value={p.replay?.speed ?? 1} onChange={p.controls.speed}
-                options={REPLAY_SPEEDS.map((x) => ({ value: x, label: `${x}×` }))} />
-            : p.clock && <RunSpeed defaults={p.defaults} value={p.value} onChange={p.onChange} />}
+          <span className="run-speed">{speed}</span>
           <i className="sep before-fidelity" />
           <button type="button" className="run-fidelity" disabled={!p.onSettings} title="Run settings: the solver and the clock step" onClick={p.onSettings}>{fidelity(p.value, p.defaults)}</button>
           <span ref={moreRef} className="run-more">
-            <Key kind="quiet" round icon="kebab-vertical" label="More: the run's length, loop, run settings" aria-expanded={more} onClick={() => setMore(!more)} />
-            {more && (
-              <div className="popover run-more-pop" role="group" aria-label="More">
+            <Key kind="quiet" round icon="kebab-vertical" label="More: the run's length, loop, run settings" aria-expanded={more} onClick={toggleMore} />
+            {more && createPortal(
+              <div ref={popRef} className="popover run-more-pop" role="group" aria-label="More" style={moreAt.at}>
+                {moreAt.speed && speed}
                 {p.clock && <RunLength defaults={p.defaults} value={p.value} onChange={p.onChange} speed={timeline} />}
                 {timeline && <Key size="sm" kind="quiet" className="run-loop" icon="debug-restart" aria-pressed={!!p.replay?.loop} onClick={() => p.controls.loop(!p.replay?.loop)}>Loop the replay</Key>}
                 {p.onSettings && <Key size="sm" kind="quiet" onClick={() => { setMore(false); p.onSettings!(); }}>Run settings…</Key>}
-              </div>
+              </div>, document.body,
             )}
           </span>
         </span>

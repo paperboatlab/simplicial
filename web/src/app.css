@@ -77,8 +77,10 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* a narrow room (a 960 px window; the notch's room is the container) drops the fidelity first: Run settings is under ⋯
    too; narrower still, it wraps to a second row (the kit's) */
 @container (max-width: 640px) { .run-player > .run-fidelity, .run-player > .sep.before-fidelity { display: none; } }
-/* narrower still (960 px at 125 %): the time without its length, a shorter line, a narrower speed */
-@container (max-width: 420px) { .run-player .run-time i { display: none; } .run-player .replay-line { flex-basis: 90px; } .run-player .select-wrap { width: 58px; } }
+/* narrower still (960 px at 125 %): the time without its length, Run and Stop by their glyphs, a shorter line, a narrower speed */
+@container (max-width: 420px) { .run-player .run-time i, .run-player .run-word { display: none; } .run-player .replay-line { flex-basis: 90px; } .run-player .select-wrap { width: 58px; } }
+/* narrowest (960 px at 125 %): no time (the key at rest has it), the speed under ⋯ */
+@container (max-width: 320px) { .run-player .run-time, .run-player > .sep:first-of-type { display: none; } .run-player .replay-line { flex-basis: 64px; } .run-player .run-speed { display: none; } }
 .run-player .sep { width: 1px; height: 18px; background: var(--line); flex: none; }
 .run-player .run-time { font: var(--size-xs) var(--font-mono); font-variant-numeric: tabular-nums; }
 .run-player .run-time i { font-style: normal; color: var(--text-muted); }
@@ -88,8 +90,10 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .run-fidelity { all: unset; flex: none; height: 24px; padding: 0 8px; border-radius: var(--radius-sm); font: var(--size-2xs) var(--font-mono); color: var(--text-muted); cursor: pointer; }
 .run-fidelity:hover:not(:disabled) { background: var(--surface-sunken); color: var(--text); }
 .run-fidelity:focus-visible { outline: 2px solid var(--focus); }
-.run-more { position: relative; display: inline-flex; flex: none; }
-.run-more-pop { top: auto; bottom: calc(100% + 12px); display: grid; gap: 8px; justify-items: start; white-space: nowrap; }
+.run-more { display: inline-flex; flex: none; }  /* not positioned: ⋯ is placed in the notch's room */
+/* ⋯ floats over the page above its key (RunNotch: a portal, fixed): the notch's content may scroll and would clip it */
+.run-more-pop { position: fixed; right: auto; transform: translate(-100%, calc(-100% - 12px)); display: grid; gap: 8px; justify-items: start; white-space: nowrap; }
+.run-speed { display: contents; }
 .run-more-pop .run-options input { width: 64px; text-align: right; }
 .run-more-pop .run-options .select-wrap { width: 78px; }
 /* ∞: runs until cancelled; a kit key, pressed while chosen */
