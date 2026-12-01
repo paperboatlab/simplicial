@@ -353,6 +353,19 @@ test("the scratchpad: the Scope's time axis follows the run, at any length, Refi
   await settled(page);
   near(await xRange(page), [0, await playhead(page)], "scrubbed in replay");
   await shot("follow-replay");
+  await page.run(`document.activeElement?.blur()`);
+  await page.key("Escape", "Escape", 27);  // out of the replay
+  // a pan on the result freezes it; the next run follows again
+  const over = await page.run<[number, number]>(`(() => { const b = document.querySelector(".pg-board .scope .u-over").getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+  await page.cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: over[0], y: over[1] });
+  await page.cmd("Input.dispatchMouseEvent", { type: "mousePressed", x: over[0], y: over[1], button: "left", clickCount: 1 });
+  await page.cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: over[0] + 80, y: over[1], button: "left", buttons: 1 });
+  await page.cmd("Input.dispatchMouseEvent", { type: "mouseReleased", x: over[0] + 80, y: over[1], button: "left", clickCount: 1 });
+  const panned = await xRange(page);
+  assert.ok(panned[0] < -0.5, `the pan moved the axis: ${panned}`);
+  await timedRun(page);
+  await settled(page);
+  near(await xRange(page), [0, 7], "the run after a pan");
 }, { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) }));
 
 test("the scratchpad: a Scope with a time window slides it along a paced run, then fits the whole run, and the playhead in replay", { skip: missing, timeout: 240_000 }, () => onStation("scratch-window", async (page, shot) => {
