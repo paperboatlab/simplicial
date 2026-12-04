@@ -889,16 +889,17 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
   }
 
   // Backup existing install if present
+  // checked before anything installed is moved: a refused update leaves the installed toolkit as it was
+  if (const std::string out = link_out(stage_dir); !out.empty()) {
+    fs::remove_all(stage_dir, ec);
+    return {false, "\"" + entry.name + "\" links outside itself (" + out + "), so it was not installed: it links outside its folder"};
+  }
   const fs::path prev_backup = toolkits_dir(root) / ".toolkit-cache" / ("prev-" + entry.name);
   fs::remove_all(prev_backup, ec);
   if (fs::exists(target_dir)) {
     fs::rename(target_dir, prev_backup, ec);
   }
 
-  if (const std::string out = link_out(stage_dir); !out.empty()) {
-    fs::remove_all(stage_dir, ec);
-    return {false, "\"" + entry.name + "\" links outside itself (" + out + "), so it was not installed: it links outside its folder"};
-  }
   const auto mat = materialize_toolkit(stage_dir, entry.name, target_dir);
   if (!mat.ok) {
     std::error_code restore_ec;
