@@ -269,6 +269,51 @@ TEST_CASE("a toolkit installs what it requires first, and cannot be uninstalled 
   fs::remove_all(tmp, ec);
 }
 
+TEST_CASE("a toolkit's links never carry what they point at outside it (paperboat#269 review)") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_links";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path root = tmp / "repo", secret = tmp / "home" / ".ssh" / "id_ed25519";
+  write_file(secret, "not a real key\n");
+  std::vector<std::string> log;
+  const auto logger = [&](std::string_view level, std::string_view text) { log.emplace_back(std::string(level) + ": " + std::string(text)); };
+  // one toolkit per way out: an absolute link, a relative one, a linked folder; and one whose link stays inside
+  const std::vector<std::pair<std::string, fs::path>> cases = {
+      {"absolute", secret}, {"relative", fs::path("..") / "home" / ".ssh" / "id_ed25519"}, {"folder", secret.parent_path()}, {"inner", "toolkit.toml"}};
+  std::string registry;
+  for (const auto& [name, target] : cases) {
+    const fs::path source = tmp / ("source-" + name);
+    write_file(source / "toolkit.toml", "name = \"" + name + "\"\noptional = true\n");
+    write_file(source / "CMakeLists.txt", "add_library(paperboat_fixture_" + name + " INTERFACE)\n");
+    fs::create_symlink(target, source / "key");
+    registry += "[[toolkits]]\nname = \"" + name + "\"\nkind = \"optional\"\nrepo = \"" + source.generic_string() + "\"\n";
+  }
+  write_file(root / "toolkits.toml", registry);
+  const DataDir data(root);
+  for (const auto& [name, target] : cases) {
+    INFO(name);
+    const auto r = install_toolkit(name, "local", root, no_rebuild(), logger);
+    const fs::path installed = root / "engine" / "toolkit" / name;
+    if (name == "inner") {
+      CAPTURE(r.message);
+      CHECK(r.ok);
+      CHECK(fs::is_symlink(installed / "key"));  // kept a link, inside
+      continue;
+    }
+    CHECK_FALSE(r.ok);
+    CHECK(r.message.find("links outside") != std::string::npos);
+    CHECK_FALSE(fs::exists(installed));
+    // nothing anywhere under the root holds the key's bytes
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+      if (it->is_regular_file() && !it->is_symlink()) {
+        std::ifstream in(it->path());
+        const std::string body((std::istreambuf_iterator<char>(in)), {});
+        CHECK(body.find("not a real key") == std::string::npos);
+      }
+  }
+  fs::remove_all(tmp, ec);
+}
+
 TEST_CASE("the cmake a build was made with is taken from its cache, not from PATH") {
   const fs::path tmp = fs::temp_directory_path() / "paperboat_cmake_cache";
   std::error_code ec;
