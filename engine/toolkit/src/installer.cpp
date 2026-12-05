@@ -12,6 +12,8 @@
 #include <functional>
 #include <iostream>
 #include <regex>
+#include <condition_variable>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <thread>
@@ -559,62 +561,114 @@ fs::path toolkit_registry(const fs::path& repo_root) {
   return {};
 }
 
+// A toolkit's name is a package name, as paperboat's CLI checks it: it becomes a folder (toolkit_dir), so never `..`.
+static bool valid_toolkit_name(std::string_view n) {
+  static const std::regex re(R"([a-z0-9][a-z0-9-]{0,63})");
+  return std::regex_match(n.begin(), n.end(), re);
+}
+
+// `paperboat toolkit list --json` as toolkit entries, or none: what it prints is read up to kMaxReply (past that, the
+// pipe is closed and paperboat stops) and parsed keeping only the fields used. None when it fails or is older (no
+// `commits`). An entry whose name isn't a package name is skipped.
+static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cli) {
+  constexpr std::size_t kMaxReply = 8u << 20;
+  std::string cmd = kCommandPrefix + shell_quote(cli.string()) + " toolkit list --json" + kNoStderr;
+  FILE* pipe = open_pipe(cmd);
+  if (!pipe) return std::nullopt;
+  std::string out;
+  std::array<char, 65536> buf{};
+  for (std::size_t n; out.size() <= kMaxReply && (n = fread(buf.data(), 1, buf.size(), pipe)) > 0;) out.append(buf.data(), n);
+  const int status = close_pipe(pipe);
+  if (status != 0 || out.size() > kMaxReply) return std::nullopt;
+  static const std::set<std::string> kept = {"name", "kind", "repo", "description", "needs", "blocks", "commits"};
+  const json::parser_callback_t only_used = [](int depth, json::parse_event_t event, json& parsed) {
+    return !(depth == 2 && event == json::parse_event_t::key && !kept.contains(parsed.get<std::string>()));
+  };
+  const json doc = json::parse(out, only_used, /*allow_exceptions=*/false);
+  out.clear();
+  if (!doc.is_array() || doc.empty() || !std::ranges::all_of(doc, [](const json& t) { return t.is_object() && t.contains("commits"); }))
+    return std::nullopt;
+  const auto text = [](const json& t, const char* f) { return t.contains(f) && t[f].is_string() ? t[f].get<std::string>() : std::string(); };
+  const auto list = [](const json& t, const char* f) {
+    std::vector<std::string> v;
+    if (t.contains(f) && t[f].is_array())
+      for (const auto& x : t[f])
+        if (x.is_string()) v.push_back(x.get<std::string>());
+    return v;
+  };
+  std::vector<ToolkitEntry> got;
+  for (const auto& t : doc) {
+    if (text(t, "kind") == "base") continue;  // built in: list_toolkits' first entry
+    ToolkitEntry e;
+    e.name = text(t, "name");
+    if (!valid_toolkit_name(e.name)) {
+      std::cerr << "simplicial: paperboat listed a toolkit named '" << e.name << "': not a package name, skipped\n";
+      continue;
+    }
+    e.repo = text(t, "repo");
+    e.description = text(t, "description");
+    e.blocks = list(t, "blocks");
+    e.needs = list(t, "needs");
+    if (t["commits"].is_object())
+      for (const auto& [tag, sha] : t["commits"].items())
+        if (sha.is_string()) e.commits.emplace(tag, sha.get<std::string>());
+    got.push_back(std::move(e));
+  }
+  return got;
+}
+
 // The toolkits as paperboat lists them (pb#256): `paperboat toolkit list --json`, the toolkit packages of its indexes
 // with their needs, blocks and pinned commits. Simplicial never reads an index itself: paperboat's cache, signature
-// check and resolver are the one place. None when there is no paperboat or it fails, or when it is older (no
-// `commits` in its list): then toolkits.toml, kept for that one release. Kept 5 s: the Toolkits window asks often.
-static std::optional<std::vector<ToolkitEntry>> paperboat_entries() {
-  static std::mutex mutex;
-  static std::string key;
-  static std::chrono::steady_clock::time_point at;
-  static std::optional<std::vector<ToolkitEntry>> last;
+// check and resolver are the one place. Asked on a thread of its own, so a slow paperboat (an index refresh can take
+// minutes) never holds a caller: the last answer is kept 5 s; `wait` (an install) waits up to kWait for a new one, the
+// rest (listing, a station's start) take what there is. None, so toolkits.toml (kept for one release), while there is
+// no answer yet, when it failed or timed out, or with no paperboat.
+static std::optional<std::vector<ToolkitEntry>> paperboat_entries(bool wait) {
+  constexpr auto kFresh = std::chrono::seconds(5), kWait = std::chrono::seconds(10);
+  struct State {
+    std::mutex mutex;
+    std::condition_variable done;
+    std::string key;                                   // the CLI and home the answer is for
+    std::chrono::steady_clock::time_point at, asked;   // when answered; when the one in flight was asked
+    std::optional<std::vector<ToolkitEntry>> last;
+    bool asking = false;
+    bool warned = false;
+  };
+  static State* st = new State;  // never destroyed: an abandoned ask may still finish after exit begins
   const auto clis = paperboat_clis();
   if (clis.empty()) return std::nullopt;
   const char* home = std::getenv("PAPERBOAT_HOME");
-  const std::string k = clis.front().string() + "\n" + (home ? home : "");
-  std::lock_guard lock(mutex);
-  if (k == key && std::chrono::steady_clock::now() - at < std::chrono::seconds(5)) return last;
-  std::string out;
-  std::optional<std::vector<ToolkitEntry>> got;
-  if (run_cmd({clis.front().string(), "toolkit", "list", "--json"}, {}, {}, nullptr, &out, false) == 0) {
-    const json doc = json::parse(out, nullptr, /*allow_exceptions=*/false);
-    if (doc.is_array() && !doc.empty() && std::ranges::all_of(doc, [](const json& t) { return t.is_object() && t.contains("commits"); })) {
-      const auto text = [](const json& t, const char* f) { return t.contains(f) && t[f].is_string() ? t[f].get<std::string>() : std::string(); };
-      const auto list = [](const json& t, const char* f) {
-        std::vector<std::string> v;
-        if (t.contains(f) && t[f].is_array())
-          for (const auto& x : t[f])
-            if (x.is_string()) v.push_back(x.get<std::string>());
-        return v;
-      };
-      got.emplace();
-      for (const auto& t : doc) {
-        if (text(t, "kind") == "base" || text(t, "name").empty()) continue;  // built in: list_toolkits' first entry
-        ToolkitEntry e;
-        e.name = text(t, "name");
-        e.repo = text(t, "repo");
-        e.description = text(t, "description");
-        e.blocks = list(t, "blocks");
-        e.needs = list(t, "needs");
-        if (t["commits"].is_object())
-          for (const auto& [tag, sha] : t["commits"].items())
-            if (sha.is_string()) e.commits.emplace(tag, sha.get<std::string>());
-        got->push_back(std::move(e));
-      }
-    }
+  const std::string key = clis.front().string() + "\n" + (home ? home : "");
+  std::unique_lock lock(st->mutex);
+  const auto now = std::chrono::steady_clock::now();
+  if (key == st->key && now - st->at < kFresh) return st->last;
+  if (key != st->key) st->last.reset();  // another paperboat or home: never its answer
+  if (!st->asking) {
+    st->asking = true;
+    st->asked = now;
+    std::thread([cli = clis.front(), key] {
+      auto got = ask_paperboat(cli);
+      std::lock_guard l(st->mutex);
+      st->asking = false;
+      st->key = key;
+      st->at = std::chrono::steady_clock::now();
+      st->last = std::move(got);
+      st->done.notify_all();
+    }).detach();
   }
-  key = k;
-  at = std::chrono::steady_clock::now();
-  last = got;
-  return got;
+  if (wait) st->done.wait_until(lock, st->asked + kWait, [&] { return !st->asking; });
+  if (st->asking && std::chrono::steady_clock::now() - st->asked >= kWait && !std::exchange(st->warned, true))
+    std::cerr << "simplicial: paperboat toolkit list didn't answer in 10 s: toolkits.toml is used meanwhile\n";
+  return key == st->key ? st->last : std::nullopt;
 }
 
 // The registry's toolkits: paperboat's list, else toolkits.toml ($PAPERBOAT_DATA_DIR's always: a fixture, or a
 // checkout's), or none with `why` set when there is neither.
-static std::vector<ToolkitEntry> registry_entries(const fs::path& root, std::string* why = nullptr) {
+// `wait`: an install or uninstall, which may wait (up to 10 s) for paperboat's answer; never the UI or a station's start.
+static std::vector<ToolkitEntry> registry_entries(const fs::path& root, std::string* why = nullptr, bool wait = false) {
   const char* data = std::getenv("PAPERBOAT_DATA_DIR");
   if (!(data && *data))
-    if (auto from_cli = paperboat_entries()) return *from_cli;
+    if (auto from_cli = paperboat_entries(wait)) return *from_cli;
   const fs::path registry = toolkit_registry(root);
   if (registry.empty()) {
     if (why) *why = kNoToolkitRegistry;
@@ -705,6 +759,8 @@ std::vector<ToolkitEntry> parse_toolkits_manifest(std::string_view toml_text) {
     if (e.name.empty()) {
       throw DescriptorError("toolkits[" + std::to_string(i) + "]: needs name");
     }
+    if (!valid_toolkit_name(e.name))
+      throw DescriptorError("toolkits[" + std::to_string(i) + "]: '" + e.name + "' isn't a toolkit name (a-z, 0-9 and -)");
     if ((*tbl)["kind"].value_or(std::string{"optional"}) == "base") continue;  // built in: list_toolkits' first entry
     out.push_back(std::move(e));
   }
@@ -1141,7 +1197,7 @@ ToolkitResult install_toolkit(std::string_view name,
   const InstallFileLock across(toolkits_dir(root), log);
   if (across.timed_out()) return {false, kInstallBusy};
   std::string why;
-  const auto entries = registry_entries(root, &why);
+  const auto entries = registry_entries(root, &why, true);
   const ToolkitEntry* entry = find_entry(entries, name);
   if (!entry) return {false, why.empty() ? "unknown toolkit \"" + std::string(name) + "\"" : why};
   if (entry->builtin) return {false, "cannot install built-in toolkit"};
@@ -1229,7 +1285,7 @@ ToolkitResult uninstall_toolkit(std::string_view name,
   const InstallFileLock across(toolkits_dir(root), log);
   if (across.timed_out()) return {false, kInstallBusy};
   std::string why;
-  const auto entries = registry_entries(root, &why);
+  const auto entries = registry_entries(root, &why, true);
   const ToolkitEntry* entry = find_entry(entries, name);
   if (!entry) return {false, why.empty() ? "unknown toolkit \"" + std::string(name) + "\"" : why};
   if (entry->builtin) return {false, "cannot uninstall built-in toolkit"};
@@ -1266,7 +1322,7 @@ std::vector<std::string> list_toolkit_versions(std::string_view name,
                                                const fs::path& repo_root) {
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
   if (root.empty()) return {};
-  const auto entries = registry_entries(root);
+  const auto entries = registry_entries(root, nullptr, true);
   const ToolkitEntry* entry = find_entry(entries, name);
   if (!entry) return {};
 
