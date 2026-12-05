@@ -153,6 +153,10 @@ std::vector<ToolkitEntry> list_toolkits(const std::filesystem::path& repo_root =
                                         const std::filesystem::path& station_dir = {},
                                         bool fetch_versions = false);
 
+// For a long-lived server (the station's, the page server): paperboat's toolkit list is asked for on a thread and the
+// last answer (or toolkits.toml) used meanwhile, so a slow paperboat never holds a page or a start. Without it (a
+// command), a listing waits for paperboat's answer, 10 s at most.
+void paperboat_in_background(bool on = true);
 // Protocol JSON array for hello.toolkits / toolkits.status.
 std::string toolkits_json(const std::vector<ToolkitEntry>& list,
                           std::string_view busy_name = {},

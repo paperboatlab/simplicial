@@ -474,13 +474,11 @@ TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for a
       if (!e.builtin) out.push_back(e.name);
     return out;
   };
-  const auto answered = [&] { list_toolkit_versions("none", root); };  // waits for paperboat's answer, as an install does
 
   stand_in("new", prints(R"([{"name":"base","kind":"base","repo":"b","description":"","needs":[],"blocks":[],"commits":{}},
     {"name":"control","kind":"optional","repo":"https://example.org/control.git","description":"Control","needs":["optimization"],
      "blocks":["pid","lqr"],"commits":{"v1.0.0":"1111111111111111111111111111111111111111"},"installed":false,"extra":{"a":[1,2,3]}},
     {"name":"../../evil","kind":"optional","repo":"r","commits":{}}])"));
-  answered();
   const auto list = list_toolkits(root);
   const auto control = std::ranges::find_if(list, [](const ToolkitEntry& e) { return e.name == "control"; });
   REQUIRE(control != list.end());
@@ -492,24 +490,35 @@ TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for a
 
   // an older paperboat (no pins in its list), one that fails, or a reply past 8 MB: the toolkits.toml beside it
   stand_in("old", prints(R"([{"name":"control","kind":"optional","repo":"r","description":"","installed":false}])"));
-  answered();
   CHECK(names() == std::vector<std::string>{"fromfile"});
   stand_in("broken", prints("not json"));
-  answered();
   CHECK(names() == std::vector<std::string>{"fromfile"});
   stand_in("huge", "printf '[{\"name\":\"control\",\"commits\":{},\"description\":\"'; head -c 9000000 /dev/zero | tr '\\0' x; printf '\"}]'");
-  answered();
   CHECK(names() == std::vector<std::string>{"fromfile"});
 
-  // a paperboat that hangs (an index refresh can take minutes) never holds a listing or a station's start; an install
-  // waits 10 s at most, then toolkits.toml
-  stand_in("hung", "sleep 15; " + prints("[]"));
+  // a command (this process, not a server) waits for paperboat: a working one's answer is used at once, a hung one's
+  // after 10 s at most, its process killed
+  stand_in("hung", "sleep 61; " + prints("[]"));
   auto t0 = std::chrono::steady_clock::now();
   CHECK(names() == std::vector<std::string>{"fromfile"});
-  CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2));
-  answered();
   CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(12));
+  CHECK(std::chrono::steady_clock::now() - t0 >= std::chrono::seconds(9));
+  CHECK(std::system("for i in $(seq 20); do pgrep -f '[s]leep 61' > /dev/null || exit 0; sleep 0.1; done; exit 1") == 0);  // killed, its process group with it
+
+  // a long-lived server never waits: the last answer (or toolkits.toml) meanwhile, the new one on a thread; an install
+  // still waits, 10 s at most
+  paperboat::toolkit::paperboat_in_background(true);
+  stand_in("hung2", "sleep 62; " + prints("[]"));
+  t0 = std::chrono::steady_clock::now();
   CHECK(names() == std::vector<std::string>{"fromfile"});
+  CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2));
+  list_toolkit_versions("none", root);
+  CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(12));
+  stand_in("new3", prints(R"([{"name":"control","kind":"optional","repo":"r","commits":{}}])"));
+  CHECK(names() == std::vector<std::string>{"fromfile"});  // asked now, on its thread
+  for (int i = 0; i < 100 && names() != std::vector<std::string>{"control"}; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  CHECK(names() == std::vector<std::string>{"control"});
+  paperboat::toolkit::paperboat_in_background(false);
 
   // $PAPERBOAT_DATA_DIR names the registry outright (a fixture, CI's checkout): paperboat isn't asked
   stand_in("new2", prints(R"([{"name":"control","kind":"optional","repo":"r","commits":{}}])"));

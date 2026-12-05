@@ -12,6 +12,7 @@
 #include <functional>
 #include <iostream>
 #include <regex>
+#include <atomic>
 #include <condition_variable>
 #include <mutex>
 #include <set>
@@ -21,9 +22,14 @@
 
 #ifndef _WIN32
 #include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <sys/file.h>
 #include <unistd.h>
 #include <cerrno>
+extern char** environ;
 #endif
 
 #include <nlohmann/json.hpp>
@@ -70,7 +76,6 @@ FILE* open_pipe(const std::string& cmd) { return _popen(("\"" + cmd + "\"").c_st
 int close_pipe(FILE* f) { return _pclose(f); }
 constexpr const char* kCommandPrefix = "";
 constexpr const char* kCd = "cd /d ";
-constexpr const char* kNoStderr = " 2>nul";
 #else
 std::string shell_quote(std::string_view arg) {
   std::string out = "'";
@@ -85,7 +90,6 @@ FILE* open_pipe(const std::string& cmd) { return popen(cmd.c_str(), "r"); }
 int close_pipe(FILE* f) { return pclose(f); }
 constexpr const char* kCommandPrefix = "TMPDIR=/tmp XDG_RUNTIME_DIR=/tmp ";
 constexpr const char* kCd = "cd ";
-constexpr const char* kNoStderr = " 2>/dev/null";
 #endif
 
 std::string trim_line(std::string s) {
@@ -99,15 +103,14 @@ int run_cmd(const std::vector<std::string>& args,
             const fs::path& cwd,
             const ToolkitLog& log,
             std::string* last_line = nullptr,
-            std::string* all_output = nullptr,
-            bool with_stderr = true) {
+            std::string* all_output = nullptr) {
   std::string cmd = kCommandPrefix;
   if (!cwd.empty()) cmd += kCd + shell_quote(cwd.string()) + " && ";
   for (std::size_t i = 0; i < args.size(); ++i) {
     if (i > 0) cmd += ' ';
     cmd += shell_quote(args[i]);
   }
-  cmd += with_stderr ? " 2>&1" : kNoStderr;
+  cmd += " 2>&1";
 
   FILE* pipe = open_pipe(cmd);
   if (!pipe) {
@@ -567,25 +570,99 @@ static bool valid_toolkit_name(std::string_view n) {
   return std::regex_match(n.begin(), n.end(), re);
 }
 
-// `paperboat toolkit list --json` as toolkit entries, or none: what it prints is read up to kMaxReply (past that, the
-// pipe is closed and paperboat stops) and parsed keeping only the fields used. None when it fails or is older (no
-// `commits`). An entry whose name isn't a package name is skipped.
-static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cli) {
-  constexpr std::size_t kMaxReply = 8u << 20;
-  std::string cmd = kCommandPrefix + shell_quote(cli.string()) + " toolkit list --json" + kNoStderr;
-  FILE* pipe = open_pipe(cmd);
-  if (!pipe) return std::nullopt;
+#ifndef _WIN32
+// The paperboat being asked (its process group), killed if this process exits first: nothing outlives it.
+static std::atomic<pid_t> g_asking{0};
+
+// `cli toolkit list --json`'s output, read straight from a pipe (no FILE*: a stdio lock held by a blocked read would
+// hold exit()'s flush), or none: it failed, took longer than `limit`, or printed more than `cap`. Then its whole
+// process group is killed. Its stderr is dropped.
+static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::seconds limit, std::size_t cap) {
+  int fds[2];
+  if (pipe(fds) != 0) return std::nullopt;
+  posix_spawn_file_actions_t files;
+  posix_spawn_file_actions_init(&files);
+  posix_spawn_file_actions_adddup2(&files, fds[1], 1);
+  posix_spawn_file_actions_addclose(&files, fds[0]);
+  posix_spawn_file_actions_addclose(&files, fds[1]);
+  posix_spawn_file_actions_addopen(&files, 2, "/dev/null", O_WRONLY, 0);
+  posix_spawnattr_t attr;
+  posix_spawnattr_init(&attr);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+  posix_spawnattr_setpgroup(&attr, 0);
+  const std::string path = cli.string();
+  char* argv[] = {const_cast<char*>(path.c_str()), const_cast<char*>("toolkit"), const_cast<char*>("list"),
+                  const_cast<char*>("--json"), nullptr};
+  pid_t pid = 0;
+  const int spawned = posix_spawnp(&pid, path.c_str(), &files, &attr, argv, environ);
+  posix_spawn_file_actions_destroy(&files);
+  posix_spawnattr_destroy(&attr);
+  close(fds[1]);
+  if (spawned != 0) {
+    close(fds[0]);
+    return std::nullopt;
+  }
+  static std::once_flag hook;
+  std::call_once(hook, [] { std::atexit([] { if (const pid_t p = g_asking.load()) kill(-p, SIGKILL); }); });
+  g_asking = pid;
+  const auto deadline = std::chrono::steady_clock::now() + limit;
+  const auto left = [&] {
+    return static_cast<int>(std::max<std::int64_t>(0, std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count()));
+  };
   std::string out;
-  std::array<char, 65536> buf{};
-  for (std::size_t n; out.size() <= kMaxReply && (n = fread(buf.data(), 1, buf.size(), pipe)) > 0;) out.append(buf.data(), n);
-  const int status = close_pipe(pipe);
-  if (status != 0 || out.size() > kMaxReply) return std::nullopt;
+  bool ok = true;
+  for (std::array<char, 65536> buf{};;) {
+    pollfd p{fds[0], POLLIN, 0};
+    const int r = left() > 0 ? poll(&p, 1, left()) : 0;
+    if (r < 0 && errno == EINTR) continue;
+    if (r <= 0) {
+      ok = false;  // timed out
+      break;
+    }
+    const ssize_t n = read(fds[0], buf.data(), buf.size());
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) break;  // its output ended
+    out.append(buf.data(), static_cast<std::size_t>(n));
+    if (out.size() > cap) {
+      ok = false;
+      break;
+    }
+  }
+  close(fds[0]);
+  int status = 0;
+  // its output ended; it exits now, or by the deadline, else it is killed too
+  while (ok && waitpid(pid, &status, WNOHANG) == 0) {
+    if (left() == 0) ok = false;
+    else std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  if (!ok) {
+    kill(-pid, SIGKILL);
+    waitpid(pid, &status, 0);
+  }
+  g_asking = 0;
+  if (!ok || !WIFEXITED(status) || WEXITSTATUS(status) != 0) return std::nullopt;
+  return out;
+}
+#endif
+
+static constexpr auto kPaperboatWait = std::chrono::seconds(10);
+
+// `paperboat toolkit list --json` as toolkit entries, or none: what it prints is read up to 8 MB and for 10 s at most
+// (else it is killed), and parsed keeping only the fields used. None when it fails or is older (no `commits`). An entry
+// whose name isn't a package name is skipped.
+static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cli) {
+#ifdef _WIN32
+  (void)cli;
+  return std::nullopt;  // shortcut: Windows reads toolkits.toml; a CreateProcess path is needed before toolkits.toml goes
+#else
+  auto out = run_capped(cli, kPaperboatWait, 8u << 20);
+  if (!out) return std::nullopt;
   static const std::set<std::string> kept = {"name", "kind", "repo", "description", "needs", "blocks", "commits"};
   const json::parser_callback_t only_used = [](int depth, json::parse_event_t event, json& parsed) {
     return !(depth == 2 && event == json::parse_event_t::key && !kept.contains(parsed.get<std::string>()));
   };
-  const json doc = json::parse(out, only_used, /*allow_exceptions=*/false);
-  out.clear();
+  const json doc = json::parse(*out, only_used, /*allow_exceptions=*/false);
+  out.reset();
   if (!doc.is_array() || doc.empty() || !std::ranges::all_of(doc, [](const json& t) { return t.is_object() && t.contains("commits"); }))
     return std::nullopt;
   const auto text = [](const json& t, const char* f) { return t.contains(f) && t[f].is_string() ? t[f].get<std::string>() : std::string(); };
@@ -615,50 +692,57 @@ static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cl
     got.push_back(std::move(e));
   }
   return got;
+#endif
 }
+
+static std::atomic<bool> g_in_background{false};
+void paperboat_in_background(bool on) { g_in_background = on; }
 
 // The toolkits as paperboat lists them (pb#256): `paperboat toolkit list --json`, the toolkit packages of its indexes
 // with their needs, blocks and pinned commits. Simplicial never reads an index itself: paperboat's cache, signature
-// check and resolver are the one place. Asked on a thread of its own, so a slow paperboat (an index refresh can take
-// minutes) never holds a caller: the last answer is kept 5 s; `wait` (an install) waits up to kWait for a new one, the
-// rest (listing, a station's start) take what there is. None, so toolkits.toml (kept for one release), while there is
-// no answer yet, when it failed or timed out, or with no paperboat.
+// check and resolver are the one place. The answer is kept 5 s. A command waits for it (10 s at most); a long-lived
+// server (paperboat_in_background) asks on a thread and takes what there is meanwhile, so a slow paperboat never holds
+// a page or a start, except an install (`wait`). None, so toolkits.toml (kept for one release), when there is no
+// answer (yet), it failed or timed out, or there is no paperboat.
 static std::optional<std::vector<ToolkitEntry>> paperboat_entries(bool wait) {
-  constexpr auto kFresh = std::chrono::seconds(5), kWait = std::chrono::seconds(10);
+  constexpr auto kFresh = std::chrono::seconds(5);
   struct State {
     std::mutex mutex;
     std::condition_variable done;
-    std::string key;                                   // the CLI and home the answer is for
-    std::chrono::steady_clock::time_point at, asked;   // when answered; when the one in flight was asked
+    std::string key;  // the CLI and home the answer is for
+    std::chrono::steady_clock::time_point at;
     std::optional<std::vector<ToolkitEntry>> last;
     bool asking = false;
-    bool warned = false;
   };
-  static State* st = new State;  // never destroyed: an abandoned ask may still finish after exit begins
+  static State* st = new State;  // never destroyed: a background ask may still finish while exit runs
   const auto clis = paperboat_clis();
   if (clis.empty()) return std::nullopt;
   const char* home = std::getenv("PAPERBOAT_HOME");
   const std::string key = clis.front().string() + "\n" + (home ? home : "");
   std::unique_lock lock(st->mutex);
-  const auto now = std::chrono::steady_clock::now();
-  if (key == st->key && now - st->at < kFresh) return st->last;
+  if (key == st->key && std::chrono::steady_clock::now() - st->at < kFresh) return st->last;
   if (key != st->key) st->last.reset();  // another paperboat or home: never its answer
   if (!st->asking) {
     st->asking = true;
-    st->asked = now;
-    std::thread([cli = clis.front(), key] {
-      auto got = ask_paperboat(cli);
+    const auto ask = [cli = clis.front(), key] {
+      auto got = ask_paperboat(cli);  // ends by kPaperboatWait, its process killed if it hasn't
+      if (!got) std::cerr << "simplicial: no toolkit list from paperboat (it failed, or didn't answer in 10 s): toolkits.toml is used\n";
       std::lock_guard l(st->mutex);
       st->asking = false;
       st->key = key;
       st->at = std::chrono::steady_clock::now();
       st->last = std::move(got);
       st->done.notify_all();
-    }).detach();
+    };
+    if (wait || !g_in_background) {
+      lock.unlock();
+      ask();
+      lock.lock();
+    } else {
+      std::thread(ask).detach();
+    }
   }
-  if (wait) st->done.wait_until(lock, st->asked + kWait, [&] { return !st->asking; });
-  if (st->asking && std::chrono::steady_clock::now() - st->asked >= kWait && !std::exchange(st->warned, true))
-    std::cerr << "simplicial: paperboat toolkit list didn't answer in 10 s: toolkits.toml is used meanwhile\n";
+  if (wait || !g_in_background) st->done.wait(lock, [&] { return !st->asking; });  // another caller's ask: it ends by 10 s too
   return key == st->key ? st->last : std::nullopt;
 }
 
