@@ -445,6 +445,61 @@ TEST_CASE("the registry beside the paperboat on PATH: an absolute entry's execut
   fs::remove_all(tmp, ec);
 }
 
+TEST_CASE("the toolkits paperboat lists from its index, else toolkits.toml for an older paperboat (pb#256)") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_registry_from_cli";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  // a stand-in paperboat: `toolkit list --json` prints `list` (a warning on stderr too, as an index's may), in a
+  // build folder's layout with a toolkits.toml beside it
+  const auto stand_in = [&](const std::string& name, const std::string& list) {
+    const fs::path dir = tmp / name;
+    write_file(dir / "paperboat", "#!/bin/sh\n[ \"$1 $2 $3\" = \"toolkit list --json\" ] || exit 2\necho 'paperboat: index x: a warning' >&2\n"
+                                  "cat <<'EOF'\n" + list + "\nEOF\n");
+    fs::permissions(dir / "paperboat", fs::perms::owner_all, fs::perm_options::replace);
+    write_file(dir / "toolkits.toml", "[[toolkits]]\nname = \"fromfile\"\nkind = \"optional\"\nrepo = \"r\"\n");
+    return dir / "paperboat";
+  };
+  std::map<std::string, std::optional<std::string>> saved;
+  for (const char* v : {"PAPERBOAT_DATA_DIR", "PAPERBOAT_BIN", "PATH"}) {
+    const char* old = std::getenv(v);
+    saved[v] = old ? std::optional<std::string>(old) : std::nullopt;
+  }
+  unsetenv("PAPERBOAT_DATA_DIR");
+  setenv("PATH", "/usr/bin:/bin", 1);
+  const auto names = [&] {
+    std::vector<std::string> out;
+    for (const auto& e : list_toolkits(tmp / "root"))
+      if (!e.builtin) out.push_back(e.name);
+    return out;
+  };
+
+  setenv("PAPERBOAT_BIN", stand_in("new", R"([{"name":"base","kind":"base","repo":"b","description":"","needs":[],"blocks":[],"commits":{}},
+    {"name":"control","kind":"optional","repo":"https://example.org/control.git","description":"Control","needs":["optimization"],
+     "blocks":["pid","lqr"],"commits":{"v1.0.0":"1111111111111111111111111111111111111111"}}])").c_str(), 1);
+  const auto list = list_toolkits(tmp / "root");
+  const auto control = std::ranges::find_if(list, [](const ToolkitEntry& e) { return e.name == "control"; });
+  REQUIRE(control != list.end());
+  CHECK(control->needs == std::vector<std::string>{"optimization"});
+  CHECK(control->blocks == std::vector<std::string>{"pid", "lqr"});
+  CHECK(control->commits.at("v1.0.0") == std::string(40, '1'));
+  CHECK(control->repo == "https://example.org/control.git");
+  CHECK(names() == std::vector<std::string>{"control"});  // base is the built-in entry, never an optional one
+
+  // an older paperboat (no pins in its list), or one that fails: the toolkits.toml beside it, for this one release
+  setenv("PAPERBOAT_BIN", stand_in("old", R"([{"name":"control","kind":"optional","repo":"r","description":"","installed":false}])").c_str(), 1);
+  CHECK(names() == std::vector<std::string>{"fromfile"});
+  setenv("PAPERBOAT_BIN", stand_in("broken", "not json").c_str(), 1);
+  CHECK(names() == std::vector<std::string>{"fromfile"});
+  // $PAPERBOAT_DATA_DIR names the registry outright (a fixture, CI's checkout): paperboat isn't asked
+  setenv("PAPERBOAT_BIN", stand_in("new2", R"([{"name":"control","kind":"optional","repo":"r","commits":{}}])").c_str(), 1);
+  write_file(tmp / "data" / "toolkits.toml", "[[toolkits]]\nname = \"fromdata\"\nkind = \"optional\"\nrepo = \"r\"\n");
+  setenv("PAPERBOAT_DATA_DIR", (tmp / "data").c_str(), 1);
+  CHECK(names() == std::vector<std::string>{"fromdata"});
+
+  for (const auto& [v, old] : saved) old ? setenv(v.c_str(), old->c_str(), 1) : unsetenv(v.c_str());
+  fs::remove_all(tmp, ec);
+}
+
 TEST_CASE("installs run one at a time: a second waits for the first (#178)") {
   const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_one_at_a_time";
   std::error_code ec;

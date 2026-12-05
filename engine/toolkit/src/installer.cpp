@@ -68,6 +68,7 @@ FILE* open_pipe(const std::string& cmd) { return _popen(("\"" + cmd + "\"").c_st
 int close_pipe(FILE* f) { return _pclose(f); }
 constexpr const char* kCommandPrefix = "";
 constexpr const char* kCd = "cd /d ";
+constexpr const char* kNoStderr = " 2>nul";
 #else
 std::string shell_quote(std::string_view arg) {
   std::string out = "'";
@@ -82,6 +83,7 @@ FILE* open_pipe(const std::string& cmd) { return popen(cmd.c_str(), "r"); }
 int close_pipe(FILE* f) { return pclose(f); }
 constexpr const char* kCommandPrefix = "TMPDIR=/tmp XDG_RUNTIME_DIR=/tmp ";
 constexpr const char* kCd = "cd ";
+constexpr const char* kNoStderr = " 2>/dev/null";
 #endif
 
 std::string trim_line(std::string s) {
@@ -95,14 +97,15 @@ int run_cmd(const std::vector<std::string>& args,
             const fs::path& cwd,
             const ToolkitLog& log,
             std::string* last_line = nullptr,
-            std::string* all_output = nullptr) {
+            std::string* all_output = nullptr,
+            bool with_stderr = true) {
   std::string cmd = kCommandPrefix;
   if (!cwd.empty()) cmd += kCd + shell_quote(cwd.string()) + " && ";
   for (std::size_t i = 0; i < args.size(); ++i) {
     if (i > 0) cmd += ' ';
     cmd += shell_quote(args[i]);
   }
-  cmd += " 2>&1";
+  cmd += with_stderr ? " 2>&1" : kNoStderr;
 
   FILE* pipe = open_pipe(cmd);
   if (!pipe) {
@@ -513,6 +516,29 @@ const char* const kNoToolkitRegistry =
     "no toolkit registry: Simplicial lists the optional toolkits from paperboat's toolkits.toml, not found here "
     "(install paperboat, or set PAPERBOAT_DATA_DIR to the folder that holds it); only the built-in toolkits are listed";
 
+// The paperboat CLIs, in the order they are tried: $PAPERBOAT_BIN, then each `paperboat` on PATH as a shell finds the
+// command (absolute entries only, never `.`, a project folder; an executable file).
+static std::vector<fs::path> paperboat_clis() {
+  std::vector<fs::path> out;
+  if (const char* b = std::getenv("PAPERBOAT_BIN"); b && *b) out.emplace_back(b);
+  if (const char* path = std::getenv("PATH")) {
+#ifdef _WIN32
+    constexpr char sep = ';';
+    const char* const name = "paperboat.exe";
+#else
+    constexpr char sep = ':';
+    const char* const name = "paperboat";
+#endif
+    std::error_code ec;
+    std::istringstream dirs(path);
+    for (std::string dir; std::getline(dirs, dir, sep);)
+      if (const fs::path f = fs::path(dir) / name; fs::path(dir).is_absolute() && fs::is_regular_file(f, ec) &&
+                                                   (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none)
+        out.push_back(f);
+  }
+  return out;
+}
+
 fs::path toolkit_registry(const fs::path& repo_root) {
   std::error_code ec;
   const auto in = [&](const fs::path& dir) { return !dir.empty() && fs::is_regular_file(dir / "toolkits.toml", ec); };
@@ -526,33 +552,69 @@ fs::path toolkit_registry(const fs::path& repo_root) {
   };
   if (const fs::path exe = platform::exe_path(); !exe.empty())
     if (const fs::path dir = exe.parent_path().parent_path() / "share" / "paperboat"; in(dir)) return dir / "toolkits.toml";
-  if (const char* b = std::getenv("PAPERBOAT_BIN"); b && *b)
-    if (auto p = beside(b); !p.empty()) return p;
-  if (const char* path = std::getenv("PATH")) {
-#ifdef _WIN32
-    constexpr char sep = ';';
-    const char* const names[] = {"paperboat.exe"};
-#else
-    constexpr char sep = ':';
-    const char* const names[] = {"paperboat"};
-#endif
-    // as a shell finds the command: absolute entries only (never `.`, a project folder), an executable file
-    const auto runnable = [&](const fs::path& f) {
-      return fs::is_regular_file(f, ec) && (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none;
-    };
-    std::istringstream dirs(path);
-    for (std::string dir; std::getline(dirs, dir, sep);)
-      for (const char* name : names)
-        if (fs::path(dir).is_absolute() && runnable(fs::path(dir) / name))
-          if (auto p = beside(fs::path(dir) / name); !p.empty()) return p;
-  }
+  for (const fs::path& cli : paperboat_clis())
+    if (auto p = beside(cli); !p.empty()) return p;
   const fs::path root = repo_root.empty() ? find_repo_root() : repo_root;
   if (!root.empty() && in(root.parent_path() / "paperboat")) return root.parent_path() / "paperboat" / "toolkits.toml";
   return {};
 }
 
-// The registry's toolkits, or none with `why` set when there is no registry.
+// The toolkits as paperboat lists them (pb#256): `paperboat toolkit list --json`, the toolkit packages of its indexes
+// with their needs, blocks and pinned commits. Simplicial never reads an index itself: paperboat's cache, signature
+// check and resolver are the one place. None when there is no paperboat or it fails, or when it is older (no
+// `commits` in its list): then toolkits.toml, kept for that one release. Kept 5 s: the Toolkits window asks often.
+static std::optional<std::vector<ToolkitEntry>> paperboat_entries() {
+  static std::mutex mutex;
+  static std::string key;
+  static std::chrono::steady_clock::time_point at;
+  static std::optional<std::vector<ToolkitEntry>> last;
+  const auto clis = paperboat_clis();
+  if (clis.empty()) return std::nullopt;
+  const char* home = std::getenv("PAPERBOAT_HOME");
+  const std::string k = clis.front().string() + "\n" + (home ? home : "");
+  std::lock_guard lock(mutex);
+  if (k == key && std::chrono::steady_clock::now() - at < std::chrono::seconds(5)) return last;
+  std::string out;
+  std::optional<std::vector<ToolkitEntry>> got;
+  if (run_cmd({clis.front().string(), "toolkit", "list", "--json"}, {}, {}, nullptr, &out, false) == 0) {
+    const json doc = json::parse(out, nullptr, /*allow_exceptions=*/false);
+    if (doc.is_array() && !doc.empty() && std::ranges::all_of(doc, [](const json& t) { return t.is_object() && t.contains("commits"); })) {
+      const auto text = [](const json& t, const char* f) { return t.contains(f) && t[f].is_string() ? t[f].get<std::string>() : std::string(); };
+      const auto list = [](const json& t, const char* f) {
+        std::vector<std::string> v;
+        if (t.contains(f) && t[f].is_array())
+          for (const auto& x : t[f])
+            if (x.is_string()) v.push_back(x.get<std::string>());
+        return v;
+      };
+      got.emplace();
+      for (const auto& t : doc) {
+        if (text(t, "kind") == "base" || text(t, "name").empty()) continue;  // built in: list_toolkits' first entry
+        ToolkitEntry e;
+        e.name = text(t, "name");
+        e.repo = text(t, "repo");
+        e.description = text(t, "description");
+        e.blocks = list(t, "blocks");
+        e.needs = list(t, "needs");
+        if (t["commits"].is_object())
+          for (const auto& [tag, sha] : t["commits"].items())
+            if (sha.is_string()) e.commits.emplace(tag, sha.get<std::string>());
+        got->push_back(std::move(e));
+      }
+    }
+  }
+  key = k;
+  at = std::chrono::steady_clock::now();
+  last = got;
+  return got;
+}
+
+// The registry's toolkits: paperboat's list, else toolkits.toml ($PAPERBOAT_DATA_DIR's always: a fixture, or a
+// checkout's), or none with `why` set when there is neither.
 static std::vector<ToolkitEntry> registry_entries(const fs::path& root, std::string* why = nullptr) {
+  const char* data = std::getenv("PAPERBOAT_DATA_DIR");
+  if (!(data && *data))
+    if (auto from_cli = paperboat_entries()) return *from_cli;
   const fs::path registry = toolkit_registry(root);
   if (registry.empty()) {
     if (why) *why = kNoToolkitRegistry;

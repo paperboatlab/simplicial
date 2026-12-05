@@ -1,7 +1,8 @@
 #pragma once
 
-// Optional external toolkits: declared in the platform's toolkits.toml (paperboat's, the only registry:
-// toolkit_registry) and installed on demand into engine/toolkit/<name>. Stations may declare required toolkits in
+// Optional external toolkits: listed by paperboat (`paperboat toolkit list --json`, its index's toolkit packages,
+// pb#256), else in the platform's toolkits.toml (toolkit_registry, kept for one release), and installed on demand into
+// engine/toolkit/<name>. Stations may declare required toolkits in
 // toolkit_requirements.toml (or import/use them in descriptor.toml).
 
 #include <compare>
@@ -146,8 +147,8 @@ std::vector<ToolkitEntry> load_toolkits_manifest(const std::filesystem::path& ma
 std::vector<std::string> load_toolkit_requirements(const std::filesystem::path& station_dir,
                                                    const std::vector<ToolkitEntry>& known = {});
 
-// All toolkits from toolkits.toml with `installed` and `required` populated; the built-in one alone, said
-// once on stderr, when there is no registry.
+// All toolkits, paperboat's list or toolkits.toml (registry_entries), with `installed` and `required` populated;
+// the built-in one alone, said once on stderr, when there is no registry.
 std::vector<ToolkitEntry> list_toolkits(const std::filesystem::path& repo_root = {},
                                         const std::filesystem::path& station_dir = {},
                                         bool fetch_versions = false);
