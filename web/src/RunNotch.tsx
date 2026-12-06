@@ -12,12 +12,13 @@ import { REPLAY_SPEEDS, type Playback, type ReplayState } from "./replay.ts";
 import { digitsOf, RunLine, type ReplayControls } from "./ReplayBar.tsx";
 import { SPEEDS } from "./RunSettingsDialog.tsx";
 import { lengthText, parseLength } from "./runLength.ts";
-import { fidelity, peekOf } from "./runNotch.ts";
+import { failureShown, fidelity, peekOf } from "./runNotch.ts";
 import { changed } from "./runSettings.ts";
 
 const AVOID: NotchAvoid[] = [".hub-fly", ".pg-flow .canvas-tools", { selector: ".pg-flow .react-flow__panel.bottom.right", yieldTo: true }];
-/** What a narrow room drops, in turn (the kit's Notch `drops`, app.css): the fidelity (Run settings is under ⋯ too); then
- *  the time's length and the keys' words, a shorter line; then the time and the speed (under ⋯). */
+/** What a narrow room drops, in turn (the kit's Notch `drops`, app.css), once the run's line has given what it can (it
+ *  shrinks from 140 to 64 px, #299): the fidelity (Run settings is under ⋯ too); then the time's length and the keys'
+ *  words; then the time and the speed (under ⋯). */
 const DROPS = ["fidelity", "short", "tight"];
 
 type Next = { defaults: RunSettings; value: RunSettings; onChange: (v: RunSettings) => void };
@@ -73,6 +74,8 @@ export type RunNotchProps = Next & {
   /** A finished clock run's span on the timeline, null without one. */
   span: [number, number] | null;
   controls: ReplayControls;
+  /** Under ⋯ on the timeline: how much of the run the Station's replay keeps, once it thinned (`thinNote`, #289). */
+  note?: string;
   /** What failed, in words ("pid1 failed"). */
   failed?: string;
   onSettings?: () => void;
@@ -89,8 +92,20 @@ export function RunNotch(p: RunNotchProps) {
   const digits = timeline ? digitsOf(from, to) : 1;
   const peek = peekOf(p.run, duration, p.replay);
   const failed = !p.running && p.run?.status === "failed";
+  const failure = failureShown(p.run, p.running, p.replay);
   const [more, setMore] = useState(false);
   const moreRef = useRef<HTMLSpanElement>(null);
+  // What the notch avoids (the Flow's canvas tools) moves when the pages slide (Navigator's page, a mode's layout); the
+  // kit measures again on the bay's resize, or when told (`pb:avoid`): told when a slide ends, its room is the page's
+  // as it now is, not as it was mid-slide (#299)
+  const stateRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const bay = stateRef.current?.closest<HTMLElement>(".bay");
+    if (!bay) return;
+    const slid = (e: TransitionEvent) => { if ((e.target as Element).matches?.(".pcol")) bay.dispatchEvent(new Event("pb:avoid")); };
+    bay.addEventListener("transitionend", slid);
+    return () => bay.removeEventListener("transitionend", slid);
+  }, []);
   // ⋯ is the kit's Popover, over its key and ending at its right edge: the notch's content may scroll and would clip
   // it. It also takes the player's speed when the notch is too narrow to show it (app.css)
   const [speedInMore, setSpeedInMore] = useState(false);
@@ -106,7 +121,7 @@ export function RunNotch(p: RunNotchProps) {
     : p.clock && <RunSpeed defaults={p.defaults} value={p.value} onChange={p.onChange} />;
   return (
     <>
-      <span className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}`} data-status={p.run?.status ?? ""} aria-live="polite" aria-atomic="true">{status}</span>
+      <span ref={stateRef} className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}`} data-status={p.run?.status ?? ""} aria-live="polite" aria-atomic="true">{status}</span>
       <Notch label="Run controls" shortcut={null} keys="Ctrl ." handle={p.handle} openOn={p.run?.id} avoid={AVOID}
         peek={peek} drops={DROPS}>
         {/* Esc closes the notch while it is open (the kit handles it); only a closed notch leaves Esc to stop a run */}
@@ -117,7 +132,7 @@ export function RunNotch(p: RunNotchProps) {
           {timeline && <Key kind="quiet" round icon={playing ? "debug-pause" : "play"} label={playing ? "Pause the replay" : "Replay the run"} onClick={() => p.controls.play(!playing)} />}
           {/* Pause and Step for a run in progress go here once paperboat/0 has run.pause and run.step (simplicial#204) */}
           <NotchSep />
-          {failed ? <span className="run-status status-failed" title={p.failed}>{p.failed ?? "failed"}</span> : <>
+          {failure ? <span className="run-status status-failed" title={p.failed}>{p.failed ?? "failed"}</span> : <>
             <NotchTime className="run-time" value={time.toFixed(digits)} unit={`/ ${duration > 0 || timeline ? `${+to.toFixed(digits)} s` : "∞"}`} />
             <RunLine from={from} to={to} time={time} playing={playing} controls={timeline ? p.controls : undefined} />
           </>}
@@ -132,6 +147,7 @@ export function RunNotch(p: RunNotchProps) {
                 {p.clock && <RunLength defaults={p.defaults} value={p.value} onChange={p.onChange} speed={timeline} />}
                 {timeline && <Key size="sm" kind="quiet" className="run-loop" icon="debug-restart" aria-pressed={p.playback.loop} onClick={() => p.controls.loop(!p.playback.loop)}>Loop the replay</Key>}
                 {p.onSettings && <Key size="sm" kind="quiet" onClick={() => { setMore(false); p.onSettings!(); }}>Run settings…</Key>}
+                {timeline && p.note && <p className="run-note">{p.note}</p>}
               </Popover>
             )}
           </span>

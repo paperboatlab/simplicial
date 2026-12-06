@@ -40,6 +40,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   `station.wasm.json` beside it (its ABI, what built it, its sources' hash). A `.pst` carries it:
   `scripts/package_station.py` packs it, refusing one built from older sources, and names it in `PACKAGE.json`'s
   `module` (sha256, abi, build_image, sources; `format` stays 0), and `unpack --verify` checks it.
+  The WebAssembly build also installs as an SDK (`scripts/build_wasm_sdk.sh`: the run core's static libraries,
+  headers, `paperboat::station_entry`, `paperboat::wasm_options` and `paperboat_add_station_module`), which
+  `station_module` builds against with `PAPERBOAT_SDK`: what paperboat's build image carries (paperboat#300).
 - `engine/toolkit/`: `paperboat::toolkit`, the SDK (`Block`, `Step`, `StationObject`, `Model`: f as
   `derivatives`, g as `outputs` with or without feedthrough, #256; a hybrid one's discrete state `d()` outside x, articula#183; value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
   `paperboat::solvers`, the solvers (RK*, SUNDIALS cvode and
@@ -89,7 +92,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   an installed station, `scratchpad` or an installed toolkit's example (`StationManager::toolkit_examples`, `ocv-01`);
   the hub and station routes (`/__paperboat/hub/…`, `/__paperboat/station/find|start|log`) take the workspace as
   `hub=<id>` or `folder=<absolute path>`, answer this computer only, write only `.psf` and start a station only with
-  the page's own header. `workspace.cpp`: the one file workflow's server side (plans/2026-11-26_11-05_one_file_workflow.md,
+  the page's own header. `/__paperboat/package/check|install` (paperboat#259) ask `paperboat package check --needs`
+  and `package install`, POST with the page's header only. `workspace.cpp`: the one file workflow's server side (plans/2026-11-26_11-05_one_file_workflow.md,
   "The contract every app follows"): `$PAPERBOAT_HOME` (as paperboat's `paths.cpp`), the store every app shares
   (`recent.json`, `settings.json`, written whole to a temp file, then renamed) and the workspace a folder is (the hub
   whose folder holds it, else itself); `serve.cpp` keeps the page server's workspace, switched at runtime
@@ -105,6 +109,7 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   packages: `toolkit`, through `toolkit install <name> --path <dir>`; paperboat#254), icon.png (the kit's, for
   the desktop entry) and an empty engine/toolkit/ (the root's markers).
 - `engine/scratchpad/`: the scratchpad station (the built-in toolkits, no domain).
+- `engine/bench/`: `paperboat_bench`, the engine's benchmark (#258, E1): QA's two Articula-generated stations and their flows, and two built-in-block flows, run through the run core with a record sink, natively and under Wasmtime (`scripts/bench.sh`, the timing table); ctest `bench_identity` checks their records bit for bit against `identity.txt` in the `wasm-tests` build (WebAssembly's bits, the same on every platform). Its README says where each fixture came from.
 - `engine/tests/`: the Catch2 suite: `paperboat_core_tests` (the files that need only the run core, also built for WebAssembly and run under Wasmtime: `scripts/test_wasm.sh`, #255) and `paperboat_tests` (the rest, native; both run by `ctest`), its fixtures and the SDK test
   station; `solver-station/` the e2e's (a spring Model on a Scope, `web/e2e/solver.test.ts`); `module-station/` the
   station module's (a linear tank with feedthrough), driven as station.wasm by `module-host/`, a native host on
@@ -128,11 +133,13 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     (`RunSettingsDialog.tsx` on the kit's `Dialog` and Settings' rows; `runSettings.ts`, pure and tested: the solvers the
     engine announced, the options each reads, and `changed`, what a flow keeps: only what differs from the station's);
     the replay bar (`ReplayBar.tsx`, above the run dock once a clock run has samples: play, scrub, speed, loop over
-    `engine.ts`'s `replay`; the Board hands its instruments `traces.until(playhead)`, so a Scope or Graph draws a replay
+    `engine.ts`'s `replay`; its timeline is `runSpan`, the monitors' samples and the Station's moves together, so a flow
+    with no Scope replays its Station (#289); `ReplayStore` keeps the Station's history within a budget (`MAX_FRAMES`,
+    `MAX_BYTES`), merging neighbouring frames evenly as `TraceBuffer` thins, with a keyframe every `KEY_EVERY` frames; the Board hands its instruments `traces.until(playhead)`, so a Scope or Graph draws a replay
     as it draws a live run; a run goes as fast as it can by default, a flow with an interactive block live at 1×);
     Toolkits… (`Toolkits.tsx`: the kit's `PackageWindow` and `PackagePanel` over `toolkits.status`; `toolkit.install`,
     `toolkit.uninstall`, `toolkit.versions` and `station.restart` are the station's); Manage runtimes… (`POST
-    /__paperboat/launcher`: `paperboat launcher --page runtimes`, the Launcher on its Runtimes page, paperboat#69). It holds the Flow's blocks and wires (what `graph.run` sends, `toGraph`), their undo (the
+    /__paperboat/launcher`: `paperboat launcher --page runtimes`, the Launcher on its Runtimes page, paperboat#69; `?page=packages`: `--page toolkits`, the needs notice's Find in Packages…). It holds the Flow's blocks and wires (what `graph.run` sends, `toGraph`), their undo (the
     kit's `useUndo`) and the open level. `app.css` draws only what the kit doesn't.
   - `src/station/`: the Station page. `StationPage.tsx`: the 3D view on the kit's stage (`@paperboatlab/ui/stage`; a click
     picks the object a part belongs to, its properties float over the corner) and the Graph view (objects and joints as the
@@ -147,6 +154,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     (`/__paperboat/variables.remote`, as `pageVariables`, with no station or before Julix finds one): `liveOf` shows
     the station's and then those, and `useEngine` hands the page's server's list to the station (`variables.set` with
     the source), so a station started later runs with them at once.
+  - `src/needs.ts`: what a `.pss` needs (#282): its toolkits as `package check` needs (`pssNeeds`), the kit's
+    NeedsNotice rows with the file's lost blocks each brings (`needRows`), and a refusal's words; App.tsx checks on
+    open and when the toolkits change (`checkNeeds`), installs (`installPackage`) and restarts the station once.
   - `src/hubs.ts`: the workspace and its files, as the page's server gives them: the workspace, switched at runtime
     (`/__paperboat/workspace`: a folder, a hub, a file's folder or hub, nothing), the hubs (`/__paperboat/hubs`, which
     runs `paperboat hub list --json`: no Malachite, no hub), a workspace's tree and its `.psf` files
@@ -266,3 +276,11 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     the page edits nothing there, the server refuses a write, a build goes to the user's cache, a Julia or Python
     station's lease is read-only (paperboatd refuses its code a write there), and neither Recent nor the hubs list one
     (tested: `examples_test.cpp`, `remote_test.cpp` against a real paperboatd, the e2e's example windows).
+14. **A step looks nothing up by name (#258, E1).** `Run::plan` resolves the wiring once. Each wire keeps where it
+    read its source's value and its own place in the input buffer. Those stay good while the outputs keep their shape
+    (`Run::outputs_shape_`), which is bumped whenever a node's output ports change, so outputs are written through
+    `Run::set_outputs`; it assigns in place when the ports are the same. Anything else that adds or removes a port
+    (a story's release, the algebraic loop's torn outputs) bumps the shape itself. A node's rate (`Node::on_clock`,
+    `rate_period`, `last_hit`) is set once by `sample_times`. A `NumericBlock` (block.hpp) runs on arrays of doubles
+    (`Run::numbers_in`, `Run::put_numbers`, `numeric_of`), its ports set by whoever makes it from the instance's
+    BlockDef; its Values forms are adapters. `engine/bench` measures this, and its WebAssembly digests must not change.
