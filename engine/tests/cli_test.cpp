@@ -603,9 +603,28 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
                                          "language = \"python\"\nrun = \"server.py\"\ndescriptor = \"descriptor.toml\"\n";
   std::ofstream(src / "descriptor.toml") << "domain = \"tank\"\nimport = [\"math\"]\n";
   std::ofstream(src / "server.py") << "\n";
+  // the module's sources: main.cpp and everything under domain/
+  fs::create_directories(src / "domain");
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "domain" / "tank.cpp") << "// tank\n";
+  // their hash as the module build writes it: sha256 of "<path> <sha256>\n" per file, by path
+  const auto sources_hash = [&] {
+    const auto h = packer_python(
+        "import hashlib\n"
+        "d = pathlib.Path(sys.argv[1]); f = lambda r: hashlib.sha256((d / r).read_bytes()).hexdigest()\n"
+        "print(hashlib.sha256(''.join(f'{r} {f(r)}\\n' for r in ['domain/tank.cpp', 'main.cpp']).encode()).hexdigest())",
+        {src.string()});
+    return h.substr(0, h.find('\n'));
+  };
+  const std::string sources = sources_hash();
+  REQUIRE(sources.size() == 64);
   // where scripts/build_station_module.sh puts it, with what its build wrote beside it and its build junk
   std::ofstream(src / "build-wasm" / "station.wasm", std::ios::binary) << std::string("\0asm\1\0\0\0module", 14);
-  std::ofstream(src / "build-wasm" / "station.wasm.json") << R"({"abi": 1, "build_image": "wasi-sdk-34.0 + paperboat 0.1.7"})";
+  const auto about = [&](const std::string& hash) {
+    std::ofstream(src / "build-wasm" / "station.wasm.json")
+        << R"({"abi": 1, "build_image": "wasi-sdk-34.0 + paperboat 0.1.7", "sources": ")" << hash << "\"}";
+  };
+  about(sources);
   std::ofstream(src / "build-wasm" / "CMakeCache.txt") << "junk\n";
 
   const auto packed = core::StationManager::pack_station(src, pkg, /*fast=*/true);
@@ -615,11 +634,13 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
       "z = zipfile.ZipFile(sys.argv[1]); print(json.dumps({'meta': json.loads(z.read('PACKAGE.json')), 'names': sorted(z.namelist())}))",
       {pkg.string()}));
   CHECK(meta["meta"]["format"] == 0);  // older readers ignore the new key
-  CHECK(meta["names"] == nlohmann::json::array({"PACKAGE.json", "descriptor.toml", "server.py", "station.toml", "station.wasm"}));
+  CHECK(meta["names"] == nlohmann::json::array({"PACKAGE.json", "descriptor.toml", "domain/tank.cpp", "main.cpp", "server.py",
+                                                 "station.toml", "station.wasm"}));
   const auto& module = meta["meta"]["module"];
   CHECK(module["path"] == "station.wasm");
   CHECK(module["abi"] == 1);
   CHECK(module["build_image"] == "wasi-sdk-34.0 + paperboat 0.1.7");
+  CHECK(module["sources"] == sources);
   const auto sha = packer_python("print(p.sha256_file(pathlib.Path(sys.argv[1])))", {(src / "build-wasm" / "station.wasm").string()});
   CHECK(module["sha256"] == sha.substr(0, sha.find('\n')));
 
@@ -641,6 +662,20 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
       {pkg.string(), pkg.string() + ".tampered.pst", out.string() + "_tampered"});
   CHECK_THAT(tampered, ContainsSubstring("the module station.wasm"));
   CHECK_FALSE(fs::exists(out.string() + "_tampered"));
+
+  // a module built from other sources than the station's now (domain/ changed since) is never packed: pack says
+  // how to rebuild it
+  std::ofstream(src / "domain" / "tank.cpp") << "// tank, changed\n";
+  const auto stale = core::StationManager::pack_station(src, pkg, /*fast=*/true);
+  CHECK_FALSE(stale.ok);
+  REQUIRE_FALSE(stale.errors.empty());
+  CHECK_THAT(stale.errors.front(), ContainsSubstring("scripts/build_station_module.sh"));
+  std::ofstream(src / "domain" / "extra.cpp") << "\n";  // a file added: stale too
+  about(sources_hash());
+  CHECK_FALSE(core::StationManager::pack_station(src, pkg, /*fast=*/true).ok);
+  fs::remove(src / "domain" / "extra.cpp");
+  about(sources_hash());
+  REQUIRE(core::StationManager::pack_station(src, pkg, /*fast=*/true).ok);  // rebuilt: packed
 
   // a module with nothing to say what it is (built by hand) isn't packed
   fs::remove(src / "build-wasm" / "station.wasm.json");

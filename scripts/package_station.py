@@ -147,9 +147,24 @@ def bundle_deps(station_dir: Path, tmp: Path) -> dict[str, Path] | str:
 
 
 # A station's module (#256): station.wasm, where scripts/build_station_module.sh puts it or at the station's top, with
-# what its build wrote beside it (station.wasm.json: the ABI it exports and the toolchain and engine it was built with).
+# what its build wrote beside it (station.wasm.json: the ABI it exports, the toolchain and engine it was built with,
+# and the hash of the sources it was built from).
 MODULE = "station.wasm"
 MODULE_PLACES = (MODULE, f"build-wasm/{MODULE}")
+
+
+def module_sources(station_dir: Path) -> str | None:
+    """The hash of what a station's module is built from: main.cpp and every file under domain/. sha256 of one line
+    "<path> <sha256 of the file>\n" per file, sorted by path ('/'-separated). engine/cmake/station_module_about.cmake
+    computes the same when the module is built. None without a main.cpp."""
+    if not (station_dir / "main.cpp").is_file():
+        return None
+    files = ["main.cpp"]
+    domain = station_dir / "domain"
+    if domain.is_dir():
+        files += [f.relative_to(station_dir).as_posix() for f in domain.rglob("*") if f.is_file()]
+    lines = "".join(f"{rel} {sha256_file(station_dir / rel)}\n" for rel in sorted(files))
+    return hashlib.sha256(lines.encode("utf-8")).hexdigest()
 
 
 def find_module(station_dir: Path) -> tuple[Path, dict] | str | None:
@@ -163,10 +178,15 @@ def find_module(station_dir: Path) -> tuple[Path, dict] | str | None:
             built = json.loads(about.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             return f"{rel} has no readable {about.name} beside it (build it with scripts/build_station_module.sh): {e}"
-        abi, image = built.get("abi"), built.get("build_image")
+        abi, image, sources = built.get("abi"), built.get("build_image"), built.get("sources")
         if not isinstance(abi, int) or isinstance(abi, bool) or abi < 1 or not isinstance(image, str) or not image:
             return f"{about.name} must give the module's abi (an integer ≥ 1) and build_image"
-        return wasm, {"path": MODULE, "abi": abi, "build_image": image}
+        rebuild = f"rebuild it with scripts/build_station_module.sh {station_dir}"
+        if not isinstance(sources, str):
+            return f"{about.name} doesn't say which sources {rel} was built from: {rebuild}"
+        if sources != module_sources(station_dir):
+            return f"{rel} was built from other sources than the station's main.cpp and domain/ now: {rebuild}"
+        return wasm, {"path": MODULE, "abi": abi, "build_image": image, "sources": sources}
     return None
 
 
@@ -461,7 +481,8 @@ def main():
     unpack_p.add_argument("pos_pkg", nargs="?", type=Path, default=None, help="Input package path (.pst)")
     unpack_p.add_argument("--pkg", type=Path, default=None, help="Input package path (.pst)")
     unpack_p.add_argument("--dir", type=Path, required=True, help="Target extraction directory")
-    unpack_p.add_argument("--verify", action="store_true", default=True, help="Verify file checksums")
+    unpack_p.add_argument("--verify", action=argparse.BooleanOptionalAction, default=True,
+                          help="Verify file and module checksums (default; --no-verify skips it)")
 
     info_p = subparsers.add_parser("info")
     info_p.add_argument("pkgs", nargs="*", type=Path, help="Package paths (.pst)")

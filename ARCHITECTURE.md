@@ -37,9 +37,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   `paperboat/system.h`. `paperboat_add_station_module` (`engine/cmake/StationModule.cmake`) makes one;
   `engine/cmake/station_module/` builds one from a station's folder (`scripts/build_station_module.sh`), the same bytes wherever it is built (paths mapped
   with `-ffile-prefix-map`), with
-  `station.wasm.json` beside it (its ABI and what built it). A `.pst` carries it: `scripts/package_station.py`
-  packs it and names it in `PACKAGE.json`'s `module` (sha256, abi, build_image; `format` stays 0), and `unpack
-  --verify` checks it.
+  `station.wasm.json` beside it (its ABI, what built it, its sources' hash). A `.pst` carries it:
+  `scripts/package_station.py` packs it, refusing one built from older sources, and names it in `PACKAGE.json`'s
+  `module` (sha256, abi, build_image, sources; `format` stays 0), and `unpack --verify` checks it.
 - `engine/toolkit/`: `paperboat::toolkit`, the SDK (`Block`, `Step`, `StationObject`, `Model`: f as
   `derivatives`, g as `outputs` with or without feedthrough, #256; value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
   `paperboat::solvers`, the solvers (RK*, SUNDIALS cvode and
