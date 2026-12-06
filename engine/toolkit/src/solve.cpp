@@ -1,5 +1,7 @@
 #include "paperboat/toolkit/solve.hpp"
 
+#include "paperboat/toolkit/number.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -7,7 +9,6 @@
 
 #ifdef PAPERBOAT_WITH_SUNDIALS
 #include "implicit.hpp"
-#include "paperboat/toolkit/number.hpp"
 #endif
 
 namespace paperboat::toolkit::solve {
