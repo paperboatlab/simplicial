@@ -133,9 +133,9 @@ export function RunNotch(p: RunNotchProps) {
               <Popover anchor={moreRef} label="More" side="above" align="end" gap={12} className="run-more-pop" onClose={() => setMore(false)}>
                 {speedInMore && speed}
                 {p.clock && <RunLength defaults={p.defaults} value={p.value} onChange={p.onChange} speed={timeline} />}
-                {timeline && p.note && <p className="run-note">{p.note}</p>}
                 {timeline && <Key size="sm" kind="quiet" className="run-loop" icon="debug-restart" aria-pressed={p.playback.loop} onClick={() => p.controls.loop(!p.playback.loop)}>Loop the replay</Key>}
                 {p.onSettings && <Key size="sm" kind="quiet" onClick={() => { setMore(false); p.onSettings!(); }}>Run settings…</Key>}
+                {timeline && p.note && <p className="run-note">{p.note}</p>}
               </Popover>
             )}
           </span>
