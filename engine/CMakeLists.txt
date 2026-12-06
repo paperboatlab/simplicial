@@ -29,9 +29,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
   endif()
   # C++ exceptions in the new encoding (exnref); no fused multiply-add contracted by the compiler, so the
   # module's doubles follow the source; no threads and no relaxed SIMD (wasm32-wasip1's defaults).
-  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions> "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-mllvm -wasm-use-legacy-eh=false>"
-                      -ffp-contract=off)
+  set(_pb_wasm_compile $<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions> "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-mllvm -wasm-use-legacy-eh=false>"
+                       -ffp-contract=off)
+  add_compile_options(${_pb_wasm_compile})
   add_link_options(-fwasm-exceptions -lunwind)
+  # The same for code outside this directory that links the run core: a station module's own (#256).
+  add_library(paperboat_wasm_options INTERFACE)
+  target_compile_options(paperboat_wasm_options INTERFACE ${_pb_wasm_compile})
+  target_link_options(paperboat_wasm_options INTERFACE -fwasm-exceptions -lunwind)
+  include(cmake/StationModule.cmake)
 endif()
 option(PAPERBOAT_STATIC_RUNTIME "Link libstdc++ and libgcc statically, so a release binary needs only glibc" OFF)
 # Shared engine libraries (pb#352): one copy of the registry, the solvers' run defaults and the toolkit

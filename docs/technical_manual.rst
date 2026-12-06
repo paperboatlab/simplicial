@@ -210,6 +210,50 @@ Conventions:
 for field. A system fed a held table gives the bits of a flow with a Number, and ``y`` is ``pb_system_g`` at
 each step. It also covers the callback, every refusal, natively and under Wasmtime.
 
+The station module
+~~~~~~~~~~~~~~~~~~
+
+A station's module, ``station.wasm``, is its own C++ compiled with the run core into one WebAssembly file that
+Simplicial's station host and JulixBase.jl both run (`simplicial#256
+<https://github.com/paperboatlab/simplicial/issues/256>`_). It is built from the station's folder as it is:
+
+.. code-block:: sh
+
+   scripts/build_station_module.sh <station dir> [<out dir>]   # prints <out dir>/station.wasm
+
+- **What goes in.** The station's ``main.cpp`` and every ``.cpp`` under ``domain/``, unchanged, with the run core,
+  the built-in toolkits, any toolkits given as static WebAssembly libraries (``STATION_TOOLKITS``), and the
+  module's entry (``core/src/station_module.cpp``). The station's own ``CMakeLists.txt`` builds its native
+  program and isn't read. ``engine/cmake/station_module/`` is the project that builds it, and
+  ``paperboat_add_station_module`` (``engine/cmake/StationModule.cmake``) makes a module target in any
+  WebAssembly build of the engine.
+- **The entry.** The module is a WASI reactor. A host instantiates it, calls ``_initialize``, then the station
+  ABI. At ``pb_open`` the entry runs the station's ``main()`` once. Inside a module, ``paperboat::main`` keeps the
+  ``Station`` for the ABI instead of serving. ``load_descriptor_file`` reads the descriptor text the host handed
+  in, so the module reads no file.
+- **What it exports:** ``memory``, ``_initialize`` and the station ABI, nothing else.
+- **What it imports:** ``paperboat_host.input`` (the host's u(t) for a callback input) and WASI. A host gives WASI
+  with no files, no environment and no arguments, and keeps stderr for the station's own messages. The C
+  library still imports WASI's file, clock and random functions, but with nothing given they find nothing. A
+  Random block without a seed draws its seed from WASI's random source, so its run isn't repeatable; with a
+  seed it is.
+- **The host's engine.** Exceptions on (the new encoding), relaxed SIMD off, threads off, and Wasmtime's NaN
+  canonicalisation off (its default).
+- **Size.** Debug sections are stripped: the test station's module is about 5 MB.
+
+``scripts/test_station_module.sh`` builds the test station (``engine/tests/module-station``: a linear tank with
+feedthrough, also built natively as an ordinary station) as ``station.wasm``. It then drives it from
+``engine/tests/module-host``, a native host on Wasmtime's C API (pinned by sha256, ``WITH_C_API=1
+scripts/wasm_toolchain.sh``). The host checks, bit for bit:
+
+- a system's names, kind, matrices and start;
+- f and g against one correctly rounded operation each;
+- the flow run's levels against the same system fed a held table;
+- ``y`` against ``pb_system_g`` at every step;
+- a callback's input as the host gave it.
+
+CI's ``wasm`` job runs it.
+
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~
 
