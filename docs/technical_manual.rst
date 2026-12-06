@@ -263,6 +263,25 @@ scripts/wasm_toolchain.sh``). The host checks, bit for bit:
 It then builds the module again from a copy of the engine and the station in another folder, and checks the two
 modules are the same bytes, with no path of the machine in them. CI's ``wasm`` job runs it.
 
+In a .pst
+^^^^^^^^^
+
+A ``.pst`` carries the module next to the station's C++ project, which stays its source.
+``scripts/package_station.py pack`` (``paperboat pack``) takes ``station.wasm`` from the station's top folder, or
+from ``build-wasm/`` where ``scripts/build_station_module.sh`` puts it. It needs the ``station.wasm.json`` the
+build wrote beside the module: the ABI it exports (``PB_SYSTEM_ABI``) and what built it. A module without one
+isn't packed. ``build-wasm/`` and ``station.wasm.json`` aren't packed themselves. ``PACKAGE.json`` gets:
+
+.. code-block:: json
+
+   "module": { "path": "station.wasm", "sha256": "…", "abi": 1, "build_image": "wasi-sdk-34.0 + paperboat 0.1.7" }
+
+- ``format`` stays 0, so older readers ignore the key. A station without a module packs as before, with no key.
+- ``build_image`` names the pinned wasi-sdk and the engine's version until paperboat's build image exists (W3).
+- ``unpack --verify`` refuses a package whose module is missing or isn't the bytes its ``sha256`` names, whatever
+  the files list says. ``info`` shows the module.
+- A ``.pst`` without a module, or with an older ABI, is rebuilt in the build image (W3), not here.
+
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~
 

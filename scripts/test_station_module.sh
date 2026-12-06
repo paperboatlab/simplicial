@@ -30,3 +30,20 @@ echo "station.wasm: $one here, $two from $copy"
 for path in "$PWD" "$copy" "$WASI_SDK_PREFIX"; do
   if grep -qaF "$path" "$module" "$again"; then echo "FAIL: station.wasm holds the path $path" >&2; exit 1; fi
 done
+# What the build wrote beside the module, as package_station.py packs it into a .pst's PACKAGE.json
+python3 -I - "$module" "$PWD/scripts" <<'PY'
+import json, pathlib, shutil, sys, tempfile
+sys.path.insert(0, sys.argv[2])
+import package_station as p
+module = pathlib.Path(sys.argv[1])
+with tempfile.TemporaryDirectory() as tmp:
+    station = pathlib.Path(tmp) / "station"
+    (station / "build-wasm").mkdir(parents=True)
+    shutil.copy(module, station / "build-wasm")
+    shutil.copy(module.with_name("station.wasm.json"), station / "build-wasm")
+    found = p.find_module(station)
+    assert not isinstance(found, str) and found, found
+    entry = found[1]
+    assert entry["abi"] == 1 and entry["build_image"].startswith("wasi-sdk-34.0 + paperboat "), entry
+    print("station.wasm.json:", json.dumps(entry))
+PY

@@ -3,7 +3,20 @@
 # A station module (#256): the station's own C++ (its main.cpp and domain code, unchanged) linked with the run
 # core, the built-in toolkits, any TOOLKITS (static WebAssembly libraries) and the module's entry, as a WASI
 # reactor named station.wasm that exports the station ABI (paperboat/system.h) and imports only WASI and
-# paperboat_host.input. A WebAssembly build only (the engine's WASI build defines this function).
+# paperboat_host.input. Beside it, station.wasm.json says what it is for a .pst's PACKAGE.json: the ABI it exports
+# and what built it (wasi-sdk's version and the engine's). A WebAssembly build only (the engine's WASI build
+# defines this function).
+
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../core/include/paperboat/system.h" _pb_abi_line REGEX "^#define PB_SYSTEM_ABI [0-9]+")
+string(REGEX REPLACE "^#define PB_SYSTEM_ABI ([0-9]+).*" "\\1" _pb_abi "${_pb_abi_line}")
+set(_pb_sdk "wasi-sdk (clang ${CMAKE_CXX_COMPILER_VERSION})")
+if(EXISTS "${WASI_SDK_PREFIX}/VERSION")
+  file(STRINGS "${WASI_SDK_PREFIX}/VERSION" _pb_sdk_version LIMIT_COUNT 1)
+  set(_pb_sdk "wasi-sdk-${_pb_sdk_version}")
+endif()
+set(PAPERBOAT_STATION_MODULE_ABOUT "{\"abi\": ${_pb_abi}, \"build_image\": \"${_pb_sdk} + paperboat ${PAPERBOAT_VERSION}\"}\n"
+    CACHE INTERNAL "station.wasm.json")
+
 function(paperboat_add_station_module target)
   cmake_parse_arguments(PARSE_ARGV 1 arg "" "STATION_DIR" "SOURCES;INCLUDE_DIRS;TOOLKITS")
   if(NOT arg_SOURCES OR NOT arg_STATION_DIR)
@@ -21,4 +34,5 @@ function(paperboat_add_station_module target)
   # sections (a .pst carries the module).
   target_link_options(${target} PRIVATE -mexec-model=reactor -Wl,--undefined=pb_abi -Wl,--strip-debug)
   set_target_properties(${target} PROPERTIES OUTPUT_NAME station SUFFIX .wasm)
+  file(GENERATE OUTPUT "$<TARGET_FILE_DIR:${target}>/station.wasm.json" CONTENT "${PAPERBOAT_STATION_MODULE_ABOUT}")
 endfunction()
