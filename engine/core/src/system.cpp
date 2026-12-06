@@ -3,6 +3,7 @@
 #include "paperboat/system.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -23,6 +24,10 @@
 #include "paperboat/core/system.hpp"
 
 static_assert(sizeof(pb_record) == 32, "pb_record is 32 bytes on every target");
+static_assert(offsetof(pb_record, node) == 0 && offsetof(pb_record, port) == 4 && offsetof(pb_record, kind) == 8 &&
+                  offsetof(pb_record, components) == 12 && offsetof(pb_record, t) == 16 && offsetof(pb_record, first) == 24 &&
+                  offsetof(pb_record, count) == 28 && alignof(pb_record) == 8,
+              "pb_record's layout is the one system.h gives hosts");
 
 namespace paperboat::core {
 namespace {

@@ -6,7 +6,8 @@
  *
  * Conventions:
  * - Functions that make something return its handle (> 0), or a status < 0. The others return PB_OK (0), PB_DONE
- *   (pb_run_step: the run has finished) or a status < 0. After a status < 0, pb_error() says what went wrong.
+ *   (pb_run_step: that was the run's last step, whose t and y are written) or a status < 0. After a status < 0,
+ *   pb_error() says what went wrong.
  * - Text goes in as UTF-8 (a pointer and a length) and comes out NUL-terminated, owned by the module: valid until the
  *   next call that changes what it names.
  * - JSON goes in only: a station object's props, a flow, its station and variables, a run's settings, in the
@@ -14,6 +15,18 @@
  * - The host writes into the module's memory with pb_alloc and frees it with pb_free.
  * - Nothing is written to stdout. A run's logs and other messages are read with pb_run_messages.
  * - One thread. Handles are the module's own; any number may be open at once.
+ * - Numbers cross as flat arrays of doubles in a fixed order (states, inputs, outputs, parameters as
+ *   pb_system_name lists them), never as maps: what is behind them may change without a new ABI.
+ * - A NaN is one value. Every double that comes out (a record's values, f, g, y, matrices) may be NaN, and under
+ *   WebAssembly a NaN's sign and payload bits differ by CPU. A host canonicalises NaNs, or compares two doubles
+ *   as equal when both are NaN, and never compares a NaN's bits.
+ *
+ * In WebAssembly (station.wasm, wasm32), the module exports these functions under their names. Every pointer and
+ * size_t is an i32: an offset into the module's exported memory, little-endian. int32_t and uint32_t are i32,
+ * double is f64, void returns nothing. For example pb_run_step is (i32 run, i32 y, i32 t) -> i32 and pb_system_f
+ * is (i32 system, f64 t, i32 x, i32 u, i32 dx) -> i32. The only struct that crosses is pb_record (below, 32 bytes,
+ * 8-aligned): node at offset 0, port 4, kind 8, components 12 (u32 each), t 16 (f64), first 24, count 28 (u32).
+ * The module imports paperboat_host.input: (i32 run, i32 input, f64 t) -> f64 (pb_host_input_fn, below).
  */
 #ifndef PAPERBOAT_SYSTEM_H
 #define PAPERBOAT_SYSTEM_H
@@ -117,7 +130,8 @@ PB_API(pb_run_table) int32_t pb_run_table(int32_t run, int32_t input, const doub
 PB_API(pb_run_callback) int32_t pb_run_callback(int32_t run, int32_t input);
 /* The next major step: the pass at the run clock t, then the state advanced to the next step. Writes t (the run
    clock as the model saw it; a record's t is it rounded to the nanosecond, as the protocol's samples are), and for
-   a system run its outputs there into y (p values; y may be null). PB_OK, PB_DONE after the last, or a status < 0. */
+   a system run its outputs there into y (p values; y may be null). PB_OK; PB_DONE from the run's last step, whose
+   t, y and records are valid like any other's (the next call is PB_E_STATE); or a status < 0. */
 PB_API(pb_run_step) int32_t pb_run_step(int32_t run, double* y, double* t);
 /* The records sent since the last call: returns how many, and the buffers below hold them until the next call. */
 PB_API(pb_run_records) int32_t pb_run_records(int32_t run);

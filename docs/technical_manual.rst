@@ -167,6 +167,16 @@ Conventions:
 - **Nothing on stdout.** A run's logs and its other messages are read with ``pb_run_messages``.
 - **Opening.** ``pb_open(descriptor)`` opens the station once from its descriptor's text, which the host hands
   in. The module asks its entry for the ``Station`` (``core::set_system_opener``).
+- **Numbers cross as flat arrays of doubles** in a fixed order (states, inputs, outputs and parameters as
+  ``pb_system_name`` lists them), never as maps. What is behind them (the SDK's ``Values``, E1's spans) can
+  change without a new ``PB_SYSTEM_ABI``.
+- **A NaN is one value.** Any double that comes out may be NaN, and under WebAssembly a NaN's sign and payload
+  differ by CPU (see "The NaN rule"). A host canonicalises NaNs, or compares two doubles as equal when both are
+  NaN; it never compares a NaN's bits.
+- **In WebAssembly** (wasm32), every pointer and ``size_t`` is an ``i32`` offset into the module's ``memory``
+  (little-endian), ``int32_t`` and ``uint32_t`` are ``i32`` and ``double`` is ``f64``. ``pb_record`` is the only
+  struct that crosses: 32 bytes, 8-aligned, with node, port, kind and components at offsets 0, 4, 8 and 12, ``t``
+  at 16, first at 24 and count at 28. The header lists them for a host in another language.
 
 **A system** is a station object type whose instance is a ``Model``:
 
@@ -188,7 +198,8 @@ Conventions:
   is unwired. The run is the engine's own: the system's linked block fed by internal source blocks, so its
   bits are those of a flow with the same inputs.
 - ``pb_run_step(run, y, &t)`` takes the pass at ``t`` and advances the state. For a system run it writes the
-  outputs that pass gave into ``y``. It returns ``PB_DONE`` after the last step.
+  outputs that pass gave into ``y``. It returns ``PB_DONE`` from the last step, whose ``t``, ``y`` and records
+  are valid like any other's; a call after it gives ``PB_E_STATE``.
 - ``pb_run_records`` hands out the samples since the last call as 32-byte ``pb_record``\ s: node, port, kind,
   components, time, and where the values are (``pb_run_values``, or ``pb_run_text`` for text). Names come
   from ``pb_run_name``, and a vector's components are a JSON list of ids and units.

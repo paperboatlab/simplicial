@@ -363,7 +363,8 @@ std::unique_ptr<Executor> default_executor(const Graph& graph, const RunSettings
 // A clock run taken a major step at a time (the station ABI, #256): core::run's run, with the same messages and
 // records in the same order, but its caller asks for each step and paces it. It runs as fast as it can
 // (RunSettings::real_time off, speed 0): the host keeps real time. A Step flow, a run-once and a station's own
-// executor run only through core::run: such a run fails at once, and unsupported() says why.
+// executor run only through core::run: such a run fails at once, and unsupported() says why. It has no stop token:
+// a host stops it by no longer calling step() and destroying it.
 class SteppedRun {
  public:
   SteppedRun(std::string id, const json& graph, const json& station, const Station& spec, Emit emit, const json& settings = nullptr,
