@@ -1,11 +1,15 @@
 // A station whose object writes to stdout by itself while it runs, as an FMU's runtime does
 // (#254): `--run` must still print only the protocol's JSON lines (station_test.cpp).
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 
 #include <paperboat/sdk.hpp>
 
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <unistd.h>
 #endif
 
@@ -14,14 +18,23 @@ namespace tk = paperboat::toolkit;
 namespace {
 
 struct Chatty final : tk::StationObject {
-  explicit Chatty(const tk::Values&) { std::printf("LOG_SOLVER | info | made\n"); }
+  explicit Chatty(const tk::Values&) {
+    std::printf("LOG_SOLVER | info | made\n");
+#if !defined(_WIN32)
+    // a helper it leaves running, its stdout and stderr elsewhere: it must not hold the run's stdout open
+    if (std::system("sleep 3 < /dev/null > /dev/null 2>&1 &") != 0) std::perror("system");
+#endif
+  }
   tk::Values read() const override { return {{"t", t}}; }
   void step(const tk::Context& ctx, const tk::Values&) override {
     t = ctx.t + ctx.dt;
     std::printf("LOG_SOLVER | info | CVODE at t = %g\n", t);  // C's stdout
     std::cout << "a C++ library's line" << std::endl;          // C++'s
-#if !defined(_WIN32)
     const char raw[] = "a raw write to descriptor 1\n";  // no stream at all
+#if defined(_WIN32)
+    DWORD wrote = 0;
+    WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), raw, sizeof raw - 1, &wrote, nullptr);
+#else
     if (::write(1, raw, sizeof raw - 1) < 0) std::perror("write");
 #endif
   }

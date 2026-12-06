@@ -168,7 +168,10 @@ as one JSON line on stdout; it exits 0 when the run is done and 1 when it failed
 ``--psf name.psf`` and ``--var name=value`` change what it runs. Only the protocol reaches stdout:
 the engine writes it to a copy of stdout taken at start and points stdout at stderr while the
 station runs, so whatever the station's code or a library prints (an FMU's runtime writes its log
-to stdout) goes to stderr and every stdout line parses.
+to stdout) goes to stderr, line by line, and every stdout line parses. The copy isn't inherited: a
+program the station starts and leaves running doesn't hold the output open, so a reader sees its end
+when the station ends. On Windows the process's standard output handle is pointed at stderr too (for
+code on another C runtime), and the lines end in ``\n`` as everywhere.
 
 Toolkits
 --------

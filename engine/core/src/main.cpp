@@ -17,6 +17,7 @@
 #include <windows.h>
 #include <io.h>
 #else
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -34,15 +35,23 @@ class ProtocolOut final : std::streambuf {
   ProtocolOut() {
     std::cout.flush();
     std::fflush(stdout);
+    // The copy is never inherited: a child the station starts (a helper left running) would hold the
+    // run's stdout open, and a reader waiting for its end would wait for that child.
 #if defined(_WIN32)
     const int copy = _dup(_fileno(stdout));
-    file_ = copy >= 0 ? _fdopen(copy, "wb") : nullptr;
+    if (copy >= 0) SetHandleInformation(reinterpret_cast<HANDLE>(_get_osfhandle(copy)), HANDLE_FLAG_INHERIT, 0);
+    file_ = copy >= 0 ? _fdopen(copy, "wb") : nullptr;  // binary: the JSON lines end in \n, as on every platform
     if (file_ && _dup2(_fileno(stderr), _fileno(stdout)) != 0) close();
+    // and the process's standard output handle, for code on another C runtime (an FMU built with MinGW) or WriteFile
+    if (file_) SetStdHandle(STD_OUTPUT_HANDLE, GetStdHandle(STD_ERROR_HANDLE));
+    if (file_) std::setvbuf(stdout, nullptr, _IONBF, 0);  // MSVC's _IOLBF is full buffering
 #else
-    const int copy = ::dup(STDOUT_FILENO);
+    const int copy = ::fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
     file_ = copy >= 0 ? ::fdopen(copy, "w") : nullptr;
     if (file_ && ::dup2(STDERR_FILENO, STDOUT_FILENO) < 0) close();
+    if (file_) std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);  // what is printed reaches stderr line by line, in order
 #endif
+    if (!file_) std::cerr << "warning: --run could not set stdout apart: what the station prints goes into the protocol's lines\n";
   }
   ~ProtocolOut() override { close(); }
   ProtocolOut(const ProtocolOut&) = delete;
