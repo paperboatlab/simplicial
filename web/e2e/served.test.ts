@@ -1,6 +1,8 @@
 // End to end (#261): a station started on a format 1 flow file (`paperboat open f.psf`: the station gets `--psf`, the
 // page only `?station=`). The page opens the file on the station's starter as File › Open does: the spring's x0 = 2
 // override is on the Station and in the run (a Display on x shows about 2, not the starter's 1), and it says it opened.
+// The station started again (a toolkit install restarts it, --psf kept) sends the file again: the page, reconnected,
+// doesn't open it again over what the user did since.
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -28,8 +30,9 @@ test("a station started on a format 1 flow file opens it with its overrides appl
   }, null, 2)}\n`);
   const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: "/bin/false" };
   const [station, web, debug] = [port(), port(), port()];
+  const start = () => spawn(SOLVER, ["--port", String(station), "--psf", file], { cwd: folder, env, stdio: "ignore" });
   const kids: ChildProcess[] = [
-    spawn(SOLVER, ["--port", String(station), "--psf", file], { cwd: folder, env, stdio: "ignore" }),
+    start(),
     spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], { cwd: folder, env, stdio: "ignore" }),
   ];
   const [bin, pre] = browser()!;
@@ -52,6 +55,21 @@ test("a station started on a format 1 flow file opens it with its overrides appl
     await until("the Display", `(${display}) !== ""`);
     const x = Number((await run<string>(display)).replace("−", "-"));
     assert.ok(x > 1.9 && x <= 2, `x = ${x}: the override x0 = 2 is in the run`);
+
+    // the station started again: the page reconnects, runs on it, and never says it opened the file again
+    await run(`(() => { window.__opened = 0; new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
+      if (n.textContent?.includes("Opened pulled")) window.__opened++; }))).observe(document.body, { childList: true, subtree: true }); })()`);
+    const first = kids[0];
+    first.kill();
+    await new Promise((r) => first.once("exit", r));
+    await until("the station gone", `!document.querySelector(".run-status.status-done")`, 20000).catch(() => {});
+    kids.push(start());
+    await sleep(3000);
+    await until("the page back on the station", `(${flowHead}).includes("2 blocks")`, 40000);
+    await key("r", "KeyR", 82, 2);
+    await until("a run on it to end", `document.querySelector(".run-status.status-done, .run-status.status-failed")`, 40000);
+    await sleep(1000);
+    assert.equal(await run<number>("window.__opened"), 0, "the file was opened again over the page's flow");
     assert.deepEqual(page.errors, []);
   } finally {
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);

@@ -317,14 +317,27 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   });
   // The flow file the station was started with (`paperboat open f.psf`, psf.load; #261), opened on its starter as File ›
   // Open opens one: its overrides applied, what doesn't fit kept. The page doesn't know where it is: Save asks where.
+  // Once per page (a reload too: kept in this tab's session storage): the station sends it again after every hello (a
+  // reconnect, a restart with --psf kept), and that must not put it back over what the user did since. Another file
+  // asks first when there are changes (guard), as File › Open does.
+  const servedKey = useRef<string | null>(null);
   useEffect(() => {
     const served = state.served;
     if (!served) return;
+    const key = `${served.name ?? ""}\n${JSON.stringify(served.psf)}`;
+    const SERVED = "simplicial.served";
+    let seen: string | null = null;
+    try { seen = sessionStorage.getItem(SERVED); } catch { /* no storage: once per load of the page */ }
+    if (key === servedKey.current || key === seen) return;
+    servedKey.current = key;
+    try { sessionStorage.setItem(SERVED, key); } catch { /* as above */ }
     const name = served.name ?? "the flow";
-    const misfits = load(served.psf, null);
-    project.opened(false);
-    const v = versionNote(name, stationOf(served.psf), { name: state.engine }, misfits);
-    notes.show(v ? shown(v) : { title: `Opened ${name}`, detail: served.psf.paperboat === 0 ? "an older flow file: Save writes it in the new format" : undefined, state: "done" });
+    guard(() => {
+      const misfits = load(served.psf, null);
+      project.opened(false);
+      const v = versionNote(name, stationOf(served.psf), { name: state.engine }, misfits);
+      notes.show(v ? shown(v) : { title: `Opened ${name}`, detail: served.psf.paperboat === 0 ? "an older flow file: Save writes it in the new format" : undefined, state: "done" });
+    });
   }, [state.served]); // eslint-disable-line react-hooks/exhaustive-deps -- once per file the station sends
   // The window's station, found once it says hello (by name; in the hub or folder it was started from, if any): its version for the file.
   useEffect(() => {
