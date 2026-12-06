@@ -94,8 +94,8 @@ jobs:
           key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
       - name: Toolchain (wasi-sdk 34, Wasmtime 48.0.11, pinned)
         run: scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
-      - run: scripts/build_wasm.sh
-      # the run core's tests as WebAssembly under the pinned Wasmtime (paperboat_core_tests)
+      # the run core and its tests as WebAssembly (the wasm-tests preset builds the same libraries as wasm), run
+      # under the pinned Wasmtime (paperboat_core_tests)
       - run: PRESET=wasm-tests scripts/build_wasm.sh
       - run: scripts/test_wasm.sh
 

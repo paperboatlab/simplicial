@@ -24,8 +24,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")  # Catch2's main(argc, argv) is __main_arg
   target_link_options(paperboat_core_tests PRIVATE -Wl,--undefined=__main_argc_argv)
 endif()
 if(PAPERBOAT_CORE_ONLY)
-  # One ctest for the whole binary: discovering the cases would run the emulator at build time.
-  add_test(NAME paperboat_core_tests COMMAND paperboat_core_tests)
+  # One ctest for the whole binary: discovering the cases would run the emulator at build time. The compact
+  # reporter names a failed case on one line, readable in CI's log at a glance.
+  add_test(NAME paperboat_core_tests COMMAND paperboat_core_tests --reporter compact)
   return()
 endif()
 include(Catch)
