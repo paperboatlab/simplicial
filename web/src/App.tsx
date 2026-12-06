@@ -31,6 +31,7 @@ import { Board } from "./board/Board.tsx";
 import { loadSaved, save } from "./board/boardLayout.ts";
 import { useBoardWiring } from "./board/boardWiring.ts";
 import { sceneOf, useEngine } from "./engine.ts";
+import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { bindable, liveOf, renameRef, sourceLabel } from "./variableEdits.ts";
@@ -62,7 +63,7 @@ import {
   clearRecent, findStation, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, writePss, pssFiles, settingsIO, type Served, setWorkspace,
   installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
-import { apartNote, fromSearch, lookedList, movedNote, named, startOf, toSearch, versionNote, type Note } from "./stationLink.ts";
+import { apartNote, fromSearch, lookedList, movedNote, named, otherWay, startOf, startedNote, toSearch, versionNote, type Note } from "./stationLink.ts";
 import type { BoardLayout, Graph, RunSettings, StationFlow, StationFlow0, StationRef, SubsystemFile } from "./protocol.ts";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
@@ -354,8 +355,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   /** Open a flow file read from `at`: on this window's station when it is the flow's (`use`: whatever it names), else after
    *  a word: Can't find it (E1), or Open it on its station (E5); `auto` (the window opened on the file, ?open=): its
-   *  station starts, no word. */
-  const take = async (doc: StationFlow | StationFlow0, at: OpenedFile, use = false, auto = false) => {
+   *  station starts, no word; `started` (the window a switch started it in, ?start=): a station that still calls itself
+   *  another name is offered as it is, never started again (#263). */
+  const take = async (doc: StationFlow | StationFlow0, at: OpenedFile, use = false, auto = false, started = false) => {
     const made = stationOf(doc);
     const name = baseName(at.path);
     const root = rootOf(at);
@@ -368,7 +370,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     } catch { /* the page has no server of its own: by name, as before */ }
     if (!mine) {
       if (!f || !("found" in f)) return cantFind(doc, at, f);
-      return auto ? guard(() => void switchTo(f.found, at)) : otherStation(at, f.found);
+      const way = otherWay({ auto, started });
+      if (way === "started") return startedOther(doc, at);
+      return way === "switch" ? guard(() => void switchTo(f.found, at)) : otherStation(at, f.found);
     }
     const place = f && "found" in f ? f.found : null;
     guard(() => {
@@ -437,6 +441,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         { label: "New window", run: () => void switchTo(place, at, { tab: window.open("", "_blank") }) },
         { label: "Cancel" },
       ],
+    });
+  };
+  // #263: the station this window started for the flow calls itself another name than the flow's.
+  const startedOther = (doc: StationFlow | StationFlow0, at: OpenedFile) => {
+    project.tell({
+      ...startedNote(stem(at.path), stationOf(doc).name, state.engine),
+      actions: [{ label: "Open on this station", primary: true, run: () => void take(doc, at, true) }, { label: "Cancel" }],
     });
   };
   /** Find the station… (E1's): a .pst picked in the hub; another station's name asks first, then the flow opens on it. */
@@ -645,7 +656,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           if ("found" in f && await switchTo(f.found, { ...root, path: o.path }, { use: true })) return;
         }
         // auto once: after the switch (?start=) the flow is on its station; a mismatch then asks, it doesn't loop
-        await take(await readFlow(root, o.path), { ...root, path: o.path }, OPENING.use, !OPENING.start);
+        await take(await readFlow(root, o.path), { ...root, path: o.path }, OPENING.use, !OPENING.start, !!OPENING.start);
       } catch (e) { failed(`Can't open ${o.path}`, e); }
       setPending(false);
       // asked once: a reload doesn't ask again (unsaved work comes back as Restore)
@@ -933,10 +944,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     return typeof v === "number" && m.inputs?.length === 1 ? [[k, v, m.sources?.[m.inputs[0]]?.unit] as const] : [];  // one input: one reading
   }).slice(0, 4);
   // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
-  const span = !running && state.runDefaults.mode === "clock" && state.run ? state.traces.span() : null;
+  const span = !running && state.runDefaults.mode === "clock" && state.run ? runSpan(state.traces, state.sceneHistory) : null;
   const notch = (
     <RunNotch run={state.run ?? null} running={running} whyNot={whyNot} onRun={run} onCancel={cancel} clock={state.runDefaults.mode === "clock"}
       defaults={state.runDefaults} value={runSettings} onChange={setRun} replay={state.replay} playback={state.playback} span={span} controls={replay}
+      note={span ? thinNote(state.sceneHistory.thinned, state.sceneHistory.span(), state.sceneHistory.frames.length) : undefined}
       failed={state.failed.length ? `${state.failed[0]} failed` : undefined} onSettings={WITHOUT ? undefined : () => setRunDialog(true)}
       handle={player} />
   );

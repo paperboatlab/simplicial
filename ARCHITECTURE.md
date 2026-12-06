@@ -40,6 +40,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   `station.wasm.json` beside it (its ABI, what built it, its sources' hash). A `.pst` carries it:
   `scripts/package_station.py` packs it, refusing one built from older sources, and names it in `PACKAGE.json`'s
   `module` (sha256, abi, build_image, sources; `format` stays 0), and `unpack --verify` checks it.
+  The WebAssembly build also installs as an SDK (`scripts/build_wasm_sdk.sh`: the run core's static libraries,
+  headers, `paperboat::station_entry`, `paperboat::wasm_options` and `paperboat_add_station_module`), which
+  `station_module` builds against with `PAPERBOAT_SDK`: what paperboat's build image carries (paperboat#300).
 - `engine/toolkit/`: `paperboat::toolkit`, the SDK (`Block`, `Step`, `StationObject`, `Model`: f as
   `derivatives`, g as `outputs` with or without feedthrough, #256; a hybrid one's discrete state `d()` outside x, articula#183; value types), the descriptor loader, variables and expressions, and the built-in toolkits (run core);
   `paperboat::solvers`, the solvers (RK*, SUNDIALS cvode and
@@ -128,7 +131,9 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     (`RunSettingsDialog.tsx` on the kit's `Dialog` and Settings' rows; `runSettings.ts`, pure and tested: the solvers the
     engine announced, the options each reads, and `changed`, what a flow keeps: only what differs from the station's);
     the replay bar (`ReplayBar.tsx`, above the run dock once a clock run has samples: play, scrub, speed, loop over
-    `engine.ts`'s `replay`; the Board hands its instruments `traces.until(playhead)`, so a Scope or Graph draws a replay
+    `engine.ts`'s `replay`; its timeline is `runSpan`, the monitors' samples and the Station's moves together, so a flow
+    with no Scope replays its Station (#289); `ReplayStore` keeps the Station's history within a budget (`MAX_FRAMES`,
+    `MAX_BYTES`), merging neighbouring frames evenly as `TraceBuffer` thins, with a keyframe every `KEY_EVERY` frames; the Board hands its instruments `traces.until(playhead)`, so a Scope or Graph draws a replay
     as it draws a live run; a run goes as fast as it can by default, a flow with an interactive block live at 1×);
     Toolkits… (`Toolkits.tsx`: the kit's `PackageWindow` and `PackagePanel` over `toolkits.status`; `toolkit.install`,
     `toolkit.uninstall`, `toolkit.versions` and `station.restart` are the station's); Manage runtimes… (`POST

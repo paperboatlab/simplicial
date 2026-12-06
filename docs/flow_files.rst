@@ -65,8 +65,10 @@ or a version has it again.
 A station started on a flow file (``paperboat open name.psf``, which gives it ``--psf``) sends its own
 starter and then the whole file (``psf.load``), and the page opens it on the starter the same way,
 once: the station sends it again after every reconnect or restart, and the page doesn't put it back
-over what was done since (a reload of the page neither). Another file asks first when there are
-changes, as **Open** does. The page doesn't know where the file is, so Save asks where to write it.
+over what was done since (a reload of the page neither). When the same station comes back (a restart),
+the page keeps its flow, as it is, and its own Station and variables, the file's overrides and any
+edit, and sends them back to it, saying so in the Console; another station on the same address takes its own starter. Another
+file asks first when there are changes, as **Open** does. The page doesn't know where the file is, so Save asks where to write it.
 
 Running one headless
 --------------------
@@ -80,7 +82,8 @@ that no longer fits is left out of the run, said as a ``warn`` log line and list
 ``left_out``; the file is not changed. ``--var name=value`` is set over the flow's variables. A file
 whose parts don't have their shape (``overrides`` not an object, an added object without an ``id``, a node whose ``id`` isn't text…)
 or of a newer format is refused: the station says why on stderr and exits with 2. A run's record
-(``--record``) keeps the objects and variables the run had, overrides applied.
+(``--record``) keeps the objects and variables the run had, overrides applied, and the Station's
+motion on the run clock (even with no Scope), within the replay's memory budget.
 
 Subsystem files
 ---------------
