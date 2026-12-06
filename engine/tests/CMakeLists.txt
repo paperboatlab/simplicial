@@ -53,6 +53,7 @@ endif()
 # and the run's headers.
 file(GLOB core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../toolkit/include/paperboat/toolkit/*.hpp")
 list(FILTER core_boundary_files EXCLUDE REGEX "/(installer|platform|self|update|plugin)\\.hpp$")
+# Keep in step with paperboat_run's headers and scripts/nan_lint.py's CORE_RUN_HEADERS.
 foreach(header IN ITEMS run graph executor station cache)
   list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/core/${header}.hpp")
 endforeach()

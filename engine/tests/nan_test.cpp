@@ -15,6 +15,8 @@ namespace {
 const double kNan = std::numeric_limits<double>::quiet_NaN();
 const double kNegativeNan = -kNan;
 const double kPayloadNan = std::bit_cast<double>(std::uint64_t{0x7ff8000000000123});
+template <class T>
+concept prints_as_integer = requires(T v) { tk::integer_text(v); };
 }  // namespace
 
 TEST_CASE("NaNs of any sign or payload are the same number; other numbers by their bits") {
@@ -40,4 +42,12 @@ TEST_CASE("a NaN prints as nan whatever its sign; other numbers as printf's %g")
   CHECK(tk::number_text(0.1) == "0.1");
   CHECK(tk::number_text(1.0 / 3.0, 4) == "0.3333");
   CHECK(tk::number_text(-std::numeric_limits<double>::infinity()) == "-inf");
+}
+
+TEST_CASE("an integer prints as std::to_string does; integer_text takes integers only") {
+  CHECK(tk::integer_text(42) == "42");
+  CHECK(tk::integer_text(std::size_t{7}) == "7");
+  CHECK(tk::integer_text(-3L) == "-3");
+  STATIC_CHECK(prints_as_integer<int>);
+  STATIC_CHECK_FALSE(prints_as_integer<double>);  // a double would print "-nan" for a negative NaN
 }

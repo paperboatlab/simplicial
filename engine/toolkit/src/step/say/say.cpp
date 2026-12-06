@@ -24,11 +24,11 @@ std::string say(const Value& v) {
     constexpr std::size_t kShown = 8;
     std::string out = "[";
     for (std::size_t i = 0; i < std::min(list->size(), kShown); ++i) out += (i ? ", " : "") + num((*list)[i]);
-    if (list->size() > kShown) out += ", … " + std::to_string(list->size()) + " in all";
+    if (list->size() > kShown) out += ", … " + integer_text(list->size()) + " in all";
     return out + "]";
   }
   if (const Table* table = std::get_if<Table>(&v))
-    return "table " + std::to_string(table->size()) + " × " + std::to_string(table->empty() ? 0 : table->front().size());
+    return "table " + integer_text(table->size()) + " × " + integer_text(table->empty() ? 0 : table->front().size());
   return "(" + std::get<Handle>(v).kind + ")";
 }
 

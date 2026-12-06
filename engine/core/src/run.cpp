@@ -124,7 +124,7 @@ json ports_json(const std::vector<toolkit::PortDef>& ports) {
 // number, text or a vector, not a table.
 std::string points_text(const toolkit::Table& points) {
   const auto number = [](double v) { return toolkit::number_text(v, 4); };
-  std::string out = std::to_string(points.size()) + (points.size() == 1 ? " point" : " points");
+  std::string out = toolkit::integer_text(points.size()) + (points.size() == 1 ? " point" : " points");
   constexpr std::size_t kShown = 4;
   for (std::size_t i = 0; i < points.size() && i < kShown; ++i) {
     out += i == 0 ? ": (" : ", (";
@@ -141,7 +141,7 @@ std::string points_text(const toolkit::Table& points) {
 std::string matrix_text(const toolkit::Table& matrix) {
   const auto number = [](double v) { return toolkit::number_text(v, 4); };
   const std::size_t columns = matrix.empty() ? 0 : matrix.front().size();
-  std::string out = std::to_string(matrix.size()) + " × " + std::to_string(columns) + " matrix";
+  std::string out = toolkit::integer_text(matrix.size()) + " × " + toolkit::integer_text(columns) + " matrix";
   constexpr std::size_t kShown = 8;
   for (std::size_t r = 0; r < matrix.size() && r < kShown; ++r) {
     out += r == 0 ? ": " : "; ";
@@ -177,7 +177,7 @@ std::variant<json, std::string> frame_fields(const toolkit::Frame& frame) {
     out["view"] = v;
   }
   if (frame.shapes.size() > static_cast<std::size_t>(toolkit::kFrameMaxShapes))
-    return "more than " + std::to_string(toolkit::kFrameMaxShapes) + " shapes";
+    return "more than " + toolkit::integer_text(toolkit::kFrameMaxShapes) + " shapes";
   if (!frame.shapes.empty()) {
     json shapes = json::array();
     for (const auto& shape : frame.shapes) {
@@ -185,7 +185,7 @@ std::variant<json, std::string> frame_fields(const toolkit::Frame& frame) {
       if (!strokes.contains(shape.stroke)) return "no stroke \"" + shape.stroke + "\" (ink, muted, signal, danger)";
       if (!fills.contains(shape.fill)) return "no fill \"" + shape.fill + "\" (none, ink, raised, sunken, signal)";
       const std::size_t least = shape.t == "line" || shape.t == "poly" ? 2 : 1;
-      if (shape.p.size() < least) return "a " + shape.t + " needs " + std::to_string(least) + (least == 1 ? " point" : " points");
+      if (shape.p.size() < least) return "a " + shape.t + " needs " + toolkit::integer_text(least) + (least == 1 ? " point" : " points");
       if (!std::ranges::all_of(shape.p, is_finite_point)) return "a " + shape.t + "'s point isn't finite";
       json item = {{"t", shape.t}, {"p", shape.p}};
       if (shape.t == "circle") {
@@ -202,9 +202,9 @@ std::variant<json, std::string> frame_fields(const toolkit::Frame& frame) {
   if (frame.field) {
     const auto& f = *frame.field;
     if (f.w <= 0 || f.h <= 0 || static_cast<long long>(f.w) * f.h > toolkit::kFrameMaxCells)
-      return "its field isn't 1 to " + std::to_string(toolkit::kFrameMaxCells) + " cells";
+      return "its field isn't 1 to " + toolkit::integer_text(toolkit::kFrameMaxCells) + " cells";
     if (f.v.size() != static_cast<std::size_t>(f.w) * static_cast<std::size_t>(f.h))
-      return "its field has " + std::to_string(f.v.size()) + " values for " + std::to_string(f.w) + " × " + std::to_string(f.h) + " cells";
+      return "its field has " + toolkit::integer_text(f.v.size()) + " values for " + toolkit::integer_text(f.w) + " × " + toolkit::integer_text(f.h) + " cells";
     json values = json::array();
     for (double x : f.v) values.push_back(std::isfinite(x) ? json(x) : json());  // no value: null
     json field = {{"w", f.w}, {"h", f.h}, {"v", std::move(values)}};
@@ -782,8 +782,8 @@ toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x)
     const auto part = c.model ? c.model->derivatives(t, c.model->x(), c.linked ? inputs_of(*c.linked) : toolkit::Values{})
                               : c.block->block->derivatives(ctx_, inputs_of(*c.block));
     if (part.size() != c.size)
-      throw std::runtime_error((id.empty() ? std::string("a Model") : id) + " gave " + std::to_string(part.size()) +
-                               " derivatives for " + std::to_string(c.size) + " states");
+      throw std::runtime_error((id.empty() ? std::string("a Model") : id) + " gave " + toolkit::integer_text(part.size()) +
+                               " derivatives for " + toolkit::integer_text(c.size) + " states");
     dx.insert(dx.end(), part.begin(), part.end());
   }
   return dx;
@@ -1584,7 +1584,7 @@ std::optional<std::string> Run::advance() {
         char when[64];
         std::snprintf(when, sizeof when, "%s s", toolkit::number_text(at).c_str());
         const auto& who = owners[i].first == kNoModel ? std::string("a block's zero crossing")
-                          : continuous_[owners[i].first].linked ? continuous_[owners[i].first].linked->id + "'s event " + std::to_string(owners[i].second)
+                          : continuous_[owners[i].first].linked ? continuous_[owners[i].first].linked->id + "'s event " + toolkit::integer_text(owners[i].second)
                                                                 : std::string("a Model's event");
         log("warn", who + " chatters at " + when + " (a Zeno point: ever closer events): from here it is taken at each step's end");
       }

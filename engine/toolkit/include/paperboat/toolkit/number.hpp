@@ -1,12 +1,13 @@
 #pragma once
 
 // The NaN rule (#255): WebAssembly leaves only a NaN's sign and payload free to differ between CPUs, so the run
-// core never reads them. Compare doubles with same_number and print them with number_text; scripts/nan_lint.py
-// flags the other ways (signbit, copysign, bit casts, hashing a double, printf of a double), each allowed only
-// with a `// nan-ok: <why>` beside it.
+// core never reads them. Compare doubles with same_number and print them with number_text (integers with
+// integer_text); scripts/nan_lint.py flags the other ways (signbit, copysign, bit casts, hashing a double, printf of a
+// double, std::to_string, streams), each allowed only with a `// nan-ok: <why>` beside it.
 
 #include <bit>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -25,6 +26,13 @@ inline std::string number_text(double x, int precision = 6) {
   char buf[48];
   std::snprintf(buf, sizeof buf, "%.*g", precision, x);  // nan-ok: NaNs handled above
   return buf;
+}
+
+// An integer as std::to_string writes it. The run core uses this, never std::to_string, which takes a double too
+// and writes a negative NaN as "-nan": a double here doesn't compile (use number_text).
+template <std::integral T>
+std::string integer_text(T n) {
+  return std::to_string(n);  // nan-ok: an integer has no NaN
 }
 
 }  // namespace paperboat::toolkit

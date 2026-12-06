@@ -72,12 +72,17 @@ without Wasmtime's NaN canonicalisation, which is slow.
   are the same number, and everything else compares by its bits, so ``0`` and ``-0`` differ. The run cache
   uses it: a block whose input was a NaN and is a NaN again is reused.
 - Print doubles with ``paperboat::toolkit::number_text(x, precision)``, printf's ``%g``, which prints any
-  NaN as ``nan`` and never ``-nan``. Readouts, logs and variable errors use it. Records and samples already
-  write a NaN as ``null``.
+  NaN as ``nan`` and never ``-nan``. Readouts, logs and error messages use it. Print integers with
+  ``integer_text``, which takes integers only, so the compiler rejects a double where ``std::to_string``
+  would print ``-nan``. Records and samples already write a NaN as ``null``.
 - ``scripts/nan_lint.py`` (CI's *Protocol types current* job) reads the run core and flags ``signbit``,
   ``copysign``, ``std::bit_cast``, ``memcpy``, casts to a pointer, ``std::hash<double>``, printf of a double
-  and ``"-nan"``. A use that is fine carries ``// nan-ok: <why>`` on its line or the one above, for
-  example when the NaN is handled first or the value is a steady clock's duration.
+  (with its format on any line of the call), ``std::to_string``, output streams (``cout``, ``cerr``,
+  ``ostream``, ``stringstream``) and ``"-nan"``. A use that is fine carries ``// nan-ok: <why>`` on its
+  line, any line of its call, or the line above, for example when the NaN is handled first or the value
+  is a steady clock's duration.
+- The rule covers our code. SUNDIALS (C, third-party) is linked into the module but not linted; as far as
+  we know CVODE and IDA never branch on a NaN's sign, and W5's bit-for-bit runs on six platforms test it.
 
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~

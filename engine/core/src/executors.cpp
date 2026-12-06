@@ -80,8 +80,8 @@ class Once final : public Executor {
     }
     for (const auto& s : samples) run.emit(s);
     run.emit(run.scene(true));
-    std::string what = "evaluated " + std::to_string(run.graph().order.size()) + " blocks";
-    if (run.reused() > 0) what += " (" + std::to_string(run.reused()) + " reused from an earlier run)";
+    std::string what = "evaluated " + toolkit::integer_text(run.graph().order.size()) + " blocks";
+    if (run.reused() > 0) what += " (" + toolkit::integer_text(run.reused()) + " reused from an earlier run)";
     run.log("info", what);
     return "done";
   }
