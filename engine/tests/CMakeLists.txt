@@ -17,6 +17,7 @@ add_executable(paperboat_core_tests
   matrix_test.cpp
   vector_test.cpp
   list_test.cpp
+  nan_test.cpp
 )
 target_link_libraries(paperboat_core_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
 target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")

@@ -257,7 +257,7 @@ std::string value_to_text(const Value& value) {
       if (std::isinf(d)) return d > 0 ? "inf" : "-inf";
       if (d == 0.0) return "0";
       char buf[64];
-      std::snprintf(buf, sizeof(buf), "%.12g", d);
+      std::snprintf(buf, sizeof(buf), "%.12g", d);  // nan-ok: NaNs handled above
       return buf;
     }
     std::string operator()(const std::string& s) const { return s; }

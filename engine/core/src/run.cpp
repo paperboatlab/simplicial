@@ -3,6 +3,7 @@
 #include "paperboat/core/executor.hpp"
 
 #include <paperboat/toolkit/model.hpp>
+#include <paperboat/toolkit/number.hpp>
 #include <paperboat/toolkit/solve.hpp>
 #include <paperboat/toolkit/variables.hpp>
 
@@ -30,12 +31,8 @@ json log_msg(const std::string& level, const std::string& text) {
 
 std::string format_values(const toolkit::Values& values) {
   std::string out;
-  char buf[64];
   for (const auto& [k, v] : values) {
-    if (const double* number = std::get_if<double>(&v)) {
-      std::snprintf(buf, sizeof buf, "%s%s = %.4g", out.empty() ? "" : ", ", k.c_str(), *number);
-      out += buf;
-    }
+    if (const double* number = std::get_if<double>(&v)) out += (out.empty() ? "" : ", ") + k + " = " + toolkit::number_text(*number, 4);
   }
   return out;
 }
@@ -126,11 +123,7 @@ json ports_json(const std::vector<toolkit::PortDef>& ports) {
 // A list of points as a readout (#24): how many, and the first few. A signal sample carries a
 // number, text or a vector, not a table.
 std::string points_text(const toolkit::Table& points) {
-  const auto number = [](double v) {
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "%.4g", v);
-    return std::string(buf);
-  };
+  const auto number = [](double v) { return toolkit::number_text(v, 4); };
   std::string out = std::to_string(points.size()) + (points.size() == 1 ? " point" : " points");
   constexpr std::size_t kShown = 4;
   for (std::size_t i = 0; i < points.size() && i < kShown; ++i) {
@@ -146,11 +139,7 @@ std::string points_text(const toolkit::Table& points) {
 // A row cut short ends ", …", a corner with rows left out ends "; …". The Display shows as much of
 // it as its card holds (a display, not a plot).
 std::string matrix_text(const toolkit::Table& matrix) {
-  const auto number = [](double v) {
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "%.4g", v);
-    return std::string(buf);
-  };
+  const auto number = [](double v) { return toolkit::number_text(v, 4); };
   const std::size_t columns = matrix.empty() ? 0 : matrix.front().size();
   std::string out = std::to_string(matrix.size()) + " × " + std::to_string(columns) + " matrix";
   constexpr std::size_t kShown = 8;
@@ -720,11 +709,12 @@ void Run::sample_times() {
   continuous_blocks_ = !continuous.empty();
   hits_ = !discrete.empty();
   char clock[48];
-  std::snprintf(clock, sizeof clock, "%g s", settings_.dt);
+  std::snprintf(clock, sizeof clock, "%s s", toolkit::number_text(settings_.dt).c_str());
   std::ranges::sort(rates_, [](const Rate& a, const Rate& b) { return a.period < b.period || (a.period == b.period && a.offset < b.offset); });
   std::string at_rates;  // "; discrete, every 0.05 s: PD; discrete, every 0.2 s (offset 0.1 s): Delay"
   for (const auto& r : rates_) {
     char every[96];
+    // nan-ok: a rate's period is finite and its offset a fmod by it (rate_of, above)
     std::snprintf(every, sizeof every, r.offset > 0 ? "%g s (offset %g s)" : "%g s", r.period, r.offset);
     at_rates += "; discrete, every " + std::string(every) + ": " + rated[r];
   }
@@ -1592,7 +1582,7 @@ std::optional<std::string> Run::advance() {
       if (c.close >= 10 && !c.on) {
         c.on = true;
         char when[64];
-        std::snprintf(when, sizeof when, "%g s", at);
+        std::snprintf(when, sizeof when, "%s s", toolkit::number_text(at).c_str());
         const auto& who = owners[i].first == kNoModel ? std::string("a block's zero crossing")
                           : continuous_[owners[i].first].linked ? continuous_[owners[i].first].linked->id + "'s event " + std::to_string(owners[i].second)
                                                                 : std::string("a Model's event");
@@ -1739,7 +1729,7 @@ void Run::pace() {
       if (first && lag > 0.2 && (now - last_lag_warn_ > std::chrono::seconds(2))) {
         last_lag_warn_ = now;
         char buf[96];
-        std::snprintf(buf, sizeof buf, "computation delay: behind real-time by %.2f s", lag);
+        std::snprintf(buf, sizeof buf, "computation delay: behind real-time by %.2f s", lag);  // nan-ok: a steady clock's duration
         log("warn", buf);
       }
       return;

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "paperboat/toolkit/number.hpp"
 #include "step/flow_shared.hpp"
 
 namespace paperboat::toolkit::step {
@@ -16,11 +17,7 @@ namespace {
 
 // A value as a line of text: a number, text, a short list, a table's size, a handle's kind.
 std::string say(const Value& v) {
-  char number[32];
-  auto num = [&](double x) {
-    std::snprintf(number, sizeof number, "%g", x);
-    return std::string(number);
-  };
+  auto num = [](double x) { return number_text(x); };
   if (const double* x = std::get_if<double>(&v)) return num(*x);
   if (const std::string* text = std::get_if<std::string>(&v)) return *text;
   if (const List* list = std::get_if<List>(&v)) {
