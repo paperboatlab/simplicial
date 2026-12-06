@@ -31,6 +31,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
   # module's doubles follow the source; no threads and no relaxed SIMD (wasm32-wasip1's defaults).
   set(_pb_wasm_compile $<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions> "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-mllvm -wasm-use-legacy-eh=false>"
                        -ffp-contract=off)
+  # No absolute path of this machine in a module (__FILE__ in SUNDIALS' error macros, asserts): the engine's
+  # sources, the build tree (FetchContent's _deps) and the SDK under fixed names, so a module's bytes, and its
+  # sha256 in a .pst, don't depend on where it was built (clang maps the longest prefix that matches).
+  list(APPEND _pb_wasm_compile "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=/paperboat/engine"
+       "-ffile-prefix-map=${CMAKE_BINARY_DIR}=/paperboat/build")
+  if(WASI_SDK_PREFIX)
+    list(APPEND _pb_wasm_compile "-ffile-prefix-map=${WASI_SDK_PREFIX}=/wasi-sdk")
+  endif()
   add_compile_options(${_pb_wasm_compile})
   add_link_options(-fwasm-exceptions -lunwind)
   # The same for code outside this directory that links the run core: a station module's own (#256).

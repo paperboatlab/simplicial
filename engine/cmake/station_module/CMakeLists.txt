@@ -20,5 +20,5 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_subdirectory("${PAPERBOAT_ENGINE_DIR}" paperboat EXCLUDE_FROM_ALL)
 
 file(GLOB_RECURSE domain_sources CONFIGURE_DEPENDS "${STATION_DIR}/domain/*.cpp")
-paperboat_add_station_module(station_module SOURCES "${STATION_DIR}/main.cpp" ${domain_sources} INCLUDE_DIRS "${STATION_DIR}"
+paperboat_add_station_module(station_module STATION_DIR "${STATION_DIR}" SOURCES "${STATION_DIR}/main.cpp" ${domain_sources} INCLUDE_DIRS "${STATION_DIR}"
                              TOOLKITS ${STATION_TOOLKITS})

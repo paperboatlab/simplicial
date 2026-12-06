@@ -233,13 +233,21 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
   in, so the module reads no file.
 - **What it exports:** ``memory``, ``_initialize`` and the station ABI, nothing else.
 - **What it imports:** ``paperboat_host.input`` (the host's u(t) for a callback input) and WASI. A host gives WASI
-  with no files, no environment and no arguments, and keeps stderr for the station's own messages. The C
-  library still imports WASI's file, clock and random functions, but with nothing given they find nothing. A
-  Random block without a seed draws its seed from WASI's random source, so its run isn't repeatable; with a
-  seed it is.
+  with no files, no environment, no preopened directories and no arguments, and keeps stderr for the station's
+  own messages. The C library still imports WASI's file, clock and random functions, but with nothing given
+  they find nothing.
+- **Random blocks without a seed.** A Random block whose ``seed`` is 0 draws its seed from WASI's
+  ``random_get``. The host draws one seed for the run when it starts, gives every ``random_get`` of that run
+  from a generator seeded with it, and writes the seed in the run's record; a run replays bit for bit from its
+  seed. Parity fixtures (W5's, the tests') always give their random blocks explicit seeds.
 - **The host's engine.** Exceptions on (the new encoding), relaxed SIMD off, threads off, and Wasmtime's NaN
   canonicalisation off (its default).
 - **Size.** Debug sections are stripped: the test station's module is about 5 MB.
+- **The same bytes wherever it is built.** The build maps every absolute path a module could hold (``__FILE__``
+  in SUNDIALS' error macros and in asserts) to fixed names: the engine's sources to ``/paperboat/engine``, the
+  build tree and its ``_deps`` to ``/paperboat/build``, the station's folder to ``/paperboat/station`` and
+  wasi-sdk to ``/wasi-sdk`` (``-ffile-prefix-map``). So a module's sha256, which a ``.pst`` records, depends only
+  on its sources and toolchain.
 
 ``scripts/test_station_module.sh`` builds the test station (``engine/tests/module-station``: a linear tank with
 feedthrough, also built natively as an ordinary station) as ``station.wasm``. It then drives it from
@@ -252,7 +260,8 @@ scripts/wasm_toolchain.sh``). The host checks, bit for bit:
 - ``y`` against ``pb_system_g`` at every step;
 - a callback's input as the host gave it.
 
-CI's ``wasm`` job runs it.
+It then builds the module again from a copy of the engine and the station in another folder, and checks the two
+modules are the same bytes, with no path of the machine in them. CI's ``wasm`` job runs it.
 
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~
