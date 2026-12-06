@@ -75,8 +75,11 @@ A run hands its monitors' samples out as flat records, never as JSON. A ``paperb
 Samples go to a ``Records`` sink in order with the run's other messages. ``core::run`` takes the sink as its
 last argument. Without one, as every native caller passes today, ``as_signal_messages`` writes each sample as
 the ``signal`` message the protocol has always had, byte for byte, and a NaN as ``null``. ``signal_message``
-is that writer. It lives in its own file (``core/src/sample.cpp``) so that a station module, which hands the
-records to its host through the station ABI (W2), never links it. An ``Executor`` passes samples around
+is that writer, in its own file (``core/src/sample.cpp``). A station module can pass its own sink and hand the
+records to its host through the station ABI (W2). The writer still links into the run core, because ``Run``
+falls back to it when no sink is given, until W2 moves that default to the host. A sample's ``components``
+points into the run's graph, so a sink reads it before it returns; W2's ABI copies the ids and units, or sends
+them once per run. An ``Executor`` passes samples around
 as ``Samples`` (``pass``, ``evaluate``, ``frame``, ``emit_samples``). The scene, its patches, logs and node
 states are still JSON; W2 and the engine fast path (E1) move them.
 

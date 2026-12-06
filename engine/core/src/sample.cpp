@@ -1,6 +1,6 @@
 // The host's JSON for a run's flat sample records (sample.hpp, #255). Kept beside the run so every native
-// caller (the session, the CLI's headless run, the tests) writes the same messages; a station module passes
-// its own Records and leaves this file out.
+// caller (the session, the CLI's headless run, the tests) writes the same messages. It still links into the run
+// core, as Run's default sink, until W2 moves that default to the host.
 #include "paperboat/core/sample.hpp"
 
 #include <utility>

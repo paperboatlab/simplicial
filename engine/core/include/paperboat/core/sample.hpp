@@ -2,8 +2,9 @@
 
 // A monitor's sample as a flat record (#255): how samples leave the run core. A run hands its samples to a
 // `Records` sink, never as JSON; the host writes them as the protocol's `signal` messages
-// (signal_message, as_signal_messages). A station module (W2) gives the records to its host through its ABI
-// instead, and never links the JSON writer.
+// (signal_message, as_signal_messages). A station module (W2) can pass its own sink and give the records to its
+// host through its ABI. The JSON writer still links into the run core: Run falls back to it when no sink is given,
+// until W2 moves that default to the host.
 
 #include <cstddef>
 #include <functional>

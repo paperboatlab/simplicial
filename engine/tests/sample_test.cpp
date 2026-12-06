@@ -6,7 +6,9 @@
 #include <span>
 #include <vector>
 
+#include "paperboat/core/run.hpp"
 #include "paperboat/core/sample.hpp"
+#include "rig.hpp"
 
 using paperboat::core::as_signal_messages;
 using paperboat::core::json;
@@ -48,4 +50,69 @@ TEST_CASE("as_signal_messages sends each record, in order, as its message") {
   REQUIRE(sent.size() == 2);
   CHECK(sent[0]["node"] == "a");
   CHECK(sent[1]["v"] == 2.0);
+}
+
+TEST_CASE("a run's own Records sink gets every sample, in order with its messages, and emit gets no signal") {
+  namespace tk = paperboat::toolkit;
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"samples\"\nimport = [\"base\", \"math\", \"signal\", \"board\"]\n", rig::registry());
+  const auto node = [](const std::string& id, const std::string& type, json params = json::object()) {
+    return json{{"id", id}, {"type", type}, {"params", std::move(params)}};
+  };
+  const auto wire = [](const std::string& a, const std::string& ap, const std::string& b, const std::string& bp) {
+    return json{{"from", {a, ap}}, {"to", {b, bp}}};
+  };
+  // a Scope sampling every pass (a vector with component units on one input, a number on the other), and a
+  // Display of a vector and of a matrix, sampled once per frame
+  const json graph = {
+      {"nodes",
+       {node("sine", "sine", {{"amplitude", 2}, {"frequency", 0.5}}), node("int", "integrator"),
+        node("mux", "mux", {{"names", "x v"}, {"units", "m m/s"}}), node("scope", "scope"), node("disp", "display"),
+        node("eye", "identity", {{"n", 2}}), node("mdisp", "display")}},
+      {"edges",
+       {wire("sine", "y", "int", "u"), wire("int", "y", "mux", "x"), wire("sine", "y", "mux", "v"), wire("mux", "y", "scope", "a"),
+        wire("sine", "y", "scope", "b"), wire("mux", "y", "disp", "in"), wire("eye", "y", "mdisp", "in")}}};
+  const paperboat::core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.2, .emit_every = 3, .real_time = false}};
+
+  std::vector<json> by_default;
+  REQUIRE(paperboat::core::run("r", graph, nullptr, station, [&](const json& m) { by_default.push_back(m); }, nullptr, {}) == "done");
+
+  // the same run with a sink: each batch is written into the log where it arrives, so the log is what a host
+  // reading records and messages in turn would have
+  std::vector<json> log;
+  std::size_t batches = 0, signals_emitted = 0;
+  const paperboat::core::Records records = [&](std::span<const Sample> samples) {
+    ++batches;
+    for (const auto& sample : samples) log.push_back(signal_message(sample));  // the port is read while the run holds it
+  };
+  REQUIRE(paperboat::core::run(
+              "r", graph, nullptr, station,
+              [&](const json& m) {
+                if (m["type"] == "signal") ++signals_emitted;
+                log.push_back(m);
+              },
+              nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr, records) == "done");
+
+  CHECK(signals_emitted == 0);
+  CHECK(batches > 1);
+  const auto signals = std::ranges::count_if(by_default, [](const json& m) { return m["type"] == "signal"; });
+  CHECK(signals > 20);  // a sample per pass and per frame: the comparison below has something to compare
+  // each frame's samples go out before that frame's messages: the Display's sample before its run.progress
+  std::vector<std::string> order;  // "d" a Display sample, "p" a run.progress, in the order they arrived
+  for (const auto& m : log) {
+    if (m["type"] == "signal" && m["node"] == "disp") order.emplace_back("d");
+    if (m["type"] == "run.progress") order.emplace_back("p");
+  }
+  REQUIRE(order.size() >= 4);
+  for (std::size_t i = 0; i + 1 < order.size(); i += 2) {
+    INFO("frame " << i / 2);
+    CHECK(order[i] == "d");
+    CHECK(order[i + 1] == "p");
+  }
+  REQUIRE(log.size() == by_default.size());
+  for (std::size_t i = 0; i < log.size(); ++i) {
+    INFO("message " << i);
+    CHECK(log[i] == by_default[i]);
+  }
 }
