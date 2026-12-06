@@ -175,4 +175,8 @@ TEST_CASE("a headless --psf runs one flow alike in format 0 and format 1, overri
   CHECK(one.at("station_objects").at("objects").at(0).at("props").at("mass") == 4);
   CHECK(one == zero);
   CHECK(one.at("signals") != plain.at("signals"));  // the heavier slider moves otherwise
+  CHECK_FALSE(one.contains("left_out"));
+  json misfit = format1;
+  misfit["overrides"]["objects"]["slider-1"]["props"]["colour"] = 1;
+  CHECK(record_of(misfit, "paperboat_psf_misfit").at("left_out") == json::array({"objects.slider-1.colour: slider-1 has no property colour"}));
 }

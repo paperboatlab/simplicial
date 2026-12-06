@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <numbers>
@@ -378,6 +379,50 @@ TEST_CASE("a format 1 flow file removes, changes and adds station objects, leavi
   json removing = psf;
   removing["overrides"] = {{"removed", json::array({"slider-1"})}};
   CHECK(core::flow_start(catalog, removing).station.at("objects").empty());
+}
+
+TEST_CASE("a malformed flow file is refused with a message, never an abort (#253)") {
+  const auto& catalog = rig::catalog();
+  for (const char* text : {R"({"paperboat": "1"})", R"({"paperboat": 1, "overrides": []})", R"({"paperboat": 1, "overrides": {"added": ["x"]}})",
+                           R"({"paperboat": 1, "overrides": {"objects": {"slider-1": 5}}})", R"({"paperboat": 1, "overrides": {"variables": []}})",
+                           R"({"paperboat": 1, "overrides": {"removed": "slider-1"}})", R"({"paperboat": 1, "overrides": {"objects": {"slider-1": {"props": []}}}})",
+                           R"({"paperboat": 1, "variables": {}})", R"({"paperboat": 0, "variables": [1]})"}) {
+    INFO(text);
+    CHECK_THROWS_WITH(core::flow_start(catalog, json::parse(text)), ContainsSubstring("flow file: "));
+  }
+  // and the station says so: exit 2, a message on stderr
+  const auto file = std::filesystem::temp_directory_path() / "paperboat_bad_flow.psf";
+  std::ofstream(file) << R"({"paperboat": 1, "overrides": []})";
+  const core::Station station{.engine = "rig", .catalog = &catalog, .run = {.real_time = false}};
+  const std::string path = file.string();
+  const char* argv[] = {"station", "--run", "--psf", path.c_str()};
+  CHECK(core::main(station, 4, const_cast<char**>(argv), 51301) == 2);
+  std::filesystem::remove(file);
+}
+
+TEST_CASE("a flow file reads as the page reads it: a null pos is no place, a format 0 list keeps the station's variables it leaves out (#253)") {
+  static const auto catalog = tk::load_descriptor(R"(domain = "v"
+import = ["base", "board"]
+[[variables]]
+name = "level"
+value = 2
+[[variables]]
+name = "gain"
+value = 1
+[graph]
+nodes = [{ id = "c", type = "constant", params = { value = { var = "level" } } }, { id = "show", type = "display" }]
+edges = [{ from = ["c", "y"], to = ["show", "in"] }]
+)");
+  json zero = {{"paperboat", 0}, {"station", "v"}};
+  zero["variables"] = json::array({json{{"name", "level"}, {"type", "number"}, {"value", 5}}, json{{"name", "own"}, {"type", "number"}, {"value", 7}}});
+  const auto vars = core::flow_start(catalog, zero).variables;
+  REQUIRE(vars.size() == 3);  // the station's, in its order, then the file's own (upgrade() in project.ts)
+  CHECK(vars[0]["value"] == 5);
+  CHECK(vars[1]["name"] == "gain");
+  CHECK(vars[2]["name"] == "own");
+  json one = {{"paperboat", 1}, {"station", {{"name", "rig"}}}};
+  one["overrides"]["objects"]["slider-1"]["pos"] = nullptr;
+  CHECK_FALSE(core::flow_start(rig::catalog(), one).station.at("objects").at(0).contains("pos"));
 }
 
 // --- Not a simulation: a Step flow, a run that evaluates once, and a domain's own blocks
