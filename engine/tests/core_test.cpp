@@ -328,6 +328,58 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   CHECK(o.vars == std::vector<std::pair<std::string, std::string>>{{"level", "5"}});
 }
 
+TEST_CASE("a format 1 flow file's overrides make the headless starter, as the page applies them (#253)") {
+  static const auto catalog = tk::load_descriptor(R"(domain = "v"
+import = ["base", "board"]
+[[variables]]
+name = "level"
+value = 2
+[graph]
+nodes = [{ id = "c", type = "constant", params = { value = { var = "level" } } }, { id = "show", type = "display" }]
+edges = [{ from = ["c", "y"], to = ["show", "in"] }]
+)");
+  const json psf = {{"paperboat", 1},
+                    {"station", {{"name", "v"}}},
+                    {"overrides", {{"variables", {{"level", 5}, {"gone", 1}}}}},
+                    {"variables", json::array({{{"name", "gain"}, {"type", "number"}, {"value", 3}}})},
+                    {"flow", json::parse(catalog.graph)}};
+  const auto start = core::flow_start(catalog, psf);
+  REQUIRE(start.variables.size() == 2);
+  CHECK(start.variables[0]["value"] == 5);
+  CHECK(start.variables[1]["name"] == "gain");  // the flow's own
+  CHECK(start.misfits == std::vector<std::string>{"variables.gone: the station has no variable gone"});
+  core::Station station{.engine = "v", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+  station.initial_psf = psf;
+  std::ostringstream out;
+  CHECK(core::run_starter(station, out) == "done");
+  CHECK_THAT(out.str(), ContainsSubstring(R"("v":5.0)"));
+  CHECK_THAT(out.str(), ContainsSubstring("flow file: left out variables.gone"));
+  std::ostringstream set;  // --var over the file's
+  CHECK(core::run_starter(station, set, {{"level", "7"}}) == "done");
+  CHECK_THAT(set.str(), ContainsSubstring(R"("v":7.0)"));
+  CHECK_THROWS_WITH(core::flow_start(catalog, json{{"paperboat", 2}}), ContainsSubstring("newer"));
+}
+
+TEST_CASE("a format 1 flow file removes, changes and adds station objects, leaving out what doesn't fit (#253)") {
+  const auto& catalog = rig::catalog();
+  json psf = {{"paperboat", 1}, {"station", {{"name", "rig"}}}, {"flow", json::parse(catalog.graph)}};
+  psf["overrides"]["objects"]["slider-1"]["props"] = {{"max_force", 9}, {"colour", 1}};
+  psf["overrides"]["objects"]["slider-1"]["pos"] = json::array({4, 2});
+  psf["overrides"]["objects"]["nobody"]["props"]["mass"] = 1;
+  psf["overrides"]["added"] = json::array({json{{"id", "top-1"}, {"type", "spinner"}}, json{{"id", "x-1"}, {"type", "nothing"}}});
+  const auto start = core::flow_start(catalog, psf);
+  const json& objects = start.station.at("objects");
+  REQUIRE(objects.size() == 2);
+  CHECK(objects[0]["props"]["max_force"] == 9);
+  CHECK(objects[0]["props"]["mass"] == 1);  // kept
+  CHECK(objects[0]["pos"] == json({4, 2}));
+  CHECK(objects[1]["id"] == "top-1");
+  CHECK(start.misfits.size() == 3);  // colour, nobody, x-1
+  json removing = psf;
+  removing["overrides"] = {{"removed", json::array({"slider-1"})}};
+  CHECK(core::flow_start(catalog, removing).station.at("objects").empty());
+}
+
 // --- Not a simulation: a Step flow, a run that evaluates once, and a domain's own blocks
 // sharing its state. None of them needs a station or physics.
 

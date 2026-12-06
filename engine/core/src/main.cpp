@@ -132,8 +132,10 @@ Options parse_options(int argc, char** argv, int default_port) {
   return options;
 }
 
-json with_vars(const toolkit::Catalog& catalog, const std::vector<std::pair<std::string, std::string>>& vars) {
-  json list = catalog.variables.empty() ? json::array() : json::parse(catalog.variables);
+namespace {
+
+// `vars` (name, text) set over the variable list `list`, each value read as its variable's type.
+json set_vars(json list, const std::vector<std::pair<std::string, std::string>>& vars) {
   for (const auto& [name, text] : vars) {
     auto it = std::ranges::find_if(list, [&](const json& v) { return v.at("name") == name; });
     if (it == list.end()) {
@@ -163,6 +165,100 @@ json with_vars(const toolkit::Catalog& catalog, const std::vector<std::pair<std:
   return list;
 }
 
+}  // namespace
+
+json with_vars(const toolkit::Catalog& catalog, const std::vector<std::pair<std::string, std::string>>& vars) {
+  return set_vars(catalog.variables.empty() ? json::array() : json::parse(catalog.variables), vars);
+}
+
+FlowStart flow_start(const toolkit::Catalog& catalog, const json& psf) {
+  FlowStart start{.graph = json::parse(catalog.graph),
+                  .station = catalog.station.empty() ? json() : json::parse(catalog.station),
+                  .variables = catalog.variables.empty() ? json::array() : json::parse(catalog.variables)};
+  if (!psf.is_object()) return start;
+  const int format = psf.value("paperboat", 0);
+  if (format > 1) throw std::invalid_argument("flow file format " + std::to_string(format) + " is newer than this station reads (1)");
+  if (psf.contains("flow") && psf["flow"].is_object()) start.graph = psf["flow"];
+  if (psf.contains("run") && psf["run"].is_object()) start.run = psf["run"];
+  if (format == 0) {  // full copies
+    if (psf.contains("station_objects")) start.station = psf["station_objects"];
+    if (psf.contains("variables") && psf["variables"].is_array()) start.variables = psf["variables"];
+    return start;
+  }
+  // Format 1: the overrides over the station's starter, as the page applies them (web/src/project.ts applyOverrides).
+  const json overrides = psf.value("overrides", json::object());
+  const json variable_changes = overrides.value("variables", json::object());
+  for (const auto& [name, change] : variable_changes.items()) {
+    auto it = std::ranges::find_if(start.variables, [&](const json& v) { return v.value("name", "") == name; });
+    if (it == start.variables.end()) {
+      start.misfits.push_back("variables." + name + ": the station has no variable " + name);
+    } else if (!change.is_object()) {
+      (*it)["value"] = change;
+    } else {
+      for (const auto& [key, value] : change.items()) {
+        if (value.is_null()) it->erase(key);
+        else (*it)[key] = value;
+      }
+    }
+  }
+  const json changed = overrides.value("objects", json::object());
+  const json added = overrides.value("added", json::array());
+  if (!start.station.is_object() || !start.station.contains("objects")) {
+    for (const auto& [id, o] : changed.items()) start.misfits.push_back("objects." + id + ": the station has no objects");
+    for (const auto& o : added) start.misfits.push_back("added." + o.value("id", "") + ": the station has no objects");
+  } else {
+    const json removed = overrides.value("removed", json::array());
+    json objects = json::array();
+    for (const auto& o : start.station["objects"])
+      if (std::ranges::none_of(removed, [&](const json& r) { return r == o.value("id", ""); })) objects.push_back(o);
+    const auto def_of = [&](const std::string& type) -> const toolkit::ObjectDef* {
+      for (const auto& e : catalog.objects)
+        if (e.def.type == type) return &e.def;
+      return nullptr;
+    };
+    for (const auto& [id, o] : changed.items()) {
+      auto it = std::ranges::find_if(objects, [&](const json& x) { return x.value("id", "") == id; });
+      if (it == objects.end()) {
+        start.misfits.push_back("objects." + id + ": no object " + id);
+        continue;
+      }
+      const toolkit::ObjectDef* def = def_of(it->value("type", ""));
+      const json props = o.value("props", json::object()), links = o.value("links", json::object());
+      for (const auto& [k, value] : props.items()) {
+        if (def && std::ranges::none_of(def->props, [&](const auto& p) { return p.id == k; })) {
+          start.misfits.push_back("objects." + id + "." + k + ": " + id + " has no property " + k);
+        } else {
+          (*it)["props"][k] = value;
+        }
+      }
+      for (const auto& [k, to] : links.items()) {
+        if (def && std::ranges::find(def->links, k) == def->links.end()) {
+          start.misfits.push_back("objects." + id + "." + k + ": " + id + " has no link " + k);
+        } else if (to.is_null()) {
+          if (it->contains("links")) (*it)["links"].erase(k);
+        } else {
+          (*it)["links"][k] = to;
+        }
+      }
+      if (o.contains("pos")) (*it)["pos"] = o["pos"];
+    }
+    for (const auto& o : added) {
+      const std::string id = o.value("id", "");
+      if (std::ranges::any_of(objects, [&](const json& x) { return x.value("id", "") == id; })) {
+        start.misfits.push_back("added." + id + ": the station has its own " + id);
+      } else if (!def_of(o.value("type", ""))) {
+        start.misfits.push_back("added." + id + ": the station has no " + o.value("type", "") + " objects");
+      } else {
+        objects.push_back(o);
+      }
+    }
+    start.station["objects"] = std::move(objects);
+  }
+  if (psf.contains("variables") && psf["variables"].is_array())  // the flow's own
+    for (const auto& v : psf["variables"]) start.variables.push_back(v);
+  return start;
+}
+
 std::string run_starter(const Station& station, std::ostream& out, const std::vector<std::pair<std::string, std::string>>& vars,
                         std::optional<double> duration) {
   Station headless = station;
@@ -177,16 +273,14 @@ std::string run_starter(const Station& station, std::ostream& out, const std::ve
     out.flush();
     return "failed";
   }
-  json graph = json::parse(catalog.graph);
-  json station_objects = catalog.station.empty() ? json() : json::parse(catalog.station);
-  json variables = with_vars(catalog, vars);
-  if (!station.initial_psf.is_null() && station.initial_psf.is_object()) {
-    const auto& p = station.initial_psf;
-    if (p.contains("flow") && p["flow"].is_object()) graph = p["flow"];
-    if (p.contains("station_objects")) station_objects = p["station_objects"];
-    if (p.contains("variables") && p["variables"].is_array()) variables = p["variables"];
-    if (p.contains("run") && p["run"].is_object()) headless.run = with_overrides(headless.run, p["run"]);
-  }
+  // The flow file's starter (#253), with --var over its variables.
+  FlowStart start = flow_start(catalog, station.initial_psf);
+  json graph = std::move(start.graph);
+  json station_objects = std::move(start.station);
+  json variables = set_vars(std::move(start.variables), vars);
+  if (start.run.is_object()) headless.run = with_overrides(headless.run, start.run);
+  for (const auto& misfit : start.misfits)
+    out << json({{"type", "log"}, {"level", "warn"}, {"text", "flow file: left out " + misfit}}).dump() << '\n';
   // A headless record (#277), when `paperboat run/open --record` asked for one.
   std::optional<RunRecord> record;
   if (auto meta = record_meta_from_env()) {
