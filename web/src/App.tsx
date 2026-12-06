@@ -20,6 +20,7 @@ import {
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
 import type { FileEntry } from "@paperboatlab/ui/files";
+import { NeedsNotice, needShown, type NeedRow } from "@paperboatlab/ui/packages";
 import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import {
   AppSwitcher, AskOpen, HubFiles, Morph, Start, useSettings, TypedPath, Unsaved, WorkspaceWell, baseName, fileMenu, hubCommands, openAnywhere, openElsewhere, recentFor, recentMenu, shell, switchItems, tilde, useOpening,
@@ -31,6 +32,7 @@ import { Board } from "./board/Board.tsx";
 import { loadSaved, save } from "./board/boardLayout.ts";
 import { useBoardWiring } from "./board/boardWiring.ts";
 import { sceneOf, useEngine } from "./engine.ts";
+import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { bindable, liveOf, renameRef, sourceLabel } from "./variableEdits.ts";
@@ -44,7 +46,8 @@ import { SampleTimes } from "./flow/SampleTimes.tsx";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
-import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom, resolveMasks, toolkitGaps } from "./flow/pss.ts";
+import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom, resolveMasks } from "./flow/pss.ts";
+import { needRows, needsText, needsTitle, pssNeeds, refusedWords } from "./needs.ts";
 import { collapseLinks, expandLink, linkGroup, relinked, resolveLinks, sha256, type LinkNote } from "./flow/pssLinks.ts";
 import { fromGraph } from "./flow/flowGraph.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
@@ -59,10 +62,10 @@ import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { Toolkits } from "./Toolkits.tsx";
 import {
-  clearRecent, findStation, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, writePss, pssFiles, settingsIO, type Served, setWorkspace,
+  checkNeeds, clearRecent, findStation, installPackage, openPackages, getRecent, getWorkspace, listedAt, listApps, listExamples, listHub, listHubs, listSessions, openInApp, copyExample, manageRuntimes, openExample, openInMalachite, readFlow, rootOf, writePss, pssFiles, settingsIO, type Served, setWorkspace,
   installMissing, startStation, stationLog, stationStatus, stem, TYPES, writeFlow, type Finding, type HubEntry, type OpenedFile, type Place, type Root, type Status, type Which,
 } from "./hubs.ts";
-import { apartNote, fromSearch, lookedList, movedNote, named, startOf, toSearch, versionNote, type Note } from "./stationLink.ts";
+import { apartNote, fromSearch, lookedList, movedNote, named, otherWay, startOf, startedNote, toSearch, versionNote, type Note } from "./stationLink.ts";
 import type { BoardLayout, Graph, RunSettings, StationFlow, StationFlow0, StationRef, SubsystemFile } from "./protocol.ts";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
@@ -153,6 +156,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   useEffect(() => writeStored("simplicial.page", page), [page]);
   useEffect(() => writeStored("simplicial.hidden", hidden), [hidden]);
   const [consoleOpen, setConsoleOpen] = useState(false);
+  const [fileNeeds, setFileNeeds] = useState<{ file: string; f: SubsystemFile; rows: NeedRow[] }[]>([]);  // NeedsNotice, a .pss each
   const [search, setSearch] = useState<null | { at?: { x: number; y: number } }>(null);
   const [library, setLibrary] = useState(false);  // the block library, from the Flow's Add block
   const [maskOf, setMaskOf] = useState<string | null>(null);  // the group whose parameters (mask) are shown
@@ -354,8 +358,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   /** Open a flow file read from `at`: on this window's station when it is the flow's (`use`: whatever it names), else after
    *  a word: Can't find it (E1), or Open it on its station (E5); `auto` (the window opened on the file, ?open=): its
-   *  station starts, no word. */
-  const take = async (doc: StationFlow | StationFlow0, at: OpenedFile, use = false, auto = false) => {
+   *  station starts, no word; `started` (the window a switch started it in, ?start=): a station that still calls itself
+   *  another name is offered as it is, never started again (#263). */
+  const take = async (doc: StationFlow | StationFlow0, at: OpenedFile, use = false, auto = false, started = false) => {
     const made = stationOf(doc);
     const name = baseName(at.path);
     const root = rootOf(at);
@@ -368,7 +373,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     } catch { /* the page has no server of its own: by name, as before */ }
     if (!mine) {
       if (!f || !("found" in f)) return cantFind(doc, at, f);
-      return auto ? guard(() => void switchTo(f.found, at)) : otherStation(at, f.found);
+      const way = otherWay({ auto, started });
+      if (way === "started") return startedOther(doc, at);
+      return way === "switch" ? guard(() => void switchTo(f.found, at)) : otherStation(at, f.found);
     }
     const place = f && "found" in f ? f.found : null;
     guard(() => {
@@ -437,6 +444,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         { label: "New window", run: () => void switchTo(place, at, { tab: window.open("", "_blank") }) },
         { label: "Cancel" },
       ],
+    });
+  };
+  // #263: the station this window started for the flow calls itself another name than the flow's.
+  const startedOther = (doc: StationFlow | StationFlow0, at: OpenedFile) => {
+    project.tell({
+      ...startedNote(stem(at.path), stationOf(doc).name, state.engine),
+      actions: [{ label: "Open on this station", primary: true, run: () => void take(doc, at, true) }, { label: "Cancel" }],
     });
   };
   /** Find the station… (E1's): a .pst picked in the hub; another station's name asks first, then the flow opens on it. */
@@ -645,7 +659,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           if ("found" in f && await switchTo(f.found, { ...root, path: o.path }, { use: true })) return;
         }
         // auto once: after the switch (?start=) the flow is on its station; a mismatch then asks, it doesn't loop
-        await take(await readFlow(root, o.path), { ...root, path: o.path }, OPENING.use, !OPENING.start);
+        await take(await readFlow(root, o.path), { ...root, path: o.path }, OPENING.use, !OPENING.start, !!OPENING.start);
       } catch (e) { failed(`Can't open ${o.path}`, e); }
       setPending(false);
       // asked once: a reload doesn't ask again (unsaved work comes back as Restore)
@@ -744,21 +758,52 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   /** The canvas as `g` (a flow's places on the whole canvas). */
   const show = (g: Graph) => { const r = fromGraph(g, state.blocks); setNodes(r.nodes); setEdges(r.edges); };
-  /** The toolkits a .pss needs and this station hasn't, with Install or Update (toolkit.install, from the registry). */
-  const needToolkits = (what: string, f: SubsystemFile) => {
-    const gaps = toolkitGaps(f.toolkits ?? [], state.toolkits);
-    if (!gaps.length) return;
-    const say = { unknown: "isn't in the toolkit registry", missing: "isn't installed", old: "is older", newer: "is a newer major version" };
-    notes.show({
-      title: `${what} needs ${gaps.map((g) => g.name).join(", ")}`, state: "warning",
-      detail: gaps.map((g) => `${g.name}${g.want ? ` ${g.want}` : ""} ${say[g.problem]}${g.have ? ` (${g.have} here)` : ""}${(g.problem === "missing" || g.problem === "old") && !g.install ? ", and no version known to the registry matches" : ""}`).join("; ")
-        + ". Its blocks stay as lost blocks until then; installing rebuilds the engine and restarts the station.",
-      // only a version known to fit is offered (toolkitGaps)
-      actions: gaps.filter((g) => g.install).map((g) => ({
-        label: g.problem === "missing" ? `Install ${g.name} ${g.install}` : `Update ${g.name} to ${g.install}`, primary: true,
-        run: () => send({ type: "toolkit.install", name: g.name, version: g.install! }),
-      })),
+  /** What a .pss needs and you haven't (paperboat#259, #282): the kit's NeedsNotice at the top of the bay, a row per
+   *  toolkit from `paperboat package check`, each with the one install known to fit. It replaces #237's toast. A file
+   *  checked again (opened again) shows it again; hiding lasts until then. */
+  const checkFile = async (what: string, f: SubsystemFile) => {
+    const asked = pssNeeds(f);
+    if (!asked.length) return;
+    const checks = await checkNeeds(asked);
+    if (!checks) return;
+    const fresh = needRows(checks, f, state.toolkits, state.blocks);
+    setFileNeeds((all) => {
+      // a refusal stays said while the need is still unmet
+      const was = all.find((n) => n.file === what)?.rows ?? [];
+      const rows = fresh.map((r) => ({ ...r, ...(r.state !== "ok" && was.find((x) => x.name === r.name && x.work?.state === "failed")?.work ? { work: was.find((x) => x.name === r.name)!.work } : {}) }));
+      return [...all.filter((n) => n.file !== what), ...(needShown(rows).length ? [{ file: what, f, rows }] : [])];
     });
+  };
+  const setWork = (file: string, name: string, work: NeedRow["work"]) =>
+    setFileNeeds((all) => all.map((n) => (n.file !== file ? n : { ...n, rows: n.rows.map((r) => (r.name === name ? { ...r, work } : r)) })));
+  /** Install what the rows offer, one after another; a toolkit loads when the station starts, so it restarts once. */
+  const installNeeds = async (file: string, rows: NeedRow[]) => {
+    let any = false;
+    for (const r of rows) {
+      const i = r.install!;
+      setWork(file, r.name, { state: "working", text: `installing ${i.package} ${i.version}…` });
+      try {
+        await installPackage(i.package, i.version);
+        any = true;
+        setWork(file, r.name, { state: "done", text: `installed ${i.version} · restarting the station…` });
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        setWork(file, r.name, { state: "failed", text: refusedWords(i.package, why), why });
+      }
+    }
+    if (any) restartStation();
+  };
+  // the toolkits changed (an install here or anywhere, the station back after its restart): each notice checked again,
+  // so a met row ticks and the line goes once all are; not while one of its installs is at work
+  const fileNeedsNow = useRef(fileNeeds);
+  fileNeedsNow.current = fileNeeds;
+  useEffect(() => {
+    for (const n of fileNeedsNow.current) if (!n.rows.some((r) => r.work?.state === "working")) void checkFile(n.file, n.f);
+  }, [state.toolkits]);  // eslint-disable-line react-hooks/exhaustive-deps
+  /** A refusal's Details: all the CLI said, in the Console. */
+  const needDetails = (r: NeedRow) => {
+    for (const line of (r.work?.why ?? "").split("\n").filter(Boolean)) log("error", line);
+    setConsoleOpen(true);
   };
   /** A flow's links read from the workspace: what opening found, said; the toolkits each file needs, checked. */
   const openLinks = async (g: Graph, root: Root, at: string) => {
@@ -776,7 +821,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const stale = Object.keys(g.groups?.find((x) => x.id === n.group)?.values ?? {}).filter((k) => !names.has(k));
       notes.show({ title: `${name} changed`, detail: `Its instance here takes the new inside.${stale.length ? ` Kept, though it no longer has them: ${stale.join(", ")}.` : ""}`, state: "done" });
     }
-    needToolkits(name, n.file);
+    void checkFile(name, n.file);
   };
   /** Place a .pss (Edit › Place a subsystem file…): from the hub or folder, linked; else a file from elsewhere, as a copy. */
   const placePss = () => {
@@ -806,7 +851,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         source: { path: relPath(file.path, path), name: f.name, ...(f.version ? { version: f.version } : {}), sha256: await sha256(text) } }] };
       const r = await resolveLinks(placed, file.path, pssFiles(root));
       r.notes.filter((n) => n.group !== gid || n.kind !== "ok").forEach((n) => say(n, r.graph));
-      needToolkits(baseName(path), f);
+      void checkFile(baseName(path), f);
       show(r.graph);
     } catch (e) { failed(`Can't place ${baseName(path)}`, e); }
   };
@@ -818,7 +863,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const at = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
       const g = toFlow(nodes, edges, state.loaded?.flow);
       show(expandLink({ ...g, groups: [...(g.groups ?? []), { id: gid, kind: f.kind, nodes: [], pos: [Math.round(at.x), Math.round(at.y)], ...(level ? { parent: level } : {}) }] }, gid, f));
-      needToolkits(picked.name, f);
+      void checkFile(picked.name, f);
       notes.show({ title: `Placed a copy of ${picked.name}`, detail: "It isn't in a hub or folder with this flow, so it isn't linked", state: "done" });
     } catch (e) { failed(`Can't place ${picked.name}`, e); }
   };
@@ -933,10 +978,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     return typeof v === "number" && m.inputs?.length === 1 ? [[k, v, m.sources?.[m.inputs[0]]?.unit] as const] : [];  // one input: one reading
   }).slice(0, 4);
   // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
-  const span = !running && state.runDefaults.mode === "clock" && state.run ? state.traces.span() : null;
+  const span = !running && state.runDefaults.mode === "clock" && state.run ? runSpan(state.traces, state.sceneHistory) : null;
   const notch = (
     <RunNotch run={state.run ?? null} running={running} whyNot={whyNot} onRun={run} onCancel={cancel} clock={state.runDefaults.mode === "clock"}
       defaults={state.runDefaults} value={runSettings} onChange={setRun} replay={state.replay} playback={state.playback} span={span} controls={replay}
+      note={span ? thinNote(state.sceneHistory.thinned, state.sceneHistory.span(), state.sceneHistory.frames.length) : undefined}
       failed={state.failed.length ? `${state.failed[0]} failed` : undefined} onSettings={WITHOUT ? undefined : () => setRunDialog(true)}
       handle={player} />
   );
@@ -1017,6 +1063,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           <div className="pages bay">
             {ws && <HubFiles open={fly} onClose={() => setFly(false)} name={ws.name} load={() => listHub(rootOf(ws)!)} active={file?.path} onOpen={openHubFile} />}
             {opened && <ExampleBanner name={opened.name} folder={opened.to && tilde(opened.to, userHome)} onCopy={() => void copyExampleTo()} />}
+            {fileNeeds.map((n) => (
+              <NeedsNotice key={n.file} title={needsTitle(n.file, n.rows)} text={needsText(n.rows)} needs={n.rows}
+                onInstall={(r) => void installNeeds(n.file, [r])} onInstallAll={(rs) => void installNeeds(n.file, rs)}
+                onFind={() => void openPackages().catch((e) => failed("Can't open the Launcher", e))} onDetails={needDetails}
+                onHide={() => setFileNeeds((all) => all.filter((x) => x.file !== n.file))} />
+            ))}
             {showStart && (
               <div className="panel start-card">
                 <Start app="Simplicial" noun="flow" nouns="flows and stations" hubs={hubs.length > 0} recent={recent} home={userHome} opening={opener.opening}
