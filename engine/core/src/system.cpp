@@ -306,6 +306,15 @@ RunState& run_of(int32_t handle) {
   return *it->second;
 }
 
+Input& input_to_give(int32_t run, int32_t input) {
+  RunState& r = run_of(run);
+  if (r.system == 0) throw Refused{PB_E_ARGUMENT, "a flow's inputs are its blocks: only a system run takes inputs"};
+  if (r.run) throw Refused{PB_E_STATE, "the run has started: give its inputs before its first step"};
+  if (input < 0 || static_cast<std::size_t>(input) >= r.inputs.size())
+    throw Refused{PB_E_ARGUMENT, "input " + tk::integer_text(input) + " out of range: there are " + tk::integer_text(r.inputs.size())};
+  return r.inputs[static_cast<std::size_t>(input)];
+}
+
 // A system run's graph: its linked block, each given input from a source of its own.
 void build_system_run(RunState& r) {
   const System& s = system_of(r.system);
@@ -529,16 +538,6 @@ int32_t pb_run_system(int32_t system, const char* settings, size_t settings_size
   });
 }
 
-namespace {
-Input& input_to_give(int32_t run, int32_t input) {
-  RunState& r = run_of(run);
-  if (r.system == 0) throw Refused{PB_E_ARGUMENT, "a flow's inputs are its blocks: only a system run takes inputs"};
-  if (r.run) throw Refused{PB_E_STATE, "the run has started: give its inputs before its first step"};
-  if (input < 0 || static_cast<std::size_t>(input) >= r.inputs.size())
-    throw Refused{PB_E_ARGUMENT, "input " + tk::integer_text(input) + " out of range: there are " + tk::integer_text(r.inputs.size())};
-  return r.inputs[static_cast<std::size_t>(input)];
-}
-}  // namespace
 
 int32_t pb_run_table(int32_t run, int32_t input, const double* times, const double* values, uint32_t rows, int32_t interpolation) {
   return guarded([&] {

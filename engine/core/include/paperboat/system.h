@@ -115,8 +115,9 @@ PB_API(pb_run_table) int32_t pb_run_table(int32_t run, int32_t input, const doub
                                           int32_t interpolation);
 /* Input `input` from the host's u(t): paperboat_host.input (pb_host_input, below). Not guaranteed: the host computes it. */
 PB_API(pb_run_callback) int32_t pb_run_callback(int32_t run, int32_t input);
-/* The next major step: the pass at the run clock t, then the state advanced to the next step. Writes t, and for a
-   system run its outputs there into y (p values; y may be null). PB_OK, PB_DONE after the last, or a status < 0. */
+/* The next major step: the pass at the run clock t, then the state advanced to the next step. Writes t (the run
+   clock as the model saw it; a record's t is it rounded to the nanosecond, as the protocol's samples are), and for
+   a system run its outputs there into y (p values; y may be null). PB_OK, PB_DONE after the last, or a status < 0. */
 PB_API(pb_run_step) int32_t pb_run_step(int32_t run, double* y, double* t);
 /* The records sent since the last call: returns how many, and the buffers below hold them until the next call. */
 PB_API(pb_run_records) int32_t pb_run_records(int32_t run);
