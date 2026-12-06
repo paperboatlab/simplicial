@@ -11,6 +11,7 @@
 // a story's end and a block's breakpoint (a Pulse's edge), so a step of its own would step over them.
 
 #include <chrono>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -337,6 +338,9 @@ class ClockSteps {
   bool step();
   // The run clock at the start of the next step (after the last: where the last one started).
   double t() const { return t_; }
+  // Called after each step's pass, before the station objects advance: what the pass gave is in the graph's
+  // outputs then (the solver's minor steps overwrite them as it advances).
+  std::function<void()> on_pass = {};
 
  private:
   Run& run_;
@@ -377,6 +381,8 @@ class SteppedRun {
   bool unsupported() const { return unsupported_; }
   // The run, for its graph and station (null when its settings were refused).
   Run* run() { return run_.get(); }
+  // Called after each step's pass (ClockSteps::on_pass), with the run: set before the first step.
+  void on_pass(std::function<void(Run&)> f);
 
  private:
   RunSettings settings_;
