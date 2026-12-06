@@ -328,7 +328,8 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
         // something stops driving it, while its results hold for what comes after.
         story.step->on_leave = [this, release = &story.release] {
           for (const auto& [node, port] : *release)
-            if (auto it = outputs_.find(node); it != outputs_.end()) it->second.erase(port);
+            if (auto it = outputs_.find(node); it != outputs_.end() && it->second.erase(port) > 0)
+              ++outputs_shape_;  // a port gone: the wires that read it look again (#258)
         };
       }
       if (story.reset) {
