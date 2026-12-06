@@ -273,5 +273,6 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
     read its source's value and its own place in the input buffer. Those stay good while the outputs keep their shape
     (`Run::outputs_shape_`), which is bumped whenever a node's output ports change, so outputs are written through
     `Run::set_outputs`; it assigns in place when the ports are the same. A node's rate (`Node::on_clock`,
-    `rate_period`, `last_hit`) is set once by `sample_times`. `engine/bench` measures this, and its WebAssembly
-    digests must not change.
+    `rate_period`, `last_hit`) is set once by `sample_times`. A `NumericBlock` (block.hpp) runs on arrays of doubles
+    (`Run::numbers_in`, `Run::put_numbers`, `numeric_of`), its ports set by whoever makes it from the instance's
+    BlockDef; its Values forms are adapters. `engine/bench` measures this, and its WebAssembly digests must not change.
