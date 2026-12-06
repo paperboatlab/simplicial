@@ -1,6 +1,8 @@
 # The run core builds for WebAssembly (#255): nothing in paperboat_run or paperboat_toolkit reaches the host.
 # A source of either, or a header of theirs, that includes a host header fails here, natively, before the
-# WebAssembly build would. FILES: the sources and headers to read, separated by "|".
+# WebAssembly build would. It reads #include lines only; the link-level half is paperboat_core_tests, which links
+# paperboat::run alone, so a run core symbol that needs the host fails its link. FILES: the sources and headers to
+# read, separated by "|".
 if(NOT DEFINED FILES)
   message(FATAL_ERROR "core_boundary_test.cmake needs FILES")
 endif()

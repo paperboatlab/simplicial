@@ -24,9 +24,10 @@ sdk=wasi-sdk-$WASI_SDK_VERSION-$sdk_arch-linux
 wt=wasmtime-v$WASMTIME_VERSION-$wt_arch-linux
 mkdir -p "$dir"
 
-# fetch <url> <file> <sha256>: download once, check, unpack; an archive that fails its check is removed
+# fetch <url> <file> <sha256> <tree>: download the archive once and keep it; check it against the pin on every run
+# (a cache restores it); unpack it only when its tree is missing. An archive that fails its check is removed.
 fetch() {
-  local url=$1 file=$dir/$2 sha=$3
+  local url=$1 file=$dir/$2 sha=$3 tree=$dir/$4
   if [ ! -f "$file" ]; then
     curl -sSfL --retry 3 -o "$file.part" "$url"
     mv "$file.part" "$file"
@@ -36,11 +37,9 @@ fetch() {
     echo "wasm_toolchain.sh: $url: sha256 differs from the pinned one" >&2
     exit 1
   fi
-  tar -xf "$file" -C "$dir"
+  [ -d "$tree" ] || tar -xf "$file" -C "$dir"
 }
-[ -x "$dir/$sdk/bin/clang++" ] ||
-  fetch "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION%%.*}/$sdk.tar.gz" "$sdk.tar.gz" "$sdk_sha"
-[ -x "$dir/$wt/wasmtime" ] ||
-  fetch "https://github.com/bytecodealliance/wasmtime/releases/download/v$WASMTIME_VERSION/$wt.tar.xz" "$wt.tar.xz" "$wt_sha"
+fetch "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION%%.*}/$sdk.tar.gz" "$sdk.tar.gz" "$sdk_sha" "$sdk"
+fetch "https://github.com/bytecodealliance/wasmtime/releases/download/v$WASMTIME_VERSION/$wt.tar.xz" "$wt.tar.xz" "$wt_sha" "$wt"
 echo "WASI_SDK_PREFIX=$dir/$sdk"
 echo "WASMTIME=$dir/$wt/wasmtime"
