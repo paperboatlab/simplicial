@@ -9,9 +9,16 @@ is WebAssembly at most 1.5× native on these fixtures.
 ```sh
 scripts/bench.sh                                     # native and Wasmtime, 60 s of each fixture, and the table
 NATIVE_ONLY=1 scripts/bench.sh --fixture pid-position --solver rk4
-engine/build/bench/paperboat_bench engine/bench --check engine/bench/identity.txt   # ctest bench_identity
-engine/build/bench/paperboat_bench engine/bench --write engine/bench/identity.txt   # numbers changed on purpose
+# natively, a change against the build before it: digests from the base, then a check after the change
+engine/build/bench/paperboat_bench engine/bench --write /tmp/before.txt
+engine/build/bench/paperboat_bench engine/bench --check /tmp/before.txt
 ```
+
+`identity.txt` holds WebAssembly's digests, the same bits on every platform. ctest `bench_identity` checks them in
+the `wasm-tests` build (`PRESET=wasm-tests scripts/build_wasm.sh && scripts/test_wasm.sh`, as CI does). A change that
+alters the numbers on purpose rewrites them (`--write`, run under Wasmtime) and says why. Native bits depend on the
+compiler and the C library: CI's Linux x86_64 differs from a developer's. So a native change is checked against the
+build before it, as above, until W4 ([#257](https://github.com/paperboatlab/simplicial/issues/257)) pins them.
 
 ## Fixtures
 
@@ -22,7 +29,7 @@ engine/build/bench/paperboat_bench engine/bench --write engine/bench/identity.tx
 | `block-chain` | Blocks | rk4, rk45 | 22 built-in scalar blocks, including transfer functions, a PID, saturations, a limited integrator (zero crossings) and a derivative. |
 | `discrete` | Blocks | rk4 | Discrete blocks at several rates (zero-order hold, discrete integrator, unit delay with an offset, rate transition, a z-domain transfer function) feeding a continuous integrator. |
 
-The digests in `identity.txt` are over 3 s of each fixture. The timings default to 60 s.
+The digests are over 3 s of each fixture. The timings default to 60 s.
 
 ## Where they came from
 

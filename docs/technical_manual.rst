@@ -347,10 +347,11 @@ digest of every record. A NaN is counted as one value in the digest.
 
 The digests make a test, ``bench_identity``, over 3 s of each fixture. A change that should leave the
 numbers alone keeps them. A change that alters the numbers on purpose rewrites them with ``paperboat_bench
-engine/bench --write <file>`` and says why. WebAssembly gives the same bits on every platform, so its digests
-(``identity.txt``) hold everywhere. Native bits depend on the platform's maths library and compiler until
-`simplicial#257 <https://github.com/paperboatlab/simplicial/issues/257>`_ pins them. So the native digests
-(``identity-linux-x86_64.txt``) are checked on Linux x86_64 only, which is CI's platform. ``engine/bench/README.md``
+engine/bench --write <file>`` and says why. The committed digests (``identity.txt``) are WebAssembly's, the same bits
+on every platform, and the test runs in the ``wasm-tests`` build, as CI's. Native bits depend on the compiler and the C
+library until `simplicial#257 <https://github.com/paperboatlab/simplicial/issues/257>`_ pins them (CI's Linux x86_64
+and a developer's differ). So natively a change is checked against the digests of the build before it, with
+``--write`` on the base and ``--check`` after. ``engine/bench/README.md``
 says where each fixture came from.
 
 The run core's tests

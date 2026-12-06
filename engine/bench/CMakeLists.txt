@@ -8,17 +8,11 @@ target_include_directories(paperboat_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(paperboat_bench PRIVATE paperboat::run paperboat_warnings)
 
 # The fixtures' results, bit for bit: a change that should leave the numbers alone (the fast path, E1) keeps
-# these digests; one that changes them on purpose rewrites them (paperboat_bench <dir> --write <file>) and says why.
-# WebAssembly gives the same bits on every platform: identity.txt. Natively the bits depend on the platform's maths
-# library and compiler until W4 (#257) pins them, so the native digests are Linux x86_64's (CI's) and checked there.
-if(PAPERBOAT_BUILD_TESTS)
-  if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
-    set(_pb_identity identity.txt)
-  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
-    set(_pb_identity identity-linux-x86_64.txt)
-  endif()
-  if(_pb_identity)
-    add_test(NAME bench_identity
-      COMMAND paperboat_bench ${CMAKE_CURRENT_SOURCE_DIR} --check ${CMAKE_CURRENT_SOURCE_DIR}/${_pb_identity})
-  endif()
+# identity.txt's digests; one that changes them on purpose rewrites them (paperboat_bench <dir> --write <file>) and
+# says why. They are WebAssembly's, the same bits on every platform, so the test is the wasm-tests build's. Native bits
+# depend on the compiler and the C library (one Linux x86_64 machine's differ from CI's) until W4 (#257): there a
+# change is checked against the digests of the build before it, by hand (README.md).
+if(PAPERBOAT_BUILD_TESTS AND CMAKE_SYSTEM_NAME STREQUAL "WASI")
+  add_test(NAME bench_identity
+    COMMAND paperboat_bench ${CMAKE_CURRENT_SOURCE_DIR} --check ${CMAKE_CURRENT_SOURCE_DIR}/identity.txt)
 endif()
