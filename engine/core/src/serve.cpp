@@ -31,6 +31,7 @@
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/core/examples.hpp"
 #include "paperboat/core/hubs.hpp"
+#include "paperboat/core/subsystems.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/remote.hpp"
 #include "paperboat/core/server.hpp"
@@ -430,7 +431,8 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   const bool launcher = path == "/__paperboat/launcher";
   const bool example = path == "/__paperboat/examples" || path == "/__paperboat/example/open" || path == "/__paperboat/example/copy";
   const bool package = path == "/__paperboat/package/check" || path == "/__paperboat/package/install";
-  if (!path.starts_with("/__paperboat/hub") && !station && !store && !launcher && !example && !package) return nullptr;
+  const bool shelf = path == "/__paperboat/subsystems";
+  if (!path.starts_with("/__paperboat/hub") && !station && !store && !launcher && !example && !package && !shelf) return nullptr;
   if (!from_here(remote)) return respond(403, "text/plain", "hubs are only for this computer\n");
   const std::string cli = paperboat_cli();
   if (launcher) {  // Run › Manage runtimes…: the Launcher on its Runtimes page (paperboat#69); ?page=packages: Find in Packages…
@@ -448,6 +450,8 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   }
   if (station) return station_route(path, request, cli);
   if (package) return package_route(path, request, cli);
+  // the block library's Subsystems shelf: the .pss files packages installed (subsystems.hpp), each with what it holds
+  if (shelf) return respond(200, "application/json", subsystems::shelf().dump());
   if (store) return workspace_route(path, request, cli);
   if (path == "/__paperboat/hubs") return respond(200, "application/json", hubs::list(cli).dump());
   // the hub's other apps (paperboat-ui#129): the installed ones and the types each opens (`app list`, apps.toml

@@ -12,6 +12,7 @@ import { parsePss } from "./flow/pss.ts";
 import { parseFlow } from "./project.ts";
 import type { NeedCheck } from "@paperboatlab/ui/packages";
 import type { Need } from "./needs.ts";
+import type { ShelfPss } from "./flow/librarySearch.ts";
 
 export { parseFlow };
 
@@ -146,6 +147,18 @@ export async function checkNeeds(needs: Need[]): Promise<NeedCheck[] | { refused
  *  CLI's words. */
 export const installPackage = async (name: string, version: string) =>
   void (await ask(`/__paperboat/package/install?${new URLSearchParams({ package: name, version })}`, page()));
+/** The block library's Subsystems shelf: the .pss files packages installed (paperboat#259, #282), each read as a .pss
+ *  is (one this page can't open is left out); none when the page has no server of its own. */
+export async function listSubsystems(): Promise<ShelfPss[]> {
+  try {
+    const rows = (await (await ask("/__paperboat/subsystems")).json()) as ShelfPss[];
+    return (Array.isArray(rows) ? rows : []).flatMap((r) => {
+      try { return [{ ...r, pss: parsePss(JSON.stringify(r.pss)) }]; } catch { return []; }
+    });
+  } catch {
+    return [];
+  }
+}
 /** Paperboat's examples for Simplicial (`paperboat example list`, paperboat#72): Ctrl+K's Open example: <name>. None
  *  without Paperboat, or when the page has no server of its own. */
 export async function listExamples(): Promise<Example[]> {

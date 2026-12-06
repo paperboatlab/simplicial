@@ -169,7 +169,7 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
                                            "/__paperboat/hubs", "/__paperboat/examples", "/__paperboat/station/log?port=1",
                                            "/__paperboat/station/find?name=x", "/__paperboat/hub/files?folder=" + root.string(),
                                            "/__paperboat/hub/apps", "/__paperboat/hub/sessions", "/__paperboat/package/check",
-                                           "/__paperboat/package/install"};
+                                           "/__paperboat/package/install", "/__paperboat/subsystems"};
   for (const auto& route : routes) {
     INFO(route);
     for (const std::string& ok : {here, "localhost:" + std::to_string(port), "[::1]:" + std::to_string(port)})
@@ -277,6 +277,30 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
     if (line.starts_with("package ")) lines.push_back(line);  // the server asks other things as it starts (hub list, …)
   CHECK(lines == std::vector<std::string>{"package check --needs " + needs + " --json", "package install control@0.3.1", "package install mpc@0.2.0"});
 
+  core::ProcessRunner::kill_pid(pid);
+  fs::remove_all(root);
+}
+
+TEST_CASE("the page server gives the library shelf the subsystems packages installed (paperboat#259)") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_shelf_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  fs::create_directories(root / "home" / "subsystems" / "mytools");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "home" / "subsystems" / "mytools" / "tank.pss") << R"({"paperboat": 1, "kind": "subsystem", "name": "tank"})";
+  const int port = test_port();
+  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
+                                                    {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_HOME", (root / "home").string()},
+                                                     {"PAPERBOAT_BIN", "/nonexistent/paperboat"}},
+                                                    root / "web.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  const std::string shelf = answer_of(port, "GET", "/__paperboat/subsystems");
+  CHECK(shelf.starts_with("HTTP/1.1 200"));
+  CHECK(shelf.find(R"([{"file":"tank.pss","package":"mytools","pss":{"kind":"subsystem","name":"tank","paperboat":1}}])") != std::string::npos);
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
 }

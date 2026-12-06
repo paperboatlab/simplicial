@@ -197,6 +197,10 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` or ``.pss
    package check --needs <json> --json``, a row per need; the install is ``paperboat package install
    <package>@<version>``, its refusal ``502`` with the CLI's words. From the page only.
 
+``GET /__paperboat/subsystems``
+   The block library's Subsystems shelf: ``[{"package", "file", "pss"}]``, every ``.pss`` the packages installed
+   (``$PAPERBOAT_HOME/subsystems/<package>/``), with what it holds.
+
 ``GET /__paperboat/station/find?hub=&path=`` (``?folder=&path=``, or ``?name=&version=``)
    ``{"found": {"where": "path" | "workspace" | "installed" | "running", "path", "name", "version",
    "sha256"?, "port"?}}``, or ``{"missing": {"name", "version"?}, "looked": [{"where", "at"?}]}``.
