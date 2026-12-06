@@ -1,3 +1,6 @@
+# The tests run Values blocks on purpose (deprecated, removed at 1.0, #258): no deprecation warning for them.
+add_compile_definitions(PAPERBOAT_ALLOW_VALUES_BLOCKS)
+
 # The run core's tests (#255): the test files that need only paperboat::run (the run, its blocks, the solvers),
 # with no host, process, socket or thread. Natively they are a ctest each; a WebAssembly build (PAPERBOAT_CORE_ONLY
 # with PAPERBOAT_BUILD_TESTS, CMakePresets.json's "wasm-tests") runs the same binary under Wasmtime
@@ -22,6 +25,9 @@ add_executable(paperboat_core_tests
   nan_test.cpp
   sample_test.cpp
   system_test.cpp
+  outputs_shape_test.cpp
+  numeric_block_test.cpp
+  numeric_model_test.cpp
 )
 target_link_libraries(paperboat_core_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
 target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
@@ -77,6 +83,8 @@ add_test(NAME run_core_reaches_no_host
 
 # The release tarball's folder (scripts/pack.sh) opens a flow on its scratchpad (#92).
 if(UNIX)
+  # scripts/build_wasm.sh with an absolute BUILD_DIR, and a relative one (#305): a stand-in cmake, nothing built
+  add_test(NAME build_wasm_takes_any_build_dir COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/build_wasm_dir_test.sh)
   add_test(NAME release_opens_on_scratchpad COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/release_test.sh ${CMAKE_BINARY_DIR})
 endif()
 
@@ -192,3 +200,10 @@ add_dependencies(paperboat_tests toolkit_signal_probe)
 
 include(Catch)
 catch_discover_tests(paperboat_tests)
+
+# The installed SDK's version rule: a 0.1 station configures against a newer 0.x SDK (sdk_version_test.cmake).
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../CMakeLists.txt" _pb_version_rule REGEX "PaperboatConfigVersion.cmake COMPATIBILITY")
+string(REGEX REPLACE ".*COMPATIBILITY ([A-Za-z]+).*" "\\1" _pb_version_rule "${_pb_version_rule}")
+add_test(NAME sdk_version_accepts_older_0x
+  COMMAND ${CMAKE_COMMAND} "-DCOMPATIBILITY=${_pb_version_rule}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sdk-version-test"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_version_test.cmake)

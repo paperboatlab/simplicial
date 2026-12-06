@@ -128,7 +128,10 @@ A Model as a dynamical system
 A station object that is a ``paperboat::Model`` (``paperboat/toolkit/model.hpp``) is a dynamical system:
 dx/dt = f(t, x, u) is ``derivatives(t, x, in)``, and y = g(t, x, u) is ``outputs(t, x, in)``
 (`simplicial#256 <https://github.com/paperboatlab/simplicial/issues/256>`_). The station ABI (W2) calls the two
-directly, and a run calls them through the Model's linked block:
+directly, and a run calls them through the Model's linked block. A ``NumericModel`` has the same on arrays
+(``derivatives_into``, ``outputs_into``, ``events_into``, ``take_event``, :doc:`stations`), and the Values forms
+below are its adapters; ``Values`` Models are deprecated and removed at 1.0
+(`simplicial#258 <https://github.com/paperboatlab/simplicial/issues/258>`_):
 
 - **outputs(t, x, in)** gives the linked block's outputs. A run calls it at every pass, at the pass's time and
   state, and at the solver's minor steps when a continuous state reads them. It defaults to ``read()``, so a
@@ -206,7 +209,7 @@ Conventions:
   gives them.
 
 **A hybrid system** is one with events: ``pb_system_count(s, PB_EVENTS) > 0``, counted once when it is made, at
-t = 0 from its start with every input at 0.
+t = 0 from its start with every input at 0 (a ``NumericModel``'s ``event_count()``).
 
 - Its kind stays ``PB_KIND_ODE``. It is never linear: ``pb_system_matrices`` gives ``PB_E_UNSUPPORTED``.
 - ``PB_DISCRETE`` lists its discrete states' names and units. ``pb_system_discrete`` and
@@ -261,6 +264,15 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
   program and isn't read. ``engine/cmake/station_module/`` is the project that builds it, and
   ``paperboat_add_station_module`` (``engine/cmake/StationModule.cmake``) makes a module target in any
   WebAssembly build of the engine.
+- **The WebAssembly SDK.** ``scripts/build_wasm_sdk.sh <prefix>`` installs the run core for WebAssembly under
+  ``<prefix>``: its static libraries (SUNDIALS included), headers, the module's entry and
+  ``lib/cmake/Paperboat``, whose ``find_package(Paperboat)`` defines ``paperboat_add_station_module``, with a copy
+  of the ``station_module`` project (``lib/cmake/Paperboat/station_module``) that builds against that SDK. With
+  ``PAPERBOAT_SDK=<prefix>``, ``build_station_module.sh`` uses it instead of the engine's sources, with no
+  network. Paperboat's build image carries it (`paperboat#300 <https://github.com/paperboatlab/paperboat/issues/300>`_).
+  The SDK's place is mapped to ``/paperboat/sdk``, so a module is the same bytes wherever the SDK is installed, and
+  the same as one built from the engine's sources. ``PAPERBOAT_BUILD_IMAGE`` (the image's name and version) is what
+  ``station.wasm.json`` records as ``build_image``. ``scripts/test_wasm_sdk.sh`` checks it all.
 - **The entry.** The module is a WASI reactor. A host instantiates it, calls ``_initialize``, then the station
   ABI. At ``pb_open`` the entry runs the station's ``main()`` once. Inside a module, ``paperboat::main`` keeps the
   ``Station`` for the ABI instead of serving. ``load_descriptor_file`` reads the descriptor text the host handed
@@ -303,8 +315,8 @@ In a .pst
 A ``.pst`` carries the module next to the station's C++ project, which stays its source.
 ``scripts/package_station.py pack`` (``paperboat pack``) takes ``station.wasm`` from the station's top folder, or
 from ``build-wasm/`` where ``scripts/build_station_module.sh`` puts it. It needs the ``station.wasm.json`` the
-build wrote beside the module: the ABI it exports (``PB_SYSTEM_ABI``), what built it, and the hash of the sources
-it was built from. A module without one isn't packed. ``build-wasm/`` and ``station.wasm.json`` aren't packed
+build wrote beside the module: the ABI it exports (``PB_SYSTEM_ABI``), what built it, the hash of the sources
+it was built from, and the module's own ``sha256``. A module without one isn't packed. ``build-wasm/`` and ``station.wasm.json`` aren't packed
 themselves. ``PACKAGE.json`` gets:
 
 .. code-block:: json
@@ -317,12 +329,74 @@ themselves. ``PACKAGE.json`` gets:
   (``engine/cmake/station_module_about.cmake``), and ``pack`` computes it again from the station's folder: a
   module built before a source changed, or a file was added or removed, isn't packed, and ``pack`` says to
   rebuild it with ``scripts/build_station_module.sh``. ``test_station_module.sh`` checks the two hashes agree.
+- **Never a module changed after its build.** ``station.wasm.json``'s ``sha256`` is the module's as its build wrote
+  it; ``pack`` refuses a module whose bytes are no longer those (patched or swapped since), or a
+  ``station.wasm.json`` that doesn't give it (a build from before 0.2.0), and says to rebuild it.
   ``pack`` owns this check; W3 keeps it when it moves the build into the build image.
 - ``format`` stays 0, so older readers ignore the key. A station without a module packs as before, with no key.
 - ``build_image`` names the pinned wasi-sdk and the engine's version until paperboat's build image exists (W3).
 - ``unpack`` verifies by default (``--no-verify`` skips it). It refuses a package whose module is missing or isn't the bytes its ``sha256`` names, whatever
   the files list says. ``info`` shows the module.
 - A ``.pst`` without a module, or with an older ABI, is rebuilt in the build image (W3), not here.
+
+The engine benchmark
+~~~~~~~~~~~~~~~~~~~~
+
+``engine/bench/`` measures the run core. It is where the engine fast path
+(`simplicial#258 <https://github.com/paperboatlab/simplicial/issues/258>`_) is measured: WebAssembly at most
+1.5 times native. ``paperboat_bench`` runs four fixtures, each a flow on a station:
+
+- ``pid-position``: QA's MotorMSDLumped, a generated Modelica model, under a PID.
+- ``modelica-pid``: QA's MotorMSDPID, a model holding its own PID.
+- ``block-chain``: 22 built-in blocks.
+- ``discrete``: discrete blocks at several rates.
+
+The bench runs each fixture through ``core::run`` with a record sink, as a host runs a flow headless. For each
+fixture and solver it gives the median of seven runs after a warm-up, the time per major step, and an FNV-1a
+digest of every record. A NaN is counted as one value in the digest.
+
+.. code-block:: sh
+
+   scripts/bench.sh                    # native and Wasmtime, 60 s of each fixture, and the table
+   NATIVE_ONLY=1 scripts/bench.sh --fixture block-chain --solver rk4
+
+The digests make a test, ``bench_identity``, over 3 s of each fixture. A change that should leave the
+numbers alone keeps them. A change that alters the numbers on purpose rewrites them with ``paperboat_bench
+engine/bench --write <file>`` and says why. The committed digests (``identity.txt``) are WebAssembly's, the same bits
+on every platform, and the test runs in the ``wasm-tests`` build, as CI's. Native bits depend on the compiler and the C
+library until `simplicial#257 <https://github.com/paperboatlab/simplicial/issues/257>`_ pins them (CI's Linux x86_64
+and a developer's differ). So natively a change is checked against the digests of the build before it, with
+``--write`` on the base and ``--check`` after. ``engine/bench/README.md``
+says where each fixture came from.
+
+The engine fast path
+~~~~~~~~~~~~~~~~~~~~
+
+`simplicial#258 <https://github.com/paperboatlab/simplicial/issues/258>`_ makes a step cheaper in small PRs, each
+keeping the benchmark's WebAssembly digests. What it has done so far:
+
+- **A step looks nothing up by name.** The run resolves the wiring once when it starts. Each wire keeps where it
+  last read its source's value and where that value goes in the block's inputs. A block's outputs are written into
+  its outputs in place when it gives the same ports as before. Only when they change (a port added or dropped) does
+  every wire look its source up again. A node's sample time (on the clock, or a rate of its own with its last hit)
+  is the node's own field, not an entry in a table by its id.
+- **Blocks of numbers on arrays.** A ``NumericBlock`` (:doc:`stations`) takes its inputs and gives its outputs as
+  arrays of doubles. The run fills a node's input array from its wires and writes its outputs into the node's
+  output map in place, so a block further on, a monitor or a Values block reads them as before. Its derivatives and
+  zero crossings go straight into the solver's and the event finder's arrays. Converted so far:
+  - Gain, Sum, Saturation, Absolute, Deadband, Arithmetic, Hypot and Wrap angle;
+  - every generator (``Generator``, the expression generators Step, Sine, Pulse…, and Clock);
+  - the transfer-function family (Transfer function, Zero-pole-gain, Derivative: ``Lti`` and ``Designed``);
+  - Integrator and PID;
+  - Zero-order hold, Discrete integrator, Rate transition and Relay.
+
+  The rest follow. A block that carries any kind of value (Unit delay) keeps ``Values``. ``Values`` blocks of
+  numbers are deprecated and removed at 1.0.
+- **Models of numbers.** A ``NumericModel`` (:doc:`stations`) gives its derivatives, outputs and event functions
+  into arrays from x and u as arrays. In a run, u is its linked block's input array and its outputs are written in
+  place, as a numeric block's. The station ABI hands it the host's x, u, dx, y and g as they are. ``Values``
+  Models are deprecated with ``Values`` blocks. QA's Articula stations in the benchmark are still ``Values``
+  Models: they move when Articula's generator does (:doc:`stations`, "What Articula's generator changes").
 
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~

@@ -7,7 +7,134 @@ everything it shows (blocks, station objects, the starter graph, the scene) from
 C++ stations
 ------------
 
-.. note:: Not written yet: ``Block``, ``StationObject``, the descriptor, building against the engine.
+.. note:: Not written yet: ``StationObject``, the descriptor, building against the engine.
+
+**Which engine a C++ station builds against.** Its ``CMakeLists.txt`` asks for an installed SDK with
+``find_package(Paperboat 0.1 CONFIG REQUIRED)`` (``paperboat new --cpp`` and Articula's exports write that line).
+Any newer 0.x SDK satisfies it, since the engine's C++ API only adds within 0.x: a station written for 0.1 builds
+against 0.2 unchanged. 1.0 will refuse it, and an SDK older than the one a station asks for refuses it too.
+
+A block of numbers
+~~~~~~~~~~~~~~~~~~
+
+A block whose ports are all numbers derives from ``paperboat::NumericBlock``. Its inputs and outputs are arrays of
+doubles in its ports' order. An unwired input reads 0, and ``ports.wired(i)`` says whether input ``i`` is wired.
+The engine calls these forms directly, with no map made per call
+(`simplicial#258 <https://github.com/paperboatlab/simplicial/issues/258>`_):
+
+.. code-block:: cpp
+
+   struct Scale final : paperboat::NumericBlock {
+     explicit Scale(const paperboat::Values& params) : gain(paperboat::get_or(params, "gain")) {}
+     void step_into(const paperboat::Context&, paperboat::Ports ports) override { ports.out[0] = gain * ports.in[0]; }
+     double gain;
+   };
+
+Each form of ``Block`` has a numeric one:
+
+=====================================  ========================================================
+``Block`` (Values)                     ``NumericBlock``
+=====================================  ========================================================
+``step(ctx, in) -> outputs``           ``step_into(ctx, ports)``: ``ports.in`` to ``ports.out``
+``outputs()`` (no feedthrough)         ``outputs_into(out)``
+``outputs_for(ctx, in)``               ``outputs_for_into(ctx, ports)``, false if it can't
+``derivatives(ctx, in)``               ``derivatives_into(ctx, in, dx)``
+``zero_crossings(ctx, in)``            ``zero_crossing_count()`` and ``zero_crossings_into(ctx, in, g)``
+=====================================  ========================================================
+
+The rest (``states``, ``state``, ``set_state``, ``feedthrough``, ``stateless``, ``set_param``,
+``next_breakpoint``, ``linearize``, ``entities``) is the same for both.
+``NumericBlock``'s Values forms are adapters to the numeric ones. An analysis, a block run element by element on a
+vector, or a Step flow call them, by the port ids the engine gives the block.
+
+**Values blocks are deprecated** (the owner's decision, 2026-12-06): a block of numbers on ``Values`` is removed
+at 1.0. Until then the engine runs it as before, and ``define_block`` prints a compile-time deprecation warning
+naming it. A block with vector, table, text or handle ports keeps ``Values``. It declares
+``static constexpr bool values_ports = true;`` and the warning goes away.
+
+To move a block to numbers:
+
+1. Derive from ``paperboat::NumericBlock`` instead of ``paperboat::Block``.
+2. Replace ``step`` with ``step_into``. ``get_or(in, "u")`` becomes ``ports.in[i]``, where ``i`` is ``u``'s place
+   in the block's inputs. ``in.contains("u")`` becomes ``ports.wired(i)``. Write each output into ``ports.out[j]``,
+   in the block's outputs' order.
+3. Do the same for whichever of ``outputs``, ``outputs_for``, ``derivatives`` and ``zero_crossings`` it has, with
+   the table above.
+4. Change nothing else. The results are the same bits.
+
+A Model of numbers
+~~~~~~~~~~~~~~~~~~
+
+A station object that is a dynamical system derives from ``paperboat::NumericModel`` (``model.hpp``). Its state x
+is an array in ``states()``' order, u its linked block's inputs in their ports' order (an unwired one reads 0), and y
+its outputs in theirs. The engine and the station ABI call these forms directly, with no map made per call
+(`simplicial#258 <https://github.com/paperboatlab/simplicial/issues/258>`_):
+
+.. code-block:: cpp
+
+   struct Tank final : paperboat::NumericModel {
+     explicit Tank(const paperboat::Values& p) : NumericModel({paperboat::get_or(p, "x0")}), tau(paperboat::get_or(p, "tau", 1)) {}
+     void derivatives_into(double, std::span<const double> x, std::span<const double> u, std::span<double> dx) const override {
+       dx[0] = (u[0] - x[0]) / tau;
+     }
+     void outputs_into(double, std::span<const double> x, std::span<const double>, std::span<double> y) const override {
+       y[0] = x[0];
+     }
+     std::vector<paperboat::Entity> entities(const std::string&, double) const override { return {}; }
+     double tau;
+   };
+
+Each of ``Model``'s Values forms has a numeric one:
+
+=========================================  ===========================================================
+``Model`` (Values)                         ``NumericModel``
+=========================================  ===========================================================
+``derivatives(t, x, in) -> dx``            ``derivatives_into(t, x, u, dx)``
+``outputs(t, x, in) -> outputs``           ``outputs_into(t, x, u, y)``: y is zeros on entry
+``events(t, x, in) -> g``                  ``event_count()`` and ``events_into(t, x, u, g)``
+``on_event(which, t, x, in)``              ``take_event(which, t, x, u)``: x changed in place
+``read()``                                 none: the adapter gives ``outputs_into`` at its last step
+=========================================  ===========================================================
+
+Without feedthrough, ``outputs_into`` gets u as zeros, as ``outputs`` gets no inputs. The rest (``feedthrough``,
+``states``, ``linear``, ``d()`` and ``discrete()``, ``discrete_states``, the solver and ``entities``) is the same
+for both. ``NumericModel``'s Values forms are adapters to the numeric ones, by the port ids its linked block has:
+``define_object`` and the engine set them (``set_ports``).
+
+**Values Models are deprecated** with Values blocks (the owner's decision, 2026-12-06), and removed at 1.0. Until
+then the engine runs them as before, and ``define_object`` prints a compile-time deprecation warning naming one.
+
+To move a Model to numbers:
+
+1. Derive from ``paperboat::NumericModel`` instead of ``paperboat::Model``.
+2. Replace ``derivatives`` with ``derivatives_into``. ``get_or(in, "u")`` becomes ``u[i]``, where ``i`` is ``u``'s
+   place in the linked block's inputs. Write each derivative into ``dx[k]``.
+3. Replace ``outputs`` with ``outputs_into``, writing each output into ``y[j]`` in the linked block's outputs'
+   order. Drop ``read()``: a NumericModel's is its outputs. A Model that has only ``read()`` moves it into
+   ``outputs_into``.
+4. With events, replace ``events`` with ``event_count`` and ``events_into``, and ``on_event`` with ``take_event``.
+5. Drop a ``step`` override that only held the inputs for ``read()``: the adapter holds them.
+6. Change nothing else. The results are the same bits.
+
+What Articula's generator changes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A station Articula generates from a Modelica model (``articula generate``, ODE and linear paths) moves as above:
+
+- The generated class derives from ``paperboat::NumericModel``.
+- ``eval(t, x, in)`` takes ``std::span<const double> x`` and ``std::span<const double> u``. Its inputs are read as
+  ``v.u = u[0]``, in the linked block's inputs' order (the ``.inputs`` it writes in ``register_…``), not with
+  ``get_or``.
+- ``derivatives`` becomes ``derivatives_into(t, x, u, dx)``, writing ``dx[k] = v.der_…`` in the states' order.
+- ``outputs`` becomes ``outputs_into(t, x, u, y)``, writing ``y[j] = v.…`` in the linked block's outputs' order.
+  ``read()``, the ``step`` override, and the members it holds the inputs in (``in_``, ``t_``) go.
+- A hybrid model's ``events`` becomes ``event_count()`` (the number of its zero-crossing functions) and
+  ``events_into``, and ``on_event`` becomes ``take_event``, with x as a span changed in place. Its discrete state
+  stays ``discrete()`` and ``d()``.
+- ``feedthrough``, ``states``, ``linear``, ``discrete_states``, the props, ``Params`` and ``register_…`` stay
+  as they are.
+
+The station ABI is unchanged: it already passes flat arrays, and now hands them to a NumericModel as they are.
 
 Python and Julia stations
 -------------------------
@@ -166,9 +293,13 @@ Running one headless
 ``<station> --run`` runs the starter once, as fast as it can, and prints every protocol message
 as one JSON line on stdout; it exits 0 when the run is done and 1 when it failed. ``--duration S``,
 ``--psf name.psf`` and ``--var name=value`` change what it runs. Only the protocol reaches stdout:
-the engine writes it to a copy of stdout taken at start and points stdout at stderr while the
-station runs, so whatever the station's code or a library prints (an FMU's runtime writes its log
-to stdout) goes to stderr, line by line, and every stdout line parses. The copy isn't inherited: a
+the engine writes it to a copy of stdout taken as the process starts and points stdout at stderr,
+so whatever the station's code or a library prints (an FMU's runtime writes its log to stdout) goes
+to stderr, line by line, and every stdout line parses. That holds from before the station's
+``main()``: its first lines and its static constructors' print to stderr too. Only what a shared
+library prints as it loads, before the engine's own start, can still reach stdout; on macOS and
+Windows a static constructor in the station's program that runs before the engine's can too, as
+they run in link order. The copy isn't inherited: a
 program the station starts and leaves running doesn't hold the output open, so a reader sees its end
 when the station ends. On Windows the process's standard output handle is pointed at stderr too (for
 code on another C runtime), and the lines end in ``\n`` as everywhere.

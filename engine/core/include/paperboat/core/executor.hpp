@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -133,6 +134,17 @@ class Run {
   [[nodiscard]] Calling calling(std::string_view node) { return {ctx_, node, failed_}; }
   // Its inputs now (a buffer of its own, valid until it is asked again). Unconnected ones are absent.
   const toolkit::Values& inputs_of(const Node& node);
+  // The outputs' shape (#258): bumped whenever a node's output ports change, so wires look their source up again.
+  std::uint64_t outputs_shape_ = 1;
+  // `next` as `out`, value by value in place when it has the same ports (no map node made or freed, the wires'
+  // places stay good), else whole, with the shape bumped.
+  void set_outputs(toolkit::Values& out, toolkit::Values&& next);
+  // A numeric block's inputs (#258): into node.x in port order (absent: 0), with which are wired.
+  std::uint64_t numbers_in(const Node& node);
+  // node.y into its outputs, in place.
+  void put_numbers(Node& node);
+  // Calls a numeric node's step_into: its outputs from its inputs (feedthrough), or its inputs taken.
+  void step_numbers(Node& node, toolkit::NumericBlock& block);
 
   // True once the user cancelled; logs it. The executor then returns "cancelled".
   bool cancelled();
@@ -242,12 +254,16 @@ class Run {
   // inputs' (continuous if any is, else discrete if any is, else constant). Sent as run.sample_times.
   struct Continuous {
     toolkit::Model* model = nullptr;  // a Model's state, else
+    toolkit::NumericModel* numeric = nullptr;  // (that Model, when it is one of numbers: no maps, #258)
     Node* block = nullptr;            // a block's continuous states
     const Node* linked = nullptr;     // the Model's linked block, if it has one: its inputs
     const StoryStep* story = nullptr; // the story it is in, if any: integrated only while it is active
     std::size_t size = 0;
     toolkit::solve::State scratch = {};  // its part of a minor step's state, reused
   };
+  // A NumericModel's inputs as numbers (#258): its linked block's, else all 0.
+  std::span<const double> model_inputs(const Continuous& c);
+  std::vector<double> no_inputs_ = {};
   void sample_times();
   // dX/dt at (t, X) for every continuous state, the continuous blocks evaluated there.
   toolkit::solve::State derivatives(double t, const toolkit::solve::State& x);
@@ -288,9 +304,7 @@ class Run {
                    const toolkit::solve::State& x1);
   // Blocks with a sample time of their own (#126): they run only at its hits, their outputs held between, and
   // their dt is the time since their last hit. rates_: every such rate, fastest first.
-  std::map<std::string, Rate, std::less<>> own_rate_;
-  std::set<std::string, std::less<>> on_clock_;  // discrete blocks at the clock's rate: they run at its hits only
-  std::map<std::string, double, std::less<>> last_hit_;
+  // (Node::rate_period, Node::on_clock: discrete blocks at the clock's rate run at its hits only.)
   std::vector<Rate> rates_;
   static bool hit(const Rate& r, double t);
   double base_step(double t, double left);

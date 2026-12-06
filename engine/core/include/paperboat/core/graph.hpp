@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 // A flow graph from the protocol's JSON, checked against a catalog and prepared to run:
 // signal blocks sorted, step blocks wired into paths.
 
@@ -17,6 +19,7 @@
 
 namespace paperboat::toolkit {
 class Model;  // model.hpp
+class NumericModel;
 }
 
 namespace paperboat::core {
@@ -33,6 +36,7 @@ struct Node {
   std::unique_ptr<toolkit::Step> step;        // step blocks
   toolkit::StationObject* object = nullptr;   // linked blocks: the station object they act on
   const toolkit::Model* model = nullptr;      // ... when it is a Model: its outputs are outputs(t, x, in) (#256)
+  const toolkit::NumericModel* numeric_model = nullptr;  // ... and a Model of numbers: outputs_into (#258)
   std::unique_ptr<toolkit::Block> monitor;    // monitors that convert what they show
   toolkit::Values params = {};                // what it was made with, to make it again
   toolkit::Config text = {};
@@ -45,19 +49,43 @@ struct Node {
   bool in_loop = false;              // one of an algebraic loop's blocks (Graph::loops)
   // Its wiring, resolved once when a run starts (Run::plan, #126), so a step looks nothing up by name:
   // its outputs, each wired input's source, the algebraic loop solved before it, and its inputs' buffer.
+  // A wire keeps where it read last (#258): its source's value and its own place in `in`, good while the run's
+  // outputs keep their shape (Run::outputs_shape_, bumped when a node's output ports change).
   struct Wired {
     const toolkit::PortDef* port;
     const toolkit::Values* from;
     std::string from_port;
+    bool checked = false;  // its port takes a vector, a matrix or points: each value is checked
+    std::size_t index = 0;  // its port's place in the node's inputs
+    mutable std::uint64_t shape = 0;  // the outputs' shape `value` was found in; 0: not looked up
+    mutable const toolkit::Value* value = nullptr;  // null: its source gives no such output
+    mutable toolkit::Value* slot = nullptr;  // its place in `in`; null: not there
   };
   toolkit::Values* out = nullptr;
   std::vector<Wired> wired = {};
   const Loop* loop = nullptr;
   mutable toolkit::Values in = {};
+  // Its sample time in a run, resolved once (Run::sample_times, #126): at the clock's hits only, or at a rate of
+  // its own (rate_period > 0) with the time of its last hit.
+  bool on_clock = false;
+  double rate_period = 0, rate_offset = 0;
+  std::optional<double> last_hit = {};
+  // numeric_of's cache: the block it looked at, and that block as a NumericBlock (null: not one)
+  const toolkit::Block* numeric_for = nullptr;
+  toolkit::NumericBlock* numeric = nullptr;
+  // A numeric block's numbers (Run::numbers_in, Run::put_numbers): its inputs and outputs in port order, and where
+  // each output lives in `out`, good while the outputs keep their shape `out_shape`.
+  mutable std::vector<double> x = {}, y = {};
+  std::vector<toolkit::Value*> out_slots = {};
+  std::uint64_t out_shape = 0;
 };
 
-// A fresh instance of a signal block `node` (as it was made: lanes, if it runs as lanes).
+// A fresh instance of a signal block `node` (as it was made: lanes, if it runs as lanes), a NumericBlock's ports set
+// from the node's BlockDef (#258).
 std::unique_ptr<toolkit::Block> make_block(const Node& node);
+// `node`'s block as a NumericBlock (#258), its ports set from the node's BlockDef; null for any other block. Cached
+// on the node for the block it was asked for, so a block made again is looked at again.
+toolkit::NumericBlock* numeric_of(Node& node);
 
 // A story group's step: when a path arrives it runs the story's blocks (`pass`, set by the run) at
 // every step of the run for `seconds` (0: once), then leaves by "next" exactly `seconds` after it arrived
