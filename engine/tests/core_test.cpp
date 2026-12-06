@@ -448,6 +448,34 @@ TEST_CASE("a malformed flow file is refused with a message, never an abort (#253
   std::filesystem::remove(file);
 }
 
+TEST_CASE("a flow whose node id isn't a string fails with a message, never an abort (#297)") {
+  static const auto catalog = tk::load_descriptor(R"(domain = "v"
+import = ["base", "board"]
+[graph]
+nodes = [{ id = "c", type = "constant", params = { value = 1 } }, { id = "show", type = "display" }]
+edges = [{ from = ["c", "y"], to = ["show", "in"] }]
+)");
+  // a flow file: refused as the other malformed shapes are, "flow file: …" (the station exits 2)
+  for (const char* nodes : {R"([{"id": 7, "type": "constant", "params": {"value": 1}}])", R"([{"id": "c", "type": 3}])", R"([5])", R"({"c": {}})"}) {
+    INFO(nodes);
+    json psf = {{"paperboat", 1}, {"station", {{"name", "v"}}}, {"flow", json::parse(catalog.graph)}};
+    psf["flow"]["nodes"] = json::parse(nodes);
+    CHECK_THROWS_WITH(core::flow_start(catalog, psf), ContainsSubstring("flow file: "));
+  }
+  json edges = {{"paperboat", 1}, {"flow", json::parse(catalog.graph)}};
+  edges["flow"]["edges"] = 3;
+  CHECK_THROWS_WITH(core::flow_start(catalog, edges), ContainsSubstring("flow file: "));
+  // a graph from the page (graph.run): the run fails, with a message; nothing escapes the run's thread
+  json graph = json::parse(catalog.graph);
+  graph["nodes"][0]["id"] = 7;
+  const core::Station station{.engine = "v", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+  Collected out;
+  std::string status;
+  CHECK_NOTHROW(status = core::run("r", graph, nullptr, station, out.emit(), nullptr, {}));
+  CHECK(status == "failed");
+  CHECK(std::ranges::any_of(out.messages, [](const json& m) { return m.value("type", "") == "log" && m.value("level", "") == "error"; }));
+}
+
 TEST_CASE("a flow file reads as the page reads it: a null pos is no place, a format 0 list keeps the station's variables it leaves out (#253)") {
   static const auto catalog = tk::load_descriptor(R"(domain = "v"
 import = ["base", "board"]
@@ -496,6 +524,10 @@ TEST_CASE("a headless run prints only the protocol's JSON lines, whatever the st
   CHECK_THAT(r.stderr_text, ContainsSubstring("LOG_SOLVER | info | CVODE"));
   CHECK_THAT(r.stderr_text, ContainsSubstring("a C++ library's line"));
   CHECK_THAT(r.stderr_text, ContainsSubstring("a raw write to descriptor 1"));
+  // and what it printed before paperboat::main: in its main() and in a static constructor (#302)
+  CHECK_THAT(r.stderr_text, ContainsSubstring("NOISY before paperboat::main"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("and its C++ line"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("a static constructor's line"));
 }
 
 // --- Not a simulation: a Step flow, a run that evaluates once, and a domain's own blocks
@@ -973,6 +1005,59 @@ import = ["step", "base", "signal", "math", "board"]
   CHECK_THROWS_WITH(core::prepare_graph(bad, catalog, none), ContainsSubstring("isn't one of its blocks"));
   bad["groups"][0]["release"] = json::array({json::array({"push", "nope"})});
   CHECK_THROWS_WITH(core::prepare_graph(bad, catalog, none), ContainsSubstring("which push doesn't have"));
+}
+
+TEST_CASE("a released output reads 0 each time its story is over, the story run in a loop (#258)") {
+  // Wires keep where they read (#258). A release removes a port, so they must look again: else `force` reads the
+  // freed value, and `push` writes into it the next time round.
+  const auto& catalog = catalog_of(R"(
+domain = "until"
+import = ["step", "base", "signal", "math", "board"]
+)");
+  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 3, .emit_every = 1, .real_time = false}};
+  // Start → Repeat ×3 → [drive: ramp → push, 0.3 s, releases push.y] → [after: 0.3 s] → back to Repeat.
+  const json g = {
+      {"nodes",
+       {{{"id", "start"}, {"type", "start"}},
+        {{"id", "rep"}, {"type", "repeat"}, {"params", {{"times", 3}}}},
+        {{"id", "ramp"}, {"type", "ramp"}, {"params", {{"start", 0}, {"slope", 1}}}},
+        {{"id", "push"}, {"type", "gain"}, {"params", {{"k", 1}}}},
+        {{"id", "wait"}, {"type", "constant"}},
+        {{"id", "force"}, {"type", "display"}}}},
+      {"edges",
+       {{{"from", {"start", "next"}}, {"to", {"rep", "in"}}},
+        {{"from", {"rep", "loop"}}, {"to", {"drive", "in"}}},
+        {{"from", {"drive", "next"}}, {"to", {"after", "in"}}},
+        {{"from", {"after", "next"}}, {"to", {"rep", "in"}}},
+        {{"from", {"ramp", "y"}}, {"to", {"push", "u"}}},
+        {{"from", {"push", "y"}}, {"to", {"force", "in"}}}}},
+      {"groups",
+       {{{"id", "drive"}, {"kind", "story"}, {"nodes", {"ramp", "push"}},
+         {"params", {{"seconds", 0.3}}}, {"release", json::array({json::array({"push", "y"})})}},
+        {{"id", "after"}, {"kind", "story"}, {"nodes", {"wait"}}, {"params", {{"seconds", 0.3}}}}}}};
+  Collected out;
+  REQUIRE(core::run("r", g, nullptr, station, out.emit(), nullptr, {}) == "done");
+  // `after`'s first frame shows drive's last pass (drive leaves after a pass there); its later ones read 0.
+  int runs = 0, driven = 0, released = 0;
+  bool after = false, first = false;
+  for (const auto& m : out.messages) {
+    if (m["type"] == "node.state" && m["node"] == "after") {
+      after = first = m["state"] == "running";
+      runs += after ? 1 : 0;
+    }
+    if (m["type"] != "signal" || m["node"] != "force") continue;
+    if (after && !first) {
+      INFO("t = " << m["t"].dump());
+      CHECK(m["v"] == 0.0);  // released: unwired while drive is over
+      ++released;
+    } else if (!after && m["v"] != 0.0) {
+      ++driven;
+    }
+    first = false;
+  }
+  CHECK(runs == 3);
+  CHECK(driven > 0);
+  CHECK(released >= 6);  // two frames in each of the three rounds
 }
 
 TEST_CASE("a magic block takes the ports of its form in a run") {

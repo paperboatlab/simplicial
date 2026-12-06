@@ -302,6 +302,10 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     fail(names_node(graph_given, station_given, err.where) ? err.where : "", std::string("invalid variables: ") + err.what());
     finish("failed");
     return false;
+  } catch (const std::exception& err) {  // a graph or a Station of another shape (a node's id a number, #297): never out of the run
+    fail("", std::string("invalid flow: ") + err.what());
+    finish("failed");
+    return false;
   }
   try {
     objects_ = make_station(station_json, *spec_.catalog);
@@ -324,7 +328,8 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
         // something stops driving it, while its results hold for what comes after.
         story.step->on_leave = [this, release = &story.release] {
           for (const auto& [node, port] : *release)
-            if (auto it = outputs_.find(node); it != outputs_.end()) it->second.erase(port);
+            if (auto it = outputs_.find(node); it != outputs_.end() && it->second.erase(port) > 0)
+              ++outputs_shape_;  // a port gone: the wires that read it look again (#258)
         };
       }
       if (story.reset) {
@@ -340,6 +345,7 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
             }
             if (node.monitor) node.monitor = node.entry->make(node.params, node.text);
             outputs_[id].clear();
+            ++outputs_shape_;
           }
         };
       }
@@ -665,13 +671,14 @@ void Run::sample_times() {
                              .size = n.block->states()});
       n.block->integrated();  // its step() now gives outputs only
     } else if (const auto r = steps || n.commented ? std::nullopt : own_rate(n)) {  // discrete, at its own hits
-      own_rate_[id] = *r;
+      n.rate_period = r->period;
+      n.rate_offset = r->offset;
       if (std::ranges::find(rates_, *r) == rates_.end()) rates_.push_back(*r);
       add(rated[*r], n.def.label);
       at_rate(id, *r);
       continue;
     } else if (!pure(n) || (n.block->states() > 0 && !n.commented)) {  // state of its own, a clock, keys or randomness (cacheable false): a discrete block
-      on_clock_.insert(id);  // it runs at the clock's hits only
+      n.on_clock = true;  // it runs at the clock's hits only
       discrete.push_back(n.def.label);
       add(slow, n.def.label);
       kind(id, "discrete");
@@ -795,6 +802,14 @@ toolkit::solve::State Run::derivatives(double t, const toolkit::solve::State& x)
     }
     const auto& id = c.model ? (c.linked ? c.linked->id : std::string()) : c.block->id;
     const auto call = calling(id);
+    if (!c.model)
+      if (auto* numeric = numeric_of(*c.block)) {  // into dx, no vector made (#258)
+        numbers_in(*c.block);
+        const auto at = dx.size();
+        dx.resize(at + c.size, 0.0);
+        numeric->derivatives_into(ctx_, c.block->x, std::span<double>(dx).subspan(at, c.size));
+        continue;
+      }
     const auto part = c.model ? c.model->derivatives(t, c.model->x(), c.linked ? inputs_of(*c.linked) : toolkit::Values{})
                               : c.block->block->derivatives(ctx_, inputs_of(*c.block));
     if (part.size() != c.size)
@@ -1006,10 +1021,13 @@ void Run::plan() {
     n.wired.clear();
     for (const auto& port : n.def.inputs)
       if (const auto wire = g_.wires.find({id, port.id}); wire != g_.wires.end())
-        n.wired.push_back({.port = &port, .from = &outputs_[wire->second.first], .from_port = wire->second.second});
+        n.wired.push_back({.port = &port, .from = &outputs_[wire->second.first], .from_port = wire->second.second,
+                           .checked = port.matrix || port.type == "points" || toolkit::is_vector_type(port.type),
+                           .index = static_cast<std::size_t>(&port - n.def.inputs.data())});
     if (const auto loop = g_.loops.find(id); loop != g_.loops.end()) n.loop = &loop->second;
   }
   order_ = nodes_of(g_.order);
+  ++outputs_shape_;
 }
 
 std::vector<Node*> Run::nodes_of(const std::vector<std::string>& ids) {
@@ -1022,17 +1040,79 @@ std::vector<Node*> Run::nodes_of(const std::vector<std::string>& ids) {
 const toolkit::Values& Run::inputs_of(const Node& node) {
   auto& in = node.in;  // unconnected inputs stay absent and read as 0
   for (const auto& w : node.wired) {
-    const auto v = w.from->find(w.from_port);
-    if (v == w.from->end()) {
-      in.erase(w.port->id);
+    if (w.shape != outputs_shape_) {  // the outputs changed shape since it looked: again, by name
+      const auto v = w.from->find(w.from_port);
+      w.value = v == w.from->end() ? nullptr : &v->second;
+      w.shape = outputs_shape_;
+    }
+    if (!w.value) {
+      in.erase(w.port->id);  // only its own entry goes: the other wires' places stay good
+      w.slot = nullptr;
       continue;
     }
-    if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, v->second))
-      throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
-    if (const auto at = in.find(w.port->id); at != in.end()) at->second = v->second;
-    else in.emplace(w.port->id, v->second);
+    if (w.checked)
+      if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *w.value))
+        throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
+    if (!w.slot) w.slot = &in.insert_or_assign(w.port->id, *w.value).first->second;
+    else *w.slot = *w.value;
   }
   return in;
+}
+
+std::uint64_t Run::numbers_in(const Node& node) {
+  node.x.assign(node.def.inputs.size(), 0.0);
+  std::uint64_t wired = 0;
+  for (const auto& w : node.wired) {
+    if (w.shape != outputs_shape_) {
+      const auto v = w.from->find(w.from_port);
+      w.value = v == w.from->end() ? nullptr : &v->second;
+      w.shape = outputs_shape_;
+    }
+    if (!w.value) continue;  // absent: 0, not wired
+    if (w.checked)
+      if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *w.value))
+        throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
+    if (w.index < 64) wired |= std::uint64_t{1} << w.index;
+    if (const double* v = std::get_if<double>(w.value)) node.x[w.index] = *v;  // anything else reads 0, as get_or
+  }
+  if (node.def.inputs.size() > 64) wired = ~std::uint64_t{0};
+  return wired;
+}
+
+void Run::put_numbers(Node& node) {
+  const auto& ports = node.def.outputs;
+  if (node.out_shape != outputs_shape_ || node.out_slots.size() != ports.size()) {
+    // its outputs as its ports, each a number: the map made once, then written in place
+    const bool fits = node.out->size() == ports.size() &&
+                      std::ranges::all_of(ports, [&](const auto& p) { return node.out->contains(p.id); });
+    if (!fits) {
+      toolkit::Values fresh;
+      for (const auto& p : ports) fresh.emplace(p.id, 0.0);
+      set_outputs(*node.out, std::move(fresh));
+    }
+    node.out_slots.clear();
+    for (const auto& p : ports) node.out_slots.push_back(&node.out->find(p.id)->second);
+    node.out_shape = outputs_shape_;
+  }
+  for (std::size_t j = 0; j < ports.size(); ++j) *node.out_slots[j] = node.y[j];
+}
+
+void Run::step_numbers(Node& node, toolkit::NumericBlock& block) {
+  const auto wired = numbers_in(node);
+  node.y.assign(node.def.outputs.size(), 0.0);
+  block.step_into(ctx_, {.in = node.x, .out = node.y, .wired_mask = wired});
+}
+
+void Run::set_outputs(toolkit::Values& out, toolkit::Values&& next) {
+  const bool same = out.size() == next.size() &&
+                    std::ranges::equal(out, next, [](const auto& a, const auto& b) { return a.first == b.first; });
+  if (!same) {
+    out = std::move(next);
+    ++outputs_shape_;
+    return;
+  }
+  auto at = out.begin();
+  for (auto& [port, value] : next) (at++)->second = std::move(value);
 }
 
 Samples Run::pass() {
@@ -1156,10 +1236,9 @@ Samples Run::pass_over(const std::vector<Node*>& order) {
   // A discrete block on the clock likewise, at the clock's hits only: another rate's hit, or an event, between
   // them is not its (#155 review); there it holds, and its dt is the clock step.
   const bool clock_hit = hit({.period = settings_.dt, .offset = 0}, ctx_.t);
-  const auto off_hit = [&](const std::string& id) {
-    if (!clock_hit && on_clock_.contains(id)) return true;
-    const auto r = own_rate_.find(id);
-    return r != own_rate_.end() && !hit(r->second, ctx_.t);
+  const auto off_hit = [&](const Node& n) {
+    if (!clock_hit && n.on_clock) return true;
+    return n.rate_period > 0 && !hit({.period = n.rate_period, .offset = n.rate_offset}, ctx_.t);
   };
   struct OwnDt {  // its dt while it is called, then the pass's again
     toolkit::Context& ctx;
@@ -1171,20 +1250,18 @@ Samples Run::pass_over(const std::vector<Node*>& order) {
     OwnDt& operator=(const OwnDt&) = delete;
     ~OwnDt() { ctx.dt = was; }
   };
-  const auto own_dt = [&](const std::string& id) -> std::optional<double> {
-    if (on_clock_.contains(id)) return settings_.dt;
-    const auto r = own_rate_.find(id);
-    if (r == own_rate_.end()) return std::nullopt;
-    const auto last = last_hit_.find(id);
-    return last == last_hit_.end() ? r->second.period : ctx_.t - last->second;
+  const auto own_dt = [&](const Node& n) -> std::optional<double> {
+    if (n.on_clock) return settings_.dt;
+    if (n.rate_period <= 0) return std::nullopt;
+    return n.last_hit ? ctx_.t - *n.last_hit : n.rate_period;
   };
   for (Node* at : order) {
     auto& node = *at;
     const auto& id = node.id;
     if (node.loop) solve_loop(*node.loop);
-    if (off_hit(id)) continue;
+    if (off_hit(node)) continue;
     const auto call = calling(id);
-    const OwnDt dt(ctx_, own_dt(id));
+    const OwnDt dt(ctx_, own_dt(node));
     if (node.commented && node.comment_mode == "through") {
       give_outputs(node);
       continue;
@@ -1215,14 +1292,15 @@ Samples Run::pass_over(const std::vector<Node*>& order) {
   // inside a step: there they only give their outputs).
   for (Node* at : logging_ ? std::vector<Node*>{} : order) {
     auto& node = *at;
-    if (!node.block || node.def.feedthrough || node.commented || off_hit(node.id)) continue;
+    if (!node.block || node.def.feedthrough || node.commented || off_hit(node)) continue;
     const auto call = calling(node.id);
-    const OwnDt dt(ctx_, own_dt(node.id));
-    node.block->step(ctx_, inputs_of(node));
+    const OwnDt dt(ctx_, own_dt(node));
+    if (auto* numeric = numeric_of(node)) step_numbers(node, *numeric);
+    else node.block->step(ctx_, inputs_of(node));
   }
   if (!logging_)
     for (Node* at : order)
-      if (own_rate_.contains(at->id) && !off_hit(at->id)) last_hit_[at->id] = ctx_.t;
+      if (at->rate_period > 0 && !off_hit(*at)) at->last_hit = ctx_.t;
   return samples;
 }
 
@@ -1241,15 +1319,24 @@ void Run::give_outputs(Node& node) {
         }
       }
     }
-    *node.out = std::move(out);
+    set_outputs(*node.out, std::move(out));
   } else if (node.model) {  // g(t, x, in) at the pass's time and state (#256); its inputs only with feedthrough
-    *node.out = node.model->outputs(ctx_.t, node.model->x(), node.model->feedthrough() ? inputs_of(node) : toolkit::Values{});
+    set_outputs(*node.out, node.model->outputs(ctx_.t, node.model->x(), node.model->feedthrough() ? inputs_of(node) : toolkit::Values{}));
   } else if (node.object) {
-    *node.out = node.object->read();
+    set_outputs(*node.out, node.object->read());
+  } else if (auto* numeric = numeric_of(node)) {  // numbers in, numbers out: no map made (#258)
+    if (!node.def.feedthrough) {
+      node.y.assign(node.def.outputs.size(), 0.0);
+      numeric->outputs_into(node.y);  // its inputs come after the pass
+    } else {
+      step_numbers(node, *numeric);
+    }
+    put_numbers(node);
+    return;
   } else if (!node.def.feedthrough) {
-    *node.out = node.block->outputs();  // its inputs come after the pass
+    set_outputs(*node.out, node.block->outputs());  // its inputs come after the pass
   } else {
-    *node.out = node.block->step(ctx_, inputs_of(node));
+    set_outputs(*node.out, node.block->step(ctx_, inputs_of(node)));
   }
   validate_vector_outputs(node, *node.out);
 }
@@ -1271,7 +1358,7 @@ void Run::solve_loop(const Loop& loop) {
     if (!node.block || bypassed(node) || node.block->stateless()) return give_outputs(node);
     auto out = node.block->outputs_for(ctx_, inputs_of(node));
     if (!out) fail_with(id + " keeps state and can't give its outputs without stepping (Block::outputs_for)");
-    outputs_[id] = std::move(*out);
+    set_outputs(outputs_[id], std::move(*out));
     validate_vector_outputs(node, outputs_[id]);
   };
   // Each torn output as numbers: a number is one, a vector its elements.
@@ -1300,8 +1387,11 @@ void Run::solve_loop(const Loop& loop) {
     std::size_t at = 0;
     for (std::size_t i = 0; i < loop.torn.size(); ++i) {
       const auto& [node, port] = loop.torn[i];
-      if (sizes[i] == 0) outputs_[node][port] = x[at++];
-      else outputs_[node][port] = toolkit::Vector(x.begin() + at, x.begin() + at + sizes[i]);
+      auto& out = outputs_[node];
+      const auto [it, made] = out.try_emplace(port);
+      if (made) ++outputs_shape_;
+      if (sizes[i] == 0) it->second = x[at++];
+      else it->second = toolkit::Vector(x.begin() + at, x.begin() + at + sizes[i]);
       at += sizes[i];
     }
   };
@@ -1458,7 +1548,7 @@ void Run::store_step_outputs(const std::string& id) {
   const auto call = calling(id);
   if (auto values = g_.nodes.at(id).step->outputs(); !values.empty()) {
     validate_vector_outputs(g_.nodes.at(id), values);
-    outputs_[id] = std::move(values);
+    set_outputs(outputs_[id], std::move(values));
   }
 }
 
@@ -1591,7 +1681,7 @@ std::optional<std::string> Run::advance() {
         log("warn", who + " chatters at " + when + " (a Zeno point: ever closer events): from here it is taken at each step's end");
       }
     }
-    for (auto& [n, out] : kept) *n->out = std::move(out);
+    for (auto& [n, out] : kept) set_outputs(*n->out, std::move(out));
   }
   if (!logged_.empty()) {
     log_between(t0, ctx_.dt, x0, f0, x1);
@@ -1630,11 +1720,22 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
       crossing_owner_.emplace_back(kNoModel, 0);
     }
   for (Node* n : continuous_nodes_)
-    if (n->block && !asleep(n))
+    if (n->block && !asleep(n)) {
+      if (auto* numeric = numeric_of(*n)) {  // into g, no vector made (#258)
+        const auto count = numeric->zero_crossing_count();
+        if (count == 0) continue;
+        numbers_in(*n);
+        const auto at = g.size();
+        g.resize(at + count, 0.0);
+        numeric->zero_crossings_into(ctx_, n->x, std::span<double>(g).subspan(at, count));
+        crossing_owner_.insert(crossing_owner_.end(), count, std::pair<std::size_t, std::size_t>{kNoModel, 0});
+        continue;
+      }
       for (const double v : n->block->zero_crossings(ctx_, inputs_of(*n))) {
         g.push_back(v);
         crossing_owner_.emplace_back(kNoModel, 0);
       }
+    }
   for (std::size_t c = 0; c < continuous_.size(); ++c) {
     const auto& item = continuous_[c];
     if (!item.model) continue;

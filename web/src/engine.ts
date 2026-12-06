@@ -1,7 +1,7 @@
 import type { Entity as StageEntity } from "@paperboatlab/ui/stage";
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { TraceStore } from "./traces.ts";
-import { ReplayStore, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
+import { ReplayStore, runSpan, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
 import type { AnalysisDef, BlockDef, ClientMsg, Connectors, BoardLayout, Entity, FlowType, Graph, MonitorState, ObjectDef, RunSettings, RunStatus, ServerMsg, Station, StationFlow, StationFlow0, StationView, ToolkitStatus, Variables, VectorComponent, View } from "./protocol.ts";
 
 /** The run the station is on, or last ran. */
@@ -62,6 +62,10 @@ export type EngineState = {
   variables: Variables;
   /** What the station started with, before any edit: what New project goes back to. */
   starter: { graph: Graph | null; station: Station | null; variables: Variables };
+  /** The same station come back (a restart, #298): what the page keeps over the starter the station sends again. Its
+   *  flow (the canvas, with any edit since), and its own Station and variables (a flow file's overrides, an edit),
+   *  which it sends back to the station (useEngine). `n` counts the returns. */
+  back?: { n: number; graph?: Graph; station?: Station; variables?: Variables };
   /** Live variables from another client (variables.remote: Julix's session); never part of the flow. */
   remoteVariables: Variables;
   /** Who sent them ("julix"). */
@@ -215,15 +219,15 @@ function pushLog(logs: EngineState["logs"], entry: EngineState["logs"][number]):
 
 const clampTime = (t: number, from: number, to: number) => Math.min(to, Math.max(from, Number.isFinite(t) ? t : from));
 
-/** The replay the trace store allows, at `t`; null when there is nothing sampled. */
+/** The replay the run allows, at `t`: its samples and its Station's moves (#289); null when it has neither. */
 function replayAt(s: EngineState, t: number): ReplayState | null {
-  const span = s.traces.span();
+  const span = runSpan(s.traces, s.sceneHistory);
   if (!span) return null;
   const [from, to] = span;
   return { active: true, playing: false, time: clampTime(t, from, to), from, to };
 }
 /** The replay going on, else one at the run's end: a scrub, Play or a speed starts one. */
-const replayOf = (s: EngineState) => s.replay ?? replayAt(s, s.traces.span()?.[1] ?? 0);
+const replayOf = (s: EngineState) => s.replay ?? replayAt(s, runSpan(s.traces, s.sceneHistory)?.[1] ?? 0);
 
 export function reduce(s: EngineState, m: Action): EngineState {
   switch (m.type) {
@@ -245,9 +249,21 @@ export function reduce(s: EngineState, m: Action): EngineState {
     }
     case "hello": {
       const text = `connected to ${m.engine}`;
-      const logs = s.logs.at(-1)?.text === text ? s.logs : pushLog(s.logs, { level: "info", text });
+      let logs = s.logs.at(-1)?.text === text ? s.logs : pushLog(s.logs, { level: "info", text });
+      // The same station back (#298): it sends its starter again, which would replace the page's flow, Station and
+      // variables. Another station on the URL takes its own starter.
+      const same = !!s.engine && s.engine === m.engine;
+      const graph = same && s.loaded ? s.loaded : undefined;
+      const station = same && s.station !== s.starter.station && s.station ? s.station : undefined;
+      const variables = same && s.variables !== s.starter.variables ? s.variables : undefined;
+      const kept = [station && "Station", variables && "variables"].filter(Boolean).join(" and ");
+      if (kept) logs = pushLog(logs, { level: "info", text: `kept the page's ${kept} and sent them back to ${m.engine}` });
       return {
         ...s,
+        back: kept || graph
+          ? { n: (s.back?.n ?? 0) + 1, ...(graph ? { graph } : {}), ...(station ? { station } : {}), ...(variables ? { variables } : {}) }
+          : undefined,
+        ...(s.engine && !same ? { starter: initial.starter } : {}),
         engine: m.engine,
         version: m.version,
         stationView: m.station ?? { view: "scene" },
@@ -268,11 +284,11 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...s, entities, view: m.view ?? s.view };
     }
     case "graph.load":
-      return { ...s, loaded: m.graph, starter: { ...s.starter, graph: m.graph } };
+      return { ...s, loaded: s.back?.graph ?? m.graph, starter: { ...s.starter, graph: m.graph } };
     case "station.load":
-      return { ...s, station: m.station, starter: { ...s.starter, station: m.station } };
+      return { ...s, station: s.back?.station ?? m.station, starter: { ...s.starter, station: m.station } };
     case "variables.load":
-      return { ...s, variables: m.variables, starter: { ...s.starter, variables: m.variables } };
+      return { ...s, variables: s.back?.variables ?? m.variables, starter: { ...s.starter, variables: m.variables } };
     case "edit":
       return { ...s, ...(m.station ? { station: m.station } : {}), ...(m.variables ? { variables: m.variables } : {}) };
     case "variables.remote":
@@ -290,10 +306,13 @@ export function reduce(s: EngineState, m: Action): EngineState {
       return { ...s, varValues: { ...s.varValues, ...m.values } };
     case "scene.patch": {
       // During a run, keep the patch on the run clock: that is what replay puts back (#284).
-      if (s.run?.status === "running") s.sceneHistory.add(m.t ?? s.run.simTime ?? 0, m.entities);
+      // The run's clock follows it too: a flow with no Scope has no signal to say where the run is (#289).
+      const running = s.run?.status === "running" ? s.run : null;
+      if (running) s.sceneHistory.add(m.t ?? running.simTime ?? 0, m.entities);
       const entities = { ...s.entities };
       for (const p of m.entities) if (entities[p.id]) entities[p.id] = { ...entities[p.id], ...p };
-      return { ...s, entities };
+      const run = running && m.t !== undefined && Number.isFinite(m.t) ? { ...running, simTime: Math.max(running.simTime ?? 0, m.t) } : s.run;
+      return { ...s, entities, run };
     }
     case "run.started":
       s.sceneHistory.reset(s.entities);
@@ -365,7 +384,7 @@ export function reduce(s: EngineState, m: Action): EngineState {
     case "log":
       return { ...s, logs: pushLog(s.logs, { level: m.level, text: m.text, node: m.node }) };
     case "replay.start": {
-      const replay = replayAt(s, s.traces.span()?.[1] ?? 0);
+      const replay = replayAt(s, runSpan(s.traces, s.sceneHistory)?.[1] ?? 0);
       return replay ? { ...s, replay } : s;
     }
     case "replay.exit":
@@ -377,7 +396,8 @@ export function reduce(s: EngineState, m: Action): EngineState {
     case "replay.step": {
       const r = replayOf(s);
       if (!r) return s;
-      const dt = s.traces.step(s.runDefaults.dt ?? 0.01);
+      // the samples' spacing, else the Station's frames' (a flow with no Scope), else the station's dt
+      const dt = s.traces.step(s.sceneHistory.step() ?? s.runDefaults.dt ?? 0.01);
       return { ...s, replay: { ...r, playing: false, time: clampTime(r.time + m.direction * dt, r.from, r.to) } };
     }
     case "replay.play": {
@@ -408,16 +428,17 @@ export function reduce(s: EngineState, m: Action): EngineState {
     }
     case "replay.load": {
       // A saved run takes the place of this session's history, and opens at its end.
-      if (m.record.channels?.length || m.record.signals?.length) {
-        if (m.record.channels?.length) s.traces.load(m.record.channels);
-        else {
-          s.traces.clear();
-          for (const one of m.record.signals ?? []) s.traces.add(one);
-        }
+      // A record with no signals (a flow with no Scope, #289) leaves no samples of the last run behind.
+      if (m.record.channels?.length) s.traces.load(m.record.channels);
+      else {
+        s.traces.clear();
+        for (const one of m.record.signals ?? []) s.traces.add(one);
       }
       s.sceneHistory.reset(m.record.scene?.base ?? {});
       for (const frame of m.record.scene?.frames ?? []) s.sceneHistory.add(frame.t, frame.entities);
-      const span = s.traces.span();
+      // a record that thinned says so (#289): the notch's ⋯ tells it as it would have for the run
+      s.sceneHistory.thinned = Math.max(s.sceneHistory.thinned, m.record.scene?.thinned ?? 1);
+      const span = runSpan(s.traces, s.sceneHistory);
       if (!span) return s;
       const [from, to] = span;
       const said = m.record.run?.status;
@@ -533,6 +554,15 @@ export function useEngine(url: string) {
     const timer = window.setInterval(() => void poll(), 1000);
     return () => { stopped = true; window.clearInterval(timer); };
   }, []);
+  // The same station back (#298): the page's own variables, then its Station (the scene is built with them), as File ›
+  // Open tells them; the station handles them after the starter it sends on connect.
+  const backN = state.back?.n;
+  useEffect(() => {
+    const back = state.back;
+    if (!back || state.connection !== "open" || socket.current?.readyState !== WebSocket.OPEN) return;
+    if (back.variables) socket.current.send(JSON.stringify({ type: "variables.set", variables: back.variables }));
+    if (back.station) socket.current.send(JSON.stringify({ type: "station.set", station: back.station }));
+  }, [backN]); // eslint-disable-line react-hooks/exhaustive-deps -- once per return
   const handed = useRef("[]");  // the list this connection's station last had from the page
   useEffect(() => {
     if (state.connection !== "open") { handed.current = "[]"; return; }

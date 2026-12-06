@@ -65,8 +65,10 @@ or a version has it again.
 A station started on a flow file (``paperboat open name.psf``, which gives it ``--psf``) sends its own
 starter and then the whole file (``psf.load``), and the page opens it on the starter the same way,
 once: the station sends it again after every reconnect or restart, and the page doesn't put it back
-over what was done since (a reload of the page neither). Another file asks first when there are
-changes, as **Open** does. The page doesn't know where the file is, so Save asks where to write it.
+over what was done since (a reload of the page neither). When the same station comes back (a restart),
+the page keeps its flow, as it is, and its own Station and variables, the file's overrides and any
+edit, and sends them back to it, saying so in the Console; another station on the same address takes its own starter. Another
+file asks first when there are changes, as **Open** does. The page doesn't know where the file is, so Save asks where to write it.
 
 Running one headless
 --------------------
@@ -79,9 +81,10 @@ whole, and its ``variables`` replace the station's of the same name (the others 
 that says format 1 they are not read, and a ``warn`` line says so. An override
 that no longer fits is left out of the run, said as a ``warn`` log line and listed in the record's
 ``left_out``; the file is not changed. ``--var name=value`` is set over the flow's variables. A file
-whose parts don't have their shape (``overrides`` not an object, an added object without an ``id``…)
+whose parts don't have their shape (``overrides`` not an object, an added object without an ``id``, a node whose ``id`` isn't text…)
 or of a newer format is refused: the station says why on stderr and exits with 2. A run's record
-(``--record``) keeps the objects and variables the run had, overrides applied.
+(``--record``) keeps the objects and variables the run had, overrides applied, and the Station's
+motion on the run clock (even with no Scope), within the replay's memory budget.
 
 Subsystem files
 ---------------
@@ -130,8 +133,15 @@ inside, and a value for a parameter it no longer has is kept and said. One not a
 for by its ``sha256`` among the hub's or folder's ``.pss`` files (never by its name alone: another
 file may have it); found once, the reference follows it (written on the next Save). Otherwise the
 group keeps its ports and wires, Run says why, and its card offers **locate**. A path never leaves
-the hub or folder: one that does goes missing, and a ``.pss`` from elsewhere is placed as a copy. Its ``toolkits`` are checked against the station's: one missing or
-too old is said, with Install or Update.
+the hub or folder: one that does goes missing, and a ``.pss`` from elsewhere is placed as a copy. Its ``toolkits`` are asked of ``paperboat package check``
+(paperboat#259), which holds the one version rule every app uses, and what isn't met shows in a line at the top
+of the bay, one row per toolkit: what it is and the file's blocks it brings that this station hasn't, its state in
+words, and the one install known to fit (**Install control 0.3.1**, **Update control to 0.4.0**; with several,
+**Install all**). A toolkit no index has offers **Find in Packages…** (the Launcher's Packages page); a newer major
+version than the file was made with is said and nothing is offered. Installing runs ``paperboat package install``
+and restarts the station to load the blocks; a refusal says the resolver's words, with **Details** in the Console.
+Its blocks stay lost blocks until then. The line stays until every need is met or you hide it (×), which lasts
+until the file opens again.
 
 The page's server
 -----------------
@@ -170,6 +180,11 @@ a path stays inside it, never through a dot entry, and only a ``.psf`` or ``.pss
    Another app's page on this hub or folder at that file (``paperboat app open <app> <root> --no-open``):
    ``{"url": "<its page>?open=<path>"}``; a file the hub tree picks that another app opens. From the page
    only; an app's name and a file in the hub or folder, else ``400``.
+
+``POST /__paperboat/package/check``, ``POST /__paperboat/package/install?package=&version=``
+   What a ``.pss`` needs (paperboat#259): the body, ``[{"kind", "name", "range"}]``, is asked of ``paperboat
+   package check --needs <json> --json``, a row per need; the install is ``paperboat package install
+   <package>@<version>``, its refusal ``502`` with the CLI's words. From the page only.
 
 ``GET /__paperboat/station/find?hub=&path=`` (``?folder=&path=``, or ``?name=&version=``)
    ``{"found": {"where": "path" | "workspace" | "installed" | "running", "path", "name", "version",
