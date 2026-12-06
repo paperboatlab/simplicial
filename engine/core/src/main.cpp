@@ -9,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #if defined(_WIN32)
@@ -76,6 +77,13 @@ class ProtocolOut final : std::streambuf {
   std::FILE* file_ = nullptr;
   std::ostream out_{this};
 };
+
+// `--run`'s protocol stream, once (#302): taken as the process starts, before the station's main() and its
+// static constructors print anything, when the command line asks for --run; else when paperboat::main runs it.
+ProtocolOut& protocol_out() {
+  static ProtocolOut out;
+  return out;
+}
 
 std::mutex g_restart_mutex;
 std::vector<std::string> g_restart_args;
@@ -187,6 +195,36 @@ Options parse_options(int argc, char** argv, int default_port) {
 
 namespace {
 
+// A station's own command line asking for --run: only the options parse_options reads (another program that links the
+// SDK, the CLI's `run <dir> --run` say, has its own commands and is left alone), and never --catalog (it prints to stdout).
+bool asks_run(int argc, char** argv) {
+  if (argc <= 1 || !argv) return false;
+  try {
+    const Options options = parse_options(argc, argv, 0);
+    return options.run && !options.catalog;
+  } catch (const std::exception&) {
+    return false;
+  }
+}
+
+// Before every other static constructor in the station's program, as the C runtime hands them argv: ELF runs a
+// constructor with a priority (101, the first one programs may take) ahead of every one without; Mach-O and the
+// Windows CRT run them in link order. What a shared library prints as it loads still comes first (docs/stations.rst).
+#if defined(_WIN32)
+const bool g_taken_early = [] {
+  if (asks_run(__argc, __argv)) protocol_out();
+  return true;
+}();
+#else
+__attribute__((constructor(101))) void take_stdout_early(int argc, char** argv, char**) {
+  if (asks_run(argc, argv)) protocol_out();
+}
+#endif
+
+}  // namespace
+
+namespace {
+
 // `vars` (name, text) set over the variable list `list`, each value read as its variable's type.
 json set_vars(json list, const std::vector<std::pair<std::string, std::string>>& vars) {
   for (const auto& [name, text] : vars) {
@@ -249,7 +287,17 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
   expect(version.is_number_integer() && version.get<long long>() >= 0, "\"paperboat\" is not a format number");
   const auto format = version.get<long long>();
   if (format > 1) throw std::invalid_argument("flow file format " + std::to_string(format) + " is newer than this station reads (1)");
-  if (psf.contains("flow") && psf["flow"].is_object()) start.graph = psf["flow"];
+  if (psf.contains("flow") && psf["flow"].is_object()) {
+    // the graph's shape too (#297): a node's id and type are text, read as such on the way to the run
+    const json& flow = psf["flow"];
+    const json nodes = part(flow, "nodes", json::array()), edges = part(flow, "edges", json::array());
+    expect(nodes.is_array(), "\"flow.nodes\" is not a list");
+    for (const auto& n : nodes)
+      expect(n.is_object() && n.contains("id") && n["id"].is_string() && n.contains("type") && n["type"].is_string(),
+             "\"flow.nodes\" has a node that is not an object with a text id and type");
+    expect(edges.is_array(), "\"flow.edges\" is not a list");
+    start.graph = flow;
+  }
   if (psf.contains("run") && psf["run"].is_object()) start.run = psf["run"];
   const json own = part(psf, "variables", json::array());
   expect_variables(own, "\"variables\"");
@@ -454,8 +502,7 @@ int main(const Station& station, int argc, char** argv, int default_port) {
   }
   if (options.run) {
     try {
-      ProtocolOut protocol;
-      return run_starter(b, protocol.stream(), options.vars, options.duration) == "done" ? 0 : 1;
+      return run_starter(b, protocol_out().stream(), options.vars, options.duration) == "done" ? 0 : 1;
     } catch (const std::invalid_argument& err) {
       std::cerr << err.what() << '\n';
       return 2;

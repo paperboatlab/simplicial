@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(paperboat VERSION 0.1.7 LANGUAGES CXX)  # the one version: --version, packages, and the v<version> release tag
+project(paperboat VERSION 0.1.8 LANGUAGES CXX)  # the one version: --version, packages, and the v<version> release tag
 set(PAPERBOAT_PRERELEASE "")  # "" for a stable release; the tag is v<VERSION>[-<PRERELEASE>] (GUIDELINES §9, Versioning)
 set(PAPERBOAT_VERSION "${PROJECT_VERSION}")
 if(PAPERBOAT_PRERELEASE)
@@ -34,16 +34,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
   # No absolute path of this machine in a module (__FILE__ in SUNDIALS' error macros, asserts): the engine's
   # sources, the build tree (FetchContent's _deps) and the SDK under fixed names, so a module's bytes, and its
   # sha256 in a .pst, don't depend on where it was built (clang maps the longest prefix that matches).
-  list(APPEND _pb_wasm_compile "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=/paperboat/engine"
+  set(_pb_wasm_paths "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=/paperboat/engine"
        "-ffile-prefix-map=${CMAKE_BINARY_DIR}=/paperboat/build")
   if(WASI_SDK_PREFIX)
-    list(APPEND _pb_wasm_compile "-ffile-prefix-map=${WASI_SDK_PREFIX}=/wasi-sdk")
+    list(APPEND _pb_wasm_paths "-ffile-prefix-map=${WASI_SDK_PREFIX}=/wasi-sdk")
   endif()
-  add_compile_options(${_pb_wasm_compile})
+  add_compile_options(${_pb_wasm_compile} ${_pb_wasm_paths})
   add_link_options(-fwasm-exceptions -lunwind)
-  # The same for code outside this directory that links the run core: a station module's own (#256).
+  # The same for code outside this directory that links the run core: a station module's own (#256). Installed
+  # (the WebAssembly SDK, paperboat#300) without this machine's paths: PaperboatConfig.cmake maps the SDK's own.
   add_library(paperboat_wasm_options INTERFACE)
-  target_compile_options(paperboat_wasm_options INTERFACE ${_pb_wasm_compile})
+  add_library(paperboat::wasm_options ALIAS paperboat_wasm_options)
+  set_target_properties(paperboat_wasm_options PROPERTIES EXPORT_NAME wasm_options)
+  target_compile_options(paperboat_wasm_options INTERFACE ${_pb_wasm_compile} "$<BUILD_INTERFACE:${_pb_wasm_paths}>")
   target_link_options(paperboat_wasm_options INTERFACE -fwasm-exceptions -lunwind)
   include(cmake/StationModule.cmake)
 endif()
@@ -244,7 +247,15 @@ if(PAPERBOAT_INSTALL)
   if(NOT PAPERBOAT_CORE_ONLY)
     list(APPEND _pb_installed paperboat_core paperboat_toolkit_host)
   endif()
+  if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    # The WebAssembly SDK (paperboat#300): what a station module links besides the run core, and the function
+    # that builds one, so paperboat's build image builds a station without the engine's sources.
+    list(APPEND _pb_installed paperboat_wasm_options paperboat_station_entry)
+    install(FILES cmake/StationModule.cmake cmake/station_module_about.cmake DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
+    install(FILES cmake/station_module/CMakeLists.txt DESTINATION ${PAPERBOAT_CMAKE_DIR}/station_module COMPONENT dev)
+  endif()
   install(TARGETS ${_pb_installed} EXPORT PaperboatTargets
+          OBJECTS DESTINATION ${CMAKE_INSTALL_LIBDIR}/paperboat COMPONENT dev
           ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT dev
           LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT runtime NAMELINK_COMPONENT dev
           RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
@@ -252,8 +263,9 @@ if(PAPERBOAT_INSTALL)
   install(EXPORT PaperboatTargets NAMESPACE paperboat:: DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
   configure_package_config_file(cmake/PaperboatConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfig.cmake
                                 INSTALL_DESTINATION ${PAPERBOAT_CMAKE_DIR})
-  # 0.x: a station built against 0.1 needs a 0.1 engine (SameMinorVersion).
-  write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfigVersion.cmake COMPATIBILITY SameMinorVersion)
+  # 0.x: a station asking for 0.1 builds against any newer 0.x (their C++ API only adds), never against 1.x
+  # (SameMajorVersion; tests/sdk_version_test.cmake). 0.1 stations (the template, Articula's exports) build on 0.2.
+  write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfigVersion.cmake COMPATIBILITY SameMajorVersion)
   install(FILES ${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfigVersion.cmake
           DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
   # GPL-3.0-only: the notice travels with every runtime package (tar.gz, zip).
@@ -356,4 +368,9 @@ if(PAPERBOAT_BUILD_TESTS)  # core-only: the run core's tests alone (tests/CMakeL
     FIND_PACKAGE_ARGS 3)
   FetchContent_MakeAvailable(Catch2)
   add_subdirectory(tests)
+endif()
+# paperboat_bench (#258): the engine's benchmark fixtures; its digests are a test (bench_identity).
+option(PAPERBOAT_BUILD_BENCH "Build paperboat_bench, the engine's benchmark (engine/bench)" ${PROJECT_IS_TOP_LEVEL})
+if(PAPERBOAT_BUILD_BENCH)
+  add_subdirectory(bench)
 endif()
