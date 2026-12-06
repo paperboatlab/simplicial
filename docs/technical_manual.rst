@@ -324,6 +324,35 @@ themselves. ``PACKAGE.json`` gets:
   the files list says. ``info`` shows the module.
 - A ``.pst`` without a module, or with an older ABI, is rebuilt in the build image (W3), not here.
 
+The engine benchmark
+~~~~~~~~~~~~~~~~~~~~
+
+``engine/bench/`` measures the run core. It is where the engine fast path
+(`simplicial#258 <https://github.com/paperboatlab/simplicial/issues/258>`_) is measured: WebAssembly at most
+1.5 times native. ``paperboat_bench`` runs four fixtures, each a flow on a station:
+
+- ``pid-position``: QA's MotorMSDLumped, a generated Modelica model, under a PID.
+- ``modelica-pid``: QA's MotorMSDPID, a model holding its own PID.
+- ``block-chain``: 22 built-in blocks.
+- ``discrete``: discrete blocks at several rates.
+
+The bench runs each fixture through ``core::run`` with a record sink, as a host runs a flow headless. For each
+fixture and solver it gives the median of seven runs after a warm-up, the time per major step, and an FNV-1a
+digest of every record. A NaN is counted as one value in the digest.
+
+.. code-block:: sh
+
+   scripts/bench.sh                    # native and Wasmtime, 60 s of each fixture, and the table
+   NATIVE_ONLY=1 scripts/bench.sh --fixture block-chain --solver rk4
+
+The digests make a test, ``bench_identity``, over 3 s of each fixture. A change that should leave the
+numbers alone keeps them. A change that alters the numbers on purpose rewrites them with ``paperboat_bench
+engine/bench --write <file>`` and says why. WebAssembly gives the same bits on every platform, so its digests
+(``identity.txt``) hold everywhere. Native bits depend on the platform's maths library and compiler until
+`simplicial#257 <https://github.com/paperboatlab/simplicial/issues/257>`_ pins them. So the native digests
+(``identity-linux-x86_64.txt``) are checked on Linux x86_64 only, which is CI's platform. ``engine/bench/README.md``
+says where each fixture came from.
+
 The run core's tests
 ~~~~~~~~~~~~~~~~~~~~
 
