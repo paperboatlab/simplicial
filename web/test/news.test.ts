@@ -46,9 +46,17 @@ test("a toolkit it doesn't use: said, nothing to restart; the same change twice 
   const c = change({ added: [{ name: "mpc", version: "0.1.2" }], package: { name: "mpc", version: "0.1.2", was: "" }, from: "terminal" });
   const [n] = news(cart, { ...cart, toolkitChange: c });
   assert.equal(n.title, "Toolkit mpc 0.1.2 installed");
-  assert.equal(n.detail, "a station that uses it loads it when it starts · from a terminal");
+  assert.equal(n.detail, "a station that uses it loads it when it starts · from the terminal");
   assert.equal(n.restart, undefined);
   assert.deepEqual(news({ ...cart, toolkitChange: c }, { ...cart, toolkitChange: c }), []);
+});
+
+test("a toolkit the station needs, removed: said missing, and no Restart (it couldn't start without it)", () => {
   const [gone] = news(cart, { ...cart, toolkitChange: change({ removed: [{ name: "control", version: "0.3.1" }], from: "julix" }) });
-  assert.deepEqual([gone.title, gone.restart], ["Toolkit control removed", true]);
+  assert.deepEqual({ title: gone.title, detail: gone.detail, restart: gone.restart, state: gone.state }, {
+    title: "Toolkit control removed", detail: 'the station "cart" needs control to start again; it keeps the blocks it loaded until then · from Julix', restart: undefined, state: "warning",
+  });
+  // one it doesn't need, removed: a plain note
+  const [other] = news(cart, { ...cart, toolkitChange: change({ removed: [{ name: "mpc", version: "0.1.2" }] }) });
+  assert.deepEqual([other.detail, other.restart], ["a station that used it needs it again to start · from the Launcher", undefined]);
 });

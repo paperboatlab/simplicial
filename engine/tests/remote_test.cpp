@@ -324,6 +324,8 @@ TEST_CASE("the station follows a running paperboatd: subscribes, and passes each
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / ("simplicial-watch-" + std::to_string(::getpid()));
   fs::create_directories(dir);
+  const char* had = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  const std::string before = had ? had : "";
   ::setenv("PAPERBOAT_RUNTIME_DIR", dir.c_str(), 1);
   ::unsetenv("PAPERBOAT_USES");
   // a paperboatd of the test's own: the socket, one subscriber, one event
@@ -359,6 +361,8 @@ TEST_CASE("the station follows a running paperboatd: subscribes, and passes each
     ::close(fd);
   }  // the watch stops with its owner
   ::close(listener);
+  if (before.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");  // as it was, for the tests after this one
+  else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
   std::lock_guard l(m);
   REQUIRE(got.size() == 1);
   CHECK(got[0]["added"] == json{{{"name", "mpc"}, {"version", "0.1.2"}}});
