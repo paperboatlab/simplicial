@@ -2,7 +2,8 @@
 # usage: scripts/test_wasm_sdk.sh : install the run core's WebAssembly SDK (scripts/build_wasm_sdk.sh) and build the
 # test station's module (engine/tests/module-station) against it, as paperboat's build image does (paperboat#300):
 # no engine sources and no network, from the SDK's own station_module project. Then moves the SDK and the station elsewhere and builds again: the same bytes,
-# with no path of this machine in them. Drives the module through the station ABI (engine/tests/module-host), and
+# with no path of this machine in them (offline where unshare -rn works), and the same as the in-tree build's
+# (scripts/test_station_module.sh's, when it ran first). Drives the module through the station ABI (engine/tests/module-host), and
 # checks station.wasm.json names the build image it is given (PAPERBOAT_BUILD_IMAGE). Builds under engine/build/sdk-test.
 # Niced, two jobs (JOBS).
 set -euo pipefail
@@ -26,10 +27,25 @@ module=$(PAPERBOAT_SDK="$top/sdk" scripts/build_station_module.sh engine/tests/m
 mkdir -p "$top/moved"
 mv "$top/sdk" "$top/moved/sdk-elsewhere"
 cp -r engine/tests/module-station "$top/moved/station"
-again=$(PAPERBOAT_SDK="$top/moved/sdk-elsewhere" scripts/build_station_module.sh "$top/moved/station" "$top/moved/build")
+# with no network where this machine lets an unprivileged user make a namespace without one (CI's runners do)
+offline=()
+if unshare -rn true 2>/dev/null; then offline=(unshare -rn); else echo "note: no unshare -rn here: the second build has the network" >&2; fi
+again=$(PAPERBOAT_SDK="$top/moved/sdk-elsewhere" "${offline[@]}" scripts/build_station_module.sh "$top/moved/station" "$top/moved/build")
 one=$(sha256sum "$module" | cut -d' ' -f1) two=$(sha256sum "$again" | cut -d' ' -f1)
-echo "station.wasm from the SDK: $one, $two moved"
+echo "station.wasm from the SDK: $one, $two moved${offline:+ and offline}"
 [ "$one" = "$two" ] || { echo "FAIL: station.wasm differs when the SDK and the station move" >&2; exit 1; }
+# the same bytes as the build from the engine's sources (scripts/test_station_module.sh, run before this in CI): what
+# lets a module built in-tree (Articula's bridge) and one built in paperboat's image give a .pst the same sha256
+intree=engine/build/station-module/station.wasm
+if [ -f "$intree" ]; then
+  three=$(sha256sum "$intree" | cut -d' ' -f1)
+  echo "station.wasm from the engine's sources: $three"
+  [ "$one" = "$three" ] || { echo "FAIL: station.wasm from the SDK differs from the one built from the engine's sources" >&2; exit 1; }
+elif [ -n "${CI:-}" ]; then
+  echo "FAIL: no $intree to compare with: run scripts/test_station_module.sh first" >&2; exit 1
+else
+  echo "note: no $intree (scripts/test_station_module.sh): not compared with the build from the engine's sources" >&2
+fi
 for path in "$PWD" "$top" "$WASI_SDK_PREFIX"; do
   if grep -qaF "$path" "$module" "$again"; then echo "FAIL: station.wasm holds the path $path" >&2; exit 1; fi
 done
