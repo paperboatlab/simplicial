@@ -75,6 +75,9 @@ int32_t guarded(F&& f) {
   } catch (const std::exception& e) {
     last_error() = e.what();
     return PB_E_FAILED;
+  } catch (...) {  // reported, not hidden: never out of an extern "C" function (a trap in WebAssembly)
+    last_error() = "an exception that is not a std::exception";
+    return PB_E_FAILED;
   }
 }
 
@@ -537,7 +540,11 @@ int32_t pb_system_discrete(int32_t system, double* d) {
   return guarded([&] {
     const System& s = system_of(system);
     if (!s.discrete.empty()) require(d, "d");
-    std::ranges::copy(s.model->d(), d);
+    const auto& now = s.model->d();
+    if (now.size() != s.discrete.size())  // never past the host's PB_DISCRETE values (pb_system_event keeps the size)
+      throw Refused{PB_E_FAILED, s.type + " holds " + tk::integer_text(now.size()) + " discrete states, not its " +
+                                     tk::integer_text(s.discrete.size())};
+    std::copy_n(now.begin(), s.discrete.size(), d);
     return PB_OK;
   });
 }
@@ -577,7 +584,13 @@ int32_t pb_system_event(int32_t system, int32_t which, double t, double* x, cons
       throw Refused{PB_E_ARGUMENT, "event " + tk::integer_text(which) + " out of range: there are " + tk::integer_text(s.events)};
     auto state = state_of(s, x);
     const auto in = inputs_of(s, u);
-    const tk::solve::State before = s.model->d();
+    tk::solve::State before = s.model->d();
+    // A failed event leaves things as they were: x untouched (written back only below), d put back whatever
+    // the event did to it, its size included, so pb_system_discrete keeps to PB_DISCRETE values.
+    const auto failed = [&](const std::string& why) {
+      s.model->restore_d(std::move(before));
+      return Refused{PB_E_FAILED, s.type + "'s event " + tk::integer_text(which) + " failed: " + why};
+    };
     try {
       s.model->on_event(static_cast<std::size_t>(which), t, state, in);
       if (state.size() != s.states.size())
@@ -586,9 +599,9 @@ int32_t pb_system_event(int32_t system, int32_t which, double t, double* x, cons
         throw std::runtime_error("its event left " + tk::integer_text(s.model->d().size()) + " discrete states for " +
                                  tk::integer_text(s.discrete.size()));
     } catch (const std::exception& e) {
-      // as it was: x untouched, the discrete state put back
-      if (s.model->d().size() == before.size()) s.model->set_d(before);
-      throw Refused{PB_E_FAILED, s.type + "'s event " + tk::integer_text(which) + " failed: " + e.what()};
+      throw failed(e.what());
+    } catch (...) {
+      throw failed("an exception that is not a std::exception");
     }
     std::ranges::copy(state, x);
     return PB_OK;

@@ -130,7 +130,8 @@ PB_API(pb_system_set_discrete) int32_t pb_system_set_discrete(int32_t system, co
 PB_API(pb_system_events) int32_t pb_system_events(int32_t system, double t, const double* x, const double* u, double* g);
 /* Event `which` (0 .. PB_EVENTS − 1) at time t (Model::on_event): x (n) in and out, with its discrete state
    changed inside the system (pb_system_discrete reads it). PB_E_FAILED when the event throws, such as an event
-   iteration that doesn't settle: x and the discrete state are then as they were. */
+   iteration that doesn't settle, or resizes the discrete state: x and the discrete state (its size included)
+   are then as they were. */
 PB_API(pb_system_event) int32_t pb_system_event(int32_t system, int32_t which, double t, double* x, const double* u);
 
 /* A run on the clock, a major step at a time, with explicit settings (JSON: dt, duration, solver,

@@ -90,6 +90,9 @@ class Model : public StationObject {
   const solve::State& d() const { return d_; }
   // Sets it, as a host restoring a saved state does. The size must be d()'s, else std::invalid_argument.
   void set_d(const solve::State& d);
+  // Puts back a d saved earlier, whatever d's size is now: the station ABI's undo of an event that failed
+  // after resizing it (which breaks discrete()'s contract), so the host's PB_DISCRETE stays d()'s size.
+  void restore_d(solve::State d) { d_ = std::move(d); }
   // Its discrete states' names and units, in d()'s order. The default: d1, d2… without units.
   virtual std::vector<StateDef> discrete_states() const;
 
@@ -107,7 +110,8 @@ class Model : public StationObject {
  protected:
   // For a model that changes its own state between steps (a bounce, a reset).
   solve::State& state() { return x_; }
-  // For the constructor (its initial discrete state, sized there once) and on_event (an event changes it).
+  // For the constructor (its initial discrete state, sized there once) and on_event (an event changes its
+  // values, never its size: the station ABI refuses an event that resizes it, and a run doesn't check).
   solve::State& discrete() { return d_; }
 
  private:

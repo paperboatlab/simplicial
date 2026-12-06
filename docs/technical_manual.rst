@@ -145,7 +145,8 @@ directly, and a run calls them through the Model's linked block:
   what a hybrid Model keeps between events, outside x: a Modelica model's Integer, Boolean and discrete Real
   variables, its held relations and its when-conditions, each as a double.
 
-  - The constructor sizes and starts it through the protected ``discrete()``, and only ``on_event`` changes it.
+  - The constructor sizes and starts it through the protected ``discrete()``, and only ``on_event`` changes it,
+    its values but never its size.
     ``derivatives``, ``outputs``, ``events`` and ``read`` read it through ``d()``.
   - No solver integrates it or sees it in its error control. ``states()``, ``linear()`` and the ABI's
     ``PB_STATES`` leave it out.
@@ -214,8 +215,10 @@ t = 0 from its start with every input at 0.
 - ``pb_system_events(t, x, u)`` gives its event functions; an event is a sign change of one. ``u`` always goes
   in.
 - ``pb_system_event(which, t, x, u)`` takes event ``which``: ``on_event`` changes x in place and the discrete
-  state inside the system. If it throws (an event iteration that doesn't settle), it gives ``PB_E_FAILED`` and
-  leaves both as they were. A call giving another number of event functions is ``PB_E_FAILED`` too.
+  state inside the system. If it throws (an event iteration that doesn't settle), whatever it throws, it gives
+  ``PB_E_FAILED`` and leaves both as they were. An event that resizes the discrete state fails the same way and
+  has it put back (``Model::restore_d``), so ``pb_system_discrete`` always writes exactly ``PB_DISCRETE`` values.
+  A call giving another number of event functions is ``PB_E_FAILED`` too.
 - For DifferentialEquations.jl, ``pb_system_events`` is a ``VectorContinuousCallback``'s condition and
   ``pb_system_event`` its ``affect!``.
 - A run makes its own instances from props, so a system's discrete state never reaches one.

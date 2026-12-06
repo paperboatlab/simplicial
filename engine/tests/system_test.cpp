@@ -63,6 +63,25 @@ struct Latch final : tk::Model {
   std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
 };
 
+// A hybrid Model whose events break the contract (the review of #284): event 0 grows d (and so fails the ABI's
+// size check), event 1 changes d and throws something that is not a std::exception.
+struct Grower final : tk::Model {
+  explicit Grower(const tk::Values&) : Model({1.0}) { discrete() = {3.0}; }
+  tk::solve::State derivatives(double, const tk::solve::State&, const tk::Values&) const override { return {0.0}; }
+  tk::solve::State events(double, const tk::solve::State& x, const tk::Values&) const override { return {x[0], x[0]}; }
+  void on_event(std::size_t which, double, tk::solve::State& x, const tk::Values&) override {
+    x[0] = 7;
+    if (which == 0) {
+      discrete().push_back(9);
+      return;
+    }
+    discrete()[0] = 5;
+    throw 42;
+  }
+  tk::Values read() const override { return {{"x", x()[0]}}; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
 const tk::Registry& registry() {
   static const tk::Registry r = [] {
     tk::Registry out = rig::registry();
@@ -73,6 +92,8 @@ const tk::Registry& registry() {
                           {.id = "d", .default_value = 0}, {.id = "label", .type = "text", .default_text = "a tank"}},
                 .block = tk::BlockDef{.type = "tank", .label = "Tank", .kind = tk::Kind::Source, .inputs = {{.id = "u", .unit = "m"}},
                                       .outputs = {{.id = "x", .unit = "m"}, {.id = "y", .unit = "m"}, {.id = "u", .unit = "m"}}}}));
+    out.add(tk::define_object<Grower>(
+        "rig", {.type = "grower", .label = "Grower", .block = tk::BlockDef{.type = "grower", .label = "Grower", .kind = tk::Kind::Source, .outputs = {{"x"}}}}));
     out.add(tk::define_object<Latch>(
         "rig", {.type = "latch", .label = "Latch", .block = tk::BlockDef{.type = "latch", .label = "Latch", .kind = tk::Kind::Source, .outputs = {{"x"}}}}));
     return out;
@@ -274,6 +295,29 @@ TEST_CASE("a hybrid system is never linear, and a failed event leaves x and its 
   CHECK(x == 7);
   REQUIRE(pb_system_discrete(s, &d) == PB_OK);
   CHECK(d == 1);
+}
+
+TEST_CASE("an event that resizes the discrete state, or throws what isn't a std::exception, leaves it as it was") {
+  Open open;
+  const int32_t s = system_of("grower");
+  REQUIRE(s > 0);
+  REQUIRE(pb_system_count(s, PB_DISCRETE) == 1);
+  double x = 1;
+  CHECK(pb_system_event(s, 0, 0, &x, nullptr) == PB_E_FAILED);  // d grew to 2
+  CHECK(text(pb_error()).find("discrete states") != std::string::npos);
+  CHECK(x == 1);
+  double d[2] = {-1, -1};  // the host's buffer holds PB_DISCRETE values; d[1] stands for what comes after it
+  REQUIRE(pb_system_discrete(s, d) == PB_OK);
+  CHECK(d[0] == 3);
+  CHECK(d[1] == -1);  // nothing written past PB_DISCRETE
+  const double back = 4;
+  CHECK(pb_system_set_discrete(s, &back) == PB_OK);  // its size as it was: the host can still set it
+  CHECK(pb_system_event(s, 1, 0, &x, nullptr) == PB_E_FAILED);  // changes d, then throws 42
+  CHECK(text(pb_error()).find("failed") != std::string::npos);
+  CHECK(x == 1);
+  REQUIRE(pb_system_discrete(s, d) == PB_OK);
+  CHECK(d[0] == 4);
+  CHECK(d[1] == -1);
 }
 
 TEST_CASE("a system refused: an unknown type, an object that isn't a Model, bad props, an index out of range") {
