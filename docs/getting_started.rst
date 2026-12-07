@@ -24,7 +24,8 @@ Without Paperboat installed the list is empty.
 
 An example that came with a package shows the package's name beside it, in the search and on that line. The examples
 of packages you don't have yet are listed after the rest, under **Examples in packages to install**
-(``paperboat example list --app simplicial --index``, with Paperboat 0.5.0 or later). Opening one says what its
+(``paperboat example list --app simplicial --index``, which
+`paperboat#427 <https://github.com/paperboatlab/paperboat/pull/427>`_ adds). Opening one says what its
 package adds and offers **Install and open**: the package installs as any install does, then the example opens.
 
 An example is read-only: its Flow, Station page and Variables don't change, Save and Save as are off,
