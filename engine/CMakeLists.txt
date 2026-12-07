@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(paperboat VERSION 0.1.8 LANGUAGES CXX)  # the one version: --version, packages, and the v<version> release tag
+project(paperboat VERSION 0.2.0 LANGUAGES CXX)  # the one version: --version, packages, and the v<version> release tag
 set(PAPERBOAT_PRERELEASE "")  # "" for a stable release; the tag is v<VERSION>[-<PRERELEASE>] (GUIDELINES §9, Versioning)
 set(PAPERBOAT_VERSION "${PROJECT_VERSION}")
 if(PAPERBOAT_PRERELEASE)
@@ -111,6 +111,20 @@ if(MSVC)
   target_compile_options(paperboat_warnings INTERFACE /W4 /permissive-)
 else()
   target_compile_options(paperboat_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+endif()
+# Our own code builds with no warning (#306): CI's Linux build makes each one an error. Only this build's, never a
+# station's that links the SDK. GCC's flow analysis warnings that misfire on the standard library's own code
+# (-Wfree-nonheap-object in std::variant's copy, GCC 16) or on a third-party header inlined into ours (pocketfft's
+# -Wmaybe-uninitialized) stay warnings.
+option(PAPERBOAT_WERROR "Treat warnings in the engine's own code as errors" OFF)
+if(PAPERBOAT_WERROR)
+  if(MSVC)
+    target_compile_options(paperboat_warnings INTERFACE $<BUILD_INTERFACE:/WX>)
+  else()
+    target_compile_options(paperboat_warnings INTERFACE $<BUILD_INTERFACE:-Werror>
+      $<BUILD_INTERFACE:$<$<CXX_COMPILER_ID:GNU>:-Wno-error=free-nonheap-object>>
+      $<BUILD_INTERFACE:$<$<CXX_COMPILER_ID:GNU>:-Wno-error=maybe-uninitialized>>)
+  endif()
 endif()
 
 # WebSocket for engine/core's server.
