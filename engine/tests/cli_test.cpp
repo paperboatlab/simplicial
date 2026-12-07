@@ -944,6 +944,7 @@ TEST_CASE("a C++ station that needs an optional toolkit starts from its module w
   // a checkout with the opencv toolkit installed, and paperboat's registry naming it optional
   fs::create_directories(root / "engine" / "toolkit" / "opencv");
   std::ofstream(root / "commands.toml") << "";
+  fs::create_directory_symlink(tk::find_repo_root() / "scripts", root / "scripts");  // its package_station.py asks paperboat
   std::ofstream(root / "engine" / "toolkit" / "opencv" / "toolkit.toml") << "name = \"opencv\"\noptional = true\n";
   fs::create_directories(root / "registry");
   std::ofstream(root / "registry" / "toolkits.toml") << "[[toolkits]]\nname = \"opencv\"\nkind = \"optional\"\ndescription = \"OpenCV\"\n";
