@@ -66,7 +66,8 @@ for dep in "$@"; do
     opencv)
       fetch https://github.com/opencv/opencv/archive/refs/tags/4.12.0.tar.gz opencv.tar.gz \
         44c106d5bb47efec04e531fd93008b3fcd1d27138985c5baf4eafac0e1ec9e9d
-      patch -s -d "$top/src/opencv.tar.gz" -p1 < "$here/wasm/opencv-4.12.0-wasi.patch"
+      # git, as the build image has no patch; outside any repository (this checkout's would take the paths as its own)
+      GIT_CEILING_DIRECTORIES="$top/src" git -C "$top/src/opencv.tar.gz" apply -p1 "$here/wasm/opencv-4.12.0-wasi.patch"
       # WASI has no signals, mmap, process clocks or getpid: wasi-libc's emulations, link-time stubs nothing calls here
       emulated="-D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_GETPID"
       build opencv -DCMAKE_C_FLAGS="$(flags) -mexception-handling $emulated" \
