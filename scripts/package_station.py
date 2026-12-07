@@ -152,9 +152,9 @@ def bundle_deps(station_dir: Path, tmp: Path) -> dict[str, Path] | str:
 MODULE = "station.wasm"
 MODULE_PLACES = (MODULE, f"build-wasm/{MODULE}")
 # The oldest station ABI pack takes (at most PB_SYSTEM_ABI, engine/core/include/paperboat/system.h): a module for an
-# older ABI is built again. Still 1: the build image builds ABI 1 until it is pinned to a release with ABI 2's page
-# calls (paperboat#301), when Paperboat's station host needs them and this becomes 2.
-SYSTEM_ABI = 1
+# older ABI is built again. 2: Paperboat's station host runs a module through ABI 2's page calls (paperboat#301), and
+# its pinned build image (0.4.0-dev-r1, paperboat#426) builds ABI 2, so an ABI 1 module is never packed.
+SYSTEM_ABI = 2
 # The ABI Paperboat's station host runs (paperboat-station, paperboat#301): what a station's start needs of its module.
 HOST_ABI = 2
 
