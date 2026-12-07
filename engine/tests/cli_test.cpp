@@ -1299,6 +1299,14 @@ TEST_CASE("list_toolkits includes built-in toolkit and inspect_toolkit categoriz
 }
 
 namespace {
+// A current module for `station` (station ABI 2), as `paperboat module build` leaves it: so it starts in the station
+// host (PAPERBOAT_STATION) with nothing to build (paperboat#301)
+void give_module(const fs::path& station) {
+  if (!fs::exists(station / "main.cpp")) std::ofstream(station / "main.cpp") << "int main() {}\n";  // what it's built from
+  const fs::path bin = fake_paperboat(station.parent_path() / (station.filename().string() + "-builder"), "build", 2);
+  REQUIRE(core::ProcessRunner::run_sync({bin.string(), "module", "build", station.string()}).exit_code == 0);
+}
+
 // The CLI built with these tests: <build>/tests/paperboat_tests -> <build>/tools/simplicial-engine.
 fs::path find_cli() {
   const fs::path beside = paperboat::platform::exe_path().parent_path().parent_path() / "tools" / "simplicial-engine";
@@ -1345,6 +1353,9 @@ TEST_CASE("paperboat open validates project file and station") {
     fs::permissions(station_dir / "server.sh", fs::perms::owner_all);
   };
   script("exit 0");
+  // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host
+  give_module(station_dir);
+  ::setenv("PAPERBOAT_STATION", (station_dir / "server.sh").c_str(), 1);
 
   const fs::path valid_proj = fs::temp_directory_path() / "test_run.psf";
   std::ofstream(valid_proj) << "{\"paperboat\": 0, \"station\": \"" + station_dir.string() + "\", \"flow\": {\"nodes\": [], \"edges\": []}}";
@@ -1363,9 +1374,11 @@ TEST_CASE("paperboat open validates project file and station") {
   CHECK(record_seen == fs::absolute(record_dir).lexically_normal().string());
   CHECK(fs::is_directory(record_dir));
 
+  ::unsetenv("PAPERBOAT_STATION");
   fs::remove(valid_proj);
   fs::remove_all(record_dir);
   fs::remove_all(station_dir);
+  fs::remove_all(fs::temp_directory_path() / "pb_test_station-builder");
 }
 
 // The app saves format 1 (#66): the station is a header, found at its path from the .psf, else in the hub.
@@ -1382,6 +1395,9 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
   std::ofstream(station / "descriptor.toml") << "domain = \"test_rel_probe\"\nimport = [\"math\"]\n";
   std::ofstream(station / "server.sh") << "#!/bin/sh\nprintf ran > ran.txt\n";
   fs::permissions(station / "server.sh", fs::perms::owner_all);
+  // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host
+  give_module(station);
+  ::setenv("PAPERBOAT_STATION", (station / "server.sh").c_str(), 1);
 
   const auto flow = [&](const std::string& path) {
     const fs::path psf = hub / "flows" / "x.psf";
@@ -1408,6 +1424,7 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
   // format 2 is not one this tool reads
   std::ofstream(hub / "flows" / "x.psf") << R"({"paperboat": 2, "station": {"name": "test_rel_probe"}, "flow": {}})";
   CHECK(core::ProcessRunner::run_sync({cli.string(), "open", (hub / "flows" / "x.psf").string(), "--run"}).exit_code != 0);
+  ::unsetenv("PAPERBOAT_STATION");
   fs::remove_all(hub);
 }
 
