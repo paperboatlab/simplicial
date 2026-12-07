@@ -799,6 +799,10 @@ TEST_CASE("pack refuses a C++ station whose module can't be built: no podman or 
 }
 
 namespace {
+fs::path find_cli();  // below: the CLI built with these tests
+}  // namespace
+
+namespace {
 // A stand-in for paperboat-station (PAPERBOAT_STATION): its command line to args.txt beside it, then it ends
 fs::path fake_station_host(const fs::path& dir) {
   fs::create_directories(dir);
@@ -887,6 +891,22 @@ TEST_CASE("a C++ station starts in paperboat-station from its module: a current 
   // and again, from the same unpacked folder
   REQUIRE(start(refuses, pkg) == 0);
   CHECK(lines_of(root / "no-podman" / "calls.txt").empty());
+  // and opened: a flow file naming the .pst, run headless by the CLI with a PATH of python3 only
+  std::ofstream(root / "flow.psf") << nlohmann::json{
+      {"paperboat", 1},
+      {"station", {{"name", "dc-motor"}, {"version", "0.1.0"}, {"path", "dc-motor.pst"}}},
+      {"flow", {{"nodes", nlohmann::json::array()}, {"edges", nlohmann::json::array()}}}}.dump();
+  fs::remove(host.parent_path() / "args.txt", ec);
+  ::setenv("PAPERBOAT_BIN", refuses.c_str(), 1);
+  const auto opened = core::ProcessRunner::run_sync({find_cli().string(), "open", (root / "flow.psf").string(), "--run", "--port", "18735"},
+                                                     tk::find_repo_root(), {{"PATH", python_only_path(root / "path-open").string()}});
+  INFO(opened.stdout_text << opened.stderr_text);
+  CHECK(opened.exit_code == 0);
+  CHECK(lines_of(root / "no-podman" / "calls.txt").empty());
+  const auto open_args = host_args();
+  REQUIRE(open_args.size() >= 2);
+  CHECK(fs::path(open_args[1]).filename() == "station.wasm");
+  CHECK(std::find(open_args.begin(), open_args.end(), "--run") != open_args.end());
 
   // stale (domain/ changed) and nothing to build it with: refused, with the cause and the fix
   std::ofstream(src / "domain" / "motor.cpp") << "// motor, changed\n";
