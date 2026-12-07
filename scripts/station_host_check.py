@@ -108,6 +108,8 @@ def headless(engine: Path, station: Path, psf: Path, env: dict) -> list[dict]:
         raise SystemExit(f"FAIL: {station.name} headless exited {r.returncode}:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
     messages = []
     for line in r.stdout.splitlines():
+        if line.startswith("[") and "] {" in line:  # the engine says each of the station's lines as "[<domain>] <line>"
+            line = line[line.index("] {") + 2:]
         if line.startswith("{"):
             try:
                 messages.append(json.loads(line))

@@ -848,7 +848,9 @@ TEST_CASE("a C++ station starts in paperboat-station from its module: a current 
     ::setenv("PAPERBOAT_BIN", paperboat.c_str(), 1);
     ::setenv("PATH", python_only_path(root / ("path-" + std::to_string(std::rand()))).c_str(), 1);
     fs::remove(host.parent_path() / "args.txt", ec);
-    const int code = core::StationManager::run_station(src, {.port = 18731});
+    core::StationRunOptions opts;
+    opts.port = 18731;
+    const int code = core::StationManager::run_station(src, opts);
     ::setenv("PATH", path ? path->c_str() : "/usr/bin:/bin", 1);
     return code;
   };
@@ -928,7 +930,10 @@ TEST_CASE("a C++ station that needs an optional toolkit still starts natively: t
   ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
   ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
 
-  CHECK(core::StationManager::run_station(src, {.port = 18732, .build = false}) == 0);
+  core::StationRunOptions opts;
+  opts.port = 18732;
+  opts.build = false;  // built already
+  CHECK(core::StationManager::run_station(src, opts) == 0);
   CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});  // its own binary
   CHECK_FALSE(fs::exists(root / "host" / "args.txt"));                                // not the station host
 
