@@ -1198,6 +1198,14 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
   std::string git_ref;
 
   if (local) {
+    // a folder from a package: `paperboat package install` says the version the toolkit has there (paperboat#362,
+    // QA's N2), kept instead of "local" so the Toolkits dialog and the update check see it; only a plain version
+    if (const char* given = std::getenv("PAPERBOAT_ADDON_VERSION"); version.empty() && given) {
+      const std::string_view v(given);
+      if (!v.empty() && v.size() <= 64 && v.find_first_not_of("0123456789.+-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == std::string_view::npos &&
+          parse_version(v))
+        version = std::string(v);
+    }
     version = version.empty() ? "local" : version;
     git_ref = "local";
   } else if (version.empty()) {
