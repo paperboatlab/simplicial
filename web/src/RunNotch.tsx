@@ -76,7 +76,7 @@ export type RunNotchProps = Next & {
   controls: ReplayControls;
   /** Under ⋯ on the timeline: how much of the run the Station's replay keeps, once it thinned (`thinNote`, #289). */
   note?: string;
-  /** What failed, in words ("pid1 failed"). */
+  /** What failed, in words: "pid1 failed", or the run's own error when no block failed it. */
   failed?: string;
   onSettings?: () => void;
   /** For Run › Run controls (Ctrl ., the page's registry): opens it with focus in, or closes it. */
