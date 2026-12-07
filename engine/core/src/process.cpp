@@ -12,6 +12,9 @@
 #include <fstream>
 #include <poll.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <sys/syscall.h>  // SYS_close_range
+#endif
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <thread>
@@ -107,6 +110,17 @@ void process_buffer_lines(std::string& buffer, std::string_view stream_name, con
   _exit(127);
 }
 
+// In a forked child before exec: close every descriptor but 0, 1 and 2. A child holds nothing of ours else: not a
+// server's listening socket (it would outlive the server), not a connection the server answered and closed (the
+// browser sends its next request on it, and nothing answers while the child runs: #282's install progress).
+void close_inherited() {
+#if defined(__linux__) && defined(SYS_close_range)
+  if (::syscall(SYS_close_range, 3U, ~0U, 0U) == 0) return;  // Linux 5.9+; else one at a time
+#endif
+  const long most = std::min(sysconf(_SC_OPEN_MAX), 65536L);
+  for (int fd = 3; fd < most; ++fd) close(fd);
+}
+
 // The code a waitpid status reports: the exit status, or 128 + the signal; else `fallback`.
 int exit_code_of(int status, int fallback) {
   if (WIFEXITED(status)) return WEXITSTATUS(status);
@@ -162,6 +176,7 @@ pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, con
     dup2(pipe_err[1], STDERR_FILENO);
     close(pipe_out[1]);
     close(pipe_err[1]);
+    close_inherited();
     exec_child(args, cwd, env);
   }
 
@@ -403,9 +418,7 @@ int ProcessRunner::run_detached(
     dup2(out_fd, STDERR_FILENO);
     close(out_fd);
   }
-  // Nothing else is inherited: a server's listening socket would outlive it in the detached process.
-  const long most = std::min(sysconf(_SC_OPEN_MAX), 65536L);
-  for (int fd = 3; fd < most; ++fd) close(fd);
+  close_inherited();  // nothing else is inherited: a server's listening socket would outlive it in the detached process
 
   exec_child(args, cwd, env);
 }
