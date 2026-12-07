@@ -113,6 +113,7 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     await shot("installed");
     assert.match(asked(), /package install control@0\.3\.1\n.*package install control@0\.3\.1/s);
   } finally {
+    fs.writeFileSync(release, "");  // a held install ends, so its server stops with the rest
     await Promise.race([page?.cmd("Browser.close"), sleep(2000)]);
     page?.close();
     for (const k of kids) k.kill();
