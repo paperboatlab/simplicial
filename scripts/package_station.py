@@ -459,6 +459,8 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
         except (OSError, ValueError):
             before = {}
         if before.get("sha256") == digest:  # unpacked already: its build/ and the rest stay as they are
+            if not (dest_dir / (MODULE + ".json")).is_file():  # unpacked before the module's facts were written back
+                write_module_about(dest_dir, pkg_meta.get("module"))
             return {"ok": True, "dir": str(dest_dir), "name": name, "version": version,
                     "file_count": len(pkg_meta.get("files", [])), "unchanged": True}
 
@@ -498,6 +500,7 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
                             "error": f"checksum mismatch for {item['path']}: expected {item['sha256']}, got {actual_hash}",
                         }
 
+            write_module_about(stage, module)
             (stage / STAMP).write_text(json.dumps({"sha256": digest, "name": name, "version": version}))
             old = None
             kept = False
@@ -535,6 +538,17 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
         "version": version,
         "file_count": len(pkg_meta.get("files", [])),
     }
+
+
+def write_module_about(station_dir: Path, module) -> None:
+    """PACKAGE.json's module entry written back beside the module as station.wasm.json (pack leaves that file out and
+    keeps its facts in PACKAGE.json), so an unpacked .pst's module is checked as its build left it: a current one starts
+    in Paperboat's station host as it is, with no podman or docker (paperboat#301). check_module still compares the
+    module's bytes with the sha256 written here."""
+    if not isinstance(module, dict) or module.get("path") != MODULE:
+        return
+    about = {k: module[k] for k in ("abi", "build_image", "sources", "sha256") if k in module}
+    (station_dir / (MODULE + ".json")).write_text(json.dumps(about), encoding="utf-8")
 
 
 def module_error(module, stage: Path) -> str | None:

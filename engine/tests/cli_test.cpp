@@ -844,13 +844,13 @@ TEST_CASE("a C++ station starts in paperboat-station from its module: a current 
   fs::create_directories(root / "registry");
   std::ofstream(root / "registry" / "toolkits.toml") << "";
   ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
-  const auto start = [&](const fs::path& paperboat) {
+  const auto start = [&](const fs::path& paperboat, const fs::path& target = {}) {
     ::setenv("PAPERBOAT_BIN", paperboat.c_str(), 1);
     ::setenv("PATH", python_only_path(root / ("path-" + std::to_string(std::rand()))).c_str(), 1);
     fs::remove(host.parent_path() / "args.txt", ec);
     core::StationRunOptions opts;
     opts.port = 18731;
-    const int code = core::StationManager::run_station(src, opts);
+    const int code = core::StationManager::run_station(target.empty() ? src : target, opts);
     ::setenv("PATH", path ? path->c_str() : "/usr/bin:/bin", 1);
     return code;
   };
@@ -870,6 +870,23 @@ TEST_CASE("a C++ station starts in paperboat-station from its module: a current 
   CHECK(lines_of(root / "no-podman" / "calls.txt").empty());
   CHECK(host_args() == expected);
   CHECK_FALSE(fs::exists(src / "build"));  // nothing compiled natively
+
+  // a .pst carrying its current module starts the same way, with neither podman nor docker: its unpacked module is
+  // taken as it is (pack leaves station.wasm.json out; unpack writes it back from PACKAGE.json's module)
+  const fs::path pkg = root / "dc-motor.pst";
+  REQUIRE(pack_with(builds, src, pkg)["ok"] == true);
+  CHECK(calls().size() == 1);  // the module was current: pack built nothing
+  REQUIRE(start(refuses, pkg) == 0);
+  CHECK(lines_of(root / "no-podman" / "calls.txt").empty());
+  const auto pst_args = host_args();
+  REQUIRE(pst_args.size() == expected.size());
+  CHECK(pst_args[0] == "--module");
+  CHECK(fs::path(pst_args[1]).filename() == "station.wasm");
+  CHECK(fs::path(pst_args[1]).parent_path() != src / "build-wasm");  // the .pst's own, unpacked
+  CHECK(fs::path(pst_args[3]).filename() == "descriptor.toml");
+  // and again, from the same unpacked folder
+  REQUIRE(start(refuses, pkg) == 0);
+  CHECK(lines_of(root / "no-podman" / "calls.txt").empty());
 
   // stale (domain/ changed) and nothing to build it with: refused, with the cause and the fix
   std::ofstream(src / "domain" / "motor.cpp") << "// motor, changed\n";
