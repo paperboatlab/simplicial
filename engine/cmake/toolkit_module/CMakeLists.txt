@@ -80,7 +80,9 @@ function(sdk_packages out)
 endfunction()
 sdk_packages(_engine_packages)  # the engine's own (SUNDIALS, nlohmann_json): the module finds them with Paperboat
 
-add_compile_options("-ffile-prefix-map=${CMAKE_BINARY_DIR}=/paperboat/build" "-ffile-prefix-map=${WASI_SDK_PREFIX}=/wasi-sdk")
+# this build, wasi-sdk and the SDK (its headers, as given and resolved) under fixed names, as a station's module has them
+add_compile_options("-ffile-prefix-map=${CMAKE_BINARY_DIR}=/paperboat/build" "-ffile-prefix-map=${WASI_SDK_PREFIX}=/wasi-sdk"
+                    "-ffile-prefix-map=${PAPERBOAT_SDK}=/paperboat/sdk" "-ffile-prefix-map=${_sdk}=/paperboat/sdk")
 set(_names "")
 foreach(dir IN LISTS TOOLKIT_DIRS)
   get_filename_component(dir "${dir}" ABSOLUTE)

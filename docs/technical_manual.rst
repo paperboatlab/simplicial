@@ -341,8 +341,10 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
 - **What it exports:** ``memory``, ``_initialize`` and the station ABI, nothing else.
 - **What it imports:** ``paperboat_host.input`` (the host's u(t) for a callback input), ``paperboat_host.emit``,
   ``.records`` and ``.poll`` (a page's run, ABI 2) and WASI. A host gives WASI
-  with no files, no environment, no preopened directories and no arguments, and keeps stderr for the station's
-  own messages. The C library still imports WASI's file, clock and random functions, but with nothing given
+  with no environment and no arguments, and keeps stderr for the station's own messages. Its files are the
+  station's (paperboat-station, paperboat#392): the station's folder read-only as ``/`` and its ``output/``
+  read-write as ``/output``, so a file param named relative to the station reads, and a block writing into
+  ``output/`` writes; nothing outside the folder opens. The C library still imports WASI's file, clock and random functions, but with nothing given
   they find nothing.
 - **Random blocks without a seed.** A Random block whose ``seed`` is 0 draws its seed from WASI's
   ``random_get``. The host draws one seed for the run when it starts, gives every ``random_get`` of that run
@@ -389,6 +391,19 @@ themselves. ``PACKAGE.json`` gets:
 - **Never a stale module.** ``sources`` is the sha256 of one line ``<path> <sha256 of the file>`` per file of
   ``main.cpp`` and everything under ``domain/``, sorted by path, then one line ``toolkit/<name> <version>
   <sources>`` per optional toolkit the module links, sorted by name (a station with none hashes as before).
+  Every line is its fields separated by one space and ended by ``\n``; paths are relative to the station's folder,
+  with ``/``; hashes are lowercase hex. A toolkit's ``<version>`` is its ``toolkit.toml``'s ``version`` and its
+  ``<sources>`` the sha256 of the same kind of lines over its ``CMakeLists.txt``, ``toolkit.toml`` and every file
+  under ``include/`` and ``src/``, paths relative to the toolkit's folder, sorted by path. For the cart-pole:
+
+  .. code-block:: text
+
+     domain/cart_pole.cpp 3f1c…\n
+     domain/cart_pole.hpp 0d58…\n
+     main.cpp 9a07…\n
+     toolkit/control 0.3.0 c41e…\n
+     toolkit/optimization 0.1.1 7b2d…\n
+
   ``pack`` gets those toolkits from ``paperboat module toolkits <station> --json``, so a build image that carries
   another version of one makes the module stale; a Paperboat without that command leaves them as
   ``station.wasm.json``'s ``toolkits`` says. The module build writes it each time it runs

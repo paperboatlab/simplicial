@@ -9,7 +9,8 @@
 # Every download is pinned by sha256. Built with the run core's flags (no contraction, exceptions in the new
 # encoding; setjmp/longjmp, which libpng and OpenCV's codecs use, on the same exception handling), without this
 # machine's paths. The toolchain is WASI_SDK_PREFIX's, else scripts/wasm_toolchain.sh's. Downloads and builds in
-# engine/build/wasm-deps (BUILD_DIR). Niced, two jobs (JOBS).
+# engine/build/wasm-deps (BUILD_DIR). Niced, two jobs (JOBS). OFFLINE: a command the configure, build and install run
+# in after the downloads (`unshare -rn`, so they can't reach the network).
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n '2,11p' "$0" >&2; exit 2; }
 prefix=$(mkdir -p "$1" && cd "$1" && pwd)
@@ -22,6 +23,7 @@ if [ -z "${WASI_SDK_PREFIX:-}" ]; then
 fi
 top=$(mkdir -p "${BUILD_DIR:-engine/build/wasm-deps}" && cd "${BUILD_DIR:-engine/build/wasm-deps}" && pwd)
 jobs=${JOBS:-2}
+read -ra offline <<< "${OFFLINE:-}"
 export CMAKE_GENERATOR=${CMAKE_GENERATOR:-Ninja}
 
 # fetch <url> <file> <sha256>: download once into $top, check the pin every time, unpack into a fresh $top/src/<file>
@@ -47,11 +49,11 @@ configure() {  # configure <name> <cmake args>...
   local name=$1
   shift
   rm -rf "$top/build/$name"
-  nice -n 15 cmake -S "$top/src/$name.tar.gz" -B "$top/build/$name" "${toolchain[@]}" "$@" >&2
+  nice -n 15 "${offline[@]}" cmake -S "$top/src/$name.tar.gz" -B "$top/build/$name" "${toolchain[@]}" "$@" >&2
 }
 make_install() {  # make_install <name>
-  nice -n 15 cmake --build "$top/build/$1" --parallel "$jobs" >&2
-  nice -n 15 cmake --install "$top/build/$1" >&2
+  nice -n 15 "${offline[@]}" cmake --build "$top/build/$1" --parallel "$jobs" >&2
+  nice -n 15 "${offline[@]}" cmake --install "$top/build/$1" >&2
 }
 
 for dep in "$@"; do
