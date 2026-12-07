@@ -38,6 +38,8 @@ needs podman or docker and says so without them. The host is ``$PAPERBOAT_STATIO
 and says to install Paperboat. The engine's own scratchpad (a checkout's) still builds and runs natively, and so does
 a station that needs an optional toolkit (control, optimization, opencv): toolkits are native plugins today, not yet
 linked into a module (paperboat#392), so such a station is built with CMake and a C++ compiler and started as before.
+So is a station whose ``station.toml`` says why it has no module, ``native = "<why>"`` under ``[station]``: Articula
+writes it for a station on its FMU path, whose FMU is native code (until that path goes, articula#186).
 
 **A station's numbers change once in 0.4.0.** A C++ station's runs now come from its module, built with wasi-libc's
 maths and without floating-point contraction (W1), where they came from the host's compiler and C library: the last

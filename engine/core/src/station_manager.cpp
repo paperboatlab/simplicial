@@ -1463,8 +1463,9 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   if (kind == StationKind::Cpp) {
     // A C++ station runs in Paperboat's station host from its module (paperboat#301): nothing is compiled here, and
     // only a missing or stale module needs the build image. The engine's own scratchpad (a checkout's) stays native,
-    // and so does a station that needs an optional toolkit: toolkits are native plugins, not yet linked into a module.
-    const bool native = is_prebuilt_wb || dir.filename() == "scratchpad" || needs_toolkit;
+    // and so does a station that needs an optional toolkit (toolkits are native plugins, not yet linked into a module) or
+    // one whose station.toml says why it has no module (`native`: Articula's FMU path, until articula#186).
+    const bool native = is_prebuilt_wb || dir.filename() == "scratchpad" || needs_toolkit || !manifest.native.empty();
     std::vector<std::string> args;
     fs::path run_cwd = dir;
     std::string shown;
@@ -1768,6 +1769,7 @@ StationManifest StationManager::load_manifest(const fs::path& station_dir, std::
 #endif
     m.port = static_cast<int>(doc["station"]["port"].value_or(51301));
     m.descriptor = doc["station"]["descriptor"].value_or("descriptor.toml");
+    m.native = doc["station"]["native"].value_or("");
 
     auto parse_toolkit_node = [&](const toml::node* node) {
       if (!node) return;
@@ -2109,7 +2111,7 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
         // when no station host is installed (check is a developer's: it may build where run doesn't)
         HostCommand host;
         if (!fast && manifest.language == "cpp") {
-          if (!needs_optional_toolkit(dir) && !station_host().empty()) host = host_command(dir, manifest, true);
+          if (!needs_optional_toolkit(dir) && manifest.native.empty() && !station_host().empty()) host = host_command(dir, manifest, true);
           else if (ensure_built(dir, false, false, nullptr) && fs::is_regular_file(dir / manifest.run))
             host.command = {(dir / manifest.run).string()};
         }
@@ -2235,7 +2237,7 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   auto py_env = prepare_python_env(repo_root, dir);
   HostCommand host;  // a C++ station runs in the station host, from its module (paperboat#301)
   // natively when it needs a toolkit (not linked into modules yet) or no station host is installed, as above
-  if (manifest.language == "cpp" && (needs_optional_toolkit(dir) || station_host().empty())) {
+  if (manifest.language == "cpp" && (needs_optional_toolkit(dir) || !manifest.native.empty() || station_host().empty())) {
     std::string build_err;
     if (!ensure_built(dir, false, false, &build_err)) return fail(step_smoke, "build failed: " + build_err);
     const fs::path bin = dir / manifest.run;

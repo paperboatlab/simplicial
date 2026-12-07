@@ -947,6 +947,48 @@ TEST_CASE("a C++ station that needs an optional toolkit still starts natively: t
   fs::remove_all(root, ec);
 }
 
+TEST_CASE("a C++ station whose station.toml says why it has no module (native) starts natively: Articula's FMU path (paperboat#301)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_start_native_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "ends";
+  fs::create_directories(src / "build");
+  std::ofstream(src / "station.toml") << "[station]\nnative = \"Ends takes the FMU path, which can't be packed into a .pst\"\n"
+                                         "format = 0\nname = \"ends\"\nversion = \"0.1.0\"\nlanguage = \"cpp\"\n"
+                                         "run = \"build/ends\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"ends\"\n";
+  std::ofstream(src / "build" / "ends") << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n";
+  fs::permissions(src / "build" / "ends", fs::perms::owner_all);
+  fs::create_directories(root / "registry");
+  std::ofstream(root / "registry" / "toolkits.toml") << "";  // no toolkits: it isn't one that needs a toolkit
+  const fs::path host = fake_station_host(root / "host");
+  const auto kept = [](const char* name) -> std::optional<std::string> {
+    const char* v = std::getenv(name);
+    return v ? std::optional<std::string>(v) : std::nullopt;
+  };
+  const auto data = kept("PAPERBOAT_DATA_DIR"), runtime = kept("PAPERBOAT_RUNTIME_DIR");
+  ::setenv("PAPERBOAT_DATA_DIR", (root / "registry").c_str(), 1);
+  ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
+
+  CHECK(core::StationManager::load_manifest(src).native == "Ends takes the FMU path, which can't be packed into a .pst");
+  core::StationRunOptions opts;
+  opts.port = 18733;
+  opts.build = false;  // built already
+  CHECK(core::StationManager::run_station(src, opts) == 0);
+  CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18733"});  // its own binary
+  CHECK_FALSE(fs::exists(root / "host" / "args.txt"));                                // not the station host
+  CHECK_FALSE(fs::exists(src / "build-wasm"));                                        // and no module built
+
+  ::unsetenv("PAPERBOAT_STATION");
+  const auto put_back = [](const char* name, const std::optional<std::string>& v) {
+    v ? (void)::setenv(name, v->c_str(), 1) : (void)::unsetenv(name);
+  };
+  put_back("PAPERBOAT_DATA_DIR", data);
+  put_back("PAPERBOAT_RUNTIME_DIR", runtime);
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("simplicial pack passes on what the module build says as it goes: the image's first pull, then the build (paperboat#300)") {
   const fs::path root = fs::temp_directory_path() / "pb_pack_build_progress";
   std::error_code ec;

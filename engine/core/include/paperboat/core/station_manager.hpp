@@ -73,6 +73,9 @@ struct StationManifest {
   std::string run;       // path to binary or script relative to station root
   int port = 51301;
   std::string descriptor = "descriptor.toml";
+  // [station] native: why this C++ station has no module (an FMU-path station from Articula, its FMU native code), so
+  // it builds and starts natively, not in Paperboat's station host (paperboat#301); goes with that path (articula#186)
+  std::string native;
   std::vector<std::string> toolkits;
   std::string golden;    // from [test].golden
   std::string solver;    // default solver: "rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida"
