@@ -296,6 +296,7 @@ std::optional<int> start_up(int argc, char** argv, int default_port, Options& op
   if (const char* run = std::getenv("PAPERBOAT_RUN"); run && *run) {  // station.toml's [run], from paperboat
     try {
       start.run = json::parse(run);
+      with_overrides(RunSettings{}, start.run);  // settings' shape, refused here as the station's own main refuses it
     } catch (const std::exception& err) {
       std::cerr << "error: PAPERBOAT_RUN (station.toml [run]): " << err.what() << '\n';
       return 2;

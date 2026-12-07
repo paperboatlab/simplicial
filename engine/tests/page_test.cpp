@@ -201,6 +201,10 @@ TEST_CASE("a station host's main over its pages: the station's command line, PAP
   CHECK(call({"station", "--nope"}).first == 2);
   ::setenv("PAPERBOAT_RUN", "{", 1);
   CHECK(call({"station", "--catalog"}).first == 2);
+  ::setenv("PAPERBOAT_RUN", R"({"dt": "fast"})", 1);  // JSON, but not settings: refused before any page is made
+  starts.clear();
+  CHECK(call({"station", "--catalog"}).first == 2);
+  CHECK(starts.empty());
   ::unsetenv("PAPERBOAT_RUN");
   CHECK(call({"station", "--psf", (dir / "missing.psf").string()}).first == 1);
   const core::PageMaker refusing = [](const core::PageStart&) -> std::unique_ptr<core::Page> { throw std::runtime_error("no module"); };
