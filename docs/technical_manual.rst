@@ -319,15 +319,16 @@ Simplicial's station host and JulixBase.jl both run (`simplicial#256
 
   .. code-block:: sh
 
-     scripts/build_wasm_deps.sh <prefix> osqp opencv                 # their dependencies, into the SDK
+     scripts/build_wasm_deps.sh <prefix> osqp opencv nlopt           # their dependencies, into the SDK
      scripts/build_wasm_toolkits.sh <prefix> <optimization> <control> <opencv>   # each toolkit's engine/toolkit/<name>
 
-  The dependencies are pinned by sha256 and built with the run core's flags: OSQP 1.0.0, and OpenCV 4.12.0's
+  The dependencies are pinned by sha256 and built with the run core's flags: OSQP 1.0.0, NLopt 2.11.0, and OpenCV 4.12.0's
   ``core``, ``imgproc`` and ``imgcodecs``, with PNG and JPEG only. That OpenCV has no threads (``parallel_for``
   runs serially) and no SIMD intrinsics, so its filters are slower than a native build's. libpng and OpenCV's
   codecs use ``setjmp``/``longjmp``, which WebAssembly runs on the same exception handling the module uses
-  (``-mllvm -wasm-enable-sjlj``). Ipopt doesn't build for WebAssembly (its linear solvers are Fortran): in a
-  module, the ``nlp`` block and control's ``nmpc`` say they need Ipopt, as they do natively without it. Each
+  (``-mllvm -wasm-enable-sjlj``). Ipopt doesn't build for WebAssembly (its linear solvers are Fortran): nonlinear
+  problems move to NLopt (SLSQP for constrained ones), whose results are the same bits as a native build's, and
+  control's ``nmpc`` to an SQP on OSQP (paperboat#392); Ipopt stays an option natively where it is installed. Each
   toolkit installs as ``<prefix>/toolkits/<name>/``: its library, headers, ``toolkit.toml`` and
   ``paperboat-toolkit.cmake``, which defines ``paperboat::toolkit_<name>`` and gives its version and the hash of
   its sources (its ``CMakeLists.txt``, ``toolkit.toml``, ``include/`` and ``src/``). Paperboat's build image

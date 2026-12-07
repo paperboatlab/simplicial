@@ -5,12 +5,13 @@
 #   osqp    OSQP 1.0.0 and the QDLDL it builds (the optimization toolkit's)
 #   opencv  OpenCV 4.12.0's core, imgproc and imgcodecs, with its own zlib, libpng and libjpeg-turbo for PNG and JPEG
 #           (the opencv toolkit's): no threads, no SIMD intrinsics, no other codec, video or window
+#   nlopt   NLopt 2.11.0 (the optimization toolkit's nonlinear problems, SLSQP for constrained ones; paperboat#392)
 # Every download is pinned by sha256. Built with the run core's flags (no contraction, exceptions in the new
 # encoding; setjmp/longjmp, which libpng and OpenCV's codecs use, on the same exception handling), without this
 # machine's paths. The toolchain is WASI_SDK_PREFIX's, else scripts/wasm_toolchain.sh's. Downloads and builds in
 # engine/build/wasm-deps (BUILD_DIR). Niced, two jobs (JOBS).
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n '2,10p' "$0" >&2; exit 2; }
+[ $# -ge 2 ] || { sed -n '2,11p' "$0" >&2; exit 2; }
 prefix=$(mkdir -p "$1" && cd "$1" && pwd)
 shift
 here=$(cd "$(dirname "$0")" && pwd)
@@ -89,6 +90,15 @@ for dep in "$@"; do
         > "$top/build/opencv/modules/core/version_string.inc"
       make_install opencv
       ;;
-    *) echo "build_wasm_deps.sh: no recipe for $dep (osqp, opencv)" >&2; exit 2 ;;
+    nlopt)
+      fetch https://github.com/stevengj/nlopt/archive/refs/tags/v2.11.0.tar.gz nlopt.tar.gz \
+        53e552d83e9294d67db37f0f4a23f15933a9ef698485301a18b98b40004cf0de
+      # the library only (its C++ algorithms, StoGO and AGS, with exceptions in the run core's encoding), no bindings
+      configure nlopt -DCMAKE_C_FLAGS="$(flags)" -DCMAKE_CXX_FLAGS="$(flags) -fwasm-exceptions" \
+        -DNLOPT_PYTHON=OFF -DNLOPT_OCTAVE=OFF -DNLOPT_MATLAB=OFF -DNLOPT_GUILE=OFF -DNLOPT_JAVA=OFF -DNLOPT_SWIG=OFF \
+        -DNLOPT_FORTRAN=OFF -DNLOPT_TESTS=OFF
+      make_install nlopt
+      ;;
+    *) echo "build_wasm_deps.sh: no recipe for $dep (osqp, opencv, nlopt)" >&2; exit 2 ;;
   esac
 done
