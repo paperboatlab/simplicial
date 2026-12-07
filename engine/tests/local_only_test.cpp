@@ -3,6 +3,7 @@
 // socket another site's page.
 
 #include <chrono>
+#include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +15,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -312,6 +314,59 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
   CHECK(lines == std::vector<std::string>{"package check --needs " + needs + " --json", "package install control@0.3.1", "package install mpc@0.2.0"});
 
   core::ProcessRunner::kill_pid(pid);
+  fs::remove_all(root);
+}
+
+// A background install never takes the page server's signals (#282): the server stopped (SIGTERM) while
+// `package install` runs stops that install, by its pid, and then goes as it always did. It used to hand its SIGTERM
+// to the install and keep running, the install's CLI going on without it.
+TEST_CASE("the page server stopped during an install stops the install and goes") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_install_stop_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  const fs::path cli = root / "paperboat", child = root / "child";
+  // its install says its pid and holds (a build), until it is stopped or a minute goes by
+  std::ofstream(cli) << "#!/bin/sh\ncase \"$1 $2\" in\n"
+                     << "  \"package install\") echo $$ > " << child.string() << "; echo 'building control 0.3.1'; i=0; while [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; exit 0 ;;\n"
+                     << "  *) exit 1 ;;\nesac\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  const int port = test_port();
+  const int pid = core::ProcessRunner::run_detached({PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()},
+                                                    root, {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+                                                    root / "web.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+  CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=control&version=0.3.1").starts_with("HTTP/1.1 202"));
+  int install = 0;
+  for (int i = 0; i < 100 && install <= 0; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100)))
+    if (std::ifstream in(child); in) in >> install;
+  REQUIRE(install > 0);
+  REQUIRE(core::ProcessRunner::is_alive(install));
+  ::kill(pid, SIGTERM);  // the server's own stop: what a session's end or `kill` sends
+  // gone: reaped (the server is this test's child), or ended and waiting to be (a zombie, which kill(0) still finds)
+  const auto gone = [](int p) {
+    int status = 0;
+    if (::waitpid(p, &status, WNOHANG) == p) return true;
+    std::ifstream stat("/proc/" + std::to_string(p) + "/stat");
+    std::string id, name, state;
+    if (stat >> id >> name >> state) return state == "Z";
+    return !core::ProcessRunner::is_alive(p);
+  };
+  bool server_gone = false, install_gone = false;
+  for (int i = 0; i < 50 && !(server_gone && install_gone); ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100))) {
+    server_gone = server_gone || gone(pid);
+    install_gone = install_gone || gone(install);
+  }
+  CHECK(server_gone);
+  CHECK(install_gone);
+
+  core::ProcessRunner::kill_pid(install, SIGKILL, 200);
+  core::ProcessRunner::kill_pid(pid, SIGKILL, 200);
   fs::remove_all(root);
 }
 

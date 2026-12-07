@@ -31,6 +31,8 @@ namespace {
 namespace fs = std::filesystem;
 
 static std::atomic<pid_t> g_active_child_pgid{0};
+// The children background run_streams run now (each its own process group, by its pid): end_background's.
+static std::array<std::atomic<pid_t>, 64> g_background{};
 
 void signal_handler(int sig) {
   pid_t pgid = g_active_child_pgid.load();
@@ -322,21 +324,32 @@ int ProcessRunner::run_stream(
     const fs::path& cwd,
     const Env& env,
     ProcessOutputCallback on_output,
-    std::stop_token stop) {
+    std::stop_token stop,
+    bool background) {
   if (args.empty()) return -1;
 
   Pipes pipes;
   pid_t pid = spawn_piped(args, cwd, env, pipes);
   if (pid < 0) return -1;
 
-  g_active_child_pgid.store(pid);
+  // the foreground forwards this process's signals to the child meanwhile; the background lists it instead, so a
+  // server's own handler stays its own (a SIGTERM to it once went to the install, and the server ran on: #282)
   struct sigaction sa_int{}, sa_term{}, old_int{}, old_term{};
-  sa_int.sa_handler = signal_handler;
-  sigemptyset(&sa_int.sa_mask);
-  sa_term.sa_handler = signal_handler;
-  sigemptyset(&sa_term.sa_mask);
-  sigaction(SIGINT, &sa_int, &old_int);
-  sigaction(SIGTERM, &sa_term, &old_term);
+  std::atomic<pid_t>* listed = nullptr;
+  if (background) {
+    for (auto& slot : g_background) {
+      pid_t none = 0;
+      if (slot.compare_exchange_strong(none, pid)) { listed = &slot; break; }
+    }
+  } else {
+    g_active_child_pgid.store(pid);
+    sa_int.sa_handler = signal_handler;
+    sigemptyset(&sa_int.sa_mask);
+    sa_term.sa_handler = signal_handler;
+    sigemptyset(&sa_term.sa_mask);
+    sigaction(SIGINT, &sa_int, &old_int);
+    sigaction(SIGTERM, &sa_term, &old_term);
+  }
 
   int status = 0;
   bool reaped = false;
@@ -373,11 +386,20 @@ int ProcessRunner::run_stream(
   if (!reaped) reaped = waitpid(pid, &status, 0) == pid;
   const int exit_code = reaped ? exit_code_of(status, -1) : -1;
 
-  g_active_child_pgid.store(0);
-  sigaction(SIGINT, &old_int, nullptr);
-  sigaction(SIGTERM, &old_term, nullptr);
+  if (listed) {
+    listed->store(0);
+  } else if (!background) {
+    g_active_child_pgid.store(0);
+    sigaction(SIGINT, &old_int, nullptr);
+    sigaction(SIGTERM, &old_term, nullptr);
+  }
 
   return exit_code;
+}
+
+void ProcessRunner::end_background() {
+  for (auto& slot : g_background)
+    if (const pid_t pid = slot.load(); pid > 1) kill(-pid, SIGTERM);  // its group: the CLI and what it started
 }
 
 int ProcessRunner::run_detached(

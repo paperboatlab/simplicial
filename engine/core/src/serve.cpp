@@ -371,7 +371,7 @@ int start_package_install(const std::string& cli, const std::string& name, const
                                                    if (stream == "stderr" && said.size() < 16384) said += t + "\n";
                                                    set([&](PackageJob& j) { j.line = t; });
                                                  },
-                                                 stop.get_token());
+                                                 stop.get_token(), /*background=*/true);
       const bool late = stop.stop_requested();
       watch.request_stop();
       set([&](PackageJob& j) {
@@ -769,7 +769,14 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   StationManager::register_running_station(page);
   static int page_port = 0;
   page_port = port;
-  for (const int sig : {SIGINT, SIGTERM}) std::signal(sig, [](int) { StationManager::unregister_running_station(page_port); std::_Exit(0); });
+  // its own stop: a background install's CLI first (by its pid; it runs in a group of its own, so nothing else ends
+  // it), then the server goes as it always did
+  for (const int sig : {SIGINT, SIGTERM})
+    std::signal(sig, [](int) {
+      ProcessRunner::end_background();
+      StationManager::unregister_running_station(page_port);
+      std::_Exit(0);
+    });
   std::cout << "Paperboat web app on http://localhost:" << port << "/  (Ctrl+C stops it)" << std::endl;
   server.wait();
   StationManager::unregister_running_station(port);
