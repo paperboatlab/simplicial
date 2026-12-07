@@ -9,8 +9,8 @@
 #   <station>          a copy of each station, its module built in build-wasm with the pinned toolchain
 # Needs CMake, Ninja, a C++20 compiler and nlohmann-json. Niced, two jobs (JOBS).
 set -euo pipefail
-# paperboat-station (paperboat#390): its branch head until it merges, then main; the paperboat release once there is one
-PAPERBOAT_COMMIT=a0ebdc1d45944bc8d93b2b88a3c229282eb52698
+# paperboat-station (paperboat#390): its merge commit on paperboat main; the paperboat release once there is one
+PAPERBOAT_COMMIT=80389331e6247a6e9c929ec15234fbb340beaaee
 cd "$(dirname "$0")/.."
 dir=${1:-$PWD/engine/build/station-host}
 mkdir -p "$dir"
