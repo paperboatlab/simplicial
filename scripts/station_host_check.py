@@ -93,16 +93,18 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-def flow_file(work: Path, bench: Path, fixture: str, solver: str) -> Path:
+def flow_file(work: Path, bench: Path, fixture: str, station: str, solver: str) -> Path:
     psf = json.loads((bench / "flows" / f"{fixture}.psf").read_text())
     psf["run"] = {**psf.get("run", {}), "solver": solver, "duration": DURATION}
+    psf["station"] = {k: v for k, v in psf["station"].items() if k != "sha256"} | {"path": station}  # its copy, beside
     out = work / f"{fixture}-{solver}.psf"
     out.write_text(json.dumps(psf))
     return out
 
 
 def headless(engine: Path, station: Path, psf: Path, env: dict) -> list[dict]:
-    r = subprocess.run([str(engine), "run", str(station), "--run", "--psf", str(psf)], env=env, cwd=station,
+    # the flow file opened headless, as `paperboat open <flow> --run` does: its station found at its path
+    r = subprocess.run([str(engine), "open", str(psf), "--run"], env=env, cwd=station,
                        capture_output=True, text=True, timeout=600)
     if r.returncode != 0:
         raise SystemExit(f"FAIL: {station.name} headless exited {r.returncode}:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
@@ -174,7 +176,7 @@ def main() -> int:
     for fixture, name in FIXTURES:
         station = (a.work / name).resolve()
         for solver in SOLVERS:
-            psf = flow_file(a.work.resolve(), bench, fixture, solver)
+            psf = flow_file(a.work.resolve(), bench, fixture, name, solver)
             runs = [("headless", headless(a.engine, station, psf, env))]
             if solver == "rk4":
                 runs.append(("live", live(a.engine, station, psf, env)))

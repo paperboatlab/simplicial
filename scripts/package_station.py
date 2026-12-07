@@ -206,7 +206,7 @@ def module_toolkits(station_dir: Path, built: dict) -> list[dict] | str:
     return error
 
 
-def find_module(station_dir: Path, min_abi: int = SYSTEM_ABI) -> tuple[Path, dict] | str | None:
+def find_module(station_dir: Path, min_abi: int | None = None) -> tuple[Path, dict] | str | None:
     """The station's module and its PACKAGE.json entry (without sha256), an error, or None when it has none. The first
     good one of MODULE_PLACES: a stale one at the root (from an unpacked .pst) never hides the one a build just wrote
     to build-wasm/; with none good, the first one's error."""
@@ -219,8 +219,11 @@ def find_module(station_dir: Path, min_abi: int = SYSTEM_ABI) -> tuple[Path, dic
     return error
 
 
-def check_module(station_dir: Path, rel: str, min_abi: int = SYSTEM_ABI) -> tuple[Path, dict] | str | None:
-    """The module at `rel` and its PACKAGE.json entry, why it isn't packed as it is, or None when there is none."""
+def check_module(station_dir: Path, rel: str, min_abi: int | None = None) -> tuple[Path, dict] | str | None:
+    """The module at `rel` and its PACKAGE.json entry, why it isn't packed as it is, or None when there is none. `min_abi`:
+    the oldest ABI taken, SYSTEM_ABI (pack's) unless given."""
+    if min_abi is None:
+        min_abi = SYSTEM_ABI  # read now, not when this was defined: a test may set it
     wasm = station_dir / rel
     if not wasm.is_file():
         return None
