@@ -4,7 +4,8 @@
 # OSQP and OpenCV's subset (scripts/build_wasm_deps.sh) and the optimization, control and opencv toolkits at their pinned
 # releases (scripts/build_wasm_toolkits.sh) into it; then builds the cart-pole example's module (control, and the
 # optimization it needs) and the opencv toolkit's parts-counter example's, offline where it can, and runs each one's
-# starter to the end in a native host on Wasmtime's C API (engine/tests/module-host --starter). Checks station.wasm.json
+# starter to the end in a native host on Wasmtime's C API (engine/tests/module-host --starter): its last values are its
+# expected.json's (the native run's golden ones, within their tolerances). Checks station.wasm.json
 # names the toolkits and that pack's hash (package_station.py) is the build's. Builds under engine/build/toolkits-test.
 # Downloads the toolkits from GitHub: CI runs it as a step of its own. Niced, two jobs (JOBS).
 set -euo pipefail
@@ -57,11 +58,22 @@ station() {
   rm -rf "$top/stations/$name/build" "$top/stations/$name/build-wasm"
   module=$(STATION_TOOLKITS="$toolkits" PAPERBOAT_SDK="$sdk" "${offline[@]}" scripts/build_station_module.sh "$top/stations/$name") \
     || fail "$name's module didn't build"
-  "$top/module-host/module_host" --starter "$module" "$top/stations/$name/descriptor.toml" || fail "$name's starter didn't run in its module"
-  python3 -I - "$module" "$PWD/scripts" "$top/stations/$name" "$expect" <<'PY'
+  "$top/module-host/module_host" --starter "$module" "$top/stations/$name/descriptor.toml" | tee "$top/stations/$name.out" \
+    || fail "$name's starter didn't run in its module"
+  # the same bytes wherever it's built: no path of this machine's in it (nor of the toolkits', the SDK's or the deps')
+  for path in "$PWD" "$top" "$HOME" "$WASI_SDK_PREFIX"; do
+    ! grep -qaF "$path" "$module" || fail "$name's module has $path in it"
+  done
+  python3 -I - "$module" "$PWD/scripts" "$top/stations/$name" "$expect" "$top/stations/$name.out" <<'PY'
 import json, pathlib, sys
 sys.path.insert(0, sys.argv[2])
 import package_station as p
+# the starter's last values are its golden ones (expected.json, the native run's), within their tolerances
+last = json.loads(next(l for l in open(sys.argv[5]) if l.startswith("module_host: last ")).removeprefix("module_host: last "))
+expected = json.loads((pathlib.Path(sys.argv[3]) / "expected.json").read_text())
+for node, (value, tolerance) in expected["signals"].items():
+    assert node in last and abs(last[node] - value) <= tolerance, (node, last.get(node), value, tolerance)
+print("the starter's last values are its golden ones:", last)
 about = json.loads(pathlib.Path(sys.argv[1]).with_name("station.wasm.json").read_text())
 names = sorted(t["name"] for t in about.get("toolkits", []))
 assert names == sys.argv[4].split(), (names, "station.wasm.json doesn't name the toolkits it links")

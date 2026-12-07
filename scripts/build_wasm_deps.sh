@@ -42,13 +42,15 @@ flags() {  # flags <name>
 }
 toolchain=(-DCMAKE_TOOLCHAIN_FILE="$WASI_SDK_PREFIX/share/cmake/wasi-sdk-p1.cmake" -DWASI_SDK_PREFIX="$WASI_SDK_PREFIX"
            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DBUILD_SHARED_LIBS=OFF)
-build() {  # build <name> <cmake args>...
+configure() {  # configure <name> <cmake args>...
   local name=$1
   shift
   rm -rf "$top/build/$name"
   nice -n 15 cmake -S "$top/src/$name.tar.gz" -B "$top/build/$name" "${toolchain[@]}" "$@" >&2
-  nice -n 15 cmake --build "$top/build/$name" --parallel "$jobs" >&2
-  nice -n 15 cmake --install "$top/build/$name" >&2
+}
+make_install() {  # make_install <name>
+  nice -n 15 cmake --build "$top/build/$1" --parallel "$jobs" >&2
+  nice -n 15 cmake --install "$top/build/$1" >&2
 }
 
 for dep in "$@"; do
@@ -58,10 +60,11 @@ for dep in "$@"; do
         dd6a1c2e7e921485697d5e7cdeeb043c712526c395b3700601f51d472a7d8e48
       fetch https://github.com/osqp/qdldl/archive/refs/tags/v0.1.8.tar.gz qdldl.tar.gz \
         ecf113fd6ad8714f16289eb4d5f4d8b27842b6775b978c39def5913f983f6daa
-      # QDLDL from the pinned download, not the git tag OSQP's CMake would fetch
-      build osqp -DCMAKE_C_FLAGS="$(flags)" -DFETCHCONTENT_SOURCE_DIR_QDLDL="$top/src/qdldl.tar.gz" \
+      # QDLDL from the pinned download, not the git tag OSQP's CMake would fetch; no Ctrl-C (signals): the host stops a run
+      configure osqp -DCMAKE_C_FLAGS="$(flags)" -DFETCHCONTENT_SOURCE_DIR_QDLDL="$top/src/qdldl.tar.gz" \
         -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DOSQP_BUILD_SHARED_LIB=OFF -DOSQP_BUILD_STATIC_LIB=ON \
-        -DOSQP_BUILD_DEMO_EXE=OFF -DOSQP_BUILD_UNITTESTS=OFF -DOSQP_ENABLE_PRINTING=ON
+        -DOSQP_BUILD_DEMO_EXE=OFF -DOSQP_BUILD_UNITTESTS=OFF -DOSQP_ENABLE_PRINTING=ON -DOSQP_ENABLE_INTERRUPT=OFF
+      make_install osqp
       ;;
     opencv)
       fetch https://github.com/opencv/opencv/archive/refs/tags/4.12.0.tar.gz opencv.tar.gz \
@@ -70,7 +73,7 @@ for dep in "$@"; do
       GIT_CEILING_DIRECTORIES="$top/src" git -C "$top/src/opencv.tar.gz" apply -p1 "$here/wasm/opencv-4.12.0-wasi.patch"
       # WASI has no signals, mmap, process clocks or getpid: wasi-libc's emulations, link-time stubs nothing calls here
       emulated="-D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_GETPID"
-      build opencv -DCMAKE_C_FLAGS="$(flags) -mexception-handling $emulated" \
+      configure opencv -DCMAKE_C_FLAGS="$(flags) -mexception-handling $emulated" \
         -DCMAKE_CXX_FLAGS="$(flags) -fwasm-exceptions $emulated" \
         -DBUILD_LIST=core,imgproc,imgcodecs -DWITH_PTHREADS_PF=OFF -DCV_ENABLE_INTRINSICS=OFF -DCPU_BASELINE= -DCPU_DISPATCH= \
         -DWITH_IPP=OFF -DWITH_ITT=OFF -DWITH_OPENCL=OFF -DWITH_EIGEN=OFF -DWITH_LAPACK=OFF -DWITH_PROTOBUF=OFF -DWITH_ADE=OFF \
@@ -80,6 +83,11 @@ for dep in "$@"; do
         -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF -DWITH_V4L=OFF -DWITH_1394=OFF -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF \
         -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF -DBUILD_JAVA=OFF -DBUILD_opencv_python3=OFF \
         -DOPENCV_GENERATE_PKGCONFIG=OFF -DBUILD_INFO_SKIP_TIMESTAMP=ON -DINSTALL_CREATE_DISTRIB=OFF
+      # cv::getBuildInformation() names the machine, its paths and the checkout's commit: a fixed text instead, so
+      # the library (and a module that links it) doesn't depend on where or when it was built
+      printf '"OpenCV 4.12.0: core, imgproc and imgcodecs (PNG, JPEG) for wasm32-wasip1, no threads, no intrinsics (paperboat#392)\\n"\n' \
+        > "$top/build/opencv/modules/core/version_string.inc"
+      make_install opencv
       ;;
     *) echo "build_wasm_deps.sh: no recipe for $dep (osqp, opencv)" >&2; exit 2 ;;
   esac

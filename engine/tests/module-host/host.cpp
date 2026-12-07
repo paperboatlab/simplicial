@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <string_view>
@@ -83,6 +84,7 @@ struct PageHost {
   bool any = false;  // a starter's run (--starter): records of any node, counted and digested, not the scope's levels
   size_t records = 0;
   uint64_t digest = 1469598103934665603ULL;  // FNV-1a over each record's node name, time and values
+  std::vector<std::pair<std::string, double>> last;  // each node's last number (its first value), in the order first seen
   std::vector<std::string> messages;
   std::vector<double> levels, times;
   int polls = 0;
@@ -245,6 +247,11 @@ wasm_trap_t* host_records(void* env, wasmtime_caller_t* caller, const wasmtime_v
       if (rec.kind == PB_RECORD_NUMBER) for (uint32_t k = 0; k < rec.count; ++k) {
         const double v = m.f64(values, rec.first + k);
         mix(&v, sizeof v);
+        if (k == 0) {
+          auto at = std::find_if(page_host.last.begin(), page_host.last.end(), [&](const auto& e) { return e.first == node; });
+          if (at == page_host.last.end()) page_host.last.emplace_back(node, v);
+          else at->second = v;
+        }
       }
       ++page_host.records;
       continue;
@@ -354,18 +361,29 @@ int starter(const char* module_path, const char* descriptor_path) {
   if (m.i32("pb_open", {M::I(d), M::I(static_cast<int32_t>(descriptor.size()))}) != PB_OK) throw std::runtime_error("pb_open: " + m.error());
   const int32_t page = m.i32("pb_page_new", {M::I(0), M::I(0), M::I(0), M::I(0)});
   if (page <= 0) throw std::runtime_error("pb_page_new: " + m.error());
-  std::string station = member(m.text(m.i32("pb_page_info", {M::I(page)})), "station");
+  const std::string info = m.text(m.i32("pb_page_info", {M::I(page)}));
+  std::string station = member(info, "station"), variables = member(info, "variables");
   const std::string graph = member(m.text(m.i32("pb_page_hello", {M::I(page)})), "graph");
   if (graph.empty() || graph == "null") throw std::runtime_error("the station has no starter graph");
   if (station.empty() || station == "null") station = "{}";
-  page_host = PageHost{.any = true};
+  if (variables == "null") variables.clear();
+  page_host = PageHost{};
+  page_host.any = true;
   const std::string id = "starter";
-  const int32_t pid = m.put(id), g = m.put(graph), st = m.put(station);
+  const int32_t pid = m.put(id), g = m.put(graph), st = m.put(station), v = variables.empty() ? 0 : m.put(variables);
   const int32_t ran = m.i32("pb_page_run", {M::I(page), M::I(pid), M::I(static_cast<int32_t>(id.size())), M::I(g), M::I(static_cast<int32_t>(graph.size())),
-                                            M::I(st), M::I(static_cast<int32_t>(station.size())), M::I(0), M::I(0), M::I(0), M::I(0), M::I(0)});
+                                            M::I(st), M::I(static_cast<int32_t>(station.size())), M::I(v), M::I(static_cast<int32_t>(variables.size())),
+                                            M::I(0), M::I(0), M::I(0)});
   const std::string last = page_host.messages.empty() ? "(none)" : page_host.messages.back();
   std::printf("module_host: starter ran (%d): %zu records, digest %016llx; last message %s\n", ran, page_host.records,
               static_cast<unsigned long long>(page_host.digest), last.c_str());
+  std::string last_json = "{";
+  for (const auto& [node, v] : page_host.last) {
+    char number[32];
+    std::snprintf(number, sizeof number, "%.17g", v);
+    last_json += (last_json.size() > 1 ? ", \"" : "\"") + node + "\": " + (std::isfinite(v) ? number : "null");
+  }
+  std::printf("module_host: last %s}\n", last_json.c_str());
   if (ran != PB_OK) throw std::runtime_error("pb_page_run: " + std::to_string(ran) + ": " + m.error());
   if (page_host.records == 0 || last.find("\"done\"") == std::string::npos) throw std::runtime_error("the starter didn't run to the end with records");
   return 0;
