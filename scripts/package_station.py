@@ -296,6 +296,24 @@ def build_module(station_dir: Path, who: str = "pack") -> str | None:
     return None
 
 
+def built_too_old(station_dir: Path, found: tuple[Path, dict] | str | None, min_abi: int) -> tuple[Path, dict] | str | None:
+    """`found` (find_module's, after `paperboat module build` just ran), unless the module it built is for an ABI older
+    than `min_abi`: building again can't help, as this Paperboat's build image builds that ABI (Paperboat 0.4.0's
+    image builds ABI 1). Then why, with the fix: a newer Paperboat."""
+    if isinstance(found, tuple):
+        return found
+    try:
+        built = json.loads((station_dir / "build-wasm" / (MODULE + ".json")).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return found
+    abi, image = built.get("abi"), built.get("build_image")
+    if isinstance(abi, int) and not isinstance(abi, bool) and abi < min_abi:
+        return (f"Paperboat's build image ({image or 'unnamed'}) built {station_dir.name}'s module for ABI {abi}, older "
+                f"than this engine's {min_abi}, and builds it so each time: this Paperboat is too old for this Simplicial. "
+                f"Install a newer Paperboat (one whose build image builds ABI {min_abi}), then try again")
+    return found
+
+
 def cmd_module(station_dir: Path, build: bool) -> dict:
     """The module a C++ station starts from in Paperboat's station host (paperboat#301): {"ok", "module" (its path),
     "built" (built now)}, or {"ok": false, "error"}. A current one (its sources, its bytes, ABI 2 or later) is taken as
@@ -311,7 +329,7 @@ def cmd_module(station_dir: Path, build: bool) -> dict:
     error = build_module(station_dir, "start")
     if error:
         return {"ok": False, "error": error}
-    module = find_module(station_dir, HOST_ABI)
+    module = built_too_old(station_dir, find_module(station_dir, HOST_ABI), HOST_ABI)
     if not isinstance(module, tuple):
         return {"ok": False, "error": module or "paperboat module build wrote no build-wasm/station.wasm"}
     return {"ok": True, "module": str(module[0]), "abi": module[1]["abi"], "built": True}
@@ -360,7 +378,7 @@ def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False) -> dict:
         error = build_module(station_dir)
         if error:
             return {"ok": False, "error": error}
-        module = find_module(station_dir)
+        module = built_too_old(station_dir, find_module(station_dir), SYSTEM_ABI)
         if module is None:
             module = "paperboat module build wrote no build-wasm/station.wasm"
     if isinstance(module, str):

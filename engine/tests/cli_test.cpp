@@ -762,6 +762,19 @@ TEST_CASE("pack builds a C++ station's missing or stale module through paperboat
   CHECK(bad["ok"] == false);
   CHECK_THAT(bad["error"].get<std::string>(), ContainsSubstring("abi"));
 
+  // a Paperboat whose build image builds ABI 1 (0.4.0's): building again can't help, so pack says a newer Paperboat is
+  // needed, not to rebuild
+  const fs::path released = fake_paperboat(root / "released", "build", 1);
+  fs::remove_all(src / "build-wasm");
+  const auto old = pack_with(released, src, pkg);
+  CHECK(old["ok"] == false);
+  const std::string too_old = old["error"].get<std::string>();
+  CHECK_THAT(too_old, ContainsSubstring("for ABI 1, older than this engine's 2"));
+  CHECK_THAT(too_old, ContainsSubstring("this Paperboat is too old"));
+  CHECK_THAT(too_old, ContainsSubstring("Install a newer Paperboat"));
+  CHECK_THAT(too_old, !ContainsSubstring("rebuild it"));
+  CHECK(lines_of(root / "released" / "calls.txt").size() == 1);  // built once
+
   // a Python station with a main.cpp isn't built: as before
   fs::remove(pkg, ec);
   fs::remove_all(src / "build-wasm");
@@ -921,6 +934,7 @@ TEST_CASE("a C++ station starts in paperboat-station from its module: a current 
   // a module for station ABI 1 (built before 0.4) is built again, as a stale one is
   const fs::path old = fake_paperboat(root / "old", "build", 1);
   CHECK(start(old) != 0);  // the stand-in still builds ABI 1: never run
+  CHECK_THAT(core::StationManager::list_starting_stations().back().error, ContainsSubstring("this Paperboat is too old"));
   REQUIRE(start(builds) == 0);
   CHECK(calls().size() == 2);
 
