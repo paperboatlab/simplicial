@@ -338,7 +338,10 @@ themselves. ``PACKAGE.json`` gets:
   ``station.wasm.json`` that doesn't say them, or an ABI older than ``PB_SYSTEM_ABI``) with
   ``paperboat module build <station>`` (``$PAPERBOAT_BIN``, else ``paperboat`` on ``PATH``): in Paperboat's
   build image, so the host needs no compiler or CMake, and the same sources give the same bytes on every machine.
-  It then checks the new module as above, and packs it. With no podman or docker the build image can't run, and
+  What the build says as it goes (pulling the build image, the first time, with the usual progress, then building)
+  shows as it comes, on ``pack``'s stderr. It then checks the new module as above, and packs it; a stale
+  ``station.wasm`` at the station's top folder (from an unpacked ``.pst``) never hides the one just built in
+  ``build-wasm/``. With no podman or docker the build image can't run, and
   ``pack`` refuses, naming the cause and the fix (*install podman (podman.io), then try again*): it never packs
   a C++ station without its module. A Python or Julia station is packed as before, with a module only if one
   is there.
