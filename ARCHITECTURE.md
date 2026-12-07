@@ -93,7 +93,8 @@ page ── paperboat/0 ── simplicial-engine host <station> ── paperboat
   the hub and station routes (`/__paperboat/hub/…`, `/__paperboat/station/find|start|log`) take the workspace as
   `hub=<id>` or `folder=<absolute path>`, answer this computer only, write only `.psf` and start a station only with
   the page's own header. `/__paperboat/package/check|install` (paperboat#259) ask `paperboat package check --needs`
-  and `package install`, POST with the page's header only; `/__paperboat/subsystems` gives the library's Subsystems
+  and `package install`, POST with the page's header only, the install in the background (`202 {id}`, then `GET ?id=`
+  for its state and the CLI's latest line, as a station's start goes); `/__paperboat/subsystems` gives the library's Subsystems
   shelf (`subsystems.cpp`: a `subsystem-library` add-on's `.pss` files, kept in `$PAPERBOAT_HOME/subsystems/<package>/`
   by `library install|uninstall|list`). `workspace.cpp`: the one file workflow's server side (plans/2026-11-26_11-05_one_file_workflow.md,
   "The contract every app follows"): `$PAPERBOAT_HOME` (as paperboat's `paths.cpp`), the store every app shares

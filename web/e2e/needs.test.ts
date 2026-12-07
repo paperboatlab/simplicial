@@ -3,7 +3,8 @@
 // toolkit, with the file's lost blocks it brings, and the one key that fits. A refused install says the CLI's words
 // and its Details are in the Console; installing again works, ticks the row and restarts the station; Find in
 // Packages… opens the Launcher's Packages page; × hides the line until the file opens again. A check the CLI refuses (a
-// range it can't read refuses the whole list, #330) still shows the notice, each row in the CLI's words.
+// range it can't read refuses the whole list, #330) still shows the notice, each row in the CLI's words. An install goes
+// on in the background: the row shows the CLI's latest line meanwhile.
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -39,7 +40,7 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
   const rows = [row("control", { range: "^0.3.1", install: { package: "control", version: "0.3.1", update: false } }), row("vision", { range: "^0.1.0", state: "unknown" })];
   fs.writeFileSync(cli, `#!/bin/sh\nprintf '%s\\n' "$*" >> ${said}\ncase "$1 $2" in\n`
     + `  "package check") echo '${JSON.stringify(rows)}'; exit 0 ;;\n`
-    + `  "package install") echo x >> ${tries}; [ "$(wc -l < ${tries})" -gt 1 ] && exit 0; echo "control can't be installed: ControlSystems 1.10 needs Polynomials 4" >&2; echo "you have 3.2 (from mpc)" >&2; exit 1 ;;\n`
+    + `  "package install") echo x >> ${tries}; [ "$(wc -l < ${tries})" -gt 1 ] && { echo "building control 0.3.1"; sleep 2; exit 0; }; echo "control can't be installed: ControlSystems 1.10 needs Polynomials 4" >&2; echo "you have 3.2 (from mpc)" >&2; exit 1 ;;\n`
     + `  "launcher --page") exit 0 ;;\nesac\nexit 1\n`, { mode: 0o755 });
   const env = { ...process.env, PAPERBOAT_HOME: path.join(tmp, "home"), PAPERBOAT_ROOT: ROOT, PAPERBOAT_BIN: cli };
   const [station, web, debug] = [port(), port(), port()];
@@ -96,8 +97,10 @@ test("a .pss's needs: the notice, a refused install and its Details, an install 
     await cmd("Page.navigate", { url: `http://127.0.0.1:${web}/?station=ws://localhost:${station}&open=:lift.psf` });
     await until("the notice again", notice, 40000);
 
-    // installed: the row ticks and says the station restarts
+    // installed: in the background, the CLI's latest line on the row while it works (review of #323); then the row
+    // ticks and says the station restarts
     await click('.needs-row[data-need="control"] button', "Install control 0.3.1");
+    await until("its progress", `document.querySelector('.needs-row[data-need="control"]')?.textContent.includes("installing control 0.3.1: building control 0.3.1")`, 20000);
     await until("installed", `document.querySelector('.needs-row[data-need="control"]')?.textContent.includes("installed 0.3.1 · restarting the station")`, 20000);
     await shot("installed");
     assert.match(asked(), /package install control@0\.3\.1\n.*package install control@0\.3\.1/s);

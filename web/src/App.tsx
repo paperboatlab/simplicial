@@ -776,9 +776,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     }
     const fresh = needRows(checks, f, state.toolkits, state.blocks);
     setFileNeeds((all) => {
-      // a refusal stays said while the need is still unmet
+      // an install at work stays at work (it goes on in the background: a check meanwhile, the file opened again or the
+      // station's toolkits changing, never wipes its progress); a refusal stays said while the need is still unmet
       const was = all.find((n) => n.file === what && !n.refused)?.rows ?? [];  // not a refused check's "couldn't be checked"
-      const rows = fresh.map((r) => ({ ...r, ...(r.state !== "ok" && was.find((x) => x.name === r.name && x.work?.state === "failed")?.work ? { work: was.find((x) => x.name === r.name)!.work } : {}) }));
+      const rows = fresh.map((r) => {
+        const work = was.find((x) => x.name === r.name)?.work;
+        return { ...r, ...(work && (work.state === "working" || (work.state === "failed" && r.state !== "ok")) ? { work } : {}) };
+      });
       return [...all.filter((n) => n.file !== what), ...(needShown(rows).length ? [{ file: what, f, rows }] : [])];
     });
   };
@@ -791,7 +795,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const i = r.install!;
       setWork(file, r.name, { state: "working", text: `installing ${i.package} ${i.version}…` });
       try {
-        await installPackage(i.package, i.version);
+        await installPackage(i.package, i.version, (line) => setWork(file, r.name, { state: "working", text: `installing ${i.package} ${i.version}: ${line}` }));
         any = true;
         setWork(file, r.name, { state: "done", text: `installed ${i.version} · restarting the station…` });
       } catch (e) {

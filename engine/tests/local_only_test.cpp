@@ -19,6 +19,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <ixwebsocket/IXNetSystem.h>
 #include <ixwebsocket/IXWebSocket.h>
+#include <nlohmann/json.hpp>
 
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/server.hpp"
@@ -26,6 +27,7 @@
 
 namespace core = paperboat::core;
 namespace fs = std::filesystem;
+using json = nlohmann::json;
 
 namespace {
 
@@ -235,7 +237,9 @@ TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file o
 
 // What a .pss needs (paperboat#259, #282): the page asks the CLI (`package check --needs`, the one version rule) and
 // installs what it offers (`package install <package>@<version>`); a refusal is the CLI's words; only from the page.
-TEST_CASE("the page server checks a file's needs with the CLI and installs what it offers") {
+// The install goes on in the background, as a station's start does: answered at once with its id, its latest line
+// and its end read from GET ?id= (a request never waits on a build that can take minutes).
+TEST_CASE("the page server checks a file's needs with the CLI and installs what it offers, in the background") {
   ix::initNetSystem();
   const fs::path root = fs::temp_directory_path() / ("pb_needs_" + std::to_string(::getpid()));
   fs::remove_all(root);
@@ -247,7 +251,7 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
   std::ofstream(cli) << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
                      << "  \"package check --needs\") echo '[{\"kind\":\"toolkit\",\"name\":\"control\",\"range\":\"^0.3.1\",\"state\":\"missing\",\"have\":null,"
                      << "\"from\":null,\"install\":{\"package\":\"control\",\"version\":\"0.3.1\",\"update\":false}}]' ;;\n"
-                     << "  \"package install control@0.3.1\") exit 0 ;;\n"
+                     << "  \"package install control@0.3.1\") echo 'building control 0.3.1'; sleep 1; exit 0 ;;\n"
                      << "  \"package install mpc@0.2.0\") echo 'mpc can'\"'\"'t be installed: ControlSystems 1.10 needs Polynomials 4' >&2; exit 1 ;;\n"
                      << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
@@ -263,12 +267,42 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
   CHECK(checked.starts_with("HTTP/1.1 200"));
   CHECK(checked.find(R"("install":{"package":"control","update":false,"version":"0.3.1"})") != std::string::npos);
   CHECK(answer_of(port, "POST", "/__paperboat/package/check", "control").starts_with("HTTP/1.1 400"));
-  CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=control&version=0.3.1").starts_with("HTTP/1.1 200"));
-  const std::string refused = answer_of(port, "POST", "/__paperboat/package/install?package=mpc&version=0.2.0");
-  CHECK(refused.starts_with("HTTP/1.1 502"));
-  CHECK(refused.find("ControlSystems 1.10 needs Polynomials 4") != std::string::npos);
-  // a GET, or words that would be an option or a path: refused, and the CLI never asked
-  CHECK(answer_of(port, "GET", "/__paperboat/package/install?package=control&version=0.3.1").starts_with("HTTP/1.1 405"));
+  // an install's state: {state: working|done|failed, line, error}, polled until it ends (10 s at most here)
+  const auto id_of = [](const std::string& answer) {
+    const json j = json::parse(answer.substr(answer.find("\r\n\r\n") + 4), nullptr, false);
+    return j.is_object() && j.contains("id") ? std::to_string(j["id"].get<int>()) : std::string();
+  };
+  const auto state_of = [&](const std::string& id) {
+    const std::string a = answer_of(port, "GET", "/__paperboat/package/install?id=" + id);
+    return json::parse(a.substr(a.find("\r\n\r\n") + 4), nullptr, false);
+  };
+  const auto ended = [&](const std::string& id) {
+    json s;
+    for (int i = 0; i < 100; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100)))
+      if (s = state_of(id); s.is_object() && s.value("state", "") != "working") break;
+    return s;
+  };
+  const std::string started = answer_of(port, "POST", "/__paperboat/package/install?package=control&version=0.3.1");
+  CHECK(started.starts_with("HTTP/1.1 202"));  // at once, while the CLI still works
+  const std::string id = id_of(started);
+  REQUIRE_FALSE(id.empty());
+  json seen;
+  for (int i = 0; i < 50; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(20)))
+    if (seen = state_of(id); seen.value("line", "") != "") break;
+  CHECK(seen.value("state", "") == "working");
+  CHECK(seen.value("line", "") == "building control 0.3.1");
+  // the same install asked again while it runs is the same one, not a second CLI
+  CHECK(id_of(answer_of(port, "POST", "/__paperboat/package/install?package=control&version=0.3.1")) == id);
+  CHECK(ended(id).value("state", "") == "done");
+  const std::string refusing = id_of(answer_of(port, "POST", "/__paperboat/package/install?package=mpc&version=0.2.0"));
+  REQUIRE_FALSE(refusing.empty());
+  const json refused = ended(refusing);
+  CHECK(refused.value("state", "") == "failed");
+  CHECK(refused.value("error", "").find("ControlSystems 1.10 needs Polynomials 4") != std::string::npos);
+  CHECK(answer_of(port, "GET", "/__paperboat/package/install?id=99999").starts_with("HTTP/1.1 404"));
+  CHECK(answer_of(port, "GET", "/__paperboat/package/install?id=x").starts_with("HTTP/1.1 400"));
+  // a GET that would install, or words that would be an option or a path: refused, and the CLI never asked
+  CHECK(answer_of(port, "GET", "/__paperboat/package/install?package=control&version=0.3.1").starts_with("HTTP/1.1 400"));
   CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=--from&version=0.3.1").starts_with("HTTP/1.1 400"));
   CHECK(answer_of(port, "POST", "/__paperboat/package/install?package=control&version=..%2Fx").starts_with("HTTP/1.1 400"));
   std::ifstream in(said);
