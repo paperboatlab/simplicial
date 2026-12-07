@@ -152,7 +152,7 @@ add-ons of kind ``toolkit`` are Simplicial's, so ``paperboat addon add toolkit <
 and a package that holds a toolkit install it through ``toolkit install <name> --path <dir>``
 (Paperboat's technical manual, Packages). A toolkit from a package is kept at the version it has there
 (Paperboat says it in ``PAPERBOAT_ADDON_VERSION``), so **Toolkits** shows *control 0.3.0*, not *local*; one
-added from a folder of your own is *local*.
+added from a folder of your own is *local*. ``simplicial update`` leaves a toolkit from a folder as it is: its package updates it.
 
 A toolkit installed, updated or removed anywhere while a station runs (Paperboat Launcher › **Packages**,
 ``paperboat package install`` in a terminal, another app) is announced in the window: *Toolkit control

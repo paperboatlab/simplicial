@@ -709,6 +709,12 @@ description = "Quadratic and linear programs."
   CHECK(marker()["version"] == "0.3.0");
   CHECK(marker()["ref"] == "local");
   CHECK(tk::list_toolkits(root, station_dir)[1].version == "0.3.0");
+  // never "outdated", even below the newest release: `simplicial update` would put a release from git over the
+  // package's toolkit, which its package updates
+  setenv("PAPERBOAT_ADDON_VERSION", "0.0.1", 1);
+  REQUIRE(tk::install_toolkit("opencv", "", root, no_build, logger, local.string()).ok);
+  CHECK(marker()["version"] == "0.0.1");
+  CHECK_FALSE(tk::toolkit_outdated(tk::list_toolkits(root, station_dir)[1], root));
   REQUIRE(tk::install_toolkit("opencv", "0.2.0", root, no_build, logger, local.string()).ok);
   CHECK(marker()["version"] == "0.2.0");  // a version asked wins
   setenv("PAPERBOAT_ADDON_VERSION", "0.3.0; rm -rf", 1);
