@@ -190,6 +190,22 @@ class StationManager {
   // running executable in an installed prefix; empty when neither exists.
   static std::filesystem::path scratchpad_binary(const std::filesystem::path& root);
 
+  // Paperboat's station host (paperboat#301), which runs a C++ station from its module: $PAPERBOAT_STATION, else
+  // paperboat-station on the PATH, else beside the paperboat CLI ($PAPERBOAT_BIN); empty when there is none.
+  static std::filesystem::path station_host();
+  // How a C++ station starts in the station host: {host, --module, <its module>, --descriptor, <its descriptor>}, to
+  // which a start adds the station's own options. Its module is the current one (built from its main.cpp and domain/
+  // as they are now, its bytes as built, station ABI 2): taken as it is, so it needs no podman or docker. A missing or
+  // stale one is built once with `paperboat module build` when `build` (Paperboat's build image: podman or docker).
+  // What the build says as it goes goes to `said`. `error`: why it can't start (no host, no module, a failed build).
+  struct HostCommand {
+    std::vector<std::string> command;
+    std::string error;
+    bool built = false;  // its module was built now
+  };
+  static HostCommand host_command(const std::filesystem::path& dir, const StationManifest& manifest, bool build,
+                                  const std::function<void(std::string_view line)>& said = {});
+
   // Python environment resolution & C++ binding builder
   struct PythonEnv {
     std::filesystem::path python_bin;
