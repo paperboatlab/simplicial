@@ -15,7 +15,7 @@ import {
   moveDecoration, moveInstrument, moveToTab, removeDecoration, removeTab, renameTab, resizeDecoration, resizeInstrument, rowsOf, setSettings, sizeOfSpan, spanInstrument,
   tabIsEmpty, type Arranged, type DecoKind, type Monitor, type Placed, type PlacedDeco, type Size,
 } from "./boardLayout.ts";
-import { fallbackView } from "./fallback.ts";
+import { fallbackView, missingPart } from "./fallback.ts";
 import { instrumentFor, vectorText, type InstrumentProps, type TapPort } from "./host.ts";
 import "./toolkits.ts";
 
@@ -48,6 +48,17 @@ function Fallback({ name, kind, latest, idle }: InstrumentProps) {
     <Frame name={name} detail={kind} idle={idle} className="fallback">
       <output>{view.text}</output>
     </Frame>
+  );
+}
+
+/** Under a Fallback whose monitor comes from an optional toolkit (paperboat#452): that toolkit's face isn't loaded,
+ *  and Install (Run › Toolkits…) when the toolkit isn't installed here (a station module links it from the build image). */
+function MissingPart({ toolkit, installed, onToolkits }: { toolkit: string; installed: boolean; onToolkits?: () => void }) {
+  return (
+    <p className="missing-part" onClick={(e) => e.stopPropagation()}>
+      <span>{installed ? `${toolkit}'s face didn't load` : `${toolkit}'s face isn't installed`}</span>
+      {!installed && onToolkits && <Key size="sm" onClick={onToolkits}>Install…</Key>}
+    </p>
   );
 }
 
@@ -92,9 +103,11 @@ export type BoardProps = {
   onBlock: (id: string) => void;
   taps: readonly TapPort[];
   onTap: (monitor: string, id: string) => void;
+  /** Run › Toolkits…: a missing toolkit's Install (paperboat#452). */
+  onToolkits?: () => void;
 };
 
-export function Board({ state, send, monitors, layout, custom, onSave: commit, arrange, tab: openTab, onTab, onBlock, taps, onTap }: BoardProps) {
+export function Board({ state, send, monitors, layout, custom, onSave: commit, arrange, tab: openTab, onTab, onBlock, taps, onTap, onToolkits }: BoardProps) {
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -270,6 +283,7 @@ export function Board({ state, send, monitors, layout, custom, onSave: commit, a
             const m = monitors[p.block];
             const value = latestOf(state, p.block);
             const Renderer = instrumentFor(m.kind) ?? Fallback;
+            const missing = Renderer === Fallback ? missingPart(m.group, state.toolkits) : undefined;
             return (
               <div key={p.block} style={area(p)} className={`cell size-${p.size}${dragging?.kind === "instrument" && dragging.id === p.block ? " dragging" : ""}`}
                 draggable={canEdit && !spanning} tabIndex={canEdit ? 0 : undefined} aria-label={canEdit ? `${p.block}: drag or use the arrow keys to move it` : undefined}
@@ -278,6 +292,7 @@ export function Board({ state, send, monitors, layout, custom, onSave: commit, a
                 <Renderer name={p.block} kind={m.kind} latest={value} idle={value === undefined} vector={vectorText(value, state.vectorComponents[p.block])}
                   state={atPlayhead} scene={scene} send={send} params={m.params as Record<string, ParamValue> | undefined} size={p.size} inputs={m.inputs ?? []} sources={m.sources ?? {}}
                   settings={p.settings} onSettings={(next) => commit(setSettings(arranged, p.block, next))} taps={taps} onTap={(id) => onTap(p.block, id)} />
+                {missing && <MissingPart {...missing} onToolkits={onToolkits} />}
                 {canEdit && (
                   <span className="cell-tools" onClick={(e) => e.stopPropagation()}>
                     <Segmented<Size | "custom"> size="sm" label={`Size of ${p.block}`} value={p.span || spanning?.block === p.block ? "custom" : p.size}
