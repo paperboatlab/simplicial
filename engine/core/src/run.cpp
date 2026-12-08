@@ -1841,7 +1841,13 @@ void Run::frame(const Samples& samples, std::optional<double> progress) {
   }
   // the state after advance(): the end of the step just taken, not its start (an adaptive step is long)
   if (!patch.empty()) emit_({{"type", "scene.patch"}, {"t", sample_time(ctx_.t + ctx_.dt)}, {"entities", patch}});
-  if (progress) emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", *progress}});
+  // A run as fast as it can goes through thousands of frames a second: a message each was a tenth of its time in
+  // WebAssembly, and no one sees a progress bar move by less than a thousandth (#258).
+  constexpr double kVisible = 1e-3;
+  if (progress && (settings_.real_time || *progress >= 1 || *progress - progress_framed_ >= kVisible)) {
+    emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", *progress}});
+    progress_framed_ = *progress;
+  }
   if (settings_.real_time) {
     take_speed();
     pace();
