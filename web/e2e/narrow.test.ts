@@ -59,6 +59,7 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
       fs.writeFileSync(path.join(dir, `simplicial-${name}.png`), Buffer.from(r.result!.data!, "base64"));
     };
     const slim = (b: Box | null) => !!b && b.w <= 40;
+    const away = (b: Box | null) => !b || b.w <= 40;   // a slim bar, or not there (the scratchpad shows no Station page)
     const rail = async (width: number, what: string) => {
       const r = (await box(".page-rail"))!, bay = (await box(".pages.bay"))!, win = (await box(".win"))!;
       if (width > 860) { assert.ok(r.h > r.w && r.x < bay.x, `${what} at ${width}: the page rail a column at the left`); return; }
@@ -88,7 +89,7 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     assert.ok(over.w >= 300 && over.x < before.x + before.w, `the Variables lie over the flow (${JSON.stringify(over)})`);
     assert.equal((await box(".pg-flow > .panel"))!.w, before.w, "the flow isn't squeezed");
     await shot("overlay-480");
-    await mouse(`document.querySelector(".pg-flow .panel-head")`);
+    await mouse(`document.querySelector(".pg-flow .panel-head > b")`);   // the flow's name, beside the card
     await sleep(900);
     assert.equal(await run<number>(`document.querySelectorAll(".panel.overlay").length`), 0, "a click in the flow folds them again");
 
@@ -101,16 +102,21 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     await key("F", "KeyF", 70, CTRL | SHIFT);
     await sleep(900);
 
-    // Lookout (Alt M twice): the Station drawer folds round the Board, which keeps its width; the rail steps aside
+    // Lookout (Alt M twice): its drawers (the Flow, opened here, and the Variables) fold round the Board, which keeps its width; the rail steps aside
     await key("m", "KeyM", 77, ALT);
     await key("m", "KeyM", 77, ALT);
     await until("Lookout", `document.querySelector(".win").dataset.mode === "lookout"`);
+    await size(1280);
+    for (const name of ["Flow", "Variables"]) {
+      await mouse(`document.querySelector('.panel[aria-label="${name}"] .panel-slim')`);
+      await sleep(900);
+    }
     for (const width of [1280, 879, 720, 480]) {
       await size(width);
       await shot(`lookout-${width}`);
       const st = await box(".pg-station > .panel"), board = await box(".pg-board > .panel"), fl = await box(".pg-flow > .panel"), vars = await box('.main > .panel[aria-label="Variables"]');
-      if (width === 1280) assert.ok(!slim(st), "Lookout at 1280: the Station docked as before");
-      assert.ok(board!.w >= MAIN - 0.5 || (slim(st) && slim(fl) && slim(vars)), `Lookout at ${width}: the Board keeps ${MAIN} px or every drawer is a slim bar (${JSON.stringify({ st, board, fl, vars })})`);
+      if (width === 1280) assert.ok(!slim(fl) && !slim(vars), `Lookout at 1280: the Flow and the Variables docked (${JSON.stringify({ fl, vars })})`);
+      assert.ok(board!.w >= MAIN - 0.5 || (away(st) && away(fl) && away(vars)), `Lookout at ${width}: the Board keeps ${MAIN} px or every drawer is a slim bar (${JSON.stringify({ st, board, fl, vars })})`);
       assert.deepEqual(overlaps([st, board, fl]), [], `Lookout at ${width}: no drawer covers the Board`);
       assert.deepEqual(overlaps([await box(".pages.bay"), vars]), [], `Lookout at ${width}: the Variables beside the bay`);
     }
