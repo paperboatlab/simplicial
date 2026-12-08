@@ -980,13 +980,13 @@ TEST_CASE("a C++ station that needs an optional toolkit starts from its module w
   ::setenv("PAPERBOAT_ROOT", root.c_str(), 1);  // this checkout, with its toolkit installed
   ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
   ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
-  const auto start = [&](const fs::path& with) {
+  const auto start = [&](const fs::path& with, bool build = false) {  // natively, it's built already
     ::setenv("PAPERBOAT_BIN", with.c_str(), 1);
     for (const char* f : {"native.txt", "why.txt"}) fs::remove(root / f, ec);
     fs::remove(root / "host" / "args.txt", ec);
     core::StationRunOptions opts;
     opts.port = 18732;
-    opts.build = false;  // built already
+    opts.build = build;
     return core::StationManager::run_station(src, opts);
   };
   const auto why = [&] {
@@ -1016,7 +1016,7 @@ TEST_CASE("a C++ station that needs an optional toolkit starts from its module w
   SECTION("a build image that carries it: from its module, with the toolkit not installed here") {
     fs::remove_all(root / "engine" / "toolkit" / "opencv");
     const fs::path builds = fake_paperboat(root / "carries", "build", 2);  // its `module toolkits`: none missing
-    CHECK(start(builds) == 0);
+    CHECK(start(builds, /*build=*/true) == 0);  // its module, built once in the image
     CHECK_FALSE(fs::exists(root / "native.txt"));
     const auto args = lines_of(root / "host" / "args.txt");
     REQUIRE(args.size() >= 2);
