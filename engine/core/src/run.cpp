@@ -1640,6 +1640,9 @@ std::optional<std::string> Run::advance() {
     return ended;
   }
   toolkit::solve::State x0, f0, x1;  // the step's ends, when it is logged inside (log_between) or has an event
+  // Whether the last step's end gives the event functions at this step's start (#258), asked right after the pass:
+  // the solver's stages below move the continuous blocks' outputs and the Models' states (std::nullopt: not asked)
+  std::optional<bool> end_holds;
   // the solver's f: the run's derivatives into its arrays (#258)
   const toolkit::solve::DerivInto f = [this](double at, std::span<const double> s, std::span<double> dx) { derivatives_into(at, s, dx); };
   if (!continuous_.empty()) {
@@ -1671,6 +1674,7 @@ std::optional<std::string> Run::advance() {
     if (changed) solver_->restart();
     const double t = ctx_.t;
     x0 = x;
+    if (crossings_ && continuous_blocks_) end_holds = end_crossings_hold(t, x0);
     if (!logged_.empty()) {  // for the logging between the step's ends (log_between) alone
       f0 = derivatives(t, x0);
       put_states(x0);
@@ -1689,7 +1693,7 @@ std::optional<std::string> Run::advance() {
     std::vector<std::pair<Node*, toolkit::Values>> kept;
     for (const auto& [n, story] : story_of_node_) kept.emplace_back(const_cast<Node*>(n), *n->out);
     // the functions at the step's start: as the last step's end gave them, when that still holds (#258)
-    auto g0 = end_crossings_hold(t0, x0) ? std::move(end_g_) : crossings(t0, x0);
+    auto g0 = (end_holds ? *end_holds : end_crossings_hold(t0, x0)) ? std::move(end_g_) : crossings(t0, x0);
     end_valid_ = false;
     if (rest_side_.size() != g0.size()) rest_side_.clear();  // a story came or went: other functions
     // a function the last event left at zero (a Model reset its state there: a ball on the floor) is on the side it
