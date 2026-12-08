@@ -1075,7 +1075,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setLevel(n.parentId && nodes.some((g) => g.id === n.parentId && g.type === "frame" && (g as FlowNode & { type: "frame" }).data.kind !== "visual") ? n.parentId : null);
     window.setTimeout(() => void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.2, padding: 0.6 }), 520);  // once the page has slid in
   };
-  const drawer = (p: Pane, on: boolean) => (on ? { hidden: shut(p), overlay: fit.overlay === p, onHidden: (h: boolean) => toggle(p, !h) } : {});
+  const drawer = (p: Pane, on: boolean) => (on ? { hidden: shut(p), overlay: fit.overlay === p, onFold: () => fit.fold(p), onHidden: (h: boolean) => toggle(p, !h) } : {});
   const inert = (p: Page) => mode === "navigator" && p !== shownPage;
   const blockCount = nodes.filter((n) => isBlock(n) && !isPortType(n.data.def.type)).length;
   const objects = state.station?.objects.length ?? Object.keys(state.entities).length;
@@ -1214,7 +1214,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             </div>
             {!showStart && notch}
           </div>
-          <Variables hidden={shut("r")} overlay={fit.overlay === "r"} onHidden={(h) => toggle("r", !h)} list={state.variables} values={state.varValues} error={state.varError} locked={running || WITHOUT || example} readOnly={example ? READ_ONLY : undefined}
+          <Variables hidden={shut("r")} overlay={fit.overlay === "r"} onFold={() => fit.fold("r")} onHidden={(h) => toggle("r", !h)} list={state.variables} values={state.varValues} error={state.varError} locked={running || WITHOUT || example} readOnly={example ? READ_ONLY : undefined}
               onHover={setHoverVar} onChange={(variables) => send({ type: "variables.set", variables })}
               starter={state.starter.variables} changed={changedVars} station={state.engine}
               live={live} liveFrom={state.remoteSource || state.pageSource}
