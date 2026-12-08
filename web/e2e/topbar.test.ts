@@ -73,8 +73,12 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
       assert.equal(m.over, 0, `at ${width} the bar takes the page no wider than the window`);
     }
 
-    // the tooltips: the Console key's name and keys, no native title; the well names its folder
+    // the page rail, a tab bar under the pages below 860 px: its tabs in the middle of the window
     await size(720);
+    assert.ok(await run<boolean>(`(() => { const r = [...document.querySelectorAll(".page-rail-item")].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
+      return Math.abs((Math.min(...r.map((b) => b.left)) + Math.max(...r.map((b) => b.right))) / 2 - document.documentElement.clientWidth / 2) <= 1; })()`), "the rail's tabs centred");
+
+    // the tooltips: the Console key's name and keys, no native title; the well names its folder
     assert.match(await run<string>(`document.querySelector(".win > .bar").dataset.fit`), /\bicons\b/);
     const hover = async (sel: string) => {
       const at = await run<[number, number]>(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
