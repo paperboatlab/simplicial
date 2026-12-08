@@ -604,31 +604,32 @@ TEST_CASE("an installed Simplicial without CMake or a C++ compiler says so befor
   env.set("CXX", std::nullopt);
   REQUIRE(paperboat::toolkit::toolkits_dir(release) == tmp / "home" / "toolkits");
 
-  SECTION("neither") {
-    const auto r = install_toolkit("solo", "local", release, HostBuild{}, {});
-    CAPTURE(r.message);
-    CHECK_FALSE(r.ok);
-    CHECK(r.message.find("CMake (cmake) and a C++ compiler") != std::string::npos);
-    CHECK(r.message.find("C++ station") != std::string::npos);  // who doesn't need them
-    CHECK(r.message.find("command not found") == std::string::npos);
-  }
-  SECTION("CMake but no compiler") {
-    tool("cmake");
-    const auto r = install_toolkit("solo", "local", release, HostBuild{}, {});
-    CAPTURE(r.message);
-    CHECK_FALSE(r.ok);
-    CHECK(r.message.find("a C++ compiler") != std::string::npos);
-    CHECK(r.message.find("CMake (cmake)") == std::string::npos);
-  }
-  SECTION("a compiler but no CMake, $CXX naming it") {
-    tool("my-cxx");
-    env.set("CXX", "my-cxx");
-    const auto r = install_toolkit("solo", "local", release, HostBuild{}, {});
-    CAPTURE(r.message);
-    CHECK_FALSE(r.ok);
-    CHECK(r.message.find("CMake (cmake)") != std::string::npos);
-    CHECK(r.message.find("compiler") == std::string::npos);
-  }
+  // The tools, asked as the install asks: CMake by the command a plugin build would run, a compiler on PATH or $CXX.
+  // (The install itself finds this test's own build's cmake through its CMakeCache, beside the test binary, so a
+  // missing CMake is checked here, and the install with a missing compiler below.)
+  CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake") == "CMake (cmake) and a C++ compiler (c++, g++ or clang++)");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing((tmp / "gone" / "cmake").string()).starts_with("CMake (cmake) and"));
+  tool("cmake");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake") == "a C++ compiler (c++, g++ or clang++)");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing((bin / "cmake").string()) == "a C++ compiler (c++, g++ or clang++)");
+  tool("my-cxx");
+  env.set("CXX", "my-cxx -std=c++20");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake").empty());
+  fs::remove(bin / "cmake");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing("cmake") == "CMake (cmake)");
+  env.set("CXX", "no-such-cxx");
+  CHECK(paperboat::toolkit::plugin_build_tools_missing((bin / "my-cxx").string()) == "a C++ compiler (CXX is no-such-cxx)");
+
+  // The install with no compiler: it stops before writing anything, naming it and who doesn't need it
+  env.set("CXX", std::nullopt);
+  fs::remove(bin / "my-cxx");
+  const auto r = install_toolkit("solo", "local", release, HostBuild{}, {});
+  CAPTURE(r.message);
+  CHECK_FALSE(r.ok);
+  CHECK(r.message.find("a C++ compiler (c++, g++ or clang++)") != std::string::npos);
+  CHECK(r.message.find("install the toolkit again") != std::string::npos);
+  CHECK(r.message.find("C++ station") != std::string::npos);
+  CHECK(r.message.find("command not found") == std::string::npos);
   // nothing was written: the toolkit is not listed as installed
   CHECK_FALSE(fs::exists(tmp / "home" / "toolkits" / "solo"));
   const auto list = list_toolkits(release, {});
