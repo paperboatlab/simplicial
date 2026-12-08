@@ -64,7 +64,7 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
     await shot("1440", 1440);
     assert.deepEqual(await measure(), { past: [], over: 0, fit: "" }, "at 1440 the full bar");
 
-    // 480 px: still 52 px over with every step taken; what gives there is the owner's to decide
+    // 560 px is its least width (the owner, 2026-12-08): a Paperboat window is never under 960 px of page, so less is a browser tab
     for (const width of [720, 560]) {
       await size(width);
       await shot(`${width}`, width);
