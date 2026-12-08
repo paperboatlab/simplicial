@@ -955,6 +955,9 @@ TEST_CASE("a C++ station that needs an optional toolkit starts from its module w
                                          "language = \"cpp\"\nrun = \"build/vision\"\ndescriptor = \"descriptor.toml\"\n";
   std::ofstream(src / "descriptor.toml") << "domain = \"vision\"\n";
   std::ofstream(src / "toolkit_requirements.toml") << "toolkits = [\"opencv\"]\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";  // its module's sources
+  fs::create_directories(src / "domain");
+  std::ofstream(src / "domain" / "vision.cpp") << "// vision\n";
   std::ofstream(src / "build" / "vision") << "#!/bin/sh\necho \"$@\" > " << (root / "native.txt").string() << "\n"
                                           << "printf '%s' \"$PAPERBOAT_STATION_NATIVE\" > " << (root / "why.txt").string() << "\n";
   fs::permissions(src / "build" / "vision", fs::perms::owner_all);
