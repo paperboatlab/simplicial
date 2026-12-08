@@ -83,6 +83,7 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
     await hover(".bar-key[aria-pressed]");
     assert.equal(await run(`document.querySelector(".bar-tip")?.textContent ?? null`), "ConsoleCtrl `", "the Console key's tooltip");
     assert.equal(await run(`document.querySelector(".bar-key[aria-pressed]").hasAttribute("title")`), false, "no native title beside it");
+    await sleep(400);   // its fade in
     await shot("720-tip", 720, 110);
     await hover(".ws-well");
     assert.match(await run<string>(`document.querySelector(".bar-tip")?.textContent ?? ""`), /^Folder: pendulum/);
