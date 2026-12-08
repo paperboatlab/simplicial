@@ -307,7 +307,7 @@ def built_too_old(station_dir: Path, found: tuple[Path, dict] | str | None, min_
     except (OSError, ValueError):
         return found
     abi, image = built.get("abi"), built.get("build_image")
-    if isinstance(abi, int) and not isinstance(abi, bool) and abi < min_abi:
+    if isinstance(abi, int) and not isinstance(abi, bool) and 1 <= abi < min_abi:  # 0: not a module, as check_module says
         return (f"Paperboat's build image ({image or 'unnamed'}) built {station_dir.name}'s module for ABI {abi}, older "
                 f"than this engine's {min_abi}, and builds it so each time: this Paperboat is too old for this Simplicial. "
                 f"Install a newer Paperboat (one whose build image builds ABI {min_abi}), then try again")
