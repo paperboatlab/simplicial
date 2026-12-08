@@ -275,9 +275,9 @@ The definition
 ``kind``
    A block's ``"function"`` (the default), ``"source"``, ``"probe"`` or ``"monitor"`` (with
    ``instrument``, the Board face that shows it: ``"graph"``, ``"display"`` …). A face the page
-   doesn't have (an optional toolkit's, when the station runs from its module and the toolkit isn't
-   installed here) shows the monitor's value as text, and a picture, an image's ``data:image/…`` URL
-   such as the opencv ``view`` block sends, as a picture.
+   doesn't have (an optional toolkit's, such as opencv's ``"image"``) shows the monitor's value as
+   text, and a picture, an image's ``data:image/…`` URL such as the opencv ``view`` block sends, as a
+   picture.
 
 ``inputs``, ``outputs``
    Ports: a name (``"u"``), or ``{"id", "type", "unit", "dimension", "components"}``.
