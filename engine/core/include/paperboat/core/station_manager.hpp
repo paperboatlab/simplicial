@@ -216,7 +216,9 @@ class StationManager {
   // none). The start passes it to the station (kNativeEnv), whose hello says it, and the run notch shows it.
   static std::string native_reason(const std::filesystem::path& dir, const StationManifest& manifest);
   // The oldest Paperboat this Simplicial runs C++ stations with: the first with its station host (paperboat#301) and the
-  // optional toolkits in a module (paperboat#392). Below it, a start says Paperboat is too old.
+  // optional toolkits in a module (paperboat#392). Below it, a start says Paperboat is too old. The packer's
+  // MIN_PAPERBOAT (scripts/package_station.py) is the same; it also reads the running paperboatd's version, which builds
+  // the module: one older than the CLI, left by an upgrade, is told to stop.
   static constexpr const char* kMinPaperboat = "0.5.0";
   // The paperboat CLI's version ($PAPERBOAT_BIN, else on the PATH: `paperboat --version`), or empty without one
   static std::string paperboat_version();

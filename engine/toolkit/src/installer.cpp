@@ -1070,12 +1070,15 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
     }
   };
 
-  // station.toml's `toolkits` (or `toolkit`), as paperboat's `module toolkits` reads it too (paperboat#392)
+  // station.toml's `toolkits` (or `toolkit`), and its descriptor's name, as paperboat's `module toolkits` reads them too
+  // (paperboat#392)
+  std::string descriptor_name = "descriptor.toml";
   if (const fs::path p = station_dir / "station.toml"; fs::is_regular_file(p)) {
     try {
       const auto doc = toml::parse_file(p.string());
       add_all(doc["station"]["toolkits"].node());
       add_all(doc["station"]["toolkit"].node());
+      descriptor_name = doc["station"]["descriptor"].value_or(descriptor_name);
     } catch (...) {
       // load_manifest reports a malformed station.toml
     }
@@ -1093,7 +1096,7 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
     }
   }
 
-  const fs::path desc = station_dir / "descriptor.toml";
+  const fs::path desc = station_dir / descriptor_name;
   if (fs::is_regular_file(desc)) {
     try {
       const auto doc = toml::parse_file(desc.string());

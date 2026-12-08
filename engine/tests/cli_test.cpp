@@ -633,8 +633,9 @@ namespace {
 // build image does and prints the module's path; with --json, the result is JSON on stdout and nothing goes to stderr.
 // A failure is "paperboat: <why>" on stderr, or {"error": <why>} on stdout with --json. Each call is logged; with `mode`
 // "no-podman" it refuses as paperboat does with neither podman nor docker. `module toolkits` (paperboat#392) says the
-// station links none, and isn't logged.
-fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 2) {
+// station links none, and isn't logged; nor is `about --json`, which gives the CLI as 0.5.0 and its daemon as `daemon`
+// (none running when empty).
+fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 2, const std::string& daemon = "") {
   fs::create_directories(dir);
   const fs::path bin = dir / "paperboat";
   std::ofstream(bin) << "#!/usr/bin/env python3\n"
@@ -643,6 +644,8 @@ fs::path fake_paperboat(const fs::path& dir, const std::string& mode, int abi = 
                         "import package_station as p\n"
                         "if sys.argv[1:3] == ['module', 'toolkits']:  # what a module links (paperboat#392): no toolkit here\n"
                         "    print(json.dumps({'toolkits': []})); sys.exit(0)\n"
+                        "if sys.argv[1:3] == ['about', '--json']:\n"
+                        "    print(json.dumps({'paperboat': '0.5.0', 'daemon': " << (daemon.empty() ? std::string("None") : "{'version': '" + daemon + "'}") << "})); sys.exit(0)\n"
                         "open(" << nlohmann::json((dir / "calls.txt").string()).dump() << ", 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
                         "as_json = '--json' in sys.argv\n"
                         "def fail(why):\n"
@@ -772,8 +775,21 @@ TEST_CASE("pack builds a C++ station's missing or stale module through paperboat
   CHECK_THAT(too_old, ContainsSubstring("for ABI 1, older than this engine's 2"));
   CHECK_THAT(too_old, ContainsSubstring("this Paperboat is too old"));
   CHECK_THAT(too_old, ContainsSubstring("Install a newer Paperboat"));
+  CHECK_THAT(too_old, ContainsSubstring("0.5.0 or newer"));
   CHECK_THAT(too_old, !ContainsSubstring("rebuild it"));
   CHECK(lines_of(root / "released" / "calls.txt").size() == 1);  // built once
+
+  // the same with Paperboat 0.5.0 installed and an older paperboatd still running (left by an upgrade, paperboat's QA
+  // 0.5.0, B1): it built the module with its own image, so the fix is to stop it, not a newer Paperboat
+  const fs::path stale = fake_paperboat(root / "stale", "build", 1, "0.4.0");
+  fs::remove_all(src / "build-wasm");
+  const auto stale_daemon = pack_with(stale, src, pkg);
+  CHECK(stale_daemon["ok"] == false);
+  const std::string restart = stale_daemon["error"].get<std::string>();
+  CHECK_THAT(restart, ContainsSubstring("paperboatd 0.4.0 still runs, not the Paperboat 0.5.0 installed"));
+  CHECK_THAT(restart, ContainsSubstring("paperboat daemon stop"));
+  CHECK_THAT(restart, !ContainsSubstring("Install a newer Paperboat"));
+  CHECK(lines_of(root / "stale" / "calls.txt").size() == 1);
 
   // a Python station with a main.cpp isn't built: as before
   fs::remove(pkg, ec);
@@ -1057,6 +1073,14 @@ TEST_CASE("a C++ station that needs an optional toolkit starts from its module w
     CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});
     CHECK(why() == "It runs natively, not from its module: it needs the opencv toolkit, which Paperboat's build image "
                    "doesn't carry yet");
+  }
+  SECTION("named only in the descriptor station.toml names, as paperboat reads it: the same reason") {
+    fs::remove(src / "toolkit_requirements.toml");
+    std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"vision\"\nversion = \"0.1.0\"\n"
+                                           "language = \"cpp\"\nrun = \"build/vision\"\ndescriptor = \"tracker.toml\"\n";
+    std::ofstream(src / "tracker.toml") << "domain = \"vision\"\nimport = [\"base\", \"opencv\"]\n";
+    CHECK(tk::load_toolkit_requirements(src, tk::list_toolkits(root, src)) == std::vector<std::string>{"opencv"});
+    fs::remove(src / "tracker.toml");
   }
   SECTION("check and pack take the build image's toolkits, as the start does: none installed here (paperboat#392)") {
     fs::remove_all(root / "engine" / "toolkit" / "opencv");
