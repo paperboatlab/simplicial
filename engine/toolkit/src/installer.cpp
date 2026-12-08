@@ -1030,6 +1030,23 @@ fs::path web_part_dir(const fs::path& root, std::string_view name) {
   return {};
 }
 
+fs::path web_part_file(const fs::path& root, std::string_view name, std::string_view file) {
+  if (file != "index.js" && file != "index.css") return {};
+  const fs::path dir = web_part_dir(root, name);
+  if (dir.empty()) return {};
+  std::error_code ec;
+  const fs::path at = fs::canonical(dir / std::string(file), ec);
+  if (ec || !fs::is_regular_file(at, ec)) return {};
+  for (const fs::path& base : {toolkits_dir(root), paperboat_home() / "web-parts"}) {
+    std::error_code bec;
+    const fs::path b = fs::canonical(base, bec);
+    if (bec) continue;
+    const fs::path rel = at.lexically_relative(b);
+    if (!rel.empty() && *rel.begin() != ".." && rel.is_relative()) return at;
+  }
+  return {};
+}
+
 fs::path sdk_dir() {
   const fs::path exe = platform::exe_path();
   if (exe.empty()) return {};

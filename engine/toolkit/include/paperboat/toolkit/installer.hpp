@@ -147,6 +147,10 @@ struct WebPart {
 std::vector<WebPart> web_parts(const std::filesystem::path& root);
 // The folder of `name`'s web part, as web_parts finds it, or empty.
 std::filesystem::path web_part_dir(const std::filesystem::path& root, std::string_view name);
+// The file the page server serves for `<name>/<file>`: only index.js or index.css of `name`'s web part, resolved, and
+// only when it is really inside the toolkits folder or the paperboat home's web-parts/ (a link out of them is
+// refused); else empty.
+std::filesystem::path web_part_file(const std::filesystem::path& root, std::string_view name, std::string_view file);
 
 // What building a toolkit as a plugin needs that this computer lacks, in words ("CMake (cmake) and a C++ compiler
 // (c++, g++ or clang++)"), or empty: `cmake` (platform::cmake_command's answer) runnable, and a C++ compiler ($CXX, else

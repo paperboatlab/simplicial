@@ -7,7 +7,7 @@
 // decorations and tabs.
 import { Console, Key, RemoveKey, Segmented } from "@paperboatlab/ui";
 import { ImageInstrument, Instrument as Frame } from "@paperboatlab/ui/plot";
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Component, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { sceneOf, type EngineState } from "../engine.ts";
 import type { BoardLayout, ClientMsg, ParamValue, Variables } from "../protocol.ts";
 import {
@@ -16,7 +16,7 @@ import {
   tabIsEmpty, type Arranged, type DecoKind, type Monitor, type Placed, type PlacedDeco, type Size,
 } from "./boardLayout.ts";
 import { fallbackView, missingPart } from "./fallback.ts";
-import { instrumentFor, vectorText, type InstrumentProps, type TapPort } from "./host.ts";
+import { instrumentFor, vectorText, type InstrumentProps, type InstrumentRenderer, type TapPort } from "./host.ts";
 import "./toolkits.ts";
 
 const GAP = 12;      // px between cells
@@ -49,6 +49,19 @@ function Fallback({ name, kind, latest, idle }: InstrumentProps) {
       <output>{view.text}</output>
     </Frame>
   );
+}
+
+/** An instrument's face; one that throws while it draws (an installed toolkit's web part, #400) shows as the Fallback,
+ *  alone: uncaught, the error would unmount the whole page. */
+class Face extends Component<InstrumentProps & { renderer: InstrumentRenderer }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError = () => ({ failed: true });
+  componentDidCatch(e: unknown) { console.warn(`the "${this.props.kind}" face failed: ${e instanceof Error ? e.message : String(e)}`); }
+  render() {
+    const { renderer, ...props } = this.props;
+    const Renderer = this.state.failed ? Fallback : renderer;
+    return <Renderer {...props} />;
+  }
 }
 
 /** Under a Fallback whose monitor comes from an optional toolkit (paperboat#452): that toolkit's face isn't loaded,
@@ -289,7 +302,7 @@ export function Board({ state, send, monitors, layout, custom, onSave: commit, a
                 draggable={canEdit && !spanning} tabIndex={canEdit ? 0 : undefined} aria-label={canEdit ? `${p.block}: drag or use the arrow keys to move it` : undefined}
                 onKeyDown={(e) => canEdit && arrow(e, { kind: "instrument", id: p.block, dx: 0, dy: 0 }, p)}
                 onDragStart={(e) => (spanning ? e.preventDefault() : startDrag(e, { kind: "instrument", id: p.block, col: p.col, row: p.row }))} onDragEnd={stop}>
-                <Renderer name={p.block} kind={m.kind} latest={value} idle={value === undefined} vector={vectorText(value, state.vectorComponents[p.block])}
+                <Face key={m.kind} renderer={Renderer} name={p.block} kind={m.kind} latest={value} idle={value === undefined} vector={vectorText(value, state.vectorComponents[p.block])}
                   state={atPlayhead} scene={scene} send={send} params={m.params as Record<string, ParamValue> | undefined} size={p.size} inputs={m.inputs ?? []} sources={m.sources ?? {}}
                   settings={p.settings} onSettings={(next) => commit(setSettings(arranged, p.block, next))} taps={taps} onTap={(id) => onTap(p.block, id)} />
                 {missing && <MissingPart {...missing} onToolkits={onToolkits} />}

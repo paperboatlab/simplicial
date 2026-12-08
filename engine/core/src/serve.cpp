@@ -870,14 +870,11 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     if (path.starts_with(tk_prefix + "/")) {
       const std::string rest = path.substr(tk_prefix.size() + 1);  // <name>/<file>
       const auto slash = rest.find('/');
-      std::error_code te;
       if (slash != std::string::npos) {
-        // web_part_dir takes only a toolkit's name (no "..", no "/"), and the file must be inside its folder
-        const fs::path part = toolkit::web_part_dir(toolkit::find_repo_root(), rest.substr(0, slash));
-        const fs::path dist = part.empty() ? fs::path{} : fs::weakly_canonical(part, te);
-        const fs::path file = dist.empty() ? fs::path{} : fs::weakly_canonical(dist / rest.substr(slash + 1), te);
-        const auto in_dist = file.lexically_relative(dist);
-        if (!te && !dist.empty() && !in_dist.empty() && *in_dist.begin() != ".." && fs::is_regular_file(file, te)) {
+        // web_part_file takes only a toolkit's name (no "..", no "/") and its index.js or index.css, really inside the
+        // toolkits folder or the paperboat home's web-parts/ (no link out of them)
+        const fs::path file = toolkit::web_part_file(toolkit::find_repo_root(), rest.substr(0, slash), rest.substr(slash + 1));
+        if (!file.empty()) {
           std::ifstream in(file, std::ios::binary);
           std::stringstream body;
           body << in.rdbuf();

@@ -762,5 +762,20 @@ TEST_CASE("web parts: an installed toolkit's, else the newest a module build put
   CHECK(paperboat::toolkit::web_part_dir(release, "opencv") == home / "toolkits" / "opencv" / "web-dist");
   for (const char* none : {"meshop", "optimization", "noversion", ".hidden", "..", "bad name", ""})
     CHECK(paperboat::toolkit::web_part_dir(release, none).empty());
+
+  // what the page server serves of them: index.js and index.css only, and never through a link out of their folders
+  using paperboat::toolkit::web_part_file;
+  CHECK(web_part_file(release, "opencv", "index.js") == fs::canonical(home / "toolkits" / "opencv" / "web-dist" / "index.js"));
+  CHECK(web_part_file(release, "control", "index.css") == fs::canonical(home / "web-parts" / "control@0.10.0" / "index.css"));
+  CHECK(web_part_file(release, "opencv", "index.css").empty());  // it has none
+  for (const char* other : {"toolkit.toml", "../toolkit.toml", "../../toolkits/meshop/toolkit.toml", "", "index.js/"})
+    CHECK(web_part_file(release, "opencv", other).empty());
+  write_file(tmp / "outside" / "index.js", "// not a toolkit's\n");
+  fs::create_directories(home / "toolkits" / "linked");
+  fs::create_directory_symlink(tmp / "outside", home / "toolkits" / "linked" / "web-dist");
+  fs::create_directories(home / "toolkits" / "filelink" / "web-dist");
+  fs::create_symlink(tmp / "outside" / "index.js", home / "toolkits" / "filelink" / "web-dist" / "index.js");
+  CHECK(web_part_file(release, "linked", "index.js").empty());
+  CHECK(web_part_file(release, "filelink", "index.js").empty());
   fs::remove_all(tmp, ec);
 }
