@@ -67,7 +67,7 @@ test("an installed toolkit's web part registers its face before the Board draws,
   let page: Awaited<ReturnType<typeof connect>> | undefined;
   try {
     for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${web}/`); break; } catch { await sleep(250); } }
-    const listed = await (await fetch(`http://127.0.0.1:${web}/__paperboat/toolkits`)).json() as { name: string }[];
+    const listed = await (await fetch(`http://127.0.0.1:${web}/__paperboat/toolkits`)).json() as { name: string; version?: string }[];
     assert.deepEqual(listed.map((t) => t.name).sort(), ["broken", "fromimage", "standin"], "the server lists the toolkits installed in PAPERBOAT_HOME, and a module build's");
     assert.equal(listed.find((t) => t.name === "fromimage")?.version, "0.10.0");
     page = await connect(debug);
