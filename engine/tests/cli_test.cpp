@@ -1013,6 +1013,7 @@ TEST_CASE("a C++ station that needs an optional toolkit starts from its module w
     CHECK(lines_of(root / "native.txt") == std::vector<std::string>{"--port 18732"});
     CHECK_THAT(why(), ContainsSubstring("it needs the opencv toolkit, and Paperboat isn't installed here"));
     CHECK_THAT(why(), ContainsSubstring((root / "no-such" / "paperboat").string()));
+    CHECK_THAT(why(), ContainsSubstring("build image links it into the station's module"));
     CHECK_THAT(why(), !ContainsSubstring("links no toolkits"));
   }
   SECTION("a Paperboat without `module toolkits` (0.4.0): its build image links none") {
