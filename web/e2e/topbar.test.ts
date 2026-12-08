@@ -100,7 +100,7 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
     // wide again: the full bar, the view switch's names
     await size(1440);
     assert.deepEqual(await measure(), { past: [], over: 0, fit: "" });
-    assert.equal(await run(`[...document.querySelectorAll(".modes .mode-name")].filter((n) => n.getBoundingClientRect().width > 1).map((n) => n.textContent).join(" ")`), "Navigator Commander Lookout");
+    assert.equal(await run(`[...document.querySelectorAll(".modes .bar-label")].filter((n) => n.getBoundingClientRect().width > 1).map((n) => n.textContent).join(" ")`), "Navigator Commander Lookout");
   } finally {
     page?.close();
     for (const k of kids) k.kill("SIGKILL");
