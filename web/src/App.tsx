@@ -15,7 +15,7 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   About, AppMark, ConsoleWindow, Dialog, ExampleBanner, Icon, Key, MenuBar, Notifications, PageRail, Panel, PanelsKey, Search, Segmented, Splash, Tabs,
-  Toasts, WindowKeys, ExampleOffer, EXAMPLES_TO_INSTALL, EXAMPLES_TO_INSTALL_LABEL, exampleCommands, exampleFromUrl, exampleLine, examplePackage, installOffer, offeredAddons, type OfferedAddon, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useFocusMode, usePanelFit, useScale, useShortcuts, useTheme, useToasts, valueText, writeStored,
+  Toasts, WindowKeys, ExampleOffer, EXAMPLES_TO_INSTALL, EXAMPLES_TO_INSTALL_LABEL, exampleCommands, exampleFromUrl, exampleLine, examplePackage, installOffer, offeredAddons, type OfferedAddon, formatNumber, isEnabled, readStored, typeLine, typing, ownKeys, useFocusMode, usePanelFit, useScale, useShortcuts, useTheme, useToasts, useBarFit, valueText, writeStored,
   type Credit, type Example, type NotchHandle, type PaneRect, type PanelsHidden, type SearchItem, type Theme, type Toast,
 } from "@paperboatlab/ui";
 import { useUndo } from "@paperboatlab/ui/canvas";
@@ -27,7 +27,7 @@ import {
   type AppEntry, type Opening, type RecentEntry, type LoadedSettings, type SwitchItem, type Workspace,
 } from "@paperboatlab/ui/workspace";
 import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from "@xyflow/react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Board } from "./board/Board.tsx";
 import { loadSaved, save } from "./board/boardLayout.ts";
 import { useBoardWiring } from "./board/boardWiring.ts";
@@ -122,19 +122,20 @@ function sketch(mode: Mode, station: boolean): Record<string, PaneRect> {
   }
   return out;
 }
-/** A view mode's picture: its window sketch, for the view switch folded in a narrow bar. */
-const modePic = (m: Mode, name: string) => (
+/** A view mode's name, and its picture (its window sketch) for the view switch folded in a narrow bar: app.css shows
+ *  one or the other by the bar's fit, the name then kept for a screen reader. */
+const modeLabel = (m: Mode, name: string) => (
   <><svg className="mode-pic" viewBox="0 0 64 44" width="23" height="16" aria-hidden="true">
     {Object.values(sketch(m, true)).map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} rx="3" />)}
-  </svg><span className="vh">{name}</span></>
+  </svg><span className="mode-name">{name}</span></>
 );
+/** The bar's own steps out of room, before the kit's icons only (useBarFit). */
+const BAR_STEPS = ["tight", "pictures"];
 const MODE_KEYS: [Mode, string, string][] = [
   ["navigator", "Navigator", "One page at a time"],
   ["commander", "Commander", "Station and Flow side by side, the Board under them"],
   ["lookout", "Lookout", "The Board fills the window; Station and Flow at its sides"],
 ];
-/** The least width (px) of the workspace well in a bar out of room (app.css's .bar.tight). */
-const WELL_MIN = 72;
 const PANE_NAME: Record<Pane, [string, string?]> = { r: ["Variables", "Ctrl Alt B"], st: ["Station"], fl: ["Flow"], bd: ["Board", "Ctrl J"] };
 /** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 };  // clear of the canvas tools
@@ -194,33 +195,22 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [picker, setPicker] = useState(false);   // Choose a station, from File; over the splash while none answers
   const [still, setStill] = useState(true);       // nothing moves at start-up: the saved layout is simply there
   const conKey = useRef<HTMLButtonElement>(null);
-  const bar = useRef<HTMLElement>(null);
-  const [folded, setFolded] = useState(false);  // the view switch as pictures: the bar is out of room
-  const wideModes = useRef(0);                   // the view switch's width with its names
-  const fitBar = useRef(() => {});
-  /** A bar out of room (#52): first the workspace well shrinks (.tight), down to WELL_MIN; then the view switch folds. */
-  fitBar.current = () => {
-    const b = bar.current, seg = b?.querySelector<HTMLElement>(".modes .seg");
-    if (!b || !seg) return;
-    const well = b.querySelector<HTMLElement>(".ws-well-wrap"), over = () => b.scrollWidth > b.clientWidth;
-    b.classList.remove("tight");
-    if (well) b.style.setProperty("--well", `${well.offsetWidth}px`);  // its width with room: where it shrinks from
-    if (over()) b.classList.add("tight");
-    if (!folded) {
-      wideModes.current = seg.offsetWidth;
-      if (over()) setFolded(true);
-      return;
-    }
-    // folded: the names come back when the free room and what the well can give hold them
-    const bend = seg.closest(".bend")!, before = bend.previousElementSibling;
-    const free = bend.getBoundingClientRect().left - (before?.getBoundingClientRect().right ?? 0) - parseFloat(getComputedStyle(b).columnGap);
-    if (free + (well ? well.offsetWidth - WELL_MIN : 0) - 1 >= wideModes.current - seg.offsetWidth) setFolded(false);
-  };
-  useEffect(() => {
-    const ro = new ResizeObserver(() => fitBar.current());
-    ro.observe(bar.current!);
-    return () => ro.disconnect();
-  }, []);
+  /** A bar out of room (#52): first the workspace well shrinks ("tight"), down to 72 px; then the view switch turns to
+   *  its pictures ("pictures"); then the kit's icons only (useBarFit, the owner's choice 2026-12-08): the menus one Menu
+   *  key, the keys their icons; at the last the wordmark goes. Measured, before the browser paints (app.css). */
+  const fitBar = useBarFit(BAR_STEPS);
+  const [folded, setFolded] = useState(false);  // the view switch as pictures: its keys say their names on hover
+  const barSeen = useRef<MutationObserver | null>(null);
+  const bar = useCallback((el: HTMLElement | null) => {
+    fitBar(el);
+    barSeen.current?.disconnect();
+    if (!el) return;
+    const seen = () => setFolded((el.dataset.fit ?? "").split(" ").includes("pictures"));
+    barSeen.current = new MutationObserver(seen);
+    barSeen.current.observe(el, { attributes: true, attributeFilter: ["data-fit"] });
+    seen();
+  }, [fitBar]);
+  useEffect(() => () => barSeen.current?.disconnect(), []);
   const flowBody = useRef<HTMLDivElement>(null);
   const mouse = useRef<{ x: number; y: number } | null>(null);
 
@@ -292,7 +282,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     void listHubs().then(setHubs);
     void listExamples().then(setExamples);
   }, []);
-  useLayoutEffect(() => fitBar.current(), [folded, booted, ws?.name]);
   const hubOf = (id: string): Hub => hubs.find((h) => h.id === id) ?? { id, name: ws?.hub === id ? ws.name : id, place: "local", path: ws?.hub === id ? ws.root : "" };
   const wsHub = ws?.kind === "hub" && ws.hub ? hubOf(ws.hub) : undefined;
   // where Place a subsystem file… picks: the flow's hub, or its folder in the same picker
@@ -1095,7 +1084,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           <span className="bend">
             <span className="modes" title="View mode (Alt M steps through them)">
               <Segmented label="View mode" value={mode} onChange={setMode} options={MODE_KEYS.map(([value, name, hint]) => (
-                folded ? { value, label: modePic(value, name), hint: `${name}: ${hint}` } : { value, label: name, hint }))} />
+                ({ value, label: modeLabel(value, name), hint: folded ? `${name}: ${hint}` : hint })))} />
             </span>
             <button ref={conKey} type="button" className="key round bar-key" aria-label="Console (Ctrl `)" title="Console (Ctrl `)" aria-pressed={consoleOpen} onClick={() => setConsoleOpen((o) => !o)}>
               <Icon name="a-console" />{errors > 0 && <b className="badge bad">{errors}</b>}
