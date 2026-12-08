@@ -1429,13 +1429,11 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   // The optional toolkits it declares (toolkit_requirements.toml, its descriptor's imports): one not installed
   // fails here, named, before a build fails on it in CMake's output, and the page offers to install it. A C++ station
   // whose module links them from Paperboat's build image (paperboat#392) needs none installed: it starts from its module.
-  bool needs_toolkit = false;  // an optional one
   std::string native_why;      // why a C++ station runs natively, not from its module (native_reason): its page says so
   if (!is_prebuilt_wb) {
     fs::path root = toolkit::find_repo_root(dir);
     if (root.empty()) root = toolkit::find_repo_root();
     for (const auto& t : toolkit::list_toolkits(root, dir)) {
-      if (t.required && !t.builtin) needs_toolkit = true;
       if (t.required && !t.installed) start.missing.push_back(t.name);
     }
     if (kind == StationKind::Cpp) native_why = native_reason(dir, manifest);
