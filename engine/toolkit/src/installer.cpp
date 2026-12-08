@@ -1053,27 +1053,41 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
   const auto packages = builtins().packages();
   std::vector<std::string> reqs;
   auto add = [&](const std::string& name) {
-    if (name.empty() || name == "builtin" || std::ranges::find(packages, name) != packages.end()) return;
+    if (name.empty() || name == "builtin" || name == "__all__" || std::ranges::find(packages, name) != packages.end()) return;
     if (!known_names.empty() && !known_names.contains(name)) return;
     if (std::ranges::find(reqs, name) == reqs.end()) reqs.push_back(name);
   };
+  // a name, or a list of names or {name} tables
+  const auto add_all = [&](const toml::node* node) {
+    if (!node) return;
+    if (const auto* arr = node->as_array()) {
+      for (const auto& item : *arr) {
+        if (const auto s = item.value<std::string>()) add(*s);
+        else if (const auto* t = item.as_table()) add((*t)["name"].value_or(std::string{}));
+      }
+    } else if (const auto s = node->value<std::string>()) {
+      add(*s);
+    }
+  };
+
+  // station.toml's `toolkits` (or `toolkit`), as paperboat's `module toolkits` reads it too (paperboat#392)
+  if (const fs::path p = station_dir / "station.toml"; fs::is_regular_file(p)) {
+    try {
+      const auto doc = toml::parse_file(p.string());
+      add_all(doc["station"]["toolkits"].node());
+      add_all(doc["station"]["toolkit"].node());
+    } catch (...) {
+      // load_manifest reports a malformed station.toml
+    }
+  }
 
   for (const char* fname : {"toolkit_requirements.toml"}) {
     const fs::path p = station_dir / fname;
     if (!fs::is_regular_file(p)) continue;
     try {
       const auto doc = toml::parse_file(p.string());
-      if (const auto* arr = doc["toolkits"].as_array()) {
-        for (const auto& item : *arr) {
-          if (const auto s = item.value<std::string>()) add(*s);
-          else if (const auto* t = item.as_table()) add((*t)["name"].value_or(std::string{}));
-        }
-      }
-      if (const auto* arr = doc["required"].as_array()) {
-        for (const auto& item : *arr) {
-          if (const auto s = item.value<std::string>()) add(*s);
-        }
-      }
+      add_all(doc["toolkits"].node());
+      add_all(doc["required"].node());
     } catch (...) {
       // Ignore malformed optional requirement files.
     }
