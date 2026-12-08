@@ -2541,6 +2541,8 @@ StationManager::HostCommand StationManager::host_command(const fs::path& dir, co
   std::vector<std::string> args = {py_env.python_bin.string(), (repo_root / "scripts" / "package_station.py").string(), "module",
                                    "--dir", dir.string()};
   if (build) args.emplace_back("--build");
+  // an example's (read-only) is built and kept in the cache, never in its folder (paperboat's QA of P8, B2)
+  if (const fs::path out = examples::module_dir(dir); out != dir / "build-wasm") args.insert(args.end(), {"--out", out.string()});
   const auto r = run_packer(args, repo_root, py_env.env, {}, [&](const std::string& line) {
     if (said) said(line);
   });
