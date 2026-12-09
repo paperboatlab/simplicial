@@ -217,6 +217,7 @@ class Plugin {
 
   // Calls f(input, size, ...): the input in the module's buffer, which grows as needed and is kept.
   int32_t with_input(wasmtime_func_t& f, const std::string& bytes, std::initializer_list<int32_t> before) {
+    if (bytes.size() > static_cast<uint64_t>(kMemory)) throw std::runtime_error("toolkit plugin " + name_ + ": an input larger than its memory");
     if (bytes.size() > in_capacity_) {
       if (in_) invoke(free_, {i32(static_cast<int32_t>(in_))}, nullptr);
       const uint32_t want = static_cast<uint32_t>(std::max<size_t>(bytes.size(), 2 * in_capacity_ + 256));
@@ -224,6 +225,8 @@ class Plugin {
       if (!in_) throw std::runtime_error("toolkit plugin " + name_ + ": out of memory");
       in_capacity_ = want;
     }
+    // where the module said its buffer is, checked against its memory now (it may have grown, never shrinks)
+    if (uint64_t(in_) + bytes.size() > memory_size()) throw std::runtime_error("toolkit plugin " + name_ + ": an input buffer outside its memory");
     if (!bytes.empty()) std::memcpy(memory() + in_, bytes.data(), bytes.size());  // nan-ok: bytes, as they are
     std::vector<wasmtime_val_t> args;
     for (const int32_t a : before) args.push_back(i32(a));
@@ -255,44 +258,63 @@ class Plugin {
     throw std::runtime_error(message);
   }
 
-  // The imports: a block's calls back, to the Context of the call in flight.
+  // The imports: a block's calls back, to the Context of the call in flight. Nothing may throw through Wasmtime's
+  // frames: what the module gave that doesn't read (a text outside its memory, a value cut short), or a callback that
+  // throws, becomes a trap in the module, which the call in flight reports as its error.
   static Plugin& self(void* env) { return *static_cast<Plugin*>(env); }
+  template <typename F>
+  static wasm_trap_t* guarded(F&& f) noexcept {
+    try {
+      f();
+      return nullptr;
+    } catch (const std::exception& e) {
+      const std::string what = e.what();
+      return wasmtime_trap_new(what.data(), what.size());
+    } catch (...) {
+      return wasmtime_trap_new("a host call failed", 18);
+    }
+  }
   std::string text(const wasmtime_val_t* args, int at) { return read(static_cast<uint32_t>(args[at].of.i32), static_cast<uint32_t>(args[at + 1].of.i32)); }
 
   static wasm_trap_t* on_log(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
-    Plugin& p = self(env);
-    if (p.current_) p.current_->log(p.text(args, 2), p.text(args, 0));
-    return nullptr;
+    return guarded([&] {
+      Plugin& p = self(env);
+      if (p.current_) p.current_->log(p.text(args, 2), p.text(args, 0));
+    });
   }
   static wasm_trap_t* on_progress(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
-    Plugin& p = self(env);
-    if (p.current_) p.current_->progress(args[0].of.f64);
-    return nullptr;
+    return guarded([&] {
+      Plugin& p = self(env);
+      if (p.current_) p.current_->progress(args[0].of.f64);
+    });
   }
   static wasm_trap_t* on_metric(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
-    Plugin& p = self(env);
-    if (!p.current_) return nullptr;
-    const std::string series = p.text(args, 0), unit = p.text(args, 5);
-    if (args[2].of.i32) p.current_->metric(series, args[3].of.f64, args[4].of.f64, unit);
-    else p.current_->metric(series, args[4].of.f64, unit);
-    return nullptr;
+    return guarded([&] {
+      Plugin& p = self(env);
+      if (!p.current_) return;
+      const std::string series = p.text(args, 0), unit = p.text(args, 5);
+      if (args[2].of.i32) p.current_->metric(series, args[3].of.f64, args[4].of.f64, unit);
+      else p.current_->metric(series, args[4].of.f64, unit);
+    });
   }
   static wasm_trap_t* on_monitor_state(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*, size_t) {
-    Plugin& p = self(env);
-    const int32_t s = args[0].of.i32;
-    if (p.current_ && s >= 0 && s <= 2) p.current_->monitor_state(static_cast<MonitorState>(s), args[1].of.f64, p.text(args, 2));
-    return nullptr;
+    return guarded([&] {
+      Plugin& p = self(env);
+      const int32_t s = args[0].of.i32;
+      if (p.current_ && s >= 0 && s <= 2) p.current_->monitor_state(static_cast<MonitorState>(s), args[1].of.f64, p.text(args, 2));
+    });
   }
   static wasm_trap_t* on_set_variable(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t* results, size_t) {
-    Plugin& p = self(env);
-    bool set = false;
-    if (p.current_) {
-      const std::string value = p.text(args, 2);
-      wire::Reader r(value);
-      set = p.current_->set_variable(p.text(args, 0), r.value());
-    }
-    results[0] = i32(set ? 1 : 0);
-    return nullptr;
+    return guarded([&] {
+      Plugin& p = self(env);
+      bool set = false;
+      if (p.current_) {
+        const std::string value = p.text(args, 2);
+        wire::Reader r(value);
+        set = p.current_->set_variable(p.text(args, 0), r.value());
+      }
+      results[0] = i32(set ? 1 : 0);
+    });
   }
 
   std::string name_;
@@ -501,9 +523,15 @@ bool wasm_plugins_available() { return true; }
 std::vector<std::string> load_wasm_plugin(Registry& registry, const fs::path& wasm, const WasmFiles& files) {
   auto plugin = std::make_shared<Plugin>(wasm, files);
   const json catalog = plugin->catalog();
-  std::vector<std::string> added;
+  // the whole catalog read first: one that doesn't read adds nothing, so a native plugin can stand in for it
+  std::vector<std::pair<Template, const json*>> read;
   for (const auto& j : catalog.at("templates")) {
-    Template t = wire::template_from_json(j);
+    (void)j.at("makes").get<std::string>(), (void)j.at("checks").get<bool>();
+    read.emplace_back(wire::template_from_json(j), &j);
+  }
+  std::vector<std::string> added;
+  for (auto& [t, at] : read) {
+    const json& j = *at;
     if (registry.find(t.name)) continue;
     const std::string name = t.name, makes = j.at("makes").get<std::string>();
     if (makes == "block") {
