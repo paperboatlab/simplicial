@@ -1,7 +1,7 @@
 // `paperboat new <name> [--cpp | --python] [--dir <path>]`: a minimal station to start from,
 // written from the templates embedded in the binary (templates/, new_templates.cmake).
 
-#include "paperboat_new.hpp"
+#include "new_station.hpp"
 
 #include <algorithm>
 #include <fstream>

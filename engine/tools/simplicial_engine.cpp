@@ -48,7 +48,7 @@
 #ifdef PAPERBOAT_HAS_CONTROL
 #include "paperboat/toolkit/control.hpp"
 #endif
-#include "paperboat_new.hpp"
+#include "new_station.hpp"
 #include "paperboat_tui.hpp"
 
 namespace {

@@ -18,7 +18,7 @@ separate product with its own repository. The word `paperboat` appears in this c
   binaries `paperboat-scratchpad`, `paperboat-catalog` and `paperboat-toolkit`, the page protocol `paperboat/0` and
   the page server's routes under `/__paperboat/`. All of these are Simplicial's code.
 
-The engine's command-line program is `simplicial-engine` (source `engine/tools/paperboat_cli.cpp`), and users reach it
+The engine's command-line program is `simplicial-engine` (source `engine/tools/simplicial_engine.cpp`), and users reach it
 as `simplicial <command>` through `bin/simplicial`.
 
 ## Folders
@@ -155,7 +155,7 @@ station, page server and browser with `startApp` from `web/e2e/harness.ts`, and 
 | The descriptor format | `engine/toolkit/src/descriptor.cpp`, and [Stations](docs/stations.rst) |
 | A page server route | `engine/core/src/serve.cpp` (routes), `hubs.cpp`, `workspace.cpp`; the page's client in `web/src/hubs.ts` |
 | Julia and Python stations | `engine/core/src/remote.cpp`; tests in `engine/tests/remote_test.cpp` and `engine/tests/remote-stations/` |
-| A `simplicial` command | `commands.toml` (what users see), `bin/simplicial`, `engine/tools/paperboat_cli.cpp` |
+| A `simplicial` command | `commands.toml` (what users see), `bin/simplicial`, `engine/tools/simplicial_engine.cpp` |
 | A menu item or shortcut | `web/src/menus.ts`, then `npm run docs:export` (the docs list the keys) |
 | A message the user sees | `web/src/messages.ts`, then `npm run docs:export`, which also writes the engine's `said.hpp` |
 | The Flow canvas, Board or Station page | `web/src/flow/`, `web/src/board/`, `web/src/station/` |

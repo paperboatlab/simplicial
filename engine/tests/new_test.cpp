@@ -16,7 +16,7 @@
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/registry.hpp"
-#include "paperboat_new.hpp"
+#include "new_station.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 namespace core = paperboat::core;
