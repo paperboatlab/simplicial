@@ -224,7 +224,7 @@ import type {
 } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
-import { GUTTER, LOOK_W, MODE_KEYS, PAGES_MIN, PANE_NAME, rowFixed, sketch, VARS_W } from "./windowLayout.ts";
+import { MODE_KEYS, PANE_NAME, rowOf, sketch } from "./windowLayout.ts";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
@@ -1165,13 +1165,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const fit = usePanelFit({
     hidden: Object.fromEntries(PANES[mode].map((p) => [p, hid(p)])),
     onHidden: (next) => dispatch({ type: "layout/panels", hidden: next }),
-    panels: {
-      ...(mode === "lookout" ? Object.fromEntries(Object.entries(LOOK_W).filter(([p]) => station || p !== "st")) : {}),
-      r: VARS_W,
-    },
-    main: PAGES_MIN,
-    fixed: rowFixed(mode, station),
-    rail: mode === "navigator" ? 52 : GUTTER,
+    ...rowOf(mode, station),
   });
   const shut = (p: Pane) => !!fit.hidden[p];
   // Focus mode (Ctrl Shift F, View › Focus mode; paperboat-ui#67): every drawer of every view mode collapses (the

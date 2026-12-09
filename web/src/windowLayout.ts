@@ -15,6 +15,18 @@ export const GUTTER = 14;
 export const rowFixed = (mode: Mode, station: boolean) =>
   2 + 2 * GUTTER + (mode === "lookout" ? (station ? 2 : 1) * GUTTER : 0);
 
+/** The window's row for the kit's usePanelFit, in a view mode: its side panels' open widths (Lookout's drawers, the
+ *  Station's only with a station; the Variables), the least the pages keep, the rest of the row, and the rail. */
+export const rowOf = (mode: Mode, station: boolean) => ({
+  panels: {
+    ...(mode === "lookout" ? Object.fromEntries(Object.entries(LOOK_W).filter(([p]) => station || p !== "st")) : {}),
+    r: VARS_W,
+  },
+  main: PAGES_MIN,
+  fixed: rowFixed(mode, station),
+  rail: mode === "navigator" ? 52 : GUTTER,
+});
+
 /** The window's sketch for the Panels key's previews (64 × 44), per mode; without a station, its area goes. */
 export function sketch(mode: Mode, station: boolean): Record<string, PaneRect> {
   const s: Record<Mode, Record<string, PaneRect>> = {
