@@ -1,5 +1,6 @@
 // A toolkit for the plugin ABI's tests (plugin_module_test.cpp, simplicial#412): one of each thing ABI 1 carries, as
 // its plugin.cpp would register it. Natively a plugin like any other; as WebAssembly, abitest.plugin.wasm.
+// Its types (scale, tank, take, image, parent) are no built-in block's, so a flow runs this toolkit's own.
 #include <cmath>
 #include <stdexcept>
 
@@ -98,13 +99,13 @@ struct Image final : tk::Block {
 };
 
 void add(tk::Registry& r) {
-  auto gain = tk::define_block<Gain>("abitest", {.type = "gain", .label = "Gain", .kind = tk::Kind::Function, .inputs = {{"u"}},
+  auto gain = tk::define_block<Gain>("abitest", {.type = "scale", .label = "Scale", .kind = tk::Kind::Function, .inputs = {{"u"}},
                                                  .outputs = {{"y"}}, .params = {{.id = "k", .default_value = 1.0, .unit = "1"}},
                                                  .description = "y = k u", .view = {.compact = true, .glyph = "gain", .value = "{k}"}});
   r.add(std::move(gain));
   auto integrator = tk::define_block<Integrator>(
-      "abitest", {.type = "integrator",
-                  .label = "Integrator",
+      "abitest", {.type = "tank",
+                  .label = "Tank",
                   .inputs = {{"u"}, {.id = "say", .type = "text"}},
                   .outputs = {{"y"}, tk::vector_port("v", 2), tk::matrix_port("m"), {.id = "label", .type = "text"}, {"keys"}, {"stopped"}},
                   .params = {{.id = "a", .default_value = 1.0}, {.id = "label", .type = "text", .default_text = "hi"},

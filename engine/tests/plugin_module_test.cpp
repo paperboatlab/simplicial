@@ -150,34 +150,34 @@ TEST_CASE("plugin module: its catalog is the toolkit's templates") {
   // what the host learns from it: which make, which check, abstract and extendable
   std::map<std::string, json> by;
   for (const auto& t : catalog.at("templates")) by[t.at("name")] = t;
-  CHECK(by.at("abitest/gain").at("makes") == "block");
+  CHECK(by.at("abitest/scale").at("makes") == "block");
   CHECK(by.at("abitest/take").at("makes") == "step");
   CHECK(by.at("abitest/parent").at("makes") == "");
   CHECK(by.at("abitest/parent").at("abstract") == true);
-  CHECK(by.at("abitest/integrator").at("extendable") == true);
-  CHECK(by.at("abitest/integrator").at("checks") == true);
-  CHECK(by.at("abitest/integrator").at("config") == json{{"label", "hi"}});
-  CHECK(wire::template_from_json(by.at("abitest/integrator")).def.sample_time == "0.1");
+  CHECK(by.at("abitest/tank").at("extendable") == true);
+  CHECK(by.at("abitest/tank").at("checks") == true);
+  CHECK(by.at("abitest/tank").at("config") == json{{"label", "hi"}});
+  CHECK(wire::template_from_json(by.at("abitest/tank")).def.sample_time == "0.1");
 }
 
 TEST_CASE("plugin module: a template's check runs in the module") {
   const auto check = [](const tk::BlockDef& def) {
     wire::Writer w;
-    w.text("abitest/integrator");
+    w.text("abitest/tank");
     w.text(wire::def_json(def).dump());
     w.config({});
     const std::string& b = w.bytes();
     return pb_plugin_check(reinterpret_cast<const uint8_t*>(b.data()), b.size());
   };
-  tk::BlockDef def = native().find("abitest/integrator")->def;
+  tk::BlockDef def = native().find("abitest/tank")->def;
   CHECK(check(def) == PB_PLUGIN_OK);
   def.params.clear();
   CHECK(check(def) == PB_PLUGIN_E_FAILED);
-  CHECK(std::string(pb_plugin_error()) == "integrator needs a param");
+  CHECK(std::string(pb_plugin_error()) == "tank needs a param");
 }
 
 TEST_CASE("plugin module: a numeric block, through its span ops and its Values ops") {
-  const int32_t h = make("abitest/gain", {{"k", 3.0}});
+  const int32_t h = make("abitest/scale", {{"k", 3.0}});
   REQUIRE(h > 0);
   CHECK(result() == std::string(1, static_cast<char>(PB_PLUGIN_NUMERIC)));
 
@@ -248,10 +248,10 @@ TEST_CASE("plugin module: a Values block gives what the same block gives nativel
   listen(heard);
   const tk::Values params{{"a", 2.0}};
   const tk::Config config{{"label", "tank"}};
-  const int32_t h = make("abitest/integrator", params, config);
+  const int32_t h = make("abitest/tank", params, config);
   REQUIRE(h > 0);
   CHECK(result() == std::string(1, static_cast<char>(PB_PLUGIN_BLOCK)));
-  auto here = native().find("abitest/integrator")->make(params, config);
+  auto here = native().find("abitest/tank")->make(params, config);
 
   wire::Writer set;
   set.f64s(std::vector<double>{1.5});
