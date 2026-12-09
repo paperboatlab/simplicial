@@ -61,6 +61,16 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     }
     assert.deepEqual(fs.readdirSync(path.join(folder, "screenshots")).sort(), ["a-light.png", "a.scene.toml"]);
     assert.ok(!fs.existsSync(path.join(folder, "notes.txt")));
+    // never through a link (an image over the flow), never more than 32 MiB
+    const flowBefore = fs.readFileSync(path.join(folder, "loop.psf"));
+    fs.symlinkSync(path.join(folder, "loop.psf"), path.join(folder, "screenshots", "link.png"));
+    assert.equal((await shot("screenshots/link.png", png)).status, 400);
+    assert.deepEqual(fs.readFileSync(path.join(folder, "loop.psf")), flowBefore);
+    fs.rmSync(path.join(folder, "screenshots", "link.png"));
+    const big = new Uint8Array((32 << 20) + 1);
+    big.set(png);
+    assert.equal((await shot("screenshots/big.png", big)).status, 413);
+    assert.ok(!fs.existsSync(path.join(folder, "screenshots", "big.png")));
 
     // edit, right away (#55: an edit while the opened flow settled wasn't marked): a block from the library, and the
     // run's length in Run settings…
