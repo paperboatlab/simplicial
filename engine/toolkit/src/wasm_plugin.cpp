@@ -683,21 +683,21 @@ std::vector<std::string> load_wasm_plugin(Registry& registry, const fs::path& wa
     const json& j = *at;
     if (registry.find(t.name)) continue;
     const std::string name = t.name, makes = j.at("makes").get<std::string>();
-    std::vector<std::string> files;  // its file params: read in the opened folder (OpenedFolder)
+    std::vector<std::string> file_params;  // read in the opened folder (OpenedFolder)
     for (const auto& p : t.def.params)
-      if (p.type == "file") files.push_back(p.id);
+      if (p.type == "file") file_params.push_back(p.id);
     if (makes == "block") {
-      t.make = [stores, name, files](const Values& params, const Config& given) -> std::unique_ptr<Block> {
+      t.make = [stores, name, file_params](const Values& params, const Config& given) -> std::unique_ptr<Block> {
         Config config = given;
-        const auto in = stores->for_make(name, files, config);
+        const auto in = stores->for_make(name, file_params, config);
         const auto [handle, kind] = in->make(name, params, config);
         if (kind == PB_PLUGIN_NUMERIC) return std::make_unique<WasmNumericBlock>(in, handle);
         return std::make_unique<WasmBlock>(in, handle);
       };
     } else if (makes == "step") {
-      t.make_step = [stores, name, files](const Values& params, const Config& given) -> std::unique_ptr<Step> {
+      t.make_step = [stores, name, file_params](const Values& params, const Config& given) -> std::unique_ptr<Step> {
         Config config = given;
-        const auto in = stores->for_make(name, files, config);
+        const auto in = stores->for_make(name, file_params, config);
         return std::make_unique<WasmStep>(in, in->make(name, params, config).first);
       };
     }
