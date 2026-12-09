@@ -24,6 +24,8 @@
 
 namespace paperboat::core {
 
+void set_schema_keys(SchemaKeys) {}  // not yet: every message whole
+
 struct Session::State {
   State(std::unique_ptr<Page> p, Send s, Session::Remote r, Session::Live l)
       : page(std::move(p)),
