@@ -62,7 +62,7 @@ async function onStation(
 
 const SCOPE = `document.querySelector(".pg-board .scope canvas").toDataURL()`;
 /** The Scope's picture once it stops changing (it redraws on the next frames). */
-async function settled(page: Page) {
+async function scopePicture(page: Page) {
   let last = "",
     same = 0;
   for (let i = 0; i < 100 && same < 4; i++) {
@@ -124,7 +124,7 @@ test("changing rtol changes the plotted trace", { skip, timeout: 180_000 }, () =
       await key("Escape", "Escape", 27);
       await until("Run settings closed", `!${rtol}`);
       await timedRun(page);
-      const picture = await settled(page);
+      const picture = await scopePicture(page);
       await shot(`rtol-${value}`);
       return picture;
     };
@@ -148,7 +148,7 @@ test(
       );
       const fast = await timedRun(page);
       assert.ok(fast < 5, `20 s of sim time ran in ${fast} s`);
-      const end = await settled(page);
+      const end = await scopePicture(page);
       await until("the replay's line", `document.querySelector('.notch-full [role=slider]')`);
       await openNotch(page);
       const now = () =>
@@ -165,7 +165,7 @@ test(
         "the playhead at 5 s",
         `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 5) < 0.3`,
       );
-      const scrubbed = await settled(page);
+      const scrubbed = await scopePicture(page);
       assert.notEqual(scrubbed, end, "the Scope follows the playhead");
       await shot("replay-scrubbed");
 
@@ -242,7 +242,7 @@ test(
         "back to the run's end",
         `Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) === 20`,
       );
-      assert.equal(await settled(page), end);
+      assert.equal(await scopePicture(page), end);
       assert.equal(
         await run<string>(`document.querySelector('.notch-full [aria-label="Replay speed"]').dataset.value`),
         "10",
@@ -379,14 +379,14 @@ test("without WebGL only the 3D view says so: the Board's Scope draws a run", { 
       const { run, until } = page;
       await timedRun(page);
       await until("the Scope's trace", `document.querySelector(".pg-board .scope canvas")`);
-      await settled(page);
+      await scopePicture(page);
       await page.key("1", "Digit1", 49, 1); // Alt 1: the Station
       await until(
         "the 3D view's message",
         `document.querySelector(".pg-station [role=status]")?.textContent.includes("3D view unavailable: WebGL could not start")`,
       );
       assert.equal(await run<boolean>(`!!document.querySelector(".pg-station canvas")`), false);
-      await sleep(800); // the page slides in
+      await page.settled(); // the page slides in
       await shot("no-webgl-station");
     },
     { before: NO_WEBGL },
@@ -402,7 +402,7 @@ async function runWith(page: Page, set: () => Promise<void>) {
   await page.key("Escape", "Escape", 27);
   await page.until("Run settings closed", `!document.querySelector(".run-settings")`);
   await timedRun(page);
-  return settled(page);
+  return scopePicture(page);
 }
 /** Sets a Run settings number field as a person types it. */
 const typeIn = async (page: Page, label: string, value: string) => {
@@ -500,7 +500,7 @@ test(
           ),
           "none",
         );
-        await sleep(800); // the page slides in
+        await page.settled(); // the page slides in
         await shot("scratch-sine-sample-times");
       },
       { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) },
@@ -590,11 +590,11 @@ test(
       "scratch-follow",
       async (page, shot) => {
         await timedRun(page);
-        await settled(page);
+        await scopePicture(page);
         near(await xRange(page), [0, 4], "a 4 s run");
         await length(page, "20");
         await timedRun(page);
-        await settled(page);
+        await scopePicture(page);
         await shot("follow-20s");
         near(await xRange(page), [0, 20], "then a 20 s run");
         await runWith(page, () => typeIn(page, "Refine", "4"));
@@ -603,7 +603,7 @@ test(
         near(await xRange(page), [0, 20], "a 20 s run at an output step of 0.5 s");
         await length(page, "7");
         await timedRun(page);
-        await settled(page);
+        await scopePicture(page);
         near(await xRange(page), [0, 7], "a shorter run after it");
         // replay: scrubbed to a quarter, the Scope shows the run up to the playhead
         await seek(page, 0.25);
@@ -611,7 +611,7 @@ test(
           "the playhead near 1.75 s",
           `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 1.75) < 0.3`,
         );
-        await settled(page);
+        await scopePicture(page);
         near(await xRange(page), [0, await playhead(page)], "scrubbed in replay");
         await shot("follow-replay");
         await leaveReplay(page);
@@ -644,7 +644,7 @@ test(
         const panned = await xRange(page);
         assert.ok(panned[0] < -0.5, `the pan moved the axis: ${panned}`);
         await timedRun(page);
-        await settled(page);
+        await scopePicture(page);
         near(await xRange(page), [0, 7], "the run after a pan");
       },
       { bin: STATION, flow: sineOn([], [{ from: ["sine", "y"], to: ["scope", "a"] }]) },
@@ -669,7 +669,7 @@ test(
         await page.key("Escape", "Escape", 27);
         await length(page, "20");
         await timedRun(page);
-        await settled(page);
+        await scopePicture(page);
         await shot("window-end");
         near(await xRange(page), [0, 20], "a finished 20 s run, window 5 s");
         // in replay the window slides with the playhead, as Simulink's Scope does
@@ -678,7 +678,7 @@ test(
           "the playhead at 10 s",
           `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 10) < 0.3`,
         );
-        await settled(page);
+        await scopePicture(page);
         await shot("window-replay");
         const at10 = await playhead(page);
         near(await xRange(page), [at10 - 5, at10], "scrubbed to 10 s in replay");
@@ -701,7 +701,7 @@ test(
           `mid-run, the Scope shows ${from.toFixed(2)}…${to.toFixed(2)} s, not a 5 s window ending near 8 s`,
         );
         await page.until("the run done", `document.querySelector('.run-state[data-status="done"]')`, 30000);
-        await settled(page);
+        await scopePicture(page);
         await shot("window-paced-end");
         near(await xRange(page), [0, 12], "the paced run, done");
         await seek(page, 0.75);
@@ -709,7 +709,7 @@ test(
           "the playhead at 9 s",
           `Math.abs(Number(document.querySelector('.notch-full [role=slider]').getAttribute("aria-valuenow")) - 9) < 0.3`,
         );
-        await settled(page);
+        await scopePicture(page);
         await shot("window-paced-replay");
         const at9 = await playhead(page);
         near(await xRange(page), [at9 - 5, at9], "the paced run scrubbed to 9 s");
@@ -843,9 +843,9 @@ test(
                 `!document.querySelector(".pg-board").inert && document.querySelector(".pg-board .scope")`,
               );
             }
-            await sleep(700); // the mode's or the page's slide
+            await page.settled(); // the mode's or the page's slide
             await openNotch(page);
-            await sleep(600); // it rises, then widens; a yielding minimap steps aside
+            await page.settled(); // it rises, then widens; a yielding minimap steps aside
             await shot(`layout-${w}x${h}-${s * 100}-${pg}`);
             assert.equal(await run<string>(OVERLAPS), "", `${at}, ${pg}`);
           }
@@ -882,7 +882,7 @@ test(
         await until("open under the pointer", `document.querySelector(".notch[data-open]")`);
         await key("Escape", "Escape", 27);
         await until("closed", `!document.querySelector(".notch[data-open]")`);
-        await sleep(300);
+        await sleep(300); // a stop the Esc sent would land in this time: none must
         assert.equal(await run<boolean>(running), true, "Esc on the open notch stopped the run");
         await shot("notch-esc-closed");
         // closed, the pointer away: Esc stops the run, as before
@@ -920,7 +920,7 @@ test(
         // the variable block names a variable the station has none of: it fails, and the run with it
         await until("the run failed", `document.querySelector(".notch-full .notch-error")`, 40000);
         await openNotch(page);
-        await sleep(600); // it rises, then widens
+        await page.settled(); // it rises, then widens
         const measure = () =>
           run<{
             sw: number;
@@ -981,7 +981,7 @@ test(
         await until("Run disabled", `document.querySelector(".notch-content .key.primary")?.disabled`);
         await key("2", "Digit2", 50, 1); // Alt 2: the Flow, its canvas tools
         await until("the Flow", `!document.querySelector(".pg-flow").inert`);
-        await sleep(700); // the page's slide
+        await page.settled(); // the page's slide
         const tool = `document.querySelector(".pg-flow .canvas-tools button")`;
         await run(`${tool}.focus()`);
         await until("a canvas tool focused", `document.activeElement === ${tool}`);
@@ -1070,7 +1070,7 @@ test(
       await until("the replay keys", `document.querySelector('.notch-full [role=slider]')`);
       await key("2", "Digit2", 50, 1); // Alt 2: the Flow, where the canvas tools narrow the room
       await until("the Flow", `!document.querySelector(".pg-flow").inert`);
-      await sleep(1000); // its slide
+      await page.settled(); // its slide
       const shown = (sel: string) =>
         `(() => { const e = document.querySelector(".notch-content ${sel}"); return !!e && e.getClientRects().length > 0; })()`;
       // the release QA's widths (simplicial#299): what 0.1.8 showed there
@@ -1081,9 +1081,9 @@ test(
         [880, [".run-time", speed]],
       ] as const) {
         await cmd("Emulation.setDeviceMetricsOverride", { width: w, height: 700, deviceScaleFactor: 1, mobile: false });
-        await sleep(700); // the page lays itself out again
+        await page.settled(); // the page lays itself out again
         await openNotch(page);
-        await sleep(600); // it rises, then widens
+        await page.settled(); // it rises, then widens
         await shot(`notch-keeps-${w}`);
         const at =
           `${w}×700, ` +
