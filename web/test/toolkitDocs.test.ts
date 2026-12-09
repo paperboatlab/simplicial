@@ -70,7 +70,7 @@ test("every block of its own has a note and a light and dark drawing with its ca
   // a block with no port still draws; the catalog's text can't make markup or break a table
   assert.equal(ports(blockSvg({ type: "comment", label: "Note" }), "in"), 0);
   const tank = hub.get("rig/blocks/tank_level.md")!;
-  assert.match(tank, /^# Tank level \\\| gauge$/m);
+  assert.match(tank, /^# Tank level \| gauge$/m, "a heading as it is: the reader takes the title from it");
   assert.match(tank, /The level of a \\<tank\\>, from its \\\*inflow\\\* and outflow\./);
   assert.ok(!/<svg|<tank>/.test(tank));
 });

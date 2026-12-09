@@ -58,6 +58,8 @@ const md = (s: unknown) =>
   String(s ?? "")
     .replace(/([\\`*_[\]|<>])/g, "\\$1")
     .replace(/\s*\n\s*/g, " ");
+// a heading's text as it is (the reader takes a note's title from it, escapes and all), on one line
+const line = (s: string) => s.replace(/\s+/g, " ").trim();
 const code = (s: string) => `\`${s.replace(/`/g, "'")}\``;
 const table = (head: string[], rows: string[][]) =>
   [head, head.map(() => "---"), ...rows].map((r) => `| ${r.map((c) => c || "—").join(" | ")} |`).join("\n");
@@ -159,8 +161,8 @@ function blockNote(t: Toolkit, b: CatalogBlock): string {
   const facts = [code(b.type), md(t.name)];
   if (b.feedthrough === false) facts.push("no feedthrough: a feedback loop may pass through it");
   if (b.elementwise) facts.push("element by element: vectors in, vectors out");
-  const out = [`# ${md(title(b))}`, md(b.description ?? ""), facts.join(" · ")];
-  out.push(`![The ${md(title(b))} block, as Simplicial draws it](${b.type}-light.svg)`);
+  const out = [`# ${line(title(b))}`, md(b.description ?? ""), facts.join(" · ")];
+  out.push(`![The ${line(title(b)).replace(/[[\]\\]/g, "\\$&")} block, as Simplicial draws it](${b.type}-light.svg)`);
   if (b.forms && b.forms.length > 1)
     out.push(
       `Its ${code("form")} param picks its form, and the ports with it: ${b.forms.map((f) => code(f.name)).join(", ")}. Drawn in its first.`,
@@ -201,7 +203,7 @@ function blocksIndex(t: Toolkit, blocks: CatalogBlock[]): string {
 function toolkitIndex(t: Toolkit): string {
   const own = t.prose?.("docs/index.md")?.trim();
   const toc = `\`\`\`toctree\n[[${t.name}/blocks/index]]\n\`\`\``;
-  return `${own ?? `# ${md(t.name)}\n\nThe ${md(t.name)} toolkit's blocks.`}\n\n${toc}\n`;
+  return `${own ?? `# ${line(t.name)}\n\nThe ${md(t.name)} toolkit's blocks.`}\n\n${toc}\n`;
 }
 
 /** The docs hub of `toolkits`: every file's path and text. `title` names the hub (its reader's bar). Throws when a
@@ -213,7 +215,7 @@ export function toolkitHub(toolkits: Toolkit[], o: { title: string; themes: Them
   const list = toolkits.map((t) => [`[${md(t.name)}](${t.name}/index.md)`, String(blocksOf(t).length)]);
   hub.set(
     "index.md",
-    `# ${md(o.title)}\n\nEach toolkit's blocks, drawn and listed from its catalog.\n\n${table(["Toolkit", "Blocks"], list)}\n\n` +
+    `# ${line(o.title)}\n\nEach toolkit's blocks, drawn and listed from its catalog.\n\n${table(["Toolkit", "Blocks"], list)}\n\n` +
       `\`\`\`toctree\n${toolkits.map((t) => `[[${t.name}/index]]`).join("\n")}\n\`\`\`\n`,
   );
   for (const t of toolkits) {

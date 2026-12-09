@@ -1,10 +1,10 @@
-# Tank level \| gauge
+# Tank level | gauge
 
 The level of a \<tank\>, from its \*inflow\* and outflow.
 
 `tank_level` · rig
 
-![The Tank level \| gauge block, as Simplicial draws it](tank_level-light.svg)
+![The Tank level | gauge block, as Simplicial draws it](tank_level-light.svg)
 
 ## Inputs
 
