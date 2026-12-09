@@ -285,7 +285,7 @@ struct RunResults::State {
 
   std::chrono::system_clock::time_point started = std::chrono::system_clock::now();
   std::optional<double> last_t;  // the latest sample's t: the run's time as far as the results know
-  bool from_records = false;     // samples came through records(): `signal` messages are only their copies
+  bool from_records = false;  // samples came through records(): `signal` messages are only their copies
 
   // A series: a monitor input (node, or node.port), its table and its columns there
   struct Series {
@@ -299,7 +299,7 @@ struct RunResults::State {
     std::string id;
     pbr::ResultsWriter::TableRows* rows = nullptr;
     std::vector<pbr::Datum> row;  // t, then every column
-    std::vector<bool> filled;     // by series, in the order they joined
+    std::vector<bool> filled;  // by series, in the order they joined
     bool open = false;
     double t = 0;
     std::vector<std::uint32_t> series;
@@ -410,7 +410,7 @@ struct RunResults::State {
   // sources/: the flow file, the station's text files (its module by its hash only); the run as given in
   // extensions/simplicial/run.json
   void sources() {
-    const fs::path base = !start.target.empty()  ? start.target.parent_path()
+    const fs::path base = !start.target.empty() ? start.target.parent_path()
                           : !start.flow.empty() ? hub_or_folder(fs::absolute(start.flow).parent_path())
                                                 : fs::path();
     std::error_code ec;
@@ -554,8 +554,8 @@ struct RunResults::State {
     Table table;
     table.id = tables.empty() ? "main" : "main" + std::to_string(tables.size() + 1);
     std::vector<std::string> columns = {"t"};
-    pbr::Value& signals = w->manifest().get_or_add("results", pbr::Value::table()).get_or_add("signal",
-                                                                                              pbr::Value::array());
+    pbr::Value& signals =
+        w->manifest().get_or_add("results", pbr::Value::table()).get_or_add("signal", pbr::Value::array());
     for (const std::size_t i : order) {
       const auto& [number, first] = p.first[i];
       Series s{.id = p.ids[i], .table = tables.size(), .column = columns.size() - 1};
@@ -564,9 +564,8 @@ struct RunResults::State {
       signal.set("table", table.id);
       std::string unit;  // a vector's, when its components share one
       const auto component_units = [&](std::vector<std::string> units) {
-        if (!units.empty() && !units.front().empty() && std::ranges::all_of(units, [&](const auto& u) {
-              return u == units.front();
-            }))
+        if (!units.empty() && !units.front().empty() &&
+            std::ranges::all_of(units, [&](const auto& u) { return u == units.front(); }))
           unit = units.front();
       };
       if (const auto* v = std::get_if<std::vector<double>>(&first.v)) {
@@ -600,9 +599,8 @@ struct RunResults::State {
 
   void sample(std::uint32_t number, const Sample& s, const json* units_json = nullptr) {
     if (!last_t || s.t > *last_t || std::isnan(*last_t)) last_t = s.t;
-    if (pending && (pending->t != s.t || std::ranges::any_of(pending->first, [&](const auto& f) {
-                      return f.first == number;
-                    })))
+    if (pending &&
+        (pending->t != s.t || std::ranges::any_of(pending->first, [&](const auto& f) { return f.first == number; })))
       commit();
     const auto known = series.find(number);
     if (known == series.end()) {
@@ -623,8 +621,7 @@ struct RunResults::State {
     }
     const Series& ser = known->second;
     Table& t = tables[ser.table];
-    const std::size_t slot = static_cast<std::size_t>(
-        std::ranges::find(t.series, number) - t.series.begin());
+    const std::size_t slot = static_cast<std::size_t>(std::ranges::find(t.series, number) - t.series.begin());
     if (t.open && (t.t != s.t || t.filled[slot])) close_row(t);
     if (!t.open) {
       t.open = true;
@@ -688,8 +685,7 @@ struct RunResults::State {
         const json& v = s["seed"];
         if (v.is_number_unsigned() && v.get<std::uint64_t>() > static_cast<std::uint64_t>(INT64_MAX))
           seed.set("value", std::to_string(v.get<std::uint64_t>()));  // past TOML's integers: its digits
-        else if (v.is_number_integer())
-          seed.set("value", v.get<std::int64_t>());
+        else if (v.is_number_integer()) seed.set("value", v.get<std::int64_t>());
         list.push_back(std::move(seed));
       }
     } else if (type == "log") {
@@ -701,7 +697,9 @@ struct RunResults::State {
       log_line(std::move(line));
     } else if (type == "monitor.state") {
       const double t = m.contains("t") && m["t"].is_number() ? m["t"].get<double>() : last_t.value_or(0.0);
-      pbr::Event e{.t = t, .kind = "monitor", .name = series_id(opt_text(m, "node"), opt_text(m, "port")),
+      pbr::Event e{.t = t,
+                   .kind = "monitor",
+                   .name = series_id(opt_text(m, "node"), opt_text(m, "port")),
                    .value = opt_text(m, "state")};
       if (m.contains("v") && m["v"].is_number()) e.note = "at " + pbr::format_double(m["v"].get<double>());
       events.push_back(std::move(e));
@@ -722,7 +720,9 @@ struct RunResults::State {
     w->events(events);
     std::vector<pbr::LogLine> lines = std::move(log_head);
     if (log_lines > lines.size() + log_tail.size())
-      lines.push_back({.wall = wall_text(std::chrono::system_clock::now(), true), .level = "info", .source = "results",
+      lines.push_back({.wall = wall_text(std::chrono::system_clock::now(), true),
+                       .level = "info",
+                       .source = "results",
                        .text = std::to_string(log_lines - lines.size() - log_tail.size()) + " lines left out"});
     lines.insert(lines.end(), log_tail.begin(), log_tail.end());
     w->log(lines);
@@ -733,7 +733,8 @@ struct RunResults::State {
     run.set("finished", pbr::Value::datetime(wall_text(std::chrono::system_clock::now(), false)));
     run.set("stop", last_t && std::isfinite(*last_t) ? *last_t : 0.0);
     if (const std::string why = opt_text(m, "error"); !why.empty())
-      w->manifest().get_or_add("extensions", pbr::Value::table())
+      w->manifest()
+          .get_or_add("extensions", pbr::Value::table())
           .get_or_add("simplicial", pbr::Value::table())
           .set("error", why);
     w->close(pbr::Form::folder);

@@ -48,7 +48,7 @@ struct ResultsStart {
   json toolkits = json::array();      // toolkits_json's list, as hello's toolkits; [] when not listed
   std::filesystem::path toolkit_root = {};  // the repository root the toolkits are under (toolkit::toolkit_dir)
   std::filesystem::path module = {};        // the station's module, hashed in [[component]]; "": none
-  bool guaranteed = false;            // computed by a station module, nothing live fed it: the bit-identity guarantee
+  bool guaranteed = false;  // computed by a station module, nothing live fed it: the bit-identity guarantee
   std::filesystem::path target = {};  // --results: the .pbr written at the end too; "": none
   std::filesystem::path spool = results_spool_dir();  // tests point it elsewhere
 };
@@ -59,17 +59,17 @@ struct ResultsStart {
 class RunResults {
  public:
   explicit RunResults(ResultsStart start);  // throws when the spool can't be started
-  ~RunResults();                            // not finished: the folder stays as it is, as a crash leaves it
+  ~RunResults();  // not finished: the folder stays as it is, as a crash leaves it
   RunResults(const RunResults&) = delete;
   RunResults& operator=(const RunResults&) = delete;
 
-  Records records();              // the run's samples
+  Records records();  // the run's samples
   void add(const json& message);  // a message of the run's; run.finished ends the results
-  void live_input();              // something live fed the run (a key, a tuned or live variable): not guaranteed
+  void live_input();  // something live fed the run (a key, a tuned or live variable): not guaranteed
 
   bool finished() const;
   const std::filesystem::path& folder() const;  // the spool's folder (its .writing name until finished)
-  const std::string& error() const;             // why the results stopped, "" when they didn't
+  const std::string& error() const;  // why the results stopped, "" when they didn't
 
  private:
   struct State;
