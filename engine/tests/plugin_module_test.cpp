@@ -150,7 +150,7 @@ TEST_CASE("plugin module: its catalog is the toolkit's templates") {
   // what the host learns from it: which make, which check, abstract and extendable
   std::map<std::string, json> by;
   for (const auto& t : catalog.at("templates")) by[t.at("name")] = t;
-  CHECK(by.at("abitest/scale").at("makes") == "block");
+  CHECK(by.at("abitest/amplify").at("makes") == "block");
   CHECK(by.at("abitest/take").at("makes") == "step");
   CHECK(by.at("abitest/parent").at("makes") == "");
   CHECK(by.at("abitest/parent").at("abstract") == true);
@@ -177,7 +177,7 @@ TEST_CASE("plugin module: a template's check runs in the module") {
 }
 
 TEST_CASE("plugin module: a numeric block, through its span ops and its Values ops") {
-  const int32_t h = make("abitest/scale", {{"k", 3.0}});
+  const int32_t h = make("abitest/amplify", {{"k", 3.0}});
   REQUIRE(h > 0);
   CHECK(result() == std::string(1, static_cast<char>(PB_PLUGIN_NUMERIC)));
 
