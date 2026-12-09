@@ -52,7 +52,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     add_test(NAME abitest_plugin_wasm_${_fn}
              COMMAND "${_pb_wasmtime}" run -W exceptions=y -W unknown-imports-trap=y --invoke pb_plugin_${_fn}
                      $<TARGET_FILE:paperboat_abitest_plugin>)
-    set_tests_properties(abitest_plugin_wasm_${_fn} PROPERTIES PASS_REGULAR_EXPRESSION "^${_answer}\n")
+    set_tests_properties(abitest_plugin_wasm_${_fn} PROPERTIES PASS_REGULAR_EXPRESSION "(^|\n)${_answer}\n")  # after Wasmtime's --invoke warning
   endforeach()
 endif()
 if(PAPERBOAT_CORE_ONLY)
