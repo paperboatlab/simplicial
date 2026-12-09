@@ -320,7 +320,7 @@ the module. A block, numeric block or step is a proxy whose calls cross the wire
 give the module the station folder read-only and ``output/`` read-write, at their own paths. A module that fails to
 load falls back to a native plugin of the same name, and the load's message says so.
 
-**The scratchpad's folder.** The scratchpad's plugins read the folder the page has open, read-only, and nothing else.
+**The scratchpad's folder** (from the next release). The scratchpad's plugins read the folder the page has open, read-only, and nothing else.
 Its hello says ``workspace: true``, and the page then sends ``workspace`` (``folder``: the folder, or null on the
 Start page) on connect and whenever the folder changes. A run or an analysis makes its blocks inside a
 ``toolkit::OpenedFolder`` for that folder. A block of a WebAssembly plugin is made in a store of its plugin for that
