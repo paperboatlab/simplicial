@@ -235,6 +235,10 @@ set(PAPERBOAT_TEST_WASM_PLUGINS "" CACHE PATH "A folder with abitest.plugin.wasm
 add_executable(paperboat_wasm_plugin_tests wasm_plugin_test.cpp plugins/abi_native.cpp)
 target_compile_definitions(paperboat_wasm_plugin_tests PRIVATE PAPERBOAT_TEST_WASM_PLUGINS="${PAPERBOAT_TEST_WASM_PLUGINS}")
 target_link_libraries(paperboat_wasm_plugin_tests PRIVATE paperboat::core Catch2::Catch2WithMain paperboat_warnings)
+if(PAPERBOAT_WASMTIME)  # the hostile modules' cases build their WAT with Wasmtime's wat2wasm
+  target_compile_definitions(paperboat_wasm_plugin_tests PRIVATE PAPERBOAT_HAS_WASMTIME)
+  target_include_directories(paperboat_wasm_plugin_tests SYSTEM PRIVATE "${PAPERBOAT_WASMTIME}/include")
+endif()
 catch_discover_tests(paperboat_wasm_plugin_tests)
 
 # The installed SDK's version rule: a 0.1 station configures against a newer 0.x SDK (sdk_version_test.cmake).

@@ -20,6 +20,10 @@
 #include "paperboat/toolkit/plugin_wire.hpp"
 #include "paperboat/toolkit/wasm_plugin.hpp"
 
+#if defined(PAPERBOAT_HAS_WASMTIME)
+#include <wasmtime.h>
+#endif
+
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
 namespace fs = std::filesystem;
@@ -182,6 +186,101 @@ TEST_CASE("a WebAssembly plugin's failures are the toolkit's, and what can't loa
   CHECK(loads[0].message.starts_with("not a WebAssembly module"));
   fs::remove_all(dir);
 }
+
+#if defined(PAPERBOAT_HAS_WASMTIME)
+namespace {
+
+// A module that answers the plugin ABI as a broken or hostile one would: its catalog is one block, "hostile/b", and
+// `alloc` and `call` (an instance's every op) are what each case makes them. Built from WAT by Wasmtime's own wat2wasm.
+fs::path hostile(const std::string& name, const std::string& alloc, const std::string& call) {
+  tk::Template t;
+  t.name = "hostile/b";
+  t.def.type = "b";
+  t.make = [](const tk::Values&, const tk::Config&) -> std::unique_ptr<tk::Block> { return nullptr; };
+  const std::string catalog = json{{"abi", 1}, {"templates", {tk::plugin_wire::template_json(t)}}}.dump();
+  std::string data;
+  char hex[4];
+  for (const unsigned char c : catalog) std::snprintf(hex, sizeof hex, "\\%02x", c), data += hex;
+  const std::string n = std::to_string(catalog.size());
+  const std::string wat = R"((module
+  (import "paperboat_plugin" "log" (func $log (param i32 i32 i32 i32)))
+  (import "paperboat_plugin" "set_variable" (func $set_variable (param i32 i32 i32 i32) (result i32)))
+  (memory (export "memory") 1)
+  (data (i32.const 1024) ")" + data + R"(")
+  (global $rp (mut i32) (i32.const 1024))
+  (global $rs (mut i32) (i32.const )" + n + R"())
+  (func (export "pb_plugin_abi") (result i32) i32.const 1)
+  (func (export "pb_plugin_alloc") (param i32) (result i32) )" + alloc + R"()
+  (func (export "pb_plugin_free") (param i32))
+  (func (export "pb_plugin_error") (result i32) i32.const 0)
+  (func (export "pb_plugin_result") (result i32) global.get $rp)
+  (func (export "pb_plugin_result_size") (result i32) global.get $rs)
+  (func (export "pb_plugin_catalog") (result i32) (global.set $rp (i32.const 1024)) (global.set $rs (i32.const )" + n + R"()) i32.const 0)
+  (func (export "pb_plugin_check") (param i32 i32) (result i32) i32.const 0)
+  (func (export "pb_plugin_make") (param i32 i32) (result i32)
+    (i32.store8 (i32.const 512) (i32.const 0)) (global.set $rp (i32.const 512)) (global.set $rs (i32.const 1)) i32.const 1)
+  (func (export "pb_plugin_call") (param i32 i32 i32 i32) (result i32) )" + call + R"()
+  (func (export "pb_plugin_drop") (param i32) (result i32) i32.const 0)))";
+  wasm_byte_vec_t bytes;
+  if (wasmtime_error_t* e = wasmtime_wat2wasm(wat.data(), wat.size(), &bytes)) {
+    wasm_byte_vec_t m;
+    wasmtime_error_message(e, &m);
+    const std::string why(m.data, m.size);
+    wasm_byte_vec_delete(&m);
+    wasmtime_error_delete(e);
+    FAIL("the test's WAT: " << why);
+  }
+  const fs::path dir = fs::temp_directory_path() / "pb-wasm-plugin-hostile" / name;
+  fs::create_directories(dir);
+  const fs::path file = dir / "hostile.plugin.wasm";
+  std::ofstream(file, std::ios::binary).write(bytes.data, static_cast<std::streamsize>(bytes.size));
+  wasm_byte_vec_delete(&bytes);
+  return file;
+}
+
+// The block "hostile/b" of a hostile module, made.
+std::unique_ptr<tk::Block> make_hostile(tk::Registry& r, const fs::path& wasm) {
+  REQUIRE(tk::load_wasm_plugin(r, wasm) == std::vector<std::string>{"hostile/b"});
+  return r.find("hostile/b")->make({}, {});
+}
+
+}  // namespace
+
+TEST_CASE("a WebAssembly plugin's pointers, lengths and traps are errors, never the host's crash", "[wasm-plugin]") {
+  using Catch::Matchers::ContainsSubstring;
+  const std::string fine = "i32.const 4096";
+  SECTION("an input buffer outside its memory") {
+    tk::Registry r;
+    CHECK_THROWS_WITH(make_hostile(r, hostile("alloc", "i32.const 0xffff0000", "unreachable")), ContainsSubstring("outside its memory"));
+  }
+  SECTION("an input buffer that ends outside its memory") {
+    tk::Registry r;
+    CHECK_THROWS_WITH(make_hostile(r, hostile("alloc-end", "i32.const 65530", "unreachable")), ContainsSubstring("outside its memory"));
+  }
+  SECTION("a trap") {
+    tk::Registry r;
+    auto b = make_hostile(r, hostile("trap", fine, "unreachable"));
+    CHECK_THROWS_WITH(b->step(tk::Context{}, {}), ContainsSubstring("stopped"));
+    CHECK_THROWS_WITH(b->step(tk::Context{}, {}), ContainsSubstring("stopped"));  // and again: the host goes on
+  }
+  SECTION("an answer outside its memory") {
+    tk::Registry r;
+    auto b = make_hostile(r, hostile("answer", fine, "(global.set $rp (i32.const 65000)) (global.set $rs (i32.const 1000)) i32.const 0"));
+    CHECK_THROWS_WITH(b->step(tk::Context{}, {}), ContainsSubstring("outside its memory"));
+  }
+  SECTION("a log whose text is outside its memory: a trap in the module, not an exception through Wasmtime") {
+    tk::Registry r;
+    auto b = make_hostile(r, hostile("log", fine, "(call $log (i32.const 0xffffff00) (i32.const 64) (i32.const 0) (i32.const 0)) i32.const 0"));
+    CHECK_THROWS_WITH(b->step(tk::Context{}, {}), ContainsSubstring("outside its memory"));
+  }
+  SECTION("a variable whose value doesn't read") {
+    tk::Registry r;
+    auto b = make_hostile(r, hostile("variable", fine, "(drop (call $set_variable (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 5))) i32.const 0"));
+    CHECK_THROWS_WITH(b->step(tk::Context{}, {}), ContainsSubstring("ends too soon"));
+  }
+  fs::remove_all(fs::temp_directory_path() / "pb-wasm-plugin-hostile");
+}
+#endif
 
 TEST_CASE("the cost of a call into a WebAssembly plugin, per tick", "[wasm-plugin][.timing]") {
   if (!ready()) return;
