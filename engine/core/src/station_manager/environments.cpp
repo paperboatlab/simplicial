@@ -8,7 +8,6 @@ using namespace station_manager_detail;
 
 namespace {
 
-
 // A virtualenv's interpreter in `dir`/.venv, or empty.
 fs::path venv_python(const fs::path& dir) {
   if (dir.empty()) return {};

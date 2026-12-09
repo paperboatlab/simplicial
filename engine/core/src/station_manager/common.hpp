@@ -100,7 +100,8 @@ inline std::function<void(toolkit::Registry&)>& registry_extension() {
 }
 
 // station.toml's [run] for the station process (core main reads PAPERBOAT_RUN).
-inline std::vector<std::pair<std::string, std::string>> run_env(const StationManifest& m, const StationRunOptions& opts) {
+inline std::vector<std::pair<std::string, std::string>> run_env(const StationManifest& m,
+                                                                const StationRunOptions& opts) {
   std::vector<std::pair<std::string, std::string>> env;
   if (!m.run_settings.empty()) env.emplace_back("PAPERBOAT_RUN", m.run_settings);
   if (!opts.record.empty()) {
@@ -234,7 +235,9 @@ inline void append_vars(std::vector<std::string>& args, const StationRunOptions&
 }
 
 // What a failed helper process said: its stdout, else its stderr.
-inline const std::string& output_of(const ProcessResult& r) { return !r.stdout_text.empty() ? r.stdout_text : r.stderr_text; }
+inline const std::string& output_of(const ProcessResult& r) {
+  return !r.stdout_text.empty() ? r.stdout_text : r.stderr_text;
+}
 
 // Why a cmake step failed: what it wrote to stderr, else stdout. With neither it most likely never
 // started (a package install with no CMake on PATH), which used to print an empty reason.
@@ -286,8 +289,8 @@ inline std::string headline(const std::string& text) {
 // as it takes): its stderr progress lines go to `progress` as they come, if given, and its other stderr lines (what a
 // module build says, paperboat#300) to `message`, and are kept as error text too.
 inline ProcessResult run_packer(const std::vector<std::string>& args, const fs::path& cwd,
-                         const std::vector<std::pair<std::string, std::string>>& env, const PackProgress& progress,
-                         const PackMessage& message = {}) {
+                                const std::vector<std::pair<std::string, std::string>>& env,
+                                const PackProgress& progress, const PackMessage& message = {}) {
   ProcessResult r;
   r.exit_code = ProcessRunner::run_stream(args, cwd, env, [&](std::string_view stream, std::string_view line) {
     std::string& text = stream == "stdout" ? r.stdout_text : r.stderr_text;

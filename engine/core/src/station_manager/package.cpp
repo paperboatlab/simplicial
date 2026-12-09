@@ -6,7 +6,6 @@ namespace paperboat::core {
 
 using namespace station_manager_detail;
 
-
 PackResult StationManager::pack_station(const fs::path& path, const fs::path& out_path, bool /*fast*/,
                                         const PackProgress& progress, bool bundle_deps, const PackMessage& message) {
   PackResult res;
