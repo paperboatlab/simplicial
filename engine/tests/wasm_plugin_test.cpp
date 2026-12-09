@@ -21,6 +21,8 @@
 #include "paperboat/toolkit/wasm_plugin.hpp"
 
 #if defined(PAPERBOAT_HAS_WASMTIME)
+#include <csignal>
+
 #include <wasmtime.h>
 #endif
 
@@ -190,6 +192,29 @@ TEST_CASE("a WebAssembly plugin's failures are the toolkit's, and what can't loa
 #if defined(PAPERBOAT_HAS_WASMTIME)
 namespace {
 
+// Wasmtime turns a trap into an error through its signal handlers (SIGILL, SIGSEGV, …), installed when the first
+// engine is made. Catch2 puts its own fatal-signal handlers over them for each test case, which would end the test at
+// the first trap: so Wasmtime's are taken here, before Catch2 runs, and put back while a hostile module runs. The
+// engine itself installs none over them (only SIGINT and SIGTERM).
+constexpr int kTrapSignals[] = {SIGILL, SIGSEGV, SIGBUS, SIGFPE};
+struct sigaction g_wasmtime_handlers[std::size(kTrapSignals)];
+[[maybe_unused]] const bool kWasmtimeHandlers = [] {
+  wasm_engine_delete(wasm_engine_new());  // Wasmtime's handlers, installed once per process
+  for (std::size_t i = 0; i < std::size(kTrapSignals); ++i) sigaction(kTrapSignals[i], nullptr, &g_wasmtime_handlers[i]);
+  return true;
+}();
+struct WasmtimeSignals {
+  struct sigaction catch2[std::size(kTrapSignals)];
+  WasmtimeSignals() {
+    for (std::size_t i = 0; i < std::size(kTrapSignals); ++i) sigaction(kTrapSignals[i], &g_wasmtime_handlers[i], &catch2[i]);
+  }
+  ~WasmtimeSignals() {
+    for (std::size_t i = 0; i < std::size(kTrapSignals); ++i) sigaction(kTrapSignals[i], &catch2[i], nullptr);
+  }
+  WasmtimeSignals(const WasmtimeSignals&) = delete;
+  WasmtimeSignals& operator=(const WasmtimeSignals&) = delete;
+};
+
 // A module that answers the plugin ABI as a broken or hostile one would: its catalog is one block, "hostile/b", and
 // `alloc` and `call` (an instance's every op) are what each case makes them. Built from WAT by Wasmtime's own wat2wasm.
 fs::path hostile(const std::string& name, const std::string& alloc, const std::string& call) {
@@ -248,6 +273,7 @@ std::unique_ptr<tk::Block> make_hostile(tk::Registry& r, const fs::path& wasm) {
 
 TEST_CASE("a WebAssembly plugin's pointers, lengths and traps are errors, never the host's crash", "[wasm-plugin]") {
   using Catch::Matchers::ContainsSubstring;
+  const WasmtimeSignals signals;
   const std::string fine = "i32.const 4096";
   SECTION("an input buffer outside its memory") {
     tk::Registry r;
