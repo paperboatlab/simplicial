@@ -770,6 +770,7 @@ ix::HttpResponsePtr hub_route(const std::string& path, const ix::HttpRequestPtr&
   // to a temp file, then renamed: a sync client never sees half a file
   fs::create_directories(file->parent_path(), ec);
   const fs::path tmp = file->string() + ".saving";
+  fs::remove(tmp, ec);  // a link left at the temporary name goes, never written through
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
     out << request->body;
