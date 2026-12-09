@@ -314,7 +314,10 @@ struct RunResults::State {
     std::vector<std::vector<std::string>> units = {};  // a vector's components' units, as its port names them
   };
   std::optional<Pending> pending;
-  std::map<std::string, std::uint32_t> json_series;  // a `signal` message's (node, port): its number
+  // A sample's (node, port): its number here. Not Sample::series: a host may leave it 0 (a station's module, in
+  // Paperboat's station host, does)
+  std::map<std::string, std::uint32_t, std::less<>> numbers;
+  std::string number_key;  // (node, port) as `numbers` keys it, reused
   std::chrono::steady_clock::time_point last_flush = std::chrono::steady_clock::now();
 
   std::vector<pbr::Event> events;
@@ -632,16 +635,23 @@ struct RunResults::State {
     t.filled[slot] = true;
   }
 
+  std::uint32_t number(std::string_view node, std::string_view port) {
+    number_key.assign(node);
+    number_key += '\n';
+    number_key += port;
+    const auto it = numbers.find(number_key);
+    if (it != numbers.end()) return it->second;
+    return numbers.emplace(number_key, static_cast<std::uint32_t>(numbers.size())).first->second;
+  }
+
   void samples(std::span<const Sample> list) {
-    for (const auto& s : list) sample(s.series, s);
+    for (const auto& s : list) sample(number(s.node, s.port), s);
   }
 
   // A `signal` message as a sample, when the page gave the run no records sink
   void signal_message(const json& m) {
     if (!m.is_object() || !m.contains("t") || !m["t"].is_number()) return;
     const std::string node = opt_text(m, "node"), port = opt_text(m, "port");
-    const std::string key = node + '\n' + port;
-    const auto it = json_series.try_emplace(key, static_cast<std::uint32_t>(json_series.size())).first;
     Sample s{.node = node, .port = port, .t = m["t"].get<double>()};
     const json& v = m.contains("v") ? m["v"] : json();
     if (v.is_string()) {
@@ -654,7 +664,7 @@ struct RunResults::State {
       s.v = v.is_number() ? v.get<double>() : std::nan("");  // a NaN is null in JSON
     }
     const json units = m.value("components", json::array());
-    sample(it->second, s, &units);
+    sample(number(node, port), s, &units);
   }
 
   // ---- the messages ----

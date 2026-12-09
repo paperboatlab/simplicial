@@ -244,11 +244,11 @@ TEST_CASE("a run that never finishes leaves a readable folder, stopped where it 
     const auto sink = results.records();
     results.add({{"type", "run.started"}, {"run", "run-1"}});
     results.add({{"type", "run.seeds"}, {"run", "run-1"}, {"seeds", {{{"node", "noise"}, {"seed", 42}}}}});
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 5; ++i) {  // every series 0, as a station's module in Paperboat's station host leaves it
       const std::vector<core::Sample> samples = {
           {.node = "scope", .port = "a", .t = i * 0.1, .v = i * 1.0, .series = 0},
-          {.node = "scope", .port = "b", .t = i * 0.1, .v = std::vector<double>{1.0 * i, -1.0 * i}, .series = 1},
-          {.node = "readout", .port = "", .t = i * 0.1, .v = std::string("at ") + std::to_string(i), .series = 2}};
+          {.node = "scope", .port = "b", .t = i * 0.1, .v = std::vector<double>{1.0 * i, -1.0 * i}, .series = 0},
+          {.node = "readout", .port = "", .t = i * 0.1, .v = std::string("at ") + std::to_string(i), .series = 0}};
       sink(samples);
     }
     results.add({{"type", "log"}, {"level", "warn"}, {"text", "about to stop"}});
