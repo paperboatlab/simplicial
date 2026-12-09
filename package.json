@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#ee16d89e2a4ced0510f75f8d63e26b7ece63d4f3",
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#621e593df1ddb79cc352cd83fbbbad4901f194e8",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
