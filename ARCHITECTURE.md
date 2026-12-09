@@ -18,8 +18,13 @@ separate product with its own repository. The word `paperboat` appears in this c
   binaries `paperboat-scratchpad`, `paperboat-catalog` and `paperboat-toolkit`, the page protocol `paperboat/0` and
   the page server's routes under `/__paperboat/`. All of these are Simplicial's code.
 
+The C++ names are the station SDK's: toolkits, C++ stations and Articula's generator compile against the `paperboat::`
+namespaces, the `<paperboat/...>` headers, `find_package(Paperboat)` and the `paperboat::` targets, so renaming them
+needs a compatibility path for those (paperboat#475).
+
 The engine's command-line program is `simplicial-engine` (source `engine/tools/simplicial_engine.cpp`), and users reach it
-as `simplicial <command>` through `bin/simplicial`.
+as `simplicial <command>` through `bin/simplicial`; its help and messages say so. Paperboat's CLI also runs the commands
+`commands.toml` lists (`paperboat run pendulum` runs `bin/simplicial run pendulum`).
 
 ## Folders
 
