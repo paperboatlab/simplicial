@@ -119,7 +119,7 @@ struct Ctx {
     wire::Writer w;
     w.value(value);
     const std::string& bytes = w.bytes();
-    return pb_host_set_variable(name.data(), name.size(), reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) != 0;
+    return pb_host_set_variable(name.data(), name.size(), reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()) != 0;  // nan-ok: the wire's bytes, passed on
   };
 };
 
@@ -218,7 +218,7 @@ void block_op(Instance& i, int32_t op, wire::Reader& in, wire::Writer& out) {
     }
     default: break;
   }
-  if (!i.numeric) throw Status{PB_PLUGIN_E_UNSUPPORTED, "op " + std::to_string(op) + " is not a block's"};
+  if (!i.numeric) throw Status{PB_PLUGIN_E_UNSUPPORTED, "op " + std::to_string(op) + " is not a block's"};  // nan-ok: an int
   tk::NumericBlock& n = *i.numeric;
   switch (op) {
     case PB_OP_SET_PORTS: {
@@ -259,7 +259,7 @@ void block_op(Instance& i, int32_t op, wire::Reader& in, wire::Writer& out) {
       return;
     }
     case PB_OP_ZERO_CROSSING_COUNT: out.u32(static_cast<uint32_t>(n.zero_crossing_count())); return;
-    default: throw Status{PB_PLUGIN_E_ARGUMENT, "no op " + std::to_string(op)};
+    default: throw Status{PB_PLUGIN_E_ARGUMENT, "no op " + std::to_string(op)};  // nan-ok: an int
   }
 }
 
@@ -279,7 +279,7 @@ void step_op(tk::Step& s, int32_t op, wire::Reader& in, wire::Writer& out) {
     case PB_OP_STEP_FLAGS:
       out.u8(static_cast<uint8_t>((s.may_start() ? 1 : 0) | (s.ends_run() ? 2 : 0) | (s.restarts() ? 4 : 0) | (s.shared() ? 8 : 0)));
       return;
-    default: throw Status{PB_PLUGIN_E_UNSUPPORTED, "op " + std::to_string(op) + " is not a step's"};
+    default: throw Status{PB_PLUGIN_E_UNSUPPORTED, "op " + std::to_string(op) + " is not a step's"};  // nan-ok: an int
   }
 }
 
@@ -291,7 +291,7 @@ uint32_t pb_plugin_abi(void) { return PB_PLUGIN_ABI; }
 void* pb_plugin_alloc(size_t size) { return std::malloc(size ? size : 1); }
 void pb_plugin_free(void* p) { std::free(p); }
 const char* pb_plugin_error(void) { return g_error.c_str(); }
-const uint8_t* pb_plugin_result(void) { return reinterpret_cast<const uint8_t*>(g_result.data()); }
+const uint8_t* pb_plugin_result(void) { return reinterpret_cast<const uint8_t*>(g_result.data()); }  // nan-ok: the wire's bytes, passed on
 size_t pb_plugin_result_size(void) { return g_result.size(); }
 
 int32_t pb_plugin_catalog(void) {
@@ -369,7 +369,7 @@ int32_t pb_plugin_call(int32_t handle, int32_t op, const uint8_t* in, size_t siz
   return guarded([&] {
     g_result.clear();
     const auto it = instances().find(handle);
-    if (it == instances().end()) throw Status{PB_PLUGIN_E_NOT_FOUND, "no instance " + std::to_string(handle)};
+    if (it == instances().end()) throw Status{PB_PLUGIN_E_NOT_FOUND, "no instance " + std::to_string(handle)};  // nan-ok: an int
     wire::Reader r = reader(in, size);
     wire::Writer w;
     try {
@@ -389,7 +389,7 @@ int32_t pb_plugin_call(int32_t handle, int32_t op, const uint8_t* in, size_t siz
 
 int32_t pb_plugin_drop(int32_t handle) {
   return guarded([&] {
-    if (instances().erase(handle) == 0) throw Status{PB_PLUGIN_E_NOT_FOUND, "no instance " + std::to_string(handle)};
+    if (instances().erase(handle) == 0) throw Status{PB_PLUGIN_E_NOT_FOUND, "no instance " + std::to_string(handle)};  // nan-ok: an int
     return PB_PLUGIN_OK;
   });
 }

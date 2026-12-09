@@ -84,7 +84,7 @@ void Writer::context(const Context& ctx) {
 
 void Reader::raw(void* out, std::size_t n) {
   if (static_cast<std::size_t>(end_ - p_) < n) throw std::invalid_argument("plugin wire: the buffer ends too soon");
-  std::memcpy(out, p_, n);
+  std::memcpy(out, p_, n);  // nan-ok: bytes copied as they are; a NaN crosses with its own bits
   p_ += n;
 }
 
