@@ -285,7 +285,8 @@ The toolkit plugin ABI
 ~~~~~~~~~~~~~~~~~~~~~~
 
 A toolkit's host plugin is becoming WebAssembly, so nothing native ships with a toolkit (`simplicial#412
-<https://github.com/paperboatlab/simplicial/issues/412>`_). ``<name>.plugin.wasm`` is a WASI reactor. It is built from
+<https://github.com/paperboatlab/simplicial/issues/412>`_). Simplicial 0.4.1 loads, installs and checks such plugins;
+no toolkit ships as one yet. ``<name>.plugin.wasm`` is a WASI reactor. It is built from
 the same ``plugin.cpp`` as a native plugin (``PAPERBOAT_TOOLKIT_PLUGIN(register_<name>)``), with the toolkit's code,
 against the WebAssembly SDK. It exports ``paperboat/plugin.h`` (``PB_PLUGIN_ABI 1``):
 
@@ -708,3 +709,18 @@ means and what to do. Both are declared in the page and checked by CI:
   is stale.
 
 The behaviour behind them (F1, toasts, the message format) is the UI kit's, ``@paperboatlab/ui``.
+
+Working on the code
+-------------------
+
+- ``ARCHITECTURE.md`` maps the code: what each folder holds, how data moves, and where to make common changes.
+  ``scripts/README.md`` lists every script and what CI runs.
+- From 0.4.1 the repository is formatted and linted with Biome (TypeScript, JavaScript, CSS and JSON) and
+  clang-format (C++). ``npm run check`` runs the formatters' check, the linter and the type check, as CI's ``checks``
+  job does; ``npm run format`` rewrites what it complains about.
+- Before a release publishes, the parity fixtures' modules are run in ``paperboat-station`` on Linux and macOS,
+  x86_64 and arm64, and must give the same bits on every platform (``parity.yml``,
+  `simplicial#257 <https://github.com/paperboatlab/simplicial/issues/257>`_).
+- ``engine/tests/release_toolkits_test.sh`` checks toolkit stations on a release install, in CI: the cart-pole
+  example starts from its module in Paperboat's station host with the build image's toolkits and runs its starter,
+  and, when the image lacks a toolkit, the wait screen's Install builds it as a plugin and the station starts.
