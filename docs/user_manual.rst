@@ -369,5 +369,5 @@ from the Launcher it doesn't. In Simplicial:
 - **Save…** is greyed with no folder or hub open, and in an example, which is read-only; **Copy** still works.
 
 The capture dialog, the tools and their keys, Retake and the scene file are the same in every Paperboat app:
-`Take and annotate a screenshot <https://paperboatlab.org/paperboat/dev/user/screenshots.html>`_ in Paperboat's user
+:pb:`Take and annotate a screenshot <paperboat/user/screenshots>` in Paperboat's user
 manual.
