@@ -90,7 +90,7 @@ class Plugin {
     context_ = wasmtime_store_context(store_.get());
     wasmtime_store_limiter(store_.get(), kMemory, -1, 1, -1, 1);
     wasmtime_module_t* module = nullptr;
-    check(wasmtime_module_new(engine(), reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &module), "not a WebAssembly module");
+    check(wasmtime_module_new(engine(), reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), &module), "not a WebAssembly module");  // nan-ok: the module's bytes
     module_.reset(module);
     wasi_config_t* wasi = wasi_config_new();
     wasi_config_inherit_stderr(wasi);
@@ -126,7 +126,7 @@ class Plugin {
     if (!plugin) throw std::runtime_error("not a toolkit plugin module (no pb_plugin_* exports)");
     const int32_t abi = scalar(abi_, {});
     if (abi != PB_PLUGIN_ABI)
-      throw std::runtime_error("plugin ABI " + std::to_string(abi) + ", this Simplicial reads ABI " + std::to_string(PB_PLUGIN_ABI) +
+      throw std::runtime_error("plugin ABI " + std::to_string(abi) + ", this Simplicial reads ABI " + std::to_string(PB_PLUGIN_ABI) +  // nan-ok: ints
                                ": update the toolkit or Simplicial");
   }
   Plugin(const Plugin&) = delete;
@@ -212,7 +212,7 @@ class Plugin {
   // Bytes the module wrote at `ptr`, `size` long, checked against its memory.
   std::string read(uint32_t ptr, uint32_t size) {
     if (uint64_t(ptr) + size > memory_size()) throw std::runtime_error("toolkit plugin " + name_ + ": an answer outside its memory");
-    return {reinterpret_cast<const char*>(memory()) + ptr, size};
+    return {reinterpret_cast<const char*>(memory()) + ptr, size};  // nan-ok: bytes, as they are
   }
 
   // Calls f(input, size, ...): the input in the module's buffer, which grows as needed and is kept.
@@ -224,7 +224,7 @@ class Plugin {
       if (!in_) throw std::runtime_error("toolkit plugin " + name_ + ": out of memory");
       in_capacity_ = want;
     }
-    if (!bytes.empty()) std::memcpy(memory() + in_, bytes.data(), bytes.size());
+    if (!bytes.empty()) std::memcpy(memory() + in_, bytes.data(), bytes.size());  // nan-ok: bytes, as they are
     std::vector<wasmtime_val_t> args;
     for (const int32_t a : before) args.push_back(i32(a));
     args.push_back(i32(static_cast<int32_t>(in_)));
@@ -250,7 +250,7 @@ class Plugin {
     const size_t n = memory_size();
     size_t end = ptr;
     while (end < n && m[end]) ++end;
-    const std::string message(reinterpret_cast<const char*>(m) + std::min<size_t>(ptr, n), end - std::min<size_t>(ptr, n));
+    const std::string message(reinterpret_cast<const char*>(m) + std::min<size_t>(ptr, n), end - std::min<size_t>(ptr, n));  // nan-ok: text
     if (code == PB_PLUGIN_E_UNSUPPORTED) throw wire::Unsupported(message);
     throw std::runtime_error(message);
   }
@@ -430,7 +430,7 @@ class WasmNumericBlock final : public NumericBlock {
 
  private:
   static void copy(const std::vector<double>& from, std::span<double> to) {
-    if (from.size() != to.size()) throw std::runtime_error("toolkit plugin: " + std::to_string(from.size()) + " values for " + std::to_string(to.size()));
+    if (from.size() != to.size()) throw std::runtime_error("toolkit plugin: " + std::to_string(from.size()) + " values for " + std::to_string(to.size()));  // nan-ok: sizes
     std::ranges::copy(from, to.begin());
   }
   void named() const {
