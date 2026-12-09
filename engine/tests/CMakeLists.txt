@@ -35,8 +35,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")  # Catch2's main(argc, argv) is __main_arg
   target_link_options(paperboat_core_tests PRIVATE -Wl,--undefined=__main_argc_argv)
 endif()
 # The toolkit plugin ABI's module side (simplicial#412), with the test toolkit as its plugin; here and as WebAssembly.
-add_executable(paperboat_plugin_module_tests plugin_module_test.cpp plugins/abi.cpp)
-target_link_libraries(paperboat_plugin_module_tests PRIVATE paperboat::toolkit_plugin_module Catch2::Catch2WithMain paperboat_warnings)
+# The module side is compiled in with its imports as function pointers (PB_PLUGIN_TEST_HOST), so the test is their host.
+add_executable(paperboat_plugin_module_tests plugin_module_test.cpp plugins/abi.cpp ../toolkit/src/plugin_module.cpp)
+target_compile_definitions(paperboat_plugin_module_tests PRIVATE PB_PLUGIN_TEST_HOST=1)
+target_link_libraries(paperboat_plugin_module_tests PRIVATE paperboat::toolkit Catch2::Catch2WithMain paperboat_warnings)
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
   target_link_options(paperboat_plugin_module_tests PRIVATE -Wl,--undefined=__main_argc_argv)
   # the test toolkit as a plugin module, abitest.plugin.wasm: Wasmtime instantiates it (its paperboat_plugin imports
