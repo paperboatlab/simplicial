@@ -152,7 +152,7 @@ tests in `web/e2e/` drive the built page in a headless Chromium against the engi
 | A solver | `engine/toolkit/src/solve.cpp`, `implicit.cpp` |
 | The toolkit plugin ABI | `engine/toolkit/include/paperboat/plugin.h`, `src/plugin_wire.cpp`, `src/plugin_module.cpp`; `paperboat_add_toolkit_plugin` in `engine/cmake/StationModule.cmake`; the host's loader in `src/wasm_plugin.cpp`; tests in `engine/tests/plugin_module_test.cpp` and `wasm_plugin_test.cpp` |
 | The descriptor format | `engine/toolkit/src/descriptor.cpp`, and [Stations](docs/stations.rst) |
-| A page server route | `engine/core/src/web/` (the subject's `*_routes.cpp`; the toolkits' web parts in `page_server.cpp`), `hubs.cpp`, `workspace.cpp`; the page's client in `web/src/hubs.ts` |
+| A page server route | its line in the route table (`hub_routes()` in `engine/core/src/web/hub_routes.cpp`, or `serve_files` in `page_server.cpp`: path, exact or prefix, guard, handler), the handler in the subject's `*_routes.cpp`, `hubs.cpp`, `workspace.cpp`; the page's client in `web/src/hubs.ts` |
 | Julia and Python stations | `engine/core/src/remote.cpp`; tests in `engine/tests/remote_test.cpp` and `engine/tests/remote-stations/` |
 | A `simplicial` command | `commands.toml` (what users see), `bin/simplicial`, `engine/tools/paperboat_cli.cpp` |
 | A menu item or shortcut | `web/src/menus.ts`, then `npm run docs:export` (the docs list the keys) |

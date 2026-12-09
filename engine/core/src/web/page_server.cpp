@@ -11,6 +11,9 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -31,6 +34,66 @@
 namespace paperboat::core {
 
 using namespace web;
+
+namespace {
+
+// The Station dialog lists what is running, like `paperboat list --json` does.
+ix::HttpResponsePtr station_list(const Ask&) {
+  nlohmann::json out = nlohmann::json::array();
+  for (const auto& b : StationManager::list_running_stations()) {
+    out.push_back({{"name", b.domain.empty() ? b.engine : b.domain},
+                   {"engine", b.engine},
+                   {"domain", b.domain},
+                   {"port", b.port},
+                   {"url", b.ws_url.empty() ? "ws://localhost:" + std::to_string(b.port) : b.ws_url}});
+  }
+  return respond(200, "application/json", out.dump());
+}
+
+// What each station is doing, starting ones included (pb#332), as `paperboat status --json` gives it:
+// the wait screen polls it while its station builds.
+ix::HttpResponsePtr station_status(const Ask&) {
+  return respond(200, "application/json", StationManager::status_json());
+}
+
+// The toolkits' web parts (pb#353, simplicial#400), which the page loads at startup (board/toolkits.ts), and their
+// files: an installed toolkit's, which `toolkit install` bundled, else the one a station module's build put in the
+// paperboat home for a toolkit it links from the build image (paperboat#452; toolkit::web_parts).
+constexpr std::string_view kToolkits = "/__paperboat/toolkits";
+constexpr std::string_view kToolkitFiles = "/__paperboat/toolkits/";
+
+ix::HttpResponsePtr toolkit_list(const Ask&) {
+  const std::string tk_prefix(kToolkits);
+  nlohmann::json out = nlohmann::json::array();
+  std::error_code te;
+  for (const auto& part : toolkit::web_parts(toolkit::find_repo_root())) {
+    nlohmann::json t = {{"name", part.name}, {"js", tk_prefix + "/" + part.name + "/index.js"}};
+    if (!part.version.empty()) t["version"] = part.version;
+    if (fs::is_regular_file(part.dir / "index.css", te)) t["css"] = tk_prefix + "/" + part.name + "/index.css";
+    out.push_back(t);
+  }
+  return respond(200, "application/json", out.dump());
+}
+
+ix::HttpResponsePtr toolkit_file(const Ask& a) {
+  const std::string rest = a.path.substr(kToolkitFiles.size());  // <name>/<file>
+  const auto slash = rest.find('/');
+  if (slash != std::string::npos) {
+    // web_part_file takes only a toolkit's name (no "..", no "/") and its index.js or index.css, really inside the
+    // toolkits folder or the paperboat home's web-parts/ (no link out of them)
+    const fs::path file =
+        toolkit::web_part_file(toolkit::find_repo_root(), rest.substr(0, slash), rest.substr(slash + 1));
+    if (!file.empty()) {
+      std::ifstream in(file, std::ios::binary);
+      std::stringstream body;
+      body << in.rdbuf();
+      return respond(200, content_type(file), body.str());
+    }
+  }
+  return refuse(404, say("simplicial.msg.not-found"));
+}
+
+}  // namespace
 
 // Where Julix shares into the page's server (its record's ws_url); the page itself is never a station.
 constexpr const char* kSharePath = "/__paperboat/share";
@@ -58,6 +121,18 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   // (/__paperboat/variables.remote) and hands them to its station, a later one too.
   std::mutex live_mutex;
   LiveLists live;
+  // Every route, in the order they are tried (answer): Julix's variables, the hubs' and their subjects', then what
+  // runs and the toolkits' web parts. A path none takes is a file of the page.
+  std::vector<Route> routes = {{"/__paperboat/variables.remote", Match::exact, Guard::page, [&](const Ask&) {
+                                  std::lock_guard lock(live_mutex);
+                                  return respond(200, "application/json",
+                                                 json{{"source", live.label}, {"variables", live.merged}}.dump());
+                                }}};
+  for (auto& route : hub_routes()) routes.push_back(std::move(route));
+  routes.insert(routes.end(), {{"/__paperboat/stations", Match::exact, Guard::page, station_list},
+                               {"/__paperboat/status", Match::exact, Guard::page, station_status},
+                               {kToolkits, Match::exact, Guard::page, toolkit_list},
+                               {kToolkitFiles, Match::prefix, Guard::page, toolkit_file}});
   server.setOnClientMessageCallback(
       guarded_ws([&](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
         const std::string& id = conn->getId();
@@ -80,61 +155,10 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
         }
       }));
   server.setOnConnectionCallback(guarded_http(
-      [&root, &live_mutex, &live](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>& conn) {
+      [&root, &routes](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>& conn) {
         if (!this_computer(request->headers)) return refuse(403, say("simplicial.msg.not-here"));
         std::string path = decode(request->uri.substr(0, request->uri.find('?')));
-        if (path == "/__paperboat/variables.remote") {
-          std::lock_guard lock(live_mutex);
-          return respond(200, "application/json", json{{"source", live.label}, {"variables", live.merged}}.dump());
-        }
-        if (auto hub = hub_route(path, request, conn->getRemoteIp())) return hub;
-        // The Station dialog lists what is running, like `paperboat list --json` does.
-        if (path == "/__paperboat/stations") {
-          nlohmann::json out = nlohmann::json::array();
-          for (const auto& b : StationManager::list_running_stations()) {
-            out.push_back({{"name", b.domain.empty() ? b.engine : b.domain},
-                           {"engine", b.engine},
-                           {"domain", b.domain},
-                           {"port", b.port},
-                           {"url", b.ws_url.empty() ? "ws://localhost:" + std::to_string(b.port) : b.ws_url}});
-          }
-          return respond(200, "application/json", out.dump());
-        }
-        // What each station is doing, starting ones included (pb#332), as `paperboat status --json` gives it:
-        // the wait screen polls it while its station builds.
-        if (path == "/__paperboat/status") return respond(200, "application/json", StationManager::status_json());
-        // The toolkits' web parts (pb#353, simplicial#400), which the page loads at startup (board/toolkits.ts), and their
-        // files: an installed toolkit's, which `toolkit install` bundled, else the one a station module's build put in the
-        // paperboat home for a toolkit it links from the build image (paperboat#452; toolkit::web_parts).
-        const std::string tk_prefix = "/__paperboat/toolkits";
-        if (path == tk_prefix) {
-          nlohmann::json out = nlohmann::json::array();
-          std::error_code te;
-          for (const auto& part : toolkit::web_parts(toolkit::find_repo_root())) {
-            nlohmann::json t = {{"name", part.name}, {"js", tk_prefix + "/" + part.name + "/index.js"}};
-            if (!part.version.empty()) t["version"] = part.version;
-            if (fs::is_regular_file(part.dir / "index.css", te)) t["css"] = tk_prefix + "/" + part.name + "/index.css";
-            out.push_back(t);
-          }
-          return respond(200, "application/json", out.dump());
-        }
-        if (path.starts_with(tk_prefix + "/")) {
-          const std::string rest = path.substr(tk_prefix.size() + 1);  // <name>/<file>
-          const auto slash = rest.find('/');
-          if (slash != std::string::npos) {
-            // web_part_file takes only a toolkit's name (no "..", no "/") and its index.js or index.css, really inside the
-            // toolkits folder or the paperboat home's web-parts/ (no link out of them)
-            const fs::path file =
-                toolkit::web_part_file(toolkit::find_repo_root(), rest.substr(0, slash), rest.substr(slash + 1));
-            if (!file.empty()) {
-              std::ifstream in(file, std::ios::binary);
-              std::stringstream body;
-              body << in.rdbuf();
-              return respond(200, content_type(file), body.str());
-            }
-          }
-          return refuse(404, say("simplicial.msg.not-found"));
-        }
+        if (auto answered = answer(routes, path, request, conn->getRemoteIp())) return answered;
         std::error_code e;
         fs::path file = fs::weakly_canonical(root / (path.size() > 1 ? path.substr(1) : "index.html"), e);
         const auto inside = file.lexically_relative(root);

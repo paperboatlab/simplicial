@@ -34,7 +34,6 @@ fs::path start_log(int port) {
   return platform::runtime_dir() / ("simplicial-station-" + std::to_string(port) + ".log");
 }
 
-
 }  // namespace
 
 // A flow's station (plans/2026-11-26_12-55_psf_pst_rework.md), for this computer only:

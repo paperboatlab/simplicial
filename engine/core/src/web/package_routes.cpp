@@ -150,7 +150,6 @@ int start_package_install(const std::string& cli, const std::string& name, const
   return id;
 }
 
-
 }  // namespace
 
 ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& cli) {

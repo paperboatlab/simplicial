@@ -68,4 +68,23 @@ fs::path opened_root() {
   return root.empty() ? fs::path{} : canonical_or_normal(root);
 }
 
+ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& path, const ix::HttpRequestPtr& request,
+                           const std::string& remote) {
+  const auto route = std::find_if(table.begin(), table.end(), [&](const Route& r) {
+    return r.match == Match::exact ? path == r.path : path.starts_with(r.path);
+  });
+  if (route == table.end()) return nullptr;
+  Ask ask{path, request, {}, {}};
+  if (route->guard != Guard::page) {
+    if (!from_here(remote)) return refuse(403, say("simplicial.msg.hubs-here-only"));
+    ask.cli = paperboat_cli();
+  }
+  if (route->guard == Guard::in_root) {
+    ask.root = root_of(ask.cli, request->uri);
+    std::error_code ec;
+    if (ask.root.empty() || !fs::is_directory(ask.root, ec)) return refuse(404, say("simplicial.msg.no-hub-or-folder"));
+  }
+  return route->answer(ask);
+}
+
 }  // namespace paperboat::core::web
