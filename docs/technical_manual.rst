@@ -707,7 +707,7 @@ the run's messages and its samples, as a ``Records`` sink, and writes them as th
 finishes). A new run removes the oldest past ``kKeptRuns`` (3), a crash's folder too. The session makes one for every
 ``graph.run``; ``run_starter`` (a headless ``--run``) one for its run, and zips it to ``PAPERBOAT_RESULTS`` when the
 CLI's ``--results`` set it (``run <flow.psf> --results <file>``, ``open <flow.psf> --run --results <file>``); a
-headless run asked for a file that it couldn't write fails. Such a run does not echo the station's JSON lines (each sample is in the file): ``StationManager`` passes on only the run's ``run.finished``, its warnings and errors, and prints ``results: <file>`` when the run is done.
+headless run asked for a file that it couldn't write fails. Such a run does not echo the station's JSON lines (each sample is in the file): ``StationManager`` passes on only the run's ``run.finished``, its warnings and errors, and prints ``results: <file>`` when the run is done; ``--verbose`` passes every line on, as the station host check (``scripts/station_host_check.py``) needs to compare them with the file.
 
 - **Tables.** A series is a monitor input (``node``, or ``node.port`` for a Scope's), as JulixBase's ``FlowRun``
   names it. The series first sampled at one time make a table (``main``, then ``main2``…), its columns in id order,

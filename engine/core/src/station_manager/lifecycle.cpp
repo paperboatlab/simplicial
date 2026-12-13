@@ -264,8 +264,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   std::string last_error;  // the station's last `error: …` line: why it stopped, for the window waiting on it
   // A headless run that writes its results file (`run <flow.psf> --results`) has every sample and message in it: the
   // station's JSON lines are not echoed (only a warning or an error of the run's), so stdout says what ran and where
-  // the file is, not one line per sample.
-  const bool results_file = opts.run && !opts.results.empty();
+  // the file is, not one line per sample; --verbose prints them all.
+  const bool results_file = opts.run && !opts.results.empty() && !opts.verbose;
   auto log_cb = [domain_name, results_file, &last_error](std::string_view stream, std::string_view line) {
     if (results_file && stream != "stderr" && line.starts_with('{') && !is_attention(line)) return;
     (stream == "stderr" ? std::cerr : std::cout) << "[" << domain_name << "] " << line << std::endl;

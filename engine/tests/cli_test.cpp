@@ -2161,6 +2161,15 @@ TEST_CASE("paperboat open validates project file and station") {
                                      std::to_string(core::StationManager::find_free_port(23000, 23999))});
   CHECK(res10.stdout_text.find("\"type\":\"signal\"") != std::string::npos);
   CHECK(res10.stdout_text.find("results: ") == std::string::npos);
+  // --verbose prints every message of such a run too
+  script(
+      "mkdir -p \"$(dirname \"$PAPERBOAT_RESULTS\")\" && echo results > \"$PAPERBOAT_RESULTS\"\n"
+      "echo '{\"type\":\"signal\",\"node\":\"graph\",\"t\":0.5,\"v\":1.25}'");
+  const auto res11 = core::ProcessRunner::run_sync(
+      {cli.string(), "run", valid_proj.string(), "--no-build", "--results", results.string(), "--verbose", "--port",
+       std::to_string(core::StationManager::find_free_port(23000, 23999))});
+  CHECK(res11.exit_code == 0);
+  CHECK(res11.stdout_text.find("\"type\":\"signal\"") != std::string::npos);
   auto res8 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--results", results.string()});
   CHECK(res8.exit_code == 2);
   CHECK(res8.stderr_text.find("--results needs a run that ends") != std::string::npos);
