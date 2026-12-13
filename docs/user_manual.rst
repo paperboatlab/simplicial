@@ -29,9 +29,9 @@ branching off its output's line like any other.
 
 **Selecting** (from 0.5.0). Ctrl-drag (:kbd:`Cmd` on a Mac) on the canvas draws a selection rectangle, a thin line in the accent colour that
 is there only while you drag. Once you let go, no box is drawn round the selection: each selected block has a thin accent
-outline, and the wires that run to the selected blocks are drawn in the accent colour, a little thicker, with their
-arrows, handles and remove keys. A bar above the selection names it (*2 blocks · 4 wires*) and offers Comment, Group and
-Delete. Clicking a wire selects just that wire, in the same way.
+outline, and the wires selected with them are drawn in the accent colour, a little thicker, with their arrows, handles
+and remove keys. A bar above the selection names it (*2 blocks · 4 wires*) and offers Comment, Group and Delete. A
+click on one block selects it and draws its wires darker than the rest.
 
 Variables
 ~~~~~~~~~
