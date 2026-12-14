@@ -436,10 +436,13 @@ std::string Run::go(const json& graph, const json& station, const json& variable
 std::string Run::end(const std::string& status) { return finish(status); }
 
 std::string Run::end(const std::exception& error) {
+  // the block at fault: a Calling's, else the one a hot path's call left named when it threw (#258)
+  const std::string at = failed_.empty() ? std::string(ctx_.node) : failed_;
+  ctx_.node = {};
   if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
-    fail(err->node.empty() ? failed_ : err->node, err->what());
+    fail(err->node.empty() ? at : err->node, err->what());
   else  // a block found its inputs unusable, or failed: the run fails, never the station
-    fail(failed_, error.what());
+    fail(at, error.what());
   return finish("failed");
 }
 
@@ -845,9 +848,10 @@ void Run::derivatives_into(double t, std::span<const double> x, std::span<double
   put_states(x);
   for (Node* node : minor_) {
     if (asleep(node)) continue;  // in a story no path is at: it holds
-    const auto call = calling(node->id);
+    ctx_.node = node->id;  // the call (#258: no guard per call; a call that throws leaves it set for end())
     give_outputs(*node);
   }
+  ctx_.node = {};
   std::size_t at = 0;
   for (const auto& c : continuous_) {
     const auto part = dx.subspan(at, c.size);
@@ -856,8 +860,9 @@ void Run::derivatives_into(double t, std::span<const double> x, std::span<double
       std::ranges::fill(part, 0.0);
       continue;
     }
-    const auto& id = c.model ? (c.linked ? c.linked->id : std::string()) : c.block->id;
-    const auto call = calling(id);
+    const std::string_view id =
+        c.model ? (c.linked ? std::string_view(c.linked->id) : std::string_view()) : c.block->id;
+    ctx_.node = id;
     if (c.numeric) {  // u and dx as arrays (#258)
       std::ranges::fill(part, 0.0);
       c.numeric->derivatives_into(t, c.model->x(), model_inputs(c), part);
@@ -874,11 +879,12 @@ void Run::derivatives_into(double t, std::span<const double> x, std::span<double
                             ? c.model->derivatives(t, c.model->x(), c.linked ? inputs_of(*c.linked) : toolkit::Values{})
                             : c.block->block->derivatives(ctx_, inputs_of(*c.block));
     if (values.size() != c.size)
-      throw std::runtime_error((id.empty() ? std::string("a Model") : id) + " gave " +
+      throw std::runtime_error((id.empty() ? std::string("a Model") : std::string(id)) + " gave " +
                                toolkit::integer_text(values.size()) + " derivatives for " +
                                toolkit::integer_text(c.size) + " states");
     std::ranges::copy(values, part.begin());
   }
+  ctx_.node = {};
 }
 
 // The next hit of rate `r` after `t`.
@@ -1370,7 +1376,7 @@ Samples Run::pass_over(const std::vector<Node*>& order) {
     const auto& id = node.id;
     if (node.loop) solve_loop(*node.loop);
     if (off_hit(node)) continue;
-    const auto call = calling(id);
+    ctx_.node = id;  // the call (#258: no guard per call; a call that throws leaves it set for end())
     const OwnDt dt(ctx_, own_dt(node));
     if (node.commented && node.comment_mode == "through") {
       give_outputs(node);
@@ -1403,16 +1409,18 @@ Samples Run::pass_over(const std::vector<Node*>& order) {
       sample(node, it == node.out->end() ? nullptr : &it->second, &port, {}, node.series);
     }
   }
+  ctx_.node = {};
   // Blocks without feedthrough take this pass's inputs now that every block has run (not at a logged point
   // inside a step: there they only give their outputs).
   for (Node* at : logging_ ? std::vector<Node*>{} : order) {
     auto& node = *at;
     if (!node.block || node.def.feedthrough || node.commented || off_hit(node)) continue;
-    const auto call = calling(node.id);
+    ctx_.node = node.id;
     const OwnDt dt(ctx_, own_dt(node));
     if (auto* numeric = numeric_of(node)) step_numbers(node, *numeric);
     else node.block->step(ctx_, inputs_of(node));
   }
+  ctx_.node = {};
   if (!logging_)
     for (Node* at : order)
       if (at->rate_period > 0 && !off_hit(*at)) at->last_hit = ctx_.t;
@@ -1479,12 +1487,16 @@ void Run::solve_loop(const Loop& loop) {
   const auto bypassed = [](const Node& node) { return node.commented && node.comment_mode == "through"; };
   const auto give = [&](const std::string& id) {
     auto& node = g_.nodes.at(id);
-    const auto call = calling(id);
-    if (!node.block || bypassed(node) || node.block->stateless()) return give_outputs(node);
-    auto out = node.block->outputs_for(ctx_, inputs_of(node));
-    if (!out) fail_with(id + " keeps state and can't give its outputs without stepping (Block::outputs_for)");
-    set_outputs(outputs_[id], std::move(*out));
-    validate_vector_outputs(node, outputs_[id]);
+    ctx_.node = node.id;  // the call (#258: no guard per call)
+    if (!node.block || bypassed(node) || node.block->stateless()) {
+      give_outputs(node);
+    } else {
+      auto out = node.block->outputs_for(ctx_, inputs_of(node));
+      if (!out) fail_with(id + " keeps state and can't give its outputs without stepping (Block::outputs_for)");
+      set_outputs(outputs_[id], std::move(*out));
+      validate_vector_outputs(node, outputs_[id]);
+    }
+    ctx_.node = {};
   };
   // Each torn output as numbers: a number is one, a vector its elements.
   std::vector<std::size_t> sizes;  // per torn output; 0: a number
@@ -1684,11 +1696,12 @@ std::optional<std::string> Run::advance() {
   // what runs on the clock first, from this pass's outputs; then the continuous states over the step
   for (auto& item : objects_) {
     if (std::ranges::any_of(continuous_, [&](const Continuous& c) { return c.model == item.instance.get(); })) continue;
-    const auto call = calling(item.id);
+    ctx_.node = item.id;  // the call (#258: no guard per call)
     auto linked = g_.nodes.find(item.id);
     const bool passive = linked != g_.nodes.end() && linked->second.commented && linked->second.comment_mode == "out";
     item.instance->step(ctx_, linked != g_.nodes.end() && linked->second.object && !passive ? inputs_of(linked->second)
                                                                                             : toolkit::Values{});
+    ctx_.node = {};
   }
   auto ended = state_ ? state_->step(ctx_) : std::nullopt;
   const double t0 = ctx_.t;
@@ -1859,10 +1872,11 @@ std::optional<std::string> Run::advance() {
   for (const auto& [c, which] : events) {
     auto& item = continuous_[c];
     auto x = item.model->x();
-    const auto call = calling(item.linked ? item.linked->id : std::string());
+    ctx_.node = item.linked ? std::string_view(item.linked->id) : std::string_view();  // the call (#258)
     if (item.numeric) item.numeric->take_event(which, t0 + ctx_.dt, x, model_inputs(item));
     else item.model->on_event(which, t0 + ctx_.dt, x, item.linked ? inputs_of(*item.linked) : toolkit::Values{});
     item.model->set_x(x);
+    ctx_.node = {};
   }
   ctx_.t = t0;
   return ended;
@@ -1876,9 +1890,10 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
   if (!x.empty()) put_states(x);
   for (Node* n : continuous_nodes_) {
     if (asleep(n)) continue;
-    const auto call = calling(n->id);
+    ctx_.node = n->id;  // the call (#258: no guard per call)
     give_outputs(*n);
   }
+  ctx_.node = {};
   toolkit::solve::State g;
   crossing_owner_.clear();
   crossing_inputs_.assign(1, t);  // what the functions are of (#258): the time, then each one's inputs

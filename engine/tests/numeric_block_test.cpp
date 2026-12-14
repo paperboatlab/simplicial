@@ -50,6 +50,30 @@ struct Watch final : tk::NumericBlock {
   static inline std::size_t evaluated = 0;
 };
 
+// y = u until t reaches 1, then it throws: a block that fails in the pass
+struct Brittle final : tk::NumericBlock {
+  void step_into(const tk::Context& ctx, tk::Ports ports) override {
+    if (ctx.t >= 1) throw std::runtime_error("brittle");
+    ports.out[0] = ports.in[0];
+  }
+  bool stateless() const override { return true; }
+};
+
+// x' = −x from 1, y = x; its derivatives throw from t = 1.5: a block that fails at the solver's minor steps
+struct Leaky final : tk::NumericBlock {
+  void step_into(const tk::Context&, tk::Ports) override {}
+  void outputs_into(std::span<double> out) const override { out[0] = x; }
+  bool feedthrough() const override { return false; }
+  std::size_t states() const override { return 1; }
+  std::vector<double> state() const override { return {x}; }
+  void set_state(const std::vector<double>& s) override { x = s[0]; }
+  void derivatives_into(const tk::Context& ctx, std::span<const double>, std::span<double> dx) const override {
+    if (ctx.t >= 1.5) throw std::runtime_error("leaky");
+    dx[0] = -x;
+  }
+  double x = 1;
+};
+
 const tk::Catalog& catalog() {
   static const tk::Registry registry = [] {
     tk::Registry r = rig::registry();
@@ -58,6 +82,10 @@ const tk::Catalog& catalog() {
     r.add(tk::define_block<Total>(
         "rig", {.type = "total", .label = "Total", .inputs = {{"u"}}, .outputs = {{"y"}}, .feedthrough = false}));
     r.add(tk::define_block<Watch>("rig", {.type = "watch", .label = "Watch", .inputs = {{"u"}}, .outputs = {{"y"}}}));
+    r.add(tk::define_block<Brittle>("rig",
+                                    {.type = "brittle", .label = "Brittle", .inputs = {{"u"}}, .outputs = {{"y"}}}));
+    r.add(tk::define_block<Leaky>(
+        "rig", {.type = "leaky", .label = "Leaky", .inputs = {{"u"}}, .outputs = {{"y"}}, .feedthrough = false}));
     return r;
   }();
   static const tk::Catalog c =
@@ -181,4 +209,33 @@ TEST_CASE("a step's end stands for the next start only when the pass left the fu
   const auto seen = run_samples(graph, "g", 0.5, 2, {{"solver", "rk4"}});
   CHECK(
       std::ranges::any_of(seen, [](const auto& s) { return std::abs(s.first - 1.3125) < 1e-9; }));  // a step ends there
+}
+
+TEST_CASE("a clock run names the block that throws, in the pass or at the solver's minor steps (#258)") {
+  // The pass and the solver's evaluations name the block they call without a guard per call: one that throws leaves
+  // its name for the run's end, which reports it as the block at fault.
+  const core::Station station{
+      .engine = "test", .catalog = &catalog(), .run = {.dt = 0.25, .duration = 3, .real_time = false}};
+  const auto failed = [&](const json& graph) {
+    std::vector<json> out;
+    const auto status = core::run("r", graph, nullptr, station, [&](const json& m) { out.push_back(m); }, nullptr, {},
+                                  {{"solver", "rk4"}});
+    CHECK(status == "failed");
+    std::string node, text;
+    for (const auto& m : out) {
+      if (m["type"] == "node.state" && m["state"] == "failed") node = m["node"];
+      if (m["type"] == "log" && m["level"] == "error") text = m["text"];
+    }
+    return std::pair{node, text};
+  };
+  const json pass = {{"nodes", {node("one", "constant", {{"value", 1}}), node("b", "brittle"), node("g", "graph")}},
+                     {"edges", {wire("one", "y", "b", "u"), wire("b", "y", "g", "in")}}};
+  const auto [in_pass, said] = failed(pass);
+  CHECK(in_pass == "b");
+  CHECK(said == "b: brittle");
+  const json minor = {{"nodes", {node("k", "leaky"), node("one", "constant", {{"value", 1}}), node("g", "graph")}},
+                      {"edges", {wire("one", "y", "k", "u"), wire("k", "y", "g", "in")}}};
+  const auto [at_minor, why] = failed(minor);
+  CHECK(at_minor == "k");
+  CHECK(why == "k: leaky");
 }

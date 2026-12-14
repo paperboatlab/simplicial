@@ -33,7 +33,8 @@ namespace paperboat::core {
 
 // While alive, Context::node names the block (or station object) being called, so what it
 // logs is tagged with its id. If the call throws, the id is kept: the run reports which
-// block failed.
+// block failed. (The run's own hot paths, the pass and the solver's evaluations, set and clear Context::node
+// around each call without a guard, #258: a call that throws leaves it set, and Run::end reports that block.)
 class Calling {
  public:
   Calling(toolkit::Context& ctx, std::string_view node, std::string& failed);
