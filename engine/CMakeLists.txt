@@ -238,8 +238,8 @@ add_subdirectory(core)
 # The .pbr container and its results kind (paperboat::pbr); nothing in the run needs it. paperboat-devel's library,
 # built from paperboat's src/pbr at the commit below (its kinds from paperboat's docs/pbr/kinds, its tests there too);
 # -DFETCHCONTENT_SOURCE_DIR_PAPERBOAT_SRC=<a paperboat checkout> builds another.
-set(PAPERBOAT_PBR_COMMIT 47c447d4a814a23ef659f1280011ca4f357c6d33)
-set(PAPERBOAT_PBR_SHA256 7f78533be3284e9433c292938cf0870dde44ea1bacbcf0b5a3afa1d580b8a68f)
+set(PAPERBOAT_PBR_COMMIT cfb6613d2529ab2468979700134f15249b8b2460)
+set(PAPERBOAT_PBR_SHA256 864ff820d328eb2c30afb958d002f4ed2698e6c2a50faa6721ecd899f9fbd10e)
 if(NOT PAPERBOAT_CORE_ONLY)
   FetchContent_Declare(paperboat_src
     URL https://github.com/paperboatlab/paperboat/archive/${PAPERBOAT_PBR_COMMIT}.tar.gz
