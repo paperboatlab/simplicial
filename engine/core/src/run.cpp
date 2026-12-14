@@ -8,6 +8,7 @@
 #include <paperboat/toolkit/variables.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -813,6 +814,7 @@ void Run::sample_times() {
   for (const auto& id : evaluated)
     if (needed.contains(id))
       minor_.push_back(&g_.nodes.at(id));  // a Model's outputs are read at the minor step's state
+    else crossings_rest_.push_back(&g_.nodes.at(id));
   // Held discrete outputs the minor steps read: when one changes at a hit, the solver starts afresh.
   for (const auto& [to, from] : g_.wires) {
     if (!(needed.contains(to.first) || states.contains(to.first)) || continuous.contains(from.first)) continue;
@@ -1448,6 +1450,7 @@ Samples Run::pass_over(const std::vector<Node*>& order) {
 
 void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
   samples.clear();
+  memo_valid_ = false;  // the blocks evaluated again, at the pass's time
   // What an instrument shows, `shown` (null: nothing, read as 0), as `signal` samples. `port` is the output it came
   // from, for a vector's component names. `input` names the monitor's input it came in by, for one with several
   // (`sample_per_input`); "" is `in`. `series` is the sample's (Node::series). No string is copied (#258).
@@ -1889,9 +1892,15 @@ std::optional<std::string> Run::advance() {
   // the solver's stages below move the continuous blocks' outputs and the Models' states (std::nullopt: not asked)
   std::optional<bool> end_holds;
   // the solver's f: the run's derivatives into its arrays (#258)
-  const toolkit::solve::DerivInto f = [this](double at, std::span<const double> s, std::span<double> dx) {
-    derivatives_into(at, s, dx);
-  };
+  // (on a solver whose last evaluation is at the step's end, it also keeps where it evaluated: memo_minor)
+  const toolkit::solve::DerivInto f =
+      solver_ && solver_->evaluates_at_end()
+          ? toolkit::solve::DerivInto([this](double at, std::span<const double> s, std::span<double> dx) {
+              derivatives_into(at, s, dx);
+              memo_minor(at, s);
+            })
+          : toolkit::solve::DerivInto(
+                [this](double at, std::span<const double> s, std::span<double> dx) { derivatives_into(at, s, dx); });
   if (!continuous_.empty()) {
     states_into(x1);  // the step's start, then its end once the solver took it
     // A held discrete output the continuous part reads changed at this hit: what the solver carries
@@ -1931,6 +1940,9 @@ std::optional<std::string> Run::advance() {
       f0 = derivatives(t, x0);
       put_states(x0);
     }
+    // the step's end, where crossings() looks next, for a solver whose last evaluation is there
+    memo_t_ = t + ctx_.dt;
+    memo_valid_ = false;
     solver_->step_into(x1, t, ctx_.dt, f);
     put_states(x1);
     ctx_.t = t;
@@ -2073,16 +2085,36 @@ void Run::states_into(toolkit::solve::State& x) {
   }
 }
 
+void Run::memo_minor(double t, std::span<const double> x) {
+  memo_valid_ = crossings_reusable_ && crossings_;
+  // nan-ok: bits on purpose, the same point exactly
+  memo_valid_ = memo_valid_ && std::bit_cast<std::uint64_t>(t) == std::bit_cast<std::uint64_t>(memo_t_);
+  if (!memo_valid_) return;
+  memo_x_.assign(x.begin(), x.end());
+  memo_params_ = params_epoch_;
+}
+
+bool Run::at_memo(double t, std::span<const double> x) const {
+  if (!memo_valid_ || memo_params_ != params_epoch_) return false;
+  // nan-ok: bits on purpose, t and x the same as where the minor steps evaluated, bit for bit
+  if (std::bit_cast<std::uint64_t>(t) != std::bit_cast<std::uint64_t>(memo_t_)) return false;
+  return x.size() == memo_x_.size() &&
+         (x.empty() || std::memcmp(x.data(), memo_x_.data(), x.size() * sizeof(double)) == 0);
+}
+
 void Run::crossings(double t, const toolkit::solve::State& x, toolkit::solve::State& g) {
   const Minor inside(ctx_);
   ctx_.t = t;
+  // the minor steps' blocks already evaluated here, bit for bit (rk45's last stage, at its step's end): they hold
+  const bool held = at_memo(t, x);
   if (!x.empty()) put_states(x);
-  for (Node* n : continuous_nodes_) {
+  for (Node* n : held ? crossings_rest_ : continuous_nodes_) {
     if (asleep(n)) continue;
     ctx_.node = n->id;  // the call (#258: no guard per call)
     give_outputs(*n);
   }
   ctx_.node = {};
+  memo_valid_ = false;  // its own evaluation, at a point of its own
   g.clear();
   crossing_owner_.clear();
   crossing_inputs_.assign(1, t);  // what the functions are of (#258): the time, then each one's inputs

@@ -332,6 +332,17 @@ class Run {
     bool on = false;  // chattering: taken at each step's end, no longer ending steps
   };
   std::map<std::pair<std::size_t, std::size_t>, Chatter> chatter_;  // by owner (kNoModel, index for a block's)
+  // Where the minor steps' blocks were evaluated last (#258, E1b): on a solver whose last evaluation is at the step's
+  // end (rk45's last stage), advance()'s f keeps the state of an evaluation at the step's end time `memo_t_`.
+  // crossings() at that very point, bit for bit, with no pass, other evaluation or param change since
+  // (`memo_valid_`), evaluates only `crossings_rest_`, the continuous blocks the minor steps don't.
+  bool memo_valid_ = false;
+  std::uint64_t memo_params_ = 0;
+  double memo_t_ = 0;
+  std::vector<double> memo_x_;
+  std::vector<Node*> crossings_rest_;
+  void memo_minor(double t, std::span<const double> x);
+  bool at_memo(double t, std::span<const double> x) const;
   // The functions at (t, x) into g, which it clears first.
   void crossings(double t, const toolkit::solve::State& x, toolkit::solve::State& g);
   // advance()'s per step, reused from step to step (#258, E1b): the state at the step's ends, the event functions
