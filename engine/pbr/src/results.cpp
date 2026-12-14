@@ -824,12 +824,14 @@ void subset_results(const std::filesystem::path& source, const std::filesystem::
       Rows rows = c.csv("events.csv");
       const auto& header = rows.header();
       out << format_row(Row(header.begin(), header.end()));
-      const std::size_t ti = column_of(header, "t");
+      const std::size_t ti = column_of(header, "t"), ki = column_of(header, "kind");
       Row row;
       while (rows.next(row)) {
+        // the run's stop stays wherever it falls: it says how the run ended
+        const bool stop = ki < row.size() && row[ki] && *row[ki] == "stop";
         const bool timed = ti < row.size() && row[ti];
         const auto x = time_of(row, ti);
-        if (!timed || (x && *x >= range->first && *x <= range->second)) out << format_row(row);
+        if (stop || !timed || (x && *x >= range->first && *x <= range->second)) out << format_row(row);
       }
     }
     if (anew.contains("parameters.csv")) {

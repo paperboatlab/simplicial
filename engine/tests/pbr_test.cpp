@@ -534,7 +534,8 @@ TEST_CASE("pbr: some of a results file, its signals and its time, the rest kept 
     changes.append({1.5, 4.0});
     w.events({{.t = 0.25, .kind = "monitor", .name = "a"},
               {.t = 0.75, .kind = "monitor", .name = "b"},
-              {.kind = "note", .name = "untimed"}});
+              {.kind = "note", .name = "untimed"},
+              {.t = 2.0, .kind = "stop", .name = "run-1", .value = std::string("finished")}});
     w.parameters({{.kind = "variable", .name = "k", .value = 2.0},
                   {.kind = "prop", .name = "mass", .value = 1.5},
                   {.kind = "setting", .name = "dt", .value = 0.25}});
@@ -582,9 +583,11 @@ TEST_CASE("pbr: some of a results file, its signals and its time, the rest kept 
     CHECK(u.t[1] == 0.8);
     CHECK(r.table("ctrl")->at("rows").as_int() == 2);
     const auto events = r.events();
-    REQUIRE(events.size() == 2);
+    // the run's stop is kept outside the range: it says how the run ended
+    REQUIRE(events.size() == 3);
     CHECK(events[0].name == "b");
     CHECK(events[1].name == "untimed");
+    CHECK(events[2].kind == "stop");
     const auto params = r.parameters();
     REQUIRE(params.size() == 1);
     CHECK(params[0].kind == "setting");
