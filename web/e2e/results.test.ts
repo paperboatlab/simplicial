@@ -134,13 +134,30 @@ test("Save results: the run's results saved and read back; the Scope's settings,
     await until("the zoom tool", `${SCOPE}.querySelector(".scope-plot.tool-zoom")`);
     await press("Escape", "Escape", 27);
     await until("back to pan", `!${SCOPE}.querySelector(".scope-plot.tool-zoom")`);
-    await press("t", "KeyT", 84);
-    await until("the trigger's menu", `${SCOPE}.querySelector('.scope-pop[aria-label="Trigger"]')`);
+    // the trigger key, or (a narrow caption folds it) ⋯'s trigger: on or not
+    const triggerKey = `[...${SCOPE}.querySelectorAll(".scope-keys button")].find((b) => b.textContent.trim() === "trigger")`;
+    const triggerOn = async () => {
+      if (await run<boolean>(`!!${triggerKey}`))
+        return run<boolean>(`${triggerKey}.getAttribute("aria-pressed") === "true"`);
+      await click(".pg-board .scope-keys button", "⋯");
+      await until("the Scope's ⋯", `${SCOPE}.querySelector(".scope-pop")`);
+      const on = await run<boolean>(
+        `[...${SCOPE}.querySelectorAll(".scope-pop .opt")].find((b) => b.textContent.trim() === "trigger").classList.contains("on")`,
+      );
+      await click(".pg-board .scope-keys button", "⋯");
+      await until("the Scope's ⋯ closed", `!${SCOPE}.querySelector(".scope-pop")`);
+      return on;
+    };
+    const triggerMenu = async () => {
+      await press("t", "KeyT", 84);
+      await until("the trigger's menu", `${SCOPE}.querySelector('.scope-pop[aria-label="Trigger"]')`);
+    };
+    await triggerMenu();
     await click(".pg-board .scope-pop .opt", "rising");
-    const trigger = `[...${SCOPE}.querySelectorAll(".scope-keys button")].find((b) => b.textContent.trim() === "trigger")`;
-    await until("the trigger on", `${trigger}.getAttribute("aria-pressed") === "true"`);
+    await waitFor("the trigger on", () => triggerOn());
+    if (!(await run<boolean>(`!!${SCOPE}.querySelector('.scope-pop[aria-label="Trigger"]')`))) await triggerMenu();
     await click(".pg-board .scope-pop .opt", "No trigger");
-    await until("the trigger off", `${trigger}.getAttribute("aria-pressed") === "false"`);
+    await waitFor("the trigger off", async () => !(await triggerOn()));
 
     // Run › Save results (Ctrl Alt S): every monitor, the whole run, into the folder
     await page.key("s", "KeyS", 83, CTRL | ALT);

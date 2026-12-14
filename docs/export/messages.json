@@ -868,18 +868,6 @@
       "fix": "Nothing to do. Every Paperboat app opens it."
     },
     {
-      "id": "simplicial.msg.results-not-saved",
-      "level": "error",
-      "from": "page",
-      "title": "Can't save the results",
-      "detail": "{why}",
-      "params": {
-        "why": "why"
-      },
-      "meaning": "The engine couldn't write the run's results where you asked.",
-      "fix": "Read the reason; choose another name or folder, or run again."
-    },
-    {
       "id": "simplicial.msg.cant-write",
       "level": "error",
       "from": "server",

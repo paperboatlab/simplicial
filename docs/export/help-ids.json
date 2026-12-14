@@ -559,11 +559,6 @@
       "title": "Saved {path}"
     },
     {
-      "id": "simplicial.msg.results-not-saved",
-      "kind": "message",
-      "title": "Can't save the results"
-    },
-    {
       "id": "simplicial.msg.cant-write",
       "kind": "message",
       "title": "can't write {name}"
