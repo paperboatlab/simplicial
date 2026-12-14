@@ -64,6 +64,8 @@ struct Node {
     const Node* source = nullptr;
     std::uint32_t source_slot = 0;
   };
+  // Its outputs as Values. A numeric node in a clock run (out_slot, below) now keeps its outputs in the run's slots
+  // instead: `out` holds them only when it mirrors them, so a host reads a node's outputs through Run::outputs_of.
   toolkit::Values* out = nullptr;
   std::vector<Wired> wired = {};
   const Loop* loop = nullptr;
