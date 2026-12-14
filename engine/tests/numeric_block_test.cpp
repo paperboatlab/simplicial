@@ -74,6 +74,12 @@ struct Leaky final : tk::NumericBlock {
   double x = 1;
 };
 
+// y = 5, at a rate of its own: every 4 s from t = 2 (its params sample_time and sample_offset)
+struct Late final : tk::NumericBlock {
+  void step_into(const tk::Context&, tk::Ports ports) override { ports.out[0] = 5; }
+  bool stateless() const override { return true; }
+};
+
 const tk::Catalog& catalog() {
   static const tk::Registry registry = [] {
     tk::Registry r = rig::registry();
@@ -82,6 +88,11 @@ const tk::Catalog& catalog() {
     r.add(tk::define_block<Total>(
         "rig", {.type = "total", .label = "Total", .inputs = {{"u"}}, .outputs = {{"y"}}, .feedthrough = false}));
     r.add(tk::define_block<Watch>("rig", {.type = "watch", .label = "Watch", .inputs = {{"u"}}, .outputs = {{"y"}}}));
+    r.add(tk::define_block<Late>(
+        "rig", {.type = "late",
+                .label = "Late",
+                .outputs = {{"y"}},
+                .params = {{.id = "sample_time", .default_value = 4}, {.id = "sample_offset", .default_value = 2}}}));
     r.add(tk::define_block<Brittle>("rig",
                                     {.type = "brittle", .label = "Brittle", .inputs = {{"u"}}, .outputs = {{"y"}}}));
     r.add(tk::define_block<Leaky>(
@@ -136,6 +147,23 @@ TEST_CASE("a numeric block runs on numbers in port order, an unwired input 0") {
       {"edges", {wire("c", "y", "m", "a"), wire("m", "y", "g", "in"), wire("m", "wired", "w", "in")}}};
   CHECK(run_graph(graph, "g") == std::vector<double>{5, 5, 5, 5});
   CHECK(run_graph(graph, "w") == std::vector<double>{0, 0, 0, 0});
+}
+
+TEST_CASE("an input whose source hasn't given its outputs yet is unwired, read from the run's slots or as Values") {
+  // Late runs at its own hits, from t = 2 (#126): before, its output is absent, so Mix's b reads 0 and is not wired;
+  // from its first hit on, it is (#258, E1b: the slots keep this). Mix runs at every clock step (its a comes from
+  // Total, on the clock). A graph on Late reads 0 before, 5 after.
+  const json graph = {{"nodes",
+                       {node("one", "constant", {{"value", 1}}), node("total", "total"), node("late", "late"),
+                        node("m", "mix"), node("g", "graph"), node("h", "graph")}},
+                      {"edges",
+                       {wire("one", "y", "total", "u"), wire("total", "y", "m", "a"), wire("late", "y", "m", "b"),
+                        wire("m", "wired", "g", "in"), wire("late", "y", "h", "in")}}};
+  std::vector<double> wired, late;
+  for (const auto& [t, v] : run_samples(graph, "g", 1, 4, nullptr)) wired.push_back(v);
+  for (const auto& [t, v] : run_samples(graph, "h", 1, 4, nullptr)) late.push_back(v);
+  CHECK(wired == std::vector<double>{0, 0, 1, 1, 1});
+  CHECK(late == std::vector<double>{0, 0, 5, 5, 5});
 }
 
 TEST_CASE("a numeric block without feedthrough gives its outputs before its inputs, and takes them after") {

@@ -816,7 +816,8 @@ void Run::sample_times() {
   // Held discrete outputs the minor steps read: when one changes at a hit, the solver starts afresh.
   for (const auto& [to, from] : g_.wires)
     if ((needed.contains(to.first) || states.contains(to.first)) && !continuous.contains(from.first))
-      held_.push_back({from, std::nullopt});
+      if (held_.push_back({from, std::nullopt}); g_.nodes.at(from.first).out_slot)
+        g_.nodes.at(from.first).mirror = true;  // advance() reads it as a Value
   if (!continuous_.empty()) solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);
   if (steps) return;
   log("info", "sample times: continuous, at " + settings_.solver + "'s steps: " + fast +
@@ -870,9 +871,9 @@ void Run::derivatives_into(double t, std::span<const double> x, std::span<double
     }
     if (!c.model)
       if (auto* numeric = numeric_of(*c.block)) {  // into dx, no vector made (#258)
-        numbers_in(*c.block);
+        const auto in = numbers_in(*c.block);
         std::ranges::fill(part, 0.0);
-        numeric->derivatives_into(ctx_, c.block->x, part);
+        numeric->derivatives_into(ctx_, in.x, part);
         continue;
       }
     const auto values = c.model
@@ -1125,8 +1126,68 @@ void Run::plan() {
     const bool scope = n.def.instrument == "scope" || n.def.instrument == "graph";
     scope_series_.insert(scope_series_.end(), std::max<std::size_t>(1, n.def.inputs.size()), scope ? 1 : 0);
   }
+  plan_slots();
   order_ = nodes_of(g_.order);
   ++outputs_shape_;
+}
+
+// The pass on slots (#258, E1b). In a clock run without a Step flow, every numeric block's and numeric Model's
+// outputs live in one buffer of doubles: a numeric block reads its inputs there by index (in place when they are one
+// run of slots) and writes its outputs there, with no map, variant or copy per call; a reader of Values (a monitor,
+// a Values block) reads a slot as a number. Their Values are written too only where something reads them as such:
+// a block with an instrument (its first output, sampled) and the held outputs the solver watches (advance()).
+// Commented, looped and lane nodes, and run-once and Step flows, keep their outputs in Values alone, as before.
+void Run::plan_slots() {
+  slots_.assign(1, 0.0);
+  std::size_t widest = 0;
+  for (auto& [id, n] : g_.nodes) {
+    n.out_slot = 0;
+    n.written = n.in_slotted = n.in_ready = false;
+    n.mirror = true;
+    n.in_run = 0;
+    n.in_slots.clear();
+    for (auto& w : n.wired) {
+      w.source = nullptr;
+      w.source_slot = 0;
+    }
+    widest = std::max(widest, n.def.inputs.size());
+    if (n.numeric_model) widest = std::max(widest, n.numeric_model->input_ids().size());
+  }
+  zeros_.assign(widest, 0.0);
+  if (settings_.mode != RunSettings::Mode::Clock || g_.has_steps || !g_.stories.empty()) return;
+  const auto numeric = [](Node& n) {
+    return !n.commented && !n.in_loop && !n.lanes && (n.numeric_model || (n.block && numeric_of(n)));
+  };
+  for (auto& [id, n] : g_.nodes)
+    if (numeric(n)) {
+      n.out_slot = static_cast<std::uint32_t>(slots_.size());
+      slots_.resize(slots_.size() + n.def.outputs.size(), 0.0);
+      n.mirror = !n.def.instrument.empty();  // a block with an instrument samples its first output from `out`
+    }
+  for (auto& [id, n] : g_.nodes) {
+    bool all = true;
+    for (auto& w : n.wired) {
+      const auto wire = g_.wires.find({id, w.port->id});
+      Node& from = g_.nodes.at(wire->second.first);
+      const auto& outs = from.def.outputs;
+      const auto port = std::ranges::find(outs, w.from_port, &toolkit::PortDef::id);
+      if (!from.out_slot || port == outs.end() || w.checked) {  // read as a Value
+        all = false;
+        if (from.out_slot) from.mirror = true;
+        continue;
+      }
+      w.source = &from;
+      w.source_slot = from.out_slot + static_cast<std::uint32_t>(port - outs.begin());
+    }
+    if (!all || !numeric(n)) continue;
+    n.in_slotted = true;
+    n.in_slots.assign(n.def.inputs.size(), 0);
+    for (const auto& w : n.wired) n.in_slots[w.index] = w.source_slot;
+    n.x.assign(n.def.inputs.size(), 0.0);
+    bool run = !n.in_slots.empty() && n.in_slots.front() != 0;
+    for (std::size_t i = 1; run && i < n.in_slots.size(); ++i) run = n.in_slots[i] == n.in_slots.front() + i;
+    n.in_run = run ? n.in_slots.front() : 0;
+  }
 }
 
 std::vector<Node*> Run::nodes_of(const std::vector<std::string>& ids) {
@@ -1139,6 +1200,17 @@ std::vector<Node*> Run::nodes_of(const std::vector<std::string>& ids) {
 const toolkit::Values& Run::inputs_of(const Node& node) {
   auto& in = node.in;  // unconnected inputs stay absent and read as 0
   for (const auto& w : node.wired) {
+    if (w.source_slot) {  // a number in the run's slots (#258, E1b): absent until its source gave it
+      if (!w.source->written) {
+        in.erase(w.port->id);
+        w.slot = nullptr;
+      } else if (!w.slot) {
+        w.slot = &in.insert_or_assign(w.port->id, slots_[w.source_slot]).first->second;
+      } else {
+        *w.slot = slots_[w.source_slot];
+      }
+      continue;
+    }
     if (w.shape != outputs_shape_) {  // the outputs changed shape since it looked: again, by name
       const auto v = w.from->find(w.from_port);
       w.value = v == w.from->end() ? nullptr : &v->second;
@@ -1158,10 +1230,26 @@ const toolkit::Values& Run::inputs_of(const Node& node) {
   return in;
 }
 
-std::uint64_t Run::numbers_in(const Node& node) {
-  node.x.assign(node.def.inputs.size(), 0.0);
+Run::Numbers Run::numbers_in(const Node& node) {
+  const std::size_t n = node.def.inputs.size();
+  if (node.in_ready) {  // every input a slot, every source given (#258, E1b)
+    if (node.in_run) return {std::span<const double>(slots_.data() + node.in_run, n), node.in_mask};
+    for (std::size_t i = 0; i < n; ++i) node.x[i] = slots_[node.in_slots[i]];
+    return {node.x, node.in_mask};
+  }
+  node.x.assign(n, 0.0);
   std::uint64_t wired = 0;
+  bool ready = node.in_slotted;
   for (const auto& w : node.wired) {
+    if (w.source_slot) {
+      if (!w.source->written) {  // absent: 0, not wired
+        ready = false;
+        continue;
+      }
+      if (w.index < 64) wired |= std::uint64_t{1} << w.index;
+      node.x[w.index] = slots_[w.source_slot];
+      continue;
+    }
     if (w.shape != outputs_shape_) {
       const auto v = w.from->find(w.from_port);
       w.value = v == w.from->end() ? nullptr : &v->second;
@@ -1174,20 +1262,39 @@ std::uint64_t Run::numbers_in(const Node& node) {
     if (w.index < 64) wired |= std::uint64_t{1} << w.index;
     if (const double* v = std::get_if<double>(w.value)) node.x[w.index] = *v;  // anything else reads 0, as get_or
   }
-  if (node.def.inputs.size() > 64) wired = ~std::uint64_t{0};
-  return wired;
+  if (n > 64) wired = ~std::uint64_t{0};
+  if (ready) {  // from now on in place or by index: every source keeps giving its outputs
+    node.in_mask = wired;
+    node.in_ready = true;
+  }
+  return {node.x, wired};
 }
 
 std::span<const double> Run::model_inputs(const Continuous& c) {
-  if (c.linked) {
-    numbers_in(*c.linked);
-    return c.linked->x;
-  }
-  no_inputs_.assign(c.numeric->input_ids().size(), 0.0);
-  return no_inputs_;
+  if (c.linked) return numbers_in(*c.linked).x;
+  return {zeros_.data(), c.numeric->input_ids().size()};
 }
 
-void Run::put_numbers(Node& node) {
+std::span<double> Run::numbers_out(Node& node) {
+  const std::size_t n = node.def.outputs.size();
+  if (!node.out_slot) {
+    node.y.assign(n, 0.0);
+    return node.y;
+  }
+  const std::span<double> y(slots_.data() + node.out_slot, n);
+  std::ranges::fill(y, 0.0);
+  return y;
+}
+
+void Run::put_numbers(Node& node, std::span<const double> y) {
+  if (node.out_slot) {  // already in its slots
+    node.written = true;
+    if (!node.mirror) return;
+  }
+  put_values(node, y);
+}
+
+void Run::put_values(Node& node, std::span<const double> y) {
   const auto& ports = node.def.outputs;
   if (node.out_shape != outputs_shape_ || node.out_slots.size() != ports.size()) {
     // its outputs as its ports, each a number: the map made once, then written in place
@@ -1202,13 +1309,18 @@ void Run::put_numbers(Node& node) {
     for (const auto& p : ports) node.out_slots.push_back(&node.out->find(p.id)->second);
     node.out_shape = outputs_shape_;
   }
-  for (std::size_t j = 0; j < ports.size(); ++j) *node.out_slots[j] = node.y[j];
+  for (std::size_t j = 0; j < ports.size(); ++j) *node.out_slots[j] = y[j];
 }
 
-void Run::step_numbers(Node& node, toolkit::NumericBlock& block) {
-  const auto wired = numbers_in(node);
-  node.y.assign(node.def.outputs.size(), 0.0);
-  block.step_into(ctx_, {.in = node.x, .out = node.y, .wired_mask = wired});
+void Run::step_numbers(Node& node, toolkit::NumericBlock& block, std::span<double> out) {
+  const auto in = numbers_in(node);
+  block.step_into(ctx_, {.in = in.x, .out = out, .wired_mask = in.wired});
+}
+
+const toolkit::Values& Run::outputs_of(Node& node) {
+  if (node.out_slot && !node.mirror && node.written)
+    put_values(node, std::span<const double>(slots_.data() + node.out_slot, node.def.outputs.size()));
+  return *node.out;
 }
 
 void Run::set_outputs(toolkit::Values& out, toolkit::Values&& next) {
@@ -1417,8 +1529,12 @@ Samples Run::pass_over(const std::vector<Node*>& order) {
     if (!node.block || node.def.feedthrough || node.commented || off_hit(node)) continue;
     ctx_.node = node.id;
     const OwnDt dt(ctx_, own_dt(node));
-    if (auto* numeric = numeric_of(node)) step_numbers(node, *numeric);
-    else node.block->step(ctx_, inputs_of(node));
+    if (auto* numeric = numeric_of(node)) {
+      node.y.assign(node.def.outputs.size(), 0.0);  // not read: its outputs were given in the pass
+      step_numbers(node, *numeric, node.y);
+    } else {
+      node.block->step(ctx_, inputs_of(node));
+    }
   }
   ctx_.node = {};
   if (!logging_)
@@ -1445,11 +1561,11 @@ void Run::give_outputs(Node& node) {
     set_outputs(*node.out, std::move(out));
   } else if (node.numeric_model) {  // the same as arrays (#258): u read only with feedthrough, else all 0
     const auto& m = *node.numeric_model;
-    if (m.feedthrough()) numbers_in(node);
-    else node.x.assign(node.def.inputs.size(), 0.0);
-    node.y.assign(node.def.outputs.size(), 0.0);
-    m.outputs_into(ctx_.t, m.x(), node.x, node.y);
-    put_numbers(node);
+    const auto u =
+        m.feedthrough() ? numbers_in(node).x : std::span<const double>(zeros_.data(), node.def.inputs.size());
+    const auto y = numbers_out(node);
+    m.outputs_into(ctx_.t, m.x(), u, y);
+    put_numbers(node, y);
     return;
   } else if (node.model) {  // g(t, x, in) at the pass's time and state (#256); its inputs only with feedthrough
     set_outputs(*node.out, node.model->outputs(ctx_.t, node.model->x(),
@@ -1457,13 +1573,10 @@ void Run::give_outputs(Node& node) {
   } else if (node.object) {
     set_outputs(*node.out, node.object->read());
   } else if (auto* numeric = numeric_of(node)) {  // numbers in, numbers out: no map made (#258)
-    if (!node.def.feedthrough) {
-      node.y.assign(node.def.outputs.size(), 0.0);
-      numeric->outputs_into(node.y);  // its inputs come after the pass
-    } else {
-      step_numbers(node, *numeric);
-    }
-    put_numbers(node);
+    const auto y = numbers_out(node);
+    if (!node.def.feedthrough) numeric->outputs_into(y);  // its inputs come after the pass
+    else step_numbers(node, *numeric, y);
+    put_numbers(node, y);
     return;
   } else if (!node.def.feedthrough) {
     set_outputs(*node.out, node.block->outputs());  // its inputs come after the pass
@@ -1910,11 +2023,11 @@ toolkit::solve::State Run::crossings(double t, const toolkit::solve::State& x) {
       if (auto* numeric = numeric_of(*n)) {  // into g, no vector made (#258)
         const auto count = numeric->zero_crossing_count();
         if (count == 0) continue;
-        numbers_in(*n);
-        crossing_inputs_.insert(crossing_inputs_.end(), n->x.begin(), n->x.end());
+        const auto in = numbers_in(*n);
+        crossing_inputs_.insert(crossing_inputs_.end(), in.x.begin(), in.x.end());
         const auto at = g.size();
         g.resize(at + count, 0.0);
-        numeric->zero_crossings_into(ctx_, n->x, std::span<double>(g).subspan(at, count));
+        numeric->zero_crossings_into(ctx_, in.x, std::span<double>(g).subspan(at, count));
         crossing_owner_.insert(crossing_owner_.end(), count, std::pair<std::size_t, std::size_t>{kNoModel, 0});
         continue;
       }
@@ -1956,8 +2069,8 @@ void Run::crossing_inputs_of_owners(double t, std::vector<double>& out) {
   for (Node* n : continuous_nodes_)
     if (n->block && !asleep(n))
       if (auto* numeric = numeric_of(*n); numeric && numeric->zero_crossing_count() > 0) {
-        numbers_in(*n);
-        out.insert(out.end(), n->x.begin(), n->x.end());
+        const auto in = numbers_in(*n);
+        out.insert(out.end(), in.x.begin(), in.x.end());
       }
   for (const auto& item : continuous_)
     if (item.model && item.numeric && item.numeric->event_count() > 0) {
