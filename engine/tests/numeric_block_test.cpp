@@ -74,6 +74,19 @@ struct Leaky final : tk::NumericBlock {
   double x = 1;
 };
 
+// x' = 0 from 1, y = x; from t = 1 its state has two numbers for the one it says it has
+struct Grower final : tk::NumericBlock {
+  void step_into(const tk::Context& ctx, tk::Ports) override { grown = ctx.t >= 1; }
+  void outputs_into(std::span<double> out) const override { out[0] = x; }
+  bool feedthrough() const override { return false; }
+  std::size_t states() const override { return 1; }
+  std::vector<double> state() const override { return grown ? std::vector{x, x} : std::vector{x}; }
+  void set_state(const std::vector<double>& s) override { x = s[0]; }
+  void derivatives_into(const tk::Context&, std::span<const double>, std::span<double> dx) const override { dx[0] = 0; }
+  double x = 1;
+  bool grown = false;
+};
+
 // y = 5, at a rate of its own: every 4 s from t = 2 (its params sample_time and sample_offset)
 struct Late final : tk::NumericBlock {
   void step_into(const tk::Context&, tk::Ports ports) override { ports.out[0] = 5; }
@@ -95,6 +108,8 @@ const tk::Catalog& catalog() {
                 .params = {{.id = "sample_time", .default_value = 4}, {.id = "sample_offset", .default_value = 2}}}));
     r.add(tk::define_block<Brittle>("rig",
                                     {.type = "brittle", .label = "Brittle", .inputs = {{"u"}}, .outputs = {{"y"}}}));
+    r.add(tk::define_block<Grower>(
+        "rig", {.type = "grower", .label = "Grower", .inputs = {{"u"}}, .outputs = {{"y"}}, .feedthrough = false}));
     r.add(tk::define_block<Leaky>(
         "rig", {.type = "leaky", .label = "Leaky", .inputs = {{"u"}}, .outputs = {{"y"}}, .feedthrough = false}));
     return r;
@@ -266,4 +281,11 @@ TEST_CASE("a clock run names the block that throws, in the pass or at the solver
   const auto [at_minor, why] = failed(minor);
   CHECK(at_minor == "k");
   CHECK(why == "k: leaky");
+  // a state the solver takes of another size than the block said: the run ends there, naming it, not a step
+  // integrated over a state out of place
+  const json grows = {{"nodes", {node("k", "grower"), node("one", "constant", {{"value", 1}}), node("g", "graph")}},
+                      {"edges", {wire("one", "y", "k", "u"), wire("k", "y", "g", "in")}}};
+  const auto [grew, what] = failed(grows);
+  CHECK(grew == "k");
+  CHECK(what == "k: gave 2 states for 1");
 }

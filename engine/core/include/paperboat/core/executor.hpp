@@ -292,7 +292,16 @@ class Run {
   std::vector<Continuous> continuous_;
   std::vector<Node*> minor_;  // what the derivatives evaluate, in order: what a continuous state reads
   // the held discrete outputs the minor steps read, and their value at the last hit
-  std::vector<std::pair<PortRef, std::optional<toolkit::Value>>> held_;
+  struct Held {
+    PortRef from;
+    std::optional<toolkit::Value> last = {};
+    // a numeric source's (#258, E1b): its output's slot, and whether it had given it at the last hit, and as what
+    const Node* source = nullptr;
+    std::uint32_t slot = 0;
+    bool had = false;
+    double number = 0;
+  };
+  std::vector<Held> held_;
   bool hits_ = false;               // discrete blocks: every major step is a sample hit (the clock step)
   bool continuous_blocks_ = false;  // anything continuous (a state, or f(t) as a Sine): it follows the solver's steps
   // Logging inside a major step (#126 c, RunSettings::refine and output_step): the continuous blocks and the
@@ -318,7 +327,15 @@ class Run {
     bool on = false;  // chattering: taken at each step's end, no longer ending steps
   };
   std::map<std::pair<std::size_t, std::size_t>, Chatter> chatter_;  // by owner (kNoModel, index for a block's)
-  toolkit::solve::State crossings(double t, const toolkit::solve::State& x);
+  // The functions at (t, x) into g, which it clears first.
+  void crossings(double t, const toolkit::solve::State& x, toolkit::solve::State& g);
+  // advance()'s per step, reused from step to step (#258, E1b): the state at the step's ends, the event functions
+  // there and at a bisection's midpoint, whose each is, and which fired
+  toolkit::solve::State step_x0_, step_x1_, step_g0_, step_g1_, step_g_;
+  std::vector<std::pair<std::size_t, std::size_t>> step_owners_, step_events_;
+  std::vector<bool> step_fired_;
+  // The continuous states now, in continuous_'s order, into x (#258, E1b: a numeric block's with no vector made)
+  void states_into(toolkit::solve::State& x);
   // The event functions once per step end (#258): what the last step's end gave (end_g_), with what they were
   // functions of then (end_inputs_: the time, then each function's inputs and a Model's state, as crossings()
   // read them; end_x_: the state), is the next step's start when all of it is the same, bit for bit, after the
