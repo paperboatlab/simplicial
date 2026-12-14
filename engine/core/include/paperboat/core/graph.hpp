@@ -101,6 +101,8 @@ struct Node {
   mutable std::uint64_t in_mask = 0;
   std::uint32_t in_run = 0;
   std::vector<std::uint32_t> in_slots = {};
+  // A monitor that shows its `in` as it comes, from a slot (Run::plan_slots): sampled there, no Values read
+  const Wired* sample_wire = nullptr;
 };
 
 // A fresh instance of a signal block `node` (as it was made: lanes, if it runs as lanes), a NumericBlock's ports set
