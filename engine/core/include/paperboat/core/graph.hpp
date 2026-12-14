@@ -101,6 +101,8 @@ struct Node {
   mutable std::uint64_t in_mask = 0;
   std::uint32_t in_run = 0;
   std::vector<std::uint32_t> in_slots = {};
+  // A monitor that shows its `in` as it comes, from a slot (Run::plan_slots): sampled there, no Values read
+  const Wired* sample_wire = nullptr;
 };
 
 // A fresh instance of a signal block `node` (as it was made: lanes, if it runs as lanes), a NumericBlock's ports set
@@ -108,7 +110,10 @@ struct Node {
 std::unique_ptr<toolkit::Block> make_block(const Node& node);
 // `node`'s block as a NumericBlock (#258), its ports set from the node's BlockDef; null for any other block. Cached
 // on the node for the block it was asked for, so a block made again is looked at again.
-toolkit::NumericBlock* numeric_of(Node& node);
+toolkit::NumericBlock* numeric_of_uncached(Node& node);
+inline toolkit::NumericBlock* numeric_of(Node& node) {
+  return node.numeric_for == node.block.get() && node.block ? node.numeric : numeric_of_uncached(node);
+}
 
 // A story group's step: when a path arrives it runs the story's blocks (`pass`, set by the run) at
 // every step of the run for `seconds` (0: once), then leaves by "next" exactly `seconds` after it arrived
