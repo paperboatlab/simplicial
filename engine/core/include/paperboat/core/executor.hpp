@@ -102,13 +102,16 @@ class Run {
   // active story's end (#126) or a block's breakpoint.
   double story_step(double t);
   // Every signal block outside stories, once, in order. Returns the monitors' samples
-  // (flat records, sent by frame()).
-  Samples pass();
+  // (flat records, sent by frame()), in a buffer of the run's that the next pass() fills again (#258, E1b).
+  const Samples& pass();
   Samples pass_over(const std::vector<std::string>& order);
   Samples pass_over(const std::vector<Node*>& order);
+  // The same into `samples`, which it clears first: a buffer kept from pass to pass, no vector made (#258, E1b).
+  void pass_over_into(const std::vector<Node*>& order, Samples& samples);
   // A Scope (or a Graph) is an instrument: its samples go out on every pass, not once per frame. This
-  // sends those and returns the other monitors' samples for frame().
+  // sends those and returns the other monitors' samples for frame(); the second form keeps those in `samples`.
   Samples emit_scope_samples(Samples samples);
+  void emit_scope_samples_in(Samples& samples);
   bool is_scope_sample(const Sample& sample) const;
   // One block of a run that evaluates once: its outputs from the run's cache when nothing it
   // depends on changed since a run computed them (node.state "cached", the logs, metrics and
@@ -255,7 +258,9 @@ class Run {
   json pending_;  // the variables list with this pass's set_variable writes; null when none
   std::map<std::string, std::chrono::steady_clock::time_point, std::less<>>
       progress_sent_;  // node → last node.progress
-  double progress_framed_ = -1;  // the fraction of the last run.progress frame() sent
+  double progress_framed_ = -1;
+  // pass()'s samples, the Scopes' when a pass has others too, and log_between()'s: kept from pass to pass (#258)
+  Samples pass_samples_, scope_samples_, between_samples_;  // the fraction of the last run.progress frame() sent
   // Pacing's anchor (#219): run time pace_t_ was due at wall time pace_wall_, at settings_.speed
   // since. A speed change moves it to now, so the run neither jumps ahead nor stalls.
   std::chrono::steady_clock::time_point pace_wall_{};
@@ -327,6 +332,17 @@ class Run {
     bool on = false;  // chattering: taken at each step's end, no longer ending steps
   };
   std::map<std::pair<std::size_t, std::size_t>, Chatter> chatter_;  // by owner (kNoModel, index for a block's)
+  // Where the minor steps' blocks were evaluated last (#258, E1b): on a solver whose last evaluation is at the step's
+  // end (rk45's last stage), advance()'s f keeps the state of an evaluation at the step's end time `memo_t_`.
+  // crossings() at that very point, bit for bit, with no pass, other evaluation or param change since
+  // (`memo_valid_`), evaluates only `crossings_rest_`, the continuous blocks the minor steps don't.
+  bool memo_valid_ = false;
+  std::uint64_t memo_params_ = 0;
+  double memo_t_ = 0;
+  std::vector<double> memo_x_;
+  std::vector<Node*> crossings_rest_;
+  void memo_minor(double t, std::span<const double> x);
+  bool at_memo(double t, std::span<const double> x) const;
   // The functions at (t, x) into g, which it clears first.
   void crossings(double t, const toolkit::solve::State& x, toolkit::solve::State& g);
   // advance()'s per step, reused from step to step (#258, E1b): the state at the step's ends, the event functions

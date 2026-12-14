@@ -50,6 +50,16 @@ struct Watch final : tk::NumericBlock {
   static inline std::size_t evaluated = 0;
 };
 
+// y = u, keeping the times it was evaluated at the solver's minor steps
+struct Tally final : tk::NumericBlock {
+  void step_into(const tk::Context& ctx, tk::Ports ports) override {
+    if (ctx.minor) at.push_back(ctx.t);
+    ports.out[0] = ports.in[0];
+  }
+  bool stateless() const override { return true; }
+  static inline std::vector<double> at;
+};
+
 // y = u until t reaches 1, then it throws: a block that fails in the pass
 struct Brittle final : tk::NumericBlock {
   void step_into(const tk::Context& ctx, tk::Ports ports) override {
@@ -100,6 +110,7 @@ const tk::Catalog& catalog() {
         "rig", {.type = "mix", .label = "Mix", .inputs = {{"a"}, {"b"}}, .outputs = {{"y"}, {"wired"}}}));
     r.add(tk::define_block<Total>(
         "rig", {.type = "total", .label = "Total", .inputs = {{"u"}}, .outputs = {{"y"}}, .feedthrough = false}));
+    r.add(tk::define_block<Tally>("rig", {.type = "tally", .label = "Tally", .inputs = {{"u"}}, .outputs = {{"y"}}}));
     r.add(tk::define_block<Watch>("rig", {.type = "watch", .label = "Watch", .inputs = {{"u"}}, .outputs = {{"y"}}}));
     r.add(tk::define_block<Late>(
         "rig", {.type = "late",
@@ -231,6 +242,28 @@ TEST_CASE("a step's end gives the event functions for the next step's start: eva
     const auto seen = run_samples(graph, "g", 0.125, 1, {{"solver", "rk4"}});
     REQUIRE(seen.size() == 9);
     CHECK(Watch::evaluated == 9);  // at t = 0, then at each step's end; twice a step before
+  }
+}
+
+TEST_CASE("on rk45 a step's end takes the last stage's outputs for its event functions (#258, E1b)") {
+  // 1 → Integrator → Tally → Integrator, the Tally read at the solver's stages, and Tally → Watch, a crossing never
+  // reached. rk45's last stage is at its step's end, at the state it returns: the event functions there take the
+  // Tally's outputs as that stage left them. So at a step's end it is evaluated three times at the minor steps (rk45's
+  // sixth and seventh stages, both there, then the next step's first), not four. The first step's end is evaluated
+  // four times: the functions at its start (t = 0, not given by a step before) are evaluated after the solver's step.
+  const json graph = {{"nodes",
+                       {node("one", "constant", {{"value", 1}}), node("x", "integrator"), node("c", "tally"),
+                        node("acc", "integrator"), node("w", "watch"), node("g", "graph")}},
+                      {"edges",
+                       {wire("one", "y", "x", "u"), wire("x", "y", "c", "u"), wire("c", "y", "acc", "u"),
+                        wire("c", "y", "w", "u"), wire("w", "y", "g", "in")}}};
+  Tally::at.clear();
+  const auto seen = run_samples(graph, "g", 0.125, 1, {{"solver", "rk45"}, {"solver_options", {{"max_step", 0.125}}}});
+  REQUIRE(seen.size() == 9);
+  for (std::size_t i = 1; i + 1 < seen.size(); ++i) {
+    const double end = seen[i].first;
+    INFO("the step's end " << end);
+    CHECK(std::ranges::count(Tally::at, end) == (i == 1 ? 4 : 3));
   }
 }
 
