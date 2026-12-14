@@ -85,7 +85,7 @@ class Expression final : public NumericBlock {
   struct Source {
     enum Kind { Time, Param, Input } kind = Input;
     double value = 0;  // a param's
-    int input = -1;    // an input's place; -1: none of that name
+    int input = -1;  // an input's place; -1: none of that name
   };
   void bind() {
     const auto& ids = input_ids();
