@@ -60,6 +60,9 @@ struct Node {
     mutable std::uint64_t shape = 0;  // the outputs' shape `value` was found in; 0: not looked up
     mutable const toolkit::Value* value = nullptr;  // null: its source gives no such output
     mutable toolkit::Value* slot = nullptr;  // its place in `in`; null: not there
+    // Its source's output as a slot of the run's (#258, E1b; Run::plan): read there, not in `from`. 0: in `from`.
+    const Node* source = nullptr;
+    std::uint32_t source_slot = 0;
   };
   toolkit::Values* out = nullptr;
   std::vector<Wired> wired = {};
@@ -83,6 +86,19 @@ struct Node {
   mutable std::vector<double> x = {}, y = {};
   std::vector<toolkit::Value*> out_slots = {};
   std::uint64_t out_shape = 0;
+  // The pass on slots (#258, E1b; Run::plan, a clock run without a Step flow): a numeric block's or a numeric Model's
+  // outputs live in the run's one buffer of doubles, from `out_slot` (0: not there, its outputs are `out` alone),
+  // `written` once it gave them. `mirror`: they are written into `out` too, for a reader of Values (a monitor, a
+  // Values block). A numeric node's inputs: `in_slots` (by port; 0, the run's zero, unwired) once every source gave
+  // its outputs (`in_ready`, with the wired mask `in_mask`), read in place from `in_run` when they are one run of slots.
+  std::uint32_t out_slot = 0;
+  bool written = false;
+  bool mirror = true;
+  bool in_slotted = false;  // every wired input reads a slot
+  mutable bool in_ready = false;
+  mutable std::uint64_t in_mask = 0;
+  std::uint32_t in_run = 0;
+  std::vector<std::uint32_t> in_slots = {};
 };
 
 // A fresh instance of a signal block `node` (as it was made: lanes, if it runs as lanes), a NumericBlock's ports set

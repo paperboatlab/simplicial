@@ -140,12 +140,24 @@ class Run {
   // `next` as `out`, value by value in place when it has the same ports (no map node made or freed, the wires'
   // places stay good), else whole, with the shape bumped.
   void set_outputs(toolkit::Values& out, toolkit::Values&& next);
-  // A numeric block's inputs (#258): into node.x in port order (absent: 0), with which are wired.
-  std::uint64_t numbers_in(const Node& node);
-  // node.y into its outputs, in place.
-  void put_numbers(Node& node);
-  // Calls a numeric node's step_into: its outputs from its inputs (feedthrough), or its inputs taken.
-  void step_numbers(Node& node, toolkit::NumericBlock& block);
+  // A numeric block's inputs (#258) in port order (absent: 0), with which are wired: in place in the run's slots, or
+  // gathered into node.x. Good until the next call for this node.
+  struct Numbers {
+    std::span<const double> x;
+    std::uint64_t wired = 0;
+  };
+  Numbers numbers_in(const Node& node);
+  // Where a numeric node writes its outputs (#258, E1b): its slots, else node.y; all 0 when given.
+  std::span<double> numbers_out(Node& node);
+  // `y` (numbers_out's) as its outputs: written once (Node::written) and into its Values for a reader of Values.
+  void put_numbers(Node& node, std::span<const double> y);
+  // `y` into the node's Values, in place.
+  void put_values(Node& node, std::span<const double> y);
+  // Calls a numeric node's step_into: its outputs from its inputs into `out` (feedthrough), or its inputs taken.
+  void step_numbers(Node& node, toolkit::NumericBlock& block, std::span<double> out);
+  // A node's outputs as Values, for a host that reads them (the station ABI's on_pass): a node whose outputs live in
+  // the run's slots alone (#258, E1b) has them written there first.
+  const toolkit::Values& outputs_of(Node& node);
 
   // True once the user cancelled; logs it. The executor then returns "cancelled".
   bool cancelled();
@@ -266,7 +278,10 @@ class Run {
   };
   // A NumericModel's inputs as numbers (#258): its linked block's, else all 0.
   std::span<const double> model_inputs(const Continuous& c);
-  std::vector<double> no_inputs_ = {};
+  // The pass on slots (#258, E1b): the numeric nodes' outputs, one buffer of doubles made by plan() and never
+  // resized while the run lasts; slot 0 is always 0 (an unwired input). zeros_: as many 0s as any node has inputs.
+  std::vector<double> slots_ = {0.0};
+  std::vector<double> zeros_ = {};
   std::vector<toolkit::Entity> frame_entities_ = {};  // a frame's, reused (Run::frame)
   void sample_times();
   // dX/dt at (t, X) for every continuous state, the continuous blocks evaluated there.
@@ -348,6 +363,7 @@ class Run {
   std::map<std::string, toolkit::Values> outputs_;  // an entry per node, never erased: Node::out points into it
   std::vector<Node*> order_;  // g_.order's nodes
   void plan();
+  void plan_slots();  // the pass on slots (#258, E1b): Node::out_slot and its readers
   std::vector<Node*> nodes_of(const std::vector<std::string>& ids);
   std::map<std::string, Samples, std::less<>>
       story_samples_;  // monitor → its latest story pass's samples, until the next frame
