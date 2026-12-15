@@ -291,6 +291,9 @@ export function spawnBrowser(tmp: string, debug: number) {
       `--remote-debugging-port=${debug}`,
       `--user-data-dir=${path.join(tmp, "profile")}`,
       "--no-first-run",
+      // macOS: Chrome's cookies are sealed with a key from the login keychain, which the sandbox's HOME hasn't got, so
+      // every http page waited for it; a mock keychain instead
+      ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []),
       "about:blank",
     ],
     // stderr is kept (not ignored): Chromium says why it can't start there, e.g. "Socket path too long"
