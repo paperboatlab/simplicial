@@ -875,6 +875,12 @@ TEST_CASE("a write that fails says the folder is read-only, the disk is full, or
     fs::permissions(dir, fs::perms::owner_all);
   }
   CHECK(fs::is_empty(dir));
+  // a file where a folder should be: "not a directory" on every system, the last folder as one above it
+  std::ofstream(dir / "file") << "x";
+  CHECK(core::make_folders(dir / "file") == std::errc::not_a_directory);
+  CHECK(core::make_folders(dir / "file" / "below") == std::errc::not_a_directory);
+  CHECK_FALSE(core::make_folders(dir / "a" / "b"));
+  CHECK(fs::is_directory(dir / "a" / "b"));
   fs::remove_all(dir);
 
   const auto words = [](std::error_code why) { return std::string(core::cant_write("x.pbr", why).what()); };

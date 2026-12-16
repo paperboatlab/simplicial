@@ -25,6 +25,13 @@ std::error_code why_not_written(const fs::path& folder, std::uintmax_t bytes) {
   return !ec && space.available < bytes ? std::make_error_code(std::errc::no_space_on_device) : std::error_code();
 }
 
+std::error_code make_folders(const fs::path& folder) {
+  std::error_code ec;
+  fs::create_directories(folder, ec);
+  if (ec == std::errc::file_exists) return std::make_error_code(std::errc::not_a_directory);
+  return ec;
+}
+
 Said cant_write(const std::string& name, std::error_code why) {
   if (why == std::errc::permission_denied || why == std::errc::read_only_file_system)
     return say("simplicial.msg.folder-read-only", {{"name", name}});

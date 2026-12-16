@@ -192,8 +192,7 @@ ix::HttpResponsePtr hub_file(const Ask& a) {
     return refuse(403, say("simplicial.msg.example-read-only", {{"name", file->filename().string()}}));
   // to a temp file, then renamed: a sync client never sees half a file
   const std::string name = file->filename().string();
-  fs::create_directories(file->parent_path(), ec);
-  if (ec) return refuse(500, cant_write(name, ec));
+  if (const std::error_code made = make_folders(file->parent_path())) return refuse(500, cant_write(name, made));
   const fs::path tmp = file->string() + ".saving";
   fs::remove(tmp, ec);  // a link left at the temporary name goes, never written through
   {
@@ -307,7 +306,7 @@ ix::HttpResponsePtr results_save(const Ask& a) {
         range.is_array() && range.size() == 2 && range[0].is_number() && range[1].is_number())
       subset.range = std::pair{range[0].get<double>(), range[1].get<double>()};
     if (body.value("parameters", json(true)) == json(false)) subset.drop_parameters = {"variable", "prop"};
-    fs::create_directories(file->parent_path());
+    if (const std::error_code made = make_folders(file->parent_path())) return refuse(500, cant_write(rel, made));
     fs::remove(writing, ec);  // a link or a half file left at the temporary name goes
     if (!subset.signals && !subset.range && subset.drop_parameters.empty())  // all of it: the spool zipped as it is
       paperboat::pbr::zip_folder(spool, writing);
