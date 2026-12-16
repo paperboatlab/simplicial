@@ -519,6 +519,62 @@ TEST_CASE("StationManager check_station says when it has no Python to run the pr
   fs::remove_all(tmp_dir, ec);
 }
 
+TEST_CASE("a Mac's python3 that is Apple's stub is not run, and is missing when xcode-select -p fails") {
+  const fs::path tmp_dir = fs::temp_directory_path() / "pb_test_apple_python_stub";
+  std::error_code ec;
+  fs::remove_all(tmp_dir, ec);
+  fs::create_directories(tmp_dir / "stub", ec);
+  fs::create_directories(tmp_dir / "real", ec);
+  fs::create_directories(tmp_dir / "tools", ec);
+  const auto program = [&](const fs::path& at, const std::string& body) {
+    std::ofstream(at) << "#!/bin/sh\n" << body << "\n";
+    fs::permissions(at, fs::perms::owner_all, ec);
+  };
+  // the stub opens a window on a Mac: here it leaves a mark if it is ever run
+  program(tmp_dir / "stub" / "python3", "echo ran > '" + (tmp_dir / "stub-ran").string() + "'");
+  program(tmp_dir / "real" / "python3", "exit 0");
+  program(tmp_dir / "tools" / "tools-missing", "echo asked >> '" + (tmp_dir / "asked").string() + "'\nexit 2");
+  program(tmp_dir / "tools" / "tools-there",
+          "echo asked >> '" + (tmp_dir / "asked").string() + "'\necho /Library/Developer");
+  const auto search = [&](const std::string& path, bool stub, const std::string& tools) {
+    core::StationManager::PythonSearch where;
+    where.path = path;
+    if (stub) where.apple_stub = tmp_dir / "stub" / "python3";
+    where.xcode_select = (tmp_dir / "tools" / tools).string();
+    return where;
+  };
+  const std::string stub_dir = (tmp_dir / "stub").string(), real_dir = (tmp_dir / "real").string();
+  const auto asked = [&] { return fs::exists(tmp_dir / "asked"); };
+
+  // no tools: missing, the message names the way to get them, and the stub was never run
+  const std::string why = core::StationManager::python_missing("python3", search(stub_dir, true, "tools-missing"));
+  CHECK_THAT(why, ContainsSubstring("no python3 was found"));
+  CHECK_THAT(why, ContainsSubstring("xcode-select --install"));
+  CHECK_THAT(why, ContainsSubstring("PAPERBOAT_PYTHON"));
+  CHECK(asked());
+  // the same, when it is named, not found on the PATH
+  const std::string named =
+      core::StationManager::python_missing(tmp_dir / "stub" / "python3", search(stub_dir, true, "tools-missing"));
+  CHECK_THAT(named, ContainsSubstring("xcode-select --install"));
+  // the stub is first on the PATH, so it is the one that would run, whatever follows it
+  CHECK_THAT(core::StationManager::python_missing("python3", search(stub_dir + ":" + real_dir, true, "tools-missing")),
+             ContainsSubstring("xcode-select --install"));
+
+  // the tools are there: it is a Python
+  fs::remove(tmp_dir / "asked", ec);
+  CHECK(core::StationManager::python_missing("python3", search(stub_dir, true, "tools-there")).empty());
+  CHECK(asked());
+
+  // not the stub, or not a Mac (no stub named): xcode-select is not asked
+  fs::remove(tmp_dir / "asked", ec);
+  CHECK(core::StationManager::python_missing("python3", search(real_dir + ":" + stub_dir, true, "tools-missing"))
+            .empty());
+  CHECK(core::StationManager::python_missing("python3", search(stub_dir, false, "tools-missing")).empty());
+  CHECK_FALSE(asked());
+  CHECK_FALSE(fs::exists(tmp_dir / "stub-ran"));
+  fs::remove_all(tmp_dir, ec);
+}
+
 TEST_CASE("StationManager check_station handles broken descriptor with line accuracy") {
   const fs::path tmp_dir = fs::temp_directory_path() / "pb_test_broken_desc";
   std::error_code ec;
@@ -2092,6 +2148,29 @@ fs::path find_cli() {
 }
 }  // namespace
 
+TEST_CASE("a --port that is not a port number is an error, not an uncaught exception (#191)") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const std::vector<std::vector<std::string>> commands = {{"web", "start"},
+                                                          {"web", "restart"},
+                                                          {"web", "stop"},
+                                                          {"restart", "no_such_station"},
+                                                          {"open", "no_such_file.psf"}};
+  for (const auto& command : commands) {
+    for (const std::string port : {"x", "99999999999", "0", "70000", "-1", "80x", ""}) {
+      auto args = command;
+      args.insert(args.begin(), cli.string());
+      args.insert(args.end(), {"--port", port});
+      const auto r = core::ProcessRunner::run_sync(args);
+      INFO(command[0] << " " << command.back() << " --port '" << port << "'");
+      // a plain error exit: not the abort an uncaught std::invalid_argument ends in (SIGABRT, 134 or -6)
+      CHECK(r.exit_code == 1);
+      CHECK(r.stderr_text.find("--port takes a port number") != std::string::npos);
+      CHECK(r.stderr_text.find("terminate") == std::string::npos);
+    }
+  }
+}
+
 TEST_CASE("paperboat open validates project file and station") {
   const fs::path cli = find_cli();
   REQUIRE(fs::is_regular_file(cli));
@@ -2234,6 +2313,29 @@ TEST_CASE("paperboat open validates project file and station") {
   const std::string said = res14.stdout_text + res14.stderr_text;
   CHECK(said.find("no results written to somewhere") != std::string::npos);
   CHECK(said.find("no results written to somewhere") == said.rfind("no results written to somewhere"));
+  // a station that says why it stopped before it was up fails its start (the page says so); one that said an `error:` on
+  // the way, came up, and exited non-zero later didn't fail to start (#101)
+  const auto failed_start_on = [](const std::string& port) {
+    for (const auto& b : core::StationManager::list_starting_stations())
+      if (b.port == std::stoi(port) && b.state == "failed") return true;
+    return false;
+  };
+  const std::string early = port_for_run();
+  const auto res15 = core::ProcessRunner::run_sync(
+      {cli.string(), "run", valid_proj.string(), "--no-build", "--results", results.string(), "--port", early});
+  CHECK(res15.exit_code == 1);
+  CHECK(failed_start_on(early));
+  // the host's command line ends in --port <n>: the record it makes at that port is what a station that serves makes
+  script(
+      "echo 'error: stale' >&2\nport=$(echo \"$*\" | sed 's/.*--port \\([0-9]*\\).*/\\1/')\n"
+      "printf '{}' > \"$PAPERBOAT_RUNTIME_DIR/station-$port.json\"\nsleep 1\n"
+      "rm -f \"$PAPERBOAT_RUNTIME_DIR/station-$port.json\"\nexit 1");
+  const std::string late = port_for_run();
+  const auto res16 = core::ProcessRunner::run_sync(
+      {cli.string(), "run", valid_proj.string(), "--no-build", "--results", results.string(), "--port", late});
+  INFO(res16.stdout_text << res16.stderr_text);
+  CHECK(res16.exit_code == 1);
+  CHECK_FALSE(failed_start_on(late));
   auto res8 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--results", results.string()});
   CHECK(res8.exit_code == 2);
   CHECK(res8.stderr_text.find("--results needs a run that ends") != std::string::npos);
