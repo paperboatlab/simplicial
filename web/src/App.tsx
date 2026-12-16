@@ -1297,8 +1297,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                       // Lookout's drawers: the columns are the panels' widths (a hidden one is a slim bar: app.css)
                       ...(mode === "lookout"
                         ? {
-                            ...(hid("st") ? {} : { "--stw": `${stationW}px` }),
-                            ...(hid("fl") ? {} : { "--flw": `${flowW}px` }),
+                            ...(shut("st") ? {} : { "--stw": `${stationW}px` }),
+                            ...(shut("fl") ? {} : { "--flw": `${flowW}px` }),
                           }
                         : {}),
                     } as CSSProperties
