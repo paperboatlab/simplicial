@@ -293,6 +293,16 @@ export const testEnv = (tmp: string, more: NodeJS.ProcessEnv = {}): NodeJS.Proce
   ...more,
 });
 
+/** A stand-in `paperboat` for PAPERBOAT_BIN whose `toolkit list --json` lists `toolkits` as optional ones: where the
+ *  engine learns of them. It refuses everything else. */
+export const listingPaperboat = (tmp: string, toolkits: string[]): string => {
+  const file = path.join(tmp, "listing-paperboat");
+  const list = [{ name: "base", kind: "base" }, ...toolkits.map((name) => ({ name, kind: "optional" }))];
+  const json = JSON.stringify(list.map((t) => ({ ...t, commits: {} })));
+  fs.writeFileSync(file, `#!/bin/sh\n[ "$*" = "toolkit list --json" ] || exit 1\necho '${json}'\n`, { mode: 0o755 });
+  return file;
+};
+
 /** A station (the scratchpad unless `bin`) on `port`, in `folder`. */
 export const spawnStation = (
   port: number,
