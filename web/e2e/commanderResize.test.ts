@@ -67,6 +67,7 @@ test("Commander resizes the Board with the shared gutter with and without a stat
     };
     await cmd("Page.navigate", { url: app.url("one.psf") });
     await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("one.psf")`);
+    await until("the Station page", `!!document.querySelector(".pg-station")`);
     await key("m", "KeyM", 77, 1);
     await until("Commander", `document.querySelector(".win").dataset.mode === "commander"`);
     await settled();
