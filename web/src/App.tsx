@@ -909,7 +909,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     observer.observe(node);
     measure();
     return () => observer.disconnect();
-  }, []);
+  }, [booted]);
   const projectName = file ? stem(file.path) : state.engine;
   useEffect(() => {
     document.title = projectName ? `${project.dirty ? "● " : ""}${projectName} · Simplicial` : "Simplicial";

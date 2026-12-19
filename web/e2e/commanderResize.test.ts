@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, startApp, tempDir, testEnv } from "./harness.ts";
+import { startApp, tempDir, testEnv } from "./harness.ts";
+import { SOLVER, skip } from "./solverStation.ts";
 
 const KEY = "paperboat.height:simplicial.commander.board";
 const METRICS = `(() => {
@@ -23,7 +24,7 @@ const METRICS = `(() => {
 })()`;
 
 test("Commander resizes the Board with the shared gutter with and without a station", {
-  skip: missing,
+  skip,
   timeout: 180_000,
 }, async () => {
   const tmp = tempDir("commander-resize");
@@ -33,10 +34,10 @@ test("Commander resizes the Board with the shared gutter with and without a stat
   fs.mkdirSync(folder);
   fs.writeFileSync(
     path.join(folder, "one.psf"),
-    `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } })}\n`,
+    `${JSON.stringify({ paperboat: 1, station: { name: "solver-station" }, flow: { nodes: [], edges: [] } })}\n`,
   );
   fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ version: 1, theme: "light", scale: 1 }));
-  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }), station: { bin: SOLVER } });
   const { page } = app;
   try {
     const { cmd, run, until, settled, key, mouse } = page;
@@ -65,12 +66,22 @@ test("Commander resizes the Board with the shared gutter with and without a stat
         button: "left",
       });
     };
+    await cmd("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
     await cmd("Page.navigate", { url: app.url("one.psf") });
     await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("one.psf")`);
     await until("the Station page", `!!document.querySelector(".pg-station")`);
     await key("m", "KeyM", 77, 1);
     await until("Commander", `document.querySelector(".win").dataset.mode === "commander"`);
     await settled();
+    await until(
+      "the Board's available height",
+      `Number(document.querySelector(".commander-board-split .split-handle")?.getAttribute("aria-valuemax")) > 330`,
+    );
 
     const before = await run<{
       size: number;
@@ -84,7 +95,7 @@ test("Commander resizes the Board with the shared gutter with and without a stat
     }>(METRICS);
     assert.equal(before.size, 330, "the Board starts at its default height");
     assert.ok(before.station && before.station.w > 0, "the Station page is shown beside Flow");
-    assert.ok(before.max >= before.size, "the Board starts within the available height");
+    assert.ok(before.max > before.size, "the mounted Station page lets the Board grow beyond its default height");
     const variableHandle = `document.querySelector('.panel-handle[aria-label="Variables width"]')`;
     assert.ok(await run<boolean>(`!!${variableHandle}`), "the Variables panel has its kit width handle");
     await drag(variableHandle, 48, 0);
@@ -102,18 +113,24 @@ test("Commander resizes the Board with the shared gutter with and without a stat
     assert.equal(beforeBoard.vars.w, before.vars.w, "double-click restores the Variables width");
 
     const handle = `document.querySelector(".commander-board-split .split-handle")`;
-    await drag(handle, 0, -96);
+    const growBy = Math.min(96, beforeBoard.max - beforeBoard.size);
+    assert.ok(growBy > 0, "the Board has room to grow");
+    await drag(handle, 0, -growBy);
     await settled();
 
     const resized = await run<typeof beforeBoard>(METRICS);
-    assert.equal(resized.size, beforeBoard.size + 96, "dragging the gutter grows the Board by the pointer distance");
+    assert.equal(
+      resized.size,
+      beforeBoard.size + growBy,
+      "dragging the gutter grows the Board by the pointer distance",
+    );
     assert.equal(resized.board.h, resized.size, "the Board panel follows the divider");
     assert.ok(resized.pages.h < beforeBoard.pages.h, "the editing pages give room to the Board");
     assert.equal(resized.station?.w, beforeBoard.station?.w, "the Station and Flow split keeps its layout");
     assert.equal(resized.flow.w, beforeBoard.flow.w, "the Station and Flow split keeps its layout");
     assert.equal(JSON.parse(await run<string>(`localStorage.getItem(${JSON.stringify(KEY)})`)), resized.size);
 
-    await run(`document.querySelector(${JSON.stringify(handle)}).focus()`);
+    await run(`${handle}.focus()`);
     await key("Home", "Home", 36);
     await settled();
     const minimum = await run<typeof resized>(METRICS);
