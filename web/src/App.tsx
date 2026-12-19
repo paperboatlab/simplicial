@@ -21,6 +21,7 @@ import {
   ExampleBanner,
   PageRail,
   Search,
+  Split,
   Toasts,
   EXAMPLES_TO_INSTALL_LABEL,
   exampleCommands,
@@ -36,6 +37,9 @@ import {
   useShortcuts,
   useTheme,
   useToasts,
+  pageZoom,
+  readStored,
+  writeStored,
   valueText,
   type NotchHandle,
   type SearchItem,
@@ -206,6 +210,9 @@ const ISSUES = "https://github.com/paperboatlab/simplicial/issues/new";
 
 /** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 }; // clear of the canvas tools
+const BOARD_HEIGHT = 330,
+  BOARD_HEIGHT_MIN = 200,
+  BOARD_HEIGHT_KEY = "paperboat.height:simplicial.commander.board";
 
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { state, send, subscribe, log, open: openFlow, replay } = useEngine(URL_);
@@ -264,6 +271,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [still, setStill] = useState(true); // nothing moves at start-up: the saved layout is simply there
   const conKey = useRef<HTMLButtonElement>(null);
   const flowBody = useRef<HTMLDivElement>(null);
+  const pcol = useRef<HTMLDivElement>(null);
+  const [pcolHeight, setPcolHeight] = useState(0);
+  const [boardHeadHeight, setBoardHeadHeight] = useState(36);
+  const [boardHeight, setBoardHeight] = useState(
+    () =>
+      readStored(BOARD_HEIGHT_KEY, (v): v is number => typeof v === "number" && v >= BOARD_HEIGHT_MIN && v <= 4000) ??
+      BOARD_HEIGHT,
+  );
   const mouse = useRef<{ x: number; y: number } | null>(null);
 
   const running = state.run?.status === "running";
@@ -878,6 +893,23 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const f = requestAnimationFrame(() => requestAnimationFrame(() => setStill(false)));
     return () => cancelAnimationFrame(f);
   }, [booted]);
+  useEffect(() => {
+    const node = pcol.current;
+    if (!node) return;
+    const measure = () => {
+      const zoom = pageZoom();
+      setPcolHeight(node.getBoundingClientRect().height / zoom);
+      const head = node.querySelector<HTMLElement>(".pg-board > .panel > .panel-head");
+      if (head) {
+        const height = head.getBoundingClientRect().height / zoom;
+        if (height) setBoardHeadHeight(height);
+      }
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return () => observer.disconnect();
+  }, []);
   const projectName = file ? stem(file.path) : state.engine;
   useEffect(() => {
     document.title = projectName ? `${project.dirty ? "● " : ""}${projectName} · Simplicial` : "Simplicial";
@@ -900,6 +932,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     ...rowOf(mode, station, { st: stationW, fl: flowW, r: varsW }),
   });
   const shut = (p: Pane) => !!fit.hidden[p];
+  const boardHeightMax = pcolHeight ? Math.floor(pcolHeight * 0.6) : BOARD_HEIGHT;
+  const boardSize = Math.min(boardHeight, Math.max(BOARD_HEIGHT_MIN, boardHeightMax));
+  const boardSplitSize = shut("bd") ? boardHeadHeight : boardSize;
+  const keepBoardHeight = (height: number) => {
+    setBoardHeight(height);
+    writeStored(BOARD_HEIGHT_KEY, height);
+  };
   // Focus mode (Ctrl Shift F, View › Focus mode; paperboat-ui#67): every drawer of every view mode collapses (the
   // Variables, Navigator's; Commander's Board drawer; Lookout's Station and Flow drawers), so a mode switched to is
   // focused too; the same key opens them again as they were. The rail and the bar stay.
@@ -1425,6 +1464,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   </div>
                 )}
                 <div
+                  ref={pcol}
                   className="pcol"
                   hidden={showStart}
                   style={
@@ -1440,89 +1480,104 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     } as CSSProperties
                   }
                 >
-                  {station && (
-                    <StationPanel
+                  <Split
+                    className="commander-board-split"
+                    direction="column"
+                    sized="end"
+                    size={boardSplitSize}
+                    defaultSize={BOARD_HEIGHT}
+                    min={BOARD_HEIGHT_MIN}
+                    max={boardHeightMax}
+                    otherMin={240}
+                    onSize={keepBoardHeight}
+                    label="Board height"
+                  >
+                    <div className="commander-pages">
+                      {station && (
+                        <StationPanel
+                          state={state}
+                          send={send}
+                          view={stationView}
+                          inert={inert("station")}
+                          focus={shownPage === "station"}
+                          drawer={drawer("st", mode === "lookout")}
+                          locked={running || example}
+                          changed={changes.overrides.objects}
+                          onBlock={showBlock}
+                          vars={vars}
+                        />
+                      )}
+                      <FlowPanel
+                        inert={inert("flow")}
+                        focus={shownPage === "flow"}
+                        drawer={drawer("fl", mode === "lookout")}
+                        file={file ? fileName : "untitled.psf"}
+                        where={file ? [ws?.name, file.path].filter(Boolean).join(" · ") : "Not saved yet"}
+                        dirty={project.dirty}
+                        live={!!liveFlow}
+                        sharing={
+                          original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT
+                            ? sharing.control(project)
+                            : undefined
+                        }
+                        locked={lock}
+                        onLibrary={() => open("library")}
+                        body={flowBody}
+                        mouse={mouse}
+                        runStates={runStates}
+                        onBlocks={onBlocks}
+                        vars={vars}
+                        sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
+                        blocks={state.blocks}
+                        connectors={state.connectors}
+                        nodes={nodes}
+                        edges={edges}
+                        setNodes={setNodes}
+                        setEdges={setEdges}
+                        onNodesChange={onNodesChange}
+                        onEdgesChange={onEdgesChange}
+                        active={booted && flowInView}
+                        minimap={minimap && mode === "navigator" && shownPage === "flow"}
+                        level={level}
+                        setLevel={setLevel}
+                        lock={lock || inLinked}
+                        controls={flow}
+                        onQuickAdd={quickAdd}
+                        onMask={setMaskOf}
+                        fit={FIT}
+                        onLocate={locate}
+                      />
+                    </div>
+                    <BoardPanel
+                      inert={inert("board")}
+                      focus={shownPage === "board"}
+                      main={mode === "lookout"}
+                      drawer={drawer("bd", mode === "commander")}
+                      folded={mode === "commander" && hid("bd")}
+                      onArrange={arrangeBoard}
                       state={state}
                       send={send}
-                      view={stationView}
-                      inert={inert("station")}
-                      focus={shownPage === "station"}
-                      drawer={drawer("st", mode === "lookout")}
-                      locked={running || example}
-                      changed={changes.overrides.objects}
+                      monitors={monitors}
+                      layout={layout}
+                      custom={!!saved}
+                      onSave={setBoard}
+                      arrange={arranging}
                       onBlock={showBlock}
-                      vars={vars}
+                      taps={taps}
+                      onTap={tap}
+                      saveResults={{
+                        why: resultsWhy,
+                        run: (monitor, range) => askResults({ monitor, range }),
+                      }}
+                      onToolkits={
+                        WITHOUT
+                          ? undefined
+                          : (name) => {
+                              dispatch({ type: "dialogs/toolkits", asked: name });
+                            }
+                      }
                     />
-                  )}
-                  <FlowPanel
-                    inert={inert("flow")}
-                    focus={shownPage === "flow"}
-                    drawer={drawer("fl", mode === "lookout")}
-                    file={file ? fileName : "untitled.psf"}
-                    where={file ? [ws?.name, file.path].filter(Boolean).join(" · ") : "Not saved yet"}
-                    dirty={project.dirty}
-                    live={!!liveFlow}
-                    sharing={
-                      original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT
-                        ? sharing.control(project)
-                        : undefined
-                    }
-                    locked={lock}
-                    onLibrary={() => open("library")}
-                    body={flowBody}
-                    mouse={mouse}
-                    runStates={runStates}
-                    onBlocks={onBlocks}
-                    vars={vars}
-                    sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
-                    blocks={state.blocks}
-                    connectors={state.connectors}
-                    nodes={nodes}
-                    edges={edges}
-                    setNodes={setNodes}
-                    setEdges={setEdges}
-                    onNodesChange={onNodesChange}
-                    onEdgesChange={onEdgesChange}
-                    active={booted && flowInView}
-                    minimap={minimap && mode === "navigator" && shownPage === "flow"}
-                    level={level}
-                    setLevel={setLevel}
-                    lock={lock || inLinked}
-                    controls={flow}
-                    onQuickAdd={quickAdd}
-                    onMask={setMaskOf}
-                    fit={FIT}
-                    onLocate={locate}
-                  />
-                  <BoardPanel
-                    inert={inert("board")}
-                    focus={shownPage === "board"}
-                    main={mode === "lookout"}
-                    drawer={drawer("bd", mode === "commander")}
-                    folded={mode === "commander" && hid("bd")}
-                    onArrange={arrangeBoard}
-                    state={state}
-                    send={send}
-                    monitors={monitors}
-                    layout={layout}
-                    custom={!!saved}
-                    onSave={setBoard}
-                    arrange={arranging}
-                    onBlock={showBlock}
-                    taps={taps}
-                    onTap={tap}
-                    saveResults={{
-                      why: resultsWhy,
-                      run: (monitor, range) => askResults({ monitor, range }),
-                    }}
-                    onToolkits={
-                      WITHOUT
-                        ? undefined
-                        : (name) => {
-                            dispatch({ type: "dialogs/toolkits", asked: name });
-                          }
-                    }
-                  />
+                  </Split>
                 </div>
                 {!showStart && notch}
               </div>
