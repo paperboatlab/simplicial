@@ -275,6 +275,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const flowBody = useRef<HTMLDivElement>(null);
   const pcol = useRef<HTMLDivElement>(null);
   const [splitHeight, setSplitHeight] = useState(0);
+  const [splitHandleHeight, setSplitHandleHeight] = useState(0);
   const [boardHeadHeight, setBoardHeadHeight] = useState(36);
   const [boardHeight, setBoardHeight] = useState(
     () =>
@@ -899,9 +900,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const node = pcol.current;
     if (!node) return;
     const split = node.querySelector<HTMLElement>(".commander-board-split");
+    const handle = split?.querySelector<HTMLElement>(".split-handle");
     const measure = () => {
       const zoom = pageZoom();
       setSplitHeight((split ?? node).getBoundingClientRect().height / zoom);
+      setSplitHandleHeight(handle ? handle.getBoundingClientRect().height / zoom : 0);
       const head = node.querySelector<HTMLElement>(".pg-board > .panel > .panel-head");
       if (head) {
         const height = head.getBoundingClientRect().height / zoom;
@@ -911,6 +914,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     if (split) observer.observe(split);
+    if (handle) observer.observe(handle);
     measure();
     return () => observer.disconnect();
   }, [booted]);
@@ -937,10 +941,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   });
   const shut = (p: Pane) => !!fit.hidden[p];
   const boardHeightMax = splitHeight ? Math.floor(splitHeight * 0.6) : BOARD_HEIGHT;
+  const boardSplitOtherMin = BOARD_PAGES_MIN + splitHandleHeight;
   const boardSize = Math.min(
     boardHeight,
     splitHeight
-      ? maxSize({ min: BOARD_HEIGHT_MIN, max: boardHeightMax, otherMin: BOARD_PAGES_MIN, total: splitHeight })
+      ? maxSize({ min: BOARD_HEIGHT_MIN, max: boardHeightMax, otherMin: boardSplitOtherMin, total: splitHeight })
       : BOARD_HEIGHT,
   );
   const boardSplitSize = shut("bd") ? boardHeadHeight : boardSize;
@@ -1497,7 +1502,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     defaultSize={BOARD_HEIGHT}
                     min={BOARD_HEIGHT_MIN}
                     max={boardHeightMax}
-                    otherMin={BOARD_PAGES_MIN}
+                    otherMin={boardSplitOtherMin}
                     onSize={keepBoardHeight}
                     label="Board height"
                   >

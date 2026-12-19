@@ -8,6 +8,7 @@ import { missing, startApp, tempDir, testEnv, type Page } from "./harness.ts";
 import { SOLVER, skip } from "./solverStation.ts";
 
 const KEY = "paperboat.height:simplicial.commander.board";
+const PAGES_MIN = 240;
 const METRICS = `(() => {
   const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
   const handle = document.querySelector(".commander-board-split .split-handle");
@@ -17,6 +18,7 @@ const METRICS = `(() => {
     min: Number(handle?.getAttribute("aria-valuemin")),
     max: Number(handle?.getAttribute("aria-valuemax")),
     total: box(document.querySelector(".commander-board-split")).h,
+    handle: box(handle),
     board: box(document.querySelector(".pg-board > .panel")),
     pages: box(document.querySelector(".commander-pages")),
     station: document.querySelector(".pg-station") ? box(document.querySelector(".pg-station")) : null,
@@ -32,6 +34,7 @@ type Metrics = {
   min: number;
   max: number;
   total: number;
+  handle: { h: number };
   board: { h: number };
   pages: { h: number };
   station: { w: number } | null;
@@ -93,6 +96,25 @@ async function checkShortWindows(page: Page, desired: number) {
     assert.equal(short.board.h, short.size, "the Board panel follows its controlled size");
     assert.ok(short.pages.h > 0, "the editing pages remain available while the Board is constrained");
     assert.equal(short.stored, desired, "viewport constraints do not overwrite the saved Board height");
+    if (height === 650) {
+      assert.ok(
+        short.total >= short.min + PAGES_MIN + short.handle.h,
+        "the split has room for both pane minima and its measured gutter",
+      );
+      assert.equal(
+        short.max,
+        Math.max(short.min, Math.min(Math.floor(short.total * 0.6), short.total - PAGES_MIN - short.handle.h)),
+        "the advertised maximum reserves the editing minimum and actual gutter",
+      );
+      assert.equal(short.size, short.max, "the Board uses all remaining space without reducing the page minimum");
+      assert.ok(short.pages.h >= PAGES_MIN, `editing pages are ${short.pages.h}px, below their ${PAGES_MIN}px minimum`);
+    } else {
+      assert.ok(
+        short.total < short.min + PAGES_MIN + short.handle.h,
+        "this shorter window cannot fit both pane minima and its measured gutter",
+      );
+      assert.equal(short.size, short.min, "the Board keeps its own minimum when both pane minima cannot fit");
+    }
   }
 
   await cmd("Emulation.setDeviceMetricsOverride", {
@@ -224,7 +246,7 @@ test("Commander resizes the Board with the shared gutter with and without a stat
   }
 });
 
-test("Commander keeps the Board inside the advertised limit in short stationless windows", {
+test("Commander preserves the editing-page minimum in short stationless windows", {
   skip: missing,
   timeout: 180_000,
 }, async () => {
