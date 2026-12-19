@@ -38,6 +38,7 @@ import {
   useTheme,
   useToasts,
   pageZoom,
+  maxSize,
   readStored,
   writeStored,
   valueText,
@@ -212,6 +213,7 @@ const ISSUES = "https://github.com/paperboatlab/simplicial/issues/new";
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 }; // clear of the canvas tools
 const BOARD_HEIGHT = 330,
   BOARD_HEIGHT_MIN = 200,
+  BOARD_PAGES_MIN = 240,
   BOARD_HEIGHT_KEY = "paperboat.height:simplicial.commander.board";
 
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
@@ -272,7 +274,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const conKey = useRef<HTMLButtonElement>(null);
   const flowBody = useRef<HTMLDivElement>(null);
   const pcol = useRef<HTMLDivElement>(null);
-  const [pcolHeight, setPcolHeight] = useState(0);
+  const [splitHeight, setSplitHeight] = useState(0);
   const [boardHeadHeight, setBoardHeadHeight] = useState(36);
   const [boardHeight, setBoardHeight] = useState(
     () =>
@@ -896,9 +898,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   useEffect(() => {
     const node = pcol.current;
     if (!node) return;
+    const split = node.querySelector<HTMLElement>(".commander-board-split");
     const measure = () => {
       const zoom = pageZoom();
-      setPcolHeight(node.getBoundingClientRect().height / zoom);
+      setSplitHeight((split ?? node).getBoundingClientRect().height / zoom);
       const head = node.querySelector<HTMLElement>(".pg-board > .panel > .panel-head");
       if (head) {
         const height = head.getBoundingClientRect().height / zoom;
@@ -907,6 +910,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     };
     const observer = new ResizeObserver(measure);
     observer.observe(node);
+    if (split) observer.observe(split);
     measure();
     return () => observer.disconnect();
   }, [booted]);
@@ -932,8 +936,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     ...rowOf(mode, station, { st: stationW, fl: flowW, r: varsW }),
   });
   const shut = (p: Pane) => !!fit.hidden[p];
-  const boardHeightMax = pcolHeight ? Math.floor(pcolHeight * 0.6) : BOARD_HEIGHT;
-  const boardSize = Math.min(boardHeight, Math.max(BOARD_HEIGHT_MIN, boardHeightMax));
+  const boardHeightMax = splitHeight ? Math.floor(splitHeight * 0.6) : BOARD_HEIGHT;
+  const boardSize = Math.min(
+    boardHeight,
+    splitHeight
+      ? maxSize({ min: BOARD_HEIGHT_MIN, max: boardHeightMax, otherMin: BOARD_PAGES_MIN, total: splitHeight })
+      : BOARD_HEIGHT,
+  );
   const boardSplitSize = shut("bd") ? boardHeadHeight : boardSize;
   const keepBoardHeight = (height: number) => {
     setBoardHeight(height);
@@ -1488,7 +1497,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     defaultSize={BOARD_HEIGHT}
                     min={BOARD_HEIGHT_MIN}
                     max={boardHeightMax}
-                    otherMin={240}
+                    otherMin={BOARD_PAGES_MIN}
                     onSize={keepBoardHeight}
                     label="Board height"
                   >
