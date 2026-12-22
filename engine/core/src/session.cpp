@@ -98,6 +98,11 @@ json fit_to_schema(json msg, const SchemaKeys& keys) {
 // A station a hub is shared with admits only the gateway's connections (station_access): each is a person of the hub,
 // not the host, whatever they send.
 bool shared_station() { return std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr; }
+// The hub a shared station is of: `paperboat share` starts it there. "" for a station that isn't shared.
+std::filesystem::path shared_hub() {
+  std::error_code ec;
+  return shared_station() ? std::filesystem::current_path(ec) : std::filesystem::path();
+}
 }  // namespace
 
 void set_schema_keys(SchemaKeys keys) {
@@ -137,7 +142,9 @@ struct Session::State {
   // Only the graph sent to the engine needs this context. Keep the saved graph portable.
   json graph_with_flow_folder(const json& msg) const {
     json graph = msg.value("graph", json::object());
-    const std::filesystem::path file = msg.value("flow_file", page->initial_flow.string());
+    std::filesystem::path file = msg.value("flow_file", page->initial_flow.string());
+    // a shared hub's people name their flow by its path in the hub: where that is on the host is not theirs to know
+    if (!hub.empty() && !file.empty() && file.is_relative()) file = hub / file;
     if (file.is_absolute() && graph.is_object()) graph["flow_dir"] = file.parent_path().generic_string();
     return graph;
   }
@@ -146,7 +153,9 @@ struct Session::State {
   toolkit::KeySet pressed;  // pressed since the run last read the keys: a short tap still shows for one pass
   json station;
   json variables;  // the list (#36): the station's defaults until the UI sets its own
-  std::filesystem::path folder;  // the folder the page has open (`workspace`), "" for none: read by opened()
+  // A shared scratchpad reads its hub, whatever folder a person names (their `workspace` is refused); "" elsewhere.
+  const std::filesystem::path hub = info.opened_folder ? shared_hub() : std::filesystem::path();
+  std::filesystem::path folder = hub;  // the folder the page has open (`workspace`), "" for none: read by opened()
   std::optional<json> tuned;  // the list the UI sent during a run (#75), until the run takes it
   std::optional<double> speed;  // the speed the UI asked for during a run (run.speed, #219), until the run takes it
   std::shared_ptr<RunResults> results;  // the run's results (simplicial#465), told when something live feeds it

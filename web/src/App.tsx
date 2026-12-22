@@ -1302,8 +1302,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (mode === "commander" && hid("bd")) fit.toggle("bd", false); // a run is watched on the Board
     send({
       type: "graph.run",
+      // a shared hub's people name the flow by its path in the hub: the station knows where that is
       flow_file:
-        file && pickRoot?.hub.path ? `${pickRoot.hub.path}/${file.path}` : !file && launchFlow.current ? undefined : "",
+        file && GUEST
+          ? file.path
+          : file && pickRoot?.hub.path
+            ? `${pickRoot.hub.path}/${file.path}`
+            : !file && launchFlow.current
+              ? undefined
+              : "",
       graph: resolveMasks(toGraph(nodes, edges, state.loaded?.flow)),
       ...(state.station ? { station: state.station } : {}),
       ...(Object.keys(runSettings).length ? { settings: runSettings } : {}),

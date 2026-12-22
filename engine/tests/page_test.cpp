@@ -448,3 +448,37 @@ TEST_CASE("a shared station refuses what is the host's before anything runs, and
   REQUIRE(await([&] { return relaunches == 1; }));  // the shared one's never came: it was refused
   std::filesystem::remove_all(dir);
 }
+
+// The scratchpad of a shared hub is started in it (`paperboat share`): that is the folder its blocks read.
+TEST_CASE("a shared scratchpad reads the hub it was started in, never a folder a person names") {
+  const auto base = std::filesystem::temp_directory_path() /
+                    ("pb-page-hub-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(base / "hub" / "flows");
+  std::filesystem::create_directories(base / "other");
+  const auto hub = std::filesystem::canonical(base / "hub"), other = std::filesystem::canonical(base / "other");
+  struct Back {
+    std::filesystem::path was = std::filesystem::current_path();
+    ~Back() {
+      std::filesystem::current_path(was);
+      unsetenv("PAPERBOAT_STATION_TOKEN");
+    }
+  } const back;
+  std::filesystem::current_path(hub);
+  const json analysis = {
+      {"type", "analysis.request"}, {"id", "a"}, {"graph", json::object()}, {"flow_file", "flows/swing.psf"}};
+  for (const bool shared : {true, false}) {
+    INFO((shared ? "shared" : "desktop"));
+    if (shared) setenv("PAPERBOAT_STATION_TOKEN", "test-token", 1);
+    else unsetenv("PAPERBOAT_STATION_TOKEN");
+    Asked asked;
+    asked.opens_folder = true;
+    core::Session session(std::make_unique<CannedPage>(asked), [](const std::string&) {});
+    session.on_message(json{{"type", "workspace"}, {"folder", other.string()}}.dump());
+    session.on_message(analysis.dump());
+    CHECK(asked.reads == (shared ? hub : other).string());
+    // a flow's own folder, which the files its blocks name are beside: the hub's person says it from the hub
+    CHECK(asked.last_analysis.at("graph").value("flow_dir", "") == (shared ? (hub / "flows").generic_string() : ""));
+  }
+  std::filesystem::current_path(back.was);
+  std::filesystem::remove_all(base);
+}
