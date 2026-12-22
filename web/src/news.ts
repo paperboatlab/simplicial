@@ -1,7 +1,8 @@
 // What the page tells in a toast (the kit's useToasts; ui-example.html §10): work in the background and its
 // end. Losing the station (working while it reconnects, then done on the same toast), a run that ends in
 // a fault, and a toolkit installed, updated or removed anywhere (paperboat#258): a station that uses it runs the
-// blocks it loaded until it restarts, so the toast offers Restart station or Later; one it needs that was removed is
+// blocks it loaded until it restarts, so the toast offers Restart station or Later (in a shared hub only the host can, and
+// the toast says who); one it needs that was removed is
 // said missing, with no Restart (it couldn't start without it). The Console keeps the lines; a
 // failure's detail points there.
 import { useEffect, useRef } from "react";
@@ -19,8 +20,9 @@ const FROM: Record<string, string> = { launcher: "the Launcher", terminal: "the 
 const fromWords = (f: string) =>
   f.startsWith("tui:") ? "the terminal" : (FROM[f] ?? (f ? f[0].toUpperCase() + f.slice(1) : "the terminal"));
 
-/** The news between two states of the engine, if any. */
-export function news(was: Seen, now: Seen): News[] {
+/** The news between two states of the engine, if any. `restarts`: this page may restart the station (not in a shared
+ *  hub). */
+export function news(was: Seen, now: Seen, restarts = true): News[] {
   const out: News[] = [];
   if (was.connection === "open" && now.connection === "closed") {
     out.push({
@@ -60,11 +62,11 @@ export function news(was: Seen, now: Seen): News[] {
     const detail = missing.length
       ? `${station} needs ${missing.join(", ")} to start again; it keeps the blocks it loaded until then`
       : uses
-        ? `${station} runs the old blocks until it restarts`
+        ? `${station} runs the old blocks until ${restarts ? "it restarts" : "the host restarts it"}`
         : c.added.length
           ? "a station that uses it loads it when it starts"
           : "a station that used it needs it again to start";
-    const offer = uses && !missing.length;
+    const offer = restarts && uses && !missing.length;
     const said = { what: detail, from: fromWords(c.from) };
     const t =
       names.length > 1
@@ -104,7 +106,7 @@ export function useNews(
   const was = useRef<Seen>(state);
   const lost = useRef<number | undefined>(undefined);
   useEffect(() => {
-    for (const { about, restart: offer, ...t } of news(was.current, state)) {
+    for (const { about, restart: offer, ...t } of news(was.current, state, Boolean(restart))) {
       if (about === "toolkit") {
         show({
           ...t,

@@ -18,6 +18,7 @@ import {
 import { ImageInstrument, Instrument as Frame } from "@paperboatlab/ui/plot";
 import { Component, useEffect, useMemo } from "react";
 import { consoleLines, sceneOf, type EngineState } from "../engine.ts";
+import { GUEST } from "../hubs.ts";
 import type { BoardLayout, ClientMsg, ParamValue, Variables } from "../protocol.ts";
 import type { Monitor } from "./boardLayout.ts";
 import { fallbackView, missingPart } from "./fallback.ts";
@@ -94,7 +95,12 @@ function MissingPart({
         </Key>
       )}
       {!installed && onToolkits && (
-        <Key size="sm" onClick={() => onToolkits(toolkit)}>
+        <Key
+          size="sm"
+          disabled={GUEST}
+          title={GUEST ? "Only the host can install toolkits" : undefined}
+          onClick={() => onToolkits(toolkit)}
+        >
           Install…
         </Key>
       )}
