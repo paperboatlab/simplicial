@@ -173,7 +173,8 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   fs::path target;
   std::string package_sha256;
   if (!root.empty()) {
-    const auto at = hubs::inside(root, rel);
+    // "." is the folder itself: a station's folder opened as the window's folder, its flow in it
+    const auto at = rel == "." ? std::optional(fs::weakly_canonical(root, ec)) : hubs::inside(root, rel);
     if (!at ||
         !(at->extension() == ".pst" ? fs::is_regular_file(*at, ec) : fs::is_regular_file(*at / "station.toml", ec)))
       return refuse(400, say("simplicial.msg.not-a-station"));

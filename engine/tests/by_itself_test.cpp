@@ -293,6 +293,12 @@ TEST_CASE("the page server starts a changed station only when a person asks") {
   CHECK(answer.find("\"waits\":true") != std::string::npos);
   CHECK_FALSE(fs::exists(record));
 
+  // a station's folder opened as the window's folder, where a flow names its station "."
+  const fs::path own = cpp_station(pc.root / "bench");
+  const std::string itself = "/__paperboat/station/start?folder=" + own.string() + "&path=.";
+  CHECK(posted(port, itself).find("\"waits\":true") != std::string::npos);
+  CHECK(posted(port, itself + "&asked=1").find("\"port\":") != std::string::npos);
+
   // the person presses Start: the station is started (its build has no paperboat here and fails), and remembered
   CHECK(posted(port, route + "&asked=1").find("\"port\":") != std::string::npos);
   for (int i = 0; i < 200 && !fs::exists(record); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
