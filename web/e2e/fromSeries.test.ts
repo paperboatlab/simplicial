@@ -42,11 +42,13 @@ const FLOW = {
     ],
     edges: [{ from: ["src", "y"], to: ["shown", "in"] }],
   },
-  run: { duration: 1 },
+  // in step with the clock, so the card is seen locked while it runs
+  run: { duration: 3, speed: 1 },
 };
 const NODE = `document.querySelector('.react-flow__node[data-id="src"]')`;
 const pick = (signal: string) =>
-  `[...${NODE}.querySelectorAll(".series-file .pb-results-picker button")].find((b) => b.querySelector(".id")?.textContent === ${JSON.stringify(signal)})`;
+  `${NODE}.querySelector('.series-file .pb-results-picker button[data-signal="${signal}"]')`;
+const readable = `[...${NODE}.querySelectorAll('input[aria-label="file"]')].map((i) => i.scrollWidth <= i.clientWidth).join()`;
 const outputs = `${NODE}.querySelectorAll(".react-flow__handle.source").length`;
 const fits = `[...${NODE}.querySelectorAll(".series-file .pb-results-picker, .series-file canvas")].every((e) => e.getBoundingClientRect().right <= ${NODE}.getBoundingClientRect().right + 1)`;
 
@@ -76,11 +78,17 @@ for (const theme of ["light", "dark"]) {
       await page.until("the small picture", `${NODE}.querySelector(".series-file canvas")`);
       await page.settled();
       assert.equal(await page.run<number>(outputs), 1);
+      assert.equal(await page.run<string>(readable), "true", "the file's path reads whole");
+      assert.equal(await page.run<string>(`${pick("u_cmd")}.querySelector(".id").textContent`), "", "its name once");
       assert.ok(await page.run<boolean>(fits), "the card holds its picker and picture");
       await page.run(`${NODE}.querySelector(".series-file canvas").dataset.of = "u_cmd"`);
       await shot(page, `from-series-card-${theme}`);
       // a run plays it: the Display ends on the command's last sample
       await page.key("r", "KeyR", 82, 2); // Ctrl R: run
+      await page.until(
+        "the signal's name while the flow is locked",
+        `!${pick("u_cmd")} && ${NODE}.querySelector(".series-file .series-signal")?.textContent === "u_cmd"`,
+      );
       const card = `[...document.querySelectorAll(".pg-board .board-grid > .board-cell")].find((c) => c.querySelector("figcaption b")?.textContent.trim() === "shown")`;
       await page.until(
         "the played value",
@@ -88,6 +96,8 @@ for (const theme of ["light", "dark"]) {
         30000,
       );
       // a port per column, named by the signal's labels
+      await page.until("the picker back after the run", pick("pos"), 30000);
+      await page.settled();
       await page.mouse(pick("pos"));
       await page.mouse(
         `[...${NODE}.querySelectorAll(".series-file [role=radio]")].find((b) => b.textContent === "A port per column")`,

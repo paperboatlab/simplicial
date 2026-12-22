@@ -48,12 +48,14 @@ export function SeriesParams({
           onChange={(form) => set({ form })}
         />
       </div>
-      {defs.filter((d) => d.id === "file").map(row)}
+      <div className="series-row">{defs.filter((d) => d.id === "file").map(row)}</div>
       {(read.loading || read.why || read.results) && (
         <div className="series-file nodrag nowheel">
           {read.loading && <p className="series-note">Reading the file…</p>}
           {read.why && <p className="series-note">{read.why}</p>}
           {read.results && !disabled && <SignalPicker results={read.results} value={signal} onPick={pick} />}
+          {/* a locked card has no picker: the signal's name stays */}
+          {disabled && picked && <p className="series-signal">{picked.name ?? picked.id}</p>}
           {read.results && signal && !picked && (
             <p className="series-note warn">No signal {signal} in this file: pick one.</p>
           )}
