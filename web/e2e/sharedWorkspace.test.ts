@@ -91,9 +91,9 @@ test("a shared scratchpad joins the saved flow, shows peers and saves the Board"
   const node = a.locator(".react-flow__node").first();
   await node.click();
   await node.hover();
-  await b.locator(".flow-peer-pointer").getByText("Ada").waitFor();
+  await b.locator(".pb-peer-pointer").getByText("Ada").waitFor();
   assert.equal(
-    await b.locator(".flow-peer-selection").first().getAttribute("data-block"),
+    await b.locator(".pb-peer-selection").first().getAttribute("data-block"),
     await node.getAttribute("data-id"),
   );
   assert.equal(await b.locator(".react-flow__node.selected").count(), 0);
