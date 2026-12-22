@@ -163,7 +163,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
   const card = (
     <BlockCard
       name={missing ? def.type : def.label}
-      kind={def.kind}
+      kind={missing && !gone ? "" : def.kind} // a waiting block's kind is not known yet
       state={gone ? "missing" : word}
       commented={commented ? (commentMode === "through" ? "through" : "out") : undefined}
       linked={def.linked}
