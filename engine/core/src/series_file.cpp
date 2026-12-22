@@ -22,9 +22,9 @@ namespace fs = std::filesystem;
 
 std::string file_bytes(const fs::path& path) {
   std::ifstream in(path, std::ios::binary);
-  if (!in) throw std::runtime_error("cannot be read");
+  if (!in) throw SeriesFileError("cannot be read");
   std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-  if (in.bad()) throw std::runtime_error("cannot be read");
+  if (in.bad()) throw SeriesFileError("cannot be read");
   return bytes;
 }
 
@@ -33,8 +33,10 @@ std::string source_bytes(const fs::path& file) {
   if (!fs::is_directory(file)) return file_bytes(file);
   std::vector<fs::path> parts;
   for (const auto& entry : fs::recursive_directory_iterator(file)) {
-    if (entry.is_symlink()) throw std::runtime_error("holds a symbolic link");
+    if (entry.is_symlink()) throw SeriesFileError("holds a symbolic link");
     if (entry.is_regular_file()) parts.push_back(entry.path().lexically_relative(file));
+    else if (!entry.is_directory())
+      throw SeriesFileError("is not a results file");  // a pipe or a device, which may never end
   }
   std::ranges::sort(parts, {}, [](const fs::path& p) { return p.generic_string(); });
   std::string bytes = file_bytes(file / "manifest.toml");
@@ -43,13 +45,21 @@ std::string source_bytes(const fs::path& file) {
   return bytes;
 }
 
+// `file` with its links resolved: what is checked is what is opened
+fs::path resolved(const fs::path& file) {
+  std::error_code ec;
+  const fs::path real = fs::weakly_canonical(file, ec);
+  if (ec) throw SeriesFileError("cannot be read");
+  return real;
+}
+
 void stay_shared(const fs::path& file) {
   if (!std::getenv("PAPERBOAT_STATION_TOKEN")) return;
   const char* root = std::getenv("PAPERBOAT_STATION_ROOT");
   std::error_code ec;
   const fs::path shared = fs::canonical(root && *root ? fs::path(root) : fs::current_path(), ec);
-  const fs::path inside = ec ? fs::path() : fs::weakly_canonical(file, ec).lexically_relative(shared);
-  if (ec || inside.empty() || *inside.begin() == "..") throw std::runtime_error("is outside the shared folder");
+  const fs::path inside = ec ? fs::path() : file.lexically_relative(shared);
+  if (ec || inside.empty() || *inside.begin() == "..") throw SeriesFileError("is outside the shared folder");
 }
 
 double number(const pbr::Datum& value) {
@@ -64,10 +74,14 @@ double number(const pbr::Datum& value) {
 SeriesReader series_reader(std::function<void(const RunDataSource&)> report) {
   return [report = std::move(report)](const std::string& node, const std::string& file, const std::string& signal) {
     const fs::path path = fs::absolute(file);
-    stay_shared(path);
-    if (!fs::exists(path)) throw std::runtime_error("is not there");
-    const std::string bytes = source_bytes(path);
-    const pbr::Results results = pbr::Results::open(path);
+    const fs::path real = resolved(path);
+    stay_shared(real);
+    if (!fs::exists(real)) throw SeriesFileError("is not there");
+    // a device or a pipe would be read without end
+    if (!fs::is_regular_file(real) && !fs::is_regular_file(real / "manifest.toml"))
+      throw SeriesFileError("is not a results file");
+    const std::string bytes = source_bytes(real);
+    const pbr::Results results = pbr::Results::open(real);
     const pbr::Value* entry = results.signal(signal);
     if (!entry) throw std::runtime_error("has no such signal");
     const pbr::Series series = results.series(signal);
@@ -96,7 +110,7 @@ SeriesReader series_reader(std::function<void(const RunDataSource&)> report) {
     input.samples.hold = interpolation != "linear";
 
     // the samples are of the bytes hashed here, or the run says so
-    if (source_bytes(path) != bytes) throw std::runtime_error("changed while it was read");
+    if (source_bytes(real) != bytes) throw SeriesFileError("changed while it was read");
     if (report) report({.file = path, .bytes = bytes.size(), .sha256 = "sha256:" + pbr::sha256_hex(bytes)});
     return input;
   };

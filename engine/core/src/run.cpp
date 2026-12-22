@@ -457,6 +457,9 @@ void Run::read_series(const std::set<std::string, std::less<>>& given) {
         throw std::runtime_error("has " + toolkit::integer_text(input.columns) + " values in each sample, not the " +
                                  toolkit::integer_text(source->data_columns()) + " its columns name");
       set_series_data(id, input.columns, std::move(input.samples));
+    } catch (const SeriesFileError& err) {
+      throw GraphError(id,
+                       "the file " + std::filesystem::path(source->data_file()).filename().string() + " " + err.what());
     } catch (const std::exception& err) {
       throw GraphError(id, "signal '" + source->data_signal() + "' of " +
                                std::filesystem::path(source->data_file()).filename().string() + ": " + err.what());
@@ -502,6 +505,7 @@ void Run::fail(const std::string& node, const std::string& text) {
 
 std::string Run::finish(const std::string& status) {
   flush_frames(true);  // a block's last picture, sent before the run ends
+  end_recordings();  // and the samples a To series with a limit kept, done or not
   if (status == "done" && cache_ && evaluated_) {  // what the graph no longer has needn't be kept
     std::set<std::string, std::less<>> ids;
     for (const auto& [id, node] : g_.nodes) ids.insert(id);
@@ -740,6 +744,16 @@ void Run::sample_times() {
       }
       continue;
     }
+    if (n.records) {  // To series with a sample time of its own: the run steps onto its hits
+      if (const auto own = steps || n.commented ? std::nullopt : own_rate(n)) {
+        n.rate_period = own->period;
+        n.rate_offset = own->offset;
+        if (std::ranges::find(rates_, *own) == rates_.end()) rates_.push_back(*own);
+        add(rated[*own], n.def.label);
+        at_rate(id, *own);
+      }
+      continue;
+    }
     if (!n.block) continue;  // a monitor: it samples the major steps
     const bool wired = std::ranges::any_of(g_.wires, [&](const auto& w) { return w.first.first == id; });
     // Declared continuous, it reads the run clock: a Sine with its t unwired, Now, f(t) with t unwired. With t
@@ -800,6 +814,13 @@ void Run::sample_times() {
     evaluated.push_back(id);
     add(fast, n.def.label);
     kind(id, "continuous");
+  }
+  for (auto& rec : recordings_) {  // a discrete signal holds between its samples
+    if (rec.what.interpolation != "auto") continue;
+    const auto wire = g_.wires.find({rec.node->id, "u"});
+    const bool stepped = rec.node->rate_period > 0 || (wire != g_.wires.end() && kinds.contains(wire->second.first) &&
+                                                       kinds[wire->second.first].value("kind", "") == "discrete");
+    rec.what.interpolation = stepped ? "hold" : "linear";
   }
   emit_({{"type", "run.sample_times"}, {"run", id_}, {"nodes", kinds}});
   for (const auto& id : evaluated) {
@@ -980,11 +1001,19 @@ double Run::next_step(double t, double left) {
 }
 
 // A step `h` from `t`, ended at the nearest block breakpoint (a Pulse's edge, #158 review): every step the solver
-// takes comes through here, from a flow (next_step) or a Step flow (story_step).
+// takes comes through here, from a flow (next_step) or a Step flow (story_step). Within the times' rounding, a
+// breakpoint at `t` is where the run is and one at the step's end is that end: (k+1)·dt − k·dt can be a rounding
+// short of dt, and a fixed step keeps its grid, with no step of one rounding after it.
 double Run::to_breakpoint(double t, double h) const {
-  for (Node* n : breakpoint_nodes_)
-    if (!asleep(n)) h = std::min(h, n->block->next_breakpoint(t) - t);
-  return h;
+  const double eps = 1e-9 * std::max(1.0, std::abs(t));
+  double first = std::numeric_limits<double>::infinity();
+  for (Node* n : breakpoint_nodes_) {
+    if (asleep(n)) continue;
+    double gap = n->block->next_breakpoint(t) - t;
+    if (gap <= eps) gap = n->block->next_breakpoint(t + eps) - t;
+    first = std::min(first, gap);
+  }
+  return first < h - eps ? first : h;
 }
 
 double Run::story_step(double t) {
@@ -1171,6 +1200,8 @@ void Run::plan() {
   // What samples (#258): each monitor input (or instrument) a series of its own, and the output wired into each
   // input, for a vector's component names, so a pass looks neither up by name.
   scope_series_.clear();
+  recordings_.clear();
+  recording_of_.clear();
   for (auto& [id, n] : g_.nodes) {
     n.sources.assign(n.def.inputs.size(), nullptr);
     for (std::size_t i = 0; i < n.def.inputs.size(); ++i)
@@ -1183,8 +1214,14 @@ void Run::plan() {
     n.series = static_cast<std::uint32_t>(scope_series_.size());
     const bool samples = !(n.object || n.block) || !n.def.instrument.empty();
     if (!samples) continue;
-    const bool scope = n.def.instrument == "scope" || n.def.instrument == "graph";
+    // a To series records every pass, as a Scope shows it
+    const bool scope = n.def.instrument == "scope" || n.def.instrument == "graph" || n.records.has_value();
     scope_series_.insert(scope_series_.end(), std::max<std::size_t>(1, n.def.inputs.size()), scope ? 1 : 0);
+    recording_of_.resize(scope_series_.size(), -1);
+    if (n.records && !n.commented) {
+      recording_of_[n.series] = static_cast<int>(recordings_.size());
+      recordings_.push_back({.node = &n, .what = *n.records});
+    }
   }
   plan_slots();
   order_ = nodes_of(g_.order);
@@ -1405,7 +1442,10 @@ const Samples& Run::pass() {
   pass_over_into(order_, samples);
   commit_variables();  // between passes, so every block saw the same variables this one
   if (!logged_.empty() && settings_.output_step > 0 && !on_output_grid(ctx_.t))  // only the output step's multiples
-    std::erase_if(samples, [&](const Sample& s) { return is_scope_sample(s); });
+    std::erase_if(samples, [&](const Sample& s) {
+      const int at = s.series < recording_of_.size() ? recording_of_[s.series] : -1;
+      return is_scope_sample(s) && (at < 0 || recordings_[at].node->rate_period <= 0);
+    });
   emit_scope_samples_in(samples);
   return samples;
 }
@@ -1592,6 +1632,27 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
     } else {  // a monitor: what it shows is its "value" output, or its input
       const auto& in = inputs_of(node);
       const auto& inputs = node.def.inputs;
+      if (node.records) {  // To series: a number or a vector as it comes, a matrix row by row
+        const auto it = in.find("u");
+        const toolkit::Value* shown = it == in.end() ? nullptr : &it->second;
+        toolkit::Value flat;
+        if (const auto* matrix = shown ? std::get_if<toolkit::Table>(shown) : nullptr) {
+          std::vector<double> values;
+          for (const auto& row : *matrix) {
+            if (row.size() != matrix->front().size())
+              throw GraphError(node.id, node.id + ": To series takes a matrix with rows of one length");
+            values.insert(values.end(), row.begin(), row.end());
+          }
+          if (const int kept = recording_of_[node.series]; kept >= 0) recordings_[kept].rows = matrix->size();
+          flat = std::move(values);
+          shown = &flat;
+        } else if (shown && !std::holds_alternative<double>(*shown) &&
+                   !std::holds_alternative<toolkit::Vector>(*shown)) {
+          throw GraphError(node.id, node.id + ": To series records a number, a vector or a matrix");
+        }
+        sample(node, shown, source_port(node, 0), {}, node.series);
+        continue;
+      }
       if (node.def.sample_per_input) {  // one sample per wired input, tagged with it
         for (std::size_t i = 0; i < inputs.size(); ++i)
           if (const auto v = in.find(inputs[i].id); v != in.end())
@@ -2246,6 +2307,121 @@ bool Run::end_crossings_hold(double t, std::span<const double> x) {
   if (!same(x, end_x_)) return false;
   crossing_inputs_of_owners(t, inputs_now_);
   return same(inputs_now_, end_inputs_);
+}
+
+// To series: a recorder's samples reach the records every `every`th one it takes, the last `limit` of them only when
+// the run ends. The others go on as they are, in order.
+void Run::record(std::span<const Sample> samples) {
+  recorded_.clear();
+  for (const Sample& s : samples) {
+    const int at = s.series < recording_of_.size() ? recording_of_[s.series] : -1;
+    if (at < 0) {
+      recorded_.push_back(s);
+      continue;
+    }
+    RecordedSeries& r = recordings_[at];
+    if (r.seen++ % r.what.every != 0) continue;
+    const double* number = std::get_if<double>(&s.v);
+    const auto* vector = std::get_if<std::vector<double>>(&s.v);
+    if (!number && !vector) continue;  // nothing else reaches a recorder
+    const auto values = number ? std::span<const double>(number, 1) : std::span<const double>(*vector);
+    if (r.width == 0 && !values.empty()) start_recording(r, values.size(), number != nullptr);
+    if (values.size() != r.width || values.empty())
+      throw GraphError(r.node->id, r.node->id + ": To series records one width: " + toolkit::integer_text(r.width) +
+                                       " values, then " + toolkit::integer_text(values.size()));
+    r.last.assign(values.begin(), values.end());
+    r.last_t = s.t;
+    r.unsaid = true;
+    if (r.what.limit == 0) {
+      recorded_.push_back(s);
+    } else {
+      const std::size_t slot = r.count % r.what.limit;
+      r.times[slot] = s.t;
+      std::ranges::copy(values, r.values.begin() + static_cast<std::ptrdiff_t>(slot * r.width));
+    }
+    ++r.count;
+    say_recording(r, false);
+  }
+  if (!recorded_.empty()) records_(recorded_);
+}
+
+// A recording's first sample: its ring taken (limit x width), and what the results call it
+void Run::start_recording(RecordedSeries& r, std::size_t width, bool scalar) {
+  constexpr std::size_t kMostKept = std::size_t{1} << 22;  // values held for a limit: 32 MiB
+  const Node& node = *r.node;
+  if (r.what.limit > 0 && r.what.limit > kMostKept / width)
+    throw GraphError(node.id, node.id + ": keeping the last " + toolkit::integer_text(r.what.limit) + " samples of " +
+                                  toolkit::integer_text(width) + " values is more than a run holds (" +
+                                  toolkit::integer_text(kMostKept) + " values): lower the limit");
+  r.width = width;
+  r.scalar = scalar;
+  r.times.resize(r.what.limit);
+  r.values.resize(r.what.limit * width);
+  const toolkit::PortDef* from = node.sources.empty() ? nullptr : node.sources.front();
+  json msg = {{"type", "run.recorded"},
+              {"run", id_},
+              {"node", node.id},
+              {"name", r.what.name},
+              {"interpolation", r.what.interpolation == "hold" ? "hold" : "linear"}};
+  const std::string unit = !r.what.unit.empty() ? r.what.unit : from ? from->unit : std::string();
+  if (!unit.empty()) msg["unit"] = unit;
+  if (!scalar) {
+    msg["shape"] = r.rows ? json::array({r.rows, width / r.rows}) : json::array({width});
+    if (!r.rows && from && from->components.size() == width) {
+      json labels = json::array();
+      for (const auto& c : from->components) labels.push_back(c.id);
+      msg["labels"] = std::move(labels);
+    }
+  }
+  if (!r.what.file.empty()) msg["file"] = r.what.file;
+  emit_(msg);
+}
+
+// What the Board's tile shows, not recorded: the samples kept and the last, at most ~20 a second
+void Run::say_recording(RecordedSeries& r, bool now) {
+  const auto at = std::chrono::steady_clock::now();
+  if (!now && at - r.said < std::chrono::milliseconds(50)) return;
+  r.said = at;
+  r.unsaid = false;
+  json msg = {{"type", "series.state"},
+              {"run", id_},
+              {"node", r.node->id},
+              {"name", r.what.name},
+              {"kept", r.what.limit > 0 ? std::min(r.count, r.what.limit) : r.count},
+              {"t", r.last_t}};
+  if (r.scalar) msg["v"] = r.last.front();
+  else msg["v"] = r.last;
+  emit_(msg);
+}
+
+// The run is over, however it ended: the samples kept for a limit reach the records, in time order
+void Run::end_recordings() {
+  struct Slot {
+    double t;
+    std::size_t recording, slot;
+  };
+  std::vector<Slot> slots;
+  for (std::size_t i = 0; i < recordings_.size(); ++i) {
+    const RecordedSeries& r = recordings_[i];
+    if (r.what.limit == 0 || r.width == 0) continue;
+    for (std::size_t k = r.count - std::min(r.count, r.what.limit); k < r.count; ++k)
+      slots.push_back({r.times[k % r.what.limit], i, k % r.what.limit});
+  }
+  std::ranges::stable_sort(slots, {}, &Slot::t);
+  recorded_.clear();
+  for (const Slot& h : slots) {
+    const RecordedSeries& r = recordings_[h.recording];
+    Sample s{.node = r.node->id, .port = {}, .t = h.t, .series = r.node->series};
+    const auto first = r.values.begin() + static_cast<std::ptrdiff_t>(h.slot * r.width);
+    if (r.scalar) s.v = *first;
+    else s.v = std::vector<double>(first, first + static_cast<std::ptrdiff_t>(r.width));
+    recorded_.push_back(std::move(s));
+  }
+  if (!recorded_.empty()) records_(recorded_);
+  for (auto& r : recordings_)
+    if (r.unsaid) say_recording(r, true);
+  recordings_.clear();
+  recording_of_.clear();
 }
 
 void Run::frame(const Samples& samples, std::optional<double> progress) {

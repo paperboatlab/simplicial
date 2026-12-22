@@ -60,7 +60,7 @@ export function openNow(
 /** The address once the flow is asked for: a reload doesn't ask again (unsaved work comes back as Restore); without a
  *  station, the flow stays in it (there is nothing else to show). */
 export const afterOpen = (a: Opening, now: string) =>
-  `?${toSearch({ station: a.station, nostation: !!a.nostation, ...(a.nostation ? { open: a.open } : {}) }, now)}`;
+  `?${toSearch({ station: a.station, nostation: !!a.nostation, ...(a.nostation ? { open: a.open, start: a.start } : {}) }, now)}`;
 
 /** Open the address's flow (`address`) once, when it can: `take` opens it on this window's station (`use`, `auto`,
  *  `started` as stationLink.ts says), `switchTo` goes to its own; `setWs`: the workspace as the server has it now;

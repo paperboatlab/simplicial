@@ -291,15 +291,8 @@ fs::path control_socket() { return platform::runtime_dir() / "control.sock"; }
 
 // paperboatd: $PAPERBOATD, else on PATH (beside `paperboat`).
 std::string daemon_path() {
-  if (!env("PAPERBOATD").empty()) return env("PAPERBOATD");
-  const std::string path = env("PATH");
-  for (std::size_t at = 0; at <= path.size();) {
-    const std::size_t end = std::min(path.find(':', at), path.size());
-    const fs::path p = fs::path(path.substr(at, end - at)) / "paperboatd";
-    if (access(p.c_str(), X_OK) == 0) return p.string();
-    at = end + 1;
-  }
-  return "";
+  if (const std::string named = platform::tool_env("PAPERBOATD"); !named.empty()) return named;
+  return platform::find_tool("paperboatd").string();
 }
 
 int connect_unix(const fs::path& path) {
@@ -496,6 +489,7 @@ struct RemoteRuntime::State {
   std::string runtime;
   fs::path project;
   std::string file;
+  std::function<void()> before_code;
   std::mutex mutex;  // one request in flight
   int control = -1;  // paperboatd: the lease lives as long as this connection
   int sock = -1;     // <ipc>/runtime.sock
@@ -555,6 +549,7 @@ struct RemoteRuntime::State {
   // Lease the runtime, wait for its hello, load the domain file.
   Def start() {
     close_all();
+    if (before_code) before_code();
     control = open_control();
     std::cerr << "starting the " << runtime << " runtime…" << std::endl;
     json args = {{"runtime", runtime},
@@ -577,6 +572,7 @@ struct RemoteRuntime::State {
     ++generation;
     std::cerr << runtime << " " << hello["runtime"].value("version", "") << " on " << lease.value("backend", "") << " ("
               << lease.value("instance", "") << ")" << std::endl;
+    if (before_code) before_code();
     request("load", {{"path", file}}, nullptr);
     return Def::parse(body).value("result", Def::object());  // its definitions in the file's order
   }
@@ -626,10 +622,12 @@ struct RemoteRuntime::State {
   }
 };
 
-RemoteRuntime::RemoteRuntime(std::string runtime, fs::path project, std::string file) : state_(new State) {
+RemoteRuntime::RemoteRuntime(std::string runtime, fs::path project, std::string file, std::function<void()> before_code)
+    : state_(new State) {
   state_->runtime = std::move(runtime);
   state_->project = std::move(project);
   state_->file = std::move(file);
+  state_->before_code = std::move(before_code);
   try {
     std::lock_guard lock(state_->mutex);
     types_ = state_->start().value("types", Def::array());
@@ -701,7 +699,7 @@ void RemoteRuntime::drop(const Instance& instance) noexcept {
 #else  // _WIN32: no runtimes yet (pb#438 phase 8)
 
 struct RemoteRuntime::State {};
-RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string) : state_(nullptr) {
+RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, std::function<void()>) : state_(nullptr) {
   throw std::runtime_error("Julia and Python stations need Linux or macOS; Windows has no runtime for them");
 }
 RemoteRuntime::~RemoteRuntime() = default;
@@ -937,7 +935,18 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
     const std::string domain = tk::descriptor_domain(read_text(descriptor));
     if (domain.empty())
       throw std::runtime_error(descriptor.string() + ": needs a `domain`, the package its types join");
-    RemoteRuntime runtime(manifest.language, dir, manifest.run);
+    // A start nobody asked for loads the station's code only as it was at the last asked one, however late the load
+    // is; an asked start is remembered as it loads, its packages in place.
+    const char* how = std::getenv(kStartEnv);
+    const std::string start = how ? how : "";
+    bool started = false;
+    RemoteRuntime runtime(manifest.language, dir, manifest.run, [&] {
+      StationManager::drop_python_caches(dir);  // only sources that can be read run
+      if (start == "by-itself" && !StationManager::starts_by_itself(dir))
+        throw std::runtime_error("This station waits for you to start it.");
+      if (start == "asked" && !started) StationManager::remember_start(dir);
+    });
+    started = true;
 #ifndef _WIN32
     running = &runtime;
 #endif

@@ -122,7 +122,7 @@ ix::HttpResponsePtr hub_list(const Ask& a) { return respond(200, "application/js
 // the hub's other apps (paperboat-ui#129): the installed ones and the types each opens (`app list`, apps.toml
 // `opens`), and what runs now (`session list`, Switch app…); [] without the CLI
 ix::HttpResponsePtr hub_apps_or_sessions(const Ask& a) {
-  if (a.gateway.active && !a.path.ends_with("/apps")) return refuse(403, say("simplicial.msg.not-here"));
+  if (a.gateway.active && !a.path.ends_with("/apps")) return refuse(403, say("simplicial.msg.not-shared"));
   const auto r = ProcessRunner::run_sync({a.cli, a.path.ends_with("/apps") ? "app" : "session", "list", "--json"}, {},
                                          {}, std::chrono::seconds(10));
   const json list = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json::array();
@@ -243,19 +243,6 @@ ix::HttpResponsePtr page_of(const Ask& a, const std::string& app, std::string& u
   return nullptr;
 }
 
-// POST: Open in Malachite (the well's menu): Malachite's page on this hub, for the page to go to (QA of Morph mode, B3:
-// it opened a second window and server, whatever the setting said)
-ix::HttpResponsePtr hub_malachite(const Ask& a) {
-  if (!posted(a.request)) return not_from_page();
-  if (a.gateway.active) {
-    if (a.gateway.hub_base.empty()) return refuse(403, say("simplicial.msg.not-here"));
-    return respond(200, "application/json", json{{"url", a.gateway.hub_base + "/malachite/"}}.dump());
-  }
-  std::string url;
-  if (auto refused = page_of(a, "malachite", url)) return refused;
-  return respond(200, "application/json", json{{"url", url}}.dump());
-}
-
 // POST /__paperboat/hub/open?hub=|folder=&path=<in it>&app=<name>: another app's page on this hub or folder, at that
 // file (`paperboat app open <app> <root> --no-open`, `?open=<path>`): a file the hub tree picks that the app opens
 ix::HttpResponsePtr hub_open(const Ask& a) {
@@ -273,7 +260,7 @@ ix::HttpResponsePtr hub_open(const Ask& a) {
   std::string url;
   if (a.gateway.active) {
     if (a.gateway.hub_base.empty() || (app != "malachite" && app != "simplicial"))
-      return refuse(403, say("simplicial.msg.not-here"));
+      return refuse(403, say("simplicial.msg.not-shared"));
     url = a.gateway.hub_base + "/" + app + "/";
   } else if (auto refused = page_of(a, app, url)) {
     return refused;
@@ -402,10 +389,15 @@ std::string number(double x) {
 // range ([from, to] in s; absent: the whole run), parameters (false: the flow's variables and the station's props left
 // out of parameters.csv), replace (true: a file already there is written over; absent or false: 409, the file as it
 // was)}. A range with no sample in it is refused (400). Only into the folder or hub this window has open, never an example's, never a read-only file (403, even told
-// to replace); written beside the file, then renamed onto it, so a sync client never sees half of it.
+// to replace); written beside the file, then renamed onto it, so a sync client never sees half of it. In a shared hub,
+// only where a guest saves a flow (guest_path_allowed), and refused in the same words.
 ix::HttpResponsePtr results_save(const Ask& a) {
   if (!posted(a.request)) return not_from_page();
+  // a guest saves only runs of this share: with no folder of its own for them, the runs here are the host's too
+  if (a.gateway.active && share_home().empty()) return refuse(403, say("simplicial.msg.not-shared"));
   const std::string rel = query(a.request->uri, "path");
+  if (a.gateway.active && !guest_path_allowed(a.root, rel, true))
+    return refuse(403, say("simplicial.msg.not-this-folder"));
   const auto file = hubs::inside(a.root, rel);
   if (!file || file->extension() != ".pbr" || file->filename().string().starts_with("."))
     return refuse(400, say("simplicial.msg.not-a-results-file"));
@@ -417,7 +409,7 @@ ix::HttpResponsePtr results_save(const Ask& a) {
   const json run = body.is_object() ? body.value("run", json()) : json();
   const std::string spool_name = run.is_string() ? run.get<std::string>() : "";
   if (spool_name.empty() || spool_name.starts_with(".") || !spool_name.ends_with(".pbr") ||
-      spool_name.find_first_of("/\\") != std::string::npos)
+      spool_name.find_first_of("/\\:") != std::string::npos)
     return refuse(400, say("simplicial.msg.bad-request", {{"why", "Save results names a run's results by its name"}}));
   std::error_code ec;
   const fs::path spool = results_spool_dir() / spool_name;
@@ -425,6 +417,10 @@ ix::HttpResponsePtr results_save(const Ask& a) {
   // a file already there: never a read-only one, and one that is writable only when the page says to replace it. Asked
   // again just before the rename, as the file can appear while the results are written.
   const bool replace = body.value("replace", json(false)) == json(true);
+  // one save at a time: in a shared hub two people can save one name at once, into the one temporary file, and the
+  // second is to be asked whether to replace the first's
+  static std::mutex saving;
+  const std::lock_guard one(saving);
   const auto taken = [&]() -> ix::HttpResponsePtr {
     std::error_code why;
     if (!fs::exists(fs::symlink_status(*file, why))) return nullptr;
@@ -562,13 +558,12 @@ std::vector<Route> hub_routes() {
       {"/__paperboat/hub/apps", exact, here, hub_apps_or_sessions, true},
       {"/__paperboat/hub/sessions", exact, here, hub_apps_or_sessions, false},
       {"/__paperboat/hub/files", exact, in_root, hub_files, true},
-      {"/__paperboat/hub/malachite", exact, in_root, hub_malachite, true},
       {"/__paperboat/hub/open", exact, in_root, hub_open, true},
       {"/__paperboat/hub/preview", exact, in_root, hub_preview, true},
       {"/__paperboat/hub/presence", exact, in_root, hub_presence, true},
       {"/__paperboat/hub/live", exact, in_root, live_flow, true},
       {"/__paperboat/hub/file", exact, in_root, hub_file, true},
-      {"/__paperboat/results/save", exact, in_root, results_save, false},
+      {"/__paperboat/results/save", exact, in_root, results_save, true},
       {"/__paperboat/hub", prefix, in_root, not_found, false},
   };
 }

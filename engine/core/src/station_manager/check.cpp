@@ -18,7 +18,7 @@ void StationManager::set_registry_extension(std::function<void(toolkit::Registry
 // is that stub counts as missing when it fails.
 StationManager::PythonSearch StationManager::PythonSearch::here() {
   PythonSearch search;
-  if (const char* path = std::getenv("PATH")) search.path = path;
+  if (const char* path = std::getenv("PATH")) search.path = platform::tool_folders(path);
 #ifdef __APPLE__
   search.apple_stub = "/usr/bin/python3";
 #endif
@@ -53,14 +53,13 @@ std::string StationManager::python_missing(const fs::path& python, const PythonS
     if (!stub_without_tools(found)) return {};
     // the first one on the PATH is the one that runs, and it is the stub
     return "no " + python.string() + " was found (" + where.apple_stub.string() +
-           " here is Apple's stand-in: the command line tools it stands for aren't installed), and this station has no "
-           "environment of its own (no .venv in its folder) to run the protocol tests in. `simplicial check` runs them "
-           "with the Python on this computer: run `xcode-select --install`, or set PAPERBOAT_PYTHON to a Python 3";
+           " here is Apple's stand-in: the command line tools it stands for aren't installed). `simplicial check` runs "
+           "the protocol tests with the Python on this computer: run `xcode-select --install`, or set PAPERBOAT_PYTHON "
+           "to a Python 3";
   }
   return "no " + python.string() +
-         " was found, and this station has no environment of its own (no .venv in its folder) to run the protocol "
-         "tests in. `simplicial check` runs them with the Python on this computer: install Python 3, or set "
-         "PAPERBOAT_PYTHON to one";
+         " was found. `simplicial check` runs the protocol tests with the Python on this computer: install Python 3, or "
+         "set PAPERBOAT_PYTHON to one";
 }
 
 namespace {
@@ -269,8 +268,9 @@ bool count_from_station(StationCheck& c) {
   if (!c.fast && manifest.language == "cpp") {
     if (!StationManager::station_host().empty() && StationManager::native_reason(c.dir, manifest).empty())
       host = StationManager::host_command(c.dir, manifest, true);
-    else if (StationManager::ensure_built(c.dir, false, false, nullptr) && fs::is_regular_file(c.dir / manifest.run))
-      host.command = {(c.dir / manifest.run).string()};
+    else if (StationManager::ensure_built(c.dir, false, false, nullptr) &&
+             fs::is_regular_file(run_path(c.dir, examples::build_dir(c.dir), manifest.run)))
+      host.command = {run_path(c.dir, examples::build_dir(c.dir), manifest.run).string()};
   }
   if (c.fast || (!remote && host.command.empty())) return false;
   std::vector<std::string> command = remote ? remote_command(c.dir) : host.command;
@@ -408,7 +408,7 @@ bool check_smoke(StationCheck& c) {
     std::string build_err;
     if (!StationManager::ensure_built(c.dir, false, false, &build_err))
       return c.fail(step, "build failed: " + build_err);
-    const fs::path bin = c.dir / manifest.run;
+    const fs::path bin = run_path(c.dir, examples::build_dir(c.dir), manifest.run);
     if (!fs::is_regular_file(bin)) return c.fail(step, "executable not found: " + bin.string());
     c.host.command = {bin.string()};
   } else if (manifest.language == "cpp") {
@@ -569,6 +569,7 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
     res.errors.push_back("station directory not found: " + path.string());
     return res;
   }
+  platform::keep_tools_out_of(dir);
 
   // declared after temp_cleaner: the smoke test's station stops before the unpacked archive goes
   StationCheck check(res, progress);

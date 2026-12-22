@@ -203,7 +203,8 @@ void exec_remembered_args() {
   argv.reserve(args.size() + 1);
   for (auto& a : args) argv.push_back(a.data());
   argv.push_back(nullptr);
-  execvp(argv[0], argv.data());
+  const std::string program = platform::find_tool(argv[0]).string();  // a bare name as a tool is
+  execvp(program.c_str(), argv.data());
 #endif
 }
 
@@ -339,6 +340,7 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
                        .module = station_module_path(),
                        .guaranteed = !info.rebuilds,  // a station's module, in Paperboat's station host
                        .target = target.value_or(std::filesystem::path())};
+    if (!page.initial_flow.empty()) given.flow_dir = page.initial_flow.parent_path();
     try {
       RunSettings run = info.run;
       run.real_time = false;
@@ -389,6 +391,8 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
     std::cerr << "error: this run's results are not kept: " << results->error() << '\n';
     said = true;
   }
+  if (results)
+    for (const auto& warning : results->warnings()) std::cerr << "warning: " << warning << '\n';
   if (target && !(results && results->finished() && results->error().empty())) {
     if (!said) std::cerr << "error: no results written to " << target->string() << '\n';
     status = "failed";
@@ -402,6 +406,9 @@ namespace {
 // they can't be read.
 std::optional<int> start_up(int argc, char** argv, int default_port, Options& options, PageStart& start) {
   server_id();  // before anything is started: a restart's id leaves the environment
+  // a station a hub is shared with starts in the hub: no tool comes from it
+  std::error_code cwd_error;
+  platform::keep_tools_out_of_hub_at(std::filesystem::current_path(cwd_error));
   {
     std::lock_guard lock(g_restart_mutex);
     if (g_restart_args.empty()) {  // a host (remote.cpp) may have remembered its own command line first

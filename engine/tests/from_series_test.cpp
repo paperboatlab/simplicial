@@ -152,6 +152,23 @@ TEST_CASE("a variable-step run steps onto every sample of a From series") {
   CHECK(std::abs(cycles.number("b", 1.2) - 0.3) < 1e-6);
 }
 
+TEST_CASE("a From series on a fixed step's grid leaves the grid: each step once") {
+  const Bench bench;
+  const json graph = {
+      {"nodes", {block("src", "from_series"), block("sum", "integrator"), block("scope", "scope")}},
+      {"edges", {wire("src", "y", "sum", "u"), wire("src", "y", "scope", "a"), wire("sum", "y", "scope", "b")}}};
+  std::vector<double> times, values;
+  for (int k = 0; k <= 300; ++k) {
+    times.push_back(k * 0.01);
+    values.push_back(k < 50 ? 0.0 : 1.0);
+  }
+  const Ran r = bench.run(graph, {samples(times, values, true)}, {{"solver", "rk4"}, {"dt", 0.01}, {"duration", 3.0}});
+  INFO(r.log);
+  REQUIRE(r.status == "done");
+  REQUIRE(r.seen.at("a").size() == 301);
+  for (std::size_t k = 0; k < 301; ++k) CHECK(std::abs(r.seen.at("a")[k].first - times[k]) < 1e-9);
+}
+
 TEST_CASE("From series gives a vector as one port or a port per element, and a matrix as it is") {
   const Bench bench;
   const auto pair = [] { return samples({0.0, 1.0}, {1, 10, 3, 30}, false, 2); };
@@ -217,6 +234,11 @@ TEST_CASE("From series takes what its host reads for it, and a run says what is 
                                  throw std::runtime_error("has no such signal");
                                });
   CHECK_THAT(broken.log, ContainsSubstring("src: invalid graph: signal 'u' of u.pbr: has no such signal"));
+  const Ran gone = bench.run(graph, {}, nullptr,
+                             [](const std::string&, const std::string&, const std::string&) -> core::SeriesInput {
+                               throw core::SeriesFileError("is not there");
+                             });
+  CHECK_THAT(gone.log, ContainsSubstring("src: invalid graph: the file u.pbr is not there"));
 
   const Ran unread = bench.run(graph);
   CHECK(unread.status == "failed");

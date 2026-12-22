@@ -72,6 +72,7 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/station_manager/builds.cpp
   src/station_manager/environments.cpp
   src/station_manager/lifecycle.cpp
+  src/station_manager/by_itself.cpp
   src/station_manager/web_app.cpp
   src/station_manager/check.cpp
   src/station_manager/package.cpp

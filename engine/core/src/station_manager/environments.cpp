@@ -24,14 +24,7 @@ fs::path venv_python(const fs::path& dir) {
 // python3.exe on PATH (the python.org installer makes only python.exe and py.exe).
 std::string default_python() {
 #ifdef _WIN32
-  if (const char* path = std::getenv("PATH")) {
-    std::stringstream dirs(path);
-    std::error_code ec;
-    for (std::string dir; std::getline(dirs, dir, kPathSep);) {
-      if (!dir.empty() && fs::is_regular_file(fs::path(dir) / "python3.exe", ec)) return "python3";
-    }
-  }
-  return "python";
+  return platform::find_tool("python3").empty() ? "python" : "python3";
 #else
   return "python3";
 #endif
@@ -57,10 +50,10 @@ StationManager::PythonEnv StationManager::prepare_python_env(const fs::path& rep
   PythonEnv env;
   const fs::path root = repo_root.empty() ? toolkit::find_repo_root(station_dir) : repo_root;
 
-  // 1. The interpreter: the station's venv, $PAPERBOAT_PYTHON, the checkout's venv, python3.
-  if (fs::path py = venv_python(station_dir); !py.empty()) {
-    env.python_bin = py;
-  } else if (const char* named = std::getenv("PAPERBOAT_PYTHON"); named && *named) {
+  // 1. The interpreter: $PAPERBOAT_PYTHON, the venv of Simplicial's own checkout, python3. Never one from the station's
+  //    folder or its hub: this Python prepares a station, it is not the station.
+  platform::keep_tools_out_of(station_dir);
+  if (const std::string named = platform::tool_env("PAPERBOAT_PYTHON"); !named.empty()) {
     if (fs::path path(named); path.has_parent_path() && !fs::is_regular_file(path)) {
       std::cerr << "warning: PAPERBOAT_PYTHON=" << named << " is not a file; using python3\n";
       env.python_bin = default_python();

@@ -69,6 +69,8 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
     await settled(); // every transition done: the PR's wide screenshots compare pixel for pixel
     await shot("1440", 1440);
     assert.deepEqual(await measure(), { past: [], over: 0, fit: "" }, "at 1440 the full bar");
+    // the window keys bring their own dividing line: none of the bar's beside it
+    assert.equal(await run(`document.querySelectorAll(".win > .bar :is(.sep, .lsep) + :is(.sep, .lsep)").length`), 0);
 
     // 560 px is its least width (the owner, 2026-12-08): a Paperboat window is never under 960 px of page, so less is a browser tab
     for (const width of [720, 560]) {
@@ -105,7 +107,7 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
     );
     await settled(); // its fade in
     await shot("720-tip", 720, 110);
-    await hover(".ws-well", "the folder's tooltip", /^Folder: pendulum/);
+    await hover(".ws-menu-key", "the folder's tooltip", /^Folder: pendulum/);
     await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: 300, y: 400 });
 
     // the menus are one Menu key; Alt opens it

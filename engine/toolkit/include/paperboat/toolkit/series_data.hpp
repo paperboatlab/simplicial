@@ -24,4 +24,22 @@ class SeriesSource {
   virtual std::string data_signal() const { return {}; }
 };
 
+// What a To series block records its input as. The run records it (in a station's module too), so every host gets
+// the same samples.
+struct SeriesRecording {
+  std::string name;           // the signal's id in the run's results
+  std::string unit;           // "": the wired output's
+  std::string interpolation;  // "auto" (hold from a discrete source, else linear), "linear" or "hold"
+  std::string file;           // also saved as a results file of its own, relative to the flow's folder; "": not
+  std::size_t every = 1;      // every n-th sample kept
+  std::size_t limit = 0;      // only the last n of those; 0: all
+};
+
+// A monitor whose input the run records as a series (To series)
+class SeriesRecorder {
+ public:
+  virtual ~SeriesRecorder() = default;
+  virtual SeriesRecording recording() const = 0;
+};
+
 }  // namespace paperboat::toolkit

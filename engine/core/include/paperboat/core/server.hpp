@@ -36,8 +36,6 @@ class Session {
   void on_message(const std::string& text);
   /** Send a server message to this connection (the server's shared variables use it). */
   void send_message(const json& message);
-  /** True on this session's own run or toolkit thread: a send there can be what closes the socket. */
-  bool on_own_thread() const;
   /** A toolkit was installed, updated or removed anywhere (paperboat#258; `change` is toolkit_change's): the toolkits
    *  as they are now, with what changed, so the page offers a station restart. */
   void toolkits_changed(const json& change);
@@ -131,6 +129,8 @@ bool restart_process();
 // starts it again, so the rebuilt binary is the one that runs. Launchers set
 // `PAPERBOAT_STATION_SUPERVISED=1` in the station's environment for that.
 inline constexpr int kRestartExit = 75;
+// How a Julia or Python station's start came about, for the engine that loads its code: "asked" or "by-itself".
+inline constexpr const char* kStartEnv = "PAPERBOAT_START";
 inline constexpr const char* kSupervisedEnv = "PAPERBOAT_STATION_SUPERVISED";
 
 // Why a C++ station runs natively, not from its module in Paperboat's station host (StationManager::native_reason):
