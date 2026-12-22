@@ -656,6 +656,40 @@ test("a package opened by its address, in a folder or in a hub, ends on its page
   }
 });
 
+// opening a flow changes nothing in it, whether its station is started for it or runs already
+test("a flow opened while its station already runs is as it was saved", { skip, timeout: 240_000 }, async () => {
+  const tmp = tempDir("page-running");
+  const sv = new Services();
+  const env = sv.env(tmp);
+  const folder = path.join(tmp, "lab");
+  fs.mkdirSync(folder, { recursive: true });
+  const digest = packStation(tmp, path.join(folder, "tiny.pst"), env);
+  const made = { name: "tiny", version: "0.1.0", sha256: digest, path: "../tiny.pst" };
+  writeFlow(folder, "flows/step.psf", made, NOW - 60);
+  writeFlow(folder, "flows/moved.psf", { ...made, path: "../old/tiny.pst" }, NOW - 60); // where it was before
+  let base = "";
+  try {
+    base = `http://127.0.0.1:${await sv.server(folder, env)}`;
+    const context = await sv.open(tmp);
+    // the first window starts the station, the others find it running
+    for (const flow of ["moved", "step", "moved"]) {
+      const page = await context.newPage();
+      await page.goto(`${base}/?open=:flows/${flow}.psf`);
+      if (flow === "moved") {
+        await page.getByText("the flow pointed to ../old/tiny.pst").waitFor();
+        await page.waitForFunction(() => document.title.startsWith("●"));
+      } else {
+        await page.getByText("Opened step.psf").waitFor();
+        assert.doesNotMatch(await page.title(), /●/);
+      }
+      await page.close();
+    }
+  } finally {
+    await sv.end(base || undefined, env, tmp);
+    removeTemp(tmp);
+  }
+});
+
 // a link is no way to move the folder or hub a window works in (the whole path is the file manager's, for a window with
 // none open)
 test("a whole path in the address moves no workspace that is open: inside it opens, outside it is refused", {
