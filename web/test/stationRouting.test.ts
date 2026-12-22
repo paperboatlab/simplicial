@@ -18,6 +18,15 @@ test("a shared station start accepts the gateway's port-only response", () => {
   for (const port of [0, -1, 70000, 51302.5, "51302"]) assert.throws(() => parseStartedStation({ port }, true));
 });
 
+test("a station that waits for the person is no start, on the desktop only", () => {
+  assert.deepEqual(parseStartedStation({ waits: true }, false), { waits: true, changed: [] });
+  assert.deepEqual(parseStartedStation({ waits: true, changed: ["CMakeLists.txt", 3] }, false), {
+    waits: true,
+    changed: ["CMakeLists.txt"],
+  });
+  assert.throws(() => parseStartedStation({ waits: true }, true)); // a shared hub's gateway starts packages only
+});
+
 test("desktop station starts keep requiring their local response address", () => {
   assert.throws(() => parseStartedStation({ port: 51302 }, false));
   assert.deepEqual(

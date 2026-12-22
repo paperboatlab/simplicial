@@ -17,6 +17,7 @@
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
+#include "paperboat/core/station.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/cache.hpp"
 #include "paperboat/core/record.hpp"
@@ -96,6 +97,14 @@ json fit_to_schema(json msg, const SchemaKeys& keys) {
     for (auto& entry : *t) keep_accepted(entry, keys, "ToolkitStatus");
   return msg;
 }
+// A station a hub is shared with admits only the gateway's connections (station_access): each is a person of the hub,
+// not the host, whatever they send.
+bool shared_station() { return std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr; }
+// The hub a shared station is of: `paperboat share` starts it there. "" for a station that isn't shared.
+std::filesystem::path shared_hub() {
+  std::error_code ec;
+  return shared_station() ? std::filesystem::current_path(ec) : std::filesystem::path();
+}
 }  // namespace
 
 void set_schema_keys(SchemaKeys keys) {
@@ -135,7 +144,9 @@ struct Session::State {
   // Only the graph sent to the engine needs this context. Keep the saved graph portable.
   json graph_with_flow_folder(const json& msg) const {
     json graph = msg.value("graph", json::object());
-    const std::filesystem::path file = msg.value("flow_file", page->initial_flow.string());
+    std::filesystem::path file = msg.value("flow_file", page->initial_flow.string());
+    // a shared hub's people name their flow by its path in the hub: where that is on the host is not theirs to know
+    if (!hub.empty() && !file.empty() && file.is_relative()) file = hub / file;
     if (file.is_absolute() && graph.is_object()) graph["flow_dir"] = file.parent_path().generic_string();
     return graph;
   }
@@ -144,7 +155,9 @@ struct Session::State {
   toolkit::KeySet pressed;  // pressed since the run last read the keys: a short tap still shows for one pass
   json station;
   json variables;  // the list (#36): the station's defaults until the UI sets its own
-  std::filesystem::path folder;  // the folder the page has open (`workspace`), "" for none: read by opened()
+  // A shared scratchpad reads its hub, whatever folder a person names (their `workspace` is refused); "" elsewhere.
+  const std::filesystem::path hub = info.opened_folder ? shared_hub() : std::filesystem::path();
+  std::filesystem::path folder = hub;  // the folder the page has open (`workspace`), "" for none: read by opened()
   std::optional<json> tuned;  // the list the UI sent during a run (#75), until the run takes it
   std::optional<double> speed;  // the speed the UI asked for during a run (run.speed, #219), until the run takes it
   std::shared_ptr<RunResults> results;  // the run's results (simplicial#465), told when something live feeds it
@@ -157,6 +170,8 @@ struct Session::State {
   std::jthread toolkit_task;
   std::jthread machine_task;  // `engine.machine`: Podman's machine being made
   bool making_machine = false;  // guarded by toolkit_mutex
+  std::jthread versions_task;  // `toolkit.versions`: asking what there is takes the network
+  bool listing_versions = false;  // guarded by toolkit_mutex
 
   // Samples go out in batches (pb, signals): one `signals` message per 30 ms holds every sample
   // taken in that time, instead of a message each (a run as fast as it can sent ~19,000 a second
@@ -175,22 +190,12 @@ struct Session::State {
   std::optional<double> patched_from, patched_t;  // the run clock of the first and last patch merged
   std::vector<json> patches;         // the batch's earlier merged patches, in order
   std::chrono::steady_clock::time_point batch_since;
-  std::atomic<std::thread::id> sender{};  // the thread inside send(): its close can't tear this down
-  /** Marks this thread as the sender while `out` is held. */
-  struct Sending {
-    std::atomic<std::thread::id>& who;
-    explicit Sending(std::atomic<std::thread::id>& w) : who(w) { who = std::this_thread::get_id(); }
-    ~Sending() { who = std::thread::id{}; }
-  };
   std::condition_variable_any wake;
   std::jthread flusher{[this](std::stop_token stop) {
     std::unique_lock lock(out);
     while (!stop.stop_requested()) {
       wake.wait_for(lock, stop, kBatch, [] { return false; });
-      if (pending() && std::chrono::steady_clock::now() - batch_since >= kBatch) {
-        Sending mark(sender);
-        flush();
-      }
+      if (pending() && std::chrono::steady_clock::now() - batch_since >= kBatch) flush();
     }
   }};
   struct Messages;  // the page's messages' handlers (on_message)
@@ -198,11 +203,12 @@ struct Session::State {
   std::jthread run;  // declared last: destroyed (stopped and joined) before the rest
 
   ~State() {
-    // Stop every thread that sends, then wait out a send still in flight on another thread (a
-    // close found by it deferred this teardown), before the batch and its mutex go.
+    // Stop every thread that sends, then wait out a send still in flight on another thread (a broadcast's),
+    // before the batch and its mutex go. The run first: it gives its place in the queue back.
     run = {};
     toolkit_task = {};
     machine_task = {};
+    versions_task = {};
     flusher = {};
     std::lock_guard lock(out);
   }
@@ -237,7 +243,6 @@ struct Session::State {
     if (const auto accepted = schema_keys()) fitted = fit_to_schema(given, *accepted);
     const json& msg = fitted ? *fitted : given;
     std::lock_guard lock(out);
-    Sending mark(sender);
     const std::string type = msg.is_object() ? msg.value("type", "") : "";
     if (type == "signal" || type == "run.progress" || type == "scene.patch") {
       const auto now = std::chrono::steady_clock::now();
@@ -352,12 +357,6 @@ void Session::engine_event(const json& event) { state_->emit({{"type", "engine.e
 
 void Session::send_message(const json& message) { state_->emit(message); }
 
-bool Session::on_own_thread() const {
-  const auto me = std::this_thread::get_id();
-  return state_->run.get_id() == me || state_->toolkit_task.get_id() == me || state_->flusher.get_id() == me ||
-         state_->sender == me;
-}
-
 void Session::close() { state_->closed = true; }
 
 Session::~Session() = default;
@@ -386,7 +385,7 @@ struct Session::State::Messages {
 void Session::State::Messages::graph_run(const json& msg) {
   auto& s = state;
   const std::string type = msg.value("type", "");
-  const bool shared = std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr;
+  const bool shared = shared_station();
   if (shared && s.live_run.load() != 0) return;  // the existing Run control is now Stop
   if (!s.info.missing_imports.empty()) {
     std::string missing;
@@ -504,6 +503,8 @@ void Session::State::Messages::graph_run(const json& msg) {
     }
     std::optional<toolkit::OpenedFolder> reads;  // its blocks' WebAssembly plugins read the page's folder, if any
     if (opened) reads.emplace(*opened);
+    std::optional<HubOnly> inside;  // a shared hub's run takes its files from the hub alone
+    if (!s.hub.empty()) inside.emplace(s.hub);
     bool results_said = false;
     auto emit = [&s, number, &record, &results, &results_said](const json& m) {
       if (m.value("type", "") == "variables.patch") {  // a block set variables (#166): later runs start from them
@@ -588,6 +589,8 @@ void Session::State::Messages::variables_set(const json& msg) {
   // Another client's live variables (Julix; Squero MX before it): share them through the server, not
   // this session's flow. They are read-only in the Variables card.
   if (const std::string source = msg.value("source", ""); !source.empty()) {
+    // they go into every person's run, and the app that has them runs on the host's computer
+    if (shared_station()) return s.log(say("simplicial.msg.host-only", {{"what", "share live variables"}}));
     if (s.remote) s.remote(msg.value("variables", json::array()), source);
     return;
   }
@@ -773,30 +776,54 @@ void Session::State::Messages::engine_machine(const json& /*msg*/) {
 
 void Session::State::Messages::toolkit_versions(const json& /*msg*/) {
   auto& s = state;
-  std::thread([&s]() { s.emit_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true); }).detach();
+  {
+    std::lock_guard lock(s.toolkit_mutex);
+    if (s.listing_versions) return;  // one at a time: its answer is coming
+    s.listing_versions = true;
+  }
+  s.versions_task = std::jthread([&s]() {
+    s.emit_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true);
+    std::lock_guard lock(s.toolkit_mutex);
+    s.listing_versions = false;
+  });
 }
 
 void Session::on_message(const std::string& text) try {
   using Handler = void (State::Messages::*)(const json&);
-  static const std::unordered_map<std::string_view, Handler> handlers = {
-      {"graph.run", &State::Messages::graph_run},
-      {"station.set", &State::Messages::station_set},
-      {"variables.set", &State::Messages::variables_set},
-      {"analysis.request", &State::Messages::analysis_request},
-      {"workspace", &State::Messages::workspace},
-      {"run.cancel", &State::Messages::run_cancel},
-      {"run.speed", &State::Messages::run_speed},
-      {"input", &State::Messages::input},
-      {"station.restart", &State::Messages::station_restart},
-      {"toolkit.install", &State::Messages::toolkit_change},
-      {"toolkit.uninstall", &State::Messages::toolkit_change},
-      {"toolkit.versions", &State::Messages::toolkit_versions},
-      {"engine.machine", &State::Messages::engine_machine},
+  // As a web route's guest_allowed (answer, page_state.cpp): in a shared hub a message is the host's unless it says a
+  // person of the hub may send it. `what` ends "Only the host can …"; none for one the page sends by itself.
+  struct Message {
+    Handler handle;
+    bool guest_allowed = false;
+    const char* what = nullptr;
+  };
+  static const std::unordered_map<std::string_view, Message> messages = {
+      {"graph.run", {&State::Messages::graph_run, true}},
+      {"station.set", {&State::Messages::station_set, true}},
+      {"variables.set", {&State::Messages::variables_set, true}},  // with a `source` it is the host's
+      {"analysis.request", {&State::Messages::analysis_request, true}},
+      {"workspace", {&State::Messages::workspace}},  // names a folder of the host's computer for a run to read
+      {"run.cancel", {&State::Messages::run_cancel, true}},
+      {"run.speed", {&State::Messages::run_speed, true}},
+      {"input", {&State::Messages::input, true}},
+      {"station.restart", {&State::Messages::station_restart, false, "restart the station"}},
+      {"toolkit.install", {&State::Messages::toolkit_change, false, "install toolkits"}},
+      {"toolkit.uninstall", {&State::Messages::toolkit_change, false, "remove toolkits"}},
+      {"toolkit.versions", {&State::Messages::toolkit_versions, true}},
+      {"engine.machine", {&State::Messages::engine_machine, false, "set up Podman"}},
   };
   const json msg = json::parse(text, nullptr, /*allow_exceptions=*/false);
   const std::string type = msg.is_object() ? msg.value("type", "") : "";
-  if (const auto it = handlers.find(type); it != handlers.end()) (State::Messages{*state_}.*it->second)(msg);
-  else state_->log("warn", "unknown message: " + type);
+  const auto it = messages.find(type);
+  if (it == messages.end()) return state_->log("warn", "unknown message: " + type);
+  const Message& message = it->second;
+  if (!message.guest_allowed && shared_station()) {
+    if (message.what) state_->log(say("simplicial.msg.host-only", {{"what", message.what}}));
+    return;
+  }
+  std::optional<HubOnly> inside;  // what a message has made or checked here, too
+  if (!state_->hub.empty()) inside.emplace(state_->hub);
+  (State::Messages{*state_}.*message.handle)(msg);
 } catch (const std::exception& err) {
   state_->log(say("simplicial.msg.bad-message", {{"why", err.what()}}));
 }

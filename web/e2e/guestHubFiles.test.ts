@@ -15,7 +15,10 @@ import {
   waitForServer,
 } from "./harness.ts";
 
-test("the shared hub Files key toggles its tree and gets Escape focus", { skip: missing, timeout: 90000 }, async () => {
+test("a shared hub's name shows and hides the files; its icon's menu has the hub's name and Sign out", {
+  skip: missing,
+  timeout: 90000,
+}, async () => {
   const tmp = tempDir("guest-hub-files"),
     folder = path.join(tmp, "hub"),
     cli = path.join(tmp, "paperboat");
@@ -61,7 +64,6 @@ esac
       await page.goto(`http://127.0.0.1:${web}/?open=one%3Aone.psf&nostation=1`);
       const well = page.locator(".ws-well");
       await well.waitFor();
-      assert.equal(await page.locator(".ws-files").count(), 0, "guests use the well as their Files key");
 
       await well.click();
       await page.locator(".hub-fly .file-row").first().waitFor();
@@ -77,6 +79,21 @@ esac
         String(await page.evaluate(() => (document.activeElement as HTMLElement)?.className)),
         /\bws-well\b/,
       );
+
+      // the icon opens the hub's menu: its name and Sign out, no other hub, nothing local, no Close hub
+      await page.getByRole("button", { name: "Hub: Shared hub · sign out" }).click();
+      const menu = page.getByRole("menu", { name: "Hub" });
+      assert.equal(await menu.locator(".menu-head").textContent(), "Shared hub");
+      assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), ["Sign out of shared hub"]);
+      assert.equal(await page.locator(".hub-fly").count(), 0, "the menu's key shows no files");
+      // the gateway keeps the sign-in: signing out posts to it
+      await page.route("**/auth/sign-out", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<!doctype html><p>Signed out</p>" }),
+      );
+      const signedOut = page.waitForRequest((r) => r.url().endsWith("/auth/sign-out") && r.method() === "POST");
+      await menu.getByRole("menuitem", { name: "Sign out of shared hub" }).click();
+      await signedOut;
+      await page.getByText("Signed out").waitFor();
     } finally {
       await context.close();
     }

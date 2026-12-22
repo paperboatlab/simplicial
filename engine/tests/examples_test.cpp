@@ -121,14 +121,15 @@ TEST_CASE("an example is in $PAPERBOAT_EXAMPLES_DIR, the CLI's cache or a checko
   CHECK(ex::inside(dir / "elsewhere" / "simplicial" / "02-y"));
   CHECK(ex::roots().size() == 2);
 
-  // an example's build is in the user's cache, a station's own in its folder
+  // every station's build is in the user's cache, never in its folder; an example's among the examples
   const fs::path tiny = repo / "simplicial" / "00-tiny";
   CHECK(ex::build_dir(tiny).parent_path().parent_path() == dir / "home" / "cache" / "simplicial" / "examples");
   CHECK(ex::build_dir(tiny).filename() == "build");
   CHECK(ex::build_dir(tiny).parent_path().filename().string().starts_with("00-tiny-"));
   CHECK(ex::build_dir(tiny) == ex::build_dir(tiny / "."));  // the same folder, the same scratch
   CHECK(ex::build_dir(tiny) != ex::build_dir(dir / "elsewhere" / "simplicial" / "02-y"));
-  CHECK(ex::build_dir(dir / "mine" / "00-tiny") == dir / "mine" / "00-tiny" / "build");
+  CHECK(ex::build_dir(dir / "mine" / "00-tiny").parent_path().parent_path() ==
+        dir / "home" / "cache" / "simplicial" / "stations");
   fs::remove_all(dir);
 }
 

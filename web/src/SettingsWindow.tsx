@@ -50,7 +50,6 @@ export function SettingsWindow({
   runDefaults,
   workspace,
   home,
-  onMalachite,
   commands,
 }: {
   page: string;
@@ -64,7 +63,6 @@ export function SettingsWindow({
   runDefaults: RunSettings;
   workspace: Workspace | null;
   home?: string;
-  onMalachite?: () => void;
   /** Every command (the File menu's and the registry's): the Hub page's keys and the Shortcuts page read them. */
   commands: Command[];
 }) {
@@ -128,14 +126,6 @@ export function SettingsWindow({
                 </SettingsSection>
                 <p className="settings-note">
                   The hub's own settings (its name, author, history) are set in Malachite.
-                  {onMalachite && (
-                    <>
-                      {" "}
-                      <Key size="sm" kind="quiet" onClick={onMalachite}>
-                        Open in Malachite
-                      </Key>
-                    </>
-                  )}
                 </p>
               </div>
             ),

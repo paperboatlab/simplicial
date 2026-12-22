@@ -54,8 +54,8 @@ json current_workspace = nullptr;  // {kind, root, name, hub?} or null: no folde
 
 // The paperboat CLI (Malachite adds `hub`), or $PAPERBOAT_BIN (the platform's name for it; a stand-in in tests).
 std::string paperboat_cli() {
-  const char* env = std::getenv("PAPERBOAT_BIN");
-  return env && *env ? env : "paperboat";
+  const std::string named = platform::tool_env("PAPERBOAT_BIN");
+  return named.empty() ? "paperboat" : named;
 }
 
 fs::path canonical_or_normal(const fs::path& p) {
@@ -203,7 +203,7 @@ ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& p
     return r.match == Match::exact ? path == r.path : path.starts_with(r.path);
   });
   if (route == table.end()) return nullptr;
-  if (gateway.active && !route->guest_allowed) return refuse(403, say("simplicial.msg.not-here"));
+  if (gateway.active && !route->guest_allowed) return refuse(403, say("simplicial.msg.not-shared"));
   Ask ask{path, request, {}, {}, gateway};
   if (route->guard != Guard::page) {
     if (!from_here(remote)) return refuse(403, say("simplicial.msg.hubs-here-only"));

@@ -2,6 +2,7 @@
 
 // A station from the protocol's JSON: its objects, made from a catalog, and their scene.
 
+#include <filesystem>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -20,6 +21,23 @@ struct GraphError : std::runtime_error {
   using std::runtime_error::runtime_error;
   GraphError(std::string node_id, const std::string& what) : std::runtime_error(what), node(std::move(node_id)) {}
   std::string node;
+};
+
+// While one lives on this thread, what a run is given to open must be in `hub`, links followed: a shared hub's
+// station (`paperboat share` starts it in the hub), whose people may use the hub's files and nothing else of the
+// computer. make_station and prepare_graph refuse a file setting, or a flow's folder, that leads out of it.
+class HubOnly {
+ public:
+  explicit HubOnly(const std::filesystem::path& hub);
+  ~HubOnly();
+  HubOnly(const HubOnly&) = delete;
+  HubOnly& operator=(const HubOnly&) = delete;
+  // Whether `path` (relative: to the working directory) is the hub or in it; true where none lives.
+  static bool allows(const std::filesystem::path& path);
+
+ private:
+  std::filesystem::path hub_;
+  const HubOnly* outer_;
 };
 
 struct StationItem {

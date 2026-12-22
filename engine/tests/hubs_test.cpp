@@ -425,7 +425,9 @@ TEST_CASE("a packaged host is reused only for its exact archive path and digest"
   CHECK(found["found"]["sha256"] == replacement.front().sha256);
   CHECK_FALSE(found["found"].contains("port"));
 
-  pack(sibling, "tiny", "1.0.0", "replacement module");
+  // the same bytes: packing again would stamp the zip entries with another time, so another digest
+  fs::create_directories(sibling.parent_path());
+  fs::copy_file(selected, sibling);
   found = hubs::find(hub, "another/tiny.pst", "", "", outside);
   CHECK(found["found"]["sha256"] == replacement.front().sha256);
   CHECK_FALSE(found["found"].contains("port"));  // same name, version and bytes at a different source path
