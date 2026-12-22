@@ -37,9 +37,9 @@ const flowNames = async (page: Page) =>
   (await page.locator(".station-page .start-recent .start-group").first().locator(".start-rec b").allInnerTexts()).map(
     (s) => s.trim(),
   );
-/** The hub's Files key, the package's folder, the package: the question, then Switch. */
-async function switchToPackageFromFiles(page: Page, trigger = ".ws-files") {
-  await page.locator(trigger).click();
+/** The hub's name (its files), the package's folder, the package: the question, then Switch. */
+async function switchToPackageFromFiles(page: Page) {
+  await page.locator(".ws-well").click();
   const fly = page.locator(".hub-fly");
   const row = fly.locator(".file-row").filter({ hasText: "tiny.pst" });
   await fly.locator(".file-row").first().waitFor();
@@ -520,7 +520,7 @@ test("a shared session shows the same page: Scratchpad's flows, the hub's packag
     await page.keyboard.press("Escape");
     await files.waitFor({ state: "hidden" });
     // Files, the package, today's question, then the page for the package: its flows newest first
-    await switchToPackageFromFiles(page, ".ws-well");
+    await switchToPackageFromFiles(page);
     const region = station(page, "tiny");
     await region.getByRole("heading", { name: /^tiny/ }).waitFor();
     assert.deepEqual(starts, [{ hub: hubId, path: "stations/tiny.pst", sha256: digest }]);

@@ -93,7 +93,7 @@ else process.exit(1);
           modifiers: init.modifiers ?? 0,
         });
     };
-    await mouse(`document.querySelector(".ws-files")`);
+    await mouse(`document.querySelector(".ws-well")`);
     await until("the hub tree", `${row("lib")}`);
     await mouse(row("lib"));
     await until("lib's files", `${row("tank.pss")}`);

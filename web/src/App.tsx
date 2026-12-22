@@ -59,7 +59,6 @@ import {
   baseName,
   fileMenu,
   hubCommands,
-  openInApp as openPage,
   recentFor,
   reloadAt,
   recentMenu,
@@ -149,7 +148,6 @@ import {
   listHub,
   listHubs,
   manageRuntimes,
-  openInMalachite,
   readFlow,
   rootOf,
   runningStations,
@@ -1516,6 +1514,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     existing: shotRoot ? async () => (await listHub(shotRoot)).map((e) => e.path) : undefined,
     notify: notes.show,
   });
+  // A shared hub's sign-out, from the well's menu and the command: unsaved work is settled first.
+  const signOut = () =>
+    guard(() => {
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = `${HUB_BASE}/auth/sign-out`;
+      document.body.append(form);
+      form.submit();
+    });
   const commands = [
     ...files,
     ...registry(
@@ -1606,22 +1613,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       run: () => makeFrom(chosenFiles),
     },
     ...(GUEST
-      ? [
-          {
-            id: "file.signOut",
-            label: "Sign out of shared hub",
-            menu: "file",
-            group: "session",
-            run: () =>
-              guard(() => {
-                const form = document.createElement("form");
-                form.method = "post";
-                form.action = `${HUB_BASE}/auth/sign-out`;
-                document.body.append(form);
-                form.submit();
-              }),
-          },
-        ]
+      ? [{ id: "file.signOut", label: "Sign out of shared hub", menu: "file", group: "session", run: signOut }]
       : []),
     ...shot.commands,
   ];
@@ -1806,24 +1798,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 opening={opener.opening}
                 onOpenFolder={() => void openFolder()}
                 onConnect={!GUEST && hubs.length ? () => void askConnect() : undefined}
-                onClose={closeWorkspace}
+                onClose={GUEST ? undefined : closeWorkspace}
                 onSwitchHub={GUEST ? undefined : (id) => connect(id)}
                 onNewHub={GUEST ? undefined : newHub}
                 onFiles={showFiles}
-                onHubFiles={GUEST && ws.hub ? showFiles : undefined}
                 filesOpen={fly}
                 barFold={1}
-                onOpenInMalachite={
-                  ws.hub
-                    ? () =>
-                        void openPage(
-                          { app: "malachite", label: appLabels.malachite ?? "Malachite" },
-                          () => openInMalachite(ws.hub!),
-                          { mode: shared.open, before: settled, path: "" },
-                        ).catch((e) => failed("simplicial.msg.malachite-not-opened", e))
-                    : undefined
-                }
                 onUseFolder={GUEST ? undefined : () => void openFolder()}
+                onSignOut={GUEST ? signOut : undefined}
               />
             )
           }
@@ -2149,11 +2131,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               runDefaults={state.runDefaults}
               workspace={ws}
               home={userHome}
-              onMalachite={
-                ws?.hub
-                  ? () => void openInMalachite(ws.hub!).catch((e) => failed("simplicial.msg.malachite-not-opened", e))
-                  : undefined
-              }
               commands={commands}
             />
           </HelpScope>

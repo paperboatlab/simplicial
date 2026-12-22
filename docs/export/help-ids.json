@@ -404,11 +404,6 @@
       "title": "New hubs are made in Malachite"
     },
     {
-      "id": "simplicial.msg.malachite-not-opened",
-      "kind": "message",
-      "title": "Can't open Malachite"
-    },
-    {
       "id": "simplicial.msg.launcher-not-opened",
       "kind": "message",
       "title": "Can't open the Launcher"

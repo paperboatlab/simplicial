@@ -17,7 +17,6 @@ import { useFilePreview } from "@paperboatlab/ui/preview";
 import { useEffect, useState } from "react";
 import { HELP, toast } from "./docs.ts";
 import {
-  GUEST,
   listApps,
   listHub,
   listSessions,
@@ -124,7 +123,7 @@ export function useHubFiles({
     fly,
     openHubFile,
     previewWindow: preview.window,
-    /** The well's Files key. */
+    /** The well's name: the flyout, shown and hidden. */
     showFiles: () => setFly((o) => !o),
     /** Switch app… (Alt A). */
     openSwitcher: () => {
@@ -140,7 +139,6 @@ export function useHubFiles({
         people={people}
         open={fly}
         onClose={() => setFly(false)}
-        trigger={GUEST ? ".ws-well" : undefined}
         name={ws.name}
         keep={ws.hub ?? ws.root}
         load={() => listHub(rootOf(ws)!)}
