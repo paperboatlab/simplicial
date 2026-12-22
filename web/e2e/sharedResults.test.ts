@@ -1,6 +1,7 @@
 // Save results in a shared hub: one person signed in through Paperboat's gateway runs a flow and saves its results, and
-// another finds the file in Files and opens it. An installed suite test, as sharedWorkspace.test.ts: it runs with
-// SIMPLICIAL_SHARE_GATEWAY set to the gateway bundle and the matching apps in the sandbox's Paperboat home.
+// another finds the file in Files and opens it. The share's run is not kept among the host's own. An installed suite
+// test, as sharedWorkspace.test.ts: it runs with SIMPLICIAL_SHARE_GATEWAY set to the gateway bundle and the matching
+// apps in the sandbox's Paperboat home; the gateway is one that names a share's folder for its runs.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -75,6 +76,11 @@ test("a person in a shared hub saves a run's results, and another finds the file
     return p;
   };
   const row = (p: Page, name: string) => p.locator(".hub-fly .file-row").filter({ hasText: name });
+  const hostRuns = () => {
+    const spool = path.join(home, "cache/simplicial/runs");
+    return fs.existsSync(spool) ? fs.readdirSync(spool).sort() : [];
+  };
+  const kept = hostRuns();
 
   const a = await login("Ada");
   await a.locator(".ws-well").click();
@@ -86,6 +92,7 @@ test("a person in a shared hub saves a run's results, and another finds the file
   assert.equal(await a.locator('.save-results input[aria-label="Name"]').inputValue(), "runs/response.pbr");
   await a.locator(".save-results").getByRole("button", { name: "Save", exact: true }).click();
   await a.getByText("Saved runs/response.pbr", { exact: true }).waitFor();
+  assert.deepEqual(hostRuns(), kept);
 
   const b = await login("Bo");
   await b.locator(".ws-well").click();

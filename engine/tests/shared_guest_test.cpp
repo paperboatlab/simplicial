@@ -88,7 +88,8 @@ struct SharedHub {
   int pid = 0;
   int windows = 0;
 
-  SharedHub() {
+  // `own_runs` false: as a Paperboat that names no folder for the share's runs starts the page server
+  explicit SharedHub(bool own_runs = true) {
     root = fs::temp_directory_path() / ("pb_shared_guest_" + std::to_string(::getpid()));
     fs::remove_all(root);
     fs::create_directories(root / "web" / "dist");
@@ -110,6 +111,7 @@ struct SharedHub {
          {"PAPERBOAT_NO_SCRATCHPAD", "1"},
          {"PAPERBOAT_BIN", cli.string()},
          {"PAPERBOAT_HOME", (root / "home").string()},
+         {"PAPERBOAT_SHARE_HOME", own_runs ? (root / "share").string() : ""},
          {"PAPERBOAT_GATEWAY_TOKEN", "guest-token"}},
         root / "web.log");
     REQUIRE(pid > 0);
@@ -131,9 +133,10 @@ struct SharedHub {
     fs::create_directories((hub / rel).parent_path());
     std::ofstream(hub / rel) << text;
   }
-  // a finished run's results, as the engine leaves them in the server's cache; `bytes` more, to make saving them last
-  void run(const std::string& name = "run-1.pbr", std::size_t bytes = 0) const {
-    const fs::path spool = root / "home" / "cache" / "simplicial" / "runs" / name;
+  // a finished run's results, as the engine leaves them in a cache: the share's own, or the host's ("home"); `bytes`
+  // more, to make saving them last
+  void run(const std::string& name = "run-1.pbr", std::size_t bytes = 0, const char* cache = "share") const {
+    const fs::path spool = root / cache / "cache" / "simplicial" / "runs" / name;
     fs::create_directories(spool);
     std::ofstream(spool / "manifest.toml") << "kind = \"results\"\n";
     if (!bytes) return;
@@ -528,6 +531,27 @@ TEST_CASE("of guests saving one name at once, one writes their own run there and
   const auto saved = static_cast<std::size_t>(std::ranges::find(status, 200) - status.begin());
   REQUIRE(saved < status.size());
   CHECK(fs::file_size(file) == size[saved]);
+}
+
+TEST_CASE("a guest who names a run of the host's own Simplicial is answered as for a run that is gone") {
+  SharedHub shared;
+  shared.run("hosts.pbr", 0, "home");
+  const Reply hosts = shared.save("x.pbr", "", "hosts.pbr"), gone = shared.save("x.pbr", "", "gone.pbr");
+  CHECK(hosts.status == 404);
+  CHECK(hosts.msg == "simplicial.msg.results-gone");
+  CHECK(hosts.status == gone.status);
+  CHECK(hosts.msg == gone.msg);
+  CHECK(hosts.body == gone.body);
+  CHECK_FALSE(fs::exists(shared.hub / "x.pbr"));
+}
+
+TEST_CASE("with no folder of its own for runs, a share saves none: not the host's either") {
+  SharedHub shared(false);
+  shared.run("hosts.pbr", 0, "home");
+  const Reply reply = shared.save("x.pbr", "", "hosts.pbr");
+  CHECK(reply.status == 403);
+  CHECK(reply.msg == "simplicial.msg.not-shared");
+  CHECK_FALSE(fs::exists(shared.hub / "x.pbr"));
 }
 
 TEST_CASE("what a shared hub doesn't have is said in a guest's words, not the words for this computer") {

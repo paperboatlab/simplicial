@@ -406,6 +406,8 @@ std::string number(double x) {
 // only where a guest saves a flow (guest_path_allowed), and refused in the same words.
 ix::HttpResponsePtr results_save(const Ask& a) {
   if (!posted(a.request)) return not_from_page();
+  // a guest saves only runs of this share: with no folder of its own for them, the runs here are the host's too
+  if (a.gateway.active && share_home().empty()) return refuse(403, say("simplicial.msg.not-shared"));
   const std::string rel = query(a.request->uri, "path");
   if (a.gateway.active && !guest_path_allowed(a.root, rel, true))
     return refuse(403, say("simplicial.msg.not-this-folder"));
@@ -420,7 +422,7 @@ ix::HttpResponsePtr results_save(const Ask& a) {
   const json run = body.is_object() ? body.value("run", json()) : json();
   const std::string spool_name = run.is_string() ? run.get<std::string>() : "";
   if (spool_name.empty() || spool_name.starts_with(".") || !spool_name.ends_with(".pbr") ||
-      spool_name.find_first_of("/\\") != std::string::npos)
+      spool_name.find_first_of("/\\:") != std::string::npos)
     return refuse(400, say("simplicial.msg.bad-request", {{"why", "Save results names a run's results by its name"}}));
   std::error_code ec;
   const fs::path spool = results_spool_dir() / spool_name;
