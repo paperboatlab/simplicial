@@ -291,15 +291,8 @@ fs::path control_socket() { return platform::runtime_dir() / "control.sock"; }
 
 // paperboatd: $PAPERBOATD, else on PATH (beside `paperboat`).
 std::string daemon_path() {
-  if (!env("PAPERBOATD").empty()) return env("PAPERBOATD");
-  const std::string path = env("PATH");
-  for (std::size_t at = 0; at <= path.size();) {
-    const std::size_t end = std::min(path.find(':', at), path.size());
-    const fs::path p = fs::path(path.substr(at, end - at)) / "paperboatd";
-    if (access(p.c_str(), X_OK) == 0) return p.string();
-    at = end + 1;
-  }
-  return "";
+  if (const std::string named = platform::tool_env("PAPERBOATD"); !named.empty()) return named;
+  return platform::find_tool("paperboatd").string();
 }
 
 int connect_unix(const fs::path& path) {

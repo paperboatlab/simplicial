@@ -524,6 +524,7 @@ int cmd_host(const std::vector<std::string_view>& args) {
   argv.push_back(nullptr);
   std::vector<std::string> process = {owned.front(), "host"};
   for (auto a : args) process.emplace_back(a);
+  platform::keep_tools_out_of(fs::absolute(fs::path(args[0])));
   return core::host_remote_station(fs::absolute(fs::path(args[0])), static_cast<int>(owned.size()), argv.data(),
                                    std::move(process));
 }
@@ -1756,7 +1757,7 @@ bool launch_console(const std::vector<std::string>& args) {
   std::error_code ec;
   const fs::path exe = platform::exe_path();
   fs::path script;
-  if (const char* env = std::getenv("PAPERBOAT_CONSOLE"); env && *env) {
+  if (const std::string env = platform::tool_env("PAPERBOAT_CONSOLE"); !env.empty()) {
     script = env;
   } else {
     // engine/build/tools/simplicial-engine in a checkout, else the checkout this is run from.
@@ -1784,7 +1785,8 @@ bool launch_console(const std::vector<std::string>& args) {
   std::vector<const char*> argv;
   for (auto& a : owned) argv.push_back(a.c_str());
   argv.push_back(nullptr);
-  const intptr_t code = _spawnvp(_P_WAIT, "node", argv.data());
+  const std::string node = platform::find_tool("node").string();  // _spawnvp looks in the current folder first
+  const intptr_t code = _spawnvp(_P_WAIT, node.c_str(), argv.data());
   if (code == -1) {
     std::cerr << "note: `node` not found on PATH; using the basic prompt\n";
     return false;
@@ -1795,7 +1797,7 @@ bool launch_console(const std::vector<std::string>& args) {
   std::vector<char*> argv;
   for (auto& a : owned) argv.push_back(a.data());
   argv.push_back(nullptr);
-  execvp("node", argv.data());
+  execvp(platform::find_tool("node").c_str(), argv.data());
   std::cerr << "note: `node` not found on PATH; using the basic prompt\n";
   return false;
 #endif
@@ -1910,6 +1912,9 @@ int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 #endif
   core::StationManager::set_registry_extension(add_optional_packages);
+  // started in a hub (the app's page server is, by the Launcher): no tool comes from it
+  std::error_code cwd_error;
+  platform::keep_tools_out_of_hub_at(fs::current_path(cwd_error));
   if (argc < 2) {
     launch_console({});
     return run_interactive_prompt();

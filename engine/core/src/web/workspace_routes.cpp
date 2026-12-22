@@ -114,9 +114,11 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
     } else {
       current_workspace = nullptr;
     }
-    if (current_workspace.is_object())
+    if (current_workspace.is_object()) {
+      platform::keep_tools_out_of(current_workspace["root"].get<std::string>());
       workspace::remember(current_workspace["kind"], current_workspace["root"].get<std::string>(),
                           current_workspace.value("hub", ""));
+    }
   }
   out["workspace"] = current_workspace;
   return respond(200, "application/json", out.dump());

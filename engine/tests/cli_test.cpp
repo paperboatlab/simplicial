@@ -493,7 +493,7 @@ TEST_CASE("StationManager check_station says when it has no Python to run the pr
   CHECK_FALSE(res.ok);
   REQUIRE_FALSE(res.errors.empty());
   CHECK_THAT(res.errors.back(), ContainsSubstring("no python3 was found"));
-  CHECK_THAT(res.errors.back(), ContainsSubstring("no environment of its own"));
+  CHECK_THAT(res.errors.back(), ContainsSubstring("with the Python on this computer"));
   CHECK_THAT(res.errors.back(), ContainsSubstring("PAPERBOAT_PYTHON"));
   CHECK_THAT(res.errors.back(), !ContainsSubstring("127"));
   REQUIRE_FALSE(res.steps.empty());
@@ -2035,6 +2035,40 @@ TEST_CASE("a Python station gets `import paperboat` on PYTHONPATH and $PAPERBOAT
   fs::remove_all(root);
 }
 
+#ifndef _WIN32
+TEST_CASE("a station's tools always come from Simplicial and the computer, not from its folder or its hub") {
+  const fs::path root = fs::temp_directory_path() / ("pb_station_tools_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path hub = root / "hub", station = hub / "stations" / "tank";
+  const auto program = [](const fs::path& at) {
+    fs::create_directories(at.parent_path());
+    std::ofstream(at) << "#!/bin/sh\n";
+    fs::permissions(at, fs::perms::owner_all);
+  };
+  fs::create_directories(hub / ".paperboat");
+  std::ofstream(hub / ".paperboat" / "hub.toml") << "name = \"Furuta Lab\"\n";
+  program(station / ".venv" / "bin" / "python3");
+  program(station / "build" / "cmake-here");
+  std::ofstream(station / "build" / "CMakeCache.txt")
+      << "CMAKE_COMMAND:INTERNAL=" << (station / "build" / "cmake-here").string() << "\n";
+  // a hub that looks like a checkout of Simplicial
+  std::ofstream(hub / "commands.toml") << "";
+  fs::create_directories(hub / "engine" / "toolkit");
+
+  const char* named = std::getenv("PAPERBOAT_PYTHON");
+  const std::string was_named = named ? named : "";
+  ::unsetenv("PAPERBOAT_PYTHON");
+  const auto env = core::StationManager::prepare_python_env({}, station);
+  if (named) ::setenv("PAPERBOAT_PYTHON", was_named.c_str(), 1);
+  CHECK_FALSE(paperboat::platform::kept_out(env.python_bin.has_parent_path() ? env.python_bin : "/usr/bin/python3"));
+  CHECK(paperboat::platform::cmake_command(station / "build") != (station / "build" / "cmake-here").string());
+  CHECK(tk::find_repo_root(station) != hub);
+  CHECK(core::examples::build_dir(station).lexically_relative(hub).string().starts_with(".."));
+  fs::remove_all(root, ec);
+}
+#endif
+
 TEST_CASE("the host's PYTHONPATH and JULIA_* never reach a station (#322)") {
   const fs::path dir = fs::temp_directory_path() / "pb_env_leak";
   fs::remove_all(dir);
@@ -2256,14 +2290,16 @@ TEST_CASE("paperboat open validates project file and station") {
   std::ofstream(station_dir / "station.toml") << "[station]\nformat = 0\nname = \"test_probe\"\nlanguage = \"cpp\"\n"
                                                  "run = \"server.sh\"\ndescriptor = \"descriptor.toml\"\n";
   std::ofstream(station_dir / "descriptor.toml") << "domain = \"test_probe\"\nimport = [\"math\"]\n";
+  // the stand-in for the station host is Simplicial's program, so it is not in the station's folder
+  const fs::path host = fs::temp_directory_path() / "pb_test_station-host.sh";
   const auto script = [&](const std::string& body) {
-    std::ofstream(station_dir / "server.sh") << "#!/bin/sh\n" << body << "\n";
-    fs::permissions(station_dir / "server.sh", fs::perms::owner_all);
+    std::ofstream(host) << "#!/bin/sh\n" << body << "\n";
+    fs::permissions(host, fs::perms::owner_all);
   };
   script("exit 0");
   // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host
   give_module(station_dir);
-  ::setenv("PAPERBOAT_STATION", (station_dir / "server.sh").c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
   // a Paperboat that says no build image's digest (0.5.0): the module's made-up image is current
   const UsePaperboat paperboat(fake_paperboat(fs::temp_directory_path() / "pb_test_station-paperboat", "no-podman"));
 
@@ -2395,6 +2431,7 @@ TEST_CASE("paperboat open validates project file and station") {
   fs::remove(valid_proj);
   fs::remove_all(record_dir);
   fs::remove_all(station_dir);
+  fs::remove(host);
   fs::remove_all(fs::temp_directory_path() / "pb_test_station-builder");
 }
 
@@ -2411,11 +2448,13 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
       << "[station]\nformat = 0\nname = \"test_rel_probe\"\nversion = \"0.1.0\"\n"
          "language = \"cpp\"\nrun = \"server.sh\"\ndescriptor = \"descriptor.toml\"\n";
   std::ofstream(station / "descriptor.toml") << "domain = \"test_rel_probe\"\nimport = [\"math\"]\n";
-  std::ofstream(station / "server.sh") << "#!/bin/sh\nprintf ran > ran.txt\n";
-  fs::permissions(station / "server.sh", fs::perms::owner_all);
-  // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host
+  // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host, which
+  // is Simplicial's program and so not in the hub
+  const fs::path host = hub.parent_path() / "pb_test_hub_66-host.sh";
+  std::ofstream(host) << "#!/bin/sh\nprintf ran > ran.txt\n";
+  fs::permissions(host, fs::perms::owner_all);
   give_module(station);
-  ::setenv("PAPERBOAT_STATION", (station / "server.sh").c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
   // a Paperboat that says no build image's digest (0.5.0): the module's made-up image is current
   const UsePaperboat paperboat(fake_paperboat(hub.parent_path() / "pb_test_hub_66-paperboat", "no-podman"));
 
@@ -2455,6 +2494,7 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
         0);
   ::unsetenv("PAPERBOAT_STATION");
   fs::remove_all(hub);
+  fs::remove(host);
 }
 
 TEST_CASE("every command in the table is in the help menu and the prompt's help") {

@@ -15,6 +15,7 @@
 
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/workspace.hpp"
+#include "paperboat/toolkit/platform.hpp"
 
 namespace paperboat::core::examples {
 
@@ -82,7 +83,8 @@ Listed listed() {
   static std::string key;
   static std::chrono::steady_clock::time_point at;
   static Listed last;
-  const std::string bin = env("PAPERBOAT_BIN").empty() ? "paperboat" : env("PAPERBOAT_BIN");
+  const std::string bin =
+      platform::tool_env("PAPERBOAT_BIN").empty() ? "paperboat" : platform::tool_env("PAPERBOAT_BIN");
   const std::string k = bin + "\n" + env("PAPERBOAT_HOME") + "\n" + env("PAPERBOAT_EXAMPLES_DIR");
   const auto now = std::chrono::steady_clock::now();
   std::lock_guard lock(listed_mutex);
@@ -167,14 +169,18 @@ bool inside(const fs::path& path) {
   }
 }
 
-fs::path scratch(const fs::path& station_dir) {
+// A station folder's own place in this computer's cache, under `kind`.
+static fs::path cached(const fs::path& station_dir, const char* kind) {
   const fs::path p = resolved(station_dir);
-  return workspace::home() / "cache" / "simplicial" / "examples" /
-         (p.filename().string() + "-" + hash(p.generic_string()));
+  return workspace::home() / "cache" / "simplicial" / kind / (p.filename().string() + "-" + hash(p.generic_string()));
 }
 
+fs::path scratch(const fs::path& station_dir) { return cached(station_dir, "examples"); }
+
+// Never the station's folder: a build tree names the compiler and the commands that build it, so it is this computer's
+// own, not one that came with the station.
 fs::path build_dir(const fs::path& station_dir) {
-  return inside(station_dir) ? scratch(station_dir) / "build" : station_dir / "build";
+  return (inside(station_dir) ? scratch(station_dir) : cached(station_dir, "stations")) / "build";
 }
 
 fs::path module_dir(const fs::path& station_dir) {

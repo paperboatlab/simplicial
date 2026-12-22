@@ -25,6 +25,7 @@ PackResult StationManager::pack_station(const fs::path& path, const fs::path& ou
     res.errors.push_back("directory not found: " + path.string());
     return res;
   }
+  platform::keep_tools_out_of(dir);
 
   // Run fast check first
   auto check_res = check_station(dir, /*fast=*/true);
