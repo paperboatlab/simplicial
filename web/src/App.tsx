@@ -729,10 +729,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         const here = (place: Place) =>
           place.port === PORT ||
           ((place.where === "installed" || place.where === "running") && place.name === state.engine);
+        // where the flow itself says its station is (from its folder), else by name
+        const ofFlow = () =>
+          findStation(root ? { ...root, path: at.path } : { name: made.name, version: made.version });
         if (use) {
           mine = true;
+          // The flow's own station on this window says whether it moved: by name alone it is only "a running station".
+          const flows = usePlace ? null : await ofFlow().catch(() => null);
           const current = usePlace ?? (home?.port === PORT ? home : undefined);
-          if (current) f = { found: current };
+          if (flows && "found" in flows && flows.found.port === PORT) f = flows;
+          else if (current) f = { found: current };
           else {
             const starting = rootOf(OPENING.start);
             const exact = await findStation(
@@ -743,7 +749,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             f = "found" in exact && here(exact.found) ? exact : null; // never another station's place
           }
         } else {
-          f = await findStation(root ? { ...root, path: at.path } : { name: made.name, version: made.version });
+          f = await ofFlow();
           mine = "found" in f && here(f.found);
         }
       } catch {
