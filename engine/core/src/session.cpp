@@ -17,6 +17,7 @@
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
+#include "paperboat/core/station.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/cache.hpp"
 #include "paperboat/core/record.hpp"
@@ -499,6 +500,8 @@ void Session::State::Messages::graph_run(const json& msg) {
     }
     std::optional<toolkit::OpenedFolder> reads;  // its blocks' WebAssembly plugins read the page's folder, if any
     if (opened) reads.emplace(*opened);
+    std::optional<HubOnly> inside;  // a shared hub's run takes its files from the hub alone
+    if (!s.hub.empty()) inside.emplace(s.hub);
     bool results_said = false;
     auto emit = [&s, number, &record, &results, &results_said](const json& m) {
       if (m.value("type", "") == "variables.patch") {  // a block set variables (#166): later runs start from them
@@ -806,6 +809,8 @@ void Session::on_message(const std::string& text) try {
     if (message.what) state_->log(say("simplicial.msg.host-only", {{"what", message.what}}));
     return;
   }
+  std::optional<HubOnly> inside;  // what a message has made or checked here, too
+  if (!state_->hub.empty()) inside.emplace(state_->hub);
   (State::Messages{*state_}.*message.handle)(msg);
 } catch (const std::exception& err) {
   state_->log(say("simplicial.msg.bad-message", {{"why", err.what()}}));
