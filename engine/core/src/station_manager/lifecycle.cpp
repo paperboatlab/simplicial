@@ -248,6 +248,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   }
 
   const fs::path dir = resolve_station_dir(target);
+  if (fs::is_directory(dir)) platform::keep_tools_out_of(dir);
+  if (!from_package.empty()) platform::keep_tools_out_of_hub_at(from_package.parent_path());
   const fs::path wb_bin = scratchpad_binary(toolkit::find_repo_root(dir));
   std::error_code wb_ec;
   const bool is_prebuilt_wb = !wb_bin.empty() && fs::is_regular_file(dir, wb_ec) && fs::equivalent(dir, wb_bin, wb_ec);
@@ -454,15 +456,15 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
           std::cout << "[timing] build completed in " << elapsed << " s\n";
         }
       }
-      // Locate binary in build/ (or use installed prebuilt scratchpad executable directly)
-      const fs::path build = is_prebuilt_wb ? fs::path{} : examples::build_dir(dir);
-      const fs::path run = manifest.run.empty() ? fs::path{} : fs::path(manifest.run).lexically_normal();
-      const fs::path named =
-          !run.empty() && *run.begin() == "build" ? build / run.lexically_relative("build") : dir / run;
-      fs::path bin =
-          is_prebuilt_wb
-              ? wb_bin
-              : (manifest.has_manifest && !run.empty() && fs::is_regular_file(named) ? named : built_binary(build));
+      // Locate binary in the build folder (or use installed prebuilt scratchpad executable directly). --no-build with
+      // nothing built here runs what the station folder's own build/ holds.
+      fs::path build = is_prebuilt_wb ? fs::path{} : examples::build_dir(dir);
+      if (!is_prebuilt_wb && !opts.build && !fs::exists(build / "CMakeCache.txt")) build = dir / "build";
+      const fs::path named = manifest.run.empty() ? fs::path{} : run_path(dir, build, manifest.run);
+      fs::path bin = is_prebuilt_wb ? wb_bin
+                                    : (manifest.has_manifest && !manifest.run.empty() && fs::is_regular_file(named)
+                                           ? named
+                                           : built_binary(build));
       if (bin.empty() && dir.filename() == "scratchpad") {
         const fs::path root = toolkit::find_repo_root(dir);
         if (!root.empty()) bin = scratchpad_binary(root);

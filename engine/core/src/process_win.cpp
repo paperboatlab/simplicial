@@ -1,6 +1,7 @@
 // ProcessRunner on Windows (process.cpp is the POSIX one): CreateProcessW with pipes for output, a job
 // object per child standing in for the process group, and taskkill for processes we did not start.
 #include "paperboat/core/process.hpp"
+#include "paperboat/toolkit/platform.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -70,10 +71,10 @@ bool on_path(const std::wstring& name, const wchar_t* ext) {
 // Git for Windows' bash: bash.exe next to git's cmd\ (..\bin\bash.exe). Not the bash.exe in
 // System32, which is WSL's and would run the script inside Linux.
 std::string git_bash() {
-  wchar_t git[MAX_PATH];
-  if (SearchPathW(nullptr, L"git", L".exe", MAX_PATH, git, nullptr) == 0) return {};
+  const fs::path git = platform::find_tool("git");
+  if (git.empty()) return {};
   // <Git>\cmd\git.exe from a Windows PATH, <Git>\mingw64\bin\git.exe from Git Bash's own: walk up to <Git>
-  for (fs::path root = fs::path(git).parent_path().parent_path(); root.has_relative_path(); root = root.parent_path()) {
+  for (fs::path root = git.parent_path().parent_path(); root.has_relative_path(); root = root.parent_path()) {
     for (const fs::path& bash : {root / "bin" / "bash.exe", root / "usr" / "bin" / "bash.exe"}) {
       std::error_code ec;
       if (fs::is_regular_file(bash, ec)) return bash.string();
@@ -115,15 +116,21 @@ std::vector<std::string> shebang_command(const std::string& path) {
 
 // npm, npx and friends are .cmd files, which CreateProcess runs only through cmd.exe; a #! script
 // runs through its interpreter.
-std::vector<std::string> with_cmd_for_scripts(const std::vector<std::string>& args) {
+std::vector<std::string> with_cmd_for_scripts(std::vector<std::string> args) {
+  // a bare name is looked for here, as a tool is: CreateProcess would look in the current folder first
+  args[0] = platform::find_tool(args[0]).string();
+  if (args[0].empty()) return {};
   if (auto command = shebang_command(args[0]); !command.empty()) {
     command.insert(command.end(), args.begin() + 1, args.end());
     return with_cmd_for_scripts(command);  // the interpreter may itself be a .cmd
   }
   const std::wstring name = widen(args[0]);
-  if (on_path(name, L".exe")) return args;
-  if (on_path(name, L".cmd") || on_path(name, L".bat")) {
-    std::vector<std::string> wrapped = {"cmd.exe", "/c"};
+  std::wstring ext = fs::path(name).extension().wstring();
+  std::ranges::transform(ext, ext.begin(), ::towlower);
+  const bool batch = ext == L".cmd" || ext == L".bat";
+  if (!batch && on_path(name, L".exe")) return args;
+  if (batch || on_path(name, L".cmd") || on_path(name, L".bat")) {
+    std::vector<std::string> wrapped = {platform::find_tool("cmd.exe").string(), "/c"};
     wrapped.insert(wrapped.end(), args.begin(), args.end());
     return wrapped;
   }
@@ -214,8 +221,14 @@ HANDLE open_nul(DWORD access) {
 bool create(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, HANDLE in, HANDLE out,
             HANDLE err, DWORD flags, bool in_job, Child& child) {
   const std::wstring dir = cwd.empty() ? std::wstring{} : cwd.wstring();
-  std::wstring line = command_line(with_cmd_for_scripts(args));
-  const std::wstring block = environment_block(env);
+  const std::vector<std::string> command = with_cmd_for_scripts(args);
+  if (command.empty()) return false;  // no such tool
+  std::wstring line = command_line(command);
+  Env with_tools = env;
+  for (auto& change : platform::tool_environment_changes())
+    if (std::ranges::none_of(env, [&](const auto& own) { return own.first == change.first; }))
+      with_tools.push_back(std::move(change));
+  const std::wstring block = environment_block(with_tools);
 
   std::vector<HANDLE> inherit;  // each once: the list refuses duplicates (out and err are often the same)
   for (HANDLE h : {in, out, err})

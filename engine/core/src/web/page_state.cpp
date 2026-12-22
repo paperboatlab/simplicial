@@ -54,8 +54,8 @@ json current_workspace = nullptr;  // {kind, root, name, hub?} or null: no folde
 
 // The paperboat CLI (Malachite adds `hub`), or $PAPERBOAT_BIN (the platform's name for it; a stand-in in tests).
 std::string paperboat_cli() {
-  const char* env = std::getenv("PAPERBOAT_BIN");
-  return env && *env ? env : "paperboat";
+  const std::string named = platform::tool_env("PAPERBOAT_BIN");
+  return named.empty() ? "paperboat" : named;
 }
 
 fs::path canonical_or_normal(const fs::path& p) {

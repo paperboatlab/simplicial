@@ -122,6 +122,12 @@ inline std::vector<std::pair<std::string, std::string>> run_env(const StationMan
   return env;
 }
 
+// station.toml's `run` as a file: one under build/ is in the station's build folder `build`, the rest in its folder.
+inline fs::path run_path(const fs::path& dir, const fs::path& build, const std::string& run) {
+  const fs::path r = fs::path(run).lexically_normal();
+  return !r.empty() && *r.begin() == "build" ? build / r.lexically_relative("build") : dir / r;
+}
+
 // A Julia or Python station's process: this engine's `host <dir>` (remote.cpp), before its options.
 inline std::vector<std::string> remote_command(const fs::path& dir) {
   return {platform::exe_path().string(), "host", fs::absolute(dir).string()};
