@@ -222,7 +222,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
       to->headers["Location"] = launch;
       return to;
     }
-    if (gateway.active && path.starts_with("/__paperboat/")) return refuse(403, say("simplicial.msg.not-here"));
+    if (gateway.active && path.starts_with("/__paperboat/")) return refuse(403, say("simplicial.msg.not-shared"));
     std::error_code e;
     fs::path file = fs::weakly_canonical(root / (path.size() > 1 ? path.substr(1) : "index.html"), e);
     const auto inside = file.lexically_relative(root);

@@ -32,6 +32,7 @@ inline constexpr Message all[] = {
     {"simplicial.msg.no-folder", "no such folder"},
     {"simplicial.msg.hubs-here-only", "hubs are only for this computer"},
     {"simplicial.msg.not-here", "only for this computer: ask by its name (localhost or 127.0.0.1), from its own pages"},
+    {"simplicial.msg.not-shared", "not available in a shared hub"},
     {"simplicial.msg.post-from-page", "POST from the page{what}"},
     {"simplicial.msg.not-a-station", "not a .pst or a station folder in the hub"},
     {"simplicial.msg.no-installed-station", "no installed station {name}"},
