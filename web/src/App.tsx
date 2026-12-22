@@ -960,7 +960,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setFilePick(null);
     if (path.endsWith(".pst")) {
       close("picker"); // Choose a station…'s Open .pst… leaves its dialog under the picker
-      if (!state.engine) return void switchTo({ ...root, path }, null); // no station yet (Choose a station's Open .pst…): straight to it
+      // no station yet (Choose a station's Open .pst…): straight to it, and picking it there asks for its start
+      if (!state.engine) return void switchTo({ ...root, path }, null, { asked: true });
       const st = (await listHub(root).catch(() => [])).find((row) => row.kind === "file" && row.path === path)?.station;
       if (!st?.name || !st.sha256 || !/^[a-f\d]{64}$/i.test(st.sha256)) {
         notes.show(toast("simplicial.msg.station-unreadable", { path }));
