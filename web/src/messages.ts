@@ -674,6 +674,14 @@ export const MESSAGES = msg([
     fix: "Open Simplicial at localhost or 127.0.0.1, from the Launcher.",
   },
   {
+    id: "simplicial.msg.not-shared",
+    level: "error",
+    from: "server",
+    title: "not available in a shared hub",
+    meaning: "Simplicial does this only for the person at the computer that shares the hub.",
+    fix: "Do it in Simplicial on that computer.",
+  },
+  {
     id: "simplicial.msg.post-from-page",
     level: "error",
     from: "server",

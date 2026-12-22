@@ -203,7 +203,7 @@ ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& p
     return r.match == Match::exact ? path == r.path : path.starts_with(r.path);
   });
   if (route == table.end()) return nullptr;
-  if (gateway.active && !route->guest_allowed) return refuse(403, say("simplicial.msg.not-here"));
+  if (gateway.active && !route->guest_allowed) return refuse(403, say("simplicial.msg.not-shared"));
   Ask ask{path, request, {}, {}, gateway};
   if (route->guard != Guard::page) {
     if (!from_here(remote)) return refuse(403, say("simplicial.msg.hubs-here-only"));
