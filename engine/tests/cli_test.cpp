@@ -7,9 +7,11 @@
 #include <csignal>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -1944,6 +1946,26 @@ TEST_CASE("WaveSpinner starts and stops cleanly") {
 
 TEST_CASE("render_banner non-interactive executes cleanly without exception") {
   CHECK_NOTHROW(paperboat::tui::render_banner(false));
+}
+
+TEST_CASE("the banner's version is Simplicial's, whatever repository the current folder is") {
+  const fs::path here = fs::temp_directory_path() / "pb_banner_here";
+  fs::remove_all(here);
+  fs::create_directories(here);
+  REQUIRE(std::system(("cd '" + here.string() +
+                       "' && git init -q && git -c user.email=test@example.com -c user.name=test commit -q "
+                       "--allow-empty -m one && git tag v9.9.9-theirs")
+                          .c_str()) == 0);
+  const fs::path was = fs::current_path();
+  fs::current_path(here);
+  std::ostringstream said;
+  auto* const out = std::cout.rdbuf(said.rdbuf());
+  paperboat::tui::render_banner(false);
+  std::cout.rdbuf(out);
+  fs::current_path(was);
+  CHECK(said.str().find(paperboat::tui::kVersion) != std::string::npos);
+  CHECK(said.str().find("v9.9.9-theirs") == std::string::npos);
+  fs::remove_all(here);
 }
 
 TEST_CASE("check_station reports each stage as it starts and ends") {

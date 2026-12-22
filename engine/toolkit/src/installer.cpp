@@ -523,12 +523,23 @@ std::vector<std::string> parse_release_tags(std::string_view ls_remote_output, b
   return out;
 }
 
+namespace {
+
+// `git ls-remote <args>`. It reads the settings of the repository it is run in (a hub's, say): it is given none.
+std::vector<std::string> ls_remote(std::initializer_list<std::string> args) {
+  std::vector<std::string> cmd = {"git", "--git-dir=/dev/null", "ls-remote"};
+  cmd.insert(cmd.end(), args);
+  return cmd;
+}
+
+}  // namespace
+
 std::vector<std::string> list_releases(const ToolkitEntry& entry, const ToolkitLog& log) {
   const std::string url = resolve_repo_url(entry, {});
   std::string out;
   std::string last;
   // The raw ls-remote listing is parsed, not shown: it would fill the install log with hashes.
-  if (run_cmd({"git", "ls-remote", "--tags", "--refs", url}, {}, {}, &last, &out) != 0) {
+  if (run_cmd(ls_remote({"--tags", "--refs", url}), {}, {}, &last, &out) != 0) {
     if (log) log("warn", "could not list tags from " + url);
     return {};
   }
@@ -1428,7 +1439,7 @@ bool toolkit_outdated(const ToolkitEntry& entry, const fs::path& repo_root) {
     return have && best && *best > *have;
   }
   std::string out;  // a dev install tracks the default branch: outdated when it moved on
-  if (run_cmd({"git", "ls-remote", resolve_repo_url(entry, {}), "HEAD"}, root, {}, nullptr, &out) != 0) return false;
+  if (run_cmd(ls_remote({resolve_repo_url(entry, {}), "HEAD"}), root, {}, nullptr, &out) != 0) return false;
   return !out.empty() && out.rfind(m.value("commit", ""), 0) != 0;
 }
 
@@ -1887,7 +1898,7 @@ std::vector<std::string> list_toolkit_versions(std::string_view name, const fs::
 
   std::vector<std::string> versions;
   std::string out;
-  if (run_cmd({"git", "ls-remote", "--tags", repo_url}, {}, {}, nullptr, &out) != 0) return {};
+  if (run_cmd(ls_remote({"--tags", repo_url}), {}, {}, nullptr, &out) != 0) return {};
   std::istringstream lines(out);
   for (std::string raw; std::getline(lines, raw);) {
     const std::string line = trim_line(raw);
