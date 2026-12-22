@@ -20,6 +20,10 @@ test("editing: a run locks it first, then no station, then an example; else it i
   assert.match(editLock({ running: false, noStation: true, example: true }), /^No station/);
   assert.equal(editLock({ running: false, noStation: false, example: true }), READ_ONLY);
   assert.equal(editLock({ running: false, noStation: false, example: false }), "");
+  assert.match(
+    editLock({ running: false, noStation: true, example: false, waits: true }),
+    /starts with your first run/,
+  );
 });
 
 test("inside a linked group, at any depth, the blocks are its file's", () => {

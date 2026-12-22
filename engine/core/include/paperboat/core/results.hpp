@@ -31,7 +31,10 @@ struct RunDataSource;
 
 inline constexpr std::size_t kKeptRuns = 3;  // the runs a cache keeps: older ones go as a new one starts
 
-// Where runs spool: <PAPERBOAT_HOME>/cache/simplicial/runs.
+// A shared hub's own folder in Paperboat's cache (PAPERBOAT_SHARE_HOME, from paperboat share); empty outside one.
+std::filesystem::path share_home();
+// Where runs spool: <PAPERBOAT_HOME>/cache/simplicial/runs, and in a shared hub the same under its own folder, so its
+// runs are apart from the host's and counted apart.
 std::filesystem::path results_spool_dir();
 // PAPERBOAT_RESULTS, the file `--results` asks for (absolute), when the CLI gave one.
 std::optional<std::filesystem::path> results_target_from_env();

@@ -109,6 +109,26 @@ std::string part_hash(const pbr::Results& r, const std::string& path) {
   return it == r.container.parts.end() ? std::string() : it->second.entry.string_or("sha256");
 }
 
+void set_env(const char* name, const std::string& value) {  // "": unset
+#if defined(_WIN32)
+  _putenv_s(name, value.c_str());
+#else
+  if (value.empty()) unsetenv(name);
+  else setenv(name, value.c_str(), 1);
+#endif
+}
+
+// An environment variable for as long as this lives, then as it was
+struct Env {
+  const char* name;
+  std::string was;
+  Env(const char* variable, const std::string& value) : name(variable) {
+    if (const char* v = std::getenv(variable)) was = v;
+    set_env(variable, value);
+  }
+  ~Env() { set_env(name, was); }
+};
+
 std::optional<std::int64_t> seed_of(const pbr::Results& r, const std::string& node) {
   if (const auto* seeds = r.manifest().find("seed"))
     for (const auto& s : seeds->items())
@@ -211,6 +231,12 @@ TEST_CASE("the reader of From series gives a saved run's samples and says which 
   CHECK_THROWS_WITH(read("from", (dir / "none.pbr").string(), "scope-n.a"), ContainsSubstring("is not there"));
   CHECK_THROWS_WITH(read("from", target.string(), "scope-n.b"), ContainsSubstring("has no such signal"));
   CHECK(said.size() == 1);  // nothing is said of a file that gave nothing
+  // only a regular file or a results folder is read: a device would never end
+  fs::create_directories(dir / "no.pbr");
+  CHECK_THROWS_WITH(read("from", (dir / "no.pbr").string(), "scope-n.a"), ContainsSubstring("is not a results file"));
+#if !defined(_WIN32)
+  CHECK_THROWS_WITH(read("from", "/dev/zero", "scope-n.a"), ContainsSubstring("is not a results file"));
+#endif
 
   // shared, the station host reads only inside the shared folder
 #if !defined(_WIN32)
@@ -491,26 +517,44 @@ TEST_CASE("a run that never finishes leaves a readable folder, stopped where it 
 TEST_CASE("a headless --run writes the results file PAPERBOAT_RESULTS names (#465)") {
   const fs::path dir = fresh_dir("paperboat_results_headless");
   const fs::path target = dir / "out" / "rig.pbr";
-#if defined(_WIN32)
-  _putenv_s("PAPERBOAT_RESULTS", target.string().c_str());
-#else
-  setenv("PAPERBOAT_RESULTS", target.string().c_str(), 1);
-#endif
   const core::Station station{
       .engine = "rig", .catalog = &rig::catalog(), .run = {.dt = 0.01, .duration = 0.5, .real_time = false}};
   std::ostringstream out;
-  const auto status = core::run_starter(station, out, std::vector<std::pair<std::string, std::string>>{});
-#if defined(_WIN32)
-  _putenv_s("PAPERBOAT_RESULTS", "");
-#else
-  unsetenv("PAPERBOAT_RESULTS");
-#endif
+  std::string status;
+  {
+    const Env wanted("PAPERBOAT_RESULTS", target.string());
+    status = core::run_starter(station, out, std::vector<std::pair<std::string, std::string>>{});
+  }
   CHECK(status == "done");
   REQUIRE(fs::is_regular_file(target));
   const auto r = pbr::Results::open(target);
   CHECK(r.manifest().at("results").at("run").at("status").as_string() == "finished");
   CHECK(r.series("graph-x").t.size() > 10);
   fs::remove_all(dir);
+}
+
+TEST_CASE("a shared hub's runs are kept apart: twenty of them leave the host's last runs where they are") {
+  const fs::path home = fresh_dir("paperboat_results_host"), share = fresh_dir("paperboat_results_share");
+  const Env hosts("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
+  const auto names = [](const fs::path& dir) {
+    std::set<std::string> out;
+    for (const auto& e : fs::directory_iterator(dir)) out.insert(e.path().filename().string());
+    return out;
+  };
+  const fs::path own = core::results_spool_dir();
+  for (std::size_t i = 0; i < core::kKeptRuns; ++i) run_into(core::results_spool_dir(), random_flow(1));
+  const auto last = names(own);
+  REQUIRE(last.size() == core::kKeptRuns);
+  {
+    const Env shared("PAPERBOAT_SHARE_HOME", share.string());
+    CHECK(core::results_spool_dir() == share / "cache" / "simplicial" / "runs");
+    for (int i = 0; i < 20; ++i) run_into(core::results_spool_dir(), random_flow(1));
+    CHECK(names(core::results_spool_dir()).size() == core::kKeptRuns);
+  }
+  CHECK(core::results_spool_dir() == own);
+  CHECK(names(own) == last);
+  fs::remove_all(home);
+  fs::remove_all(share);
 }
 
 // The kept bench run (engine/bench/results/pid-position.pbr): what `paperboat run --results` wrote of a station's

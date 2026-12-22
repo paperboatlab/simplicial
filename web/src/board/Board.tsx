@@ -17,7 +17,8 @@ import {
 } from "@paperboatlab/ui/board";
 import { ImageInstrument, Instrument as Frame } from "@paperboatlab/ui/plot";
 import { Component, useEffect, useMemo } from "react";
-import { sceneOf, type EngineState } from "../engine.ts";
+import { consoleLines, sceneOf, type EngineState } from "../engine.ts";
+import { GUEST } from "../hubs.ts";
 import type { BoardLayout, ClientMsg, ParamValue, Variables } from "../protocol.ts";
 import type { Monitor } from "./boardLayout.ts";
 import { fallbackView, missingPart } from "./fallback.ts";
@@ -94,7 +95,12 @@ function MissingPart({
         </Key>
       )}
       {!installed && onToolkits && (
-        <Key size="sm" onClick={() => onToolkits(toolkit)}>
+        <Key
+          size="sm"
+          disabled={GUEST}
+          title={GUEST ? "Only the host can install toolkits" : undefined}
+          onClick={() => onToolkits(toolkit)}
+        >
           Install…
         </Key>
       )}
@@ -174,7 +180,7 @@ export function Board({
 
   const frame = (d: PlacedDeco) =>
     d.kind === "console" ? (
-      <Console logs={state.logs} onBlock={onBlock} />
+      <Console logs={consoleLines(state.logs, state.flow)} onBlock={onBlock} />
     ) : (
       <div className="deco-later">
         {d.kind === "station" ? "The Station's view" : "Variable controls"}: not on the Board in v0.1 yet
@@ -203,7 +209,8 @@ export function Board({
         return (
           <>
             <Face
-              key={m.kind}
+              // another flow's block of the same name is another instrument: nothing it held stays (a Scope's zoom)
+              key={`${state.flow} ${m.kind}`}
               renderer={Renderer}
               name={p.block}
               kind={m.kind}

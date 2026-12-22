@@ -3,6 +3,7 @@ import { heardServer, serverFetch, serverReplaced } from "@paperboatlab/ui/works
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { PAGE_SERVER, GUEST } from "./hubs.ts";
 import { TraceStore } from "./traces.ts";
+import { runRouter } from "./flowRuns.ts";
 import { ReplayStore, runSpan, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
 import type {
   AnalysisDef,
@@ -149,9 +150,37 @@ export type EngineState = {
   frames: Record<string, FrameMsg>;
   /** What each To series has kept (series.state): its tile's count and last value. */
   series: Record<string, SeriesState>;
-  /** Console lines; `node` is the block (or station object) that wrote it or failed. */
-  logs: { level: string; text: string; node?: string; msg?: string }[];
+  /** Console lines; `node` is the block (or station object) that wrote it or failed, `flow` the flow it is on. */
+  logs: { level: string; text: string; node?: string; flow?: string; msg?: string }[];
+  /** The flow on the canvas, by its key (flowRuns.ts): the run, its samples, values and marks above are that flow's. */
+  flow: string;
+  /** What each other flow's last run made, by key: theirs until they are on the canvas again. */
+  others: Record<string, FlowRun>;
 };
+
+/** What a flow's run makes, kept by the ids of its blocks: its samples and values, its marks, the run with its results,
+ *  and its replay. */
+const RUN_FIELDS = [
+  "run",
+  "traces",
+  "sceneHistory",
+  "replay",
+  "latest",
+  "vectorComponents",
+  "active",
+  "sampleTimes",
+  "failed",
+  "queued",
+  "cached",
+  "progress",
+  "metrics",
+  "monitorStates",
+  "frames",
+  "series",
+] as const;
+export type FlowRun = Pick<EngineState, (typeof RUN_FIELDS)[number]>;
+/** A flow's own stores, outside React state (FlowRun). */
+export type Stores = Pick<FlowRun, "traces" | "sceneHistory">;
 
 export const initial: EngineState = {
   connection: "connecting",
@@ -195,7 +224,26 @@ export const initial: EngineState = {
   frames: {},
   series: {},
   logs: [],
+  flow: "",
+  others: {},
 };
+
+const runOf = (s: FlowRun): FlowRun => Object.fromEntries(RUN_FIELDS.map((f) => [f, s[f]])) as FlowRun;
+const noRun = ({ traces, sceneHistory }: Stores): FlowRun => ({ ...runOf(initial), traces, sceneHistory });
+const eachRun = (others: EngineState["others"], to: (r: FlowRun) => FlowRun): EngineState["others"] =>
+  Object.fromEntries(Object.entries(others).map(([flow, r]) => [flow, to(r)]));
+
+/** Every flow's run the page has, the canvas's first. */
+export const everyRun = (s: { run: RunState | null; failed: string[]; others?: EngineState["others"] }) => [
+  s,
+  ...Object.values(s.others ?? {}),
+];
+/** The run the station has going for this page, whichever flow's it is: the run dock shows it, and Stop stops it. */
+export const goingRun = (s: Parameters<typeof everyRun>[0]): RunState | null =>
+  everyRun(s).find((r) => r.run?.status === "running")?.run ?? null;
+/** The Console's lines with `flow` on the canvas: another flow's line doesn't lead to the block of that name here. */
+export const consoleLines = (logs: EngineState["logs"], flow: string): EngineState["logs"] =>
+  logs.map((l) => (l.flow === undefined || l.flow === flow ? l : { ...l, node: undefined }));
 
 export type SignalMsg = Extract<ServerMsg, { type: "signal" }>;
 export type FrameMsg = Extract<ServerMsg, { type: "frame" }>;
@@ -217,15 +265,19 @@ export type ReplayAction =
   | { type: "replay.advance"; dt: number }
   | { type: "replay.load"; record: ReplayRecord };
 
-/** A flow file opened from File › Open, its overrides applied (project.ts): the page's own, not the station's. */
-export type Opened = { flow: Graph; station: Station | null; variables: Variables };
-export type OpenAction = { type: "file.open"; opened: Opened };
+/** A flow file opened from File › Open, its overrides applied (project.ts): the page's own, not the station's. `key`:
+ *  which flow it is (flowRuns.ts). */
+export type Opened = { flow: Graph; station: Station | null; variables: Variables; key: string };
+export type OpenAction = { type: "file.open"; opened: Opened; stores: Stores };
+type SignalsAction = { type: "signals"; list: SignalMsg[] };
 
 export type Action =
   | ServerMsg
   | ReplayAction
   | OpenAction
-  | { type: "signals"; list: SignalMsg[] }
+  | SignalsAction
+  /** A run's message, for the flow that asked for the run (flowRuns.ts). */
+  | { type: "flow.message"; flow: string; msg: ServerMsg | SignalsAction }
   | { type: "reset" }
   | { type: "connection"; value: EngineState["connection"] }
   /** The page's own edit of what the station keeps without sending back. */
@@ -281,14 +333,38 @@ function replayAt(s: EngineState, t: number): ReplayState | null {
 /** The replay going on, else one at the run's end: a scrub, Play or a speed starts one. */
 const replayOf = (s: EngineState) => s.replay ?? replayAt(s, runSpan(s.traces, s.sceneHistory)?.[1] ?? 0);
 
+/** `s` with the flow `flow` on the canvas: what the one there had run is kept for it, and `flow`'s comes back (none
+ *  yet: nothing, in `stores`). */
+function onCanvas(s: EngineState, flow: string, stores: Stores): EngineState {
+  if (flow === s.flow) return s;
+  const { [flow]: back, ...others } = s.others;
+  return {
+    ...s,
+    ...(back ?? noRun(stores)),
+    flow,
+    others: { ...others, [s.flow]: runOf(s) },
+    traceVersion: s.traceVersion + 1,
+  };
+}
+
 /** What each message and action does to the state: one handler per type, picked by `reduce`. */
 const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { type: K }>) => EngineState } = {
+  // while another flow is on the canvas, a run's message changes only what is kept for its own: what it says of the
+  // station's scene or of the variables is not the canvas's. The Console takes every line.
+  "flow.message": (s, m) => {
+    const kept = s.others[m.flow];
+    if (!kept) return reduce(s, m.msg); // it is on the canvas
+    const there = reduce({ ...s, ...kept, flow: m.flow }, m.msg);
+    return { ...s, logs: there.logs, others: { ...s.others, [m.flow]: runOf(there) } };
+  },
   reset: (s) => {
     // A new URL may be a different station: drop everything the old one sent, keeping Console logs.
     return {
       ...initial,
       logs: s.logs,
       traces: s.traces,
+      sceneHistory: s.sceneHistory,
+      flow: s.flow, // the canvas is the same flow's
       traceVersion: s.traceVersion + 1,
       pageVariables: s.pageVariables,
       pageSource: s.pageSource,
@@ -299,9 +375,10 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     if (m.value !== "closed") return { ...s, connection: m.value };
     if (s.connection === "open") {
       // Lost an open connection: a run in flight won't report back.
-      const run = s.run?.status === "running" ? { ...s.run, status: "failed" as const } : s.run;
+      const lost = (run: RunState | null) => (run?.status === "running" ? { ...run, status: "failed" as const } : run);
+      const others = eachRun(s.others, (r) => ({ ...r, run: lost(r.run) }));
       const logs = pushLog(s.logs, { level: "warn", text: "connection lost, reconnecting…" });
-      return { ...s, connection: "closed", run, logs };
+      return { ...s, connection: "closed", run: lost(s.run), others, logs };
     }
     if (s.connection === "connecting" && s.logs.at(-1)?.text !== "waiting for station, reconnecting…") {
       return {
@@ -363,7 +440,13 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   scene: (s, m) => {
     const entities = Object.fromEntries(m.entities.map((e) => [e.id, e]));
     // A run's scene comes after its run.started: its replay starts from it, as its patches say only what changed (#126).
-    if (s.run?.status === "running") s.sceneHistory.reset(entities);
+    // One that comes once the run has moved is the station showing its flow again (back on the canvas while it runs):
+    // the history stays, and the station is where the run has got to.
+    if (s.run?.status === "running") {
+      if (!s.sceneHistory.moved) s.sceneHistory.reset(entities);
+      else
+        for (const [id, at] of Object.entries(s.sceneHistory.entitiesAt(Infinity))) if (entities[id]) entities[id] = at;
+    }
     return { ...s, entities, view: m.view ?? s.view };
   },
   "graph.load": (s, m) => {
@@ -395,7 +478,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   },
   "file.open": (s, m) => {
     return {
-      ...s,
+      ...onCanvas(s, m.opened.key, m.stores),
       loaded: m.opened.flow,
       station: m.opened.station ?? s.station,
       variables: m.opened.variables,
@@ -529,7 +612,13 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     return { ...out, traceVersion: s.traceVersion + 1 };
   },
   log: (s, m) => {
-    const logs = pushLog(s.logs, { level: m.level, text: m.text, node: m.node, ...(m.msg ? { msg: m.msg } : {}) });
+    const logs = pushLog(s.logs, {
+      level: m.level,
+      text: m.text,
+      node: m.node,
+      ...(m.node ? { flow: s.flow } : {}),
+      ...(m.msg ? { msg: m.msg } : {}),
+    });
     // an error that names no block, while a run runs: why the run fails, if it does
     const run = m.level === "error" && !m.node && s.run?.status === "running" ? { ...s.run, logged: m.text } : s.run;
     return { ...s, logs, run };
@@ -631,21 +720,37 @@ const RETRY_MS = 1000;
  * scratchpad, another Paperboat home's) is taken no further. The kit's ServerGone says so (#395).
  */
 export function useEngine(url: string) {
-  // Each engine has its own trace store; the reducer only carries it along.
-  const [state, dispatch] = useReducer(reduce, initial, (i) => ({ ...i, traces: new TraceStore() }));
-  const traces = state.traces;
+  // Each flow's run has its own stores; the reducer only carries them along.
+  const stores = useRef(new Map<string, Stores>());
+  const storesOf = useCallback((flow: string): Stores => {
+    let own = stores.current.get(flow);
+    if (!own) stores.current.set(flow, (own = { traces: new TraceStore(), sceneHistory: new ReplayStore() }));
+    return own;
+  }, []);
+  const [state, dispatch] = useReducer(reduce, initial, (i) => ({ ...i, ...storesOf("") }));
+  // The flow on the canvas, as messages find it (React's state may be a render behind), and whose run each is.
+  const shown = useRef("");
+  const router = useRef(runRouter());
+  const canvas = useRef<Opened | undefined>(undefined); // as `open` last had it
   const socket = useRef<WebSocket | null>(null);
   // The socket whose station said its hello and is the page's own (#395): the page sends on it only, so nothing goes to
   // whoever answers the address before it said who it is.
   const heard = useRef<WebSocket | null>(null);
   // Who else hears every message as it arrives (a web station relays them to its page).
   const listeners = useRef(new Set<(m: ServerMsg) => void>());
+  /** The station is told a flow's variables, then its objects (the scene is built with the variables). */
+  const tell = useCallback((o: Opened) => {
+    const say = (m: ClientMsg) => heard.current?.readyState === WebSocket.OPEN && heard.current.send(JSON.stringify(m));
+    say({ type: "variables.set", variables: o.variables });
+    if (o.station) say({ type: "station.set", station: o.station });
+  }, []);
 
   useEffect(() => {
     // Sockets from an earlier URL can still fire events after cleanup; `stopped` mutes them.
     let stopped = false;
     let retry: number | undefined;
     let pending: SignalMsg[] = [];
+    let pendingFlow = "";
     let frame: number | undefined;
     const flush = () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
@@ -653,7 +758,7 @@ export function useEngine(url: string) {
       if (!pending.length) return;
       const list = pending;
       pending = [];
-      dispatch({ type: "signals", list });
+      dispatch({ type: "flow.message", flow: pendingFlow, msg: { type: "signals", list } });
     };
     // Live variables from Julix come on the WebSocket: the station sends them as a client opens and whenever
     // they change (#175).
@@ -662,6 +767,7 @@ export function useEngine(url: string) {
       const ws = new WebSocket(url);
       socket.current = ws;
       heard.current = null;
+      router.current = runRouter(); // another connection: its run ids are not the last one's
       dispatch({ type: "connection", value: "connecting" });
       // open once its station said who it is (its hello comes first), not when the socket opens
       ws.onmessage = (e) => {
@@ -676,18 +782,24 @@ export function useEngine(url: string) {
             heard.current = ws;
             dispatch({ type: "connection", value: "open" });
           }
+          const flow = router.current.flowOf(msg, shown.current);
           if (msg.type === "signal" || msg.type === "signals") {
             // Plots read the store; React hears of a frame's samples once (#37). A station sends
             // samples taken faster than every 30 ms as one `signals` batch.
+            pendingFlow = flow ?? shown.current;
             for (const one of msg.type === "signals" ? msg.list : [msg]) {
-              traces.add(one);
+              storesOf(pendingFlow).traces.add(one);
               pending.push(one);
             }
             frame ??= requestAnimationFrame(flush);
           } else {
             flush();
-            if (msg.type === "run.started") traces.clear();
-            dispatch(msg);
+            if (msg.type === "run.started") storesOf(flow ?? shown.current).traces.clear();
+            dispatch(flow === undefined ? msg : { type: "flow.message", flow, msg });
+            // Another flow's run has ended: the station shows the canvas's flow again, over whatever the run last
+            // showed or set (a run-once flow sends its scene again as it ends).
+            if (msg.type === "run.finished" && flow !== shown.current && router.current.idle() && canvas.current)
+              tell(canvas.current);
           }
           for (const listen of listeners.current) listen(msg);
         } catch (err) {
@@ -720,7 +832,7 @@ export function useEngine(url: string) {
         ws.close();
       }
     };
-  }, [url, traces]);
+  }, [url, storesOf, tell]);
 
   // Julix's variables through the page's server, which Julix shares with as with a station: the page has them with no
   // station, and its station gets them as soon as it connects (a station Julix hasn't found yet, or never will).
@@ -787,7 +899,10 @@ export function useEngine(url: string) {
   }, [state.replay?.active, state.replay?.playing]);
 
   const send = useCallback((m: ClientMsg) => {
-    if (heard.current?.readyState === WebSocket.OPEN) heard.current.send(JSON.stringify(m));
+    if (heard.current?.readyState === WebSocket.OPEN) {
+      if (m.type === "graph.run") router.current.ask(shown.current); // the run to come is this flow's
+      heard.current.send(JSON.stringify(m));
+    }
     // The station keeps the list it is told and doesn't send it back: the page holds it too.
     if (m.type === "variables.set" && !m.source) dispatch({ type: "edit", variables: m.variables });
     if (m.type === "station.set") dispatch({ type: "edit", station: m.station });
@@ -806,13 +921,15 @@ export function useEngine(url: string) {
 
   /** Open a flow file: the canvas, the station's objects and the variables become the file's; the station is told, the
    *  variables first (the scene is built with them). */
-  const open = useCallback((o: Opened) => {
-    dispatch({ type: "file.open", opened: o });
-    const tell = (m: ClientMsg) =>
-      heard.current?.readyState === WebSocket.OPEN && heard.current.send(JSON.stringify(m));
-    tell({ type: "variables.set", variables: o.variables });
-    if (o.station) tell({ type: "station.set", station: o.station });
-  }, []);
+  const open = useCallback(
+    (o: Opened) => {
+      shown.current = o.key;
+      canvas.current = o;
+      dispatch({ type: "file.open", opened: o, stores: storesOf(o.key) });
+      tell(o);
+    },
+    [storesOf, tell],
+  );
 
   /** The replay's controls (#284): the app's own, not sent to the station. */
   const replay = {

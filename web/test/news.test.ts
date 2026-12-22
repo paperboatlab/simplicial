@@ -71,6 +71,13 @@ test("a toolkit this station uses, updated anywhere: Restart station or Later; t
   );
 });
 
+test("in a shared hub a restart is the host's: the same news offers no key and says who restarts", () => {
+  const now = { ...cart, toolkitChange: change({ added: [{ name: "control", version: "0.3.1" }] }) };
+  const [n] = news(cart, now, false);
+  assert.equal(n.restart, undefined);
+  assert.equal(n.detail, 'the station "cart" runs the old blocks until the host restarts it · from the Launcher');
+});
+
 test("a toolkit it doesn't use: said, nothing to restart; the same change twice says it once", () => {
   const c = change({
     added: [{ name: "mpc", version: "0.1.2" }],

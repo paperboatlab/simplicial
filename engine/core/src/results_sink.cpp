@@ -294,7 +294,12 @@ std::optional<FileHash> file_hash(const fs::path& path) {
 
 }  // namespace
 
-fs::path results_spool_dir() { return toolkit::paperboat_home() / "cache" / "simplicial" / "runs"; }
+fs::path share_home() { return env("PAPERBOAT_SHARE_HOME"); }
+
+fs::path results_spool_dir() {
+  const fs::path share = share_home();
+  return (share.empty() ? toolkit::paperboat_home() : share) / "cache" / "simplicial" / "runs";
+}
 
 std::optional<fs::path> results_target_from_env() {
   const std::string target = env("PAPERBOAT_RESULTS");

@@ -70,6 +70,7 @@ bool StationManager::ensure_built(const fs::path& station_dir, bool clean, bool 
   const auto stage = [&](std::string_view what) {
     if (on_stage) on_stage(what);
   };
+  platform::keep_tools_out_of(station_dir);
   // One build at a time: a toolkit install may be rebuilding the same folder (and vice versa).
   const auto build_guard = toolkit::lock_build();
   fs::path root = toolkit::find_repo_root(station_dir);
@@ -110,7 +111,7 @@ bool StationManager::ensure_built(const fs::path& station_dir, bool clean, bool 
     return true;
   }
 
-  // an example's build is the user's, out of its folder: an example is read-only (paperboat#75)
+  // the build tree is this computer's, out of the station's folder
   const fs::path build_dir = examples::build_dir(station_dir);
   std::error_code ec;
   if (build_dir.parent_path() != station_dir) fs::create_directories(build_dir.parent_path(), ec);
@@ -160,7 +161,7 @@ bool StationManager::ensure_built(const fs::path& station_dir, bool clean, bool 
       config_cmd.push_back("-DPaperboat_DIR=" + sdk.string());
       config_cmd.push_back("-DCMAKE_BUILD_TYPE=Release");
     }
-    auto config_res = ProcessRunner::run_sync(config_cmd);
+    auto config_res = ProcessRunner::run_sync(config_cmd, build_dir.parent_path());
     if (!config_res.ok()) {
       if (error_msg) *error_msg = "cmake configure failed: " + cmake_failure(config_res);
       return false;
@@ -196,27 +197,15 @@ constexpr const char* kStationHost = "paperboat-station";
 constexpr const char* kPaperboat = "paperboat";
 #endif
 
-// `name` in a folder of the PATH, or empty
-fs::path on_path(const std::string& name) {
-  const char* path = std::getenv("PATH");
-  if (!path) return {};
-  std::stringstream dirs(path);
-  std::error_code ec;
-  for (std::string dir; std::getline(dirs, dir, kPathSep);)
-    if (!dir.empty() && fs::is_regular_file(fs::path(dir) / name, ec)) return fs::path(dir) / name;
-  return {};
-}
-
 }  // namespace
 
 fs::path StationManager::station_host() {
-  if (const char* named = std::getenv("PAPERBOAT_STATION"); named && *named) return named;
-  if (fs::path found = on_path(kStationHost); !found.empty()) return found;
+  if (const std::string named = platform::tool_env("PAPERBOAT_STATION"); !named.empty()) return named;
+  if (fs::path found = platform::find_tool(kStationHost); !found.empty()) return found;
   // beside the paperboat CLI: its packages put both in one bin/
   fs::path cli;
-  if (const char* bin = std::getenv("PAPERBOAT_BIN"); bin && *bin)
-    cli = fs::path(bin).has_parent_path() ? fs::path(bin) : on_path(bin);
-  else cli = on_path(kPaperboat);
+  const std::string bin = platform::tool_env("PAPERBOAT_BIN");
+  cli = platform::find_tool(bin.empty() ? kPaperboat : bin);
   std::error_code ec;
   if (!cli.empty() && fs::is_regular_file(cli.parent_path() / kStationHost, ec))
     return cli.parent_path() / kStationHost;
@@ -259,10 +248,8 @@ std::string StationManager::fmu_refusal(const fs::path& dir, const fs::path& pst
 }
 
 fs::path StationManager::paperboat_cli() {
-  fs::path cli;
-  if (const char* bin = std::getenv("PAPERBOAT_BIN"); bin && *bin)
-    cli = fs::path(bin).has_parent_path() ? fs::path(bin) : on_path(bin);
-  else cli = on_path(kPaperboat);
+  const std::string bin = platform::tool_env("PAPERBOAT_BIN");
+  const fs::path cli = platform::find_tool(bin.empty() ? kPaperboat : bin);
   std::error_code ec;
   return !cli.empty() && fs::is_regular_file(cli, ec) ? cli : fs::path{};
 }

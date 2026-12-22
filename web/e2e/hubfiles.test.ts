@@ -62,8 +62,8 @@ esac
     );
     await key("Escape", "Escape", 27);
     await until("Settings closed", `!document.querySelector("[role=dialog]")`);
-    // the well's Files key: the tree over the bay, the hub's files in it, the focus on its open file
-    await mouse(`document.querySelector(".ws-files")`);
+    // the well's name: the tree over the bay, the hub's files in it, the focus on its open file
+    await mouse(`document.querySelector(".ws-well")`);
     await until("the hub tree", `document.querySelector(".pages.bay > .hub-fly .files-tree")`);
     await until(
       "its files",
@@ -78,7 +78,7 @@ esac
       "the focus in the tree",
       `document.activeElement?.closest(".hub-fly") && document.activeElement.classList.contains("file-row")`,
     );
-    assert.equal(await run<string>(`document.querySelector(".ws-files").getAttribute("aria-expanded")`), "true");
+    assert.equal(await run<string>(`document.querySelector(".ws-well").getAttribute("aria-expanded")`), "true");
     // the card's head: Collapse all is in ⋯ (paperboat-ui#381), and runs from there
     await mouse(`document.querySelector(".hub-fly-head .files-more-key")`);
     await until(
@@ -101,16 +101,16 @@ esac
       return !!n && n.width > 0 && (n.left >= f.right || n.right <= f.left); })()`;
     await until("the notch past the tree", clear);
 
-    // Esc closes it, the focus back on the Files key; the key again opens it, and a second press closes it
+    // Esc closes it, the focus back on the name; the name again opens it, and a second press closes it
     await key("Escape", "Escape", 27);
     await until("the tree gone", `!document.querySelector(".hub-fly")`);
-    await until("the focus on the Files key", `document.activeElement?.classList.contains("ws-files")`);
-    await mouse(`document.querySelector(".ws-files")`);
+    await until("the focus on the name", `document.activeElement?.classList.contains("ws-well")`);
+    await mouse(`document.querySelector(".ws-well")`);
     await until("the tree open", `document.querySelector(".hub-fly .file-row")`);
-    await mouse(`document.querySelector(".ws-files")`);
+    await mouse(`document.querySelector(".ws-well")`);
     await until(
-      "the tree closed by its key",
-      `!document.querySelector(".hub-fly") && document.querySelector(".ws-files").getAttribute("aria-expanded") === "false"`,
+      "the tree closed by the name",
+      `!document.querySelector(".hub-fly") && document.querySelector(".ws-well").getAttribute("aria-expanded") === "false"`,
     );
     await sleep(300); // nothing may open it again in this time
     assert.ok(await run<boolean>(`!document.querySelector(".hub-fly")`), "it stays closed");

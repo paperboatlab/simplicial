@@ -151,10 +151,12 @@ add_executable(paperboat_tests
   self_test.cpp
   process_test.cpp
   hubs_test.cpp
+  by_itself_test.cpp
   workspace_test.cpp
   examples_test.cpp
   remote_test.cpp
   server_test.cpp
+  shared_station_test.cpp
   local_only_test.cpp
   shared_guest_test.cpp
   subsystems_test.cpp
@@ -205,6 +207,9 @@ add_test(NAME module_station_runs_natively COMMAND paperboat_module_station --ru
 add_executable(paperboat_chatty_station chatty-station/main.cpp)
 target_link_libraries(paperboat_chatty_station PRIVATE paperboat::toolkit paperboat::core paperboat_warnings)
 add_dependencies(paperboat_tests paperboat_chatty_station)
+# shared_station_test runs the solver station as a shared hub's: a process of its own.
+add_dependencies(paperboat_tests paperboat_solver_station)
+target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_SOLVER_STATION="$<TARGET_FILE:paperboat_solver_station>")
 target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_TEST_CHATTY_STATION="$<TARGET_FILE:paperboat_chatty_station>")
 # The desktop package-replacement e2e's station (web/e2e/desktopPackageReplacement.test.ts): x' = u - k x, run as the station
 # host of a .pst (--module, --descriptor, --port), so the e2e starts a package through the real `start` with a station built here.

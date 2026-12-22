@@ -24,7 +24,7 @@ import type { ShelfPss } from "./flow/librarySearch.ts";
 import { docsUrl } from "./docs.ts";
 import { messageSpec } from "./messages.ts";
 import type { PresenceResponse } from "./presence.ts";
-import { parseStartedStation, sharedStationStartUrl, type StartedStation } from "./stationRouting.ts";
+import { parseStartedStation, sharedStationStartUrl, type StartedStation, type Waiting } from "./stationRouting.ts";
 
 export { parseFlow };
 
@@ -280,10 +280,6 @@ export const listSessions = async (): Promise<AppSession[]> => {
 /** Another app's page on this hub or folder, at `path` in it (`paperboat app open <app> <root> --no-open`). */
 export const openInApp = async (r: Root, app: string, path: string): Promise<{ url: string }> =>
   (await ask(`/__paperboat/hub/open${q(r, path)}&app=${encodeURIComponent(app)}`, page())).json();
-/** Open in Malachite: Malachite's page on the hub (`paperboat app open malachite <hub> --no-open`), for the window to
- *  morph into or open as the setting says (the kit's openInApp). */
-export const openInMalachite = async (hub: string): Promise<{ url: string }> =>
-  (await ask(`/__paperboat/hub/malachite${q({ hub })}`, page())).json();
 /** Manage runtimes…: the CLI opens the Paperboat Launcher on its Runtimes page. */
 export const manageRuntimes = async () => void (await ask("/__paperboat/launcher", page()));
 /** Find in Packages… (a need no index has): the Launcher on its Packages page. */
@@ -476,8 +472,13 @@ const params = (w: Which) => `?${new URLSearchParams(Object.entries(w).filter((e
 /** The station a flow (or a name) resolves to. */
 export const findStation = async (w: Which): Promise<Finding> =>
   GUEST ? { missing: { name: w.name ?? "" }, looked: [] } : (await ask(`/__paperboat/station/find${params(w)}`)).json();
-/** Start a station (a .pst or folder in a hub, or an installed one by name): its port, once it is on its way. */
-export const startStation = async (w: Which, expectedSha256?: string): Promise<StartedStation> => {
+/** Start a station (a .pst or folder in a hub, or an installed one by name): its port, once it is on its way.
+ *  `asked`: the person pressed Run or a button that says so; without it, one written in code may wait for them. */
+export const startStation = async (
+  w: Which,
+  expectedSha256?: string,
+  asked = false,
+): Promise<StartedStation | Waiting> => {
   let url = `/__paperboat/station/start${params(w)}`;
   // a .pst of a hub or folder, and nothing else asked for
   const root: Root | undefined = w.hub ? { hub: w.hub } : w.folder ? { folder: w.folder } : undefined;
@@ -506,6 +507,7 @@ export const startStation = async (w: Which, expectedSha256?: string): Promise<S
         ? sharedStationStartUrl(root.hub, pst, digest)
         : `/__paperboat/station/start?${new URLSearchParams({ folder: root.folder, path: pst, sha256: digest })}`;
   }
+  if (asked && !GUEST) url += "&asked=1";
   const started = (await (await ask(url, page())).json()) as unknown;
   return parseStartedStation(started, GUEST);
 };
@@ -517,7 +519,7 @@ export const stationLog = async (port: number): Promise<string> => {
 };
 /** Install the toolkits the start on `port` failed for, then start it again there (the wait screen's Install). */
 export const installMissing = async (port: number): Promise<void> => {
-  if (GUEST) throw new Error("Station toolkit installation is managed by the server.");
+  if (GUEST) throw new Error("Only the host can install toolkits.");
   await ask(`/__paperboat/station/install?port=${port}`, page());
 };
 /** What the wait screen polls: each station starting or running. */

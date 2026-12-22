@@ -159,6 +159,28 @@ export const MESSAGES = msg([
     fix: "Arrange the Board and Save, or correct the `board` key in the .psf by hand.",
   },
   {
+    id: "simplicial.msg.station-waits",
+    level: "info",
+    from: "page",
+    title: "Opened {name}",
+    detail: "{station} starts with your first run",
+    params: { name: "the flow", station: "the station" },
+    meaning:
+      "A station written in code starts by itself only when it is unchanged since you last started it on this computer.",
+    fix: "Press Start station to start it, or Run to start it and run the flow.",
+  },
+  {
+    id: "simplicial.msg.station-changed",
+    level: "info",
+    from: "page",
+    title: "Opened {name}",
+    detail: "{station} starts with your first run. Station changed: {files}",
+    params: { name: "the flow", station: "the station", files: "station.toml" },
+    meaning:
+      "The station's files are not as they were when you last started it on this computer, so it did not start by itself.",
+    fix: "If you expect the change, press Start station, or Run to run the flow too: the station is started as it is now.",
+  },
+  {
     id: "simplicial.msg.flow-without-station",
     level: "info",
     from: "page",
@@ -496,16 +518,6 @@ export const MESSAGES = msg([
     fix: "Make the hub in Malachite, or with paperboat hub new <name>, then connect to it.",
   },
   {
-    id: "simplicial.msg.malachite-not-opened",
-    level: "error",
-    from: "page",
-    title: "Can't open Malachite",
-    detail: "{error}",
-    params: { error: "why" },
-    meaning: "Malachite couldn't open the hub.",
-    fix: "Read the reason; the Launcher installs Malachite.",
-  },
-  {
     id: "simplicial.msg.launcher-not-opened",
     level: "error",
     from: "page",
@@ -591,6 +603,16 @@ export const MESSAGES = msg([
       "The engine got a message from the page it couldn't read: a page and an engine of different versions, often.",
     fix: "Reload the page; if it stays, update Simplicial.",
   },
+  {
+    id: "simplicial.msg.host-only",
+    level: "error",
+    from: "server",
+    title: "Only the host can {what}.",
+    params: { what: "what only the host does" },
+    meaning:
+      "You are in a hub somebody else shares. This changes their computer, or everybody's runs, so only they can do it.",
+    fix: "Ask the person who shares the hub.",
+  },
 
   // ── the engine's answers to the page's requests ──
   {
@@ -640,6 +662,14 @@ export const MESSAGES = msg([
     title: "only for this computer: ask by its name (localhost or 127.0.0.1), from its own pages",
     meaning: "The engine answers this only to its own pages on this computer (a guard against other sites).",
     fix: "Open Simplicial at localhost or 127.0.0.1, from the Launcher.",
+  },
+  {
+    id: "simplicial.msg.not-shared",
+    level: "error",
+    from: "server",
+    title: "not available in a shared hub",
+    meaning: "Simplicial does this only for the person at the computer that shares the hub.",
+    fix: "Do it in Simplicial on that computer.",
   },
   {
     id: "simplicial.msg.post-from-page",

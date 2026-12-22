@@ -109,7 +109,6 @@ export function Bar({
                 .filter((p) => station || p !== "st")
                 .map((p) => ({ id: p, label: PANE_NAME[p][0], keys: PANE_NAME[p][1], shown: fit.shown(p) }))}
             />
-            <span className="lsep" />
             <WindowKeys />
           </span>
         </>

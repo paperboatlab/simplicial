@@ -54,7 +54,10 @@ test("a station that needs a toolkit not installed: its start says so before a b
   assert.equal(fs.existsSync(path.join(station, "build")), false, "no build");
 
   // the page's server, and no station: the page asks for the one on `at`
-  const app = await startApp(tmp, { folder: tmp, env, station: false });
+  // the server's folder is beside the stand-in paperboat, never around it: nothing in an opened folder is a tool
+  const folder = path.join(tmp, "lab");
+  fs.mkdirSync(folder);
+  const app = await startApp(tmp, { folder, env, station: false });
   const { page, web } = app;
   try {
     const { cmd, run: js, until, click } = page;
@@ -133,7 +136,7 @@ test("a station that needs a toolkit not installed: its start says so before a b
       web2 = await port(),
       third = await port();
     fs.mkdirSync(blindRun);
-    app.kids.push(spawnServer(web2, tmp, { ...env, PAPERBOAT_RUNTIME_DIR: blindRun, PAPERBOAT_BIN: "/bin/false" }));
+    app.kids.push(spawnServer(web2, folder, { ...env, PAPERBOAT_RUNTIME_DIR: blindRun, PAPERBOAT_BIN: "/bin/false" }));
     await waitForServer(web2);
     fs.writeFileSync(
       path.join(blindRun, "starting-999997.json"),
