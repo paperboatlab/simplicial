@@ -1,0 +1,14 @@
+# What `paperboat example check` runs: a Python station runs out of process, so the check runs its starter
+# headless with Simplicial's `host . --run`, the engine leasing a Python runtime from paperboatd, and compares
+# the run with expected.json (the file `simplicial check` reads). From a checkout, build the engine first.
+kind = "simplicial"
+app = "simplicial"
+name = "04 Cocktail Barista"
+description = "Step flow: Excel menu, Board Choice, visual groups, subsystem, E-stop key"
+
+[[check]]
+name = "starter"
+requires = ["paperboatd"]
+run = ["{simplicial}/bin/simplicial", "host", ".", "--run"]
+output = "simplicial"
+golden = "expected.json"

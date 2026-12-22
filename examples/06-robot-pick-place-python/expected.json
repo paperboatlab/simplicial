@@ -1,0 +1,14 @@
+{
+  "$comment": "What `--run` (the starter, headless) must produce; checked by protocol/golden.py.",
+  "status": "done",
+  "run": "station.py",
+  "signals": {
+    "display-placed": [3.0, 1e-9]
+  },
+  "logs": [
+    "Picked part 1",
+    "Placed part 1 in BIN A",
+    "Placed part 2 in BIN B",
+    "Cell complete: 3 parts sorted"
+  ]
+}

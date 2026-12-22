@@ -10,7 +10,9 @@
       "!docs/export",
       // test fixtures, kept as written
       "!engine/tests/data",
-      "!engine/tests/sdk-station/expected.json"
+      "!engine/tests/sdk-station/expected.json",
+      // the examples, as they are
+      "!examples"
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
