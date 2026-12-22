@@ -227,6 +227,34 @@ TEST_CASE("the reader of From series gives a saved run's samples and says which 
   fs::remove_all(dir);
 }
 
+TEST_CASE("the reader of From series takes a signal from the rows of its table that sampled it") {
+  const fs::path dir = fresh_dir("paperboat_results_series_rows");
+  const fs::path target = dir / "two.pbr";
+  pbr::Value signals = pbr::Value::array();
+  for (const char* id : {"a", "b"}) {
+    pbr::Value signal;
+    signal.set("id", id);
+    signal.set("table", "main");
+    signals.push_back(std::move(signal));
+  }
+  pbr::Value results;
+  results.set("signal", std::move(signals));
+  pbr::Value manifest;
+  manifest.set("results", std::move(results));
+  pbr::ResultsWriter writer(target, std::move(manifest));
+  writer.table("main", {{.id = "t", .values = {0.0, 0.5, 1.0}},
+                        {.id = "a", .values = {1.0, 2.0, 3.0}},
+                        {.id = "b", .values = {4.0, pbr::Datum{}, 6.0}}});
+  writer.close();
+
+  const core::SeriesReader read = core::series_reader(nullptr);
+  const core::SeriesInput b = read("from", target.string(), "b");
+  CHECK(b.samples.times == std::vector<double>{0.0, 1.0});
+  CHECK(b.samples.values == std::vector<double>{4.0, 6.0});
+  CHECK(read("from", target.string(), "a").samples.times.size() == 3);
+  fs::remove_all(dir);
+}
+
 TEST_CASE("a run spools its results: every sample in a table per time base, and what made the run (#465)") {
   const fs::path spool = fresh_dir("paperboat_results_spool");
   const fs::path station_dir = fresh_dir("paperboat_results_station");

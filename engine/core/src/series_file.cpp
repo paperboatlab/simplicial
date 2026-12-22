@@ -73,16 +73,23 @@ SeriesReader series_reader(std::function<void(const RunDataSource&)> report) {
     const pbr::Series series = results.series(signal);
     if (series.t.empty() || series.value.size() != series.t.size() || series.value.front().empty())
       throw std::runtime_error("has no samples of it");
+    const auto absent = [](const std::vector<pbr::Datum>& row) {
+      return std::ranges::all_of(row, [](const pbr::Datum& v) { return std::holds_alternative<std::monostate>(v); });
+    };
 
     SeriesInput input{.node = node, .columns = 0, .samples = {}};
     const std::size_t width = series.value.front().size();
     input.columns = static_cast<std::uint32_t>(width);
-    input.samples.times = series.t;
+    input.samples.times.reserve(series.t.size());
     input.samples.values.reserve(series.t.size() * width);
-    for (const auto& row : series.value) {
+    for (std::size_t r = 0; r < series.t.size(); ++r) {
+      const auto& row = series.value[r];
       if (row.size() != width) throw std::runtime_error("has rows of different widths");
+      if (absent(row)) continue;  // a row of its table where only the table's other signals were sampled
+      input.samples.times.push_back(series.t[r]);
       for (const auto& value : row) input.samples.values.push_back(number(value));
     }
+    if (input.samples.times.empty()) throw std::runtime_error("has no samples of it");
     const std::string interpolation = entry->string_or("interpolation", "linear");
     if (interpolation != "linear" && interpolation != "hold" && interpolation != "zoh")
       throw std::runtime_error("holds samples only (interpolation \"" + interpolation + "\")");
