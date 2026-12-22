@@ -33,6 +33,10 @@ struct RunningStation {
   bool page = false;
 };
 
+// Why a start nobody asked for is refused: the station waits for a person (by_itself.cpp). A start record with it
+// says `waits`, so the page shows a station that waits, not one that failed.
+inline constexpr const char* kStationWaits = "This station waits for you to start it.";
+
 // A station on its way up (pb#332), from `paperboat start/run` until it serves: what a wait screen
 // shows instead of scraping logs. The stage words are the contract.
 struct StartingStation {
