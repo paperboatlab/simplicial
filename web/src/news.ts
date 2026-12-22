@@ -7,10 +7,10 @@
 import { useEffect, useRef } from "react";
 import type { Toast, ToastNews } from "@paperboatlab/ui";
 import { engineSaid, toast } from "./docs.ts";
-import type { EngineState } from "./engine.ts";
+import { everyRun, goingRun, type EngineState } from "./engine.ts";
 
 type Seen = Pick<EngineState, "connection" | "engine" | "run" | "failed"> &
-  Partial<Pick<EngineState, "toolkits" | "toolkitChange" | "logs">>;
+  Partial<Pick<EngineState, "toolkits" | "toolkitChange" | "logs" | "others">>;
 /** The words are the catalogue's (messages.ts). `restart`: the toast offers Restart station and Later. */
 export type News = ToastNews & { about: "station" | "run" | "toolkit" | "engine"; restart?: boolean };
 
@@ -31,12 +31,16 @@ export function news(was: Seen, now: Seen): News[] {
   } else if (was.connection !== "open" && now.connection === "open" && was.engine) {
     out.push({ about: "station", ...toast("simplicial.msg.station-back", { station: was.engine }) }); // engine set: it had said hello before
   }
-  if (was.run && now.run?.id === was.run.id && was.run.status === "running" && now.run.status === "failed") {
+  // the run that goes, or went, whether its flow is on the canvas or kept aside (another flow opened meanwhile)
+  const id = (goingRun(was) ?? goingRun(now))?.id;
+  const earlier = everyRun(was).find((r) => r.run?.id === id)?.run,
+    later = everyRun(now).find((r) => r.run?.id === id);
+  if (earlier?.status === "running" && later?.run?.status === "failed") {
     const why =
       now.connection !== "open"
         ? "The station went away mid-run"
-        : now.failed.length
-          ? `${now.failed[0]} failed`
+        : later.failed.length
+          ? `${later.failed[0]} failed`
           : "The station stopped it";
     out.push({ about: "run", ...toast("simplicial.msg.run-failed", { why }) });
   }
@@ -83,8 +87,8 @@ export function news(was: Seen, now: Seen): News[] {
     last !== before.at(-1) &&
     last.level === "error" &&
     last.msg &&
-    now.run?.status !== "running" &&
-    !(was.run?.status === "running")
+    !goingRun(now) &&
+    !goingRun(was)
   ) {
     out.push({ about: "engine", ...engineSaid(last.msg, last.text) });
   }

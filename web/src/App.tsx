@@ -75,7 +75,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSS
 import { BoardPanel } from "./board/BoardPanel.tsx";
 import { dropBrowserLayout, openingLayout, useBoardLayout } from "./board/boardLayout.ts";
 import { monitorIdsOf, useBoardWiring } from "./board/boardWiring.ts";
-import { useEngine } from "./engine.ts";
+import { consoleLines, goingRun, useEngine } from "./engine.ts";
+import { flowKeys } from "./flowRuns.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
 import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
@@ -331,7 +332,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   );
   const mouse = useRef<{ x: number; y: number } | null>(null);
 
-  const running = state.run?.status === "running";
+  // the run the station has going for this window, whichever flow is on the canvas; what it makes is that flow's
+  const going = goingRun(state);
+  const running = !!going;
   // the workspace (a folder or a hub, the page's server's: hubs.ts), below; an example's (its URL, or its folder as the
   // server knows it: `example`) can't be edited or saved, only run (paperboat#75). Its banner offers Copy: the URL's
   // example, else the server's (PAPERBOAT_EXAMPLE, paperboat#85), so a window opened without ?example= has it too.
@@ -455,6 +458,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // The station whose browser copy of the Board layout the open flow took: it is removed when that flow is saved, not
   // before (another flow opened first leaves it be).
   const copyTaken = useRef("");
+  const keys = useRef(flowKeys()); // which flow is which: a run's samples and results stay with its own (flowRuns.ts)
   /** Put a flow file in place on this station: its overrides applied to the starter (what doesn't fit kept apart), the
    *  canvas, the Board and the run settings. Without a station (?nostation), only what the file itself holds. A flow
    *  with no Board layout takes the one the browser kept for this station before layouts moved into the flow file, when
@@ -468,15 +472,17 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     browser = true,
   ): { misfits: Misfit[]; browserBoard: boolean } => {
     let misfits: Misfit[] = [];
+    const key = keys.current.opened(at);
     if (WITHOUT) {
       openFlow({
+        key,
         flow: doc.flow,
         station: doc.paperboat === 0 ? (doc.station_objects ?? null) : null,
         variables: doc.variables ?? [],
       });
     } else {
       const o = onStarter(doc, state.starter, state.objects.length ? state.objects : null, label);
-      openFlow({ flow: o.flow, station: o.station, variables: o.variables });
+      openFlow({ key, flow: o.flow, station: o.station, variables: o.variables });
       misfits = o.misfits;
     }
     setKept(misfits);
@@ -1011,6 +1017,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     a.download = saveName(file, state.engine);
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    keys.current.saved(state.flow, { path: a.download });
     setFile({ path: a.download });
     setRef(station);
     savedProject();
@@ -1145,6 +1152,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (!ticket.current()) return false;
       setOriginal(outgoing);
       setRef(station);
+      keys.current.saved(state.flow, { ...root, path });
       setFile({ ...root, path });
       setUntitled(false);
       const clean = savedProject();
@@ -1702,7 +1710,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     !running && state.runDefaults.mode === "clock" && state.run ? runSpan(state.traces, state.sceneHistory) : null;
   const notch = (
     <RunNotch
-      run={state.run ?? null}
+      run={going ?? state.run ?? null}
       running={running}
       whyNot={whyNot}
       onRun={run}
@@ -2161,7 +2169,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         {consoleOpen && (
           <HelpScope id={HELP.console}>
             <ConsoleWindow
-              logs={state.logs}
+              logs={consoleLines(state.logs, state.flow)}
               errors={errors}
               onClose={() => close("console")}
               triggerRef={conKey}
