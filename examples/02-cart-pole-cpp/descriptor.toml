@@ -1,0 +1,102 @@
+# 02-cart-pole-cpp: Modernized Inverted Pendulum Benchmark
+domain = "cart-pole"
+
+# Toolkit packages imported into the Flow palette
+import = ["base", "control", "board", "math", "signal", "step", "string"]
+
+[[blocks]]
+use = "signal/sine"
+defaults = { amplitude = 2, frequency = 0.3 }
+
+[[blocks]]
+use = "signal/step"
+defaults = { value = 2 }
+
+[[blocks]]
+use = "math/gain"
+defaults = { k = -1 }
+
+# Variables sheet formula definitions (Alt+V)
+[[variables]]
+name = "pole_length"
+value = 1.0
+unit = "m"
+min = 0.2
+max = 3.0
+group = "Cart-pole"
+note = "Pivot to the centre of the bob"
+
+[[variables]]
+name = "kp_theta"
+value = 45.0
+unit = "N/rad"
+min = 0.0
+max = 100.0
+group = "Controller"
+note = "Proportional stiffness on pendulum angle"
+
+[[variables]]
+name = "kd_theta"
+expr = "kp_theta / 5"
+unit = "N·s/rad"
+group = "Controller"
+note = "Angular velocity damping (kp / 5)"
+
+[[variables]]
+name = "kp_x"
+value = 2.5
+unit = "N/m"
+min = 0.0
+max = 20.0
+group = "Controller"
+note = "Cart centering proportional gain"
+
+[[variables]]
+name = "kd_x"
+expr = "kp_x / 2"
+unit = "N·s/m"
+group = "Controller"
+note = "Cart velocity damping (kp / 2)"
+
+# Starter station (station.load)
+[station]
+orientation = "axes"
+objects = [
+  { id = "cart-pole-1", type = "cart-pole", props = { cart_mass = 1.0, pole_mass = 0.1, pole_length = { var = "pole_length" }, max_force = 25.0, x0 = 0.0, theta0 = 0.12 } },
+]
+
+# Starter Flow graph (graph.load)
+[graph]
+nodes = [
+  # Spread so the cards never overlap: the cart-pole card is wide, and the graphs sit clear of it.
+  { id = "cart-pole-1", type = "cart-pole", pos = [0, 130] },
+  # n: the derivative's filter. With it the PIDs have a continuous form (simplicial#108): the solver
+  # evaluates them at its minor steps with the cart-pole's equations, so rk45's tolerance shows.
+  { id = "pid-theta", type = "pid", params = { kp = { var = "kp_theta" }, ki = 0, kd = { var = "kd_theta" }, n = 50 }, pos = [440, 20] },
+  { id = "pid-x", type = "pid", params = { kp = { var = "kp_x" }, ki = 0, kd = { var = "kd_x" }, n = 50 }, pos = [440, 250] },
+  { id = "sum-1", type = "sum", pos = [760, 130] },
+  { id = "graph-theta", type = "graph", pos = [440, 470] },
+  { id = "graph-x", type = "graph", pos = [760, 470] },
+  # θ and x with a dot at every sample: every step the solver took (rk45), so a coarse rtol draws
+  # visibly fewer, farther-apart dots than a tight one
+  { id = "scope-1", type = "scope", params = { inputs = 2 }, pos = [1080, 470] },
+]
+edges = [
+  { from = ["cart-pole-1", "theta"], to = ["pid-theta", "e"] },
+  { from = ["cart-pole-1", "x"], to = ["pid-x", "e"] },
+  { from = ["pid-theta", "u"], to = ["sum-1", "a"] },
+  { from = ["pid-x", "u"], to = ["sum-1", "b"] },
+  { from = ["sum-1", "y"], to = ["cart-pole-1", "force"] },
+  { from = ["cart-pole-1", "theta"], to = ["graph-theta", "in"] },
+  { from = ["cart-pole-1", "x"], to = ["graph-x", "in"] },
+  { from = ["cart-pole-1", "theta"], to = ["scope-1", "a"] },
+  { from = ["cart-pole-1", "x"], to = ["scope-1", "b"] },
+]
+
+[board]
+columns = 6
+instruments = [
+  { block = "scope-1", size = "xlarge", at = [0, 0], settings = { draw = "line+points" } },
+  { block = "graph-theta", size = "normal", at = [4, 0] },
+  { block = "graph-x", size = "normal", at = [4, 2] },
+]

@@ -1,0 +1,13 @@
+[station]
+format = 0
+name = "08-air-hockey-tracker-cpp"
+version = "0.1.0"
+engine = ">=0.1"
+language = "cpp"
+run = "build/paperboat-air-hockey"
+port = 51308
+descriptor = "descriptor.toml"
+solver = "rk4"
+
+[test]
+golden = "expected.json"

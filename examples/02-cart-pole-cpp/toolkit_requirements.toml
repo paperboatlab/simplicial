@@ -1,0 +1,13 @@
+# This station imports the optional control toolkit; its dynamic blocks link the
+# optimization toolkit. Install both first:
+#   paperboat toolkit install optimization --repo https://github.com/paperboatlab/simplicial-toolkit-optimization.git
+#   paperboat toolkit install control --repo https://github.com/paperboatlab/simplicial-toolkit-control.git
+[[toolkits]]
+name = "optimization"
+repo = "https://github.com/paperboatlab/simplicial-toolkit-optimization.git"
+
+[[toolkits]]
+name = "control"
+repo = "https://github.com/paperboatlab/simplicial-toolkit-control.git"
+# The PIDs' continuous form (#32). Informational: the engine installs the default branch.
+version = ">=0.2.0"

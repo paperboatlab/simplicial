@@ -1,0 +1,13 @@
+[station]
+format = 0
+name = "02-cart-pole-cpp"
+version = "0.2.0"
+engine = ">=0.1"
+language = "cpp"
+run = "build/paperboat-cart-pole"
+port = 51302
+descriptor = "descriptor.toml"
+solver = "rk45"  # the cart-pole is a Model: Run settings › rtol changes its trace
+
+[test]
+golden = "expected.json"

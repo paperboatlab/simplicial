@@ -1,0 +1,10 @@
+{
+  "$comment": "What `--run` (the starter, headless) must produce; checked by protocol/golden.py. The log matches omega's stable digits only: the final values are read one solver step past the end (paperboatlab/simplicial#115).",
+  "status": "done",
+  "run": "build/paperboat-cart-pole",
+  "signals": {
+    "graph-theta": [-0.002946, 1e-4],
+    "graph-x": [0.067034, 1e-3]
+  },
+  "logs": ["cart-pole-1: omega = 0.0108"]
+}
