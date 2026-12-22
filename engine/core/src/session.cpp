@@ -156,6 +156,8 @@ struct Session::State {
   std::jthread toolkit_task;
   std::jthread machine_task;  // `engine.machine`: Podman's machine being made
   bool making_machine = false;  // guarded by toolkit_mutex
+  std::jthread versions_task;  // `toolkit.versions`: asking what there is takes the network
+  bool listing_versions = false;  // guarded by toolkit_mutex
 
   // Samples go out in batches (pb, signals): one `signals` message per 30 ms holds every sample
   // taken in that time, instead of a message each (a run as fast as it can sent ~19,000 a second
@@ -174,22 +176,12 @@ struct Session::State {
   std::optional<double> patched_from, patched_t;  // the run clock of the first and last patch merged
   std::vector<json> patches;         // the batch's earlier merged patches, in order
   std::chrono::steady_clock::time_point batch_since;
-  std::atomic<std::thread::id> sender{};  // the thread inside send(): its close can't tear this down
-  /** Marks this thread as the sender while `out` is held. */
-  struct Sending {
-    std::atomic<std::thread::id>& who;
-    explicit Sending(std::atomic<std::thread::id>& w) : who(w) { who = std::this_thread::get_id(); }
-    ~Sending() { who = std::thread::id{}; }
-  };
   std::condition_variable_any wake;
   std::jthread flusher{[this](std::stop_token stop) {
     std::unique_lock lock(out);
     while (!stop.stop_requested()) {
       wake.wait_for(lock, stop, kBatch, [] { return false; });
-      if (pending() && std::chrono::steady_clock::now() - batch_since >= kBatch) {
-        Sending mark(sender);
-        flush();
-      }
+      if (pending() && std::chrono::steady_clock::now() - batch_since >= kBatch) flush();
     }
   }};
   struct Messages;  // the page's messages' handlers (on_message)
@@ -197,11 +189,12 @@ struct Session::State {
   std::jthread run;  // declared last: destroyed (stopped and joined) before the rest
 
   ~State() {
-    // Stop every thread that sends, then wait out a send still in flight on another thread (a
-    // close found by it deferred this teardown), before the batch and its mutex go.
+    // Stop every thread that sends, then wait out a send still in flight on another thread (a broadcast's),
+    // before the batch and its mutex go. The run first: it gives its place in the queue back.
     run = {};
     toolkit_task = {};
     machine_task = {};
+    versions_task = {};
     flusher = {};
     std::lock_guard lock(out);
   }
@@ -236,7 +229,6 @@ struct Session::State {
     if (const auto accepted = schema_keys()) fitted = fit_to_schema(given, *accepted);
     const json& msg = fitted ? *fitted : given;
     std::lock_guard lock(out);
-    Sending mark(sender);
     const std::string type = msg.is_object() ? msg.value("type", "") : "";
     if (type == "signal" || type == "run.progress" || type == "scene.patch") {
       const auto now = std::chrono::steady_clock::now();
@@ -350,12 +342,6 @@ void Session::toolkits_changed(const json& change) {
 void Session::engine_event(const json& event) { state_->emit({{"type", "engine.event"}, {"event", event}}); }
 
 void Session::send_message(const json& message) { state_->emit(message); }
-
-bool Session::on_own_thread() const {
-  const auto me = std::this_thread::get_id();
-  return state_->run.get_id() == me || state_->toolkit_task.get_id() == me || state_->flusher.get_id() == me ||
-         state_->sender == me;
-}
 
 void Session::close() { state_->closed = true; }
 
@@ -761,7 +747,16 @@ void Session::State::Messages::engine_machine(const json& /*msg*/) {
 
 void Session::State::Messages::toolkit_versions(const json& /*msg*/) {
   auto& s = state;
-  std::thread([&s]() { s.emit_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true); }).detach();
+  {
+    std::lock_guard lock(s.toolkit_mutex);
+    if (s.listing_versions) return;  // one at a time: its answer is coming
+    s.listing_versions = true;
+  }
+  s.versions_task = std::jthread([&s]() {
+    s.emit_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true);
+    std::lock_guard lock(s.toolkit_mutex);
+    s.listing_versions = false;
+  });
 }
 
 void Session::on_message(const std::string& text) try {
