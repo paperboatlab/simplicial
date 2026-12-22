@@ -163,22 +163,22 @@ export const MESSAGES = msg([
     level: "info",
     from: "page",
     title: "Opened {name}",
-    detail: "{station} starts with your first run: press Run",
+    detail: "{station} starts with your first run",
     params: { name: "the flow", station: "the station" },
     meaning:
       "A station written in code starts by itself only when it is unchanged since you last started it on this computer.",
-    fix: "Press Run: the station is built and started, and the flow runs.",
+    fix: "Press Start station to start it, or Run to start it and run the flow.",
   },
   {
     id: "simplicial.msg.station-changed",
     level: "info",
     from: "page",
     title: "Opened {name}",
-    detail: "{station} starts with your first run: press Run. Station changed: {files}",
+    detail: "{station} starts with your first run. Station changed: {files}",
     params: { name: "the flow", station: "the station", files: "station.toml" },
     meaning:
       "The station's files are not as they were when you last started it on this computer, so it did not start by itself.",
-    fix: "If you expect the change, press Run: the station is built and started as it is now.",
+    fix: "If you expect the change, press Start station, or Run to run the flow too: the station is started as it is now.",
   },
   {
     id: "simplicial.msg.flow-without-station",

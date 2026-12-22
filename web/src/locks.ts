@@ -8,9 +8,12 @@ export const LOCKED = "A run is in progress: cancel it to edit the flow";
 export const READ_ONLY = "An example is read-only: copy it to change it";
 
 /** Why the flow can't be edited, or "": a run is in progress, the window has no station, or it is an example's. */
+/** The lock of a flow whose station waits to be started: its blocks have no catalog yet, which is not being missing. */
+export const STATION_WAITS = "The station starts with your first run";
+
 export function editLock(at: { running: boolean; noStation: boolean; example: boolean; waits?: boolean }): string {
   if (at.running) return LOCKED;
-  if (at.waits) return "The station starts with your first run";
+  if (at.waits) return STATION_WAITS;
   if (at.noStation) return "No station: open the flow on its station to edit and run it";
   if (at.example) return READ_ONLY;
   return "";

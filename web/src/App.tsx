@@ -586,6 +586,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { guard, settled, dirty } = useGuard(project.dirty && (!!file || untitled));
   // A note's key (E2's Save, E3's Review), wired here; Save through a ref: the note outlives the render that made it.
   const saveNow = useRef<() => void>(() => {});
+  const startNow = useRef<() => void>(() => {}); // a waiting station's Start station, likewise
   const shown = ({ act, state, ...n }: Note): Omit<Toast, "id"> => ({
     ...news(n),
     ...(state ? { state } : {}),
@@ -661,13 +662,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (WITHOUT) {
       load(doc, at);
       const station = made.name;
-      return void notes.show(
-        !WAITS
-          ? toast("simplicial.msg.flow-without-station", { name })
-          : CHANGED.length
-            ? toast("simplicial.msg.station-changed", { name, station, files: changedFiles(CHANGED) })
-            : toast("simplicial.msg.station-waits", { name, station }),
-      );
+      if (!WAITS) return void notes.show(toast("simplicial.msg.flow-without-station", { name }));
+      return void notes.show({
+        ...(CHANGED.length
+          ? toast("simplicial.msg.station-changed", { name, station, files: changedFiles(CHANGED) })
+          : toast("simplicial.msg.station-waits", { name, station })),
+        actions: [{ label: "Start station", primary: true, run: () => startNow.current() }],
+      });
     }
     let mine = false;
     let f: Finding | null = null;
@@ -1316,13 +1317,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (!arranging && mode === "commander" && hid("bd")) fit.toggle("bd", false);
     setArranging((a) => !a);
   };
-  // the flow's station, waiting for this: it starts, the flow opens on it and runs
-  const startWaiting = async () => {
-    askRun(sessionStorage, OPENING.open!);
+  // the flow's station, waiting for a person: it starts and the flow opens on it, and runs when that was Run
+  const startWaiting = async (thenRun: boolean) => {
+    if (thenRun) askRun(sessionStorage, OPENING.open!);
+    else forgetRun(sessionStorage);
     if (!(await switchTo(OPENING.start!, OPENING.open!, { use: true, asked: true }))) forgetRun(sessionStorage);
   };
+  startNow.current = () => void startWaiting(false);
   const run = () => {
-    if (WAITS) return void startWaiting();
+    if (WAITS) return void startWaiting(true);
     if (whyNot || openingFlowLeases.current > 0) return;
     setStationPageOver(false); // a run is watched on the flow, not behind the station page
     if (mode === "commander" && hid("bd")) fit.toggle("bd", false); // a run is watched on the Board
@@ -1740,6 +1743,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       whyNot={whyNot}
       onRun={run}
       waits={WAITS ? waitsShort(CHANGED) : undefined}
+      onStart={() => startNow.current()}
       onCancel={cancel}
       clock={state.runDefaults.mode === "clock"}
       defaults={state.runDefaults}

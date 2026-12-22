@@ -81,47 +81,114 @@ fs::path cpp_station(const fs::path& dir) {
 TEST_CASE("a station written in code starts by itself only as a person last started it") {
   const Computer pc("record");
   const fs::path hub = pc.root / "hub";
-  for (const fs::path& dir : {python_station(hub / "stations" / "py"), cpp_station(hub / "stations" / "cpp")}) {
+  const fs::path py = python_station(hub / "stations" / "py");
+  const fs::path cpp = cpp_station(hub / "stations" / "cpp");
+  // somebody else's edit of what each start loads: any code of a Python station, what a C++ module is built from
+  for (const auto& [dir, source] :
+       {std::pair{py, std::string("extra.py")}, std::pair{cpp, std::string("domain/x.hpp")}}) {
     INFO(dir);
     CHECK_FALSE(StationManager::starts_by_itself(dir));  // never started here
     CHECK(StationManager::changed_since_start(dir).empty());
     StationManager::remember_start(dir);
     CHECK(StationManager::starts_by_itself(dir));
 
-    write(dir / "extra.py", "print('more')\n");  // somebody else's edit
+    write(dir / source, "// more\n");
     CHECK_FALSE(StationManager::starts_by_itself(dir));
-    CHECK(StationManager::changed_since_start(dir) == std::vector<std::string>{"extra.py"});
-    fs::remove(dir / "extra.py");
+    CHECK(StationManager::changed_since_start(dir) == std::vector<std::string>{source});
+    fs::remove(dir / source);
     CHECK(StationManager::starts_by_itself(dir));
 
-    write(dir / ".venv" / "bin" / "python3", "#!/bin/sh\n");
-    CHECK_FALSE(StationManager::starts_by_itself(dir));
-    fs::remove_all(dir / ".venv");
-
-    // a link that leads out of the folder: what it leads to can't be compared, so it waits every time
-    write(pc.root / "outside.txt", "out");
-    fs::create_symlink(pc.root / "outside.txt", dir / "link");
-    CHECK_FALSE(StationManager::starts_by_itself(dir));
-    StationManager::remember_start(dir);
-    CHECK_FALSE(StationManager::starts_by_itself(dir));
-    fs::remove(dir / "link");
-    StationManager::remember_start(dir);
-    CHECK(StationManager::starts_by_itself(dir));
+    // what using the app writes into a folder: flows, subsystems, saved results, records of its own
+    for (const char* file : {"swing-up.psf", "arm.pss", "results/run.pbr", ".git/index", ".paperboat/hub.toml"}) {
+      write(dir / file, "one");
+      CHECK(StationManager::starts_by_itself(dir));
+      write(dir / file, "two");
+      CHECK(StationManager::starts_by_itself(dir));
+    }
   }
 
-  const fs::path cpp = hub / "stations" / "cpp";
-  write(cpp / "CMakeLists.txt", "cmake_minimum_required(VERSION 3.24)\nexecute_process(COMMAND true)\n");
-  CHECK_FALSE(StationManager::starts_by_itself(cpp));  // the build file
+  // of a C++ station, only what its start reads: the rest is never built or run
+  for (const char* file : {"README.md", "log.csv", ".venv/bin/python3", "tools/gen.py"}) {
+    write(cpp / file, "not a source");
+    CHECK(StationManager::starts_by_itself(cpp));
+  }
+  for (const char* file :
+       {"CMakeLists.txt", "station.toml", "main.cpp", "descriptor.toml", "toolkit_requirements.toml"}) {
+    INFO(file);
+    StationManager::remember_start(cpp);
+    std::ofstream(cpp / file, std::ios::app) << "\n# edited\n";
+    CHECK_FALSE(StationManager::starts_by_itself(cpp));
+  }
   StationManager::remember_start(cpp);
   write(cpp / "build-wasm" / "station.wasm", "built");  // what the module build writes there is not a source
   CHECK(StationManager::starts_by_itself(cpp));
 
+  // of a Python station, anything else too: its code can load it
+  StationManager::remember_start(py);
+  write(py / "log.csv", "t,y\n");
+  CHECK_FALSE(StationManager::starts_by_itself(py));
+  fs::remove(py / "log.csv");
+
+  // a link that leads out of the folder: what it leads to can't be compared, so it waits every time
+  write(pc.root / "outside.txt", "out");
+  for (const fs::path& link : {py / "link", cpp / "domain" / "link"}) {
+    const fs::path dir = link.parent_path() == py ? py : cpp;
+    fs::create_directories(link.parent_path());
+    StationManager::remember_start(dir);
+    fs::create_symlink(pc.root / "outside.txt", link);
+    CHECK_FALSE(StationManager::starts_by_itself(dir));
+    StationManager::remember_start(dir);
+    CHECK_FALSE(StationManager::starts_by_itself(dir));
+    fs::remove(link);
+    StationManager::remember_start(dir);
+    CHECK(StationManager::starts_by_itself(dir));
+  }
+
   // a station whose manifest runs a file outside what is compared never starts by itself
-  const fs::path py = hub / "stations" / "py";
   write(hub / "stations" / "other.py", "print('other')\n");
   write(py / "station.toml", "[station]\nformat = 0\nname = \"tank\"\nlanguage = \"python\"\nrun = \"../other.py\"\n");
   StationManager::remember_start(py);
   CHECK_FALSE(StationManager::starts_by_itself(py));
+}
+
+TEST_CASE("a Python station's own virtual environment is compared, its interpreter by where it leads") {
+  const Computer pc("venv");
+  const fs::path hub = pc.root / "hub";
+  write(hub / ".paperboat" / "hub.toml", "");
+  write(pc.root / "usr" / "python3", "the computer's Python");
+  const fs::path dir = python_station(hub / "stations" / "py");
+  const fs::path venv = dir / ".venv";
+  write(venv / "pyvenv.cfg", "home = /usr/bin\n");
+  write(venv / "lib" / "site-packages" / "numpy" / "__init__.py", "one = 1\n");
+  fs::create_directories(venv / "bin");
+  fs::create_symlink(pc.root / "usr" / "python3", venv / "bin" / "python3");
+  fs::create_symlink("python3", venv / "bin" / "python");
+  fs::create_directory_symlink("lib", venv / "lib64");
+  StationManager::remember_start(dir);
+  CHECK(StationManager::starts_by_itself(dir));
+
+  write(venv / "lib" / "site-packages" / "numpy" / "__init__.py", "one = 2\n");  // a package installed, or edited
+  CHECK_FALSE(StationManager::starts_by_itself(dir));
+  CHECK(StationManager::changed_since_start(dir) ==
+        std::vector<std::string>{".venv/lib/site-packages/numpy/__init__.py"});
+  StationManager::remember_start(dir);
+
+  // an interpreter that leads into the hub is one its editors can change
+  write(hub / "tools" / "python3", "theirs");
+  fs::remove(venv / "bin" / "python3");
+  fs::create_symlink(hub / "tools" / "python3", venv / "bin" / "python3");
+  CHECK_FALSE(StationManager::starts_by_itself(dir));
+  StationManager::remember_start(dir);
+  CHECK_FALSE(StationManager::starts_by_itself(dir));
+
+  // and any other link out of the folder still waits, in a virtual environment too
+  fs::remove(venv / "bin" / "python3");
+  fs::create_symlink(pc.root / "usr" / "python3", venv / "bin" / "python3");
+  StationManager::remember_start(dir);
+  CHECK(StationManager::starts_by_itself(dir));
+  fs::create_symlink(pc.root / "usr" / "python3", venv / "lib" / "site-packages" / "out.py");
+  StationManager::remember_start(dir);
+  CHECK_FALSE(StationManager::starts_by_itself(dir));
 }
 
 TEST_CASE("a package that runs from its module starts by itself; a native build never does") {

@@ -6,6 +6,9 @@
 // computer and outside every folder. A package that runs from its WebAssembly module has no access to the computer,
 // and Paperboat's own examples are nobody's to change: those start as ever. A native build never does: what it runs
 // lies in its build folder, among the station's files.
+//
+// What decides it: of a C++ station, the files its start reads and its module is built from; of a Python or Julia
+// station, whose code can load anything in its folder, every file but the flows and results, which no start reads.
 
 #include "common.hpp"
 
@@ -20,9 +23,14 @@ using namespace station_manager_detail;
 
 namespace {
 
-// A station's sources are small; more than this is not compared, and waits for the person.
-constexpr std::uintmax_t kMostBytes = 64U << 20U;
-constexpr std::size_t kMostFiles = 5000;
+// A station's sources are small, the packages of a virtual environment are not; more than this is not compared, and
+// waits for the person.
+struct Much {
+  std::size_t files;
+  std::uintmax_t bytes;
+};
+constexpr Much kSources{5000, 64U << 20U};
+constexpr Much kPackages{50000, 1U << 30U};
 // The folders remembered, the newest kept.
 constexpr std::size_t kMostFolders = 500;
 
@@ -34,62 +42,150 @@ std::string key(const fs::path& dir) {
   return (ec ? fs::absolute(dir) : real).generic_string();
 }
 
-// A folder left out of the comparison: git's own records, Python's caches (removed before a start), and a C++
-// station's build folders, which its module is made into.
+// A folder left out of the comparison: git's and Paperboat's own records, Python's caches (removed before a start), and
+// a C++ station's build folders, which its module is made into.
 bool left_out(const std::string& name, const std::string& rel, bool cpp) {
-  return name == ".git" || name == "__pycache__" || (cpp && (rel == "build" || rel == "build-wasm"));
+  return name == ".git" || name == ".paperboat" || name == "__pycache__" ||
+         (cpp && (rel == "build" || rel == "build-wasm"));
 }
 
-// What `dir` holds that decides what its station builds and runs: each file's SHA-256 by its path in it, a link by where
-// it leads. Nothing when that can't be told: what it names or links to is not among the files compared, a file that
-// can't be read, or too much.
+// A flow, a subsystem or saved results: what the app itself writes into a folder as it is used. No build and no start
+// reads them.
+bool apps_own(const fs::path& file) {
+  const std::string ext = file.extension().string();
+  return ext == ".psf" || ext == ".pss" || ext == ".pbr";
+}
+
+// Whether `path` is in a hub, whose editors can change what is there.
+bool in_a_hub(const fs::path& path) {
+  std::error_code ec;
+  for (fs::path d = path.parent_path(); d != d.parent_path(); d = d.parent_path())
+    if (fs::is_regular_file(d / ".paperboat" / "hub.toml", ec)) return true;
+  return false;
+}
+
+// What a folder holds that decides what its station builds and runs: each file's SHA-256 by its path in it, a link by
+// where it leads. An entry that can't be told (what it links to is not among the files compared, a file that can't be
+// read, too much) makes the whole of it untold.
+class Inputs {
+ public:
+  Inputs(fs::path root, bool cpp, std::string descriptor)
+      : root_(std::move(root)), cpp_(cpp), descriptor_(std::move(descriptor)) {}
+
+  bool compared(const fs::path& rel) const {
+    if (rel.is_absolute() || rel.empty() || *rel.begin() == "..") return false;
+    fs::path so_far;
+    for (const auto& part : rel) {
+      so_far /= part;
+      if (left_out(part.string(), so_far.generic_string(), cpp_)) return false;
+    }
+    if (!cpp_) return !apps_own(rel);
+    // what a C++ station's start reads, and what its module is built from (package_station.py, module_sources)
+    const std::string name = rel.generic_string();
+    return name == "station.toml" || name == "toolkit_requirements.toml" || name == "CMakeLists.txt" ||
+           name == "main.cpp" || name == descriptor_ || *rel.begin() == "domain";
+  }
+
+  std::optional<json> read() {
+    std::error_code ec;
+    if (!cpp_) {
+      if (!walk(root_)) return std::nullopt;
+      return files_;
+    }
+    for (const std::string& name : {std::string("station.toml"), std::string("toolkit_requirements.toml"),
+                                    std::string("CMakeLists.txt"), std::string("main.cpp"), descriptor_}) {
+      const fs::path at = root_ / name;
+      if (name.empty() || !fs::exists(fs::symlink_status(at, ec)) || files_.contains(name)) continue;
+      if (!add(at, name, fs::is_symlink(fs::symlink_status(at, ec)))) return std::nullopt;
+    }
+    const fs::path domain = root_ / "domain";
+    const fs::file_status status = fs::symlink_status(domain, ec);
+    if (fs::is_symlink(status)) {
+      if (!add(domain, "domain", true)) return std::nullopt;
+    } else if (fs::is_directory(status) && !walk(domain)) {
+      return std::nullopt;
+    }
+    return files_;
+  }
+
+ private:
+  bool walk(const fs::path& from) {
+    std::error_code ec;
+    fs::recursive_directory_iterator it(from, ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+      const fs::path at = it->path();
+      const std::string rel = at.lexically_relative(root_).generic_string();
+      const bool link = it->is_symlink(ec);
+      if (!link && it->is_directory(ec)) {
+        if (left_out(at.filename().string(), rel, cpp_)) it.disable_recursion_pending();
+        else if (fs::is_regular_file(at / "pyvenv.cfg", ec)) environments_.push_back(rel + "/");
+        continue;
+      }
+      if (compared(fs::path(rel)) && !add(at, rel, link)) return false;
+    }
+    return !ec;
+  }
+
+  // The virtual environment `rel` is in: its path with a "/", or "".
+  std::string environment(const std::string& rel) const {
+    for (const auto& env : environments_)
+      if (rel.starts_with(env)) return env;
+    return {};
+  }
+
+  bool add(const fs::path& at, const std::string& rel, bool link) {
+    std::error_code ec;
+    const std::string env = environment(rel);
+    Much& had = env.empty() ? sources_ : packages_;
+    const Much& most = env.empty() ? kSources : kPackages;
+    if (++had.files > most.files) return false;
+    if (link) {
+      const fs::path to = fs::weakly_canonical(at, ec);
+      if (ec) return false;
+      const fs::path inside = to.lexically_relative(root_);
+      if (compared(inside)) {
+        files_[rel] = "-> " + inside.generic_string();  // what it leads to is compared where it is
+        return true;
+      }
+      // A virtual environment's interpreter leads to the computer's own Python, which is nobody's in a hub to change.
+      const bool interpreter = !env.empty() &&
+                               (rel.starts_with(env + "bin/python") || rel.starts_with(env + "Scripts/python")) &&
+                               (inside.empty() || *inside.begin() == "..") && !in_a_hub(to);
+      if (!interpreter) return false;
+      files_[rel] = "-> " + to.generic_string();
+      return true;
+    }
+    if (!fs::is_regular_file(at, ec)) return false;
+    had.bytes += fs::file_size(at, ec);
+    if (ec || had.bytes > most.bytes) return false;
+    std::ifstream in(at, std::ios::binary);
+    if (!in) return false;
+    const std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    files_[rel] = toolkit::sha256_hex(data);
+    return true;
+  }
+
+  fs::path root_;
+  bool cpp_;
+  std::string descriptor_;
+  std::vector<std::string> environments_;
+  Much sources_{}, packages_{};
+  json files_ = json::object();
+};
+
+// What `dir` holds that decides what its station builds and runs, or nothing when that can't be told.
 std::optional<json> inputs(const fs::path& dir) {
   std::error_code ec;
   const fs::path root = fs::weakly_canonical(dir, ec);
   if (ec) return std::nullopt;
   const bool cpp = StationManager::detect_station_kind(dir) == StationKind::Cpp;
   const StationManifest manifest = StationManager::load_manifest(dir);
-  const auto compared = [&](const fs::path& rel) {
-    if (rel.is_absolute() || rel.empty() || *rel.begin() == "..") return false;
-    fs::path so_far;
-    for (const auto& part : rel) {
-      so_far /= part;
-      if (left_out(part.string(), so_far.generic_string(), cpp)) return false;
-    }
-    return true;
-  };
+  const fs::path descriptor = manifest.descriptor.empty() ? "descriptor.toml" : manifest.descriptor;  // as the start
+  Inputs out(root, cpp, descriptor.lexically_normal().generic_string());
+  // what the manifest names has to be among what is compared
   for (const std::string& named : {cpp ? std::string() : manifest.run, manifest.descriptor})
-    if (!named.empty() && !compared(fs::path(named).lexically_normal())) return std::nullopt;
-  json files = json::object();
-  std::uintmax_t bytes = 0;
-  fs::recursive_directory_iterator it(root, ec), end;
-  for (; !ec && it != end; it.increment(ec)) {
-    const fs::path at = it->path();
-    const std::string rel = at.lexically_relative(root).generic_string();
-    const std::string name = at.filename().string();
-    const bool link = it->is_symlink(ec);
-    if (!link && it->is_directory(ec)) {
-      if (left_out(name, rel, cpp)) it.disable_recursion_pending();
-      continue;
-    }
-    if (files.size() >= kMostFiles) return std::nullopt;
-    if (link) {
-      const fs::path to = fs::weakly_canonical(at, ec);
-      const fs::path inside = to.lexically_relative(root);
-      if (ec || !compared(inside)) return std::nullopt;
-      files[rel] = "-> " + inside.generic_string();  // what it leads to is compared where it is
-      continue;
-    }
-    if (!it->is_regular_file(ec)) return std::nullopt;
-    bytes += it->file_size(ec);
-    if (ec || bytes > kMostBytes) return std::nullopt;
-    std::ifstream in(at, std::ios::binary);
-    if (!in) return std::nullopt;
-    const std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    files[rel] = toolkit::sha256_hex(data);
-  }
-  if (ec) return std::nullopt;
-  return files;
+    if (!named.empty() && !out.compared(fs::path(named).lexically_normal())) return std::nullopt;
+  return out.read();
 }
 
 // Unpacked from a package into the user's stations (unpack_station leaves its stamp).
