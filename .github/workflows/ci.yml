@@ -48,10 +48,15 @@ jobs:
         run: |
           scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows"
 
-  # the engine's ctest (quick) and, below, its browser tests in two halves (slow), side by side, each building the
-  # engine from main's ccache (a warm build is under a minute)
+  # the engine's ctest (quick) and, below, its browser tests (slow), each in two halves side by side, each building the
+  # engine from main's ccache (a warm build is under a minute; after a change to the core's headers, 4). One job of
+  # ctest then takes 11 minutes, over the quick jobs' 10, so it is two: every other test, the other ones.
   engine-tests:
-    name: Engine (build and tests)
+    name: Engine tests (${{ matrix.shard }}/2)
+    strategy:
+      fail-fast: false  # every test runs, whatever the other half found
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 30  # a hang fails, with its log, rather than run for hours
     env:  # ccache for the nested builds too: the toolkits' install, the cart-pole example
@@ -59,7 +64,8 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - run: python3 scripts/test_package_station.py -v
+      - if: ${{ matrix.shard == 1 }}
+        run: python3 scripts/test_package_station.py -v
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache
       - id: ccache
@@ -75,9 +81,10 @@ jobs:
       # the optional toolkits' names, for the bundle check (scripts/check_bundle.py): the package index beside this one
       - name: Package index
         run: git clone -q --depth 1 https://github.com/paperboatlab/paperboat-index.git "$GITHUB_WORKSPACE/../paperboat-index"
-      - run: scripts/test.sh
+      - run: scripts/test.sh -I ${{ matrix.shard }},,2
       # an example's read-only lease against a real paperboatd (paperboat#85): native only, so no image to pull
       - name: Read-only example (paperboatd 0.2.0-beta.9)
+        if: ${{ matrix.shard == 1 }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -89,11 +96,27 @@ jobs:
           PAPERBOATD="$RUNNER_TEMP/pb/usr/bin/paperboatd" scripts/sandbox.sh -- engine/build/tests/paperboat_tests "an example's station can't write into the example*"
       - if: ${{ !cancelled() }}
         run: ccache -s
-      - if: ${{ always() && github.ref == 'refs/heads/main' && steps.ccache.outcome == 'success' }}
+      # both halves build the same: one saves it
+      - if: ${{ always() && matrix.shard == 1 && github.ref == 'refs/heads/main' && steps.ccache.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-engine-tests-${{ github.sha }}
+
+  # the required check under its old name, until the settings require `ready` alone: passes only when both halves did
+  engine:
+    name: Engine (build and tests)
+    needs: engine-tests
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Both halves passed
+        env:
+          TESTS: ${{ needs.engine-tests.result }}
+        run: |
+          echo "engine tests: $TESTS"
+          [ "$TESTS" = success ]
 
   # end to end: the engine just built, the page, and the runner's Chrome; the test files split in two by Node.
   # A slow job, as are the two below: not on a pull request or in the merge queue
