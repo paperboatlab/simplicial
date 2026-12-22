@@ -292,17 +292,23 @@ TEST_CASE("the page server starts a changed station only when a person asks") {
   INFO(read(pc.root / "web.log"));
   CHECK(answer.find("\"waits\":true") != std::string::npos);
   CHECK_FALSE(fs::exists(record));
+  // a start writes its station down on its own time, after the page's server has answered
+  const auto remembered = [&](const std::string& station) {
+    for (int i = 0; i < 200 && read(record).find(station) == std::string::npos; ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    return read(record).find(station) != std::string::npos;
+  };
 
   // a station's folder opened as the window's folder, where a flow names its station "."
   const fs::path own = cpp_station(pc.root / "bench");
   const std::string itself = "/__paperboat/station/start?folder=" + own.string() + "&path=.";
   CHECK(posted(port, itself).find("\"waits\":true") != std::string::npos);
   CHECK(posted(port, itself + "&asked=1").find("\"port\":") != std::string::npos);
+  REQUIRE(remembered("/bench"));  // done before the next one writes the same file
 
   // the person presses Start: the station is started (its build has no paperboat here and fails), and remembered
   CHECK(posted(port, route + "&asked=1").find("\"port\":") != std::string::npos);
-  for (int i = 0; i < 200 && !fs::exists(record); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  REQUIRE(fs::exists(record));
+  REQUIRE(remembered("/stations/tank"));
   CHECK(posted(port, route).find("\"port\":") != std::string::npos);
 
   write(dir / "main.cpp", "int main() { return 1; }\n");  // somebody else's edit
