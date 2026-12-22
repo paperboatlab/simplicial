@@ -14,6 +14,7 @@
 
 #include "paperboat/core/page.hpp"
 #include "paperboat/core/run.hpp"
+#include "paperboat/core/shared_runs.hpp"
 
 namespace paperboat::core {
 
@@ -26,9 +27,11 @@ class Session {
   using Remote = std::function<void(const json& variables, const std::string& source)>;
   // The live variables the server has now: a run and the station's show take them under the flow's own.
   using Live = std::function<json()>;
-  Session(const Station& station, Send send, Remote remote = {}, Live live = {});  // sends the handshake
+  // `member`: the connection's place among those who see each other's runs (shared_runs.hpp).
+  Session(const Station& station, Send send, Remote remote = {}, Live live = {},
+          SharedRuns::Member member = {});  // sends the handshake
   // The same, asking `page` for what it computes (page.hpp): a station host's module, say.
-  Session(std::unique_ptr<Page> page, Send send, Remote remote = {}, Live live = {});
+  Session(std::unique_ptr<Page> page, Send send, Remote remote = {}, Live live = {}, SharedRuns::Member member = {});
   ~Session();
   Session(const Session&) = delete;
   Session& operator=(const Session&) = delete;

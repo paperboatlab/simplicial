@@ -18,7 +18,7 @@ Default address: `ws://localhost:51301`.
 
 | `type`         | Fields                                      | Sent                         |
 | -------------- | ------------------------------------------- | ---------------------------- |
-| `hello`        | `protocol: "paperboat/0"`, `engine: string`, `station?: { view: "scene" \| "graph" \| "web", page?: string, visible?: boolean, orientation?: "cube" \| "axes" }`, `run?: RunSettings` (its defaults), `toolkits?: ToolkitStatus[]`, `flows?: FlowType[]` (the flow types a sheet may be, #9), `server?: string` (who it is: new each start, kept by a restart; a page that hears another on its address stops, #395). A station host may leave out, from any message, the keys an older engine's schema refuses (`core::set_schema_keys`) | on connect. `station.page` (web view only) is a path on the station's own port, over HTTP |
+| `hello`        | `protocol: "paperboat/0"`, `engine: string`, `station?: { view: "scene" \| "graph" \| "web", page?: string, visible?: boolean, orientation?: "cube" \| "axes" }`, `run?: RunSettings` (its defaults), `toolkits?: ToolkitStatus[]`, `flows?: FlowType[]` (the flow types a sheet may be, #9), `server?: string` (who it is: new each start, kept by a restart; a page that hears another on its address stops, #395), `person?: string` (who this connection is among those who watch runs; present: the station takes `flow.watch`, see [Watching runs](#watching-runs)). A station host may leave out, from any message, the keys an older engine's schema refuses (`core::set_schema_keys`) | on connect. `station.page` (web view only) is a path on the station's own port, over HTTP |
 | `catalog`      | `blocks: BlockDef[]`, `connectors?: Connectors` (see below), `objects?`, `board?` | on connect                   |
 | `scene`        | `entities: Entity[]`, `view?: View`         | on connect, and on reset     |
 | `graph.load`   | `graph: { flow?, nodes, edges }`            | on connect (starter graph), after `station.load` and `variables.load`: the starter is complete once it is here |
@@ -28,7 +28,9 @@ Default address: `ws://localhost:51301`.
 | `variables.remote` | `source: string`, `variables: Variable[]` | another app's live variables (Julix's session), on connect and whenever it sends them; empty once it disconnects. Read-only, never part of the flow |
 | `variables.patch` | `values: { name: value }` | during a run, when a block set tunable variables (`Context::set_variable`, #166): what changed, formulas that follow included. The UI keeps the non-formula ones in the project; the station already keeps them for the next run |
 | `scene.patch`  | `entities: ({id} & Partial<Entity>)[]`      | during a run                 |
-| `run.started`  | `run: string`                               | when a run starts            |
+| `run.queued`   | `run: string`, `after?: Person` (whose run is right before it), `flow?`, `by?` as `run.started` | in a shared hub, when a run waits its turn |
+| `run.started`  | `run: string`, `flow?: string`, `by?: Person` (on a run others may watch: its flow and who started it) | when a run starts |
+| `run.starter`  | `run: string`, `stops_in?: number` (s)      | to those who watch a run: its starter's connection is gone and it stops in `stops_in`; without it, they are back |
 | `run.progress` | `run: string`, `fraction: number` (0–1)     | during a run: when it moved by a thousandth at least, at its end, and every frame of a run in real time |
 | `run.speed`    | `run: string`, `speed: number`              | during a run, when it took a `run.speed` from the UI (#219): it goes on at this speed from now. The UI shows it as the run's speed |
 | `signal`       | `node: string`, `t: number`, `v: number \| string \| number[]`, `components?: VectorComponent[]`, `port?: string` | per sample, for monitor nodes. A monitor with `sample_per_input` (a scope) sends one per wired input, `port` naming it (absent: `in`), and one with `whole_vector` keeps a vector whole. `t` is the x value: time in a simulation, list index otherwise; a Display monitor, and a Graph in a clock run (one trace per component), get a whole vector as `number[]` with its source component labels; a Graph in a run-once gets it by index. A layout instrument's optional `settings` is that instrument's own table (schema `InstrumentSettings`; its shape is the toolkit's, the engine only carries it) |
@@ -39,7 +41,7 @@ Default address: `ws://localhost:51301`.
 | `frame`        | `node: string`, `t: number`, `view?: [xmin, ymin, xmax, ymax]`, `shapes?: FrameShape[]`, `field?: FrameField` | A live picture a block draws (`Context::frame`; a pendulum, a velocity field, a deformed shape), at most ~20 a second per block, and its latest always at the end of a block in a run-once and of the run. See [Frames](#frames) |
 | `log`          | `level: "info" \| "warn" \| "error"`, `text`, `node?: string` | any time. `node`: the block or station object that wrote it, or that failed |
 | `toolkits.status` | `toolkits: ToolkitStatus[]`, `changed?`  | when an optional toolkit's installation or busy state changes, and after a package change made anywhere (`changed`: the toolkits `added` and `removed`, the `package` and where it came `from`, paperboat#258). `ToolkitStatus.blocks` lists the block types a toolkit provides (as the package index says), so the UI names the toolkit to install for a missing block; on an installed toolkit, `ToolkitStatus.plugin` is the host plugin the engine loads for it, `"wasm"` or `"native"` (#426), as in `hello` |
-| `run.finished` | `run: string`, `status: "done" \| "failed" \| "cancelled"`, `integrated?: "none" \| "clock" \| "solver"` (how the solver took part), `error?: string` (why it failed, when its host knows: a station module out of memory) | when a run ends |
+| `run.finished` | `run: string`, `status: "done" \| "failed" \| "cancelled"`, `integrated?: "none" \| "clock" \| "solver"` (how the solver took part), `error?: string` (why it failed, when its host knows: a station module out of memory), `stopped_by?: Person` (who stopped a watched run) | when a run ends |
 | `run.sample_times` | `run: string`, `nodes: { [id]: { kind: "continuous" \| "discrete" \| "constant", period?: number, offset?: number } }` | when a run on a clock starts (#126): each block's and station object's sample time, resolved as Simulink's (a monitor isn't listed). The Flow's sample-time overlay colours blocks by it |
 | `analysis.result` | `id: string`, `analysis: string`, `result?: unknown`, `error?: string` | the answer to `analysis.request` ([paperboat#370](https://github.com/paperboatlab/paperboat/issues/370)): the analysis's own result (its toolkit's panel reads it), or why there is none |
 
@@ -51,15 +53,36 @@ Default address: `ws://localhost:51301`.
 | `station.set` | `station: Station`: an edit on the Station page; the station checks it and answers with a `scene` (or a `log` error) |
 | `variables.set` | `variables: Variable[]`: the user's variables changed; the station checks them, keeps them for the next run and answers with a `scene` (the station they shape), or a `log` error. During a run it answers with `variables.values` only, and the run takes the `tunable` ones (below) |
 | `variables.set` with `source` | `source: string` (`"julix"`), `variables: Variable[]`: another app's live variables. The server keeps each connection's list apart (not this session's flow) and shares them merged, a name in a later list over the same name in an earlier one: every page gets `variables.remote` (`source`, `variables`; `GET /variables.remote` gives the same). An empty list, or that connection closing, takes away only that connection's (every Julix window connects, one with nothing to share too). Every resolve takes the flow's own variables first and these under the names left |
-| `run.cancel` | —                          |
-| `run.speed`  | `speed: number` (as `RunSettings.speed`: times real time, 0 as fast as it can): the speed changed during a run (#219). The run goes on from where it is at the new speed, neither jumping ahead nor stalling, and answers with a `run.speed`. One out of range is refused with a `log` error; between runs (the run ended on the way) it is ignored, as the next `graph.run` brings its own speed |
-| `input`      | `key: string` (a `KeyboardEvent.code`, e.g. `"Space"`), `down: boolean` |
+| `run.cancel` | `run?: string`: this connection's own run when absent; else one it started, or the one of the flow it shows |
+| `flow.watch` | `flow: string`: the flow the page shows now, as `graph.run`'s `flow_file` says it (empty: not saved); `renamed?: true`: the same flow by another name (Save as). See [Watching runs](#watching-runs) |
+| `run.speed`  | `speed: number` (as `RunSettings.speed`: times real time, 0 as fast as it can): the speed changed during a run (#219). The run goes on from where it is at the new speed, neither jumping ahead nor stalling, and answers with a `run.speed`. One out of range is refused with a `log` error; between runs (the run ended on the way) it is ignored, as the next `graph.run` brings its own speed. `run?: string`: a watched run of this person's, started by another connection |
+| `input`      | `key: string` (a `KeyboardEvent.code`, e.g. `"Space"`), `down: boolean`, `run?: string` (as `run.speed`'s) |
 | `station.restart` | — (restarts the station process with its startup arguments) |
 | `toolkit.install` | `name: string`, `version?: string` (installs the named toolkit, as Paperboat lists it, and rebuilds the engine; version is tag like `0.1.0` or `dev`) |
 | `toolkit.versions` | `name: string` (requests available release tags for the named toolkit) |
 | `toolkit.update`  | `name: string` (updates the named toolkit from its repository and rebuilds the engine) |
 | `toolkit.uninstall` | `name: string` (removes the named toolkit and rebuilds the engine) |
 | `analysis.request` | `id: string`, `analysis: string` (an `AnalysisDef` name from `catalog.analyses`), `graph: { nodes, edges }` (the part to analyse: its blocks and the wires between them), `inputs` / `outputs: [node, port][]` (its boundary: u fed from outside, y read outside), `options?` (the analysis's own), `variables?`. Answered with `analysis.result`, outside any run ([paperboat#370](https://github.com/paperboatlab/paperboat/issues/370)) |
+
+## Watching runs
+
+A station that says `hello.person` lets its connections see each other's runs: in a shared hub everybody's, on your own
+computer your windows'. A page says the flow it shows with `flow.watch`, before it sends anything about that flow. A
+`graph.run` whose `flow_file` is the flow its own connection shows is a **watched** run:
+
+- The flow has one at a time: another connection's `graph.run` for it is ignored.
+- Every connection that shows the flow gets the run's messages as its starter does, each with `run` (the id, unique on
+  the station; a `signals` batch has it once, for all its samples). One that comes to the flow while it goes hears
+  `run.queued` or `run.started` first.
+- Anyone who shows the flow may stop it (`run.cancel` with its `run`); `run.finished` says who in `stopped_by`. Its
+  speed, keys and switches are its starter's, from any connection of theirs.
+- A connection that shows a flow with somebody else's run gets no `scene` for its own `station.set` or `variables.set`:
+  the run has the scene. A connection that shows another flow than its own run's changes nothing in that run.
+- It outlives its starter's connection by 30 s, so a reload finds it; a connection of the same person that shows the
+  flow holds it. The others hear `run.starter` when it goes and when it is held again. Signing out of the hub ends it
+  at once.
+
+A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `name` and `color` from the hub's gateway.
 
 ## Shapes
 

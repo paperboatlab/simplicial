@@ -1,6 +1,6 @@
 // A shared hub's station, run as its own process behind the gateway's token. One person's connection ends in the
 // middle of a run that sends a lot (it breaks, they close it, or the gateway drops it when they sign out), many times;
-// another person's run starts every time.
+// another person's run starts every time. And two people, as the gateway says who they are, on one flow's run.
 
 #include <chrono>
 #include <cstdint>
@@ -41,7 +41,8 @@ constexpr const char* kToken = "gateway-test-token";
 // A WebSocket to the station as the gateway opens one, by hand: a test has to stop reading it and to break it.
 class Wire {
  public:
-  explicit Wire(int port) {
+  // `headers`: more of the gateway's, each ending in CRLF.
+  explicit Wire(int port, const std::string& headers = {}) {
     fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
     const int small = 16 * 1024;  // a reader that stops is noticed at once
     ::setsockopt(fd_, SOL_SOCKET, SO_RCVBUF, &small, sizeof small);
@@ -57,7 +58,7 @@ class Wire {
     write("GET / HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
           "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
           "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nX-Paperboat-Station-Token: " +
-          kToken + "\r\n\r\n");
+          kToken + "\r\n" + headers + "\r\n");
     std::size_t end = std::string::npos;
     while ((end = in_.find("\r\n\r\n")) == std::string::npos)
       if (!read(5s)) return;
@@ -233,7 +234,65 @@ void next_run_starts_after(void (Wire::*end)()) {
   CHECK(core::ProcessRunner::is_alive(station.pid));
 }
 
+// The gateway's `POST /_paperboat/revoke` (paperboat#777), with `token`; the answer's status.
+int revoke(int port, const std::string& session, const std::string& token) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(static_cast<std::uint16_t>(port));
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  std::string answer;
+  if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
+    const std::string body = json{{"sessionId", session}}.dump();
+    const std::string request = "POST /_paperboat/revoke HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
+                                "\r\nX-Paperboat-Station-Token: " + token +
+                                "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) +
+                                "\r\nConnection: close\r\n\r\n" + body;
+    (void)::send(fd, request.data(), request.size(), MSG_NOSIGNAL);
+    char buffer[1024];
+    const ssize_t n = ::recv(fd, buffer, sizeof buffer, 0);
+    if (n > 0) answer.assign(buffer, static_cast<std::size_t>(n));
+  }
+  ::close(fd);
+  return answer.starts_with("HTTP/1.1 ") ? std::atoi(answer.c_str() + 9) : 0;
+}
+
+std::string person(const std::string& session, const std::string& name, int color) {
+  return "X-Paperboat-Session-Id: " + session + "\r\nX-Paperboat-Person-Name: " + name +
+         "\r\nX-Paperboat-Person-Color: " + std::to_string(color) + "\r\n";
+}
+
 }  // namespace
+
+TEST_CASE("a shared station's people see one run, and signing out ends it") {
+  Station station;
+  REQUIRE(station.pid > 0);
+  Wire ada(station.port, person("s-ada", "Ada%20L", 1)), bo(station.port, person("s-bo", "Bo", 2));
+  REQUIRE((ada.open() && bo.open()));
+  const json graph = starter(ada);
+  for (Wire* wire : {&ada, &bo}) wire->send({{"type", "flow.watch"}, {"flow", "swing.psf"}});
+  json run = run_of(graph, 10000);
+  run["flow_file"] = "swing.psf";
+  run["settings"]["speed"] = 1;
+  std::this_thread::sleep_for(200ms);  // Bo's flow.watch is heard first: a socket each
+  ada.send(run);
+
+  const auto started = bo.next({"run.started"}, 10s);
+  REQUIRE(started);
+  CHECK(started->at("by").at("name") == "Ada L");
+  CHECK(started->at("by").at("color") == 1);
+  CHECK(started->dump().find("s-ada") == std::string::npos);  // a session is the gateway's to know
+  REQUIRE(bo.next({"signals", "signal"}, 10s));
+
+  ada.drop();  // a lost network: the run goes on
+  REQUIRE(bo.next({"signals", "signal"}, 10s));
+  CHECK(revoke(station.port, "s-ada", "wrong") == 403);
+  CHECK(revoke(station.port, "s-ada", kToken) == 200);
+  const auto finished = bo.next({"run.finished"}, 10s);  // well within the 30 s a lost connection has
+  REQUIRE(finished);
+  CHECK(finished->at("status") == "cancelled");
+  CHECK(core::ProcessRunner::is_alive(station.pid));
+}
 
 TEST_CASE("a shared station's next run starts after a connection breaks in the middle of a run") {
   next_run_starts_after(&Wire::reset);
