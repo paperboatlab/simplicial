@@ -303,7 +303,8 @@ TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file o
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
   std::ofstream(root / "ws" / "notes" / "step 1.md") << "# Step\n";
-  const fs::path cli = root / "paperboat", said = root / "said";
+  const fs::path cli = root.string() + "-paperboat";  // not in the folder it serves
+  const fs::path said = root / "said";
   std::ofstream(cli)
       << "#!/bin/sh\necho \"$*\" >> " << said.string() << "\ncase \"$1 $2\" in\n"
       << "  \"app list\") echo '[{\"name\":\"malachite\",\"label\":\"Malachite\",\"opens\":[\"md\"],\"installed\":{}}]' ;;\n"
@@ -352,6 +353,7 @@ TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file o
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
+  fs::remove(cli);
 }
 
 // What a .pss needs (paperboat#259, #282): the page asks the CLI (`package check --needs`, the one version rule) and
@@ -366,7 +368,8 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
   fs::create_directories(root / "engine" / "toolkit");
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
-  const fs::path cli = root / "paperboat", said = root / "said";
+  const fs::path cli = root.string() + "-paperboat";  // not in the folder it serves
+  const fs::path said = root / "said";
   std::ofstream(cli)
       << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
       << "  \"package check --needs\") echo '[{\"kind\":\"toolkit\",\"name\":\"control\",\"range\":\"^0.3.1\",\"state\":\"missing\",\"have\":null,"
@@ -439,6 +442,7 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
+  fs::remove(cli);
 }
 
 // A background install never takes the page server's signals (#282): the server stopped (SIGTERM) while
@@ -452,7 +456,8 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
   fs::create_directories(root / "engine" / "toolkit");
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
-  const fs::path cli = root / "paperboat", child = root / "child";
+  const fs::path cli = root.string() + "-paperboat";  // not in the folder it serves
+  const fs::path child = root / "child";
   // its install says its pid and holds (a build), until it is stopped or a minute goes by
   std::ofstream(cli)
       << "#!/bin/sh\ncase \"$1 $2\" in\n"
@@ -498,6 +503,7 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
   core::ProcessRunner::kill_pid(install, SIGKILL, 200);
   core::ProcessRunner::kill_pid(pid, SIGKILL, 200);
   fs::remove_all(root);
+  fs::remove(cli);
 }
 
 // Make a package from these… (paperboat#259, #282): the page names files of its folder or hub and the server runs
@@ -521,7 +527,8 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   fs::create_directories(root / "elsewhere");  // a package this server's make didn't write
   std::ofstream(root / "elsewhere" / "paperboat-package.toml") << "paperboat-package = 1\n";
   fs::create_directory_symlink(root / "out" / "mytools", root / "linked");  // the made folder by another path
-  const fs::path cli = root / "paperboat", said = root / "said";
+  const fs::path cli = root.string() + "-paperboat";  // not in the folder it serves
+  const fs::path said = root / "said";
   std::ofstream(cli)
       << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
       << "  \"package make taken\") echo 'a package folder taken is already there' >&2; exit 2 ;;\n"
@@ -666,6 +673,7 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
+  fs::remove(cli);
 }
 
 TEST_CASE("the page server gives the library shelf the subsystems packages installed (paperboat#259)") {

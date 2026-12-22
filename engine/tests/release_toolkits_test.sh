@@ -129,7 +129,9 @@ echo "ok: without the toolkits in the image, the start is native and names them"
 # the wait screen's Install: the page server installs what that start recorded, then starts it again on its port
 # (a stand-in page: the release's web/dist is release.yml's to add, and only the server's routes are used here)
 mkdir -p "$here/simplicial/web/dist" && echo '<!doctype html><title>Simplicial</title>' > "$here/simplicial/web/dist/index.html"
-"$app/simplicial-engine" web start --port $web --host 127.0.0.1 --folder "$here" > "$here/web.log" 2>&1 &
+# its folder holds nothing: what is in the folder a server has open is never a tool, and $here has the stand-in
+mkdir -p "$here/folder"
+"$app/simplicial-engine" web start --port $web --host 127.0.0.1 --folder "$here/folder" > "$here/web.log" 2>&1 &
 started="$!"
 for i in $(seq 100); do curl -sf --max-time 5 "http://127.0.0.1:$web/" > /dev/null && break; sleep 0.2; done
 curl -sf --max-time 1800 -X POST -H "X-Paperboat-Page: 1" "http://127.0.0.1:$web/__paperboat/station/install?port=$native" > /dev/null \

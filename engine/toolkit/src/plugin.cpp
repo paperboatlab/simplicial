@@ -89,7 +89,7 @@ std::string wasm_name(const fs::path& path) {
 std::vector<fs::path> plugin_dirs() {
   std::vector<fs::path> dirs;
   if (const char* v = std::getenv("PAPERBOAT_TOOLKIT_PATH"); v && *v) {
-    std::string s = v;
+    const std::string s = platform::tool_folders(v);  // its libraries are loaded: never a hub's
     for (std::size_t from = 0, to; from <= s.size(); from = to + 1) {
       to = s.find(kSep, from);
       if (to == std::string::npos) to = s.size();

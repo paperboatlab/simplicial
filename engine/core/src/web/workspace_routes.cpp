@@ -37,7 +37,7 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
   const std::string& cli = a.cli;
   if (a.gateway.active) {
     if (path != "/__paperboat/workspace" || request->method != "GET")
-      return refuse(403, say("simplicial.msg.not-here"));
+      return refuse(403, say("simplicial.msg.not-shared"));
     std::lock_guard lock(workspace_lock);
     if (!current_workspace.is_object() || current_workspace.value("hub", "") != a.gateway.hub_id)
       return refuse(403, say("simplicial.msg.not-this-folder"));
@@ -114,9 +114,11 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
     } else {
       current_workspace = nullptr;
     }
-    if (current_workspace.is_object())
+    if (current_workspace.is_object()) {
+      platform::keep_tools_out_of(current_workspace["root"].get<std::string>());
       workspace::remember(current_workspace["kind"], current_workspace["root"].get<std::string>(),
                           current_workspace.value("hub", ""));
+    }
   }
   out["workspace"] = current_workspace;
   return respond(200, "application/json", out.dump());

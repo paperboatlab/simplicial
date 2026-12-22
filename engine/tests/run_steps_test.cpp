@@ -3,6 +3,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <span>
 #include <string>
 #include <vector>
@@ -18,10 +20,27 @@ using core::json;
 
 namespace {
 
+// A source with breakpoints on its own grid and no tolerance of its own, as a table of samples has
+class Ticks final : public tk::Block {
+ public:
+  tk::Values step(const tk::Context&, const tk::Values&) override { return {{"y", 1.0}}; }
+  bool stateless() const override { return true; }
+  double next_breakpoint(double t) const override {
+    for (int k = 0; k <= 300; ++k)
+      if (k * 0.01 > t) return k * 0.01;
+    return std::numeric_limits<double>::infinity();
+  }
+};
+
 const tk::Catalog& catalog() {
+  static const tk::Registry registry = [] {
+    tk::Registry r = rig::registry();
+    r.add(tk::define_block<Ticks>(
+        "rig", {.type = "ticks", .label = "Ticks", .outputs = {{"y"}}, .sample_time = "continuous"}));
+    return r;
+  }();
   static const tk::Catalog c = tk::load_descriptor(
-      "domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"step\", \"board\"]\n",
-      rig::registry());
+      "domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"step\", \"board\"]\n", registry);
   return c;
 }
 
@@ -142,4 +161,38 @@ TEST_CASE("a Step flow can't be taken a step at a time: it fails at once and say
   CHECK(std::ranges::any_of(log, [](const json& m) {
     return m.value("level", "") == "error" && m.value("text", "").find("Step flow") != std::string::npos;
   }));
+}
+
+// A block's breakpoint within the times' rounding of a step's end is that end: (k+1)·dt − k·dt can be a rounding short
+// of dt, and clipping the step by it left a fixed step's grid, with a step of one rounding after it
+TEST_CASE("breakpoints on a fixed step's grid leave the grid: each step once") {
+  const json graph = {{"nodes", {node("s", "ticks"), node("int", "integrator"), node("g", "graph")}},
+                      {"edges", {wire("s", "y", "int", "u"), wire("int", "y", "g", "in")}}};
+  for (const char* solver : {"rk4", "euler"}) {
+    INFO(solver);
+    std::vector<double> times;
+    for (const auto& m : whole(graph, json{{"objects", json::array()}}, {{"solver", solver}}, 3.0).log)
+      if (m["type"] == "signal" && m["node"] == "g") times.push_back(m["t"].get<double>());
+    REQUIRE(times.size() == 301);
+    for (std::size_t k = 0; k < times.size(); ++k) CHECK(std::abs(times[k] - static_cast<double>(k) * 0.01) < 1e-9);
+  }
+}
+
+// Edges within 1e-9 relative of one another share a step: a Pulse's next edge is never one that near to now. Farther
+// apart, each ends a step of its own.
+TEST_CASE("two Pulses whose edges are within the times' rounding share their steps") {
+  const auto steps = [](double apart) {
+    const auto pulse = [](const char* id, double delay) {
+      return node(id, "pulse", {{"period", 1}, {"width", 50}, {"delay", delay}});
+    };
+    const json graph = {
+        {"nodes",
+         {pulse("p", 0.2033), pulse("q", 0.2033 + apart), node("int", "integrator"), node("g", "graph"),
+          node("h", "graph")}},
+        {"edges", {wire("p", "y", "int", "u"), wire("int", "y", "g", "in"), wire("q", "y", "h", "in")}}};
+    return stepped(graph, json{{"objects", json::array()}}, {{"solver", "rk4"}}, 3.0).steps;
+  };
+  const auto together = steps(0);
+  CHECK(steps(1e-10) == together);
+  CHECK(steps(1e-8) == together + 6);  // q's six edges in 3 s
 }

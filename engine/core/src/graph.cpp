@@ -190,6 +190,8 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
   // or an in-memory graph without a file keeps the station's directory.
   const std::filesystem::path flow_dir = graph.value("flow_dir", std::string{});
   const auto& file_base = flow_dir.empty() ? catalog.dir : flow_dir;
+  if (!flow_dir.empty() && !HubOnly::allows(flow_dir))
+    throw GraphError("this flow is not in the hub, and a shared hub's station runs only the hub's flows");
 
   // The sheet's flow type (#9): each block must work in it.
   if (auto mismatch = toolkit::flow_mismatch(graph, catalog)) throw GraphError(mismatch->node, mismatch->message);
@@ -241,8 +243,14 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
         params[p.id] = number_param(given, p.id, p.default_value);  // a boolean reads as 1 or 0
       } else {
         text[p.id] = given.value(p.id, p.default_text);
-        if (p.type == "file" && !text[p.id].empty() && std::filesystem::path(text[p.id]).is_relative())
-          text[p.id] = (file_base / text[p.id]).lexically_normal().string();
+        if (p.type == "file" && !text[p.id].empty()) {
+          const std::string written = text[p.id];
+          if (std::filesystem::path(written).is_relative())
+            text[p.id] = (file_base / written).lexically_normal().string();
+          if (!HubOnly::allows(text[p.id]))
+            throw GraphError(node.id, node.id + ": " + written +
+                                          " is not in the hub, and a shared hub's station uses only the hub's files");
+        }
       }
     }
     // A magic block's ports are those of its form.
