@@ -217,7 +217,9 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   if (!package_sha256.empty()) env.emplace_back("PAPERBOAT_START_PACKAGE_SHA256", package_sha256);
   std::vector<std::string> argv = {platform::exe_path().string(), "start", target.string(), "--port",
                                    std::to_string(port)};
-  if (!asked) argv.emplace_back("--by-itself");  // a package that would be built on this computer waits too
+  // A package that would be built on this computer waits too. An example doesn't, and only this server may know the
+  // folder is one (`paperboat example open` started it there): `paperboat start` mustn't look again.
+  if (!asked && !examples::shipped(target)) argv.emplace_back("--by-itself");
   const int pid = ProcessRunner::run_detached(argv, {}, env, start_log(port));
   if (pid <= 0) return refuse(500, say("simplicial.msg.cant-start", {{"name", target.filename().string()}}));
   return respond(200, "application/json",
