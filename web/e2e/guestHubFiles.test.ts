@@ -80,11 +80,16 @@ esac
         /\bws-well\b/,
       );
 
-      // the icon opens the hub's menu: its name and Sign out, no other hub, nothing local, no Close hub
+      // the icon opens the hub's menu: its name, Reveal (off: the folder is on the host) and Sign out, no other hub,
+      // no Close hub
       await page.getByRole("button", { name: "Hub: Shared hub · sign out" }).click();
       const menu = page.getByRole("menu", { name: "Hub" });
       assert.equal(await menu.locator(".menu-head").textContent(), "Shared hub");
-      assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), ["Sign out of shared hub"]);
+      assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), [
+        "Reveal in file manageron the host",
+        "Sign out of shared hub",
+      ]);
+      assert.equal(await menu.getByRole("menuitem", { name: "Reveal in file manager" }).isDisabled(), true);
       assert.equal(await page.locator(".hub-fly").count(), 0, "the menu's key shows no files");
       // the gateway keeps the sign-in: signing out posts to it
       await page.route("**/auth/sign-out", (route) =>
