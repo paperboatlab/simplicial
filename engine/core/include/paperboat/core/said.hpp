@@ -26,6 +26,7 @@ inline constexpr Message all[] = {
     {"simplicial.msg.invalid-variables", "invalid variables: {why}"},
     {"simplicial.msg.toolkit-failed", "{why}"},
     {"simplicial.msg.bad-message", "bad message: {why}"},
+    {"simplicial.msg.host-only", "Only the host can {what}."},
     {"simplicial.msg.not-found", "not found"},
     {"simplicial.msg.no-hub-or-folder", "no such hub or folder"},
     {"simplicial.msg.hub-gone", "no such hub, or its folder is gone"},

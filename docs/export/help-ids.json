@@ -454,6 +454,11 @@
       "title": "bad message: {why}"
     },
     {
+      "id": "simplicial.msg.host-only",
+      "kind": "message",
+      "title": "Only the host can {what}."
+    },
+    {
       "id": "simplicial.msg.not-found",
       "kind": "message",
       "title": "not found"

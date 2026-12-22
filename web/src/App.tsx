@@ -49,7 +49,7 @@ import {
 } from "@paperboatlab/ui";
 import { checkSaveBindings, renameDefinitions, renameBindings } from "./flow/variableBindings.ts";
 import { useLiveFlow } from "./flow/liveFlow.ts";
-import { engineListen, makeMachine } from "./engineNotices.ts";
+import { engineListen, forGuest, makeMachine } from "./engineNotices.ts";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
 import {
   Morph,
@@ -269,14 +269,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // Podman starting, failing or lacking its machine, and a lease that runs natively (paperboat#663): said once, as toasts
   const engineEvents = useMemo(() => engineListen(subscribe), [subscribe]);
   useEngineNotices(engineEvents, {
-    show: notes.show,
+    show: GUEST ? (notice) => notes.show(forGuest(notice)) : notes.show,
     dismiss: notes.dismiss,
     app: "simplicial",
-    makeMachine: () => makeMachine(subscribe, send),
+    makeMachine: GUEST ? undefined : () => makeMachine(subscribe, send), // in a shared hub it is the host's
   });
   // a toolkit changed anywhere (paperboat#258): Restart station loads its new blocks
   const restartStation = useCallback(() => send({ type: "station.restart" }), [send]);
-  useNews(state, notes.show, restartStation);
+  useNews(state, notes.show, GUEST ? undefined : restartStation);
   // every app's settings ($PAPERBOAT_HOME/settings.json through the kit's schema), live: a change anywhere shows here
   const [shared, set] = useSettings(settingsIO, loaded);
   const theme = shared.theme;
@@ -1302,8 +1302,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (mode === "commander" && hid("bd")) fit.toggle("bd", false); // a run is watched on the Board
     send({
       type: "graph.run",
+      // a shared hub's people name the flow by its path in the hub: the station knows where that is
       flow_file:
-        file && pickRoot?.hub.path ? `${pickRoot.hub.path}/${file.path}` : !file && launchFlow.current ? undefined : "",
+        file && GUEST
+          ? file.path
+          : file && pickRoot?.hub.path
+            ? `${pickRoot.hub.path}/${file.path}`
+            : !file && launchFlow.current
+              ? undefined
+              : "",
       graph: resolveMasks(toGraph(nodes, edges, state.loaded?.flow)),
       ...(state.station ? { station: state.station } : {}),
       ...(Object.keys(runSettings).length ? { settings: runSettings } : {}),
