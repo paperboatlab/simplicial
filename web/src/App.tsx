@@ -109,6 +109,7 @@ import {
 import { useCanvasSync } from "./flow/canvasSync.ts";
 import { useRunMarks } from "./flow/runMarks.ts";
 import type { FlowControls } from "./flow/FlowEditor.tsx";
+import { SavedAt } from "./flow/flowContexts.ts";
 import { FlowPanel } from "./flow/FlowPanel.tsx";
 import { selectOnly, shownLevel } from "./flow/pickBlock.ts";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
@@ -426,6 +427,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           hub: { id: "", name: baseName(flowRoot.folder!), place: "local" as const, path: flowRoot.folder! },
         });
   const fileName = file ? baseName(file.path) : "";
+  // where the flow is saved: a From series block reads its file from there
+  const place = useMemo(() => {
+    const root = file && rootOf(file);
+    return root ? { root, path: file.path } : null;
+  }, [file]);
   // The window's station as found (its place, version, sha256; `at`: the hub or folder it is in) and the header the file gets.
   const [home, setHome] = useState<(Place & { at?: Root }) | null>(null);
   const [ref, setRef] = useState<StationRef>({ name: "" });
@@ -1977,51 +1983,53 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           vars={vars}
                         />
                       )}
-                      <FlowPanel
-                        inert={inert("flow")}
-                        focus={shownPage === "flow"}
-                        drawer={drawer("fl", mode === "lookout")}
-                        file={file ? fileName : "untitled.psf"}
-                        where={file ? [ws?.name, file.path].filter(Boolean).join(" · ") : "Not saved yet"}
-                        dirty={project.dirty}
-                        live={!!liveFlow}
-                        room={
-                          liveFlow?.room && file?.hub
-                            ? { hub: file.hub, path: file.path, session: liveFlow.room }
-                            : undefined
-                        }
-                        sharing={
-                          original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT
-                            ? sharing.control(project, autoJoin)
-                            : undefined
-                        }
-                        locked={lock}
-                        onLibrary={() => open("library")}
-                        body={flowBody}
-                        mouse={mouse}
-                        runStates={runStates}
-                        onBlocks={onBlocks}
-                        vars={vars}
-                        sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
-                        blocks={state.blocks}
-                        connectors={state.connectors}
-                        nodes={nodes}
-                        edges={edges}
-                        setNodes={setNodes}
-                        setEdges={setEdges}
-                        onNodesChange={onNodesChange}
-                        onEdgesChange={onEdgesChange}
-                        active={booted && flowInView}
-                        minimap={minimap && mode === "navigator" && shownPage === "flow"}
-                        level={level}
-                        setLevel={setLevel}
-                        lock={lock || inLinked}
-                        controls={flow}
-                        onQuickAdd={quickAdd}
-                        onMask={setMaskOf}
-                        fit={FIT}
-                        onLocate={locate}
-                      />
+                      <SavedAt.Provider value={place}>
+                        <FlowPanel
+                          inert={inert("flow")}
+                          focus={shownPage === "flow"}
+                          drawer={drawer("fl", mode === "lookout")}
+                          file={file ? fileName : "untitled.psf"}
+                          where={file ? [ws?.name, file.path].filter(Boolean).join(" · ") : "Not saved yet"}
+                          dirty={project.dirty}
+                          live={!!liveFlow}
+                          room={
+                            liveFlow?.room && file?.hub
+                              ? { hub: file.hub, path: file.path, session: liveFlow.room }
+                              : undefined
+                          }
+                          sharing={
+                            original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT
+                              ? sharing.control(project, autoJoin)
+                              : undefined
+                          }
+                          locked={lock}
+                          onLibrary={() => open("library")}
+                          body={flowBody}
+                          mouse={mouse}
+                          runStates={runStates}
+                          onBlocks={onBlocks}
+                          vars={vars}
+                          sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
+                          blocks={state.blocks}
+                          connectors={state.connectors}
+                          nodes={nodes}
+                          edges={edges}
+                          setNodes={setNodes}
+                          setEdges={setEdges}
+                          onNodesChange={onNodesChange}
+                          onEdgesChange={onEdgesChange}
+                          active={booted && flowInView}
+                          minimap={minimap && mode === "navigator" && shownPage === "flow"}
+                          level={level}
+                          setLevel={setLevel}
+                          lock={lock || inLinked}
+                          controls={flow}
+                          onQuickAdd={quickAdd}
+                          onMask={setMaskOf}
+                          fit={FIT}
+                          onLocate={locate}
+                        />
+                      </SavedAt.Provider>
                     </div>
                     <BoardPanel
                       inert={inert("board")}
