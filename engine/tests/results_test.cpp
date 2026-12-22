@@ -211,6 +211,12 @@ TEST_CASE("the reader of From series gives a saved run's samples and says which 
   CHECK_THROWS_WITH(read("from", (dir / "none.pbr").string(), "scope-n.a"), ContainsSubstring("is not there"));
   CHECK_THROWS_WITH(read("from", target.string(), "scope-n.b"), ContainsSubstring("has no such signal"));
   CHECK(said.size() == 1);  // nothing is said of a file that gave nothing
+  // only a regular file or a results folder is read: a device would never end
+  fs::create_directories(dir / "no.pbr");
+  CHECK_THROWS_WITH(read("from", (dir / "no.pbr").string(), "scope-n.a"), ContainsSubstring("is not a results file"));
+#if !defined(_WIN32)
+  CHECK_THROWS_WITH(read("from", "/dev/zero", "scope-n.a"), ContainsSubstring("is not a results file"));
+#endif
 
   // shared, the station host reads only inside the shared folder
 #if !defined(_WIN32)

@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -74,6 +75,11 @@ struct RunDataSource {
   std::filesystem::path file;
   std::uint64_t bytes = 0;
   std::string sha256;
+};
+
+// A SeriesReader's error about the file itself, not a signal of it: what() completes "the file u.pbr …".
+struct SeriesFileError : std::runtime_error {
+  using std::runtime_error::runtime_error;
 };
 
 // Reads what a From series plays, for block `node`: the signal `signal` of the results file `file`. The native host's

@@ -457,6 +457,9 @@ void Run::read_series(const std::set<std::string, std::less<>>& given) {
         throw std::runtime_error("has " + toolkit::integer_text(input.columns) + " values in each sample, not the " +
                                  toolkit::integer_text(source->data_columns()) + " its columns name");
       set_series_data(id, input.columns, std::move(input.samples));
+    } catch (const SeriesFileError& err) {
+      throw GraphError(id,
+                       "the file " + std::filesystem::path(source->data_file()).filename().string() + " " + err.what());
     } catch (const std::exception& err) {
       throw GraphError(id, "signal '" + source->data_signal() + "' of " +
                                std::filesystem::path(source->data_file()).filename().string() + ": " + err.what());

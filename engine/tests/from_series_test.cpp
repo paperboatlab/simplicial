@@ -217,6 +217,11 @@ TEST_CASE("From series takes what its host reads for it, and a run says what is 
                                  throw std::runtime_error("has no such signal");
                                });
   CHECK_THAT(broken.log, ContainsSubstring("src: invalid graph: signal 'u' of u.pbr: has no such signal"));
+  const Ran gone = bench.run(graph, {}, nullptr,
+                             [](const std::string&, const std::string&, const std::string&) -> core::SeriesInput {
+                               throw core::SeriesFileError("is not there");
+                             });
+  CHECK_THAT(gone.log, ContainsSubstring("src: invalid graph: the file u.pbr is not there"));
 
   const Ran unread = bench.run(graph);
   CHECK(unread.status == "failed");
