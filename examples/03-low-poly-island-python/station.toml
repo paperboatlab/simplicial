@@ -1,0 +1,16 @@
+[station]
+format = 0
+name = "03-low-poly-island-python"
+version = "0.2.0"
+engine = ">=0.1"
+language = "python"
+run = "station.py"
+port = 51303
+descriptor = "descriptor.toml"
+solver = "discrete"
+
+[run]
+mode = "once"
+
+[test]
+golden = "expected.json"

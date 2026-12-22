@@ -1,0 +1,11 @@
+{
+  "$comment": "What `--run` (the starter, headless) must produce; checked by protocol/golden.py.",
+  "status": "done",
+  "run": "station.py",
+  "signals": {
+    "display-alt": [0.0, 0.05],
+    "display-vy": [-1.204538, 0.15],
+    "display-fuel": [62.077953, 1.0]
+  },
+  "logs": ["Touchdown at LZ-1", "Landed safely at LZ-1"]
+}
