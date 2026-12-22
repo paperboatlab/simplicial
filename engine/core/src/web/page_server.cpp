@@ -138,6 +138,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     }
     // `paperboat example open` started this server: its folder is that example (paperboat/docs/apps.md)
     if (const char* id = std::getenv("PAPERBOAT_EXAMPLE"); id && *id) examples::opened_at(fs::absolute(folder, ec));
+    platform::keep_tools_out_of(fs::absolute(folder, ec));  // before anything runs a tool for it
     current_workspace = workspace::place_of(fs::absolute(folder, ec), hubs::known(paperboat_cli()));
     workspace::remember(current_workspace["kind"], current_workspace["root"].get<std::string>(),
                         current_workspace.value("hub", ""));
@@ -222,7 +223,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
       to->headers["Location"] = launch;
       return to;
     }
-    if (gateway.active && path.starts_with("/__paperboat/")) return refuse(403, say("simplicial.msg.not-here"));
+    if (gateway.active && path.starts_with("/__paperboat/")) return refuse(403, say("simplicial.msg.not-shared"));
     std::error_code e;
     fs::path file = fs::weakly_canonical(root / (path.size() > 1 ? path.substr(1) : "index.html"), e);
     const auto inside = file.lexically_relative(root);

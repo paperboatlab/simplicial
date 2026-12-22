@@ -86,6 +86,7 @@ FILE* open_pipe(const std::string& cmd) {
   return _popen(("\"" + cmd + "\"").c_str(), "r");
 }  // cmd /c drops one outer pair of quotes
 int close_pipe(FILE* f) { return _pclose(f); }
+std::string path_prefix(const std::string& folders) { return "set \"PATH=" + folders + "\" && "; }
 constexpr const char* kCommandPrefix = "";
 constexpr const char* kCd = "cd /d ";
 #else
@@ -100,6 +101,9 @@ std::string shell_quote(std::string_view arg) {
 }
 FILE* open_pipe(const std::string& cmd) { return popen(cmd.c_str(), "r"); }
 int close_pipe(FILE* f) { return pclose(f); }
+std::string path_prefix(const std::string& folders) {
+  return "export PATH=" + shell_quote(folders.empty() ? "/usr/bin:/bin" : folders) + "; ";
+}
 constexpr const char* kCommandPrefix = "TMPDIR=/tmp XDG_RUNTIME_DIR=/tmp ";
 constexpr const char* kCd = "cd ";
 #endif
@@ -113,7 +117,10 @@ std::string trim_line(std::string s) {
 
 int run_cmd(const std::vector<std::string>& args, const fs::path& cwd, const ToolkitLog& log,
             std::string* last_line = nullptr, std::string* all_output = nullptr) {
-  std::string cmd = kCommandPrefix;
+  // the shell finds `args[0]`, and what that runs finds the rest, on the PATH tools are found on
+  const char* path = std::getenv("PATH");
+  std::string cmd = path_prefix(platform::tool_folders(path ? path : ""));
+  cmd += kCommandPrefix;
   if (!cwd.empty()) cmd += kCd + shell_quote(cwd.string()) + " && ";
   for (std::size_t i = 0; i < args.size(); ++i) {
     if (i > 0) cmd += ' ';
@@ -561,8 +568,9 @@ const char* const kNoToolkitList =
 // command (absolute entries only, never `.`, a project folder; an executable file).
 static std::vector<fs::path> paperboat_clis() {
   std::vector<fs::path> out;
-  if (const char* b = std::getenv("PAPERBOAT_BIN"); b && *b) out.emplace_back(b);
-  if (const char* path = std::getenv("PATH")) {
+  if (const std::string b = platform::tool_env("PAPERBOAT_BIN"); !b.empty()) out.emplace_back(b);
+  if (const char* v = std::getenv("PATH")) {
+    const std::string path = platform::tool_folders(v);  // never `.`, a hub's folder or a station's
 #ifdef _WIN32
     constexpr char sep = ';';
     const char* const name = "paperboat.exe";
@@ -574,7 +582,7 @@ static std::vector<fs::path> paperboat_clis() {
     std::istringstream dirs(path);
     for (std::string dir; std::getline(dirs, dir, sep);)
       if (const fs::path f = fs::path(dir) / name;
-          fs::path(dir).is_absolute() && fs::is_regular_file(f, ec) &&
+          fs::is_regular_file(f, ec) && !platform::kept_out(f) &&
           (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none)
         out.push_back(f);
   }
@@ -680,7 +688,11 @@ static std::optional<std::string> run_capped(const fs::path& cli, std::chrono::s
                   const_cast<char*>("--json"), nullptr};
   pid_t pid = 0;
   g_spawning = true;  // a SIGINT or SIGTERM on any thread until g_asking names it is finished below (end_asking)
-  const int spawned = posix_spawnp(&pid, path.c_str(), &files, &attr, argv, environ);
+  std::vector<std::string> env = platform::tool_environment({});
+  std::vector<char*> envp;
+  for (auto& e : env) envp.push_back(e.data());
+  envp.push_back(nullptr);
+  const int spawned = posix_spawnp(&pid, path.c_str(), &files, &attr, argv, envp.data());
   if (spawned == 0) g_asking = pid;
   g_spawning = false;
   if (const int sig = g_deferred.exchange(0)) {
@@ -974,18 +986,21 @@ static std::vector<ToolkitEntry> with_installed(std::vector<ToolkitEntry> entrie
 }
 
 fs::path find_repo_root(const fs::path& hint) {
-  if (const char* env = std::getenv("PAPERBOAT_ROOT"); env && *env) {
+  if (const std::string env = platform::tool_env("PAPERBOAT_ROOT"); !env.empty()) {
     if (auto p = walk_up(env); !p.empty()) return p;
   }
-  if (!hint.empty()) {
-    if (auto p = walk_up(hint); !p.empty()) return p;
-  }
-  if (auto p = walk_up(fs::current_path()); !p.empty()) return p;
-  // A binary built in a checkout (engine/build/...) finds it from where it runs.
+  // Simplicial's own files are where Simplicial is: a binary in a release or built in a checkout (engine/build/...)
+  // finds them from where it runs, and an installed one beside it. Its scripts and toolkits are tools too.
   if (const fs::path exe = platform::exe_path(); !exe.empty()) {
     if (auto p = walk_up(exe.parent_path()); !p.empty()) return p;
   }
-  return install_root();
+  if (const fs::path installed = install_root(); !installed.empty()) return installed;
+  // a program of its own (Python's bindings) has them where it is told to look, never in a hub or a station folder
+  for (const fs::path& from : {hint, fs::current_path()}) {
+    if (from.empty()) continue;
+    if (auto p = walk_up(from); !p.empty() && !platform::kept_out(p)) return p;
+  }
+  return {};
 }
 
 fs::path toolkits_dir(const fs::path& root) {
@@ -1422,21 +1437,9 @@ namespace {
 // `name` as a command a shell would run: an absolute path as it is, else an executable file in a folder of the PATH.
 bool runnable(const std::string& name) {
   std::error_code ec;
-  const auto exec = [&](const fs::path& f) {
-    return fs::is_regular_file(f, ec) && (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none;
-  };
-  if (fs::path(name).is_absolute()) return exec(name);
-  const char* path = std::getenv("PATH");
-  if (!path) return false;
-  std::istringstream dirs(path);
-#ifdef _WIN32
-  constexpr char sep = ';';
-#else
-  constexpr char sep = ':';
-#endif
-  for (std::string dir; std::getline(dirs, dir, sep);)
-    if (!dir.empty() && exec(fs::path(dir) / name)) return true;
-  return false;
+  const fs::path f = platform::find_tool(name);
+  return !f.empty() && fs::is_regular_file(f, ec) &&
+         (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none;
 }
 
 }  // namespace
@@ -1462,12 +1465,12 @@ std::vector<std::string> plugin_configure_flags(const std::vector<std::string>& 
 std::string plugin_build_tools_missing(const std::string& cmake) {
   std::vector<std::string> missing;
   if (!runnable(cmake)) missing.emplace_back("CMake (cmake)");
-  const char* cxx = std::getenv("CXX");
-  const bool compiler = cxx && *cxx ? runnable(std::string(cxx).substr(0, std::string(cxx).find(' ')))
-                                    : runnable("c++") || runnable("g++") || runnable("clang++");
+  const std::string named_cxx = platform::tool_env("CXX");
+  const char* cxx = named_cxx.c_str();
+  const bool compiler = *cxx ? runnable(named_cxx.substr(0, named_cxx.find(' ')))
+                             : runnable("c++") || runnable("g++") || runnable("clang++");
   if (!compiler)
-    missing.emplace_back(cxx && *cxx ? "a C++ compiler (CXX is " + std::string(cxx) + ")"
-                                     : "a C++ compiler (c++, g++ or clang++)");
+    missing.emplace_back(*cxx ? "a C++ compiler (CXX is " + named_cxx + ")" : "a C++ compiler (c++, g++ or clang++)");
   std::string out;
   for (const auto& m : missing) out += (out.empty() ? "" : " and ") + m;
   return out;

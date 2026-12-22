@@ -959,11 +959,19 @@ double Run::next_step(double t, double left) {
 }
 
 // A step `h` from `t`, ended at the nearest block breakpoint (a Pulse's edge, #158 review): every step the solver
-// takes comes through here, from a flow (next_step) or a Step flow (story_step).
+// takes comes through here, from a flow (next_step) or a Step flow (story_step). Within the times' rounding, a
+// breakpoint at `t` is where the run is and one at the step's end is that end: (k+1)·dt − k·dt can be a rounding
+// short of dt, and a fixed step keeps its grid, with no step of one rounding after it.
 double Run::to_breakpoint(double t, double h) const {
-  for (Node* n : breakpoint_nodes_)
-    if (!asleep(n)) h = std::min(h, n->block->next_breakpoint(t) - t);
-  return h;
+  const double eps = 1e-9 * std::max(1.0, std::abs(t));
+  double first = std::numeric_limits<double>::infinity();
+  for (Node* n : breakpoint_nodes_) {
+    if (asleep(n)) continue;
+    double gap = n->block->next_breakpoint(t) - t;
+    if (gap <= eps) gap = n->block->next_breakpoint(t + eps) - t;
+    first = std::min(first, gap);
+  }
+  return first < h - eps ? first : h;
 }
 
 double Run::story_step(double t) {

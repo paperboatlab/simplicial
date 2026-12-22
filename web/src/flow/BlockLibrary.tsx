@@ -24,6 +24,7 @@ import type { BlockDef, ParamValue, ToolkitStatus } from "../protocol.ts";
 import { BLOCK_DRAG, dragging } from "./cardDrop.ts";
 import { findBlocks, findSubsystems, groupOf, kindWord, libraryToolkits, type SubsystemCard } from "./librarySearch.ts";
 import { HELP } from "../docs.ts";
+import { GUEST } from "../hubs.ts";
 
 const ports = (b: BlockDef) =>
   `${b.inputs.map((p) => p.id).join(", ") || "–"} → ${b.outputs.map((p) => p.id).join(", ") || "–"}`;
@@ -228,8 +229,9 @@ export function BlockLibrary({
                   text={missing.description}
                   foot={
                     <span>
-                      Install it in Toolkits…, or with paperboat toolkit install {missing.name}, then restart the
-                      station.
+                      {GUEST
+                        ? "Only the host can install toolkits."
+                        : `Install it in Toolkits…, or with paperboat toolkit install ${missing.name}, then restart the station.`}
                     </span>
                   }
                 />

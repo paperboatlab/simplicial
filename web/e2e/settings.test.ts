@@ -24,8 +24,11 @@ test("settings: the file as it is, a patch through the CLI, held until it change
   const home = path.join(tmp, "home"),
     file = path.join(home, "settings.json"),
     cli = path.join(tmp, "paperboat"),
-    said = path.join(tmp, "said");
+    said = path.join(tmp, "said"),
+    // the server's folder is beside the stand-in paperboat, never around it: nothing in an opened folder is a tool
+    folder = path.join(tmp, "lab");
   fs.mkdirSync(home);
+  fs.mkdirSync(folder);
   fs.writeFileSync(file, JSON.stringify({ version: 1, rev: 3, theme: "dark", "simplicial.minimap": false }));
   // settings set: what it was given (its arguments, then its stdin) written down; a patch saying "hang" never answers
   fs.writeFileSync(
@@ -36,8 +39,8 @@ test("settings: the file as it is, a patch through the CLI, held until it change
   const port = 30800 + Math.floor(Math.random() * 90),
     base = `http://127.0.0.1:${port}`;
   const env = { ...process.env, PAPERBOAT_HOME: home, PAPERBOAT_BIN: cli, PAPERBOAT_NO_SCRATCHPAD: "1" };
-  const server = spawn(ENGINE, ["web", "start", "--port", String(port), "--host", "127.0.0.1", "--folder", tmp], {
-    cwd: tmp,
+  const server = spawn(ENGINE, ["web", "start", "--port", String(port), "--host", "127.0.0.1", "--folder", folder], {
+    cwd: folder,
     env,
     stdio: "ignore",
   });
