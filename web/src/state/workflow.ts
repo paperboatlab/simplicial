@@ -6,8 +6,8 @@ import { TYPES } from "../hubs.ts";
 
 /** Our picker over the hub: Open file…, Save as…, Import a flow…, Find the station…, Place a subsystem file…. */
 export type FilePick = "open" | "save" | "import" | "find" | "pss";
-/** Open's dialogs: Open asks, Connect to a hub (then Open), a typed folder or file in a browser, Copy to. */
-export type AskFor = "open" | "connect" | "connect-open" | "folder" | "file" | "copy-to";
+/** Open's dialogs: Open asks, a typed folder or file in a browser, Copy to. */
+export type AskFor = "open" | "folder" | "file" | "copy-to";
 /** The page asks before the open work goes: what is closing, and what follows. */
 export type UnsavedAsk = { closing?: string; proceed: () => void; cancel?: () => void };
 

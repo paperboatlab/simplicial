@@ -15,7 +15,7 @@ import {
   waitForServer,
 } from "./harness.ts";
 
-test("a shared hub's name shows and hides the files; its icon's menu has the hub's name and Sign out", {
+test("a shared hub's name shows and hides the files; its icon's hub window has what the hub holds and Sign out", {
   skip: missing,
   timeout: 90000,
 }, async () => {
@@ -80,23 +80,24 @@ esac
         /\bws-well\b/,
       );
 
-      // the icon opens the hub's menu: its name, Reveal (off: the folder is on the host) and Sign out, no other hub,
-      // no Close hub
+      // the icon opens the page's own hub window: this hub, what the gateway says it holds, Sign out, no Close hub
+      await page.route("**/api/launcher/overview", (route) =>
+        route.fulfill({
+          json: { holds: { notes: 0, runs: 0, models: 0, files: 7, bytes: 10 }, fileTypes: {}, recent: [] },
+        }),
+      );
       await page.getByRole("button", { name: "Hub: Shared hub · sign out" }).click();
-      const menu = page.getByRole("menu", { name: "Hub" });
-      assert.equal(await menu.locator(".menu-head").textContent(), "Shared hub");
-      assert.deepEqual(await menu.getByRole("menuitem").allTextContents(), [
-        "Reveal in file manageron the host",
-        "Sign out of shared hub",
-      ]);
-      assert.equal(await menu.getByRole("menuitem", { name: "Reveal in file manager" }).isDisabled(), true);
-      assert.equal(await page.locator(".hub-fly").count(), 0, "the menu's key shows no files");
+      const win = page.getByRole("dialog", { name: "Hub" });
+      await win.getByText("Shared hub").first().waitFor();
+      await win.getByText("files").first().waitFor();
+      assert.equal(await win.getByRole("button", { name: "Close hub" }).count(), 0);
+      assert.equal(await page.locator(".hub-fly").count(), 0, "the window's key shows no files");
       // the gateway keeps the sign-in: signing out posts to it
       await page.route("**/auth/sign-out", (route) =>
         route.fulfill({ contentType: "text/html", body: "<!doctype html><p>Signed out</p>" }),
       );
       const signedOut = page.waitForRequest((r) => r.url().endsWith("/auth/sign-out") && r.method() === "POST");
-      await menu.getByRole("menuitem", { name: "Sign out of shared hub" }).click();
+      await win.getByRole("button", { name: "Sign out" }).click();
       await signedOut;
       await page.getByText("Signed out").waitFor();
     } finally {

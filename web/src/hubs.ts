@@ -12,7 +12,7 @@ import {
   type Workspace,
 } from "@paperboatlab/ui/workspace";
 import type { FileEntry } from "@paperboatlab/ui/files";
-import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
+import { PLACE_NAMES, type Hub, type HubData, type HubPlace } from "@paperboatlab/ui/hub";
 import type { Example } from "@paperboatlab/ui";
 import type { StationFlow, StationFlow0, SubsystemFile } from "./protocol.ts";
 import { parsePss } from "./flow/pss.ts";
@@ -34,6 +34,14 @@ export const GUEST = docData?.guest === "1";
 export const APP_BASE = (docData?.base ?? "").replace(/\/+$/, "");
 export const HUB_BASE = (docData?.hubBase ?? "").replace(/\/+$/, "");
 export const appUrl = (path: string) => `${APP_BASE}${path}`;
+/** What a shared hub holds, for the page's own hub window: the route of the Paperboat that shares it. */
+export const hubData = GUEST
+  ? async (): Promise<HubData> => {
+      const r = await fetch(`${HUB_BASE}/api/launcher/overview`);
+      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+      return r.json();
+    }
+  : undefined;
 
 /** What File › Open shows: flows and stations. Save as writes the first. */
 export const TYPES = ["psf", "pst"] as const;
@@ -73,21 +81,12 @@ export type ServedHub = {
   pst?: number;
 };
 
-const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-
-/** What a hub holds of Simplicial's: "3 flows · 1 station", or "no flows or stations". */
-export function holds(psf = 0, pst = 0): string {
-  return psf || pst
-    ? [psf && many(psf, "flow"), pst && many(pst, "station")].filter(Boolean).join(" · ")
-    : "no flows or stations";
-}
-
 export const toHub = (h: ServedHub): Hub => ({
   id: h.id,
   name: h.name,
   path: h.path,
   place: h.place && h.place in PLACE_NAMES ? (h.place as HubPlace) : "local",
-  ...(h.missing ? { missing: true } : { holds: holds(h.psf, h.pst) }),
+  ...(h.missing ? { missing: true } : {}),
   ...(h.notHub ? { notHub: true } : {}),
   ...(h.problem ? { problem: h.problem } : {}),
   ...(h.conflicts ? { conflicts: h.conflicts } : {}),

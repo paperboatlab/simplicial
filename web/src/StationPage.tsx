@@ -31,7 +31,8 @@ export type StationPageProps = {
   flows: FlowItem[] | null | undefined;
   /** A hub is open: a flow can be imported into it. */
   hub: boolean;
-  /** Only a Paperboat-hubs-aware desktop lists hubs: Connect to a hub… shows when some are known. */
+  /** Only a Paperboat-hubs-aware desktop lists hubs: Connect to a hub… shows when some are known and the Launcher can
+   *  draw its Hubs window. */
   hubs: boolean;
   recent: readonly RecentEntry[];
   home?: string;
@@ -46,7 +47,7 @@ export type StationPageProps = {
   onImport: (file: File) => void;
   onOpenFolder: () => void;
   onOpenFile: () => void;
-  onConnect: () => void;
+  onConnect?: () => void;
   onRecent: (entry: RecentEntry) => void;
 };
 
@@ -84,13 +85,10 @@ export function StationPage(p: StationPageProps) {
       <em>{when(e.at, now)}</em>
     </button>
   );
-  const group = (title: string, rows: RecentEntry[], side = "") =>
+  const group = (title: string, rows: RecentEntry[]) =>
     rows.length > 0 && (
       <div className="start-group">
-        <div className="start-glab">
-          {title}
-          {side && <span>{side}</span>}
-        </div>
+        <div className="start-glab">{title}</div>
         {rows.map(row)}
       </div>
     );
@@ -148,7 +146,7 @@ export function StationPage(p: StationPageProps) {
               <Key size="sm" kind="quiet" icon="file" onClick={p.onOpenFile} disabled={busy}>
                 Open file…
               </Key>
-              {p.hubs && (
+              {p.hubs && p.onConnect && (
                 <Key size="sm" kind="quiet" onClick={p.onConnect} disabled={busy}>
                   <HubMark />
                   Connect to a hub…
@@ -236,7 +234,7 @@ export function StationPage(p: StationPageProps) {
           ) : (
             <>
               {group("Folders", shown.folders)}
-              {group("Hubs", shown.hubs, "Malachite")}
+              {group("Hubs", shown.hubs)}
               {group("Files", shown.files)}
             </>
           )}
