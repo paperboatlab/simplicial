@@ -142,6 +142,7 @@ add_executable(paperboat_tests
   page_test.cpp
   record_test.cpp
   results_test.cpp
+  to_series_test.cpp
   cache_test.cpp
   speed_test.cpp
   flow_type_test.cpp
