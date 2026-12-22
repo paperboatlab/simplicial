@@ -37,6 +37,9 @@ std::optional<Example> of(const std::filesystem::path& path);
 // `root`, under a paperboat-examples checkout found by its own markers (a `golden.py` at its top beside
 // `<group>/<example>/example.toml`), as that CLI's sibling checkout is. A copy (`paperboat example copy`) is not one.
 bool inside(const std::filesystem::path& path);
+// True when `path` is an example that came with Paperboat: in opened()'s folder or under one of roots(). Never by a
+// folder's own markers: a hub could carry them.
+bool shipped(const std::filesystem::path& path);
 
 // Where an example's station builds and keeps what a run leaves, instead of its own folder:
 // $PAPERBOAT_HOME/cache/simplicial/examples/<its folder's name>-<a hash of its path>.

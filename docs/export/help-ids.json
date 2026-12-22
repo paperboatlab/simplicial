@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-help-ids/1",
   "app": "simplicial",
-  "version": "0.12.1",
+  "version": "0.12.2",
   "ids": [
     {
       "id": "simplicial.page.start",
@@ -242,6 +242,16 @@
       "id": "simplicial.msg.board-unreadable",
       "kind": "message",
       "title": "Opened {name} with the automatic Board"
+    },
+    {
+      "id": "simplicial.msg.station-waits",
+      "kind": "message",
+      "title": "Opened {name}"
+    },
+    {
+      "id": "simplicial.msg.station-changed",
+      "kind": "message",
+      "title": "Opened {name}"
     },
     {
       "id": "simplicial.msg.flow-without-station",
@@ -487,6 +497,11 @@
       "id": "simplicial.msg.not-here",
       "kind": "message",
       "title": "only for this computer: ask by its name (localhost or 127.0.0.1), from its own pages"
+    },
+    {
+      "id": "simplicial.msg.not-shared",
+      "kind": "message",
+      "title": "not available in a shared hub"
     },
     {
       "id": "simplicial.msg.post-from-page",
