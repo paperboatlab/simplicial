@@ -91,6 +91,7 @@ struct LiveRun {
   // Optional host callback: report metadata from the bytes consumed by this run, before run() returns. The callback
   // copies only the metadata; the host retains no pointer and the results writer does not reopen the source file.
   std::function<void(const RunDataSource&)> report_source = nullptr;
+  SeriesReader read_series = nullptr;  // a native page's From series; a module page is given its series by its host
 };
 
 class Page {

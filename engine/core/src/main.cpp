@@ -26,6 +26,7 @@
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/record.hpp"
 #include "paperboat/core/results.hpp"
+#include "paperboat/core/series_file.hpp"
 
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/platform.hpp>
@@ -377,11 +378,11 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
   })
                                : Records(nullptr);
   if (!page.initial_flow.empty()) graph["flow_dir"] = page.initial_flow.parent_path().generic_string();
-  const LiveRun live{
-      .paced = false,
-      .report_source = results ? std::function<void(const RunDataSource&)>(
-                                     [&results](const RunDataSource& source) { results->add_source(source); })
-                               : nullptr};
+  const std::function<void(const RunDataSource&)> report =
+      results ? std::function<void(const RunDataSource&)>(
+                    [&results](const RunDataSource& source) { results->add_source(source); })
+              : nullptr;
+  const LiveRun live{.paced = false, .report_source = report, .read_series = series_reader(report)};
   auto status = page.run("run-1", graph, station_objects, variables, settings, emit, sink, live, {});
   out.flush();  // a host may end the process right after (the Python bindings do)
   if (results && !results->error().empty()) {

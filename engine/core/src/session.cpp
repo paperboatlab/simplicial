@@ -21,6 +21,7 @@
 #include "paperboat/core/cache.hpp"
 #include "paperboat/core/record.hpp"
 #include "paperboat/core/results.hpp"
+#include "paperboat/core/series_file.hpp"
 
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/platform.hpp>
@@ -549,14 +550,16 @@ void Session::State::Messages::graph_run(const json& msg) {
       as_messages(samples);
     })
                                  : Records(nullptr);
-    const LiveRun live{
-        .keys = keys_now,
-        .tune = tune_now,
-        .speed = speed_now,
-        .paced = true,
-        .report_source = results ? std::function<void(const RunDataSource&)>(
-                                       [results](const RunDataSource& source) { results->add_source(source); })
-                                 : nullptr};
+    const std::function<void(const RunDataSource&)> report =
+        results ? std::function<void(const RunDataSource&)>(
+                      [results](const RunDataSource& source) { results->add_source(source); })
+                : nullptr;
+    const LiveRun live{.keys = keys_now,
+                       .tune = tune_now,
+                       .speed = speed_now,
+                       .paced = true,
+                       .report_source = report,
+                       .read_series = series_reader(report)};
     s.page->run(id, graph, station, variables, settings, emit, sink, live, stop);
   });
 }

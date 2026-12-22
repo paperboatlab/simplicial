@@ -321,13 +321,16 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     if (spec_.state) state_ = spec_.state();
     ctx_.state = state_.get();
     g_ = prepare_graph(graph_json, *spec_.catalog, objects_);
+    std::set<std::string, std::less<>> given;
     for (SeriesInput& input : series) {
       try {
         set_series_data(input.node, input.columns, std::move(input.samples));
       } catch (const std::exception& err) {
         throw GraphError(input.node, std::string("series data: ") + err.what());
       }
+      given.insert(input.node);
     }
+    if (read_) read_series(given);
     plan();
     {  // what each random block draws from (simplicial#465): a results file keeps it, a run again with it is the same
       json seeds = json::array();
@@ -440,6 +443,24 @@ std::string Run::go(const json& graph, const json& station, const json& variable
     return finish(executor->execute(*this));
   } catch (const std::exception& err) {
     return end(err);
+  }
+}
+
+void Run::read_series(const std::set<std::string, std::less<>>& given) {
+  for (const auto& [id, node] : g_.nodes) {
+    const auto* source =
+        node.block && !node.commented ? dynamic_cast<const toolkit::SeriesSource*>(node.block.get()) : nullptr;
+    if (!source || source->data_file().empty() || source->data_signal().empty() || given.contains(id)) continue;
+    try {
+      SeriesInput input = read_(id, source->data_file(), source->data_signal());
+      if (input.columns != source->data_columns())
+        throw std::runtime_error("has " + toolkit::integer_text(input.columns) + " values in each sample, not the " +
+                                 toolkit::integer_text(source->data_columns()) + " its columns name");
+      set_series_data(id, input.columns, std::move(input.samples));
+    } catch (const std::exception& err) {
+      throw GraphError(id, "signal '" + source->data_signal() + "' of " +
+                               std::filesystem::path(source->data_file()).filename().string() + ": " + err.what());
+    }
   }
 }
 
@@ -2446,7 +2467,7 @@ json settings_json(const RunSettings& s) {
 std::string run(const std::string& id, const json& graph, const json& station, const Station& spec, const Emit& emit,
                 const KeysNow& keys, const std::stop_token& stop, const json& settings, const json& variables,
                 const VariablesNow& tune, const SpeedNow& speed, RunCache* cache, const Records& records,
-                std::vector<SeriesInput> series) {
+                std::vector<SeriesInput> series, SeriesReader read) {
   RunSettings s;
   try {
     s = with_overrides(spec.run, settings);
@@ -2461,8 +2482,9 @@ std::string run(const std::string& id, const json& graph, const json& station, c
     ~Restore() { toolkit::solve::set_defaults(before); }
   } restore;
   toolkit::solve::set_defaults({s.solver, s.solver_options});
-  return Run(id, spec, s, emit, keys, stop, tune, speed, cache, records)
-      .go(graph, station, variables, std::move(series));
+  Run one(id, spec, s, emit, keys, stop, tune, speed, cache, records);
+  one.reads(std::move(read));
+  return one.go(graph, station, variables, std::move(series));
 }
 
 namespace {

@@ -5,6 +5,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -19,6 +20,7 @@
 
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/run.hpp"
+#include "paperboat/core/series_file.hpp"
 #include "paperboat/core/server.hpp"
 #include "rig.hpp"
 
@@ -175,6 +177,53 @@ TEST_CASE("host-reported input metadata is kept from the bytes used by each run"
   REQUIRE(data_source(cancelled, "next.pbr"));
   CHECK_FALSE(data_source(cancelled, "inputs/series.pbr"));  // a consecutive run has its own source list
   CHECK(data_source(failed, "inputs/series.pbr")->at("sha256").as_string() == first_source.sha256);
+  fs::remove_all(dir);
+}
+
+TEST_CASE("the reader of From series gives a saved run's samples and says which bytes it read") {
+  const fs::path dir = fresh_dir("paperboat_results_series_reader");
+  const fs::path target = dir / "shared" / "earlier.pbr";
+  fs::create_directories(target.parent_path());
+  const Ran ran = run_into(dir / "spool", random_flow(7), {}, {}, target);
+  const auto saved = pbr::Results::open(target);
+
+  std::vector<core::RunDataSource> said;
+  const core::SeriesReader read = core::series_reader([&](const core::RunDataSource& s) { said.push_back(s); });
+  const core::SeriesInput input = read("from", target.string(), "scope-n.a");
+  CHECK(input.node == "from");
+  CHECK(input.columns == 1);
+  const auto& recorded = ran.samples.at("scope-n.a");
+  REQUIRE(input.samples.times.size() == recorded.size());
+  REQUIRE(input.samples.values.size() == recorded.size());
+  bool same = true;
+  for (std::size_t i = 0; i < recorded.size(); ++i)
+    same = same && same_bits(input.samples.times[i], recorded[i].first) &&
+           same_bits(input.samples.values[i], recorded[i].second);
+  CHECK(same);
+  CHECK(input.samples.hold == (saved.signal("scope-n.a")->string_or("interpolation", "linear") != "linear"));
+  REQUIRE(said.size() == 1);
+  std::ifstream in(target, std::ios::binary);
+  const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  CHECK(said.front().file == target);
+  CHECK(said.front().bytes == bytes.size());
+  CHECK(said.front().sha256 == "sha256:" + pbr::sha256_hex(bytes));
+
+  CHECK_THROWS_WITH(read("from", (dir / "none.pbr").string(), "scope-n.a"), ContainsSubstring("is not there"));
+  CHECK_THROWS_WITH(read("from", target.string(), "scope-n.b"), ContainsSubstring("has no such signal"));
+  CHECK(said.size() == 1);  // nothing is said of a file that gave nothing
+
+  // shared, the station host reads only inside the shared folder
+#if !defined(_WIN32)
+  setenv("PAPERBOAT_STATION_TOKEN", "test", 1);
+  setenv("PAPERBOAT_STATION_ROOT", (dir / "shared").c_str(), 1);
+  CHECK_NOTHROW(read("from", target.string(), "scope-n.a"));
+  setenv("PAPERBOAT_STATION_ROOT", (dir / "spool").c_str(), 1);
+  CHECK_THROWS_WITH(read("from", target.string(), "scope-n.a"), ContainsSubstring("is outside the shared folder"));
+  CHECK_THROWS_WITH(read("from", (dir / "spool" / ".." / "shared" / "earlier.pbr").string(), "scope-n.a"),
+                    ContainsSubstring("is outside the shared folder"));
+  unsetenv("PAPERBOAT_STATION_ROOT");
+  unsetenv("PAPERBOAT_STATION_TOKEN");
+#endif
   fs::remove_all(dir);
 }
 

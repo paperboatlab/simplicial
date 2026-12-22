@@ -76,6 +76,11 @@ struct RunDataSource {
   std::string sha256;
 };
 
+// Reads what a From series plays, for block `node`: the signal `signal` of the results file `file`. The native host's
+// (series_file.hpp); a station's module is given its series. Throws with why it can't.
+using SeriesReader =
+    std::function<SeriesInput(const std::string& node, const std::string& file, const std::string& signal)>;
+
 // What a station is made of. A simple station fills one and calls serve() (server.hpp).
 struct Station {
   std::string engine;                         // the name in `hello`
@@ -127,6 +132,6 @@ std::string run(const std::string& id, const json& graph, const json& station, c
                 const KeysNow& keys, const std::stop_token& stop, const json& settings = nullptr,
                 const json& variables = nullptr, const VariablesNow& tune = nullptr, const SpeedNow& speed = nullptr,
                 RunCache* cache = nullptr, const std::function<void(std::span<const Sample>)>& records = nullptr,
-                std::vector<SeriesInput> series = {});
+                std::vector<SeriesInput> series = {}, SeriesReader read = nullptr);
 
 }  // namespace paperboat::core

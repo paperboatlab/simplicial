@@ -81,6 +81,8 @@ class Run {
   // the end as go() does: with a status, or "failed" with what a step threw.
   bool start(const json& graph, const json& station, const json& variables = nullptr,
              std::vector<SeriesInput> series = {});
+  // Where the receivers a host gave nothing get their samples from: the file each names. Set before go().
+  void reads(SeriesReader read) { read_ = std::move(read); }
   // Give data to a constructed series receiver. Throws std::out_of_range for a missing node and
   // std::invalid_argument for a node that is not an active receiver or has a different width.
   void set_series_data(std::string_view node, uint32_t columns, toolkit::SeriesData data);
@@ -257,6 +259,9 @@ class Run {
   std::map<std::string, json, std::less<>> frames_;               // node → its latest frame, not yet sent
   std::map<std::string, std::chrono::steady_clock::time_point, std::less<>> frame_sent_;  // node → last frame
   RunCache* cache_ = nullptr;
+  SeriesReader read_;  // reads()
+  // Gives each receiver that names a file, and none of `given`, what read_ reads from it. Throws GraphError.
+  void read_series(const std::set<std::string, std::less<>>& given);
   std::optional<Recording> recording_;
   int reused_ = 0;
   bool evaluated_ = false;  // evaluate() ran: a run that ends done drops other nodes' entries

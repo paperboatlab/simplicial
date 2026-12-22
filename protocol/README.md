@@ -105,6 +105,11 @@ Default address: `ws://localhost:51301`.
   // "units" param ("m m/s rad") gives each a unit by position. Demux's "names". With
   // ports_from "names" the same goes for the inputs (Mux). Bad names fail the run on the block.
   "outputs_from": "names",
+  // optional: the id of a text param naming a series' elements ("x v a"; a matrix's rows split
+  // by ";") that shapes the outputs, in the unit of the "unit" param. A form with no output gets
+  // one port per element; else the first output is a number, a vector with those components, or a
+  // matrix. From series' "columns".
+  "series_from": "columns",
   // optional: the block works element by element (Gain, Sum, Integrator, PID…). Its signal
   // ports carry "broadcast": true and also join a vector port. With a vector in, the station
   // runs it once per element and its outputs are vectors of that length; with numbers, as
