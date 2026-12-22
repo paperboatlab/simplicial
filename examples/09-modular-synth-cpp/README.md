@@ -32,7 +32,7 @@ Web Audio. Browsers keep audio suspended until a click, so press **Click for sou
 ## 2. Cockpit exploration
 
 ```sh
-./bin/paperboat run 09
+paperboat run .   # in this folder
 # http://localhost:30471/?station=ws://localhost:51309
 ```
 
@@ -64,7 +64,7 @@ bars each frame.
 │   ├── synth.hpp         # Synth state: levels, mix, RMS, scene
 │   └── synth.cpp         # Chord, VCO, ADSR, VCA, VCF, LFO, Mixer, AudioOut, VoiceProbe
 ├── expected.json         # golden run: 6 voices, final RMS/peak
-├── example.toml          # how the golden harness builds and runs it (docs/golden.md)
+├── example.toml          # how `paperboat example check` builds and runs it
 └── README.md
 ```
 
@@ -77,6 +77,6 @@ dimension at run time.
 ## 4. Verification
 
 ```sh
-python3 golden.py simplicial/09-modular-synth-cpp   # from the repository root: build, run, compare
-paperboat check simplicial/09-modular-synth-cpp     # manifest, catalog, smoke and golden
+paperboat example check .   # in this folder: build, run, compare
+paperboat check .           # manifest, catalog, smoke and golden
 ```

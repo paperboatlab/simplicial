@@ -1,7 +1,7 @@
-# The golden harness's manifest (docs/golden.md): build the station against a simplicial checkout,
-# run its starter headless and compare the run with expected.json (the file `simplicial check` reads).
-# It needs the optional control and optimization toolkits installed in that checkout
-# (engine/toolkit/<name>: `paperboat toolkit install control`; CI copies them in).
+# What `paperboat example check` runs: build the station as Simplicial builds it, against a checkout's engine
+# or an installed Simplicial's SDK, run its starter headless and compare the run with expected.json (the file
+# `simplicial check` reads).
+# It needs the optional control and optimization toolkits: `paperboat toolkit install control` installs both.
 kind = "simplicial"
 app = "simplicial"
 name = "02 Cart-Pole"
@@ -10,11 +10,8 @@ description = "Station object in code: PID balances a cart-pole; Variables formu
 [[check]]
 name = "starter"
 requires = ["cmake"]
-build = [
-  ["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Release", "-DPAPERBOAT_ENGINE_DIR={simplicial}/engine"],
-  ["cmake", "--build", "build", "--target", "paperboat-cart-pole"],
-]
+build = [["{simplicial}/bin/simplicial", "build", "."]]
 run = ["build/paperboat-cart-pole", "--run"]
-timeout = 1800   # seconds per command: the build compiles the engine
+timeout = 1800
 output = "simplicial"
 golden = "expected.json"

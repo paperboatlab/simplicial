@@ -45,7 +45,7 @@ same golden result.
 ## 2. Cockpit exploration
 
 ```sh
-paperboat run 08
+paperboat run .   # in this folder
 # http://localhost:30471/?station=ws://localhost:51308
 ```
 
@@ -76,7 +76,7 @@ paperboat run 08
 │   ├── vision.hpp             # register_tracker()
 │   └── vision.cpp             # Camera, degraded Vision, Tracker, Truth, fallback view
 ├── expected.json              # golden run: tracker x/z, 11 true bounces
-├── example.toml               # how the golden harness builds and runs it (docs/golden.md)
+├── example.toml               # how `paperboat example check` builds and runs it
 └── README.md
 ```
 
@@ -88,8 +88,8 @@ The `centroid` block lives in the toolkit repository:
 ## 4. Verification
 
 ```sh
-python3 golden.py simplicial/08-air-hockey-tracker-cpp   # from the repository root: build, run, compare
-paperboat check simplicial/08-air-hockey-tracker-cpp     # manifest, catalog, smoke and golden
+paperboat example check .   # in this folder: build, run, compare
+paperboat check .           # manifest, catalog, smoke and golden
 ```
 
 To force the degraded build:

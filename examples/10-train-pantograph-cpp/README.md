@@ -66,7 +66,7 @@ The C++ implementation in `domain/pantograph.cpp` carries the same equations; op
 ## 2. Cockpit exploration
 
 ```sh
-paperboat run 10
+paperboat run .   # in this folder
 # http://localhost:30471/?station=ws://localhost:51310
 ```
 
@@ -97,7 +97,7 @@ paperboat run 10
 ├── modelica/
 │   └── PantographCatenary.mo  # acausal reference model
 ├── expected.json         # golden run: 126.7 N, 320 km/h, 0 losses
-├── example.toml          # how the golden harness builds and runs it (docs/golden.md)
+├── example.toml          # how `paperboat example check` builds and runs it
 └── README.md
 ```
 
@@ -110,6 +110,6 @@ the Flow `contact`, `speed`, `z`, `wire`, `uplift`, `losses`, `arcing` and `in_w
 ## 4. Verification
 
 ```sh
-python3 golden.py simplicial/10-train-pantograph-cpp   # from the repository root: build, run, compare
-paperboat check simplicial/10-train-pantograph-cpp     # manifest, catalog, smoke and golden
+paperboat example check .   # in this folder: build, run, compare
+paperboat check .           # manifest, catalog, smoke and golden
 ```

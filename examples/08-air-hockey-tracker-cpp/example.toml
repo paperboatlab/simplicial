@@ -1,7 +1,8 @@
-# The golden harness's manifest (docs/golden.md): build the station against a simplicial checkout,
-# run its starter headless and compare the run with expected.json (the file `simplicial check` reads).
-# With the optional OpenCV toolkit installed in that checkout it runs the OpenCV pipeline (as CI does),
-# without it the degraded synthetic one (descriptor-degraded.toml).
+# What `paperboat example check` runs: build the station as Simplicial builds it, against a checkout's engine
+# or an installed Simplicial's SDK, run its starter headless and compare the run with expected.json (the file
+# `simplicial check` reads).
+# With the optional OpenCV toolkit it runs the OpenCV pipeline, without it the degraded synthetic one
+# (descriptor-degraded.toml); both give the same result.
 kind = "simplicial"
 app = "simplicial"
 name = "08 Air Hockey Tracker"
@@ -10,11 +11,8 @@ description = "Optional OpenCV toolkit: image wires, HSV→centroid pipeline, ai
 [[check]]
 name = "starter"
 requires = ["cmake"]
-build = [
-  ["cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Release", "-DPAPERBOAT_ENGINE_DIR={simplicial}/engine"],
-  ["cmake", "--build", "build", "--target", "paperboat-air-hockey"],
-]
+build = [["{simplicial}/bin/simplicial", "build", "."]]
 run = ["build/paperboat-air-hockey", "--run"]
-timeout = 1800   # seconds per command: the build compiles the engine
+timeout = 1800
 output = "simplicial"
 golden = "expected.json"

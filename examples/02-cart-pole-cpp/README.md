@@ -36,7 +36,7 @@ $$\ddot{x} = \frac{F + m l \left( \dot{\theta}^2 \sin\theta - \ddot{\theta}\cos\
 
 Launch the station and open the Paperboat Cockpit:
 ```bash
-paperboat run 02
+paperboat run .   # in this folder
 ```
 Navigate to `http://localhost:30471/?station=ws://localhost:51302`.
 
@@ -79,7 +79,7 @@ The station is organized as a standalone C++ project:
 │   ├── cart_pole.hpp     # Registration declaration
 │   └── cart_pole.cpp     # the cart-pole, a Model: derivatives() and entities()
 ├── expected.json         # Golden run verification baseline
-├── example.toml          # how the golden harness builds and runs it (docs/golden.md)
+├── example.toml          # how `paperboat example check` builds and runs it
 └── README.md
 ```
 
@@ -128,6 +128,6 @@ It needs Simplicial's optional control and optimization toolkits (`toolkit_requi
 installed into its `engine/toolkit/`: `paperboat toolkit install control` installs both.
 
 ```sh
-python3 golden.py simplicial/02-cart-pole-cpp   # from the repository root: build, run, compare
-paperboat check simplicial/02-cart-pole-cpp     # manifest, catalog, smoke and golden
+paperboat example check .   # in this folder: build, run, compare
+paperboat check .           # manifest, catalog, smoke and golden
 ```

@@ -9,8 +9,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(NOT PAPERBOAT_ENGINE_DIR)
-  # A simplicial checkout next to this repository (paperboat-examples/simplicial/<level>/).
-  foreach(dir "${CMAKE_CURRENT_LIST_DIR}/../../../simplicial/engine")
+  # A Simplicial checkout: this level is in its examples/.
+  foreach(dir "${CMAKE_CURRENT_LIST_DIR}/../../engine")
     if(EXISTS "${dir}/CMakeLists.txt")
       set(PAPERBOAT_ENGINE_DIR "${dir}")
       break()
