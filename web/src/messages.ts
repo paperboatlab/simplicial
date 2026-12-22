@@ -591,6 +591,16 @@ export const MESSAGES = msg([
       "The engine got a message from the page it couldn't read: a page and an engine of different versions, often.",
     fix: "Reload the page; if it stays, update Simplicial.",
   },
+  {
+    id: "simplicial.msg.host-only",
+    level: "error",
+    from: "server",
+    title: "Only the host can {what}.",
+    params: { what: "what only the host does" },
+    meaning:
+      "You are in a hub somebody else shares. This changes their computer, or everybody's runs, so only they can do it.",
+    fix: "Ask the person who shares the hub.",
+  },
 
   // ── the engine's answers to the page's requests ──
   {

@@ -517,7 +517,7 @@ export const stationLog = async (port: number): Promise<string> => {
 };
 /** Install the toolkits the start on `port` failed for, then start it again there (the wait screen's Install). */
 export const installMissing = async (port: number): Promise<void> => {
-  if (GUEST) throw new Error("Station toolkit installation is managed by the server.");
+  if (GUEST) throw new Error("Only the host can install toolkits.");
   await ask(`/__paperboat/station/install?port=${port}`, page());
 };
 /** What the wait screen polls: each station starting or running. */

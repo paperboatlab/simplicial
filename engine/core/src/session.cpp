@@ -95,6 +95,9 @@ json fit_to_schema(json msg, const SchemaKeys& keys) {
     for (auto& entry : *t) keep_accepted(entry, keys, "ToolkitStatus");
   return msg;
 }
+// A station a hub is shared with admits only the gateway's connections (station_access): each is a person of the hub,
+// not the host, whatever they send.
+bool shared_station() { return std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr; }
 }  // namespace
 
 void set_schema_keys(SchemaKeys keys) {
@@ -385,7 +388,7 @@ struct Session::State::Messages {
 void Session::State::Messages::graph_run(const json& msg) {
   auto& s = state;
   const std::string type = msg.value("type", "");
-  const bool shared = std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr;
+  const bool shared = shared_station();
   if (shared && s.live_run.load() != 0) return;  // the existing Run control is now Stop
   if (!s.info.missing_imports.empty()) {
     std::string missing;
@@ -576,6 +579,8 @@ void Session::State::Messages::variables_set(const json& msg) {
   // Another client's live variables (Julix; Squero MX before it): share them through the server, not
   // this session's flow. They are read-only in the Variables card.
   if (const std::string source = msg.value("source", ""); !source.empty()) {
+    // they go into every person's run, and the app that has them runs on the host's computer
+    if (shared_station()) return s.log(say("simplicial.msg.host-only", {{"what", "share live variables"}}));
     if (s.remote) s.remote(msg.value("variables", json::array()), source);
     return;
   }
@@ -766,25 +771,38 @@ void Session::State::Messages::toolkit_versions(const json& /*msg*/) {
 
 void Session::on_message(const std::string& text) try {
   using Handler = void (State::Messages::*)(const json&);
-  static const std::unordered_map<std::string_view, Handler> handlers = {
-      {"graph.run", &State::Messages::graph_run},
-      {"station.set", &State::Messages::station_set},
-      {"variables.set", &State::Messages::variables_set},
-      {"analysis.request", &State::Messages::analysis_request},
-      {"workspace", &State::Messages::workspace},
-      {"run.cancel", &State::Messages::run_cancel},
-      {"run.speed", &State::Messages::run_speed},
-      {"input", &State::Messages::input},
-      {"station.restart", &State::Messages::station_restart},
-      {"toolkit.install", &State::Messages::toolkit_change},
-      {"toolkit.uninstall", &State::Messages::toolkit_change},
-      {"toolkit.versions", &State::Messages::toolkit_versions},
-      {"engine.machine", &State::Messages::engine_machine},
+  // As a web route's guest_allowed (answer, page_state.cpp): in a shared hub a message is the host's unless it says a
+  // person of the hub may send it. `what` ends "Only the host can …"; none for one the page sends by itself.
+  struct Message {
+    Handler handle;
+    bool guest_allowed = false;
+    const char* what = nullptr;
+  };
+  static const std::unordered_map<std::string_view, Message> messages = {
+      {"graph.run", {&State::Messages::graph_run, true}},
+      {"station.set", {&State::Messages::station_set, true}},
+      {"variables.set", {&State::Messages::variables_set, true}},  // with a `source` it is the host's
+      {"analysis.request", {&State::Messages::analysis_request, true}},
+      {"workspace", {&State::Messages::workspace}},  // names a folder of the host's computer for a run to read
+      {"run.cancel", {&State::Messages::run_cancel, true}},
+      {"run.speed", {&State::Messages::run_speed, true}},
+      {"input", {&State::Messages::input, true}},
+      {"station.restart", {&State::Messages::station_restart, false, "restart the station"}},
+      {"toolkit.install", {&State::Messages::toolkit_change, false, "install toolkits"}},
+      {"toolkit.uninstall", {&State::Messages::toolkit_change, false, "remove toolkits"}},
+      {"toolkit.versions", {&State::Messages::toolkit_versions, true}},
+      {"engine.machine", {&State::Messages::engine_machine, false, "set up Podman"}},
   };
   const json msg = json::parse(text, nullptr, /*allow_exceptions=*/false);
   const std::string type = msg.is_object() ? msg.value("type", "") : "";
-  if (const auto it = handlers.find(type); it != handlers.end()) (State::Messages{*state_}.*it->second)(msg);
-  else state_->log("warn", "unknown message: " + type);
+  const auto it = messages.find(type);
+  if (it == messages.end()) return state_->log("warn", "unknown message: " + type);
+  const Message& message = it->second;
+  if (!message.guest_allowed && shared_station()) {
+    if (message.what) state_->log(say("simplicial.msg.host-only", {{"what", message.what}}));
+    return;
+  }
+  (State::Messages{*state_}.*message.handle)(msg);
 } catch (const std::exception& err) {
   state_->log(say("simplicial.msg.bad-message", {{"why", err.what()}}));
 }
