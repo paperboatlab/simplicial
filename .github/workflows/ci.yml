@@ -41,7 +41,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}  # the pull request's labels (full-ci), read when the run starts: a re-run sees a new one
         run: |
-          scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows" \
+          scripts/changed.sh "engine=engine,protocol,bin,scripts,examples,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows" \
             "wasm=engine/core,engine/toolkit,engine/tests,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,:(glob)scripts/*wasm*,scripts/build_station_module.sh,scripts/test_station_module.sh,scripts/package_station.py,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml" \
             "station=engine/core,engine/toolkit,engine/tools,engine/bench/stations,engine/bench/flows,engine/bench/results,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,scripts/build_station_host.sh,scripts/test_station_host.sh,scripts/station_host_check.py,scripts/build_station_module.sh,scripts/wasm_toolchain.sh,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml"
 
@@ -84,6 +84,18 @@ jobs:
         run: |
           git clone -q --depth 1 -b dev https://github.com/paperboatlab/paperboat-examples.git "$RUNNER_TEMP/examples"
           PATH="$RUNNER_TEMP/pb060/root/usr/bin:$PATH" engine/tests/release_toolkits_test.sh engine/build "$RUNNER_TEMP/examples/simplicial/02-cart-pole-cpp"
+      # the examples the release carries, checked from a release's folder (scripts/pack.sh), as from an installed
+      # Simplicial, with a released Paperboat
+      - name: Examples from a release's folder
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.12.1 -R paperboatlab/paperboat -p 'paperboat-cli_*_amd64.deb' -D "$RUNNER_TEMP/pb"
+          dpkg-deb -x "$RUNNER_TEMP"/pb/paperboat-cli_*_amd64.deb "$RUNNER_TEMP/pb/root"
+          scripts/pack.sh "$RUNNER_TEMP/simplicial" engine/build
+          SIMPLICIAL_DIR="$RUNNER_TEMP/simplicial" PATH="$RUNNER_TEMP/pb/root/usr/bin:$PATH" \
+            scripts/sandbox.sh "$RUNNER_TEMP/examples-box" paperboat example check --strict "$RUNNER_TEMP"/simplicial/examples/*
       # an example's read-only lease against a real paperboatd (paperboat#85): native only, so no image to pull
       - name: Read-only example (paperboatd 0.2.0-beta.9)
         env:
