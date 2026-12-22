@@ -40,7 +40,7 @@ airfoil outline, the chord line and lift/drag arrows.
 ## 2. Cockpit exploration
 
 ```sh
-paperboat run 07
+paperboat run .   # in this folder
 # http://localhost:30471/?station=ws://localhost:51307
 ```
 
@@ -70,7 +70,7 @@ The lattice is pure NumPy; a full run is a few seconds on a laptop.
 │   ├── state.py          # WindTunnel, the tunnel (a station object): lattice, scene, arrows, streamlines
 │   └── blocks.py         # Airfoil, Inflow, LbmStep, Forces
 ├── expected.json         # golden run: C_L ≈ 0.591 at 6°, 546 lattice steps
-├── example.toml          # how the golden harness runs it (docs/golden.md)
+├── example.toml          # how `paperboat example check` runs it
 └── README.md
 ```
 
@@ -86,6 +86,6 @@ blocks, so moving them acts at once.
 ## 4. Verification
 
 ```sh
-python3 golden.py simplicial/07-airfoil-cfd-python   # from the repository root: run, compare
-paperboat check simplicial/07-airfoil-cfd-python     # manifest, catalog, smoke and golden
+paperboat example check .   # in this folder: run, compare
+paperboat check .           # manifest, catalog, smoke and golden
 ```

@@ -30,7 +30,7 @@ Unlike time-series physical simulations driven by continuous ODE integration clo
 
 Launch the station and open the Paperboat Cockpit:
 ```bash
-paperboat run 03
+paperboat run .   # in this folder
 ```
 Navigate to `http://localhost:30471/?station=ws://localhost:51303`.
 
@@ -87,7 +87,7 @@ Press `Alt+V` to open the Variables sheet:
 │   ├── noise.py          # Pure Python multi-octave 2D Simplex noise generator
 │   └── mesh_builder.py   # Procedural blocks, erosion filter, 3D scene assembler
 ├── expected.json         # Golden run assertions
-├── example.toml          # How the golden harness runs it (docs/golden.md)
+├── example.toml          # how `paperboat example check` runs it
 └── README.md             # Hands-on tutorial guide
 ```
 
@@ -102,6 +102,6 @@ the island itself: its `entities()` are the Station page's scene, and it logs wh
 
 Run local verification suites:
 ```sh
-python3 golden.py simplicial/03-low-poly-island-python   # from the repository root: run, compare
-paperboat check simplicial/03-low-poly-island-python     # manifest, catalog, smoke and golden
+paperboat example check .   # in this folder: run, compare
+paperboat check .           # manifest, catalog, smoke and golden
 ```

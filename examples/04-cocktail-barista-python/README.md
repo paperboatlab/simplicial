@@ -31,7 +31,7 @@ control on the Board (or the Variables dock); the recipe stages read the same wo
 ## 2. Cockpit exploration
 
 ```sh
-paperboat run 04
+paperboat run .   # in this folder
 # http://localhost:30471/?station=ws://localhost:51304
 ```
 
@@ -67,7 +67,7 @@ paperboat run 04
 │   ├── state.py          # Barista, the bar (a station object): valves, volumes, shaker, E-stop, scene
 │   └── blocks.py         # CupSensor, CheckCup, Dispense, ShakeChill, Serve…
 ├── expected.json         # golden run: 90 ml served, Negroni log
-├── example.toml          # how the golden harness runs it (docs/golden.md)
+├── example.toml          # how `paperboat example check` runs it
 └── README.md
 ```
 
@@ -85,6 +85,6 @@ blocks reach it through `state.current()`. Each step block is `"base": "step"` w
 ## 4. Verification
 
 ```sh
-python3 golden.py simplicial/04-cocktail-barista-python   # from the repository root: run, compare
-paperboat check simplicial/04-cocktail-barista-python     # manifest, catalog, smoke and golden
+paperboat example check .   # in this folder: run, compare
+paperboat check .           # manifest, catalog, smoke and golden
 ```

@@ -34,7 +34,7 @@ S-curve to bin → vacuum off) → Stop`.
 ## 2. Cockpit exploration
 
 ```sh
-paperboat run 06
+paperboat run .   # in this folder
 # http://localhost:30471/?station=ws://localhost:51306
 ```
 
@@ -69,7 +69,7 @@ paperboat run 06
 │   ├── generate_cad.py   # rebuilds the palletizer STL parts
 │   └── cad/*.stl         # base, turret, arm1, arm2, fork
 ├── expected.json         # golden run: 3 parts placed, BIN A/B audit
-├── example.toml          # how the golden harness runs it (docs/golden.md)
+├── example.toml          # how `paperboat example check` runs it
 └── README.md
 ```
 
@@ -88,6 +88,6 @@ base/turret and moving arm/fork are `shape = "mesh"` entities carrying `vertices
 ## 4. Verification
 
 ```sh
-python3 golden.py simplicial/06-robot-pick-place-python   # from the repository root: run, compare
-paperboat check simplicial/06-robot-pick-place-python     # manifest, catalog, smoke and golden
+paperboat example check .   # in this folder: run, compare
+paperboat check .           # manifest, catalog, smoke and golden
 ```

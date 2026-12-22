@@ -1,7 +1,6 @@
-# The golden harness's manifest (docs/golden.md): a Python station runs out of process, so the check
-# builds the checkout's engine where it keeps it (engine/build; once, for every Python level), runs the
-# starter headless with `bin/simplicial host . --run`, the engine leasing a Python runtime from
-# paperboatd, and compares the run with expected.json (the file `simplicial check` reads).
+# What `paperboat example check` runs: a Python station runs out of process, so the check runs its starter
+# headless with Simplicial's `host . --run`, the engine leasing a Python runtime from paperboatd, and compares
+# the run with expected.json (the file `simplicial check` reads). From a checkout, build the engine first.
 # The lattice needs numpy, added first (paperboat installs it for you, in every folder).
 kind = "simplicial"
 app = "simplicial"
@@ -10,13 +9,8 @@ description = "Lattice-Boltzmann wind tunnel: velocity field, streamlines, lift/
 
 [[check]]
 name = "starter"
-requires = ["cmake", "paperboatd", "paperboat"]
-build = [
-  ["cmake", "-S", "{simplicial}/engine", "-B", "{simplicial}/engine/build", "-DCMAKE_BUILD_TYPE=Release", "-DPAPERBOAT_BUILD_TESTS=OFF"],
-  ["cmake", "--build", "{simplicial}/engine/build", "--target", "simplicial-engine"],
-  ["paperboat", "package", "add", "python", "numpy"],
-]
+requires = ["paperboatd", "paperboat"]
+build = [["paperboat", "package", "add", "python", "numpy"]]
 run = ["{simplicial}/bin/simplicial", "host", ".", "--run"]
-timeout = 1800   # seconds per command: the first one builds the engine
 output = "simplicial"
 golden = "expected.json"

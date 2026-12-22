@@ -38,7 +38,7 @@ floating run dock, and the **⛶** button opens it fullscreen when the Station p
 ## 2. Cockpit exploration
 
 ```sh
-paperboat run 05
+paperboat run .   # in this folder
 # http://localhost:30471/?station=ws://localhost:51305
 ```
 
@@ -72,7 +72,7 @@ paperboat run 05
 │   ├── cockpit.js        # canvas renderer, signals, key forwarding
 │   └── styles.css        # phosphor palette, scanlines
 ├── expected.json         # touchdown at LZ-1, 0 m altitude, ~62 kg left
-├── example.toml          # how the golden harness runs it (docs/golden.md)
+├── example.toml          # how `paperboat example check` runs it
 └── README.md
 ```
 
@@ -94,6 +94,6 @@ properties, so moving it takes effect with the next run; live, mid-run changes w
 ## 4. Verification
 
 ```sh
-python3 golden.py simplicial/05-rover-lander-python   # from the repository root: run, compare
-paperboat check simplicial/05-rover-lander-python     # manifest, catalog, smoke and golden
+paperboat example check .   # in this folder: run, compare
+paperboat check .           # manifest, catalog, smoke and golden
 ```

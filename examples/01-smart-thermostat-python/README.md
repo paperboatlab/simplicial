@@ -32,7 +32,7 @@ This tutorial introduces the foundations of the Paperboat platform. You will bui
 
 Launch the station and open the Paperboat Cockpit:
 ```bash
-paperboat run 01
+paperboat run .   # in this folder
 ```
 Navigate to `http://localhost:30471/?station=ws://localhost:51301`.
 
@@ -74,7 +74,7 @@ The station directory contains:
 │   ├── state.py          # RoomThermostat, the room (a Model: its derivatives) & its 3D entities
 │   └── blocks.py         # HeaterActuator, the thermostat's relay
 ├── expected.json         # Headless golden verification baseline
-├── example.toml          # how the golden harness runs it (docs/golden.md)
+├── example.toml          # how `paperboat example check` runs it
 └── README.md
 ```
 
@@ -135,6 +135,6 @@ Verify this station from the command line without opening a browser (it needs `p
 which the engine starts on demand):
 ```sh
 <simplicial>/bin/simplicial host . --run   # in this folder: the starter, headless, as JSON lines
-python3 golden.py simplicial/01-smart-thermostat-python   # from the repository root: run, compare
-paperboat check simplicial/01-smart-thermostat-python     # manifest, catalog, smoke and golden
+paperboat example check .   # in this folder: run, compare
+paperboat check .           # manifest, catalog, smoke and golden
 ```
