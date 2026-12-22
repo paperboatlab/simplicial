@@ -1,0 +1,18 @@
+# What `paperboat example check` runs: build the station as Simplicial builds it, against a checkout's engine
+# or an installed Simplicial's SDK, run its starter headless and compare the run with expected.json (the file
+# `simplicial check` reads).
+# With the optional OpenCV toolkit it runs the OpenCV pipeline, without it the degraded synthetic one
+# (descriptor-degraded.toml); both give the same result.
+kind = "simplicial"
+app = "simplicial"
+name = "08 Air Hockey Tracker"
+description = "Optional OpenCV toolkit: image wires, HSV→centroid pipeline, air-hockey tracking"
+
+[[check]]
+name = "starter"
+requires = ["cmake"]
+build = [["{simplicial}/bin/simplicial", "build", "."]]
+run = ["build/paperboat-air-hockey", "--run"]
+timeout = 1800
+output = "simplicial"
+golden = "expected.json"

@@ -1,0 +1,16 @@
+# What `paperboat example check` runs: build the station as Simplicial builds it, against a checkout's engine
+# or an installed Simplicial's SDK, run its starter headless and compare the run with expected.json (the file
+# `simplicial check` reads).
+kind = "simplicial"
+app = "simplicial"
+name = "10 Train Pantograph"
+description = "Active contact-force regulator, compliant catenary, bypass and arcing"
+
+[[check]]
+name = "starter"
+requires = ["cmake"]
+build = [["{simplicial}/bin/simplicial", "build", "."]]
+run = ["build/paperboat-train-pantograph", "--run"]
+timeout = 1800
+output = "simplicial"
+golden = "expected.json"

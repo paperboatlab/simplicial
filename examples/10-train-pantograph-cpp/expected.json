@@ -1,0 +1,13 @@
+{
+  "$comment": "What `--run` (the starter, headless) must produce; checked by protocol/golden.py.",
+  "status": "done",
+  "run": "build/paperboat-train-pantograph",
+  "signals": {
+    "display-force": [111.648578, 0.1],
+    "display-speed": [320.0, 1e-06],
+    "display-losses": [0.0, 1e-09],
+    "display-window": [1.0, 1e-09],
+    "display-uplift": [94.814815, 0.01]
+  },
+  "logs": ["regulator: contact", "0 contact losses"]
+}

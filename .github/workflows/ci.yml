@@ -42,7 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}  # the pull request's labels (full-ci), read when the run starts: a re-run sees a new one
         run: |
           scripts/changed.sh "engine=engine,protocol,bin,scripts,examples,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows" \
-            "wasm=engine/core,engine/toolkit,engine/tests,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,:(glob)scripts/*wasm*,scripts/build_station_module.sh,scripts/test_station_module.sh,scripts/package_station.py,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml" \
+            "wasm=examples/02-cart-pole-cpp,examples/08-air-hockey-tracker-cpp,engine/core,engine/toolkit,engine/tests,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,:(glob)scripts/*wasm*,scripts/build_station_module.sh,scripts/test_station_module.sh,scripts/package_station.py,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml" \
             "station=engine/core,engine/toolkit,engine/tools,engine/bench/stations,engine/bench/flows,engine/bench/results,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,scripts/build_station_host.sh,scripts/test_station_host.sh,scripts/station_host_check.py,scripts/build_station_module.sh,scripts/wasm_toolchain.sh,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml"
 
   engine:
@@ -82,8 +82,7 @@ jobs:
       - name: Toolkits on a release install
         timeout-minutes: 30  # the test has its own limits; this is the last word if one is missing
         run: |
-          git clone -q --depth 1 -b dev https://github.com/paperboatlab/paperboat-examples.git "$RUNNER_TEMP/examples"
-          PATH="$RUNNER_TEMP/pb060/root/usr/bin:$PATH" engine/tests/release_toolkits_test.sh engine/build "$RUNNER_TEMP/examples/simplicial/02-cart-pole-cpp"
+          PATH="$RUNNER_TEMP/pb060/root/usr/bin:$PATH" engine/tests/release_toolkits_test.sh engine/build examples/02-cart-pole-cpp
       # the examples the release carries, checked from a release's folder (scripts/pack.sh), as from an installed
       # Simplicial, with a released Paperboat
       - name: Examples from a release's folder
@@ -94,6 +93,9 @@ jobs:
           gh release download v0.12.1 -R paperboatlab/paperboat -p 'paperboat-cli_*_amd64.deb' -D "$RUNNER_TEMP/pb"
           dpkg-deb -x "$RUNNER_TEMP"/pb/paperboat-cli_*_amd64.deb "$RUNNER_TEMP/pb/root"
           scripts/pack.sh "$RUNNER_TEMP/simplicial" engine/build
+          export CMAKE_BUILD_PARALLEL_LEVEL=4
+          # the cart-pole's optional toolkits, built against the release's SDK (control brings optimization)
+          PATH="$RUNNER_TEMP/pb/root/usr/bin:$PATH" scripts/sandbox.sh "$RUNNER_TEMP/examples-box" "$RUNNER_TEMP/simplicial/bin/simplicial" toolkit install control
           SIMPLICIAL_DIR="$RUNNER_TEMP/simplicial" PATH="$RUNNER_TEMP/pb/root/usr/bin:$PATH" \
             scripts/sandbox.sh "$RUNNER_TEMP/examples-box" paperboat example check --strict "$RUNNER_TEMP"/simplicial/examples/*
       # an example's read-only lease against a real paperboatd (paperboat#85): native only, so no image to pull
@@ -180,16 +182,8 @@ jobs:
       - run: scripts/test_wasm_sdk.sh
       # the optional toolkits in a station's module (paperboat#392): OSQP and OpenCV's subset, the three toolkits at
       # their releases, then the cart-pole's (control, optimization) and the opencv parts counter's modules, each run
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          repository: paperboatlab/paperboat-examples
-          ref: 45c6fb92b07c12c88bafd79f5e8beb62be27e7fd  # dev with the cart-pole's expected.json, as paperboat's images.yml
-          path: examples
-          sparse-checkout: |
-            simplicial/02-cart-pole-cpp
-            simplicial/08-air-hockey-tracker-cpp
       - name: Toolkits in a station's module
-        run: scripts/test_wasm_toolkits.sh examples/simplicial/02-cart-pole-cpp examples/simplicial/08-air-hockey-tracker-cpp
+        run: scripts/test_wasm_toolkits.sh examples/02-cart-pole-cpp examples/08-air-hockey-tracker-cpp
       - if: ${{ !cancelled() }}
         run: ccache -s
 

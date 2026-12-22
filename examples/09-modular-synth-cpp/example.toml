@@ -1,0 +1,15 @@
+# What `paperboat example check` runs: build the station as Simplicial builds it, against a checkout's engine
+# or an installed Simplicial's SDK, run its starter headless and compare the run with expected.json (the file
+# `simplicial check` reads).
+kind = "simplicial"
+app = "simplicial"
+name = "09 Modular Synth"
+description = "Vector wires [6]: six-voice synth, per-voice filters, Scope and PCM Speaker"
+
+[[check]]
+name = "starter"
+requires = ["cmake"]
+build = [["{simplicial}/bin/simplicial", "build", "."]]
+run = ["build/paperboat-modular-synth", "--run"]
+output = "simplicial"
+golden = "expected.json"

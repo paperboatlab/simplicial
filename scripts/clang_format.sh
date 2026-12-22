@@ -6,4 +6,5 @@ cd "$(dirname "$0")/.."
 clang_format=node_modules/.bin/clang-format
 [[ -x $clang_format ]] || { echo "clang_format.sh: $clang_format is missing; run npm ci" >&2; exit 2; }
 if [[ ${1:-} == --check ]]; then args=(--dry-run -Werror); else args=(-i); fi
-git ls-files -z '*.cpp' '*.hpp' '*.h' '*.c' '*.cc' | xargs -0 "$clang_format" "${args[@]}"
+# the examples' C++ is kept as it is
+git ls-files -z '*.cpp' '*.hpp' '*.h' '*.c' '*.cc' ':!examples' | xargs -0 "$clang_format" "${args[@]}"
