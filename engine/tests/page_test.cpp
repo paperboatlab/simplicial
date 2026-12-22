@@ -20,14 +20,27 @@
 
 #include "paperboat/core/page.hpp"
 #include "paperboat/core/server.hpp"
+#include "paperboat/toolkit/registry.hpp"
 #include "paperboat/toolkit/wasm_plugin.hpp"
 #include "received.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 namespace core = paperboat::core;
+namespace tk = paperboat::toolkit;
 using json = nlohmann::json;
 
 namespace {
+
+// A block and a station object that only take a file.
+struct Nothing final : tk::Block {
+  static constexpr bool values_ports = true;
+  tk::Values step(const tk::Context&, const tk::Values&) override { return {}; }
+};
+struct Thing final : tk::StationObject {
+  tk::Values read() const override { return {}; }
+  void step(const tk::Context&, const tk::Values&) override {}
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
 
 // A page that answers from canned JSON and says what it was asked.
 struct Asked {
@@ -482,3 +495,119 @@ TEST_CASE("a shared scratchpad reads the hub it was started in, never a folder a
   std::filesystem::current_path(back.was);
   std::filesystem::remove_all(base);
 }
+
+#ifndef _WIN32
+// A shared hub's people use the hub's files and nothing else of the host's computer: a file setting, a station
+// object's file and the flow's own folder must lead into the hub, links followed. The desktop takes any file.
+TEST_CASE("a shared scratchpad opens nothing outside its hub") {
+  const auto base = std::filesystem::temp_directory_path() /
+                    ("pb-page-inside-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(base / "hub" / "flows");
+  std::filesystem::create_directories(base / "theirs");
+  const auto hub = std::filesystem::canonical(base / "hub"), theirs = std::filesystem::canonical(base / "theirs");
+  std::ofstream(hub / "data.csv") << "1";
+  std::ofstream(theirs / "data.csv") << "1";
+  std::filesystem::create_symlink(hub / "data.csv", hub / "same.csv");
+  std::filesystem::create_symlink(theirs / "data.csv", hub / "out.csv");
+  std::filesystem::create_symlink(theirs / "later.csv", hub / "later.csv");  // to a file a write would make
+  std::filesystem::create_directory_symlink(theirs, hub / "elsewhere");
+  struct Back {
+    std::filesystem::path was = std::filesystem::current_path();
+    ~Back() {
+      std::filesystem::current_path(was);
+      unsetenv("PAPERBOAT_STATION_TOKEN");
+    }
+  } const back;
+  std::filesystem::current_path(hub);
+
+  std::string opened;  // the file the last block or object was made with
+  tk::Registry registry = tk::builtins();
+  auto reader = tk::define_block<Nothing>(
+      "rig", {.type = "reader", .label = "Reader", .params = {{.id = "path", .type = "file"}}});
+  reader.make = [&](const tk::Values&, const tk::Config& config) {
+    opened = config.at("path");
+    return std::make_unique<Nothing>();
+  };
+  registry.add(std::move(reader));
+  auto object = tk::define_object<Thing>(
+      "rig",
+      {.type = "thing", .label = "Thing", .role = "body", .props = {{.id = "file", .type = "file"}}, .links = {}});
+  object.make = [&](const tk::Values& props) {
+    opened = std::get<std::string>(props.at("file"));
+    return std::make_unique<Thing>();
+  };
+  registry.add(std::move(object));
+  const tk::Catalog catalog = tk::load_descriptor("domain = \"rig\"\nimport = [\"rig\"]\n", registry);
+  const core::Station station{.engine = "scratchpad",
+                              .catalog = &catalog,
+                              .run = {.dt = 0.1, .duration = 0.1, .real_time = false},
+                              .opened_folder = true};
+  for (const bool shared : {true, false}) {
+    INFO((shared ? "shared" : "desktop"));
+    if (shared) setenv("PAPERBOAT_STATION_TOKEN", "test-token", 1);
+    else unsetenv("PAPERBOAT_STATION_TOKEN");
+    std::mutex mutex;
+    std::condition_variable got;
+    std::vector<std::string> ended;
+    core::Session session(station, [&](const std::string& text) {
+      std::vector<json> messages;
+      receive(messages, text);
+      std::lock_guard lock(mutex);
+      for (const auto& m : messages)
+        if (m.value("type", "") == "run.finished") ended.push_back(m.value("status", ""));
+      got.notify_all();
+    });
+    const auto run = [&](const json& msg) {
+      std::size_t had = 0;
+      {
+        std::lock_guard lock(mutex);
+        had = ended.size();
+      }
+      opened.clear();
+      session.on_message(msg.dump());
+      std::unique_lock lock(mutex);
+      return got.wait_for(lock, std::chrono::seconds(20), [&] { return ended.size() > had; }) ? ended.back() : "";
+    };
+    const auto reads = [&](const std::string& path, const std::string& flow_file = "") {
+      const json block = {{"id", "r"}, {"type", "reader"}, {"params", {{"path", path}}}};
+      return run({{"type", "graph.run"},
+                  {"flow_file", flow_file},
+                  {"graph", {{"nodes", {block}}, {"edges", json::array()}}},
+                  {"station", {{"objects", json::array()}}}});
+    };
+    const std::string refused = shared ? "failed" : "done";
+
+    for (const std::string& path :
+         {std::string("data.csv"), std::string("same.csv"), std::string("new.csv"), (hub / "data.csv").string()}) {
+      INFO(path);
+      CHECK(reads(path) == "done");
+      CHECK_FALSE(opened.empty());
+    }
+    CHECK(reads("data.csv", "flows/a.psf") == "done");
+    for (const std::string& path :
+         {std::string("../theirs/data.csv"), (theirs / "data.csv").string(), std::string("out.csv"),
+          std::string("later.csv"), std::string("elsewhere/data.csv")}) {
+      INFO(path);
+      CHECK(reads(path) == refused);
+      CHECK(opened.empty() == shared);
+    }
+    CHECK(reads("data.csv", "../theirs/a.psf") == refused);
+    CHECK(reads("data.csv", (theirs / "a.psf").string()) == refused);
+    // the same through a variable, and through a station object
+    CHECK(run({{"type", "graph.run"},
+               {"variables", {{{"name", "data"}, {"type", "file"}, {"value", (theirs / "data.csv").string()}}}},
+               {"graph",
+                {{"nodes", {{{"id", "r"}, {"type", "reader"}, {"params", {{"path", {{"var", "data"}}}}}}}},
+                 {"edges", json::array()}}}}) == refused);
+    CHECK(opened.empty() == shared);
+    const json part = {{"id", "part"}, {"type", "thing"}, {"props", {{"file", (theirs / "data.csv").string()}}}};
+    CHECK(run({{"type", "graph.run"},
+               {"variables", json::array()},
+               {"graph", {{"nodes", json::array()}, {"edges", json::array()}}},
+               {"station", {{"objects", {part}}}}}) == refused);
+    CHECK(opened.empty() == shared);
+  }
+  std::filesystem::current_path(back.was);
+  std::filesystem::remove_all(base);
+}
+#endif
