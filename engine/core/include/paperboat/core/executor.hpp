@@ -23,6 +23,7 @@
 #include <vector>
 
 #include <paperboat/toolkit/model.hpp>
+#include <paperboat/toolkit/series_data.hpp>
 #include <paperboat/toolkit/variables.hpp>
 
 #include "paperboat/core/cache.hpp"
@@ -55,6 +56,22 @@ struct Minor {
   ~Minor() { ctx.minor = was; }
   toolkit::Context& ctx;
   bool was;
+};
+
+// A To series block's recording (run.cpp): every `every`th sample it takes, and with a limit the last `limit` of
+// those, kept until the run ends
+struct RecordedSeries {
+  const Node* node = nullptr;
+  toolkit::SeriesRecording what = {};
+  std::size_t seen = 0, count = 0;  // the samples it took; those `every` kept
+  std::size_t width = 0;            // values in a sample, from the first; 0: none yet
+  std::size_t rows = 0;             // a matrix's, else 0
+  bool scalar = true;
+  std::vector<double> times = {}, values = {};  // the last `limit`, a ring
+  std::vector<double> last = {};
+  double last_t = 0;
+  std::chrono::steady_clock::time_point said = {};
+  bool unsaid = false;
 };
 
 // A discrete sample time of its own (#126): hits at offset + k·period, s.
@@ -174,7 +191,9 @@ class Run {
   void emit(const json& message) { emit_(message); }
   // Sends samples to the run's Records (sample.hpp), in order with what it emits.
   void emit_samples(std::span<const Sample> samples) {
-    if (!samples.empty()) records_(samples);
+    if (samples.empty()) return;
+    if (recordings_.empty()) records_(samples);
+    else record(samples);
   }
   void log(std::string_view level, std::string_view text);
   // node.state: queued (waits its turn in this run), running, done, cached (reused), failed.
@@ -411,6 +430,15 @@ class Run {
   std::map<std::string, Samples, std::less<>>
       story_samples_;  // monitor → its latest story pass's samples, until the next frame
   std::vector<char> scope_series_;  // by Sample::series: a Scope's or a Graph's (plan())
+  // To series (series_data.hpp): the recordings, each one's place by Sample::series (-1: not recorded), and a
+  // pass's samples as they reach the records
+  std::vector<RecordedSeries> recordings_;
+  std::vector<int> recording_of_;
+  Samples recorded_;
+  void record(std::span<const Sample> samples);
+  void start_recording(RecordedSeries& r, std::size_t width, bool scalar);
+  void say_recording(RecordedSeries& r, bool now);
+  void end_recordings();
 };
 
 // Runs a graph. One a station supplies steps the run through Run::next_step or Run::story_step (see the top).

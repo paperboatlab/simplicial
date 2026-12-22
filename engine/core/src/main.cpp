@@ -339,6 +339,7 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
                        .module = station_module_path(),
                        .guaranteed = !info.rebuilds,  // a station's module, in Paperboat's station host
                        .target = target.value_or(std::filesystem::path())};
+    if (!page.initial_flow.empty()) given.flow_dir = page.initial_flow.parent_path();
     try {
       RunSettings run = info.run;
       run.real_time = false;
@@ -389,6 +390,8 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
     std::cerr << "error: this run's results are not kept: " << results->error() << '\n';
     said = true;
   }
+  if (results)
+    for (const auto& warning : results->warnings()) std::cerr << "warning: " << warning << '\n';
   if (target && !(results && results->finished() && results->error().empty())) {
     if (!said) std::cerr << "error: no results written to " << target->string() << '\n';
     status = "failed";

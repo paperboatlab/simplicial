@@ -147,6 +147,8 @@ export type EngineState = {
   monitorStates: Record<string, Record<string, MonitorReading>>;
   /** The latest live picture each block drew (frame). */
   frames: Record<string, FrameMsg>;
+  /** What each To series has kept (series.state): its tile's count and last value. */
+  series: Record<string, SeriesState>;
   /** Console lines; `node` is the block (or station object) that wrote it or failed. */
   logs: { level: string; text: string; node?: string; msg?: string }[];
 };
@@ -191,6 +193,7 @@ export const initial: EngineState = {
   metrics: {},
   monitorStates: {},
   frames: {},
+  series: {},
   logs: [],
 };
 
@@ -198,6 +201,7 @@ export type SignalMsg = Extract<ServerMsg, { type: "signal" }>;
 export type FrameMsg = Extract<ServerMsg, { type: "frame" }>;
 export type MetricSeries = { points: [number, number][]; unit?: string };
 export type MonitorReading = { state: MonitorState; t: number; v?: number };
+export type SeriesState = { name: string; kept: number; t: number; v?: number | null | (number | null)[] };
 
 /** Max points kept per metric series (the oldest go first). */
 export const MAX_METRIC_POINTS = 2000;
@@ -436,6 +440,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       metrics: {},
       monitorStates: {},
       frames: {},
+      series: {},
       sampleTimes: {}, // the run's come in run.sample_times; a run with none (a run-once) leaves none
     };
   },
@@ -505,6 +510,10 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   },
   frame: (s, m) => {
     return { ...s, frames: { ...s.frames, [m.node]: m } };
+  },
+  "series.state": (s, m) => {
+    const state: SeriesState = { name: m.name, kept: m.kept, t: m.t, v: m.v };
+    return { ...s, series: { ...s.series, [m.node]: state } };
   },
   signal: (s, m) => {
     // Its history is in `traces` already (useEngine adds it as it arrives); here only the
