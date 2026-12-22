@@ -16,17 +16,19 @@ import {
 } from "./hubs.ts";
 import type { MessageId, Values } from "./messages.ts";
 import { startOf, toSearch } from "./stationLink.ts";
+import { keepChanged } from "./waits.ts";
 
 /** The ways the window goes to another station; `failed`: say an error as a toast. */
 export function stationSwitch(
   failed: (id: MessageId, err: unknown, params?: Values) => void,
   beginOpening?: () => () => void,
 ) {
-  /** Open the page on another station (started first when it isn't running), the flow to open on it in the address. */
+  /** Open the page on another station (started first when it isn't running), the flow to open on it in the address.
+   *  `asked`: the person asked for this station; else one written in code may wait, and the flow opens without it. */
   const switchTo = async (
     to: Place | Which,
     open: OpenedFile | null,
-    o: { use?: boolean; tab?: Window | null; sha256?: string } = {},
+    o: { use?: boolean; tab?: Window | null; sha256?: string; asked?: boolean } = {},
   ) => {
     const start = "where" in to ? startOf(to, rootOf(open)) : to;
     const finish = o.tab ? undefined : beginOpening?.();
@@ -43,7 +45,25 @@ export function stationSwitch(
               : "This station has no .pst or station folder to start. Choose a station from the desktop picker.",
           );
         const digest = "where" in to ? to.sha256 : o.sha256;
-        const started = await startStation(start, digest);
+        const started = await startStation(start, digest, o.asked);
+        if ("waits" in started) {
+          if (!open) {
+            o.tab?.close();
+            failed("simplicial.msg.station-not-started", "This station waits for you to start it.", {
+              station: "name" in to && to.name ? to.name : "the station",
+            });
+            return false;
+          }
+          // The flow without its station, which the address keeps: Run starts it
+          keepChanged(sessionStorage, open, started.changed);
+          const search = toSearch(
+            { open: { hub: open.hub, path: open.path }, start, nostation: true },
+            location.search,
+          );
+          reloadAt(`${location.pathname}?${search}${location.hash}`);
+          navigating = true;
+          return true;
+        }
         station = GUEST ? `${APP_BASE}/ws/station/${started.port}` : (started.ws ?? `ws://localhost:${started.port}`);
       }
       const search = toSearch(

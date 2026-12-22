@@ -159,6 +159,28 @@ export const MESSAGES = msg([
     fix: "Arrange the Board and Save, or correct the `board` key in the .psf by hand.",
   },
   {
+    id: "simplicial.msg.station-waits",
+    level: "info",
+    from: "page",
+    title: "Opened {name}",
+    detail: "{station} starts with your first run",
+    params: { name: "the flow", station: "the station" },
+    meaning:
+      "A station written in code starts by itself only when it is unchanged since you last started it on this computer.",
+    fix: "Press Start station to start it, or Run to start it and run the flow.",
+  },
+  {
+    id: "simplicial.msg.station-changed",
+    level: "info",
+    from: "page",
+    title: "Opened {name}",
+    detail: "{station} starts with your first run. Station changed: {files}",
+    params: { name: "the flow", station: "the station", files: "station.toml" },
+    meaning:
+      "The station's files are not as they were when you last started it on this computer, so it did not start by itself.",
+    fix: "If you expect the change, press Start station, or Run to run the flow too: the station is started as it is now.",
+  },
+  {
     id: "simplicial.msg.flow-without-station",
     level: "info",
     from: "page",
@@ -650,6 +672,14 @@ export const MESSAGES = msg([
     title: "only for this computer: ask by its name (localhost or 127.0.0.1), from its own pages",
     meaning: "The engine answers this only to its own pages on this computer (a guard against other sites).",
     fix: "Open Simplicial at localhost or 127.0.0.1, from the Launcher.",
+  },
+  {
+    id: "simplicial.msg.not-shared",
+    level: "error",
+    from: "server",
+    title: "not available in a shared hub",
+    meaning: "Simplicial does this only for the person at the computer that shares the hub.",
+    fix: "Do it in Simplicial on that computer.",
   },
   {
     id: "simplicial.msg.post-from-page",

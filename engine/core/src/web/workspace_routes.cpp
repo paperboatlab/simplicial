@@ -37,7 +37,7 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
   const std::string& cli = a.cli;
   if (a.gateway.active) {
     if (path != "/__paperboat/workspace" || request->method != "GET")
-      return refuse(403, say("simplicial.msg.not-here"));
+      return refuse(403, say("simplicial.msg.not-shared"));
     std::lock_guard lock(workspace_lock);
     if (!current_workspace.is_object() || current_workspace.value("hub", "") != a.gateway.hub_id)
       return refuse(403, say("simplicial.msg.not-this-folder"));

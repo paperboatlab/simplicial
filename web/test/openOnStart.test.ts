@@ -37,6 +37,13 @@ test("the address after: the flow asked for once; without a station it stays", (
   assert.equal(kept.get("other"), "1");
 });
 
+test("a flow whose station waits keeps what the Start key starts, over a reload", () => {
+  const start = { hub: "h", path: "stations/tank" };
+  const after = fromSearch(`?${afterOpen({ open: { hub: "h", path: "f.psf" }, start, nostation: true }, "")}`);
+  assert.deepEqual(after.start, start);
+  assert.equal(after.nostation, true);
+});
+
 test("package links start the station in the served folder or the explicitly named hub", () => {
   const target = (query: string) => {
     const file = fromSearch(query).open;

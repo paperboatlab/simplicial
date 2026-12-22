@@ -287,6 +287,14 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     if (port <= 0) port = 51301;
   }
 
+  // Nobody asked for this start (a flow was opened): refused, before anything is stopped or built, unless the station
+  // is one that starts by itself (by_itself.cpp). One a person asked for is remembered as it is now, before its build.
+  // Asked again right before anything of the station's runs: it may have been edited since.
+  const auto may_run = [&] { return !opts.by_itself || is_prebuilt_wb || starts_by_itself(dir); };
+  constexpr const char* kWaits = "This station waits for you to start it.";
+  if (!may_run()) return refused(kWaits);
+  if (!is_prebuilt_wb && !opts.by_itself) remember_start(dir);
+
   // Free port if already listening
   if (is_port_listening(port)) {
     std::cout << "[notice] port " << port << " is in use, stopping the station on it…\n";
@@ -438,6 +446,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::string shown;
     const auto in_host = [&]() -> std::optional<std::string> {
       now_at("building", "module");
+      if (!may_run()) return kWaits;  // the station's sources are about to be compiled
       auto host = host_command(dir, manifest, opts.build, [&](std::string_view line) { log_cb("stderr", line); });
       if (!host.error.empty()) return host.error;
       args = std::move(host.command);
@@ -502,10 +511,12 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     }
     now_at("starting", "waiting");
     for (;;) {
+      if (!may_run()) return failed(kWaits);
       const int code = run_once(args, run_cwd, env);
       if (code != core::kRestartExit) return stopped(code);
       std::cout << "restarting " << shown << "…" << std::endl;
       if (!native) {  // its module again: built now if it went stale meanwhile
+        remember_start(dir);  // a restart is a person's own
         if (const auto why = in_host()) return failed(*why);
         with_options();
         now_at("starting", "waiting");
@@ -527,14 +538,17 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::vector<std::pair<std::string, std::string>> env = run_env(manifest, opts);
     env.emplace_back(core::kSupervisedEnv, "1");
     env.emplace_back(core::kServerIdEnv, core::fresh_server_id());  // the same through its restarts, as above
+    env.emplace_back(core::kStartEnv, opts.by_itself ? "by-itself" : "asked");  // remote.cpp, as it loads the code
     std::cout << "simplicial running " << manifest.run << " (" << manifest.language << ") on " << ws_url(port)
               << std::endl;
     now_at("starting", "waiting");
     for (;;) {
+      if (!may_run()) return failed(kWaits);
       const int code = run_once(args, dir, env);
       // a runtime paperboatd can't give (no backend, a broken podman): said, not waited on forever (a stop says nothing)
       if (code != core::kRestartExit) return stopped(code);
       std::cout << "restarting " << manifest.run << "…" << std::endl;
+      remember_start(dir);
     }
   }
 }
