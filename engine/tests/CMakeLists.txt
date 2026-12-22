@@ -149,6 +149,7 @@ add_executable(paperboat_tests
   self_test.cpp
   process_test.cpp
   hubs_test.cpp
+  by_itself_test.cpp
   workspace_test.cpp
   examples_test.cpp
   remote_test.cpp

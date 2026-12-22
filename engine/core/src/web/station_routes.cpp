@@ -68,7 +68,8 @@ int running_host(const fs::path& package, const std::string& sha256) {
 // GET /__paperboat/station/find?hub=&path=<psf> (or &name=&version=): where it is (hubs::find);
 // POST /__paperboat/station/start?hub=&path=<pst or station folder> (or ?name=&version=, an installed one), from
 // the page: `paperboat start` it on a free port, in the background, and answer {port, url} (the page then waits on
-// /__paperboat/status), or, for a .pst already running (its path and digest), that host's; GET /__paperboat/station/
+// /__paperboat/status), or, for a .pst already running (its path and digest), that host's, or {waits} for a station
+// that waits for a person (&asked=1: they asked); GET /__paperboat/station/
 // log?port=: what a start the page asked for wrote.
 ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& cli) {
   const std::string id = query(request->uri, "hub"), rel = query(request->uri, "path");
@@ -198,6 +199,12 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
       return refuse(404, say("simplicial.msg.no-installed-station", {{"name", name}}));
     target = f["found"].value("path", "");
   }
+  // `asked=1`: a person pressed Start or Run. Without it a flow was opened, and a station written in code starts only
+  // when it is what a person started here before; else the page is told that it waits (by_itself.cpp).
+  const bool asked = query(request->uri, "asked") == "1";
+  if (!asked && target.extension() != ".pst" && !StationManager::starts_by_itself(target))
+    return respond(200, "application/json",
+                   json{{"waits", true}, {"changed", StationManager::changed_since_start(target)}}.dump());
   // the package opened again, from this window or another: its host is running, so it is that one, never another
   if (!package_sha256.empty())
     if (const int running = running_host(target, package_sha256); running > 0)
@@ -207,9 +214,10 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   if (port <= 0) return refuse(503, say("simplicial.msg.no-station-port"));
   std::vector<std::pair<std::string, std::string>> env;
   if (!package_sha256.empty()) env.emplace_back("PAPERBOAT_START_PACKAGE_SHA256", package_sha256);
-  const int pid = ProcessRunner::run_detached(
-      {platform::exe_path().string(), "start", target.string(), "--port", std::to_string(port)}, {}, env,
-      start_log(port));
+  std::vector<std::string> argv = {platform::exe_path().string(), "start", target.string(), "--port",
+                                   std::to_string(port)};
+  if (!asked) argv.emplace_back("--by-itself");  // a package that would be built on this computer waits too
+  const int pid = ProcessRunner::run_detached(argv, {}, env, start_log(port));
   if (pid <= 0) return refuse(500, say("simplicial.msg.cant-start", {{"name", target.filename().string()}}));
   return respond(200, "application/json",
                  json{{"port", port}, {"url", "ws://localhost:" + std::to_string(port)}}.dump());

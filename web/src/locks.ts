@@ -8,8 +8,9 @@ export const LOCKED = "A run is in progress: cancel it to edit the flow";
 export const READ_ONLY = "An example is read-only: copy it to change it";
 
 /** Why the flow can't be edited, or "": a run is in progress, the window has no station, or it is an example's. */
-export function editLock(at: { running: boolean; noStation: boolean; example: boolean }): string {
+export function editLock(at: { running: boolean; noStation: boolean; example: boolean; waits?: boolean }): string {
   if (at.running) return LOCKED;
+  if (at.waits) return "The station starts with your first run";
   if (at.noStation) return "No station: open the flow on its station to edit and run it";
   if (at.example) return READ_ONLY;
   return "";

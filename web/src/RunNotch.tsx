@@ -138,6 +138,8 @@ export type RunNotchProps = Next & {
   /** Why the station runs natively, not from its module (hello.native, paperboat#392): a toolkit Paperboat's build image
    *  doesn't carry yet, named. A "native" chip says so; under ⋯, the line in full. */
   native?: string;
+  /** The station has not started: it starts with the first run, or which of its files changed (waits.ts). */
+  waits?: string;
   /** What failed, in words: the run's host's reason (run.finished.error), else "pid1 failed", else the run's own
    *  error when no block failed it. */
   failed?: string;
@@ -278,6 +280,11 @@ export function RunNotch(p: RunNotchProps) {
           )}
           <span className="run-speed">{speed}</span>
           <NotchSep className="before-fidelity" />
+          {p.waits && (
+            <NotchChip className="run-waits" title={p.waits} onClick={p.onRun}>
+              {p.waits}
+            </NotchChip>
+          )}
           {p.native && (
             <NotchChip className="run-native" title={p.native} onClick={toggleMore}>
               native

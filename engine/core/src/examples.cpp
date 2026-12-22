@@ -152,15 +152,21 @@ std::optional<Example> of(const fs::path& path) {
   return std::nullopt;
 }
 
-bool inside(const fs::path& path) {
+bool shipped(const fs::path& path) {
   if (path.empty()) return false;
   const fs::path p = resolved(path);
   if (auto o = opened(); o && at_or_under(p, o->path)) return true;
-  const Listed l = listed();
   for (const auto& r : roots()) {
     if (at_or_under(p, r)) return true;
   }
-  if (!l.roots.empty()) return false;  // the platform says where examples are: no guessing
+  return false;
+}
+
+bool inside(const fs::path& path) {
+  if (path.empty()) return false;
+  if (shipped(path)) return true;
+  const fs::path p = resolved(path);
+  if (!listed().roots.empty()) return false;  // the platform says where examples are: no guessing
   for (fs::path d = p;; d = d.parent_path()) {
     if (checkout(d)) return true;
     if (d == d.parent_path() || d.empty()) return false;

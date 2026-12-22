@@ -551,6 +551,8 @@ int cmd_run(const std::vector<std::string_view>& args) {
       opts.run = true;  // headless: the starter graph once, as `paperboat check` reads it
     } else if (a == "--no-build") {
       opts.build = false;
+    } else if (a == "--by-itself") {
+      opts.by_itself = true;  // the page server's, when a flow was opened and nobody pressed Start
     } else if (a == "--clean") {
       opts.clean = true;
     } else if (a == "--time") {

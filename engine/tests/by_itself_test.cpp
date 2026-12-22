@@ -1,0 +1,240 @@
+// Which stations start with nobody asking (opening a flow): a station written in code only when it is what a person
+// last started here, packages that run from their module as ever (by_itself.cpp, the page server's station/start).
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <optional>
+#include <string>
+#include <thread>
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "paperboat/core/process.hpp"
+#include "paperboat/core/station_manager.hpp"
+
+namespace core = paperboat::core;
+namespace fs = std::filesystem;
+using core::StationManager;
+
+namespace {
+
+void write(const fs::path& file, const std::string& text) {
+  fs::create_directories(file.parent_path());
+  std::ofstream(file, std::ios::binary) << text;
+}
+
+// A folder of this test's own with a computer in it (HOME, PAPERBOAT_HOME) and no `paperboat`; put back after.
+struct Computer {
+  static constexpr const char* kNames[] = {
+      "HOME", "PAPERBOAT_HOME", "PAPERBOAT_BIN", "PAPERBOAT_EXAMPLE", "PAPERBOAT_EXAMPLES_DIR", "PAPERBOAT_START"};
+  std::map<std::string, std::optional<std::string>> was;
+  fs::path root;
+  explicit Computer(const std::string& name)
+      : root(fs::temp_directory_path() / ("pb_by_itself_" + name + "_" + std::to_string(::getpid()))) {
+    for (const char* n : kNames) {
+      const char* v = std::getenv(n);
+      was[n] = v ? std::optional<std::string>(v) : std::nullopt;
+    }
+    fs::remove_all(root);
+    fs::create_directories(root / "home");
+    setenv("HOME", (root / "home").c_str(), 1);
+    setenv("PAPERBOAT_HOME", (root / "home" / "paperboat").c_str(), 1);
+    setenv("PAPERBOAT_BIN", "false", 1);
+    unsetenv("PAPERBOAT_EXAMPLE");
+    unsetenv("PAPERBOAT_EXAMPLES_DIR");
+  }
+  ~Computer() {
+    for (const auto& [n, v] : was) {
+      if (v) setenv(n.c_str(), v->c_str(), 1);
+      else unsetenv(n.c_str());
+    }
+    std::error_code ec;
+    fs::remove_all(root, ec);
+  }
+  Computer(const Computer&) = delete;
+  Computer& operator=(const Computer&) = delete;
+};
+
+fs::path python_station(const fs::path& dir) {
+  write(dir / "station.toml", "[station]\nformat = 0\nname = \"tank\"\nlanguage = \"python\"\nrun = \"server.py\"\n");
+  write(dir / "server.py", "print('tank')\n");
+  return dir;
+}
+
+fs::path cpp_station(const fs::path& dir) {
+  write(dir / "station.toml", "[station]\nformat = 0\nname = \"tank\"\nlanguage = \"cpp\"\n");
+  write(dir / "CMakeLists.txt", "cmake_minimum_required(VERSION 3.24)\n");
+  write(dir / "main.cpp", "int main() {}\n");
+  return dir;
+}
+
+}  // namespace
+
+TEST_CASE("a station written in code starts by itself only as a person last started it") {
+  const Computer pc("record");
+  const fs::path hub = pc.root / "hub";
+  for (const fs::path& dir : {python_station(hub / "stations" / "py"), cpp_station(hub / "stations" / "cpp")}) {
+    INFO(dir);
+    CHECK_FALSE(StationManager::starts_by_itself(dir));  // never started here
+    CHECK(StationManager::changed_since_start(dir).empty());
+    StationManager::remember_start(dir);
+    CHECK(StationManager::starts_by_itself(dir));
+
+    write(dir / "extra.py", "print('more')\n");  // somebody else's edit
+    CHECK_FALSE(StationManager::starts_by_itself(dir));
+    CHECK(StationManager::changed_since_start(dir) == std::vector<std::string>{"extra.py"});
+    fs::remove(dir / "extra.py");
+    CHECK(StationManager::starts_by_itself(dir));
+
+    write(dir / ".venv" / "bin" / "python3", "#!/bin/sh\n");
+    CHECK_FALSE(StationManager::starts_by_itself(dir));
+    fs::remove_all(dir / ".venv");
+
+    // a link that leads out of the folder: what it leads to can't be compared, so it waits every time
+    write(pc.root / "outside.txt", "out");
+    fs::create_symlink(pc.root / "outside.txt", dir / "link");
+    CHECK_FALSE(StationManager::starts_by_itself(dir));
+    StationManager::remember_start(dir);
+    CHECK_FALSE(StationManager::starts_by_itself(dir));
+    fs::remove(dir / "link");
+    StationManager::remember_start(dir);
+    CHECK(StationManager::starts_by_itself(dir));
+  }
+
+  const fs::path cpp = hub / "stations" / "cpp";
+  write(cpp / "CMakeLists.txt", "cmake_minimum_required(VERSION 3.24)\nexecute_process(COMMAND true)\n");
+  CHECK_FALSE(StationManager::starts_by_itself(cpp));  // the build file
+  StationManager::remember_start(cpp);
+  write(cpp / "build-wasm" / "station.wasm", "built");  // what the module build writes there is not a source
+  CHECK(StationManager::starts_by_itself(cpp));
+
+  // a station whose manifest runs a file outside what is compared never starts by itself
+  const fs::path py = hub / "stations" / "py";
+  write(hub / "stations" / "other.py", "print('other')\n");
+  write(py / "station.toml", "[station]\nformat = 0\nname = \"tank\"\nlanguage = \"python\"\nrun = \"../other.py\"\n");
+  StationManager::remember_start(py);
+  CHECK_FALSE(StationManager::starts_by_itself(py));
+}
+
+TEST_CASE("a package that runs from its module starts by itself; a native build never does") {
+  const Computer pc("kinds");
+  const fs::path packaged = cpp_station(StationManager::user_stations_dir() / "tank");
+  CHECK_FALSE(StationManager::starts_by_itself(packaged));  // a folder like any other
+  write(packaged / ".pst-stamp.json", "{}\n");
+  CHECK(StationManager::starts_by_itself(packaged));  // unpacked from a package
+
+  const fs::path elsewhere = cpp_station(pc.root / "hub" / "tank");
+  write(elsewhere / ".pst-stamp.json", "{}\n");  // a folder of a hub says it is a package: it is not
+  CHECK_FALSE(StationManager::starts_by_itself(elsewhere));
+
+  const fs::path native = cpp_station(pc.root / "hub" / "scratchpad");  // the engine's name for a native station
+  StationManager::remember_start(native);
+  CHECK_FALSE(StationManager::starts_by_itself(native));
+}
+
+#ifdef PAPERBOAT_TEST_CLI
+namespace {
+
+std::string read(const fs::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+// The whole answer to a POST of `path` from this computer's page.
+std::string posted(int port, const std::string& path) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(static_cast<uint16_t>(port));
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  std::string out;
+  if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
+    const std::string req = "POST " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
+                            "\r\nX-Paperboat-Page: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    (void)::send(fd, req.data(), req.size(), 0);
+    char buf[4096];
+    for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) out.append(buf, static_cast<std::size_t>(n));
+  }
+  ::close(fd);
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("cli: a start nobody asked for leaves a station that waits alone") {
+  const Computer pc("cli");
+  const fs::path dir = python_station(pc.root / "hub" / "tank");
+  write(dir / "server.py", "open('ran', 'w').write('yes')\n");
+  const auto got = core::ProcessRunner::run_sync(
+      {PAPERBOAT_TEST_CLI, "start", dir.string(), "--port", "23977", "--by-itself"}, pc.root);
+  CHECK(got.exit_code != 0);
+  CHECK((got.stdout_text + got.stderr_text).find("waits for you to start it") != std::string::npos);
+  CHECK_FALSE(fs::exists(dir / "ran"));
+  CHECK_FALSE(fs::exists(pc.root / "home" / "paperboat" / "simplicial-started.json"));
+}
+
+// The check again, at the last moment: the engine that loads a Python or Julia station's code, before it asks paperboatd
+// for anything.
+TEST_CASE("cli: a station nobody asked to start loads nothing that has changed") {
+  const Computer pc("host");
+  const fs::path dir = python_station(pc.root / "hub" / "tank");
+  write(dir / "descriptor.toml", "domain = \"tank\"\n");
+  StationManager::remember_start(dir);
+  write(dir / "server.py", "print('edited since')\n");  // between the start and the load
+  setenv("PAPERBOAT_START", "by-itself", 1);
+  const auto got =
+      core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "host", dir.string(), "--port", "23978"}, pc.root);
+  CHECK(got.exit_code != 0);
+  CHECK((got.stdout_text + got.stderr_text).find("waits for you to start it") != std::string::npos);
+}
+
+TEST_CASE("the page server starts a changed station only when a person asks") {
+  const Computer pc("page");
+  // an app folder of its own: the page (any index.html), and the marks of an engine root
+  write(pc.root / "app" / "web" / "dist" / "index.html", "<!doctype html>");
+  write(pc.root / "app" / "commands.toml", "");
+  fs::create_directories(pc.root / "app" / "engine" / "toolkit");
+  const fs::path hub = pc.root / "hub";
+  const fs::path dir = cpp_station(hub / "stations" / "tank");
+  const fs::path record = pc.root / "home" / "paperboat" / "simplicial-started.json";
+
+  const int port = 24100 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 800);
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", hub.string()}, pc.root / "app",
+      {{"PAPERBOAT_ROOT", (pc.root / "app").string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", "false"}},
+      pc.root / "web.log");
+  REQUIRE(pid > 0);
+  struct Stop {
+    int pid;
+    ~Stop() { core::ProcessRunner::kill_pgid(pid); }
+  } const stop{pid};
+  const std::string route = "/__paperboat/station/start?folder=" + hub.string() + "&path=stations/tank";
+  std::string answer;
+  for (int i = 0; i < 100 && answer.empty(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    answer = posted(port, route);
+  }
+  INFO(read(pc.root / "web.log"));
+  CHECK(answer.find("\"waits\":true") != std::string::npos);
+  CHECK_FALSE(fs::exists(record));
+
+  // the person presses Start: the station is started (its build has no paperboat here and fails), and remembered
+  CHECK(posted(port, route + "&asked=1").find("\"port\":") != std::string::npos);
+  for (int i = 0; i < 200 && !fs::exists(record); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  REQUIRE(fs::exists(record));
+  CHECK(posted(port, route).find("\"port\":") != std::string::npos);
+
+  write(dir / "main.cpp", "int main() { return 1; }\n");  // somebody else's edit
+  const std::string waits = posted(port, route);
+  CHECK(waits.find("\"waits\":true") != std::string::npos);
+  CHECK(waits.find("\"changed\":[\"main.cpp\"]") != std::string::npos);
+}
+#endif

@@ -24,7 +24,7 @@ import type { ShelfPss } from "./flow/librarySearch.ts";
 import { docsUrl } from "./docs.ts";
 import { messageSpec } from "./messages.ts";
 import type { PresenceResponse } from "./presence.ts";
-import { parseStartedStation, sharedStationStartUrl, type StartedStation } from "./stationRouting.ts";
+import { parseStartedStation, sharedStationStartUrl, type StartedStation, type Waiting } from "./stationRouting.ts";
 
 export { parseFlow };
 
@@ -476,8 +476,13 @@ const params = (w: Which) => `?${new URLSearchParams(Object.entries(w).filter((e
 /** The station a flow (or a name) resolves to. */
 export const findStation = async (w: Which): Promise<Finding> =>
   GUEST ? { missing: { name: w.name ?? "" }, looked: [] } : (await ask(`/__paperboat/station/find${params(w)}`)).json();
-/** Start a station (a .pst or folder in a hub, or an installed one by name): its port, once it is on its way. */
-export const startStation = async (w: Which, expectedSha256?: string): Promise<StartedStation> => {
+/** Start a station (a .pst or folder in a hub, or an installed one by name): its port, once it is on its way.
+ *  `asked`: the person pressed Run or a button that says so; without it, one written in code may wait for them. */
+export const startStation = async (
+  w: Which,
+  expectedSha256?: string,
+  asked = false,
+): Promise<StartedStation | Waiting> => {
   let url = `/__paperboat/station/start${params(w)}`;
   // a .pst of a hub or folder, and nothing else asked for
   const root: Root | undefined = w.hub ? { hub: w.hub } : w.folder ? { folder: w.folder } : undefined;
@@ -506,6 +511,7 @@ export const startStation = async (w: Which, expectedSha256?: string): Promise<S
         ? sharedStationStartUrl(root.hub, pst, digest)
         : `/__paperboat/station/start?${new URLSearchParams({ folder: root.folder, path: pst, sha256: digest })}`;
   }
+  if (asked && !GUEST) url += "&asked=1";
   const started = (await (await ask(url, page())).json()) as unknown;
   return parseStartedStation(started, GUEST);
 };
