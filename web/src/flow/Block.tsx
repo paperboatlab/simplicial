@@ -19,6 +19,7 @@ import {
 import { Position, useReactFlow, useStore, useUpdateNodeInternals, type NodeProps } from "@xyflow/react";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { runWord } from "../engine.ts";
+import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
 import { ConnectorsContext, IconWires, Lock, OnBlocks, RunStates, Vars } from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
@@ -55,6 +56,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
     [portKey, id, updateInternals, data.rotation, data.mirror, data.ports, unfolded],
   );
   const hasPlate = (!!def.view?.compact || iconValid(def.view?.icon)) && !missing && !hasStepPorts(def);
+  const gone = missing && lock !== STATION_WAITS; // said on the card: the station is here and has no such block
   const plate = hasPlate && !unfolded;
   const ports = usePortLayout({
     id,
@@ -161,8 +163,8 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
   const card = (
     <BlockCard
       name={missing ? def.type : def.label}
-      kind={def.kind}
-      state={missing ? "missing" : word}
+      kind={missing && !gone ? "" : def.kind} // a waiting block's kind is not known yet
+      state={gone ? "missing" : word}
       commented={commented ? (commentMode === "through" ? "through" : "out") : undefined}
       linked={def.linked}
       linkedId={def.linked ? id : undefined}
@@ -174,7 +176,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
       onFold={toggleUnfold}
       under={under || undefined}
       title={
-        missing
+        gone
           ? `This station has no "${def.type}" block: its params and wires are kept. Replace or delete it.`
           : def.linked
             ? `Linked to station object ${id}: set its properties, or remove it, on the Station`
