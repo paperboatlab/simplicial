@@ -350,6 +350,7 @@ std::string StationManager::status_json(std::string_view filter) {
                 {"dir", b.dir.string()},
                 {"elapsed", std::round(static_cast<double>(now - b.started_at_ms) / 100.0) / 10.0}};
     if (!b.error.empty()) one["error"] = b.error;
+    if (b.error == kStationWaits) one["waits"] = true;
     if (!b.missing.empty()) one["missing"] = b.missing;
     list.push_back(std::move(one));
   }

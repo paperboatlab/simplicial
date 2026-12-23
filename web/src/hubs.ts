@@ -528,6 +528,8 @@ export type Status = {
   stage?: string;
   port: number;
   error?: string;
+  /** "failed" only because nobody asked for the start: the station waits for a person. */
+  waits?: boolean;
   /** Failed for these optional toolkits, not installed: the wait screen offers to install them. */
   missing?: string[];
 };
