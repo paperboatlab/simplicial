@@ -307,6 +307,10 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
       // outputs (a Switch) is an ordinary block instead, sampled on its first output.
       if (node.entry->from && node.entry->from->make)
         node.monitor = made([&] { return node.entry->make(params, text); });
+      if (const auto* recorder = dynamic_cast<const toolkit::SeriesRecorder*>(node.monitor.get())) {
+        node.records = recorder->recording();
+        if (node.records->name.empty()) node.records->name = node.id;
+      }
     } else if (toolkit::has_step_ports(def)) {
       if (!node.entry->from || !node.entry->from->make_step) {
         if (!commented_out) throw GraphError(node.id, "no implementation for step block type: " + type);
@@ -327,6 +331,20 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     node.text = std::move(text);
     ids.push_back(node.id);
     out.nodes.emplace(node.id, std::move(node));
+  }
+
+  // What To series blocks record are signals of the run's results: each name once, and no other block's
+  std::map<std::string, std::string, std::less<>> recorded;
+  for (const auto& id : ids) {
+    const auto& node = out.nodes.at(id);
+    if (!node.records || node.commented) continue;
+    const std::string& name = node.records->name;
+    const auto per_input = out.nodes.find(name.substr(0, name.find('.')));
+    if (name != id &&
+        (out.nodes.contains(name) || (per_input != out.nodes.end() && per_input->second.def.sample_per_input)))
+      throw GraphError(id, id + ": \"" + name + "\" is what another block's samples are called: pick another name");
+    if (const auto [at, fresh] = recorded.emplace(name, id); !fresh)
+      throw GraphError(id, "To series blocks " + at->second + " and " + id + " both record \"" + name + "\"");
   }
 
   // Each story becomes a step node of its own.

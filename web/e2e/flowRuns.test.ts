@@ -92,7 +92,7 @@ test("two flows with blocks of the same name: each shows its own run, opened aga
       .filter({ hasText: new RegExp(`^${name.replace(".", "\\.")}`) })
       .waitFor({ state: "attached" });
   const open = async (name: string) => {
-    await page.locator(".ws-files").click();
+    await page.locator(".ws-well").click(); // the hub's name shows the files
     await page.locator(".hub-fly .file-row").filter({ hasText: name }).click();
     await head(name);
     // the files' card closes itself: an Esc here would stop a run going

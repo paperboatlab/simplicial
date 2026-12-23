@@ -22,6 +22,7 @@
 #include "paperboat/core/cache.hpp"
 #include "paperboat/core/record.hpp"
 #include "paperboat/core/results.hpp"
+#include "paperboat/core/series_file.hpp"
 
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/platform.hpp>
@@ -478,6 +479,8 @@ void Session::State::Messages::graph_run(const json& msg) {
     } catch (...) {
       // its results are still worth keeping without the toolkits
     }
+    if (const json graph = s.graph_with_flow_folder(msg); graph.is_object() && graph.contains("flow_dir"))
+      start.flow_dir = graph.value("flow_dir", "");
     run_results = std::make_shared<RunResults>(std::move(start));
   } catch (const std::exception& err) {
     s.log("warn", std::string("this run's results are not kept: ") + err.what());
@@ -532,6 +535,8 @@ void Session::State::Messages::graph_run(const json& msg) {
       if (m.value("type", "") == "run.finished") {  // before the UI hears it: its next edit is not a tuning
         int mine = number;
         s.live_run.compare_exchange_strong(mine, 0);  // not if a newer run has started meanwhile
+        if (results)
+          for (const auto& warning : results->warnings()) s.log("warn", warning);
         if (results && results->finished()) {  // where its results are kept, for Save results… (simplicial#466)
           json said = m;
           said["results"] = results->summary();
@@ -548,8 +553,17 @@ void Session::State::Messages::graph_run(const json& msg) {
       as_messages(samples);
     })
                                  : Records(nullptr);
-    s.page->run(id, graph, station, variables, settings, emit, sink,
-                {.keys = keys_now, .tune = tune_now, .speed = speed_now}, stop);
+    const std::function<void(const RunDataSource&)> report =
+        results ? std::function<void(const RunDataSource&)>(
+                      [results](const RunDataSource& source) { results->add_source(source); })
+                : nullptr;
+    const LiveRun live{.keys = keys_now,
+                       .tune = tune_now,
+                       .speed = speed_now,
+                       .paced = true,
+                       .report_source = report,
+                       .read_series = series_reader(report)};
+    s.page->run(id, graph, station, variables, settings, emit, sink, live, stop);
   });
 }
 

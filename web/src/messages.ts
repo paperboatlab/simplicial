@@ -518,16 +518,6 @@ export const MESSAGES = msg([
     fix: "Make the hub in Malachite, or with paperboat hub new <name>, then connect to it.",
   },
   {
-    id: "simplicial.msg.malachite-not-opened",
-    level: "error",
-    from: "page",
-    title: "Can't open Malachite",
-    detail: "{error}",
-    params: { error: "why" },
-    meaning: "Malachite couldn't open the hub.",
-    fix: "Read the reason; the Launcher installs Malachite.",
-  },
-  {
     id: "simplicial.msg.launcher-not-opened",
     level: "error",
     from: "page",

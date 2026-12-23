@@ -131,6 +131,7 @@ test("a run's messages go to the flow that asked for it, the station's own to th
   assert.equal(at({ type: "log" }), undefined); // no run goes: the station's line
   assert.equal(at({ type: "run.started", run: "r2" }, "swing"), "balance");
   assert.equal(at({ type: "node.state" }, "swing"), "balance");
+  assert.equal(at({ type: "series.state" }, "swing"), "balance"); // a To series' count is its run's
 });
 
 test("a lost connection fails the run going on another flow too", () => {

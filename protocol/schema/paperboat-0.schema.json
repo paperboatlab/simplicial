@@ -638,6 +638,10 @@
           "type": "string",
           "description": "The id of a text param of names (split on spaces and commas: \"x v theta\") that are the outputs, ids in that order; the first vector input gets one component per name, units by position from a `units` param. Demux's names. (ports_from \"names\" does the same for the inputs: Mux.)"
         },
+        "series_from": {
+          "type": "string",
+          "description": "The id of a text param naming a series' elements (\"x v a\"; a matrix's rows split by \";\") that shapes the outputs, in the unit of the `unit` param: a form with no output gets one port per element; else the first output is a number, a vector with those components, or a matrix. From series' columns."
+        },
         "elementwise": {
           "type": "boolean",
           "description": "It works element by element: its signal ports take vectors too (they are marked broadcast), scalars broadcast, and with any vector in, its outputs are vectors of that length, one instance per element. Absent: false."
@@ -1632,6 +1636,98 @@
       "required": ["type", "run", "seeds"],
       "additionalProperties": false
     },
+    "run.recorded": {
+      "description": "A To series block took its first sample: its samples in the results are the signal `name`, and `file`, when set, holds that signal alone once the run ends. The page needs nothing of it.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "run.recorded"
+        },
+        "run": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string",
+          "description": "The block's id."
+        },
+        "name": {
+          "type": "string",
+          "description": "The signal's name in the run's results."
+        },
+        "interpolation": {
+          "enum": ["linear", "hold"]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1,
+          "maxItems": 2,
+          "description": "[n] for a vector, [rows, columns] for a matrix; absent for a number."
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A vector's component names."
+        },
+        "file": {
+          "type": "string",
+          "description": "Written too, as a results file of its own."
+        }
+      },
+      "required": ["type", "run", "node", "name", "interpolation"],
+      "additionalProperties": false
+    },
+    "series.state": {
+      "description": "What a To series has kept, during a run (at most ~20 a second) and at its end: its tile on the Board shows it. Not recorded.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "series.state"
+        },
+        "run": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string",
+          "description": "The block's id."
+        },
+        "name": {
+          "type": "string"
+        },
+        "kept": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Samples kept so far (at most the block's limit)."
+        },
+        "t": {
+          "type": "number"
+        },
+        "v": {
+          "description": "The last one's value: a number, or a vector's or matrix's elements row-major. A NaN is null.",
+          "oneOf": [
+            {
+              "type": ["number", "null"]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": ["number", "null"]
+              }
+            }
+          ]
+        }
+      },
+      "required": ["type", "run", "node", "name", "kept", "t"],
+      "additionalProperties": false
+    },
     "run.speed": {
       "description": "Both ways (#219). UI \u2192 station: the speed changed during a run; the run goes on from where it is at this speed (between runs it is ignored; one out of range is refused with a log error). Station \u2192 UI: the run took it, from now on at this speed.",
       "type": "object",
@@ -1807,6 +1903,8 @@
             "run.finished",
             "run.sample_times",
             "run.seeds",
+            "run.recorded",
+            "series.state",
             "run.speed",
             "signal",
             "signals",
@@ -2025,6 +2123,30 @@
           },
           "then": {
             "$ref": "#/$defs/run.seeds"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.recorded"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/run.recorded"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "series.state"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/series.state"
           }
         },
         {
