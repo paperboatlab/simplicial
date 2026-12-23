@@ -9,7 +9,7 @@ Use this to work on one flow from two windows.
 
 The head says **Live · saved**, and how many windows are connected. Changes save by themselves.
 
-> [!note] Screenshot placeholder: simplicial-edit-live
+> [!note] Screenshot placeholder: simplicial-edit-a-flow-together-live
 > **Shows:** the Flow panel in live editing.
 >
 > **State:** two windows connected, the flow saved.

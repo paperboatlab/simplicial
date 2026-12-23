@@ -2,7 +2,7 @@
 
 Use this to show a flow or a result in a report.
 
-1. Press {kbd}`Alt S`, or choose {menu}`View > Screenshot and annotate…`.
+1. Choose {menu}`View > Screenshot and annotate…`, or press {kbd}`Ctrl K` and choose it.
 2. Choose the window, a panel or a region.
 3. Mark it up.
 4. Press {kbd}`Ctrl C` to copy, or {kbd}`Ctrl S` to save.

@@ -9,7 +9,7 @@ Use this to compute a flow and look back over the run.
 
 By default the run goes as fast as it can. The Scope, the Board and the Station then show where it ended, and the replay plays it back.
 
-> [!note] Screenshot placeholder: simplicial-run-replay-controls
+> [!note] Screenshot placeholder: simplicial-run-and-replay-controls
 > **Shows:** the run controls, open, after a run.
 >
 > **State:** the getting-started flow, run once, replay paused halfway.

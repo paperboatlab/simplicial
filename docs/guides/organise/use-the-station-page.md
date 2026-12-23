@@ -9,7 +9,7 @@ Use this to see which station you are on and to get at its flows.
 
 The chosen flow or station opens.
 
-> [!note] Screenshot placeholder: simplicial-station-page
+> [!note] Screenshot placeholder: simplicial-use-the-station-page-page
 > **Shows:** the station page.
 >
 > **State:** a hub with a station and two flows open on it.

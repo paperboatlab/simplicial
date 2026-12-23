@@ -63,7 +63,7 @@ Every run starts with an empty tank, because every run makes a new `Tank`.
 
 The old golden result in `expected.json` no longer matches, so update it before you use `paperboat check tank`.
 
-> [!note] Screenshot placeholder: simplicial-tutorial-tank
+> [!note] Screenshot placeholder: simplicial-python-tank-station-flow
 > **Shows:** the Flow page with the Number, Tank and Graph, and the plot.
 >
 > **State:** the tank station after one run.

@@ -10,7 +10,7 @@ A flow remembers its station. Use this when Simplicial asks about it.
 
 The flow runs on its station.
 
-> [!note] Screenshot placeholder: simplicial-station-not-found
+> [!note] Screenshot placeholder: simplicial-open-a-flow-on-its-station-not-found
 > **Shows:** the notice for a station that was not found.
 >
 > **State:** a flow whose .pst has been moved.

@@ -11,7 +11,7 @@ Use this to study signals over time.
 
 The Scope shows each signal against time, with the cursors' differences.
 
-> [!note] Screenshot placeholder: simplicial-scope-cursors
+> [!note] Screenshot placeholder: simplicial-plot-with-the-scope-cursors
 > **Shows:** a Scope with two traces and two cursors.
 >
 > **State:** the getting-started flow, run once, cursors on.

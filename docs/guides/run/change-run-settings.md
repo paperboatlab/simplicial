@@ -11,7 +11,7 @@ Use this to set how long a run lasts and how accurately it is computed.
 
 The flow keeps in its file only what differs from its station.
 
-> [!note] Screenshot placeholder: simplicial-run-settings
+> [!note] Screenshot placeholder: simplicial-change-run-settings-dialog
 > **Shows:** the Run settings dialog.
 >
 > **State:** solver RK45 chosen.

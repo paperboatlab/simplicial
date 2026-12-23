@@ -15,17 +15,11 @@
 
 ## Elsewhere
 
-| Item | Where | Meaning |
-| --- | --- | --- |
-| Theme | General, or {menu}`View > Theme` | Light, Dark or System; kept for every app |
-| Interface scale | General | Compact (75 %), Default or Large (125 %) |
-| Open other apps' files | General | in this window, or a new one |
-| Keep the previous app running | General | minutes, default 10; 0 stops it at once |
-| Switch hub…, Close hub | Hub | the hub's name and folder; its other settings are set in Malachite |
+Theme, interface scale and how other apps open are on **General**, the same in every app: [Settings in every app](pb:paperboat/reference/settings). The theme is also under {menu}`View > Theme`. In a hub, **Hub** has **Switch hub…** and **Close hub**; the hub's other settings are set in Malachite.
 
 **Choose a station…** also opens by itself when Simplicial starts with no file.
 
 ## See also
 
-- [Settings in every app](pb:paperboat/user/settings)
+- [Settings in every app](pb:paperboat/reference/settings)
 - [[reference/interface]]

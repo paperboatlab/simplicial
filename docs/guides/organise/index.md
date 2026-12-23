@@ -4,10 +4,12 @@ A flow is a file that points to its station. These pages cover opening, saving a
 
 **Tasks**
 
-- [[guides/organise/open-and-save|Open and save]]: folders, files and what gets saved.
-- [[guides/organise/open-a-flow-on-its-station|Open a flow on its station]]: what happens when they do not match.
-- [[guides/organise/use-the-station-page|Use the station page]]: a station's flows, recent files and import.
-- [[guides/organise/work-in-a-hub|Work in a hub]]: flows and stations in a Malachite hub.
+```toctree
+[[guides/organise/open-and-save|Open and save: folders, files and what gets saved]]
+[[guides/organise/open-a-flow-on-its-station|Open a flow on its station: what happens when they do not match]]
+[[guides/organise/use-the-station-page|Use the station page: a station's flows, recent files and import]]
+[[guides/organise/work-in-a-hub|Work in a hub: flows and stations in a Malachite hub]]
+```
 
 **Concepts**
 
@@ -17,13 +19,6 @@ A flow is a file that points to its station. These pages cover opening, saving a
 
 - [[reference/formats|File formats]]: the .psf and .pss files.
 - [[reference/station-files|Station files]]: the .pst package.
-
-```toctree
-[[guides/organise/open-and-save]]
-[[guides/organise/open-a-flow-on-its-station]]
-[[guides/organise/use-the-station-page]]
-[[guides/organise/work-in-a-hub]]
-```
 
 ## See also
 

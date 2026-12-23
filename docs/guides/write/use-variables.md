@@ -10,7 +10,7 @@ Use this when several settings need one value, or to change a value while a run 
 
 The setting shows the variable's name in an outline. Point at a variable to see the blocks that use it.
 
-> [!note] Screenshot placeholder: simplicial-variables-card
+> [!note] Screenshot placeholder: simplicial-use-variables-card
 > **Shows:** the Variables card with two variables, one opened.
 >
 > **State:** a number `kp` with tunable on, and a formula `kp / 5`.

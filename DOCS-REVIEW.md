@@ -1,6 +1,6 @@
 # Docs 1.0.0: review
 
-Branch `docs/1.0.0`. Remove this file before merging. 71 pages, 18 screenshot placeholders. Docs check: 0 errors, 19 warnings (all `pb:` links into guides that are not exported here). Help ids: 125 of 125 (non-kit) resolve, all on a section.
+Branch `docs/1.0.0`. Remove this file before merging. 71 pages, 18 screenshot placeholders. Docs check with all five guides: 0 errors, 0 warnings. Help ids: 125 of 125 (non-kit) resolve, all on a section.
 
 **Nothing here was tried in a window.** Facts come from the code. What could be run from the command line was run; see the next section.
 
@@ -62,10 +62,6 @@ Site base: `https://paperboatlab.org/apps/simplicial/`. The base address itself 
 | `engine/core/include/paperboat/core/remote.hpp:27` | `docs/stations.md` | `docs/reference/python-julia-api.md` |
 | `engine/core/src/main.cpp:271` | `docs/stations.md` | `docs/reference/commands.md` (the note on what a library prints at load was left out: drop the pointer) |
 | `engine/bench/README.md:49`, `engine/bench/numbers/motor_msd_lumped.cpp:1`, `motor_msdpid.cpp:1` | `docs/stations.md` | `docs/technical/station-modules.md` |
-| Paperboat `docs/technical/packages.md:50`, `toolkits.md:25` | `technical_manual.html`, "The toolkit plugin ABI" | `technical/toolkit-plugins.html` |
-| Paperboat `docs/technical/api.md:36` | `technical_manual.html` | `technical/index.html` |
-| Paperboat `docs/technical/stations.md:3` | `stations.html` | `guides/stations/index.html` |
-| Paperboat `docs/user/apps/simplicial.md:3` | the old page names, as text | the new categories |
 
 ## What changed
 
@@ -192,22 +188,22 @@ Every other page is new.
 | --- | --- | --- |
 | `simplicial-getting-started-window` | `getting-started.md` | the whole Simplicial window in Navigator, on the Flow page. |
 | `simplicial-getting-started-result` | `getting-started.md` | the Flow page with the finished loop and the Scope's two traces. |
-| `simplicial-station-not-found` | `guides/organise/open-a-flow-on-its-station.md` | the notice for a station that was not found. |
-| `simplicial-station-page` | `guides/organise/use-the-station-page.md` | the station page. |
-| `simplicial-run-settings` | `guides/run/change-run-settings.md` | the Run settings dialog. |
-| `simplicial-toolkits-window` | `guides/run/install-toolkits.md` | the Toolkits window. |
-| `simplicial-run-replay-controls` | `guides/run/run-and-replay.md` | the run controls, open, after a run. |
-| `simplicial-scope-cursors` | `guides/see-results/plot-with-the-scope.md` | a Scope with two traces and two cursors. |
+| `simplicial-open-a-flow-on-its-station-not-found` | `guides/organise/open-a-flow-on-its-station.md` | the notice for a station that was not found. |
+| `simplicial-use-the-station-page-page` | `guides/organise/use-the-station-page.md` | the station page. |
+| `simplicial-change-run-settings-dialog` | `guides/run/change-run-settings.md` | the Run settings dialog. |
+| `simplicial-install-toolkits-window` | `guides/run/install-toolkits.md` | the Toolkits window. |
+| `simplicial-run-and-replay-controls` | `guides/run/run-and-replay.md` | the run controls, open, after a run. |
+| `simplicial-plot-with-the-scope-cursors` | `guides/see-results/plot-with-the-scope.md` | a Scope with two traces and two cursors. |
 | `simplicial-save-results` | `guides/see-results/save-results.md` | the Save results dialog. |
-| `simplicial-board-arrange` | `guides/see-results/use-the-board.md` | the Board while arranging. |
-| `simplicial-station-3d` | `guides/see-results/watch-the-station.md` | the Station panel in 3D. |
-| `simplicial-edit-live` | `guides/share/edit-a-flow-together.md` | the Flow panel in live editing. |
-| `simplicial-make-package` | `guides/share/make-a-package.md` | the Make a package dialog. |
-| `simplicial-add-block-library` | `guides/write/add-and-wire-blocks.md` | the Block library dialog, with **All** chosen at the left. |
-| `simplicial-station-object-properties` | `guides/write/edit-station-objects.md` | the Station panel in 3D with an object's properties open. |
-| `simplicial-variables-card` | `guides/write/use-variables.md` | the Variables card with two variables, one opened. |
-| `simplicial-tutorial-loop-board` | `tutorials/closed-loop-control.md` | the Board with a Graph, a Display and a Lamp, and the Variables card. |
-| `simplicial-tutorial-tank` | `tutorials/python-tank-station.md` | the Flow page with the Number, Tank and Graph, and the plot. |
+| `simplicial-use-the-board-arrange` | `guides/see-results/use-the-board.md` | the Board while arranging. |
+| `simplicial-watch-the-station-3d` | `guides/see-results/watch-the-station.md` | the Station panel in 3D. |
+| `simplicial-edit-a-flow-together-live` | `guides/share/edit-a-flow-together.md` | the Flow panel in live editing. |
+| `simplicial-make-a-package-dialog` | `guides/share/make-a-package.md` | the Make a package dialog. |
+| `simplicial-add-and-wire-blocks-library` | `guides/write/add-and-wire-blocks.md` | the Block library dialog, with **All** chosen at the left. |
+| `simplicial-edit-station-objects-properties` | `guides/write/edit-station-objects.md` | the Station panel in 3D with an object's properties open. |
+| `simplicial-use-variables-card` | `guides/write/use-variables.md` | the Variables card with two variables, one opened. |
+| `simplicial-closed-loop-control-board` | `tutorials/closed-loop-control.md` | the Board with a Graph, a Display and a Lamp, and the Variables card. |
+| `simplicial-python-tank-station-flow` | `tutorials/python-tank-station.md` | the Flow page with the Number, Tank and Graph, and the plot. |
 
 ## Possible app bugs
 
@@ -220,16 +216,30 @@ Every other page is new.
 - The optimization toolkit's main branch solves `nlp` with NLopt; its release (0.2.3) uses Ipopt. The docs describe the release. If a new release is out by 1.0.0, change the `nlp` row in Blocks and the line in Install a toolkit.
 - Open issues a user can meet: #655 (two starts take one port), #618 (a run on the Scratchpad ends an open window's), #630 (Restore/Replace strips settings from 0.9.0 flows), #604 (no Delete or Trash in Files).
 
-## Reader limitations
+## Links
 
-- A toctree cannot be hidden, so category pages show each task title twice.
-- The site build opens `getting-started.html` for the guide on its own; the hub's `start` now agrees.
-
-## Links not confirmed
-
-- `pb:paperboat/...`, `pb:julix/...`, `pb:articula/...`, `pb:malachite/...`: checked against each repo's `docs/1.0.0` tree where it exists, not by the export. `paperboat/user/shortcuts`, `settings`, `commands` and `messages-launcher` are still on old paths there and may move; Malachite's reference blocks point at the same ones.
-- `https://paperboatlab.org/toolkits/<name>/`: all 14 answered 200 on 2026-12-23.
+Checked with all five guides' `docs/1.0.0` exported together and `--guides` given: every `pb:` link written in a page, with its heading, resolves. The shared line that a `reference` block draws still links old Paperboat pages (below). `https://paperboatlab.org/toolkits/<name>/`: all 14 answered 200 on 2026-12-23.
 
 ## Meant for 1.0.0 but not on main
 
 Open pull requests, not documented: #696 (version 0.12.3), #695, #683 and #682 (C++ and Python levels), #680 (peer marks), #678 (app.toml), #648 (start-up phases). Issues that may be 1.0.0: #456 (rename the C++ names; it would change `reference/cpp-api.md`), #229 (code generation), #462 (F1 opens a docs panel), #542 and #466 (results).
+
+## Cross-check of the five guides
+
+Changed:
+
+- Six broken links to Paperboat's old pages now point at its 1.0.0 pages.
+- `guides/share/take-a-screenshot`: {kbd}`Alt S` removed; the screenshot commands have no key (`docs/export/commands.json`).
+- `reference/shortcuts`: {kbd}`Ctrl J`, the Board drawer of the Commander view (`web/src/menus.ts`), which Paperboat's page leaves to this guide.
+- `reference/settings`: the table of shared settings is now a link to Paperboat's.
+- `guides/share/make-a-package`: the dialog's shared defaults moved to Paperboat's Make a package page.
+- `guides/share/work-in-a-shared-hub`: guests forward the share's port over SSH.
+- `with-other-apps`: Julix's variables also go when its session restarts.
+- Category pages: descriptions are the contents list's labels, so titles no longer show twice. 15 screenshot placeholders renamed to `simplicial-<page>-<what>`.
+- `main` has since moved to ded2ce7 (#695, flow runs reopen); its pages were not rechecked against it.
+
+**App bug (Malachite's reader, `shared/reader/reference.ts`), affects the four app guides:** the line a `reference` block writes about shared entries links `user/shortcuts`, `user/commands`, `user/settings` and `user/messages-launcher` in the Paperboat guide. At 1.0.0 those pages are `reference/...`, so 16 links (four in each app guide) lead nowhere on the site. The export's `--check` does not report them. No docs change can fix it without stand-in pages at the old addresses.
+
+To check by hand:
+
+- [ ] `reference/shortcuts`: {kbd}`Ctrl J` in the Commander view.

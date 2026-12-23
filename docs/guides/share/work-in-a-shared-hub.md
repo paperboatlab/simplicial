@@ -3,7 +3,7 @@
 Use this when a hub is shared and several people use it.
 
 1. The host shares the hub with `paperboat share`.
-2. The others open the address the host gives.
+2. The others open the address the host gives. From another computer they first forward the share's port over SSH ([Share a hub](pb:paperboat/guides/hubs/share)).
 3. Open a saved flow.
 4. Edit and run it.
 

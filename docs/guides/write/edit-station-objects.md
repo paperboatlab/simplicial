@@ -10,7 +10,7 @@ Use this to change what is simulated: a mass, a length, a link between two objec
 
 The view shows the new values. A changed property has a dot; the flow keeps the change, not the station.
 
-> [!note] Screenshot placeholder: simplicial-station-object-properties
+> [!note] Screenshot placeholder: simplicial-edit-station-objects-properties
 > **Shows:** the Station panel in 3D with an object's properties open.
 >
 > **State:** the Cart-Pole example, copied; one property changed.

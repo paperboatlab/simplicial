@@ -12,7 +12,7 @@ Each monitor block has its instrument on the Board, and the run fills it.
 
 The layout is saved in the flow file. A station can give a layout of its own.
 
-> [!note] Screenshot placeholder: simplicial-board-arrange
+> [!note] Screenshot placeholder: simplicial-use-the-board-arrange
 > **Shows:** the Board while arranging.
 >
 > **State:** a Graph, a Display, a Lamp and a Switch.

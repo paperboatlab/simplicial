@@ -7,6 +7,8 @@ On a Mac, {kbd}`Cmd` takes the place of {kbd}`Ctrl`. {kbd}`Ctrl /` in Simplicial
 ```reference keys
 ```
 
+In the Commander view, {kbd}`Ctrl J` shows or hides the Board drawer.
+
 ## Flow canvas
 
 {kbd}`?` on the canvas lists these.
@@ -52,5 +54,5 @@ These keys work on the Scope that has the focus.
 
 ## See also
 
-- [Shortcuts in every app](pb:paperboat/user/shortcuts)
+- [Shortcuts in every app](pb:paperboat/reference/shortcuts)
 - [[reference/commands]]

@@ -45,4 +45,4 @@ The window is served on `http://127.0.0.1:30471`. A station started from a termi
 ## See also
 
 - [[guides/run/run-from-the-command-line]]
-- [Commands in every app](pb:paperboat/user/commands)
+- [Commands in every app](pb:paperboat/reference/commands)

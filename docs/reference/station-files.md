@@ -76,4 +76,4 @@ A `.pst` is a zip file. `PACKAGE.json` lists its format, name, version, language
 
 - [[reference/formats]]
 - [[guides/share/pack-a-station]]
-- [Packages (Paperboat)](pb:paperboat/technical/packages)
+- [Packages (Paperboat)](pb:paperboat/concepts/packages)

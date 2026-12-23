@@ -11,7 +11,7 @@ Use this to build a flow on the Flow page.
 
 The wire joins the two ports. A setting bound to a variable shows its name in an outline.
 
-> [!note] Screenshot placeholder: simplicial-add-block-library
+> [!note] Screenshot placeholder: simplicial-add-and-wire-blocks-library
 > **Shows:** the Block library dialog, with **All** chosen at the left.
 >
 > **State:** a new flow; the search field empty.

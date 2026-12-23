@@ -28,7 +28,7 @@ A toolkit without a WebAssembly plugin is built on your computer, with CMake and
 
 In the scratchpad, a WebAssembly toolkit's blocks read only the folder you have open. A file setting is relative to that folder.
 
-> [!note] Screenshot placeholder: simplicial-toolkits-window
+> [!note] Screenshot placeholder: simplicial-install-toolkits-window
 > **Shows:** the Toolkits window.
 >
 > **State:** one toolkit installed, the registry listed.

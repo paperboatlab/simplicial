@@ -115,4 +115,4 @@ CMake Error at CMakeLists.txt:13 (find_package):
 ## See also
 
 - [[reference/messages]]
-- [Messages of the Launcher](pb:paperboat/user/messages-launcher)
+- [Messages of the Launcher](pb:paperboat/reference/messages/launcher)

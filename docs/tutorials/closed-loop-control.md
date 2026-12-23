@@ -31,7 +31,7 @@ Both settings now show the variable's name in an outline.
 
 The Graph follows each change at once, because the variables are tunable. A higher `kp` answers faster and overshoots; a lower `ki` settles on the set value more slowly. The Lamp lights when the output passes 0.95.
 
-> [!note] Screenshot placeholder: simplicial-tutorial-loop-board
+> [!note] Screenshot placeholder: simplicial-closed-loop-control-board
 > **Shows:** the Board with a Graph, a Display and a Lamp, and the Variables card.
 >
 > **State:** a paced run near its end, kp changed once.
