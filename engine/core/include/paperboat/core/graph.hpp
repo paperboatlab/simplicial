@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+#include <paperboat/toolkit/series_data.hpp>
+
 #include "paperboat/core/station.hpp"
 
 namespace paperboat::toolkit {
@@ -38,6 +40,7 @@ struct Node {
   const toolkit::Model* model = nullptr;      // ... when it is a Model: its outputs are outputs(t, x, in) (#256)
   const toolkit::NumericModel* numeric_model = nullptr;  // ... and a Model of numbers: outputs_into (#258)
   std::unique_ptr<toolkit::Block> monitor;    // monitors that convert what they show
+  std::optional<toolkit::SeriesRecording> records = {};  // To series: what its input is recorded as
   toolkit::Values params = {};                // what it was made with, to make it again
   toolkit::Config text = {};
   // An elementwise block fed a vector runs as lanes (toolkit::make_lanes): how many (0: the

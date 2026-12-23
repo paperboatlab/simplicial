@@ -26,6 +26,7 @@
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/record.hpp"
 #include "paperboat/core/results.hpp"
+#include "paperboat/core/series_file.hpp"
 
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/platform.hpp>
@@ -339,6 +340,7 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
                        .module = station_module_path(),
                        .guaranteed = !info.rebuilds,  // a station's module, in Paperboat's station host
                        .target = target.value_or(std::filesystem::path())};
+    if (!page.initial_flow.empty()) given.flow_dir = page.initial_flow.parent_path();
     try {
       RunSettings run = info.run;
       run.real_time = false;
@@ -378,12 +380,19 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
   })
                                : Records(nullptr);
   if (!page.initial_flow.empty()) graph["flow_dir"] = page.initial_flow.parent_path().generic_string();
-  auto status = page.run("run-1", graph, station_objects, variables, settings, emit, sink, {.paced = false}, {});
+  const std::function<void(const RunDataSource&)> report =
+      results ? std::function<void(const RunDataSource&)>(
+                    [&results](const RunDataSource& source) { results->add_source(source); })
+              : nullptr;
+  const LiveRun live{.paced = false, .report_source = report, .read_series = series_reader(report)};
+  auto status = page.run("run-1", graph, station_objects, variables, settings, emit, sink, live, {});
   out.flush();  // a host may end the process right after (the Python bindings do)
   if (results && !results->error().empty()) {
     std::cerr << "error: this run's results are not kept: " << results->error() << '\n';
     said = true;
   }
+  if (results)
+    for (const auto& warning : results->warnings()) std::cerr << "warning: " << warning << '\n';
   if (target && !(results && results->finished() && results->error().empty())) {
     if (!said) std::cerr << "error: no results written to " << target->string() << '\n';
     status = "failed";

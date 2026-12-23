@@ -218,6 +218,8 @@ export type BlockDef = {
   inputs_from?: string;
   /** The id of a text param of names (split on spaces and commas: "x v theta") that are the outputs, ids in that order; the first vector input gets one component per name, units by position from a `units` param. Demux's names. (ports_from "names" does the same for the inputs: Mux.) */
   outputs_from?: string;
+  /** The id of a text param naming a series' elements ("x v a"; a matrix's rows split by ";") that shapes the outputs, in the unit of the `unit` param: a form with no output gets one port per element; else the first output is a number, a vector with those components, or a matrix. From series' columns. */
+  series_from?: string;
   /** It works element by element: its signal ports take vectors too (they are marked broadcast), scalars broadcast, and with any vector in, its outputs are vectors of that length, one instance per element. Absent: false. */
   elementwise?: boolean;
   /** false: its outputs this step don't depend on its inputs this step (an integrator, a delay), so a feedback loop may pass through it. Absent: true. */
@@ -974,6 +976,34 @@ export type ServerMsg =
       /** Its seed as used. */
       seed: number;
     }[];
+  }
+  | {
+    type: "run.recorded";
+    run: string;
+    /** The block's id. */
+    node: string;
+    /** The signal's name in the run's results. */
+    name: string;
+    interpolation: "linear" | "hold";
+    unit?: string;
+    /** [n] for a vector, [rows, columns] for a matrix; absent for a number. */
+    shape?: number[];
+    /** A vector's component names. */
+    labels?: string[];
+    /** Written too, as a results file of its own. */
+    file?: string;
+  }
+  | {
+    type: "series.state";
+    run: string;
+    /** The block's id. */
+    node: string;
+    name: string;
+    /** Samples kept so far (at most the block's limit). */
+    kept: number;
+    t: number;
+    /** The last one's value: a number, or a vector's or matrix's elements row-major. A NaN is null. */
+    v?: number | null | (number | null)[];
   }
   | {
     type: "run.speed";

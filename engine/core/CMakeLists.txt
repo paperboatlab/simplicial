@@ -65,6 +65,7 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/subsystems.cpp
   src/record.cpp
   src/results_sink.cpp
+  src/series_file.cpp
   src/main.cpp
   ${PAPERBOAT_PROCESS_SOURCE}
   src/station_manager/ports.cpp

@@ -12,7 +12,7 @@ motor-msd cvode 5a6c9622c9d32a22 1052
 motor-msd rk4 8b24cfe58b1bdb95 12004
 motor-msd rk45 57881b5f06d6fb29 668
 parity-models cvode ee6dfca5bd75a386 1776
-parity-models rk4 3ff143de8830b6ff 12028
+parity-models rk4 25d4bb0ff0044db2 12028
 parity-models rk45 e66674f2990a3676 544
 pid-position cvode 64af72096785f056 1044
 pid-position rk4 f42846bd961d6791 12004

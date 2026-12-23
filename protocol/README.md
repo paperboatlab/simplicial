@@ -43,6 +43,8 @@ Default address: `ws://localhost:51301`.
 | `toolkits.status` | `toolkits: ToolkitStatus[]`, `changed?`  | when an optional toolkit's installation or busy state changes, and after a package change made anywhere (`changed`: the toolkits `added` and `removed`, the `package` and where it came `from`, paperboat#258). `ToolkitStatus.blocks` lists the block types a toolkit provides (as the package index says), so the UI names the toolkit to install for a missing block; on an installed toolkit, `ToolkitStatus.plugin` is the host plugin the engine loads for it, `"wasm"` or `"native"` (#426), as in `hello` |
 | `run.finished` | `run: string`, `status: "done" \| "failed" \| "cancelled"`, `integrated?: "none" \| "clock" \| "solver"` (how the solver took part), `error?: string` (why it failed, when its host knows: a station module out of memory), `stopped_by?: Person` (who stopped a watched run) | when a run ends |
 | `run.sample_times` | `run: string`, `nodes: { [id]: { kind: "continuous" \| "discrete" \| "constant", period?: number, offset?: number } }` | when a run on a clock starts (#126): each block's and station object's sample time, resolved as Simulink's (a monitor isn't listed). The Flow's sample-time overlay colours blocks by it |
+| `run.recorded` | `run: string`, `node: string`, `name: string`, `interpolation: "linear" \| "hold"`, `unit?: string`, `shape?: number[]`, `labels?: string[]`, `file?: string` | when a To series block takes its first sample: its samples in the run's results are the signal `name` (a vector's or matrix's elements row-major, `shape` saying which), and `file`, when set, holds that signal alone once the run ends |
+| `series.state` | `run: string`, `node: string`, `name: string`, `kept: number`, `t: number`, `v?: number \| number[]` | what a To series has kept, at most ~20 a second and once more when the run ends: the samples kept (at most its limit) and the last one, for its tile. Not recorded |
 | `analysis.result` | `id: string`, `analysis: string`, `result?: unknown`, `error?: string` | the answer to `analysis.request` ([paperboat#370](https://github.com/paperboatlab/paperboat/issues/370)): the analysis's own result (its toolkit's panel reads it), or why there is none |
 
 ## UI → Station
@@ -133,6 +135,11 @@ A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `na
   // "units" param ("m m/s rad") gives each a unit by position. Demux's "names". With
   // ports_from "names" the same goes for the inputs (Mux). Bad names fail the run on the block.
   "outputs_from": "names",
+  // optional: the id of a text param naming a series' elements ("x v a"; a matrix's rows split
+  // by ";") that shapes the outputs, in the unit of the "unit" param. A form with no output gets
+  // one port per element; else the first output is a number, a vector with those components, or a
+  // matrix. From series' "columns".
+  "series_from": "columns",
   // optional: the block works element by element (Gain, Sum, Integrator, PID…). Its signal
   // ports carry "broadcast": true and also join a vector port. With a vector in, the station
   // runs it once per element and its outputs are vectors of that length; with numbers, as
