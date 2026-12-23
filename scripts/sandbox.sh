@@ -20,7 +20,8 @@ owned=("$me" "$me/.local" "$me/.config" "$me/Documents" "/run/user/$(id -u)" /tm
   "$me/.cache" "$me/.cache/pbs" "${XDG_CACHE_HOME:-$me/.cache}/pbs")  # pbs holds the sandboxes: one is a folder in it
 # PAPERBOAT_* it doesn't set itself: only these, programs and inputs a test runs or reads; every other one is dropped
 # (a running Launcher's socket, your own data folders) and --check refuses a path in one outside the sandbox
-keep=(PAPERBOATD PAPERBOAT_BIN PAPERBOAT_EXAMPLES_DIR PAPERBOAT_E2E_BACKGROUND)  # the last: the e2e behind your windows (macos-test.sh)
+# PAPERBOAT_DOWNLOADS: the archives a station's configure reads (engine/cmake/pins.cmake)
+keep=(PAPERBOATD PAPERBOAT_BIN PAPERBOAT_EXAMPLES_DIR PAPERBOAT_DOWNLOADS PAPERBOAT_E2E_BACKGROUND)  # the last: the e2e behind your windows (macos-test.sh)
 kept() { case " ${keep[*]} PAPERBOAT_SANDBOX " in *" $1 "*) return 0 ;; esac; return 1; }
 
 # your desktop: a display, session bus or compositor socket of yours lets a sandboxed app (an e2e's Electron) open
