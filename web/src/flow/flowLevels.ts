@@ -12,7 +12,6 @@ export function useFlowLevels(
   wanted: string | null,
   setLevel: (level: string | null) => void,
   nodes: FlowNode[],
-  edges: Wire[],
   setNodes: Dispatch<SetStateAction<FlowNode[]>>,
   setEdges: Dispatch<SetStateAction<Wire[]>>,
 ) {
@@ -48,7 +47,7 @@ export function useFlowLevels(
   }, [level]); // eslint-disable-line react-hooks/exhaustive-deps -- on entering or leaving only
   const path = levelPath(level, nodes);
   const up = path.length > 1 ? path[path.length - 2].id : null;
-  // Alt+↑ goes up a level; so does Escape when nothing is selected.
+  // Alt+↑ goes up a level. Escape does too once the canvas has nothing else for it: FlowEditor's onEscape.
   useEffect(() => {
     if (!level) return;
     const onKey = (e: KeyboardEvent) => {
@@ -59,13 +58,12 @@ export function useFlowLevels(
         (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable))
       )
         return;
-      const escape = e.key === "Escape" && !nodes.some((n) => n.selected) && !edges.some((w) => w.selected);
-      if (!escape && !(e.altKey && e.key === "ArrowUp")) return;
+      if (!(e.altKey && e.key === "ArrowUp")) return;
       e.preventDefault();
       go(up);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  return { level, go, path };
+  return { level, go, path, up };
 }

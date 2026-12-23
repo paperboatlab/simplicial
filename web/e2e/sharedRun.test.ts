@@ -134,7 +134,7 @@ async function lab(t: TestContext, shared: boolean) {
     });
     await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${via}&open=lab:${file}`);
     await page.locator(".pg-flow .sum").filter({ hasText: file }).waitFor({ state: "attached" });
-    await page.keyboard.press("Alt+3"); // the Board: over the flow, Esc is the canvas's
+    await page.keyboard.press("Alt+3"); // the Board
     return page;
   };
   return { station, window, errors };
@@ -167,18 +167,24 @@ const esc = async (page: Page) => {
   await page.keyboard.press("Escape");
 };
 const toast = (page: Page, text: string) => page.locator(".toast").filter({ hasText: text }).waitFor();
+/** The window in a view mode, nothing focused and the pointer over nothing. */
+const view = async (page: Page, mode: string) => {
+  await page.getByText(mode, { exact: true }).click();
+  await page.mouse.move(4, 4);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+};
+/** Back on the Board's page, where the dock is read. */
+const board = async (page: Page) => {
+  await view(page, "Navigator");
+  await page.keyboard.press("Alt+3");
+};
 /** With SIMPLICIAL_E2E_SHOTS, the moment as the person at `page` has it: light and dark, wide and at 900, with the run
  *  notch at rest and open. */
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;
   const was = await page.evaluate(() => document.documentElement.dataset.theme);
-  const view = async (mode: string) => {
-    await page.getByText(mode, { exact: true }).click();
-    await page.mouse.move(4, 4);
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  };
   const asking = (await page.locator(".dialog").count()) > 0;
-  if (!asking) await view("Commander"); // the pictures show the flow too, with the Board under it
+  if (!asking) await view(page, "Commander"); // the pictures show the flow too, with the Board under it
   const all = async (end: string) => {
     for (const width of [1280, 900]) {
       await page.setViewportSize({ width, height: 900 });
@@ -198,10 +204,7 @@ async function shot(page: Page, name: string) {
     // the focus is on the notch's key now, which opens it again as it comes back from a dialog: let it go
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   }
-  if (!asking) {
-    await view("Navigator");
-    await page.keyboard.press("Alt+3");
-  }
+  if (!asking) await board(page);
   await page.evaluate((t) => {
     if (t) document.documentElement.dataset.theme = t;
     else delete document.documentElement.dataset.theme;
@@ -232,6 +235,19 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
   await bo.keyboard.press("Enter");
   await question.waitFor({ state: "detached" });
   assert.ok(running(await dock(bo)));
+
+  // over the flow too: Esc clears a selection first, and only then is it the run's
+  await view(bo, "Commander");
+  await bo.locator('.pg-flow .react-flow__node[data-id="arm"]').click();
+  await bo.locator(".pg-flow .react-flow__node.selected").waitFor();
+  await esc(bo);
+  await bo.locator(".pg-flow .react-flow__node.selected").waitFor({ state: "detached" });
+  assert.equal(await bo.locator(".dialog").count(), 0);
+  await esc(bo);
+  await question.waitFor();
+  await bo.keyboard.press("Enter");
+  await question.waitFor({ state: "detached" });
+  await board(bo);
 
   // Bo's flow of another file waits for Ada's, and says so
   const other = await window(viaBo, "balance.psf");
@@ -304,6 +320,7 @@ test("one person's two windows: the second watches the first's run and stops it 
   await until("the run in the first", first, running);
   await until("in the second", second, (d) => running(d) && d.disc === "Your run in another window" && d.value > 0);
   assert.equal((await dock(first)).disc, "");
+  await view(second, "Commander"); // over the flow with nothing selected, Esc is the run's
   await esc(second);
   await until("stopped from the second", first, (d) => d.status === "cancelled");
   assert.equal(await second.locator(".dialog").count(), 0);
