@@ -548,7 +548,8 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
 
 // A background install never takes the page server's signals (#282): the server stopped (SIGTERM) while
 // `package install` runs stops that install, by its pid, and then goes as it always did. It used to hand its SIGTERM
-// to the install and keep running, the install's CLI going on without it.
+// to the install and keep running, the install's CLI going on without it. On Linux its signal handler is watched too: it
+// may allocate nothing (#190).
 TEST_CASE("the page server stopped during an install stops the install and goes") {
   ix::initNetSystem();
   const fs::path root = fs::temp_directory_path() / ("pb_install_stop_" + std::to_string(::getpid()));
@@ -567,9 +568,13 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
       << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
   const int port = test_port();
+  std::vector<std::pair<std::string, std::string>> env = {
+      {"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}};
+#ifdef PAPERBOAT_SIGNAL_GUARD
+  env.emplace_back("LD_PRELOAD", PAPERBOAT_SIGNAL_GUARD);
+#endif
   const int pid = core::ProcessRunner::run_detached(
-      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
-      {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root, env,
       root / "web.log");
   REQUIRE(pid > 0);
   for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
@@ -592,14 +597,17 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
     if (stat >> id >> name >> state) return state == "Z";
     return !core::ProcessRunner::is_alive(p);
   };
+  int ended = -1;  // the server's wait status
   bool server_gone = false, install_gone = false;
   for (int i = 0; i < 50 && !(server_gone && install_gone);
        ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100))) {
-    server_gone = server_gone || gone(pid);
+    server_gone = server_gone || ::waitpid(pid, &ended, WNOHANG) == pid;
     install_gone = install_gone || gone(install);
   }
   CHECK(server_gone);
   CHECK(install_gone);
+  CHECK(WIFEXITED(ended));
+  CHECK(WEXITSTATUS(ended) == 0);  // 70: its signal handler allocated (signal_guard.c)
 
   core::ProcessRunner::kill_pid(install, SIGKILL, 200);
   core::ProcessRunner::kill_pid(pid, SIGKILL, 200);
