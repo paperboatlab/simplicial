@@ -82,7 +82,8 @@ import { flowKeys } from "./flowRuns.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
 import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
-import type { MessageId, Values } from "./messages.ts";
+import { say, type MessageId, type Values } from "./messages.ts";
+import { guestExampleCommands } from "./guestExamples.ts";
 import { addableBlocks, blockItems, searchItems } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
@@ -183,7 +184,8 @@ import {
   sameStationReference,
   sharedStation,
   sharedPackage,
-  hostsFolder,
+  packCommand,
+  unpackagedStation,
   named,
   otherWay,
   toSearch,
@@ -225,7 +227,7 @@ import { useHubPresence, filePeopleMap } from "./presence.ts";
 import { useHubFiles } from "./hubFiles.tsx";
 import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
 import { stationSwitch } from "./stationSwitch.ts";
-import { askRun, changedFiles, changedFor, forgetRun, takeRun, waitsShort } from "./waits.ts";
+import { askRun, changedFiles, forgetRun, takeRun, waitsShort, whyFor } from "./waits.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
 import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
@@ -246,8 +248,8 @@ const EXAMPLE = exampleFromUrl(location.search);
 const WITHOUT = !!OPENING.nostation;
 /** The flow is open without its station because that one waits for the person's first run: Run starts it. */
 const WAITS = WITHOUT && !!OPENING.start && !!OPENING.open;
-/** What of its files changed since the last start a person asked for, when something did. */
-const CHANGED = WAITS ? changedFor(sessionStorage, OPENING.open!) : [];
+/** What of its files changed since the last start a person asked for, or leads out of its folder, when something did. */
+const WHY = WAITS ? whyFor(sessionStorage, OPENING.open!) : { changed: [] };
 /** Run was pressed on the waiting station, and this is the page it started for: the flow runs once it is up. */
 const RUN_AFTER = !WITHOUT && takeRun(sessionStorage, OPENING.open);
 /** The window's address names no station, flow or start: `paperboat app open` and `example open`'s. */
@@ -630,7 +632,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, exampleOfferAdapter, offerKey } =
     useExampleOffer(example ? opened?.to : ws?.root, notes, failed);
   // an example's banner's Copy, and a save refused in its window (exampleCopy.ts)
-  const { copyTo, copyExampleTo, refuse } = useExampleCopy({ opened, wsName: ws?.name, home: userHome, notes, failed });
+  const { copyTo, copyToHub, copyExampleTo, refuse } = useExampleCopy({
+    opened,
+    wsName: ws?.name,
+    home: userHome,
+    notes,
+    failed,
+  });
   /** Before the open flow is replaced or closed: Save, Don't save, Cancel, when it has changes (unsaved.tsx). */
   // Only a flow that is open: on the station page (Ctrl W closed it) the starter behind it is no one's work, even if it changed as
   // it settled on a slow machine (#418)
@@ -715,9 +723,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const station = made.name;
       if (!WAITS) return void notes.show(toast("simplicial.msg.flow-without-station", { name }));
       return void notes.show({
-        ...(CHANGED.length
-          ? toast("simplicial.msg.station-changed", { name, station, files: changedFiles(CHANGED) })
-          : toast("simplicial.msg.station-waits", { name, station })),
+        ...(WHY.out
+          ? toast("simplicial.msg.station-link-out", { name, station, link: WHY.out })
+          : WHY.changed.length
+            ? toast("simplicial.msg.station-changed", { name, station, files: changedFiles(WHY.changed) })
+            : toast("simplicial.msg.station-waits", { name, station })),
         actions: [{ label: "Start station", primary: true, run: () => startNow.current() }],
       });
     }
@@ -725,7 +735,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     let f: Finding | null = null;
     let active: Running | undefined;
     let target: Place | undefined;
-    let hosts = false; // in a shared hub: the flow's station is one only the host can use
+    // in a shared hub: the flow's station is unpackaged, so only the host can use it
+    let unpackaged: { command?: string } | undefined;
     if (GUEST) {
       try {
         const running = await runningStations();
@@ -751,7 +762,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             if (found && "found" in found) {
               const station = running?.find((item) => sameRunningStation(item, found.found));
               target = { ...found.found, ...(station ? { port: station.port } : {}) };
-            } else hosts = hostsFolder(at.path, made.path, rows);
+            } else {
+              const folder = unpackagedStation(at.path, made.path, rows);
+              if (folder !== undefined) unpackaged = { command: packCommand(folder, rows) };
+            }
           }
           const foundTarget = target;
           const exact = foundTarget
@@ -806,7 +820,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (!f || !("found" in f)) {
         if (made.name === "scratchpad" && (await scratchpadTaken()))
           return project.tell(otherScratchpadNotice(name, SCRATCHPAD_PORT, () => without(at)));
-        if (hosts) return project.tell(hostStationNotice(made, () => without(at)));
+        if (unpackaged) return project.tell(hostStationNotice(made, unpackaged.command, () => without(at)));
         return cantFind(doc, at, f);
       }
       const startedHere =
@@ -1059,7 +1073,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   /** File › Open recent and the station page's Recent: a folder, a hub, or a file (its folder or hub comes with it). */
   const openRecent = (e: RecentEntry) =>
-    e.kind === "folder" ? workInFolder(e.path) : e.kind === "hub" && e.hub ? connect(e.hub) : openPath(e.path);
+    e.kind === "folder" ? workInFolder(e.path) : e.kind === "hub" && e.hub ? connect(e.hub) : openRecentFile(e.path);
+  /** A recent file: a guest's is named by its path in the shared hub. */
+  const openRecentFile = (path: string) => {
+    if (!GUEST) return openPath(path);
+    const root = rootOf(ws);
+    if (root) guard(() => void openIn(root, path));
+  };
   const recentItems = recentMenu(
     recentFor({ version: 1, recent }, "simplicial", { hubs: hubs.length > 0 }),
     openRecent,
@@ -1068,6 +1088,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         (r) => setRecent(r.recent ?? []),
         (e) => failed("simplicial.msg.recent-not-cleared", e),
       ),
+  ).map((item) =>
+    // the host's list: a guest reads it, and the command says whose it is to clear
+    GUEST && typeof item === "object" && "id" in item && item.id === "recent.clear"
+      ? { ...item, disabled: true, why: say("simplicial.msg.host-only", { what: "clear it" }).title }
+      : item,
   );
   /** Save as… in a browser: a download, named after the file; its station by name only (no path). */
   const download = () => {
@@ -1687,18 +1712,22 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         placePss,
       },
     ),
-    ...exampleCommands(
-      examples,
-      (id) => void openAnExample(id),
-      (e) =>
-        offerExample({
-          id: e.id,
-          name: e.name,
-          pkg: e.package!,
-          version: e.version ?? undefined,
-          index: e.index ?? undefined,
-        }),
-    ),
+    ...(GUEST
+      ? guestExampleCommands(examples, copyToHub, (e) =>
+          notes.show(toast("simplicial.msg.example-needs-host", { name: e.name, package: e.package! })),
+        )
+      : exampleCommands(
+          examples,
+          (id) => void openAnExample(id),
+          (e) =>
+            offerExample({
+              id: e.id,
+              name: e.name,
+              pkg: e.package!,
+              version: e.version ?? undefined,
+              index: e.index ?? undefined,
+            }),
+        )),
     ...(GUEST && !sharedView ? [] : hubCommands({ onFiles: showFiles, onSwitch: openSwitcher })).map((c) => ({
       ...c,
       enabled: !!ws,
@@ -1802,7 +1831,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       person={state.person}
       whyNot={whyNot}
       onRun={run}
-      waits={WAITS ? waitsShort(CHANGED) : undefined}
+      waits={WAITS ? waitsShort(WHY) : undefined}
       onStart={() => startNow.current()}
       onCancel={cancel}
       clock={state.runDefaults.mode === "clock"}
@@ -2199,7 +2228,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             onAddress={(url) => guard(() => openStation(url))}
             onOpenPst={() => void openFile(["pst"])}
             recentPst={recent.filter((e) => e.kind === "file" && e.path.endsWith(".pst")).map((e) => e.path)}
-            onRecent={openPath}
+            onRecent={openRecentFile}
           />
         )}
         {about && <AboutWindow engine={state.engine} version={state.version} onClose={() => close("about")} />}
@@ -2380,7 +2409,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           }}
           failed={failed}
         />
-        {project.notice && <ProjectNotice notice={project.notice} onClose={project.close} />}
+        {project.notice && <ProjectNotice notice={project.notice} onClose={project.close} onCopy={notes.copy} />}
         {review && (
           <Review
             misfits={kept}

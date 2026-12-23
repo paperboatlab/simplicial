@@ -14,6 +14,8 @@ export type Notice = {
   title: string;
   text: string[];
   looked?: [string, string][];
+  /** A command line shown under the text, with Copy. */
+  command?: string;
   actions: { label: string; primary?: boolean; run?: () => void }[];
 };
 

@@ -101,11 +101,17 @@ struct SharedHub {
     hub = fs::weakly_canonical(root / "hub");
     fs::create_directories(hub / ".paperboat");
     std::ofstream(hub / ".paperboat" / "hub.toml") << kHead;  // a hub has one
-    // the stand-in for `paperboat hub list --json`: this hub is the hub the guests were let into
+    // the stand-in for `paperboat hub list --json`: this hub is the hub the guests were let into. And for two examples,
+    // one that copies and one that fails in words that name a path of this computer.
     const fs::path cli = root / "paperboat";
     std::ofstream(cli)
         << "#!/bin/sh\ncase \"$*\" in\n  \"hub list --json\") echo '[{\"id\":\"lab\",\"name\":\"Lab\",\"path\":"
-        << json(hub.string()).dump() << "}]' ;;\n  *) exit 1 ;;\nesac\n";
+        << json(hub.string()).dump() << "}]' ;;\n"
+        << "  \"example list\"*) echo '[{\"id\":\"simplicial/cart\",\"name\":\"Cart\",\"app\":\"simplicial\","
+           "\"path\":\"/secret/examples/cart\",\"root\":\"/secret/examples\",\"source\":\"examples\"}]' ;;\n"
+        << "  \"example copy simplicial/cart --to \"*) mkdir \"$5/cart\" && echo \"{\\\"path\\\":\\\"$5/cart\\\"}\" ;;\n"
+        << "  \"example copy simplicial/broken --to \"*) echo '{\"error\":\"/secret/broken is not readable\"}'; exit 1 ;;\n"
+        << "  *) exit 1 ;;\nesac\n";
     fs::permissions(cli, fs::perms::owner_all);
     port = 24000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
     pid = core::ProcessRunner::run_detached(
@@ -601,8 +607,8 @@ TEST_CASE("with no folder of its own for runs, a share saves none: not the host'
 
 TEST_CASE("what a shared hub doesn't have is said in a guest's words, not the words for this computer") {
   SharedHub shared;
-  for (const char* target : {"/__paperboat/hubs", "/__paperboat/settings", "/__paperboat/examples",
-                             "/__paperboat/hub/sessions?hub=lab", "/__paperboat/status"}) {
+  for (const char* target :
+       {"/__paperboat/hubs", "/__paperboat/settings", "/__paperboat/hub/sessions?hub=lab", "/__paperboat/status"}) {
     INFO(target);
     const Reply reply = ask(shared.port, "GET", target);
     CHECK(reply.status == 403);
@@ -612,6 +618,72 @@ TEST_CASE("what a shared hub doesn't have is said in a guest's words, not the wo
   const Reply chosen = ask(shared.port, "POST", "/__paperboat/workspace", R"({"hub":"lab"})");
   CHECK(chosen.status == 403);
   CHECK(chosen.msg == "simplicial.msg.not-shared");
+}
+
+TEST_CASE("a guest lists examples with no path of this computer's, and copies one into a new folder of the hub") {
+  SharedHub shared;
+  const Reply list = ask(shared.port, "GET", "/__paperboat/examples");
+  REQUIRE(list.status == 200);
+  CHECK(list.body.find("simplicial/cart") != std::string::npos);
+  CHECK(list.body.find("secret") == std::string::npos);
+
+  const std::string copy = "/__paperboat/example/copy?id=";
+  const Reply made = ask(shared.port, "POST", copy + "simplicial/cart");
+  CHECK(made.status == 200);
+  CHECK(json::parse(made.body, nullptr, false) == json{{"path", "cart"}});
+  CHECK(fs::is_directory(shared.hub / "cart"));
+
+  const Reply again = ask(shared.port, "POST", copy + "simplicial/cart");
+  CHECK(again.status == 409);
+  CHECK(again.msg == "simplicial.msg.in-hub-already");
+  const Reply failed = ask(shared.port, "POST", copy + "simplicial/broken");
+  CHECK(failed.status == 502);
+  CHECK(failed.msg == "simplicial.msg.copy-failed");
+  CHECK(failed.body.find("secret") == std::string::npos);
+
+  // never a place the guest names, and no window on this computer
+  CHECK(ask(shared.port, "POST", copy + "simplicial/cart&to=/tmp").status == 403);
+  const Reply opened = ask(shared.port, "POST", "/__paperboat/example/open?id=simplicial/cart");
+  CHECK(opened.status == 403);
+  CHECK(opened.msg == "simplicial.msg.not-shared");
+}
+
+TEST_CASE("a guest copies no example over a folder hub.toml names as a package") {
+  SharedHub shared;
+  shared.toml(kHead + "[packages]\ncart = { path = \"cart\" }\n");
+  const Reply reply = ask(shared.port, "POST", "/__paperboat/example/copy?id=simplicial/cart");
+  CHECK(reply.status == 403);
+  CHECK_FALSE(fs::exists(shared.hub / "cart"));
+}
+
+TEST_CASE("a guest's recent files are this hub's, by their paths in it, and not a guest's to clear") {
+  SharedHub shared;
+  shared.flow("flows/a.psf");
+  shared.flow(".hidden/b.psf");
+  std::ofstream(shared.root / "outside.psf") << kFlow;
+  json recent = json::array();
+  const auto add = [&](const char* kind, const fs::path& path) {
+    recent.push_back({{"kind", kind}, {"path", path.string()}, {"app", "simplicial"}, {"at", 1}});
+  };
+  add("file", shared.hub / "flows" / "a.psf");
+  add("file", shared.hub / ".hidden" / "b.psf");
+  add("file", shared.hub / "gone.psf");
+  add("file", shared.root / "outside.psf");
+  add("folder", shared.hub / "flows");
+  const fs::path kept = shared.root / "home" / "recent.json";
+  fs::create_directories(kept.parent_path());
+  std::ofstream(kept) << json{{"version", 1}, {"recent", recent}}.dump();
+
+  const Reply got = ask(shared.port, "GET", "/__paperboat/recent");
+  REQUIRE(got.status == 200);
+  const json rows = json::parse(got.body, nullptr, false)["recent"];
+  REQUIRE(rows.size() == 1);
+  CHECK(rows[0]["path"] == "flows/a.psf");
+  CHECK(rows[0]["hub"] == "lab");
+  CHECK(got.body.find(shared.root.string()) == std::string::npos);
+
+  CHECK(ask(shared.port, "POST", "/__paperboat/recent", R"({"clear":true})").status == 403);
+  CHECK(json::parse(std::ifstream(kept), nullptr, false)["recent"].size() == recent.size());
 }
 
 #endif

@@ -269,6 +269,11 @@
       "title": "Opened {name}"
     },
     {
+      "id": "simplicial.msg.station-link-out",
+      "kind": "message",
+      "title": "Opened {name}"
+    },
+    {
       "id": "simplicial.msg.flow-without-station",
       "kind": "message",
       "title": "Opened {name} without a station"
@@ -414,6 +419,16 @@
       "title": "Copied to {path}"
     },
     {
+      "id": "simplicial.msg.example-in-hub",
+      "kind": "message",
+      "title": "Copied to {path}"
+    },
+    {
+      "id": "simplicial.msg.example-needs-host",
+      "kind": "message",
+      "title": "{name} is in the package {package}"
+    },
+    {
       "id": "simplicial.msg.example-not-copied",
       "kind": "message",
       "title": "Can't copy {name}"
@@ -516,7 +531,7 @@
     {
       "id": "simplicial.msg.not-a-station",
       "kind": "message",
-      "title": "not a .pst or a station folder in the hub"
+      "title": "not a .pst or an unpackaged station in the hub"
     },
     {
       "id": "simplicial.msg.no-installed-station",
@@ -577,6 +592,16 @@
       "id": "simplicial.msg.paperboat-said",
       "kind": "message",
       "title": "{why}"
+    },
+    {
+      "id": "simplicial.msg.in-hub-already",
+      "kind": "message",
+      "title": "{name} is already in the hub"
+    },
+    {
+      "id": "simplicial.msg.copy-failed",
+      "kind": "message",
+      "title": "Paperboat couldn't copy it: the host's log says why"
     },
     {
       "id": "simplicial.msg.not-a-flow-file",

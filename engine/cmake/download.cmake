@@ -1,0 +1,22 @@
+# usage: PAPERBOAT_DOWNLOADS=<folder> cmake -P engine/cmake/download.cmake : every archive of pins.cmake into <folder>
+# (a copy already there is checked against its pin, not downloaded again), so the configures that follow download nothing
+cmake_minimum_required(VERSION 3.25)
+if("$ENV{PAPERBOAT_DOWNLOADS}" STREQUAL "")
+  message(FATAL_ERROR "set PAPERBOAT_DOWNLOADS to the folder the archives are kept in")
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/pins.cmake")
+set(archives ${PIN_ARCHIVES})
+cmake_host_system_information(RESULT os QUERY OS_NAME)
+if(os STREQUAL "Linux")  # where the optional toolkits' dependencies are built
+  list(APPEND archives ${PIN_WASM_ARCHIVES})
+endif()
+set(PIN_DOWNLOADED 0)
+foreach(name IN LISTS archives)
+  pinned_url(file ${name})
+endforeach()
+list(LENGTH archives count)
+if(PIN_DOWNLOADED EQUAL 0)
+  message(STATUS "nothing downloaded: all ${count} archives were in $ENV{PAPERBOAT_DOWNLOADS}")
+else()
+  message(STATUS "downloaded ${PIN_DOWNLOADED} of ${count} archives into $ENV{PAPERBOAT_DOWNLOADS}")
+endif()

@@ -383,9 +383,10 @@ json package_plan(const std::string& cli, const std::string& name) {
   return {{"error", why.empty() ? "can't run " + cli + " package install " + name : why}};
 }
 
-json copy_example(const std::string& cli, const std::string& id, const std::string& to) {
+json copy_example(const std::string& cli, const std::string& id, const std::string& to, bool open) {
   if (id.empty() || id.starts_with('-')) return {{"error", "no example named"}};
   if (!folder_ok(to)) return {{"error", (to.empty() ? "no folder" : to + " is not an absolute folder")}};
+  if (!open) return run_example(cli, {"copy", id, "--to", to});
   return run_example(cli, {"copy", id, "--to", to, "--open"});
 }
 

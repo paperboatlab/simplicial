@@ -27,6 +27,24 @@
 
 namespace paperboat::core::web {
 
+// A guest's recent files: this shared hub's, by their paths in it, and only those a guest may read.
+json shared_recent(const GatewayContext& gateway) {
+  const fs::path root = shared_root(gateway);
+  json rows = json::array();
+  const json all = workspace::recent();
+  for (const auto& e : all["recent"]) {
+    if (root.empty() || e.value("kind", "") != "file") continue;
+    const std::string rel = canonical_or_normal(e.value("path", "")).lexically_relative(root).generic_string();
+    std::error_code ec;
+    if (rel.empty() || rel == "." || rel == ".." || rel.starts_with("../") || !guest_path_allowed(root, rel, false) ||
+        !fs::is_regular_file(root / rel, ec))
+      continue;
+    rows.push_back(
+        {{"kind", "file"}, {"path", rel}, {"hub", gateway.hub_id}, {"app", e.value("app", "")}, {"at", e["at"]}});
+  }
+  return {{"version", 1}, {"recent", std::move(rows)}};
+}
+
 // GET /__paperboat/workspace: {workspace, home}. POST (from the page) {folder: path} | {hub: id} | {file: path} | {}:
 // work in that folder (or the hub whose folder holds it), that hub, the folder or hub of that file ({workspace,
 // path}: the file's path in it), or nothing (Close folder, Close hub). The store every app shares:
@@ -36,6 +54,8 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
   const auto& request = a.request;
   const std::string& cli = a.cli;
   if (a.gateway.active) {
+    if (path == "/__paperboat/recent" && request->method == "GET")
+      return respond(200, "application/json", shared_recent(a.gateway).dump());
     if (path != "/__paperboat/workspace" || request->method != "GET")
       return refuse(403, say("simplicial.msg.not-shared"));
     std::lock_guard lock(workspace_lock);
