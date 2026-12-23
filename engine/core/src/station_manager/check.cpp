@@ -2,6 +2,8 @@
 
 #include "common.hpp"
 
+#include <atomic>
+
 namespace paperboat::core {
 
 using namespace station_manager_detail;
@@ -64,6 +66,32 @@ std::string StationManager::python_missing(const fs::path& python, const PythonS
 
 namespace {
 
+#ifndef _WIN32
+// The stations a check starts have process groups of their own, which a terminal's Ctrl-C doesn't reach: a signal that
+// ends the check ends them first (#607). The catalog's is a background run_stream, the smoke test's is here.
+std::atomic<pid_t> g_smoke_station{0};
+
+void end_stations(int sig) {
+  if (const pid_t pid = g_smoke_station.load(); pid > 1) kill(-pid, SIGTERM);
+  ProcessRunner::end_background();
+  std::signal(sig, SIG_DFL);
+  raise(sig);  // the check ends by it as this returns
+}
+
+struct EndsWithStations {
+  static constexpr std::array kSignals{SIGINT, SIGTERM, SIGHUP};
+  std::array<void (*)(int), kSignals.size()> before{};
+  EndsWithStations() {
+    for (std::size_t i = 0; i < before.size(); ++i) before[i] = std::signal(kSignals[i], end_stations);
+  }
+  EndsWithStations(const EndsWithStations&) = delete;
+  EndsWithStations& operator=(const EndsWithStations&) = delete;
+  ~EndsWithStations() {
+    for (std::size_t i = 0; i < before.size(); ++i) std::signal(kSignals[i], before[i]);
+  }
+};
+#endif
+
 // `check` in stages: the manifest and the folder, the catalog, a protocol smoke test on a live station, and the
 // golden run. Each stage is a function over one StationCheck, and returns false when it failed, which ends the check.
 struct StationCheck {
@@ -92,6 +120,7 @@ struct StationCheck {
 #else
     kill(-smoke_pid, SIGTERM);
     kill(smoke_pid, SIGTERM);
+    g_smoke_station = 0;
 #endif
     StationManager::free_port(smoke_port, 1000);
     StationManager::unregister_running_station(smoke_port);
@@ -275,7 +304,13 @@ bool count_from_station(StationCheck& c, std::string& why) {
   if (c.fast || (!remote && host.command.empty())) return false;
   std::vector<std::string> command = remote ? remote_command(c.dir) : host.command;
   command.emplace_back("--catalog");
-  const auto probe = ProcessRunner::run_sync(command, c.dir);
+  ProcessResult probe;
+  probe.exit_code = ProcessRunner::run_stream(
+      command, c.dir, {},
+      [&](std::string_view stream, std::string_view line) {
+        (stream == "stdout" ? probe.stdout_text : probe.stderr_text).append(line).append("\n");
+      },
+      {}, /*background=*/true);
   // a Julia or Python station whose file doesn't load can't serve either: what it said, not another wait for it (#607)
   if (remote && !probe.ok()) {
     why = output_of(probe);
@@ -446,6 +481,9 @@ bool check_smoke(StationCheck& c) {
     return c.fail(step, "failed to start station process");
   }
   c.smoke_pid = station_pid;
+#ifndef _WIN32
+  g_smoke_station = station_pid;
+#endif
   c.smoke_port = smoke_port;
 
   RunningStation rb;
@@ -593,6 +631,10 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   check.registry = toolkit::builtins();
   if (registry_extension()) registry_extension()(check.registry);
 
+#ifndef _WIN32
+  std::optional<EndsWithStations> on_signal;
+  if (!fast) on_signal.emplace();  // a server's check of a package is fast: it starts no station
+#endif
   if (!check_manifest(check) || !check_catalog(check)) return res;
   if (fast) {
     check.finish({"smoke", false, true, "skipped (--fast)", 0.0});

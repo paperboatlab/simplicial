@@ -501,6 +501,7 @@ struct RemoteRuntime::State {
   std::mutex mutex;  // one request in flight
   int control = -1;  // paperboatd: the lease lives as long as this connection
   int sock = -1;     // <ipc>/runtime.sock
+  std::atomic<bool> ended{false};
   int generation = 0;
   long long next_id = 1;
   json lease;
@@ -663,25 +664,28 @@ struct RemoteRuntime::State {
   }
 };
 
-RemoteRuntime::RemoteRuntime(std::string runtime, fs::path project, std::string file, std::function<void()> before_code,
-                             std::chrono::seconds load_within)
+RemoteRuntime::RemoteRuntime(std::string runtime, fs::path project, std::string file,
+                             std::function<void(RemoteRuntime&)> before_code, std::chrono::seconds load_within)
     : state_(new State) {
   state_->runtime = std::move(runtime);
   state_->project = std::move(project);
   state_->file = std::move(file);
-  state_->before_code = std::move(before_code);
+  if (before_code) state_->before_code = [this, call = std::move(before_code)] { call(*this); };
   state_->load_within = load_within;
+  const auto drop = [this] {
+    while (state_->ended) ::pause();  // a signal's thread is ending it, and the process with it: not a failed start
+    state_->close_all();
+    delete state_;
+  };
   try {
     std::lock_guard lock(state_->mutex);
     types_ = state_->start().value("types", Def::array());
   } catch (const RemoteError& e) {  // the file failed to load: its traceback says where
     e.print(state_->runtime);
-    state_->close_all();
-    delete state_;
+    drop();
     throw;
   } catch (...) {
-    state_->close_all();
-    delete state_;
+    drop();
     throw;
   }
 }
@@ -693,6 +697,7 @@ RemoteRuntime::~RemoteRuntime() {
 
 void RemoteRuntime::end() noexcept {
   // ponytail: no lock, so a signal can end a runtime that's busy; the process exits right after
+  state_->ended = true;
   state_->release();
   state_->close_all();
 }
@@ -735,7 +740,8 @@ void RemoteRuntime::drop(const Instance& instance) noexcept {
 #else  // _WIN32: no runtimes yet (pb#438 phase 8)
 
 struct RemoteRuntime::State {};
-RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, std::function<void()>, std::chrono::seconds)
+RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, std::function<void(RemoteRuntime&)>,
+                             std::chrono::seconds)
     : state_(nullptr) {
   throw std::runtime_error("Julia and Python stations need Linux or macOS; Windows has no runtime for them");
 }
@@ -942,6 +948,7 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
 
 int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<std::string> process) {
   remember_args(std::move(process));
+  static std::atomic<RemoteRuntime*> running{nullptr};
 #ifndef _WIN32
   // Ctrl+C or a stop ends the runtime with the station: block the signals in every thread
   // (the server's come later and inherit the mask) and wait for them on one.
@@ -949,7 +956,6 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
   sigemptyset(&signals);
   for (const int s : {SIGINT, SIGTERM, SIGHUP}) sigaddset(&signals, s);
   pthread_sigmask(SIG_BLOCK, &signals, nullptr);
-  static std::atomic<RemoteRuntime*> running{nullptr};
   std::thread([] {
     int sig = 0;
     sigwait(&signals, &sig);
@@ -977,7 +983,8 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
     const char* how = std::getenv(kStartEnv);
     const std::string start = how ? how : "";
     bool started = false;
-    const auto before_code = [&] {
+    const auto before_code = [&](RemoteRuntime& starting) {
+      running = &starting;  // a stop from here on ends the runtime too, while its file still loads (#607)
       StationManager::drop_python_caches(dir);  // only sources that can be read run
       if (start == "by-itself" && !StationManager::starts_by_itself(dir)) throw std::runtime_error(kStationWaits);
       if (start == "asked" && !started) StationManager::remember_start(dir);
@@ -989,9 +996,6 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
     const auto load_within = !listing ? 0min : manifest.language == "julia" ? 10min : 2min;
     RemoteRuntime runtime(manifest.language, dir, manifest.run, before_code, load_within);
     started = true;
-#ifndef _WIN32
-    running = &runtime;
-#endif
     static tk::Registry registry = tk::builtins();
     // installed toolkits, as the scratchpad loads them; a WebAssembly one sees the station's folder and its output/ only
     for (const auto& p : tk::load_plugins(registry, tk::plugin_dirs(),
@@ -1015,9 +1019,7 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
       station.view = json::parse(text.str());
     }
     const int code = main(station, argc, argv, manifest.port);
-#ifndef _WIN32
     running = nullptr;
-#endif
     return code;
   } catch (const std::exception& e) {
     std::cerr << "error: " << e.what() << '\n';

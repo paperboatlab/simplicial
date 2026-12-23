@@ -39,10 +39,12 @@ class RemoteRuntime {
   // `file`: the domain file, relative to it. Acquires the lease and loads the file (throws
   // std::runtime_error with why not). `before_code` is called before anything of the station's can run, at every
   // such start: before the lease (a project's packages install then) and right before the load; it throws to refuse.
+  // It is given this runtime, which a signal's thread may end() from then on, still starting.
   // `load_within`: how long the file may take to load, the runtime's own start not counted; past it the runtime is
   // stopped (0: as long as it takes).
   RemoteRuntime(std::string runtime, std::filesystem::path project, std::string file,
-                std::function<void()> before_code = {}, std::chrono::seconds load_within = std::chrono::seconds(0));
+                std::function<void(RemoteRuntime&)> before_code = {},
+                std::chrono::seconds load_within = std::chrono::seconds(0));
   ~RemoteRuntime();  // ends the runtime (shutdown) and releases the lease
   RemoteRuntime(const RemoteRuntime&) = delete;
   RemoteRuntime& operator=(const RemoteRuntime&) = delete;
