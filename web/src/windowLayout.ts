@@ -1,6 +1,6 @@
 // The window's geometry: what the panel fit needs to fold the side panels in a narrow window, the window's sketch per
 // view mode (the Panels key's previews, the view switch's pictures), and the modes' and panels' names. Pure.
-import { RAIL_BREAK, SLIM_WIDTH, type PaneRect } from "@paperboatlab/ui";
+import type { PaneRect } from "@paperboatlab/ui";
 import type { Mode, Pane } from "./menus.ts";
 
 // The pages keep 360 px (the flow in Navigator, Station and Flow in Commander, the Board in Lookout): in a narrower
@@ -35,19 +35,6 @@ export const rowOf = (mode: Mode, station: boolean, widths: PanelWidths = {}) =>
   fixed: rowFixed(mode, station),
   rail: mode === "navigator" ? 52 : GUTTER,
 });
-
-/** The kit's widest side panel (Panel's `maxWidth`). */
-const PANEL_MAX = 640;
-/** How wide a docked side panel may be dragged in a window `width` wide: what the pages' least and the other panels
- *  leave of the row, each as wide as it is now (its slim bar when folded or hidden), so a drag never folds one (#609).
- *  The room is counted as the kit's usePanelFit counts it. */
-export function widest(row: ReturnType<typeof rowOf>, pane: string, shut: (p: string) => boolean, width: number) {
-  const room = width - row.fixed - (width > RAIL_BREAK ? row.rail : GUTTER);
-  const others = Object.entries(row.panels)
-    .filter(([p]) => p !== pane)
-    .reduce((sum, [p, w]) => sum + (shut(p) ? SLIM_WIDTH : (w ?? 0)), 0);
-  return Math.min(PANEL_MAX, room - row.main - others);
-}
 
 /** The window's sketch for the Panels key's previews (64 × 44), per mode; without a station, its area goes. */
 export function sketch(mode: Mode, station: boolean): Record<string, PaneRect> {
