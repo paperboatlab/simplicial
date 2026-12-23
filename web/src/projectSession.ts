@@ -138,7 +138,7 @@ export function useProject(
       savedAt: Date.now(),
       project: file,
       expanded: view.flow.groups?.some((g) => g.source) ? view.flow : undefined,
-      copyOnly: copyOnly || !!projection.error || undefined,
+      copyOnly: copyOnly || !!projection.error,
       pendingWrite: pendingWrite || undefined,
     });
   }, [key, dirty, live, savedView, pendingWrite, copyOnly]);
@@ -149,7 +149,7 @@ export function useProject(
     checked.current = engine;
     const s = loadAutosave(engine);
     if (!s) return;
-    const incomplete = !!s.copyOnly || (!s.expanded && !!s.project.flow.groups?.some((g) => g.source));
+    const incomplete = s.copyOnly !== false;
     if (!s.pendingWrite && !incomplete && canonical(s.project) === canonical(file)) return void clearAutosave(engine);
     setNotice({
       title: "Restore your last session?",
