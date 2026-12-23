@@ -62,6 +62,8 @@ export type RunState = {
   abandoned?: boolean;
   /** The station said it ended (run.finished): news even if the page never drew it running (news.ts). */
   finished?: boolean;
+  /** It had ended before this connection came to its flow (run.finished.past): shown, and no news. */
+  past?: boolean;
   /** Who stopped it, on a watched run somebody stopped. */
   stoppedBy?: Person;
 };
@@ -606,6 +608,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       ...was,
       waiting: undefined,
       finished: true,
+      past: m.past,
       status: m.status,
       integrated: m.integrated,
       error: m.error,

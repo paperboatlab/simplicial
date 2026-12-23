@@ -54,12 +54,13 @@ export function news(was: Seen, now: Seen, restarts = true): News[] {
     out.push({ about: "station", ...toast("simplicial.msg.station-back", { station: was.engine }) }); // engine set: it had said hello before
   }
   // each run that ended since `was`, whether its flow is on the canvas or kept aside (another flow opened meanwhile):
-  // one drawn running there, or one whose start and end both came in before the page drew it (a busy window, or one
-  // that came to the flow afterwards). A saved run opened is neither: no station said it ended.
+  // one drawn running there, or one whose start and end both came in before the page drew it (a busy window). One
+  // that was over when this page came to its flow (`past`) is no news, nor is a saved run opened: no station said it
+  // ended.
   const drawn = everyRun(was);
   for (const later of everyRun(now)) {
     const run = later.run;
-    if (!run || run.status === "running") continue;
+    if (!run || run.status === "running" || run.past) continue;
     const before = drawn.find((r) => r.run?.id === run.id)?.run;
     if (before ? before.status !== "running" : !run.finished) continue;
     const said = ended(run, later, now);

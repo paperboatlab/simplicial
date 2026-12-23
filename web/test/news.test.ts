@@ -86,6 +86,21 @@ test("a run whose start and failure both come before the page draws is told all 
   );
 });
 
+test("a run that was over when the page came to its flow is shown, not told", () => {
+  const was: EngineState = {
+    ...initial,
+    ...open,
+    person: "p2",
+    traces: new TraceStore(),
+    sceneHistory: new ReplayStore(),
+  };
+  const started = reduce(was, { type: "run.started", run: "r2", by: { person: "p1", name: "Ada" } });
+  const over = reduce(started, { type: "run.finished", run: "r2", status: "failed", past: true });
+  assert.equal(over.run?.status, "failed");
+  assert.deepEqual(news(was, over), []); // its start and end drawn together
+  assert.deepEqual(news(started, over), []); // and one after the other
+});
+
 // paperboat#258: a toolkit installed, updated or removed anywhere
 const cart = {
   ...open,
