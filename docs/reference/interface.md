@@ -48,9 +48,9 @@ The canvas with the blocks and wires.
 | --- | --- |
 | **Add block** | opens the Block library |
 | **Arrange** | lays the blocks out from left to right along their wires |
-| **Edit live** | opens the flow for editing with others; see [[guides/share/edit-a-flow-together|Edit a flow together]] |
+| **Edit live** | opens the flow for editing with others; see [[guides/share/edit-a-flow-together\|Edit a flow together]] |
 | Canvas tools | **Gestures** (`?`), zoom out, zoom in, fit to view |
-| Minimap | a small map of the whole flow; on or off in [[reference/settings|Settings]] |
+| Minimap | a small map of the whole flow; on or off in [[reference/settings\|Settings]] |
 
 The panel's head names the flow file. A dot after the name means there are changes not saved.
 

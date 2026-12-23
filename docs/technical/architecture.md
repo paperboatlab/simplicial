@@ -1,6 +1,6 @@
 # Architecture
 
-How the engine is divided, and how a run is computed.
+How the engine is divided, and how a run is computed. The engine speaks `paperboat/0` to the window: JSON over WebSocket, and plain HTTP on the same port.
 
 ## The run core and the host
 
@@ -13,7 +13,7 @@ The engine is two halves ([simplicial#255](https://github.com/paperboatlab/simpl
 | `paperboat::solvers` | The explicit solvers, and SUNDIALS CVODE and IDA (static, serial) | Native and WebAssembly |
 | `paperboat::toolkit_host` | The toolkit and app installers, the platform layer (processes, users, signals), updates, the plugin loader | Native only |
 | `paperboat::core` | The `paperboat/0` session and server, run records, hubs, the workspace, examples, processes, the station manager, remote stations; it links all of the above | Native only |
-| `paperboat::pbr` | The `.pbr` container and its results kind ([[technical/results-and-servers|Results files]]); needs nothing else of the engine | Native only |
+| `paperboat::pbr` | The `.pbr` container and its results kind ([[technical/results-and-servers\|Results files]]); needs nothing else of the engine | Native only |
 
 A station links `paperboat::core` as before. The run core never includes a host header: the ctest `run_core_reaches_no_host` checks this, and so does the WebAssembly build itself.
 
