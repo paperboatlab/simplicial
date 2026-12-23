@@ -131,7 +131,7 @@ import {
   besidePath,
   buildProject,
   diff,
-  mergeOverrides,
+  keptParts,
   opened as onStarter,
   relPath,
   stationOf,
@@ -485,7 +485,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     buildProject({
       station: { ...station, name: station.name || state.engine },
       flow: toFlow(nodes, edges, state.loaded?.flow),
-      overrides: kept.reduce((o, m) => mergeOverrides(o, m.part), changes.overrides),
+      ...keptParts(kept, changes.overrides),
       variables: changes.own,
       board: saved,
       run: runSettings,

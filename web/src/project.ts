@@ -88,8 +88,9 @@ export function diff(starter: Starter, now: Now): { overrides: Overrides; own: V
   return { overrides, own: now.variables.filter((v) => !names.has(v.name)) };
 }
 
-/** An override that doesn't fit the station: where (`objects.cart-1.mass`), why, and the override alone (kept or removed). */
-export type Misfit = { key: string; why: string; part: Overrides };
+/** An override that doesn't fit the station: where (`objects.cart-1.mass`), why, and the override alone (kept or removed).
+ *  `station_objects`: a format 1 file's, which the format doesn't read, as one of these. */
+export type Misfit = { key: string; why: string; part: Overrides; station_objects?: Station };
 
 /** Two sets of overrides as one (`b` wins on the same value). */
 export function mergeOverrides(a: Overrides, b: Overrides): Overrides {
@@ -209,6 +210,16 @@ export function opened(
 ): Now & { flow: Graph; misfits: Misfit[] } {
   const f = doc.paperboat === 0 ? upgrade(doc, starter) : doc;
   const r = applyOverrides(starter, f.overrides, defs, label);
+  // format 0's full copies in a file that says 1 (a hand-written one) are not read: said, as a station's own run says it
+  // (#304), and kept in the file like every change that doesn't fit (#326)
+  const copies = doc.paperboat === 0 ? undefined : (doc as { station_objects?: Station }).station_objects;
+  if (copies)
+    r.misfits.push({
+      key: "station_objects",
+      why: `format 1 reads the Station's changes from "overrides", not "station_objects" (format 0's)`,
+      part: {},
+      station_objects: copies,
+    });
   return { flow: f.flow, station: r.station, variables: [...r.variables, ...(f.variables ?? [])], misfits: r.misfits };
 }
 
@@ -251,6 +262,13 @@ export function besidePath(from: string, rel: string): string {
   return out.join("/");
 }
 
+/** What a save writes back of the changes that didn't fit: theirs over the flow's own `overrides`, and a format 1
+ *  file's station_objects. */
+export const keptParts = (kept: Misfit[], overrides: Overrides) => ({
+  overrides: kept.reduce((o, m) => mergeOverrides(o, m.part), overrides),
+  station_objects: kept.find((m) => m.station_objects)?.station_objects,
+});
+
 type Parts = {
   station: StationRef;
   flow: Graph;
@@ -258,10 +276,11 @@ type Parts = {
   variables?: Variables;
   board?: BoardLayout;
   run?: RunSettings;
+  station_objects?: Station;
 };
 
 /** The flow file for these parts: empty/absent parts are left out, so the file stays small and readable. */
-export function buildProject({ station, flow, overrides, variables, board, run }: Parts): StationFlow {
+export function buildProject({ station, flow, overrides, variables, board, run, station_objects }: Parts): StationFlow {
   return {
     paperboat: PROJECT_VERSION,
     station,
@@ -270,6 +289,7 @@ export function buildProject({ station, flow, overrides, variables, board, run }
     flow,
     ...(board ? { board } : {}),
     ...(run && Object.keys(run).length > 0 ? { run } : {}),
+    ...(station_objects ? { station_objects } : {}),
   };
 }
 
