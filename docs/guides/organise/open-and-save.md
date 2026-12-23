@@ -1,0 +1,27 @@
+# Open and save
+
+Use this to choose where you work and to keep your flows.
+
+1. Press {kbd}`Ctrl Shift O` and choose a folder.
+2. Press {kbd}`Ctrl N` for a new flow, or {kbd}`Ctrl O` to open one.
+3. Press {kbd}`Ctrl S` to save.
+4. Press {kbd}`Ctrl Shift S` to save under another name.
+
+The Flow's head names the file. The dot for unsaved changes is gone.
+
+## Variations
+
+- A file from outside the folder switches the window to its folder or hub.
+- {menu}`File > Open recent` lists what you opened last, in every Paperboat app.
+- {menu}`File > New flow` starts again from the station's starting flow. {menu}`File > Close file` returns to the station page.
+- {kbd}`Ctrl Shift E` shows the files of the folder or hub. {kbd}`Space` chooses a file, {kbd}`Enter` opens it.
+
+## If it doesn't work
+
+- A save outside the open folder or hub is refused: open that folder or hub first.
+- After a reload, **Restore your last session?** brings back unsaved work.
+
+## See also
+
+- [[reference/formats]]
+- [Open your work (Paperboat)](pb:paperboat/guides/organise/open-work)
