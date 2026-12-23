@@ -2977,14 +2977,20 @@ TEST_CASE("toolkit list ended by SIGTERM or SIGINT while it asks paperboat: pape
   const fs::path sleeper = tmp / "sleep.pid";  // its child's pid: that one must end too (a process group, not just sh)
   std::ofstream(fake) << "#!/bin/sh\nsleep 93 & echo $! > " << sleeper.string() << "\nwait\necho '[]'\n";
   fs::permissions(fake, fs::perms::owner_all, fs::perm_options::replace);
+  // signalled once that pid is written, waited for at most 20 s: a fixed wait was too short on a busy computer
+  const std::string until_asked =
+      "end=time.time()+20\n"
+      "while time.time()<end and not (os.path.exists(sys.argv[-1]) and open(sys.argv[-1]).read().strip().isdigit()):\n"
+      " time.sleep(0.05)\n";
   // python starts it (SIGINT not ignored, as a shell's background job would have it), signals it while it waits
   const std::string drive =
       "import os,signal,subprocess,sys,time\n"
-      "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n"
-      "time.sleep(1.5)\np.send_signal(getattr(signal,sys.argv[2]))\n"
+      "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n" +
+      until_asked +
+      "p.send_signal(getattr(signal,sys.argv[2]))\n"
       "t=time.time()\nr=p.wait(timeout=5)\nprint(r, round(time.time()-t,1))\n";
   for (const char* sig : {"SIGTERM", "SIGINT"}) {
-    const auto r = core::ProcessRunner::run_sync({"python3", "-c", drive, cli.string(), sig}, {},
+    const auto r = core::ProcessRunner::run_sync({"python3", "-c", drive, cli.string(), sig, sleeper.string()}, {},
                                                  {{"PAPERBOAT_BIN", fake.string()}}, std::chrono::seconds(30));
     INFO(sig << ": " << r.stdout_text << r.stderr_text);
     CHECK(r.exit_code == 0);  // it ended within 5 s of the signal
@@ -3001,11 +3007,12 @@ TEST_CASE("toolkit list ended by SIGTERM or SIGINT while it asks paperboat: pape
   }
   // started with SIGINT ignored (a shell's background job): it stays ignored; the ask ends at its 10 s as ever
   const std::string ignoring =
-      "import signal,subprocess,sys,time\n"
+      "import os,signal,subprocess,sys,time\n"
       "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,"
       "preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))\n"
-      "t=time.time()\ntime.sleep(1.5)\np.send_signal(signal.SIGINT)\nprint(p.wait(timeout=20), int(time.time()-t))\n";
-  const auto r = core::ProcessRunner::run_sync({"python3", "-c", ignoring, cli.string()}, {},
+      "t=time.time()\n" +
+      until_asked + "p.send_signal(signal.SIGINT)\nprint(p.wait(timeout=20), int(time.time()-t))\n";
+  const auto r = core::ProcessRunner::run_sync({"python3", "-c", ignoring, cli.string(), sleeper.string()}, {},
                                                {{"PAPERBOAT_BIN", fake.string()}}, std::chrono::seconds(40));
   INFO(r.stdout_text << r.stderr_text);
   // not ended by it, nor was paperboat: it listed (the built-in toolkit alone) once paperboat's 10 s were up
