@@ -913,10 +913,10 @@ void Session::State::Messages::flow_watch(const json& msg) {
 // `run`: the one to stop, this connection's own when it names none.
 void Session::State::Messages::run_cancel(const json& msg) {
   auto& s = state;
-  const std::string run = msg.value("run", "");
-  const bool own = run.empty() || run == s.run_id;
+  const std::string named = msg.value("run", "");
+  const bool own = named.empty() || named == s.run_id;
   // a run others watch: stopped through them, so its end says who
-  if (s.member.runs && s.member.runs->stop(own ? s.run_id : run, s.member.connection)) return;
+  if (s.member.runs && s.member.runs->stop(own ? s.run_id : named, s.member.connection)) return;
   if (own) s.run.request_stop();
 }
 
@@ -933,9 +933,9 @@ void Session::State::Messages::run_speed(const json& msg) {
     return;
   }
   // another's run is its starter's to change, from any window of theirs
-  if (const std::string run = msg.value("run", ""); !run.empty() && run != s.run_id) {
+  if (const std::string named = msg.value("run", ""); !named.empty() && named != s.run_id) {
     if (s.member.runs)
-      s.member.runs->control(run, s.member.connection, [asked](const auto& run_of) { run_of.speed(asked); });
+      s.member.runs->control(named, s.member.connection, [asked](const auto& run_of) { run_of.speed(asked); });
     return;
   }
   if (s.live_run == 0) return;
@@ -948,9 +948,9 @@ void Session::State::Messages::input(const json& msg) {
   auto& s = state;
   const std::string key = msg.value("key", "");
   const bool down = msg.value("down", false);
-  if (const std::string run = msg.value("run", ""); !run.empty() && run != s.run_id) {
+  if (const std::string named = msg.value("run", ""); !named.empty() && named != s.run_id) {
     if (s.member.runs)
-      s.member.runs->control(run, s.member.connection, [&](const auto& run_of) { run_of.input(key, down); });
+      s.member.runs->control(named, s.member.connection, [&](const auto& run_of) { run_of.input(key, down); });
     return;
   }
   s.press(key, down);
