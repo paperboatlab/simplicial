@@ -270,6 +270,8 @@ class StationManager {
   static void remember_start(const std::filesystem::path& dir);
   // The files of `dir` that differ from that start, by their paths in it; none when there was no such start.
   static std::vector<std::string> changed_since_start(const std::filesystem::path& dir);
+  // A link of `dir` that leads out of it (its path in it), which alone makes its station wait every time; else "".
+  static std::string link_leading_out(const std::filesystem::path& dir);
   static void drop_python_caches(const std::filesystem::path& dir);  // Python makes them again from the sources
 
   // Lifecycle execution

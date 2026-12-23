@@ -218,6 +218,12 @@ bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write
   return true;
 }
 
+fs::path shared_root(const GatewayContext& gateway) {
+  std::lock_guard lock(workspace_lock);
+  if (!current_workspace.is_object() || current_workspace.value("hub", "") != gateway.hub_id) return {};
+  return canonical_or_normal(current_workspace.value("root", ""));
+}
+
 ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& path, const ix::HttpRequestPtr& request,
                            const std::string& remote, const GatewayContext& gateway) {
   const auto route = std::find_if(table.begin(), table.end(), [&](const Route& r) {
@@ -236,10 +242,8 @@ ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& p
       const std::string requested_hub = query(request->uri, "hub");
       if (!requested_hub.empty() && requested_hub != gateway.hub_id)
         return refuse(403, say("simplicial.msg.not-this-folder"));
-      std::lock_guard lock(workspace_lock);
-      if (!current_workspace.is_object() || current_workspace.value("hub", "") != gateway.hub_id)
-        return refuse(403, say("simplicial.msg.not-this-folder"));
-      ask.root = canonical_or_normal(current_workspace.value("root", ""));
+      ask.root = shared_root(gateway);
+      if (ask.root.empty()) return refuse(403, say("simplicial.msg.not-this-folder"));
     } else {
       ask.root = root_of(ask.cli, request->uri);
     }
