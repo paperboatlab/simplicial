@@ -316,6 +316,45 @@ TEST_CASE(
   fs::remove_all(root);
 }
 
+TEST_CASE("web start --daemon says when what it started refused --open, and succeeds once the page is served") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_daemon_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "x.pst") << "a package";
+  std::ofstream(root / "x.psf") << "{}";
+  const int port = test_port();
+  const auto start = [&](const std::string& open) {
+    return core::ProcessRunner::run_sync(
+        {PAPERBOAT_TEST_CLI, "web", "start", "--daemon", "--port", std::to_string(port), "--folder", root.string(),
+         "--open", (root / open).string()},
+        root,
+        {{"PAPERBOAT_ROOT", root.string()},
+         {"PAPERBOAT_RUNTIME_DIR", (root / "run").string()},
+         {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+         {"PAPERBOAT_BIN", "false"}},
+        std::chrono::seconds(60));
+  };
+  for (int again = 0; again < 2; ++again) {  // the log goes on from the last one: only this start's words
+    const auto refused = start("x.psf");
+    CHECK(refused.exit_code == 1);
+    CHECK(refused.stderr_text ==
+          "error: " + (root / "x.psf").string() + " is not a station package (.pst) in " + root.string() + "\n");
+    CHECK(refused.stdout_text.find("in the background") == std::string::npos);
+    CHECK_FALSE(connects(port));
+  }
+  const auto up = start("x.pst");
+  CHECK(up.exit_code == 0);
+  CHECK(connects(port));
+  const auto at = up.stdout_text.find("(PID ");
+  REQUIRE(at != std::string::npos);
+  core::ProcessRunner::kill_pid(std::stoi(up.stdout_text.substr(at + 5)));
+  fs::remove_all(root);
+}
+
 // `paperboat open <folder>` and `open <file.pst>` serve as `simplicial` does with them (bin/simplicial): the app server
 // in that folder, the package's page on the first load. A server already there is never stopped for it.
 TEST_CASE("open serves a folder or a station package as simplicial does, and takes no server's port") {
