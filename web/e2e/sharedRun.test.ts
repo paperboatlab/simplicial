@@ -306,6 +306,14 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
   await until("failed, for Bo", sees, (d) => d.status === "failed" && d.disc === "Ada's run");
   await toast(sees, "Ada's run failed");
   await shot(sees, "failed");
+  // it is news to who was there when it ended: a window that opens the flow afterwards, the starter's own person's
+  // too, is shown it, not told
+  for (const via of [viaBo, viaAda]) {
+    const late = await window(via, "inertia.psf");
+    await until("failed, for one who comes later", late, (d) => d.status === "failed");
+    await late.waitForTimeout(1000); // nothing marks that no toast will come
+    assert.equal(await late.locator(".toast").filter({ hasText: "run failed" }).count(), 0);
+  }
   assert.deepEqual(errors, []);
 });
 

@@ -18,6 +18,16 @@ nlohmann::json starter(const std::string& run, std::optional<Clock::time_point> 
   return out;
 }
 
+// A run's end, to one who came to the flow after it: it says `past`, the run being no news to it.
+void past(std::vector<RunLog::Message>& messages) {
+  for (auto& m : messages)
+    if (m->value("type", "") == "run.finished") {
+      nlohmann::json said = *m;
+      said["past"] = true;
+      m = std::make_shared<const nlohmann::json>(std::move(said));
+    }
+}
+
 }  // namespace
 
 SharedRuns::SharedRuns(std::chrono::milliseconds grace, std::size_t unsent, std::size_t kept)
@@ -83,13 +93,13 @@ void SharedRuns::watch(const std::string& connection, const std::string& flow) {
   if (it == connections_.end() || it->second.flow == flow) return;
   it->second.flow = flow;
   behind_.erase(connection);
-  replay(connection, it->second, {});
+  replay(connection, it->second, {}, true);
   reckon();
 }
 
 // Its flow's run so far, or else the flow's last run, unless the connection started it: it has that already. One that
 // fell behind on that very run gets it from where it did.
-void SharedRuns::replay(const std::string& connection, const Connection& to, const Missed& missed) const {
+void SharedRuns::replay(const std::string& connection, const Connection& to, const Missed& missed, bool came) const {
   for (const auto& [id, run] : runs_) {
     if (run.flow != to.flow) continue;
     if (run.connection == connection) return;
@@ -103,7 +113,9 @@ void SharedRuns::replay(const std::string& connection, const Connection& to, con
   }
   if (const auto it = last_.find(to.flow); it != last_.end() && it->second.connection != connection) {
     const Last& last = it->second;
-    to.post({.run = last.run, .messages = last.log.messages(last.run == missed.run ? missed.after : 0)});
+    auto messages = last.log.messages(last.run == missed.run ? missed.after : 0);
+    if (came) past(messages);
+    to.post({.run = last.run, .messages = std::move(messages)});
   }
 }
 

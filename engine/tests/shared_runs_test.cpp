@@ -332,10 +332,12 @@ TEST_CASE("one who comes late gets the run so far, and after its end the flow's 
   CHECK(b.heard("run.started").size() == 1);
   a.say({{"type", "run.cancel"}});
   REQUIRE(b.wait("run.finished"));
+  CHECK_FALSE(b.wait("run.finished")->contains("past"));  // it was there when the run ended
 
   Connection later(runs, "c", bo);
   later.show("swing.psf");
   REQUIRE(later.wait("run.finished"));
+  CHECK(later.wait("run.finished")->value("past", false));  // over before it came
   CHECK(later.wait("run.started")->at("run") == b.wait("run.started")->at("run"));
   CHECK(later.wait("signal")->at("t") < 0.05);
   const auto had = later.count();
@@ -360,6 +362,21 @@ TEST_CASE("a slow one gets no more for a while, then what it missed, and the run
   for (const auto& m : b.heard("signal"))
     CHECK(samples.emplace(m.value("node", "") + "\n" + m.value("port", ""), m.at("t").get<double>()).second);
   CHECK(b.at(b.count() - 1).at("type") == "run.finished");  // it ends as the run did
+}
+
+TEST_CASE("one that fell behind and hears of the end afterwards was there for it") {
+  core::SharedRuns runs(30s, /*unsent=*/2000);
+  Connection a(runs, "a", ada), b(runs, "b", bo);
+  a.show("swing.psf");
+  b.show("swing.psf");
+  b.stall(true);
+  a.run("swing.psf");
+  REQUIRE(a.wait("signal", [](const json& m) { return m.at("t") > 1.0; }));
+  a.say({{"type", "run.cancel"}});
+  REQUIRE(a.wait("run.finished"));
+  b.stall(false);
+  REQUIRE(b.wait("run.finished"));
+  CHECK_FALSE(b.wait("run.finished")->contains("past"));
 }
 
 TEST_CASE("what is kept of a run covers the whole of it, more coarsely as it grows") {
