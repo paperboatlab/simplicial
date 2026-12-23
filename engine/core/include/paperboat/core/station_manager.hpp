@@ -289,6 +289,11 @@ class StationManager {
   static bool stop_app(int port = 30471);
   static bool restart_app(int port = 30471, const std::string& host = "127.0.0.1");
   static bool build_app();
+  // A window on the flow `file` of the hub or folder `root`, in the Simplicial `paperboat app open` runs there (started
+  // when none does, on `port` when given; none is stopped), at `?open=` the flow, as a file picked in the hub tree
+  // opens. The window's address; empty with why in `error`.
+  static std::string open_flow(const std::filesystem::path& root, const std::filesystem::path& file, int port,
+                               std::string& error);
 
   // Verification & checking
   static StationManifest load_manifest(const std::filesystem::path& station_dir, std::string* error_msg = nullptr);
