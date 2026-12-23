@@ -376,8 +376,10 @@ class Pages {
     const rest = [...text.characteristics];
     const rows = known.map(([name, value]) => {
       const at = rest.findIndex((l) => l.names[0] === name);
-      const more = at < 0 ? "" : `. ${this.links(rest.splice(at, 1)[0].text, file)}`;
-      return [name, value + more];
+      if (at < 0) return [name, value];
+      // a remark that starts small goes on with the sentence: "Yes, except with a `delay` of `0`"
+      const more = this.links(rest.splice(at, 1)[0].text, file);
+      return [name, `${value}${/^[a-z]/.test(more) ? ", " : ". "}${more}`];
     });
     for (const l of rest) rows.push([md(l.names[0]), this.links(l.text, file)]);
     return ["## Block characteristics", table(["Characteristic", "Value"], rows)];

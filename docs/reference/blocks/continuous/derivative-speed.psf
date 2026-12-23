@@ -1,0 +1,20 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"voltage","type":"step","params":{"at":0.5,"value":12},"pos":[0,0]},
+      {"id":"angle","type":"transfer_fn","params":{"num":"4","den":"1 2 0"},"pos":[150,0]},
+      {"id":"speed","type":"derivative","params":{"tau":0.1},"pos":[300,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[450,0]}
+    ],
+    "edges": [
+      {"from":["voltage","y"],"to":["angle","u"]},
+      {"from":["angle","y"],"to":["speed","u"]},
+      {"from":["speed","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":4}
+}

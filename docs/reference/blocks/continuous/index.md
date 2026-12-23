@@ -1,32 +1,29 @@
-# Continuous
+# Continuous blocks
 
-The continuous blocks, as Simulink's Continuous library: `integrator` (an initial value, optional
-`limit` between `lower` and `upper`, and a `reset` input whose rising edge puts it back to
-its initial value), `derivative` (filtered, s / (tau s + 1)), `transfer_fn`, `zpk` (zeros,
-poles and gain), `state_space`, `pid` and `transport_delay`. They are built in and come with
-every catalog.
+Systems that change all the time, such as motors, tanks and springs, and the controllers that drive them.
 
-On the run's solver (`auto`, the default) their states are the run's: it integrates them with the
-station's Models in one solver and evaluates what they read at its minor steps, so the tolerances
-decide their accuracy. A `realize` of `tustin` (the Derivative's default) makes a block discrete
-instead, at the clock step. `transport_delay` takes its input at the clock step and interpolates
-between those times, so a delay shorter than the clock step acts as one clock step.
+A continuous block holds a state, for example a speed or a level, and an equation says how fast it changes. The run's solver integrates the states of all these blocks together, so a loop through them is as accurate as the solver.
 
-They were the control toolkit's (0.2.0) under the same types and params, so a flow saved with those
-blocks runs on these. A toolkit that still defines one of these types is skipped for that type, and
-the station's log says so.
+Write a system the way you know it. From its equations, use one [[reference/blocks/continuous/integrator|Integrator]] for each state. From a transfer function, use [[reference/blocks/continuous/transfer_fn|Transfer function]], or [[reference/blocks/continuous/zpk|Zero-pole-gain]] when you have its roots. [[reference/blocks/continuous/state_space|State space]] takes matrices, for several inputs and outputs at once.
+
+[[reference/blocks/continuous/pid|PID]] is a whole controller in one block. [[reference/blocks/continuous/derivative|Derivative]] makes a speed from a position, and [[reference/blocks/continuous/transport_delay|Transport delay]] holds a signal back for a time. A filter or controller that works in samples, as a computer does, belongs to the [[reference/blocks/discrete/index|discrete blocks]].
 
 ## Blocks
 
 |  | Block | What it does |
 | :---: | --- | --- |
-| ![Derivative](derivative-light.svg) | [[reference/blocks/continuous/derivative\|Derivative]] | The rate of change of its input, filtered: s / (tau s + 1). |
-| ![Integrator](integrator-light.svg) | [[reference/blocks/continuous/integrator\|Integrator]] | Accumulates its input over time: y' = u from its initial value. Limit holds it between lower and upper; a rising reset puts it back to its initial value. A feedback loop may pass through it. |
-| ![PID](pid-light.svg) | [[reference/blocks/continuous/pid\|PID]] | Drives an error to zero: proportional, integral and derivative terms. n filters the derivative; u\_min \< u\_max limits the output, with anti-windup (clamp or back\_calc with kt). Equal limits: none. |
-| ![State space](state_space-light.svg) | [[reference/blocks/continuous/state_space\|State space]] | A state-space model: x' = A x + B u and y = C x + D u for s, or x\[k+1\] = A x + B u and y = C x + D u for z. A is n x n, B n x m, C p x n, D p x m, and x0 is the initial state. |
-| ![Transfer function](transfer_fn-light.svg) | [[reference/blocks/continuous/transfer_fn\|Transfer function]] | A transfer function H(s) or H(z) from its numerator and denominator coefficients (descending powers). s: integrated (controllable canonical form) or discretized by Tustin; z: direct form II transposed. |
-| ![Transport delay](transport_delay-light.svg) | [[reference/blocks/continuous/transport_delay\|Transport delay]] | Its input delay seconds ago (y = u(t − delay)), its initial value until then. |
-| ![Zero-pole-gain](zpk-light.svg) | [[reference/blocks/continuous/zpk\|Zero-pole-gain]] | A transfer function from its zeros, poles and gain: k Π(s − z) / Π(s − p). Roots like -1 or -2+3j. |
+| ![Derivative](derivative-light.svg) | [[reference/blocks/continuous/derivative\|Derivative]] | Get the rate of change of a signal. |
+| ![Integrator](integrator-light.svg) | [[reference/blocks/continuous/integrator\|Integrator]] | Add up a signal over time. |
+| ![PID](pid-light.svg) | [[reference/blocks/continuous/pid\|PID]] | Drive an error to zero with proportional, integral and derivative action. |
+| ![State space](state_space-light.svg) | [[reference/blocks/continuous/state_space\|State space]] | Model a linear system by its matrices, with several inputs and outputs. |
+| ![Transfer function](transfer_fn-light.svg) | [[reference/blocks/continuous/transfer_fn\|Transfer function]] | Model a linear system by its transfer function. |
+| ![Transport delay](transport_delay-light.svg) | [[reference/blocks/continuous/transport_delay\|Transport delay]] | Hold a signal back for a fixed time. |
+| ![Zero-pole-gain](zpk-light.svg) | [[reference/blocks/continuous/zpk\|Zero-pole-gain]] | Model a linear system by its zeros, poles and gain. |
+
+## Related information
+
+- **Topics:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[tutorials/closed-loop-control|Closed-loop control]]
+- **Reference:** [[reference/run-settings|Run settings]]
 
 ## Contents
 

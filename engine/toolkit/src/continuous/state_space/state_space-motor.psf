@@ -1,0 +1,24 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"voltage","type":"step","params":{"at":0.5,"value":12},"pos":[0,0]},
+      {"id":"vector","type":"mux","params":{"names":"v"},"pos":[150,0]},
+      {"id":"motor","type":"state_space","params":{"A":"-2 0; 1 0","B":"4; 0","C":"1 0; 0 1","D":"0","x0":""},"pos":[300,0]},
+      {"id":"split","type":"demux","params":{"names":"speed angle"},"pos":[450,0]},
+      {"id":"speed","type":"graph","params":{},"pos":[600,-50]},
+      {"id":"angle","type":"graph","params":{},"pos":[600,50]}
+    ],
+    "edges": [
+      {"from":["voltage","y"],"to":["vector","v"]},
+      {"from":["vector","y"],"to":["motor","u"]},
+      {"from":["motor","y"],"to":["split","u"]},
+      {"from":["split","speed"],"to":["speed","in"]},
+      {"from":["split","angle"],"to":["angle","in"]}
+    ]
+  },
+  "run": {"duration":4}
+}

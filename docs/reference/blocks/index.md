@@ -4,19 +4,19 @@ Every built-in block, by toolkit, each with a page of its own.
 
 ## Built-in toolkits
 
-### Continuous
+### Continuous blocks
 
-The continuous blocks, as Simulink's Continuous library: `integrator` (an initial value, optional `limit` between `lower` and `upper`, and a `reset` input whose rising edge puts it back to its initial value), `derivative` (filtered, s / (tau s + 1)), `transfer_fn`, `zpk` (zeros, poles and gain), `state_space`, `pid` and `transport_delay`. They are built in and come with every catalog. See [[reference/blocks/continuous/index|Continuous]].
+Systems that change all the time, such as motors, tanks and springs, and the controllers that drive them. See [[reference/blocks/continuous/index|Continuous blocks]].
 
 | Block | What it does |
 | --- | --- |
-| [[reference/blocks/continuous/derivative\|Derivative]] | The rate of change of its input, filtered: s / (tau s + 1). |
-| [[reference/blocks/continuous/integrator\|Integrator]] | Accumulates its input over time: y' = u from its initial value. Limit holds it between lower and upper; a rising reset puts it back to its initial value. A feedback loop may pass through it. |
-| [[reference/blocks/continuous/pid\|PID]] | Drives an error to zero: proportional, integral and derivative terms. n filters the derivative; u\_min \< u\_max limits the output, with anti-windup (clamp or back\_calc with kt). Equal limits: none. |
-| [[reference/blocks/continuous/state_space\|State space]] | A state-space model: x' = A x + B u and y = C x + D u for s, or x\[k+1\] = A x + B u and y = C x + D u for z. A is n x n, B n x m, C p x n, D p x m, and x0 is the initial state. |
-| [[reference/blocks/continuous/transfer_fn\|Transfer function]] | A transfer function H(s) or H(z) from its numerator and denominator coefficients (descending powers). s: integrated (controllable canonical form) or discretized by Tustin; z: direct form II transposed. |
-| [[reference/blocks/continuous/transport_delay\|Transport delay]] | Its input delay seconds ago (y = u(t − delay)), its initial value until then. |
-| [[reference/blocks/continuous/zpk\|Zero-pole-gain]] | A transfer function from its zeros, poles and gain: k Π(s − z) / Π(s − p). Roots like -1 or -2+3j. |
+| [[reference/blocks/continuous/derivative\|Derivative]] | Get the rate of change of a signal. |
+| [[reference/blocks/continuous/integrator\|Integrator]] | Add up a signal over time. |
+| [[reference/blocks/continuous/pid\|PID]] | Drive an error to zero with proportional, integral and derivative action. |
+| [[reference/blocks/continuous/state_space\|State space]] | Model a linear system by its matrices, with several inputs and outputs. |
+| [[reference/blocks/continuous/transfer_fn\|Transfer function]] | Model a linear system by its transfer function. |
+| [[reference/blocks/continuous/transport_delay\|Transport delay]] | Hold a signal back for a fixed time. |
+| [[reference/blocks/continuous/zpk\|Zero-pole-gain]] | Model a linear system by its zeros, poles and gain. |
 
 ### base
 
