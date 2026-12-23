@@ -687,7 +687,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     let f: Finding | null = null;
     let active: Running | undefined;
     let target: Place | undefined;
-    let hosts = false; // in a shared hub: the flow's station is one only the host can start
+    let hosts = false; // in a shared hub: the flow's station is one only the host can use
     if (GUEST) {
       try {
         const running = await runningStations();
@@ -713,7 +713,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             if (found && "found" in found) {
               const station = running?.find((item) => sameRunningStation(item, found.found));
               target = { ...found.found, ...(station ? { port: station.port } : {}) };
-            } else hosts = hostsFolder(path, rows);
+            } else hosts = hostsFolder(at.path, made.path, rows);
           }
           const foundTarget = target;
           const exact = foundTarget

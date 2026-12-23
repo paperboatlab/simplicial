@@ -348,13 +348,25 @@ test("an explicit PSF path follows its same-name package across a version change
   );
 });
 
-test("a flow that points to a station folder of a shared hub points to one only the host starts", () => {
+test("a flow that points to a station folder of a shared hub points to one only the host uses", () => {
   const rows = [
     { path: "stations/furuta", kind: "folder" as const },
     { path: "stations/furuta/station.toml", kind: "file" as const },
   ];
-  assert.equal(hostsFolder("stations/furuta", rows), true);
-  assert.equal(hostsFolder("stations/cart", rows), false); // nothing is there: it can't be found
-  assert.equal(hostsFolder(undefined, rows), false);
-  assert.equal(hostsFolder("", rows), false);
+  assert.equal(hostsFolder("flows/a.psf", "../stations/furuta", rows), true);
+  assert.equal(hostsFolder("stations/furuta/a.psf", ".", rows), true);
+  assert.equal(hostsFolder("flows/a.psf", "../stations/cart", rows), false); // nothing is there: it can't be found
+  assert.equal(hostsFolder("flows/a.psf", undefined, rows), false);
+  assert.equal(hostsFolder("flows/a.psf", "..", rows), false); // the hub is no station
+});
+
+test("a hub that is one station folder: its own flows point to it, a place above the hub doesn't", () => {
+  const rows = [{ path: "station.toml", kind: "file" as const }];
+  assert.equal(hostsFolder("swing.psf", ".", rows), true);
+  assert.equal(hostsFolder("swing.psf", "", rows), true);
+  assert.equal(hostsFolder("flows/swing.psf", "..", rows), true);
+  assert.equal(hostsFolder("flows/swing.psf", "../.", rows), true);
+  assert.equal(hostsFolder("swing.psf", "..", rows), false);
+  assert.equal(hostsFolder("flows/swing.psf", "../..", rows), false);
+  assert.equal(hostsFolder("swing.psf", "/elsewhere", rows), false);
 });

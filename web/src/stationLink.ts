@@ -210,10 +210,16 @@ export function fromSearch(search: string): Opening {
   };
 }
 
-/** Whether the flow points to a station folder of the hub (`path`: where it says its station is, as a hub path). A
- *  shared hub starts packages only, so that one is the host's to start. Its listing names no folder as a station. */
-export function hostsFolder(path: string | undefined, rows: readonly Row[]): boolean {
-  return !!path && rows.some((row) => row.kind === "file" && row.path === `${path}/station.toml`);
+/** Whether the flow at `from` says its station is (`rel`, from its folder) a station folder of the hub, or the hub itself
+ *  when that is one. A shared hub starts packages only, so such a station is the host's alone. Its listing names no
+ *  folder as a station. */
+export function hostsFolder(from: string, rel: string | undefined, rows: readonly Row[]): boolean {
+  if (rel === undefined) return false;
+  // beside a name no file can have, so that the hub itself is told from a place above it
+  const under = besidePath(`\0/${from}`, rel);
+  if (under !== "\0" && !under.startsWith("\0/")) return false;
+  const manifest = `${under.slice(2)}${under.length > 1 ? "/" : ""}station.toml`;
+  return rows.some((row) => row.kind === "file" && row.path === manifest);
 }
 
 // A guest can follow an exact package reference in the visible listing. The gateway
