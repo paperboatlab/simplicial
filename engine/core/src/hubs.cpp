@@ -404,6 +404,9 @@ json list(const std::string& cli) {
                 {"pst", 0}};
     if (missing) {
       hub["missing"] = true;
+      // why, when the folder is there: it is no hub, or its hub.toml can't be read
+      for (const char* why : {"notHub", "problem"})
+        if (h.contains(why)) hub[why] = h[why];
     } else {
       // ponytail: walks the whole hub on every list; keep a count per hub if hubs get big
       int psf = 0, pst = 0;
