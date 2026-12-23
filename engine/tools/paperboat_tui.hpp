@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "paperboat/core/station_manager.hpp"
-#include "paperboat/core/process.hpp"
 #include "paperboat/toolkit/platform.hpp"
 
 namespace paperboat::tui {
@@ -24,32 +23,6 @@ namespace fs = std::filesystem;
 #define PAPERBOAT_VERSION "0.0.0-dev"
 #endif
 inline constexpr const char* kVersion = PAPERBOAT_VERSION;
-
-inline std::string get_git_info() {
-  auto res = core::ProcessRunner::run_sync({"git", "rev-parse", "--abbrev-ref", "HEAD"});
-  auto hash_res = core::ProcessRunner::run_sync({"git", "rev-parse", "--short", "HEAD"});
-
-  std::string branch = res.ok() ? res.stdout_text : "";
-  while (!branch.empty() && (branch.back() == '\n' || branch.back() == '\r' || branch.back() == ' ')) branch.pop_back();
-
-  std::string hash = hash_res.ok() ? hash_res.stdout_text : "";
-  while (!hash.empty() && (hash.back() == '\n' || hash.back() == '\r' || hash.back() == ' ')) hash.pop_back();
-
-  auto tag_res = core::ProcessRunner::run_sync({"git", "describe", "--tags", "--exact-match"});
-  std::string tag = tag_res.ok() ? tag_res.stdout_text : "";
-  while (!tag.empty() && (tag.back() == '\n' || tag.back() == '\r' || tag.back() == ' ')) tag.pop_back();
-
-  if (!tag.empty()) {
-    return tag + (hash.empty() ? "" : " (" + hash + ")");
-  }
-  if (!branch.empty() && !hash.empty()) {
-    return branch + " @ " + hash;
-  }
-  if (!hash.empty()) {
-    return hash;
-  }
-  return std::string("release ") + kVersion;
-}
 
 inline std::string get_compact_cwd() {
   std::string cwd = fs::current_path().string();
@@ -74,7 +47,6 @@ inline void render_banner(bool animated = true) {
   const std::string GRAY = is_tty ? "\033[38;2;140;140;140m" : "";
   const std::string RST = is_tty ? "\033[0m" : "";
 
-  std::string git_info = get_git_info();
   std::string cwd_info = get_compact_cwd();
 
   // The 8-line compact brand boat (23 columns wide)
@@ -86,9 +58,9 @@ inline void render_banner(bool animated = true) {
 
   const std::vector<std::string> text_lines = {
       BLUE + "Paperboat CLI " + kVersion + RST,
-      GRAY + git_info + RST,
       GRAY + "C++20 core · protocol paperboat/0" + RST,
       GRAY + cwd_info + RST,
+      "",
       "",
       "",
   };
