@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -55,6 +56,21 @@ struct StartingStation {
   // without them; the host's own record names only the unpacked folder.
   std::filesystem::path package_path = {};
   std::string package_sha256 = {};
+};
+
+// A lock on <runtime dir>/<name>, held by one at a time on this computer (#655), gone with the process if it dies:
+// ports.lock while a start takes its port and a package its host, unpack-<name>.lock while a package's folder, which
+// every package of that file name shares, is unpacked and read. Waited for `wait` at most, then gone without: a station
+// that hangs as it loads must not keep every later package of its name from starting. None on Windows.
+class RuntimeLock {
+ public:
+  explicit RuntimeLock(const std::string& name, std::chrono::seconds wait = std::chrono::seconds(120));
+  ~RuntimeLock();
+  RuntimeLock(const RuntimeLock&) = delete;
+  RuntimeLock& operator=(const RuntimeLock&) = delete;
+
+ private:
+  int fd_ = -1;
 };
 
 struct StationRunOptions {
@@ -176,6 +192,9 @@ class StationManager {
   // whose process is gone, or a failed one older than a minute.
   static std::filesystem::path start_record_path(int pid);
   static void write_start_record(StartingStation& station);  // stamps updated_at_ms
+  // The record of a start just launched as `station.pid`, so its port and package are taken before that process has
+  // written anything: it writes over this one, and one it already wrote stays.
+  static void claim_start_record(StartingStation& station);
   static void remove_start_record(int pid);
   static std::vector<StartingStation> list_starting_stations();
   // `paperboat status --json` and the web host's /__paperboat/status: every station starting or

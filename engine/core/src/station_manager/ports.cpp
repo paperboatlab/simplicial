@@ -208,7 +208,10 @@ bool StationManager::free_port(int port, int timeout_ms) {
 
 int StationManager::find_free_port(int start_port, int end_port) {
   net_init();
+  const auto starting = list_starting_stations();  // a start on its way has its port, though nothing listens on it yet
   for (int p = start_port; p <= end_port; ++p) {
+    if (std::ranges::any_of(starting, [p](const StartingStation& s) { return s.port == p && s.state != "failed"; }))
+      continue;
     sock_t sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock == kNoSock) continue;
 #ifndef _WIN32  // on Windows SO_REUSEADDR would let bind succeed on a port that is in use

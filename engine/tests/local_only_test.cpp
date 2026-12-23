@@ -78,7 +78,8 @@ std::string answer_of(int port, const std::string& method, const std::string& pa
 }
 
 // The whole answer to a GET of `path` with these `headers` (each "Name: value\r\n"), asked as this computer's own name.
-std::string get_with(int port, const std::string& path, const std::string& headers) {
+// `keeps`: by a client that keeps its connections, so it asks for no close.
+std::string get_with(int port, const std::string& path, const std::string& headers, bool keeps = false) {
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
@@ -87,13 +88,18 @@ std::string get_with(int port, const std::string& path, const std::string& heade
   std::string out;
   if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
     const std::string req = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\n" + headers +
-                            "Connection: close\r\n\r\n";
+                            (keeps ? "\r\n" : "Connection: close\r\n\r\n");
     (void)::send(fd, req.data(), req.size(), 0);
     char buf[4096];
     for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) out.append(buf, static_cast<std::size_t>(n));
   }
   ::close(fd);
   return out;
+}
+
+// Whether an answer's headers say that its connection closes (#712).
+bool says_close(const std::string& answer) {
+  return answer.substr(0, answer.find("\r\n\r\n") + 2).find("\r\nConnection: close\r\n") != std::string::npos;
 }
 
 // What paperboat's `app open` does to wait for the server (start_session's listening()): connects to the port and
@@ -187,6 +193,24 @@ TEST_CASE("a station's WebSocket takes a page on this computer or a program, not
   }
 }
 
+// A server gives each connection one answer and closes it. The answer says so: a client that keeps its connections
+// (Node's default agent) else sends its next request on the closing one, and now and then loses it (#712).
+TEST_CASE("every answer of a station says that its connection closes") {
+  ix::initNetSystem();
+  static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
+  const int port = test_port();
+  core::Server server(station, port);
+  REQUIRE(server.start().empty());
+  for (const std::string path : {"/variables.remote", "/paperboat/station.js", "/nothing-here"}) {
+    INFO(path);
+    CHECK(says_close(get_with(port, path, "", /*keeps=*/true)));
+  }
+  // a refusal too
+  const std::string refused = get_with(port, "/variables.remote", "X-Paperboat-Server: another\r\n", /*keeps=*/true);
+  CHECK(refused.starts_with("HTTP/1.1 409"));
+  CHECK(says_close(refused));
+}
+
 #ifdef PAPERBOAT_TEST_CLI
 TEST_CASE("the page server answers its routes only to this computer's name, and shares only with this computer") {
   ix::initNetSystem();
@@ -237,6 +261,7 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
     for (const std::string& rebound :
          {"evil.example:" + std::to_string(port), std::string("localhost.evil.example"), std::string()})
       CHECK(status_of(port, route, rebound).starts_with("HTTP/1.1 403"));
+    CHECK(says_close(get_with(port, route, "", /*keeps=*/true)));  // and each answer says so (#712)
   }
 
   const std::string share = "ws://" + here + "/__paperboat/share";
@@ -548,7 +573,8 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
 
 // A background install never takes the page server's signals (#282): the server stopped (SIGTERM) while
 // `package install` runs stops that install, by its pid, and then goes as it always did. It used to hand its SIGTERM
-// to the install and keep running, the install's CLI going on without it.
+// to the install and keep running, the install's CLI going on without it. On Linux its signal handler is watched too: it
+// may allocate nothing (#190).
 TEST_CASE("the page server stopped during an install stops the install and goes") {
   ix::initNetSystem();
   const fs::path root = fs::temp_directory_path() / ("pb_install_stop_" + std::to_string(::getpid()));
@@ -567,9 +593,13 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
       << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
   const int port = test_port();
+  std::vector<std::pair<std::string, std::string>> env = {
+      {"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}};
+#ifdef PAPERBOAT_SIGNAL_GUARD
+  env.emplace_back("LD_PRELOAD", PAPERBOAT_SIGNAL_GUARD);
+#endif
   const int pid = core::ProcessRunner::run_detached(
-      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
-      {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root, env,
       root / "web.log");
   REQUIRE(pid > 0);
   for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
@@ -592,14 +622,17 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
     if (stat >> id >> name >> state) return state == "Z";
     return !core::ProcessRunner::is_alive(p);
   };
+  int ended = -1;  // the server's wait status
   bool server_gone = false, install_gone = false;
   for (int i = 0; i < 50 && !(server_gone && install_gone);
        ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100))) {
-    server_gone = server_gone || gone(pid);
+    server_gone = server_gone || ::waitpid(pid, &ended, WNOHANG) == pid;
     install_gone = install_gone || gone(install);
   }
   CHECK(server_gone);
   CHECK(install_gone);
+  CHECK(WIFEXITED(ended));
+  CHECK(WEXITSTATUS(ended) == 0);  // 70: its signal handler allocated (signal_guard.c)
 
   core::ProcessRunner::kill_pid(install, SIGKILL, 200);
   core::ProcessRunner::kill_pid(pid, SIGKILL, 200);

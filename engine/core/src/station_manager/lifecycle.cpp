@@ -203,7 +203,11 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
 
   // If target is an archive (.pst or .paperboat-pkg or .pkk), unpack it first to user_stations_dir
   const fs::path from_package = is_package(target) ? fs::absolute(target) : fs::path{};
+  // Every package of one file name unpacks into that one folder: this start has it to itself from the unpack until its
+  // station serves, and so has read it (#655).
+  std::optional<RuntimeLock> folder;
   if (is_package(target)) {
+    folder.emplace("unpack-" + target.stem().string() + ".lock");
     fs::path udir = user_stations_dir();
     std::error_code ec;
     fs::create_directories(udir, ec);
@@ -389,8 +393,12 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::thread watch([&] {
       while (!over && !up) {
         std::error_code ec;
-        if (fs::exists(runtime_record_path(port), ec)) up = true;
-        else std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        if (fs::exists(runtime_record_path(port), ec)) {
+          up = true;
+          folder.reset();
+        } else {
+          std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
       }
     });
     const int code = ProcessRunner::run_stream(args, cwd, env, log_cb);
