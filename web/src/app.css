@@ -280,6 +280,8 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .station-where .pb-icon { flex: none; }
 .station-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px -6px; }
 .station-provides { margin-top: 28px; }
+.start-card:focus { outline: none; }  /* the focus of the page as a whole, as it comes up */
+.station-list { list-style: none; margin: 0; padding: 0; }
 .station-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .station-open { margin-top: 24px; }
 .station-open .station-keys { margin-bottom: 0; }

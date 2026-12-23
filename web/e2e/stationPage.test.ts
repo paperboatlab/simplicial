@@ -78,7 +78,7 @@ test("with no hub, a window with no station shows the page for Scratchpad", { sk
     await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
     await closeToStationPage(page);
     const region = station(page, "Scratchpad");
-    await region.getByRole("heading", { name: "Scratchpad" }).waitFor();
+    await region.getByRole("heading", { name: "Scratchpad", level: 2 }).waitFor();
     await region.getByText("Built in. Flow and Board with the standard and installed toolkits.").waitFor();
     const toolkits = await region.getByRole("list", { name: "Toolkits" }).innerText();
     assert.match(toolkits, /base/);
@@ -124,7 +124,7 @@ test("with no hub, Open .pst… picks a package in the file browser and the page
     await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
     await closeToStationPage(page);
     const scratchpad = station(page, "Scratchpad");
-    await scratchpad.getByRole("heading", { name: "Scratchpad" }).waitFor();
+    await scratchpad.getByRole("heading", { name: "Scratchpad", level: 2 }).waitFor();
     // the folder is open: the flows saved on the Scratchpad are its flows on the page (none here)
     await scratchpad.getByText("No flow here uses Scratchpad yet.").waitFor();
     // Open .pst… with no hub: no system dialog in a browser, so the typed path
@@ -173,7 +173,7 @@ test("with a hub, the page lists the package's flows newest first, and Choose a 
     await closeToStationPage(page);
     const scratchpad = station(page, "Scratchpad");
     // the Scratchpad's flows are the ones whose header names it
-    await scratchpad.getByRole("heading", { name: "Scratchpad" }).waitFor();
+    await scratchpad.getByRole("heading", { name: "Scratchpad", level: 2 }).waitFor();
     await scratchpad.getByRole("button", { name: /^sketch/ }).waitFor();
     assert.deepEqual(await flowNames(page), ["sketch"]);
     // the hub's Files: the package, then today's question
@@ -186,6 +186,9 @@ test("with a hub, the page lists the package's flows newest first, and Choose a 
     await page.locator(".station-page .start-rec", { hasText: "step-response" }).waitFor();
     assert.deepEqual(await flowNames(page), ["step-response", "speed-loop", "load-disturbance"]);
     await region.getByRole("button", { name: "Import a flow…" }).waitFor();
+    // a heading over each list, and the lists are lists (#659)
+    await region.getByRole("heading", { name: /^Flows on tiny/, level: 3 }).waitFor();
+    assert.equal(await region.getByRole("list", { name: "Flows on tiny" }).getByRole("listitem").count(), 3);
     assert.equal(starts.length, 1, "one start for the switch");
     // Choose a station…: the existing dialog, unchanged: what runs on this machine, and its Open .pst…
     await region.getByRole("button", { name: "Choose a station…" }).click();
@@ -239,6 +242,8 @@ test("the package opened again shows its page over the open flow, which is first
     await picker.locator(".file-row, [role=treeitem]").filter({ hasText: "tiny.pst" }).first().click();
     await picker.getByRole("button", { name: "Open", exact: true }).click();
     await region.waitFor();
+    // the focus was on the flow, now hidden: the page takes it, and so is read out (#659)
+    assert.ok(await region.evaluate((el) => el === document.activeElement), "the page that came up has the focus");
     assert.deepEqual(await flowNames(page), ["speed-loop", "step-response", "load-disturbance"], "the open flow first");
     assert.match(await region.locator(".start-rec", { hasText: "speed-loop" }).innerText(), /Open/);
     assert.equal(starts.length, 1, "the host runs already: nothing starts");
@@ -482,7 +487,7 @@ test("a shared session shows the same page: Scratchpad's flows, the hub's packag
     await page.goto(`http://127.0.0.1:${web}/`);
     await closeToStationPage(page);
     const scratchpad = station(page, "Scratchpad");
-    await scratchpad.getByRole("heading", { name: "Scratchpad" }).waitFor();
+    await scratchpad.getByRole("heading", { name: "Scratchpad", level: 2 }).waitFor();
     await scratchpad.getByRole("button", { name: /^sketch/ }).waitFor();
     assert.deepEqual(await flowNames(page), ["sketch"], "the flows whose header names it, from the shared listing");
     const toolkits = await scratchpad.getByRole("list", { name: "Toolkits" }).innerText();
