@@ -239,14 +239,14 @@ test("with no file, Choose a station shows, and picking one opens it", {
     // as `paperboat app open simplicial` and the Launcher's Open: the page's server's address, nothing more
     await cmd("Page.navigate", { url: `${base}/` });
     await until("Choose a station", picker, 20000);
-    const row = `.stations-row .stations-url`;
+    const row = `.stations-list .hub-pick small`; // the kit's PickRow
     await until(
       "our station in the list",
       `[...document.querySelectorAll("${row}")].some((e) => e.textContent === "localhost:${station}")`,
       20000,
     );
     await run(
-      `[...document.querySelectorAll(".stations-row")].find((b) => b.textContent.includes("localhost:${station}")).click()`,
+      `[...document.querySelectorAll(".stations-list .hub-pick")].find((b) => b.textContent.includes("localhost:${station}")).click()`,
     );
     await until(
       "the station to open",
@@ -563,7 +563,7 @@ test("with no file, Open .pst… on a station package opens its station", {
     await until("Choose a station again", picker, 20000);
     await until(
       "the recent .pst",
-      `[...document.querySelectorAll(".stations-row")].some((b) => b.title === ${JSON.stringify(pst)})`,
+      `[...document.querySelectorAll(".stations-list .hub-pick")].some((b) => b.title === ${JSON.stringify(pst)})`,
       10000,
     );
   } finally {

@@ -270,7 +270,7 @@ esac
     await page.getByRole("option", { name: /Choose a station/ }).click();
     await page.locator(".stations-window").waitFor();
     const pickerSwitch = stationNavigation();
-    await page.locator(".stations-window .stations-row").last().click();
+    await page.locator(".stations-window .hub-pick").last().click();
     await pickerSwitch;
     await page.waitForFunction(() => document.title.includes("motor"));
     await page.waitForFunction(() => !new URLSearchParams(location.search).has("start"));
