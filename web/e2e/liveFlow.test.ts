@@ -35,6 +35,7 @@ import {
   pair,
   pairFlow,
   rename,
+  run,
   restoreDraft,
   row,
   save,
@@ -117,12 +118,10 @@ test("two windows on a saved hub flow share edits through the page server", {
     assert.equal(at("n").pos![0], 0);
     t.diagnostic("Ordered move and parameter change, local undo and stale delivery verified on disk.");
 
-    await a.keyboard.press(shortcut("r"));
-    await a.locator(".run-status.status-done").waitFor();
+    await run(a);
     // both windows show the flow: the second watches the first's run
     await b.locator(".run-status.status-done").waitFor();
-    await b.keyboard.press(shortcut("r"));
-    await b.locator(".run-status.status-done").waitFor();
+    await run(b);
     for (const p of [a, b])
       await waitFor("the merged parameter used by the run", async () =>
         (await p.locator(".display output").allTextContents()).includes("19"),
@@ -406,8 +405,7 @@ test("a peer advancing between reopen and recovery cannot replace a refused draf
 });
 
 async function runBound(p: Page) {
-  await p.keyboard.press(shortcut("r"));
-  await p.locator(".run-status.status-done").waitFor();
+  await run(p);
   await waitFor("display to show the bound value", async () =>
     (await p.locator(".display output").allTextContents()).includes("52"),
   );

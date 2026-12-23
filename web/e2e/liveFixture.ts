@@ -118,7 +118,47 @@ echo '${JSON.stringify([
   ];
   t.after(() => stopAll(kids).then(() => removeTemp(tmp)));
   await Promise.all([waitForServer(web), waitForServer(second)]);
-  return { file, disk, at, url, web, second, base, headers, server, kids, folder, other, env };
+  return { file, disk, at, url, web, station, second, base, headers, server, kids, folder, other, env };
+}
+
+/** For each window on the station: the last run it was told the start and the end of (`run.started`, `run.finished`,
+ *  as they arrive), "" before one. A window that has closed the flow is told of neither. */
+const told = new WeakMap<Page, { started: string; ended: string }>();
+function runsOf(p: Page, station: string) {
+  p.on("websocket", (ws) => {
+    if (!ws.url().includes(station)) return;
+    const seen = told.get(p) ?? { started: "", ended: "" };
+    told.set(p, seen);
+    ws.on("framereceived", ({ payload }) => {
+      if (typeof payload !== "string" || !/"run\.(started|finished)"/.test(payload)) return;
+      const message = JSON.parse(payload) as { type: string; run: string };
+      if (message.type === "run.started") seen.started = message.run;
+      if (message.type === "run.finished") seen.ended = message.run;
+    });
+  });
+}
+
+/** Run on `p`, to its end here and in every other window told of it: a window is locked for a run until it has seen it
+ *  end, and an edit key there does nothing. */
+export async function run(p: Page) {
+  // the key does nothing before the page can run: while it opens, after a reload, or in a run it has not seen end
+  await p.locator('.run-player button[aria-label="Run"]:enabled').waitFor({ state: "attached" });
+  const mine = told.get(p)!;
+  const before = mine.ended;
+  await p.keyboard.press(shortcut("r"));
+  await waitFor("this run to end", () => mine.ended !== before);
+  await p.locator(".run-status.status-done, .run-status.status-failed").first().waitFor();
+  const windows = p
+    .context()
+    .browser()!
+    .contexts()
+    .flatMap((c) => c.pages());
+  for (const other of windows) {
+    const seen = told.get(other);
+    if (other === p || seen?.started !== mine.ended) continue;
+    await waitFor("the run's end in another window", () => seen.ended === mine.ended);
+    await other.locator(".run-status.status-running").waitFor({ state: "detached" });
+  }
 }
 
 export async function windows(t: TestContext, seed: StationFlow) {
@@ -131,6 +171,7 @@ export async function windows(t: TestContext, seed: StationFlow) {
     const p = await (await chrome.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
     p.setDefaultTimeout(12000);
     p.on("pageerror", (e) => errors.push(e.message));
+    runsOf(p, `localhost:${running.station}`);
     return p;
   }
   const [a, b] = await Promise.all([fresh(), fresh()]);
@@ -227,8 +268,7 @@ export function masked(name: string, shadow: boolean) {
 export async function displays(p: Page) {
   await p.bringToFront();
   await taken(p); // a flow just opened: the key waits for it
-  await p.keyboard.press(shortcut("r"));
-  await p.locator(".run-status.status-done, .run-status.status-failed").first().waitFor();
+  await run(p);
   const outputs = p.locator(".display output");
   // the run's status can be drawn before its values (`–` until then): kept are the values of the read that had both,
   // not of a later one
