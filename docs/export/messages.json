@@ -786,9 +786,9 @@
       "id": "simplicial.msg.not-a-station",
       "level": "error",
       "from": "server",
-      "title": "not a .pst or a station folder in the hub",
-      "meaning": "A station starts from a station package (.pst) or a station's folder.",
-      "fix": "Choose a .pst, or the station's folder."
+      "title": "not a .pst or an unpackaged station in the hub",
+      "meaning": "A station starts from a station package (.pst) or an unpackaged station.",
+      "fix": "Choose a .pst, or an unpackaged station."
     },
     {
       "id": "simplicial.msg.no-installed-station",
