@@ -291,6 +291,107 @@ TEST_CASE(
   fs::remove_all(root);
 }
 
+// `paperboat open <folder>` and `open <file.pst>` serve as `simplicial` does with them (bin/simplicial): the app server
+// in that folder, the package's page on the first load. A server already there is never stopped for it.
+TEST_CASE("open serves a folder or a station package as simplicial does, and takes no server's port") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_open_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  fs::create_directories(root / "lab" / "stations");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "lab" / "stations" / "x.pst") << "a package";
+  const std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
+                                                                {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+                                                                {"PAPERBOAT_BIN", "false"},
+                                                                {"PAPERBOAT_HOME", (root / "home").string()},
+                                                                {"PAPERBOAT_RUNTIME_DIR", (root / "run").string()}};
+  const auto open = [&](const std::string& what, int port) {
+    const int pid = core::ProcessRunner::run_detached(
+        {PAPERBOAT_TEST_CLI, "open", what, "--port", std::to_string(port)}, root, env, root / "web.log");
+    for (int i = 0; i < 100 && !connects(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    return pid;
+  };
+  const std::string browser = "Accept: text/html\r\n";
+
+  const int port = test_port();
+  const int folder = open("lab", port);  // as typed: a folder's name from where one is
+  REQUIRE(folder > 0);
+  REQUIRE(connects(port));
+  CHECK(get_with(port, "/", browser).starts_with("HTTP/1.1 200"));
+  CHECK(answer_of(port, "GET", "/__paperboat/workspace").find((fs::canonical(root) / "lab").string()) !=
+        std::string::npos);
+
+  // a second open asked for that port is refused, and the first server still answers
+  const auto second = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "open", "lab", "--port", std::to_string(port)},
+                                                    root, env, std::chrono::seconds(30));
+  CHECK(second.exit_code == 1);
+  CHECK(second.stderr_text.find("in use") != std::string::npos);
+  CHECK(get_with(port, "/", browser).starts_with("HTTP/1.1 200"));
+  core::ProcessRunner::kill_pid(folder);
+
+  const int other = port + 1;
+  const int package = open("lab/stations/x.pst", other);
+  REQUIRE(package > 0);
+  REQUIRE(connects(other));
+  const std::string first = get_with(other, "/", browser);
+  CHECK(first.starts_with("HTTP/1.1 302"));
+  CHECK(first.find("Location: /?open=%3Ax.pst\r\n") != std::string::npos);
+  core::ProcessRunner::kill_pid(package);
+  fs::remove_all(root);
+}
+
+// `paperboat open <flow>.psf`: a window on the flow in the Simplicial `paperboat app open` runs on its hub or folder
+// (started when none does, none stopped), as a file picked in the hub tree opens; the page starts its station, which the
+// command counts as a start the person asked for.
+TEST_CASE("open puts a window on a flow in the Simplicial of its hub, and says where") {
+  const fs::path base = fs::temp_directory_path() / ("pb_open_flow_" + std::to_string(::getpid()));
+  fs::remove_all(base);
+  const fs::path hub = base / "hub", station = hub / "stations" / "probe";
+  fs::create_directories(hub / ".paperboat");
+  fs::create_directories(hub / "flows");
+  fs::create_directories(station);
+  std::ofstream(hub / ".paperboat" / "hub.toml") << "";
+  std::ofstream(station / "station.toml") << "[station]\nformat = 0\nname = \"probe\"\nlanguage = \"python\"\n"
+                                             "run = \"server.py\"\n";
+  std::ofstream(station / "server.py") << "\n";
+  std::ofstream(hub / "flows" / "step 1.psf")
+      << R"({"paperboat":1,"station":{"name":"probe","path":"../stations/probe"},"flow":{"nodes":[],"edges":[]}})";
+  const fs::path cli = base / "paperboat", launcher = base / "launcher", said = base / "said", window = base / "window";
+  std::ofstream(cli) << "#!/bin/sh\necho \"$*\" >> " << said.string()
+                     << "\n[ \"$1 $2 $3\" = \"app open simplicial\" ] || exit 1\n"
+                        "echo '{\"url\":\"http://127.0.0.1:30999/\"}'\n";
+  std::ofstream(launcher) << "#!/bin/sh\nprintf '%s\\n' \"$@\" > " << window.string() << ".part && mv "
+                          << window.string() << ".part " << window.string() << '\n';
+  fs::permissions(cli, fs::perms::owner_all);
+  fs::permissions(launcher, fs::perms::owner_all);
+
+  const auto ran = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "open", "flows/step 1.psf"}, hub,
+                                                 {{"PAPERBOAT_BIN", cli.string()},
+                                                  {"PAPERBOAT_LAUNCHER", launcher.string()},
+                                                  {"PAPERBOAT_HOME", (base / "home").string()},
+                                                  {"PAPERBOAT_RUNTIME_DIR", (base / "run").string()}},
+                                                 std::chrono::seconds(60));
+  INFO(ran.stdout_text << ran.stderr_text);
+  const std::string url = "http://127.0.0.1:30999/?open=%3Aflows/step%201.psf";
+  CHECK(ran.exit_code == 0);
+  CHECK(ran.stdout_text.find(url) != std::string::npos);
+  for (int i = 0; i < 100 && !fs::exists(window); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  const auto text = [](const fs::path& file) {
+    std::ifstream in(file);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  CHECK(text(window) == "--open\n" + url + "\n--title\nSimplicial\n");
+  // the CLI was asked for the hub's Simplicial and nothing else: nothing is stopped or replaced
+  CHECK(text(said).find("app open simplicial " + fs::canonical(hub).string() + " --no-open --json\n") !=
+        std::string::npos);
+  CHECK(text(said).find("stop") == std::string::npos);
+  CHECK(text(base / "home" / "simplicial-started.json").find(fs::canonical(station).string()) != std::string::npos);
+  fs::remove_all(base);
+}
+
 // The hub's other apps (paperboat-ui#129, simplicial#223): the installed apps and what runs, as the CLI lists them,
 // and another app's page at a file of the hub tree (`app open <app> <root> --no-open`, `?open=` the file's path).
 TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file of the folder in another app") {
