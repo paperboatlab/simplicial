@@ -45,5 +45,5 @@ The wire joins the two ports. A setting bound to a variable shows its name in an
 ## See also
 
 - [[guides/write/select-and-arrange]]
-- [[reference/blocks]]
+- [[reference/blocks/index|Blocks]]
 - [[reference/shortcuts]]

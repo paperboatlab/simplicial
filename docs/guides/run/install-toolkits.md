@@ -57,6 +57,6 @@ In the scratchpad, a WebAssembly toolkit's blocks read only the folder you have 
 
 ## See also
 
-- [[reference/blocks]]
+- [[reference/blocks/index|Blocks]]
 - [[guides/write/save-a-subsystem]]
 - [[technical/toolkit-plugins]]

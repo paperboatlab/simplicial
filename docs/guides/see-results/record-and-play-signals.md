@@ -32,5 +32,5 @@ Use this to take a signal from one run, or from another app, into a flow.
 ## See also
 
 - [[guides/see-results/save-results]]
-- [[reference/blocks]]
+- [[reference/blocks/base/from_series|From series]], [[reference/blocks/base/to_series|To series]]
 - [[with-other-apps]]

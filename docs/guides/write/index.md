@@ -41,7 +41,7 @@ A flow is what you run: blocks, the wires between them and the values they share
 
 **Reference**
 
-- [[reference/blocks|Blocks]]: every block, by toolkit.
+- [[reference/blocks/index|Blocks]]: every block, by toolkit.
 - [[reference/interface|Interface]]: every panel and dialog.
 
 **Examples**
@@ -51,5 +51,5 @@ A flow is what you run: blocks, the wires between them and the values they share
 ## See also
 
 - [[concepts/blocks-ports-and-values]]
-- [[reference/blocks]]
+- [[reference/blocks/index|Blocks]]
 - [[reference/interface]]

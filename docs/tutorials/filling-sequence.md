@@ -5,4 +5,4 @@ You make a flow that works in steps: it opens a valve, waits until a tank is ful
 ## See also
 
 - **Topics:** [[guides/write/write-a-step-flow|Write a step flow]]
-- **Reference:** [[reference/blocks|Blocks]]
+- **Blocks:** [[reference/blocks/step/repeat|Repeat]], [[reference/blocks/step/wait|Wait]], [[reference/blocks/step/step_signal|Step → Signal]]

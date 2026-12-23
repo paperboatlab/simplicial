@@ -33,5 +33,5 @@ The layout is saved in the flow file. A station can give a layout of its own.
 
 ## See also
 
-- [[reference/blocks]]
+- [[reference/blocks/board/index|The instruments]]
 - [[guides/see-results/plot-with-the-scope]]

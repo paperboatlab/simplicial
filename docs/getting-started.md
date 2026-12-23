@@ -109,7 +109,7 @@ The Scope shows the set value stepping up at 1 s, and the plant's output rising 
 ### Reference
 
 ```toctree
-[[reference/blocks]]
+[[reference/blocks/index]]
 [[reference/cpp-api]]
 [[reference/python-julia-api]]
 [[reference/station-files]]

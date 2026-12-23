@@ -35,4 +35,4 @@ The Console shows each line of **Say** as the path passes.
 ## See also
 
 - [[concepts/sample-times-and-solvers]]
-- [[reference/blocks]]
+- [[reference/blocks/step/index|The blocks of a step flow]]
