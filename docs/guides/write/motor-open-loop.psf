@@ -1,0 +1,19 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "step-1", "type": "step", "pos": [0, -70], "params": { "value": 10, "at": 1 } },
+      { "id": "saturation-1", "type": "saturation", "pos": [220, 40], "params": { "min": -6, "max": 6 } },
+      { "id": "transfer_fn-1", "type": "transfer_fn", "pos": [440, 40], "params": { "num": "400", "den": "1 12 20" } },
+      { "id": "scope-1", "type": "scope", "pos": [700, -62] }
+    ],
+    "edges": [
+      { "from": ["step-1", "y"], "to": ["saturation-1", "u"] },
+      { "from": ["saturation-1", "y"], "to": ["transfer_fn-1", "u"] },
+      { "from": ["step-1", "y"], "to": ["scope-1", "a"] },
+      { "from": ["transfer_fn-1", "y"], "to": ["scope-1", "b"] }
+    ]
+  },
+  "run": { "duration": 5 }
+}

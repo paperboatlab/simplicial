@@ -1,0 +1,27 @@
+{
+  "paperboat": 1,
+  "kind": "subsystem",
+  "name": "speed-controller.pss",
+  "label": "Speed controller",
+  "note": "A PID that compares the wanted with the measured speed",
+  "params": [
+    { "name": "kp", "type": "number", "value": 0.1, "label": "Proportional gain", "min": 0 },
+    { "name": "ki", "type": "number", "value": 0.2, "label": "Integral gain", "min": 0 },
+    { "name": "u_max", "type": "number", "value": 24, "label": "Largest voltage", "unit": "V", "min": 0 }
+  ],
+  "flow": {
+    "nodes": [
+      { "id": "in-1", "type": "inport", "pos": [0, 0], "params": { "name": "Wanted" } },
+      { "id": "in-2", "type": "inport", "pos": [0, 100], "params": { "name": "Measured" } },
+      { "id": "sum-1", "type": "sum", "pos": [180, 30], "params": { "signs": "+-" } },
+      { "id": "pid-1", "type": "pid", "pos": [360, 30], "params": { "kp": { "var": "kp" }, "ki": { "var": "ki" }, "u_min": { "expr": "-u_max" }, "u_max": { "var": "u_max" } } },
+      { "id": "out-1", "type": "outport", "pos": [560, 46], "params": { "name": "Voltage" } }
+    ],
+    "edges": [
+      { "from": ["in-1", "y"], "to": ["sum-1", "a"] },
+      { "from": ["in-2", "y"], "to": ["sum-1", "b"] },
+      { "from": ["sum-1", "y"], "to": ["pid-1", "e"] },
+      { "from": ["pid-1", "u"], "to": ["out-1", "u"] }
+    ]
+  }
+}

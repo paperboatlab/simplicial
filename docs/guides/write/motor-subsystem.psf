@@ -1,0 +1,31 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "step-1", "type": "step", "pos": [0, -70], "params": { "value": 100, "at": 1 } },
+      { "id": "in-1", "type": "inport", "pos": [200, 10], "params": { "name": "Wanted" } },
+      { "id": "in-2", "type": "inport", "pos": [200, 110], "params": { "name": "Measured" } },
+      { "id": "sum-1", "type": "sum", "pos": [380, 40], "params": { "signs": "+-" } },
+      { "id": "pid-1", "type": "pid", "pos": [560, 40], "params": { "kp": 0.1, "ki": 0.2 } },
+      { "id": "out-1", "type": "outport", "pos": [760, 56], "params": { "name": "Voltage" } },
+      { "id": "transfer_fn-1", "type": "transfer_fn", "pos": [640, 25], "params": { "num": "400", "den": "1 12 20" } },
+      { "id": "scope-1", "type": "scope", "pos": [900, -62] }
+    ],
+    "edges": [
+      { "from": ["step-1", "y"], "to": ["in-1", "outer"] },
+      { "from": ["in-1", "y"], "to": ["sum-1", "a"] },
+      { "from": ["in-2", "y"], "to": ["sum-1", "b"] },
+      { "from": ["sum-1", "y"], "to": ["pid-1", "e"] },
+      { "from": ["pid-1", "u"], "to": ["out-1", "u"] },
+      { "from": ["out-1", "outer"], "to": ["transfer_fn-1", "u"] },
+      { "from": ["transfer_fn-1", "y"], "to": ["in-2", "outer"] },
+      { "from": ["step-1", "y"], "to": ["scope-1", "a"] },
+      { "from": ["transfer_fn-1", "y"], "to": ["scope-1", "b"] }
+    ],
+    "groups": [
+      { "id": "subsystem-1", "kind": "subsystem", "label": "Speed controller", "nodes": ["in-1", "in-2", "sum-1", "pid-1", "out-1"], "pos": [200, 10] }
+    ]
+  },
+  "run": { "duration": 5 }
+}

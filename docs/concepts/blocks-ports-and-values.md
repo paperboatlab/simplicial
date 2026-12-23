@@ -42,7 +42,7 @@ A param takes a number, or the name of a [[guides/write/use-variables|variable]]
 
 ## Names
 
-Every block has a name of its own in the flow, such as `pid-1`. A signal is called after the block and the port it comes from: `pid-1.u` is what the PID gives out. You meet these names in the plots, in the Console and in results files, so a name like `speed-controller` pays off once a flow has more than a few blocks. Double-click a block and edit the name at the top of its card.
+Every block gets a name in its flow, made of its type and a number, such as `pid-1`. A signal is called after the block and the port it comes from: `pid-1.u` is what the PID gives out. You meet these names in the plots, in the Console and in results files. For a name of your own, wire the signal to a [[reference/blocks/base/to_series|To series]] block, which records it under the name you type, or join signals with a Mux: its names become the names of the lines in a plot.
 
 ## See also
 
