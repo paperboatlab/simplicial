@@ -7,9 +7,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <condition_variable>
 #include <mutex>
+#include <numeric>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -65,7 +67,7 @@ struct Asked {
   }
 };
 
-class CannedPage final : public core::Page {
+class CannedPage : public core::Page {
  public:
   // `dir`: a station host's page for the station there (it only relaunches on station.restart)
   explicit CannedPage(Asked& asked, std::filesystem::path dir = {}) : asked_(asked) {
@@ -146,6 +148,69 @@ class CannedPage final : public core::Page {
   Asked& asked_;
   core::PageInfo info_;
 };
+
+// A run that says `lines` log lines of `bytes` each, then ends: how many it has said, and whether it has returned.
+class TalkingPage final : public CannedPage {
+ public:
+  TalkingPage(Asked& asked, int lines, std::size_t bytes, std::atomic<int>& said, std::atomic<bool>& returned)
+      : CannedPage(asked), lines_(lines), bytes_(bytes), said_(said), returned_(returned) {}
+  std::string run(const std::string& id, const json&, const json&, const json&, const json&, const core::Emit& emit,
+                  const core::Records&, const core::LiveRun&, const std::stop_token& stop) override {
+    for (int i = 0; i < lines_ && !stop.stop_requested(); ++i) {
+      emit({{"type", "log"}, {"level", "info"}, {"text", std::to_string(i) + " " + std::string(bytes_, 'x')}});
+      ++said_;
+    }
+    emit({{"type", "run.finished"}, {"run", id}, {"status", "done"}});
+    returned_ = true;
+    return "done";
+  }
+
+ private:
+  int lines_;
+  std::size_t bytes_;
+  std::atomic<int>& said_;
+  std::atomic<bool>& returned_;
+};
+
+// A client that takes nothing while stalled, as a socket whose reader has stopped: send() waits.
+struct Client {
+  std::mutex mutex;
+  std::condition_variable changed;
+  bool stalled = false;
+  std::vector<json> got;
+  core::Session::Send send() {
+    return [this](const std::string& text) {
+      std::unique_lock lock(mutex);
+      changed.wait(lock, [&] { return !stalled; });
+      receive(got, text);
+      changed.notify_all();
+    };
+  }
+  void stall(bool on) {
+    std::lock_guard lock(mutex);
+    stalled = on;
+    changed.notify_all();
+  }
+  bool finishes() {
+    std::unique_lock lock(mutex);
+    return changed.wait_for(lock, std::chrono::seconds(20), [&] {
+      return std::ranges::any_of(got, [](const json& m) { return m.value("type", "") == "run.finished"; });
+    });
+  }
+  // the run's log lines as they came, each by its number
+  std::vector<int> lines() {
+    std::lock_guard lock(mutex);
+    std::vector<int> out;
+    for (const auto& m : got)
+      if (m.value("type", "") == "log") out.push_back(std::stoi(m["text"].get<std::string>()));
+    return out;
+  }
+};
+
+bool soon(const std::function<bool()>& holds) {
+  for (int i = 0; i < 500 && !holds(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  return holds();
+}
 
 }  // namespace
 
@@ -699,3 +764,44 @@ TEST_CASE("a shared scratchpad opens nothing outside its hub") {
   std::filesystem::remove_all(base);
 }
 #endif
+
+TEST_CASE("a client that reads slowly does not hold up its run, and gets everything in order (#188)") {
+  Asked asked;
+  std::atomic<int> said{0};
+  std::atomic<bool> returned{false};
+  Client client;
+  core::Session session(std::make_unique<TalkingPage>(asked, 200, 10, said, returned), client.send());
+  client.stall(true);
+  session.on_message(json({{"type", "graph.run"}, {"graph", {{"nodes", json::array()}}}}).dump());
+  const bool ran = soon([&] { return returned.load(); });
+  client.stall(false);  // whatever happened, so the session can end
+  CHECK(ran);
+  REQUIRE(client.finishes());
+  std::vector<int> all(200);
+  std::iota(all.begin(), all.end(), 0);
+  CHECK(client.lines() == all);
+  std::lock_guard lock(client.mutex);
+  CHECK(client.got.back()["type"] == "run.finished");
+}
+
+TEST_CASE("a run waits for a client only once 64 MiB are unsent, and stopping it ends the wait (#188)") {
+  Asked asked;
+  std::atomic<int> said{0};
+  std::atomic<bool> returned{false};
+  Client client;
+  core::Session session(std::make_unique<TalkingPage>(asked, 100, 1024 * 1024, said, returned), client.send());
+  client.stall(true);
+  session.on_message(json({{"type", "graph.run"}, {"graph", {{"nodes", json::array()}}}}).dump());
+  const bool filled = soon([&] { return said.load() >= 63; });
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  const int waiting_at = said.load();
+  const bool waited = !returned.load();
+  session.on_message(json({{"type", "run.cancel"}}).dump());
+  const bool stopped = soon([&] { return returned.load(); });
+  client.stall(false);
+  CHECK(filled);
+  CHECK(waited);
+  CHECK(waiting_at < 70);
+  CHECK(stopped);
+  REQUIRE(client.finishes());
+}
