@@ -28,6 +28,8 @@ const collapsed = (doc: StationFlow) => ({ ...doc, flow: collapseLinks(doc.flow)
 export function useProject(
   /** The station's name (hello.engine): unsaved work is kept per station. */
   engine: string,
+  /** All of the station's starter is here: graph.load, its last message. */
+  started: boolean,
   /** The project as the page holds it now, and what it is made of (it is taken again when one changes). */
   snapshot: () => StationFlow,
   parts: unknown[],
@@ -112,7 +114,8 @@ export function useProject(
     setOpening(false);
   }, [engine]);
   useEffect(() => {
-    if (!engine || baseline !== null) return;
+    // A station's own starter is recorded only once all of it is here, however long it takes (#418).
+    if (!engine || baseline !== null || !(opening || started)) return;
     // Wait for the loaded canvas, linked blocks and wires to settle. Another flow may be opened before this fires, and
     // before React cancels it: `view` is then the flow before, not to be recorded as the new one's saved state. Read the
     // owner here, not in the render: the effect above may have just reset it.
@@ -126,7 +129,7 @@ export function useProject(
       opening ? SETTLED_MS : 500,
     );
     return () => window.clearTimeout(t);
-  }, [engine, key, baseline, opening, openings]);
+  }, [engine, started, key, baseline, opening, openings]);
 
   // Unsaved work is kept as it happens. Check for an older recovery copy
   // before clearing anything on first load, including the render that offers it.
