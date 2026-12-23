@@ -32,7 +32,8 @@ import type { MessageId, Values } from "./messages.ts";
 import { useWorkflow } from "./state/page.tsx";
 
 /** `ws`, `recent`: the workspace and the recent list; `mode`: how another app opens (a morph or a window, the setting);
- *  `guard`, `settled`: unsaved work first; `openIn`: open a flow or a station here; `example`: the window is an
+ *  `guard`, `leaving`, `settled`: unsaved work first (unsaved.tsx; `leaving` for a way out of this page); `openIn`: open
+ *  a flow or a station here, told what was asked about; `example`: the window is an
  *  example's; `active`: the file open here; `notes`, `failed`: say it, or an error, as a toast. */
 export function useHubFiles({
   sharedView,
@@ -41,6 +42,7 @@ export function useHubFiles({
   recent,
   shared,
   guard,
+  leaving,
   settled,
   openIn,
   example,
@@ -53,9 +55,10 @@ export function useHubFiles({
   ws: Served["workspace"];
   recent: RecentEntry[];
   shared: SharedSettings;
-  guard: (then: () => void) => void;
+  guard: (then: (asked: string | undefined) => void) => void;
+  leaving: (go: () => void) => void;
   settled: () => Promise<boolean>;
-  openIn: (root: Root, path: string) => Promise<unknown>;
+  openIn: (root: Root, path: string, asked?: string) => Promise<unknown>;
   example: boolean;
   active: string | undefined;
   notes: ReturnType<typeof useToasts>;
@@ -80,7 +83,8 @@ export function useHubFiles({
     openIn: (app, path) => openInApp(root!, app, path),
     read: (path, signal) => readPreview(root!, path, signal),
     here: (path) => {
-      if (root && TYPES.some((t) => path.toLowerCase().endsWith(`.${t}`))) guard(() => void openIn(root, path));
+      if (root && TYPES.some((t) => path.toLowerCase().endsWith(`.${t}`)))
+        guard((asked) => void openIn(root, path, asked));
       else notes.show(toast("simplicial.msg.no-app-opens", { name: baseName(path) }));
     },
     before: settled,
@@ -89,7 +93,7 @@ export function useHubFiles({
   const openHubFile = (p: string, how?: { explicit?: boolean }) => {
     const url = sharedView?.destination(p);
     if (url) {
-      guard(() => location.assign(url));
+      leaving(() => location.assign(url));
       return false;
     }
     return !!root && preview.open(p, how);
@@ -162,7 +166,7 @@ export function useHubFiles({
           }}
           onApp={(it) => {
             setSwitcher(null);
-            if (sharedView) return guard(() => location.assign(it.url));
+            if (sharedView) return leaving(() => location.assign(it.url));
             void openPage(
               { app: it.app, label: appLabels[it.app] ?? it.app, file: it.file },
               async () => ({ url: it.url }),
