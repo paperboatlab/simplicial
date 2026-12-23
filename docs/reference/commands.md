@@ -23,7 +23,8 @@ Run these as `paperboat <command>`; toolkit and library commands are also `simpl
 | `build <station> [--clean]` | builds a C++ station |
 | `check <station> [--fast]` | tests a station |
 | `deps install <station>` | says which packages to add |
-| `pack <station>` | writes a `.pst` |
+| `pack <station>` | writes a `.pst`; `simplicial pack` also takes `--out <file>` and `--bundle-deps` |
+| `simplicial unpack <file.pst> [--dir <dir>]` | unpacks and verifies a package |
 | `station uninstall <station>` | removes an installed station |
 | `toolkit install <toolkit>[@version]` or a git URL or folder | installs a toolkit |
 | `toolkit update <toolkit>` or `--all` | updates toolkits |

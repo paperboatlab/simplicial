@@ -17,7 +17,7 @@ Where to find it: it opens with Simplicial, and {menu}`File > Close file` return
 | Name, version and path | which station this window is on, and where its package is |
 | **Choose a station…** | switches station |
 | **Open .pst…** | opens a station package |
-| **New blank flow** ({kbd}`Ctrl N`) | starts an empty flow |
+| **New blank flow** ({kbd}`Ctrl N`) | starts a flow from the station's starting flow |
 | Blocks and signals | what the station provides |
 | **Flows on** the station | saved flows that use it, newest first; **Open** marks the one open elsewhere |
 | **Import a flow…** | in a hub: brings in a `.psf` file from your computer |

@@ -45,9 +45,9 @@ The **Variables** card holds the values that blocks and objects share. The run c
 
 You will drive a slow plant to a set value with a PID block. Only built-in blocks are used, so no station is needed.
 
-1. Press {kbd}`Ctrl N`. An empty flow opens.
-2. Press {kbd}`Alt 2` to show the **Flow** page.
-3. Press `/`, type `Step` and press {kbd}`Enter`. A **Step** block is added.
+1. Press {kbd}`Ctrl N`. A new flow opens.
+2. Press {kbd}`Alt 2` to show the **Flow** page. It holds a **Sine** wired to a **Graph**: {kbd}`Ctrl` drag a box over both and press {kbd}`Delete`.
+3. Press `/`, type `Step` and choose the **Step** block, the one that jumps to a value at a time.
 4. Add a **Sum**, a **PID**, a **Transfer function** and a **Scope** the same way. Drag the blocks into a row in that order.
 5. On the **Sum**, set `signs` to `+-`, so that it takes `b` away from `a`.
 6. Drag from the output `y` of **Step** to the input `a` of **Sum**.

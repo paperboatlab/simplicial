@@ -10,7 +10,7 @@ The check passes: the manifest and catalog load, the station answers, and a head
 
 ## Variations
 
-- `paperboat check demo --fast` checks less.
+- `paperboat check demo --fast` checks the manifest and catalog only; it skips the smoke test and the golden run.
 - `paperboat build demo --clean` builds a C++ station from nothing.
 - `paperboat deps install demo` says which packages to add.
 
