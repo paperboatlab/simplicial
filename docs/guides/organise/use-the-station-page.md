@@ -9,14 +9,13 @@ Use this to see which station you are on and to get at its flows.
 
 The chosen flow or station opens.
 
-> [!note] Screenshot placeholder: simplicial-use-the-station-page-page
-> **Shows:** the station page.
->
-> **State:** a hub with a station and two flows open on it.
->
-> **Label:** 1 name and version, 2 Choose a station…, 3 New blank flow, 4 Flows on the station, 5 Folders, Hubs, Files.
->
-> **Crop:** whole window 1440x900. Light and dark.
+> [!note] Picture: simplicial-use-the-station-page-page
+> **Shows:** the station page of the cart-pole in a hub.
+> **State:** the hub **Furuta Lab** with `cart-pole.pst` and two flows on it (`balance.psf`, `swing-up.psf`); the station started; {menu}`File > Close file` chosen, so that no flow is open.
+> **Labels:** 1 the station and its version, 2 Choose a station…, 3 New blank flow, 4 the flows made on it, 5 what was opened last
+> **Crop:** the whole window.
+> **Alt:** A page with the name cart-pole, its blocks and signals, and a list of two flows.
+> **Caption:** The station page shows what a station brings and the flows made on it.
 
 ## Variations
 

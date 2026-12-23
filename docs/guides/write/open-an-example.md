@@ -2,6 +2,14 @@
 
 Use this to see a finished flow, or to start from one.
 
+> [!note] Picture: simplicial-open-an-example-banner
+> **Shows:** an example's window: the flow, and the banner that says it can't be changed.
+> **State:** the example 01 Smart Thermostat opened with Ctrl K, its station started, not run yet; the Flow page in Navigator.
+> **Labels:** 1 the banner, 2 Copy to a folder…
+> **Crop:** the Flow panel with the banner above it.
+> **Alt:** A flow of six blocks with a banner above it: This example is read-only.
+> **Caption:** An example opens read-only. **Copy to a folder…** gives you a copy to change.
+
 1. Press {kbd}`Ctrl K`.
 2. Type `example`.
 3. Choose **Open example:** and the example's name.

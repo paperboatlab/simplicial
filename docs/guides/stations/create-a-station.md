@@ -2,6 +2,14 @@
 
 Use this to start a station of your own.
 
+> [!note] Picture: simplicial-create-a-station-first-run
+> **Shows:** a station fresh from `paperboat new`, after its first run.
+> **State:** `paperboat new demo --python`, then `paperboat run demo`; run once; the Flow page in Navigator.
+> **Labels:** 1 the block of the station, 2 its result
+> **Crop:** the Flow panel.
+> **Alt:** A flow with a Sine, a block called Scale, a Graph and a Display.
+> **Caption:** A new station runs at once. Its block **Scale** is the one you replace with your own.
+
 1. Run `paperboat new demo --python`, or `--cpp` or `--julia`.
 2. Run `paperboat run demo`.
 3. Press {kbd}`Ctrl R` in the window.

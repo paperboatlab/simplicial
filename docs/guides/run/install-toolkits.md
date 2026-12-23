@@ -28,14 +28,13 @@ A toolkit without a WebAssembly plugin is built on your computer, with CMake and
 
 In the scratchpad, a WebAssembly toolkit's blocks read only the folder you have open. A file setting is relative to that folder.
 
-> [!note] Screenshot placeholder: simplicial-install-toolkits-window
-> **Shows:** the Toolkits window.
->
-> **State:** one toolkit installed, the registry listed.
->
-> **Label:** 1 installed toolkits, 2 update and remove, 3 registry, 4 Restart station.
->
-> **Crop:** the dialog. Light and dark.
+> [!note] Picture: simplicial-install-toolkits-window
+> **Shows:** the Toolkits window with one toolkit installed and the others of the index below it.
+> **State:** a new flow without a station; the toolkit control installed (with optimization, which it needs); {menu}`Run > Toolkits…` open.
+> **Labels:** 1 an installed toolkit, 2 a toolkit to install, 3 Restart station
+> **Crop:** the dialog.
+> **Alt:** A list of installed toolkits and below it the toolkits of the index with their versions.
+> **Caption:** Installed toolkits come first, those you can add below them.
 
 ## Variations
 

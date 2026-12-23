@@ -1,4 +1,4 @@
-# Use the Board
+# Arrange the Board
 
 Use this to see instruments and work controls while a flow runs.
 
@@ -12,14 +12,13 @@ Each monitor block has its instrument on the Board, and the run fills it.
 
 The layout is saved in the flow file. A station can give a layout of its own.
 
-> [!note] Screenshot placeholder: simplicial-use-the-board-arrange
-> **Shows:** the Board while arranging.
->
-> **State:** a Graph, a Display, a Lamp and a Switch.
->
-> **Label:** 1 an instrument, 2 the resize corner, 3 Add, 4 done arranging.
->
-> **Crop:** the Board page. Light and dark.
+> [!note] Picture: simplicial-use-the-board-arrange
+> **Shows:** the Board while you arrange it.
+> **State:** `motor-tuned.psf` run once; {menu}`View > Arrange the Board` chosen; the Graph in size L, the Display and the Lamp in size S; one section title *Motor* above them.
+> **Labels:** 1 the size of an instrument, 2 the corner you drag, 3 what you can add, 4 Done
+> **Crop:** the Board panel.
+> **Alt:** The Board with a grid behind three instruments, a bar of things to add and the key Done.
+> **Caption:** While you arrange, every instrument shows its sizes and can be dragged.
 
 ## Variations
 

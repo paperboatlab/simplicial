@@ -10,14 +10,13 @@ Use this when several settings need one value, or to change a value while a run 
 
 The setting shows the variable's name in an outline. Point at a variable to see the blocks that use it.
 
-> [!note] Screenshot placeholder: simplicial-use-variables-card
-> **Shows:** the Variables card with two variables, one opened.
->
-> **State:** a number `kp` with tunable on, and a formula `kp / 5`.
->
-> **Label:** 1 name, 2 type, 3 Value or formula, 4 tunable.
->
-> **Crop:** the card. Light and dark.
+> [!note] Picture: simplicial-use-variables-card
+> **Shows:** the Variables card with two variables, and the PID that uses them.
+> **State:** `motor-tuned.psf` (beside [[tutorials/closed-loop-control]]); the number `kp` opened in the card, with **tunable** on; the formula `ki` = `kp / 0.5` below it; the PID unfolded on the canvas, so that its settings show the names.
+> **Labels:** 1 a variable's name, 2 value or formula, 3 tunable, 4 a setting that uses the variable
+> **Crop:** the Variables card and the PID.
+> **Alt:** The Variables card with kp and ki, and a PID whose settings show their names.
+> **Caption:** Two settings of the PID take their values from variables. `ki` is a formula, so it follows `kp`.
 
 ## Variations
 

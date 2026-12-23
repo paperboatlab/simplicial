@@ -1,4 +1,4 @@
-# Write a Python station
+# Write a station in Python
 
 Use this when your blocks are easiest to write in Python.
 

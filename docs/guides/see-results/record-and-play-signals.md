@@ -1,6 +1,14 @@
-# Record and play signals
+# Record and play back signals
 
 Use this to take a signal from one run, or from another app, into a flow.
+
+> [!note] Picture: simplicial-record-and-play-signals-card
+> **Shows:** the card of a From series block with the signals of its file, and the block with the shape of the signal.
+> **State:** `play-speed.psf` (beside this page) with `speed.pbr` written by `record-speed.psf`; the From series block's card open; the signal `speed` chosen.
+> **Labels:** 1 the file, 2 its signals, 3 the shape of the signal on the block
+> **Crop:** the block and its card.
+> **Alt:** A From series block with a small curve on it, and its card with a list of signals.
+> **Caption:** The card lists the signals of the file. The block draws the one you choose.
 
 1. Add a **To series** block to the flow that makes the signal.
 2. Give it a name and, in `file`, a `.pbr` file.

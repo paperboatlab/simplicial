@@ -10,14 +10,13 @@ A flow remembers its station. Use this when Simplicial asks about it.
 
 The flow runs on its station.
 
-> [!note] Screenshot placeholder: simplicial-open-a-flow-on-its-station-not-found
-> **Shows:** the notice for a station that was not found.
->
-> **State:** a flow whose .pst has been moved.
->
-> **Label:** 1 the places looked in, 2 Find the station…, 3 Open without a station.
->
-> **Crop:** the dialog. Light and dark.
+> [!note] Picture: simplicial-open-a-flow-on-its-station-not-found
+> **Shows:** the question that comes when the station of a flow can't be found.
+> **State:** the hub **Furuta Lab** with `swing-up.psf`, a flow of the station cart-pole, whose `cart-pole.pst` was moved out of the hub; the flow opened.
+> **Labels:** 1 the places Simplicial looked in, 2 Find the station…, 3 Open without a station
+> **Crop:** the dialog.
+> **Alt:** A dialog that says Can't find cart-pole, with a list of places and three keys.
+> **Caption:** Simplicial says where it looked for the station and lets you find it.
 
 ## Variations
 

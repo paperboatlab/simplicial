@@ -2,6 +2,14 @@
 
 Use this when a hub is shared and several people use it.
 
+> [!note] Picture: simplicial-work-in-a-shared-hub-run
+> **Shows:** the run controls while somebody else's run goes.
+> **State:** the hub **Furuta Lab**, shared; a guest called Mei started a run of `motor-speed.psf` with a length of 60 s and the speed 1×; the host's window, the pointer on the run controls.
+> **Labels:** 1 who started the run, 2 the speed, which only they can change
+> **Crop:** the run controls.
+> **Alt:** The run controls with the disc of Mei beside the time of the run.
+> **Caption:** Everyone who has the flow open watches the same run. The disc says whose it is.
+
 1. The host shares the hub with `paperboat share`.
 2. The others open the address the host gives. From another computer they first forward the share's port over SSH ([Share a hub](pb:paperboat/guides/hubs/share)).
 3. Open a saved flow.

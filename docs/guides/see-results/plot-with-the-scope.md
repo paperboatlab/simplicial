@@ -1,4 +1,4 @@
-# Plot with the Scope
+# Plot signals with the Scope
 
 Use this to study signals over time.
 
@@ -11,14 +11,13 @@ Use this to study signals over time.
 
 The Scope shows each signal against time, with the cursors' differences.
 
-> [!note] Screenshot placeholder: simplicial-plot-with-the-scope-cursors
-> **Shows:** a Scope with two traces and two cursors.
->
-> **State:** the getting-started flow, run once, cursors on.
->
-> **Label:** 1 cursors, 2 their differences, 3 the + tap, 4 the ⋯ menu.
->
-> **Crop:** the Scope. Light and dark.
+> [!note] Picture: simplicial-plot-with-the-scope-cursors
+> **Shows:** a Scope with two traces and two cursors that measure the rise of the speed.
+> **State:** `motor-speed.psf` run once; the Scope large on the Board; the cursors on, the first at 1.0 s and the second at 1.5 s.
+> **Labels:** 1 a cursor, 2 the values at the cursors and their difference, 3 the key that adds a signal, 4 the menu with Export
+> **Crop:** the Scope.
+> **Alt:** A Scope with two vertical cursors and a table of the values at them.
+> **Caption:** Two cursors measure times and values on the traces.
 
 ## Variations
 

@@ -1,4 +1,4 @@
-# Run from the command line
+# Run a flow from the terminal
 
 Use this to run a saved flow without the window, in a script.
 

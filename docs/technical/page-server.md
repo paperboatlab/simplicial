@@ -1,4 +1,4 @@
-# The page server
+# Page server
 
 The window asks the server it was loaded from, for this computer only. This page lists its routes.
 

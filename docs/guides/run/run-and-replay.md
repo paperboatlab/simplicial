@@ -1,4 +1,4 @@
-# Run and replay
+# Run and replay a flow
 
 Use this to compute a flow and look back over the run.
 
@@ -9,14 +9,13 @@ Use this to compute a flow and look back over the run.
 
 By default the run goes as fast as it can. The Scope, the Board and the Station then show where it ended, and the replay plays it back.
 
-> [!note] Screenshot placeholder: simplicial-run-and-replay-controls
-> **Shows:** the run controls, open, after a run.
->
-> **State:** the getting-started flow, run once, replay paused halfway.
->
-> **Label:** 1 play, 2 the replay line, 3 speed, 4 solver chip, 5 More.
->
-> **Crop:** the run controls. Light and dark.
+> [!note] Picture: simplicial-run-and-replay-controls
+> **Shows:** the run controls, open, after a run, with the replay paused.
+> **State:** `motor-speed.psf` run once; the replay paused at 2 s of 10 s; the pointer on the run controls.
+> **Labels:** 1 Run, 2 the replay key, 3 the line of the replay, 4 the replay's speed, 5 the solver, 6 More
+> **Crop:** the run controls.
+> **Alt:** The run controls after a run, with the replay at 2 s.
+> **Caption:** After a run the same controls play it back.
 
 ## Variations
 

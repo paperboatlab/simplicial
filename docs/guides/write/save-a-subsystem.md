@@ -1,6 +1,14 @@
-# Save and reuse a subsystem
+# Reuse a subsystem
 
 Use this to use the same subsystem in several flows, with its own settings.
+
+> [!note] Picture: simplicial-save-a-subsystem-parameters
+> **Shows:** the dialog with the parameters of a subsystem.
+> **State:** `motor-subsystem.psf`; the parameters of Speed controller open; `kp`, `ki` and `u_max` ticked at the left, with labels and units; the path `speed-controller.pss` at the bottom.
+> **Labels:** 1 the settings inside, 2 the parameters it shows, 3 Save as .pss
+> **Crop:** the dialog.
+> **Alt:** A dialog with a list of settings at the left and a table of three parameters at the right.
+> **Caption:** Tick a setting inside the subsystem to make it one of its parameters.
 
 1. Save the flow: the `.pss` file is written beside it.
 2. Make a subsystem or a story.

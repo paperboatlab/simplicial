@@ -1,4 +1,4 @@
-# With other apps
+# Work with other apps
 
 What Simplicial takes from and gives to the other Paperboat apps. What all apps share, such as hubs, packages and settings, is in the [Paperboat guide](pb:paperboat/index).
 

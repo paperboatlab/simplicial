@@ -1,4 +1,4 @@
-# Write a Julia station
+# Write a station in Julia
 
 Use this when your blocks are easiest to write in Julia.
 

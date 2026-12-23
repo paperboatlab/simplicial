@@ -1,18 +1,38 @@
-# Write a flow
+# Write flows
 
 A flow is what you run: blocks, the wires between them and the values they share. These pages cover building one on the Flow page and preparing the station's objects.
 
-**Tasks**
+> [!note] Picture: simplicial-write-flow
+> **Shows:** the canvas with the motor flow, two of its blocks selected, and the bar above them.
+> **State:** `motor-speed.psf` (beside [[getting-started]]) open on the Flow page; the Sum and the PID selected with Ctrl and a drag; the PID unfolded so that its settings show.
+> **Labels:** 1 a block, 2 a wire, 3 the settings of a block, 4 the bar of the selection
+> **Crop:** the Flow panel.
+> **Alt:** A flow of five blocks on the canvas with two blocks selected and a small bar above them.
+> **Caption:** A flow is blocks and the wires between them. What you select gets a bar with what you can do with it.
+
+## Topics
+
+### Build a flow
 
 ```toctree
-[[guides/write/open-an-example|Open an example: a finished flow to run and copy]]
-[[guides/write/add-and-wire-blocks|Add and wire blocks: blocks on the canvas, joined and set]]
-[[guides/write/select-and-arrange|Select and arrange blocks: move, rotate, comment out and tidy]]
-[[guides/write/use-variables|Use variables: one value shared by many settings]]
-[[guides/write/group-blocks|Group blocks: subsystems, stories and frames]]
-[[guides/write/save-a-subsystem|Save and reuse a subsystem: a .pss file with its own parameters]]
-[[guides/write/write-a-step-flow|Write a step flow: steps that happen one after another]]
-[[guides/write/edit-station-objects|Edit station objects: the properties and links of what is simulated]]
+[[guides/write/open-an-example]]
+[[guides/write/add-and-wire-blocks]]
+[[guides/write/select-and-arrange]]
+[[guides/write/use-variables]]
+```
+
+### Structure a flow
+
+```toctree
+[[guides/write/group-blocks]]
+[[guides/write/save-a-subsystem]]
+[[guides/write/write-a-step-flow]]
+```
+
+### The station of a flow
+
+```toctree
+[[guides/write/edit-station-objects]]
 ```
 
 **Concepts**

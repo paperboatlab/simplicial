@@ -2,6 +2,14 @@
 
 Use this to move, copy, switch off and tidy blocks.
 
+> [!note] Picture: simplicial-select-and-arrange-bar
+> **Shows:** three selected blocks and the bar above them.
+> **State:** `motor-speed.psf`; the Sum, the PID and the Transfer function selected with Ctrl and a drag.
+> **Labels:** 1 what is selected, 2 Comment, 3 Group, 4 Delete
+> **Crop:** the selected blocks and the bar.
+> **Alt:** Three blocks with an outline and a bar above them with the keys Comment, Group and Delete.
+> **Caption:** The bar above a selection says what is selected and what you can do with it.
+
 1. Click a block to select it, or {kbd}`Ctrl` drag a box ({kbd}`Cmd` on a Mac).
 2. {kbd}`Ctrl` click to add or remove one block.
 3. Use the bar above the selection: **Comment**, **Group** or **Delete**.

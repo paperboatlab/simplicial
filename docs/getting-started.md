@@ -1,4 +1,4 @@
-# Getting started
+# Getting started with Simplicial
 
 Install Simplicial, look round its window, then build and run a small control loop. It takes about 15 minutes.
 
@@ -32,14 +32,13 @@ Simplicial has three pages, listed in the rail at the left:
 
 The **Variables** card holds the values that blocks and objects share. The run controls hold **Run**, the replay and the run's length and speed. The [[reference/interface|Interface]] reference names every panel and dialog.
 
-> [!note] Screenshot placeholder: simplicial-getting-started-window
-> **Shows:** the whole Simplicial window in Navigator, on the Flow page.
->
-> **State:** the control loop of this page built and run once.
->
-> **Label:** 1 the menu bar, 2 the page rail, 3 the Flow canvas, 4 Add block, 5 the Variables card, 6 the run controls.
->
-> **Crop:** whole window 1440x900. Light and dark.
+> [!note] Picture: simplicial-getting-started-window
+> **Shows:** the whole window with the control loop of this page, after its first run.
+> **State:** a folder `motor` with `motor-speed.psf` (beside this page) in it; that flow open on the Flow page, in Navigator; run once with Ctrl R; nothing selected; the Variables card open; the pointer away from the run controls, so they are closed and show the finished run.
+> **Labels:** 1 the menu bar, 2 the folder's name, 3 the pages Station, Flow and Board, 4 the canvas with the flow, 5 the Variables card, 6 the run controls
+> **Crop:** the whole window.
+> **Alt:** The Simplicial window with a flow of five blocks, the pages at the left, the Variables card at the right and the run controls at the bottom.
+> **Caption:** The flow you build on this page: a controller brings a motor to its speed.
 
 ## One task: a control loop
 
@@ -61,14 +60,13 @@ You will drive a slow plant to a set value with a PID block. Only built-in block
 
 The Scope shows the set value stepping up at 1 s, and the plant's output rising towards it. The run is 10 s of simulated time, computed as fast as your computer can.
 
-> [!note] Screenshot placeholder: simplicial-getting-started-result
-> **Shows:** the Flow page with the finished loop and the Scope's two traces.
->
-> **State:** the flow of this page, run once.
->
-> **Label:** 1 the set value trace, 2 the output trace, 3 the feedback wire.
->
-> **Crop:** whole window 1440x900. Light and dark.
+> [!note] Picture: simplicial-getting-started-result
+> **Shows:** the Scope of the motor flow after the change at the end of the page: the speed shoots over the wanted 100 rad/s and settles.
+> **State:** `motor-speed.psf` with `kp` 0.4 and `ki` 0.8 on the PID, run once; the Scope unfolded on the canvas, its axes on 0 to 3 s and 0 to 140.
+> **Labels:** 1 the wanted speed, 2 the motor's speed
+> **Crop:** the Scope block.
+> **Alt:** A Scope with two traces: a step to 100 and a speed that overshoots to about 126 before it settles.
+> **Caption:** With four times the gain the motor answers faster and overshoots.
 
 ## Try a change
 
@@ -86,27 +84,48 @@ The Scope shows the set value stepping up at 1 s, and the plant's output rising 
 - A block is missing from the search: the toolkit that has it is not installed. See [[guides/run/install-toolkits|Install a toolkit]].
 - The run fails or does nothing: see [[troubleshooting|Troubleshooting]].
 
-## All the documentation
+## Contents
+
+### Introduction
 
 ```toctree
 [[index]]
 [[tutorials/index]]
+[[concepts/index]]
+```
+
+### Topics
+
+```toctree
 [[guides/write/index]]
 [[guides/run/index]]
 [[guides/see-results/index]]
+[[guides/stations/index]]
 [[guides/organise/index]]
 [[guides/share/index]]
-[[guides/stations/index]]
-[[concepts/index]]
-[[reference/index]]
 [[with-other-apps]]
-[[troubleshooting]]
-[[release-notes]]
-[[technical/index]]
 ```
 
-## See also
+### Reference
 
-- [[concepts/flows-and-stations|Flows and stations]]
-- [[reference/shortcuts|Keyboard shortcuts]]
-- [[reference/blocks|Blocks]]
+```toctree
+[[reference/blocks]]
+[[reference/cpp-api]]
+[[reference/python-julia-api]]
+[[reference/station-files]]
+[[reference/interface]]
+[[reference/shortcuts]]
+[[reference/commands]]
+[[reference/settings]]
+[[reference/run-settings]]
+[[reference/formats]]
+[[reference/messages]]
+[[troubleshooting]]
+[[release-notes]]
+```
+
+### For developers
+
+```toctree
+[[technical/index]]
+```

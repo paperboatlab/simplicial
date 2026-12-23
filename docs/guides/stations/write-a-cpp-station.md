@@ -1,4 +1,4 @@
-# Write a C++ station
+# Write a station in C++
 
 Use this for blocks and station objects that need speed or a library.
 
