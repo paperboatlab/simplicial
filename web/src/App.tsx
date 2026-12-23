@@ -42,6 +42,7 @@ import {
   readStored,
   writeStored,
   valueText,
+  hubsWindow,
   type NotchHandle,
   type SearchItem,
   type Theme,
@@ -215,7 +216,7 @@ import {
   startedOtherNotice,
 } from "./flowNotices.ts";
 import { useWorkspace } from "./workspace.ts";
-import { GUEST, APP_BASE, HUB_BASE } from "./hubs.ts";
+import { GUEST, APP_BASE, HUB_BASE, hubData } from "./hubs.ts";
 import { useSharedHub, HubPeople } from "@paperboatlab/ui/workspace";
 import { People } from "./People.tsx";
 import { useHubPresence, filePeopleMap } from "./presence.ts";
@@ -906,11 +907,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       setStationPageOver(false);
     });
   /** Work somewhere else (a folder, a hub, nothing): the open flow closes first (unsaved work asks), then the station page.
-   *  `what`: the folder or hub on its way: the page, the well and Connect to a hub say so until it is open. */
+   *  `what`: the folder or hub on its way: the page and the well say so until it is open. */
   const switchWs = (
     to: Parameters<typeof setWorkspace>[0],
     said?: (w: Workspace | null) => string,
-    then?: () => void,
     what?: Omit<Opening, "error" | "detail">,
   ) =>
     guard(() => {
@@ -921,17 +921,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           fresh(false);
           setUntitled(false);
           if (said) notes.show(toast("simplicial.msg.workspace-changed", { name: said(r.workspace) }));
-          then?.();
         });
       void (what ? opener.open(what, work) : work()).catch((e) => failed("simplicial.msg.workspace-not-changed", e));
     }, closingWs);
   const workInFolder = (path: string) =>
-    switchWs({ folder: path }, (w) => w?.name ?? baseName(path), undefined, { name: baseName(path), path });
-  const connect = (id: string, thenOpen = false) =>
-    switchWs({ hub: id }, (w) => w?.name ?? id, thenOpen ? () => setFilePick("open") : undefined, {
-      name: hubs.find((h) => h.id === id)?.name ?? id,
-      hub: id,
-    });
+    switchWs({ folder: path }, (w) => w?.name ?? baseName(path), { name: baseName(path), path });
+  const connect = (id: string) =>
+    switchWs({ hub: id }, (w) => w?.name ?? id, { name: hubs.find((h) => h.id === id)?.name ?? id, hub: id });
   const closeWorkspace = () => switchWs({});
   /** Open folder…: the system's dialog in a Paperboat window, else the path typed. */
   const openFolder = async () => {
@@ -940,18 +936,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const p = await sh.pickFolder("Open folder");
     if (p) workInFolder(p);
   };
-  const newHub = () => notes.show(toast("simplicial.msg.hubs-in-malachite"));
-  const askConnect = async (thenOpen = false) => {
-    setHubs(await listHubs());
-    setAsk(thenOpen ? "connect-open" : "connect");
-  };
-  /** Open file…: in a hub, our picker over it; outside one, a local file or a hub (Malachite installed), else a local file. */
+  /** Before the Launcher takes this window to another hub: unsaved work is asked about first. */
+  const leave = (go: () => void) => guard(go, closingWs);
+  /** Open file…: in a hub, our picker over it; outside one, a local file or a hub (Malachite installed, and a Launcher
+   *  that can draw the Hubs window), else a local file. */
   const openFile = async (types: readonly string[] = TYPES) => {
     setOpenTypes(types);
     const known = await listHubs();
     setHubs(known);
     if (ws?.kind === "hub") return setFilePick("open");
-    if (known.length) return setAsk("open");
+    if (known.length && hubsWindow(ws?.root)) return setAsk("open");
     void openLocal(types);
   };
   const openLocal = async (types = openTypes) => {
@@ -1542,7 +1536,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       onNew: newProject,
       onOpenFile: () => void openFile(),
       onOpenFolder: () => void openFolder(),
-      onConnect: () => void askConnect(),
+      onConnect: hubsWindow(ws?.root),
       onSave: saveFile,
       onSaveAs: () => void saveFileAs(),
       onCloseFile: closeFile,
@@ -1585,7 +1579,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     existing: shotRoot ? async () => (await listHub(shotRoot)).map((e) => e.path) : undefined,
     notify: notes.show,
   });
-  // A shared hub's sign-out, from the well's menu and the command: unsaved work is settled first.
+  // A shared hub's sign-out, from the hub window and the command: unsaved work is settled first.
   const signOut = () =>
     guard(() => {
       const form = document.createElement("form");
@@ -1870,15 +1864,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 hubs={hubs}
                 opening={opener.opening}
                 onOpenFolder={() => void openFolder()}
-                onConnect={!GUEST && hubs.length ? () => void askConnect() : undefined}
                 onClose={GUEST ? undefined : closeWorkspace}
-                onSwitchHub={GUEST ? undefined : (id) => connect(id)}
-                onNewHub={GUEST ? undefined : newHub}
+                onLeave={leave}
                 onFiles={showFiles}
                 filesOpen={fly}
                 barFold={1}
-                onUseFolder={GUEST ? undefined : () => void openFolder()}
                 onSignOut={GUEST ? signOut : undefined}
+                hubData={hubData}
               />
             )
           }
@@ -1984,7 +1976,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     onImport={(f) => void pickImport(f)}
                     onOpenFolder={() => void openFolder()}
                     onOpenFile={() => void openFile()}
-                    onConnect={() => void askConnect()}
+                    onConnect={hubsWindow(ws?.root)}
                     onRecent={openRecent}
                   />
                 )}
@@ -2312,7 +2304,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           wsHub={wsHub}
           hubs={hubs}
           hubOf={hubOf}
-          opening={opener.opening}
           finding={finding}
           foundIt={foundIt}
           openIn={openIn}
@@ -2325,8 +2316,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             setImporting(null);
           }}
           openLocal={() => openLocal()}
-          newHub={newHub}
-          connect={connect}
           workInFolder={workInFolder}
           apps={appLabels}
           notes={notes}

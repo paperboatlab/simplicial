@@ -520,15 +520,6 @@ export const MESSAGES = msg([
     fix: "Copy it to a folder of yours (Copy it), where it can change.",
   },
   {
-    id: "simplicial.msg.hubs-in-malachite",
-    level: "info",
-    from: "page",
-    title: "New hubs are made in Malachite",
-    detail: "or with paperboat hub new <name>",
-    meaning: "Simplicial opens hubs; Malachite makes them.",
-    fix: "Make the hub in Malachite, or with paperboat hub new <name>, then connect to it.",
-  },
-  {
     id: "simplicial.msg.launcher-not-opened",
     level: "error",
     from: "page",

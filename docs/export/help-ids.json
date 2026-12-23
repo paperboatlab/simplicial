@@ -119,11 +119,6 @@
       "title": "Find the station"
     },
     {
-      "id": "simplicial.dialog.connect-hub",
-      "kind": "dialog",
-      "title": "Connect to a hub"
-    },
-    {
       "id": "simplicial.dialog.open-folder",
       "kind": "dialog",
       "title": "Open folder"
@@ -412,11 +407,6 @@
       "id": "simplicial.msg.is-example",
       "kind": "message",
       "title": "{name} is an example"
-    },
-    {
-      "id": "simplicial.msg.hubs-in-malachite",
-      "kind": "message",
-      "title": "New hubs are made in Malachite"
     },
     {
       "id": "simplicial.msg.launcher-not-opened",
