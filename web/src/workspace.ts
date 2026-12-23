@@ -1,5 +1,5 @@
 // The window's workspace: a folder or a hub, the page's server's (hubs.ts), with the user's home, the recent list every
-// app shares, the hubs known, and the folder or hub on its way (Start, the well and Connect to a hub say so). What
+// app shares, the hubs known, and the folder or hub on its way (Start and the well say so). What
 // opens and closes one is App.tsx's.
 import type { Hub } from "@paperboatlab/ui/hub";
 import { useOpening, type RecentEntry } from "@paperboatlab/ui/workspace";
@@ -25,7 +25,7 @@ export function useWorkspace() {
   const [home, setHome] = useState<string>();
   const [recent, setRecent] = useState<RecentEntry[]>([]);
   const [hubs, setHubs] = useState<Hub[]>([]);
-  const opener = useOpening(); // a folder or hub on its way: Start, the well and Connect to a hub say so
+  const opener = useOpening(); // a folder or hub on its way: Start and the well say so
   const hubOf = (id: string) => hubIn(hubs, ws, id);
   return {
     ws,
