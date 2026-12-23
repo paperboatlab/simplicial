@@ -49,7 +49,7 @@ endif()
 add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/session.cpp
   src/serve.cpp
-  src/shared_runs.cpp
+  src/shared_runs.cpp src/run_log.cpp
   src/web/http.cpp
   src/web/page_server.cpp
   src/web/page_state.cpp

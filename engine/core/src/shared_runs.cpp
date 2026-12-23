@@ -12,16 +12,16 @@ using Clock = std::chrono::steady_clock;
 namespace {
 
 // What those who watch a run hear of its starter: gone, in how long it stops unless their person is back; else back.
-std::shared_ptr<const std::string> starter(const std::string& run, std::optional<Clock::time_point> until) {
+nlohmann::json starter(const std::string& run, std::optional<Clock::time_point> until) {
   nlohmann::json out = {{"type", "run.starter"}, {"run", run}};
   if (until) out["stops_in"] = std::max(0.0, std::chrono::duration<double>(*until - Clock::now()).count());
-  return std::make_shared<const std::string>(out.dump());
+  return out;
 }
 
 }  // namespace
 
-SharedRuns::SharedRuns(std::chrono::milliseconds grace)
-    : grace_(grace), timer_([this](std::stop_token stop) {
+SharedRuns::SharedRuns(std::chrono::milliseconds grace, std::size_t unsent, std::size_t kept)
+    : grace_(grace), unsent_(unsent), kept_bytes_(kept), timer_([this](std::stop_token stop) {
         std::unique_lock lock(mutex_);
         while (!stop.stop_requested()) {
           const auto next = due();
@@ -58,7 +58,7 @@ void SharedRuns::reckon() {
     if (held != run.until.has_value() || run.until == Clock::time_point::max()) continue;  // as it was, or ending
     if (held) run.until.reset();
     else run.until = Clock::now() + grace_;
-    if (run.said) post(run, starter(id, run.until));
+    post(id, run, std::make_shared<const std::string>(starter(id, run.until).dump()), run.log.said());
   }
   changed_.notify_all();
 }
@@ -80,18 +80,43 @@ std::string SharedRuns::join(const std::string& connection, const Person& person
 void SharedRuns::watch(const std::string& connection, const std::string& flow) {
   std::lock_guard lock(mutex_);
   const auto it = connections_.find(connection);
-  if (it == connections_.end()) return;
+  if (it == connections_.end() || it->second.flow == flow) return;
   it->second.flow = flow;
-  for (const auto& [id, run] : runs_)
-    if (run.flow == flow && run.connection != connection && run.said) {
-      it->second.post(run.said);
-      if (run.until && run.until != Clock::time_point::max()) it->second.post(starter(id, run.until));
-    }
+  behind_.erase(connection);
+  replay(connection, it->second, {});
   reckon();
+}
+
+// Its flow's run so far, or else the flow's last run, unless the connection started it: it has that already. One that
+// fell behind on that very run gets it from where it did.
+void SharedRuns::replay(const std::string& connection, const Connection& to, const Missed& missed) const {
+  for (const auto& [id, run] : runs_) {
+    if (run.flow != to.flow) continue;
+    if (run.connection == connection) return;
+    const bool resumed = id == missed.run;
+    auto messages = run.log.messages(resumed ? missed.after : 0);
+    // whether the starter is there; one that fell behind may have missed either word of it
+    if (run.until != Clock::time_point::max() && (run.until || resumed))
+      messages.push_back(std::make_shared<const nlohmann::json>(starter(id, run.until)));
+    to.post({.run = id, .messages = std::move(messages)});
+    return;
+  }
+  if (const auto it = last_.find(to.flow); it != last_.end() && it->second.connection != connection) {
+    const Last& last = it->second;
+    to.post({.run = last.run, .messages = last.log.messages(last.run == missed.run ? missed.after : 0)});
+  }
+}
+
+void SharedRuns::caught_up(const std::string& connection) {
+  std::lock_guard lock(mutex_);
+  const auto missed = behind_.extract(connection);
+  const auto it = connections_.find(connection);
+  if (!missed.empty() && it != connections_.end()) replay(connection, it->second, missed.mapped());
 }
 
 void SharedRuns::leave(const std::string& connection) {
   std::lock_guard lock(mutex_);
+  behind_.erase(connection);
   if (connections_.erase(connection) > 0) reckon();
 }
 
@@ -118,32 +143,32 @@ bool SharedRuns::claim(const std::string& flow, const std::string& run, const st
   const auto starter = connections_.find(connection);
   if (starter == connections_.end() || std::ranges::any_of(runs_, [&](const auto& r) { return r.second.flow == flow; }))
     return false;
+  last_.erase(flow);
   runs_[run] = {.flow = flow,
                 .connection = connection,
                 .person = starter->second.person,
                 .stop = std::move(stop),
                 .controls = std::move(controls),
-                .said = nullptr,
+                .log = {},
                 .until = std::nullopt};
   return true;
 }
 
-void SharedRuns::post(const Run& run, const std::shared_ptr<const std::string>& text) const {
-  for (const auto& [id, c] : connections_)
-    if (c.flow == run.flow && id != run.connection) c.post(text);
+void SharedRuns::post(const std::string& id, const Run& run, const std::shared_ptr<const std::string>& text,
+                      std::uint64_t after) {
+  for (const auto& [connection, c] : connections_)
+    if (c.flow == run.flow && connection != run.connection && !behind_.contains(connection) && !c.post({.text = text}))
+      behind_[connection] = {.run = id, .after = after};
 }
 
-void SharedRuns::send(const std::string& run, const std::shared_ptr<const std::string>& text) {
-  std::lock_guard lock(mutex_);
-  if (const auto it = runs_.find(run); it != runs_.end()) post(it->second, text);
-}
-
-void SharedRuns::announce(const std::string& run, const std::shared_ptr<const std::string>& text) {
+void SharedRuns::send(const std::string& run, const nlohmann::json& message,
+                      const std::shared_ptr<const std::string>& text) {
   std::lock_guard lock(mutex_);
   const auto it = runs_.find(run);
   if (it == runs_.end()) return;
-  it->second.said = text;
-  post(it->second, text);
+  const std::uint64_t after = it->second.log.said();  // where one that does not take it goes on from
+  it->second.log.add(message);
+  post(run, it->second, text, after);
 }
 
 void SharedRuns::release(const std::string& run) {
@@ -152,7 +177,15 @@ void SharedRuns::release(const std::string& run) {
   const auto it = runs_.find(run);
   if (it == runs_.end()) return;
   const std::string connection = it->second.connection;
+  last_[it->second.flow] = {.run = run, .connection = connection, .log = std::move(it->second.log), .at = ++ended_};
   runs_.erase(it);
+  std::size_t bytes = 0;
+  for (const auto& [flow, last] : last_) bytes += last.log.bytes();
+  while (bytes > kept_bytes_ && !last_.empty()) {
+    const auto oldest = std::ranges::min_element(last_, {}, [](const auto& l) { return l.second.at; });
+    bytes -= oldest->second.log.bytes();
+    last_.erase(oldest);
+  }
   const bool more = std::ranges::any_of(runs_, [&](const auto& r) { return r.second.connection == connection; });
   if (const auto kept = kept_.find(connection); !more && kept != kept_.end()) {
     gone = std::move(kept->second);
@@ -164,10 +197,22 @@ void SharedRuns::release(const std::string& run) {
 void SharedRuns::rename(const std::string& run, const std::string& flow) {
   std::lock_guard lock(mutex_);
   const auto it = runs_.find(run);
-  if (it == runs_.end()) return;
+  if (it == runs_.end()) {  // it has ended: its flow's last run goes with the flow
+    const auto was = std::ranges::find_if(last_, [&](const auto& l) { return l.second.run == run; });
+    if (was == last_.end() || was->first == flow) return;
+    auto moved = last_.extract(was);
+    moved.key() = flow;
+    last_.erase(flow);
+    last_.insert(std::move(moved));
+    return;
+  }
   it->second.flow = flow;
-  for (auto& [id, c] : connections_)
-    if (c.flow == flow && id != it->second.connection && it->second.said) c.post(it->second.said);
+  last_.erase(flow);
+  for (const auto& [id, c] : connections_)
+    if (c.flow == flow && id != it->second.connection) {
+      behind_.erase(id);  // it gets all of this one
+      replay(id, c, {});
+    }
   reckon();
 }
 
@@ -224,6 +269,7 @@ void SharedRuns::clear() {
   std::map<std::string, std::shared_ptr<Session>> left;
   std::lock_guard lock(mutex_);
   left.swap(kept_);
+  last_.clear();
 }
 
 }  // namespace paperboat::core
