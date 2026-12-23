@@ -166,11 +166,11 @@ std::vector<RunningStation> StationManager::list_running_stations() {
     }
   }
 
-  // A station started from a .pst: the start record of the process that started it names the archive and digest it
-  // was unpacked from (its own record has the unpacked folder, one for every export of that name). A later start on a
-  // port replaces an earlier one, and a failed start has no station.
+  // A station of an unpacked package: the start record of the process that started it names the digest it holds, and
+  // the archive for a start from the .pst (its own record has the unpacked folder, one for every export of that name).
+  // A later start on a port replaces an earlier one, and a failed start has no station.
   for (const auto& start : list_starting_stations()) {
-    if (start.state == "failed" || start.package_path.empty() || start.package_sha256.empty()) continue;
+    if (start.state == "failed" || start.package_sha256.empty()) continue;
     for (auto& b : result)
       if (b.port == start.port) {
         b.package_path = start.package_path;

@@ -135,8 +135,11 @@ json found(const char* where, const StationInfo& s, const Elsewhere& outside, co
   else {
     const fs::path dir = runs_from(root, s);
     std::error_code ec;
+    // an unpacked package found as a folder: a host of the export it holds now, never of an older one (#656)
+    const std::string holds = s.at.extension() == ".pst" ? "" : StationManager::unpacked_digest(dir);
     for (const auto& r : outside.running) {
       if (r.name != s.name || r.at.empty() || fs::weakly_canonical(r.at, ec) != dir) continue;
+      if (!holds.empty() && r.sha256 != holds) continue;
       if (s.at.extension() == ".pst") {
         // Same-stem exports unpack into one directory. A live host belongs to a package only when both
         // its original archive path and digest match the visible package currently being resolved.

@@ -228,12 +228,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   // and its digest go in this start's record (below), where a running host's listing finds them.
   std::string package_sha256;
   if (!from_package.empty()) {
-    std::ifstream stamp(target / ".pst-stamp.json", std::ios::binary);
-    const nlohmann::json doc = nlohmann::json::parse(stamp, nullptr, /*allow_exceptions=*/false);
-    package_sha256 = doc.is_object() ? doc.value("sha256", std::string{}) : std::string{};
-    if (package_sha256.size() != 64 ||
-        !std::ranges::all_of(package_sha256, [](unsigned char c) { return std::isxdigit(c); }))
-      return refused("could not verify the extracted package digest");
+    package_sha256 = unpacked_digest(target);
+    if (package_sha256.empty()) return refused("could not verify the extracted package digest");
     // The digest the page server's start pinned this one to: read once, and not handed on to what this start runs.
     std::string selected;
     if (const char* pinned = std::getenv("PAPERBOAT_START_PACKAGE_SHA256"); pinned && *pinned) selected = pinned;
@@ -251,6 +247,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   }
 
   const fs::path dir = resolve_station_dir(target);
+  // a start by the folder, or the name, of an unpacked package has that export's host too (#656)
+  if (from_package.empty()) package_sha256 = unpacked_digest(dir);
   if (fs::is_directory(dir)) platform::keep_tools_out_of(dir);
   if (!from_package.empty()) platform::keep_tools_out_of_hub_at(from_package.parent_path());
   const fs::path wb_bin = scratchpad_binary(toolkit::find_repo_root(dir));
