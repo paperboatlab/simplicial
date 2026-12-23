@@ -210,6 +210,12 @@ export function fromSearch(search: string): Opening {
   };
 }
 
+/** Whether the flow points to a station folder of the hub (`path`: where it says its station is, as a hub path). A
+ *  shared hub starts packages only, so that one is the host's to start. Its listing names no folder as a station. */
+export function hostsFolder(path: string | undefined, rows: readonly Row[]): boolean {
+  return !!path && rows.some((row) => row.kind === "file" && row.path === `${path}/station.toml`);
+}
+
 // A guest can follow an exact package reference in the visible listing. The gateway
 // still authorizes the switch. Different packages require an explicit choice.
 export function sharedPackage(

@@ -184,7 +184,10 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   const auto refused = [&](const std::string& message) {
     std::cerr << "error: " << message << '\n';
     if (opts.port > 0) {
-      StartingStation r{.name = target.stem().string(),
+      // a folder (an unpacked package's too, `lab-0.1.0`) is named whole; a file without its ending
+      std::error_code de;
+      const fs::path named = fs::is_directory(target, de) ? target.filename() : target.stem();
+      StartingStation r{.name = named.string(),
                         .dir = target,
                         .port = opts.port,
                         .pid = platform::current_pid(),
@@ -291,8 +294,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   // is one that starts by itself (by_itself.cpp). One a person asked for is remembered as it is now, before its build.
   // Asked again right before anything of the station's runs: it may have been edited since.
   const auto may_run = [&] { return !opts.by_itself || is_prebuilt_wb || starts_by_itself(dir); };
-  constexpr const char* kWaits = "This station waits for you to start it.";
-  if (!may_run()) return refused(kWaits);
+  if (!may_run()) return refused(kStationWaits);
   if (!is_prebuilt_wb && !opts.by_itself) remember_start(dir);
 
   // Free port if already listening
@@ -446,7 +448,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::string shown;
     const auto in_host = [&]() -> std::optional<std::string> {
       now_at("building", "module");
-      if (!may_run()) return kWaits;  // the station's sources are about to be compiled
+      if (!may_run()) return kStationWaits;  // the station's sources are about to be compiled
       auto host = host_command(dir, manifest, opts.build, [&](std::string_view line) { log_cb("stderr", line); });
       if (!host.error.empty()) return host.error;
       args = std::move(host.command);
@@ -511,7 +513,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     }
     now_at("starting", "waiting");
     for (;;) {
-      if (!may_run()) return failed(kWaits);
+      if (!may_run()) return failed(kStationWaits);
       const int code = run_once(args, run_cwd, env);
       if (code != core::kRestartExit) return stopped(code);
       std::cout << "restarting " << shown << "…" << std::endl;
@@ -543,7 +545,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
               << std::endl;
     now_at("starting", "waiting");
     for (;;) {
-      if (!may_run()) return failed(kWaits);
+      if (!may_run()) return failed(kStationWaits);
       const int code = run_once(args, dir, env);
       // a runtime paperboatd can't give (no backend, a broken podman): said, not waited on forever (a stop says nothing)
       if (code != core::kRestartExit) return stopped(code);

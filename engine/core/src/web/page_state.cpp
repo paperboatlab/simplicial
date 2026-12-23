@@ -93,7 +93,7 @@ bool under_dir(const std::string& rel_low, const std::string& dir_low) {
 // The folders hub.toml names as a hub's own packages, which a guest changes nothing in (Malachite's rule, the same
 // for every guest of a hub: shareRoutes.ts `ownPackages`): every path it names, as it is written and where a link leads.
 struct Packages {
-  // hub.toml is there and can't be read or isn't TOML: any folder might be one of them, so no guest writes anywhere
+  // Nothing to go by (named_in_hub_toml): any folder might be one of them, so no guest writes anywhere
   bool unknown = false;
   std::vector<std::string> folders;  // hub-relative, lower case, as written and as a link leads
 };
@@ -126,32 +126,53 @@ std::optional<std::string> folder_key(const fs::path& at, const fs::path& base) 
   return key == "." ? std::string() : lower_ascii(key);
 }
 
-Packages declared_packages(const fs::path& root) {
-  Packages found;
+// The paths hub.toml names, as written. While it is gone or empty, the ones it named when it was last read. None: it
+// can't be read or isn't TOML, or it is gone or empty and was never read.
+std::optional<std::vector<std::string>> named_in_hub_toml(const fs::path& root) {
+  static std::mutex lock;
+  static std::map<std::string, std::vector<std::string>> last_read;  // by hub
   const fs::path file = hub_toml(root);
   std::error_code ec;
-  // not there at all (a link is there, though it lead nowhere): no settings, no declarations
-  if (fs::symlink_status(file, ec).type() == fs::file_type::not_found) return found;
-  const auto fail = [&] {
-    found.unknown = true;
-    return found;
-  };
-  ec.clear();
-  const auto status = fs::status(file, ec);  // follows a link: one that leads nowhere, or to a folder, can't be read
-  if (ec || !fs::is_regular_file(status)) return fail();
-  std::ifstream in(file, std::ios::binary);
-  if (!in) return fail();
-  std::stringstream text;
-  text << in.rdbuf();
-  if (in.bad()) return fail();
+  std::string text;
+  // a link is there, though it lead nowhere
+  if (fs::symlink_status(file, ec).type() != fs::file_type::not_found) {
+    ec.clear();
+    const auto status = fs::status(file, ec);  // follows a link: one that leads nowhere, or to a folder, can't be read
+    if (ec || !fs::is_regular_file(status)) return std::nullopt;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return std::nullopt;
+    std::stringstream read;
+    read << in.rdbuf();
+    if (in.bad()) return std::nullopt;
+    text = read.str();
+  }
+  if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);  // a byte order mark alone is an empty file too
+  const std::string hub = canonical_or_normal(root).generic_string();
+  const std::lock_guard guard(lock);
+  if (text.find_first_not_of(" \t\r\n") == std::string::npos) {
+    const auto last = last_read.find(hub);
+    if (last == last_read.end()) return std::nullopt;
+    return last->second;
+  }
   std::vector<std::string> paths;
   try {
-    named_paths(toml::parse(text.str()), paths);
+    named_paths(toml::parse(text), paths);
   } catch (...) {  // toml::parse_error, or anything else that stops it reading: not known is not none
-    return fail();
+    return std::nullopt;
+  }
+  last_read[hub] = paths;
+  return paths;
+}
+
+Packages declared_packages(const fs::path& root) {
+  Packages found;
+  const auto paths = named_in_hub_toml(root);
+  if (!paths) {
+    found.unknown = true;
+    return found;
   }
   const fs::path base = canonical_or_normal(root);
-  for (const std::string& declared : paths) {
+  for (const std::string& declared : *paths) {
     if (declared.empty()) continue;  // no path written: none named
     const fs::path abs = (root / declared).lexically_normal();
     // as it is written and where a link leads (the folder need not be there: both are then the written one)
@@ -203,7 +224,7 @@ ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& p
     return r.match == Match::exact ? path == r.path : path.starts_with(r.path);
   });
   if (route == table.end()) return nullptr;
-  if (gateway.active && !route->guest_allowed) return refuse(403, say("simplicial.msg.not-here"));
+  if (gateway.active && !route->guest_allowed) return refuse(403, say("simplicial.msg.not-shared"));
   Ask ask{path, request, {}, {}, gateway};
   if (route->guard != Guard::page) {
     if (!from_here(remote)) return refuse(403, say("simplicial.msg.hubs-here-only"));

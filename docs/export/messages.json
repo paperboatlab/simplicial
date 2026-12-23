@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-messages/1",
   "app": "simplicial",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "messages": [
     {
       "id": "simplicial.msg.station-lost",
@@ -783,6 +783,14 @@
       "title": "only for this computer: ask by its name (localhost or 127.0.0.1), from its own pages",
       "meaning": "The engine answers this only to its own pages on this computer (a guard against other sites).",
       "fix": "Open Simplicial at localhost or 127.0.0.1, from the Launcher."
+    },
+    {
+      "id": "simplicial.msg.not-shared",
+      "level": "error",
+      "from": "server",
+      "title": "not available in a shared hub",
+      "meaning": "Simplicial does this only for the person at the computer that shares the hub.",
+      "fix": "Do it in Simplicial on that computer."
     },
     {
       "id": "simplicial.msg.post-from-page",

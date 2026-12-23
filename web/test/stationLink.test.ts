@@ -11,6 +11,7 @@ import {
   sameStationReference,
   sharedStation,
   sharedPackage,
+  hostsFolder,
   otherWay,
   startOf,
   stationSearch,
@@ -345,4 +346,15 @@ test("an explicit PSF path follows its same-name package across a version change
     { found: { where: "path", path: row.path, ...row.station } },
     "a stale in-hub path falls back only to one unambiguous same-name package",
   );
+});
+
+test("a flow that points to a station folder of a shared hub points to one only the host starts", () => {
+  const rows = [
+    { path: "stations/furuta", kind: "folder" as const },
+    { path: "stations/furuta/station.toml", kind: "file" as const },
+  ];
+  assert.equal(hostsFolder("stations/furuta", rows), true);
+  assert.equal(hostsFolder("stations/cart", rows), false); // nothing is there: it can't be found
+  assert.equal(hostsFolder(undefined, rows), false);
+  assert.equal(hostsFolder("", rows), false);
 });
