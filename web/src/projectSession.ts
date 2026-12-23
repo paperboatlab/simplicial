@@ -110,9 +110,13 @@ export function useProject(
   }, [engine]);
   useEffect(() => {
     if (!engine || baseline !== null) return;
-    // Wait for the loaded canvas, linked blocks and wires to settle.
+    // Wait for the loaded canvas, linked blocks and wires to settle. Another flow may be opened before this fires, and
+    // before React cancels it: `view` is then the flow before, not to be recorded as the new one's saved state. Read the
+    // owner here, not in the render: the effect above may have just reset it.
+    const of = owner.current;
     const t = window.setTimeout(
       () => {
+        if (owner.current !== of) return;
         setBaseline({ view, key });
         setOpening(false);
       },

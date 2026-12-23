@@ -1,6 +1,6 @@
 // "Save changes?" is asked once for what is being opened, however long the opening takes: Don't save drops the edit as
 // the other flow replaces it, Save writes the file before it is read, and an opening that fails leaves the edit where it
-// was, still unsaved.
+// was, still unsaved. And the question is asked only for a flow that changed: one is not taken for the flow before it.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -84,9 +84,34 @@ const recovery = (p: Page) =>
   );
 const liveDraft = (p: Page) => p.evaluate(() => Object.keys(sessionStorage).some((key) => key.includes("live-flow")));
 
+type Held = Window & { holding: boolean; held: () => number; fire: () => void };
+/** Keeps the page's short settle timer (SETTLED_MS, projectSession.ts) from running or being cancelled while `holding`:
+ *  `fire()` then runs what was kept, however late, as a timer does that has fired before React comes to cancel it. */
+const holdSettling = (p: Page) =>
+  p.addInitScript(() => {
+    const w = window as unknown as Held;
+    const set = window.setTimeout.bind(window);
+    const kept: (() => void)[] = [];
+    w.holding = true;
+    w.held = () => kept.length;
+    w.fire = () => {
+      for (const f of kept) f();
+    };
+    w.setTimeout = ((f: TimerHandler, ms?: number, ...rest: unknown[]) => {
+      if (w.holding && ms === 60 && typeof f === "function") return kept.push(() => f(...rest)) && 0;
+      return set(f, ms, ...rest);
+    }) as typeof window.setTimeout;
+  });
+/** The kept timers run, and the page has drawn what came of them. */
+const fire = (p: Page) =>
+  p.evaluate(async () => {
+    (window as unknown as Held).fire();
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  });
+
 /** A hub with `same.psf` (open, its variable `hold`) and `more.psf` (`other`); `tiny`: also the test station's package,
- *  and `tiny.psf`, a flow on it. */
-async function editor(t: TestContext, o: { tiny?: boolean } = {}) {
+ *  and `tiny.psf`, a flow on it. `holding`: `same.psf`'s settle timer is kept, so the page has not recorded it yet. */
+async function editor(t: TestContext, o: { tiny?: boolean; holding?: boolean } = {}) {
   const tmp = tempDir("asked");
   const folder = path.join(tmp, "one");
   fs.mkdirSync(folder);
@@ -120,8 +145,12 @@ async function editor(t: TestContext, o: { tiny?: boolean } = {}) {
   const errors: string[] = [];
   p.on("pageerror", (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
+  if (o.holding) await holdSettling(p);
   await p.goto(`${base}/?station=ws://localhost:${station}&open=one:same.psf`);
-  await shows(p, "hold");
+  if (o.holding) {
+    await row(p, "hold").waitFor();
+    await p.waitForFunction(() => (window as unknown as Held).held() > 0);
+  } else await shows(p, "hold");
   const onDisk = () => (JSON.parse(fs.readFileSync(file, "utf8")) as StationFlow).variables![0].name;
   return { p, file, onDisk };
 }
@@ -277,4 +306,23 @@ test("a flow on another station asks once too; a station that doesn't start keep
   assert.equal(await button(p, "Don't save").count(), 0, "asked a second time");
   assert.doesNotMatch(await recovery(p), /changed/);
   assert.equal(onDisk(), "hold");
+});
+
+// A flow is recorded as saved a moment after it settles. One opened just then must not get the flow before as that
+// record: it would show as changed with no edit, closing it would ask, and Edit live would refuse.
+test("a flow opened as the one before is being recorded is not marked changed", { skip: missing }, async (t) => {
+  const { p } = await editor(t, { holding: true });
+  await p.evaluate(() => ((window as unknown as Held).holding = false));
+  await pick(p, "more.psf");
+  await shows(p, "other");
+  await fire(p);
+  assert.equal(await unsaved(p).count(), 0);
+  // an edit still counts, the late timer running after it too, and only the edit: Undo takes the mark away
+  await rename(p, "other", "changed");
+  await unsaved(p).waitFor();
+  await fire(p);
+  assert.equal(await unsaved(p).count(), 1);
+  await p.keyboard.press(shortcut("z"));
+  await row(p, "other").waitFor();
+  await unsaved(p).waitFor({ state: "detached" });
 });
