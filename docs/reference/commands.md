@@ -36,7 +36,7 @@ Run these as `paperboat <command>`; toolkit and library commands are also `simpl
 
 ## Ports
 
-The window is served on `http://127.0.0.1:30471`. Each station runs on its own port, from `51301` up. The examples take `51301` to `51310`, and further stations the next free ones.
+The window is served on `http://127.0.0.1:30471`. A station started from a terminal takes `--port`, else the `port` of its `station.toml`, else `51301`. A station already on that port is stopped first. A station started from the window takes a free port from `51301` to `51399`.
 
 ## A station's own program
 

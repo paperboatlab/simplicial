@@ -32,6 +32,20 @@ Find the symptom. Every message Simplicial shows is in [[reference/messages|Mess
 
 **Fix:** Install and start Podman or Docker, or update Paperboat.
 
+## A C++ station made with 0.x will not build
+
+**Symptom:** `cmake configure failed:` or `cmake build failed:`, then this:
+
+```text
+CMake Error at CMakeLists.txt:13 (find_package):
+  Could not find a configuration file for package "Paperboat" that is
+  compatible with requested version "0.1".
+```
+
+**Cause:** The station's `CMakeLists.txt` asks for a 0.x engine SDK, and a 1.x SDK does not answer to that. The line number is your file's.
+
+**Fix:** Change its line to `find_package(Paperboat 1.0 CONFIG REQUIRED)`, or export the station again from Articula. Then run `paperboat build <station> --clean`: the old build folder keeps the failed answer.
+
 ## A station with an FMU does not start
 
 **Cause:** An FMU is native code, which a station's module cannot load.

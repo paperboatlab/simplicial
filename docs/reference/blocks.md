@@ -251,7 +251,7 @@ Optional. LP, QP and NLP solvers. [Reference for optimization](https://paperboat
 | Block | Type | What it does |
 | --- | --- | --- |
 | Solve LP | `lp` | Solves min c'x with l <= Ax <= u from a JSON file (OSQP). |
-| Solve NLP | `nlp` | Solves min f(x) with g_l <= g(x) <= g_u from a JSON file (NLopt, SLSQP by default). |
+| Solve NLP | `nlp` | Solves min f(x) with g_l <= g(x) <= g_u from a JSON file (Ipopt). |
 | Solve QP | `qp` | Solves min 1/2 x'Px + q'x with l <= Ax <= u from a JSON file (OSQP). |
 
 ## opencv

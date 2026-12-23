@@ -1,14 +1,71 @@
 # Docs 1.0.0: review
 
-Branch `docs/1.0.0`. Remove this file before merging. 71 pages, 18 screenshot placeholders. Docs check: 0 errors, 19 warnings (all `pb:` links into guides that are not exported here). Help ids: 125 of 125 (non-kit) resolved before, 125 of 125 after, all now on a section.
+Branch `docs/1.0.0`. Remove this file before merging. 71 pages, 18 screenshot placeholders. Docs check: 0 errors, 19 warnings (all `pb:` links into guides that are not exported here). Help ids: 125 of 125 (non-kit) resolve, all on a section.
 
-**Nothing here was tried in the running app.** Every fact comes from reading code, the old pages or the command line's help.
+**Nothing here was tried in a window.** Facts come from the code. What could be run from the command line was run; see the next section.
 
-## Look at these first
+## What needs you
 
-1. **`engine = ">=0.1"` and `find_package(Paperboat 0.1)`** in the `paperboat new` C++ template and Articula's exports. The SDK's version file uses SameMajorVersion (`engine/CMakeLists.txt:305`), so a 1.0.0 SDK refuses them. This looks like a release blocker. The docs say only "same major, no older".
-2. **Old page addresses die.** `getting_started.html`, `user_manual.html#flow` and others are named in `scripts/docs-offline.ts` (lines 169, 209; its test will fail), `README.md:24`, the toolkits' `doc.rst` files (`engine/toolkit/src/group/docs/index.rst`, `step/docs/index.rst` and others), code comments and templates (`docs/stations.md`), `ARCHITECTURE.md`, `engine/README.md`. None changed (docs only).
-3. Walk **Getting started** and the two **tutorials** by hand.
+1. Walk **Getting started** and the two **tutorials** in the window: the clicks, keys and names. Their numbers were checked headless.
+2. At the merge, change the old addresses listed below.
+3. When 1.0.0 is cut, make the SDK version changes listed below.
+4. Should the block reference have one entry per block (Syntax, Inputs, Outputs, Example)? It is a catalogue here, as the task asked; the entries live on `/toolkits/`.
+5. The block reference is written from the toolkits' sources, and this repo has no generator for it. Should one be added?
+
+## Tried from the command line
+
+With the installed Simplicial 0.12.2, a scratch `PAPERBOAT_HOME` and no app installed:
+
+- `simplicial new` for C++, Python and Julia writes the files listed. The Python and Julia stations pass the full `check`; the C++ one passes `check --fast` and builds against the installed SDK.
+- The C++ sample (`Scale`, `Tank` and the program from the C++ API page) compiles and runs.
+- The tank tutorial's code and `[graph]` run with `host --run`: the level ends at 1.84.
+- The control loop of Getting started and of the tuning tutorial, written as a `.psf`, runs: the set value steps at 1 s; `kp` 12 overshoots more (1.36) than `kp` 4 (1.23); `ki` 0.5 settles more slowly; the output passes 0.95.
+
+## Must change when 1.0.0 is cut
+
+A 1.x SDK refuses a station that asks for 0.x, on purpose (`engine/tests/sdk_version_test.cmake`). These still ask for `0.1`:
+
+- `find_package(Paperboat 0.1 CONFIG REQUIRED)`: `engine/tools/templates/cpp/CMakeLists.txt.in:13`; `engine/bench/stations/{Blocks,MotorMSD,MotorMSDLumped,MotorMSDPID,Parity}/CMakeLists.txt:24`; `engine/tests/sdk-station/CMakeLists.txt:14`; `engine/tests/deprecation-station/CMakeLists.txt:9`; Articula `server/src/generate.cpp:3299`.
+- `engine = ">=0.1"` in `station.toml` needs no change for the loader: nothing enforces it (`check` only reports it, `package_station.py` copies it into `PACKAGE.json`), and 1.0 satisfies it. It is in the three templates, the bench stations and Articula `generate.cpp:3419` and `server/tests/generate_test.cpp:445`, if you want it to read `>=1.0`.
+
+The error and the fix are in Troubleshooting, reproduced with a copy of the SDK marked 1.0.0. It shows for native builds only: a module build does not read the station's `CMakeLists.txt`. "Export again from Articula" works once Articula writes `1.0`.
+
+## Old addresses to change at the merge
+
+Site base: `https://paperboatlab.org/apps/simplicial/`. The base address itself stays. None of these was changed.
+
+| File and line | Old | New |
+| --- | --- | --- |
+| `README.md:24` | `getting_started.html` | `getting-started.html` |
+| `README.md:55` | `technical_manual.html` | `technical/index.html` |
+| `README.md:56` | `stations.html` | `guides/stations/index.html` |
+| `engine/README.md:9` | `technical_manual.html` | `technical/index.html` |
+| `engine/README.md:10` | `stations.html` | `guides/stations/index.html` |
+| `engine/toolkit/README.md:9` | `../../docs/technical_manual.md` | `../../docs/technical/index.md` |
+| `engine/toolkit/README.md:10` | `stations.html`, `../../docs/stations.md` | `guides/stations/index.html`, `../../docs/guides/stations/index.md` |
+| `engine/toolkit/src/base/docs/index.rst:36` | `stations.html#the-definition` | `reference/cpp-api.html#blockdef` |
+| `engine/toolkit/src/math/docs/index.rst:5` | `stations.html#the-definition` | `reference/cpp-api.html#blockdef` |
+| `engine/toolkit/src/list/docs/index.rst:17` | `stations.html#the-definition` | `reference/cpp-api.html#blockdef` |
+| `engine/toolkit/src/board/docs/index.rst:5` | `user_manual.html#run` | `guides/see-results/use-the-board.html` |
+| `engine/toolkit/src/group/docs/index.rst:9` | `user_manual.html#flow` | `guides/write/group-blocks.html` |
+| `engine/toolkit/src/step/docs/index.rst:8` | `user_manual.html#flow` | `guides/write/write-a-step-flow.html` |
+| `ARCHITECTURE.md:4` | `docs/technical_manual.md` | `docs/technical/index.md` |
+| `ARCHITECTURE.md:74` | `docs/technical_manual.md` | `docs/technical/results-and-servers.md` ("The page server's routes") |
+| `ARCHITECTURE.md:192` | `docs/stations.md` | `docs/reference/station-files.md` |
+| `ARCHITECTURE.md:200` | `docs/flow_files.md` | `docs/reference/formats.md` |
+| `scripts/docs-offline.ts:169` | `getting_started.html` | `getting-started.html` |
+| `scripts/docs-offline.ts:199` | `flow_files.html` | `reference/formats.html` |
+| `scripts/docs-offline.ts:202-204` | `technical_manual.html`, `#results-files` | `technical/architecture.html`, whose "Results files" link goes to `technical/results-and-servers.html` |
+| `scripts/docs-offline.ts:209` | `user_manual.html#flow` | `reference/interface.html#flow-panel` |
+| `engine/tools/templates/python/station.py.in:3`, `julia/station.jl.in:3` | `docs/stations.md` | `https://paperboatlab.org/apps/simplicial/reference/python-julia-api.html` (the file lands in the user's folder) |
+| `engine/tools/templates/cpp/domain/blocks.hpp.in:2`, `engine/core/include/paperboat/sdk.hpp:5` | `docs/api (C++ API)` | `.../reference/cpp-api.html` |
+| `engine/core/include/paperboat/core/remote.hpp:27` | `docs/stations.md` | `docs/reference/python-julia-api.md` |
+| `engine/core/src/main.cpp:271` | `docs/stations.md` | `docs/reference/commands.md` (the note on what a library prints at load was left out: drop the pointer) |
+| `engine/bench/README.md:49`, `engine/bench/numbers/motor_msd_lumped.cpp:1`, `motor_msdpid.cpp:1` | `docs/stations.md` | `docs/technical/station-modules.md` |
+| Paperboat `docs/technical/packages.md:50`, `toolkits.md:25` | `technical_manual.html`, "The toolkit plugin ABI" | `technical/toolkit-plugins.html` |
+| Paperboat `docs/technical/api.md:36` | `technical_manual.html` | `technical/index.html` |
+| Paperboat `docs/technical/stations.md:3` | `stations.html` | `guides/stations/index.html` |
+| Paperboat `docs/user/apps/simplicial.md:3` | the old page names, as text | the new categories |
 
 ## What changed
 
@@ -51,88 +108,83 @@ Every other page is new.
 
 ## Checklist, page by page
 
-- [ ] `concepts/blocks-ports-and-values.md`: An input takes one wire; unwired number reads 0.
-- [ ] `concepts/flows-and-stations.md`: Flow holds only the difference.
-- [ ] `concepts/index.md`: Category page.
-- [ ] `concepts/runs-and-results.md`: Last three runs kept (`results_sink.cpp`).
-- [ ] `concepts/sample-times-and-solvers.md`: Engine run core; colours under View > Sample times.
-- [ ] `concepts/trust-and-starting-stations.md`: #667, #687, #689.
-- [ ] `getting-started.md`: Supported systems (release notes, CI matrix); the loop's port and setting names (`engine/toolkit/src/*`); a new Scratchpad flow holds Sine → Graph (`engine/scratchpad/scratchpad.cpp`). Please walk the task once.
-- [ ] `guides/organise/index.md`: Category page.
-- [ ] `guides/organise/open-a-flow-on-its-station.md`: `ProjectNotice.tsx`, `Review.tsx`, station search order.
-- [ ] `guides/organise/open-and-save.md`: `menus.ts`, kit file menu, Show files behaviour.
-- [ ] `guides/organise/use-the-station-page.md`: `web/src/StationPage.tsx`.
-- [ ] `guides/organise/work-in-a-hub.md`: Hubs window (#693).
-- [ ] `guides/run/change-run-settings.md`: `RunSettingsDialog.tsx`.
-- [ ] `guides/run/index.md`: Category page.
-- [ ] `guides/run/install-toolkits.md`: `web/src/Toolkits*`, WebAssembly plugin facts (kept from the old manual, not re-run), tool install commands.
-- [ ] `guides/run/run-and-replay.md`: `RunNotch.tsx`, `runNotch.ts`, `replay.ts`: speeds, replay keys, 20 000 frames / 64 MB.
-- [ ] `guides/run/run-from-the-command-line.md`: `commands.toml`, `engine/tools/simplicial_engine.cpp`.
-- [ ] `guides/see-results/index.md`: Category page.
-- [ ] `guides/see-results/plot-with-the-scope.md`: Kit `plot/scope`: keys, Span 10 s, export list.
-- [ ] `guides/see-results/record-and-play-signals.md`: `base/from_series/doc.rst`, `to_series/doc.rst`.
-- [ ] `guides/see-results/save-results.md`: `SaveResultsDialog.tsx`, `saveResults.ts`.
-- [ ] `guides/see-results/use-the-board.md`: Kit `board/Board.tsx`, `web/src/board/Board.tsx`.
-- [ ] `guides/see-results/watch-the-station.md`: `station/StationPanel.tsx`.
-- [ ] `guides/share/edit-a-flow-together.md`: `web/src/flow/liveFlow.ts`; scope from #629.
-- [ ] `guides/share/index.md`: Category page.
-- [ ] `guides/share/make-a-package.md`: Kept from the old manual; `MakePackage`.
-- [ ] `guides/share/pack-a-station.md`: `scripts/package_station.py`.
-- [ ] `guides/share/take-a-screenshot.md`: Kit screenshot tool.
-- [ ] `guides/share/work-in-a-shared-hub.md`: Shared hub limits (#634, #647, #651, #652, #658). Needs two people to check.
-- [ ] `guides/stations/check-a-station.md`: `core/src/station_manager/check.cpp` (`--fast` skips smoke and golden).
-- [ ] `guides/stations/create-a-station.md`: `engine/tools/templates`. Run `paperboat new` once.
-- [ ] `guides/stations/index.md`: Category page.
-- [ ] `guides/stations/make-a-station-from-modelica.md`: Articula's export page.
-- [ ] `guides/stations/write-a-cpp-station.md`: `toolkit/block.hpp`, `model.hpp`; the sample compiles? Not compiled here.
-- [ ] `guides/stations/write-a-julia-station.md`: Same as Python.
-- [ ] `guides/stations/write-a-python-station.md`: Template and old station guide; container facts from paperboat#580.
-- [ ] `guides/write/add-and-wire-blocks.md`: Canvas gestures (kit `canvas/CanvasTools.tsx`), setting autocomplete keys.
-- [ ] `guides/write/edit-station-objects.md`: `web/src/station/StationPage.tsx`.
-- [ ] `guides/write/group-blocks.md`: `flow/Groups.tsx`, `flow/SelectionDialog.tsx`.
-- [ ] `guides/write/index.md`: Category page.
-- [ ] `guides/write/open-an-example.md`: Example names (`paperboat example list --app simplicial`, read 2026-12-23); read-only rules.
-- [ ] `guides/write/save-a-subsystem.md`: `flow/MaskDialog.tsx`, `flow/subsystemFiles.tsx`.
-- [ ] `guides/write/select-and-arrange.md`: Keys (`web/src/menus.ts`, `docs/export/keys.json`), `flow/SelectionDialog.tsx`.
-- [ ] `guides/write/use-variables.md`: `web/src/Variables.tsx`.
-- [ ] `guides/write/write-a-step-flow.md`: `engine/toolkit/src/step`. Walk it once.
-- [ ] `index.md`: Category list and one line each. Not the start page any more.
-- [ ] `reference/blocks.md`: Generated: built-ins from `paperboat-catalog`, optional toolkits parsed from their sources. Spot-check a few rows.
-- [ ] `reference/commands.md`: `commands.toml`, `simplicial_engine.cpp`; ports.
-- [ ] `reference/cpp-api.md`: `toolkit/include/paperboat/toolkit/*.hpp`.
-- [ ] `reference/formats.md`: Flow and subsystem text moved from the old Flow files page; `.pbr` list.
-- [ ] `reference/index.md`: Category page.
-- [ ] `reference/interface.md`: All panel and dialog ids (`web/src/docs.ts`), view modes (`windowLayout.ts`). The F1 targets are here: try F1 in a few panels.
-- [ ] `reference/messages.md`: Generated block, unchanged.
-- [ ] `reference/python-julia-api.md`: From the old station guide, not re-checked against paperboat_runtime.
-- [ ] `reference/run-settings.md`: `web/src/runSettings.ts`, `engine/core/src/run.cpp` limits.
-- [ ] `reference/settings.md`: Generated block plus two hand tables.
-- [ ] `reference/shortcuts.md`: Window keys are generated; canvas, scope and replay tables are written by hand.
-- [ ] `reference/station-files.md`: `core` `load_manifest`, `descriptor.hpp`, `package_station.py`; C++ build/start rules.
-- [ ] `release-notes.md`: GitHub link.
-- [ ] `technical/architecture.md`: Moved text; new section on the pass on slots (`executor.hpp`, `graph.hpp`).
-- [ ] `technical/development.md`: Moved text.
-- [ ] `technical/index.md`: Category page.
-- [ ] `technical/page-server.md`: Moved from Flow files.
-- [ ] `technical/results-and-servers.md`: Moved text.
-- [ ] `technical/station-modules.md`: Moved text.
-- [ ] `technical/toolkit-plugins.md`: Moved text.
-- [ ] `troubleshooting.md`: Each cause and fix.
-- [ ] `tutorials/closed-loop-control.md`: Lamp `threshold`, tunable variables, paced speed. Walk it once; the described effect of kp and ki is from control theory, not from a run.
-- [ ] `tutorials/index.md`: Two tutorials.
-- [ ] `tutorials/python-tank-station.md`: Not run. Template files (`engine/tools/templates/python`), `ctx['dt']`, level tends to inflow/drain.
-- [ ] `with-other-apps.md`: Julix limits (4096 values), Malachite embeds (their reference page).
+- [ ] `concepts/blocks-ports-and-values.md`: Read only.
+- [ ] `concepts/flows-and-stations.md`: Read only.
+- [ ] `concepts/index.md`: Read only.
+- [ ] `concepts/runs-and-results.md`: Read only.
+- [ ] `concepts/sample-times-and-solvers.md`: Read only.
+- [ ] `concepts/trust-and-starting-stations.md`: Read only.
+- [ ] `getting-started.md`: Try: the whole task in the window, then "Try a change".
+- [ ] `guides/organise/index.md`: Read only.
+- [ ] `guides/organise/open-a-flow-on-its-station.md`: Try: open a flow whose station is missing.
+- [ ] `guides/organise/open-and-save.md`: Try: New, Open, Save, Save as, and Show files.
+- [ ] `guides/organise/use-the-station-page.md`: Try: the Station page on an example with objects.
+- [ ] `guides/organise/work-in-a-hub.md`: Try: open a hub and save into it.
+- [ ] `guides/run/change-run-settings.md`: Try: change length and speed in the dialog and run.
+- [ ] `guides/run/index.md`: Read only.
+- [ ] `guides/run/install-toolkits.md`: Try: add and remove one toolkit from Run > Toolkits.
+- [ ] `guides/run/run-and-replay.md`: Try: the run controls and the replay keys.
+- [ ] `guides/run/run-from-the-command-line.md`: Try: run a flow saved by the window, with --results.
+- [ ] `guides/see-results/index.md`: Read only.
+- [ ] `guides/see-results/plot-with-the-scope.md`: Try: cursors, span, export.
+- [ ] `guides/see-results/record-and-play-signals.md`: Try: record a signal and play it back.
+- [ ] `guides/see-results/save-results.md`: Try: Run > Save results.
+- [ ] `guides/see-results/use-the-board.md`: Try: arrange instruments on the Board.
+- [ ] `guides/see-results/watch-the-station.md`: Try: the 3D view on an example.
+- [ ] `guides/share/edit-a-flow-together.md`: Try: two people editing one flow.
+- [ ] `guides/share/index.md`: Read only.
+- [ ] `guides/share/make-a-package.md`: Try: package one .pss file.
+- [ ] `guides/share/pack-a-station.md`: Try: pack a new station.
+- [ ] `guides/share/take-a-screenshot.md`: Try: the screenshot tool.
+- [ ] `guides/share/work-in-a-shared-hub.md`: Try: with a second person.
+- [ ] `guides/stations/check-a-station.md`: Try: check on a C++ station (Python and Julia were run).
+- [ ] `guides/stations/create-a-station.md`: Try: run a new station and open it in the window.
+- [ ] `guides/stations/index.md`: Read only.
+- [ ] `guides/stations/make-a-station-from-modelica.md`: Try: export a model from Articula and open it.
+- [ ] `guides/stations/write-a-cpp-station.md`: Try: paperboat run on the module build (only the native build was run).
+- [ ] `guides/stations/write-a-julia-station.md`: Try: add a block of your own and run.
+- [ ] `guides/stations/write-a-python-station.md`: Try: change a block and restart the station.
+- [ ] `guides/write/add-and-wire-blocks.md`: Try: the canvas gestures.
+- [ ] `guides/write/edit-station-objects.md`: Try: add an object and edit its properties.
+- [ ] `guides/write/group-blocks.md`: Try: group, rename and open a group.
+- [ ] `guides/write/index.md`: Read only.
+- [ ] `guides/write/open-an-example.md`: Try: open an example and save a copy.
+- [ ] `guides/write/save-a-subsystem.md`: Try: save a subsystem and add it to another flow.
+- [ ] `guides/write/select-and-arrange.md`: Try: the selection and arrange keys.
+- [ ] `guides/write/use-variables.md`: Try: a variable, a formula, a tunable change during a run.
+- [ ] `guides/write/write-a-step-flow.md`: Try: build and run a two-step flow.
+- [ ] `index.md`: Read only.
+- [ ] `reference/blocks.md`: Read only.
+- [ ] `reference/commands.md`: Read only.
+- [ ] `reference/cpp-api.md`: Read only.
+- [ ] `reference/formats.md`: Read only.
+- [ ] `reference/index.md`: Read only.
+- [ ] `reference/interface.md`: Try: F1 in a few panels.
+- [ ] `reference/messages.md`: Read only.
+- [ ] `reference/python-julia-api.md`: Read only.
+- [ ] `reference/run-settings.md`: Read only.
+- [ ] `reference/settings.md`: Read only.
+- [ ] `reference/shortcuts.md`: Read only.
+- [ ] `reference/station-files.md`: Read only.
+- [ ] `release-notes.md`: Read only.
+- [ ] `technical/architecture.md`: Read only.
+- [ ] `technical/development.md`: Read only.
+- [ ] `technical/index.md`: Read only.
+- [ ] `technical/page-server.md`: Read only.
+- [ ] `technical/results-and-servers.md`: Read only.
+- [ ] `technical/station-modules.md`: Read only.
+- [ ] `technical/toolkit-plugins.md`: Read only.
+- [ ] `troubleshooting.md`: Read only.
+- [ ] `tutorials/closed-loop-control.md`: Try: the whole tutorial, above all tuning while it runs.
+- [ ] `tutorials/index.md`: Read only.
+- [ ] `tutorials/python-tank-station.md`: Try: paperboat run tank and the steps in the window.
+- [ ] `with-other-apps.md`: Read only.
 
-## Could not confirm, and questions
 
-- Station ports: `StationPicker` looks at 51301 to 51312, starts use 51301 to 51399. The docs say "from 51301 up".
+## Could not confirm
+
 - Docker Desktop on a Mac is untested (#580); the docs say so.
-- Does a Python block instance start afresh each run? The tank tutorial assumes so.
-- The old pages' toolkit registry, WebAssembly plugin and Python/Julia facts were carried over, not re-run.
-- `reference/python-julia-api.md` was not checked against `paperboat_runtime` (it lives in the platform repo).
-- The block reference parses optional toolkits from their main branches (control 0.3.0, optimization 0.2.3, opencv 0.2.2, meshop 0.1.1), not from released packages. There is no generator in the repo: should one be added?
-- `origin/main` gained #688 after the branch was made (engine only, no page sends `flow.watch`): nothing documented.
-- Should the block reference have one entry per block (Syntax, Inputs, Outputs, Example)? It is a catalogue here, as the task asked; the entries live on `/toolkits/`.
+- Nothing was run on macOS, and no C++ station was built as a module (a heavy build).
 
 ## Screenshot placeholders
 
@@ -159,11 +211,13 @@ Every other page is new.
 
 ## Possible app bugs
 
-- C++ template and `find_package` version (above).
 - Find… and Export station… are greyed with "Not in v0.1 yet" (`web/src/menus.ts`); the Board's placeholder also says "not on the Board in v0.1 yet" (`web/src/board/Board.tsx`).
 - "New blank flow" opens the station's starter, which on the Scratchpad holds Sine → Graph (`App.tsx` `fresh`, `engine/scratchpad/scratchpad.cpp`).
 - Headers say Values blocks and Models are "removed at 1.0"; the code still runs them.
-- Per-toolkit docs link to `user_manual.html#flow`, which no longer exists.
+- The station picker looks only at ports 51301–51312 (`web/src/stations.ts:11`); starts use up to 51399.
+- A hand-written `.psf` that gives a text setting a list (`"num": [1]`) fails with `invalid graph: [json.exception.type_error.302] type must be string, but is array`, naming no block.
+- Python and Julia templates and `remote.hpp` point at files that are not in a user's folder (see the addresses above).
+- The optimization toolkit's main branch solves `nlp` with NLopt; its release (0.2.3) uses Ipopt. The docs describe the release. If a new release is out by 1.0.0, change the `nlp` row in Blocks and the line in Install a toolkit.
 - Open issues a user can meet: #655 (two starts take one port), #618 (a run on the Scratchpad ends an open window's), #630 (Restore/Replace strips settings from 0.9.0 flows), #604 (no Delete or Trash in Files).
 
 ## Reader limitations

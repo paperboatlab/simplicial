@@ -38,7 +38,7 @@ Each package's catalog is what `paperboat-catalog` prints for a descriptor impor
 
 ## The registry
 
-The Toolkits window's registry is `paperboat toolkit list --json`: the toolkit packages of Paperboat's indexes, with their pinned releases. Simplicial reads no index itself. A command waits for the answer 10 s at most. The station and page servers ask in the background and use the last answer meanwhile. A reply over 8 MB, or a toolkit name that is not a package name, is not used. With `PAPERBOAT_DATA_DIR` set, or an older `paperboat`, the list is read from `toolkits.toml`.
+The Toolkits window's registry is `paperboat toolkit list --json`: the toolkit packages of Paperboat's indexes, with their pinned releases. Simplicial reads no index itself. A command waits for the answer 10 s at most. The station and page servers ask in the background and use the last answer meanwhile. A reply over 8 MB, or a toolkit name that is not a package name, is not used.
 
 ## A toolkit's web part
 

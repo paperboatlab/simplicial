@@ -20,6 +20,18 @@ int main(int argc, char** argv) {
 
 The program takes `--port N`, `--run` (headless), `--catalog`, `--duration S`, `--psf P` and `--var name=value`.
 
+## BlockDef
+
+What `define_block` is given. A Python or Julia definition takes the same `feedthrough`, `elementwise` and `flows`.
+
+| Field | Meaning |
+| --- | --- |
+| `type`, `label`, `description` | the name the descriptor and flows use, and what the palette shows |
+| `inputs`, `outputs`, `params` | ports and settings |
+| `elementwise` | the block works on numbers one at a time: its signal ports also take a vector wire, and it then runs once per element, each with its own state. Default false |
+| `feedthrough` | whether outputs depend on this step's inputs. Default true |
+| `flows` | the flow types it works in: `signal`, `step`, `state`, `model`. Empty: every one |
+
 ## Block
 
 One per block in the flow. Its constructor takes `const Values& params`.

@@ -52,7 +52,9 @@ edges = [
 1. Run `paperboat run tank`.
 2. Press {kbd}`Ctrl R` in the window.
 
-The level climbs from 0 towards 2, which is the inflow divided by the drain. The run lasts 5 s, so it gets most of the way.
+The level climbs from 0 towards 2, which is the inflow divided by the drain. The run lasts 5 s, so it gets most of the way, to about 1.84.
+
+Every run starts with an empty tank, because every run makes a new `Tank`.
 
 ## 5. Try a change
 
