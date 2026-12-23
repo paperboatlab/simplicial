@@ -6,7 +6,9 @@ import {
   besidePath,
   buildProject,
   diff,
+  keptParts,
   mergeOverrides,
+  opened,
   parseFlow,
   PROJECT_VERSION,
   relPath,
@@ -299,6 +301,22 @@ test("a format 0 file becomes its diff from the starter", () => {
     flow,
     run: { duration: 5 },
   });
+});
+
+test("a format 1 file's station_objects are not read, and are said and kept in the file, not dropped (#326)", () => {
+  const copies = { objects: [{ id: "cart-1", type: "cart", props: { mass: 9 } }] };
+  const doc = { ...buildProject({ station: { name: "rig" }, flow }), station_objects: copies };
+  const r = opened(ok(stringify(doc)), starter, DEFS, "rig");
+  assert.deepEqual(r.station, starter.station, "format 1 reads its overrides alone, as a station's own run does");
+  assert.deepEqual(
+    r.misfits.map((m) => [m.key, m.why]),
+    [["station_objects", `format 1 reads the Station's changes from "overrides", not "station_objects" (format 0's)`]],
+  );
+  // saved again with it kept: the file is as it was; removed in the review: gone
+  const saved = (kept: typeof r.misfits) =>
+    buildProject({ station: { name: "rig" }, flow, ...keptParts(kept, diff(starter, r).overrides) });
+  assert.deepEqual(saved(r.misfits), doc);
+  assert.equal("station_objects" in saved([]), false);
 });
 
 test("a station's path is relative to the flow file", () => {
