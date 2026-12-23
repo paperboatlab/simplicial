@@ -1,5 +1,5 @@
 // A person of a shared hub on the station's page: what is the host's (toolkits, the station's restart, Podman's machine,
-// the start of a station folder) is greyed or said, and the page asks the station for none of it. The gateway's headers
+// the start of an unpackaged station) is greyed or said, and the page asks the station for none of it. The gateway's headers
 // and the station are fixtures.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -140,13 +140,13 @@ esac
   }
 });
 
-// A shared hub starts packages only: a flow whose station is a folder of the hub, or the hub itself, says that the folder
-// is the host's, not that it can't be found or that it is not started (the host may run it).
-for (const [where, at] of [
-  ["a folder of the hub", "stations/furuta/"],
-  ["the hub itself", ""],
+// A shared hub starts packages only: a flow whose station is unpackaged (a folder of the hub, or the hub itself) says that
+// it is the host's and how to package it, not that it can't be found or that it is not started (the host may run it).
+for (const [where, at, command] of [
+  ["a folder of the hub", "stations/furuta/", "paperboat pack stations/furuta"],
+  ["the hub itself", "", "paperboat pack ."],
 ])
-  test(`in a shared hub a flow on a station folder (${where}) says only the host can use it`, {
+  test(`in a shared hub a flow on an unpackaged station (${where}) says how the host shares it`, {
     skip: missing,
     timeout: 90000,
   }, async () => {
@@ -156,8 +156,9 @@ for (const [where, at] of [
     fs.mkdirSync(path.join(folder, at), { recursive: true });
     fs.writeFileSync(
       path.join(folder, at, "station.toml"),
-      '[station]\nformat = 0\nname = "furuta"\nversion = "0.1.0"\n',
+      '[station]\nformat = 0\nname = "furuta"\nversion = "0.1.0"\nlanguage = "cpp"\n',
     );
+    fs.writeFileSync(path.join(folder, at, "main.cpp"), "int main() {}\n");
     fs.writeFileSync(
       path.join(folder, at, "swing.psf"),
       `${JSON.stringify({ paperboat: 1, station: { name: "furuta", path: "." }, flow: { nodes: [], edges: [] } })}\n`,
@@ -186,6 +187,7 @@ esac
       const [bin, args] = browser()!;
       chrome = await chromium.launch({ executablePath: bin, args });
       const context = await chrome.newContext({
+        permissions: ["clipboard-read", "clipboard-write"],
         extraHTTPHeaders: {
           "X-Paperboat-Gateway": token,
           "X-Paperboat-Hub-Id": "one",
@@ -222,9 +224,14 @@ esac
           socket.send(JSON.stringify(message));
       });
       await page.goto(`http://127.0.0.1:${web}/?open=${encodeURIComponent(`one:${at}swing.psf`)}`);
-      await page.getByText("furuta is a station folder").waitFor({ timeout: 30_000 });
-      await page.getByText("Only the host can use it.").waitFor();
-      await page.getByRole("button", { name: "Open without a station" }).waitFor();
+      await page.getByText("furuta is an unpackaged station").waitFor({ timeout: 30_000 });
+      await page.getByText("Only the host can use it. To share it, the host runs:").waitFor();
+      assert.equal(await page.locator(".transfer-cli code").textContent(), command);
+      // the safe keys keep the focus, not Copy
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Open without a station");
+      await page.getByRole("button", { name: "Copy" }).click();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command);
+      await page.getByText("Command copied").waitFor();
       assert.doesNotMatch((await page.locator("body").textContent()) ?? "", /Can't find/);
       await context.close();
     } finally {

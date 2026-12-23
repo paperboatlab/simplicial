@@ -5,21 +5,26 @@ import type { Opening } from "./stationLink.ts";
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Open = NonNullable<Opening["open"]>;
 
-const CHANGED = "simplicial.waits.changed"; // what differs from the last start a person asked for
+const WHY = "simplicial.waits.why"; // what differs from the last start a person asked for, or leads out
 const RUN = "simplicial.waits.run"; // Run was pressed: run the flow once its station is up
 const flowOf = (open: Open) => `${open.hub ?? ""}:${open.path}`;
 
-export function keepChanged(store: Store, open: Open, changed: string[]) {
-  store.setItem(CHANGED, JSON.stringify({ flow: flowOf(open), changed }));
+/** Why a station waits, when it is more than that it was never started here (stationRouting.ts's Waiting). */
+export type Why = { changed: string[]; out?: string };
+
+export function keepWhy(store: Store, open: Open, { changed, out }: Why) {
+  store.setItem(WHY, JSON.stringify({ flow: flowOf(open), changed, out }));
 }
 
-export function changedFor(store: Store, open: Open): string[] {
+export function whyFor(store: Store, open: Open): Why {
   try {
-    const kept = JSON.parse(store.getItem(CHANGED) ?? "null") as { flow?: string; changed?: string[] } | null;
-    return kept?.flow === flowOf(open) && Array.isArray(kept.changed) ? kept.changed : [];
+    const kept = JSON.parse(store.getItem(WHY) ?? "null") as ({ flow?: string } & Partial<Why>) | null;
+    if (kept?.flow === flowOf(open) && Array.isArray(kept.changed))
+      return { changed: kept.changed, ...(typeof kept.out === "string" ? { out: kept.out } : {}) };
   } catch {
-    return [];
+    /* nothing kept */
   }
+  return { changed: [] };
 }
 
 /** Run was pressed on a waiting station: `takeRun` answers true once, on the page that opens this flow next. */
@@ -42,5 +47,9 @@ export function changedFiles(changed: string[]): string {
 }
 
 /** In the run notch. */
-export const waitsShort = (changed: string[]) =>
-  changed.length ? `Station changed: ${changedFiles(changed)}` : "starts with your first run";
+export const waitsShort = ({ changed, out }: Why) =>
+  out
+    ? `${out} leads out of the station's folder`
+    : changed.length
+      ? `Station changed: ${changedFiles(changed)}`
+      : "starts with your first run";

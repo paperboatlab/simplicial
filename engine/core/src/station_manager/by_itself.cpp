@@ -86,6 +86,9 @@ class Inputs {
            name == "main.cpp" || name == descriptor_ || *rel.begin() == "domain";
   }
 
+  // The link that led out of the folder and so left it untold, when one did (read's).
+  const std::string& out() const { return out_; }
+
   std::optional<json> read() {
     std::error_code ec;
     if (!cpp_) {
@@ -151,7 +154,10 @@ class Inputs {
       const bool interpreter = !env.empty() &&
                                (rel.starts_with(env + "bin/python") || rel.starts_with(env + "Scripts/python")) &&
                                (inside.empty() || *inside.begin() == "..") && !in_a_hub(to);
-      if (!interpreter) return false;
+      if (!interpreter) {
+        if (inside.empty() || *inside.begin() == "..") out_ = rel;
+        return false;
+      }
       files_[rel] = "-> " + to.generic_string();
       return true;
     }
@@ -168,24 +174,28 @@ class Inputs {
   fs::path root_;
   bool cpp_;
   std::string descriptor_;
+  std::string out_;
   std::vector<std::string> environments_;
   Much sources_{}, packages_{};
   json files_ = json::object();
 };
 
-// What `dir` holds that decides what its station builds and runs, or nothing when that can't be told.
-std::optional<json> inputs(const fs::path& dir) {
+// What `dir` holds that decides what its station builds and runs, or nothing when that can't be told; `out`, the link
+// that leads out of it when that is why.
+std::optional<json> inputs(const fs::path& dir, std::string* out = nullptr) {
   std::error_code ec;
   const fs::path root = fs::weakly_canonical(dir, ec);
   if (ec) return std::nullopt;
   const bool cpp = StationManager::detect_station_kind(dir) == StationKind::Cpp;
   const StationManifest manifest = StationManager::load_manifest(dir);
   const fs::path descriptor = manifest.descriptor.empty() ? "descriptor.toml" : manifest.descriptor;  // as the start
-  Inputs out(root, cpp, descriptor.lexically_normal().generic_string());
+  Inputs in(root, cpp, descriptor.lexically_normal().generic_string());
   // what the manifest names has to be among what is compared
   for (const std::string& named : {cpp ? std::string() : manifest.run, manifest.descriptor})
-    if (!named.empty() && !out.compared(fs::path(named).lexically_normal())) return std::nullopt;
-  return out.read();
+    if (!named.empty() && !in.compared(fs::path(named).lexically_normal())) return std::nullopt;
+  auto files = in.read();
+  if (out) *out = in.out();
+  return files;
 }
 
 // Unpacked from a package into the user's stations (unpack_station leaves its stamp).
@@ -229,6 +239,12 @@ std::vector<std::string> StationManager::changed_since_start(const fs::path& dir
   for (const auto& [name, hash] : now->items())
     if (!then.contains(name)) changed.insert(name);
   return {changed.begin(), changed.end()};
+}
+
+std::string StationManager::link_leading_out(const fs::path& dir) {
+  std::string out;
+  if (!examples::shipped(dir)) inputs(dir, &out);
+  return out;
 }
 
 void StationManager::remember_start(const fs::path& dir) {

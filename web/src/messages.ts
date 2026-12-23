@@ -223,6 +223,17 @@ export const MESSAGES = msg([
     fix: "If you expect the change, press Start station, or Run to run the flow too: the station is started as it is now.",
   },
   {
+    id: "simplicial.msg.station-link-out",
+    level: "info",
+    from: "page",
+    title: "Opened {name}",
+    detail: "{station} starts with your first run. {link} is a link that leads out of its folder",
+    params: { name: "the flow", station: "the station", link: "the link, from the station's folder" },
+    meaning:
+      "What the link leads to can't be compared with your last start, so the station never starts by itself while the link is there.",
+    fix: "Press Start station or Run; or put the file itself in the station's folder instead of the link.",
+  },
+  {
     id: "simplicial.msg.flow-without-station",
     level: "info",
     from: "page",
@@ -737,9 +748,9 @@ export const MESSAGES = msg([
     id: "simplicial.msg.not-a-station",
     level: "error",
     from: "server",
-    title: "not a .pst or a station folder in the hub",
-    meaning: "A station starts from a station package (.pst) or a station's folder.",
-    fix: "Choose a .pst, or the station's folder.",
+    title: "not a .pst or an unpackaged station in the hub",
+    meaning: "A station starts from a station package (.pst) or an unpackaged station.",
+    fix: "Choose a .pst, or an unpackaged station.",
   },
   {
     id: "simplicial.msg.no-installed-station",

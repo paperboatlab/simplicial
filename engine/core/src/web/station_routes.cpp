@@ -203,9 +203,11 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   // `asked=1`: a person pressed Start or Run. Without it a flow was opened, and a station written in code starts only
   // when it is what a person started here before; else the page is told that it waits (by_itself.cpp).
   const bool asked = query(request->uri, "asked") == "1";
-  if (!asked && target.extension() != ".pst" && !StationManager::starts_by_itself(target))
-    return respond(200, "application/json",
-                   json{{"waits", true}, {"changed", StationManager::changed_since_start(target)}}.dump());
+  if (!asked && target.extension() != ".pst" && !StationManager::starts_by_itself(target)) {
+    json waits{{"waits", true}, {"changed", StationManager::changed_since_start(target)}};
+    if (const std::string out = StationManager::link_leading_out(target); !out.empty()) waits["out"] = out;
+    return respond(200, "application/json", waits.dump());
+  }
   // the package opened again, from this window or another: its host is running, so it is that one, never another
   if (!package_sha256.empty())
     if (const int running = running_host(target, package_sha256); running > 0)
