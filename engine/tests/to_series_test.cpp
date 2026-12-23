@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <span>
 #include <string>
 #include <utility>
@@ -195,15 +196,26 @@ TEST_CASE("a shared station writes a To series file only inside the folder it sh
   const fs::path dir = fresh_dir("paperboat_to_series_shared");
   const json graph = {{"nodes", {block("c", "clock"), block("a", "to_series", {{"file", "w.pbr"}})}},
                       {"edges", {wire("c", "t", "a")}}};
+  // the shared folder is a hub, which names one of its folders as a package
+  const fs::path hub = dir / "shared";
+  fs::create_directories(hub / ".paperboat");
+  fs::create_directories(hub / "tank");
+  std::ofstream(hub / ".paperboat" / "hub.toml")
+      << "schema = 3\nid = \"lab\"\nname = \"Lab\"\n[packages]\ntank = { path = \"tank\" }\n";
+  json into_package = graph;
+  into_package["nodes"][1]["params"]["file"] = "../tank/w.pbr";
   setenv("PAPERBOAT_STATION_TOKEN", "test", 1);
-  setenv("PAPERBOAT_STATION_ROOT", (dir / "shared").c_str(), 1);
-  fs::create_directories(dir / "shared");
-  const Ran inside = run(dir / "shared" / "flows", graph);
+  setenv("PAPERBOAT_STATION_ROOT", hub.c_str(), 1);
+  const Ran inside = run(hub / "flows", graph);
+  const Ran package = run(hub / "more", into_package);
   const Ran outside = run(dir / "elsewhere", graph);
   unsetenv("PAPERBOAT_STATION_ROOT");
   unsetenv("PAPERBOAT_STATION_TOKEN");
   CHECK(inside.warnings.empty());
-  CHECK(fs::is_regular_file(dir / "shared" / "flows" / "w.pbr"));
+  CHECK(fs::is_regular_file(hub / "flows" / "w.pbr"));
+  REQUIRE(package.warnings.size() == 1);
+  CHECK_THAT(package.warnings[0], ContainsSubstring("../tank/w.pbr was not written: a shared hub does not save there"));
+  CHECK_FALSE(fs::exists(hub / "tank" / "w.pbr"));
   REQUIRE(outside.warnings.size() == 1);
   CHECK_THAT(outside.warnings[0], ContainsSubstring("it is outside the shared folder"));
   CHECK_FALSE(fs::exists(dir / "elsewhere" / "w.pbr"));

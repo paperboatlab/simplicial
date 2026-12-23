@@ -53,6 +53,8 @@ test("shared exports appear in Ctrl K, Files and Open .pst, and a previous PSF d
   const hub = path.join(tmp, "hub");
   fs.mkdirSync(hub, { recursive: true });
   const cli = path.join(tmp, "paperboat");
+  fs.mkdirSync(path.join(hub, ".paperboat"), { recursive: true }); // a shared hub is a hub
+  fs.writeFileSync(path.join(hub, ".paperboat/hub.toml"), `schema = 3\nid = "${hubId}"\n`);
   const hubs = JSON.stringify([{ id: hubId, name: "Synthetic hub", path: hub }]);
   fs.writeFileSync(
     cli,
@@ -356,6 +358,8 @@ test("Run stays locked through a Files open, station start and target PSF load",
   const hub = path.join(tmp, "hub");
   fs.mkdirSync(hub, { recursive: true });
   const cli = path.join(tmp, "paperboat");
+  fs.mkdirSync(path.join(hub, ".paperboat"), { recursive: true }); // a shared hub is a hub
+  fs.writeFileSync(path.join(hub, ".paperboat/hub.toml"), `schema = 3\nid = "${hubId}"\n`);
   const hubs = JSON.stringify([{ id: hubId, name: "Synthetic hub", path: hub }]);
   fs.writeFileSync(
     cli,
@@ -623,6 +627,8 @@ test("live Save updates a shared PSF's station reference only to the exact visib
   const flowFile = path.join(hub, flowPath);
   fs.mkdirSync(path.dirname(packageFile), { recursive: true });
   fs.mkdirSync(path.dirname(flowFile), { recursive: true });
+  fs.mkdirSync(path.join(hub, ".paperboat"), { recursive: true }); // a shared hub is a hub
+  fs.writeFileSync(path.join(hub, ".paperboat/hub.toml"), `schema = 3\nid = "${hubId}"\n`);
   execFileSync(
     "python3",
     [

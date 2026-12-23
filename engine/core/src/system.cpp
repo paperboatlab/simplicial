@@ -19,12 +19,12 @@
 #include <variant>
 #include <vector>
 
+#include <paperboat/toolkit/breaks.hpp>
 #include <paperboat/toolkit/model.hpp>
 #include <paperboat/toolkit/number.hpp>
 #include <paperboat/toolkit/series_data.hpp>
 
 #include "../../toolkit/src/base/series_shared.hpp"
-#include "../../toolkit/src/common.hpp"
 #include "paperboat/core/executor.hpp"
 #include "paperboat/core/page.hpp"
 #include "paperboat/core/sample.hpp"
