@@ -1853,6 +1853,8 @@ test("hub presence requires the gateway, groups windows by actor and revokes onl
     cli = path.join(tmp, "paperboat"),
     folder = path.join(tmp, "demo");
   fs.mkdirSync(folder);
+  fs.mkdirSync(path.join(folder, ".paperboat"), { recursive: true }); // a shared hub is a hub
+  fs.writeFileSync(path.join(folder, ".paperboat/hub.toml"), `schema = 3\nid = "one"\n`);
   fs.writeFileSync(path.join(folder, "demo.psf"), JSON.stringify(initial));
   const apps = path.join(tmp, "apps.json");
   fs.writeFileSync(
