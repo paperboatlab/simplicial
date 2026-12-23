@@ -197,14 +197,23 @@ struct Session::State {
     }
   }
   // Others' runs, as they come to this connection (SharedRuns::Post): queued, and sent on a thread of their own, so
-  // a run never waits for somebody watching it.
+  // a run never waits for somebody watching it. A slow one has only so much waiting (SharedRuns::unsent).
   std::mutex inbox_mutex;
   std::condition_variable_any inbox_wake;
-  std::deque<std::shared_ptr<const std::string>> inbox;
-  std::jthread poster;  // started with the first message, under `inbox_mutex`
-  void post(std::shared_ptr<const std::string> text) {
+  std::deque<SharedRuns::Outgoing> inbox;
+  std::size_t waiting = 0;  // bytes of the messages in it and in flight
+  bool missed = false;      // one was not taken: to be said once all that waits has gone
+  std::jthread poster;      // started with the first message, under `inbox_mutex`
+  bool post(SharedRuns::Outgoing given) {
     std::lock_guard lock(inbox_mutex);
-    inbox.push_back(std::move(text));
+    if (given.text) {
+      if (waiting > member.runs->unsent()) {
+        missed = true;
+        return false;
+      }
+      waiting += given.text->size();
+    }
+    inbox.push_back(std::move(given));
     if (!poster.joinable())
       poster = std::jthread([this](std::stop_token stop) {
         std::unique_lock held(inbox_mutex);
@@ -212,11 +221,40 @@ struct Session::State {
           const auto next = std::move(inbox.front());
           inbox.pop_front();
           held.unlock();
-          if (!closed) send(*next);
+          if (!next.text) replay(next, stop);
+          else if (!closed) send(*next.text);
           held.lock();
+          if (next.text) waiting -= next.text->size();
+          if (inbox.empty() && missed) {
+            missed = false;
+            held.unlock();
+            member.runs->caught_up(member.connection);
+            held.lock();
+          }
         }
       });
     inbox_wake.notify_all();
+    return true;
+  }
+  /** All that is kept of a run, its samples in `signals` batches as they came. */
+  void replay(const SharedRuns::Outgoing& all, const std::stop_token& stop) {
+    json list = json::array();
+    const auto samples = [&] {
+      if (list.empty()) return;
+      if (!closed) send(json{{"type", "signals"}, {"list", std::move(list)}, {"run", all.run}}.dump());
+      list = json::array();
+    };
+    for (const auto& m : all.messages) {
+      if (stop.stop_requested() || closed) return;
+      if (m->value("type", "") == "signal") {
+        list.push_back(*m);
+        if (list.size() == 1000) samples();
+      } else {
+        samples();
+        send(m->dump());
+      }
+    }
+    samples();
   }
   std::atomic<bool> closed{false};  // the socket closed: sends are dropped
   std::mutex toolkit_mutex;
@@ -294,9 +332,7 @@ struct Session::State {
     named["run"] = of;
     const auto text = std::make_shared<const std::string>(named.dump());
     if (!closed) send(*text);
-    const std::string type = named.value("type", "");
-    if (type == "run.queued" || type == "run.started") member.runs->announce(of, text);
-    else member.runs->send(of, text);
+    member.runs->send(of, named, text);
   }
   void flush() {
     if (batch.size() == 1) deliver(batch.front(), audience);
@@ -408,7 +444,7 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
   if (s.info.opened_folder) hello["workspace"] = true;  // the page says its folder (simplicial#412)
   if (s.member.runs)  // the page may watch runs (flow.watch): who it is among those who do
     hello["person"] = s.member.runs->join(s.member.connection, s.member.person,
-                                          [&s](std::shared_ptr<const std::string> text) { s.post(std::move(text)); });
+                                          [&s](SharedRuns::Outgoing out) { return s.post(std::move(out)); });
   s.emit(hello);
   s.emit(parts.catalog);
   try {

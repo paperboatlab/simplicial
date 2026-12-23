@@ -72,8 +72,13 @@ computer your windows'. A page says the flow it shows with `flow.watch`, before 
 
 - The flow has one at a time: another connection's `graph.run` for it is ignored.
 - Every connection that shows the flow gets the run's messages as its starter does, each with `run` (the id, unique on
-  the station; a `signals` batch has it once, for all its samples). One that comes to the flow while it goes hears
-  `run.queued` or `run.started` first.
+  the station; a `signals` batch has it once, for all its samples).
+- One that comes to the flow while it goes gets what it said so far first, from `run.queued` or `run.started`, then
+  the rest; after its end, the flow's last run, until the flow runs again or the station stops (256 MB of them in all,
+  the oldest going first). What is kept is what a page keeps: a long run's samples and scene moves are thinned over its
+  whole span.
+- A connection with more than 4 MB unsent gets nothing more until it has sent them, then all that is kept again, from
+  the start: a second `run.started` of the same run begins it anew. The run waits for nobody.
 - Anyone who shows the flow may stop it (`run.cancel` with its `run`); `run.finished` says who in `stopped_by`. Its
   speed, keys and switches are its starter's, from any connection of theirs.
 - A connection that shows a flow with somebody else's run gets no `scene` for its own `station.set` or `variables.set`:
