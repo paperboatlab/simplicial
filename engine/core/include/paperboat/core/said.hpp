@@ -48,6 +48,8 @@ inline constexpr Message all[] = {
     {"simplicial.msg.not-made-here", "not a package made here"},
     {"simplicial.msg.settings-locked", "paperboat settings set: no answer in 10 s (another app may hold its lock)"},
     {"simplicial.msg.paperboat-said", "{why}"},
+    {"simplicial.msg.in-hub-already", "{name} is already in the hub"},
+    {"simplicial.msg.copy-failed", "Paperboat couldn't copy it: the host's log says why"},
     {"simplicial.msg.not-a-flow-file", "not a .psf or .pss in the hub or folder"},
     {"simplicial.msg.example-read-only", "{name} is in an example, which is read-only: copy the example to change it"},
     {"simplicial.msg.not-a-results-file", "not a .pbr in the hub or folder"},
