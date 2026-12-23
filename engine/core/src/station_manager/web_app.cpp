@@ -2,6 +2,8 @@
 
 #include "common.hpp"
 
+#include "../web/http.hpp"  // percent_encoded
+
 namespace paperboat::core {
 
 using namespace station_manager_detail;
@@ -74,6 +76,43 @@ bool StationManager::stop_app(int port) {
 bool StationManager::restart_app(int port, const std::string& host) {
   stop_app(port);
   return start_app(port, host, false);
+}
+
+std::string StationManager::open_flow(const fs::path& root, const fs::path& file, int port, std::string& error) {
+  const fs::path cli = paperboat_cli();
+  if (cli.empty()) {
+    error = "paperboat opens the window, and isn't installed or on the PATH (PAPERBOAT_BIN)";
+    return {};
+  }
+  std::vector<std::string> ask{cli.string(), "app", "open", "simplicial", root.string(), "--no-open", "--json"};
+  if (port > 0) ask.insert(ask.end(), {"--port", std::to_string(port)});
+  const auto r = ProcessRunner::run_sync(ask, {}, {}, std::chrono::seconds(60));
+  const auto said = nlohmann::json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false);
+  if (!r.ok() || !said.is_object() || !said.contains("url") || !said["url"].is_string()) {
+    error = said.is_object() && said.contains("error") && said["error"].is_string() ? said["error"].get<std::string>()
+                                                                                    : "paperboat can't open Simplicial";
+    return {};
+  }
+  std::string url = said["url"].get<std::string>();
+  if (!url.ends_with('/')) url += '/';
+  // `:<path>`: in the folder the server works in, whatever the path holds
+  url += "?open=" + web::percent_encoded(":" + file.lexically_relative(root).generic_string());
+
+  // as `paperboat app open` opens its window: the Launcher when it is here, else the browser
+  const std::string named = platform::tool_env("PAPERBOAT_LAUNCHER");
+  const fs::path launcher =
+      named == "browser" ? fs::path{} : platform::find_tool(named.empty() ? "paperboat-launcher" : named);
+#ifdef __APPLE__
+  const std::string opener = "open";
+#else
+  const std::string opener = "xdg-open";
+#endif
+  if (!launcher.empty()) {
+    ProcessRunner::run_detached({launcher.string(), "--open", url, "--title", "Simplicial"});
+  } else if (const fs::path browser = platform::find_tool(opener); !browser.empty()) {
+    ProcessRunner::run_detached({browser.string(), url});
+  }
+  return url;
 }
 
 bool StationManager::build_app() {
