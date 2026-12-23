@@ -1,4 +1,4 @@
-// End to end (#261): a station started on a format 1 flow file (`paperboat open f.psf`: the station gets `--psf`, the
+// End to end (#261): a station started on a format 1 flow file (`--psf f.psf`: the station gets the file, the
 // page only `?station=`). The page opens the file on the station's starter as File › Open does: the spring's x0 = 2
 // override is on the Station and in the run (a Display on x shows about 2, not the starter's 1), and it says it opened.
 // The station started again (a toolkit install restarts it, --psf kept) sends the file again: the page, reconnected,

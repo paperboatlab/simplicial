@@ -11,6 +11,9 @@ engine=$here/simplicial-engine
 [ -x "$engine" ] || { echo "simplicial: no engine at $engine (build it: cmake --build engine/build)" >&2; exit 1; }
 export PAPERBOAT_ROOT="$root"  # this app, not a checkout the folder happens to be in
 
+# the app server `open <folder|file.pst>` starts is Simplicial's own, as `simplicial <folder>`'s is (below)
+[ "$1" = open ] && export PAPERBOAT_FROM="${PAPERBOAT_FROM:-simplicial}"
+
 case $1 in
   # answers and ends: not the app server (every other -word is its option)
   -h | --help | -v | --version) exec "$engine" "$@" ;;

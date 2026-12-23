@@ -767,8 +767,6 @@ TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes bui
   fs::remove_all(unpack_dir.string() + "_capped", ec);
 }
 
-// A station's files are the user's: a .pst packed or unpacked over one keeps its mode, and never replaces a read-only
-// one (#608)
 TEST_CASE("station check unpacks a package into a new folder of its own and removes it", "[cli][package]") {
   const fs::path base = fs::temp_directory_path() / ("pb_own_unpack_" + std::to_string(::getpid()));
   const fs::path src = base / "src", tmp = base / "tmp", pkg = base / "cart.pst";
@@ -807,6 +805,8 @@ TEST_CASE("station check unpacks a package into a new folder of its own and remo
   fs::remove_all(base);
 }
 
+// A station's files are the user's: a .pst packed or unpacked over one keeps its mode, and never replaces a read-only
+// one (#608)
 TEST_CASE("pack and unpack keep a file's mode and refuse a read-only one (#608)") {
   const fs::path root = fs::temp_directory_path() / ("pb_pack_modes_" + std::to_string(::getpid()));
   const fs::path src = root / "src", pkg = root / "a.pst", out = root / "out";
@@ -2341,6 +2341,28 @@ TEST_CASE("paperboat open validates project file and station") {
   auto res4 = core::ProcessRunner::run_sync({cli.string(), "open", tmp.string()});
   CHECK(res4.exit_code != 0);
   fs::remove(tmp);
+
+  // A file open can't take gets one plain sentence, not the JSON reader's error
+  const fs::path saved = fs::temp_directory_path() / "open_results.pbr";
+  std::ofstream(saved) << "PBR not json";
+  const auto refused = core::ProcessRunner::run_sync({cli.string(), "open", saved.string()});
+  CHECK(refused.exit_code == 1);
+  CHECK(refused.stderr_text ==
+        "error: open takes a flow (.psf), a station package (.pst) or a folder, not open_results.pbr\n");
+  fs::remove(saved);
+  // --run is a flow's: a folder is run with `run`
+  const auto folder_run =
+      core::ProcessRunner::run_sync({cli.string(), "open", fs::temp_directory_path().string(), "--run"});
+  CHECK(folder_run.exit_code == 2);
+  CHECK(folder_run.stderr_text.starts_with("error: --run takes a flow (.psf)"));
+  // what only a headless run does is refused without --run, not dropped
+  const auto unrun = core::ProcessRunner::run_sync({cli.string(), "open", "x.psf", "--record", "runs"});
+  CHECK(unrun.exit_code == 2);
+  CHECK(unrun.stderr_text.starts_with("error: --record and --no-build go with --run"));
+  // the usage names what open takes
+  const auto usage = core::ProcessRunner::run_sync({cli.string(), "open"});
+  CHECK(usage.exit_code == 2);
+  CHECK(usage.stderr_text.find("<file.psf|file.pst|folder>") != std::string::npos);
 
   // Valid project with --run runs headlessly against a station: a built one, the program a script
   // (a Python station's process is the engine itself now, with a runtime from paperboatd).
