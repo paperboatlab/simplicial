@@ -129,6 +129,8 @@ bool restart_process();
 // starts it again, so the rebuilt binary is the one that runs. Launchers set
 // `PAPERBOAT_STATION_SUPERVISED=1` in the station's environment for that.
 inline constexpr int kRestartExit = 75;
+// How a Julia or Python station's start came about, for the engine that loads its code: "asked" or "by-itself".
+inline constexpr const char* kStartEnv = "PAPERBOAT_START";
 inline constexpr const char* kSupervisedEnv = "PAPERBOAT_STATION_SUPERVISED";
 
 // Why a C++ station runs natively, not from its module in Paperboat's station host (StationManager::native_reason):

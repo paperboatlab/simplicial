@@ -7,32 +7,36 @@ on:
     branches: [main]
     tags: ["v*"]  # a release's commit runs everything, whatever main's newer pushes cancelled
   pull_request:
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: "0 0 * * *"  # nightly: everything, the bare-host check too
       timezone: "Europe/Rome"
   workflow_dispatch:
 
-# A newer push cancels the run before it on the same branch, main's included: only main's newest commit needs a full
-# run. A tag's run is its own group and is never cancelled; release.yml has its own, never cancelled either.
+# A pull request and the merge queue run the quick jobs and `ready`; main, a tag, the nightly and Run workflow run
+# everything, the slow jobs too (Run workflow on a branch is how to run those before a merge).
+
+# A pull request's newer push cancels its older run. A running run of main is never cancelled: GitHub keeps one more
+# waiting, and a newer one takes its place, so several merges get one full run. A tag's and a queue entry's run is its
+# own group; release.yml has its own, never cancelled either.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_type == 'tag' && github.run_id || github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  group: ${{ github.workflow }}-${{ (github.ref_type == 'tag' || github.event_name == 'merge_group') && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   JOBS: 4  # the runner's cores; scripts default to 2 locally
   CCACHE_MAXSIZE: 1G
 
 jobs:
-  # what a pull request touches; off a pull request (main, a tag, the nightly), or on one labelled full-ci, everything
-  # counts as changed. A skipped job reports success, so a required check is still satisfied.
+  # what a pull request or a queue entry touches; off those (main, a tag, the nightly), or on a pull request labelled
+  # full-ci, everything counts as changed. A skipped job reports success, so a required check is still satisfied.
   changes:
     name: Changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       engine: ${{ steps.c.outputs.engine }}
-      wasm: ${{ steps.c.outputs.wasm }}
-      station: ${{ steps.c.outputs.station }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { fetch-depth: 2 }
@@ -40,52 +44,47 @@ jobs:
         continue-on-error: true  # if it fails, its outputs are empty and every job runs: never skipped by an error
         env:
           GH_TOKEN: ${{ github.token }}  # the pull request's labels (full-ci), read when the run starts: a re-run sees a new one
+          BASE: ${{ github.event.merge_group.base_sha }}  # empty off the merge queue
         run: |
-          scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows" \
-            "wasm=engine/core,engine/toolkit,engine/tests,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,:(glob)scripts/*wasm*,scripts/build_station_module.sh,scripts/test_station_module.sh,scripts/package_station.py,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml" \
-            "station=engine/core,engine/toolkit,engine/tools,engine/bench/stations,engine/bench/flows,engine/bench/results,engine/cmake,engine/CMakeLists.txt,engine/CMakePresets.json,scripts/build_station_host.sh,scripts/test_station_host.sh,scripts/station_host_check.py,scripts/build_station_module.sh,scripts/wasm_toolchain.sh,scripts/changed.sh,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows/ci.yml"
+          scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows"
 
-  engine:
-    name: Engine (build and tests)
+  # the engine's ctest (quick) and, below, its browser tests (slow), each in two halves side by side, each building the
+  # engine from main's ccache (a warm build is under a minute; after a change to the core's headers, 4). One job of
+  # ctest then takes 11 minutes, over the quick jobs' 10, so it is two: every other test, the other ones.
+  engine-tests:
+    name: Engine tests (${{ matrix.shard }}/2)
+    strategy:
+      fail-fast: false  # every test runs, whatever the other half found
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
-    timeout-minutes: 45  # a hang fails, with its log, rather than run for hours
+    timeout-minutes: 30  # a hang fails, with its log, rather than run for hours
     env:  # ccache for the nested builds too: the toolkits' install, the cart-pole example
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CMAKE_C_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - run: python3 scripts/test_package_station.py -v
+      - if: ${{ matrix.shard == 1 }}
+        run: python3 scripts/test_package_station.py -v
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-engine-${{ github.sha }}
-          restore-keys: ccache-engine-
+          key: ccache-engine-tests-${{ github.sha }}
+          restore-keys: |
+            ccache-engine-tests-
+            ccache-engine-
       # with Wasmtime's C API, as a release: the engine loads toolkits' WebAssembly plugins (#412)
       - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"  # no warning in our own code (#306)
       # the optional toolkits' names, for the bundle check (scripts/check_bundle.py): the package index beside this one
       - name: Package index
         run: git clone -q --depth 1 https://github.com/paperboatlab/paperboat-index.git "$GITHUB_WORKSPACE/../paperboat-index"
-      - run: scripts/test.sh
-      # toolkits on a release install (#124), with Paperboat's release in the host as a user has it (paperboat#392): its
-      # CLI, paperboatd and paperboat-station from the 0.6.0 deb, unpacked; its build image pulled by digest on first use
-      - name: Paperboat 0.6.0 in the host
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/pb060" && cd "$RUNNER_TEMP/pb060"
-          gh release download v0.6.0 -R paperboatlab/paperboat -p 'paperboat-cli_*_amd64.deb' -p SHA256SUMS
-          sha256sum -c --ignore-missing SHA256SUMS
-          dpkg-deb -x paperboat-cli_*_amd64.deb root
-          root/usr/bin/paperboat --version
-      - name: Toolkits on a release install
-        timeout-minutes: 30  # the test has its own limits; this is the last word if one is missing
-        run: |
-          git clone -q --depth 1 -b dev https://github.com/paperboatlab/paperboat-examples.git "$RUNNER_TEMP/examples"
-          PATH="$RUNNER_TEMP/pb060/root/usr/bin:$PATH" engine/tests/release_toolkits_test.sh engine/build "$RUNNER_TEMP/examples/simplicial/02-cart-pole-cpp"
+      - run: scripts/test.sh -I ${{ matrix.shard }},,2
       # an example's read-only lease against a real paperboatd (paperboat#85): native only, so no image to pull
       - name: Read-only example (paperboatd 0.2.0-beta.9)
+        if: ${{ matrix.shard == 1 }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -95,11 +94,81 @@ jobs:
           rpm2cpio paperboat-cli-*.rpm | cpio -idm
           cd "$GITHUB_WORKSPACE"
           PAPERBOATD="$RUNNER_TEMP/pb/usr/bin/paperboatd" scripts/sandbox.sh -- engine/build/tests/paperboat_tests "an example's station can't write into the example*"
-      # end to end: the engine just built, the page, and the runner's Chrome
+      - if: ${{ !cancelled() }}
+        run: ccache -s
+      # both halves build the same: one saves it
+      - if: ${{ always() && matrix.shard == 1 && github.ref == 'refs/heads/main' && steps.ccache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-engine-tests-${{ github.sha }}
+
+  # the required check under its old name, until the settings require `ready` alone: passes only when both halves did
+  engine:
+    name: Engine (build and tests)
+    needs: engine-tests
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Both halves passed
+        env:
+          TESTS: ${{ needs.engine-tests.result }}
+        run: |
+          echo "engine tests: $TESTS"
+          [ "$TESTS" = success ]
+
+  # end to end: the engine just built, the page, and the runner's Chrome; the test files split in two by Node.
+  # A slow job, as are the two below: not on a pull request or in the merge queue
+  engine-e2e:
+    name: Engine end to end
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+    strategy:
+      fail-fast: false  # every file runs, whatever the other half found
+      matrix:
+        shard: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache
+      - id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-engine-e2e-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: |
+            ccache-engine-e2e-${{ matrix.shard }}-
+            ccache-engine-
+      - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"
+      # toolkits on a release install (#124), with Paperboat's release in the host as a user has it (paperboat#392): its
+      # CLI, paperboatd and paperboat-station from the 0.6.0 deb, unpacked; its build image pulled by digest on first use
+      - name: Paperboat 0.6.0 in the host
+        if: ${{ matrix.shard == 1 }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pb060" && cd "$RUNNER_TEMP/pb060"
+          gh release download v0.6.0 -R paperboatlab/paperboat -p 'paperboat-cli_*_amd64.deb' -p SHA256SUMS
+          sha256sum -c --ignore-missing SHA256SUMS
+          dpkg-deb -x paperboat-cli_*_amd64.deb root
+          root/usr/bin/paperboat --version
+      - name: Toolkits on a release install
+        if: ${{ matrix.shard == 1 }}
+        timeout-minutes: 30  # the test has its own limits; this is the last word if one is missing
+        run: |
+          git clone -q --depth 1 -b dev https://github.com/paperboatlab/paperboat-examples.git "$RUNNER_TEMP/examples"
+          PATH="$RUNNER_TEMP/pb060/root/usr/bin:$PATH" engine/tests/release_toolkits_test.sh engine/build "$RUNNER_TEMP/examples/simplicial/02-cart-pole-cpp"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: 22, cache: npm }
       - run: npm ci && npm run build
       - run: npm run e2e
+        env:
+          E2E_SHARD: ${{ matrix.shard }}/2
         timeout-minutes: 20  # each test has its own limit (--test-timeout), and a file ends with its tests (--test-force-exit)
       # when a test lost its browser (#241): the harness says how Chromium ended and what it said; this is what the runner says
       - name: What the runner says of a lost browser
@@ -110,23 +179,33 @@ jobs:
       # the toolkits' docs (malachite#358): a Malachite hub made from every built-in package's catalog, each block drawn
       # with its catalog's ports (it fails on one that isn't), then exported and checked as an app's docs are, by
       # Malachite's docs action on a build of Malachite at a pinned commit
-      - run: npm run docs:toolkits -- "$RUNNER_TEMP/toolkits" --engine engine/build/tools/paperboat-catalog
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - if: ${{ matrix.shard == 2 }}
+        run: npm run docs:toolkits -- "$RUNNER_TEMP/toolkits" --engine engine/build/tools/paperboat-catalog
+      - if: ${{ matrix.shard == 2 }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { repository: paperboatlab/malachite, ref: 5f179b068ec7a0fff72c6d076af111bbb42ad9d1, path: .malachite-build }  # v0.14.0
-      - run: cd .malachite-build && npm ci && npm run build
-      - uses: paperboatlab/malachite/.github/actions/hub-site@5f179b068ec7a0fff72c6d076af111bbb42ad9d1  # v0.14.0
+      - if: ${{ matrix.shard == 2 }}
+        run: cd .malachite-build && npm ci && npm run build
+      - if: ${{ matrix.shard == 2 }}
+        uses: paperboatlab/malachite/.github/actions/hub-site@5f179b068ec7a0fff72c6d076af111bbb42ad9d1  # v0.14.0
         with:
           malachite: .malachite-build
           hub: ${{ runner.temp }}/toolkits
           artifact: toolkit-docs
+      - if: ${{ !cancelled() }}
+        run: ccache -s
+      - if: ${{ always() && github.ref == 'refs/heads/main' && steps.ccache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-engine-e2e-${{ matrix.shard }}-${{ github.sha }}
 
   # the run core for WebAssembly (#255): run, toolkit, solvers and SUNDIALS for wasm32-wasip1 with the pinned
-  # wasi-sdk (scripts/wasm_toolchain.sh), and its tests under Wasmtime; the host stays native. On a pull request only
-  # when what it builds changed (changes' wasm). Every build, the nested ones too, goes through ccache.
+  # wasi-sdk (scripts/wasm_toolchain.sh), and its tests under Wasmtime; the host stays native. A slow job. Every build,
+  # the nested ones too, goes through ccache.
   wasm:
     name: Run core for WebAssembly
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.wasm != 'false' }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-latest
     timeout-minutes: 100  # 20 to 50 without a cache
     env:
@@ -140,17 +219,26 @@ jobs:
         run: |
           for i in 1 2 3; do sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache && break; sleep 20; done
           command -v ninja && command -v ccache
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - id: toolchain-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/simplicial-wasm
           key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-wasm-${{ github.sha }}
           restore-keys: ccache-wasm-
-      - name: Toolchain (wasi-sdk 34, Wasmtime 48.0.11 and its C API, pinned)
+      - id: toolchain
+        name: Toolchain (wasi-sdk 34, Wasmtime 48.0.11 and its C API, pinned)
         run: WITH_C_API=1 scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
+      # saved here, on main only, with the C API: station-host, which needs less of it, only restores it
+      - if: ${{ github.ref == 'refs/heads/main' && steps.toolchain-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/simplicial-wasm
+          key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
       # the run core and its tests as WebAssembly (the wasm-tests preset builds the same libraries as wasm), run
       # under the pinned Wasmtime (paperboat_core_tests)
       - run: PRESET=wasm-tests scripts/build_wasm.sh
@@ -180,14 +268,18 @@ jobs:
         run: scripts/test_wasm_toolkits.sh examples/simplicial/02-cart-pole-cpp examples/simplicial/08-air-hockey-tracker-cpp
       - if: ${{ !cancelled() }}
         run: ccache -s
+      - if: ${{ always() && github.ref == 'refs/heads/main' && steps.ccache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-wasm-${{ github.sha }}
 
   # QA's stations (engine/bench/stations) in Paperboat's station host (paperboat#301), started by simplicial-engine run
   # as a user starts them, headless and live, with the module's own results (identity.txt) bit for bit: this engine as
   # the SDK, and paperboat-station built against it from paperboat at a pinned commit (scripts/test_station_host.sh)
   station-host:
     name: Stations in paperboat-station
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.station != 'false' }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40  # 10 to 20 without a cache
     env:
@@ -198,12 +290,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build g++-14 nlohmann-json3-dev ccache
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        # --no-upgrade: the image has g++-14, and upgrading it fetches 82 MB from the Ubuntu mirror, 1 s on a good day
+        # and 18 min on a slow one
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends --no-upgrade ninja-build g++-14 nlohmann-json3-dev ccache
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/simplicial-wasm
           key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-station-host-${{ github.sha }}
@@ -220,9 +315,14 @@ jobs:
           if-no-files-found: ignore
       - if: ${{ !cancelled() }}
         run: ccache -s
+      - if: ${{ always() && github.ref == 'refs/heads/main' && steps.ccache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-station-host-${{ github.sha }}
 
-  # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57). On a pull request only when the
-  # engine, CMake or packaging changed (a skipped job reports success); if `changes` fails it runs anyway.
+  # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57). On a pull request or a queue entry
+  # only when the engine, CMake or packaging changed (a skipped job reports success); if `changes` fails it runs anyway.
   check:
     name: check on a bare host (Fedora, python3 only)
     needs: changes
@@ -233,12 +333,20 @@ jobs:
     steps:
       - run: dnf install -y --setopt=install_weak_deps=False git gcc-c++ cmake ninja-build python3 ccache
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-bare-host-${{ github.sha }}
           restore-keys: ccache-bare-host-
       - run: scripts/check_bare_host.sh
+      - if: ${{ !cancelled() }}
+        run: ccache -s
+      - if: ${{ always() && github.ref == 'refs/heads/main' && steps.ccache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-bare-host-${{ github.sha }}
 
   protocol:
     name: Protocol types current
@@ -319,3 +427,21 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: node scripts/docs-offline.ts "${{ steps.hub.outputs.folder }}"
+
+  # the one check a pull request and the merge queue require: every quick job passed. A new quick job goes in `needs`
+  ready:
+    name: ready
+    needs: [changes, engine-tests, check, protocol, checks, web, docs]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every quick job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          ENGINE: ${{ needs.changes.outputs.engine }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          # skipped counts only where a path filter left a job out on purpose: the bare-host check
+          jq -e --arg engine "$ENGINE" 'all(to_entries[]; .value.result == "success"
+            or (.key == "check" and .value.result == "skipped" and $engine == "false"))' <<< "$NEEDS" > /dev/null

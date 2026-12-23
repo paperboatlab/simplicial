@@ -49,7 +49,7 @@ import {
 } from "@paperboatlab/ui";
 import { checkSaveBindings, renameDefinitions, renameBindings } from "./flow/variableBindings.ts";
 import { useLiveFlow } from "./flow/liveFlow.ts";
-import { engineListen, makeMachine } from "./engineNotices.ts";
+import { engineListen, forGuest, makeMachine } from "./engineNotices.ts";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
 import {
   Morph,
@@ -75,7 +75,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSS
 import { BoardPanel } from "./board/BoardPanel.tsx";
 import { dropBrowserLayout, openingLayout, useBoardLayout } from "./board/boardLayout.ts";
 import { monitorIdsOf, useBoardWiring } from "./board/boardWiring.ts";
-import { useEngine } from "./engine.ts";
+import { consoleLines, goingRun, useEngine } from "./engine.ts";
+import { flowKeys } from "./flowRuns.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
 import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
@@ -220,6 +221,7 @@ import { useHubPresence, filePeopleMap } from "./presence.ts";
 import { useHubFiles } from "./hubFiles.tsx";
 import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
 import { stationSwitch } from "./stationSwitch.ts";
+import { askRun, changedFiles, changedFor, forgetRun, takeRun, waitsShort } from "./waits.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
 import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
@@ -238,6 +240,12 @@ const OPENING = GUEST
 /** The example this window opened where it is, as its address says (`paperboat example open`, paperboat#75). */
 const EXAMPLE = exampleFromUrl(location.search);
 const WITHOUT = !!OPENING.nostation;
+/** The flow is open without its station because that one waits for the person's first run: Run starts it. */
+const WAITS = WITHOUT && !!OPENING.start && !!OPENING.open;
+/** What of its files changed since the last start a person asked for, when something did. */
+const CHANGED = WAITS ? changedFor(sessionStorage, OPENING.open!) : [];
+/** Run was pressed on the waiting station, and this is the page it started for: the flow runs once it is up. */
+const RUN_AFTER = !WITHOUT && takeRun(sessionStorage, OPENING.open);
 /** The window's address names no station, flow or start: `paperboat app open` and `example open`'s. */
 const BARE = !OPENING.station && !OPENING.open && !OPENING.start && !WITHOUT;
 /** The station: ?station=ws://host:port, else the page's own host (the engine serves the page and the socket on one port). */
@@ -269,14 +277,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // Podman starting, failing or lacking its machine, and a lease that runs natively (paperboat#663): said once, as toasts
   const engineEvents = useMemo(() => engineListen(subscribe), [subscribe]);
   useEngineNotices(engineEvents, {
-    show: notes.show,
+    show: GUEST ? (notice) => notes.show(forGuest(notice)) : notes.show,
     dismiss: notes.dismiss,
     app: "simplicial",
-    makeMachine: () => makeMachine(subscribe, send),
+    makeMachine: GUEST ? undefined : () => makeMachine(subscribe, send), // in a shared hub it is the host's
   });
   // a toolkit changed anywhere (paperboat#258): Restart station loads its new blocks
   const restartStation = useCallback(() => send({ type: "station.restart" }), [send]);
-  useNews(state, notes.show, restartStation);
+  useNews(state, notes.show, GUEST ? undefined : restartStation);
   // every app's settings ($PAPERBOAT_HOME/settings.json through the kit's schema), live: a change anywhere shows here
   const [shared, set] = useSettings(settingsIO, loaded);
   const theme = shared.theme;
@@ -331,7 +339,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   );
   const mouse = useRef<{ x: number; y: number } | null>(null);
 
-  const running = state.run?.status === "running";
+  // the run the station has going for this window, whichever flow is on the canvas; what it makes is that flow's
+  const going = goingRun(state);
+  const running = !!going;
   // the workspace (a folder or a hub, the page's server's: hubs.ts), below; an example's (its URL, or its folder as the
   // server knows it: `example`) can't be edited or saved, only run (paperboat#75). Its banner offers Copy: the URL's
   // example, else the server's (PAPERBOAT_EXAMPLE, paperboat#85), so a window opened without ?example= has it too.
@@ -345,7 +355,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [state.workspace, state.connection, ws?.root, send]);
   const example = !!EXAMPLE || !!ws?.example;
   const opened = EXAMPLE ?? (ws?.example?.id ? { id: ws.example.id, name: ws.example.name, to: undefined } : null);
-  const editReason = editLock({ running, noStation: WITHOUT, example });
+  const editReason = editLock({ running, noStation: WITHOUT, example, waits: WAITS });
   // The Flow canvas: its blocks and wires (what a run sends), the level open on it, undo, and what its menus do.
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Wire>([]);
@@ -455,6 +465,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // The station whose browser copy of the Board layout the open flow took: it is removed when that flow is saved, not
   // before (another flow opened first leaves it be).
   const copyTaken = useRef("");
+  const keys = useRef(flowKeys()); // which flow is which: a run's samples and results stay with its own (flowRuns.ts)
   /** Put a flow file in place on this station: its overrides applied to the starter (what doesn't fit kept apart), the
    *  canvas, the Board and the run settings. Without a station (?nostation), only what the file itself holds. A flow
    *  with no Board layout takes the one the browser kept for this station before layouts moved into the flow file, when
@@ -468,15 +479,17 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     browser = true,
   ): { misfits: Misfit[]; browserBoard: boolean } => {
     let misfits: Misfit[] = [];
+    const key = keys.current.opened(at);
     if (WITHOUT) {
       openFlow({
+        key,
         flow: doc.flow,
         station: doc.paperboat === 0 ? (doc.station_objects ?? null) : null,
         variables: doc.variables ?? [],
       });
     } else {
       const o = onStarter(doc, state.starter, state.objects.length ? state.objects : null, label);
-      openFlow({ flow: o.flow, station: o.station, variables: o.variables });
+      openFlow({ key, flow: o.flow, station: o.station, variables: o.variables });
       misfits = o.misfits;
     }
     setKept(misfits);
@@ -579,6 +592,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { guard, settled, dirty } = useGuard(project.dirty && (!!file || untitled));
   // A note's key (E2's Save, E3's Review), wired here; Save through a ref: the note outlives the render that made it.
   const saveNow = useRef<() => void>(() => {});
+  const startNow = useRef<() => void>(() => {}); // a waiting station's Start station, likewise
   const shown = ({ act, state, ...n }: Note): Omit<Toast, "id"> => ({
     ...news(n),
     ...(state ? { state } : {}),
@@ -651,7 +665,17 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const name = baseName(at.path);
     const root = rootOf(at);
     if (root) doc = { ...doc, flow: await openLinks(doc.flow, root, at.path) };
-    if (WITHOUT) return void (load(doc, at), notes.show(toast("simplicial.msg.flow-without-station", { name })));
+    if (WITHOUT) {
+      load(doc, at);
+      const station = made.name;
+      if (!WAITS) return void notes.show(toast("simplicial.msg.flow-without-station", { name }));
+      return void notes.show({
+        ...(CHANGED.length
+          ? toast("simplicial.msg.station-changed", { name, station, files: changedFiles(CHANGED) })
+          : toast("simplicial.msg.station-waits", { name, station })),
+        actions: [{ label: "Start station", primary: true, run: () => startNow.current() }],
+      });
+    }
     let mine = false;
     let f: Finding | null = null;
     let active: Running | undefined;
@@ -794,8 +818,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const otherStation = (at: OpenedFile, place: Place) => {
     project.tell(
       otherStationNotice(stem(at.path), state.engine, place.name, {
-        switch: () => guard(() => void switchTo(place, at)),
-        newWindow: () => void switchTo(place, at, { tab: window.open("", "_blank") }),
+        switch: () => guard(() => void switchTo(place, at, { asked: true })),
+        newWindow: () => void switchTo(place, at, { asked: true, tab: window.open("", "_blank") }),
       }),
     );
   };
@@ -829,7 +853,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const go = () =>
       currentMatches
         ? void take(it.doc, it.at, true, false, false, activePackage)
-        : void switchTo({ ...root, path }, it.at, { use: true, sha256: st.sha256 });
+        : void switchTo({ ...root, path }, it.at, { use: true, asked: true, sha256: st.sha256 });
     const made = GUEST ? sharedStation(stationOf(it.doc)) : stationOf(it.doc);
     const referenceMatches =
       st.name === made.name &&
@@ -942,7 +966,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setFilePick(null);
     if (path.endsWith(".pst")) {
       close("picker"); // Choose a station…'s Open .pst… leaves its dialog under the picker
-      if (!state.engine) return void switchTo({ ...root, path }, null); // no station yet (Choose a station's Open .pst…): straight to it
+      // no station yet (Choose a station's Open .pst…): straight to it, and picking it there asks for its start
+      if (!state.engine) return void switchTo({ ...root, path }, null, { asked: true });
       const st = (await listHub(root).catch(() => [])).find((row) => row.kind === "file" && row.path === path)?.station;
       if (!st?.name || !st.sha256 || !/^[a-f\d]{64}$/i.test(st.sha256)) {
         notes.show(toast("simplicial.msg.station-unreadable", { path }));
@@ -973,9 +998,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (alreadyHere) return void (file || untitled ? setStationPageOver(true) : undefined); // its page is the window's already, or comes over the flow
       return project.tell(
         openStationNotice(st, baseName(path), state.engine, {
-          switch: () => guard(() => void switchTo({ ...root, path }, null, { sha256: st?.sha256 })),
+          switch: () => guard(() => void switchTo({ ...root, path }, null, { asked: true, sha256: st?.sha256 })),
           newWindow: () =>
-            void switchTo({ ...root, path }, null, { tab: window.open("", "_blank"), sha256: st?.sha256 }),
+            void switchTo({ ...root, path }, null, { asked: true, tab: window.open("", "_blank"), sha256: st?.sha256 }),
         }),
       );
     }
@@ -1011,6 +1036,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     a.download = saveName(file, state.engine);
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    keys.current.saved(state.flow, { path: a.download });
     setFile({ path: a.download });
     setRef(station);
     savedProject();
@@ -1145,6 +1171,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (!ticket.current()) return false;
       setOriginal(outgoing);
       setRef(station);
+      keys.current.saved(state.flow, { ...root, path });
       setFile({ ...root, path });
       setUntitled(false);
       const clean = savedProject();
@@ -1289,27 +1316,52 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
 
   const inLinked = linkedLock(level, nodes);
-  const whyNot = whyNoRun({ running, opening: pending || openingFlow, connected: state.connection === "open", nodes });
+  // a waiting station's Run starts it
+  const whyNot = WAITS
+    ? ""
+    : whyNoRun({ running, opening: pending || openingFlow, connected: state.connection === "open", nodes });
   /** Arrange the Board, in view: its page in Navigator, its drawer open in Commander. */
   const arrangeBoard = () => {
     if (!arranging && mode === "navigator") setPage("board");
     if (!arranging && mode === "commander" && hid("bd")) fit.toggle("bd", false);
     setArranging((a) => !a);
   };
+  // the flow's station, waiting for a person: it starts and the flow opens on it, and runs when that was Run
+  const startWaiting = async (thenRun: boolean) => {
+    if (thenRun) askRun(sessionStorage, OPENING.open!);
+    else forgetRun(sessionStorage);
+    if (!(await switchTo(OPENING.start!, OPENING.open!, { use: true, asked: true }))) forgetRun(sessionStorage);
+  };
+  startNow.current = () => void startWaiting(false);
   const run = () => {
+    if (WAITS) return void startWaiting(true);
     if (whyNot || openingFlowLeases.current > 0) return;
     setStationPageOver(false); // a run is watched on the flow, not behind the station page
     if (mode === "commander" && hid("bd")) fit.toggle("bd", false); // a run is watched on the Board
     send({
       type: "graph.run",
+      // a shared hub's people name the flow by its path in the hub: the station knows where that is
       flow_file:
-        file && pickRoot?.hub.path ? `${pickRoot.hub.path}/${file.path}` : !file && launchFlow.current ? undefined : "",
+        file && GUEST
+          ? file.path
+          : file && pickRoot?.hub.path
+            ? `${pickRoot.hub.path}/${file.path}`
+            : !file && launchFlow.current
+              ? undefined
+              : "",
       graph: resolveMasks(toGraph(nodes, edges, state.loaded?.flow)),
       ...(state.station ? { station: state.station } : {}),
       ...(Object.keys(runSettings).length ? { settings: runSettings } : {}),
       variables: state.variables,
     });
   };
+  // Run on a waiting station started it: the flow, now open on it, runs
+  const [runAfter, setRunAfter] = useState(RUN_AFTER);
+  useEffect(() => {
+    if (!runAfter || !file || whyNot || openingFlow) return;
+    setRunAfter(false);
+    run();
+  }, [runAfter, file, whyNot, openingFlow]);
   // Julix's live variables: a param can be bound to the flow's variables, then the live ones they don't hide (the
   // station resolves them so)
   const live = useMemo(
@@ -1702,10 +1754,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     !running && state.runDefaults.mode === "clock" && state.run ? runSpan(state.traces, state.sceneHistory) : null;
   const notch = (
     <RunNotch
-      run={state.run ?? null}
+      run={going ?? state.run ?? null}
       running={running}
       whyNot={whyNot}
       onRun={run}
+      waits={WAITS ? waitsShort(CHANGED) : undefined}
+      onStart={() => startNow.current()}
       onCancel={cancel}
       clock={state.runDefaults.mode === "clock"}
       defaults={state.runDefaults}
@@ -1848,7 +1902,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             url={URL_}
             retry={
               OPENING.start
-                ? () => void switchTo(OPENING.start!, OPENING.open ?? null, { use: OPENING.use })
+                ? () => void switchTo(OPENING.start!, OPENING.open ?? null, { use: OPENING.use, asked: true })
                 : undefined
             }
             without={
@@ -2161,7 +2215,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         {consoleOpen && (
           <HelpScope id={HELP.console}>
             <ConsoleWindow
-              logs={state.logs}
+              logs={consoleLines(state.logs, state.flow)}
               errors={errors}
               onClose={() => close("console")}
               triggerRef={conKey}

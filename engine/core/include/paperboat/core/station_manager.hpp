@@ -65,6 +65,7 @@ struct StationRunOptions {
   std::string record = "";  // --record <dir>: keep a run record there (#277)
   std::string results = "";  // --results <file>: a headless run's results file there (simplicial#465)
   std::string command = "";  // the command line, as the record names it
+  bool by_itself = false;  // nobody asked for this start (a flow was opened): see starts_by_itself
 };
 
 enum class StationKind { Cpp, Python, Julia, Unknown };
@@ -258,6 +259,14 @@ class StationManager {
   static StationKind detect_station_kind(const std::filesystem::path& path);
   static std::filesystem::path user_stations_dir();
   static std::filesystem::path resolve_station_dir(const std::filesystem::path& path_or_domain = {});
+
+  // Which stations start with nobody asking (by_itself.cpp): a station folder does only when what decides what it
+  // builds and runs is as it was at the last start a person asked for here, kept by remember_start.
+  static bool starts_by_itself(const std::filesystem::path& dir);
+  static void remember_start(const std::filesystem::path& dir);
+  // The files of `dir` that differ from that start, by their paths in it; none when there was no such start.
+  static std::vector<std::string> changed_since_start(const std::filesystem::path& dir);
+  static void drop_python_caches(const std::filesystem::path& dir);  // Python makes them again from the sources
 
   // Lifecycle execution
   static int run_station(const std::filesystem::path& path_or_domain = {}, const StationRunOptions& opts = {});

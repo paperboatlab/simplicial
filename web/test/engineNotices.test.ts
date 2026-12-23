@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { engineListen, makeMachine } from "../src/engineNotices.ts";
+import { createEngineNotices } from "@paperboatlab/ui";
+import { engineListen, forGuest, makeMachine } from "../src/engineNotices.ts";
 import type { ClientMsg, ServerMsg } from "../src/protocol.ts";
 
 // a station's messages to the page, by hand
@@ -41,4 +42,17 @@ test("making the machine asks the station once, ends with its machine.done, and 
   const unsaid = makeMachine(s.subscribe, (m) => sent.push(m));
   s.say({ type: "engine.event", event: { event: "machine.done", ok: false } });
   await assert.rejects(unsaid, /the machine wasn't made/);
+});
+
+test("in a shared hub a missing Podman machine is the host's: no key to make it, and it says who can", () => {
+  const shown: { detail?: string; actions?: unknown }[] = [];
+  const notices = createEngineNotices(
+    { show: (t) => shown.push(forGuest(t)), dismiss: () => {}, app: "simplicial" },
+    new Set(),
+  );
+  notices.handle({ event: "engine.machine_missing", engine: "podman" });
+  notices.handle({ event: "engine.starting", engine: "podman" }); // any other is said as it is
+  assert.equal(shown[0].detail, "Only the host can set up Podman.");
+  assert.equal(shown[0].actions, undefined);
+  assert.notEqual(shown[1].detail, "Only the host can set up Podman.");
 });

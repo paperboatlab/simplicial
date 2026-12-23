@@ -1,7 +1,7 @@
 {
   "name": "simplicial",
   "private": true,
-  "version": "0.12.1",
+  "version": "0.12.2",
   "description": "Paperboat Simplicial: visual flow, station and block-diagram simulation",
   "license": "GPL-3.0-only",
   "repository": {
@@ -17,7 +17,7 @@
     "dev": "node web/scripts/build.ts --watch",
     "typecheck": "tsc --noEmit",
     "test": "scripts/sandbox.sh -- nice -n 15 node --test-concurrency=2 --import ./web/scripts/kit.ts --test web/test/*.test.ts engine/toolkit/src/*/*/web/*.test.ts",
-    "e2e": "scripts/sandbox.sh -- nice -n 15 node --test --test-concurrency=2 --test-timeout=300000 --test-force-exit web/e2e/*.test.ts",
+    "e2e": "scripts/sandbox.sh -- nice -n 15 node --test --test-concurrency=2 --test-timeout=300000 --test-force-exit ${E2E_SHARD:+--test-shard=$E2E_SHARD} web/e2e/*.test.ts",
     "docs:export": "node web/scripts/docs-export.ts",
     "docs:toolkits": "node --import ./web/scripts/kit.ts web/scripts/toolkit-docs.ts",
     "format": "biome format --write && scripts/clang_format.sh",

@@ -588,7 +588,7 @@ test("Run stays locked through a Files open, station start and target PSF load",
     await waitFor("the actual flow's run reaches its station", () => graphRuns.length === 1, 10_000, 50);
     assert.equal(graphRuns.length, 1);
     assert.equal(graphRuns[0].stationName, "motor");
-    assert.equal(graphRuns[0].flow_file?.endsWith("/flows/tiny.psf"), true);
+    assert.equal(graphRuns[0].flow_file, "flows/tiny.psf");
     assert.deepEqual(graphRuns[0].graph, {
       nodes: [{ id: "tiny-value", type: "constant", params: { value: 42 } }],
       edges: [],

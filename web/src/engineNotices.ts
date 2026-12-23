@@ -1,6 +1,8 @@
 // What the engine says of itself (Podman starting, failed, its machine missing: paperboat#663): the station passes
 // paperboatd's events on as `engine.event`, to every page; the kit's useEngineNotices says each once. Here: the station's
 // messages as that hook hears them, and the key that makes Podman's machine (`engine.machine`), never made without it.
+import type { ToastNews } from "@paperboatlab/ui";
+import { toast } from "./docs.ts";
 import type { ClientMsg, ServerMsg } from "./protocol.ts";
 
 type Subscribe = (listen: (m: ServerMsg) => void) => () => void;
@@ -29,3 +31,10 @@ export function makeMachine(subscribe: Subscribe, send: (m: ClientMsg) => void):
     send({ type: "engine.machine" });
   });
 }
+
+/** An engine notice as a person of a shared hub reads it: Podman's machine is the host's to make, so a missing one says
+ *  that in place of the command to run. */
+export const forGuest = <T extends ToastNews>(notice: T): T =>
+  notice.msg === "kit.msg.machine-missing-terminal"
+    ? { ...notice, detail: toast("simplicial.msg.host-only", { what: "set up Podman" }).title }
+    : notice;
