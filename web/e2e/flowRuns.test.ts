@@ -98,7 +98,13 @@ test("two flows with blocks of the same name: each shows its own run, opened aga
     // the files' card closes itself: an Esc here would stop a run going
     await page.locator(".hub-fly").waitFor({ state: "detached" });
   };
-  const run = () => page.keyboard.press("Control+r");
+  const runKey = page.getByRole("button", { name: "Run", exact: true });
+  // Run is greyed while a flow is opening, and its key then does nothing. The open flow, opened again, shows its name
+  // all along: only Run says it is there.
+  const run = async () => {
+    await waitFor("Run to be offered", () => runKey.isEnabled(), 10_000, 50);
+    await page.keyboard.press("Control+r");
+  };
   const until = async (what: string, check: (b: Awaited<ReturnType<typeof board>>) => boolean) => {
     let seen: Awaited<ReturnType<typeof board>> | undefined;
     await waitFor(what, async () => check((seen = await board(page))), 40_000, 200).catch((e) => {
