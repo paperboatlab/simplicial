@@ -1148,6 +1148,53 @@ TEST_CASE("Step → Signal: a path sets a signal that signal blocks read, and it
   CHECK(out.last_signal("shown_off") == 0.0);
 }
 
+TEST_CASE("a Step run that ends in the clock step where a step set its output shows it (#408)") {
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"words\"\nimport = [\"step\", \"board\"]\n", words::registry());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 5, .emit_every = 1, .real_time = false}};
+  // Start → [y: 2] → Stop, or the path ends there: a Display straight on y, one past a subsystem's Out, and a Scope
+  const auto flow = [](bool stop, double wait) {
+    json graph = {{"nodes",
+                   {{{"id", "start"}, {"type", "start"}},
+                    {{"id", "set"}, {"type", "step_signal"}, {"params", {{"value", 2}}}},
+                    {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", wait}}}},
+                    {{"id", "shown"}, {"type", "display"}},
+                    {{"id", "out"}, {"type", "outport"}},
+                    {{"id", "through"}, {"type", "display"}},
+                    {{"id", "trace"}, {"type", "scope"}}}},
+                  {"edges",
+                   {{{"from", {"start", "next"}}, {"to", {"set", "in"}}},
+                    {{"from", {"set", "y"}}, {"to", {"shown", "in"}}},
+                    {{"from", {"set", "y"}}, {"to", {"out", "u"}}},
+                    {{"from", {"out", "outer"}}, {"to", {"through", "in"}}},
+                    {{"from", {"set", "y"}}, {"to", {"trace", "a"}}}}}};
+    graph["edges"].push_back({{"from", {"set", "next"}}, {"to", {"wait", "in"}}});
+    if (stop) {
+      graph["nodes"].push_back({{"id", "stop"}, {"type", "stop"}});
+      graph["edges"].push_back({{"from", {"wait", "next"}}, {"to", {"stop", "in"}}});
+    }
+    return graph;
+  };
+  for (const bool stop : {true, false}) {
+    INFO((stop ? "Stop" : "the path ends"));
+    Collected out;
+    CHECK(core::run("r", flow(stop, 0), nullptr, station, out.emit(), nullptr, {}) == "done");
+    for (const auto* monitor : {"shown", "through", "trace"}) {
+      INFO(monitor);
+      CHECK(out.last_signal(monitor) == 2.0);
+    }
+    // a clock step or more between the two: the pass saw it, and nothing is sampled twice
+    Collected later;
+    CHECK(core::run("r", flow(stop, 0.3), nullptr, station, later.emit(), nullptr, {}) == "done");
+    CHECK(later.last_signal("trace") == 2.0);
+    std::vector<double> times;
+    for (const auto& m : later.messages)
+      if (m["type"] == "signal" && m["node"] == "trace") times.push_back(m["t"]);
+    CHECK(std::ranges::adjacent_find(times) == times.end());
+  }
+}
+
 TEST_CASE("a story with reset starts its blocks afresh each time a path arrives") {
   static const tk::Catalog catalog =
       tk::load_descriptor("domain = \"words\"\nimport = [\"step\", \"board\"]\n", words::registry());
