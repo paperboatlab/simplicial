@@ -226,10 +226,13 @@ export function masked(name: string, shadow: boolean) {
 
 export async function displays(p: Page) {
   await p.bringToFront();
+  await taken(p); // a flow just opened: the key waits for it
   await p.keyboard.press(shortcut("r"));
   await p.locator(".run-status.status-done, .run-status.status-failed").first().waitFor();
   const outputs = p.locator(".display output");
   await waitFor("two displays", async () => (await outputs.count()) === 2);
+  // the run's status can be drawn before its values: `–` until then
+  await waitFor("their values", async () => !(await outputs.allTextContents()).includes("–"));
   const values = await outputs.allTextContents();
   await p.keyboard.press("Alt+2");
   return values;
