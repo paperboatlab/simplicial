@@ -1,41 +1,83 @@
 # Use variables
 
-Use this when several settings need one value, or to change a value while a run goes on.
+A *variable* is a named value that belongs to the flow. Give one to every number you use in several places, or want to try out: change it once, and all blocks that use it follow. A variable can also be tuned while the flow runs.
 
-1. Press {kbd}`Ctrl Alt B` to open the Variables card.
-2. Add a variable.
-3. Give it a name, a type and a value.
-4. On a block, type the variable's name in a setting.
-5. To change it during a run, switch **tunable** on.
+![[tune-live.psf]]
 
-The setting shows the variable's name in an outline. Point at a variable to see the blocks that use it.
+*The motor loop from the start page, on a square wave. The motor turns one way for two seconds, then the other.*
+
+## Make a variable and use it
+
+The PID of this loop has two gains. On the start page both were typed into the block. Here they become variables:
+
+1. In the **Variables** card at the right, press **Variable**. A new one appears, called *x*. ({kbd}`Ctrl Alt B` shows and hides the card.)
+2. Type the name `kp` and press {kbd}`Enter`, then the value `0.1`.
+3. Double-click the PID, click the value of **kp**, type `kp` and press {kbd}`Enter`.
+
+The param now shows the name in an outline, and the block's caption on the canvas says *kp* too. While you type, a list offers the variables that match. {kbd}`↓` in an empty field lists them all.
 
 > [!note] Picture: simplicial-use-variables-card
 > **Shows:** the Variables card with two variables, and the PID that uses them.
-> **State:** `motor-tuned.psf` (beside [[tutorials/closed-loop-control]]); the number `kp` opened in the card, with **tunable** on; the formula `ki` = `kp / 0.5` below it; the PID unfolded on the canvas, so that its settings show the names.
-> **Labels:** 1 a variable's name, 2 value or formula, 3 tunable, 4 a setting that uses the variable
+> **State:** `tune-live.psf` (beside this page) open in Navigator, not running; the number `kp` opened in the card, with **tunable** on; the formula `ki` below it; the PID unfolded on the canvas, so that its params show the names; the pointer on `kp` in the card, so that the PID is marked.
+> **Labels:** 1 a variable's name, 2 value or formula, 3 tunable, 4 a param that uses the variable
 > **Crop:** the Variables card and the PID.
-> **Alt:** The Variables card with kp and ki, and a PID whose settings show their names.
-> **Caption:** Two settings of the PID take their values from variables. `ki` is a formula, so it follows `kp`.
+> **Alt:** The Variables card with kp and ki, and a PID whose params show their names.
+> **Caption:** Two params of the PID take their values from variables. `ki` is a formula, so it follows `kp`.
 
-## Variations
+Point at a variable in the card to see where it is used: its blocks get a ring. When you rename it, the blocks and the formulas follow.
 
-- Choose **ƒ formula** to compute a value from other variables, for example `kp / 5`. A formula cannot be tunable.
-- An enum variable takes a list of **options**, for example `slow, fast`.
-- The **Variable** block puts a variable's value on a wire.
-- A value the flow changed from its station has a dot. **Reset to the station's** puts it back.
-- While Julix runs on this computer, its variables show under **From Julix**, read-only. A name the flow has itself wins. They are never saved in the flow.
-- In the list of names, {kbd}`↑` and {kbd}`↓` pick one. {kbd}`Esc` pressed twice undoes the edit. Leaving the setting sets it.
-- A number setting lists number and boolean variables. A matrix setting takes its rows or a matrix variable.
-- A subsystem is marked as using a variable when a block inside it does. Click outside an open variable to fold it.
+## Let one value follow another
 
-## If it doesn't work
+This controller works best when its integral gain is the proportional gain divided by the motor's slow time constant, 0.5 s. A formula keeps the two together. Add a second variable `ki`, switch it from **value** to **ƒ formula** and type `kp / 0.5`. The card shows the result, 0.2, and computes it again whenever `kp` changes.
 
-- *Wait for the run to end*: variables cannot be added during a run.
-- A tunable variable makes a fast run go at real time. See [[guides/run/run-and-replay]].
+A param takes a formula as well: `-u_max` as the lower limit of a PID saves you a variable for it.
+
+| In a formula | You can use |
+| --- | --- |
+| Values | Numbers, the names of variables, `pi`, `e` |
+| Operators | `+` `-` `*` `/` `%` `^`, brackets |
+| Comparisons and logic | `<` `<=` `>` `>=` `==` `!=`, `&&` `\|\|` `!`, and `c ? a : b` for *a if c, else b* |
+| Functions | `sin` `cos` `tan` `asin` `acos` `atan` `atan2` `sinh` `cosh` `tanh` `exp` `log` `log10` `sqrt` `pow` `abs` `sign` `min` `max` `clamp` `floor` `ceil` `round` `frac` `mod` |
+
+Angles are in radians.
+
+## Tune while it runs
+
+Open `kp` in the card and switch **tunable** on. Then press {kbd}`Ctrl R`. The flow runs in real time and without an end, so that you have time to turn the knob: the speed swings between 50 and −50 rad/s, and hardly overshoots.
+
+Set `kp` to `0.4` while it runs. At the next jump the motor is faster and swings past its goal by a quarter of the jump. `ki` follows, because its formula uses `kp`. Try other values until you like what you see, and press {kbd}`Esc` to stop. The flow keeps the last value.
+
+A flow with a tunable variable always runs in real time, unless you choose another speed. Switch **tunable** off when you have found your value, and the run takes a moment again. During a run only tunable variables can change.
+
+## Types
+
+| Type | Holds | Notes |
+| --- | --- | --- |
+| **number** | One number | Can have a **unit**, be a formula or be tunable |
+| **boolean** | On or off | Can be a formula or be tunable. In a formula it counts as 1 or 0 |
+| **enum** | One of the words you list in **options** | For a choice, such as `slow, fast` |
+| **text** | Words | |
+| **matrix** | Rows of numbers | Written `1 0; 0 1` |
+
+To bring a variable onto a wire, use the [[reference/blocks/base/variable|Variable]] block. It gives out the value it has at that moment.
+
+## Variables that come from elsewhere
+
+A station can bring variables of its own, such as the length of a pole or the number of cylinders. They are in the card from the start. When you change one, a dot marks it, and only your flow has the changed value. **Reset to the station's** takes the change back.
+
+While Julix, our Julia workspace, runs on the same computer, its variables appear under **From Julix**. You can use them in params, for example a gain that a script computed. They can't be changed here and aren't saved in the flow. When both have a variable of the same name, the flow's own counts. [[with-other-apps|Work with other apps]] shows an example.
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+| --- | --- |
+| **Variable** is grey | The flow runs: *Wait for the run to end*. |
+| The run fails with *unknown variable "kp"* | A param or a formula uses a name that no variable has. Add the variable, or type a number. |
+| The run fails with *variables loop: a → b → a* | Two formulas use each other. Give one of them a value. |
 
 ## See also
 
-- [[concepts/flows-and-stations]]
-- [[reference/interface]]
-- [[with-other-apps]]
+- **Topics:** [[guides/write/add-and-wire-blocks|Add and wire blocks]], [[tutorials/closed-loop-control|Tune a motor controller]], [[guides/run/run-and-replay|Run and replay a flow]]
+- **Concepts:** [[concepts/flows-and-stations|Flows and stations]]
+- **Blocks:** [[reference/blocks/base/variable|Variable]], [[reference/blocks/continuous/pid|PID]]
+- **Reference:** [[reference/interface|Interface]]

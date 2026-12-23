@@ -1,0 +1,30 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "start-1", "type": "start", "pos": [0, 0] },
+      { "id": "step_signal-1", "type": "step_signal", "pos": [220, 0], "params": { "value": 200 } },
+      { "id": "transfer_fn-1", "type": "transfer_fn", "pos": [460, 170], "params": { "num": "1", "den": "2 1" } },
+      { "id": "threshold-1", "type": "threshold", "pos": [640, 170], "params": { "level": 190 } },
+      { "id": "scope-1", "type": "scope", "pos": [640, 290] },
+      { "id": "if-1", "type": "if", "pos": [780, 0], "params": { "form": "step" } },
+      { "id": "wait-1", "type": "wait", "pos": [780, -170], "params": { "seconds": 0.1 } },
+      { "id": "say-1", "type": "say", "pos": [1040, 0], "params": { "text": "The oven is warm" } },
+      { "id": "stop-1", "type": "stop", "pos": [1260, 0] }
+    ],
+    "edges": [
+      { "from": ["start-1", "next"], "to": ["step_signal-1", "in"] },
+      { "from": ["step_signal-1", "next"], "to": ["if-1", "in"] },
+      { "from": ["if-1", "yes"], "to": ["say-1", "in"] },
+      { "from": ["if-1", "no"], "to": ["wait-1", "in"] },
+      { "from": ["wait-1", "next"], "to": ["if-1", "in"] },
+      { "from": ["say-1", "next"], "to": ["stop-1", "in"] },
+      { "from": ["step_signal-1", "y"], "to": ["transfer_fn-1", "u"] },
+      { "from": ["transfer_fn-1", "y"], "to": ["threshold-1", "u"] },
+      { "from": ["threshold-1", "y"], "to": ["if-1", "cond"] },
+      { "from": ["transfer_fn-1", "y"], "to": ["scope-1", "a"] }
+    ]
+  },
+  "run": { "duration": 20 }
+}

@@ -3,19 +3,19 @@
   "station": { "name": "scratchpad" },
   "flow": {
     "nodes": [
-      { "id": "wanted", "type": "step", "pos": [0, 40], "params": { "value": 100, "at": 1 } },
-      { "id": "error", "type": "sum", "pos": [240, 40], "params": { "signs": "+-" } },
-      { "id": "controller", "type": "pid", "pos": [460, 40], "params": { "kp": 0.1, "ki": 0.2 } },
-      { "id": "motor", "type": "transfer_fn", "pos": [700, 40], "params": { "num": "20", "den": "0.05 0.6 1" } },
-      { "id": "speed", "type": "scope", "pos": [980, 0] }
+      { "id": "step-1", "type": "step", "pos": [0, -70], "params": { "value": 100, "at": 1 } },
+      { "id": "sum-1", "type": "sum", "pos": [220, 40], "params": { "signs": "+-" } },
+      { "id": "pid-1", "type": "pid", "pos": [420, 40], "params": { "kp": 0.1, "ki": 0.2 } },
+      { "id": "transfer_fn-1", "type": "transfer_fn", "pos": [640, 40], "params": { "num": "400", "den": "1 12 20" } },
+      { "id": "scope-1", "type": "scope", "pos": [900, -62] }
     ],
     "edges": [
-      { "from": ["wanted", "y"], "to": ["error", "a"] },
-      { "from": ["error", "y"], "to": ["controller", "e"] },
-      { "from": ["controller", "u"], "to": ["motor", "u"] },
-      { "from": ["motor", "y"], "to": ["error", "b"] },
-      { "from": ["wanted", "y"], "to": ["speed", "a"] },
-      { "from": ["motor", "y"], "to": ["speed", "b"] }
+      { "from": ["step-1", "y"], "to": ["sum-1", "a"] },
+      { "from": ["sum-1", "y"], "to": ["pid-1", "e"] },
+      { "from": ["pid-1", "u"], "to": ["transfer_fn-1", "u"] },
+      { "from": ["transfer_fn-1", "y"], "to": ["sum-1", "b"] },
+      { "from": ["step-1", "y"], "to": ["scope-1", "a"] },
+      { "from": ["transfer_fn-1", "y"], "to": ["scope-1", "b"] }
     ]
   },
   "run": { "duration": 10 }

@@ -1,14 +1,51 @@
 # Blocks, ports and values
 
-A block takes values on its input ports and gives values on its output ports. A wire joins an output to an input. A value is a number, a vector, a matrix, a table, text or an opaque handle such as an image. In a step flow, step ports carry control instead of a value.
+A block takes values in, computes, and gives values out. This page explains what a value can be, how one block can work on several signals at once, and why some things are inputs and others params.
 
-An unwired number input reads 0. Many blocks run element by element on a vector, so one Gain serves six signals. One output can feed many inputs; an input takes one wire.
+## Ports and wires
 
-A setting on a block takes a number, a variable or a formula of variables. A tunable variable changes the block while the run goes on.
+The ports at the left of a block are its inputs, those at the right its outputs. A wire joins an output to an input. One output can feed any number of inputs. An input takes one wire, because two could disagree.
 
-In practice: use **Mux** and **Demux** to build and split vectors, and **In** and **Out** to give a subsystem its ports.
+An input without a wire reads 0. A Sum with one of its two wires missing passes the other signal on, and a PID with no error to correct does nothing. A source such as Sine or Step has an input `t` for its time. Without a wire there, it follows the time of the run.
+
+## What a wire carries
+
+| Value | Example | Blocks that make it |
+| --- | --- | --- |
+| Number | A speed, a voltage. On and off are 1 and 0 | Most blocks |
+| Vector | Several numbers in a fixed order: the speeds of two wheels | [[reference/blocks/base/mux\|Mux]] |
+| Matrix or table | Rows of numbers: the points of an outline | [[reference/blocks/math/matrix_constant\|Matrix]], [[reference/blocks/list/points\|Points]] |
+| Text | The name of a recipe | [[reference/blocks/base/text\|Text]], [[reference/blocks/string/format\|Format]] |
+| Something only its toolkit understands | A camera picture | Blocks of that toolkit |
+
+The ports of a [[guides/write/write-a-step-flow|step flow]] are different: a wire between them carries no value, but says which block has its turn next.
+
+A wire joins two ports of the same kind. Numbers and vectors go together, and the port of a Display takes any value. When both ports have a unit, the units have to match as well. The canvas refuses a wire that doesn't fit and says why, for example *carries N into a port in rad*.
+
+## Several signals on one wire
+
+A robot has two wheels, each with a motor of its own. You don't need to draw the motor twice:
+
+![[two-wheels.psf]]
+
+*One Transfer function computes both motors.*
+
+The Mux joins the two voltages into one vector and gives them the names `left` and `right`. The Transfer function works *element by element*: a vector goes in, every element gets a state of its own, and a vector comes out. With 3 V for the left motor from 1 s and 5 V for the right one from 2 s, the Scope draws two lines with those names. They settle at 60 and 100 rad/s.
+
+Most blocks that compute with numbers work like this. The page of a block says so under **Block characteristics**. When a vector and a number meet in one block, the number counts for every element. Two vectors that meet need the same length, or the run stops and says which lengths it found. A [[reference/blocks/base/demux|Demux]] takes a vector apart again.
+
+## Inputs and params
+
+An input can change at every step of a run. A *param* belongs to the design: the gains of a PID, the limits of an Integrator, the time at which a Step jumps. You set it before the run, and it stays.
+
+A param takes a number, or the name of a [[guides/write/use-variables|variable]] that several blocks share. Make the variable *tunable* and you can move it while the flow runs. If a signal itself should change a gain, multiply by it with a block, because a wire can't go into a param.
+
+## Names
+
+Every block gets a name in its flow, made of its type and a number, such as `pid-1`. A signal is called after the block and the port it comes from: `pid-1.u` is what the PID gives out. You meet these names in the plots, in the Console and in results files. For a name of your own, wire the signal to a [[reference/blocks/base/to_series|To series]] block, which records it under the name you type, or join signals with a Mux: its names become the names of the lines in a plot.
 
 ## See also
 
-- [[guides/write/add-and-wire-blocks]]
-- [[reference/blocks/index|Blocks]]
+- **Topics:** [[guides/write/add-and-wire-blocks|Add and wire blocks]], [[guides/write/use-variables|Use variables]]
+- **Concepts:** [[concepts/sample-times-and-solvers|Sample times and solvers]]
+- **Reference:** [[reference/blocks/index|Blocks]]

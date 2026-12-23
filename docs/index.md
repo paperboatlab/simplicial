@@ -1,31 +1,39 @@
 # Simplicial overview
 
-Simplicial is an app for simulating systems as block flows. You wire blocks on a canvas, run the flow, and study the result on plots and on the Board. A **station** adds the thing being simulated: its objects, its blocks, its variables and a starting flow, written in C++, Python or Julia. Optional toolkits add blocks.
+Control and simulation with block diagrams: the flow, what it controls and the results in one window.
+
+A *flow* is a block diagram that runs: blocks for signals, controllers, filters and plots, joined by wires. It runs on a *station*, the program that brings the blocks and the thing you work on: a cart with a pole, a tank, a robot, a camera. Stations come with the examples and with packages. You can also write one in C++, Python or Julia, or make one from a model in [Articula](pb:articula/index). While a flow runs you see the station move and its signals on plots. What you keep goes on to the other apps: [Julix](pb:julix/index) reads the results, and a [Malachite](pb:malachite/index) note shows them.
 
 > [!note] Picture: simplicial-overview-window
 > **Shows:** the example 02 Cart-Pole after a run: the cart and its pole in 3D, the flow that balances it, and the Board with the plots.
-> **State:** the example 02 Cart-Pole opened, its station started; the Commander view (Alt M), so that Station and Flow stand side by side and the Board is the drawer below; run once; the replay paused at about 1 s, with the pole leaning.
+> **State:** the example 02 Cart-Pole opened, its station started; the view **Commander**; run once; the replay paused at about 1 s, with the pole leaning.
 > **Crop:** the whole window.
 > **Alt:** Simplicial with a cart and its pole in 3D at the left, a block diagram at the right and plots below.
-> **Caption:** The example 02 Cart-Pole: a flow keeps the pole upright.
+> **Caption:** The example Cart-Pole: the station at the left, the flow that keeps the pole upright, and the Board with its plots.
 
-Simplicial is an app of [Paperboat](https://github.com/paperboatlab/paperboat), which installs it and opens it. What every Paperboat app shares is in the Paperboat guide.
+## Topics
 
-- [[getting-started|Getting started]]: install, open the window and run your first flow.
-- [[tutorials/index|Tutorials]]: longer worked examples, from an empty canvas to a result.
-- [[guides/write/index|Write a flow]]: add blocks, wire them, use variables and group them.
-- [[guides/run/index|Run a flow]]: run, replay, choose a solver and add toolkits.
-- [[guides/see-results/index|See results]]: the Scope, the Board, the Station view and results files.
-- [[guides/organise/index|Organise your work]]: files, folders, hubs and stations.
-- [[guides/share/index|Share]]: work together and pass on flows, blocks and stations.
-- [[guides/stations/index|Write a station]]: your own blocks and objects in C++, Python, Julia or Modelica.
-- [[concepts/index|Concepts]]: how Simplicial thinks about flows, stations and time.
-- [[with-other-apps|With other apps]]: what Simplicial takes from the other apps and gives them.
-- [[troubleshooting|Troubleshooting]]: symptoms, causes and fixes.
-- [[release-notes|Release notes]]: where to read what changed.
-- [[technical/index|Technical]]: internals, for contributors.
+| Topic | What you do there |
+| --- | --- |
+| [[guides/write/index\|Write flows]] | Add blocks, wire them, give them values and variables, and group them |
+| [[guides/run/index\|Run flows]] | Run and replay a flow, choose how it is computed, and add toolkits with more blocks |
+| [[guides/see-results/index\|See results]] | Read plots, arrange the Board, watch the station move, and keep the data |
+| [[guides/stations/index\|Write stations]] | Make blocks and objects of your own in C++, Python or Julia, or from a Modelica model |
+| [[guides/organise/index\|Organise your work]] | Keep flows with their stations, in folders and hubs |
+| [[guides/share/index\|Share flows]] | Work on a flow together, and pass on flows, blocks and stations as packages |
+| [[with-other-apps\|Work with other apps]] | Run a model from Articula, tune a controller in Julix, show a flow in a note |
 
-## See also
+## Featured examples
 
-- [[getting-started|Getting started]]
-- [Paperboat guide](pb:paperboat/index)
+| **[[tutorials/closed-loop-control\|Tune a motor controller]]** | **[[tutorials/python-tank-station\|Make a tank station in Python]]** | **[[tutorials/filling-sequence\|Run a filling sequence]]** |
+| --- | --- | --- |
+| Bring a motor to its speed without asking for more voltage than there is. | Write a water tank of your own, with a picture in 3D, and control its level. | Fill and empty a tank three times, one step after the other. |
+
+[[tutorials/index|Tutorials and examples]] has all of them, with the ten examples that come with Paperboat: a cart that balances a pole, a robot, a wind tunnel, a synthesizer and more.
+
+## Related information
+
+- [[getting-started|Getting started with Simplicial]]
+- [[concepts/index|Concepts]]: what a flow, a station and a run are
+- [[reference/blocks/index|Blocks]]: every block, by toolkit
+- [Paperboat overview](pb:paperboat/index): what all the apps have in common

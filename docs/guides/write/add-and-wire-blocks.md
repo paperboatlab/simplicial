@@ -1,49 +1,84 @@
 # Add and wire blocks
 
-Use this to build a flow on the Flow page.
+A flow grows a block at a time: add a block, give it its values, and draw a wire from its output to the next input. This page does it with a small motor on a constant voltage. A Step switches the voltage on, a Transfer function stands for the motor, and a Scope plots the voltage and the speed.
 
-> [!note] Picture: simplicial-add-and-wire-blocks-wire
-> **Shows:** a wire being drawn from the output of the PID to the input of the Transfer function.
-> **State:** `motor-speed.psf` without the wire between the PID and the Transfer function; the mouse button held down after a drag from the PID's `u`, the pointer just before the `u` of the Transfer function.
-> **Labels:** 1 the output you drag from, 2 the input that takes the wire
-> **Crop:** the two blocks.
-> **Alt:** Two blocks with a wire that follows the pointer from the one to the other.
-> **Caption:** Drag from an output to an input. The inputs that can take the signal light up.
+![[motor-open-loop.psf]]
 
-1. Press {kbd}`Alt 2` to show the Flow.
-2. Press `/`, or double click an empty spot.
-3. Type part of the block's name and press {kbd}`Enter`.
-4. Drag from an output port to an input port to draw a wire.
-5. Change a setting on the block: type a number, a variable's name or a formula such as `kp / 5`.
-6. Press {kbd}`Enter` to set it.
+*The finished flow. The Saturation stands for a battery that can't give more than 6 V.*
 
-The wire joins the two ports. A setting bound to a variable shows its name in an outline.
+## Add a block
+
+Double-click an empty spot of the Flow, type the block's name and press {kbd}`Enter`. The block stands where you clicked. Add a Step, a Transfer function and a Scope this way, from left to right.
+
+When you don't know the name, press **Add block** at the top of the Flow. The **Block library** has a card for every block, sorted by *toolkit*, a set of blocks on one subject. Its search also reads the descriptions: `minimum`, for example, finds the Saturation, which keeps a signal between a minimum and a maximum. Press {kbd}`Enter` to add the chosen block, or drag its card onto the canvas.
 
 > [!note] Picture: simplicial-add-and-wire-blocks-library
-> **Shows:** the Block library with a search for a controller.
-> **State:** a new flow (Ctrl N) with the toolkit control installed; **Add block** pressed; `controller` typed in the search field; **All** chosen at the left.
-> **Labels:** 1 the toolkits, 2 the search field, 3 a block, 4 its ports
+> **Shows:** the Block library with a search for a word that stands in a description.
+> **State:** `motor-open-loop.psf` (beside this page) open; **Add block** pressed; `minimum` typed in the search field; **All** chosen at the left; the Saturation chosen.
+> **Labels:** 1 the toolkits, 2 the search, 3 a block with its ports
 > **Crop:** the dialog.
 > **Alt:** The Block library with a list of toolkits, a search field and the cards of the blocks found.
-> **Caption:** The Block library finds a block by its name, its description or one of its settings.
+> **Caption:** The Block library: the toolkits (1), the search (2) and a card with what the block does and its ports (3).
 
-## Variations
+The toolkits under *Not installed* are shown with the number of blocks they would add. [[guides/run/install-toolkits|Install a toolkit]] tells how to get one.
 
-- **Add block** opens the Block library. Drag a card onto a wire to put the block into it, or near a free port to wire it.
-- One output can feed many inputs: drag from it again. Or pull a branch out of a wire: {kbd}`Ctrl` drag, or right drag, from the wire onto the input.
-- While you type a name in a setting, a list shows the variables. {kbd}`↓` with nothing typed lists them all, {kbd}`Tab` or {kbd}`Enter` takes one, {kbd}`Esc` hides the list.
-- Remove a wire: drag its end off the port, or press the key on a selected wire.
-- Move a port: drag its name to another side of the block. A double click puts it back.
-- Wires run square. Wires from one output run as one line, with a dot at each branch. A feedback wire runs back below the blocks.
+## Set its values
 
-## If it doesn't work
+Double-click a block to open its card. It lists the ports and, below them, the block's settings, called *params*. Click a value, type the new one and press {kbd}`Enter`. A click beside the card closes it.
 
-- A block is not found: its toolkit is not installed. See [[guides/run/install-toolkits]].
-- A wire will not connect: the two ports carry different kinds of value. See [[concepts/blocks-ports-and-values]].
-- Press {kbd}`Ctrl Z` to undo.
+| Block | Param | Value | Why |
+| --- | --- | --- | --- |
+| Step | **value** | `10` | The motor gets 10 V, after the 1 s in **at** |
+| Transfer function | **num** | `400` | The motor turns at 20 rad/s for each volt |
+| | **den** | `1 12 20` | It gets there in about two seconds |
+
+A param also takes the name of a [[guides/write/use-variables|variable]], or a formula such as `kp / 5`. To see the params of a block all the time, press **unfold** on its card: the block stays open on the canvas until you press **fold**.
+
+## Draw a wire
+
+Drag from an output, the circle at the right edge of a block, to an input at the left edge of another. The input you are about to join grows and shows its name, and the inputs that can't take the wire turn pale. Let go near it, and the wire snaps to it. Wire the Step to the Transfer function, and the Transfer function to the lower input of the Scope.
+
+> [!note] Picture: simplicial-add-and-wire-blocks-wire
+> **Shows:** a wire being drawn from the output of the Transfer function to the lower input of the Scope.
+> **State:** `motor-open-loop.psf` without the wire between the Transfer function and the Scope; the mouse button held down after a drag from the output, the pointer on the input `b` of the Scope.
+> **Labels:** 1 the output you drag from, 2 the input that takes the wire
+> **Crop:** the two blocks.
+> **Alt:** Two blocks with a dashed wire from the one to the other, and the second input of the Scope enlarged.
+> **Caption:** Drag from an output (1) to an input (2). The input grows when the wire will join it.
+
+One output can feed many inputs. To plot the voltage too, pull a branch out of the wire that carries it: hold {kbd}`Ctrl` and drag from the wire to the upper input of the Scope. The right mouse button does the same without a key. The two wires share one line up to a dot, where they part.
+
+An input takes one wire. When you draw a second one to it, it replaces the first.
+
+Press {kbd}`Ctrl R`. The speed rises to 200 rad/s: 10 V at 20 rad/s for each volt.
+
+## Put a block into a wire
+
+The battery of this motor gives 6 V at most, so a Saturation belongs between the voltage and the motor. Open the Block library, search for it, and drag its card onto the wire. The wire turns bold and a line of text says what the drop does: *Insert Saturation: step-1.y → u, y → transfer_fn-1.u*. Let go, and the block is wired on both sides.
+
+Set its **min** to `-6` and its **max** to `6`, and run again. Now the speed stops at 120 rad/s.
+
+A card that you drop near a free port is wired to that port in the same way.
+
+## Move or remove a wire
+
+| To | Do this |
+| --- | --- |
+| Move one end to another port | Drag the wire by that end, a little before the port, and drop it on the other port |
+| Change its course | Click the wire and drag one of its segments |
+| Remove it | Click it and press {kbd}`Delete`, or the **✕** on it |
+| Take any change back | Press {kbd}`Ctrl Z` |
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+| --- | --- |
+| The wire doesn't join the port | The two ports carry different things. Hold the wire over the port and read why, for example *joins a step port to a signal port*. [[concepts/blocks-ports-and-values\|Blocks, ports and values]] says which kinds go together. |
+| *Nothing matches* in the search | The search of a double-click knows names only: try the Block library. A block that isn't there either belongs to a toolkit that isn't installed. |
 
 ## See also
 
-- [[guides/write/select-and-arrange]]
-- [[reference/blocks/index|Blocks]]
-- [[reference/shortcuts]]
+- **Topics:** [[guides/write/select-and-arrange|Select and arrange blocks]], [[guides/write/use-variables|Use variables]]
+- **Concepts:** [[concepts/blocks-ports-and-values|Blocks, ports and values]]
+- **Blocks:** [[reference/blocks/signal/step|Step]], [[reference/blocks/continuous/transfer_fn|Transfer function]], [[reference/blocks/math/saturation|Saturation]], [[reference/blocks/board/scope|Scope]]
+- **Reference:** [[reference/blocks/index|Blocks]], [[reference/shortcuts|Keyboard shortcuts]]

@@ -1,6 +1,8 @@
 # Share flows
 
-Work on a flow with others, or pass on what you made. Sharing a hub is the same in every Paperboat app; these pages say what Simplicial adds.
+Work on a flow with other people, or pass on what you made.
+
+There are two ways to share. To *work together*, share the hub the flow is in: the others open it in their browser, see your blocks move as you move them, and watch the same runs. The flow runs on your computer, so they need nothing installed. To *pass something on*, give a file. A flow (`.psf`) is enough for somebody who has the station. A station packs into a `.pst` file. Subsystems you want to use in many flows, or give to many people, go into a package.
 
 > [!note] Picture: simplicial-share-together
 > **Shows:** two people in one flow: Mei's disc in the bar and what they have selected on the canvas.
@@ -8,7 +10,7 @@ Work on a flow with others, or pass on what you made. Sharing a hub is the same 
 > **Labels:** 1 who is here, 2 Mei's selection
 > **Crop:** the Flow panel and the bar above it.
 > **Alt:** A flow with a coloured outline and the name Mei on one of its blocks.
-> **Caption:** In a shared hub you see who has the flow open and what they work on.
+> **Caption:** In a shared hub you see who has the flow open (1) and what they have selected (2).
 
 ## Topics
 
@@ -26,15 +28,18 @@ Work on a flow with others, or pass on what you made. Sharing a hub is the same 
 [[guides/share/take-a-screenshot]]
 ```
 
-**Concepts**
+## What to give
 
-- [[concepts/trust-and-starting-stations|Starting stations]]: who may start what.
+| You want to pass on | Give |
+| --- | --- |
+| A flow on built-in blocks | The `.psf` file |
+| A flow and its station | The `.psf` file and the station, [[guides/share/pack-a-station\|packed]] into a `.pst` file |
+| Subsystems, to use as blocks | [[guides/share/make-a-package\|A package]] |
+| The results of a run | [[guides/see-results/save-results\|A results file]] (`.pbr`) |
+| A picture for a report | [[guides/share/take-a-screenshot\|A screenshot]], or the Scope's own picture |
 
-**Reference**
+## Related information
 
-- [[reference/station-files|Station files]]: the .pst package.
-
-## See also
-
-- [[concepts/trust-and-starting-stations]]
-- [[reference/station-files]]
+- [Share a hub](pb:paperboat/guides/hubs/share): how to let people in, in every app
+- [[concepts/trust-and-starting-stations|Trust and starting stations]]: who may start what
+- [[with-other-apps|Work with other apps]]: show a flow in a note
