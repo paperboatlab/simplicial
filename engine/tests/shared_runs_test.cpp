@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -342,7 +343,7 @@ TEST_CASE("one who comes late gets the run so far, and after its end the flow's 
   CHECK(later.count() == had);
 }
 
-TEST_CASE("a slow one gets no more for a while, then all that is kept, and the run never waits for it") {
+TEST_CASE("a slow one gets no more for a while, then what it missed, and the run never waits for it") {
   core::SharedRuns runs(30s, /*unsent=*/2000);
   Connection a(runs, "a", ada), b(runs, "b", bo);
   a.show("swing.psf");
@@ -351,11 +352,14 @@ TEST_CASE("a slow one gets no more for a while, then all that is kept, and the r
   a.run("swing.psf");
   CHECK(a.wait("signal", [](const json& m) { return m.at("t") > 1.0; }));
   b.stall(false);
-  const auto until = std::chrono::steady_clock::now() + 10s;
-  while (b.heard("run.started").size() < 2 && std::chrono::steady_clock::now() < until)
-    std::this_thread::sleep_for(5ms);
-  CHECK(b.heard("run.started").size() == 2);  // from the start again
   CHECK(b.wait("signal", [](const json& m) { return m.at("t") > 1.2; }));
+  a.say({{"type", "run.cancel"}});
+  REQUIRE(b.wait("run.finished"));
+  CHECK(b.heard("run.started").size() == 1);  // not from the start again
+  std::set<std::pair<std::string, double>> samples;
+  for (const auto& m : b.heard("signal"))
+    CHECK(samples.emplace(m.value("node", "") + "\n" + m.value("port", ""), m.at("t").get<double>()).second);
+  CHECK(b.at(b.count() - 1).at("type") == "run.finished");  // it ends as the run did
 }
 
 TEST_CASE("what is kept of a run covers the whole of it, more coarsely as it grows") {
@@ -389,4 +393,9 @@ TEST_CASE("what is kept of a run covers the whole of it, more coarsely as it gro
   CHECK(kept["log"].front().at("text") == "97");
   REQUIRE(kept["run.progress"].size() == 1);
   CHECK(kept["run.progress"].front().at("fraction") == 0.99);
+  const auto place = log.said();
+  CHECK(log.messages(place).empty());
+  log.add({{"type", "log"}, {"text", "more"}});
+  REQUIRE(log.messages(place).size() == 1);
+  CHECK(log.messages(place).front()->at("text") == "more");
 }

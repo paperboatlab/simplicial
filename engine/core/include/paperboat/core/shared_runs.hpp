@@ -13,7 +13,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <stop_token>
 #include <string>
 #include <thread>
@@ -37,7 +36,8 @@ struct Person {
 
 class SharedRuns {
  public:
-  // What a connection is to send: a message as it is, or (no `text`) all that is kept of the run `run`.
+  // What a connection is to send: a message as it is, or (no `text`) what is kept of the run `run`, all of it or what
+  // the connection missed.
   struct Outgoing {
     std::shared_ptr<const std::string> text{};
     std::string run{};
@@ -90,7 +90,8 @@ class SharedRuns {
   /** The run has ended: what it said is its flow's last run, until the flow runs again. */
   void release(const std::string& run);
   std::size_t unsent() const { return unsent_; }
-  /** The connection has sent all that waited: what it was not given meanwhile it gets as all that is kept. */
+  /** The connection has sent all that waited: it gets what it was not given meanwhile, as it is kept, from where it
+   *  fell behind; all that is kept, when that run is no longer its flow's. */
   void caught_up(const std::string& connection);
   /** The run's flow is saved under another name: it is that flow's run now. */
   void rename(const std::string& run, const std::string& flow);
@@ -127,6 +128,10 @@ class SharedRuns {
     nlohmann::json stopper = nullptr;
     std::optional<std::chrono::steady_clock::time_point> until;  // when it stops, its starter not being there
   };
+  struct Missed {  // where a connection fell behind
+    std::string run;
+    std::uint64_t after = 0;  // the place in the run's log before the first it did not take
+  };
   struct Last {  // a flow's run that has ended
     std::string run;
     std::string connection;  // that started it, and has it already
@@ -144,13 +149,13 @@ class SharedRuns {
   std::map<std::string, Connection> connections_;
   std::map<std::string, Run> runs_;  // by run id
   std::map<std::string, Last> last_;  // by flow
-  std::set<std::string> behind_;      // connections that get nothing until they have caught up
+  std::map<std::string, Missed> behind_;  // connections that get nothing until they have caught up
   std::map<std::string, std::shared_ptr<Session>> kept_;  // by connection
   std::condition_variable_any changed_;
 
   nlohmann::json shown(const Person& person) const;  // with `mutex_` held, as the four below
-  void post(const Run& run, const std::shared_ptr<const std::string>& text);
-  void replay(const std::string& connection, const Connection& to) const;
+  void post(const std::string& id, const Run& run, const std::shared_ptr<const std::string>& text, std::uint64_t after);
+  void replay(const std::string& connection, const Connection& to, const Missed& missed) const;
   void reckon();
   std::optional<std::chrono::steady_clock::time_point> due() const;
 

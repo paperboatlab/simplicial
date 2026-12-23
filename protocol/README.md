@@ -79,8 +79,8 @@ computer your windows'. A page says the flow it shows with `flow.watch`, before 
   the rest; after its end, the flow's last run, until the flow runs again or the station stops (256 MB of them in all,
   the oldest going first). What is kept is what a page keeps: a long run's samples and scene moves are thinned over its
   whole span.
-- A connection with more than 4 MB unsent gets nothing more until it has sent them, then all that is kept again, from
-  the start: a second `run.started` of the same run begins it anew. The run waits for nobody.
+- A connection with more than 4 MB unsent gets nothing more until it has sent them, then what it missed, as it is
+  kept (all that is kept, once that run is no longer its flow's). The run waits for nobody.
 - Anyone who shows the flow may stop it (`run.cancel` with its `run`); `run.finished` says who in `stopped_by`. Its
   speed, keys and switches are its starter's, from any connection of theirs.
 - A connection that shows a flow with somebody else's run gets no `scene` for its own `station.set` or `variables.set`:

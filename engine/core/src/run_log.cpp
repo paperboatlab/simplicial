@@ -150,7 +150,7 @@ void RunLog::frame(const json& patch) {
   for (const auto& f : frames_) frame_bytes_ += f.bytes;
 }
 
-std::vector<RunLog::Message> RunLog::messages() const {
+std::vector<RunLog::Message> RunLog::messages(std::uint64_t after) const {
   std::vector<const Entry*> all;
   for (const auto& [key, s] : signals_) {
     for (const auto& e : s.kept) all.push_back(&e);
@@ -160,6 +160,7 @@ std::vector<RunLog::Message> RunLog::messages() const {
   for (const auto& [key, lines] : lines_)
     for (const auto& e : lines) all.push_back(&e);
   for (const auto& [key, e] : latest_) all.push_back(&e);
+  std::erase_if(all, [after](const Entry* e) { return e->at <= after; });
   std::ranges::sort(all, {}, [](const Entry* e) { return e->at; });
   std::vector<Message> out;
   out.reserve(all.size());

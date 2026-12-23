@@ -33,8 +33,11 @@ class RunLog {
 
   /** A message of the run as it goes out. A `signals` batch is its signals. */
   void add(const nlohmann::json& message);
-  /** All that is kept, in the order it was said. The messages are shared: taking them costs little. */
-  std::vector<Message> messages() const;
+  /** What is kept of what was said after the place `after` (said()), in the order it was said: by default all of it.
+   *  The messages are shared: taking them costs little. */
+  std::vector<Message> messages(std::uint64_t after = 0) const;
+  /** The place of what was said last: what is added from now on has a later one. */
+  std::uint64_t said() const { return said_; }
   /** About the memory that what is kept takes. */
   std::size_t bytes() const;
 

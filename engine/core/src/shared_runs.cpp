@@ -58,7 +58,7 @@ void SharedRuns::reckon() {
     if (held != run.until.has_value() || run.until == Clock::time_point::max()) continue;  // as it was, or ending
     if (held) run.until.reset();
     else run.until = Clock::now() + grace_;
-    post(run, std::make_shared<const std::string>(starter(id, run.until).dump()));
+    post(id, run, std::make_shared<const std::string>(starter(id, run.until).dump()), run.log.said());
   }
   changed_.notify_all();
 }
@@ -83,29 +83,35 @@ void SharedRuns::watch(const std::string& connection, const std::string& flow) {
   if (it == connections_.end() || it->second.flow == flow) return;
   it->second.flow = flow;
   behind_.erase(connection);
-  replay(connection, it->second);
+  replay(connection, it->second, {});
   reckon();
 }
 
-// Its flow's run so far, or else the flow's last run, unless the connection started it: it has that already.
-void SharedRuns::replay(const std::string& connection, const Connection& to) const {
+// Its flow's run so far, or else the flow's last run, unless the connection started it: it has that already. One that
+// fell behind on that very run gets it from where it did.
+void SharedRuns::replay(const std::string& connection, const Connection& to, const Missed& missed) const {
   for (const auto& [id, run] : runs_) {
     if (run.flow != to.flow) continue;
     if (run.connection == connection) return;
-    auto messages = run.log.messages();
-    if (run.until && run.until != Clock::time_point::max())
+    const bool resumed = id == missed.run;
+    auto messages = run.log.messages(resumed ? missed.after : 0);
+    // whether the starter is there; one that fell behind may have missed either word of it
+    if (run.until != Clock::time_point::max() && (run.until || resumed))
       messages.push_back(std::make_shared<const nlohmann::json>(starter(id, run.until)));
     to.post({.run = id, .messages = std::move(messages)});
     return;
   }
-  if (const auto it = last_.find(to.flow); it != last_.end() && it->second.connection != connection)
-    to.post({.run = it->second.run, .messages = it->second.log.messages()});
+  if (const auto it = last_.find(to.flow); it != last_.end() && it->second.connection != connection) {
+    const Last& last = it->second;
+    to.post({.run = last.run, .messages = last.log.messages(last.run == missed.run ? missed.after : 0)});
+  }
 }
 
 void SharedRuns::caught_up(const std::string& connection) {
   std::lock_guard lock(mutex_);
+  const auto missed = behind_.extract(connection);
   const auto it = connections_.find(connection);
-  if (behind_.erase(connection) > 0 && it != connections_.end()) replay(connection, it->second);
+  if (!missed.empty() && it != connections_.end()) replay(connection, it->second, missed.mapped());
 }
 
 void SharedRuns::leave(const std::string& connection) {
@@ -148,10 +154,11 @@ bool SharedRuns::claim(const std::string& flow, const std::string& run, const st
   return true;
 }
 
-void SharedRuns::post(const Run& run, const std::shared_ptr<const std::string>& text) {
-  for (const auto& [id, c] : connections_)
-    if (c.flow == run.flow && id != run.connection && !behind_.contains(id) && !c.post({.text = text}))
-      behind_.insert(id);
+void SharedRuns::post(const std::string& id, const Run& run, const std::shared_ptr<const std::string>& text,
+                      std::uint64_t after) {
+  for (const auto& [connection, c] : connections_)
+    if (c.flow == run.flow && connection != run.connection && !behind_.contains(connection) && !c.post({.text = text}))
+      behind_[connection] = {.run = id, .after = after};
 }
 
 void SharedRuns::send(const std::string& run, const nlohmann::json& message,
@@ -159,8 +166,9 @@ void SharedRuns::send(const std::string& run, const nlohmann::json& message,
   std::lock_guard lock(mutex_);
   const auto it = runs_.find(run);
   if (it == runs_.end()) return;
+  const std::uint64_t after = it->second.log.said();  // where one that does not take it goes on from
   it->second.log.add(message);
-  post(it->second, text);
+  post(run, it->second, text, after);
 }
 
 void SharedRuns::release(const std::string& run) {
@@ -201,7 +209,10 @@ void SharedRuns::rename(const std::string& run, const std::string& flow) {
   it->second.flow = flow;
   last_.erase(flow);
   for (const auto& [id, c] : connections_)
-    if (c.flow == flow && id != it->second.connection) replay(id, c);
+    if (c.flow == flow && id != it->second.connection) {
+      behind_.erase(id);  // it gets all of this one
+      replay(id, c, {});
+    }
   reckon();
 }
 
