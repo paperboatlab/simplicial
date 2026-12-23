@@ -301,8 +301,10 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   if (!may_run()) return refused(kStationWaits);
   if (!is_prebuilt_wb && !opts.by_itself) remember_start(dir);
 
-  // Free port if already listening
-  if (is_port_listening(port)) {
+  // Free port if already listening. A headless run listens on none, and leaves what is on it, a window's scratchpad
+  // too (#618).
+  const bool serves = !opts.run;
+  if (serves && is_port_listening(port)) {
     std::cout << "[notice] port " << port << " is in use, stopping the station on it…\n";
     if (!free_port(port, 2000)) {
       std::cerr << "error: port " << port << " is in use by another program: choose another with --port\n";
@@ -310,7 +312,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     }
   }
 
-  unregister_running_station(port);  // nothing listens on it now: a record left by a station that died is not an up one
+  // nothing listens on it now: a record left by a station that died is not an up one
+  if (serves) unregister_running_station(port);
   const std::string domain_name = is_prebuilt_wb ? "scratchpad" : dir.filename().string();
   // Flushed per line: when stdout is a pipe (the console, a log file) lines still come live.
   std::string last_error;  // the station's last `error: …` line: why it stopped, for the window waiting on it
@@ -352,7 +355,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   const bool building = kind == StationKind::Cpp && opts.build;
   StartingStation start{.name = domain_name,
                         .dir = dir,
-                        .port = port,
+                        // a headless run on the station's own port has none: that port's records are another's
+                        .port = serves || opts.port > 0 ? port : 0,
                         .pid = platform::current_pid(),
                         .state = building ? "building" : "starting",
                         .stage = "prepare",
@@ -395,7 +399,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::thread watch([&] {
       while (!over && !up) {
         std::error_code ec;
-        if (fs::exists(runtime_record_path(port), ec)) {
+        if (fs::exists(runtime_record_path(start.port), ec)) {
           up = true;
           folder.reset();
         } else {
