@@ -268,7 +268,7 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .splash-more { position: fixed; left: 50%; top: calc(50% + 120px); transform: translateX(-50%); z-index: 5; }
 .splash-stage:has(~ .splash-waits) .splash-say { color: var(--text); }  /* a station that waits is no failure */
 
-/* the one file workflow: the Start page in the bay's card while no file is open; the Flow's head names the file (no
+/* the one file workflow: the station page in the bay's card while no file is open; the Flow's head names the file (no
    document field in the bar's centre); the picker's preview of a flow or a station */
 .bay > .start-card { flex: 1; min-height: 0; display: flex; }
 /* The station page (StationPage.tsx), on the kit's Start classes: the station, its two keys, what it provides, Start's own keys; the flows and the recent lists at the right */

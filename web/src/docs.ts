@@ -12,7 +12,7 @@ declare const __DOCS__: string; // web/scripts/build.ts: a release's version, el
 /** The app's name in the docs' URLs. */
 export const APP = "simplicial";
 
-/** Every panel, page and dialog, by its help id, in window order: the Start page, the window's panels (the Station,
+/** Every panel, page and dialog, by its help id, in window order: the station page, the window's panels (the Station,
  *  the Flow, the Board, Variables, the run's notch, the notices over them), then the dialogs. `HELP.<name>` is what
  *  the page uses. */
 export const INTERFACE = [

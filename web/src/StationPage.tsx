@@ -1,7 +1,7 @@
 // The station page (owner's choice, 21 December 2026, mockups b2-*): what the window shows while it has a station and no
 // flow is in front. It names the station, offers Choose a station… and Open .pst…, New blank flow, what the station
-// provides, and the flows of the open folder or hub that are on it, newest first; it takes over the Start page's keys
-// (Open folder…, Open file…, Connect to a hub…) and its recent lists. With a hub open it also imports a flow from
+// provides, and the flows of the open folder or hub that are on it, newest first; then the keys of the file
+// workflow (Open folder…, Open file…, Connect to a hub…) and the recent lists. With a hub open it also imports a flow from
 // outside. App.tsx supplies what it reads and does what it asks: this is the drawing, on the kit's Start classes.
 import { Icon, Key, Spinner, Tag } from "@paperboatlab/ui";
 import { HubMark } from "@paperboatlab/ui/hub";
@@ -37,7 +37,7 @@ export type StationPageProps = {
   recent: readonly RecentEntry[];
   home?: string;
   opening?: Opening | null;
-  /** The Start page's clock, seconds since 1970. */
+  /** The clock the ages are told by, seconds since 1970. */
   now?: number;
   onChooseStation: () => void;
   onOpenPst: () => void;
