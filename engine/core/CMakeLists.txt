@@ -67,7 +67,6 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/results_sink.cpp
   src/series_file.cpp
   src/main.cpp
-  ${PAPERBOAT_PROCESS_SOURCE}
   src/station_manager/ports.cpp
   src/station_manager/records.cpp
   src/station_manager/builds.cpp
@@ -81,6 +80,9 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   ${CMAKE_CURRENT_BINARY_DIR}/station_js.cpp
 )
 add_library(paperboat::core ALIAS paperboat_core)
+# The process runner is the toolkit host's (its installer starts git and CMake with it), which core links.
+target_sources(paperboat_toolkit_host PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/${PAPERBOAT_PROCESS_SOURCE})
+target_include_directories(paperboat_toolkit_host PRIVATE include)
 
 target_include_directories(paperboat_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 # A run record says which paperboat wrote it (#277); the tools use the same project version.

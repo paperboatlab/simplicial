@@ -68,6 +68,11 @@ class ProcessRunner {
 
   // Read process command line from /proc/<pid>/cmdline.
   static std::string read_cmdline(int pid);
+
+  // A command line's own child: run_stream without a process group of its own, so it can ask on the terminal and
+  // Ctrl-C ends both. Nothing is forwarded or killed; returns when the child has ended and its output is closed.
+  static int run_attached(const std::vector<std::string>& args, const std::filesystem::path& cwd = {},
+                          ProcessOutputCallback on_output = nullptr);
 };
 
 #ifdef _WIN32

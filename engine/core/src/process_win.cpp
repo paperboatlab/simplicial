@@ -554,6 +554,11 @@ int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::
   return pid;
 }
 
+int ProcessRunner::run_attached(const std::vector<std::string>& args, const fs::path& cwd,
+                                ProcessOutputCallback on_output) {
+  return run_stream(args, cwd, {}, std::move(on_output));
+}
+
 void ProcessRunner::end_background() {
   for (auto& slot : g_background)
     if (HANDLE job = slot.load()) TerminateJobObject(job, 143);  // the CLI and what it started

@@ -44,10 +44,12 @@ extern char** environ;
 #include <nlohmann/json.hpp>
 #include <toml++/toml.hpp>
 
+#include "paperboat/core/process.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/self.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/wasm_plugin.hpp"
+#include "trim.hpp"
 
 namespace paperboat::toolkit {
 namespace {
@@ -71,83 +73,43 @@ fs::path walk_up(fs::path p) {
   return {};
 }
 
-#ifdef _WIN32
-// cmd.exe: double quotes, a quote inside as \".
-std::string shell_quote(std::string_view arg) {
-  std::string out = "\"";
-  for (char c : arg) {
-    if (c == '"') out += "\\\"";
-    else out += c;
-  }
-  out += "\"";
-  return out;
-}
-FILE* open_pipe(const std::string& cmd) {
-  return _popen(("\"" + cmd + "\"").c_str(), "r");
-}  // cmd /c drops one outer pair of quotes
-int close_pipe(FILE* f) { return _pclose(f); }
-std::string path_prefix(const std::string& folders) { return "set \"PATH=" + folders + "\" && "; }
-constexpr const char* kCommandPrefix = "";
-constexpr const char* kCd = "cd /d ";
-#else
-std::string shell_quote(std::string_view arg) {
-  std::string out = "'";
-  for (char c : arg) {
-    if (c == '\'') out += "'\\''";
-    else out += c;
-  }
-  out += "'";
-  return out;
-}
-FILE* open_pipe(const std::string& cmd) { return popen(cmd.c_str(), "r"); }
-int close_pipe(FILE* f) { return pclose(f); }
-std::string path_prefix(const std::string& folders) {
-  return "export PATH=" + shell_quote(folders.empty() ? "/usr/bin:/bin" : folders) + "; ";
-}
-constexpr const char* kCommandPrefix = "TMPDIR=/tmp XDG_RUNTIME_DIR=/tmp ";
-constexpr const char* kCd = "cd ";
-#endif
-
-std::string trim_line(std::string s) {
-  while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ' || s.back() == '\t')) s.pop_back();
-  std::size_t i = 0;
-  while (i < s.size() && (s[i] == ' ' || s[i] == '\t')) ++i;
-  return s.substr(i);
+// `name` as a command a shell would run: an absolute path as it is, else an executable file in a folder of the PATH.
+bool runnable(const std::string& name) {
+  std::error_code ec;
+  const fs::path f = platform::find_tool(name);
+  return !f.empty() && fs::is_regular_file(f, ec) &&
+         (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none;
 }
 
+// Set by a long-lived server (paperboat_in_background, below).
+std::atomic<bool> g_in_background{false};
+
+// Runs git, CMake or npx, each line of its output to `log`, and returns its exit status. A command line's own child,
+// which can ask on the terminal (a password for a private repository) and takes its Ctrl-C with it; a long-lived
+// server's is a group of its own, which the server ends as it stops, and git there asks nobody.
 int run_cmd(const std::vector<std::string>& args, const fs::path& cwd, const ToolkitLog& log,
             std::string* last_line = nullptr, std::string* all_output = nullptr) {
-  // the shell finds `args[0]`, and what that runs finds the rest, on the PATH tools are found on
-  const char* path = std::getenv("PATH");
-  std::string cmd = path_prefix(platform::tool_folders(path ? path : ""));
-  cmd += kCommandPrefix;
-  if (!cwd.empty()) cmd += kCd + shell_quote(cwd.string()) + " && ";
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    if (i > 0) cmd += ' ';
-    cmd += shell_quote(args[i]);
-  }
-  cmd += " 2>&1";
-
-  FILE* pipe = open_pipe(cmd);
-  if (!pipe) {
-    if (last_line) *last_line = "cannot start command";
-    return -1;
-  }
-  std::array<char, 512> buf{};
-  std::string line;
-  while (fgets(buf.data(), static_cast<int>(buf.size()), pipe)) {
-    if (all_output) *all_output += buf.data();
-    line = trim_line(buf.data());
+  const auto line = [&](std::string_view, std::string_view raw) {
+    if (all_output) (*all_output += raw) += '\n';
+    const std::string text = trimmed(raw);
     // git warns on every shallow clone of an annotated tag (`warning: refs/tags/v0.1.0 <sha> is not
     // a commit!`); the clone is fine, and the line only alarms whoever reads the install log.
-    if (line.starts_with("warning: refs/tags/") && line.ends_with("is not a commit!")) continue;
-    if (!line.empty()) {
-      if (last_line) *last_line = line;
-      if (log) log("info", line);
-    }
+    if (text.starts_with("warning: refs/tags/") && text.ends_with("is not a commit!")) return;
+    if (text.empty()) return;
+    if (last_line) *last_line = text;
+    if (log) log("info", text);
+  };
+  std::error_code ec;
+  if (!cwd.empty() && !fs::is_directory(cwd, ec)) {  // the child would run in this folder instead
+    line({}, cwd.string() + ": no such folder");
+    return 1;
   }
-  const int status = close_pipe(pipe);
-  return status;
+  if (!runnable(args[0])) {  // starting it would fail without a word
+    line({}, args[0] + ": command not found");
+    return 127;
+  }
+  if (!g_in_background) return core::ProcessRunner::run_attached(args, cwd, line);
+  return core::ProcessRunner::run_stream(args, cwd, {{"GIT_TERMINAL_PROMPT", "0"}}, line, {}, /*background=*/true);
 }
 
 // An explicit `source` wins. Otherwise the per-toolkit env override, then the general override,
@@ -919,7 +881,6 @@ static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cl
   return got;
 }
 
-static std::atomic<bool> g_in_background{false};
 void paperboat_in_background(bool on) { g_in_background = on; }
 
 // The toolkits as paperboat lists them (pb#256): `paperboat toolkit list --json`, the toolkit packages of its indexes
@@ -1387,7 +1348,7 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
     }
 
     run_cmd({"git", "-C", stage_dir.string(), "rev-parse", "HEAD"}, root, {}, nullptr, &commit);
-    commit = trim_line(commit);
+    commit = trimmed(commit);
     if (auto why = pin_error(entry, source_text, git_ref, commit); !why.empty()) {
       fs::remove_all(stage_dir, ec);
       return {false, std::move(why)};
@@ -1442,18 +1403,6 @@ bool toolkit_outdated(const ToolkitEntry& entry, const fs::path& repo_root) {
   if (run_cmd(ls_remote({resolve_repo_url(entry, {}), "HEAD"}), root, {}, nullptr, &out) != 0) return false;
   return !out.empty() && out.rfind(m.value("commit", ""), 0) != 0;
 }
-
-namespace {
-
-// `name` as a command a shell would run: an absolute path as it is, else an executable file in a folder of the PATH.
-bool runnable(const std::string& name) {
-  std::error_code ec;
-  const fs::path f = platform::find_tool(name);
-  return !f.empty() && fs::is_regular_file(f, ec) &&
-         (fs::status(f, ec).permissions() & fs::perms::owner_exec) != fs::perms::none;
-}
-
-}  // namespace
 
 std::vector<std::string> plugin_configure_flags(const std::vector<std::string>& toolkits) {
   // A toolkit with a dependency it uses when found (`option(PAPERBOAT_WITH_OPENCV ... ${OpenCV_FOUND})`) keeps that
@@ -1678,9 +1627,8 @@ void bundle_web(const ToolkitEntry& entry, const fs::path& root, const ToolkitLo
                          dir, {}, nullptr, &out);
   fs::remove(entry_file, ec);
   if (rc != 0 && log)
-    log("warn",
-        "toolkit \"" + entry.name +
-            "\": its web part did not bundle; its blocks work, its instruments will not show: " + trim_line(out));
+    log("warn", "toolkit \"" + entry.name +
+                    "\": its web part did not bundle; its blocks work, its instruments will not show: " + trimmed(out));
 }
 
 }  // namespace
@@ -1901,7 +1849,7 @@ std::vector<std::string> list_toolkit_versions(std::string_view name, const fs::
   if (run_cmd(ls_remote({"--tags", repo_url}), {}, {}, nullptr, &out) != 0) return {};
   std::istringstream lines(out);
   for (std::string raw; std::getline(lines, raw);) {
-    const std::string line = trim_line(raw);
+    const std::string line = trimmed(raw);
     const std::string marker = "refs/tags/";
     auto pos = line.find(marker);
     if (pos == std::string::npos) continue;
