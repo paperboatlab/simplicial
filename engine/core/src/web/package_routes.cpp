@@ -1,6 +1,7 @@
 #include "page_server.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -218,14 +219,31 @@ ix::HttpResponsePtr shared_package_route(const Ask& a) {
       return refuse(400, say("simplicial.msg.not-made-here"));
     if (!run && !data_only_package(from))
       return refuse(403, say("simplicial.msg.pack-needs-permission", {{"name", name}}));
-    const std::string file = name + "-" + version + ".pbpkg";
-    if (fs::symlink_status(root / file, ec).type() != fs::file_type::not_found)
-      return refuse(409, say("simplicial.msg.in-hub-already", {{"name", file}}));
+    // never over a file that is there: the next free name, as a copy gets
+    const std::string stem = name + "-" + version;
+    std::string file = stem + ".pbpkg";
+    for (int n = 2; fs::symlink_status(root / file, ec).type() != fs::file_type::not_found; ++n)
+      file = stem + "-" + std::to_string(n) + ".pbpkg";
     if (!guest_path_allowed(root, file, true)) return refuse(403, say("simplicial.msg.not-this-folder"));
-    const auto r = ProcessRunner::run_sync({a.cli, "package", "pack", from.string(), "--to", root.string(), "--json"},
+    // packed aside, in a folder of this process's own, then copied into the hub only where nothing is
+    static std::atomic<unsigned> packs{0};
+    const fs::path aside =
+        fs::temp_directory_path() /
+        ("simplicial-pack-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
+         std::to_string(packs++));
+    fs::create_directory(aside);
+    fs::permissions(aside, fs::perms::owner_all);
+    const auto r = ProcessRunner::run_sync({a.cli, "package", "pack", from.string(), "--to", aside.string(), "--json"},
                                            {}, {}, std::chrono::seconds(120));
-    if (!r.ok()) return failed("pack", r);
-    return respond(200, "text/plain", "packed " + name + " " + version + " → " + file);
+    bool kept = false;
+    if (r.ok()) {
+      kept = fs::copy_file(aside / (stem + ".pbpkg"), root / file, ec);
+      if (!kept) std::cerr << "simplicial: a guest's package was not put in the hub: " << ec.message() << std::endl;
+    }
+    fs::remove_all(aside, ec);
+    if (!kept) return failed("pack", r);
+    return respond(200, "application/json",
+                   json{{"file", file}, {"line", "packed " + name + " " + version + " → " + file}}.dump());
   }
 
   // {name, files: [paths in the hub], dry?, license?}: the desktop's, but never a folder of the guest's naming

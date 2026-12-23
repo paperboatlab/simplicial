@@ -122,10 +122,12 @@ else if (all.startsWith("package make ")) {
     assert.ok(!fs.existsSync(path.join(folder, "packages", "tools", "subsystem-library", "tank.runtime.toml")));
     assert.equal(await made.getByRole("button", { name: "Show in Packages" }).count(), 0);
 
-    // Save as .pbpkg…: to the hub's top
+    // Save as .pbpkg…: to the hub's top, never over the file of that name, and the toast names the one written
+    fs.writeFileSync(path.join(folder, "tools-0.1.0.pbpkg"), "kept");
     await made.getByRole("button", { name: "Save as .pbpkg…" }).click();
-    await page.locator(".toast").filter({ hasText: "packed tools 0.1.0 → tools-0.1.0.pbpkg" }).waitFor();
-    assert.ok(fs.existsSync(path.join(folder, "tools-0.1.0.pbpkg")));
+    await page.locator(".toast").filter({ hasText: "Saved tools-0.1.0-2.pbpkg" }).waitFor();
+    assert.ok(fs.existsSync(path.join(folder, "tools-0.1.0-2.pbpkg")));
+    assert.equal(fs.readFileSync(path.join(folder, "tools-0.1.0.pbpkg"), "utf8"), "kept");
     await context.close();
   } finally {
     await chrome?.close();

@@ -764,9 +764,19 @@ TEST_CASE("a guest without permission to run code makes and packs packages of .p
 
   const Reply packed = post("pack", {{"folder", "packages/tools"}, {"to", "."}});
   REQUIRE(packed.status == 200);
-  CHECK(packed.body == "packed tools 0.1.0 → tools-0.1.0.pbpkg");
+  CHECK(json::parse(packed.body, nullptr, false) ==
+        json{{"file", "tools-0.1.0.pbpkg"}, {"line", "packed tools 0.1.0 → tools-0.1.0.pbpkg"}});
   CHECK(fs::is_regular_file(shared.hub / "tools-0.1.0.pbpkg"));
-  CHECK(post("pack", {{"folder", "packages/tools"}, {"to", "."}}).status == 409);
+
+  // never over a file that is there: the next free name, and the answer names it
+  std::ofstream(shared.hub / "tools-0.1.0.pbpkg") << "kept";
+  const Reply next = post("pack", {{"folder", "packages/tools"}, {"to", "."}});
+  REQUIRE(next.status == 200);
+  CHECK(json::parse(next.body, nullptr, false)["file"] == "tools-0.1.0-2.pbpkg");
+  CHECK(fs::is_regular_file(shared.hub / "tools-0.1.0-2.pbpkg"));
+  std::string kept;
+  std::getline(std::ifstream(shared.hub / "tools-0.1.0.pbpkg"), kept);
+  CHECK(kept == "kept");
 
   // only what was made here, to the hub's top, and never an install
   CHECK(post("pack", {{"folder", "subs"}, {"to", "."}}).msg == "simplicial.msg.not-made-here");
