@@ -30,6 +30,9 @@ fs::path opened_root();
 bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write);
 // The shared hub's folder, for a guest of it; empty when the page doesn't work in that hub.
 fs::path shared_root(const GatewayContext& gateway);
+// Where a shared hub's guest would make a package, packages/<name>.
+enum class PackagePlace { free, taken, refused };
+PackagePlace place_for_package(const fs::path& root, const std::string& name);
 
 // A request as its route gets it: `cli` for a route of this computer's own (Guard::here and in_root), `root` for one
 // that works in a hub or folder (in_root), and `gateway` when proxied through Paperboat's shared-hub gateway.
@@ -62,6 +65,8 @@ ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& p
 std::vector<Route> hub_routes();
 ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& cli);
 ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& cli);
+// The same for a guest of a shared hub: make and pack only.
+ix::HttpResponsePtr shared_package_route(const Ask& a);
 ix::HttpResponsePtr workspace_route(const Ask& a);
 
 }  // namespace paperboat::core::web

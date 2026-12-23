@@ -82,6 +82,36 @@ bool connects(int port) {
   return ok;
 }
 
+// The stand-in's `package make` and `package pack`: what they write and answer, as the CLI does, paths of this computer
+// included. A package named "broken" fails in words that name one.
+constexpr const char* kPackageCli = R"SH(  "package make "*)
+    name=$3; shift 3; files=; hub=; dry=
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --hub) hub=$2; shift 2 ;;
+        --license) shift 2 ;;
+        --dry-run) dry=1; shift ;;
+        --json) shift ;;
+        *) files="$files $1"; shift ;;
+      esac
+    done
+    [ "$name" = broken ] && { echo '{"error":"/secret/broken is not writable"}'; exit 1; }
+    dir="$hub/packages/$name"
+    if [ -n "$dry" ]; then
+      rows=; all=; sep=
+      for f in $files; do
+        rows="$rows$sep{\"file\":\"$f\",\"kind\":\"subsystem-library\",\"label\":\"Subsystems\"}"
+        all="$all$sep\"$f\""; sep=,
+      done
+      echo "{\"name\":\"$name\",\"folder\":\"$dir\",\"files\":[$rows],\"addons\":[{\"kind\":\"subsystem-library\",\"files\":[$all]}],\"installed\":{\"source\":\"/secret/mine\"}}"
+    else
+      mkdir -p "$dir/subsystem-library" && cp $files "$dir/subsystem-library/"
+      printf '[package]\nname = "%s"\nversion = "0.1.0"\n' "$name" > "$dir/paperboat-package.toml"
+      echo "{\"name\":\"$name\",\"version\":\"0.1.0\",\"folder\":\"$dir\"}"
+    fi ;;
+  "package pack "*) name=${3##*/}; : > "$5/$name-0.1.0.pbpkg" && echo "{\"file\":\"$5/$name-0.1.0.pbpkg\"}" ;;
+)SH";
+
 // A page server on a hub of its own with a guest's token, and the guests' requests to it. hub.toml is read at every
 // request, so a test rewrites it between them.
 struct SharedHub {
@@ -90,8 +120,9 @@ struct SharedHub {
   int pid = 0;
   int windows = 0;
 
-  // `own_runs` false: as a Paperboat that names no folder for the share's runs starts the page server
-  explicit SharedHub(bool own_runs = true) {
+  // `own_runs` false: as a Paperboat that names no folder for the share's runs starts the page server. `run_code`: as
+  // `paperboat share --run-code` does.
+  explicit SharedHub(bool own_runs = true, bool run_code = false) {
     root = fs::temp_directory_path() / ("pb_shared_guest_" + std::to_string(::getpid()));
     fs::remove_all(root);
     fs::create_directories(root / "web" / "dist");
@@ -111,7 +142,7 @@ struct SharedHub {
            "\"path\":\"/secret/examples/cart\",\"root\":\"/secret/examples\",\"source\":\"examples\"}]' ;;\n"
         << "  \"example copy simplicial/cart --to \"*) mkdir \"$5/cart\" && echo \"{\\\"path\\\":\\\"$5/cart\\\"}\" ;;\n"
         << "  \"example copy simplicial/broken --to \"*) echo '{\"error\":\"/secret/broken is not readable\"}'; exit 1 ;;\n"
-        << "  *) exit 1 ;;\nesac\n";
+        << kPackageCli << "  *) exit 1 ;;\nesac\n";
     fs::permissions(cli, fs::perms::owner_all);
     port = 24000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
     pid = core::ProcessRunner::run_detached(
@@ -121,6 +152,7 @@ struct SharedHub {
          {"PAPERBOAT_BIN", cli.string()},
          {"PAPERBOAT_HOME", (root / "home").string()},
          {"PAPERBOAT_SHARE_HOME", own_runs ? (root / "share").string() : ""},
+         {"PAPERBOAT_SHARE_RUN_CODE", run_code ? "1" : ""},
          {"PAPERBOAT_GATEWAY_TOKEN", "guest-token"}},
         root / "web.log");
     REQUIRE(pid > 0);
@@ -684,6 +716,93 @@ TEST_CASE("a guest's recent files are this hub's, by their paths in it, and not 
 
   CHECK(ask(shared.port, "POST", "/__paperboat/recent", R"({"clear":true})").status == 403);
   CHECK(json::parse(std::ifstream(kept), nullptr, false)["recent"].size() == recent.size());
+}
+
+TEST_CASE("a guest without permission to run code makes and packs packages of .pss files only") {
+  SharedHub shared;
+  shared.flow("subs/tank.pss");
+  shared.flow("subs/model.runtime.toml");
+  const auto post = [&](const std::string& route, const json& body) {
+    return ask(shared.port, "POST", "/__paperboat/package/" + route, body.dump());
+  };
+  const json both = {"subs/tank.pss", "subs/model.runtime.toml"};
+
+  // the dry run lists the other file, greyed with why, and names no path of this computer's
+  const Reply dry = post("make", {{"name", "tools"}, {"files", both}, {"dry", true}});
+  REQUIRE(dry.status == 200);
+  CHECK(dry.body.find(shared.root.string()) == std::string::npos);
+  CHECK(dry.body.find("secret") == std::string::npos);
+  const json rows = json::parse(dry.body, nullptr, false)["files"];
+  REQUIRE(rows.size() == 2);
+  CHECK(rows[0]["file"] == "Lab/subs/tank.pss");
+  CHECK(rows[1]["file"] == "Lab/subs/model.runtime.toml");
+  CHECK(rows[1]["kind"].is_null());
+  CHECK(rows[1]["why"] == "needs host permission");
+
+  const Reply refused = post("make", {{"name", "tools"}, {"files", both}});
+  CHECK(refused.status == 403);
+  CHECK(refused.msg == "simplicial.msg.make-needs-permission");
+  CHECK_FALSE(fs::exists(shared.hub / "packages"));
+
+  const Reply made = post("make", {{"name", "tools"}, {"files", {"subs/tank.pss"}}});
+  REQUIRE(made.status == 200);
+  CHECK(json::parse(made.body, nullptr, false)["folder"] == "packages/tools");
+  CHECK(made.body.find(shared.root.string()) == std::string::npos);
+  CHECK(fs::is_regular_file(shared.hub / "packages" / "tools" / "subsystem-library" / "tank.pss"));
+
+  // never over a folder that is there
+  const Reply again = post("make", {{"name", "tools"}, {"files", {"subs/tank.pss"}}});
+  CHECK(again.status == 409);
+  CHECK(again.msg == "simplicial.msg.in-hub-already");
+
+  // a file the host put there since: the folder is looked at, not what the page says of it
+  std::ofstream(shared.hub / "packages" / "tools" / "tool.jl") << "run()";
+  const Reply held = post("pack", {{"folder", "packages/tools"}, {"to", "."}});
+  CHECK(held.status == 403);
+  CHECK(held.msg == "simplicial.msg.pack-needs-permission");
+  fs::remove(shared.hub / "packages" / "tools" / "tool.jl");
+
+  const Reply packed = post("pack", {{"folder", "packages/tools"}, {"to", "."}});
+  REQUIRE(packed.status == 200);
+  CHECK(packed.body == "packed tools 0.1.0 → tools-0.1.0.pbpkg");
+  CHECK(fs::is_regular_file(shared.hub / "tools-0.1.0.pbpkg"));
+  CHECK(post("pack", {{"folder", "packages/tools"}, {"to", "."}}).status == 409);
+
+  // only what was made here, to the hub's top, and never an install
+  CHECK(post("pack", {{"folder", "subs"}, {"to", "."}}).msg == "simplicial.msg.not-made-here");
+  CHECK(post("pack", {{"folder", "packages/tools"}, {"to", "/tmp"}}).status == 403);
+  CHECK(post("make", {{"name", "other"}, {"files", {"subs/tank.pss"}}, {"to", "/tmp"}}).status == 403);
+  CHECK(ask(shared.port, "POST", "/__paperboat/package/install?from=packages/tools").status == 403);
+}
+
+TEST_CASE("a guest with permission to run code packages any file, and a failure names no path") {
+  SharedHub shared(true, true);
+  shared.flow("subs/model.runtime.toml");
+  const auto make = [&](const std::string& name) {
+    return ask(shared.port, "POST", "/__paperboat/package/make",
+               json{{"name", name}, {"files", {"subs/model.runtime.toml"}}}.dump());
+  };
+  CHECK(make("models").status == 200);
+  const Reply broken = make("broken");
+  CHECK(broken.status == 502);
+  CHECK(broken.msg == "simplicial.msg.package-failed");
+  CHECK(broken.body.find("secret") == std::string::npos);
+}
+
+TEST_CASE("a guest makes no package over what hub.toml names, or from a file a guest can't read") {
+  SharedHub shared;
+  shared.flow("subs/tank.pss");
+  shared.flow(".hidden/own.pss");
+  std::ofstream(shared.root / "outside.pss") << "{}";
+  const auto make = [&](const std::string& name, const std::string& file) {
+    return ask(shared.port, "POST", "/__paperboat/package/make", json{{"name", name}, {"files", {file}}}.dump());
+  };
+  shared.toml(kHead + "[packages]\nmine = { path = \"elsewhere\" }\nother = { path = \"packages/deep/in\" }\n");
+  CHECK(make("mine", "subs/tank.pss").status == 409);
+  CHECK(make("deep", "subs/tank.pss").status == 403);
+  CHECK(make("fine", ".hidden/own.pss").status == 400);
+  CHECK(make("fine", "../outside.pss").status == 400);
+  CHECK_FALSE(fs::exists(shared.hub / "packages"));
 }
 
 #endif

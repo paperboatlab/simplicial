@@ -7,8 +7,9 @@
 import { useEffect, useState } from "react";
 import { MakePackage as KitMakePackage, type MakeCalls } from "@paperboatlab/ui/packages";
 import type { useToasts } from "@paperboatlab/ui";
-import { installMade, listHub, makePackage, openPackages, packPackage, readPss, type Root } from "./hubs.ts";
+import { GUEST, installMade, listHub, makePackage, openPackages, packPackage, readPss, type Root } from "./hubs.ts";
 import { MAKE_LEAD, makeLicenceHint, makeNeeds } from "./make.ts";
+import { say } from "./messages.ts";
 
 type Show = ReturnType<typeof useToasts>["show"];
 
@@ -53,7 +54,7 @@ export function MakePackage({
     make: makePackage,
     install: installMade,
     pack: packPackage,
-    openPackages,
+    ...(GUEST ? {} : { openPackages }), // a guest has no Launcher to show it in
     others: async () => (await listHub(root)).filter((e) => e.kind === "file").map((e) => e.path),
   }));
   return (
@@ -67,7 +68,10 @@ export function MakePackage({
       needs={needs}
       calls={calls}
       show={show}
-      pickFolder={pickFolder}
+      // a shared hub's guest: what is the host's is greyed with why, and a .pbpkg goes to the hub's top
+      pickFolder={GUEST ? async () => "." : pickFolder}
+      installWhy={GUEST ? say("simplicial.msg.host-only", { what: "install it" }).title : undefined}
+      folderWhy={GUEST ? say("simplicial.msg.host-only", { what: "choose another folder" }).title : undefined}
       folderKey="simplicial.make.folder"
       onClose={onClose}
     />

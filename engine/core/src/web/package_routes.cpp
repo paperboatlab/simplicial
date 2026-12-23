@@ -6,6 +6,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <mutex>
 #include <regex>
@@ -14,6 +15,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#include <toml++/toml.hpp>
 
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
@@ -150,7 +153,167 @@ int start_package_install(const std::string& cli, const std::string& name, const
   return id;
 }
 
+// Whether the host lets guests run code (`paperboat share --run-code`), as the share tells this server. Told nothing, by
+// an older Paperboat, they may not.
+bool guests_may_run_code() {
+  const char* v = std::getenv("PAPERBOAT_SHARE_RUN_CODE");
+  return v && std::string_view(v) == "1";
+}
+
+// What a guest may package without that: subsystem files, which are data. Every other kind is something the host's
+// install would run or load.
+bool data_only(const std::string& file) { return file.ends_with(".pss"); }
+
+// A made package's folder holds subsystem files and its manifest, and no link: looked at here, never taken from the page.
+bool data_only_package(const fs::path& folder) {
+  std::error_code ec;
+  for (auto it = fs::recursive_directory_iterator(folder, ec); !ec && it != fs::recursive_directory_iterator();
+       it.increment(ec)) {
+    if (it->is_symlink(ec)) return false;
+    if (it->is_directory(ec) || it->path() == folder / "paperboat-package.toml") continue;
+    if (!data_only(it->path().filename().string())) return false;
+  }
+  return !ec;
+}
+
 }  // namespace
+
+// A guest's Make a package from these… and Save as .pbpkg…, in a shared hub: the desktop's routes, on the hub's own
+// files, into a new folder of its packages/ and a .pbpkg at its top. No answer names a path of this computer's, and what
+// Paperboat says, which does, stays in this server's log. Install is the host's.
+ix::HttpResponsePtr shared_package_route(const Ask& a) {
+  if (a.request->method != "POST" || !from_page(a.request))
+    return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}}));
+  const fs::path root = shared_root(a.gateway);
+  if (root.empty() || examples::inside(root)) return refuse(403, say("simplicial.msg.not-this-folder"));
+  const json b = json::parse(a.request->body, nullptr, false);
+  if (!b.is_object()) return refuse(400, say("simplicial.msg.request", {{"why", "a JSON object"}}));
+  const bool run = guests_may_run_code();
+  std::error_code ec;
+  const auto failed = [&](const char* what, const ProcessResult& r) {
+    std::cerr << "simplicial: a guest's package " << what << " failed: " << r.stdout_text << r.stderr_text << std::endl;
+    return refuse(502, say("simplicial.msg.package-failed", {{"what", what}}));
+  };
+
+  if (a.path == "/__paperboat/package/pack") {  // {folder: as make answered it, to: "." (the hub's top)}
+    const std::string folder = b.value("folder", "");
+    if (b.value("to", "") != ".") return refuse(403, say("simplicial.msg.not-this-folder"));
+    const fs::path from = canonical_or_normal(root / folder);
+    bool made = false;
+    {
+      std::lock_guard lock(made_folders_lock);
+      made = folder.starts_with("packages/") && from.parent_path() == root / "packages" && made_folders.contains(from);
+    }
+    if (!made || !fs::is_regular_file(from / "paperboat-package.toml", ec))
+      return refuse(400, say("simplicial.msg.not-made-here"));
+    std::string name, version;
+    try {
+      const toml::table manifest = toml::parse_file((from / "paperboat-package.toml").string());
+      name = manifest["package"]["name"].value_or(std::string());
+      version = manifest["package"]["version"].value_or(std::string());
+    } catch (const toml::parse_error&) {
+    }
+    static const std::regex kWord("[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}");
+    if (!std::regex_match(name, kWord) || !std::regex_match(version, kWord))
+      return refuse(400, say("simplicial.msg.not-made-here"));
+    if (!run && !data_only_package(from))
+      return refuse(403, say("simplicial.msg.pack-needs-permission", {{"name", name}}));
+    const std::string file = name + "-" + version + ".pbpkg";
+    if (fs::symlink_status(root / file, ec).type() != fs::file_type::not_found)
+      return refuse(409, say("simplicial.msg.in-hub-already", {{"name", file}}));
+    if (!guest_path_allowed(root, file, true)) return refuse(403, say("simplicial.msg.not-this-folder"));
+    const auto r = ProcessRunner::run_sync({a.cli, "package", "pack", from.string(), "--to", root.string(), "--json"},
+                                           {}, {}, std::chrono::seconds(120));
+    if (!r.ok()) return failed("pack", r);
+    return respond(200, "text/plain", "packed " + name + " " + version + " → " + file);
+  }
+
+  // {name, files: [paths in the hub], dry?, license?}: the desktop's, but never a folder of the guest's naming
+  const std::string name = b.value("name", ""), license = b.value("license", "");
+  const bool dry = b.value("dry", false);
+  static const std::regex kName("[a-z0-9][a-z0-9-]{0,63}"), kLicense("[A-Za-z0-9(][A-Za-z0-9.+() -]{0,127}");
+  if (!std::regex_match(name, kName)) return refuse(400, say("simplicial.msg.package-name"));
+  if (!license.empty() && !std::regex_match(license, kLicense)) return refuse(400, say("simplicial.msg.licence"));
+  if (!b.value("to", "").empty()) return refuse(403, say("simplicial.msg.not-this-folder"));
+  const json files = b.value("files", json::array());
+  if (!files.is_array() || files.empty() || files.size() > 500)
+    return refuse(400, say("simplicial.msg.request", {{"why", "which files of the folder?"}}));
+  std::string hub_name = a.gateway.hub_name;
+  if (hub_name.empty()) {
+    std::lock_guard lock(workspace_lock);
+    hub_name = current_workspace.value("name", "");
+  }
+  // the page knows the hub by its name, and its files as paths under it
+  const auto shown = [&](const std::string& rel) { return hub_name + "/" + rel; };
+  std::vector<std::string> argv = {a.cli, "package", "make", name};
+  std::map<std::string, std::string> sent;  // what the CLI is given, by the path in the hub it was asked for
+  std::vector<std::string> held;  // what needs the permission to run code
+  std::set<std::string> named;  // the subsystem files' names: a package takes one of each
+  for (const auto& f : files) {
+    const std::string rel = f.is_string() ? f.get<std::string>() : "";
+    const fs::path at = (root / rel).lexically_normal();
+    if (!guest_path_allowed(root, rel, false) || !fs::is_regular_file(at, ec))
+      return refuse(400, say("simplicial.msg.not-in-folder", {{"path", rel.empty() ? f.dump() : rel}}));
+    if (!run && !data_only(rel)) {
+      held.push_back(rel);
+      continue;
+    }
+    if (data_only(rel) && !named.insert(at.filename().string()).second)
+      return refuse(400, say("simplicial.msg.named-twice", {{"file", at.filename().string()}}));
+    argv.push_back(at.string());
+    sent[at.string()] = rel;
+  }
+  if (!dry && !held.empty()) return refuse(403, say("simplicial.msg.make-needs-permission", {{"file", held.front()}}));
+  const std::string folder = "packages/" + name;
+  const PackagePlace place = place_for_package(root, name);
+  if (place == PackagePlace::refused) return refuse(403, say("simplicial.msg.not-this-folder"));
+  if (!dry && place == PackagePlace::taken)
+    return refuse(409, say("simplicial.msg.in-hub-already", {{"name", folder}}));
+
+  json answer = {{"name", name},           {"folder", folder},       {"there", place == PackagePlace::taken},
+                 {"installed", nullptr},  // what the host has installed is the host's
+                 {"files", json::array()}, {"addons", json::array()}};
+  if (!sent.empty()) {
+    argv.insert(argv.end(), {"--hub", root.string()});
+    if (dry) argv.push_back("--dry-run");
+    else if (!license.empty()) argv.insert(argv.end(), {"--license", license});
+    argv.push_back("--json");
+    const auto r = ProcessRunner::run_sync(argv, {}, {}, std::chrono::seconds(60));
+    const json out = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
+    if (!out.is_object()) return failed("make", r);
+    if (!dry) {
+      {
+        std::lock_guard lock(made_folders_lock);
+        made_folders.insert(canonical_or_normal(root / folder));
+      }
+      return respond(
+          200, "application/json",
+          json{{"name", name}, {"version", out.value("version", "")}, {"folder", folder}, {"hub", hub_name}}.dump());
+    }
+    // the CLI's rows, their files as the page knows them
+    const auto as_shown = [&](const json& file) {
+      const auto at = file.is_string() ? sent.find(file.get<std::string>()) : sent.end();
+      return at == sent.end() ? std::string() : shown(at->second);
+    };
+    for (json row : out.value("files", json::array())) {
+      row["file"] = as_shown(row.value("file", json()));
+      answer["files"].push_back(std::move(row));
+    }
+    for (json row : out.value("addons", json::array())) {
+      json shown_files = json::array();
+      for (const auto& file : row.value("files", json::array())) shown_files.push_back(as_shown(file));
+      row["files"] = std::move(shown_files);
+      answer["addons"].push_back(std::move(row));
+    }
+  }
+  for (const std::string& rel : held)
+    answer["files"].push_back({{"file", shown(rel)},
+                               {"kind", nullptr},
+                               {"label", nullptr},
+                               {"by", nullptr},
+                               {"why", say("simplicial.msg.needs-permission").what()}});
+  return respond(200, "application/json", answer.dump());
+}
 
 ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& cli) {
   if (path == "/__paperboat/package/install" && request->method == "GET") {
