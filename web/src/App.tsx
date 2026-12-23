@@ -584,6 +584,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [theirs?.id, takes]);
   const localProject = useProject(
     state.engine,
+    !!state.starter.graph,
     () => flowFile({ name: state.engine }),
     [nodes, edges, state.loaded, state.engine, changes, kept, saved, runSettings],
     file?.path ?? "Untitled",
