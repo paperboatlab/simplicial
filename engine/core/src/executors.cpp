@@ -1,14 +1,11 @@
 // The core's run styles (executor.hpp): clock, once and steps.
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
 #include <optional>
 #include <set>
 #include <string>
-#include <variant>
 #include <vector>
 
 #include "paperboat/core/executor.hpp"
@@ -94,27 +91,13 @@ std::vector<StepReader> step_readers(Graph& g) {
   return out;
 }
 
-// Whether a monitor reads what it read before (a handle: the very same).
-bool same_reading(const toolkit::Values& a, const toolkit::Values& b) {
-  return std::ranges::equal(a, b, [](const auto& x, const auto& y) {
-    const toolkit::Value &v = x.second, &w = y.second;
-    if (x.first != y.first || v.index() != w.index()) return false;
-    if (const auto* number = std::get_if<double>(&v))
-      return std::bit_cast<std::uint64_t>(*number) == std::bit_cast<std::uint64_t>(std::get<double>(w));
-    if (const auto* text = std::get_if<std::string>(&v)) return *text == std::get<std::string>(w);
-    if (const auto* list = std::get_if<toolkit::Vector>(&v)) return *list == std::get<toolkit::Vector>(w);
-    if (const auto* table = std::get_if<toolkit::Table>(&v)) return *table == std::get<toolkit::Table>(w);
-    return std::get<toolkit::Handle>(v).data == std::get<toolkit::Handle>(w).data;
-  });
-}
-
 // The last frame's `samples` (the pass's), with each monitor that reads something else since (`read`: what it did at
 // the pass) sampled again: a Graph or a Scope, whose sample already went, gets one more at the same time.
 Samples as_left(Run& run, const std::vector<StepReader>& readers, const std::vector<toolkit::Values>& read,
                 Samples samples) {
   for (std::size_t i = 0; i < readers.size(); ++i) {
     run.pass_over(readers[i].carried);
-    if (same_reading(read[i], run.inputs_of(*readers[i].monitor))) continue;
+    if (same_values(read[i], run.inputs_of(*readers[i].monitor))) continue;
     for (auto& sample : run.emit_scope_samples(run.pass_over(std::vector<Node*>{readers[i].monitor}))) {
       const auto old = std::ranges::find(samples, sample.series, &Sample::series);
       if (old == samples.end()) samples.push_back(std::move(sample));
