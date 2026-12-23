@@ -180,6 +180,29 @@ TEST_CASE("process: run_stream hands over output a line at a time and returns th
   CHECK(lines[1] == "two");
 }
 
+#ifndef _WIN32
+// A failed command's last line is why it failed, so what a child says as it ends is heard too (#619). The first line's
+// handler holds until the child is gone: the rest is then in the pipe when the runner finds that it ended.
+TEST_CASE("process: run_stream hands over what its child said as it ended") {
+  const fs::path go = fs::temp_directory_path() / ("pb_last_words_" + std::to_string(::getpid()));
+  fs::remove(go);
+  std::vector<std::string> lines;
+  const int code = ProcessRunner::run_stream(
+      {"sh", "-c", "echo $$; while [ ! -e \"$0\" ]; do sleep 0.01; done; echo no network >&2; exit 1", go.string()}, {},
+      {}, [&](std::string_view, std::string_view line) {
+        lines.emplace_back(line);
+        if (lines.size() > 1) return;
+        const int child = std::stoi(lines[0]);
+        std::ofstream(go) << "";
+        CHECK(wait_for([&] { return !ProcessRunner::is_alive(child); }));
+      });
+  fs::remove(go);
+  CHECK(code == 1);
+  REQUIRE(lines.size() == 2);
+  CHECK(lines[1] == "no network");
+}
+#endif
+
 TEST_CASE("process: run_stream ends its child when asked to stop") {
   std::stop_source stop;
   std::jthread asker([&] {
