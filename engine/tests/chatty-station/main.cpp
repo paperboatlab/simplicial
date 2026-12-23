@@ -21,8 +21,12 @@ struct Chatty final : tk::StationObject {
   explicit Chatty(const tk::Values&) {
     std::printf("LOG_SOLVER | info | made\n");
 #if !defined(_WIN32)
-    // a helper it leaves running, its stdout and stderr elsewhere: it must not hold the run's stdout open
-    if (std::system("sleep 3 < /dev/null > /dev/null 2>&1 &") != 0) std::perror("system");
+    // A helper it leaves running, its stdout and stderr elsewhere: it must not hold the run's stdout open. In the folder
+    // CHATTY names, it ends when core_test.cpp removes that folder (or after 30 s) and leaves `ended`, before it lets go
+    // of anything it holds
+    if (std::system("test -z \"$CHATTY\" || { : > \"$CHATTY/helper\"; (i=0; while [ -d \"$CHATTY\" ] && [ $i -lt 30 ]; "
+                    "do sleep 1; i=$((i + 1)); done; : > \"$CHATTY/ended\") < /dev/null > /dev/null 2>&1 & }") != 0)
+      std::perror("system");
 #endif
   }
   tk::Values read() const override { return {{"t", t}}; }
