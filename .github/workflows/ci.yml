@@ -46,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}  # the pull request's labels (full-ci), read when the run starts: a re-run sees a new one
           BASE: ${{ github.event.merge_group.base_sha }}  # empty off the merge queue
         run: |
-          scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows"
+          scripts/changed.sh "engine=engine,protocol,bin,scripts,commands.toml,:(glob)**/CMakeLists.txt,:(glob)**/*.cmake,.github/workflows,.github/actions"
 
   # the engine's ctest (quick) and, below, its browser tests (slow), each in two halves side by side, each building the
   # engine from main's ccache (a warm build is under a minute; after a change to the core's headers, 4). One job of
@@ -76,6 +76,7 @@ jobs:
           restore-keys: |
             ccache-engine-tests-
             ccache-engine-
+      - uses: ./.github/actions/cmake-downloads
       # with Wasmtime's C API, as a release: the engine loads toolkits' WebAssembly plugins (#412)
       - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"  # no warning in our own code (#306)
       # the optional toolkits' names, for the bundle check (scripts/check_bundle.py): the package index beside this one
@@ -144,6 +145,7 @@ jobs:
           restore-keys: |
             ccache-engine-e2e-${{ matrix.shard }}-
             ccache-engine-
+      - uses: ./.github/actions/cmake-downloads
       - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"
       # toolkits on a release install (#124), with Paperboat's release in the host as a user has it (paperboat#392): its
       # CLI, paperboatd and paperboat-station from the 0.6.0 deb, unpacked; its build image pulled by digest on first use
@@ -239,6 +241,7 @@ jobs:
         with:
           path: ~/.cache/simplicial-wasm
           key: wasm-toolchain-${{ hashFiles('scripts/wasm_toolchain.sh') }}
+      - uses: ./.github/actions/cmake-downloads
       # the run core and its tests as WebAssembly (the wasm-tests preset builds the same libraries as wasm), run
       # under the pinned Wasmtime (paperboat_core_tests)
       - run: PRESET=wasm-tests scripts/build_wasm.sh
@@ -305,6 +308,7 @@ jobs:
           restore-keys: ccache-station-host-
       - name: Toolchain (wasi-sdk 34, pinned)
         run: scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/cmake-downloads
       - run: scripts/test_station_host.sh
       # the results files the runs wrote (simplicial#465): pid-position.pbr is the one engine/bench/results keeps
       - if: ${{ !cancelled() }}
@@ -339,6 +343,7 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-bare-host-${{ github.sha }}
           restore-keys: ccache-bare-host-
+      - uses: ./.github/actions/cmake-downloads
       - run: scripts/check_bare_host.sh
       - if: ${{ !cancelled() }}
         run: ccache -s
