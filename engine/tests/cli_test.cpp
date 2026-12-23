@@ -769,6 +769,44 @@ TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes bui
 
 // A station's files are the user's: a .pst packed or unpacked over one keeps its mode, and never replaces a read-only
 // one (#608)
+TEST_CASE("station check unpacks a package into a new folder of its own and removes it", "[cli][package]") {
+  const fs::path base = fs::temp_directory_path() / ("pb_own_unpack_" + std::to_string(::getpid()));
+  const fs::path src = base / "src", tmp = base / "tmp", pkg = base / "cart.pst";
+  fs::remove_all(base);
+  fs::create_directories(src);
+  std::ofstream(src / "station.toml")
+      << "[station]\nformat = 0\nname = \"cart-pole\"\nversion = \"0.1.0\"\n"
+         "language = \"python\"\nrun = \"server.py\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"cart-pole\"\nimport = [\"math\"]\n";
+  std::ofstream(src / "server.py") << "\n";
+  REQUIRE(core::StationManager::pack_station(src, pkg, /*fast=*/true).ok);
+  std::ofstream(base / "torn.pst") << "not a package\n";
+
+  // a folder somebody else made under a name the check could be guessed to use: not the check's to write or remove
+  fs::create_directories(tmp / "pb_check_cart");
+  std::ofstream(tmp / "pb_check_cart" / "keep") << "somebody else's\n";
+  const auto left = [&] {
+    std::vector<std::string> names;
+    for (const auto& e : fs::directory_iterator(tmp)) names.push_back(e.path().filename().string());
+    return names;
+  };
+
+  const char* was = std::getenv("TMPDIR");
+  const std::optional<std::string> own = was ? std::optional<std::string>(was) : std::nullopt;
+  setenv("TMPDIR", tmp.c_str(), 1);
+  const auto good = core::StationManager::check_station(pkg, /*fast=*/true);
+  const auto after_good = left();
+  const auto torn = core::StationManager::check_station(base / "torn.pst", /*fast=*/true);
+  own ? setenv("TMPDIR", own->c_str(), 1) : unsetenv("TMPDIR");
+
+  CHECK(good.ok);
+  CHECK(after_good == std::vector<std::string>{"pb_check_cart"});
+  CHECK_FALSE(torn.ok);
+  CHECK(left() == std::vector<std::string>{"pb_check_cart"});
+  CHECK(fs::is_regular_file(tmp / "pb_check_cart" / "keep"));
+  fs::remove_all(base);
+}
+
 TEST_CASE("pack and unpack keep a file's mode and refuse a read-only one (#608)") {
   const fs::path root = fs::temp_directory_path() / ("pb_pack_modes_" + std::to_string(::getpid()));
   const fs::path src = root / "src", pkg = root / "a.pst", out = root / "out";
