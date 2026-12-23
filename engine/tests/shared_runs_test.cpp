@@ -2,11 +2,14 @@
 // stop it and only its starter's person may change it, it outlives a lost connection for a while, and what another
 // flow holds never reaches it. Sessions as the server makes them, without its sockets.
 
+#include <atomic>
 #include <chrono>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -15,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
+#include "paperboat/core/run_log.hpp"
 #include "paperboat/core/server.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "received.hpp"
@@ -60,6 +64,7 @@ class Connection {
     session_ = std::shared_ptr<core::Session>(
         new core::Session(station(),
                           [this](const std::string& text) {
+                            while (stalled_) std::this_thread::sleep_for(1ms);  // a socket that takes nothing for now
                             std::lock_guard lock(mutex_);
                             receive(got_, text);
                           },
@@ -70,10 +75,12 @@ class Connection {
         });
   }
   ~Connection() {
+    stalled_ = false;
     session_.reset();
     ending_.clear();  // joins
   }
 
+  void stall(bool stalled) { stalled_ = stalled; }
   void say(const json& message) { session_->on_message(message.dump()); }
   void show(const std::string& flow) { say({{"type", "flow.watch"}, {"flow", flow}}); }
   // the flow it shows, saved under another name
@@ -126,6 +133,7 @@ class Connection {
  private:
   core::SharedRuns& runs_;
   std::string id_;
+  std::atomic<bool> stalled_ = false;
   mutable std::mutex mutex_;
   std::vector<json> got_;
   std::vector<std::jthread> ending_;
@@ -181,7 +189,7 @@ TEST_CASE("anyone who shows a flow may stop its run, only its starter's person m
   const std::string run = b.wait("run.started").value().at("run");
   REQUIRE(b.wait("signal"));
 
-  b.say({{"type", "run.speed"}, {"run", run}, {"speed", 4}});          // not Bo's to change
+  b.say({{"type", "run.speed"}, {"run", run}, {"speed", 4}});  // not Bo's to change
   other_window.say({{"type", "run.speed"}, {"run", run}, {"speed", 2}});  // Ada's, from anywhere
   REQUIRE(b.wait("run.speed"));
   CHECK(a.wait("run.speed")->at("speed") == 2.0);
@@ -308,4 +316,86 @@ TEST_CASE("an unsaved flow's run is its own connection's, and another flow's var
   a.show("balance.psf");
   a.say({{"type", "variables.set"}, {"variables", variables(10)}});
   CHECK(a.shows() == 1.0);
+}
+
+TEST_CASE("one who comes late gets the run so far, and after its end the flow's last run") {
+  core::SharedRuns runs;
+  Connection a(runs, "a", ada), b(runs, "b", bo);
+  a.show("swing.psf");
+  a.run("swing.psf");
+  REQUIRE(a.wait("signal", [](const json& m) { return m.at("t") > 0.5; }));
+  b.show("swing.psf");
+  const auto first = b.wait("signal");
+  REQUIRE(first);
+  CHECK(first->at("t") < 0.05);  // from its start
+  CHECK(b.wait("signal", [](const json& m) { return m.at("t") > 0.7; }));  // and on
+  CHECK(b.heard("run.started").size() == 1);
+  a.say({{"type", "run.cancel"}});
+  REQUIRE(b.wait("run.finished"));
+
+  Connection later(runs, "c", bo);
+  later.show("swing.psf");
+  REQUIRE(later.wait("run.finished"));
+  CHECK(later.wait("run.started")->at("run") == b.wait("run.started")->at("run"));
+  CHECK(later.wait("signal")->at("t") < 0.05);
+  const auto had = later.count();
+  later.show("swing.psf");  // said again: nothing again
+  CHECK(later.count() == had);
+}
+
+TEST_CASE("a slow one gets no more for a while, then what it missed, and the run never waits for it") {
+  core::SharedRuns runs(30s, /*unsent=*/2000);
+  Connection a(runs, "a", ada), b(runs, "b", bo);
+  a.show("swing.psf");
+  b.show("swing.psf");
+  b.stall(true);
+  a.run("swing.psf");
+  CHECK(a.wait("signal", [](const json& m) { return m.at("t") > 1.0; }));
+  b.stall(false);
+  CHECK(b.wait("signal", [](const json& m) { return m.at("t") > 1.2; }));
+  a.say({{"type", "run.cancel"}});
+  REQUIRE(b.wait("run.finished"));
+  CHECK(b.heard("run.started").size() == 1);  // not from the start again
+  std::set<std::pair<std::string, double>> samples;
+  for (const auto& m : b.heard("signal"))
+    CHECK(samples.emplace(m.value("node", "") + "\n" + m.value("port", ""), m.at("t").get<double>()).second);
+  CHECK(b.at(b.count() - 1).at("type") == "run.finished");  // it ends as the run did
+}
+
+TEST_CASE("what is kept of a run covers the whole of it, more coarsely as it grows") {
+  core::RunLog log({.points = 8, .frames = 4, .lines = 3});
+  log.add({{"type", "run.queued"}, {"run", "run-1"}});
+  log.add({{"type", "run.started"}, {"run", "run-1"}});
+  for (int i = 0; i < 100; ++i) {
+    log.add({{"type", "signal"}, {"node", "see"}, {"t", i}, {"v", i}});
+    const json moved = {{"id", i % 3 == 0 ? "cart" : "pole"}, {i % 2 == 0 ? "x" : "y", i}};
+    log.add({{"type", "scene.patch"}, {"t", i}, {"entities", json::array({moved})}});
+    log.add({{"type", "log"}, {"text", std::to_string(i)}});
+    log.add({{"type", "run.progress"}, {"fraction", i / 100.0}});
+  }
+  std::map<std::string, std::vector<json>> kept;
+  json scene = json::object();
+  for (const auto& m : log.messages()) {
+    kept[m->at("type")].push_back(*m);
+    if (m->at("type") == "scene.patch")
+      for (const auto& e : m->at("entities")) scene[e.at("id").get<std::string>()].update(e);
+  }
+  CHECK(kept["run.queued"].empty());
+  CHECK(kept["run.started"].size() == 1);
+  REQUIRE(kept["signal"].size() >= 4);
+  CHECK(kept["signal"].size() <= 9);
+  CHECK(kept["signal"].front().at("t") == 0);
+  CHECK(kept["signal"].back().at("t") == 99);  // what it reads now
+  CHECK(kept["scene.patch"].size() <= 4);
+  CHECK(scene["cart"] == json{{"id", "cart"}, {"x", 96}, {"y", 99}});  // as after every move
+  CHECK(scene["pole"] == json{{"id", "pole"}, {"x", 98}, {"y", 97}});
+  REQUIRE(kept["log"].size() == 3);
+  CHECK(kept["log"].front().at("text") == "97");
+  REQUIRE(kept["run.progress"].size() == 1);
+  CHECK(kept["run.progress"].front().at("fraction") == 0.99);
+  const auto place = log.said();
+  CHECK(log.messages(place).empty());
+  log.add({{"type", "log"}, {"text", "more"}});
+  REQUIRE(log.messages(place).size() == 1);
+  CHECK(log.messages(place).front()->at("text") == "more");
 }
