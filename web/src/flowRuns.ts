@@ -1,7 +1,8 @@
 // What a run makes belongs to the flow that ran. The page keeps it by the ids of the flow's blocks, and two flows may
 // name their blocks alike: so each flow the page opens has a key (flowKeys), what its runs made is kept under it
 // (engine.ts), and a run's messages go to the flow that asked for the run (runRouter), whichever is on the canvas by
-// then. Pure; web/test/flowRuns.test.ts runs both.
+// then. A run that others may watch says its id on every message, and which flow it is of as the page told the station
+// with flow.watch. Pure; web/test/flowRuns.test.ts runs both.
 import type { OpenedFile } from "./hubs.ts";
 import type { ServerMsg } from "./protocol.ts";
 
@@ -28,45 +29,64 @@ export function flowKeys() {
 }
 
 /** Which flow each station message is about, for one connection. A run's messages are its flow's: the one on the canvas
- *  when the page asked for it (`ask`). `flowOf` says none for the station's own, which are for the flow on the canvas
- *  (`shown`). */
+ *  when the page asked for it (`ask`), or the one a watched run says it is of. `flowOf` says none for the station's own,
+ *  which are for the flow on the canvas (`shown`). */
 export function runRouter() {
   const runs = new Map<string, string>(); // run id → its flow
+  const others = new Set<string>(); // the runs this connection didn't start
+  const names = new Map<string, string>(); // a flow as the station was told it (flow.watch) → its key
+  let me: string | undefined; // who this connection is among those who watch runs (hello.person)
   let asked: string | undefined; // a graph.run sent and not yet answered
-  let last: string | undefined; // the flow of the run that started last
+  let last: string | undefined; // the flow of this connection's run that started last
   let going: string | undefined; // that run, until it has finished
   let sceneDue = false; // and its first scene has not come
   return {
+    hello(person: string | undefined) {
+      me = person;
+    },
+    /** The station is told that `flow`, which it knows as `name`, is the one shown. */
+    watch(name: string, flow: string) {
+      if (name) names.set(name, flow);
+    },
     ask(flow: string) {
       asked = flow;
     },
-    /** No run is going on this connection. */
+    /** No run of this connection's is going. */
     idle: () => going === undefined,
+    /** This connection didn't start `run`: another person did, or another window of the same one. */
+    theirs: (run: string) => others.has(run),
     flowOf(m: ServerMsg, shown: string): string | undefined {
-      switch (m.type) {
-        case "run.queued":
-        case "run.started": {
-          const flow = runs.get(m.run) ?? asked ?? shown;
+      if (m.type === "run.queued" || m.type === "run.started") {
+        const named = m.flow === undefined ? undefined : names.get(m.flow);
+        let flow = runs.get(m.run);
+        if (flow === undefined) {
+          // a watched run is this connection's when it asked for a run of that flow and the run is its person's
+          const mine = m.by === undefined || (asked !== undefined && m.by.person === me && (named ?? asked) === asked);
+          if (mine) {
+            flow = named ?? asked ?? shown;
+            asked = undefined;
+          } else {
+            others.add(m.run);
+            if (named !== undefined && named === asked && m.by?.person !== me) asked = undefined; // it has the flow
+            flow = named ?? shown;
+          }
           runs.set(m.run, flow);
-          asked = undefined;
-          if (m.type === "run.started") {
-            last = flow;
-            going = m.run;
-            sceneDue = true;
-          }
-          return flow;
         }
-        case "run.finished":
-          if (going === m.run) {
-            going = undefined;
-            sceneDue = false;
-          }
-          return runs.get(m.run);
-        case "run.progress":
-        case "run.sample_times":
-          return runs.get(m.run);
+        if (m.type === "run.started" && !others.has(m.run)) {
+          last = flow;
+          going = m.run;
+          sceneDue = m.by === undefined; // a watched run's scene says its run
+        }
+        return flow;
+      }
+      if (m.type === "run.finished" && going === m.run) {
+        going = undefined;
+        sceneDue = false;
+      }
+      const run = m.type !== "hello" && "run" in m ? m.run : undefined; // a hello's `run` is its settings
+      if (run !== undefined) return runs.get(run);
+      switch (m.type) {
         case "run.speed":
-          return m.run === undefined ? last : runs.get(m.run);
         case "signal":
         case "signals":
         case "node.state":

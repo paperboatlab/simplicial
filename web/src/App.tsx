@@ -15,6 +15,8 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   describe,
+  AskDialog,
+  type Ask,
   ConsoleWindow,
   DocsScope,
   HelpScope,
@@ -75,7 +77,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSS
 import { BoardPanel } from "./board/BoardPanel.tsx";
 import { dropBrowserLayout, openingLayout, useBoardLayout } from "./board/boardLayout.ts";
 import { monitorIdsOf, useBoardWiring } from "./board/boardWiring.ts";
-import { consoleLines, goingRun, useEngine } from "./engine.ts";
+import { consoleLines, goingRun, nameOf, someoneElses, useEngine } from "./engine.ts";
 import { flowKeys } from "./flowRuns.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { useNews } from "./news.ts";
@@ -139,7 +141,7 @@ import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { SaveResultsDialog, type SaveResultsAsk } from "./SaveResultsDialog.tsx";
 import { saveBody, savedText, whyNoResults, type ResultsChoice } from "./saveResults.ts";
-import { fidelity } from "./runNotch.ts";
+import { fidelity, runTakes } from "./runNotch.ts";
 import { Toolkits } from "./Toolkits.tsx";
 import {
   clearRecent,
@@ -274,7 +276,7 @@ const BOARD_HEIGHT = 330,
   BOARD_HEIGHT_KEY = "paperboat.height:simplicial.commander.board";
 
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
-  const { state, send, subscribe, log, open: openFlow, replay } = useEngine(URL_);
+  const { state, send, subscribe, log, open: openFlow, replay, rename: renameFlow } = useEngine(URL_);
   const notes = useToasts();
   // Podman starting, failing or lacking its machine, and a lease that runs natively (paperboat#663): said once, as toasts
   const engineEvents = useMemo(() => engineListen(subscribe), [subscribe]);
@@ -344,6 +346,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the run the station has going for this window, whichever flow is on the canvas; what it makes is that flow's
   const going = goingRun(state);
   const running = !!going;
+  // the flow stays editable while another person's run is watched: that is for the next run
+  const starting = running && !someoneElses(going, state.person);
+  const [askStop, setAskStop] = useState<{ run: string; ask: Ask } | null>(null);
+  const editedHere = useRef(0); // when this window last sent an edit of a live flow
+  useEffect(() => setAskStop((asked) => (asked && asked.run === going?.id ? asked : null)), [going?.id]);
   // the workspace (a folder or a hub, the page's server's: hubs.ts), below; an example's (its URL, or its folder as the
   // server knows it: `example`) can't be edited or saved, only run (paperboat#75). Its banner offers Copy: the URL's
   // example, else the server's (PAPERBOAT_EXAMPLE, paperboat#85), so a window opened without ?example= has it too.
@@ -357,7 +364,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [state.workspace, state.connection, ws?.root, send]);
   const example = !!EXAMPLE || !!ws?.example;
   const opened = EXAMPLE ?? (ws?.example?.id ? { id: ws.example.id, name: ws.example.name, to: undefined } : null);
-  const editReason = editLock({ running, noStation: WITHOUT, example, waits: WAITS });
+  const editReason = editLock({ running: starting, noStation: WITHOUT, example, waits: WAITS });
   // The Flow canvas: its blocks and wires (what a run sends), the level open on it, undo, and what its menus do.
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Wire>([]);
@@ -443,6 +450,17 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const root = file && rootOf(file);
     return root ? { root, path: file.path } : null;
   }, [file]);
+  // a flow as the station knows it (graph.run's flow_file): a shared hub's people name it by its path in the hub, and
+  // the station knows where that is; "" for one with no place
+  const stationPath = (at: OpenedFile | null): string => {
+    if (!at) return "";
+    if (GUEST) return at.path;
+    const root = rootOf(at);
+    const dir = root?.hub ? hubOf(root.hub)?.path : root?.folder;
+    return dir ? `${dir}/${at.path}` : "";
+  };
+  const flowPath = stationPath(file);
+  useEffect(() => renameFlow(flowPath), [flowPath, renameFlow]);
   // The window's station as found (its place, version, sha256; `at`: the hub or folder it is in) and the header the file gets.
   const [home, setHome] = useState<(Place & { at?: Root }) | null>(null);
   const [ref, setRef] = useState<StationRef>({ name: "" });
@@ -493,10 +511,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         flow: doc.flow,
         station: doc.paperboat === 0 ? (doc.station_objects ?? null) : null,
         variables: doc.variables ?? [],
+        named: stationPath(at),
       });
     } else {
       const o = onStarter(doc, state.starter, state.objects.length ? state.objects : null, label);
-      openFlow({ key, flow: o.flow, station: o.station, variables: o.variables });
+      openFlow({ key, flow: o.flow, station: o.station, variables: o.variables, named: stationPath(at) });
       misfits = o.misfits;
     }
     setKept(misfits);
@@ -537,10 +556,29 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setBoard,
     scratchpad: GUEST && home?.name === "scratchpad" && !home.path,
     settings: { overrides: { ...changes.overrides, variables: undefined }, runSettings },
+    edited: () => (editedHere.current = Date.now()),
   });
   const { live: liveFlow } = sharing;
   const lock = editReason || liveFlow?.lock || (autoJoin && !liveFlow ? "Joining the live flow" : "");
   useCanvasSync(state, nodes, edges, setNodes, setEdges, fitFlow, !!liveFlow);
+  // an edit of yours while another person's run goes is for the next one: said once for each run
+  const theirs = running && someoneElses(going, state.person) ? going! : undefined;
+  const takes = useMemo(
+    () => (theirs ? runTakes(resolveMasks(toGraph(nodes, edges, state.loaded?.flow)), state.variables) : ""),
+    [theirs?.id, nodes, edges, state.loaded, state.variables],
+  );
+  const watched = useRef<{ run: string; takes: string; told?: boolean }>(undefined);
+  useEffect(() => {
+    if (!theirs) return void (watched.current = undefined);
+    const was = watched.current;
+    if (was?.run !== theirs.id) return void (watched.current = { run: theirs.id, takes });
+    if (was.takes === takes) return;
+    was.takes = takes;
+    // in a live flow, another's edit changes it too: only your own is news
+    if (was.told || (liveFlow && Date.now() - editedHere.current > 1000)) return;
+    was.told = true;
+    notes.show(toast("simplicial.msg.next-run", { who: nameOf(theirs.by!) }));
+  }, [theirs?.id, takes]);
   const localProject = useProject(
     state.engine,
     () => flowFile({ name: state.engine }),
@@ -1349,15 +1387,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (mode === "commander" && hid("bd")) fit.toggle("bd", false); // a run is watched on the Board
     send({
       type: "graph.run",
-      // a shared hub's people name the flow by its path in the hub: the station knows where that is
-      flow_file:
-        file && GUEST
-          ? file.path
-          : file && pickRoot?.hub.path
-            ? `${pickRoot.hub.path}/${file.path}`
-            : !file && launchFlow.current
-              ? undefined
-              : "",
+      flow_file: !file && launchFlow.current ? undefined : stationPath(file),
       graph: resolveMasks(toGraph(nodes, edges, state.loaded?.flow)),
       ...(state.station ? { station: state.station } : {}),
       ...(Object.keys(runSettings).length ? { settings: runSettings } : {}),
@@ -1409,11 +1439,21 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes,
     failed,
   });
-  const cancel = () => send({ type: "run.cancel" });
+  // another person's run is stopped after asking; your own, from whichever window, at once
+  const cancel = () => {
+    const run = going;
+    if (!run?.by) return send({ type: "run.cancel" });
+    const stop = () => send({ type: "run.cancel", run: run.id });
+    if (!someoneElses(run, state.person)) return stop();
+    const title = `${nameOf(run.by)} is running ${fileName}. Stop it?`;
+    setAskStop({ run: run.id, ask: { title, ok: "Stop", safe: true, run: stop } });
+  };
   /** The next run's settings (the run notch's, Run settings…): a new speed reaches the run in progress at once. */
   const setRun = (next: RunSettings) => {
     const speed = (s: RunSettings) => s.speed ?? state.runDefaults.speed ?? 0;
-    if (running && speed(next) !== speed(runSettings)) send({ type: "run.speed", speed: speed(next) });
+    // another person's run goes at its starter's speed
+    if (going && !someoneElses(going, state.person) && speed(next) !== speed(runSettings))
+      send({ type: "run.speed", speed: speed(next), ...(going.by ? { run: going.id } : {}) });
     setRunSettings(next);
   };
   const errors = state.logs.filter((l) => l.level === "error").length;
@@ -1759,6 +1799,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     <RunNotch
       run={going ?? state.run ?? null}
       running={running}
+      person={state.person}
       whyNot={whyNot}
       onRun={run}
       waits={WAITS ? waitsShort(CHANGED) : undefined}
@@ -2110,7 +2151,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 list={state.variables}
                 values={state.varValues}
                 error={state.varError}
-                locked={running || WITHOUT || example}
+                locked={starting || WITHOUT || example}
                 readOnly={example ? READ_ONLY : liveFlow?.lock || undefined}
                 onHover={setHoverVar}
                 renameError={(from, to) => {
@@ -2173,6 +2214,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             onClose={() => setResultsAsk(null)}
           />
         )}
+        {askStop && <AskDialog ask={askStop.ask} onClose={() => setAskStop(null)} />}
         {runDialog && (
           <RunSettingsDialog
             defaults={state.runDefaults}

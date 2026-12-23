@@ -39,6 +39,28 @@ test("a run lost with the station fails as well; a saved failed run opened does 
   assert.deepEqual(news(open, { ...open, run: { id: "record", progress: 1, status: "failed" } }), []);
 });
 
+test("a watched run: who failed or dropped it, and to its starter who stopped it", () => {
+  const ada = { person: "p1", name: "Ada" },
+    bo = { person: "p2", name: "Bo" };
+  const theirs = { ...running, person: "p2", run: { ...running.run, by: ada } };
+  const [failed] = news(theirs, { ...theirs, run: { ...theirs.run, status: "failed" }, failed: ["inertia"] });
+  assert.equal(failed.title, "Ada's run failed");
+  assert.match(failed.detail!, /^inertia failed/);
+  const [gone] = news(theirs, { ...theirs, run: { ...theirs.run, status: "cancelled", abandoned: true } });
+  assert.deepEqual([gone.title, gone.detail], ["Ada's run stopped", "Ada disconnected"]);
+  // somebody stopping it is nothing to tell its watchers
+  assert.deepEqual(news(theirs, { ...theirs, run: { ...theirs.run, status: "cancelled", stoppedBy: bo } }), []);
+  const own = { ...running, person: "p1" };
+  const [stopped] = news(own, { ...own, run: { ...own.run, status: "cancelled", stoppedBy: bo } });
+  assert.equal(stopped.title, "Bo stopped your run");
+  // lost with the station, it may go on: only the station's own toast
+  const lost = news(theirs, { ...theirs, connection: "closed", run: { ...theirs.run, status: "failed" } });
+  assert.deepEqual(
+    lost.map((n) => n.about),
+    ["station"],
+  );
+});
+
 // paperboat#258: a toolkit installed, updated or removed anywhere
 const cart = {
   ...open,

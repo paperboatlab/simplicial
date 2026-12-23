@@ -1,7 +1,7 @@
 // The run notch at rest (simplicial#204): the run's state as its key visual, and the fidelity in words.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failureShown, fidelity, peekOf } from "../src/runNotch.ts";
+import { aheadOf, failureShown, fidelity, ownerOf, peekOf, runTakes, stopsIn } from "../src/runNotch.ts";
 import type { RunState } from "../src/engine.ts";
 
 const run = (status: RunState["status"], progress: number, simTime?: number): RunState => ({
@@ -95,4 +95,42 @@ test("a station reservation can be cancelled before the run starts", async () =>
   const running = reduce(waiting, { type: "run.started", run: "next" });
   assert.ok(!running.run?.waiting);
   assert.equal(running.run?.status, "running");
+});
+
+const ada = { person: "p1", name: "Ada", color: 2 };
+
+test("a watched run leads with its starter's disc; your own window's says nothing", () => {
+  assert.equal(ownerOf(run("running", 0.4), "p2"), undefined);
+  const theirs = { ...run("running", 0.4), by: ada };
+  assert.deepEqual(ownerOf(theirs, "p2"), { name: "Ada", color: 2, label: "Ada's run" });
+  assert.deepEqual(peekOf(theirs, 6, null, "p2").owner?.name, "Ada");
+  assert.equal(ownerOf(theirs, "p1")?.label, "Your run in another window");
+  // a station that isn't shared names nobody: the other window is yours
+  assert.equal(ownerOf({ ...theirs, by: { person: "p1" } }, "p1")?.name, "You");
+});
+
+test("a run that waits says after whose it comes", () => {
+  const waiting = { ...run("running", 0), waiting: true, after: ada };
+  assert.equal(aheadOf(waiting, "p2")?.label, "Ada's run");
+  assert.equal(aheadOf(waiting, "p1")?.label, "Your run");
+  const peek = peekOf(waiting, 6, null, "p2");
+  assert.equal(peek.text, "after");
+  assert.equal(peek.owner?.name, "Ada");
+});
+
+test("a run whose starter is gone counts down, their disc as for a lost connection", () => {
+  const lost = { ...run("running", 0.4), by: ada, stopsAt: 100_000 };
+  assert.equal(stopsIn(lost, 76_500), 24);
+  assert.equal(stopsIn(lost, 101_000), 0);
+  const peek = peekOf(lost, 6, null, "p2", 76_500);
+  assert.deepEqual([peek.text, peek.unit, peek.owner?.state], ["in 24", "s", "lost"]);
+});
+
+test("an edit counts for the next run; a place or a tunable value doesn't", () => {
+  const graph = { nodes: [{ id: "g", type: "gain", params: { k: 2 }, pos: [0, 0] as [number, number] }], edges: [] };
+  const kp = { name: "Kp", type: "number" as const, value: 4, tunable: true };
+  const was = runTakes(graph, [kp]);
+  assert.equal(runTakes({ ...graph, nodes: [{ ...graph.nodes[0], pos: [9, 9] }] }, [{ ...kp, value: 12 }]), was);
+  assert.notEqual(runTakes({ ...graph, nodes: [{ ...graph.nodes[0], params: { k: 3 } }] }, [kp]), was);
+  assert.notEqual(runTakes(graph, [{ ...kp, tunable: false }]), was);
 });
