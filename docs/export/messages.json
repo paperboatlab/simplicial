@@ -39,6 +39,54 @@
       "fix": "The Console (Ctrl `) has the block's words; fix it and run again."
     },
     {
+      "id": "simplicial.msg.others-run-failed",
+      "level": "error",
+      "from": "page",
+      "title": "{who}'s run failed",
+      "detail": "{why} · see the Console",
+      "params": {
+        "who": "Somebody",
+        "why": "what stopped it"
+      },
+      "meaning": "A run somebody else started on the flow you show ended in a fault. Your flow and your files are untouched.",
+      "fix": "The Console has the reason. Anybody who has the flow open can run it again."
+    },
+    {
+      "id": "simplicial.msg.others-run-disconnected",
+      "level": "warning",
+      "from": "page",
+      "title": "{who}'s run stopped",
+      "detail": "{who} disconnected",
+      "params": {
+        "who": "Somebody"
+      },
+      "meaning": "The person whose run you were watching lost their connection, or signed out, and nobody of theirs held the run: it was stopped.",
+      "fix": "Run the flow yourself, if you need the rest of it."
+    },
+    {
+      "id": "simplicial.msg.your-run-stopped",
+      "level": "warning",
+      "from": "page",
+      "title": "{who} stopped your run",
+      "params": {
+        "who": "Somebody"
+      },
+      "meaning": "Anybody who has a flow open may stop the run that goes on it, after being asked.",
+      "fix": "Run it again, or ask them why."
+    },
+    {
+      "id": "simplicial.msg.next-run",
+      "level": "done",
+      "from": "page",
+      "title": "Counts for the next run",
+      "detail": "{who}'s run goes on as it started",
+      "params": {
+        "who": "Somebody"
+      },
+      "meaning": "You changed a flow while somebody else's run of it goes. The run keeps the flow it started with; only a tunable variable's value reaches it.",
+      "fix": "Nothing to do: your change is in the flow and counts from the next run."
+    },
+    {
       "id": "simplicial.msg.station-not-started",
       "level": "error",
       "from": "page",
