@@ -72,7 +72,12 @@ auto guarded_http(F f) {
         response = refuse(400, say("simplicial.msg.bad-request", {{"why", err.what()}}));
       }
     }
-    if (response) response->headers[kServerHeader] = server_id();
+    if (response) {
+      response->headers[kServerHeader] = server_id();
+      // a connection gets one answer, and the answer says so: a client that keeps connections would else send its next
+      // request on one that is closing (#712)
+      response->headers["Connection"] = "close";
+    }
     return response;
   };
 }
