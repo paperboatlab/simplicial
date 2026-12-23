@@ -26,10 +26,11 @@ export const cantFindNotice = (
   ],
 });
 
-/** In E1's place in a shared hub, for a flow whose station only the host can start (stationLink.hostsFolder). */
+/** In E1's place in a shared hub, for a flow whose station is a folder of the hub (stationLink.hostsFolder): the host's
+ *  alone, whether it runs for them or not. */
 export const hostStationNotice = (made: StationRef, without: () => void): Notice => ({
-  title: `${named(made)} is not started`,
-  text: [say("simplicial.msg.host-only", { what: "start it" }).title],
+  title: `${named(made)} is a station folder`,
+  text: [say("simplicial.msg.host-only", { what: "use it" }).title],
   actions: [{ label: "Open without a station", run: without }, { label: "Cancel" }],
 });
 

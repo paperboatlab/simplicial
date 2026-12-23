@@ -26,10 +26,10 @@ test("E1: Find the station… only in a hub; Open without a station; Cancel last
   assert.match(outside.text[0], /^f\.psf is a flow on cart\. No station called cart/);
 });
 
-test("a shared hub's station folder: not started, the host's to start, with no key to find another", () => {
+test("a shared hub's station folder: the host's to use, with no key to find another", () => {
   const n = hostStationNotice({ name: "furuta" }, none);
-  assert.equal(n.title, "furuta is not started");
-  assert.deepEqual(n.text, ["Only the host can start it."]);
+  assert.equal(n.title, "furuta is a station folder");
+  assert.deepEqual(n.text, ["Only the host can use it."]);
   assert.deepEqual(labels(n), ["Open without a station", "Cancel"]);
 });
 
