@@ -537,7 +537,8 @@ class Block {
 
   // Breakpoints (#158 review, Simulink's): the next time after `t` where its output jumps on its own, known ahead
   // (a Pulse's next edge). A run on a solver ends a step there, as at a rate's hit, so no step holds a whole pulse
-  // that a crossing would miss. Infinity (the default): none.
+  // that a crossing would miss. Infinity (the default): none. A block whose output jumps there computes it at the time
+  // toolkit/breaks.hpp's Breaks gives, or a step can use the value from the wrong side of the jump.
   virtual double next_breakpoint(double /*t*/) const { return std::numeric_limits<double>::infinity(); }
 
   // The seed a random block draws from: the one it was given or, given none, the one it drew. The run reports it
