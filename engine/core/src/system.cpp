@@ -24,6 +24,7 @@
 #include <paperboat/toolkit/series_data.hpp>
 
 #include "../../toolkit/src/base/series_shared.hpp"
+#include "../../toolkit/src/common.hpp"
 #include "paperboat/core/executor.hpp"
 #include "paperboat/core/page.hpp"
 #include "paperboat/core/sample.hpp"
@@ -256,15 +257,16 @@ void* host_user = nullptr;
 double host_input(int32_t run, int32_t input, double t) { return host_fn ? host_fn(host_user, run, input, t) : 0.0; }
 
 // A system run's input, as a source block: f(t), evaluated at every step of the run's solver, and with a table's
-// rows as breakpoints, so no step goes past a corner.
+// rows as breakpoints, so no step goes past a corner. A held table jumps at its rows: it is read as a Pulse is at its
+// edges (tk::Breaks), since a step of the grid can start a rounding short of its row, and one ends on the next.
 class InputBlock final : public tk::Block {
  public:
   InputBlock(const Input& input, int32_t run, int32_t index) : input_(input), run_(run), index_(index) {}
   tk::Values step(const tk::Context& ctx, const tk::Values&) override {
-    return {{"y", input_.kind == Input::Kind::Table
-                      ? tk::table_at<tk::TableUse::SystemInput>(input_.times, input_.values,
-                                                                input_.interpolation == PB_TABLE_HOLD, ctx.t)
-                      : host_input(run_, index_, ctx.t)}};
+    if (input_.kind != Input::Kind::Table) return {{"y", host_input(run_, index_, ctx.t)}};
+    const bool hold = input_.interpolation == PB_TABLE_HOLD;
+    const double t = hold ? breaks_.at(ctx.t, ctx.minor, [this](double x) { return next_breakpoint(x); }) : ctx.t;
+    return {{"y", tk::table_at<tk::TableUse::SystemInput>(input_.times, input_.values, hold, t)}};
   }
   bool stateless() const override { return true; }
   double next_breakpoint(double t) const override {
@@ -276,6 +278,7 @@ class InputBlock final : public tk::Block {
  private:
   const Input& input_;
   int32_t run_, index_;
+  tk::Breaks breaks_;
 };
 
 constexpr const char* kSystemNode = "system";
