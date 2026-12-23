@@ -575,12 +575,18 @@ std::vector<Route> hub_routes() {
       [](ix::HttpResponsePtr (*route)(const std::string&, const ix::HttpRequestPtr&, const std::string&)) {
         return [route](const Ask& a) { return route(a.path, a.request, a.cli); };
       };
+  // a guest's make and pack are the same routes, on the shared hub's files only
+  const auto make_or_pack = [](const Ask& a) {
+    return a.gateway.active ? shared_package_route(a) : package_route(a.path, a.request, a.cli);
+  };
   return {
       {"/__paperboat/launcher", exact, here, launcher, false},
       {"/__paperboat/examples", exact, here, example_list, true},
       {"/__paperboat/example/open", exact, here, example_open_or_copy, false},
       {"/__paperboat/example/copy", exact, here, example_open_or_copy, true},
       {"/__paperboat/station/", prefix, here, subject(station_route), false},
+      {"/__paperboat/package/make", exact, here, make_or_pack, true},
+      {"/__paperboat/package/pack", exact, here, make_or_pack, true},
       {"/__paperboat/package/", prefix, here, subject(package_route), false},
       {"/__paperboat/subsystems", exact, here, subsystem_shelf, false},
       {"/__paperboat/workspace", exact, here, workspace_route, true},

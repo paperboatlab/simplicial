@@ -340,9 +340,12 @@ export async function installMade(folder: string, onLine?: (line: string) => voi
   ).json()) as { id: number };
   return waitInstall(id, folder.slice(folder.lastIndexOf("/") + 1), onLine); // what it put in: the made toast says it
 }
-/** Save as .pbpkg…: `package pack` the made folder into `to`; the CLI's line ("packed …"). */
-export const packPackage = async (folder: string, to: string): Promise<string> =>
-  (await (await ask("/__paperboat/package/pack", page({ folder, to }))).text()).trim();
+/** Save as .pbpkg…: `package pack` the made folder into `to`; the CLI's line ("packed …"). A shared hub's guest is told
+ *  the file too: it goes to the hub's top under the next free name. */
+export const packPackage = async (folder: string, to: string): Promise<string | { line: string; file: string }> => {
+  const r = await ask("/__paperboat/package/pack", page({ folder, to }));
+  return GUEST ? r.json() : (await r.text()).trim();
+};
 /** The block library's Subsystems shelf: the .pss files packages installed (paperboat#259, #282), each read as a .pss
  *  is (one this page can't open is left out); none when the page has no server of its own. */
 export async function listSubsystems(): Promise<ShelfPss[]> {

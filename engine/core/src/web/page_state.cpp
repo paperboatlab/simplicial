@@ -224,6 +224,27 @@ fs::path shared_root(const GatewayContext& gateway) {
   return canonical_or_normal(current_workspace.value("root", ""));
 }
 
+// Taken: a folder or a [packages] entry has the name. Refused: hub.toml names that folder (or one in it, or around it) as
+// a package's, can't be read, or packages/ is a link or a file.
+PackagePlace place_for_package(const fs::path& root, const std::string& name) {
+  std::error_code ec;
+  const auto packages = fs::symlink_status(root / "packages", ec);
+  if (packages.type() != fs::file_type::not_found && !fs::is_directory(packages)) return PackagePlace::refused;
+  if (fs::symlink_status(root / "packages" / name, ec).type() != fs::file_type::not_found) return PackagePlace::taken;
+  const Packages declared = declared_packages(root);
+  if (declared.unknown) return PackagePlace::refused;
+  try {
+    if (const toml::table toml = toml::parse_file(hub_toml(root).string()); toml["packages"][name])
+      return PackagePlace::taken;
+  } catch (const toml::parse_error&) {
+    return PackagePlace::refused;
+  }
+  const std::string rel = lower_ascii("packages/" + name);
+  for (const std::string& dir : declared.folders)
+    if (dir.empty() || under_dir(rel, dir) || under_dir(dir, rel)) return PackagePlace::refused;
+  return PackagePlace::free;
+}
+
 ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& path, const ix::HttpRequestPtr& request,
                            const std::string& remote, const GatewayContext& gateway) {
   const auto route = std::find_if(table.begin(), table.end(), [&](const Route& r) {
