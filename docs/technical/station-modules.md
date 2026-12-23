@@ -1,4 +1,4 @@
-# Station modules and the ABI
+# Station modules
 
 What a station looks like to its host.
 

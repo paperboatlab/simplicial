@@ -11,4 +11,4 @@ In practice: use **Mux** and **Demux** to build and split vectors, and **In** an
 ## See also
 
 - [[guides/write/add-and-wire-blocks]]
-- [[reference/blocks]]
+- [[reference/blocks/index|Blocks]]

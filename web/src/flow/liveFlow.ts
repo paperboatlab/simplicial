@@ -38,6 +38,8 @@ type Options = View & {
   setVariables: (variables: Variables) => void;
   setNodes: (nodes: FlowNode[]) => void;
   setEdges: (edges: Wire[]) => void;
+  /** An edit of this window's own was sent: one that arrives from another's isn't. */
+  edited?: () => void;
 };
 type Draft = { base: LiveDocument | Graph; document: StationFlow };
 const changedDraft = "The file changed since this draft. Download the draft to keep both.";
@@ -416,6 +418,7 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
         if (same(before, after)) return;
         history.add({ before, after });
         send({ before, after });
+        o.edited?.();
       } catch (e) {
         // A gesture outside the pilot (such as grouping) can fail
         // before there is an encodable step. Keep that canvas too.
@@ -436,6 +439,7 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
         if (!edit) return render();
         send(edit);
         paint(edit.after);
+        o.edited?.();
       } catch (e) {
         reject(e);
       }

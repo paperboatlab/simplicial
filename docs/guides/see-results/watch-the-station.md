@@ -9,14 +9,13 @@ Use this to see the simulated objects move.
 
 The objects follow the playhead of the replay.
 
-> [!note] Screenshot placeholder: simplicial-watch-the-station-3d
-> **Shows:** the Station panel in 3D.
->
-> **State:** the Cart-Pole example, replay paused mid run.
->
-> **Label:** 1 3D and Graph, 2 Grid, 3 an object.
->
-> **Crop:** the Station panel. Light and dark.
+> [!note] Picture: simplicial-watch-the-station-3d
+> **Shows:** the Station page in 3D during a replay.
+> **State:** the example 02 Cart-Pole, run once, the replay paused at about 1 s; the grid on; Navigator on the Station page.
+> **Labels:** 1 3D and Graph, 2 Grid
+> **Crop:** the Station panel and the run controls.
+> **Alt:** A cart with a leaning pole on a rail in a 3D view.
+> **Caption:** During the replay the Station page shows the scene at the time of the line.
 
 ## Variations
 

@@ -8,8 +8,9 @@ import { missing, sleep, startApp, tempDir, testEnv } from "./harness.ts";
 
 const OPENS = 12; // a fit too soon shows in about one open of two
 
-test("a flow with a subsystem opens fitted to all of it", { skip: missing, timeout: 180_000 }, async () => {
-  const tmp = tempDir("subsystem-fit");
+/** The app on sub.psf: a block, and a subsystem with one block inside. */
+async function subApp(tag: string) {
+  const tmp = tempDir(tag);
   const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
   fs.writeFileSync(
@@ -27,11 +28,16 @@ test("a flow with a subsystem opens fitted to all of it", { skip: missing, timeo
       },
     }),
   );
-  const app = await startApp(tmp, { folder, env: testEnv(tmp) });
+  return startApp(tmp, { folder, env: testEnv(tmp) });
+}
+
+const node = (id: string) => `document.querySelector('.pg-flow .react-flow__node[data-id="${id}"]')`;
+
+test("a flow with a subsystem opens fitted to all of it", { skip: missing, timeout: 180_000 }, async () => {
+  const app = await subApp("subsystem-fit");
   const { page } = app;
   try {
     const { cmd, run, until, settled } = page;
-    const node = (id: string) => `document.querySelector('.pg-flow .react-flow__node[data-id="${id}"]')`;
     // both inside the canvas, and as far from its left edge as from its right
     const fitted = `(() => {
       const c = document.querySelector(".pg-flow .react-flow").getBoundingClientRect();
@@ -48,6 +54,34 @@ test("a flow with a subsystem opens fitted to all of it", { skip: missing, timeo
       await sleep(200); // and it stays
       assert.equal(await run(fitted), true, `the view round both, open ${open}`);
     }
+  } finally {
+    await app.stop();
+  }
+});
+
+test("in a subsystem, Esc clears the selection, and the next Esc leaves it", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const app = await subApp("subsystem-esc");
+  const { run, until, settled, mouse, key } = app.page;
+  const esc = () => key("Escape", "Escape", 27);
+  const selected = `${node("inside")}?.classList.contains("selected")`;
+  try {
+    await app.page.cmd("Page.navigate", { url: app.url("sub.psf") });
+    await until("the flow", node("sub"), 40000);
+    await settled();
+    await mouse(node("sub"), 2);
+    await until("inside it", `${node("inside")} && !${node("sine")}`);
+    await settled();
+    await mouse(node("inside")); // selected, and the keyboard's on it
+    await until("the block selected", selected);
+    await esc();
+    await until("nothing selected", `!${selected}`);
+    await settled();
+    assert.equal(await run(`!!${node("inside")} && !${node("sine")}`), true, "still inside");
+    await esc();
+    await until("out of it", node("sine"));
   } finally {
     await app.stop();
   }

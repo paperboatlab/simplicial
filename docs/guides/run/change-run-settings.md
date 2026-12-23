@@ -1,4 +1,4 @@
-# Change run settings
+# Change the run settings
 
 Use this to set how long a run lasts and how accurately it is computed.
 
@@ -11,14 +11,13 @@ Use this to set how long a run lasts and how accurately it is computed.
 
 The flow keeps in its file only what differs from its station.
 
-> [!note] Screenshot placeholder: simplicial-change-run-settings-dialog
-> **Shows:** the Run settings dialog.
->
-> **State:** solver RK45 chosen.
->
-> **Label:** 1 Time, 2 Output, 3 Solver, 4 Reset to the station's.
->
-> **Crop:** the dialog. Light and dark.
+> [!note] Picture: simplicial-change-run-settings-dialog
+> **Shows:** the Run settings with the solver RK45 chosen, so that its tolerances show.
+> **State:** `motor-speed.psf`; {menu}`Run > Run settings…` open; the solver RK45 chosen; nothing else changed.
+> **Labels:** 1 Time, 2 Output, 3 Solver, 4 Reset to the station's
+> **Crop:** the dialog.
+> **Alt:** The Run settings with the sections Time, Output and Solver.
+> **Caption:** The run settings belong to the flow. The solver decides which of the last rows you see.
 
 ## Variations
 

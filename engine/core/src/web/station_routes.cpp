@@ -62,6 +62,18 @@ int running_host(const fs::path& package, const std::string& sha256) {
   return 0;
 }
 
+// The record of the `start` just launched as `pid`: its port, and a package's path and digest, are taken from now on,
+// while it unpacks and builds (#655).
+void claim(StartingStation start, int pid) {
+  start.pid = pid;
+  start.state = "starting";
+  start.stage = "prepare";
+  start.started_at_ms = 0;
+  start.error.clear();
+  start.missing.clear();
+  StationManager::claim_start_record(start);
+}
+
 }  // namespace
 
 // A flow's station (plans/2026-11-26_12-55_psf_pst_rework.md), for this computer only:
@@ -159,7 +171,8 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
             {platform::exe_path().string(), "start", installing.dir.string(), "--port", std::to_string(port)}, {}, {},
             start_log(port));
         if (pid <= 0) return fail("can't start " + installing.name);
-        StationManager::remove_start_record(installing.pid);  // the new start writes its own
+        claim(installing, pid);
+        StationManager::remove_start_record(installing.pid);
         busy = false;
       } catch (const std::exception& err) {
         fail(std::string("the install stopped: ") + err.what());
@@ -203,9 +216,16 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   // `asked=1`: a person pressed Start or Run. Without it a flow was opened, and a station written in code starts only
   // when it is what a person started here before; else the page is told that it waits (by_itself.cpp).
   const bool asked = query(request->uri, "asked") == "1";
-  if (!asked && target.extension() != ".pst" && !StationManager::starts_by_itself(target))
-    return respond(200, "application/json",
-                   json{{"waits", true}, {"changed", StationManager::changed_since_start(target)}}.dump());
+  if (!asked && target.extension() != ".pst" && !StationManager::starts_by_itself(target)) {
+    json waits{{"waits", true}, {"changed", StationManager::changed_since_start(target)}};
+    if (const std::string out = StationManager::link_leading_out(target); !out.empty()) waits["out"] = out;
+    return respond(200, "application/json", waits.dump());
+  }
+  // from here to the new start's record, one start at a time: two that arrive together never get one port, nor one
+  // package two hosts
+  static std::mutex starting;  // where there is no file lock (Windows)
+  const std::lock_guard here{starting};
+  const RuntimeLock ports("ports.lock");
   // the package opened again, from this window or another: its host is running, so it is that one, never another
   if (!package_sha256.empty())
     if (const int running = running_host(target, package_sha256); running > 0)
@@ -222,6 +242,19 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   if (!asked && !examples::shipped(target)) argv.emplace_back("--by-itself");
   const int pid = ProcessRunner::run_detached(argv, {}, env, start_log(port));
   if (pid <= 0) return refuse(500, say("simplicial.msg.cant-start", {{"name", target.filename().string()}}));
+  std::error_code dir_ec;
+  claim({.name = (fs::is_directory(target, dir_ec) ? target.filename() : target.stem()).string(),
+         .dir = target,
+         .port = port,
+         .pid = pid,
+         .state = {},
+         .stage = {},
+         .started_at_ms = 0,
+         .updated_at_ms = 0,
+         .error = {},
+         .package_path = package_sha256.empty() ? fs::path{} : target,
+         .package_sha256 = package_sha256},
+        pid);
   return respond(200, "application/json",
                  json{{"port", port}, {"url", "ws://localhost:" + std::to_string(port)}}.dump());
 }

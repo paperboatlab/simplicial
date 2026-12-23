@@ -26,11 +26,15 @@ test("E1: Find the station… only in a hub; Open without a station; Cancel last
   assert.match(outside.text[0], /^f\.psf is a flow on cart\. No station called cart/);
 });
 
-test("a shared hub's station folder: not started, the host's to start, with no key to find another", () => {
-  const n = hostStationNotice({ name: "furuta" }, none);
-  assert.equal(n.title, "furuta is not started");
-  assert.deepEqual(n.text, ["Only the host can start it."]);
+test("a shared hub's unpackaged station: the host's to use, with the command that packages it", () => {
+  const n = hostStationNotice({ name: "furuta", version: "0.1.0" }, "paperboat pack stations/furuta", none);
+  assert.equal(n.title, "furuta is an unpackaged station");
+  assert.deepEqual(n.text, ["Only the host can use it. To share it, the host runs:"]);
+  assert.equal(n.command, "paperboat pack stations/furuta");
   assert.deepEqual(labels(n), ["Open without a station", "Cancel"]);
+  const bare = hostStationNotice({ name: "py" }, undefined, none);
+  assert.deepEqual(bare.text, ["Only the host can use it."]);
+  assert.equal(bare.command, undefined);
 });
 
 test("another Simplicial's scratchpad on the port: it says so and what to do", () => {

@@ -99,10 +99,10 @@ export function cdpCalls(send: (message: string) => void, ms = CMD_MS) {
 }
 // 20000-29999: below Linux's ephemeral range (32768-60999), where a port may be an outgoing connection's and a server
 // then can't bind it, and clear of Paperboat's own (the page server's 30471, stations' 51301-51399, Squero's 592xx):
-// `web start` frees its port first, which would stop a running page server there. A hundred for each test file's
-// process, so that two running side by side don't give out the same one before either listens on it.
-const PORTS = 20000 + (process.pid % 100) * 100;
-let given = 0;
+// `web start` frees its port first, which would stop a running page server there. Each test file's process walks on from
+// a place of its own, picked by chance: the sessions of one computer share its ports (a sandbox has none of its own), so
+// two running side by side don't give out the same one before either listens on it.
+let given = Math.floor(Math.random() * 10_000);
 const free = (p: number) =>
   new Promise<boolean>((ok) => {
     const s = net
@@ -114,10 +114,10 @@ const free = (p: number) =>
  *  engine exits, and the test would talk to whatever is there, another test's station say. */
 export async function port() {
   for (let i = 0; i < 100; i++) {
-    const p = PORTS + (given++ % 100);
+    const p = 20000 + (given++ % 10_000);
     if (await free(p)) return p;
   }
-  assert.fail(`no free port on ${PORTS}-${PORTS + 99}`);
+  assert.fail("no free port among 100 on 20000-29999");
 }
 
 // each browser spawnBrowser started: what it said on stderr, for connect to tell why it didn't start, and the port its

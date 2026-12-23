@@ -24,6 +24,11 @@ test("a station that waits for the person is no start, on the desktop only", () 
     waits: true,
     changed: ["CMakeLists.txt"],
   });
+  assert.deepEqual(parseStartedStation({ waits: true, changed: [], out: "domain" }, false), {
+    waits: true,
+    changed: [],
+    out: "domain",
+  });
   assert.throws(() => parseStartedStation({ waits: true }, true)); // a shared hub's gateway starts packages only
 });
 

@@ -356,6 +356,16 @@ void pump(Child& c, const std::function<bool()>& before, const std::function<voi
     if (!after()) break;
     if (!got) std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
+  // what a child wrote just before it ended may still be in a pipe (#619): bounded, as process.cpp's
+  for (int i = 0; i < 2; ++i) {
+    const HANDLE h = *pipes[static_cast<std::size_t>(i)];
+    DWORD avail = 0, n = 0;
+    for (int reads = 0;
+         h && reads < 256 && PeekNamedPipe(h, nullptr, 0, nullptr, &avail, nullptr) && avail > 0 &&
+         ReadFile(h, buf.data(), static_cast<DWORD>(std::min<std::size_t>(avail, buf.size())), &n, nullptr) && n > 0;
+         ++reads)
+      on_data(i, {buf.data(), n});
+  }
 }
 
 void process_buffer_lines(std::string& buffer, std::string_view stream_name, const ProcessOutputCallback& cb) {

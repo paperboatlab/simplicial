@@ -78,7 +78,8 @@ std::string answer_of(int port, const std::string& method, const std::string& pa
 }
 
 // The whole answer to a GET of `path` with these `headers` (each "Name: value\r\n"), asked as this computer's own name.
-std::string get_with(int port, const std::string& path, const std::string& headers) {
+// `keeps`: by a client that keeps its connections, so it asks for no close.
+std::string get_with(int port, const std::string& path, const std::string& headers, bool keeps = false) {
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
@@ -87,13 +88,18 @@ std::string get_with(int port, const std::string& path, const std::string& heade
   std::string out;
   if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
     const std::string req = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\n" + headers +
-                            "Connection: close\r\n\r\n";
+                            (keeps ? "\r\n" : "Connection: close\r\n\r\n");
     (void)::send(fd, req.data(), req.size(), 0);
     char buf[4096];
     for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) out.append(buf, static_cast<std::size_t>(n));
   }
   ::close(fd);
   return out;
+}
+
+// Whether an answer's headers say that its connection closes (#712).
+bool says_close(const std::string& answer) {
+  return answer.substr(0, answer.find("\r\n\r\n") + 2).find("\r\nConnection: close\r\n") != std::string::npos;
 }
 
 // What paperboat's `app open` does to wait for the server (start_session's listening()): connects to the port and
@@ -187,6 +193,24 @@ TEST_CASE("a station's WebSocket takes a page on this computer or a program, not
   }
 }
 
+// A server gives each connection one answer and closes it. The answer says so: a client that keeps its connections
+// (Node's default agent) else sends its next request on the closing one, and now and then loses it (#712).
+TEST_CASE("every answer of a station says that its connection closes") {
+  ix::initNetSystem();
+  static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
+  const int port = test_port();
+  core::Server server(station, port);
+  REQUIRE(server.start().empty());
+  for (const std::string path : {"/variables.remote", "/paperboat/station.js", "/nothing-here"}) {
+    INFO(path);
+    CHECK(says_close(get_with(port, path, "", /*keeps=*/true)));
+  }
+  // a refusal too
+  const std::string refused = get_with(port, "/variables.remote", "X-Paperboat-Server: another\r\n", /*keeps=*/true);
+  CHECK(refused.starts_with("HTTP/1.1 409"));
+  CHECK(says_close(refused));
+}
+
 #ifdef PAPERBOAT_TEST_CLI
 TEST_CASE("the page server answers its routes only to this computer's name, and shares only with this computer") {
   ix::initNetSystem();
@@ -237,6 +261,7 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
     for (const std::string& rebound :
          {"evil.example:" + std::to_string(port), std::string("localhost.evil.example"), std::string()})
       CHECK(status_of(port, route, rebound).starts_with("HTTP/1.1 403"));
+    CHECK(says_close(get_with(port, route, "", /*keeps=*/true)));  // and each answer says so (#712)
   }
 
   const std::string share = "ws://" + here + "/__paperboat/share";
@@ -289,6 +314,107 @@ TEST_CASE(
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
+}
+
+// `paperboat open <folder>` and `open <file.pst>` serve as `simplicial` does with them (bin/simplicial): the app server
+// in that folder, the package's page on the first load. A server already there is never stopped for it.
+TEST_CASE("open serves a folder or a station package as simplicial does, and takes no server's port") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_open_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  fs::create_directories(root / "lab" / "stations");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "lab" / "stations" / "x.pst") << "a package";
+  const std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
+                                                                {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+                                                                {"PAPERBOAT_BIN", "false"},
+                                                                {"PAPERBOAT_HOME", (root / "home").string()},
+                                                                {"PAPERBOAT_RUNTIME_DIR", (root / "run").string()}};
+  const auto open = [&](const std::string& what, int port) {
+    const int pid = core::ProcessRunner::run_detached(
+        {PAPERBOAT_TEST_CLI, "open", what, "--port", std::to_string(port)}, root, env, root / "web.log");
+    for (int i = 0; i < 100 && !connects(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    return pid;
+  };
+  const std::string browser = "Accept: text/html\r\n";
+
+  const int port = test_port();
+  const int folder = open("lab", port);  // as typed: a folder's name from where one is
+  REQUIRE(folder > 0);
+  REQUIRE(connects(port));
+  CHECK(get_with(port, "/", browser).starts_with("HTTP/1.1 200"));
+  CHECK(answer_of(port, "GET", "/__paperboat/workspace").find((fs::canonical(root) / "lab").string()) !=
+        std::string::npos);
+
+  // a second open asked for that port is refused, and the first server still answers
+  const auto second = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "open", "lab", "--port", std::to_string(port)},
+                                                    root, env, std::chrono::seconds(30));
+  CHECK(second.exit_code == 1);
+  CHECK(second.stderr_text.find("in use") != std::string::npos);
+  CHECK(get_with(port, "/", browser).starts_with("HTTP/1.1 200"));
+  core::ProcessRunner::kill_pid(folder);
+
+  const int other = port + 1;
+  const int package = open("lab/stations/x.pst", other);
+  REQUIRE(package > 0);
+  REQUIRE(connects(other));
+  const std::string first = get_with(other, "/", browser);
+  CHECK(first.starts_with("HTTP/1.1 302"));
+  CHECK(first.find("Location: /?open=%3Ax.pst\r\n") != std::string::npos);
+  core::ProcessRunner::kill_pid(package);
+  fs::remove_all(root);
+}
+
+// `paperboat open <flow>.psf`: a window on the flow in the Simplicial `paperboat app open` runs on its hub or folder
+// (started when none does, none stopped), as a file picked in the hub tree opens; the page starts its station, which the
+// command counts as a start the person asked for.
+TEST_CASE("open puts a window on a flow in the Simplicial of its hub, and says where") {
+  const fs::path base = fs::temp_directory_path() / ("pb_open_flow_" + std::to_string(::getpid()));
+  fs::remove_all(base);
+  const fs::path hub = base / "hub", station = hub / "stations" / "probe";
+  fs::create_directories(hub / ".paperboat");
+  fs::create_directories(hub / "flows");
+  fs::create_directories(station);
+  std::ofstream(hub / ".paperboat" / "hub.toml") << "";
+  std::ofstream(station / "station.toml") << "[station]\nformat = 0\nname = \"probe\"\nlanguage = \"python\"\n"
+                                             "run = \"server.py\"\n";
+  std::ofstream(station / "server.py") << "\n";
+  std::ofstream(hub / "flows" / "step 1.psf")
+      << R"({"paperboat":1,"station":{"name":"probe","path":"../stations/probe"},"flow":{"nodes":[],"edges":[]}})";
+  const fs::path cli = base / "paperboat", launcher = base / "launcher", said = base / "said", window = base / "window";
+  std::ofstream(cli) << "#!/bin/sh\necho \"$*\" >> " << said.string()
+                     << "\n[ \"$1 $2 $3\" = \"app open simplicial\" ] || exit 1\n"
+                        "echo '{\"url\":\"http://127.0.0.1:30999/\"}'\n";
+  std::ofstream(launcher) << "#!/bin/sh\nprintf '%s\\n' \"$@\" > " << window.string() << ".part && mv "
+                          << window.string() << ".part " << window.string() << '\n';
+  fs::permissions(cli, fs::perms::owner_all);
+  fs::permissions(launcher, fs::perms::owner_all);
+
+  const auto ran = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "open", "flows/step 1.psf"}, hub,
+                                                 {{"PAPERBOAT_BIN", cli.string()},
+                                                  {"PAPERBOAT_LAUNCHER", launcher.string()},
+                                                  {"PAPERBOAT_HOME", (base / "home").string()},
+                                                  {"PAPERBOAT_RUNTIME_DIR", (base / "run").string()}},
+                                                 std::chrono::seconds(60));
+  INFO(ran.stdout_text << ran.stderr_text);
+  const std::string url = "http://127.0.0.1:30999/?open=%3Aflows/step%201.psf";
+  CHECK(ran.exit_code == 0);
+  CHECK(ran.stdout_text.find(url) != std::string::npos);
+  for (int i = 0; i < 100 && !fs::exists(window); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  const auto text = [](const fs::path& file) {
+    std::ifstream in(file);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  CHECK(text(window) == "--open\n" + url + "\n--title\nSimplicial\n");
+  // the CLI was asked for the hub's Simplicial and nothing else: nothing is stopped or replaced
+  CHECK(text(said).find("app open simplicial " + fs::canonical(hub).string() + " --no-open --json\n") !=
+        std::string::npos);
+  CHECK(text(said).find("stop") == std::string::npos);
+  CHECK(text(base / "home" / "simplicial-started.json").find(fs::canonical(station).string()) != std::string::npos);
+  fs::remove_all(base);
 }
 
 // The hub's other apps (paperboat-ui#129, simplicial#223): the installed apps and what runs, as the CLI lists them,
@@ -447,7 +573,8 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
 
 // A background install never takes the page server's signals (#282): the server stopped (SIGTERM) while
 // `package install` runs stops that install, by its pid, and then goes as it always did. It used to hand its SIGTERM
-// to the install and keep running, the install's CLI going on without it.
+// to the install and keep running, the install's CLI going on without it. On Linux its signal handler is watched too: it
+// may allocate nothing (#190).
 TEST_CASE("the page server stopped during an install stops the install and goes") {
   ix::initNetSystem();
   const fs::path root = fs::temp_directory_path() / ("pb_install_stop_" + std::to_string(::getpid()));
@@ -466,9 +593,13 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
       << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
   const int port = test_port();
+  std::vector<std::pair<std::string, std::string>> env = {
+      {"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}};
+#ifdef PAPERBOAT_SIGNAL_GUARD
+  env.emplace_back("LD_PRELOAD", PAPERBOAT_SIGNAL_GUARD);
+#endif
   const int pid = core::ProcessRunner::run_detached(
-      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
-      {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", cli.string()}},
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root, env,
       root / "web.log");
   REQUIRE(pid > 0);
   for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
@@ -491,14 +622,17 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
     if (stat >> id >> name >> state) return state == "Z";
     return !core::ProcessRunner::is_alive(p);
   };
+  int ended = -1;  // the server's wait status
   bool server_gone = false, install_gone = false;
   for (int i = 0; i < 50 && !(server_gone && install_gone);
        ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100))) {
-    server_gone = server_gone || gone(pid);
+    server_gone = server_gone || ::waitpid(pid, &ended, WNOHANG) == pid;
     install_gone = install_gone || gone(install);
   }
   CHECK(server_gone);
   CHECK(install_gone);
+  CHECK(WIFEXITED(ended));
+  CHECK(WEXITSTATUS(ended) == 0);  // 70: its signal handler allocated (signal_guard.c)
 
   core::ProcessRunner::kill_pid(install, SIGKILL, 200);
   core::ProcessRunner::kill_pid(pid, SIGKILL, 200);

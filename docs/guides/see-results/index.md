@@ -2,14 +2,28 @@
 
 Monitor blocks record what you want to look at. These pages cover plotting it, putting instruments on the Board and keeping the data.
 
-**Tasks**
+> [!note] Picture: simplicial-see-results-board
+> **Shows:** the Board of the example 10 Train Pantograph, filling the window.
+> **State:** the example 10 Train Pantograph in Lookout (Alt M until the Board fills the window), run once, the replay at its end.
+> **Crop:** the Board panel.
+> **Alt:** A Board with plots of the contact force, numbers and lamps.
+> **Caption:** The Board gathers the instruments of a flow: here the force between a train's pantograph and its wire.
+
+## Topics
+
+### Plots and instruments
 
 ```toctree
-[[guides/see-results/plot-with-the-scope|Plot with the Scope: zoom, cursors, triggers and export]]
-[[guides/see-results/use-the-board|Use the Board: instruments and controls in one place]]
-[[guides/see-results/watch-the-station|Watch the station: the 3D view during and after a run]]
-[[guides/see-results/save-results|Save results: a results file you can open anywhere]]
-[[guides/see-results/record-and-play-signals|Record and play signals: take a signal from one run into another]]
+[[guides/see-results/plot-with-the-scope]]
+[[guides/see-results/use-the-board]]
+[[guides/see-results/watch-the-station]]
+```
+
+### Results files
+
+```toctree
+[[guides/see-results/save-results]]
+[[guides/see-results/record-and-play-signals]]
 ```
 
 **Concepts**

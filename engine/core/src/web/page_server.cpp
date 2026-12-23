@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
@@ -16,6 +17,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -268,20 +270,17 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   page.cwd = fs::current_path(ec);
   page.ws_url = "ws://127.0.0.1:" + std::to_string(port) + kSharePath;
   StationManager::register_running_station(page);
-  static int page_port = 0;
-  page_port = port;
-  // its own stop: a background install's CLI first (by its pid; it runs in a group of its own, so nothing else ends
-  // it), then the server goes as it always did
-  for (const int sig : {SIGINT, SIGTERM})
-    std::signal(sig, [](int) {
-      ProcessRunner::end_background();
-      StationManager::unregister_running_station(page_port);
-      std::_Exit(0);
-    });
+  // its own stop. The handler only notes the signal: it may allocate nothing and take no lock (#190)
+  static std::atomic<bool> stopped = false;
+  static_assert(std::atomic<bool>::is_always_lock_free);
+  for (const int sig : {SIGINT, SIGTERM}) std::signal(sig, [](int) { stopped = true; });
   std::cout << "Simplicial web app on http://localhost:" << port << "/  (Ctrl+C stops it)" << std::endl;
-  server.wait();
+  while (!stopped) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  // a background install's CLI first (by its pid; it runs in a group of its own, so nothing else ends it), then the
+  // server goes: its record, and no waiting on its threads
+  ProcessRunner::end_background();
   StationManager::unregister_running_station(port);
-  return 0;
+  std::_Exit(0);
 }
 
 }  // namespace paperboat::core

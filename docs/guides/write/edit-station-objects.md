@@ -1,4 +1,4 @@
-# Edit station objects
+# Change the station's objects
 
 Use this to change what is simulated: a mass, a length, a link between two objects.
 
@@ -10,14 +10,13 @@ Use this to change what is simulated: a mass, a length, a link between two objec
 
 The view shows the new values. A changed property has a dot; the flow keeps the change, not the station.
 
-> [!note] Screenshot placeholder: simplicial-edit-station-objects-properties
-> **Shows:** the Station panel in 3D with an object's properties open.
->
-> **State:** the Cart-Pole example, copied; one property changed.
->
-> **Label:** 1 3D and Graph, 2 the properties, 3 the changed dot.
->
-> **Crop:** the Station panel. Light and dark.
+> [!note] Picture: simplicial-edit-station-objects-properties
+> **Shows:** the Station page in 3D with the properties of the cart-pole open.
+> **State:** the example 02 Cart-Pole copied to a folder; the cart clicked in the 3D view; `pole_length` changed, so that its dot shows.
+> **Labels:** 1 3D and Graph, 2 the properties of the object, 3 the dot of a changed property
+> **Crop:** the Station panel.
+> **Alt:** A cart with its pole in 3D and a card with the properties of the cart-pole.
+> **Caption:** Click an object to see its properties. A dot marks what your flow changed.
 
 ## Variations
 

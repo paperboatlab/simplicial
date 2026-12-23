@@ -1,0 +1,22 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "wanted", "type": "step", "pos": [0, 40], "params": { "value": 100, "at": 1 } },
+      { "id": "error", "type": "sum", "pos": [240, 40], "params": { "signs": "+-" } },
+      { "id": "controller", "type": "pid", "pos": [460, 40], "params": { "kp": 0.1, "ki": 0.2 } },
+      { "id": "motor", "type": "transfer_fn", "pos": [700, 40], "params": { "num": "20", "den": "0.05 0.6 1" } },
+      { "id": "speed", "type": "scope", "pos": [980, 0] }
+    ],
+    "edges": [
+      { "from": ["wanted", "y"], "to": ["error", "a"] },
+      { "from": ["error", "y"], "to": ["controller", "e"] },
+      { "from": ["controller", "u"], "to": ["motor", "u"] },
+      { "from": ["motor", "y"], "to": ["error", "b"] },
+      { "from": ["wanted", "y"], "to": ["speed", "a"] },
+      { "from": ["motor", "y"], "to": ["speed", "b"] }
+    ]
+  },
+  "run": { "duration": 10 }
+}

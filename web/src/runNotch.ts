@@ -1,13 +1,55 @@
 // The run notch's words and its key visual (RunNotch.tsx; the kit's Notch and NotchKey, simplicial#204), from the run's
 // state: no React, so tested on its own.
-import { formatNumber, type NotchPeek } from "@paperboatlab/ui";
-import type { RunState } from "./engine.ts";
+import { formatNumber, type NotchOwner, type NotchPeek } from "@paperboatlab/ui";
+import { nameOf, type RunState } from "./engine.ts";
 import type { ReplayState } from "./replay.ts";
 import { ENGINE, SOLVERS, solverOf } from "./runSettings.ts";
-import type { RunSettings } from "./protocol.ts";
+import type { Graph, Person, RunSettings, Variables } from "./protocol.ts";
 
 const f1 = (v: number) => v.toFixed(1);
 const part = (v: number) => Math.min(1, Math.max(0, v));
+
+/** A person's disc on a run's line or key. `person`: who this connection is (hello.person). Another window of your own
+ *  says so, as you. */
+function disc(who: Person, person: string | undefined, run: string, lost = false): NotchOwner {
+  const mine = who.person === person;
+  const name = who.name ?? (mine ? "You" : nameOf(who));
+  return {
+    name,
+    ...(who.color ? { color: who.color } : {}),
+    ...(lost ? { state: "lost" as const } : {}),
+    label: mine ? run : `${name}'s run`,
+  };
+}
+
+/** Whose run it is, when this window didn't start it: their disc rides its line. */
+export function ownerOf(run: RunState | null, person: string | undefined): NotchOwner | undefined {
+  if (!run?.by) return undefined;
+  const lost = run.stopsAt !== undefined || !!run.abandoned;
+  return disc(run.by, person, "Your run in another window", lost);
+}
+
+/** Whose run a waiting one comes after. */
+export function aheadOf(run: RunState | null, person: string | undefined): NotchOwner | undefined {
+  return run?.status === "running" && run.waiting && run.after ? disc(run.after, person, "Your run") : undefined;
+}
+
+/** How long a run goes on whose starter is gone, in whole seconds; undefined while they are there. */
+export function stopsIn(run: RunState | null, now: number): number | undefined {
+  if (run?.status !== "running" || run.stopsAt === undefined) return undefined;
+  return Math.max(0, Math.ceil((run.stopsAt - now) / 1000));
+}
+
+/** What a run takes from a flow and its variables, to tell when an edit is only for the next run: places and wire
+ *  bends don't count, nor a tunable variable's value, which reaches the run that goes. */
+export function runTakes(graph: Graph, variables: Variables): string {
+  return JSON.stringify([
+    graph.flow,
+    graph.nodes.map(({ pos: _pos, ports: _ports, rotation: _rotation, mirror: _mirror, ...node }) => node),
+    graph.edges.map(({ points: _points, ...edge }) => edge),
+    variables.map((v) => (v.tunable ? { ...v, value: undefined } : v)),
+  ]);
+}
 
 /** Whether the open notch shows a failed run's error in place of its time and line: not while a new run runs, nor while
  *  the failed run replays (up to where it stopped, #289), when the playhead and the line take its place. */
@@ -19,8 +61,30 @@ export function failureShown(run: RunState | null, running: boolean, replay: Rep
  * The run as the notch shows it at rest: none yet, ▶ Run; running, a ring and the grabber fill with its progress
  * (a run until cancelled has no end: the ring is full, no grabber), with its time; a replay, ▶ and the playhead;
  * done, ✓ and its length; failed, ⚠ in red; cancelled, ■ where it stopped. `duration`: the run's length, 0 until cancelled.
+ * A run of somebody else's leads with their disc; one that waits says after whose; one whose starter is gone, in how
+ * long it stops.
  */
-export function peekOf(run: RunState | null, duration: number, replay: ReplayState | null): NotchPeek {
+export function peekOf(
+  run: RunState | null,
+  duration: number,
+  replay: ReplayState | null,
+  person?: string,
+  now = Date.now(),
+): NotchPeek {
+  const ahead = aheadOf(run, person);
+  // the disc follows the word (app.css orders it)
+  if (ahead) return { ring: 0, tone: "accent", text: "after", owner: ahead };
+  const owner = ownerOf(run, person);
+  const shown = stateOf(run, duration, replay);
+  const left = stopsIn(run, now);
+  return {
+    ...shown,
+    ...(left === undefined ? {} : { text: `in ${left}`, unit: "s" }),
+    ...(owner ? { owner } : {}),
+  };
+}
+
+function stateOf(run: RunState | null, duration: number, replay: ReplayState | null): NotchPeek {
   if (!run) return { icon: "play", progress: 0, tone: "accent", text: "Run" };
   const at = run.simTime ?? run.progress * duration;
   if (run.status === "running")

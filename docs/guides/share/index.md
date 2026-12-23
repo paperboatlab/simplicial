@@ -1,15 +1,29 @@
-# Share
+# Share flows
 
 Work on a flow with others, or pass on what you made. Sharing a hub is the same in every Paperboat app; these pages say what Simplicial adds.
 
-**Tasks**
+> [!note] Picture: simplicial-share-together
+> **Shows:** two people in one flow: Mei's disc in the bar and what they have selected on the canvas.
+> **State:** the hub **Furuta Lab**, shared; `motor-speed.psf` open in two windows, the other one as a guest called Mei who has the PID selected; both windows live.
+> **Labels:** 1 who is here, 2 Mei's selection
+> **Crop:** the Flow panel and the bar above it.
+> **Alt:** A flow with a coloured outline and the name Mei on one of its blocks.
+> **Caption:** In a shared hub you see who has the flow open and what they work on.
+
+## Topics
+
+### Work together
 
 ```toctree
-[[guides/share/work-in-a-shared-hub|Work in a shared hub: what a guest and the host can do]]
-[[guides/share/edit-a-flow-together|Edit a flow together: live editing of one flow]]
-[[guides/share/make-a-package|Make a package: subsystems that others can install]]
-[[guides/share/pack-a-station|Pack a station: one .pst file of a station]]
-[[guides/share/take-a-screenshot|Take a screenshot: of the window, a panel or a region]]
+[[guides/share/work-in-a-shared-hub]]
+[[guides/share/edit-a-flow-together]]
+```
+
+### Pass on what you made
+
+```toctree
+[[guides/share/make-a-package]]
+[[guides/share/take-a-screenshot]]
 ```
 
 **Concepts**

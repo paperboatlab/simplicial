@@ -2,6 +2,14 @@
 
 Use this to build a flow on the Flow page.
 
+> [!note] Picture: simplicial-add-and-wire-blocks-wire
+> **Shows:** a wire being drawn from the output of the PID to the input of the Transfer function.
+> **State:** `motor-speed.psf` without the wire between the PID and the Transfer function; the mouse button held down after a drag from the PID's `u`, the pointer just before the `u` of the Transfer function.
+> **Labels:** 1 the output you drag from, 2 the input that takes the wire
+> **Crop:** the two blocks.
+> **Alt:** Two blocks with a wire that follows the pointer from the one to the other.
+> **Caption:** Drag from an output to an input. The inputs that can take the signal light up.
+
 1. Press {kbd}`Alt 2` to show the Flow.
 2. Press `/`, or double click an empty spot.
 3. Type part of the block's name and press {kbd}`Enter`.
@@ -11,14 +19,13 @@ Use this to build a flow on the Flow page.
 
 The wire joins the two ports. A setting bound to a variable shows its name in an outline.
 
-> [!note] Screenshot placeholder: simplicial-add-and-wire-blocks-library
-> **Shows:** the Block library dialog, with **All** chosen at the left.
->
-> **State:** a new flow; the search field empty.
->
-> **Label:** 1 the toolkit list, 2 the search field, 3 a block card, 4 Not installed.
->
-> **Crop:** the dialog. Light and dark.
+> [!note] Picture: simplicial-add-and-wire-blocks-library
+> **Shows:** the Block library with a search for a controller.
+> **State:** a new flow (Ctrl N) with the toolkit control installed; **Add block** pressed; `controller` typed in the search field; **All** chosen at the left.
+> **Labels:** 1 the toolkits, 2 the search field, 3 a block, 4 its ports
+> **Crop:** the dialog.
+> **Alt:** The Block library with a list of toolkits, a search field and the cards of the blocks found.
+> **Caption:** The Block library finds a block by its name, its description or one of its settings.
 
 ## Variations
 
@@ -38,5 +45,5 @@ The wire joins the two ports. A setting bound to a variable shows its name in an
 ## See also
 
 - [[guides/write/select-and-arrange]]
-- [[reference/blocks]]
+- [[reference/blocks/index|Blocks]]
 - [[reference/shortcuts]]

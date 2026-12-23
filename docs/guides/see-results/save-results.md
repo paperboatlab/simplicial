@@ -1,4 +1,4 @@
-# Save results
+# Save results to a file
 
 Use this to keep a run's samples.
 
@@ -10,14 +10,13 @@ Use this to keep a run's samples.
 
 The `.pbr` file is in your folder or hub.
 
-> [!note] Screenshot placeholder: simplicial-save-results
-> **Shows:** the Save results dialog.
->
-> **State:** after a run of the getting-started flow.
->
-> **Label:** 1 Name, 2 what it holds, 3 the Carries line, 4 Save.
->
-> **Crop:** the dialog. Light and dark.
+> [!note] Picture: simplicial-save-results
+> **Shows:** the Save results dialog with every monitor chosen.
+> **State:** `motor-speed.psf` in a folder, run once; {menu}`Run > Save results…` open; the name `runs/motor-speed.pbr` as it is offered.
+> **Labels:** 1 the file, 2 the signals it holds, 3 what it carries with them
+> **Crop:** the dialog.
+> **Alt:** A dialog with the name of a file, a list of what it holds and the key Save.
+> **Caption:** The file holds the signals of the run and what is needed to repeat it.
 
 ## Variations
 

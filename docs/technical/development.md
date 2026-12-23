@@ -1,4 +1,4 @@
-# Working on the code
+# Work on the code
 
 Tests, the benchmark and the tools of the repository.
 

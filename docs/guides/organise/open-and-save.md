@@ -1,4 +1,4 @@
-# Open and save
+# Open and save flows
 
 Use this to choose where you work and to keep your flows.
 

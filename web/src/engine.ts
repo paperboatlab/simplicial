@@ -16,6 +16,7 @@ import type {
   Graph,
   MonitorState,
   ObjectDef,
+  Person,
   RunSettings,
   RunStatus,
   ServerMsg,
@@ -51,7 +52,36 @@ export type RunState = {
   logged?: string;
   /** Where the engine kept its results, every sample (run.finished.results): Save results… writes them from there. */
   results?: Extract<ServerMsg, { type: "run.finished" }>["results"];
+  /** Who started it, on a watched run this connection didn't start: another person, or another window of the same one. */
+  by?: Person;
+  /** Waiting: whose run is right before it. */
+  after?: Person;
+  /** Its starter is gone: it stops at this time (Date.now(), ms) unless their person is back. */
+  stopsAt?: number;
+  /** It stopped because its starter went away. */
+  abandoned?: boolean;
+  /** The station said it ended (run.finished): news even if the page never drew it running (news.ts). */
+  finished?: boolean;
+  /** It had ended before this connection came to its flow (run.finished.past): shown, and no news. */
+  past?: boolean;
+  /** Who stopped it, on a watched run somebody stopped. */
+  stoppedBy?: Person;
 };
+
+/** A watched run of another person's. `person`: who this connection is (hello.person). */
+export const someoneElses = (run: RunState | null | undefined, person: string | undefined): boolean =>
+  !!run?.by && run.by.person !== person;
+/** A person of a shared hub by name. */
+export const nameOf = (p: Person): string => p.name ?? "Somebody";
+
+/** What the Console says of a watched run's end beyond the run's own lines. `why`: what failed it, if it did. */
+function endSaid(run: RunState, person: string | undefined, why: string | undefined): string | undefined {
+  if (someoneElses(run, person)) {
+    if (run.abandoned) return `stopped: ${nameOf(run.by!)} disconnected`;
+    if (run.status === "failed") return `${nameOf(run.by!)}'s run failed${why ? `: ${why}` : ""}`;
+  } else if (run.stoppedBy && run.stoppedBy.person !== person) return `${nameOf(run.stoppedBy)} stopped your run`;
+  return undefined;
+}
 
 /** Each block's resolved sample time in the last run (run.sample_times, #126), by node id. */
 export type SampleTimes = Extract<ServerMsg, { type: "run.sample_times" }>["nodes"];
@@ -151,7 +181,10 @@ export type EngineState = {
   /** What each To series has kept (series.state): its tile's count and last value. */
   series: Record<string, SeriesState>;
   /** Console lines; `node` is the block (or station object) that wrote it or failed, `flow` the flow it is on. */
-  logs: { level: string; text: string; node?: string; flow?: string; msg?: string }[];
+  /** `run`: the watched run a line is of, which says all its lines again when it is shown again. */
+  logs: { level: string; text: string; node?: string; flow?: string; msg?: string; run?: string }[];
+  /** Who this connection is among those who watch runs (hello.person); none on a station without watching. */
+  person?: string;
   /** The flow on the canvas, by its key (flowRuns.ts): the run, its samples, values and marks above are that flow's. */
   flow: string;
   /** What each other flow's last run made, by key: theirs until they are on the canvas again. */
@@ -266,8 +299,9 @@ export type ReplayAction =
   | { type: "replay.load"; record: ReplayRecord };
 
 /** A flow file opened from File › Open, its overrides applied (project.ts): the page's own, not the station's. `key`:
- *  which flow it is (flowRuns.ts). */
-export type Opened = { flow: Graph; station: Station | null; variables: Variables; key: string };
+ *  which flow it is (flowRuns.ts). `named`: what the station knows it by (graph.run's flow_file), "" for one that isn't
+ *  saved. */
+export type Opened = { flow: Graph; station: Station | null; variables: Variables; key: string; named?: string };
 export type OpenAction = { type: "file.open"; opened: Opened; stores: Stores };
 type SignalsAction = { type: "signals"; list: SignalMsg[] };
 
@@ -320,6 +354,9 @@ export function runWord(
 function pushLog(logs: EngineState["logs"], entry: EngineState["logs"][number]): EngineState["logs"] {
   return [...logs.slice(-(MAX_LOGS - 1)), entry];
 }
+/** The Console without the lines of the run `run`. */
+const without = (logs: EngineState["logs"], run: string): EngineState["logs"] =>
+  logs.some((l) => l.run === run) ? logs.filter((l) => l.run !== run) : logs;
 
 const clampTime = (t: number, from: number, to: number) => Math.min(to, Math.max(from, Number.isFinite(t) ? t : from));
 
@@ -338,11 +375,18 @@ const replayOf = (s: EngineState) => s.replay ?? replayAt(s, runSpan(s.traces, s
 function onCanvas(s: EngineState, flow: string, stores: Stores): EngineState {
   if (flow === s.flow) return s;
   const { [flow]: back, ...others } = s.others;
+  // another connection's run: the station says no more of it once its flow leaves the canvas, and all of it again when
+  // the flow is back
+  let left = runOf(s);
+  if (s.run?.by && s.run.status === "running") {
+    s.traces.clear();
+    left = noRun(s);
+  }
   return {
     ...s,
     ...(back ?? noRun(stores)),
     flow,
-    others: { ...others, [s.flow]: runOf(s) },
+    others: { ...others, [s.flow]: left },
     traceVersion: s.traceVersion + 1,
   };
 }
@@ -414,6 +458,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
           : undefined,
       ...(s.engine && !same ? { starter: initial.starter } : {}),
       engine: m.engine,
+      person: m.person,
       version: m.version,
       native: m.native,
       stationView: m.station ?? { view: "scene" },
@@ -504,14 +549,40 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
         : s.run;
     return { ...s, entities, run };
   },
-  "run.queued": (s, m) => ({ ...s, run: { id: m.run, progress: 0, status: "running", waiting: true } }),
+  // `by` is there when this connection didn't start the run (useEngine). A watched run is said again from its start
+  // to a connection that comes to it, and to one that fell behind: its Console lines come again with it.
+  "run.queued": (s, m) => ({
+    ...s,
+    logs: without(s.logs, m.run),
+    run: {
+      id: m.run,
+      progress: 0,
+      status: "running",
+      waiting: true,
+      ...(m.by ? { by: m.by } : {}),
+      ...(m.after ? { after: m.after } : {}),
+    },
+  }),
+  "run.starter": (s, m) => {
+    if (s.run?.id !== m.run) return s;
+    const { stopsAt: _was, ...run } = s.run;
+    return { ...s, run: m.stops_in === undefined ? run : { ...run, stopsAt: Date.now() + m.stops_in * 1000 } };
+  },
   "run.started": (s, m) => {
     s.sceneHistory.reset(s.entities);
     return {
       ...s,
+      logs: without(s.logs, m.run),
       sceneHistory: s.sceneHistory,
       replay: null,
-      run: { id: m.run, progress: 0, status: "running", startedAt: Date.now(), simTime: 0 },
+      run: {
+        id: m.run,
+        progress: 0,
+        status: "running",
+        startedAt: Date.now(),
+        simTime: 0,
+        ...(m.by ? { by: m.by } : {}),
+      },
       traceVersion: s.traceVersion + 1,
       latest: {},
       vectorComponents: {},
@@ -531,22 +602,24 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     return s.run?.id === m.run ? { ...s, run: { ...s.run, progress: m.fraction } } : s;
   },
   "run.finished": (s, m) => {
+    if (s.run?.id !== m.run) return s;
+    const { stopsAt, ...was } = s.run;
+    const run: RunState = {
+      ...was,
+      waiting: undefined,
+      finished: true,
+      past: m.past,
+      status: m.status,
+      integrated: m.integrated,
+      error: m.error,
+      results: m.results,
+      ...(stopsAt !== undefined && m.status === "cancelled" && !m.stopped_by ? { abandoned: true } : {}),
+      ...(m.stopped_by ? { stoppedBy: m.stopped_by } : {}),
+    };
+    const text = endSaid(run, s.person, run.error ?? (s.failed.length ? `${s.failed[0]} failed` : run.logged));
+    const logs = text ? pushLog(s.logs, { level: "info", text, run: m.run }) : s.logs;
     // What never got its turn (the run failed or was cancelled first) is no longer waiting.
-    return s.run?.id === m.run
-      ? {
-          ...s,
-          run: {
-            ...s.run,
-            waiting: undefined,
-            status: m.status,
-            integrated: m.integrated,
-            error: m.error,
-            results: m.results,
-          },
-          active: [],
-          queued: [],
-        }
-      : s;
+    return { ...s, run, logs, active: [], queued: [] };
   },
   "run.sample_times": (s, m) => {
     return s.run?.id === m.run ? { ...s, sampleTimes: m.nodes } : s;
@@ -618,6 +691,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       node: m.node,
       ...(m.node ? { flow: s.flow } : {}),
       ...(m.msg ? { msg: m.msg } : {}),
+      ...(m.run ? { run: m.run } : {}),
     });
     // an error that names no block, while a run runs: why the run fails, if it does
     const run = m.level === "error" && !m.node && s.run?.status === "running" ? { ...s.run, logged: m.text } : s.run;
@@ -732,18 +806,35 @@ export function useEngine(url: string) {
   const shown = useRef("");
   const router = useRef(runRouter());
   const canvas = useRef<Opened | undefined>(undefined); // as `open` last had it
+  const named = useRef(""); // what the station knows the canvas's flow by
+  const me = useRef<string | undefined>(undefined); // who this connection is to those who watch runs
   const socket = useRef<WebSocket | null>(null);
   // The socket whose station said its hello and is the page's own (#395): the page sends on it only, so nothing goes to
   // whoever answers the address before it said who it is.
   const heard = useRef<WebSocket | null>(null);
   // Who else hears every message as it arrives (a web station relays them to its page).
   const listeners = useRef(new Set<(m: ServerMsg) => void>());
-  /** The station is told a flow's variables, then its objects (the scene is built with the variables). */
-  const tell = useCallback((o: Opened) => {
-    const say = (m: ClientMsg) => heard.current?.readyState === WebSocket.OPEN && heard.current.send(JSON.stringify(m));
-    say({ type: "variables.set", variables: o.variables });
-    if (o.station) say({ type: "station.set", station: o.station });
+  const say = useCallback((m: ClientMsg) => {
+    if (heard.current?.readyState === WebSocket.OPEN) heard.current.send(JSON.stringify(m));
   }, []);
+  /** A station that lets its connections watch each other's runs is told which flow is shown, before anything about
+   *  it. `renamed`: the same flow by another name. */
+  const showing = useCallback(
+    (renamed?: boolean) => {
+      router.current.watch(named.current, shown.current);
+      if (me.current !== undefined) say({ type: "flow.watch", flow: named.current, ...(renamed ? { renamed } : {}) });
+    },
+    [say],
+  );
+  /** The station is told a flow's variables, then its objects (the scene is built with the variables). */
+  const tell = useCallback(
+    (o: Opened) => {
+      showing();
+      say({ type: "variables.set", variables: o.variables });
+      if (o.station) say({ type: "station.set", station: o.station });
+    },
+    [say, showing],
+  );
 
   useEffect(() => {
     // Sockets from an earlier URL can still fire events after cleanup; `stopped` mutes them.
@@ -767,6 +858,7 @@ export function useEngine(url: string) {
       const ws = new WebSocket(url);
       socket.current = ws;
       heard.current = null;
+      me.current = undefined;
       router.current = runRouter(); // another connection: its run ids are not the last one's
       dispatch({ type: "connection", value: "connecting" });
       // open once its station said who it is (its hello comes first), not when the socket opens
@@ -782,6 +874,11 @@ export function useEngine(url: string) {
             heard.current = ws;
             dispatch({ type: "connection", value: "open" });
           }
+          if (msg.type === "hello") {
+            me.current = msg.person;
+            router.current.hello(msg.person);
+            if (named.current) showing();
+          }
           const flow = router.current.flowOf(msg, shown.current);
           if (msg.type === "signal" || msg.type === "signals") {
             // Plots read the store; React hears of a frame's samples once (#37). A station sends
@@ -795,7 +892,12 @@ export function useEngine(url: string) {
           } else {
             flush();
             if (msg.type === "run.started") storesOf(flow ?? shown.current).traces.clear();
-            dispatch(flow === undefined ? msg : { type: "flow.message", flow, msg });
+            // who started a run is only news when this connection didn't
+            const told =
+              (msg.type === "run.queued" || msg.type === "run.started") && !router.current.theirs(msg.run)
+                ? { ...msg, by: undefined }
+                : msg;
+            dispatch(flow === undefined ? told : { type: "flow.message", flow, msg: told });
             // Another flow's run has ended: the station shows the canvas's flow again, over whatever the run last
             // showed or set (a run-once flow sends its scene again as it ends).
             if (msg.type === "run.finished" && flow !== shown.current && router.current.idle() && canvas.current)
@@ -832,7 +934,7 @@ export function useEngine(url: string) {
         ws.close();
       }
     };
-  }, [url, storesOf, tell]);
+  }, [url, storesOf, tell, showing]);
 
   // Julix's variables through the page's server, which Julix shares with as with a station: the page has them with no
   // station, and its station gets them as soon as it connects (a station Julix hasn't found yet, or never will).
@@ -925,10 +1027,22 @@ export function useEngine(url: string) {
     (o: Opened) => {
       shown.current = o.key;
       canvas.current = o;
+      named.current = o.named ?? "";
       dispatch({ type: "file.open", opened: o, stores: storesOf(o.key) });
       tell(o);
     },
     [storesOf, tell],
+  );
+
+  /** The canvas's flow is known to the station by `name` from now on (Save, Save as): its runs go with it. */
+  const rename = useCallback(
+    (name: string) => {
+      if (name === named.current) return;
+      named.current = name;
+      if (canvas.current) canvas.current = { ...canvas.current, named: name };
+      showing(true);
+    },
+    [showing],
   );
 
   /** The replay's controls (#284): the app's own, not sent to the station. */
@@ -943,7 +1057,7 @@ export function useEngine(url: string) {
     load: (record: ReplayRecord) => dispatch({ type: "replay.load", record }),
   };
 
-  return { state, send, subscribe, log, replay, open };
+  return { state, send, subscribe, log, replay, open, rename };
 }
 
 /** The Station's scene as the kit's stage draws it: at the replay playhead, else live. The page never asks for binary

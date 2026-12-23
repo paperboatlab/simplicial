@@ -538,22 +538,8 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   fs::path target = fix_pkk_typo(path.empty() ? fs::current_path() : path);
   const fs::path from_package = is_package(target) ? fs::absolute(target) : fs::path{};
 
-  // If path is an archive (.pst or .paperboat-pkg or .pkk), unpack to a temporary directory for verification
-  fs::path temp_unpack_dir;
-  if (is_package(target)) {
-    temp_unpack_dir = fs::temp_directory_path() / ("pb_check_" + target.stem().string());
-    std::error_code ec;
-    fs::remove_all(temp_unpack_dir, ec);
-    auto u_res = unpack_station(target, temp_unpack_dir, /*verify=*/true);
-    if (!u_res.ok) {
-      // an FMU's refusal as it is (fmu_refusal), naming the package
-      const bool fmu = u_res.errors.size() == 1 && u_res.errors.front().starts_with("It runs an FMU");
-      res.errors.push_back(fmu ? u_res.errors.front() : "failed to unpack archive for verification");
-      return res;
-    }
-    target = temp_unpack_dir;
-  }
-
+  // If path is an archive (.pst or .paperboat-pkg or .pkk), it is unpacked for verification, into a folder of this
+  // check's own that goes with it, however the check ends
   struct TempCleaner {
     fs::path dir;
     ~TempCleaner() {
@@ -562,7 +548,23 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
         fs::remove_all(dir, ec);
       }
     }
-  } temp_cleaner{temp_unpack_dir};
+  } temp_cleaner;
+  if (is_package(target)) {
+    temp_cleaner.dir = platform::new_temp_dir("pb_check-");
+    if (temp_cleaner.dir.empty()) {
+      res.errors.push_back("no temporary folder to unpack the archive into for verification");
+      return res;
+    }
+    const fs::path unpacked = temp_cleaner.dir / ("pb_check_" + target.stem().string());
+    auto u_res = unpack_station(target, unpacked, /*verify=*/true);
+    if (!u_res.ok) {
+      // an FMU's refusal as it is (fmu_refusal), naming the package
+      const bool fmu = u_res.errors.size() == 1 && u_res.errors.front().starts_with("It runs an FMU");
+      res.errors.push_back(fmu ? u_res.errors.front() : "failed to unpack archive for verification");
+      return res;
+    }
+    target = unpacked;
+  }
 
   const fs::path dir = resolve_station_dir(target);
   if (!fs::is_directory(dir)) {

@@ -9,14 +9,13 @@ Use this to work on one flow from two windows.
 
 The head says **Live · saved**, and how many windows are connected. Changes save by themselves.
 
-> [!note] Screenshot placeholder: simplicial-edit-a-flow-together-live
-> **Shows:** the Flow panel in live editing.
->
-> **State:** two windows connected, the flow saved.
->
-> **Label:** 1 Live · saved, 2 the number of windows.
->
-> **Crop:** the Flow panel's head. Light and dark.
+> [!note] Picture: simplicial-edit-a-flow-together-live
+> **Shows:** the head of the Flow panel while two windows edit one flow.
+> **State:** `motor-speed.psf` in the hub **Furuta Lab**, open in two windows of the same person, **Edit live** pressed in both.
+> **Labels:** 1 Live and saved, 2 how many windows are connected
+> **Crop:** the head of the Flow panel and a little of the canvas.
+> **Alt:** The Flow panel's head with the words Live and saved, and 2 windows.
+> **Caption:** While a flow is live, the head says so and changes save by themselves.
 
 ## Variations
 

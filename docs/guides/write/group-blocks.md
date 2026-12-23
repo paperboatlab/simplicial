@@ -2,6 +2,14 @@
 
 Use this to fold part of a flow into one block, or to frame it with a title.
 
+> [!note] Picture: simplicial-group-blocks-open
+> **Shows:** the inside of a subsystem: its blocks, its In and Out, and the way back above the canvas.
+> **State:** `motor-subsystem.psf` (beside this page); the subsystem Speed controller opened with a double click.
+> **Labels:** 1 the way back, 2 an In, 3 an Out
+> **Crop:** the Flow panel.
+> **Alt:** The canvas inside a subsystem with a Sum and a PID between the ports In and Out.
+> **Caption:** Inside the subsystem. **In** and **Out** are its ports outside.
+
 1. Select the blocks.
 2. Press **Group** in the bar above them.
 3. Choose **Subsystem**, **Story** or **Frame**.

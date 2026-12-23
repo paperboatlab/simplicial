@@ -1,4 +1,4 @@
-# Tune a control loop
+# Tune a motor controller
 
 You will give the loop of [[getting-started]] variables for its gains, watch it on the Board and tune it while it runs. You need only built-in blocks.
 
@@ -31,14 +31,13 @@ Both settings now show the variable's name in an outline.
 
 The Graph follows each change at once, because the variables are tunable. A higher `kp` answers faster and overshoots; a lower `ki` settles on the set value more slowly. The Lamp lights when the output passes 0.95.
 
-> [!note] Screenshot placeholder: simplicial-closed-loop-control-board
-> **Shows:** the Board with a Graph, a Display and a Lamp, and the Variables card.
->
-> **State:** a paced run near its end, kp changed once.
->
-> **Label:** 1 the Graph, 2 the Display, 3 the Lamp, 4 the tunable variables.
->
-> **Crop:** whole window 1440x900. Light and dark.
+> [!note] Picture: simplicial-closed-loop-control-board
+> **Shows:** the finished flow while it runs: the Board with the Graph of the speed, the Display of the voltage and the Lamp, and the Variables card beside them.
+> **State:** the flow of this tutorial at its end (`motor-tuned.psf`, beside this page), in Navigator on the Board page; a run at 1× about 20 s old, `kp` moved from 0.1 to 0.4 at about 8 s.
+> **Labels:** 1 the speed, 2 the voltage, 3 the lamp for *at speed*, 4 the variable you turn
+> **Crop:** the Board and the Variables card.
+> **Alt:** The Board with a plot of a motor's speed, a number and a lit lamp, and at the right the variable kp.
+> **Caption:** The controller you tune on this page. The speed answers faster from the moment `kp` changes.
 
 ## 5. Keep the result
 

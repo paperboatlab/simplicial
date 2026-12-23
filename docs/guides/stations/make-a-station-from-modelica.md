@@ -1,4 +1,4 @@
-# Make a station from Modelica
+# Make a station from a Modelica model
 
 Use this when your system is a Modelica model. Articula writes the station.
 

@@ -1,4 +1,4 @@
-# Toolkit plugins and toolkit docs
+# Toolkit plugins
 
 How a toolkit's blocks reach the engine, and how their pages are made.
 

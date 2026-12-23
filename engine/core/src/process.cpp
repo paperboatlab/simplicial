@@ -223,8 +223,14 @@ void pump(Pipes pipes, const std::function<bool()>& before, const std::function<
     if (!after()) break;
   }
 
+  // What a child wrote just before it ended may still be in a pipe: read what is there, without waiting for the pipe's
+  // end, which a process it started can put off for good (#619). Bounded, as such a one may go on writing.
   for (std::size_t i = 0; i < 2; ++i) {
-    if (!closed[i]) close(owned[i]);
+    if (closed[i]) continue;
+    ssize_t n = 0;
+    for (int reads = 0; reads < 256 && (n = read(owned[i], buf.data(), buf.size())) > 0; ++reads)
+      on_data(static_cast<int>(i), {buf.data(), static_cast<std::size_t>(n)});
+    close(owned[i]);
   }
 }
 

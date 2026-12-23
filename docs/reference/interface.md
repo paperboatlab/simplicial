@@ -6,6 +6,14 @@ help: ["simplicial.page.start#station-page-at-start", "simplicial.panel.pages#pa
 
 Every panel, page and dialog, in the order you meet them. {kbd}`F1` in Simplicial opens the section of the one that has the focus.
 
+> [!note] Picture: simplicial-interface-block-card
+> **Shows:** the card of a block, floating beside its plate.
+> **State:** `motor-speed.psf`; the PID double clicked, so that its card floats; the pointer nowhere.
+> **Labels:** 1 what the block is for, 2 a setting with its unit, 3 unfold, 4 the note
+> **Crop:** the PID and its card.
+> **Alt:** A small PID block and beside it a card with its settings.
+> **Caption:** A double click opens the card of a block.
+
 ## Station page at start
 
 The page you see with no flow open. It names the station, or the **Scratchpad** when no station is used, and lists its flows.

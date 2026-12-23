@@ -90,6 +90,7 @@ jobs:
       - run: npm version --no-git-tag-version --allow-same-version "${{ needs.version.outputs.version }}"
       - run: npm run build
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - uses: ./.github/actions/cmake-downloads
       - run: |
           cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"
           cmake --build engine/build

@@ -2,13 +2,29 @@
 
 A flow is a file that points to its station. These pages cover opening, saving and finding flows, folders, hubs and stations.
 
-**Tasks**
+> [!note] Picture: simplicial-organise-open
+> **Shows:** the dialog of Open file… in a hub, with the flows listed under their stations.
+> **State:** the hub **Furuta Lab** with a station `cart-pole.pst` and two flows on it (`balance.psf`, `swing-up.psf`), a station `tank.pst` with one flow (`fill.psf`) and `motor-speed.psf` without a station; Ctrl O pressed; **By station** chosen.
+> **Labels:** 1 a station, 2 its flows, 3 By station and Folders
+> **Crop:** the dialog.
+> **Alt:** A list with two stations, their flows below them, and a flow with no station.
+> **Caption:** In a hub, **Open file…** lists each station with the flows made on it.
+
+## Topics
+
+### Flows and their stations
 
 ```toctree
-[[guides/organise/open-and-save|Open and save: folders, files and what gets saved]]
-[[guides/organise/open-a-flow-on-its-station|Open a flow on its station: what happens when they do not match]]
-[[guides/organise/use-the-station-page|Use the station page: a station's flows, recent files and import]]
-[[guides/organise/work-in-a-hub|Work in a hub: flows and stations in a Malachite hub]]
+[[guides/organise/open-and-save]]
+[[guides/organise/open-a-flow-on-its-station]]
+[[guides/organise/use-the-station-page]]
+```
+
+### Folders and hubs
+
+```toctree
+[[guides/organise/work-in-a-hub]]
+[[guides/organise/manage-files]]
 ```
 
 **Concepts**

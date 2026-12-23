@@ -1,4 +1,4 @@
-# A tank station in Python
+# Make a tank station in Python
 
 You will make a station with one block of your own, a water tank, fill it and watch the level. You need Podman or Docker for the Python runtime, or Simplicial runs it as a process on your computer.
 
@@ -63,14 +63,13 @@ Every run starts with an empty tank, because every run makes a new `Tank`.
 
 The old golden result in `expected.json` no longer matches, so update it before you use `paperboat check tank`.
 
-> [!note] Screenshot placeholder: simplicial-python-tank-station-flow
-> **Shows:** the Flow page with the Number, Tank and Graph, and the plot.
->
-> **State:** the tank station after one run.
->
-> **Label:** 1 the Tank block, 2 the level trace.
->
-> **Crop:** whole window 1440x900. Light and dark.
+> [!note] Picture: simplicial-python-tank-station-flow
+> **Shows:** the finished tank station after a run: the tank in 3D with its water, and the flow that fills it.
+> **State:** the station `tank` of this tutorial at its end, in Commander; run once; the replay paused when the tank is about half full.
+> **Labels:** 1 the tank, 2 its block, 3 the level over time
+> **Crop:** the whole window.
+> **Alt:** A water tank in 3D, a flow with a Tank block and the plot of its level.
+> **Caption:** The station you make on this page: a tank that fills, drawn by your own code.
 
 ## See also
 

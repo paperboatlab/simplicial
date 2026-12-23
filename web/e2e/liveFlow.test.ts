@@ -193,7 +193,8 @@ test("two windows on a saved hub flow share edits through the page server", {
 
     await a.keyboard.press(shortcut("r"));
     await a.locator(".run-status.status-done").waitFor();
-    assert.equal(await b.locator(".run-status.status-done").count(), 0);
+    // both windows show the flow: the second watches the first's run
+    await b.locator(".run-status.status-done").waitFor();
     await b.keyboard.press(shortcut("r"));
     await b.locator(".run-status.status-done").waitFor();
     for (const p of [a, b])
@@ -1516,6 +1517,50 @@ for (const replace of [false, true]) {
     assert.deepEqual(await displays(b), ["52", "53"]);
   });
 }
+
+test("an older draft without the file's own records cannot replace a file", { skip: missing }, async (t) => {
+  const seed = structuredClone(pairFlow);
+  Object.assign(seed, { note: "document" });
+  Object.assign(seed.flow, { note: "graph" });
+  Object.assign(seed.flow.nodes[0], { note: "block" });
+  Object.assign(seed.flow.edges[0], { tag: "wire" });
+  const { a, file, folder } = await ordinary(t, seed);
+  const bytes = fs.readFileSync(file);
+  await setValue(a, "y", "82");
+  await waitFor("the kept edit", async () => (await autosave(a))?.flow.nodes[2].params?.value === 82);
+  // 0.9.0 kept only what its canvas showed, and nothing said that the rest was missing (#630).
+  await a.evaluate(() => {
+    const key = "simplicial.autosave:scratchpad";
+    const { name, savedAt, project } = JSON.parse(localStorage.getItem(key) ?? "null");
+    delete project.ui;
+    delete project.note;
+    delete project.flow.note;
+    delete project.flow.nodes[0].note;
+    delete project.flow.edges[0].tag;
+    localStorage.setItem(key, JSON.stringify({ name, savedAt, project }));
+  });
+  for (let reload = 0; reload < 2; reload++) {
+    await a.reload();
+    await button(a, "Restore").click();
+    await a.locator(".pg-flow .dirty").waitFor();
+    await a.keyboard.press(shortcut("s"));
+    await button(a, "Replace").click();
+    await a
+      .getByText(/Save a copy under a new name/)
+      .first()
+      .waitFor();
+    assert.deepEqual(fs.readFileSync(file), bytes);
+    assert.ok(await autosave(a));
+  }
+  await a.keyboard.press(shortcut("s"));
+  await button(a, "Replace").waitFor();
+  await a.getByLabel("File name", { exact: true }).fill("copy");
+  const accepted = fileReply(a);
+  await button(a, "Save").click();
+  assert.equal((await accepted).status(), 200);
+  assert.deepEqual(fs.readFileSync(file), bytes);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(folder, "copy.psf"), "utf8")).flow.nodes[2].params.value, 82);
+});
 
 test("an older expanded linked draft can be rescued but cannot replace a file", { skip: missing }, async (t) => {
   const { a, b, file, folder, url } = await windows(t, linked("hold"));

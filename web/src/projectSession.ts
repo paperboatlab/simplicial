@@ -14,6 +14,8 @@ export type Notice = {
   title: string;
   text: string[];
   looked?: [string, string][];
+  /** A command line shown under the text, with Copy. */
+  command?: string;
   actions: { label: string; primary?: boolean; run?: () => void }[];
 };
 
@@ -26,6 +28,8 @@ const collapsed = (doc: StationFlow) => ({ ...doc, flow: collapseLinks(doc.flow)
 export function useProject(
   /** The station's name (hello.engine): unsaved work is kept per station. */
   engine: string,
+  /** All of the station's starter is here: graph.load, its last message. */
+  started: boolean,
   /** The project as the page holds it now, and what it is made of (it is taken again when one changes). */
   snapshot: () => StationFlow,
   parts: unknown[],
@@ -88,8 +92,11 @@ export function useProject(
   // Never reuse its save ticket, even if its contents also happen to match.
   const owner = useRef({ writing: false });
   const session = owner.current;
+  // Raised with each new owner: an opening may change nothing else the page holds (the same file again).
+  const [openings, setOpenings] = useState(0);
   function reset() {
     owner.current = { writing: false };
+    setOpenings((n) => n + 1);
     setSubmitted(null);
     setUncertain(false);
     setBaseline(null);
@@ -107,17 +114,22 @@ export function useProject(
     setOpening(false);
   }, [engine]);
   useEffect(() => {
-    if (!engine || baseline !== null) return;
-    // Wait for the loaded canvas, linked blocks and wires to settle.
+    // A station's own starter is recorded only once all of it is here, however long it takes (#418).
+    if (!engine || baseline !== null || !(opening || started)) return;
+    // Wait for the loaded canvas, linked blocks and wires to settle. Another flow may be opened before this fires, and
+    // before React cancels it: `view` is then the flow before, not to be recorded as the new one's saved state. Read the
+    // owner here, not in the render: the effect above may have just reset it.
+    const of = owner.current;
     const t = window.setTimeout(
       () => {
+        if (owner.current !== of) return;
         setBaseline({ view, key });
         setOpening(false);
       },
       opening ? SETTLED_MS : 500,
     );
     return () => window.clearTimeout(t);
-  }, [engine, key, baseline, opening]);
+  }, [engine, started, key, baseline, opening, openings]);
 
   // Unsaved work is kept as it happens. Check for an older recovery copy
   // before clearing anything on first load, including the render that offers it.
@@ -129,7 +141,7 @@ export function useProject(
       savedAt: Date.now(),
       project: file,
       expanded: view.flow.groups?.some((g) => g.source) ? view.flow : undefined,
-      copyOnly: copyOnly || !!projection.error || undefined,
+      copyOnly: copyOnly || !!projection.error,
       pendingWrite: pendingWrite || undefined,
     });
   }, [key, dirty, live, savedView, pendingWrite, copyOnly]);
@@ -140,7 +152,7 @@ export function useProject(
     checked.current = engine;
     const s = loadAutosave(engine);
     if (!s) return;
-    const incomplete = !!s.copyOnly || (!s.expanded && !!s.project.flow.groups?.some((g) => g.source));
+    const incomplete = s.copyOnly !== false;
     if (!s.pendingWrite && !incomplete && canonical(s.project) === canonical(file)) return void clearAutosave(engine);
     setNotice({
       title: "Restore your last session?",
@@ -164,6 +176,8 @@ export function useProject(
   return {
     dirty,
     view,
+    /** The flow as it stands: it differs after an edit. */
+    work: key,
     baseline: savedView,
     history,
     copyOnly,
@@ -179,9 +193,9 @@ export function useProject(
     /** Ask something of the page's own (E1, E5). */
     tell: setNotice,
     opened,
+    /** The flow is being replaced or left without its edits (Don't save): their recovery copy goes. */
     discard() {
       if (!live) clearAutosave(engine);
-      opened();
     },
     beginSave() {
       if (owner.current !== session) throw new Error("Another flow is open.");

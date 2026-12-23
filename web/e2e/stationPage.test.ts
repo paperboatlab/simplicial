@@ -139,8 +139,8 @@ test("with no hub, Open .pst… picks a package in the file browser and the page
     await region.getByRole("heading", { name: /^tiny/ }).waitFor();
     await region.getByText("0.1.0", { exact: true }).waitFor();
     assert.match(await region.locator(".station-where").innerText(), /motor-bench\/tiny\.pst$/);
-    const blocks = await region.getByRole("list", { name: "Blocks" }).innerText();
-    assert.match(blocks, /Tiny/);
+    // the new station's list: the one before it is there until this station's catalog arrives
+    await region.getByRole("list", { name: "Blocks" }).filter({ hasText: "Tiny" }).waitFor();
     // the folder's flows whose reference names this package, and not the one that names another station (the list is
     // read from the folder after the page shows: wait for its row)
     await region.getByRole("button", { name: /^step/ }).waitFor();
@@ -526,8 +526,8 @@ test("a shared session shows the same page: Scratchpad's flows, the hub's packag
     assert.deepEqual(starts, [{ hub: hubId, path: "stations/tiny.pst", sha256: digest }]);
     await page.locator(".station-page .start-rec", { hasText: "step-response" }).waitFor();
     assert.deepEqual(await flowNames(page), ["step-response", "speed-loop", "load-disturbance"]);
-    const blocks = await region.getByRole("list", { name: "Blocks" }).innerText();
-    assert.match(blocks, /Tiny/);
+    // the new station's list: the one before it is there until this station's catalog arrives
+    await region.getByRole("list", { name: "Blocks" }).filter({ hasText: "Tiny" }).waitFor();
     const signals = await region.getByRole("list", { name: "Signals" }).innerText();
     assert.match(signals, /y/);
     // import in a shared session: the same picker, within what a guest may write

@@ -1,5 +1,5 @@
 // A person of a shared hub on the station's page: what is the host's (toolkits, the station's restart, Podman's machine,
-// the start of a station folder) is greyed or said, and the page asks the station for none of it. The gateway's headers
+// the start of an unpackaged station) is greyed or said, and the page asks the station for none of it. The gateway's headers
 // and the station are fixtures.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -37,6 +37,7 @@ esac
     { mode: 0o755 },
   );
   const web = await port(),
+    stationPort = await port(),
     token = "x".repeat(48),
     env = testEnv(tmp, { PAPERBOAT_BIN: cli });
   const kids = [spawnServer(web, folder, { ...env, PAPERBOAT_GATEWAY_TOKEN: token })];
@@ -53,7 +54,7 @@ esac
         "X-Paperboat-Session-Id": "guest-station-test",
         "X-Paperboat-Person-Id": "guest-station-test",
         "X-Paperboat-Person-Name": "Test guest",
-        "X-Paperboat-Station": "51301",
+        "X-Paperboat-Station": String(stationPort),
       },
       viewport: { width: 1400, height: 900 },
     });
@@ -139,27 +140,33 @@ esac
   }
 });
 
-// A shared hub starts packages only: a flow whose station is a folder of the hub says so, not that it can't be found.
-test("in a shared hub a flow on a station folder says only the host can start it", {
-  skip: missing,
-  timeout: 90000,
-}, async () => {
-  const tmp = tempDir("guest-folder-station"),
-    folder = path.join(tmp, "hub"),
-    cli = path.join(tmp, "paperboat");
-  fs.mkdirSync(path.join(folder, "stations/furuta"), { recursive: true });
-  fs.writeFileSync(
-    path.join(folder, "stations/furuta/station.toml"),
-    '[station]\nformat = 0\nname = "furuta"\nversion = "0.1.0"\n',
-  );
-  fs.writeFileSync(
-    path.join(folder, "stations/furuta/swing.psf"),
-    `${JSON.stringify({ paperboat: 1, station: { name: "furuta", path: "." }, flow: { nodes: [], edges: [] } })}\n`,
-  );
-  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
-  fs.writeFileSync(
-    cli,
-    `#!/bin/sh
+// A shared hub starts packages only: a flow whose station is unpackaged (a folder of the hub, or the hub itself) says that
+// it is the host's and how to package it, not that it can't be found or that it is not started (the host may run it).
+for (const [where, at, command] of [
+  ["a folder of the hub", "stations/furuta/", "paperboat pack stations/furuta"],
+  ["the hub itself", "", "paperboat pack ."],
+])
+  test(`in a shared hub a flow on an unpackaged station (${where}) says how the host shares it`, {
+    skip: missing,
+    timeout: 90000,
+  }, async () => {
+    const tmp = tempDir("guest-folder-station"),
+      folder = path.join(tmp, "hub"),
+      cli = path.join(tmp, "paperboat");
+    fs.mkdirSync(path.join(folder, at), { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, at, "station.toml"),
+      '[station]\nformat = 0\nname = "furuta"\nversion = "0.1.0"\nlanguage = "cpp"\n',
+    );
+    fs.writeFileSync(path.join(folder, at, "main.cpp"), "int main() {}\n");
+    fs.writeFileSync(
+      path.join(folder, at, "swing.psf"),
+      `${JSON.stringify({ paperboat: 1, station: { name: "furuta", path: "." }, flow: { nodes: [], edges: [] } })}\n`,
+    );
+    const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+    fs.writeFileSync(
+      cli,
+      `#!/bin/sh
 case "$*" in
   "hub list --json") echo '${hubs}';;
   "settings --json") echo '{}';;
@@ -167,56 +174,69 @@ case "$*" in
   *) exit 1;;
 esac
 `,
-    { mode: 0o755 },
-  );
-  const web = await port(),
-    token = "x".repeat(48),
-    env = testEnv(tmp, { PAPERBOAT_BIN: cli });
-  const kids = [spawnServer(web, folder, { ...env, PAPERBOAT_GATEWAY_TOKEN: token })];
-  let chrome: Awaited<ReturnType<typeof chromium.launch>> | undefined;
-  try {
-    await waitForServer(web);
-    const [bin, args] = browser()!;
-    chrome = await chromium.launch({ executablePath: bin, args });
-    const context = await chrome.newContext({
-      extraHTTPHeaders: {
-        "X-Paperboat-Gateway": token,
-        "X-Paperboat-Hub-Id": "one",
-        "X-Paperboat-Hub-Name": "Shared hub",
-        "X-Paperboat-Session-Id": "guest-folder-test",
-        "X-Paperboat-Person-Id": "guest-folder-test",
-        "X-Paperboat-Person-Name": "Test guest",
-        "X-Paperboat-Station": "51301",
-      },
-      viewport: { width: 1400, height: 900 },
-    });
-    const page = await context.newPage();
-    // the gateway's list: the shared scratchpad, the window's station
-    await page.route("**/__paperboat/stations", (route) =>
-      route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify([{ engine: "scratchpad", port: 51301 }]),
-      }),
+      { mode: 0o755 },
     );
-    await page.routeWebSocket("**/ws/station/*", (socket) => {
-      for (const message of [
-        { type: "hello", protocol: "paperboat/0", engine: "scratchpad", station: { visible: false }, workspace: true },
-        { type: "catalog", blocks: [], objects: [], connectors: {} },
-        { type: "scene", entities: [] },
-        { type: "graph.load", graph: { nodes: [], edges: [] } },
-        { type: "variables.load", variables: [] },
-      ])
-        socket.send(JSON.stringify(message));
-    });
-    await page.goto(`http://127.0.0.1:${web}/?open=${encodeURIComponent("one:stations/furuta/swing.psf")}`);
-    await page.getByText("furuta is not started").waitFor({ timeout: 30_000 });
-    await page.getByText("Only the host can start it.").waitFor();
-    await page.getByRole("button", { name: "Open without a station" }).waitFor();
-    assert.doesNotMatch((await page.locator("body").textContent()) ?? "", /Can't find/);
-    await context.close();
-  } finally {
-    await chrome?.close();
-    await stopAll(kids);
-    removeTemp(tmp);
-  }
-});
+    const web = await port(),
+      stationPort = await port(),
+      token = "x".repeat(48),
+      env = testEnv(tmp, { PAPERBOAT_BIN: cli });
+    const kids = [spawnServer(web, folder, { ...env, PAPERBOAT_GATEWAY_TOKEN: token })];
+    let chrome: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+    try {
+      await waitForServer(web);
+      const [bin, args] = browser()!;
+      chrome = await chromium.launch({ executablePath: bin, args });
+      const context = await chrome.newContext({
+        permissions: ["clipboard-read", "clipboard-write"],
+        extraHTTPHeaders: {
+          "X-Paperboat-Gateway": token,
+          "X-Paperboat-Hub-Id": "one",
+          "X-Paperboat-Hub-Name": "Shared hub",
+          "X-Paperboat-Session-Id": "guest-folder-test",
+          "X-Paperboat-Person-Id": "guest-folder-test",
+          "X-Paperboat-Person-Name": "Test guest",
+          "X-Paperboat-Station": String(stationPort),
+        },
+        viewport: { width: 1400, height: 900 },
+      });
+      const page = await context.newPage();
+      // the gateway's list: the shared scratchpad, the window's station
+      await page.route("**/__paperboat/stations", (route) =>
+        route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify([{ engine: "scratchpad", port: stationPort }]),
+        }),
+      );
+      await page.routeWebSocket("**/ws/station/*", (socket) => {
+        for (const message of [
+          {
+            type: "hello",
+            protocol: "paperboat/0",
+            engine: "scratchpad",
+            station: { visible: false },
+            workspace: true,
+          },
+          { type: "catalog", blocks: [], objects: [], connectors: {} },
+          { type: "scene", entities: [] },
+          { type: "graph.load", graph: { nodes: [], edges: [] } },
+          { type: "variables.load", variables: [] },
+        ])
+          socket.send(JSON.stringify(message));
+      });
+      await page.goto(`http://127.0.0.1:${web}/?open=${encodeURIComponent(`one:${at}swing.psf`)}`);
+      await page.getByText("furuta is an unpackaged station").waitFor({ timeout: 30_000 });
+      await page.getByText("Only the host can use it. To share it, the host runs:").waitFor();
+      assert.equal(await page.locator(".transfer-cli code").textContent(), command);
+      // the safe keys keep the focus, not Copy
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Open without a station");
+      await page.getByRole("button", { name: "Copy" }).click();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command);
+      await page.getByText("Command copied").waitFor();
+      assert.doesNotMatch((await page.locator("body").textContent()) ?? "", /Can't find/);
+      await context.close();
+    } finally {
+      await chrome?.close();
+      await stopAll(kids);
+      removeTemp(tmp);
+    }
+  });

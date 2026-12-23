@@ -12,14 +12,13 @@ Use this to give your subsystems to others as a package.
 
 A notification says the package was made, and installed if **Install it for me now** was on.
 
-> [!note] Screenshot placeholder: simplicial-make-a-package-dialog
-> **Shows:** the Make a package dialog.
->
-> **State:** two .pss files chosen, one needing a toolkit.
->
-> **Label:** 1 files, 2 what they become, 3 needs, 4 Where, 5 Make package.
->
-> **Crop:** the dialog. Light and dark.
+> [!note] Picture: simplicial-make-a-package-dialog
+> **Shows:** the dialog that makes a package of two subsystems.
+> **State:** the hub **Furuta Lab** with `speed-controller.pss` and `lead-filter.pss` (the second uses a block of the toolkit control); both chosen in Show files; **Make a package from these…** pressed.
+> **Labels:** 1 the files and what they become, 2 what they need, 3 where the package goes, 4 Make package
+> **Crop:** the dialog.
+> **Alt:** A dialog with two subsystem files, the toolkit they need and the name of the package.
+> **Caption:** The dialog says what each file becomes in the package and what it needs.
 
 ## Variations
 

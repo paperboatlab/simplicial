@@ -210,11 +210,32 @@ export function fromSearch(search: string): Opening {
   };
 }
 
-/** Whether the flow points to a station folder of the hub (`path`: where it says its station is, as a hub path). A
- *  shared hub starts packages only, so that one is the host's to start. Its listing names no folder as a station. */
-export function hostsFolder(path: string | undefined, rows: readonly Row[]): boolean {
-  return !!path && rows.some((row) => row.kind === "file" && row.path === `${path}/station.toml`);
+/** The unpackaged station the flow at `from` says it is on (`rel`, from its folder): a folder of the hub with its
+ *  station.toml, "." for the hub itself, undefined when nothing of the kind is there. A shared hub starts packages only,
+ *  so such a station is the host's alone. Its listing names no folder as a station. */
+export function unpackagedStation(from: string, rel: string | undefined, rows: readonly Row[]): string | undefined {
+  if (rel === undefined) return;
+  // beside a name no file can have, so that the hub itself is told from a place above it
+  const under = besidePath(`\0/${from}`, rel);
+  if (under !== "\0" && !under.startsWith("\0/")) return;
+  const folder = under.slice(2) || ".";
+  return hasFile(rows, folder, "station.toml") ? folder : undefined;
 }
+
+const hasFile = (rows: readonly Row[], folder: string, name: string) =>
+  rows.some((row) => row.kind === "file" && row.path === (folder === "." ? name : `${folder}/${name}`));
+
+/** A path as one word of a command line: bare when it can be, else in quotes a shell takes as they are. */
+const shellWord = (path: string) => {
+  const word = path.startsWith("-") ? `./${path}` : path;
+  if (/^[\w./-]+$/.test(word)) return word;
+  return /["$`\\!]/.test(word) ? `'${word.replaceAll("'", "'\\''")}'` : `"${word}"`;
+};
+
+/** The command the host runs in the hub's folder to share an unpackaged station. None for a folder with no C++ module to
+ *  carry (no main.cpp: a Python or Julia station), which a shared hub can't start from a package either. */
+export const packCommand = (folder: string, rows: readonly Row[]): string | undefined =>
+  hasFile(rows, folder, "main.cpp") ? `paperboat pack ${shellWord(folder)}` : undefined;
 
 // A guest can follow an exact package reference in the visible listing. The gateway
 // still authorizes the switch. Different packages require an explicit choice.

@@ -32,9 +32,19 @@ if [ "$(git -C "$dir/paperboat" rev-parse HEAD 2>/dev/null || true)" != "$PAPERB
   git -C "$dir/paperboat" fetch -q --depth 1 https://github.com/paperboatlab/paperboat "$PAPERBOAT_COMMIT"
   git -C "$dir/paperboat" checkout -q FETCH_HEAD
 fi
+# It downloads nothing this checkout has: Wasmtime's C API from the kept copy when there is one ($PAPERBOAT_DOWNLOADS:
+# that commit's wasmtime.sh takes an archive already in its folder), toml++ from the sources the engine's configure just
+# unpacked (the same release; none when the system has it, and nlohmann_json is the SDK's).
+if [ -n "${PAPERBOAT_DOWNLOADS:-}" ]; then
+  mkdir -p "$dir/wasmtime"
+  for f in "$PAPERBOAT_DOWNLOADS"/wasmtime-*-c-api.*; do [ ! -f "$f" ] || cp "$f" "$dir/wasmtime/"; done
+fi
 wasmtime=$("$dir/paperboat/scripts/wasmtime.sh" "$dir/wasmtime")
+toml=$dir/engine-build/_deps/tomlplusplus-src
+sources=()
+[ ! -d "$toml" ] || sources=(-DFETCHCONTENT_SOURCE_DIR_TOMLPLUSPLUS="$toml")
 nice -n 15 cmake -S "$dir/paperboat" -B "$dir/paperboat-build" -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF \
-  -DPAPERBOAT_SIMPLICIAL_SDK="$dir/sdk" -DPAPERBOAT_WASMTIME="$wasmtime" >&2
+  -DPAPERBOAT_SIMPLICIAL_SDK="$dir/sdk" -DPAPERBOAT_WASMTIME="$wasmtime" ${sources[@]+"${sources[@]}"} >&2
 nice -n 15 cmake --build "$dir/paperboat-build" --target paperboat-station >&2
 echo "STATION_HOST=$dir/paperboat-build/paperboat-station"
 echo "STATION_ENGINE=$dir/engine-build/tools/simplicial-engine"
