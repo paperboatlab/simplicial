@@ -68,7 +68,7 @@ This is what each operation gives for three pairs of `a` and `b`:
 
 ## Tips
 
-- [[reference/blocks/math/sum|Sum]] adds or takes away more than two numbers, and a [[reference/blocks/signal/function|f(t)]] takes a whole formula.
+- [[reference/blocks/math/sum|Sum]] adds or takes away more than two numbers, and an [[reference/blocks/signal/function|f(t)]] takes a whole formula.
 
 ## See also
 

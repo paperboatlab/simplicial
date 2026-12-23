@@ -4,7 +4,7 @@ Give the time of the run.
 
 The Clock block gives the time since the run started, in seconds.
 
-A [[function]] has this time as `t`, so a formula needs no Clock. Use one where a block without a time of its own has to know it.
+An [[function]] has this time as `t`, so a formula needs no Clock. Use one where a block without a time of its own has to know it.
 
 ## Examples
 

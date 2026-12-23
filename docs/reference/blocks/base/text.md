@@ -10,7 +10,10 @@ Give a piece of text you set.
 
 The Text block puts a piece of text on a wire. Use it for a label, the name of a mode, or a word that another block joins, cuts or compares.
 
-Text belongs in ports that take text or any value. A port for numbers reads it as 0. To get the number out of a text such as `12.5`, put a [[reference/blocks/base/to_number|To Number]] between them.
+Text belongs in ports that take any value, such as those of [[reference/blocks/string/concat|Concat]] and [[reference/blocks/string/format|Format]]. A port for numbers reads it as 0. To get the number out of a text such as `12.5`, put a [[reference/blocks/base/to_number|To Number]] between them.
+
+> [!warning] Known fault
+> A block whose input takes only text, such as [[reference/blocks/string/change_case|Change Case]] or [[reference/blocks/string/length|Length]], refuses a wire from this block. Put a [[reference/blocks/base/to_text|To Text]] between them, or let a [[reference/blocks/string/format|Format]] block give the text.
 
 ## Examples
 

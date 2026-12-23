@@ -1,10 +1,27 @@
 # Length
 
-Returns the character count of text.
+Count the letters of a text.
 
 ![The Length block](length-light.svg)
 
 **Toolkit:** [[reference/blocks/string/index|string]] · **Type:** `length`
+
+## Description
+
+The Length block gives the number of letters in its text. Spaces, digits and signs count too. An empty text has 0.
+
+> [!warning] Known fault
+> A letter such as ü or é counts as two, and some other signs as three or four. Use the block only for texts with the letters A to Z, digits and plain signs.
+
+## Examples
+
+### Check a serial number
+
+The serial numbers of a device have 7 letters. A [[reference/blocks/string/format|Format]] block gives `SN-2041`.
+
+![[reference/blocks/string/length-serial.psf]]
+
+The display shows 7. A [[reference/blocks/base/compare|Compare]] behind it can tell a number that is too short.
 
 ## Ports
 
@@ -12,13 +29,13 @@ Returns the character count of text.
 
 | Port | Type | Description |
 | --- | --- | --- |
-| `text` | text |  |
+| `text` | text | The text. |
 
 ### Outputs
 
 | Port | Type | Description |
 | --- | --- | --- |
-| `y` | signal |  |
+| `y` | signal | The number of letters. |
 
 ## Block characteristics
 
@@ -26,3 +43,7 @@ Returns the character count of text.
 | --- | --- |
 | Flows | Signal flows and step flows |
 | Direct feedthrough | Yes |
+
+## See also
+
+- **Blocks:** [[reference/blocks/string/substring|Substring]], [[reference/blocks/string/text_test|Text Test]], [[reference/blocks/list/list_length|List Length]], [[reference/blocks/base/compare|Compare]]

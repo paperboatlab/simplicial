@@ -2,7 +2,7 @@ Turn an angle from degrees into radians.
 
 ## Description
 
-The Deg to Rad block multiplies its input by $\pi/180$. The blocks that work with angles take radians, and so do the functions `sin`, `cos` and `tan` of a [[function]].
+The Deg to Rad block multiplies its input by $\pi/180$. The blocks that work with angles take radians, and so do the functions `sin`, `cos` and `tan` of an [[function]].
 
 ## Examples
 

@@ -120,35 +120,35 @@ Waves, steps, ramps and pulses, a block for your own formula, and a spectrum. Se
 | [[reference/blocks/signal/ease\|Ease]] | Make a movement start and end gently. |
 | [[reference/blocks/signal/function\|f(t)]] | Compute any formula you type. |
 
-### list
+### List blocks
 
-Lists on the wires. A port of type `numbers` carries a list of numbers (any length); one of type `points` a list of points (one row per point, `[x, z]`). A list wire is drawn heavier than a signal's (a points wire also broken), and a list port's dot is a double ring. See [[reference/blocks/list/index|list]].
-
-| Block | What it does |
-| --- | --- |
-| [[reference/blocks/list/aggregate\|Aggregate]] | One number from its list: the sum, mean, min or max. Of points, one per coordinate (the mean is the centroid, min and max the corners of the bounding box). |
-| [[reference/blocks/list/coordinates\|Coordinates]] | Splits a list of points into lists of coordinates, one output per name. |
-| [[reference/blocks/list/item\|Item]] | The item of its list at index (0 the first, -1 the last); input i, when wired, is the index. |
-| [[reference/blocks/list/list_length\|List Length]] | How many items its list has (numbers, or points in the points form). |
-| [[reference/blocks/list/points\|Points]] | Joins lists of coordinates into a list of points, one input per name. |
-| [[reference/blocks/list/range\|Range]] | A list of count numbers evenly spaced from start to stop, both included. |
-| [[reference/blocks/list/series\|Series]] | A list of count numbers: start, then each one step more. |
-
-### string
-
-Text on the wires: formatting, joining, splitting, searching and changing case. `format` makes its inputs from the placeholders in its template (`"{first} {last}"`), `concat` joins any values as text, and `text_test` is a magic block: a 1 or 0 in its signal form, a `yes`/`no` branch in its step form. See [[reference/blocks/string/index|string]].
+Lists of numbers and lists of points: make them, and take items, totals and coordinates out of them. See [[reference/blocks/list/index|List blocks]].
 
 | Block | What it does |
 | --- | --- |
-| [[reference/blocks/string/change_case\|Change Case]] | Converts text to upper, lower, or title case. |
-| [[reference/blocks/string/concat\|Concat]] | Concatenates its inputs formatted as text. |
-| [[reference/blocks/string/format\|Format]] | Fills template string with values from dynamic input sockets. |
-| [[reference/blocks/string/length\|Length]] | Returns the character count of text. |
-| [[reference/blocks/string/replace\|Replace]] | Replaces occurrences of find with replace in text. |
-| [[reference/blocks/string/split\|Split]] | Splits text by delimiter into tokens, a numeric vector, and count. |
-| [[reference/blocks/string/substring\|Substring]] | Extracts a substring from text. |
-| [[reference/blocks/string/text_test\|Text Test]] | Tests if text contains, starts with, or ends with a query string. |
-| [[reference/blocks/string/trim\|Trim]] | Trims leading and/or trailing whitespace from text. |
+| [[reference/blocks/list/aggregate\|Aggregate]] | Get the sum, the mean, the smallest or the largest number of a list. |
+| [[reference/blocks/list/coordinates\|Coordinates]] | Take points apart into lists of coordinates. |
+| [[reference/blocks/list/item\|Item]] | Take one item out of a list. |
+| [[reference/blocks/list/list_length\|List Length]] | Count the items of a list. |
+| [[reference/blocks/list/points\|Points]] | Join lists of coordinates into points. |
+| [[reference/blocks/list/range\|Range]] | Make a list of evenly spaced numbers between two ends. |
+| [[reference/blocks/list/series\|Series]] | Make a list of numbers with a fixed step. |
+
+### Text blocks
+
+Put texts together, cut them, search them and change their letters. See [[reference/blocks/string/index|Text blocks]].
+
+| Block | What it does |
+| --- | --- |
+| [[reference/blocks/string/change_case\|Change Case]] | Write a text in capital or small letters. |
+| [[reference/blocks/string/concat\|Concat]] | Join values into one text. |
+| [[reference/blocks/string/format\|Format]] | Fill values into a sentence. |
+| [[reference/blocks/string/length\|Length]] | Count the letters of a text. |
+| [[reference/blocks/string/replace\|Replace]] | Replace a word or a sign in a text. |
+| [[reference/blocks/string/split\|Split]] | Take a text apart at a sign. |
+| [[reference/blocks/string/substring\|Substring]] | Take a piece out of a text. |
+| [[reference/blocks/string/text_test\|Text Test]] | Test whether a text contains another one. |
+| [[reference/blocks/string/trim\|Trim]] | Take the spaces off the ends of a text. |
 
 ### board
 

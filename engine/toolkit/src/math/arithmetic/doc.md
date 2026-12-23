@@ -46,7 +46,7 @@ This is what each operation gives for three pairs of `a` and `b`:
 
 ## Tips
 
-- [[sum]] adds or takes away more than two numbers, and a [[function]] takes a whole formula.
+- [[sum]] adds or takes away more than two numbers, and an [[function]] takes a whole formula.
 
 ## See also
 
