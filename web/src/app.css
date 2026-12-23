@@ -39,7 +39,14 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* a page's head: its name, its sum in words; its tools (Panel tools) at the right end, the hide key last */
 .pg .panel-head > small:not(.sum) { display: none; }  /* a page's count is for its slim bar; its head says it in words */
 .panel-head > small { margin-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.panel-head > .tabs { height: 100%; border: 0; padding: 0; margin-left: var(--space-4); }
+/* more tabs than the head holds scroll sideways, its keys and tools staying in (#609); the strip reaches over the
+   head's rule, so the chosen tab's line isn't clipped by its scroll */
+.panel-head > .tabs {
+  height: calc(100% + 1px); margin: 0 0 -1px var(--space-4); border: 0; padding: 0;
+  flex: 1 1 0; min-width: 0; overflow: auto hidden; scrollbar-width: none;
+}
+.panel-head > .tabs > button { flex: none; white-space: nowrap; }
+.panel-head > .tabs > .tabs-line { bottom: 0; }
 .bread { display: flex; align-items: center; gap: 14px; margin-left: var(--space-4); font: var(--size-2xs) var(--font-mono); color: var(--text-muted); white-space: nowrap; overflow: hidden; }
 .bread b { font-weight: 500; color: var(--text); }
 .bread small { margin-left: 6px; font-size: var(--size-2xs); color: var(--text-muted); }
