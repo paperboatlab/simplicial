@@ -119,13 +119,6 @@ std::string beside(const std::string& psf, const std::string& rel) {
   return p.empty() || p.starts_with("..") || p.starts_with("/") ? "" : p;
 }
 
-// The folder a station found at `root`/`s.at` runs from: its own, or the one `start` unpacks a .pst into.
-fs::path runs_from(const fs::path& root, const StationInfo& s) {
-  const fs::path at = root / s.at;
-  std::error_code ec;
-  return fs::weakly_canonical(at.extension() == ".pst" ? StationManager::user_stations_dir() / at.stem() : at, ec);
-}
-
 // A station found in a folder (its path, the hub, installed) is running when one runs from that folder: never one of the
 // same name and version elsewhere (an example and its copy).
 json found(const char* where, const StationInfo& s, const Elsewhere& outside, const fs::path& root = {}) {
@@ -133,18 +126,19 @@ json found(const char* where, const StationInfo& s, const Elsewhere& outside, co
   if (!s.sha256.empty()) out["sha256"] = s.sha256;
   if (s.port) out["port"] = s.port;
   else {
-    const fs::path dir = runs_from(root, s);
     std::error_code ec;
+    const fs::path dir = fs::weakly_canonical(root / s.at, ec);  // a link's target
     for (const auto& r : outside.running) {
-      if (r.name != s.name || r.at.empty() || fs::weakly_canonical(r.at, ec) != dir) continue;
+      if (r.name != s.name) continue;
       if (s.at.extension() == ".pst") {
-        // Same-stem exports unpack into one directory. A live host belongs to a package only when both
-        // its original archive path and digest match the visible package currently being resolved.
+        // A live host belongs to a package only when both its archive and digest match the one being resolved. Not by
+        // the folder it runs from: every export of one file name unpacks into it, and a link's host may run from the
+        // folder named after its target.
         if (r.package_path.empty() || r.sha256 != s.sha256) continue;
-        std::error_code package_ec, selected_ec;
-        const fs::path running_package = fs::weakly_canonical(r.package_path, package_ec);
-        const fs::path selected_package = fs::weakly_canonical(root / s.at, selected_ec);
-        if (package_ec || selected_ec || running_package != selected_package) continue;
+        std::error_code package_ec;
+        if (ec || fs::weakly_canonical(r.package_path, package_ec) != dir || package_ec) continue;
+      } else if (std::error_code at_ec; r.at.empty() || fs::weakly_canonical(r.at, at_ec) != dir) {
+        continue;
       }
       out["port"] = r.port;
       break;
