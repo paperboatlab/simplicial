@@ -1,0 +1,280 @@
+// "Save changes?" is asked once for what is being opened, however long the opening takes: Don't save drops the edit as
+// the other flow replaces it, Save writes the file before it is read, and an opening that fails leaves the edit where it
+// was, still unsaved.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import { chromium, type Page } from "playwright-core";
+import type { StationFlow } from "../src/protocol.ts";
+import {
+  browser,
+  missing,
+  port,
+  removeTemp,
+  spawnServer,
+  spawnStation,
+  tempDir,
+  testEnv,
+  waitFor,
+  waitForServer,
+} from "./harness.ts";
+import { shortcut } from "./shortcuts.ts";
+import { HOST, packStation, Services, skip as noOtherStation, writeFlow } from "./stationFixture.ts";
+
+/** A flow with one variable, its name what tells one flow from another on the page. */
+const flow = (variable: string): StationFlow => ({
+  paperboat: 1,
+  station: { name: "scratchpad" },
+  variables: [{ name: variable, value: 52, type: "number" }],
+  run: { duration: 0.1 },
+  flow: {
+    nodes: [
+      { id: "x", type: "constant", params: { value: { var: variable } }, pos: [0, 0] },
+      { id: "u", type: "display", pos: [360, 0] },
+    ],
+    edges: [{ from: ["x", "y"], to: ["u", "in"] }],
+  },
+});
+
+const row = (p: Page, name: string) => p.locator(".var-row-head").filter({ has: p.getByText(name, { exact: true }) });
+const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
+const unsaved = (p: Page) => p.locator(".pg-flow .dirty");
+/** The flow with `variable` is on the page and taken: an edit from here on counts as one. */
+async function shows(p: Page, variable: string) {
+  await row(p, variable).waitFor();
+  await p.locator(".pg-flow [data-taken]").waitFor();
+}
+/** One unsaved edit: the open flow's variable gets another name. */
+async function rename(p: Page, from: string, to: string) {
+  await row(p, from).click();
+  const field = p.locator(".vedit input").first();
+  await field.fill(to);
+  await field.press("Enter");
+  await p.keyboard.press("Escape");
+  await row(p, to).waitFor();
+}
+/** `file` picked in the hub's tree, by the row's own click: the rows can still move as the panel opens (seen under load),
+ *  and a press by place is then lost. */
+async function pick(p: Page, file: string) {
+  await p.locator(".ws-well").click();
+  await p.locator(".hub-fly .file-row").filter({ hasText: file }).dispatchEvent("click");
+}
+/** A slow opening: looking for the flow's station answers a second late, well after the question has been answered. */
+const slow = (p: Page) =>
+  p.route("**/__paperboat/station/find?*", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1000));
+    await r.continue();
+  });
+/** After an answer: the other flow opens, and the question never comes back. */
+async function opensAskedOnce(p: Page, variable: string) {
+  await button(p, "Don't save").waitFor({ state: "detached" });
+  await row(p, variable).or(button(p, "Don't save")).first().waitFor();
+  assert.equal(await button(p, "Don't save").count(), 0, "asked a second time");
+  await shows(p, variable);
+  assert.equal(await unsaved(p).count(), 0);
+}
+/** The recovery copies this browser holds, "" when it holds none. */
+const recovery = (p: Page) =>
+  p.evaluate(() =>
+    Object.entries(localStorage)
+      .filter(([key]) => key.startsWith("simplicial.autosave:"))
+      .map(([, copy]) => copy)
+      .join(),
+  );
+const liveDraft = (p: Page) => p.evaluate(() => Object.keys(sessionStorage).some((key) => key.includes("live-flow")));
+
+/** A hub with `same.psf` (open, its variable `hold`) and `more.psf` (`other`); `tiny`: also the test station's package,
+ *  and `tiny.psf`, a flow on it. */
+async function editor(t: TestContext, o: { tiny?: boolean } = {}) {
+  const tmp = tempDir("asked");
+  const folder = path.join(tmp, "one");
+  fs.mkdirSync(folder);
+  const file = path.join(folder, "same.psf");
+  fs.writeFileSync(file, JSON.stringify(flow("hold")));
+  fs.writeFileSync(path.join(folder, "more.psf"), JSON.stringify(flow("other")));
+  // Only hub discovery is a fixture.
+  const cli = path.join(tmp, "paperboat");
+  const list = JSON.stringify([{ id: "one", path: folder }]);
+  fs.writeFileSync(cli, `#!/bin/sh\n[ "$*" = "hub list --json" ] || exit 1\necho '${list}'\n`, { mode: 0o755 });
+  const sv = new Services();
+  const env = testEnv(tmp, {
+    PAPERBOAT_BIN: cli,
+    ...(o.tiny ? { PAPERBOAT_RUNTIME_DIR: path.join(tmp, "run"), PAPERBOAT_STATION: HOST } : {}),
+  });
+  if (o.tiny) {
+    const sha256 = packStation(tmp, path.join(folder, "stations/tiny.pst"), env);
+    writeFlow(folder, "tiny.psf", { name: "tiny", version: "0.1.0", sha256, path: "stations/tiny.pst" });
+  }
+  const web = await port(),
+    station = await port();
+  const base = `http://127.0.0.1:${web}`;
+  sv.children.push(spawnServer(web, folder, env), spawnStation(station, folder, env));
+  t.after(() => sv.end(o.tiny ? base : undefined, env, folder).then(() => removeTemp(tmp)));
+  await waitForServer(web);
+  const [bin, args] = browser()!;
+  const chrome = await chromium.launch({ executablePath: bin, args });
+  t.after(() => chrome.close());
+  const p = await (await chrome.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  p.setDefaultTimeout(12000);
+  const errors: string[] = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  t.after(() => assert.deepEqual(errors, []));
+  await p.goto(`${base}/?station=ws://localhost:${station}&open=one:same.psf`);
+  await shows(p, "hold");
+  const onDisk = () => (JSON.parse(fs.readFileSync(file, "utf8")) as StationFlow).variables![0].name;
+  return { p, file, onDisk };
+}
+
+test("Don't save asks once and opens the other flow, however slow", { skip: missing }, async (t) => {
+  const { p, onDisk } = await editor(t);
+  await rename(p, "hold", "changed");
+  await unsaved(p).waitFor();
+  await slow(p);
+  await pick(p, "more.psf");
+  await button(p, "Don't save").click();
+  await opensAskedOnce(p, "other");
+  assert.equal(onDisk(), "hold");
+  assert.equal(await recovery(p), "");
+});
+
+test("Save writes the file, then opens the other flow", { skip: missing }, async (t) => {
+  const { p, onDisk } = await editor(t);
+  await rename(p, "hold", "changed");
+  await unsaved(p).waitFor();
+  await slow(p);
+  await pick(p, "more.psf");
+  await button(p, "Save").click();
+  await opensAskedOnce(p, "other");
+  assert.equal(onDisk(), "changed");
+});
+
+// File › Open… reads the flow it picks, so the question has to come first: else Save's edit is replaced by the file as
+// it was before.
+test("Save from the Open dialog, on the open file itself, shows what was saved", { skip: missing }, async (t) => {
+  const { p, onDisk } = await editor(t);
+  const opened = p.locator(".toast").filter({ hasText: "Opened same.psf" });
+  await opened.waitFor({ state: "detached" }); // the first opening's: the next one says it has been opened again
+  await rename(p, "hold", "changed");
+  await unsaved(p).waitFor();
+  await p.keyboard.press(shortcut("o"));
+  await p.locator(".open-file .file-row").filter({ hasText: "same.psf" }).click();
+  await p.locator(".open-file").getByRole("button", { name: "Open", exact: true }).click();
+  await button(p, "Save").click();
+  await button(p, "Don't save").waitFor({ state: "detached" });
+  await opened.waitFor();
+  await shows(p, "changed");
+  assert.equal(await unsaved(p).count(), 0);
+  assert.equal(onDisk(), "changed");
+});
+
+test("an opening that fails keeps the edit, and asks again next time", { skip: missing }, async (t) => {
+  const { p, onDisk } = await editor(t);
+  await rename(p, "hold", "changed");
+  await unsaved(p).waitFor();
+  const read = "**/__paperboat/hub/file?*";
+  await p.route(read, (r) => r.abort());
+  await pick(p, "more.psf");
+  await button(p, "Don't save").click();
+  await p.getByText("Can't open more.psf").first().waitFor();
+  await row(p, "changed").waitFor();
+  assert.equal(await unsaved(p).count(), 1);
+  assert.match(await recovery(p), /changed/);
+  assert.equal(onDisk(), "hold");
+  await p.unroute(read);
+
+  // Its station can't be looked for: the notice, and the edit still there once it is closed.
+  const find = "**/__paperboat/station/find?*";
+  await p.route(find, (r) => r.abort());
+  await pick(p, "more.psf");
+  await button(p, "Don't save").click();
+  await p.getByRole("button", { name: "Open without a station", exact: true }).waitFor();
+  await p.getByRole("button", { name: "Cancel", exact: true }).click();
+  await row(p, "changed").waitFor();
+  assert.equal(await unsaved(p).count(), 1);
+  assert.match(await recovery(p), /changed/);
+  await p.unroute(find);
+
+  await pick(p, "more.psf");
+  await button(p, "Don't save").click();
+  await opensAskedOnce(p, "other");
+});
+
+test("New asks once", { skip: missing }, async (t) => {
+  const { p, onDisk } = await editor(t);
+  await rename(p, "hold", "changed");
+  await unsaved(p).waitFor();
+  await p.keyboard.press(shortcut("n"));
+  await button(p, "Don't save").click();
+  await button(p, "Don't save").waitFor({ state: "detached" });
+  await row(p, "changed").waitFor({ state: "detached" });
+  await p.locator(".pg-flow .fname").filter({ hasText: "untitled.psf" }).waitFor();
+  assert.equal(await recovery(p), "");
+  assert.equal(onDisk(), "hold");
+});
+
+test("a shared flow keeps its unsaved edit until the other flow replaces it", { skip: missing }, async (t) => {
+  const { p, file, onDisk } = await editor(t);
+  await button(p, "Edit live").click();
+  await p.getByText("Live · saved", { exact: true }).waitFor();
+  fs.chmodSync(file, 0o444);
+  t.after(() => fs.existsSync(file) && fs.chmodSync(file, 0o644));
+  await rename(p, "hold", "changed");
+  await p.getByText("Not saved · retrying", { exact: true }).waitFor();
+
+  const read = "**/__paperboat/hub/file?*";
+  await p.route(read, (r) => r.abort());
+  await pick(p, "more.psf");
+  await button(p, "Don't save").click();
+  await p.getByText("Can't open more.psf").first().waitFor();
+  await row(p, "changed").waitFor();
+  assert.equal(await liveDraft(p), true, "the edit's draft stays");
+  await p.unroute(read);
+  // still live: the edit is written once the file can be
+  fs.chmodSync(file, 0o644);
+  await waitFor("the edit to be written", () => onDisk() === "changed");
+  await p.getByText("Live · saved", { exact: true }).waitFor();
+
+  fs.chmodSync(file, 0o444);
+  await rename(p, "changed", "again");
+  await p.getByText("Not saved · retrying", { exact: true }).waitFor();
+  await slow(p);
+  await pick(p, "more.psf");
+  await button(p, "Don't save").click();
+  await opensAskedOnce(p, "other");
+  assert.equal(await liveDraft(p), false);
+  assert.equal(onDisk(), "changed");
+});
+
+test("a flow on another station asks once too; a station that doesn't start keeps the edit", {
+  skip: noOtherStation,
+}, async (t) => {
+  const { p, onDisk } = await editor(t, { tiny: true });
+  await rename(p, "hold", "changed");
+  await unsaved(p).waitFor();
+  const start = "**/__paperboat/station/start?*";
+  await p.route(start, (r) => r.abort());
+  // the window is on the scratchpad: the flow's station is offered first, and nothing has changed yet
+  await pick(p, "tiny.psf");
+  await button(p, "Don't save").click();
+  await button(p, "Switch").click();
+  await p.getByText("Can't start tiny").first().waitFor();
+  await row(p, "changed").waitFor();
+  assert.equal(await unsaved(p).count(), 1);
+  assert.match(await recovery(p), /changed/);
+  await p.unroute(start);
+
+  await p.route(start, async (r) => {
+    await new Promise((ok) => setTimeout(ok, 1000));
+    await r.continue();
+  });
+  await pick(p, "tiny.psf");
+  await button(p, "Don't save").click();
+  await button(p, "Switch").click();
+  // the window goes to the other station, its flow open
+  await p.locator(".pg-flow .fname").filter({ hasText: "tiny.psf" }).waitFor({ timeout: 60000 });
+  await p.locator(".pg-flow [data-taken]").waitFor();
+  assert.equal(await button(p, "Don't save").count(), 0, "asked a second time");
+  assert.doesNotMatch(await recovery(p), /changed/);
+  assert.equal(onDisk(), "hold");
+});

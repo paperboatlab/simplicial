@@ -166,6 +166,8 @@ export function useProject(
   return {
     dirty,
     view,
+    /** The flow as it stands: it differs after an edit. */
+    work: key,
     baseline: savedView,
     history,
     copyOnly,
@@ -181,9 +183,9 @@ export function useProject(
     /** Ask something of the page's own (E1, E5). */
     tell: setNotice,
     opened,
+    /** The flow is being replaced or left without its edits (Don't save): their recovery copy goes. */
     discard() {
       if (!live) clearAutosave(engine);
-      opened();
     },
     beginSave() {
       if (owner.current !== session) throw new Error("Another flow is open.");

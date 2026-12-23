@@ -8,34 +8,42 @@ import type { MessageId, Values } from "./messages.ts";
 import { useWorkflow } from "./state/page.tsx";
 import { settleUnsaved } from "./state/workflow.ts";
 
-/** `guard(then, closing)`: `then` at once when the work is saved (`dirty` false), else after the question's Save or
- *  Don't save; `closing`: what goes with it (the folder, the hub). `settled()`: the same as a promise, for the window
- *  leaving for another app (Cancel stays: it resolves false). `dirty` through a ref: a step after Save or Don't save runs in the
- *  closure of the render that asked. */
-export function useGuard(dirty: boolean) {
+/** `guard(then, closing, asked)`: `then` at once when the work is saved (`dirty` false), else after the question's
+ *  Save or Don't save; `closing`: what goes with it (the folder, the hub). Don't save changes nothing by itself: the flow
+ *  keeps its edits until something replaces it, so an opening that fails loses nothing. `then` gets what was asked about
+ *  (`work`, the edits as they stood; undefined when nothing was asked): a later step of the same opening passes it back
+ *  and isn't asked again unless there are edits since (`stands`). `settled()`: the question as a promise, for the window
+ *  leaving for another app (Cancel stays: it resolves false). `dirty` through a ref: a step after Save or Don't save runs
+ *  in the closure of the render that asked. */
+export function useGuard(dirty: boolean, work: string) {
   const { setUnsaved } = useWorkflow();
   const ref = useRef(false);
   ref.current = dirty;
-  const guard = (proceed: () => void, closing?: string) => (ref.current ? setUnsaved({ closing, proceed }) : proceed());
-  return { guard, settled: () => settleUnsaved(ref.current, setUnsaved), dirty: ref };
+  const now = useRef(work);
+  now.current = work;
+  const stands = (asked: string | undefined) => asked !== undefined && asked === now.current;
+  const guard = (proceed: (asked: string | undefined) => void, closing?: string, asked?: string) => {
+    if (!ref.current) return proceed(undefined);
+    if (stands(asked)) return proceed(asked);
+    setUnsaved({ closing, proceed: () => proceed(now.current) });
+  };
+  return { guard, stands, settled: () => settleUnsaved(ref.current, setUnsaved), dirty: ref, work: now };
 }
 
 /** The question, while the workflow asks it. `name`: the flow's file; `dirty`: useGuard's; `write`: save it where it
- *  is, null when it has no place yet (then `saveAs` asks where, and what was closing waits for another go); `discard`:
- *  Don't save; `failed`: say an error. */
+ *  is, null when it has no place yet (then `saveAs` asks where, and what was closing waits for another go); `failed`:
+ *  say an error. */
 export function UnsavedAsk({
   name,
   dirty,
   write,
   saveAs,
-  discard,
   failed,
 }: {
   name: string;
   dirty: MutableRefObject<boolean>;
   write: () => Promise<unknown> | null;
   saveAs: () => void;
-  discard: () => void;
   failed: (id: MessageId, err: unknown, params?: Values) => void;
 }) {
   const { unsaved, setUnsaved } = useWorkflow();
@@ -80,7 +88,6 @@ export function UnsavedAsk({
         onDiscard={() => {
           const u = unsaved;
           setUnsaved(null);
-          discard();
           dirty.current = false;
           u.proceed();
         }}
