@@ -90,6 +90,9 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
    the speed drop first, and gives way only at tight; here it takes the line's room */
 .run-player .notch-error { flex: 1; }
 .run-player .key[aria-pressed="true"] { color: var(--accent-text); }
+/* a watched run: "after" and the disc of the person whose run is first, at rest too (the kit leads with the disc) */
+.run-ahead { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--text-muted); font: var(--size-meta) var(--font-mono); }
+.run-state.after + .notch-mark .notch-key > .pb-person { order: 1; }
 .run-player .select-wrap { flex: none; min-width: 66px; }  /* wider for a custom speed (12.35×): never cut */
 /* the speed a step further from the line than the notch's gap: 16 px (--space-4), its thumb never at the well */
 .run-player .run-speed > .select-wrap { margin-inline-start: var(--space-2); }

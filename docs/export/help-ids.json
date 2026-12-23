@@ -189,6 +189,26 @@
       "title": "The run failed"
     },
     {
+      "id": "simplicial.msg.others-run-failed",
+      "kind": "message",
+      "title": "{who}'s run failed"
+    },
+    {
+      "id": "simplicial.msg.others-run-disconnected",
+      "kind": "message",
+      "title": "{who}'s run stopped"
+    },
+    {
+      "id": "simplicial.msg.your-run-stopped",
+      "kind": "message",
+      "title": "{who} stopped your run"
+    },
+    {
+      "id": "simplicial.msg.next-run",
+      "kind": "message",
+      "title": "Counts for the next run"
+    },
+    {
       "id": "simplicial.msg.station-not-started",
       "kind": "message",
       "title": "Can't start {station}"

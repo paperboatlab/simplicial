@@ -193,7 +193,8 @@ test("two windows on a saved hub flow share edits through the page server", {
 
     await a.keyboard.press(shortcut("r"));
     await a.locator(".run-status.status-done").waitFor();
-    assert.equal(await b.locator(".run-status.status-done").count(), 0);
+    // both windows show the flow: the second watches the first's run
+    await b.locator(".run-status.status-done").waitFor();
     await b.keyboard.press(shortcut("r"));
     await b.locator(".run-status.status-done").waitFor();
     for (const p of [a, b])
