@@ -10,7 +10,6 @@
 #include <unistd.h>  // execvp, dup2
 #endif
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -249,15 +248,19 @@ int cmd_deps(const std::vector<std::string_view>& args) {
 // and the trace can travel with the result.
 class StdoutCapture {
  public:
-  StdoutCapture() {
-    static std::atomic<int> serial{0};
-    path_ = fs::temp_directory_path() /
-            ("pb_trace_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
-             std::to_string(serial.fetch_add(1)) + ".log");
+  StdoutCapture() : dir_(platform::new_temp_dir("pb_trace-")) {
+    if (!dir_.empty()) path_ = dir_ / "trace.log";
   }
+  ~StdoutCapture() {
+    std::error_code ec;
+    if (!dir_.empty()) fs::remove_all(dir_, ec);
+  }
+  StdoutCapture(const StdoutCapture&) = delete;
+  StdoutCapture& operator=(const StdoutCapture&) = delete;
 
   bool begin() {
     flush();
+    if (dir_.empty()) return false;  // no folder of its own: the solver's lines go where they would
 #ifdef _WIN32
     saved_ = _dup(_fileno(stdout));
     file_ = _open(path_.string().c_str(), _O_CREAT | _O_TRUNC | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
@@ -300,7 +303,7 @@ class StdoutCapture {
     std::fflush(nullptr);
   }
 
-  fs::path path_;
+  fs::path dir_, path_;
   int saved_ = -1;
   int file_ = -1;
 };
@@ -363,10 +366,13 @@ int cmd_optimize(const std::vector<std::string_view>& args) {
     }
   }
 
-  // The readers take a file; hand them the text the app already has.
-  const fs::path temp =
-      fs::temp_directory_path() /
-      ("pb_optimize_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".json");
+  // The readers take a file; hand them the text the app already has, in a new folder of this run's own.
+  const fs::path own = platform::new_temp_dir("pb_optimize-");
+  if (own.empty()) {
+    std::cerr << "error: no temporary folder to solve in\n";
+    return 1;
+  }
+  const fs::path temp = own / "problem.json";
   {
     std::ofstream out(temp);
     out << text;
@@ -395,7 +401,7 @@ int cmd_optimize(const std::vector<std::string_view>& args) {
   }
   const std::string trace = capture.end();
   std::error_code ec;
-  fs::remove(temp, ec);
+  fs::remove_all(own, ec);
 
   std::vector<std::string> lines;
   {

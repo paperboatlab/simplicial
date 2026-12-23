@@ -604,6 +604,31 @@
       "title": "Paperboat couldn't copy it: the host's log says why"
     },
     {
+      "id": "simplicial.msg.make-needs-permission",
+      "kind": "message",
+      "title": "Packaging {file} needs host permission."
+    },
+    {
+      "id": "simplicial.msg.pack-needs-permission",
+      "kind": "message",
+      "title": "Packing {name} needs host permission."
+    },
+    {
+      "id": "simplicial.msg.needs-permission",
+      "kind": "message",
+      "title": "needs host permission"
+    },
+    {
+      "id": "simplicial.msg.named-twice",
+      "kind": "message",
+      "title": "{file} is named twice: rename one of them"
+    },
+    {
+      "id": "simplicial.msg.package-failed",
+      "kind": "message",
+      "title": "Paperboat couldn't {what} the package: the host's log says why"
+    },
+    {
       "id": "simplicial.msg.not-a-flow-file",
       "kind": "message",
       "title": "not a .psf or .pss in the hub or folder"
