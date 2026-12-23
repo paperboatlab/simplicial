@@ -51,7 +51,7 @@ async function switchToPackageFromFiles(page: Page) {
       .first()
       .click();
   await row.click();
-  await page.getByRole("dialog", { name: "Open tiny?" }).getByRole("button", { name: "Switch" }).click();
+  await page.getByRole("dialog", { name: "Another station" }).getByRole("button", { name: "Switch" }).click();
 }
 /** A window opened on a running station by its address starts on its starter: Close file (Ctrl W) is the station page. */
 async function closeToStationPage(page: Page) {
@@ -133,7 +133,7 @@ test("with no hub, Open .pst… picks a package in the file browser and the page
     await typed.getByLabel("The file's path").fill(path.join(plain, "tiny.pst"));
     await typed.getByRole("button", { name: "Open", exact: true }).click();
     // the window is on another station: today's question, then the page
-    const question = page.getByRole("dialog", { name: "Open tiny?" });
+    const question = page.getByRole("dialog", { name: "Another station" });
     await question.getByRole("button", { name: "Switch" }).click();
     const region = station(page, "tiny");
     await region.getByRole("heading", { name: /^tiny/ }).waitFor();
