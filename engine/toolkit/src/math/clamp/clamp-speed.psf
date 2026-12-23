@@ -1,0 +1,20 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"wanted","type":"ramp","params":{"slope":1},"pos":[0,-50]},
+      {"id":"allowed","type":"function","params":{"f":"t < 3 ? 2 : 4"},"pos":[0,50]},
+      {"id":"speed","type":"clamp","params":{"min":0},"pos":[150,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["wanted","y"],"to":["speed","u"]},
+      {"from":["allowed","y"],"to":["speed","max"]},
+      {"from":["speed","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":6}
+}

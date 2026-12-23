@@ -8,7 +8,7 @@ Test whether at least one of several conditions holds.
 
 ## Description
 
-The Or block holds when one of its inputs holds, or more than one. An input holds while it is above 0, so 1 and 0.2 hold, and 0 and -1 don't.
+The Or block holds when one of its inputs holds, or more than one. An input holds while it is above 0, so 1 and 0.2 hold, and 0 and −1 don't.
 
 The block gives 1 while it holds and 0 while it doesn't.
 

@@ -8,7 +8,7 @@ Test whether all of several conditions hold.
 
 ## Description
 
-The And block holds when every one of its inputs holds. An input holds while it is above 0, so 1 and 0.2 hold, and 0 and -1 don't.
+The And block holds when every one of its inputs holds. An input holds while it is above 0, so 1 and 0.2 hold, and 0 and −1 don't.
 
 The block gives 1 while it holds and 0 while it doesn't.
 

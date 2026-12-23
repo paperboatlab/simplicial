@@ -12,16 +12,16 @@ Anything else gives `fallback`: a word, a number with a unit behind it, an empty
 
 ![[to_number-text.psf]]
 
-The text `12.5` becomes a number, and the Display shows 25. With a `fallback` of -1, other inputs give:
+The text `12.5` becomes a number, and the Display shows 25. With a `fallback` of −1, other inputs give:
 
 | Input | Output |
 | --- | --- |
 | `12.5` | 12.5 |
 | `1e3` | 1000 |
 | `true` | 1 |
-| `1,5` | -1 |
-| `3 m` | -1 |
-| `pump` | -1 |
+| `1,5` | −1 |
+| `3 m` | −1 |
+| `pump` | −1 |
 
 ## Inputs
 

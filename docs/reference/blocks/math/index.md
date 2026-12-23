@@ -1,98 +1,158 @@
-# math
+# Math blocks
 
-Pointwise arithmetic and math on signals, special functions and matrices. All but the two random
-blocks and the matrix blocks are [elementwise](https://paperboatlab.org/apps/simplicial/stations.html#the-definition): wire a vector in
-and each output is a vector.
+Arithmetic, limits, angles, random values, matrices and special functions.
 
-## Special functions
+Most of these blocks take one or two numbers and give the result at the same moment. They hold no state, so they don't delay a signal. They also take a vector, and work on each of its elements by itself.
 
-`erf`, `gamma` (gamma, log-gamma, digamma), `bessel` (J, Y, I, K of any order) and
-`distribution` (normal, uniform or exponential; pdf, cdf or quantile) come from Boost.Math.
+[[reference/blocks/math/sum|Sum]] and [[reference/blocks/math/gain|Gain]] are the two that every control loop needs. For a formula with several steps, one [[reference/blocks/signal/function|f(t)]] block is easier to read than a row of blocks.
 
-## Matrices
+[[reference/blocks/math/saturation|Saturation]] keeps a signal between fixed limits, as a real actuator does. [[reference/blocks/math/clamp|Clamp]] takes its limits from signals. [[reference/blocks/math/signal_switch|Signal switch]] passes one of two signals on.
 
-Matrices travel on signal ports as a rectangular table: `matrix_constant` (`"1 2; 3 4"`,
-MATLAB style), `transpose`, `inverse` (a singular or non-square matrix fails),
-`determinant`, `multiply` (inner dimensions must agree), `solve` (A·x = B, MATLAB's
-`A \ B`), `scale`, `identity` and `size`. They use Eigen (MPL-2.0, header-only; a private
-dependency of the toolkit).
+A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant|Matrix]] makes one, and the other matrix blocks work with it.
 
 ## Blocks
 
+### Arithmetic
+
 |  | Block | What it does |
 | :---: | --- | --- |
-| ![Absolute](absolute-light.svg) | [[reference/blocks/math/absolute\|Absolute]] | Computes the absolute value of u. |
-| ![Angle Diff](angle_diff-light.svg) | [[reference/blocks/math/angle_diff\|Angle Diff]] | Computes the shortest signed difference (a - b) normalized to \[-pi, pi\]. |
-| ![Arithmetic](arithmetic-light.svg) | [[reference/blocks/math/arithmetic\|Arithmetic]] | Applies an arithmetic operator to a and b. |
-| ![Atan2](atan2-light.svg) | [[reference/blocks/math/atan2\|Atan2]] | Computes the 2-argument arctangent atan2(y, x) in radians. |
-| ![Bessel](bessel-light.svg) | [[reference/blocks/math/bessel\|Bessel]] | The Bessel function of u, of the chosen kind and order (Boost.Math). |
-| ![Clamp](clamp-light.svg) | [[reference/blocks/math/clamp\|Clamp]] | Restricts u between min and max. |
-| ![Deadband](deadband-light.svg) | [[reference/blocks/math/deadband\|Deadband]] | Suppresses signals within \[-width, +width\]. |
-| ![Deg to Rad](deg_to_rad-light.svg) | [[reference/blocks/math/deg_to_rad\|Deg to Rad]] | Converts an angle from degrees to radians. |
-| ![Determinant](determinant-light.svg) | [[reference/blocks/math/determinant\|Determinant]] | The determinant of a square matrix. |
-| ![Distribution](distribution-light.svg) | [[reference/blocks/math/distribution\|Distribution]] | The pdf, cdf or quantile of a normal, uniform or exponential distribution (Boost.Math). |
-| ![Error Function](erf-light.svg) | [[reference/blocks/math/erf\|Error Function]] | The error function of u (Boost.Math). |
-| ![Gain](gain-light.svg) | [[reference/blocks/math/gain\|Gain]] | Multiplies its input by k. |
-| ![Gamma](gamma-light.svg) | [[reference/blocks/math/gamma\|Gamma]] | The gamma, log-gamma or digamma function of u (Boost.Math). |
-| ![Hypot](hypot-light.svg) | [[reference/blocks/math/hypot\|Hypot]] | Computes the Euclidean distance hypot(a, b) = sqrt(a\*a + b\*b). |
-| ![Identity](identity-light.svg) | [[reference/blocks/math/identity\|Identity]] | The n × n identity matrix: ones on the diagonal, zeros elsewhere. |
-| ![Inverse](inverse-light.svg) | [[reference/blocks/math/inverse\|Inverse]] | The inverse of a square, non-singular matrix (A⁻¹). |
-| ![Lerp](lerp-light.svg) | [[reference/blocks/math/lerp\|Lerp]] | Linearly interpolates between a and b by factor t. |
-| ![Map Range](map_range-light.svg) | [[reference/blocks/math/map_range\|Map Range]] | Maps u linearly from \[in\_min, in\_max\] to \[out\_min, out\_max\]. |
-| ![Matrix](matrix_constant-light.svg) | [[reference/blocks/math/matrix_constant\|Matrix]] | A matrix from its rows: "1 2; 3 4" (commas, newlines and brackets are welcome). |
-| ![Min / Max](min_max-light.svg) | [[reference/blocks/math/min_max\|Min / Max]] | Selects the minimum or maximum among inputs. |
-| ![Matrix multiply](multiply-light.svg) | [[reference/blocks/math/multiply\|Matrix multiply]] | The matrix product A·B; the inner dimensions must agree. |
-| ![Rad to Deg](rad_to_deg-light.svg) | [[reference/blocks/math/rad_to_deg\|Rad to Deg]] | Converts an angle from radians to degrees. |
-| ![Random Boolean](random_boolean-light.svg) | [[reference/blocks/math/random_boolean\|Random Boolean]] | Generates random booleans with probability p. |
-| ![Random Number](random_number-light.svg) | [[reference/blocks/math/random_number\|Random Number]] | Generates random numbers between min and max. |
-| ![Round](round-light.svg) | [[reference/blocks/math/round\|Round]] | Rounds u to an integer using the chosen mode. |
-| ![Saturation](saturation-light.svg) | [[reference/blocks/math/saturation\|Saturation]] | Keeps its input between a minimum and a maximum. |
-| ![Scale matrix](scale-light.svg) | [[reference/blocks/math/scale\|Scale matrix]] | Multiplies every element of a matrix by k. |
-| ![Signal switch](signal_switch-light.svg) | [[reference/blocks/math/signal_switch\|Signal switch]] | u1 when u2 meets the criterion (u2 ≥ threshold by default), else u3. |
-| ![Size](size-light.svg) | [[reference/blocks/math/size\|Size]] | The shape of a matrix: how many rows and columns it has. |
-| ![Solve](solve-light.svg) | [[reference/blocks/math/solve\|Solve]] | Solves A·x = B for x (MATLAB's A \\ B); A must be square and non-singular. |
-| ![Sum](sum-light.svg) | [[reference/blocks/math/sum\|Sum]] | Adds a and b. |
-| ![Threshold](threshold-light.svg) | [[reference/blocks/math/threshold\|Threshold]] | 1 above a level, else 0. |
-| ![Transpose](transpose-light.svg) | [[reference/blocks/math/transpose\|Transpose]] | The transpose of a matrix: rows become columns. |
-| ![Wrap Angle](wrap_angle-light.svg) | [[reference/blocks/math/wrap_angle\|Wrap Angle]] | Wraps an angle in radians into the range \[-pi, pi\]. |
+| ![Sum](sum-light.svg) | [[reference/blocks/math/sum\|Sum]] | Add signals, or take them away. |
+| ![Gain](gain-light.svg) | [[reference/blocks/math/gain\|Gain]] | Multiply a signal by a number. |
+| ![Arithmetic](arithmetic-light.svg) | [[reference/blocks/math/arithmetic\|Arithmetic]] | Add, subtract, multiply, divide or raise two numbers. |
+| ![Absolute](absolute-light.svg) | [[reference/blocks/math/absolute\|Absolute]] | Get the size of a number, without its sign. |
+| ![Round](round-light.svg) | [[reference/blocks/math/round\|Round]] | Round a number to a whole one. |
+| ![Min / Max](min_max-light.svg) | [[reference/blocks/math/min_max\|Min / Max]] | Get the smallest or the largest of several numbers. |
+
+### Limits and switches
+
+|  | Block | What it does |
+| :---: | --- | --- |
+| ![Saturation](saturation-light.svg) | [[reference/blocks/math/saturation\|Saturation]] | Keep a signal between a minimum and a maximum. |
+| ![Clamp](clamp-light.svg) | [[reference/blocks/math/clamp\|Clamp]] | Keep a number between two limits that can change. |
+| ![Deadband](deadband-light.svg) | [[reference/blocks/math/deadband\|Deadband]] | Ignore a signal while it is close to 0. |
+| ![Threshold](threshold-light.svg) | [[reference/blocks/math/threshold\|Threshold]] | Tell when a signal is above a level. |
+| ![Signal switch](signal_switch-light.svg) | [[reference/blocks/math/signal_switch\|Signal switch]] | Pass one of two signals on, chosen by a third. |
+
+### Ranges
+
+|  | Block | What it does |
+| :---: | --- | --- |
+| ![Map Range](map_range-light.svg) | [[reference/blocks/math/map_range\|Map Range]] | Turn a number from one range into another. |
+| ![Lerp](lerp-light.svg) | [[reference/blocks/math/lerp\|Lerp]] | Get a value between two others. |
+
+### Angles and distances
+
+|  | Block | What it does |
+| :---: | --- | --- |
+| ![Deg to Rad](deg_to_rad-light.svg) | [[reference/blocks/math/deg_to_rad\|Deg to Rad]] | Turn an angle from degrees into radians. |
+| ![Rad to Deg](rad_to_deg-light.svg) | [[reference/blocks/math/rad_to_deg\|Rad to Deg]] | Turn an angle from radians into degrees. |
+| ![Wrap Angle](wrap_angle-light.svg) | [[reference/blocks/math/wrap_angle\|Wrap Angle]] | Bring an angle back into one turn. |
+| ![Angle Diff](angle_diff-light.svg) | [[reference/blocks/math/angle_diff\|Angle Diff]] | Get the shortest turn between two angles. |
+| ![Atan2](atan2-light.svg) | [[reference/blocks/math/atan2\|Atan2]] | Get the direction of a point from its coordinates. |
+| ![Hypot](hypot-light.svg) | [[reference/blocks/math/hypot\|Hypot]] | Get the length of the long side from the two short ones. |
+
+### Random values
+
+|  | Block | What it does |
+| :---: | --- | --- |
+| ![Random Number](random_number-light.svg) | [[reference/blocks/math/random_number\|Random Number]] | Give a random number between two limits. |
+| ![Random Boolean](random_boolean-light.svg) | [[reference/blocks/math/random_boolean\|Random Boolean]] | Give 1 or 0 by chance. |
+
+### Matrices
+
+|  | Block | What it does |
+| :---: | --- | --- |
+| ![Matrix](matrix_constant-light.svg) | [[reference/blocks/math/matrix_constant\|Matrix]] | Give a matrix that you type. |
+| ![Identity](identity-light.svg) | [[reference/blocks/math/identity\|Identity]] | Make an identity matrix. |
+| ![Matrix multiply](multiply-light.svg) | [[reference/blocks/math/multiply\|Matrix multiply]] | Multiply two matrices. |
+| ![Scale matrix](scale-light.svg) | [[reference/blocks/math/scale\|Scale matrix]] | Multiply a matrix by a number. |
+| ![Transpose](transpose-light.svg) | [[reference/blocks/math/transpose\|Transpose]] | Swap the rows and the columns of a matrix. |
+| ![Inverse](inverse-light.svg) | [[reference/blocks/math/inverse\|Inverse]] | Get the inverse of a square matrix. |
+| ![Determinant](determinant-light.svg) | [[reference/blocks/math/determinant\|Determinant]] | Get the determinant of a square matrix. |
+| ![Solve](solve-light.svg) | [[reference/blocks/math/solve\|Solve]] | Solve a system of linear equations. |
+| ![Size](size-light.svg) | [[reference/blocks/math/size\|Size]] | Get the number of rows and columns of a matrix. |
+
+### Special functions
+
+|  | Block | What it does |
+| :---: | --- | --- |
+| ![Error Function](erf-light.svg) | [[reference/blocks/math/erf\|Error Function]] | Get the error function of a number. |
+| ![Gamma](gamma-light.svg) | [[reference/blocks/math/gamma\|Gamma]] | Get the gamma function of a number, its logarithm or its digamma. |
+| ![Bessel](bessel-light.svg) | [[reference/blocks/math/bessel\|Bessel]] | Get the Bessel function of a number. |
+| ![Distribution](distribution-light.svg) | [[reference/blocks/math/distribution\|Distribution]] | Get the density, the probability or the quantile of a random value. |
+
+## Related information
+
+- **Topics:** [[concepts/blocks-ports-and-values|Blocks, ports and values]], [[tutorials/closed-loop-control|Closed-loop control]]
+- **Blocks:** [[reference/blocks/signal/function|f(t)]], [[reference/blocks/base/index|Basic blocks]], [[reference/blocks/signal/index|Signals]]
 
 ## Contents
 
-### Blocks
+### Arithmetic
 
 ```toctree
-[[reference/blocks/math/absolute]]
-[[reference/blocks/math/angle_diff]]
+[[reference/blocks/math/sum]]
+[[reference/blocks/math/gain]]
 [[reference/blocks/math/arithmetic]]
-[[reference/blocks/math/atan2]]
-[[reference/blocks/math/bessel]]
+[[reference/blocks/math/absolute]]
+[[reference/blocks/math/round]]
+[[reference/blocks/math/min_max]]
+```
+
+### Limits and switches
+
+```toctree
+[[reference/blocks/math/saturation]]
 [[reference/blocks/math/clamp]]
 [[reference/blocks/math/deadband]]
-[[reference/blocks/math/deg_to_rad]]
-[[reference/blocks/math/determinant]]
-[[reference/blocks/math/distribution]]
-[[reference/blocks/math/erf]]
-[[reference/blocks/math/gain]]
-[[reference/blocks/math/gamma]]
-[[reference/blocks/math/hypot]]
-[[reference/blocks/math/identity]]
-[[reference/blocks/math/inverse]]
-[[reference/blocks/math/lerp]]
-[[reference/blocks/math/map_range]]
-[[reference/blocks/math/matrix_constant]]
-[[reference/blocks/math/min_max]]
-[[reference/blocks/math/multiply]]
-[[reference/blocks/math/rad_to_deg]]
-[[reference/blocks/math/random_boolean]]
-[[reference/blocks/math/random_number]]
-[[reference/blocks/math/round]]
-[[reference/blocks/math/saturation]]
-[[reference/blocks/math/scale]]
-[[reference/blocks/math/signal_switch]]
-[[reference/blocks/math/size]]
-[[reference/blocks/math/solve]]
-[[reference/blocks/math/sum]]
 [[reference/blocks/math/threshold]]
-[[reference/blocks/math/transpose]]
+[[reference/blocks/math/signal_switch]]
+```
+
+### Ranges
+
+```toctree
+[[reference/blocks/math/map_range]]
+[[reference/blocks/math/lerp]]
+```
+
+### Angles and distances
+
+```toctree
+[[reference/blocks/math/deg_to_rad]]
+[[reference/blocks/math/rad_to_deg]]
 [[reference/blocks/math/wrap_angle]]
+[[reference/blocks/math/angle_diff]]
+[[reference/blocks/math/atan2]]
+[[reference/blocks/math/hypot]]
+```
+
+### Random values
+
+```toctree
+[[reference/blocks/math/random_number]]
+[[reference/blocks/math/random_boolean]]
+```
+
+### Matrices
+
+```toctree
+[[reference/blocks/math/matrix_constant]]
+[[reference/blocks/math/identity]]
+[[reference/blocks/math/multiply]]
+[[reference/blocks/math/scale]]
+[[reference/blocks/math/transpose]]
+[[reference/blocks/math/inverse]]
+[[reference/blocks/math/determinant]]
+[[reference/blocks/math/solve]]
+[[reference/blocks/math/size]]
+```
+
+### Special functions
+
+```toctree
+[[reference/blocks/math/erf]]
+[[reference/blocks/math/gamma]]
+[[reference/blocks/math/bessel]]
+[[reference/blocks/math/distribution]]
 ```

@@ -25,7 +25,7 @@ The word `off` gives 0. Other inputs give:
 | Input | Output |
 | --- | --- |
 | 0.5 | 1 |
-| -1 | 1 |
+| −1 | 1 |
 | 0 | 0 |
 | `yes` | 1 |
 | `pump` | 1 |

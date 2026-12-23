@@ -1,0 +1,20 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"angle","type":"constant","params":{"value":30},"pos":[0,0]},
+      {"id":"radians","type":"deg_to_rad","params":{},"pos":[150,0]},
+      {"id":"height","type":"function","params":{"f":"10 * sin(angle)"},"pos":[300,0]},
+      {"id":"shown","type":"display","params":{},"pos":[450,0]}
+    ],
+    "edges": [
+      {"from":["angle","y"],"to":["radians","u"]},
+      {"from":["radians","y"],"to":["height","angle"]},
+      {"from":["height","y"],"to":["shown","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

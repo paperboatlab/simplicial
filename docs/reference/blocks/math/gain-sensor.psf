@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"sensor","type":"constant","params":{"value":0.235},"pos":[0,0]},
+      {"id":"temperature","type":"gain","params":{"k":100},"pos":[150,0]},
+      {"id":"shown","type":"display","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["sensor","y"],"to":["temperature","u"]},
+      {"from":["temperature","y"],"to":["shown","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

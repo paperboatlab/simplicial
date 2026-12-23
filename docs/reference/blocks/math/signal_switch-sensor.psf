@@ -1,0 +1,22 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"sensor","type":"function","params":{"f":"20 + 0.5 * sin(4 * t)"},"pos":[0,-100]},
+      {"id":"working","type":"function","params":{"f":"t < 2"},"pos":[0,0]},
+      {"id":"estimate","type":"constant","params":{"value":19},"pos":[0,100]},
+      {"id":"used","type":"signal_switch","params":{"threshold":0.5},"pos":[150,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["sensor","y"],"to":["used","u1"]},
+      {"from":["working","y"],"to":["used","u2"]},
+      {"from":["estimate","y"],"to":["used","u3"]},
+      {"from":["used","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":4}
+}

@@ -51,46 +51,46 @@ Values, logic, time and conversions: what nearly every flow needs. See [[referen
 | [[reference/blocks/base/variable\|Variable]] | Give the value of a variable. |
 | [[reference/blocks/base/xor\|Xor]] | Test whether exactly one of two conditions holds. |
 
-### math
+### Math blocks
 
-Pointwise arithmetic and math on signals, special functions and matrices. All but the two random blocks and the matrix blocks are [elementwise](https://paperboatlab.org/apps/simplicial/stations.html#the-definition): wire a vector in and each output is a vector. See [[reference/blocks/math/index|math]].
+Arithmetic, limits, angles, random values, matrices and special functions. See [[reference/blocks/math/index|Math blocks]].
 
 | Block | What it does |
 | --- | --- |
-| [[reference/blocks/math/absolute\|Absolute]] | Computes the absolute value of u. |
-| [[reference/blocks/math/angle_diff\|Angle Diff]] | Computes the shortest signed difference (a - b) normalized to \[-pi, pi\]. |
-| [[reference/blocks/math/arithmetic\|Arithmetic]] | Applies an arithmetic operator to a and b. |
-| [[reference/blocks/math/atan2\|Atan2]] | Computes the 2-argument arctangent atan2(y, x) in radians. |
-| [[reference/blocks/math/bessel\|Bessel]] | The Bessel function of u, of the chosen kind and order (Boost.Math). |
-| [[reference/blocks/math/clamp\|Clamp]] | Restricts u between min and max. |
-| [[reference/blocks/math/deadband\|Deadband]] | Suppresses signals within \[-width, +width\]. |
-| [[reference/blocks/math/deg_to_rad\|Deg to Rad]] | Converts an angle from degrees to radians. |
-| [[reference/blocks/math/determinant\|Determinant]] | The determinant of a square matrix. |
-| [[reference/blocks/math/distribution\|Distribution]] | The pdf, cdf or quantile of a normal, uniform or exponential distribution (Boost.Math). |
-| [[reference/blocks/math/erf\|Error Function]] | The error function of u (Boost.Math). |
-| [[reference/blocks/math/gain\|Gain]] | Multiplies its input by k. |
-| [[reference/blocks/math/gamma\|Gamma]] | The gamma, log-gamma or digamma function of u (Boost.Math). |
-| [[reference/blocks/math/hypot\|Hypot]] | Computes the Euclidean distance hypot(a, b) = sqrt(a\*a + b\*b). |
-| [[reference/blocks/math/identity\|Identity]] | The n × n identity matrix: ones on the diagonal, zeros elsewhere. |
-| [[reference/blocks/math/inverse\|Inverse]] | The inverse of a square, non-singular matrix (A⁻¹). |
-| [[reference/blocks/math/lerp\|Lerp]] | Linearly interpolates between a and b by factor t. |
-| [[reference/blocks/math/map_range\|Map Range]] | Maps u linearly from \[in\_min, in\_max\] to \[out\_min, out\_max\]. |
-| [[reference/blocks/math/matrix_constant\|Matrix]] | A matrix from its rows: "1 2; 3 4" (commas, newlines and brackets are welcome). |
-| [[reference/blocks/math/min_max\|Min / Max]] | Selects the minimum or maximum among inputs. |
-| [[reference/blocks/math/multiply\|Matrix multiply]] | The matrix product A·B; the inner dimensions must agree. |
-| [[reference/blocks/math/rad_to_deg\|Rad to Deg]] | Converts an angle from radians to degrees. |
-| [[reference/blocks/math/random_boolean\|Random Boolean]] | Generates random booleans with probability p. |
-| [[reference/blocks/math/random_number\|Random Number]] | Generates random numbers between min and max. |
-| [[reference/blocks/math/round\|Round]] | Rounds u to an integer using the chosen mode. |
-| [[reference/blocks/math/saturation\|Saturation]] | Keeps its input between a minimum and a maximum. |
-| [[reference/blocks/math/scale\|Scale matrix]] | Multiplies every element of a matrix by k. |
-| [[reference/blocks/math/signal_switch\|Signal switch]] | u1 when u2 meets the criterion (u2 ≥ threshold by default), else u3. |
-| [[reference/blocks/math/size\|Size]] | The shape of a matrix: how many rows and columns it has. |
-| [[reference/blocks/math/solve\|Solve]] | Solves A·x = B for x (MATLAB's A \\ B); A must be square and non-singular. |
-| [[reference/blocks/math/sum\|Sum]] | Adds a and b. |
-| [[reference/blocks/math/threshold\|Threshold]] | 1 above a level, else 0. |
-| [[reference/blocks/math/transpose\|Transpose]] | The transpose of a matrix: rows become columns. |
-| [[reference/blocks/math/wrap_angle\|Wrap Angle]] | Wraps an angle in radians into the range \[-pi, pi\]. |
+| [[reference/blocks/math/absolute\|Absolute]] | Get the size of a number, without its sign. |
+| [[reference/blocks/math/angle_diff\|Angle Diff]] | Get the shortest turn between two angles. |
+| [[reference/blocks/math/arithmetic\|Arithmetic]] | Add, subtract, multiply, divide or raise two numbers. |
+| [[reference/blocks/math/atan2\|Atan2]] | Get the direction of a point from its coordinates. |
+| [[reference/blocks/math/bessel\|Bessel]] | Get the Bessel function of a number. |
+| [[reference/blocks/math/clamp\|Clamp]] | Keep a number between two limits that can change. |
+| [[reference/blocks/math/deadband\|Deadband]] | Ignore a signal while it is close to 0. |
+| [[reference/blocks/math/deg_to_rad\|Deg to Rad]] | Turn an angle from degrees into radians. |
+| [[reference/blocks/math/determinant\|Determinant]] | Get the determinant of a square matrix. |
+| [[reference/blocks/math/distribution\|Distribution]] | Get the density, the probability or the quantile of a random value. |
+| [[reference/blocks/math/erf\|Error Function]] | Get the error function of a number. |
+| [[reference/blocks/math/gain\|Gain]] | Multiply a signal by a number. |
+| [[reference/blocks/math/gamma\|Gamma]] | Get the gamma function of a number, its logarithm or its digamma. |
+| [[reference/blocks/math/hypot\|Hypot]] | Get the length of the long side from the two short ones. |
+| [[reference/blocks/math/identity\|Identity]] | Make an identity matrix. |
+| [[reference/blocks/math/inverse\|Inverse]] | Get the inverse of a square matrix. |
+| [[reference/blocks/math/lerp\|Lerp]] | Get a value between two others. |
+| [[reference/blocks/math/map_range\|Map Range]] | Turn a number from one range into another. |
+| [[reference/blocks/math/matrix_constant\|Matrix]] | Give a matrix that you type. |
+| [[reference/blocks/math/min_max\|Min / Max]] | Get the smallest or the largest of several numbers. |
+| [[reference/blocks/math/multiply\|Matrix multiply]] | Multiply two matrices. |
+| [[reference/blocks/math/rad_to_deg\|Rad to Deg]] | Turn an angle from radians into degrees. |
+| [[reference/blocks/math/random_boolean\|Random Boolean]] | Give 1 or 0 by chance. |
+| [[reference/blocks/math/random_number\|Random Number]] | Give a random number between two limits. |
+| [[reference/blocks/math/round\|Round]] | Round a number to a whole one. |
+| [[reference/blocks/math/saturation\|Saturation]] | Keep a signal between a minimum and a maximum. |
+| [[reference/blocks/math/scale\|Scale matrix]] | Multiply a matrix by a number. |
+| [[reference/blocks/math/signal_switch\|Signal switch]] | Pass one of two signals on, chosen by a third. |
+| [[reference/blocks/math/size\|Size]] | Get the number of rows and columns of a matrix. |
+| [[reference/blocks/math/solve\|Solve]] | Solve a system of linear equations. |
+| [[reference/blocks/math/sum\|Sum]] | Add signals, or take them away. |
+| [[reference/blocks/math/threshold\|Threshold]] | Tell when a signal is above a level. |
+| [[reference/blocks/math/transpose\|Transpose]] | Swap the rows and the columns of a matrix. |
+| [[reference/blocks/math/wrap_angle\|Wrap Angle]] | Bring an angle back into one turn. |
 
 ### Discrete
 

@@ -22,7 +22,7 @@ With `u_min` below `u_max` the output is limited, as a real actuator is. At a li
 
 ### Turn a motor to an angle
 
-A motor has to turn 10 rad, and its amplifier gives 12 V at most. `kp` is 6, `ki` 4, `kd` 1.5 and `n` 50, with `u_min` at -12 and `u_max` at 12.
+A motor has to turn 10 rad, and its amplifier gives 12 V at most. `kp` is 6, `ki` 4, `kd` 1.5 and `n` 50, with `u_min` at −12 and `u_max` at 12.
 
 ![[reference/blocks/continuous/pid-position.psf]]
 
@@ -77,7 +77,7 @@ How far it goes depends on `anti_windup`:
 ## Tips
 
 - Start with `kp` alone and raise it until the loop is fast enough. Add `ki` when an error stays, and `kd` with an `n` when the loop overshoots.
-- `kp`, `ki` and `kd` can change while the flow runs, so you see their effect at once.
+- Give `kp`, `ki` and `kd` [[guides/write/use-variables|tunable variables]] to change them while the flow runs, and see their effect at once.
 
 ## See also
 

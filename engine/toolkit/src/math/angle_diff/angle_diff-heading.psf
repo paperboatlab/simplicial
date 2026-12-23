@@ -1,0 +1,26 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"wanted","type":"constant","params":{"value":10},"pos":[0,-50]},
+      {"id":"heading","type":"constant","params":{"value":350},"pos":[0,50]},
+      {"id":"wanted_rad","type":"deg_to_rad","params":{},"pos":[150,-50]},
+      {"id":"heading_rad","type":"deg_to_rad","params":{},"pos":[150,50]},
+      {"id":"turn","type":"angle_diff","params":{},"pos":[300,0]},
+      {"id":"degrees","type":"rad_to_deg","params":{},"pos":[450,0]},
+      {"id":"shown","type":"display","params":{},"pos":[600,0]}
+    ],
+    "edges": [
+      {"from":["wanted","y"],"to":["wanted_rad","u"]},
+      {"from":["heading","y"],"to":["heading_rad","u"]},
+      {"from":["wanted_rad","y"],"to":["turn","a"]},
+      {"from":["heading_rad","y"],"to":["turn","b"]},
+      {"from":["turn","y"],"to":["degrees","u"]},
+      {"from":["degrees","y"],"to":["shown","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

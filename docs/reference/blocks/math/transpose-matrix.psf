@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"A","type":"matrix_constant","params":{"values":"1 2 3; 4 5 6"},"pos":[0,0]},
+      {"id":"turned","type":"transpose","params":{},"pos":[150,0]},
+      {"id":"shown","type":"display","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["A","y"],"to":["turned","a"]},
+      {"from":["turned","y"],"to":["shown","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}
