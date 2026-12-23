@@ -497,6 +497,7 @@ struct RemoteRuntime::State {
   fs::path project;
   std::string file;
   std::function<void()> before_code;
+  std::chrono::seconds load_within{0};
   std::mutex mutex;  // one request in flight
   int control = -1;  // paperboatd: the lease lives as long as this connection
   int sock = -1;     // <ipc>/runtime.sock
@@ -529,6 +530,16 @@ struct RemoteRuntime::State {
       if (!m.is_object() || m.value("id", -1LL) != id) continue;  // an event
       if (!m.value("ok", false)) throw std::runtime_error("paperboatd: " + m.value("error", "refused " + op));
       return m["result"];
+    }
+  }
+
+  // Not kept warm: the next start loads edited code (and Python modules) fresh. A paperboatd before
+  // paperboat#66 ignores `stop` and keeps it warm for its idle timeout.
+  void release() noexcept {
+    if (control < 0 || !lease.contains("id")) return;
+    try {
+      control_call("release", {{"lease", lease["id"]}, {"stop", true}}, 15s);
+    } catch (...) {
     }
   }
 
@@ -594,13 +605,16 @@ struct RemoteRuntime::State {
     std::cerr << runtime << " " << hello["runtime"].value("version", "") << " on " << lease.value("backend", "") << " ("
               << lease.value("instance", "") << ")" << std::endl;
     if (before_code) before_code();
-    request("load", {{"path", file}}, nullptr);
+    const auto loaded_by = load_within.count() > 0 ? std::optional(Clock::now() + load_within) : std::nullopt;
+    request("load", {{"path", file}}, nullptr, loaded_by);
     return Def::parse(body).value("result", Def::object());  // its definitions in the file's order
   }
 
   // One request; notifications meanwhile go to ctx's Console. A cancelled run stops waiting a
   // few seconds after it asked (the connection goes with it: the next instance starts the runtime again).
-  json request(const std::string& op, const json& args, const tk::Context* ctx) {
+  // Past `until` the runtime is stopped: code that hangs, or that ended its own thread, never answers (#607).
+  json request(const std::string& op, const json& args, const tk::Context* ctx,
+               std::optional<Clock::time_point> until = std::nullopt) {
     if (sock < 0) throw std::runtime_error("the " + runtime + " runtime has stopped; the next run starts it again");
     const long long id = next_id++;
     if (!write_frame({{"id", id}, {"op", op}, {"args", args}})) {
@@ -608,14 +622,20 @@ struct RemoteRuntime::State {
       throw std::runtime_error("the " + runtime + " runtime has stopped");
     }
     std::optional<Clock::time_point> cancelled;
+    bool late = false;
     const auto give_up = [&] {
+      if (until && Clock::now() > *until) return late = true;
       if (!ctx || !ctx->stop_requested()) return false;
       if (!cancelled) cancelled = Clock::now();
       return Clock::now() - *cancelled > 3s;
     };
     for (json m;;) {
       if (!read_frame(m, give_up)) {
+        if (late) release();
         close_all();
+        if (late)
+          throw std::runtime_error(file + " did not finish loading in " + std::to_string(load_within.count()) +
+                                   " s: a station's file must not wait or exit as it loads");
         throw std::runtime_error(cancelled ? "cancelled while " + runtime + " was still in " + op
                                            : "the " + runtime + " runtime has stopped");
       }
@@ -643,12 +663,14 @@ struct RemoteRuntime::State {
   }
 };
 
-RemoteRuntime::RemoteRuntime(std::string runtime, fs::path project, std::string file, std::function<void()> before_code)
+RemoteRuntime::RemoteRuntime(std::string runtime, fs::path project, std::string file, std::function<void()> before_code,
+                             std::chrono::seconds load_within)
     : state_(new State) {
   state_->runtime = std::move(runtime);
   state_->project = std::move(project);
   state_->file = std::move(file);
   state_->before_code = std::move(before_code);
+  state_->load_within = load_within;
   try {
     std::lock_guard lock(state_->mutex);
     types_ = state_->start().value("types", Def::array());
@@ -671,14 +693,7 @@ RemoteRuntime::~RemoteRuntime() {
 
 void RemoteRuntime::end() noexcept {
   // ponytail: no lock, so a signal can end a runtime that's busy; the process exits right after
-  // Not kept warm: the next start loads edited code (and Python modules) fresh. A paperboatd before
-  // paperboat#66 ignores `stop` and keeps it warm for its idle timeout.
-  if (state_->control >= 0 && state_->lease.contains("id")) {
-    try {
-      state_->control_call("release", {{"lease", state_->lease["id"]}, {"stop", true}}, 15s);
-    } catch (...) {
-    }
-  }
+  state_->release();
   state_->close_all();
 }
 
@@ -720,7 +735,8 @@ void RemoteRuntime::drop(const Instance& instance) noexcept {
 #else  // _WIN32: no runtimes yet (pb#438 phase 8)
 
 struct RemoteRuntime::State {};
-RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, std::function<void()>) : state_(nullptr) {
+RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, std::function<void()>, std::chrono::seconds)
+    : state_(nullptr) {
   throw std::runtime_error("Julia and Python stations need Linux or macOS; Windows has no runtime for them");
 }
 RemoteRuntime::~RemoteRuntime() = default;
@@ -961,11 +977,17 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
     const char* how = std::getenv(kStartEnv);
     const std::string start = how ? how : "";
     bool started = false;
-    RemoteRuntime runtime(manifest.language, dir, manifest.run, [&] {
+    const auto before_code = [&] {
       StationManager::drop_python_caches(dir);  // only sources that can be read run
       if (start == "by-itself" && !StationManager::starts_by_itself(dir)) throw std::runtime_error(kStationWaits);
       if (start == "asked" && !started) StationManager::remember_start(dir);
-    });
+    };
+    // `check` asks for the catalog, and has to end (#607): its smoke test gives a whole start 2 minutes. Julia may
+    // compile the station's packages first.
+    const bool listing =
+        std::any_of(argv, argv + argc, [](const char* a) { return std::string_view(a) == "--catalog"; });
+    const auto load_within = !listing ? 0min : manifest.language == "julia" ? 10min : 2min;
+    RemoteRuntime runtime(manifest.language, dir, manifest.run, before_code, load_within);
     started = true;
 #ifndef _WIN32
     running = &runtime;

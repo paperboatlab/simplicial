@@ -259,7 +259,7 @@ bool is_domain_type(const fs::path& dir, const std::string& domain, const std::s
 
 // The domain's blocks and station objects are registered in C++ (or Python), which a static load cannot see: ask the
 // built station what it offers. True when it answered with its counts.
-bool count_from_station(StationCheck& c) {
+bool count_from_station(StationCheck& c, std::string& why) {
   const StationManifest& manifest = c.manifest;
   const bool remote = manifest.language == "julia" || manifest.language == "python";
   // a C++ station's in the station host, from its module (paperboat#301); natively when it has a reason
@@ -276,6 +276,11 @@ bool count_from_station(StationCheck& c) {
   std::vector<std::string> command = remote ? remote_command(c.dir) : host.command;
   command.emplace_back("--catalog");
   const auto probe = ProcessRunner::run_sync(command, c.dir);
+  // a Julia or Python station whose file doesn't load can't serve either: what it said, not another wait for it (#607)
+  if (remote && !probe.ok()) {
+    why = output_of(probe);
+    return false;
+  }
   try {
     const auto got = nlohmann::json::parse(probe.stdout_text);
     c.res.block_count = static_cast<int>(got.at("blocks").size());
@@ -348,7 +353,13 @@ bool check_catalog(StationCheck& c) {
     } else if ((msg.find("no block type") != std::string::npos ||
                 msg.find("no station template") != std::string::npos) &&
                is_domain_type(c.dir, res.domain, quoted_type(msg))) {
-      if (!count_from_station(c))
+      std::string why;
+      const bool counted = count_from_station(c, why);
+      if (!why.empty()) {
+        step.duration_seconds = seconds_since(t_start);
+        return c.fail(step, "station failed to start: " + why);
+      }
+      if (!counted)
         res.warnings.push_back("domain block/station template provided by runtime (counts need a built station): " +
                                msg);
       catalog_success = true;

@@ -488,3 +488,62 @@ TEST_CASE("a runtime's frame over the cap is refused as a broken runtime", "[rem
   else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
   fs::remove_all(dir);
 }
+
+// A file that waits for ever as it loads, or ends its own thread, never answers: `check` gives it a time, then has
+// paperboatd stop the runtime, so that nothing is left running (#607).
+TEST_CASE("a station's file that never finishes loading is given up in time, and its runtime stopped", "[remote]") {
+  const fs::path dir = fs::temp_directory_path() / ("simplicial-late-" + std::to_string(::getpid()));
+  fs::create_directories(dir);
+  const char* had = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  const std::string before = had ? had : "";
+  ::setenv("PAPERBOAT_RUNTIME_DIR", dir.c_str(), 1);
+  const auto listen_at = [](const fs::path& path) {
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    std::memcpy(addr.sun_path, path.c_str(), path.string().size() + 1);
+    REQUIRE(::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+    REQUIRE(::listen(fd, 1) == 0);
+    return fd;
+  };
+  const int control = listen_at(dir / "control.sock"), runtime = listen_at(dir / "runtime.sock");
+  std::string released;
+  {
+    // a paperboatd and a runtime of the test's own: the lease, the hello, and no answer to the load
+    std::jthread fake([&] {
+      char in[4096];
+      const int daemon = ::accept(control, nullptr, nullptr);
+      (void)::recv(daemon, in, sizeof in, 0);  // acquire
+      const std::string lease =
+          json{{"id", 1}, {"ok", true}, {"result", {{"ipc", dir.string()}, {"id", "l1"}}}}.dump() + "\n";
+      (void)::send(daemon, lease.data(), lease.size(), 0);
+      const int station = ::accept(runtime, nullptr, nullptr);
+      const std::string hello = R"({"type": "hello", "runtime": {"version": "0"}})";
+      const char length[] = {static_cast<char>(hello.size()), 0, 0, 0};
+      (void)::send(station, length, sizeof length, 0);
+      (void)::send(station, hello.data(), hello.size(), 0);
+      const ssize_t n = ::recv(daemon, in, sizeof in, 0);  // what comes next, or its end
+      if (n > 0) {
+        released.assign(in, static_cast<std::size_t>(n));
+        const std::string done =
+            json{{"id", json::parse(released).value("id", 0)}, {"ok", true}, {"result", json::object()}}.dump() + "\n";
+        (void)::send(daemon, done.data(), done.size(), 0);
+      }
+      ::close(station);
+      ::close(daemon);
+    });
+    CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", dir, "station.py", {}, std::chrono::seconds(1)); }(),
+                      ContainsSubstring("station.py did not finish loading in 1 s"));
+    ::shutdown(control, SHUT_RDWR);  // nobody came: the fake's accept ends
+    ::shutdown(runtime, SHUT_RDWR);
+  }
+  const json asked = json::parse(released, nullptr, false);
+  REQUIRE(asked.is_object());
+  CHECK(asked["op"] == "release");
+  CHECK(asked["args"] == json{{"lease", "l1"}, {"stop", true}});
+  ::close(control);
+  ::close(runtime);
+  if (before.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");  // as it was, for the tests after this one
+  else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
+  fs::remove_all(dir);
+}
