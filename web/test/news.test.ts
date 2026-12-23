@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { initial, reduce, type EngineState } from "../src/engine.ts";
 import { news } from "../src/news.ts";
+import { ReplayStore } from "../src/replay.ts";
+import { TraceStore } from "../src/traces.ts";
 
 const open = { connection: "open" as const, engine: "cartpole", run: null, failed: [] };
 const running = { ...open, run: { id: "r1", progress: 0.5, status: "running" as const } };
@@ -58,6 +61,28 @@ test("a watched run: who failed or dropped it, and to its starter who stopped it
   assert.deepEqual(
     lost.map((n) => n.about),
     ["station"],
+  );
+});
+
+test("a run whose start and failure both come before the page draws is told all the same, once", () => {
+  const was: EngineState = {
+    ...initial,
+    ...open,
+    person: "p2",
+    traces: new TraceStore(),
+    sceneHistory: new ReplayStore(),
+  };
+  const failing = (by?: { person: string; name: string }) =>
+    reduce(reduce(was, { type: "run.started", run: "r2", by }), { type: "run.finished", run: "r2", status: "failed" });
+  const theirs = failing({ person: "p1", name: "Ada" });
+  assert.deepEqual(
+    news(was, theirs).map((n) => n.title),
+    ["Ada's run failed"],
+  );
+  assert.deepEqual(news(theirs, { ...theirs }), []);
+  assert.deepEqual(
+    news(was, failing()).map((n) => n.title),
+    ["The run failed"],
   );
 });
 

@@ -60,6 +60,8 @@ export type RunState = {
   stopsAt?: number;
   /** It stopped because its starter went away. */
   abandoned?: boolean;
+  /** The station said it ended (run.finished): news even if the page never drew it running (news.ts). */
+  finished?: boolean;
   /** Who stopped it, on a watched run somebody stopped. */
   stoppedBy?: Person;
 };
@@ -603,6 +605,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     const run: RunState = {
       ...was,
       waiting: undefined,
+      finished: true,
       status: m.status,
       integrated: m.integrated,
       error: m.error,
