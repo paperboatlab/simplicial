@@ -5,7 +5,15 @@ import { HELP } from "./docs.ts";
 import type { Notice } from "./projectSession.ts";
 
 /** The notice and its answers: each closes it, then does what it says; Esc is the last answer (the safe one). */
-export function ProjectNotice({ notice: n, onClose }: { notice: Notice; onClose: () => void }) {
+export function ProjectNotice({
+  notice: n,
+  onClose,
+  onCopy,
+}: {
+  notice: Notice;
+  onClose: () => void;
+  onCopy: (text: string, what: string) => void;
+}) {
   const choose = (run?: () => void) => {
     onClose();
     run?.();
@@ -16,6 +24,7 @@ export function ProjectNotice({ notice: n, onClose }: { notice: Notice; onClose:
       title={n.title}
       wait
       wide={!!n.looked}
+      focus={n.command ? ".dialog-actions button" : undefined}
       onClose={() => choose(n.actions.at(-1)?.run)}
       actions={n.actions.map((a) => (
         <Key key={a.label} kind={a.primary ? "primary" : undefined} onClick={() => choose(a.run)}>
@@ -26,6 +35,15 @@ export function ProjectNotice({ notice: n, onClose }: { notice: Notice; onClose:
       {n.text.map((t) => (
         <p key={t}>{t}</p>
       ))}
+      {n.command && (
+        // the kit's command line (its Export dialog's)
+        <div className="transfer-cli">
+          <code title={n.command}>{n.command}</code>
+          <Key kind="quiet" size="sm" icon="copy" onClick={() => onCopy(n.command!, "Command")}>
+            Copy
+          </Key>
+        </div>
+      )}
       {n.looked && (
         <ul className="looked">
           {n.looked.map(([w, what]) => (

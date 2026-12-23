@@ -183,7 +183,8 @@ import {
   sameStationReference,
   sharedStation,
   sharedPackage,
-  hostsFolder,
+  packCommand,
+  unpackagedStation,
   named,
   otherWay,
   toSearch,
@@ -725,7 +726,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     let f: Finding | null = null;
     let active: Running | undefined;
     let target: Place | undefined;
-    let hosts = false; // in a shared hub: the flow's station is one only the host can use
+    // in a shared hub: the flow's station is unpackaged, so only the host can use it
+    let unpackaged: { command?: string } | undefined;
     if (GUEST) {
       try {
         const running = await runningStations();
@@ -751,7 +753,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             if (found && "found" in found) {
               const station = running?.find((item) => sameRunningStation(item, found.found));
               target = { ...found.found, ...(station ? { port: station.port } : {}) };
-            } else hosts = hostsFolder(at.path, made.path, rows);
+            } else {
+              const folder = unpackagedStation(at.path, made.path, rows);
+              if (folder !== undefined) unpackaged = { command: packCommand(folder, rows) };
+            }
           }
           const foundTarget = target;
           const exact = foundTarget
@@ -806,7 +811,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (!f || !("found" in f)) {
         if (made.name === "scratchpad" && (await scratchpadTaken()))
           return project.tell(otherScratchpadNotice(name, SCRATCHPAD_PORT, () => without(at)));
-        if (hosts) return project.tell(hostStationNotice(made, () => without(at)));
+        if (unpackaged) return project.tell(hostStationNotice(made, unpackaged.command, () => without(at)));
         return cantFind(doc, at, f);
       }
       const startedHere =
@@ -2380,7 +2385,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           }}
           failed={failed}
         />
-        {project.notice && <ProjectNotice notice={project.notice} onClose={project.close} />}
+        {project.notice && <ProjectNotice notice={project.notice} onClose={project.close} onCopy={notes.copy} />}
         {review && (
           <Review
             misfits={kept}
