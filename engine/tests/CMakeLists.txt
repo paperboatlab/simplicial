@@ -27,6 +27,7 @@ add_executable(paperboat_core_tests
   system_test.cpp
   run_data_test.cpp
   series_shared_test.cpp
+  from_series_test.cpp
   outputs_shape_test.cpp
   numeric_block_test.cpp
   numeric_model_test.cpp
@@ -141,6 +142,7 @@ add_executable(paperboat_tests
   page_test.cpp
   record_test.cpp
   results_test.cpp
+  to_series_test.cpp
   cache_test.cpp
   speed_test.cpp
   flow_type_test.cpp
@@ -192,7 +194,12 @@ target_compile_definitions(paperboat_solver_station
 # The station module's test station (#256), here as the native program its source also is: its starter runs headless.
 # Its C file is C, not C++ (#346): the module compiles it as C, and so does this.
 enable_language(C)
-add_executable(paperboat_module_station module-station/main.cpp module-station/domain/tank.cpp module-station/domain/feedthrough.c)
+add_executable(paperboat_module_station
+  module-station/main.cpp
+  module-station/domain/probe.cpp
+  module-station/domain/tank.cpp
+  module-station/domain/feedthrough.c
+)
 target_link_libraries(paperboat_module_station PRIVATE paperboat::core paperboat_warnings)
 target_include_directories(paperboat_module_station PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/module-station)
 target_compile_definitions(paperboat_module_station PRIVATE PAPERBOAT_DESCRIPTOR="${CMAKE_CURRENT_SOURCE_DIR}/module-station/descriptor.toml")

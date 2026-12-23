@@ -4,6 +4,7 @@
 import { createContext } from "react";
 import type { Connectors, Variables } from "../protocol.ts";
 import type { GroupData } from "./groups.ts";
+import type { FlowPlace } from "./seriesFile.ts";
 import type { Anchor, Point as WirePoint, VarHint, WireRoute } from "@paperboatlab/ui/canvas";
 
 /** What the last run said about blocks (`node.state`): where a Step flow is, which failed. */
@@ -47,6 +48,9 @@ export const Branch = createContext<{
 } | null>(null);
 /** Save a wire's dragged bends; null when the canvas is locked (wires don't move). */
 export const SetBends = createContext<((id: string, bends: WirePoint[]) => void) | null>(null);
+
+/** Where the open flow is saved: From series reads its file from there. null for one not saved in a hub or folder. */
+export const SavedAt = createContext<FlowPlace | null>(null);
 
 /** Why the flow can't be edited now (a run is in progress); "" while it can. */
 export const Lock = createContext("");

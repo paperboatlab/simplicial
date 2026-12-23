@@ -107,7 +107,7 @@ test("narrow windows: the bar's keys show their icons only and every one is in t
     );
     await settled(); // its fade in
     await shot("720-tip", 720, 110);
-    await hover(".ws-well", "the folder's tooltip", /^Folder: pendulum/);
+    await hover(".ws-menu-key", "the folder's tooltip", /^Folder: pendulum/);
     await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: 300, y: 400 });
 
     // the menus are one Menu key; Alt opens it

@@ -172,6 +172,10 @@ struct BlockDef {
   // parse_names). Empty: the outputs are the definition's. Demux's `names`. (Mux takes its
   // inputs the same way: `ports_from = "names"`.)
   std::string outputs_from = {};
+  // The id of a text param naming a series' elements (parse_series_columns) that shapes the outputs, in the unit of
+  // the `unit` param: where the definition (its form) has no output, one per element; else its first output is a
+  // number, a vector or a matrix as they are. From series' `columns`.
+  std::string series_from = {};
   // The block works on numbers one at a time and the engine lifts it to vectors: its signal
   // ports also take a vector wire; scalars broadcast; with any vector in, it runs as N
   // instances ("lanes", one per element, each with its own state) and its outputs are vectors
@@ -221,6 +225,16 @@ std::vector<int> parse_signs(std::string_view text);
 // makes ports of. Throws std::invalid_argument on an empty list, a name used twice, one that
 // isn't an identifier, one in `reserved` (the block's fixed port ids), or more than 64.
 std::vector<std::string> parse_names(std::string_view text, const std::vector<std::string>& reserved = {});
+
+// A series' elements as From series names them: "" for a number, "x v a" for a vector, "a b; c d" for a matrix (its
+// rows split by ";"). `names` are row by row. Throws std::invalid_argument on a bad or repeated name, and on rows of
+// different lengths.
+struct SeriesColumns {
+  std::vector<std::string> names = {};
+  std::size_t rows = 1;
+  std::size_t width() const { return names.empty() ? 1 : names.size(); }
+};
+SeriesColumns parse_series_columns(std::string_view text);
 
 // Scans `text` for {placeholder} tokens, skipping escaped {{ and }}, returning unique names.
 std::vector<std::string> parse_placeholders(std::string_view text);

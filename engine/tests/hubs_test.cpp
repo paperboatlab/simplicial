@@ -310,6 +310,22 @@ TEST_CASE("finding a flow's station: its path, the hub, installed, running, by n
   fs::remove_all(hub);
 }
 
+TEST_CASE("a flow in its station's folder finds the station at its path") {
+  const fs::path hub = fs::temp_directory_path() / "pb_hubs_own";
+  fs::remove_all(hub);
+  station_folder(hub / "stations" / "lathe", "lathe", "0.1.0");
+  const auto flow = [&](const std::string& rel, const std::string& path) {
+    write(hub / rel, R"({"paperboat": 1, "station": {"name": "lathe", "version": "0.1.0", "path": ")" + path +
+                         R"("}, "flow": {"nodes": [], "edges": []}})");
+    return hubs::find(hub, rel, "", "", {})["found"];
+  };
+  for (const auto& found : {flow("stations/lathe/turn.psf", "."), flow("stations/lathe/flows/face.psf", "..")}) {
+    CHECK(found["where"] == "path");
+    CHECK(found["path"] == "stations/lathe");
+  }
+  fs::remove_all(hub);
+}
+
 TEST_CASE("every file in a listing says when it was written, to the second") {
   const fs::path hub = fs::temp_directory_path() / "pb_hubs_mtime";
   fs::remove_all(hub);

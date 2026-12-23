@@ -272,6 +272,7 @@ json def_json(const BlockDef& d) {
             {"ports_from", d.ports_from},
             {"inputs_from", d.inputs_from},
             {"outputs_from", d.outputs_from},
+            {"series_from", d.series_from},
             {"elementwise", d.elementwise},
             {"feedthrough", d.feedthrough},
             {"description", d.description},
@@ -299,6 +300,7 @@ BlockDef def_from_json(const json& j) {
   d.ports_from = j.at("ports_from").get<std::string>();
   d.inputs_from = j.at("inputs_from").get<std::string>();
   d.outputs_from = j.at("outputs_from").get<std::string>();
+  d.series_from = j.value("series_from", "");  // absent from a plugin built before it
   d.elementwise = j.at("elementwise").get<bool>();
   d.feedthrough = j.at("feedthrough").get<bool>();
   d.description = j.at("description").get<std::string>();

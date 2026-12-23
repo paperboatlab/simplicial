@@ -75,6 +75,7 @@ export function runRouter() {
         case "monitor.state":
         case "frame":
         case "scene.patch":
+        case "series.state":
           return last;
         // a run's scene comes after its run.started; any other is the station showing what the canvas asked
         case "scene":

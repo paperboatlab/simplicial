@@ -78,13 +78,28 @@ class NativePage final : public Page {
   std::string run(const std::string& id, const json& graph, const json& station, const json& variables,
                   const json& settings, const Emit& emit, const Records& records, const LiveRun& live,
                   const std::stop_token& stop) override {
+    return run_with_data(id, graph, station, variables, settings, emit, records, live, stop, {});
+  }
+
+  std::string run_with_data(const std::string& id, const json& graph, const json& station, const json& variables,
+                            const json& settings, const Emit& emit, const Records& records, const LiveRun& live,
+                            const std::stop_token& stop, std::vector<SeriesInput> series) override {
+    struct ClearDataCache {
+      RunCache& cache;
+      bool active;
+      ~ClearDataCache() {
+        if (active) cache.clear();
+      }
+    } clear{cache_, !series.empty()};
+    if (!series.empty()) cache_.clear();
+    RunCache* cache = series.empty() ? &cache_ : nullptr;
     if (live.paced)
       return core::run(id, graph, station, spec_, emit, live.keys, stop, settings, variables, live.tune, live.speed,
-                       &cache_, records);
+                       cache, records, std::move(series), live.read_series);
     Station headless = spec_;
     headless.run.real_time = false;
     return core::run(id, graph, station, headless, emit, live.keys, stop, settings, variables, live.tune, live.speed,
-                     &cache_, records);
+                     cache, records, std::move(series), live.read_series);
   }
 
  private:
@@ -94,6 +109,13 @@ class NativePage final : public Page {
 };
 
 }  // namespace
+
+std::string Page::run_with_data(const std::string& id, const json& graph, const json& station, const json& variables,
+                                const json& settings, const Emit& emit, const Records& records, const LiveRun& live,
+                                const std::stop_token& stop, std::vector<SeriesInput> series) {
+  if (!series.empty()) throw std::invalid_argument("this page cannot execute staged series data");
+  return run(id, graph, station, variables, settings, emit, records, live, stop);
+}
 
 std::unique_ptr<Page> native_page(const Station& station) { return std::make_unique<NativePage>(station); }
 

@@ -114,7 +114,8 @@ std::vector<StationInfo> hub_stations(const fs::path& root, const json& tree) {
 
 // `rel` (a flow's station.path) from the flow at `psf`, as a hub path; "" when it leaves the hub.
 std::string beside(const std::string& psf, const std::string& rel) {
-  const std::string p = (fs::path(psf).parent_path() / rel).lexically_normal().generic_string();
+  std::string p = (fs::path(psf).parent_path() / rel).lexically_normal().generic_string();
+  if (p.ends_with('/')) p.pop_back();  // "." or "..": a folder, which a station's is listed as without the slash
   return p.empty() || p.starts_with("..") || p.starts_with("/") ? "" : p;
 }
 

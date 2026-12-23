@@ -13,17 +13,21 @@
 // stop, a block's state), parameters.csv (the flow's variables, its blocks' params, the station's props, the run's
 // settings), log.csv (the run's messages), [[seed]] (run.seeds), [[component]] (the toolkits and the station's module,
 // with versions and hashes), [environment], and sources/ (the .psf and the station's text files, the module by its
-// hash only).
+// hash only). A To series block's samples are the signal it names (run.recorded), and its `file`, when set, is written
+// with that signal alone once the run ends.
 
 #include <cstddef>
 #include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "paperboat/core/sample.hpp"
 
 namespace paperboat::core {
+
+struct RunDataSource;
 
 inline constexpr std::size_t kKeptRuns = 3;  // the runs a cache keeps: older ones go as a new one starts
 
@@ -44,6 +48,7 @@ struct ResultsStart {
   std::string engine = {};                 // the station's name (hello's engine)
   std::filesystem::path station_dir = {};  // its folder (the descriptor's); "": none known
   std::filesystem::path flow = {};         // the .psf it came from; "": none (a flow from the page)
+  std::filesystem::path flow_dir = {};     // a flow from the page: its saved file's folder, its data named from it
   json graph = json::object();        // the flow, as graph.run gives it
   json station = nullptr;             // the station's objects
   json variables = json::array();     // the variables it runs with
@@ -68,9 +73,12 @@ class RunResults {
 
   Records records();  // the run's samples
   void add(const json& message);  // a message of the run's; run.finished ends the results
+  void add_source(const RunDataSource& source);  // the file, byte count and hash of the bytes the host consumed
   void live_input();  // something live fed the run (a key, a tuned or live variable): not guaranteed
 
   bool finished() const;
+  // Once finished: each To series `file` that was not written, with its block and why. The results are kept.
+  std::vector<std::string> warnings() const;
   // Once finished, what run.finished tells the page of them (Save results…, simplicial#466): {spool (the folder's name
   // in the spool, what /__paperboat/results/save takes), guaranteed, tables, signals}.
   json summary() const;

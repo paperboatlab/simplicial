@@ -752,7 +752,7 @@ test("a reply for a closed file cannot settle or retarget another project", { sk
   fs.writeFileSync(other, JSON.stringify(annotated("other")));
   await rename(a, "hold", "changed");
   await duringSave(a, async () => {
-    await a.locator(".ws-files").click();
+    await a.locator(".ws-well").click();
     await a.locator(".hub-fly .file-row").filter({ hasText: "more.psf" }).click();
     await button(a, "Don't save").click();
     await row(a, "other").waitFor();
@@ -952,7 +952,7 @@ for (const action of ["Undo", "type", "rename"]) {
       assert.equal(await a.locator(".pg-flow .dirty").count(), 1);
       assert.deepEqual(await autosave(a), original);
       if (action === "type") {
-        await a.locator(".ws-files").click();
+        await a.locator(".ws-well").click();
         await a.locator(".hub-fly .file-row").filter({ hasText: "other.psf" }).click();
       } else await a.keyboard.press(shortcut("w"));
       await button(a, "Don't save").waitFor();
@@ -1607,7 +1607,7 @@ test("same endpoints with different wire records stay dirty across a late Save",
   await a.keyboard.press(shortcut("w"));
   await button(a, "Don't save").waitFor();
   await button(a, /^Cancel\b/).click();
-  await a.locator(".ws-files").click();
+  await a.locator(".ws-well").click();
   await a.locator(".hub-fly .file-row").filter({ hasText: "other.psf" }).click();
   await button(a, "Don't save").waitFor();
   await button(a, /^Cancel\b/).click();
