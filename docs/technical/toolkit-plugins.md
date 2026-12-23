@@ -36,6 +36,14 @@ $ malachite hub site <out> <site> --check
 
 Each package's catalog is what `paperboat-catalog` prints for a descriptor importing it (or a file, `--catalog <package>=<file.json>`); with no package named, every package of `engine/toolkit/src` (`--src`). The hub has a note per block, `<package>/blocks/<type>.md`, at the Sphinx site's paths: its description, its ports and its params from the catalog, the prose in its folder's `doc.rst` (or `doc.md`; a block with no folder of its own, `docs/blocks/<type>.rst`), and the block drawn by the kit's `flowPreviewSvg` on a one-block flow with the catalog's ports, as `<type>-light.svg` and `<type>-dark.svg`, which the reader shows as one picture in its theme. A package's `docs/index.rst` (or `.md`) is its page when it has one; the reStructuredText the toolkits keep for Sphinx is converted to Markdown for the hub, keeping all the package page's prose, and a construct the converter lacks fails the command. It fails, writing nothing, when a drawing's ports aren't its catalog's. CI's engine job makes it from every built-in package and checks its export; `web/test/toolkitDocs.test.ts` keeps a fixture toolkit's hub (`web/test/fixtures/toolkit`).
 
+## The registry
+
+The Toolkits window's registry is `paperboat toolkit list --json`: the toolkit packages of Paperboat's indexes, with their pinned releases. Simplicial reads no index itself. A command waits for the answer 10 s at most. The station and page servers ask in the background and use the last answer meanwhile. A reply over 8 MB, or a toolkit name that is not a package name, is not used. With `PAPERBOAT_DATA_DIR` set, or an older `paperboat`, the list is read from `toolkits.toml`.
+
+## A toolkit's web part
+
+A block's `web/index.tsx` exports `register(host)`. Its bundle keeps React and `@paperboatlab/ui` external; the page gives it its own copies of `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, `@paperboatlab/ui` and its `/plot`, `/scope` and `/stage`. A part that imports any other module of the kit does not load.
+
 ## See also
 
 - [[guides/run/install-toolkits]]

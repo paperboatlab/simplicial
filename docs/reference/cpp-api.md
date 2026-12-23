@@ -55,6 +55,16 @@ A `Block` whose ports are all numbers. Arrays are in port order; an unwired inpu
 
 A block of numbers written on `Block` compiles with a deprecation warning that names it. A block with vector, table, text or handle ports declares `static constexpr bool values_ports = true;`.
 
+An analysis, a block run element by element on a vector, and a step flow call a `NumericBlock` through its `Values` forms, by the port ids the engine gives it.
+
+To move a block from `Block` to `NumericBlock`:
+
+1. Derive from `paperboat::NumericBlock`.
+2. Replace `step` with `step_into`: `get_or(in, "u")` becomes `ports.in[i]` and `in.contains("u")` becomes `ports.wired(i)`, where `i` is the input's place. Write outputs into `ports.out[j]`.
+3. Do the same for `outputs`, `outputs_for`, `derivatives` and `zero_crossings`, with the table above.
+
+The results are the same bits.
+
 ## Step
 
 A block on a Step flow's path: `enter(ctx, in)`, `tick(ctx, in)` returning the output to leave by, `outputs()`, `may_start()`, `ends_run()`, `restarts()`, `shared()`.
@@ -82,6 +92,8 @@ A `StationObject` the engine integrates. `Model(initial, solver = "auto", option
 | `on_event(which, t, x, in)` | `take_event(which, t, x, u)` | what an event does |
 
 Also: `feedthrough()` (default false), `states()` (ids and units), `linear()`, `set_x(x)`, `set_x_from(span)`, `x()`, `d()`, `set_d(d)`, `discrete_states()`, `set_solver(name, options)`, `restart()`.
+
+Without feedthrough, `outputs_into` gets `u` as zeros. A `NumericModel` has no `read()` of its own: its block reads its outputs. To move a `Model` to `NumericModel`, write derivatives into `dx[k]` and outputs into `y[j]` in port order, replace `events` and `on_event` with the forms above, and drop a `step` override that only held inputs for `read()`. A `Values` Model compiles with a deprecation warning.
 
 ## Context
 
@@ -118,7 +130,7 @@ add_executable(demo main.cpp)
 target_link_libraries(demo PRIVATE paperboat::core paperboat::warnings)
 ```
 
-`paperboat new --cpp` writes the whole `CMakeLists.txt`.
+`paperboat new --cpp` writes the whole `CMakeLists.txt`. The installed SDK must have the same major version as the one asked for, and be no older.
 
 ## See also
 

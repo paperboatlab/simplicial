@@ -19,19 +19,7 @@ Simplicial is an app of [Paperboat](https://github.com/paperboatlab/paperboat), 
 - [[release-notes|Release notes]]: where to read what changed.
 - [[technical/index|Technical]]: internals, for contributors.
 
-```toctree
-[[getting-started]]
-[[tutorials/index]]
-[[guides/write/index]]
-[[guides/run/index]]
-[[guides/see-results/index]]
-[[guides/organise/index]]
-[[guides/share/index]]
-[[guides/stations/index]]
-[[concepts/index]]
-[[reference/index]]
-[[with-other-apps]]
-[[troubleshooting]]
-[[release-notes]]
-[[technical/index]]
-```
+## See also
+
+- [[getting-started|Getting started]]
+- [Paperboat guide](pb:paperboat/index)

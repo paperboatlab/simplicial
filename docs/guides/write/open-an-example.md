@@ -16,6 +16,8 @@ While an example is read-only, its Flow, Station page and Variables do not chang
 
 - From a terminal, `paperboat example list --app simplicial` lists the examples.
 - An example from a package you have not installed is listed under **Examples in packages to install**. Opening it offers **Install and open**.
+- An example from a package shows the package's name beside it. To list the ones you could install: `paperboat example list --app simplicial --index`.
+- A C++ example builds in `$PAPERBOAT_HOME/cache/simplicial/examples`, not in its own folder. An example's hub is not listed among your hubs.
 
 ## If it doesn't work
 

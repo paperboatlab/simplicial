@@ -13,6 +13,8 @@ A saved picture is in `screenshots/` in your folder or hub.
 
 - Saved pictures do not go into Recent.
 - The capture and its tools are the same in every app: [Take a screenshot](pb:paperboat/guides/organise/screenshot).
+- Take light, dark or both. **View** also copies the window to the clipboard and retakes the last screenshot.
+- **Save…** writes `<name>-light` and `<name>-dark` pictures and `<name>.scene.toml`, which Shots reads to take them again. A file of the same name is replaced.
 
 ## If it doesn't work
 

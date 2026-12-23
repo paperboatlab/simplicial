@@ -228,6 +228,20 @@ Lists the changes a flow holds that no longer fit its station, such as a variabl
 
 The window says **Simplicial stopped** when its server or its station's server is gone, or another session took its place. Keys: **Reload** and **Close window**. See [[troubleshooting|Troubleshooting]].
 
+## View modes
+
+| Mode | What shows |
+| --- | --- |
+| **Navigator** | one page at a time |
+| **Commander** | Station and Flow side by side, the Board under them; {kbd}`Ctrl J` shows or hides the Board |
+| **Lookout** | the Board fills the window, with Station and Flow at its sides |
+
+Where to find it: the view switch, the **View** menu, or {kbd}`Alt M` for the next mode. **Focus mode** ({kbd}`Ctrl Shift F`) folds every drawer, and the same key opens them again.
+
+## Narrow windows
+
+The pages keep at least 360 px: side panels that would squeeze them fold to slim bars, the last opened kept longest. Below 860 px the page rail moves to the bottom. The top bar folds step by step. The least width is 560 px.
+
 ## See also
 
 - [[reference/shortcuts|Keyboard shortcuts]]

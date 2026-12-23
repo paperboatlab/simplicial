@@ -20,7 +20,7 @@ A station is a folder with `station.toml`, `descriptor.toml` and code. Packed, i
 | Table | Keys | Meaning |
 | --- | --- | --- |
 | `[run]` | `duration`, `dt`, `emit_every`, `speed`, `mode` (`clock` or `once`), `solver`, `solver_options` | run defaults of a Python or Julia station. A C++ station sets them in code |
-| `[view]` | `mode`, `center`, `height`, `camera` | the scene's camera |
+| `[view]` | `mode = "2d"` with `center` and `height`, or `mode = "3d"` with `camera` | the scene's camera |
 | `[test]` | `golden` | the file `paperboat check` compares a run with |
 
 ```toml
@@ -59,6 +59,14 @@ nodes = [
 ]
 edges = [{ from = ["wave", "y"], to = ["plot", "in"] }]
 ```
+
+## How a C++ station is built and started
+
+A C++ station runs in Paperboat's station host, `paperboat-station`, from its WebAssembly module, so every machine computes the same numbers. The host is `$PAPERBOAT_STATION`, else the one on `PATH`, else the one beside `paperboat`.
+
+The module is built again, with `paperboat module build` in Paperboat's build image (Podman or Docker), when it is missing or stale: built from other sources than `main.cpp` and `domain/` now, changed since its build, without its `station.wasm.json`, or for an older station ABI. `run`, `open`, `check` and `pack` all do this. A current module, and a `.pst`, start as they are.
+
+Name the toolkits a station needs with `toolkits` in `station.toml`, in `toolkit_requirements.toml`, or by the descriptor's imports. `paperboat module toolkits <station> --json` says which the build image carries. While it lacks one, the station is built with CMake and a C++ compiler and runs natively, with that toolkit installed; its `.pst` then holds no module, and says why.
 
 ## The .pst package
 

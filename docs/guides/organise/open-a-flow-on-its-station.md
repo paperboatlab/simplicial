@@ -25,6 +25,9 @@ The flow runs on its station.
 - **Open without a station** shows the flow read-only. Nothing runs.
 - A station found elsewhere marks the flow changed. **Save** keeps the new place.
 - Another version of the station, or a changed one, gives a warning.
+- Picking a `.pst` opens its station on its starting flow, as a new flow.
+- A flow saved in another hub or folder than its station's finds the station by name next time.
+- Changes and blocks that no longer fit stay in the file, unused. The bell keeps the warnings and their keys.
 
 ## If it doesn't work
 

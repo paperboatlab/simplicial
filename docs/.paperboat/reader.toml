@@ -2,3 +2,4 @@
 title = "Simplicial docs"
 icon = "icon.png"
 margin = "fill"
+start = "getting-started.md"

@@ -6,7 +6,7 @@ Find the symptom. Every message Simplicial shows is in [[reference/messages|Mess
 
 **Cause:** The window's server or its station's server is gone, or another session took its place.
 
-**Fix:** Press **Reload**. If the port is taken by another station, choose your station again.
+**Fix:** The window never carries on with another session's station. Press **Reload**. If the port is taken by another station, choose your station again.
 
 ## The station does not start
 

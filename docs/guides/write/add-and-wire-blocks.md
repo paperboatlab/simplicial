@@ -27,6 +27,7 @@ The wire joins the two ports. A setting bound to a variable shows its name in an
 - While you type a name in a setting, a list shows the variables. {kbd}`↓` with nothing typed lists them all, {kbd}`Tab` or {kbd}`Enter` takes one, {kbd}`Esc` hides the list.
 - Remove a wire: drag its end off the port, or press the key on a selected wire.
 - Move a port: drag its name to another side of the block. A double click puts it back.
+- Wires run square. Wires from one output run as one line, with a dot at each branch. A feedback wire runs back below the blocks.
 
 ## If it doesn't work
 

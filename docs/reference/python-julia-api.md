@@ -49,6 +49,14 @@ Python calls `instance.method(*args)`, Julia `method(instance, args...)`.
 
 `paperboat package add python <name>` (or `julia`) installs a package into the runtime's volume for every folder.
 
+## Lifetime
+
+The runtime starts and ends with the station. A station that is killed leaves its runtime idle, and `paperboatd` removes it after its idle timeout. A runtime that crashes fails the run; the next run starts it again. Each call crosses a socket, so a model's `derivatives` is the costly part.
+
+## Faces from toolkits
+
+A monitor's `instrument` can name a toolkit's face, such as OpenCV's `image`. Where the page has no such face, the value shows as text, and an image as a picture.
+
 ## See also
 
 - [[guides/stations/write-a-python-station]]

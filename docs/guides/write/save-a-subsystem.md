@@ -15,6 +15,7 @@ The subsystem appears on the Flow, with its parameters on the block.
 
 - A flow can link to a `.pss` file or keep a copy. **Keep its inside here as a copy** unlinks it.
 - To give the files to others, see [[guides/share/make-a-package]]. Packaged subsystems show on the **Subsystems** shelf of the Block library.
+- A packaged subsystem placed from the Block library is a copy: it stays as it is when the package changes. It is named `package/file`, so it never takes a block's name.
 
 ## If it doesn't work
 

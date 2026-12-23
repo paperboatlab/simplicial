@@ -1,6 +1,6 @@
 # Run settings
 
-{menu}`Run > Run settings…` sets how the next run goes. The flow keeps in its file what differs from its station. **Reset to the station's** drops the changes.
+{menu}`Run > Run settings…` sets how the next run goes. The flow keeps in its file what differs from its station. **Reset to the station's** drops the changes. A change applies as made, each row shows the station's default, and the length and speed are the same settings as in the run controls.
 
 ## Time
 

@@ -14,6 +14,7 @@ The results file holds every sample. The exit code is 0 when the run is done and
 - `--verbose` prints every message of the station.
 - `paperboat run <station>` runs a station's starting flow. See [[reference/commands]] for `--time` and `--var`.
 - In Julia, `load_results` reads the file.
+- The file is a zip, written when the run ends. The samples go to the file, not to the screen. A file that cannot be written makes the command exit with 1.
 
 ## If it doesn't work
 

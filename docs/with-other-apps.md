@@ -12,7 +12,9 @@ What Simplicial takes from and gives to the other Paperboat apps. What all apps 
 
 ## Julix
 
-**Takes:** the variables of a running Julix session, shown under **From Julix** in the Variables card, read-only. Numbers, booleans, text and matrices up to 4096 values can be bound to a setting; a name the flow has itself wins. They go when Julix closes and are never saved in the flow. Also series a flow plays with **From series**.
+**Takes:** the variables of a running Julix session, shown under **From Julix** in the Variables card, read-only. Numbers, booleans, text and matrices up to 4096 values can be bound to a setting; a name the flow has itself wins. They go when Julix closes and are never saved in the flow.
+
+The values are those at the end of Julix's last run; a run in Simplicial takes the value Julix has then. A vector arrives as a matrix of one column. A larger array says so and has no value to use. A name the flow defines greys the Julix row. With several Julix windows, the latest run's value of a name wins. The variables show with no station running, and a station started later has them at once. Also series a flow plays with **From series**.
 
 **Gives:** results files (`.pbr`). In Julia, `load_results` (JulixBase) reads them. See [Julix](pb:julix/with-other-apps).
 

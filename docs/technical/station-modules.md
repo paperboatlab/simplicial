@@ -133,6 +133,10 @@ A `.pst` carries the module next to the station's C++ project, which stays its s
 
 - A `.pst` received without a module, or with an older ABI, is built again in the build image when it starts, by Paperboat's station host, not here.
 
+## Stations that Articula generates
+
+A generated station derives from `paperboat::NumericModel`. Its `eval(t, x, in)` takes spans and reads inputs by place; derivatives are written in the states' order and outputs in the linked block's outputs' order. A hybrid model has `event_count`, `events_into` and `take_event`, with its discrete state in `discrete()` and `d()`.
+
 ## See also
 
 - [[reference/station-files]]

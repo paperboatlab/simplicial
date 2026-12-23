@@ -16,6 +16,7 @@ The bar names the selection, for example *2 blocks · 4 wires*. Selected blocks 
 - {kbd}`Ctrl /` comments a block out: it takes no part in a run. {kbd}`Ctrl Shift Y` bypasses it.
 - {kbd}`Ctrl C`, {kbd}`Ctrl X` and {kbd}`Ctrl V` copy, cut and paste.
 - The minimap shows the whole flow. Switch it in {menu}`Settings > Simplicial`.
+- The selection box shows only while you drag. Wires selected with blocks are drawn thicker, in the accent colour.
 
 ## If it doesn't work
 

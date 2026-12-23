@@ -34,6 +34,14 @@ Run these as `paperboat <command>`; toolkit and library commands are also `simpl
 | `library install <package> --path <folder>` | installs one |
 | `library uninstall <package>` | removes one |
 
+## Ports
+
+The window is served on `http://127.0.0.1:30471`. Each station runs on its own port, from `51301` up. The examples take `51301` to `51310`, and further stations the next free ones.
+
+## A station's own program
+
+`<program> --run` runs the starting flow once, as fast as it can, and prints each message as one JSON line. It exits 0 when the run is done and 1 when it failed. `--duration S`, `--psf file.psf` and `--var name=value` change what it runs. Only these messages go to standard output; what the station's code or a library prints goes to standard error.
+
 ## See also
 
 - [[guides/run/run-from-the-command-line]]

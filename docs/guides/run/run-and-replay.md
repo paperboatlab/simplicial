@@ -26,6 +26,7 @@ By default the run goes as fast as it can. The Scope, the Board and the Station 
 - Set the length under **More**. ∞ runs until cancelled.
 - A run is paced in real time even at **max** when it must be worked or heard: a **Key**, **Key Hold**, **Switch**, **Choice** or **Speaker** block, a tunable variable, or an endless run. The Console says why.
 - A flow with no Scope replays the Station's moves. A long run keeps them within 20 000 frames or about 64 MB, thinned evenly; **More** says so.
+- The replay speed and loop you pick stay for the next replay.
 
 ## If it doesn't work
 
@@ -33,6 +34,8 @@ By default the run goes as fast as it can. The Scope, the Board and the Station 
 - A run that failed says why in the run controls. It replays up to where it stopped.
 - *Queued* means another run is using a shared station. **Cancel** takes yours out of the queue.
 - *This station waits for you to start it*: see [[concepts/trust-and-starting-stations]].
+- The reason can be a block, a run setting the station refused, or a station that ran out of memory.
+- A run that plotted nothing and moved nothing has nothing to replay.
 
 ## See also
 

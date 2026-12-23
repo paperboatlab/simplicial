@@ -26,6 +26,9 @@ The setting shows the variable's name in an outline. Point at a variable to see 
 - The **Variable** block puts a variable's value on a wire.
 - A value the flow changed from its station has a dot. **Reset to the station's** puts it back.
 - While Julix runs on this computer, its variables show under **From Julix**, read-only. A name the flow has itself wins. They are never saved in the flow.
+- In the list of names, {kbd}`↑` and {kbd}`↓` pick one. {kbd}`Esc` pressed twice undoes the edit. Leaving the setting sets it.
+- A number setting lists number and boolean variables. A matrix setting takes its rows or a matrix variable.
+- A subsystem is marked as using a variable when a block inside it does. Click outside an open variable to fold it.
 
 ## If it doesn't work
 

@@ -10,6 +10,10 @@ Use this when a block you need is in an optional toolkit.
 
 The toolkit's blocks show in the Block library.
 
+## When a toolkit changes
+
+A toolkit installed, updated or removed while a station runs is announced, with **Restart station** and **Later**: the station runs the old blocks until it restarts. A removed toolkit that the station needs is reported as missing. A station that does not use the toolkit needs no restart.
+
 ## Build tools
 
 A toolkit without a WebAssembly plugin is built on your computer, with CMake and a C++ compiler. A C++ station that runs from its module needs neither.
@@ -39,6 +43,11 @@ In the scratchpad, a WebAssembly toolkit's blocks read only the folder you have 
 - A toolkit with a WebAssembly plugin builds nothing: `paperboat package install optimization`.
 - `simplicial toolkit install <name> --path <folder> --plugin <file>` installs from a folder with a plugin you give.
 - Toolkits install per user, in `$PAPERBOAT_HOME/toolkits`.
+- An installed toolkit shows **Update** when a newer release is out. The registry offers each toolkit at a pinned release or `dev`.
+- The Toolkits window and `simplicial toolkit install` build a native plugin; they fetch no WebAssembly plugin. `paperboat package install` does. `simplicial toolkit list --json` says which each one has, `wasm` or `native`.
+- A native plugin serves the scratchpad, Python and Julia stations and C++ stations that run natively. A C++ station's module takes the toolkit from Paperboat's build image.
+- `paperboat addon add toolkit <folder or git URL>` installs one too. A toolkit from a package keeps the package's version; one from your own folder shows *local*, and `simplicial update` leaves it as it is.
+- In a WebAssembly toolkit, `qp` and `lp` run; `nlp` needs Ipopt, which is not there. A Python or Julia station gives such blocks its folder to read and `output/` to write.
 
 ## If it doesn't work
 
