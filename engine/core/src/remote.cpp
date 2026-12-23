@@ -335,26 +335,33 @@ bool write_all(int fd, std::string_view data) {
   return true;
 }
 
-// Exactly n bytes; false on a closed socket, or when `give_up` says so (polled every 100 ms).
+// The most a runtime's frame or a line of paperboatd's may hold: whatever sends more is broken (#189).
+constexpr std::size_t kMaxFrame = std::size_t{256} << 20;
+
+// What there is, up to n bytes; 0 on a closed socket, or when `give_up` says so (polled every 100 ms).
 template <class GiveUp>
-bool read_all(int fd, char* out, std::size_t n, GiveUp give_up) {
-  while (n > 0) {
+std::size_t read_some(int fd, char* out, std::size_t n, GiveUp give_up) {
+  for (;;) {
     pollfd p{fd, POLLIN, 0};
     if (const int r = ::poll(&p, 1, 100); r <= 0) {
-      if (r < 0 && errno != EINTR) return false;
-      if (give_up()) return false;
+      if ((r < 0 && errno != EINTR) || give_up()) return 0;
       continue;
     }
     const ssize_t r = ::recv(fd, out, n, 0);
-    if (r <= 0) return false;
-    out += r;
-    n -= static_cast<std::size_t>(r);
+    return r > 0 ? static_cast<std::size_t>(r) : 0;
   }
-  return true;
 }
 
-bool read_all_by(int fd, char* out, std::size_t n, Clock::time_point deadline) {
-  return read_all(fd, out, n, [&] { return Clock::now() > deadline; });
+// Exactly n bytes; false as read_some's 0.
+template <class GiveUp>
+bool read_all(int fd, char* out, std::size_t n, GiveUp give_up) {
+  while (n > 0) {
+    const std::size_t r = read_some(fd, out, n, give_up);
+    if (r == 0) return false;
+    out += r;
+    n -= r;
+  }
+  return true;
 }
 
 // paperboatd, started as the CLI starts it when nobody listens.
@@ -496,23 +503,29 @@ struct RemoteRuntime::State {
   int generation = 0;
   long long next_id = 1;
   json lease;
-  std::string body;  // the last frame read, as sent
+  std::string body;    // the last frame read, as sent
+  std::string unread;  // what came from paperboatd after the last line taken
 
   // acquire may pull the image: 30 minutes by default
   json control_call(const std::string& op, const json& args, std::chrono::seconds wait = 30min) {
     const long long id = next_id++;
     if (!write_all(control, json{{"id", id}, {"op", op}, {"args", args}}.dump() + "\n"))
       throw std::runtime_error("paperboatd went away");
-    std::string line;
     const auto deadline = Clock::now() + wait;
-    for (char c;;) {
-      if (!read_all_by(control, &c, 1, deadline)) throw std::runtime_error("paperboatd went away");
-      if (c != '\n') {
-        line += c;
+    for (std::size_t seen = 0;;) {
+      const std::size_t end = unread.find('\n', seen);
+      if (end == std::string::npos) {
+        seen = unread.size();
+        if (seen > kMaxFrame) broken("paperboatd");
+        char block[4096];
+        const std::size_t n = read_some(control, block, sizeof block, [&] { return Clock::now() > deadline; });
+        if (n == 0) throw std::runtime_error("paperboatd went away");
+        unread.append(block, n);
         continue;
       }
-      const json m = json::parse(line, nullptr, false);
-      line.clear();
+      const json m = json::parse(unread.substr(0, end), nullptr, false);
+      unread.erase(0, end + 1);
+      seen = 0;
       if (!m.is_object() || m.value("id", -1LL) != id) continue;  // an event
       if (!m.value("ok", false)) throw std::runtime_error("paperboatd: " + m.value("error", "refused " + op));
       return m["result"];
@@ -523,6 +536,13 @@ struct RemoteRuntime::State {
     if (sock >= 0) ::close(sock);
     if (control >= 0) ::close(control);
     sock = control = -1;
+    unread.clear();
+  }
+
+  // What `who` sends is past all reading: its connection goes, and the next instance starts the runtime again.
+  [[noreturn]] void broken(const std::string& who) {
+    close_all();
+    throw std::runtime_error(who + " sent more than 256 MiB in one reply");
   }
 
   bool read_frame(json& out, const std::function<bool()>& give_up) {
@@ -530,6 +550,7 @@ struct RemoteRuntime::State {
     if (!read_all(sock, reinterpret_cast<char*>(len), 4, give_up)) return false;
     const std::uint32_t n =
         std::uint32_t{len[0]} | std::uint32_t{len[1]} << 8 | std::uint32_t{len[2]} << 16 | std::uint32_t{len[3]} << 24;
+    if (n > kMaxFrame) broken(runtime);
     body.assign(n, '\0');
     if (!read_all(sock, body.data(), n, give_up)) return false;
     out = json::parse(body, nullptr, false);

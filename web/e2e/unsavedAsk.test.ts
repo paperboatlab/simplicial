@@ -152,7 +152,7 @@ async function editor(t: TestContext, o: { tiny?: boolean; holding?: boolean } =
     await p.waitForFunction(() => (window as unknown as Held).held() > 0);
   } else await shows(p, "hold");
   const onDisk = () => (JSON.parse(fs.readFileSync(file, "utf8")) as StationFlow).variables![0].name;
-  return { p, file, onDisk };
+  return { p, file, onDisk, url: `${base}/?station=ws://localhost:${station}` };
 }
 
 test("Don't save asks once and opens the other flow, however slow", { skip: missing }, async (t) => {
@@ -344,5 +344,26 @@ test("a flow opened again before it is recorded still marks its next edit", { sk
   await block.locator(".plate").click();
   await p.keyboard.press("ArrowDown");
   await waitFor("the block to move", async () => (await where()) !== before);
+  await unsaved(p).waitFor();
+});
+
+// The window opened on a station starts on its starter, a new flow. Its record as saved waits for all of the starter
+// (graph.load, the last the station sends): taken while a slow one was still on its way, it showed as changed.
+test("a slow station's new flow is not marked changed until it is edited", { skip: missing }, async (t) => {
+  const { p, url } = await editor(t);
+  await p.routeWebSocket(/localhost/, (ws) => {
+    ws.connectToServer().onMessage((m) => {
+      const late = typeof m === "string" && JSON.parse(m).type === "graph.load";
+      if (late) setTimeout(() => ws.send(m), 1500);
+      else ws.send(m);
+    });
+  });
+  await p.goto(url);
+  const block = p.locator(".pg-flow .react-flow__node").first();
+  await block.waitFor();
+  await p.locator(".pg-flow [data-taken]").waitFor();
+  assert.equal(await unsaved(p).count(), 0);
+  await block.locator(".plate").click();
+  await p.keyboard.press("ArrowDown");
   await unsaved(p).waitFor();
 });
