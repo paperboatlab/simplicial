@@ -150,20 +150,20 @@ Put texts together, cut them, search them and change their letters. See [[refere
 | [[reference/blocks/string/text_test\|Text Test]] | Test whether a text contains another one. |
 | [[reference/blocks/string/trim\|Trim]] | Take the spaces off the ends of a text. |
 
-### board
+### Board blocks
 
-The blocks the Board shows: monitors drawn as instruments, and controls the user works during a run. See [Run](https://paperboatlab.org/apps/simplicial/user_manual.html#run) for how the Board follows a run. See [[reference/blocks/board/index|board]].
+See values on the Board while a flow runs, and work the flow by hand. See [[reference/blocks/board/index|Board blocks]].
 
 | Block | What it does |
 | --- | --- |
-| [[reference/blocks/board/choice\|Choice]] | Pick one option on the Board; outputs its index and name. |
-| [[reference/blocks/board/display\|Display]] | Shows its latest value on the Board. |
-| [[reference/blocks/board/graph\|Graph]] | Plots its input over time on the Board. |
-| [[reference/blocks/board/lamp\|Lamp]] | Lights on the Board while its input passes a threshold; can latch until the run ends. |
-| [[reference/blocks/board/scope\|Scope]] | Plots several signals over time to study: axes, zoom, cursors, triggers. |
-| [[reference/blocks/board/speaker\|Speaker]] | Plays a control step's PCM vector through the browser's audio output. |
-| [[reference/blocks/board/switch\|Switch]] | A board switch: toggle (click to flip) or momentary (press and hold). |
-| [[reference/blocks/board/view3d\|3D view]] | Shows the Station's 3D scene — its objects and meshes — on the Board. |
+| [[reference/blocks/board/choice\|Choice]] | Pick one of several options by hand during a run. |
+| [[reference/blocks/board/display\|Display]] | Show the latest value of a signal. |
+| [[reference/blocks/board/graph\|Graph]] | Plot a signal over time. |
+| [[reference/blocks/board/lamp\|Lamp]] | Light up when a value passes a limit. |
+| [[reference/blocks/board/scope\|Scope]] | Compare signals over time, with axes, zoom and cursors. |
+| [[reference/blocks/board/speaker\|Speaker]] | Play a signal as sound. |
+| [[reference/blocks/board/switch\|Switch]] | Switch something on and off by hand during a run. |
+| [[reference/blocks/board/view3d\|3D view]] | Show the station's scene on the Board. |
 
 ### Step blocks
 

@@ -1,19 +1,43 @@
 # 3D view
 
-Shows the Station's 3D scene — its objects and meshes — on the Board.
+Show the station's scene on the Board.
 
 ![The 3D view block](view3d-light.svg)
 
 **Toolkit:** [[reference/blocks/board/index|board]] · **Type:** `view3d`
 
+## Description
+
+> [!warning] Known fault
+> The setting `grid` has no effect. The floor shows when **Grid** on the Station page is on.
+
+The 3D view block puts the scene of the Station page on the Board, so that you see the objects move beside the curves. It has no ports and needs no wire. It draws every object of the station, and turns and zooms like the Station page.
+
+A flow without objects shows *0 objects* and *Add an object or a mesh on the Station*.
+
+## Examples
+
+### Watch a cart-pole beside its curves
+
+1. Open the example 02 Cart-Pole and copy it to a folder, so that you can change it.
+2. Add a 3D view block to the flow.
+3. Press {kbd}`Ctrl R`, then {kbd}`Alt 3` for the Board.
+
+The cart moves on its rail beside the curves, and in the replay both show the same time.
+
 ## Parameters
 
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
-| `grid` | on, off | on |  |
+| `grid` | on, off | on | Whether the floor shows. It has no effect in the app. |
 
 ## Block characteristics
 
 | Characteristic | Value |
 | --- | --- |
 | Flows | Signal flows and step flows |
+
+## See also
+
+- **Topics:** [[guides/see-results/watch-the-station|Watch the station]], [[guides/see-results/use-the-board|Arrange the Board]], [[guides/write/edit-station-objects|Edit station objects]]
+- **Blocks:** [[reference/blocks/board/graph|Graph]], [[reference/blocks/board/scope|Scope]]

@@ -1,10 +1,33 @@
 # Scope
 
-Plots several signals over time to study: axes, zoom, cursors, triggers.
+Compare signals over time, with axes, zoom and cursors.
 
 ![The Scope block](scope-light.svg)
 
 **Toolkit:** [[reference/blocks/board/index|board]] · **Type:** `scope`
+
+## Description
+
+The Scope block draws its inputs over the time of the run, each as a channel with its own name and colour. A vector gives one channel for each of its numbers.
+
+On the Board you can zoom, measure with two cursors, plot one signal against another, look at the frequencies in a signal and set a trigger. These settings belong to the Board's layout, so the block has only one parameter.
+
+## Examples
+
+### See how far a motor lags behind
+
+The target jumps to 100 rad/s at 1 s. The motor follows it with a time constant of 0.5 s.
+
+![[reference/blocks/board/scope-target.psf]]
+
+| Time | `a`: target | `b`: motor |
+|---|---|---|
+| 0.5 s | 0 | 0 |
+| 1.5 s | 100 | 63.2 |
+| 2 s | 100 | 86.5 |
+| 3 s | 100 | 98.2 |
+
+Two cursors on the Scope show the same: from the jump to 63 rad/s the motor takes 0.5 s.
 
 ## Ports
 
@@ -14,14 +37,13 @@ The parameter `inputs` sets how many there are. With its default:
 
 | Port | Type | Description |
 | --- | --- | --- |
-| `a` | signal |  |
-| `b` | signal |  |
+| `a`, `b` | signal | The signals, one channel each. |
 
 ## Parameters
 
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
-| `inputs` | number | `2` |  |
+| `inputs` | whole number, `1` to `26` | `2` | How many inputs there are, named `a`, `b`, `c` and so on. |
 
 ## Block characteristics
 
@@ -29,3 +51,13 @@ The parameter `inputs` sets how many there are. With its default:
 | --- | --- |
 | Flows | Signal flows and step flows |
 | Direct feedthrough | Yes |
+
+## Tips
+
+- With **+** on the Scope you add a signal without a wire.
+- A Scope draws numbers. A text or a matrix has to go to a [[reference/blocks/board/display|Display]].
+
+## See also
+
+- **Topics:** [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]], [[reference/shortcuts|Shortcuts]]
+- **Blocks:** [[reference/blocks/board/graph|Graph]], [[reference/blocks/signal/fft|FFT]], [[reference/blocks/base/mux|Mux]], [[reference/blocks/board/display|Display]]
