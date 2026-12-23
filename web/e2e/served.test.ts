@@ -64,25 +64,32 @@ test("a station started on a format 1 flow file opens it with its overrides appl
     const x = Number((await run<string>(display)).replace("−", "-"));
     assert.ok(x > 1.9 && x <= 2, `x = ${x}: the override x0 = 2 is in the run`);
 
-    // the station started again: the page reconnects, runs on it, and never says it opened the file again
+    // the station started again: the page reconnects, runs on it, and never says it opened the file again. The messages
+    // of the page's next connection are kept, what it sends and what it hears
     await run(`(() => { window.__opened = 0; new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
-      if (n.textContent?.includes("Opened pulled")) window.__opened++; }))).observe(document.body, { childList: true, subtree: true }); })()`);
+      if (n.textContent?.includes("Opened pulled")) window.__opened++; }))).observe(document.body, { childList: true, subtree: true });
+      window.__sent = []; window.__heard = [];
+      window.WebSocket = class extends WebSocket {
+        constructor(url) { super(url); this.addEventListener("message", (m) => window.__heard.push(String(m.data))); }
+        send(data) { window.__sent.push(String(data)); super.send(data); }
+      }; })()`);
     const first = app.kids[0];
     const id = (await fetch(`http://127.0.0.1:${station}/`)).headers.get("X-Paperboat-Server") ?? undefined;
     assert.ok(id, "the station says who it is");
     first.kill();
     await new Promise((r) => first.once("exit", r));
-    await until("the station gone", `!document.querySelector(".run-status.status-done")`, 20000).catch(() => {});
+    await until(
+      "the page to lose the station",
+      `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Lost the station"))`,
+    );
     // as station.restart starts it again: the same server (its id kept, #395), so the page carries on with it
     app.kids.push(spawnStation(station, folder, { ...env, PAPERBOAT_SERVER_ID: id }, SOLVER, ["--psf", file]));
-    await sleep(3000); // the page reconnects: its flow is the same before and after, so nothing shows when
-    await until("the page back on the station", `(${flowHead}).includes("2 blocks")`, 40000);
+    // the flow looks the same before and after: the page is back once it has given this station its Station again
+    await until("the page's Station sent back", `window.__sent.some((d) => d.includes('"station.set"'))`, 40000);
     await key("r", "KeyR", 82, 2);
-    await until(
-      "a run on it to end",
-      `document.querySelector(".run-status.status-done, .run-status.status-failed")`,
-      40000,
-    );
+    // this station's run: the first run's "done" is still on the page
+    await until("a run on it to end", `window.__heard.some((d) => d.includes('"run.finished"'))`, 40000);
+    await page.settled(); // the page draws what it heard
     await sleep(1000); // a word that it opened the file again would come in this time: none must
     assert.equal(await run<number>("window.__opened"), 0, "the file was opened again over the page's flow");
     // and the page kept its flow (the file's Display, not the starter's Scope) and its Station, the file's x0 = 2 with
