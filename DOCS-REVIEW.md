@@ -222,7 +222,7 @@ Checked with all five guides' `docs/1.0.0` exported together and `--guides` give
 
 ## Meant for 1.0.0 but not on main
 
-Open pull requests, not documented: #696 (version 0.12.3), #695, #683 and #682 (C++ and Python levels), #680 (peer marks), #678 (app.toml), #648 (start-up phases). Issues that may be 1.0.0: #456 (rename the C++ names; it would change `reference/cpp-api.md`), #229 (code generation), #462 (F1 opens a docs panel), #542 and #466 (results).
+Open pull requests, not documented: #698 (a shared hub says a station folder is the host's alone), #697 (CI), #696 (version 0.12.3), #683 and #682 (C++ and Python levels), #680 (peer marks), #678 (app.toml), #648 (start-up phases). Issues that may be 1.0.0: #456 (rename the C++ names; it would change `reference/cpp-api.md`), #229 (code generation), #462 (F1 opens a docs panel), #542 and #466 (results).
 
 ## Cross-check of the five guides
 
@@ -236,10 +236,17 @@ Changed:
 - `guides/share/work-in-a-shared-hub`: guests forward the share's port over SSH.
 - `with-other-apps`: Julix's variables also go when its session restarts.
 - Category pages: descriptions are the contents list's labels, so titles no longer show twice. 15 screenshot placeholders renamed to `simplicial-<page>-<what>`.
-- `main` has since moved to ded2ce7 (#695, flow runs reopen); its pages were not rechecked against it.
 
 **App bug (Malachite's reader, `shared/reader/reference.ts`), affects the four app guides:** the line a `reference` block writes about shared entries links `user/shortcuts`, `user/commands`, `user/settings` and `user/messages-launcher` in the Paperboat guide. At 1.0.0 those pages are `reference/...`, so 16 links (four in each app guide) lead nowhere on the site. The export's `--check` does not report them. No docs change can fix it without stand-in pages at the old addresses.
 
 To check by hand:
 
 - [ ] `reference/shortcuts`: {kbd}`Ctrl J` in the Commander view.
+
+## Since the cross-check: main merged (ded2ce7)
+
+No page changed.
+
+- #688: the engine keeps a shared run for a late or slow watcher, and keeps a flow's last run (`protocol/README.md`, Watching runs). The page does not send `flow.watch` yet (nothing in `web/src` does), so a user sees none of it. When it does, `guides/share/work-in-a-shared-hub` should say that others see a run, may stop it, and see the last run when they open the flow.
+- #695: a test only.
+- `paperboat share --run-code` (paperboat #800) now sets `PAPERBOAT_SHARE_RUN_CODE=1` for this app's server. Nothing here reads it, and no open pull request does, so the docs do not say it decides anything in Simplicial.
