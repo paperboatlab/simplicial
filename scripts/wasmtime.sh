@@ -4,6 +4,7 @@
 # `scripts/build.sh -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"`: the engine then loads toolkits' WebAssembly plugins
 # (simplicial#412). Linux and macOS, x86_64 and arm64, and Windows (MSVC) x86_64 and arm64: the prebuilt release, the
 # pins its own asset digests, the same as paperboat's scripts/wasmtime.sh (and Linux's as scripts/wasm_toolchain.sh's).
+# The archive is kept in $PAPERBOAT_DOWNLOADS when that is set (CI's cache), else in <dir>.
 set -euo pipefail
 dir=${1:-${WASM_TOOLS:-$HOME/.cache/simplicial-wasm}}
 version=48.0.11
@@ -28,17 +29,26 @@ case "$arch-$os" in
 esac
 name=wasmtime-v$version-$arch-$os-c-api
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
-mkdir -p "$dir"
-if [ ! -f "$dir/$name.$ext" ]; then
-  curl -sSfL --retry 3 -o "$dir/$name.$ext.part" "https://github.com/bytecodealliance/wasmtime/releases/download/v$version/$name.$ext"
-  mv "$dir/$name.$ext.part" "$dir/$name.$ext"
+store=${PAPERBOAT_DOWNLOADS:-$dir}
+archive=$store/$name.$ext
+mkdir -p "$dir" "$store"
+[ ! -f "$archive" ] || [ "$(sha256 "$archive")" = "$sha" ] || rm -f "$archive"  # a bad copy is downloaded again
+if [ -f "$archive" ]; then
+  echo "wasmtime.sh: $name.$ext is in $store: nothing downloaded" >&2
+else
+  echo "wasmtime.sh: downloading $name.$ext" >&2
+  url=https://github.com/bytecodealliance/wasmtime/releases/download/v$version/$name.$ext
+  # tried again after 1, 2, 4 ... 64 seconds, whatever failed: a 504, a name that doesn't resolve
+  curl -sSfL --retry 7 --retry-all-errors -o "$archive.part" "$url" ||
+    { echo "wasmtime.sh: could not download $url, and $store holds no copy of it" >&2; exit 1; }
+  mv "$archive.part" "$archive"
 fi
-if [ "$(sha256 "$dir/$name.$ext")" != "$sha" ]; then
-  rm -f "$dir/$name.$ext"
+if [ "$(sha256 "$archive")" != "$sha" ]; then
+  rm -f "$archive"
   echo "wasmtime.sh: $name.$ext: sha256 differs from the pinned one" >&2
   exit 1
 fi
 if [ ! -d "$dir/$name" ]; then
-  if [ "$ext" = zip ]; then unzip -q "$dir/$name.$ext" -d "$dir"; else tar -xf "$dir/$name.$ext" -C "$dir"; fi
+  if [ "$ext" = zip ]; then unzip -q "$archive" -d "$dir"; else tar -xf "$archive" -C "$dir"; fi
 fi
 echo "$dir/$name"

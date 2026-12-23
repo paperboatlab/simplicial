@@ -6,7 +6,8 @@
 #   opencv  OpenCV 4.12.0's core, imgproc and imgcodecs, with its own zlib, libpng and libjpeg-turbo for PNG and JPEG
 #           (the opencv toolkit's): no threads, no SIMD intrinsics, no other codec, video or window
 #   nlopt   NLopt 2.11.0 (the optimization toolkit's nonlinear problems, SLSQP for constrained ones; paperboat#392)
-# Every download is pinned by sha256. Built with the run core's flags (no contraction, exceptions in the new
+# Every download is pinned by sha256 (engine/cmake/pins.cmake), and kept in $PAPERBOAT_DOWNLOADS when that is set
+# (CI's cache), else in BUILD_DIR. Built with the run core's flags (no contraction, exceptions in the new
 # encoding; setjmp/longjmp, which libpng and OpenCV's codecs use, on the same exception handling), without this
 # machine's paths. The toolchain is WASI_SDK_PREFIX's, else scripts/wasm_toolchain.sh's. Downloads and builds in
 # engine/build/wasm-deps (BUILD_DIR). Niced, two jobs (JOBS). OFFLINE: a command the configure, build and install run
@@ -26,16 +27,25 @@ jobs=${JOBS:-2}
 read -ra offline <<< "${OFFLINE:-}"
 export CMAKE_GENERATOR=${CMAKE_GENERATOR:-Ninja}
 
-# fetch <url> <file> <sha256>: download once into $top, check the pin every time, unpack into a fresh $top/src/<file>
+# fetch <name>: <NAME>'s archive of engine/cmake/pins.cmake, downloaded once (named as pins.cmake keeps it), its pin
+# checked every time, unpacked into a fresh $top/src/<name>.tar.gz
+pin() { sed -n "s/^set(PIN_$1 \(.*\))\$/\1/p" engine/cmake/pins.cmake; }
 fetch() {
-  local url=$1 file=$top/$2 sha=$3
+  local name=$1 key url sha store=${PAPERBOAT_DOWNLOADS:-$top} file
+  key=$(printf %s "$name" | tr '[:lower:]' '[:upper:]')
+  url=$(pin "${key}_URL") sha=$(pin "${key}_SHA256")
+  [ -n "$url" ] && [ -n "$sha" ] || { echo "build_wasm_deps.sh: no pin for $name in engine/cmake/pins.cmake" >&2; exit 1; }
+  file=$store/$sha-${url##*/}
+  mkdir -p "$store"
+  [ ! -f "$file" ] || echo "$sha  $file" | sha256sum -c --status - || rm -f "$file"  # a bad copy is downloaded again
   if [ ! -f "$file" ]; then
-    curl -sSfL --retry 3 -o "$file.part" "$url"
+    curl -sSfL --retry 7 --retry-all-errors -o "$file.part" "$url" ||
+      { echo "build_wasm_deps.sh: could not download $url, and $store holds no copy of it" >&2; exit 1; }
     mv "$file.part" "$file"
   fi
-  echo "$sha  $file" | sha256sum -c --quiet - >&2 || { rm -f "$file"; echo "build_wasm_deps.sh: $2 isn't the pinned download" >&2; exit 1; }
-  rm -rf "$top/src/$2" && mkdir -p "$top/src/$2"
-  tar -xzf "$file" -C "$top/src/$2" --strip-components=1
+  echo "$sha  $file" | sha256sum -c --quiet - >&2 || { rm -f "$file"; echo "build_wasm_deps.sh: $name isn't the pinned download" >&2; exit 1; }
+  rm -rf "$top/src/$name.tar.gz" && mkdir -p "$top/src/$name.tar.gz"
+  tar -xzf "$file" -C "$top/src/$name.tar.gz" --strip-components=1
 }
 
 # What every dependency is compiled with: the run core's flags, and its sources, build tree and the SDK under fixed
@@ -59,10 +69,8 @@ make_install() {  # make_install <name>
 for dep in "$@"; do
   case "$dep" in
     osqp)
-      fetch https://github.com/osqp/osqp/archive/refs/tags/v1.0.0.tar.gz osqp.tar.gz \
-        dd6a1c2e7e921485697d5e7cdeeb043c712526c395b3700601f51d472a7d8e48
-      fetch https://github.com/osqp/qdldl/archive/refs/tags/v0.1.8.tar.gz qdldl.tar.gz \
-        ecf113fd6ad8714f16289eb4d5f4d8b27842b6775b978c39def5913f983f6daa
+      fetch osqp
+      fetch qdldl
       # QDLDL from the pinned download, not the git tag OSQP's CMake would fetch; no Ctrl-C (signals): the host stops a run
       configure osqp -DCMAKE_C_FLAGS="$(flags)" -DFETCHCONTENT_SOURCE_DIR_QDLDL="$top/src/qdldl.tar.gz" \
         -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DOSQP_BUILD_SHARED_LIB=OFF -DOSQP_BUILD_STATIC_LIB=ON \
@@ -70,8 +78,7 @@ for dep in "$@"; do
       make_install osqp
       ;;
     opencv)
-      fetch https://github.com/opencv/opencv/archive/refs/tags/4.12.0.tar.gz opencv.tar.gz \
-        44c106d5bb47efec04e531fd93008b3fcd1d27138985c5baf4eafac0e1ec9e9d
+      fetch opencv
       # git, as the build image has no patch; outside any repository (this checkout's would take the paths as its own)
       GIT_CEILING_DIRECTORIES="$top/src" git -C "$top/src/opencv.tar.gz" apply -p1 "$here/wasm/opencv-4.12.0-wasi.patch"
       # WASI has no signals, mmap, process clocks or getpid: wasi-libc's emulations, link-time stubs nothing calls here
@@ -93,8 +100,7 @@ for dep in "$@"; do
       make_install opencv
       ;;
     nlopt)
-      fetch https://github.com/stevengj/nlopt/archive/refs/tags/v2.11.0.tar.gz nlopt.tar.gz \
-        53e552d83e9294d67db37f0f4a23f15933a9ef698485301a18b98b40004cf0de
+      fetch nlopt
       # the library only (its C++ algorithms, StoGO and AGS, with exceptions in the run core's encoding), no bindings
       configure nlopt -DCMAKE_C_FLAGS="$(flags)" -DCMAKE_CXX_FLAGS="$(flags) -fwasm-exceptions" \
         -DNLOPT_PYTHON=OFF -DNLOPT_OCTAVE=OFF -DNLOPT_MATLAB=OFF -DNLOPT_GUILE=OFF -DNLOPT_JAVA=OFF -DNLOPT_SWIG=OFF \

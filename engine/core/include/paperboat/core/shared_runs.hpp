@@ -155,7 +155,8 @@ class SharedRuns {
 
   nlohmann::json shown(const Person& person) const;  // with `mutex_` held, as the four below
   void post(const std::string& id, const Run& run, const std::shared_ptr<const std::string>& text, std::uint64_t after);
-  void replay(const std::string& connection, const Connection& to, const Missed& missed) const;
+  // `came`: the connection has just come to the flow, so a run that is over by then is past to it.
+  void replay(const std::string& connection, const Connection& to, const Missed& missed, bool came = false) const;
   void reckon();
   std::optional<std::chrono::steady_clock::time_point> due() const;
 

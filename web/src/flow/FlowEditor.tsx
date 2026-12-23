@@ -158,7 +158,7 @@ export function FlowEditor({
   const states = useContext(RunStates);
   const hoverVar = useContext(Vars).hover;
   // ---- Levels (#68): a subsystem or story opens on the canvas; the way back is the breadcrumb ----
-  const { level, go, path } = useFlowLevels(wanted, setLevel, nodes, edges, setNodes, setEdges);
+  const { level, go, path, up } = useFlowLevels(wanted, setLevel, nodes, setNodes, setEdges);
   // Which wires may join which ports, and the type a new one takes.
   const rules = wireRules(
     nodes,
@@ -316,6 +316,18 @@ export function FlowEditor({
     pickedBlocks.forEach((b) => updateNodeInternals(b.id));
   };
   const [help, setHelp] = useState(false);
+  // Esc is the canvas's while it has something for it: its help, a wire being drawn, a selection, or a level to leave.
+  // Else it is the page's: a run's Stop (pageKeys.ts).
+  const escape = () => {
+    const { connection, connectionClickStartHandle } = store.getState();
+    if (help) setHelp(false);
+    else if (connection.inProgress || connectionClickStartHandle) store.setState({ connectionClickStartHandle: null });
+    // once this key is done with: else React Flow's own handler on a focused block selects it again
+    else if (many || pickedWires.length > 0) setTimeout(deselect);
+    else if (level) go(up);
+    else return false;
+    return true;
+  };
 
   useCanvasHotkeys(
     {
@@ -329,7 +341,7 @@ export function FlowEditor({
       onComment: () => toggleComment("out"),
       onBypass: () => toggleComment("through"),
       onSelectAll: selectAll,
-      onEscape: () => (help ? setHelp(false) : deselect()),
+      onEscape: escape,
       onHelp: () => setHelp((h) => !h),
     },
     active,

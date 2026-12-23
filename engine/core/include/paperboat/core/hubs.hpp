@@ -35,7 +35,8 @@ nlohmann::json package_plan(const std::string& cli, const std::string& name);
 
 // `<cli> example copy <id> --to <to> --open --json`: the example copied into `to` (an absolute folder) and the copy
 // opened in a new window ({…, path (the copy), session}), or {error} as open_example's ("… is there already").
-nlohmann::json copy_example(const std::string& cli, const std::string& id, const std::string& to);
+// `open`: open the copy in its app too, on this computer.
+nlohmann::json copy_example(const std::string& cli, const std::string& id, const std::string& to, bool open = true);
 
 // The known hubs as the page's picker shows them: {id, name, place, path (as the user reads it), missing?,
 // conflicts? (how many), psf, pst (how many of Simplicial's files it holds)}.

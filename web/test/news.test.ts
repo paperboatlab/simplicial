@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { initial, reduce, type EngineState } from "../src/engine.ts";
 import { news } from "../src/news.ts";
+import { ReplayStore } from "../src/replay.ts";
+import { TraceStore } from "../src/traces.ts";
 
 const open = { connection: "open" as const, engine: "cartpole", run: null, failed: [] };
 const running = { ...open, run: { id: "r1", progress: 0.5, status: "running" as const } };
@@ -37,6 +40,65 @@ test("a run lost with the station fails as well; a saved failed run opened does 
   );
   assert.match(lost[1].detail!, /went away/);
   assert.deepEqual(news(open, { ...open, run: { id: "record", progress: 1, status: "failed" } }), []);
+});
+
+test("a watched run: who failed or dropped it, and to its starter who stopped it", () => {
+  const ada = { person: "p1", name: "Ada" },
+    bo = { person: "p2", name: "Bo" };
+  const theirs = { ...running, person: "p2", run: { ...running.run, by: ada } };
+  const [failed] = news(theirs, { ...theirs, run: { ...theirs.run, status: "failed" }, failed: ["inertia"] });
+  assert.equal(failed.title, "Ada's run failed");
+  assert.match(failed.detail!, /^inertia failed/);
+  const [gone] = news(theirs, { ...theirs, run: { ...theirs.run, status: "cancelled", abandoned: true } });
+  assert.deepEqual([gone.title, gone.detail], ["Ada's run stopped", "Ada disconnected"]);
+  // somebody stopping it is nothing to tell its watchers
+  assert.deepEqual(news(theirs, { ...theirs, run: { ...theirs.run, status: "cancelled", stoppedBy: bo } }), []);
+  const own = { ...running, person: "p1" };
+  const [stopped] = news(own, { ...own, run: { ...own.run, status: "cancelled", stoppedBy: bo } });
+  assert.equal(stopped.title, "Bo stopped your run");
+  // lost with the station, it may go on: only the station's own toast
+  const lost = news(theirs, { ...theirs, connection: "closed", run: { ...theirs.run, status: "failed" } });
+  assert.deepEqual(
+    lost.map((n) => n.about),
+    ["station"],
+  );
+});
+
+test("a run whose start and failure both come before the page draws is told all the same, once", () => {
+  const was: EngineState = {
+    ...initial,
+    ...open,
+    person: "p2",
+    traces: new TraceStore(),
+    sceneHistory: new ReplayStore(),
+  };
+  const failing = (by?: { person: string; name: string }) =>
+    reduce(reduce(was, { type: "run.started", run: "r2", by }), { type: "run.finished", run: "r2", status: "failed" });
+  const theirs = failing({ person: "p1", name: "Ada" });
+  assert.deepEqual(
+    news(was, theirs).map((n) => n.title),
+    ["Ada's run failed"],
+  );
+  assert.deepEqual(news(theirs, { ...theirs }), []);
+  assert.deepEqual(
+    news(was, failing()).map((n) => n.title),
+    ["The run failed"],
+  );
+});
+
+test("a run that was over when the page came to its flow is shown, not told", () => {
+  const was: EngineState = {
+    ...initial,
+    ...open,
+    person: "p2",
+    traces: new TraceStore(),
+    sceneHistory: new ReplayStore(),
+  };
+  const started = reduce(was, { type: "run.started", run: "r2", by: { person: "p1", name: "Ada" } });
+  const over = reduce(started, { type: "run.finished", run: "r2", status: "failed", past: true });
+  assert.equal(over.run?.status, "failed");
+  assert.deepEqual(news(was, over), []); // its start and end drawn together
+  assert.deepEqual(news(started, over), []); // and one after the other
 });
 
 // paperboat#258: a toolkit installed, updated or removed anywhere

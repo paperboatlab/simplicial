@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-messages/1",
   "app": "simplicial",
-  "version": "0.12.2",
+  "version": "0.13.1",
   "messages": [
     {
       "id": "simplicial.msg.station-lost",
@@ -37,6 +37,54 @@
       },
       "meaning": "The run ended in a fault: a block failed, or the station stopped it or went away.",
       "fix": "The Console (Ctrl `) has the block's words; fix it and run again."
+    },
+    {
+      "id": "simplicial.msg.others-run-failed",
+      "level": "error",
+      "from": "page",
+      "title": "{who}'s run failed",
+      "detail": "{why} · see the Console",
+      "params": {
+        "who": "Somebody",
+        "why": "what stopped it"
+      },
+      "meaning": "A run somebody else started on the flow you show ended in a fault. Your flow and your files are untouched.",
+      "fix": "The Console has the reason. Anybody who has the flow open can run it again."
+    },
+    {
+      "id": "simplicial.msg.others-run-disconnected",
+      "level": "warning",
+      "from": "page",
+      "title": "{who}'s run stopped",
+      "detail": "{who} disconnected",
+      "params": {
+        "who": "Somebody"
+      },
+      "meaning": "The person whose run you were watching lost their connection, or signed out, and nobody of theirs held the run: it was stopped.",
+      "fix": "Run the flow yourself, if you need the rest of it."
+    },
+    {
+      "id": "simplicial.msg.your-run-stopped",
+      "level": "warning",
+      "from": "page",
+      "title": "{who} stopped your run",
+      "params": {
+        "who": "Somebody"
+      },
+      "meaning": "Anybody who has a flow open may stop the run that goes on it, after being asked.",
+      "fix": "Run it again, or ask them why."
+    },
+    {
+      "id": "simplicial.msg.next-run",
+      "level": "done",
+      "from": "page",
+      "title": "Counts for the next run",
+      "detail": "{who}'s run goes on as it started",
+      "params": {
+        "who": "Somebody"
+      },
+      "meaning": "You changed a flow while somebody else's run of it goes. The run keeps the flow it started with; only a tunable variable's value reaches it.",
+      "fix": "Nothing to do: your change is in the flow and counts from the next run."
     },
     {
       "id": "simplicial.msg.station-not-started",
@@ -196,6 +244,20 @@
       },
       "meaning": "The station's files are not as they were when you last started it on this computer, so it did not start by itself.",
       "fix": "If you expect the change, press Start station, or Run to run the flow too: the station is started as it is now."
+    },
+    {
+      "id": "simplicial.msg.station-link-out",
+      "level": "info",
+      "from": "page",
+      "title": "Opened {name}",
+      "detail": "{station} starts with your first run. {link} is a link that leads out of its folder",
+      "params": {
+        "name": "the flow",
+        "station": "the station",
+        "link": "the link, from the station's folder"
+      },
+      "meaning": "What the link leads to can't be compared with your last start, so the station never starts by itself while the link is there.",
+      "fix": "Press Start station or Run; or put the file itself in the station's folder instead of the link."
     },
     {
       "id": "simplicial.msg.flow-without-station",
@@ -577,6 +639,31 @@
       "fix": "Nothing to do."
     },
     {
+      "id": "simplicial.msg.example-in-hub",
+      "level": "done",
+      "from": "page",
+      "title": "Copied to {path}",
+      "detail": "in this hub",
+      "params": {
+        "path": "where it went, in the hub"
+      },
+      "meaning": "The example is copied into the shared hub, where it can change.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "simplicial.msg.example-needs-host",
+      "level": "info",
+      "from": "page",
+      "title": "{name} is in the package {package}",
+      "detail": "the host doesn't have it, and can install it",
+      "params": {
+        "name": "the example",
+        "package": "the package"
+      },
+      "meaning": "An example of a package the host doesn't have has no files here to copy.",
+      "fix": "Ask the host to install the package."
+    },
+    {
       "id": "simplicial.msg.example-not-copied",
       "level": "error",
       "from": "page",
@@ -786,9 +873,9 @@
       "id": "simplicial.msg.not-a-station",
       "level": "error",
       "from": "server",
-      "title": "not a .pst or a station folder in the hub",
-      "meaning": "A station starts from a station package (.pst) or a station's folder.",
-      "fix": "Choose a .pst, or the station's folder."
+      "title": "not a .pst or an unpackaged station in the hub",
+      "meaning": "A station starts from a station package (.pst) or an unpackaged station.",
+      "fix": "Choose a .pst, or an unpackaged station."
     },
     {
       "id": "simplicial.msg.no-installed-station",
@@ -897,6 +984,77 @@
       },
       "meaning": "The paperboat command refused or failed; its words say why.",
       "fix": "Read them: they name what to change."
+    },
+    {
+      "id": "simplicial.msg.in-hub-already",
+      "level": "error",
+      "from": "server",
+      "title": "{name} is already in the hub",
+      "params": {
+        "name": "the folder"
+      },
+      "meaning": "A copy or a new package goes into a new folder only, and one of that name is there.",
+      "fix": "Use the one that is there, pick another name, or ask the host to rename it."
+    },
+    {
+      "id": "simplicial.msg.copy-failed",
+      "level": "error",
+      "from": "server",
+      "title": "Paperboat couldn't copy it: the host's log says why",
+      "meaning": "The host's Paperboat refused or failed to copy an example into the shared hub.",
+      "fix": "Ask the host: the reason is where the shared hub runs."
+    },
+    {
+      "id": "simplicial.msg.make-needs-permission",
+      "level": "error",
+      "from": "server",
+      "title": "Packaging {file} needs host permission.",
+      "params": {
+        "file": "a file"
+      },
+      "meaning": "The host didn't let people in this hub run code, so a package holds .pss files only: anything else is something the host's install would run or load.",
+      "fix": "Choose .pss files, or ask the host to share the hub with --run-code."
+    },
+    {
+      "id": "simplicial.msg.pack-needs-permission",
+      "level": "error",
+      "from": "server",
+      "title": "Packing {name} needs host permission.",
+      "params": {
+        "name": "a package"
+      },
+      "meaning": "The host didn't let people in this hub run code, and the package holds more than .pss files and its manifest.",
+      "fix": "Ask the host to pack it, or to share the hub with --run-code."
+    },
+    {
+      "id": "simplicial.msg.needs-permission",
+      "level": "error",
+      "from": "server",
+      "title": "needs host permission",
+      "meaning": "Why a file is greyed in Make a package: packaging it takes the host's permission to run code.",
+      "fix": "Choose .pss files, or ask the host to share the hub with --run-code."
+    },
+    {
+      "id": "simplicial.msg.named-twice",
+      "level": "error",
+      "from": "server",
+      "title": "{file} is named twice: rename one of them",
+      "params": {
+        "file": "the file's name"
+      },
+      "meaning": "Two of the chosen files have the same name, and a package's files sit side by side.",
+      "fix": "Rename one of them."
+    },
+    {
+      "id": "simplicial.msg.package-failed",
+      "level": "error",
+      "from": "server",
+      "title": "Paperboat couldn't {what} the package: the host's log says why",
+      "params": {
+        "what": "make or pack"
+      },
+      "meaning": "The host's Paperboat refused or failed to make or pack a package in the shared hub.",
+      "fix": "Ask the host: the reason is where the shared hub runs."
     },
     {
       "id": "simplicial.msg.not-a-flow-file",

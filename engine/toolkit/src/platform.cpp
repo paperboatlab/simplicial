@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <mutex>
+#include <random>
 #include <string_view>
 
 #ifdef _WIN32
@@ -79,6 +80,21 @@ fs::path home_dir() {
   const char* v = std::getenv("HOME");
 #endif
   return v && *v ? fs::path(v) : fs::path{};
+}
+
+fs::path new_temp_dir(const std::string& prefix) {
+  std::error_code ec;
+  const fs::path tmp = fs::temp_directory_path(ec);
+  if (ec) return {};
+#ifdef _WIN32  // the temporary folder is the user's own
+  std::random_device random;
+  for (int i = 0; i < 16; ++i)
+    if (const fs::path dir = tmp / (prefix + std::to_string(random())); fs::create_directory(dir, ec)) return dir;
+  return {};
+#else
+  std::string pattern = (tmp / (prefix + "XXXXXX")).string();
+  return ::mkdtemp(pattern.data()) ? fs::path(pattern) : fs::path{};
+#endif
 }
 
 fs::path runtime_dir() {

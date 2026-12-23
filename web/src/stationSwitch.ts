@@ -16,7 +16,7 @@ import {
 } from "./hubs.ts";
 import type { MessageId, Values } from "./messages.ts";
 import { startOf, toSearch } from "./stationLink.ts";
-import { keepChanged } from "./waits.ts";
+import { keepWhy } from "./waits.ts";
 
 /** The ways the window goes to another station; `failed`: say an error as a toast. */
 export function stationSwitch(
@@ -24,11 +24,12 @@ export function stationSwitch(
   beginOpening?: () => () => void,
 ) {
   /** Open the page on another station (started first when it isn't running), the flow to open on it in the address.
-   *  `asked`: the person asked for this station; else one written in code may wait, and the flow opens without it. */
+   *  `asked`: the person asked for this station; else one written in code may wait, and the flow opens without it.
+   *  `leaving`: called as this window goes, so never for a station that wouldn't start. */
   const switchTo = async (
     to: Place | Which,
     open: OpenedFile | null,
-    o: { use?: boolean; tab?: Window | null; sha256?: string; asked?: boolean } = {},
+    o: { use?: boolean; tab?: Window | null; sha256?: string; asked?: boolean; leaving?: () => void } = {},
   ) => {
     const start = "where" in to ? startOf(to, rootOf(open)) : to;
     const finish = o.tab ? undefined : beginOpening?.();
@@ -42,24 +43,26 @@ export function stationSwitch(
           throw new Error(
             GUEST
               ? "This station has no visible .pst package in the hub. Choose a package from Files or Open .pst."
-              : "This station has no .pst or station folder to start. Choose a station from the desktop picker.",
+              : "This station has no .pst or unpackaged station to start. Choose a station from the desktop picker.",
           );
         const digest = "where" in to ? to.sha256 : o.sha256;
         const started = await startStation(start, digest, o.asked);
         if ("waits" in started) {
           if (!open) {
             o.tab?.close();
-            failed("simplicial.msg.station-not-started", "This station waits for you to start it.", {
+            const out = started.out ? ` ${started.out} leads out of its folder.` : "";
+            failed("simplicial.msg.station-not-started", `This station waits for you to start it.${out}`, {
               station: "name" in to && to.name ? to.name : "the station",
             });
             return false;
           }
           // The flow without its station, which the address keeps: Run starts it
-          keepChanged(sessionStorage, open, started.changed);
+          keepWhy(sessionStorage, open, started);
           const search = toSearch(
             { open: { hub: open.hub, path: open.path }, start, nostation: true },
             location.search,
           );
+          o.leaving?.();
           reloadAt(`${location.pathname}?${search}${location.hash}`);
           navigating = true;
           return true;
@@ -77,6 +80,7 @@ export function stationSwitch(
       );
       if (o.tab) o.tab.location.href = `${location.pathname}?${search}`;
       else {
+        o.leaving?.();
         reloadAt(`${location.pathname}?${search}${location.hash}`); // a morph's way back kept (QA of Morph mode, B1)
         navigating = true;
       }
@@ -102,9 +106,11 @@ export function stationSwitch(
     return switchTo(running ?? { ...root, path }, null);
   };
   /** Open the flow without a station: read only, its blocks lost blocks, nothing runs. */
-  const without = (at: OpenedFile) =>
+  const without = (at: OpenedFile, leaving?: () => void) => {
+    leaving?.();
     reloadAt(
       `${location.pathname}?${toSearch({ open: { hub: at.hub, path: at.path }, nostation: true }, location.search)}${location.hash}`,
     );
+  };
   return { switchTo, openExampleStation, without };
 }
