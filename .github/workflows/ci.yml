@@ -365,6 +365,14 @@ jobs:
       # the NaN rule (#255): the run core never reads a NaN's sign or payload
       - name: NaN lint (run core)
         run: python3 scripts/nan_lint.py --self-test && python3 scripts/nan_lint.py
+      # what Paperboat knows of Simplicial (app.toml): every problem it has, said by a pinned release (0.6.0 reads no views)
+      - name: app.toml as Paperboat 0.7.0 checks it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.7.0 -R paperboatlab/paperboat -p 'paperboat-cli_*_amd64.deb' -D "$RUNNER_TEMP/pb"
+          dpkg-deb -x "$RUNNER_TEMP"/pb/paperboat-cli_*_amd64.deb "$RUNNER_TEMP/pb/root"
+          "$RUNNER_TEMP/pb/root/usr/bin/paperboat" app check .
       # one version (#300): the engine's (engine/CMakeLists.txt) is package.json's; v0.1.8's engine said 0.1.7
       - name: Engine version is package.json's
         run: python3 scripts/check_version.py --self-test && python3 scripts/check_version.py
