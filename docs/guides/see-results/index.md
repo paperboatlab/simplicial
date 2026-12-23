@@ -1,13 +1,17 @@
 # See results
 
-Monitor blocks record what you want to look at. These pages cover plotting it, putting instruments on the Board and keeping the data.
+Plot the signals of a run, put instruments on the Board, watch the station move, and keep the data.
+
+A run records what its *monitor blocks* see: wire a signal to a Scope, a Graph or a Display and it is recorded. Each monitor block has an instrument on the *Board*, the page beside the flow, where you arrange plots, numbers and lamps as you like. The Station page shows the same run in 3D, if the station has a picture. All of them follow one replay: move its line to 3 s and every plot, number and object shows the run at 3 s.
+
+A run stays in the window until the next one. To keep it, save it to a results file (`.pbr`). [Julix](pb:julix/index) reads that file, a [Malachite](pb:malachite/index) note shows it, and a flow can play a signal from it back.
 
 > [!note] Picture: simplicial-see-results-board
 > **Shows:** the Board of the example 10 Train Pantograph, filling the window.
-> **State:** the example 10 Train Pantograph in Lookout (Alt M until the Board fills the window), run once, the replay at its end.
+> **State:** the example 10 Train Pantograph in the view Lookout, run once, the replay at its end.
 > **Crop:** the Board panel.
 > **Alt:** A Board with plots of the contact force, numbers and lamps.
-> **Caption:** The Board gathers the instruments of a flow: here the force between a train's pantograph and its wire.
+> **Caption:** The Board of the example Train Pantograph: the force between a train's pantograph and its wire.
 
 ## Topics
 
@@ -26,17 +30,19 @@ Monitor blocks record what you want to look at. These pages cover plotting it, p
 [[guides/see-results/record-and-play-signals]]
 ```
 
-**Concepts**
+## Blocks
 
-- [[concepts/runs-and-results|Runs and results]]: what each run keeps.
+| Block | Description |
+| --- | --- |
+| [[reference/blocks/board/scope\|Scope]] | A plot of one signal or many, with cursors and zoom |
+| [[reference/blocks/board/graph\|Graph]] | A small plot of one signal |
+| [[reference/blocks/board/display\|Display]] | A number |
+| [[reference/blocks/board/lamp\|Lamp]] | A light that is on or off |
+| [[reference/blocks/base/to_series\|To series]] | Records a signal in the results without showing it |
+| [[reference/blocks/base/from_series\|From series]] | Plays a recorded signal back into a flow |
 
-**Reference**
+## Related information
 
-- [[reference/formats|File formats]]: what a results file holds.
-- [[reference/shortcuts|Shortcuts]]: the Scope's keys.
-
-## See also
-
-- [[concepts/runs-and-results]]
-- [[reference/formats]]
-- [[reference/shortcuts]]
+- [[concepts/runs-and-results|Runs and results]]: what a run keeps, and for how long
+- [[reference/formats|File formats]]: what is in a results file
+- [[guides/run/run-and-replay|Run and replay a flow]]

@@ -1,14 +1,18 @@
 # Organise your work
 
-A flow is a file that points to its station. These pages cover opening, saving and finding flows, folders, hubs and stations.
+Open and save flows, find the station a flow belongs to, and keep both in a folder or a hub.
+
+A flow is a file with the ending `.psf`. It doesn't hold its station: it holds the station's name and place, and what you changed. So a flow needs its station to run, and Simplicial looks for it when you open the flow. A station you got from somebody is one file as well, with the ending `.pst`. Keep it beside the flows that use it and everything opens together.
+
+You work in a *folder*, or in a *hub*. A hub is a folder that the Paperboat apps share: notes, scripts, models and flows lie side by side, and you can let other people in. With no flow open, the window shows the *station page*: the station you are on, the flows made on it, and what you opened last.
 
 > [!note] Picture: simplicial-organise-open
 > **Shows:** the dialog of Open file… in a hub, with the flows listed under their stations.
-> **State:** the hub **Furuta Lab** with a station `cart-pole.pst` and two flows on it (`balance.psf`, `swing-up.psf`), a station `tank.pst` with one flow (`fill.psf`) and `motor-speed.psf` without a station; Ctrl O pressed; **By station** chosen.
+> **State:** the hub **Furuta Lab** with a station `cart-pole.pst` and two flows on it (`balance.psf`, `swing-up.psf`), a station `tank.pst` with one flow (`fill.psf`) and `motor-speed.psf`, a flow on the scratchpad; Ctrl O pressed; **By station** chosen.
 > **Labels:** 1 a station, 2 its flows, 3 By station and Folders
 > **Crop:** the dialog.
 > **Alt:** A list with two stations, their flows below them, and a flow with no station.
-> **Caption:** In a hub, **Open file…** lists each station with the flows made on it.
+> **Caption:** In a hub, **Open file…** lists each station (1) with the flows made on it (2). **Folders** (3) shows the files where they lie.
 
 ## Topics
 
@@ -27,17 +31,17 @@ A flow is a file that points to its station. These pages cover opening, saving a
 [[guides/organise/manage-files]]
 ```
 
-**Concepts**
+## Files
 
-- [[concepts/flows-and-stations|Flows and stations]]: what each file holds.
+| File | Holds |
+| --- | --- |
+| `.psf` | A flow: blocks, wires, variables, run settings and the layout of the Board |
+| `.pst` | A station, packed into one file |
+| `.pss` | A subsystem: a group of blocks to use in several flows |
+| `.pbr` | The results of a run |
 
-**Reference**
+## Related information
 
-- [[reference/formats|File formats]]: the .psf and .pss files.
-- [[reference/station-files|Station files]]: the .pst package.
-
-## See also
-
-- [[concepts/flows-and-stations]]
-- [[reference/formats]]
-- [[reference/station-files]]
+- [[concepts/flows-and-stations|Flows and stations]]: why a flow and its station are two files
+- [[reference/formats|File formats]]: what is in each of these files
+- [Hubs](pb:paperboat/concepts/hubs): what a hub is

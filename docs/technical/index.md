@@ -1,18 +1,19 @@
-# For developers
+# Inside Simplicial
 
-Internals of Simplicial, for contributors. Users do not need them.
+How Simplicial is built, for people who work on it or write toolkits for it.
 
-## Topics
+Simplicial has two halves. The *engine*, in C++, loads stations, computes runs and writes results. The *page*, in TypeScript, draws the canvas, the Board and the scene. They talk over a WebSocket in messages that one schema defines, and a small server gives the page its files. Start with the architecture, then read the page about the part you change.
 
 ```toctree
-[[technical/architecture]]
-[[technical/station-modules]]
-[[technical/toolkit-plugins]]
-[[technical/results-and-servers]]
-[[technical/page-server]]
-[[technical/development]]
+[[technical/architecture|Architecture: what runs where, and why]]
+[[technical/station-modules|Station modules: how a C++ station becomes a WebAssembly module]]
+[[technical/toolkit-plugins|Toolkit plugins: write a toolkit that people can install]]
+[[technical/results-and-servers|Results, servers and help ids: how results are written, and how F1 finds a page]]
+[[technical/page-server|Page server: what the page may ask of its server]]
+[[technical/development|Work on the code: build, test and send a change]]
 ```
 
-## See also
+## Related information
 
-- [[index]]
+- [[reference/cpp-api|C++ API]]: what a station's code sees of the engine
+- [Develop for Paperboat](pb:paperboat/develop/index): packages, results and the parts all apps share
