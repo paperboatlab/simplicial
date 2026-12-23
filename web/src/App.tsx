@@ -181,6 +181,7 @@ import {
   sameStationReference,
   sharedStation,
   sharedPackage,
+  hostsFolder,
   named,
   otherWay,
   toSearch,
@@ -207,6 +208,7 @@ import { useServedFlow } from "./servedFlow.ts";
 import { useOpenOnStart } from "./openOnStart.ts";
 import {
   cantFindNotice,
+  hostStationNotice,
   notThisNotice,
   openStationNotice,
   otherScratchpadNotice,
@@ -680,6 +682,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     let f: Finding | null = null;
     let active: Running | undefined;
     let target: Place | undefined;
+    let hosts = false; // in a shared hub: the flow's station is one only the host can start
     if (GUEST) {
       try {
         const running = await runningStations();
@@ -700,11 +703,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             if (scratchpad) target = placeFromRunning(scratchpad);
           } else if (root?.hub) {
             const path = made.path === undefined ? undefined : besidePath(at.path, made.path);
-            const found = sharedPackage(made, path || undefined, await listHub(root), true);
+            const rows = await listHub(root);
+            const found = sharedPackage(made, path || undefined, rows, true);
             if (found && "found" in found) {
               const station = running?.find((item) => sameRunningStation(item, found.found));
               target = { ...found.found, ...(station ? { port: station.port } : {}) };
-            }
+            } else hosts = hostsFolder(path, rows);
           }
           const foundTarget = target;
           const exact = foundTarget
@@ -759,6 +763,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (!f || !("found" in f)) {
         if (made.name === "scratchpad" && (await scratchpadTaken()))
           return project.tell(otherScratchpadNotice(name, SCRATCHPAD_PORT, () => without(at)));
+        if (hosts) return project.tell(hostStationNotice(made, () => without(at)));
         return cantFind(doc, at, f);
       }
       const startedHere =
