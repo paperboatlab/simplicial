@@ -27,13 +27,13 @@ test("each setter shows its own dialog", () => {
   const sent: WorkflowAction[] = [];
   const set = workflowSetters((a) => sent.push(a));
   const proceed = () => {};
-  set.setAsk("connect-open");
+  set.setAsk("copy-to");
   set.setUnsaved({ closing: "the hub", proceed });
   set.setOpenTypes(["pst"]);
   set.setMaking(["a.psf"]);
   set.setSwitcher(null);
   const s = sent.reduce(workflowReducer, NO_WORKFLOW);
-  assert.equal(s.ask, "connect-open");
+  assert.equal(s.ask, "copy-to");
   assert.deepEqual(s.unsaved, { closing: "the hub", proceed });
   assert.deepEqual(s.openTypes, ["pst"]);
   assert.deepEqual(s.making, ["a.psf"]);
