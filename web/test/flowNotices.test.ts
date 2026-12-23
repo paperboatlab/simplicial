@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   cantFindNotice,
+  hostStationNotice,
   notThisNotice,
   openStationNotice,
   otherScratchpadNotice,
@@ -23,6 +24,13 @@ test("E1: Find the station… only in a hub; Open without a station; Cancel last
   const outside = cantFindNotice({ name: "cart" }, "f.psf", undefined, { without: none });
   assert.deepEqual(labels(outside), ["Open without a station", "Cancel"]);
   assert.match(outside.text[0], /^f\.psf is a flow on cart\. No station called cart/);
+});
+
+test("a shared hub's station folder: not started, the host's to start, with no key to find another", () => {
+  const n = hostStationNotice({ name: "furuta" }, none);
+  assert.equal(n.title, "furuta is not started");
+  assert.deepEqual(n.text, ["Only the host can start it."]);
+  assert.deepEqual(labels(n), ["Open without a station", "Cancel"]);
 });
 
 test("another Simplicial's scratchpad on the port: it says so and what to do", () => {

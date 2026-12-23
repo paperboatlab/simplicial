@@ -1,5 +1,6 @@
-// A person of a shared hub on the station's page: what is the host's (toolkits, the station's restart, Podman's machine)
-// is greyed or said, and the page asks the station for none of it. The gateway's headers and the station are fixtures.
+// A person of a shared hub on the station's page: what is the host's (toolkits, the station's restart, Podman's machine,
+// the start of a station folder) is greyed or said, and the page asks the station for none of it. The gateway's headers
+// and the station are fixtures.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -130,6 +131,88 @@ esac
       asked.filter((type) => /^(toolkit\.(un)?install|station\.restart|engine\.machine)$/.test(type)),
       [],
     );
+    await context.close();
+  } finally {
+    await chrome?.close();
+    await stopAll(kids);
+    removeTemp(tmp);
+  }
+});
+
+// A shared hub starts packages only: a flow whose station is a folder of the hub says so, not that it can't be found.
+test("in a shared hub a flow on a station folder says only the host can start it", {
+  skip: missing,
+  timeout: 90000,
+}, async () => {
+  const tmp = tempDir("guest-folder-station"),
+    folder = path.join(tmp, "hub"),
+    cli = path.join(tmp, "paperboat");
+  fs.mkdirSync(path.join(folder, "stations/furuta"), { recursive: true });
+  fs.writeFileSync(
+    path.join(folder, "stations/furuta/station.toml"),
+    '[station]\nformat = 0\nname = "furuta"\nversion = "0.1.0"\n',
+  );
+  fs.writeFileSync(
+    path.join(folder, "stations/furuta/swing.psf"),
+    `${JSON.stringify({ paperboat: 1, station: { name: "furuta", path: "." }, flow: { nodes: [], edges: [] } })}\n`,
+  );
+  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh
+case "$*" in
+  "hub list --json") echo '${hubs}';;
+  "settings --json") echo '{}';;
+  "app list") echo '[]';;
+  *) exit 1;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const web = await port(),
+    token = "x".repeat(48),
+    env = testEnv(tmp, { PAPERBOAT_BIN: cli });
+  const kids = [spawnServer(web, folder, { ...env, PAPERBOAT_GATEWAY_TOKEN: token })];
+  let chrome: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  try {
+    await waitForServer(web);
+    const [bin, args] = browser()!;
+    chrome = await chromium.launch({ executablePath: bin, args });
+    const context = await chrome.newContext({
+      extraHTTPHeaders: {
+        "X-Paperboat-Gateway": token,
+        "X-Paperboat-Hub-Id": "one",
+        "X-Paperboat-Hub-Name": "Shared hub",
+        "X-Paperboat-Session-Id": "guest-folder-test",
+        "X-Paperboat-Person-Id": "guest-folder-test",
+        "X-Paperboat-Person-Name": "Test guest",
+        "X-Paperboat-Station": "51301",
+      },
+      viewport: { width: 1400, height: 900 },
+    });
+    const page = await context.newPage();
+    // the gateway's list: the shared scratchpad, the window's station
+    await page.route("**/__paperboat/stations", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify([{ engine: "scratchpad", port: 51301 }]),
+      }),
+    );
+    await page.routeWebSocket("**/ws/station/*", (socket) => {
+      for (const message of [
+        { type: "hello", protocol: "paperboat/0", engine: "scratchpad", station: { visible: false }, workspace: true },
+        { type: "catalog", blocks: [], objects: [], connectors: {} },
+        { type: "scene", entities: [] },
+        { type: "graph.load", graph: { nodes: [], edges: [] } },
+        { type: "variables.load", variables: [] },
+      ])
+        socket.send(JSON.stringify(message));
+    });
+    await page.goto(`http://127.0.0.1:${web}/?open=${encodeURIComponent("one:stations/furuta/swing.psf")}`);
+    await page.getByText("furuta is not started").waitFor({ timeout: 30_000 });
+    await page.getByText("Only the host can start it.").waitFor();
+    await page.getByRole("button", { name: "Open without a station" }).waitFor();
+    assert.doesNotMatch((await page.locator("body").textContent()) ?? "", /Can't find/);
     await context.close();
   } finally {
     await chrome?.close();

@@ -26,6 +26,13 @@ export const cantFindNotice = (
   ],
 });
 
+/** In E1's place in a shared hub, for a flow whose station only the host can start (stationLink.hostsFolder). */
+export const hostStationNotice = (made: StationRef, without: () => void): Notice => ({
+  title: `${named(made)} is not started`,
+  text: [say("simplicial.msg.host-only", { what: "start it" }).title],
+  actions: [{ label: "Open without a station", run: without }, { label: "Cancel" }],
+});
+
 /** In E1's place for a flow on the scratchpad, when another Simplicial's is on its port (#574). */
 export const otherScratchpadNotice = (file: string, port: number, without: () => void): Notice => {
   const { title, detail } = say("simplicial.msg.other-scratchpad", { port, file });

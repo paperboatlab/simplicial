@@ -942,8 +942,7 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
     bool started = false;
     RemoteRuntime runtime(manifest.language, dir, manifest.run, [&] {
       StationManager::drop_python_caches(dir);  // only sources that can be read run
-      if (start == "by-itself" && !StationManager::starts_by_itself(dir))
-        throw std::runtime_error("This station waits for you to start it.");
+      if (start == "by-itself" && !StationManager::starts_by_itself(dir)) throw std::runtime_error(kStationWaits);
       if (start == "asked" && !started) StationManager::remember_start(dir);
     });
     started = true;
