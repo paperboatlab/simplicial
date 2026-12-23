@@ -1,0 +1,23 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"target","type":"constant","params":{"value":20},"pos":[0,0]},
+      {"id":"error","type":"sum","params":{"signs":"+-"},"pos":[150,0]},
+      {"id":"heater","type":"relay","params":{"on_at":1,"off_at":-1,"on_value":100},"pos":[300,0]},
+      {"id":"box","type":"transfer_fn","params":{"num":"0.4","den":"60 1"},"pos":[450,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[600,0]}
+    ],
+    "edges": [
+      {"from":["target","y"],"to":["error","a"]},
+      {"from":["box","y"],"to":["error","b"]},
+      {"from":["error","y"],"to":["heater","u"]},
+      {"from":["heater","y"],"to":["box","u"]},
+      {"from":["box","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":120}
+}

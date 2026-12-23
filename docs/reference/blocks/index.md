@@ -92,33 +92,33 @@ Arithmetic, limits, angles, random values, matrices and special functions. See [
 | [[reference/blocks/math/transpose\|Transpose]] | Swap the rows and the columns of a matrix. |
 | [[reference/blocks/math/wrap_angle\|Wrap Angle]] | Bring an angle back into one turn. |
 
-### Discrete
+### Discrete blocks
 
-The discrete blocks, as Simulink's Discrete library: `unit_delay` (z⁻¹: its input at its last hit, any value), `zoh` (sample and hold), `discrete_integrator` (forward, backward or trapezoidal, with limits and a reset), `relay` (a switch with hysteresis) and `rate_transition` (between rates: hold, or one period late for a deterministic transfer). They are built in and come with every catalog. See [[reference/blocks/discrete/index|Discrete]].
-
-| Block | What it does |
-| --- | --- |
-| [[reference/blocks/discrete/discrete_integrator\|Discrete integrator]] | Sums its input times the step (or sample\_time): forward, backward or trapezoid. lower \< upper limits it (equal: none); reset \> 0.5 returns it to initial. |
-| [[reference/blocks/discrete/rate_transition\|Rate transition]] | Between rates: takes its input at its own hits and holds it, or (delay) gives the one from its previous hit. |
-| [[reference/blocks/discrete/relay\|Relay]] | A switch with hysteresis: on\_value once the input reaches on\_at, off\_value once it falls to off\_at. |
-| [[reference/blocks/discrete/unit_delay\|Unit delay]] | Its input at its last hit (z⁻¹), its initial value before: every sample\_time s, or the clock step (0). |
-| [[reference/blocks/discrete/zoh\|Zero-order hold]] | Samples its input every sample\_time and holds it: what a digital controller sees. |
-
-### signal
-
-Signals f(t). `t` is the block's input `t` when wired (a step's `progress`, so the signal follows the step's own time), else the run clock. All output `y` except `clock` (out `t`). See [[reference/blocks/signal/index|signal]].
+Blocks that work in samples, as a computer does, and a switch with two levels. See [[reference/blocks/discrete/index|Discrete blocks]].
 
 | Block | What it does |
 | --- | --- |
-| [[reference/blocks/signal/clock\|Clock]] | The run's time, in seconds. |
-| [[reference/blocks/signal/fft\|FFT]] | The amplitude spectrum of the last N samples of u (pocketfft), and its strongest frequency. rate 0 reads the run clock's. |
-| [[reference/blocks/signal/pulse\|Pulse]] | A pulse train: amplitude for width % of each period, from delay on. |
-| [[reference/blocks/signal/sine\|Sine]] | A smooth wave: amplitude, frequency, phase. |
-| [[reference/blocks/signal/step\|Step]] | Jumps to a value at a time. |
-| [[reference/blocks/signal/ramp\|Ramp]] | Rises steadily from a start. |
-| [[reference/blocks/signal/square\|Square]] | Flips between plus and minus its amplitude. |
-| [[reference/blocks/signal/ease\|Ease]] | Shapes a 0–1 progress into a smooth curve. |
-| [[reference/blocks/signal/function\|f(t)]] | Any f(t) you type. |
+| [[reference/blocks/discrete/discrete_integrator\|Discrete integrator]] | Add up samples over time. |
+| [[reference/blocks/discrete/rate_transition\|Rate transition]] | Hand a signal on to a part that works at another rate. |
+| [[reference/blocks/discrete/relay\|Relay]] | Switch on at one level and off at another. |
+| [[reference/blocks/discrete/unit_delay\|Unit delay]] | Give the sample before. |
+| [[reference/blocks/discrete/zoh\|Zero-order hold]] | Take samples of a signal and hold each until the next. |
+
+### Signal blocks
+
+Waves, steps, ramps and pulses, a block for your own formula, and a spectrum. See [[reference/blocks/signal/index|Signal blocks]].
+
+| Block | What it does |
+| --- | --- |
+| [[reference/blocks/signal/clock\|Clock]] | Give the time of the run. |
+| [[reference/blocks/signal/fft\|FFT]] | Find the frequencies in a signal. |
+| [[reference/blocks/signal/pulse\|Pulse]] | Switch on for a part of each period. |
+| [[reference/blocks/signal/sine\|Sine]] | Make a smooth wave. |
+| [[reference/blocks/signal/step\|Step]] | Jump from 0 to a value at a time. |
+| [[reference/blocks/signal/ramp\|Ramp]] | Rise steadily from a time on. |
+| [[reference/blocks/signal/square\|Square]] | Change back and forth between two values. |
+| [[reference/blocks/signal/ease\|Ease]] | Make a movement start and end gently. |
+| [[reference/blocks/signal/function\|f(t)]] | Compute any formula you type. |
 
 ### list
 

@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"level","type":"sine","params":{"amplitude":1,"frequency":0.5},"pos":[0,0]},
+      {"id":"sampled","type":"zoh","params":{"sample_time":0.2},"pos":[150,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["level","y"],"to":["sampled","u"]},
+      {"from":["sampled","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":1.95}
+}

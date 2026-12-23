@@ -1,10 +1,28 @@
 # Relay
 
-A switch with hysteresis: on\_value once the input reaches on\_at, off\_value once it falls to off\_at.
+Switch on at one level and off at another.
 
 ![The Relay block](relay-light.svg)
 
 **Toolkit:** [[reference/blocks/discrete/index|discrete]] · **Type:** `relay`
+
+## Description
+
+The Relay block switches on when its input reaches `on_at`, and off when it falls to `off_at`. Between the two it stays as it is. This gap is called hysteresis. It keeps a noisy or slow signal from switching the output back and forth.
+
+On, the output is `on_value`, off, it is `off_value`. The block starts off. The solver ends a step at both levels, so the output switches at the right moment.
+
+## Examples
+
+### Keep a box warm
+
+A heater of 100 W keeps a box 20 °C warmer than the room. It switches on when the box is 1 °C too cold, and off when it is 1 °C too warm. `on_at` is 1, `off_at` −1 and `on_value` 100.
+
+![[reference/blocks/discrete/relay-heater.psf]]
+
+The box reaches 21 °C after 45 s. From then on it swings between 19 °C and 21 °C:
+
+![[reference/blocks/discrete/relay-heater.csv]]
 
 ## Ports
 
@@ -12,22 +30,22 @@ A switch with hysteresis: on\_value once the input reaches on\_at, off\_value on
 
 | Port | Type | Description |
 | --- | --- | --- |
-| `u` | signal |  |
+| `u` | signal | The signal that switches. |
 
 ### Outputs
 
 | Port | Type | Description |
 | --- | --- | --- |
-| `y` | signal |  |
+| `y` | signal | `on_value` or `off_value`. |
 
 ## Parameters
 
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
-| `on_at` | number | `0.1` |  |
-| `off_at` | number | `-0.1` |  |
-| `on_value` | number | `1` |  |
-| `off_value` | number | `0` |  |
+| `on_at` | number | `0.1` | The block switches on when `u` reaches this level. |
+| `off_at` | number | `-0.1` | The block switches off when `u` falls to this level. At most `on_at`. |
+| `on_value` | number | `1` | Output while the block is on. |
+| `off_value` | number | `0` | Output while the block is off. |
 
 ## Block characteristics
 
@@ -35,3 +53,11 @@ A switch with hysteresis: on\_value once the input reaches on\_at, off\_value on
 | --- | --- |
 | Flows | Signal flows |
 | Direct feedthrough | Yes |
+
+## Tips
+
+- A smaller gap keeps the signal closer to its target, and switches more often.
+
+## See also
+
+- **Blocks:** [[reference/blocks/math/threshold|Threshold]], [[reference/blocks/base/compare|Compare]], [[reference/blocks/math/deadband|Deadband]], [[reference/blocks/math/signal_switch|Signal switch]]
