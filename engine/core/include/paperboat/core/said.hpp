@@ -60,6 +60,7 @@ inline constexpr Message all[] = {
     {"simplicial.msg.not-a-results-file", "not a .pbr in the hub or folder"},
     {"simplicial.msg.results-gone", "this run's results aren't kept any more"},
     {"simplicial.msg.results-exists", "{name} already exists"},
+    {"simplicial.msg.flow-exists", "{name} already exists"},
     {"simplicial.msg.file-read-only", "{name} is read-only: pick another name, or make it writable first"},
     {"simplicial.msg.results-no-samples", "No samples between {from} and {to} s"},
     {"simplicial.msg.cant-write", "Couldn't save {name}: {why}"},

@@ -1048,6 +1048,15 @@ TEST_CASE("Save results asks before it replaces a file, refuses a read-only one 
     CHECK_FALSE(fs::exists(at.string() + ".saving"));
   }
 
+  // create=1, an import whose picker didn't say Replace: a flow that came in under the name is refused and left (#659)
+  CHECK(post("new%2Fin.psf&create=1", "imported").starts_with("HTTP/1.1 200"));
+  CHECK(text(root / "ws" / "new" / "in.psf") == "imported");
+  CHECK(said(post("new%2Fin.psf&create=1", "another"), 409, "simplicial.msg.flow-exists"));
+  CHECK(text(root / "ws" / "new" / "in.psf") == "imported");
+  CHECK_FALSE(fs::exists(root / "ws" / "new" / "in.psf.saving"));
+  CHECK(post("new%2Fin.psf", "replaced").starts_with("HTTP/1.1 200"));
+  CHECK(text(root / "ws" / "new" / "in.psf") == "replaced");
+
   // a backslash is no folder mark: nothing is written under a name that has one
   CHECK(save("runs%5Cb.pbr").starts_with("HTTP/1.1 400"));
   CHECK_FALSE(fs::exists(root / "ws" / "runs\\b.pbr"));

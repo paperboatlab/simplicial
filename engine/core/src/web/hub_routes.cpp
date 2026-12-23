@@ -366,11 +366,16 @@ ix::HttpResponsePtr hub_file(const Ask& a) {
   if (editing_live(*file))
     return refuse(409, say("simplicial.msg.bad-request",
                            {{"why", "This flow is being edited live. Save a copy or join the live flow."}}));
-  // A legacy linked draft may have only the visible fields. It can be
-  // rescued under a new name but must never replace a complete file.
-  if (file->extension() == ".psf" && query(request->uri, "create") == "1" && (fs::exists(*file, ec) || ec))
-    return refuse(409, say("simplicial.msg.bad-request",
-                           {{"why", "This draft may be missing file details. Save a copy under a new name."}}));
+  // create=1: only as a new file. An imported flow never takes the place of one that came in since the page listed the
+  // hub, unless Replace was chosen; and a legacy linked draft, which may have only the visible fields, can be rescued
+  // under a new name but must never replace a complete file. Asked again just before the file is put in place.
+  const bool create = file->extension() == ".psf" && query(request->uri, "create") == "1";
+  const auto taken = [&] {
+    std::error_code why;
+    return fs::symlink_status(*file, why).type() != fs::file_type::not_found;  // what can't be told counts as there
+  };
+  const auto exists = [&] { return refuse(409, say("simplicial.msg.flow-exists", {{"name", rel}})); };
+  if (create && taken()) return exists();
   // A window that opened the file before a live session must not
   // overwrite that session's work even after its last editor leaves.
   if (!hub.empty() && file->extension() == ".psf" && query(request->uri, "compare") == "1") {
@@ -380,6 +385,9 @@ ix::HttpResponsePtr hub_file(const Ask& a) {
       return refuse(
           409, say("simplicial.msg.bad-request", {{"why", "This flow changed on disk. Save a copy or reopen it."}}));
     if (auto failure = write_file(*file, body.at("text").get<std::string>())) return failure;
+  } else if (create) {
+    if (auto failure = write_file(*file, request->body, [&] { return !taken(); }))
+      return failure->statusCode == 412 ? exists() : failure;
   } else if (auto failure = write_file(*file, request->body)) return failure;
   if (!shot && !a.gateway.active) workspace::remember("file", *file, hub);
   return respond(200, "application/json", "{}");

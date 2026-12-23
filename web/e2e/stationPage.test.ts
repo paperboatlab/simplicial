@@ -341,6 +341,23 @@ test("Import a flow… copies a flow into the hub: a free name, a taken name, a 
     await page.getByText("Imported step-response").waitFor();
     assert.equal(fs.readFileSync(path.join(hub, "flows/step-response.psf"), "utf8"), takenText);
 
+    // a flow that comes in under the name while the picker is open: Save doesn't replace it (#659)
+    const meanwhile = path.join(hub, "flows/rotor-check.psf");
+    await importFile("rotor-check.psf", original);
+    await intoFlows();
+    await saveDialog.getByRole("button", { name: "Save", exact: true }).waitFor();
+    fs.writeFileSync(meanwhile, takenText);
+    await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByText("Can't import rotor-check.psf").waitFor();
+    await page.getByText("flows/rotor-check.psf already exists").waitFor();
+    assert.equal(fs.readFileSync(meanwhile, "utf8"), takenText, "the other's flow is as it was");
+    // again: the picker has it now, and Replace replaces it
+    await importFile("rotor-check.psf", original);
+    await intoFlows();
+    await saveDialog.getByRole("button", { name: "Replace" }).click();
+    await page.getByText("Imported rotor-check").waitFor();
+    assert.equal(fs.readFileSync(meanwhile, "utf8"), original);
+
     // a station that is a folder in the hub is in the hub: copied, with no warning
     const lathe = writeFlow(outside, "lathe-run.psf", { name: "lathe", version: "0.4.0" });
     await importFile("lathe-run.psf", fs.readFileSync(lathe, "utf8"));
