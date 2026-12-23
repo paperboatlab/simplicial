@@ -243,19 +243,6 @@ ix::HttpResponsePtr page_of(const Ask& a, const std::string& app, std::string& u
   return nullptr;
 }
 
-// POST: Open in Malachite (the well's menu): Malachite's page on this hub, for the page to go to (QA of Morph mode, B3:
-// it opened a second window and server, whatever the setting said)
-ix::HttpResponsePtr hub_malachite(const Ask& a) {
-  if (!posted(a.request)) return not_from_page();
-  if (a.gateway.active) {
-    if (a.gateway.hub_base.empty()) return refuse(403, say("simplicial.msg.not-shared"));
-    return respond(200, "application/json", json{{"url", a.gateway.hub_base + "/malachite/"}}.dump());
-  }
-  std::string url;
-  if (auto refused = page_of(a, "malachite", url)) return refused;
-  return respond(200, "application/json", json{{"url", url}}.dump());
-}
-
 // POST /__paperboat/hub/open?hub=|folder=&path=<in it>&app=<name>: another app's page on this hub or folder, at that
 // file (`paperboat app open <app> <root> --no-open`, `?open=<path>`): a file the hub tree picks that the app opens
 ix::HttpResponsePtr hub_open(const Ask& a) {
@@ -571,7 +558,6 @@ std::vector<Route> hub_routes() {
       {"/__paperboat/hub/apps", exact, here, hub_apps_or_sessions, true},
       {"/__paperboat/hub/sessions", exact, here, hub_apps_or_sessions, false},
       {"/__paperboat/hub/files", exact, in_root, hub_files, true},
-      {"/__paperboat/hub/malachite", exact, in_root, hub_malachite, true},
       {"/__paperboat/hub/open", exact, in_root, hub_open, true},
       {"/__paperboat/hub/preview", exact, in_root, hub_preview, true},
       {"/__paperboat/hub/presence", exact, in_root, hub_presence, true},

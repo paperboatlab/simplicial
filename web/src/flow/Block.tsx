@@ -21,10 +21,12 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { runWord } from "../engine.ts";
 import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
-import { ConnectorsContext, IconWires, Lock, OnBlocks, RunStates, Vars } from "./flowContexts.ts";
+import { ConnectorsContext, IconWires, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
+import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
+import { SeriesParams } from "./SeriesParams.tsx";
 
 /** A card's head: what it sits above its port body, so a plate's ports line up with the card's. */
 const HEAD = 28;
@@ -125,6 +127,12 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
     setParam(p.id, p.type === "number" && Number.isFinite(now) ? now : p.default);
     setBound(null);
   };
+  // From series: its file, read for its card and for the shape on its plate
+  const place = useContext(SavedAt);
+  const named = def.series_from ? params.file : undefined;
+  const file = typeof named === "string" ? named : valueOf(named);
+  const read = useSeriesFile(place, file);
+  const shape = useSeriesGlyph(read.results, String(params.signal ?? ""));
   const boundParam = def.params.find((p) => p.id === bound && isRef(params[p.id]));
   const boundRef = boundParam && params[boundParam.id];
   const under = (noteOpen || boundParam) && (
@@ -160,6 +168,19 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
     </>
   );
 
+  const row = (p: ParamDef) => (
+    <ParamRow
+      key={p.id}
+      def={p}
+      value={params[p.id]}
+      disabled={missing || !!lock}
+      computed={valueOf(params[p.id])}
+      vars={vars.hints}
+      onChange={(v) => setParam(p.id, v)}
+      onBound={() => setBound((b) => (b === p.id ? null : p.id))}
+    />
+  );
+
   const card = (
     <BlockCard
       name={missing ? def.type : def.label}
@@ -186,26 +207,26 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
       ports={ports}
       params={
         def.params.length > 0 &&
-        def.params.map((p) => (
-          <ParamRow
-            key={p.id}
-            def={p}
-            value={params[p.id]}
-            disabled={missing || !!lock}
-            computed={valueOf(params[p.id])}
-            vars={vars.hints}
-            onChange={(v) => setParam(p.id, v)}
-            onBound={() => setBound((b) => (b === p.id ? null : p.id))}
+        (def.series_from && !missing ? (
+          <SeriesParams
+            defs={def.params}
+            params={params}
+            place={place}
+            file={file}
+            disabled={!!lock}
+            set={(patch) => updateNodeData(id, { params: { ...params, ...patch } })}
+            row={row}
           />
+        ) : (
+          def.params.map(row)
         ))
       }
     />
   );
   if (!plate) return card;
+  const icon = shape ?? def.view?.icon;
   const placedIcon =
-    (data.rotation || data.mirror) && def.view?.icon
-      ? rotateIcon(def.view.icon, { rotation: data.rotation, mirror: data.mirror })
-      : def.view?.icon;
+    (data.rotation || data.mirror) && icon ? rotateIcon(icon, { rotation: data.rotation, mirror: data.mirror }) : icon;
   return (
     <CompactBlock
       id={id}

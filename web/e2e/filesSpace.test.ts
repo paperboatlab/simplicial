@@ -55,7 +55,7 @@ esac
     const row = (n: string) =>
       `[...document.querySelectorAll(".hub-fly .file-row")].find((r) => r.textContent.includes("${n}"))`;
     const selected = (n: string) => run<string>(`(${row(n)}).getAttribute("aria-selected")`);
-    await mouse(`document.querySelector(".ws-files")`);
+    await mouse(`document.querySelector(".ws-well")`);
     await until("the rows", `${row("other.psf")}`);
     assert.equal(await selected("other.psf"), "false");
 

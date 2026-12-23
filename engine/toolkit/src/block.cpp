@@ -123,6 +123,27 @@ std::vector<std::string> parse_names(std::string_view text, const std::vector<st
   return out;
 }
 
+SeriesColumns parse_series_columns(std::string_view text) {
+  SeriesColumns out;
+  if (text.find_first_not_of(" \t\n,") == std::string_view::npos) return out;  // a number
+  std::size_t at = 0, width = 0;
+  out.rows = 0;
+  for (;;) {
+    const std::size_t end = std::min(text.find(';', at), text.size());
+    const auto row = parse_names(text.substr(at, end - at));
+    if (out.rows == 0) width = row.size();
+    else if (row.size() != width) throw std::invalid_argument("columns: a matrix's rows are one length");
+    for (const auto& name : row) {
+      if (std::ranges::find(out.names, name) != out.names.end())
+        throw std::invalid_argument("columns: \"" + name + "\" is there twice");
+      out.names.push_back(name);
+    }
+    ++out.rows;
+    if (end == text.size()) return out;
+    at = end + 1;
+  }
+}
+
 namespace {
 
 // A text param's value: given in `text`, else its default.
@@ -161,6 +182,26 @@ void name_ports(const BlockDef& def, const Config& text, const std::string& para
       v != other.end()) {
     v->dimension = names.size();
     v->components = std::move(components);
+  }
+}
+
+// The outputs of a series (BlockDef::series_from), in the unit of the `unit` param
+void series_ports(const BlockDef& def, const Config& text, BlockDef& out) {
+  const SeriesColumns columns = parse_series_columns(text_param(def, text, def.series_from));
+  const std::string unit = text_param(def, text, "unit");
+  if (out.outputs.empty()) {  // a port per element
+    for (const auto& name : columns.names) out.outputs.push_back({.id = name, .unit = unit});
+    if (out.outputs.empty()) out.outputs.push_back({.id = "y", .unit = unit});  // none picked yet: a number's
+    return;
+  }
+  PortDef& y = out.outputs.front();
+  y.unit = unit;
+  if (columns.rows > 1) {
+    y.matrix = true;
+  } else if (columns.names.size() > 1) {
+    y.type = "vector";
+    y.dimension = columns.names.size();
+    for (const auto& name : columns.names) y.components.push_back({.id = name, .unit = unit});
   }
 }
 
@@ -233,6 +274,7 @@ BlockDef with_dynamic_ports(const BlockDef& def, const Values& params, const Con
   if (!def.outputs_from.empty()) name_ports(def, text, def.outputs_from, out.outputs, out.inputs);
   if (def.ports_from == "names") name_ports(def, text, def.ports_from, out.inputs, out.outputs);
   else if (!def.ports_from.empty()) out = with_ports_from(out, params, text);
+  if (!def.series_from.empty()) series_ports(def, text, out);
   return out;
 }
 

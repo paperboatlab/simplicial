@@ -10,14 +10,19 @@
 //   the result. Wires may carry lists, tables and text. Given a cache, a run reuses the
 //   outputs of blocks that nothing changed for since the last run (cache.hpp).
 
+#include <filesystem>
 #include <functional>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <stop_token>
 #include <string>
+#include <vector>
 
 #include "paperboat/core/graph.hpp"
+#include "paperboat/toolkit/series_data.hpp"
 #include "paperboat/toolkit/solve.hpp"
 
 namespace paperboat::core {
@@ -54,6 +59,33 @@ json settings_json(const RunSettings& settings);
 class Executor;  // executor.hpp: how a graph runs
 struct Sample;   // sample.hpp: a monitor's sample, as a flat record
 class RunCache;  // cache.hpp: outputs a run-once keeps for the next
+
+// One block's host-provided data for a synchronous page run. `columns` is retained from the ABI so the executing
+// graph can check it against the configured receiver after the block has been constructed.
+struct SeriesInput {
+  std::string node;
+  uint32_t columns = 0;
+  toolkit::SeriesData samples;
+};
+
+// Metadata for an external input a host actually read for a run. `file` is its absolute path: the results name it as
+// they name their other sources. `sha256` is the canonical `sha256:<64 lowercase hex digits>` spelling of the bytes
+// the host consumed.
+struct RunDataSource {
+  std::filesystem::path file;
+  std::uint64_t bytes = 0;
+  std::string sha256;
+};
+
+// A SeriesReader's error about the file itself, not a signal of it: what() completes "the file u.pbr …".
+struct SeriesFileError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+// Reads what a From series plays, for block `node`: the signal `signal` of the results file `file`. The native host's
+// (series_file.hpp); a station's module is given its series. Throws with why it can't.
+using SeriesReader =
+    std::function<SeriesInput(const std::string& node, const std::string& file, const std::string& signal)>;
 
 // What a station is made of. A simple station fills one and calls serve() (server.hpp).
 struct Station {
@@ -105,6 +137,7 @@ json scene_message(const StationObjects& station, const toolkit::DomainState* st
 std::string run(const std::string& id, const json& graph, const json& station, const Station& cfg, const Emit& emit,
                 const KeysNow& keys, const std::stop_token& stop, const json& settings = nullptr,
                 const json& variables = nullptr, const VariablesNow& tune = nullptr, const SpeedNow& speed = nullptr,
-                RunCache* cache = nullptr, const std::function<void(std::span<const Sample>)>& records = nullptr);
+                RunCache* cache = nullptr, const std::function<void(std::span<const Sample>)>& records = nullptr,
+                std::vector<SeriesInput> series = {}, SeriesReader read = nullptr);
 
 }  // namespace paperboat::core

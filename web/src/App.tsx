@@ -59,7 +59,6 @@ import {
   baseName,
   fileMenu,
   hubCommands,
-  openInApp as openPage,
   recentFor,
   reloadAt,
   recentMenu,
@@ -110,6 +109,7 @@ import {
 import { useCanvasSync } from "./flow/canvasSync.ts";
 import { useRunMarks } from "./flow/runMarks.ts";
 import type { FlowControls } from "./flow/FlowEditor.tsx";
+import { SavedAt } from "./flow/flowContexts.ts";
 import { FlowPanel } from "./flow/FlowPanel.tsx";
 import { selectOnly, shownLevel } from "./flow/pickBlock.ts";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
@@ -150,7 +150,6 @@ import {
   listHub,
   listHubs,
   manageRuntimes,
-  openInMalachite,
   readFlow,
   rootOf,
   runningStations,
@@ -436,6 +435,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           hub: { id: "", name: baseName(flowRoot.folder!), place: "local" as const, path: flowRoot.folder! },
         });
   const fileName = file ? baseName(file.path) : "";
+  // where the flow is saved: a From series block reads its file from there
+  const place = useMemo(() => {
+    const root = file && rootOf(file);
+    return root ? { root, path: file.path } : null;
+  }, [file]);
   // The window's station as found (its place, version, sha256; `at`: the hub or folder it is in) and the header the file gets.
   const [home, setHome] = useState<(Place & { at?: Root }) | null>(null);
   const [ref, setRef] = useState<StationRef>({ name: "" });
@@ -1574,6 +1578,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     existing: shotRoot ? async () => (await listHub(shotRoot)).map((e) => e.path) : undefined,
     notify: notes.show,
   });
+  // A shared hub's sign-out, from the well's menu and the command: unsaved work is settled first.
+  const signOut = () =>
+    guard(() => {
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = `${HUB_BASE}/auth/sign-out`;
+      document.body.append(form);
+      form.submit();
+    });
   const commands = [
     ...files,
     ...registry(
@@ -1664,22 +1677,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       run: () => makeFrom(chosenFiles),
     },
     ...(GUEST
-      ? [
-          {
-            id: "file.signOut",
-            label: "Sign out of shared hub",
-            menu: "file",
-            group: "session",
-            run: () =>
-              guard(() => {
-                const form = document.createElement("form");
-                form.method = "post";
-                form.action = `${HUB_BASE}/auth/sign-out`;
-                document.body.append(form);
-                form.submit();
-              }),
-          },
-        ]
+      ? [{ id: "file.signOut", label: "Sign out of shared hub", menu: "file", group: "session", run: signOut }]
       : []),
     ...shot.commands,
   ];
@@ -1866,24 +1864,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 opening={opener.opening}
                 onOpenFolder={() => void openFolder()}
                 onConnect={!GUEST && hubs.length ? () => void askConnect() : undefined}
-                onClose={closeWorkspace}
+                onClose={GUEST ? undefined : closeWorkspace}
                 onSwitchHub={GUEST ? undefined : (id) => connect(id)}
                 onNewHub={GUEST ? undefined : newHub}
                 onFiles={showFiles}
-                onHubFiles={GUEST && ws.hub ? showFiles : undefined}
                 filesOpen={fly}
                 barFold={1}
-                onOpenInMalachite={
-                  ws.hub
-                    ? () =>
-                        void openPage(
-                          { app: "malachite", label: appLabels.malachite ?? "Malachite" },
-                          () => openInMalachite(ws.hub!),
-                          { mode: shared.open, before: settled, path: "" },
-                        ).catch((e) => failed("simplicial.msg.malachite-not-opened", e))
-                    : undefined
-                }
                 onUseFolder={GUEST ? undefined : () => void openFolder()}
+                onSignOut={GUEST ? signOut : undefined}
               />
             )
           }
@@ -2037,51 +2025,53 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           vars={vars}
                         />
                       )}
-                      <FlowPanel
-                        inert={inert("flow")}
-                        focus={shownPage === "flow"}
-                        drawer={drawer("fl", mode === "lookout")}
-                        file={file ? fileName : "untitled.psf"}
-                        where={file ? [ws?.name, file.path].filter(Boolean).join(" · ") : "Not saved yet"}
-                        dirty={project.dirty}
-                        live={!!liveFlow}
-                        room={
-                          liveFlow?.room && file?.hub
-                            ? { hub: file.hub, path: file.path, session: liveFlow.room }
-                            : undefined
-                        }
-                        sharing={
-                          original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT
-                            ? sharing.control(project, autoJoin)
-                            : undefined
-                        }
-                        locked={lock}
-                        onLibrary={() => open("library")}
-                        body={flowBody}
-                        mouse={mouse}
-                        runStates={runStates}
-                        onBlocks={onBlocks}
-                        vars={vars}
-                        sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
-                        blocks={state.blocks}
-                        connectors={state.connectors}
-                        nodes={nodes}
-                        edges={edges}
-                        setNodes={setNodes}
-                        setEdges={setEdges}
-                        onNodesChange={onNodesChange}
-                        onEdgesChange={onEdgesChange}
-                        active={booted && flowInView}
-                        minimap={minimap && mode === "navigator" && shownPage === "flow"}
-                        level={level}
-                        setLevel={setLevel}
-                        lock={lock || inLinked}
-                        controls={flow}
-                        onQuickAdd={quickAdd}
-                        onMask={setMaskOf}
-                        fit={FIT}
-                        onLocate={locate}
-                      />
+                      <SavedAt.Provider value={place}>
+                        <FlowPanel
+                          inert={inert("flow")}
+                          focus={shownPage === "flow"}
+                          drawer={drawer("fl", mode === "lookout")}
+                          file={file ? fileName : "untitled.psf"}
+                          where={file ? [ws?.name, file.path].filter(Boolean).join(" · ") : "Not saved yet"}
+                          dirty={project.dirty}
+                          live={!!liveFlow}
+                          room={
+                            liveFlow?.room && file?.hub
+                              ? { hub: file.hub, path: file.path, session: liveFlow.room }
+                              : undefined
+                          }
+                          sharing={
+                            original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT
+                              ? sharing.control(project, autoJoin)
+                              : undefined
+                          }
+                          locked={lock}
+                          onLibrary={() => open("library")}
+                          body={flowBody}
+                          mouse={mouse}
+                          runStates={runStates}
+                          onBlocks={onBlocks}
+                          vars={vars}
+                          sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
+                          blocks={state.blocks}
+                          connectors={state.connectors}
+                          nodes={nodes}
+                          edges={edges}
+                          setNodes={setNodes}
+                          setEdges={setEdges}
+                          onNodesChange={onNodesChange}
+                          onEdgesChange={onEdgesChange}
+                          active={booted && flowInView}
+                          minimap={minimap && mode === "navigator" && shownPage === "flow"}
+                          level={level}
+                          setLevel={setLevel}
+                          lock={lock || inLinked}
+                          controls={flow}
+                          onQuickAdd={quickAdd}
+                          onMask={setMaskOf}
+                          fit={FIT}
+                          onLocate={locate}
+                        />
+                      </SavedAt.Provider>
                     </div>
                     <BoardPanel
                       inert={inert("board")}
@@ -2209,11 +2199,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               runDefaults={state.runDefaults}
               workspace={ws}
               home={userHome}
-              onMalachite={
-                ws?.hub
-                  ? () => void openInMalachite(ws.hub!).catch((e) => failed("simplicial.msg.malachite-not-opened", e))
-                  : undefined
-              }
               commands={commands}
             />
           </HelpScope>
