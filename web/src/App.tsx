@@ -196,7 +196,7 @@ import {
 import type { RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
-import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
+import { LOOK_W, PAGES_MIN, rowOf, VARS_W, widest } from "./windowLayout.ts";
 import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
 import { ProjectNotice } from "./ProjectNotice.tsx";
@@ -1415,12 +1415,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [varsW, setVarsW] = usePanelWidth("simplicial.variables", VARS_W, { mainMin: PAGES_MIN });
   const [stationW, setStationW] = usePanelWidth("simplicial.station", LOOK_W.st ?? 380, { mainMin: PAGES_MIN });
   const [flowW, setFlowW] = usePanelWidth("simplicial.flow", LOOK_W.fl ?? 480, { mainMin: PAGES_MIN });
+  const row = rowOf(mode, station, { st: stationW, fl: flowW, r: varsW });
   const fit = usePanelFit({
     hidden: Object.fromEntries(PANES[mode].map((p) => [p, hid(p)])),
     onHidden: (next) => dispatch({ type: "layout/panels", hidden: next }),
-    ...rowOf(mode, station, { st: stationW, fl: flowW, r: varsW }),
+    ...row,
   });
   const shut = (p: Pane) => !!fit.hidden[p];
+  // a docked panel's drag stops where another would fold; lying over the pages it has the window's room
+  const dragTo = (p: "st" | "fl" | "r") =>
+    shut(p) ? undefined : widest(row, p, (q) => shut(q as Pane), window.innerWidth / pageZoom());
   const boardHeightMax = splitHeight ? Math.floor(splitHeight * 0.6) : BOARD_HEIGHT;
   const boardSplitOtherMin = BOARD_PAGES_MIN + splitHandleHeight;
   const boardSize = Math.min(
@@ -1951,9 +1955,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       ? {
           ...fit.panel(p),
           ...(p === "st"
-            ? { width: stationW, onWidth: setStationW, mainMin: PAGES_MIN, defaultWidth: LOOK_W.st }
+            ? { width: stationW, onWidth: setStationW, mainMin: PAGES_MIN, defaultWidth: LOOK_W.st, maxWidth: dragTo(p) }
             : p === "fl"
-              ? { width: flowW, onWidth: setFlowW, mainMin: PAGES_MIN, defaultWidth: LOOK_W.fl }
+              ? { width: flowW, onWidth: setFlowW, mainMin: PAGES_MIN, defaultWidth: LOOK_W.fl, maxWidth: dragTo(p) }
               : {}),
         }
       : {};
@@ -2242,6 +2246,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 {...fit.panel("r")}
                 width={varsW}
                 onWidth={setVarsW}
+                maxWidth={dragTo("r")}
                 list={state.variables}
                 values={state.varValues}
                 error={state.varError}

@@ -31,6 +31,7 @@ export function Variables({
   hidden,
   width = VARS_W,
   onWidth,
+  maxWidth,
   overlay,
   onFold,
   onHidden,
@@ -52,6 +53,8 @@ export function Variables({
   /** Its open width, and the drag of its edge that changes it (the kit's Panel). */
   width?: number;
   onWidth?: (width: number) => void;
+  /** Where that drag stops (windowLayout.ts' `widest`). */
+  maxWidth?: number;
   /** Folded for want of room and opened again: over the pages (the kit's usePanelFit). */
   overlay?: boolean;
   /** The overlay put away (Esc, a click in the pages): usePanelFit's `fold`. */
@@ -94,6 +97,7 @@ export function Variables({
       side="right"
       width={width}
       onWidth={onWidth}
+      maxWidth={maxWidth}
       mainMin={PAGES_MIN}
       defaultWidth={VARS_W}
       icon="a-variables"
