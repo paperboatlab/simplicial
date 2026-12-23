@@ -269,6 +269,11 @@
       "title": "Opened {name}"
     },
     {
+      "id": "simplicial.msg.station-link-out",
+      "kind": "message",
+      "title": "Opened {name}"
+    },
+    {
       "id": "simplicial.msg.flow-without-station",
       "kind": "message",
       "title": "Opened {name} without a station"

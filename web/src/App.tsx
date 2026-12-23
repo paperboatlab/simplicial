@@ -226,7 +226,7 @@ import { useHubPresence, filePeopleMap } from "./presence.ts";
 import { useHubFiles } from "./hubFiles.tsx";
 import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
 import { stationSwitch } from "./stationSwitch.ts";
-import { askRun, changedFiles, changedFor, forgetRun, takeRun, waitsShort } from "./waits.ts";
+import { askRun, changedFiles, forgetRun, takeRun, waitsShort, whyFor } from "./waits.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
 import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
@@ -247,8 +247,8 @@ const EXAMPLE = exampleFromUrl(location.search);
 const WITHOUT = !!OPENING.nostation;
 /** The flow is open without its station because that one waits for the person's first run: Run starts it. */
 const WAITS = WITHOUT && !!OPENING.start && !!OPENING.open;
-/** What of its files changed since the last start a person asked for, when something did. */
-const CHANGED = WAITS ? changedFor(sessionStorage, OPENING.open!) : [];
+/** What of its files changed since the last start a person asked for, or leads out of its folder, when something did. */
+const WHY = WAITS ? whyFor(sessionStorage, OPENING.open!) : { changed: [] };
 /** Run was pressed on the waiting station, and this is the page it started for: the flow runs once it is up. */
 const RUN_AFTER = !WITHOUT && takeRun(sessionStorage, OPENING.open);
 /** The window's address names no station, flow or start: `paperboat app open` and `example open`'s. */
@@ -716,9 +716,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       const station = made.name;
       if (!WAITS) return void notes.show(toast("simplicial.msg.flow-without-station", { name }));
       return void notes.show({
-        ...(CHANGED.length
-          ? toast("simplicial.msg.station-changed", { name, station, files: changedFiles(CHANGED) })
-          : toast("simplicial.msg.station-waits", { name, station })),
+        ...(WHY.out
+          ? toast("simplicial.msg.station-link-out", { name, station, link: WHY.out })
+          : WHY.changed.length
+            ? toast("simplicial.msg.station-changed", { name, station, files: changedFiles(WHY.changed) })
+            : toast("simplicial.msg.station-waits", { name, station })),
         actions: [{ label: "Start station", primary: true, run: () => startNow.current() }],
       });
     }
@@ -1807,7 +1809,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       person={state.person}
       whyNot={whyNot}
       onRun={run}
-      waits={WAITS ? waitsShort(CHANGED) : undefined}
+      waits={WAITS ? waitsShort(WHY) : undefined}
       onStart={() => startNow.current()}
       onCancel={cancel}
       clock={state.runDefaults.mode === "clock"}
