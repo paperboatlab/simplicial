@@ -12,7 +12,7 @@ The Flow's head names the file. The dot for unsaved changes is gone.
 ## Variations
 
 - A file from outside the folder switches the window to its folder or hub.
-- {menu}`File > Open recent` lists what you opened last, in every Paperboat app.
+- {menu}`File > Open recent` lists what you opened last, in every Paperboat app. **Clear recent** there empties the list for every app.
 - {menu}`File > New flow` starts again from the station's starting flow. {menu}`File > Close file` returns to the station page.
 - {kbd}`Ctrl Shift E` shows the files of the folder or hub. {kbd}`Space` chooses a file, {kbd}`Enter` opens it.
 - Outside a hub, **Open file…** asks for a local file or a hub. Without Malachite there are no hubs, and it goes to the local file.
