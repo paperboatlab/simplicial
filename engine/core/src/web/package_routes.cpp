@@ -1,7 +1,9 @@
 #include "page_server.hpp"
 
+#include <unistd.h>  // mkdtemp, where macOS declares it
+
 #include <algorithm>
-#include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -225,14 +227,13 @@ ix::HttpResponsePtr shared_package_route(const Ask& a) {
     for (int n = 2; fs::symlink_status(root / file, ec).type() != fs::file_type::not_found; ++n)
       file = stem + "-" + std::to_string(n) + ".pbpkg";
     if (!guest_path_allowed(root, file, true)) return refuse(403, say("simplicial.msg.not-this-folder"));
-    // packed aside, in a folder of this process's own, then copied into the hub only where nothing is
-    static std::atomic<unsigned> packs{0};
-    const fs::path aside =
-        fs::temp_directory_path() /
-        ("simplicial-pack-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
-         std::to_string(packs++));
-    fs::create_directory(aside);
-    fs::permissions(aside, fs::perms::owner_all);
+    // packed aside, in a new folder only this user opens, then copied into the hub only where nothing is
+    std::string pattern = (fs::temp_directory_path() / "simplicial-pack-XXXXXX").string();
+    if (!::mkdtemp(pattern.data())) {
+      std::cerr << "simplicial: no temporary folder to pack in: " << std::strerror(errno) << std::endl;
+      return refuse(500, say("simplicial.msg.package-failed", {{"what", "pack"}}));
+    }
+    const fs::path aside = pattern;
     const auto r = ProcessRunner::run_sync({a.cli, "package", "pack", from.string(), "--to", aside.string(), "--json"},
                                            {}, {}, std::chrono::seconds(120));
     bool kept = false;

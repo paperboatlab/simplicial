@@ -132,6 +132,7 @@ struct SharedHub {
     hub = fs::weakly_canonical(root / "hub");
     fs::create_directories(hub / ".paperboat");
     std::ofstream(hub / ".paperboat" / "hub.toml") << kHead;  // a hub has one
+    fs::create_directories(root / "tmp");  // the page server's own temporary folder
     // the stand-in for `paperboat hub list --json`: this hub is the hub the guests were let into. And for two examples,
     // one that copies and one that fails in words that name a path of this computer.
     const fs::path cli = root / "paperboat";
@@ -150,6 +151,7 @@ struct SharedHub {
         {{"PAPERBOAT_ROOT", root.string()},
          {"PAPERBOAT_NO_SCRATCHPAD", "1"},
          {"PAPERBOAT_BIN", cli.string()},
+         {"TMPDIR", (root / "tmp").string()},
          {"PAPERBOAT_HOME", (root / "home").string()},
          {"PAPERBOAT_SHARE_HOME", own_runs ? (root / "share").string() : ""},
          {"PAPERBOAT_SHARE_RUN_CODE", run_code ? "1" : ""},
@@ -762,11 +764,22 @@ TEST_CASE("a guest without permission to run code makes and packs packages of .p
   CHECK(held.msg == "simplicial.msg.pack-needs-permission");
   fs::remove(shared.hub / "packages" / "tools" / "tool.jl");
 
+  // no new folder to pack aside in: refused, and nothing in the hub
+  if (::geteuid() != 0) {  // root writes anywhere
+    fs::permissions(shared.root / "tmp", fs::perms::owner_read | fs::perms::owner_exec);
+    const Reply nowhere = post("pack", {{"folder", "packages/tools"}, {"to", "."}});
+    fs::permissions(shared.root / "tmp", fs::perms::owner_all);
+    CHECK(nowhere.status == 500);
+    CHECK(nowhere.msg == "simplicial.msg.package-failed");
+    CHECK_FALSE(fs::exists(shared.hub / "tools-0.1.0.pbpkg"));
+  }
+
   const Reply packed = post("pack", {{"folder", "packages/tools"}, {"to", "."}});
   REQUIRE(packed.status == 200);
   CHECK(json::parse(packed.body, nullptr, false) ==
         json{{"file", "tools-0.1.0.pbpkg"}, {"line", "packed tools 0.1.0 → tools-0.1.0.pbpkg"}});
   CHECK(fs::is_regular_file(shared.hub / "tools-0.1.0.pbpkg"));
+  CHECK(fs::is_empty(shared.root / "tmp"));  // the folder packed in is gone
 
   // never over a file that is there: the next free name, and the answer names it
   std::ofstream(shared.hub / "tools-0.1.0.pbpkg") << "kept";
