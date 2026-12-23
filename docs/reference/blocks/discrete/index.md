@@ -26,6 +26,8 @@ types is skipped for that type, and the station's log says so.
 
 ## Contents
 
+### Blocks
+
 ```toctree
 [[reference/blocks/discrete/discrete_integrator]]
 [[reference/blocks/discrete/rate_transition]]

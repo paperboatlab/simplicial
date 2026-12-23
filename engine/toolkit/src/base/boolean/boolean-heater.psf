@@ -1,0 +1,22 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"on","type":"boolean","params":{"value":true},"pos":[0,-90]},
+      {"id":"full","type":"constant","params":{"value":2000},"pos":[0,0]},
+      {"id":"off","type":"constant","params":{"value":0},"pos":[0,90]},
+      {"id":"power","type":"if","params":{},"pos":[150,0]},
+      {"id":"watts","type":"display","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["on","y"],"to":["power","cond"]},
+      {"from":["full","y"],"to":["power","a"]},
+      {"from":["off","y"],"to":["power","b"]},
+      {"from":["power","y"],"to":["watts","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

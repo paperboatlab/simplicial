@@ -21,6 +21,8 @@ branch in its step form.
 
 ## Contents
 
+### Blocks
+
 ```toctree
 [[reference/blocks/string/change_case]]
 [[reference/blocks/string/concat]]

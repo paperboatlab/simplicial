@@ -310,7 +310,9 @@ class Pages {
             : param === b.inputs_from
               ? `One ${what} for each name that ${p} uses.`
               : `The parameter ${p} sets how many there are.`;
-    return `${each} With its default:`;
+    // a series' columns are ports of their own only in the form that says so
+    const form = param === "columns" ? b.forms?.find((f) => !f.outputs?.length)?.name : undefined;
+    return `${form ? `In the form ${code(form)}, ${each[0].toLowerCase()}${each.slice(1)}` : each} With its default:`;
   }
 
   private params(b: CatalogBlock, text: BlockText, file: string): string[] {
@@ -510,7 +512,8 @@ class Pages {
         })
         .join("\n\n");
     });
-    return `${body}\n\n## Contents\n\n${toctree(order.map((n) => this.place.index(n)))}\n`;
+    // the heading above a toctree is its caption in the guide's contents
+    return `${body}\n\n## Contents\n\n### Built-in toolkits\n\n${toctree(order.map((n) => this.place.index(n)))}\n`;
   }
 
   done(files: Files): Files {
@@ -559,7 +562,7 @@ export function guideBlocks(toolkits: Toolkit[], o: Options & { index: string })
     const contents = (groups: { title: string; blocks: string[] }[]) => [
       "## Contents",
       ...groups.flatMap((g) => [
-        g.title && `### ${g.title}`,
+        `### ${g.title || "Blocks"}`,
         toctree(g.blocks.map((type) => `${GUIDE}/${t.name}/${type}`)),
       ]),
     ];

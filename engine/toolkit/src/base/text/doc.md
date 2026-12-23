@@ -1,0 +1,29 @@
+Give a piece of text you set.
+
+## Description
+
+The Text block puts a piece of text on a wire. Use it for a label, the name of a mode, or a word that another block joins, cuts or compares.
+
+Text belongs in ports that take text or any value. A port for numbers reads it as 0. To get the number out of a text such as `12.5`, put a [[to_number]] between them.
+
+## Examples
+
+### Put a label in front of a number
+
+Concat joins the label and the level into one text.
+
+![[text-label.psf]]
+
+The Display shows *Level: 1.25*.
+
+## Outputs
+
+- `y`: The text.
+
+## Parameters
+
+- `value`: The text, spaces included.
+
+## See also
+
+- **Blocks:** [[concat]], [[format]], [[to_number]], [[text_test]]

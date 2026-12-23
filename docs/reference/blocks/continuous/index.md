@@ -27,6 +27,8 @@ Write a system the way you know it. From its equations, use one [[reference/bloc
 
 ## Contents
 
+### Blocks
+
 ```toctree
 [[reference/blocks/continuous/derivative]]
 [[reference/blocks/continuous/integrator]]

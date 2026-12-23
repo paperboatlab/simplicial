@@ -1,6 +1,6 @@
 # To series
 
-Records its input as a series in the run's results.
+Record a signal in the results of the run.
 
 ![The To series block](to_series-light.svg)
 
@@ -8,14 +8,21 @@ Records its input as a series in the run's results.
 
 ## Description
 
-Records its input `u` (a number, a vector or a matrix) as the signal `name` of the run's results, its own id
-when `name` is empty; **Save results…** carries it. `unit` is the wired output's unless set.
-`every` keeps every n-th sample and `limit` only the last n of those (0: all). With `limit` the samples reach
-the results when the run ends, is stopped or fails; a station whose module itself breaks loses them.
-It samples every step, or with `sample_time` > 0 at `sample_offset + k · sample_time`.
-`interpolation` is `hold` for a discrete signal and `linear` otherwise, unless set.
-With `file` (a `.pbr`, relative to the flow's folder, inside its hub) the signal is also saved on its own when
-the run ends, over what was there.
+The To series block keeps every value that arrives, with its time, as a series in the run's results. The series has the name in `name`, so you find it again when you save the results, plot them in another app or play them back with [[reference/blocks/base/from_series|From series]].
+
+It takes a number, a vector or a matrix. A vector is one series with a column for each element.
+
+With `file` the series is also saved on its own, as a results file (`.pbr`) next to the flow, each time the run ends. The file from the last run is replaced.
+
+## Examples
+
+### Record a motor's speed
+
+The motor gets 12 V at 0.5 s. With `every` at 5, one value of five is kept.
+
+![[reference/blocks/base/to_series-speed.psf]]
+
+After a run of 4 s, the results have a series `speed` with 81 values, 0.05 s apart. The last one is 23.98 rad/s.
 
 ## Ports
 
@@ -23,20 +30,20 @@ the run ends, over what was there.
 
 | Port | Type | Description |
 | --- | --- | --- |
-| `u` | any |  |
+| `u` | any | The signal: a number, a vector or a matrix. |
 
 ## Parameters
 
 | Parameter | Values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
-| `name` | text | empty |  |  |
-| `unit` | text | empty |  |  |
-| `every` | number | `1` |  |  |
-| `limit` | number | `0` |  |  |
-| `sample_time` | number | `0` | s |  |
-| `sample_offset` | number | `0` | s |  |
-| `interpolation` | `auto`, `linear`, `hold` | `auto` |  |  |
-| `file` | text | empty |  |  |
+| `name` | text | empty |  | Name of the series. Empty, it is the name of the block. |
+| `unit` | text | empty |  | Its unit. Empty, it is the unit of what is connected. |
+| `every` | whole number, `1` or more | `1` |  | Keeps every so many values: `10` keeps one of ten. |
+| `limit` | whole number, `0` or more | `0` |  | Keeps only the last so many. `0` keeps all. |
+| `sample_time` | number, `0` or more | `0` | s | Time between two values. `0` is every step of the run. |
+| `sample_offset` | number | `0` | s | Time of the first value, with a `sample_time`. |
+| `interpolation` | `auto`, `linear`, `hold` | `auto` |  | How to read between two values: `linear`, `hold`, or as fits the signal. |
+| `file` | text | empty |  | A `.pbr` file to save the series in, from the flow's folder. |
 
 ## Block characteristics
 
@@ -44,3 +51,9 @@ the run ends, over what was there.
 | --- | --- |
 | Flows | Signal flows and step flows |
 | Direct feedthrough | Yes |
+| Signals | One series, whatever the size of the input |
+
+## See also
+
+- **Topics:** [[guides/see-results/record-and-play-signals|Record and play back signals]], [[guides/see-results/save-results|Save results]]
+- **Blocks:** [[reference/blocks/base/from_series|From series]], [[reference/blocks/board/graph|Graph]], [[reference/blocks/board/scope|Scope]]

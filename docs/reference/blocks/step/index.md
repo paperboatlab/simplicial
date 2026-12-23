@@ -23,6 +23,8 @@ block in its step form. See [Flows](https://paperboatlab.org/apps/simplicial/use
 
 ## Contents
 
+### Blocks
+
 ```toctree
 [[reference/blocks/step/join]]
 [[reference/blocks/step/repeat]]

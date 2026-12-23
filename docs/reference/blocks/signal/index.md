@@ -40,6 +40,8 @@ frac min max clamp mod pow`.
 
 ## Contents
 
+### Blocks
+
 ```toctree
 [[reference/blocks/signal/clock]]
 [[reference/blocks/signal/fft]]

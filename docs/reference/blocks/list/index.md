@@ -45,6 +45,8 @@ out over a list's items (a sweep) is not part of this package yet.
 
 ## Contents
 
+### Blocks
+
 ```toctree
 [[reference/blocks/list/aggregate]]
 [[reference/blocks/list/coordinates]]

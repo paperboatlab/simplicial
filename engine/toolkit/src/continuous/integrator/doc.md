@@ -14,6 +14,9 @@ With `limit` on, the output stays between `lower` and `upper`. At a limit the bl
 
 When `reset` rises above 0, the output goes back to `initial`. Holding it high does nothing more: the block integrates on until the next rise.
 
+> [!warning] Known fault
+> `solver` has no effect on this block: the run's solver integrates it, whatever is chosen. Choose the solver in the [[reference/run-settings|run settings]] instead.
+
 ## Examples
 
 ### Build a motor from its equation
@@ -58,7 +61,7 @@ A [[saturation]] block behind an Integrator without limits would start to close 
 ## Parameters
 
 - `initial`: Output at the start and after a reset, moved inside the limits.
-- `solver`: No effect: the run's solver integrates the block, whichever is chosen here.
+- `solver`: Has no effect: see the known fault above.
 - `limit`: Keeps the output between `lower` and `upper`.
 - `lower`: One of the two limits, used with `limit` on.
 - `upper`: The other limit. The larger of the two is the upper one.

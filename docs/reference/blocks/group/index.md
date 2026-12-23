@@ -15,6 +15,8 @@ Every station's catalog has them, without importing `group`. See [Flows](https:/
 
 ## Contents
 
+### Blocks
+
 ```toctree
 [[reference/blocks/group/inport]]
 [[reference/blocks/group/outport]]

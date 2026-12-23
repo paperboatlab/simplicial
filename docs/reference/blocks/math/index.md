@@ -58,6 +58,8 @@ dependency of the toolkit).
 
 ## Contents
 
+### Blocks
+
 ```toctree
 [[reference/blocks/math/absolute]]
 [[reference/blocks/math/angle_diff]]

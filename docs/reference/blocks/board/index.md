@@ -35,6 +35,8 @@ boolean); with `latch` it stays on from its first trip. Its output can end a run
 
 ## Contents
 
+### Blocks
+
 ```toctree
 [[reference/blocks/board/choice]]
 [[reference/blocks/board/display]]

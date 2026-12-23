@@ -18,38 +18,38 @@ Systems that change all the time, such as motors, tanks and springs, and the con
 | [[reference/blocks/continuous/transport_delay\|Transport delay]] | Hold a signal back for a fixed time. |
 | [[reference/blocks/continuous/zpk\|Zero-pole-gain]] | Model a linear system by its zeros, poles and gain. |
 
-### base
+### Basic blocks
 
-What every domain needs, in every flow type: values of each datatype, keys, type conversions, time and logic. Import it in a descriptor with `import = ["base"]`. See [[reference/blocks/base/index|base]].
+Values, logic, time and conversions: what nearly every flow needs. See [[reference/blocks/base/index|Basic blocks]].
 
 | Block | What it does |
 | --- | --- |
-| [[reference/blocks/base/and\|And]] | Holds when all of its inputs hold. |
-| [[reference/blocks/base/boolean\|Boolean]] | On or off: 1 or 0. |
-| [[reference/blocks/base/comment\|Note]] | A canvas note or annotation card. |
-| [[reference/blocks/base/compare\|Compare]] | Compares a with b: greater, less, equal… |
-| [[reference/blocks/base/constant\|Number]] | A number you set. |
-| [[reference/blocks/base/delay\|Delay]] | Delays values by delay milliseconds. |
-| [[reference/blocks/base/demux\|Demux]] | Splits a vector into numbers, one output per name. |
-| [[reference/blocks/base/from_series\|From series]] | Plays a signal saved in a results file (.pbr). |
-| [[reference/blocks/base/if\|If]] | Picks a or b by a condition; on a Step flow, branches the path. |
-| [[reference/blocks/base/in_range\|In Range]] | Holds when u is between min and max. |
-| [[reference/blocks/base/interval\|Interval]] | Pulses 1.0 periodically every interval milliseconds. |
-| [[reference/blocks/base/key\|Key]] | 1 while a key is held down in the app. |
-| [[reference/blocks/base/key_hold\|Key Hold]] | Outputs 1 while a key is held, plus the duration in seconds. |
-| [[reference/blocks/base/mux\|Mux]] | Joins numbers into one vector, one input per name. |
-| [[reference/blocks/base/not\|Not]] | Holds when its input doesn't. |
-| [[reference/blocks/base/now\|Now]] | Current run clock in milliseconds. |
-| [[reference/blocks/base/or\|Or]] | Holds when any of its inputs holds. |
-| [[reference/blocks/base/text\|Text]] | A piece of text you set. |
-| [[reference/blocks/base/timeout\|Timeout]] | Outputs 1.0 after a delay in milliseconds has elapsed. |
-| [[reference/blocks/base/to_boolean\|To Boolean]] | Truthiness coercion: non-zero numbers and non-empty values become 1, else 0. |
-| [[reference/blocks/base/to_number\|To Number]] | Converts any value or text to a number, or uses a fallback. |
-| [[reference/blocks/base/to_series\|To series]] | Records its input as a series in the run's results. |
-| [[reference/blocks/base/to_text\|To Text]] | Converts numbers, booleans, or lists to formatted text. |
-| [[reference/blocks/base/type_of\|Type Of]] | Returns the type name: number, text, vector, table, handle, or empty. |
-| [[reference/blocks/base/variable\|Variable]] | A variable's value: constant for the run, or live if the variable is tunable. |
-| [[reference/blocks/base/xor\|Xor]] | Holds when exactly one of a or b holds. |
+| [[reference/blocks/base/and\|And]] | Test whether all of several conditions hold. |
+| [[reference/blocks/base/boolean\|Boolean]] | Give on or off, as 1 or 0. |
+| [[reference/blocks/base/comment\|Note]] | Write a note on the canvas. |
+| [[reference/blocks/base/compare\|Compare]] | Test how two numbers compare. |
+| [[reference/blocks/base/constant\|Number]] | Give a number you set. |
+| [[reference/blocks/base/delay\|Delay]] | Hold any value back for a fixed time. |
+| [[reference/blocks/base/demux\|Demux]] | Split a vector into numbers. |
+| [[reference/blocks/base/from_series\|From series]] | Play a recorded signal back. |
+| [[reference/blocks/base/if\|If]] | Choose between two values, or between two ways in a step flow. |
+| [[reference/blocks/base/in_range\|In Range]] | Test whether a number lies between two limits. |
+| [[reference/blocks/base/interval\|Interval]] | Give a short pulse again and again. |
+| [[reference/blocks/base/key\|Key]] | Give 1 while a key is held down. |
+| [[reference/blocks/base/key_hold\|Key Hold]] | Tell for how long a key has been held down. |
+| [[reference/blocks/base/mux\|Mux]] | Join numbers into one vector. |
+| [[reference/blocks/base/not\|Not]] | Turn a condition round. |
+| [[reference/blocks/base/now\|Now]] | Give the time of the run, in milliseconds. |
+| [[reference/blocks/base/or\|Or]] | Test whether at least one of several conditions holds. |
+| [[reference/blocks/base/text\|Text]] | Give a piece of text you set. |
+| [[reference/blocks/base/timeout\|Timeout]] | Tell when a time has passed. |
+| [[reference/blocks/base/to_boolean\|To Boolean]] | Read any value as yes or no. |
+| [[reference/blocks/base/to_number\|To Number]] | Read a number out of a text. |
+| [[reference/blocks/base/to_series\|To series]] | Record a signal in the results of the run. |
+| [[reference/blocks/base/to_text\|To Text]] | Write a value as text. |
+| [[reference/blocks/base/type_of\|Type Of]] | Tell what kind of value arrives. |
+| [[reference/blocks/base/variable\|Variable]] | Give the value of a variable. |
+| [[reference/blocks/base/xor\|Xor]] | Test whether exactly one of two conditions holds. |
 
 ### math
 
@@ -192,6 +192,8 @@ A subsystem's or story's ports, as blocks inside it. `inport` (In) is an input: 
 | [[reference/blocks/group/outport\|Out]] | An output of the subsystem or story it is in: what is wired to it leaves by a port on the group's block outside, named by name. |
 
 ## Contents
+
+### Built-in toolkits
 
 ```toctree
 [[reference/blocks/continuous/index]]

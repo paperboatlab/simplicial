@@ -1,10 +1,31 @@
 # Demux
 
-Splits a vector into numbers, one output per name.
+Split a vector into numbers.
 
 ![The Demux block](demux-light.svg)
 
 **Toolkit:** [[reference/blocks/base/index|base]] · **Type:** `demux`
+
+## Description
+
+The Demux block takes a vector apart. It has one output for each name in `names`: the first name gets the first element, the second name the second one, and so on.
+
+The names are your own. They don't have to be those of the [[reference/blocks/base/mux|Mux]] or the model that made the vector, but there must be as many names as elements.
+
+## Examples
+
+### Take the speed and the angle out of a model
+
+The State space block gives the states of a motor as one vector: its speed and its angle. The Demux gives each its own wire.
+
+![[reference/blocks/base/demux-states.psf]]
+
+The motor gets 12 V at 0.5 s:
+
+| Time (s) | 0.5 | 1 | 2 | 4 |
+| --- | --- | --- | --- | --- |
+| Speed (rad/s) | 0 | 15.2 | 22.8 | 24.0 |
+| Angle (rad) | 0 | 4.4 | 24.6 | 72.0 |
 
 ## Ports
 
@@ -12,7 +33,7 @@ Splits a vector into numbers, one output per name.
 
 | Port | Type | Size | Description |
 | --- | --- | --- | --- |
-| `u` | vector | 2: `a`, `b` |  |
+| `u` | vector | 2: `a`, `b` | The vector. Its length must be the number of names. |
 
 ### Outputs
 
@@ -20,15 +41,14 @@ One output for each name in `names`. With its default:
 
 | Port | Type | Description |
 | --- | --- | --- |
-| `a` | signal |  |
-| `b` | signal |  |
+| `a`, `b` | signal | One element each. |
 
 ## Parameters
 
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
-| `names` | text | `a b` |  |
-| `units` | text | empty |  |
+| `names` | text | `a b` | Up to 64 names, with spaces or commas between them: letters, digits and `_`. `u` is taken. |
+| `units` | text | empty | A unit for each name, in the same order, such as `rad/s rad`. `-` is none. |
 
 ## Block characteristics
 
@@ -36,3 +56,8 @@ One output for each name in `names`. With its default:
 | --- | --- |
 | Flows | Signal flows and step flows |
 | Direct feedthrough | Yes |
+
+## See also
+
+- **Topics:** [[concepts/blocks-ports-and-values|Blocks, ports and values]]
+- **Blocks:** [[reference/blocks/base/mux|Mux]], [[reference/blocks/continuous/state_space|State space]], [[reference/blocks/list/item|Item]]
