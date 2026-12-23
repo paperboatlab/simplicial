@@ -30,15 +30,16 @@ export function StationSplash({
   failed: (id: MessageId, err: unknown, params?: Values) => void;
 }) {
   const { failed: startFailed, installing, needs } = start;
+  const waits = !!startFailed?.waits; // nothing failed: the key that starts it, and no log of a failure
   return (
     <>
       <Splash
         app="simplicial"
         ready={ready}
         onReady={onReady}
-        onLog={onLog}
+        onLog={waits ? undefined : onLog}
         failed={!!startFailed && !installing}
-        onRetry={retry && !needs ? retry : undefined}
+        onRetry={retry && !needs && !waits ? retry : undefined}
         {...splashWords({
           installing,
           stage: start.stage,
@@ -59,11 +60,18 @@ export function StationSplash({
           </Key>
         </div>
       )}
-      {startFailed && !needs && without && (
-        <div className="splash-more">
-          <Key kind="quiet" onClick={without}>
-            Open without a station
-          </Key>
+      {startFailed && !needs && (without || (waits && retry)) && (
+        <div className={`splash-more${waits ? " splash-waits" : ""}`}>
+          {waits && retry && (
+            <Key kind="primary" onClick={retry}>
+              Start station
+            </Key>
+          )}
+          {without && (
+            <Key kind="quiet" onClick={without}>
+              Open without a station
+            </Key>
+          )}
         </div>
       )}
     </>

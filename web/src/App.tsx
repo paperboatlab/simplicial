@@ -180,6 +180,7 @@ import {
   sameStationReference,
   sharedStation,
   sharedPackage,
+  hostsFolder,
   named,
   otherWay,
   toSearch,
@@ -206,6 +207,7 @@ import { useServedFlow } from "./servedFlow.ts";
 import { useOpenOnStart } from "./openOnStart.ts";
 import {
   cantFindNotice,
+  hostStationNotice,
   notThisNotice,
   openStationNotice,
   otherScratchpadNotice,
@@ -684,6 +686,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     let f: Finding | null = null;
     let active: Running | undefined;
     let target: Place | undefined;
+    let hosts = false; // in a shared hub: the flow's station is one only the host can start
     if (GUEST) {
       try {
         const running = await runningStations();
@@ -704,11 +707,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             if (scratchpad) target = placeFromRunning(scratchpad);
           } else if (root?.hub) {
             const path = made.path === undefined ? undefined : besidePath(at.path, made.path);
-            const found = sharedPackage(made, path || undefined, await listHub(root), true);
+            const rows = await listHub(root);
+            const found = sharedPackage(made, path || undefined, rows, true);
             if (found && "found" in found) {
               const station = running?.find((item) => sameRunningStation(item, found.found));
               target = { ...found.found, ...(station ? { port: station.port } : {}) };
-            }
+            } else hosts = hostsFolder(path, rows);
           }
           const foundTarget = target;
           const exact = foundTarget
@@ -733,10 +737,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         const here = (place: Place) =>
           place.port === PORT ||
           ((place.where === "installed" || place.where === "running") && place.name === state.engine);
+        // where the flow itself says its station is (from its folder), else by name
+        const ofFlow = () =>
+          findStation(root ? { ...root, path: at.path } : { name: made.name, version: made.version });
         if (use) {
           mine = true;
+          // The flow's own station on this window says whether it moved: by name alone it is only "a running station".
+          const flows = usePlace ? null : await ofFlow().catch(() => null);
           const current = usePlace ?? (home?.port === PORT ? home : undefined);
-          if (current) f = { found: current };
+          if (flows && "found" in flows && flows.found.port === PORT) f = flows;
+          else if (current) f = { found: current };
           else {
             const starting = rootOf(OPENING.start);
             const exact = await findStation(
@@ -747,7 +757,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             f = "found" in exact && here(exact.found) ? exact : null; // never another station's place
           }
         } else {
-          f = await findStation(root ? { ...root, path: at.path } : { name: made.name, version: made.version });
+          f = await ofFlow();
           mine = "found" in f && here(f.found);
         }
       } catch {
@@ -757,6 +767,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (!f || !("found" in f)) {
         if (made.name === "scratchpad" && (await scratchpadTaken()))
           return project.tell(otherScratchpadNotice(name, SCRATCHPAD_PORT, () => without(at)));
+        if (hosts) return project.tell(hostStationNotice(made, () => without(at)));
         return cantFind(doc, at, f);
       }
       const startedHere =
