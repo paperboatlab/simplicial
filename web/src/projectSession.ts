@@ -90,8 +90,11 @@ export function useProject(
   // Never reuse its save ticket, even if its contents also happen to match.
   const owner = useRef({ writing: false });
   const session = owner.current;
+  // Raised with each new owner: an opening may change nothing else the page holds (the same file again).
+  const [openings, setOpenings] = useState(0);
   function reset() {
     owner.current = { writing: false };
+    setOpenings((n) => n + 1);
     setSubmitted(null);
     setUncertain(false);
     setBaseline(null);
@@ -123,7 +126,7 @@ export function useProject(
       opening ? SETTLED_MS : 500,
     );
     return () => window.clearTimeout(t);
-  }, [engine, key, baseline, opening]);
+  }, [engine, key, baseline, opening, openings]);
 
   // Unsaved work is kept as it happens. Check for an older recovery copy
   // before clearing anything on first load, including the render that offers it.

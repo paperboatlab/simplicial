@@ -326,3 +326,23 @@ test("a flow opened as the one before is being recorded is not marked changed", 
   await row(p, "other").waitFor();
   await unsaved(p).waitFor({ state: "detached" });
 });
+
+// The same file opened again before it is recorded changes nothing the page holds: it must be recorded all the same,
+// else what is recorded as saved is the flow after its next edit, and closing loses that edit without asking. The edit
+// here is a block moved by one key: one change, and none that touches a variable.
+test("a flow opened again before it is recorded still marks its next edit", { skip: missing }, async (t) => {
+  const { p } = await editor(t, { holding: true });
+  const opened = p.locator(".toast").filter({ hasText: "Opened same.psf" });
+  await opened.waitFor({ state: "detached" }); // the first opening's: the next one says it has been opened again
+  await pick(p, "same.psf");
+  await opened.waitFor();
+  await p.evaluate(() => ((window as unknown as Held).holding = false));
+  await fire(p);
+  const block = p.locator('.pg-flow .react-flow__node[data-id="u"]');
+  const where = () => block.evaluate((n) => (n as HTMLElement).style.transform);
+  const before = await where();
+  await block.locator(".plate").click();
+  await p.keyboard.press("ArrowDown");
+  await waitFor("the block to move", async () => (await where()) !== before);
+  await unsaved(p).waitFor();
+});
