@@ -16,7 +16,7 @@ import {
 } from "./hubs.ts";
 import type { MessageId, Values } from "./messages.ts";
 import { startOf, toSearch } from "./stationLink.ts";
-import { keepChanged } from "./waits.ts";
+import { keepWhy } from "./waits.ts";
 
 /** The ways the window goes to another station; `failed`: say an error as a toast. */
 export function stationSwitch(
@@ -49,13 +49,14 @@ export function stationSwitch(
         if ("waits" in started) {
           if (!open) {
             o.tab?.close();
-            failed("simplicial.msg.station-not-started", "This station waits for you to start it.", {
+            const out = started.out ? ` ${started.out} leads out of its folder.` : "";
+            failed("simplicial.msg.station-not-started", `This station waits for you to start it.${out}`, {
               station: "name" in to && to.name ? to.name : "the station",
             });
             return false;
           }
           // The flow without its station, which the address keeps: Run starts it
-          keepChanged(sessionStorage, open, started.changed);
+          keepWhy(sessionStorage, open, started);
           const search = toSearch(
             { open: { hub: open.hub, path: open.path }, start, nostation: true },
             location.search,

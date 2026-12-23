@@ -136,14 +136,22 @@ TEST_CASE("a station written in code starts by itself only as a person last star
     const fs::path dir = link.parent_path() == py ? py : cpp;
     fs::create_directories(link.parent_path());
     StationManager::remember_start(dir);
+    CHECK(StationManager::link_leading_out(dir).empty());
     fs::create_symlink(pc.root / "outside.txt", link);
     CHECK_FALSE(StationManager::starts_by_itself(dir));
+    CHECK(StationManager::link_leading_out(dir) == link.lexically_relative(dir).generic_string());
     StationManager::remember_start(dir);
     CHECK_FALSE(StationManager::starts_by_itself(dir));
     fs::remove(link);
     StationManager::remember_start(dir);
     CHECK(StationManager::starts_by_itself(dir));
   }
+
+  // a link that stays in the folder is not one that leads out, though what it leads to may not be compared
+  fs::create_symlink(cpp / "README.md", cpp / "domain" / "readme");
+  CHECK_FALSE(StationManager::starts_by_itself(cpp));
+  CHECK(StationManager::link_leading_out(cpp).empty());
+  fs::remove(cpp / "domain" / "readme");
 
   // a station whose manifest runs a file outside what is compared never starts by itself
   write(hub / "stations" / "other.py", "print('other')\n");
@@ -321,5 +329,12 @@ TEST_CASE("the page server starts a changed station only when a person asks") {
   const std::string waits = posted(port, route);
   CHECK(waits.find("\"waits\":true") != std::string::npos);
   CHECK(waits.find("\"changed\":[\"main.cpp\"]") != std::string::npos);
+  CHECK(waits.find("\"out\"") == std::string::npos);
+
+  // a link that leads out of the folder is named
+  write(pc.root / "outside.hpp", "// out\n");
+  fs::create_directories(dir / "domain");
+  fs::create_symlink(pc.root / "outside.hpp", dir / "domain" / "model.hpp");
+  CHECK(posted(port, route).find("\"out\":\"domain/model.hpp\"") != std::string::npos);
 }
 #endif
