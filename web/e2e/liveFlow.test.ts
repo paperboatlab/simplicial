@@ -43,13 +43,14 @@ import {
   subsystem,
   windows,
   within,
+  taken,
 } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
 async function open(p: Page, url: string) {
   await p.goto(url);
   await node(p, "n").waitFor();
-  await p.waitForTimeout(500); // let the opening fit finish
+  await taken(p);
   await p.getByRole("button", { name: "Edit live", exact: true }).click();
 }
 
@@ -242,7 +243,7 @@ test("two windows on a saved hub flow share edits through the page server", {
     await waitForServer(web);
     await a.reload();
     await node(a, "n").waitFor();
-    await a.waitForTimeout(500);
+    await taken(a);
     await a.getByRole("button", { name: "Recover live draft", exact: true }).click();
     await live(a, 1);
     await waitFor("the tab's draft to recover on restart", () => at("n").pos![0] > wasX);
@@ -354,7 +355,7 @@ test("a peer advancing between reopen and recovery cannot replace a refused draf
   const reopen = async () => {
     await a.reload();
     await button(a, "Recover live draft").waitFor();
-    await a.waitForTimeout(500);
+    await taken(a);
     assert.equal(await draft(a), refused);
   };
   await reopen();
@@ -654,7 +655,7 @@ test("an older expanded linked draft can be rescued but cannot replace a file", 
   const bytes = fs.readFileSync(file);
   await a.goto(url);
   await row(a, "hold").waitFor();
-  await a.waitForTimeout(500);
+  await taken(a);
   await rename(a, "hold", "changed");
   await a.locator(".pg-flow .dirty").waitFor();
   // Before linked drafts included the file, only the expanded editor view survived.

@@ -27,6 +27,7 @@ import {
   save,
   setValue,
   within,
+  taken,
 } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
@@ -59,7 +60,7 @@ test("late Save keeps the newer value dirty through a rename and live join", { s
   assert.deepEqual(await displays(c), ["52", "87"]);
   await b.goto(url);
   await row(b, "changed").waitFor();
-  await b.waitForTimeout(500);
+  await taken(b);
   for (const p of [a, b]) await button(p, "Edit live").click();
   for (const p of [a, b]) {
     await live(p, 2);
@@ -80,7 +81,7 @@ test("a reply for a closed file cannot settle or retarget another project", { sk
     await a.locator(".hub-fly .file-row").filter({ hasText: "more.psf" }).click();
     await button(a, "Don't save").click();
     await row(a, "other").waitFor();
-    await a.waitForTimeout(350);
+    await taken(a);
     await rename(a, "other", "latest");
   });
   assert.deepEqual(disk(), annotated("changed"));

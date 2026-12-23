@@ -431,7 +431,7 @@ test("a python example's window opens on its own station, and it runs", {
       /"path":"remote-python"/,
     );
     assert.ok(fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0, "a lease from our paperboatd");
-    await sleep(1500); // the starter settles (projectSession.ts)
+    await until("the starter taken", `document.querySelector(".pg-flow [data-taken]")`);
     await key("r", "KeyR", 82, 2);
     await until(
       "the run to end",

@@ -47,6 +47,17 @@ export const live = (p: Page, count: number) =>
     .and(p.getByTitle(` ${count} connected window`))
     .waitFor();
 
+/** The page has taken the opened flow, so a key from here on counts (projectSession.ts), and the flow holds still: its
+ *  opening fit is over, and a place read on it stays. */
+export async function taken(p: Page) {
+  await p.locator(".pg-flow [data-taken]").waitFor({ state: "attached" });
+  await p.waitForFunction(async () => {
+    const at = () => document.querySelector<HTMLElement>(".pg-flow .react-flow__viewport")?.style.transform;
+    const was = at();
+    await new Promise((ok) => setTimeout(ok, 100));
+    return at() === was;
+  });
+}
 export async function move(p: Page, id: string, dx: number, dy = 0) {
   const box = await node(p, id).locator(".plate").boundingBox();
   assert.ok(box);
@@ -158,7 +169,7 @@ export async function pair(t: TestContext, seed = pairFlow, subsystem?: string) 
     [a, b].map(async (p) => {
       await p.goto(url);
       await node(p, "x").waitFor();
-      await p.waitForTimeout(500);
+      await taken(p);
       await button(p, "Edit live").click();
       await live(p, 2);
     }),
@@ -241,7 +252,7 @@ export async function ordinary(t: TestContext, seed: StationFlow) {
   t.after(() => assert.deepEqual(w.errors, []));
   await w.a.goto(w.url);
   await node(w.a, "x").waitFor();
-  await w.a.waitForTimeout(500);
+  await taken(w.a);
   return w;
 }
 
