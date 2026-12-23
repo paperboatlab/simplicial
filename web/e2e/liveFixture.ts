@@ -230,10 +230,13 @@ export async function displays(p: Page) {
   await p.keyboard.press(shortcut("r"));
   await p.locator(".run-status.status-done, .run-status.status-failed").first().waitFor();
   const outputs = p.locator(".display output");
-  await waitFor("two displays", async () => (await outputs.count()) === 2);
-  // the run's status can be drawn before its values: `–` until then
-  await waitFor("their values", async () => !(await outputs.allTextContents()).includes("–"));
-  const values = await outputs.allTextContents();
+  // the run's status can be drawn before its values (`–` until then): kept are the values of the read that had both,
+  // not of a later one
+  let values: string[] = [];
+  await waitFor("two displays' values", async () => {
+    values = await outputs.allTextContents();
+    return values.length === 2 && !values.includes("–");
+  });
   await p.keyboard.press("Alt+2");
   return values;
 }
