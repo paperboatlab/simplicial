@@ -2,7 +2,7 @@
 
 Run a flow, play the run back, and choose how it is computed.
 
-A run takes the flow through time. At each step of its clock every block computes its outputs from its inputs, and a *solver* integrates the blocks that have a continuous state, such as a motor or a tank. Ten seconds of a flow are usually computed in a fraction of a second. Simplicial then plays the run back, so you can watch it at any speed and go to any moment. When a person or a machine takes part while the flow runs, you slow the run to the speed of a clock instead.
+A run takes the flow through time. At each step of its clock every block computes its outputs from its inputs, and a *solver* integrates the blocks that have a continuous state, such as a motor or a tank. Ten seconds of a flow are usually computed in a fraction of a second. You then play the run back at any speed and go to any moment in it. When somebody has to work a switch while the flow runs, the run keeps pace with the clock on the wall instead.
 
 The run settings say how long a run lasts, how large its steps are and which solver computes them. The defaults suit most flows: ten seconds, steps of 0.01 s, a fourth-order Runge–Kutta method. The blocks you can use come in *toolkits*. Nine are built in, and more can be installed.
 
