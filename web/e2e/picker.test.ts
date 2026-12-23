@@ -499,6 +499,33 @@ test("with no file, a Python package picked in Open .pst… is started, not left
   }
 });
 
+// Opened by its address, nobody asked: a Python package waits, and says so, not that it failed. Without paperboatd, as
+// above: the key asks for the start, which then fails for that reason.
+test("a station package opened by its address that waits says so, with the key that starts it", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const { page, base, folder, env, stop } = await start("pst-waits", { daemon: "none" });
+  try {
+    const { cmd, run, until, click } = page;
+    const packed = spawnSync(ENGINE, ["pack", path.join(ROOT, "engine/tests/remote-stations/python")], {
+      cwd: folder,
+      env,
+      encoding: "utf8",
+    });
+    assert.ok(fs.existsSync(path.join(folder, "remote-python-0.1.0.pst")), `pack: ${packed.stdout}${packed.stderr}`);
+    await cmd("Page.navigate", { url: `${base}/?open=:remote-python-0.1.0.pst` });
+    await until("it says it waits", `document.body.innerText.includes("remote-python-0.1.0 is not started")`, 60000);
+    const said = await run<string>("document.body.innerText");
+    assert.ok(said.includes("This station waits for you to start it."), said);
+    assert.ok(!/didn't start|Retry/.test(said), said);
+    await click(".splash-more .key", "Start station");
+    await until("the start's end", `document.body.innerText.includes("didn't start")`, 60000);
+  } finally {
+    await stop();
+  }
+});
+
 // A python station's runtime comes from paperboatd (as remote_test.cpp's), our own: skipped where it isn't installed (CI).
 test("with no file, Open .pst… on a station package opens its station", {
   skip: missing || (!PAPERBOATD && "no paperboatd: install Paperboat or set PAPERBOATD"),
