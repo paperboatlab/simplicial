@@ -13,15 +13,18 @@ import { isPortType } from "./portBlocks.ts";
 import { SampleTimes } from "./SampleTimes.tsx";
 
 /** The canvas's props, and: `inert`: another page is in view (Navigator); `focus`: this one is; `drawer`: its fit as a
- *  side panel (Lookout); `file`: the file's name, and `where` it is; `dirty`: it has changes not saved; `locked`: why
- *  it can't be edited ("" while it can); `onLibrary`: Add block; `body`, `mouse`: the canvas's box and the pointer over
- *  it (quick add's place); `runStates`, `onBlocks`, `vars`: what it reads; `sampleTimes`: View › Sample times, if on. */
+ *  side panel (Lookout); `file`: the file's name, and `where` it is; `taken`: the page has taken the flow as it opened,
+ *  so `dirty` counts from there (on nobody's screen: the tests wait for it); `dirty`: it has changes not saved;
+ *  `locked`: why it can't be edited ("" while it can); `onLibrary`: Add block; `body`, `mouse`: the canvas's box and the
+ *  pointer over it (quick add's place); `runStates`, `onBlocks`, `vars`: what it reads; `sampleTimes`: View › Sample
+ *  times, if on. */
 export function FlowPanel({
   inert,
   focus,
   drawer,
   file,
   where,
+  taken,
   dirty,
   sharing,
   locked,
@@ -39,6 +42,7 @@ export function FlowPanel({
   drawer: Partial<ComponentProps<typeof Panel>>;
   file: string;
   where: string;
+  taken: boolean;
   dirty: boolean;
   sharing?: { label: string; title: string; click: () => void };
   locked: string;
@@ -65,7 +69,7 @@ export function FlowPanel({
         {...drawer}
         head={
           <small className="sum" title={where}>
-            <b className="fname">
+            <b className="fname" data-taken={taken || undefined}>
               {file}
               {dirty && <i className="dirty" aria-label="changes not saved" />}
             </b>

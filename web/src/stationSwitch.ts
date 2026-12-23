@@ -24,11 +24,12 @@ export function stationSwitch(
   beginOpening?: () => () => void,
 ) {
   /** Open the page on another station (started first when it isn't running), the flow to open on it in the address.
-   *  `asked`: the person asked for this station; else one written in code may wait, and the flow opens without it. */
+   *  `asked`: the person asked for this station; else one written in code may wait, and the flow opens without it.
+   *  `leaving`: called as this window goes, so never for a station that wouldn't start. */
   const switchTo = async (
     to: Place | Which,
     open: OpenedFile | null,
-    o: { use?: boolean; tab?: Window | null; sha256?: string; asked?: boolean } = {},
+    o: { use?: boolean; tab?: Window | null; sha256?: string; asked?: boolean; leaving?: () => void } = {},
   ) => {
     const start = "where" in to ? startOf(to, rootOf(open)) : to;
     const finish = o.tab ? undefined : beginOpening?.();
@@ -61,6 +62,7 @@ export function stationSwitch(
             { open: { hub: open.hub, path: open.path }, start, nostation: true },
             location.search,
           );
+          o.leaving?.();
           reloadAt(`${location.pathname}?${search}${location.hash}`);
           navigating = true;
           return true;
@@ -78,6 +80,7 @@ export function stationSwitch(
       );
       if (o.tab) o.tab.location.href = `${location.pathname}?${search}`;
       else {
+        o.leaving?.();
         reloadAt(`${location.pathname}?${search}${location.hash}`); // a morph's way back kept (QA of Morph mode, B1)
         navigating = true;
       }
@@ -103,9 +106,11 @@ export function stationSwitch(
     return switchTo(running ?? { ...root, path }, null);
   };
   /** Open the flow without a station: read only, its blocks lost blocks, nothing runs. */
-  const without = (at: OpenedFile) =>
+  const without = (at: OpenedFile, leaving?: () => void) => {
+    leaving?.();
     reloadAt(
       `${location.pathname}?${toSearch({ open: { hub: at.hub, path: at.path }, nostation: true }, location.search)}${location.hash}`,
     );
+  };
   return { switchTo, openExampleStation, without };
 }
