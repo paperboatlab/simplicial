@@ -12,7 +12,7 @@ import {
   type Workspace,
 } from "@paperboatlab/ui/workspace";
 import type { FileEntry } from "@paperboatlab/ui/files";
-import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
+import { PLACE_NAMES, type Hub, type HubData, type HubPlace } from "@paperboatlab/ui/hub";
 import type { Example } from "@paperboatlab/ui";
 import type { StationFlow, StationFlow0, SubsystemFile } from "./protocol.ts";
 import { parsePss } from "./flow/pss.ts";
@@ -34,6 +34,14 @@ export const GUEST = docData?.guest === "1";
 export const APP_BASE = (docData?.base ?? "").replace(/\/+$/, "");
 export const HUB_BASE = (docData?.hubBase ?? "").replace(/\/+$/, "");
 export const appUrl = (path: string) => `${APP_BASE}${path}`;
+/** What a shared hub holds, for the page's own hub window: the route of the Paperboat that shares it. */
+export const hubData = GUEST
+  ? async (): Promise<HubData> => {
+      const r = await fetch(`${HUB_BASE}/api/launcher/overview`);
+      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+      return r.json();
+    }
+  : undefined;
 
 /** What File › Open shows: flows and stations. Save as writes the first. */
 export const TYPES = ["psf", "pst"] as const;
@@ -73,21 +81,12 @@ export type ServedHub = {
   pst?: number;
 };
 
-const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-
-/** What a hub holds of Simplicial's: "3 flows · 1 station", or "no flows or stations". */
-export function holds(psf = 0, pst = 0): string {
-  return psf || pst
-    ? [psf && many(psf, "flow"), pst && many(pst, "station")].filter(Boolean).join(" · ")
-    : "no flows or stations";
-}
-
 export const toHub = (h: ServedHub): Hub => ({
   id: h.id,
   name: h.name,
   path: h.path,
   place: h.place && h.place in PLACE_NAMES ? (h.place as HubPlace) : "local",
-  ...(h.missing ? { missing: true } : { holds: holds(h.psf, h.pst) }),
+  ...(h.missing ? { missing: true } : {}),
   ...(h.notHub ? { notHub: true } : {}),
   ...(h.problem ? { problem: h.problem } : {}),
   ...(h.conflicts ? { conflicts: h.conflicts } : {}),
@@ -280,10 +279,6 @@ export const listSessions = async (): Promise<AppSession[]> => {
 /** Another app's page on this hub or folder, at `path` in it (`paperboat app open <app> <root> --no-open`). */
 export const openInApp = async (r: Root, app: string, path: string): Promise<{ url: string }> =>
   (await ask(`/__paperboat/hub/open${q(r, path)}&app=${encodeURIComponent(app)}`, page())).json();
-/** Open in Malachite: Malachite's page on the hub (`paperboat app open malachite <hub> --no-open`), for the window to
- *  morph into or open as the setting says (the kit's openInApp). */
-export const openInMalachite = async (hub: string): Promise<{ url: string }> =>
-  (await ask(`/__paperboat/hub/malachite${q({ hub })}`, page())).json();
 /** Manage runtimes…: the CLI opens the Paperboat Launcher on its Runtimes page. */
 export const manageRuntimes = async () => void (await ask("/__paperboat/launcher", page()));
 /** Find in Packages… (a need no index has): the Launcher on its Packages page. */
@@ -345,9 +340,12 @@ export async function installMade(folder: string, onLine?: (line: string) => voi
   ).json()) as { id: number };
   return waitInstall(id, folder.slice(folder.lastIndexOf("/") + 1), onLine); // what it put in: the made toast says it
 }
-/** Save as .pbpkg…: `package pack` the made folder into `to`; the CLI's line ("packed …"). */
-export const packPackage = async (folder: string, to: string): Promise<string> =>
-  (await (await ask("/__paperboat/package/pack", page({ folder, to }))).text()).trim();
+/** Save as .pbpkg…: `package pack` the made folder into `to`; the CLI's line ("packed …"). A shared hub's guest is told
+ *  the file too: it goes to the hub's top under the next free name. */
+export const packPackage = async (folder: string, to: string): Promise<string | { line: string; file: string }> => {
+  const r = await ask("/__paperboat/package/pack", page({ folder, to }));
+  return GUEST ? r.json() : (await r.text()).trim();
+};
 /** The block library's Subsystems shelf: the .pss files packages installed (paperboat#259, #282), each read as a .pss
  *  is (one this page can't open is left out); none when the page has no server of its own. */
 export async function listSubsystems(): Promise<ShelfPss[]> {
@@ -368,7 +366,6 @@ export async function listSubsystems(): Promise<ShelfPss[]> {
 /** Paperboat's examples for Simplicial (`paperboat example list`, paperboat#72): Ctrl+K's Open example: <name>. None
  *  without Paperboat, or when the page has no server of its own. */
 export async function listExamples(): Promise<Example[]> {
-  if (GUEST) return [];
   try {
     const list = (await (await ask("/__paperboat/examples")).json()) as Example[];
     return Array.isArray(list) ? list : [];
@@ -390,10 +387,13 @@ export async function openExample(id: string, to?: string): Promise<void> {
 /** What installing an example's package would add (`paperboat package install <name> --dry-run`), for the offer. */
 export const packagePlan = async (name: string): Promise<unknown> =>
   (await ask(`/__paperboat/package/plan?${new URLSearchParams({ package: name })}`, page())).json();
-/** The example banner's Copy (paperboat#75): `paperboat example copy <id> --to <to> --open`; the copy's path. */
-export const copyExample = async (id: string, to: string): Promise<string> =>
+/** The example banner's Copy (paperboat#75): `paperboat example copy <id> --to <to> --open`; the copy's path. Without
+ *  `to`, a shared hub's: into a new folder of that hub, its path there. */
+export const copyExample = async (id: string, to?: string): Promise<string> =>
   (
-    (await (await ask(`/__paperboat/example/copy?${new URLSearchParams({ id, to })}`, page())).json()) as {
+    (await (
+      await ask(`/__paperboat/example/copy?${new URLSearchParams({ id, ...(to ? { to } : {}) })}`, page())
+    ).json()) as {
       path: string;
     }
   ).path;
@@ -414,8 +414,8 @@ export const getWorkspace = async (): Promise<Served> => (await ask("/__paperboa
 export const setWorkspace = async (
   to: { folder: string } | { hub: string } | { file: string } | Record<string, never>,
 ): Promise<Served> => (await ask("/__paperboat/workspace", page(to))).json();
-export const getRecent = async (): Promise<RecentStore> =>
-  GUEST ? { version: 1, recent: [] } : (await ask("/__paperboat/recent")).json();
+/** The recent list every app shares; in a shared hub, that hub's files, by their paths in it. */
+export const getRecent = async (): Promise<RecentStore> => (await ask("/__paperboat/recent")).json();
 export const clearRecent = async (): Promise<RecentStore> =>
   GUEST ? { version: 1, recent: [] } : (await ask("/__paperboat/recent", page({ clear: true }))).json();
 /** settings.json (every app's settings, the kit's schema): read, a patch written by `paperboat settings set` (its lock),
@@ -533,6 +533,8 @@ export type Status = {
   stage?: string;
   port: number;
   error?: string;
+  /** "failed" only because nobody asked for the start: the station waits for a person. */
+  waits?: boolean;
   /** Failed for these optional toolkits, not installed: the wait screen offers to install them. */
   missing?: string[];
 };

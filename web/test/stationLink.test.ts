@@ -11,6 +11,8 @@ import {
   sameStationReference,
   sharedStation,
   sharedPackage,
+  packCommand,
+  unpackagedStation,
   otherWay,
   startOf,
   stationSearch,
@@ -345,4 +347,39 @@ test("an explicit PSF path follows its same-name package across a version change
     { found: { where: "path", path: row.path, ...row.station } },
     "a stale in-hub path falls back only to one unambiguous same-name package",
   );
+});
+
+test("a flow that points to an unpackaged station of a shared hub says which", () => {
+  const rows = [
+    { path: "stations/furuta", kind: "folder" as const },
+    { path: "stations/furuta/station.toml", kind: "file" as const },
+  ];
+  assert.equal(unpackagedStation("flows/a.psf", "../stations/furuta", rows), "stations/furuta");
+  assert.equal(unpackagedStation("stations/furuta/a.psf", ".", rows), "stations/furuta");
+  assert.equal(unpackagedStation("flows/a.psf", "../stations/cart", rows), undefined); // nothing there: not found
+  assert.equal(unpackagedStation("flows/a.psf", undefined, rows), undefined);
+  assert.equal(unpackagedStation("flows/a.psf", "..", rows), undefined); // the hub is no station
+});
+
+test("a hub that is one unpackaged station: its own flows point to it, a place above the hub doesn't", () => {
+  const rows = [{ path: "station.toml", kind: "file" as const }];
+  assert.equal(unpackagedStation("swing.psf", ".", rows), ".");
+  assert.equal(unpackagedStation("swing.psf", "", rows), ".");
+  assert.equal(unpackagedStation("flows/swing.psf", "..", rows), ".");
+  assert.equal(unpackagedStation("flows/swing.psf", "../.", rows), ".");
+  assert.equal(unpackagedStation("swing.psf", "..", rows), undefined);
+  assert.equal(unpackagedStation("flows/swing.psf", "../..", rows), undefined);
+  assert.equal(unpackagedStation("swing.psf", "/elsewhere", rows), undefined);
+});
+
+test("the command that shares an unpackaged station: its path as one word, and only where there is a C++ module", () => {
+  const cpp = (folder: string) => [{ path: folder === "." ? "main.cpp" : `${folder}/main.cpp`, kind: "file" as const }];
+  const command = (folder: string) => packCommand(folder, cpp(folder));
+  assert.equal(command("stations/furuta"), "paperboat pack stations/furuta");
+  assert.equal(command("."), "paperboat pack .");
+  assert.equal(command("My stations/furuta (2)"), 'paperboat pack "My stations/furuta (2)"');
+  assert.equal(command("it's"), `paperboat pack "it's"`);
+  assert.equal(command("$HOME and it's"), "paperboat pack '$HOME and it'\\''s'");
+  assert.equal(command("-x"), "paperboat pack ./-x");
+  assert.equal(packCommand("stations/py", [{ path: "stations/py/main.py", kind: "file" }]), undefined);
 });

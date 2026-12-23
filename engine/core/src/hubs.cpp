@@ -114,7 +114,8 @@ std::vector<StationInfo> hub_stations(const fs::path& root, const json& tree) {
 
 // `rel` (a flow's station.path) from the flow at `psf`, as a hub path; "" when it leaves the hub.
 std::string beside(const std::string& psf, const std::string& rel) {
-  const std::string p = (fs::path(psf).parent_path() / rel).lexically_normal().generic_string();
+  std::string p = (fs::path(psf).parent_path() / rel).lexically_normal().generic_string();
+  if (p.ends_with('/')) p.pop_back();  // "." or "..": a folder, which a station's is listed as without the slash
   return p.empty() || p.starts_with("..") || p.starts_with("/") ? "" : p;
 }
 
@@ -382,9 +383,10 @@ json package_plan(const std::string& cli, const std::string& name) {
   return {{"error", why.empty() ? "can't run " + cli + " package install " + name : why}};
 }
 
-json copy_example(const std::string& cli, const std::string& id, const std::string& to) {
+json copy_example(const std::string& cli, const std::string& id, const std::string& to, bool open) {
   if (id.empty() || id.starts_with('-')) return {{"error", "no example named"}};
   if (!folder_ok(to)) return {{"error", (to.empty() ? "no folder" : to + " is not an absolute folder")}};
+  if (!open) return run_example(cli, {"copy", id, "--to", to});
   return run_example(cli, {"copy", id, "--to", to, "--open"});
 }
 

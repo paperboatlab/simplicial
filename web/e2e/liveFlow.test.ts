@@ -193,7 +193,8 @@ test("two windows on a saved hub flow share edits through the page server", {
 
     await a.keyboard.press(shortcut("r"));
     await a.locator(".run-status.status-done").waitFor();
-    assert.equal(await b.locator(".run-status.status-done").count(), 0);
+    // both windows show the flow: the second watches the first's run
+    await b.locator(".run-status.status-done").waitFor();
     await b.keyboard.press(shortcut("r"));
     await b.locator(".run-status.status-done").waitFor();
     for (const p of [a, b])
@@ -752,7 +753,7 @@ test("a reply for a closed file cannot settle or retarget another project", { sk
   fs.writeFileSync(other, JSON.stringify(annotated("other")));
   await rename(a, "hold", "changed");
   await duringSave(a, async () => {
-    await a.locator(".ws-files").click();
+    await a.locator(".ws-well").click();
     await a.locator(".hub-fly .file-row").filter({ hasText: "more.psf" }).click();
     await button(a, "Don't save").click();
     await row(a, "other").waitFor();
@@ -952,7 +953,7 @@ for (const action of ["Undo", "type", "rename"]) {
       assert.equal(await a.locator(".pg-flow .dirty").count(), 1);
       assert.deepEqual(await autosave(a), original);
       if (action === "type") {
-        await a.locator(".ws-files").click();
+        await a.locator(".ws-well").click();
         await a.locator(".hub-fly .file-row").filter({ hasText: "other.psf" }).click();
       } else await a.keyboard.press(shortcut("w"));
       await button(a, "Don't save").waitFor();
@@ -1607,7 +1608,7 @@ test("same endpoints with different wire records stay dirty across a late Save",
   await a.keyboard.press(shortcut("w"));
   await button(a, "Don't save").waitFor();
   await button(a, /^Cancel\b/).click();
-  await a.locator(".ws-files").click();
+  await a.locator(".ws-well").click();
   await a.locator(".hub-fly .file-row").filter({ hasText: "other.psf" }).click();
   await button(a, "Don't save").waitFor();
   await button(a, /^Cancel\b/).click();
@@ -1853,6 +1854,8 @@ test("hub presence requires the gateway, groups windows by actor and revokes onl
     cli = path.join(tmp, "paperboat"),
     folder = path.join(tmp, "demo");
   fs.mkdirSync(folder);
+  fs.mkdirSync(path.join(folder, ".paperboat"), { recursive: true }); // a shared hub is a hub
+  fs.writeFileSync(path.join(folder, ".paperboat/hub.toml"), `schema = 3\nid = "one"\n`);
   fs.writeFileSync(path.join(folder, "demo.psf"), JSON.stringify(initial));
   const apps = path.join(tmp, "apps.json");
   fs.writeFileSync(

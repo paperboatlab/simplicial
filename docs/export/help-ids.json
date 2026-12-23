@@ -119,11 +119,6 @@
       "title": "Find the station"
     },
     {
-      "id": "simplicial.dialog.connect-hub",
-      "kind": "dialog",
-      "title": "Connect to a hub"
-    },
-    {
       "id": "simplicial.dialog.open-folder",
       "kind": "dialog",
       "title": "Open folder"
@@ -194,6 +189,26 @@
       "title": "The run failed"
     },
     {
+      "id": "simplicial.msg.others-run-failed",
+      "kind": "message",
+      "title": "{who}'s run failed"
+    },
+    {
+      "id": "simplicial.msg.others-run-disconnected",
+      "kind": "message",
+      "title": "{who}'s run stopped"
+    },
+    {
+      "id": "simplicial.msg.your-run-stopped",
+      "kind": "message",
+      "title": "{who} stopped your run"
+    },
+    {
+      "id": "simplicial.msg.next-run",
+      "kind": "message",
+      "title": "Counts for the next run"
+    },
+    {
       "id": "simplicial.msg.station-not-started",
       "kind": "message",
       "title": "Can't start {station}"
@@ -250,6 +265,11 @@
     },
     {
       "id": "simplicial.msg.station-changed",
+      "kind": "message",
+      "title": "Opened {name}"
+    },
+    {
+      "id": "simplicial.msg.station-link-out",
       "kind": "message",
       "title": "Opened {name}"
     },
@@ -399,6 +419,16 @@
       "title": "Copied to {path}"
     },
     {
+      "id": "simplicial.msg.example-in-hub",
+      "kind": "message",
+      "title": "Copied to {path}"
+    },
+    {
+      "id": "simplicial.msg.example-needs-host",
+      "kind": "message",
+      "title": "{name} is in the package {package}"
+    },
+    {
       "id": "simplicial.msg.example-not-copied",
       "kind": "message",
       "title": "Can't copy {name}"
@@ -407,16 +437,6 @@
       "id": "simplicial.msg.is-example",
       "kind": "message",
       "title": "{name} is an example"
-    },
-    {
-      "id": "simplicial.msg.hubs-in-malachite",
-      "kind": "message",
-      "title": "New hubs are made in Malachite"
-    },
-    {
-      "id": "simplicial.msg.malachite-not-opened",
-      "kind": "message",
-      "title": "Can't open Malachite"
     },
     {
       "id": "simplicial.msg.launcher-not-opened",
@@ -511,7 +531,7 @@
     {
       "id": "simplicial.msg.not-a-station",
       "kind": "message",
-      "title": "not a .pst or a station folder in the hub"
+      "title": "not a .pst or an unpackaged station in the hub"
     },
     {
       "id": "simplicial.msg.no-installed-station",
@@ -572,6 +592,41 @@
       "id": "simplicial.msg.paperboat-said",
       "kind": "message",
       "title": "{why}"
+    },
+    {
+      "id": "simplicial.msg.in-hub-already",
+      "kind": "message",
+      "title": "{name} is already in the hub"
+    },
+    {
+      "id": "simplicial.msg.copy-failed",
+      "kind": "message",
+      "title": "Paperboat couldn't copy it: the host's log says why"
+    },
+    {
+      "id": "simplicial.msg.make-needs-permission",
+      "kind": "message",
+      "title": "Packaging {file} needs host permission."
+    },
+    {
+      "id": "simplicial.msg.pack-needs-permission",
+      "kind": "message",
+      "title": "Packing {name} needs host permission."
+    },
+    {
+      "id": "simplicial.msg.needs-permission",
+      "kind": "message",
+      "title": "needs host permission"
+    },
+    {
+      "id": "simplicial.msg.named-twice",
+      "kind": "message",
+      "title": "{file} is named twice: rename one of them"
+    },
+    {
+      "id": "simplicial.msg.package-failed",
+      "kind": "message",
+      "title": "Paperboat couldn't {what} the package: the host's log says why"
     },
     {
       "id": "simplicial.msg.not-a-flow-file",

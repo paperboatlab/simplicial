@@ -39,7 +39,6 @@ export const INTERFACE = [
   { id: "simplicial.dialog.save-to-hub", kind: "dialog", title: "Save as, in the hub" },
   { id: "simplicial.dialog.open-subsystem", kind: "dialog", title: "Place or locate a subsystem file" },
   { id: "simplicial.dialog.find-station", kind: "dialog", title: "Find the station" },
-  { id: "simplicial.dialog.connect-hub", kind: "dialog", title: "Connect to a hub" },
   { id: "simplicial.dialog.open-folder", kind: "dialog", title: "Open folder" },
   { id: "simplicial.dialog.open-file", kind: "dialog", title: "Open a local file" },
   { id: "simplicial.dialog.choose-folder", kind: "dialog", title: "Choose a folder" },

@@ -150,9 +150,29 @@ struct NumericCountingBall final : tk::NumericModel {
   double e, stop;
 };
 
+// An integrator: x' = u, so a held input has its integral exactly.
+struct Area final : tk::Model {
+  explicit Area(const tk::Values&) : Model({0.0}) {}
+  tk::solve::State derivatives(double, const tk::solve::State&, const tk::Values& in) const override {
+    return {tk::get_or(in, "u")};
+  }
+  tk::Values outputs(double, const tk::solve::State& x, const tk::Values&) const override { return {{"x", x[0]}}; }
+  bool feedthrough() const override { return false; }
+  std::vector<tk::StateDef> states() const override { return {{.id = "x"}}; }
+  tk::Values read() const override { return {{"x", x()[0]}}; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
 const tk::Registry& registry() {
   static const tk::Registry r = [] {
     tk::Registry out = rig::registry();
+    out.add(tk::define_object<Area>("rig", {.type = "area",
+                                            .label = "Area",
+                                            .block = tk::BlockDef{.type = "area",
+                                                                  .label = "Area",
+                                                                  .kind = tk::Kind::Source,
+                                                                  .inputs = {{.id = "u"}},
+                                                                  .outputs = {{.id = "x"}}}}));
     out.add(tk::define_object<Tank>(
         "rig", {.type = "tank",
                 .label = "Tank",
@@ -623,6 +643,42 @@ TEST_CASE("a system run fed a held table is the engine's own run of a flow with 
   for (std::size_t i = 0; i < xs.size(); ++i) {
     INFO("step " << i);
     CHECK(xs[i] == want[i]);
+  }
+}
+
+TEST_CASE("a system run's held table is read at its rows, those a rounding off the grid's times too") {
+  Open open;
+  const int32_t s = system_of("area");
+  // rows every 50 ms of a 10 ms grid: every other one a rounding after its step's time (a host that sums 0.01
+  // has such rows), the others on it
+  std::vector<double> times = {0}, values = {1};
+  for (int k = 5; k < 100; k += 5) {
+    times.push_back(k % 10 ? std::nextafter(k * 0.01, 2.0) : k * 0.01);
+    values.push_back(k % 10 ? -2.0 : 1 + k * 0.01);
+  }
+  const auto integral = [&](double t) {
+    double sum = 0;
+    for (std::size_t i = 0; i < times.size() && times[i] < t; ++i)
+      sum += values[i] * ((i + 1 < times.size() ? std::min(t, times[i + 1]) : t) - times[i]);
+    return sum;
+  };
+  for (const std::string solver : {"euler", "rk4"}) {
+    INFO(solver);
+    const std::string settings = json{{"solver", solver}}.dump();
+    const int32_t r = pb_run_system(s, settings.c_str(), settings.size());
+    REQUIRE(r > 0);
+    REQUIRE(pb_run_table(r, 0, times.data(), values.data(), static_cast<uint32_t>(times.size()), PB_TABLE_HOLD) ==
+            PB_OK);
+    int steps = 0;
+    for (int32_t status = PB_OK; status == PB_OK; ++steps) {
+      double y[1] = {}, t = 0;
+      status = pb_run_step(r, y, &t);
+      REQUIRE(status >= 0);
+      INFO("t = " << t);
+      CHECK(y[0] == Catch::Approx(integral(t)).margin(1e-9));
+    }
+    CHECK(steps == 101);  // no step of one rounding
+    CHECK(pb_run_free(r) == PB_OK);
   }
 }
 

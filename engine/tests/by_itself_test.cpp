@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/station_manager.hpp"
@@ -135,14 +136,22 @@ TEST_CASE("a station written in code starts by itself only as a person last star
     const fs::path dir = link.parent_path() == py ? py : cpp;
     fs::create_directories(link.parent_path());
     StationManager::remember_start(dir);
+    CHECK(StationManager::link_leading_out(dir).empty());
     fs::create_symlink(pc.root / "outside.txt", link);
     CHECK_FALSE(StationManager::starts_by_itself(dir));
+    CHECK(StationManager::link_leading_out(dir) == link.lexically_relative(dir).generic_string());
     StationManager::remember_start(dir);
     CHECK_FALSE(StationManager::starts_by_itself(dir));
     fs::remove(link);
     StationManager::remember_start(dir);
     CHECK(StationManager::starts_by_itself(dir));
   }
+
+  // a link that stays in the folder is not one that leads out, though what it leads to may not be compared
+  fs::create_symlink(cpp / "README.md", cpp / "domain" / "readme");
+  CHECK_FALSE(StationManager::starts_by_itself(cpp));
+  CHECK(StationManager::link_leading_out(cpp).empty());
+  fs::remove(cpp / "domain" / "readme");
 
   // a station whose manifest runs a file outside what is compared never starts by itself
   write(hub / "stations" / "other.py", "print('other')\n");
@@ -238,7 +247,7 @@ std::string posted(int port, const std::string& path) {
 
 TEST_CASE("cli: a start nobody asked for leaves a station that waits alone") {
   const Computer pc("cli");
-  const fs::path dir = python_station(pc.root / "hub" / "tank");
+  const fs::path dir = python_station(pc.root / "hub" / "tank-0.1.0");  // as a package is unpacked: a dot in the name
   write(dir / "server.py", "open('ran', 'w').write('yes')\n");
   const auto got = core::ProcessRunner::run_sync(
       {PAPERBOAT_TEST_CLI, "start", dir.string(), "--port", "23977", "--by-itself"}, pc.root);
@@ -246,6 +255,11 @@ TEST_CASE("cli: a start nobody asked for leaves a station that waits alone") {
   CHECK((got.stdout_text + got.stderr_text).find("waits for you to start it") != std::string::npos);
   CHECK_FALSE(fs::exists(dir / "ran"));
   CHECK_FALSE(fs::exists(pc.root / "home" / "paperboat" / "simplicial-started.json"));
+  // the page waiting on that port is told that the station waits, not only that the start failed
+  const auto status = nlohmann::json::parse(StationManager::status_json("23977")).at("stations");
+  REQUIRE(status.size() == 1);
+  CHECK(status.at(0).value("waits", false));
+  CHECK(status.at(0).value("name", "") == "tank-0.1.0");
 }
 
 // The check again, at the last moment: the engine that loads a Python or Julia station's code, before it asks paperboatd
@@ -315,5 +329,12 @@ TEST_CASE("the page server starts a changed station only when a person asks") {
   const std::string waits = posted(port, route);
   CHECK(waits.find("\"waits\":true") != std::string::npos);
   CHECK(waits.find("\"changed\":[\"main.cpp\"]") != std::string::npos);
+  CHECK(waits.find("\"out\"") == std::string::npos);
+
+  // a link that leads out of the folder is named
+  write(pc.root / "outside.hpp", "// out\n");
+  fs::create_directories(dir / "domain");
+  fs::create_symlink(pc.root / "outside.hpp", dir / "domain" / "model.hpp");
+  CHECK(posted(port, route).find("\"out\":\"domain/model.hpp\"") != std::string::npos);
 }
 #endif

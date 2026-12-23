@@ -37,6 +37,7 @@ jobs:
         with: { node-version: 22 }  # no npm cache: a release builds from the lockfile alone
       - run: npm ci && npm run build
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - uses: ./.github/actions/cmake-downloads
       - run: |
           # with Wasmtime's C API (pinned): the engine and the scratchpad load toolkits' WebAssembly plugins (#412)
           cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"
@@ -67,6 +68,7 @@ jobs:
         with: { node-version: 22 }  # no npm cache: a release builds from the lockfile alone
       - run: npm ci && npm run build
       - run: brew install ninja
+      - uses: ./.github/actions/cmake-downloads
       - run: |
           # every dependency from its pinned source, never a Homebrew library the folder would need where it is unpacked
           cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF \

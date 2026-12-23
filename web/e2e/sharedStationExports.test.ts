@@ -24,7 +24,9 @@ import { shortcut } from "./shortcuts.ts";
 
 const hubId = "synthetic-stations";
 const packagePath = "packages/motor.pst";
-const packagePort = 51302;
+// the mocked stations' numbers: ports nobody listens on, never fixed ones a real station may hold
+const scratchPort = await port(),
+  packagePort = await port();
 const digest = (value: string) => value.repeat(64);
 const deferred = () => {
   let resolve!: () => void;
@@ -51,6 +53,8 @@ test("shared exports appear in Ctrl K, Files and Open .pst, and a previous PSF d
   const hub = path.join(tmp, "hub");
   fs.mkdirSync(hub, { recursive: true });
   const cli = path.join(tmp, "paperboat");
+  fs.mkdirSync(path.join(hub, ".paperboat"), { recursive: true }); // a shared hub is a hub
+  fs.writeFileSync(path.join(hub, ".paperboat/hub.toml"), `schema = 3\nid = "${hubId}"\n`);
   const hubs = JSON.stringify([{ id: hubId, name: "Synthetic hub", path: hub }]);
   fs.writeFileSync(
     cli,
@@ -104,18 +108,18 @@ esac
         "X-Paperboat-Session-Id": "synthetic-session",
         "X-Paperboat-Person-Id": "synthetic-person",
         "X-Paperboat-Person-Name": "Synthetic person",
-        "X-Paperboat-Station": "51301",
+        "X-Paperboat-Station": String(scratchPort),
       },
       viewport: { width: 1400, height: 900 },
     });
-    let routedStation = 51301;
+    let routedStation = scratchPort;
     await context.route("**/*", async (route) => {
       const request = route.request();
       const url = new URL(request.url());
       if (request.resourceType() === "document" && url.pathname === "/") {
         const station = url.searchParams.get("station");
         const port = station ? Number(/\/ws\/station\/(\d+)/.exec(station)?.[1] ?? 0) : 0;
-        routedStation = port || 51301;
+        routedStation = port || scratchPort;
       }
       const requestHeaders: Record<string, string> = {
         ...request.headers(),
@@ -197,7 +201,7 @@ esac
       page.waitForURL((url) => url.searchParams.has("start"), { waitUntil: "domcontentloaded" });
     await page.routeWebSocket("**/ws/station/*", (socket) => {
       const port = Number(/\/ws\/station\/(\d+)/.exec(new URL(socket.url()).pathname)?.[1] ?? 0);
-      const engine = port === 51301 ? "scratchpad" : "motor";
+      const engine = port === scratchPort ? "scratchpad" : "motor";
       for (const message of [
         { type: "hello", protocol: "paperboat/0", engine, station: { visible: false }, workspace: true },
         { type: "catalog", blocks: [], objects: [], connectors: {} },
@@ -354,6 +358,8 @@ test("Run stays locked through a Files open, station start and target PSF load",
   const hub = path.join(tmp, "hub");
   fs.mkdirSync(hub, { recursive: true });
   const cli = path.join(tmp, "paperboat");
+  fs.mkdirSync(path.join(hub, ".paperboat"), { recursive: true }); // a shared hub is a hub
+  fs.writeFileSync(path.join(hub, ".paperboat/hub.toml"), `schema = 3\nid = "${hubId}"\n`);
   const hubs = JSON.stringify([{ id: hubId, name: "Synthetic hub", path: hub }]);
   fs.writeFileSync(
     cli,
@@ -402,11 +408,11 @@ test("Run stays locked through a Files open, station start and target PSF load",
         "X-Paperboat-Session-Id": "synthetic-run-guard-session",
         "X-Paperboat-Person-Id": "synthetic-run-guard-person",
         "X-Paperboat-Person-Name": "Synthetic person",
-        "X-Paperboat-Station": "51301",
+        "X-Paperboat-Station": String(scratchPort),
       },
       viewport: { width: 1400, height: 900 },
     });
-    let routedStation = 51301;
+    let routedStation = scratchPort;
     let activeDigest = "";
     let flowReads = 0;
     const starts: { hub?: string; path?: string; sha256?: string }[] = [];
@@ -416,7 +422,7 @@ test("Run stays locked through a Files open, station start and target PSF load",
       if (request.resourceType() === "document" && url.pathname === "/") {
         const station = url.searchParams.get("station");
         const port = station ? Number(/\/ws\/station\/(\d+)/.exec(station)?.[1] ?? 0) : 0;
-        routedStation = port || 51301;
+        routedStation = port || scratchPort;
       }
       if (url.pathname.endsWith("/__paperboat/hub/files"))
         return route.fulfill({
@@ -446,7 +452,7 @@ test("Run stays locked through a Files open, station start and target PSF load",
         return route.fulfill({
           contentType: "application/json",
           body: JSON.stringify([
-            { engine: "scratchpad", port: 51301 },
+            { engine: "scratchpad", port: scratchPort },
             ...(activeDigest
               ? [{ engine: "motor", port: packagePort, path: "packages/motor.pst", version: "1", sha256: activeDigest }]
               : []),
@@ -472,8 +478,8 @@ test("Run stays locked through a Files open, station start and target PSF load",
     const graphRuns: (Extract<ClientMsg, { type: "graph.run" }> & { stationName: string })[] = [];
     await page.routeWebSocket("**/ws/station/*", (socket) => {
       const port = Number(/\/ws\/station\/(\d+)/.exec(new URL(socket.url()).pathname)?.[1] ?? 0);
-      const engine = port === 51301 ? "scratchpad" : "motor";
-      const starterId = port === 51301 ? "previous-file" : "station-starter";
+      const engine = port === scratchPort ? "scratchpad" : "motor";
+      const starterId = port === scratchPort ? "previous-file" : "station-starter";
       socket.onMessage((data) => {
         const message = JSON.parse(String(data)) as ClientMsg;
         if (message.type === "graph.run") graphRuns.push({ ...message, stationName: engine });
@@ -492,7 +498,7 @@ test("Run stays locked through a Files open, station start and target PSF load",
         {
           type: "graph.load",
           graph: {
-            nodes: [{ id: starterId, type: "constant", params: { value: port === 51301 ? 7 : 1 }, pos: [0, 0] }],
+            nodes: [{ id: starterId, type: "constant", params: { value: port === scratchPort ? 7 : 1 }, pos: [0, 0] }],
             edges: [],
           },
         },
@@ -621,6 +627,8 @@ test("live Save updates a shared PSF's station reference only to the exact visib
   const flowFile = path.join(hub, flowPath);
   fs.mkdirSync(path.dirname(packageFile), { recursive: true });
   fs.mkdirSync(path.dirname(flowFile), { recursive: true });
+  fs.mkdirSync(path.join(hub, ".paperboat"), { recursive: true }); // a shared hub is a hub
+  fs.writeFileSync(path.join(hub, ".paperboat/hub.toml"), `schema = 3\nid = "${hubId}"\n`);
   execFileSync(
     "python3",
     [

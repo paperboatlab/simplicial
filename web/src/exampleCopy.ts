@@ -33,6 +33,12 @@ export function useExampleCopy({
       (path) => notes.show(toast("simplicial.msg.example-copied", { path: tilde(path, home) })),
       (e) => failed("simplicial.msg.example-not-copied", e, { name: opened!.name }),
     );
+  /** A guest's Copy example, in a shared hub: into a new folder of that hub. */
+  const copyToHub = (id: string, name: string) =>
+    void copyExample(id).then(
+      (path) => notes.show(toast("simplicial.msg.example-in-hub", { path })),
+      (e) => failed("simplicial.msg.example-not-copied", e, { name }),
+    );
   const copyExampleTo = async () => {
     if (opened!.to) return copyTo(opened!.to);
     const sh = shell();
@@ -46,5 +52,5 @@ export function useExampleCopy({
       ...toast("simplicial.msg.is-example", { name: opened?.name ?? wsName ?? "This", why: READ_ONLY }),
       ...(opened ? { actions: [{ label: "Copy it", primary: true, run: () => void copyExampleTo() }] } : {}),
     });
-  return { copyTo, copyExampleTo, refuse };
+  return { copyTo, copyToHub, copyExampleTo, refuse };
 }

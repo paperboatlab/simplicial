@@ -7,9 +7,11 @@
 #include <csignal>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -767,6 +769,44 @@ TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes bui
 
 // A station's files are the user's: a .pst packed or unpacked over one keeps its mode, and never replaces a read-only
 // one (#608)
+TEST_CASE("station check unpacks a package into a new folder of its own and removes it", "[cli][package]") {
+  const fs::path base = fs::temp_directory_path() / ("pb_own_unpack_" + std::to_string(::getpid()));
+  const fs::path src = base / "src", tmp = base / "tmp", pkg = base / "cart.pst";
+  fs::remove_all(base);
+  fs::create_directories(src);
+  std::ofstream(src / "station.toml")
+      << "[station]\nformat = 0\nname = \"cart-pole\"\nversion = \"0.1.0\"\n"
+         "language = \"python\"\nrun = \"server.py\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"cart-pole\"\nimport = [\"math\"]\n";
+  std::ofstream(src / "server.py") << "\n";
+  REQUIRE(core::StationManager::pack_station(src, pkg, /*fast=*/true).ok);
+  std::ofstream(base / "torn.pst") << "not a package\n";
+
+  // a folder somebody else made under a name the check could be guessed to use: not the check's to write or remove
+  fs::create_directories(tmp / "pb_check_cart");
+  std::ofstream(tmp / "pb_check_cart" / "keep") << "somebody else's\n";
+  const auto left = [&] {
+    std::vector<std::string> names;
+    for (const auto& e : fs::directory_iterator(tmp)) names.push_back(e.path().filename().string());
+    return names;
+  };
+
+  const char* was = std::getenv("TMPDIR");
+  const std::optional<std::string> own = was ? std::optional<std::string>(was) : std::nullopt;
+  setenv("TMPDIR", tmp.c_str(), 1);
+  const auto good = core::StationManager::check_station(pkg, /*fast=*/true);
+  const auto after_good = left();
+  const auto torn = core::StationManager::check_station(base / "torn.pst", /*fast=*/true);
+  own ? setenv("TMPDIR", own->c_str(), 1) : unsetenv("TMPDIR");
+
+  CHECK(good.ok);
+  CHECK(after_good == std::vector<std::string>{"pb_check_cart"});
+  CHECK_FALSE(torn.ok);
+  CHECK(left() == std::vector<std::string>{"pb_check_cart"});
+  CHECK(fs::is_regular_file(tmp / "pb_check_cart" / "keep"));
+  fs::remove_all(base);
+}
+
 TEST_CASE("pack and unpack keep a file's mode and refuse a read-only one (#608)") {
   const fs::path root = fs::temp_directory_path() / ("pb_pack_modes_" + std::to_string(::getpid()));
   const fs::path src = root / "src", pkg = root / "a.pst", out = root / "out";
@@ -1946,6 +1986,26 @@ TEST_CASE("render_banner non-interactive executes cleanly without exception") {
   CHECK_NOTHROW(paperboat::tui::render_banner(false));
 }
 
+TEST_CASE("the banner's version is Simplicial's, whatever repository the current folder is") {
+  const fs::path here = fs::temp_directory_path() / "pb_banner_here";
+  fs::remove_all(here);
+  fs::create_directories(here);
+  REQUIRE(std::system(("cd '" + here.string() +
+                       "' && git init -q && git -c user.email=test@example.com -c user.name=test commit -q "
+                       "--allow-empty -m one && git tag v9.9.9-theirs")
+                          .c_str()) == 0);
+  const fs::path was = fs::current_path();
+  fs::current_path(here);
+  std::ostringstream said;
+  auto* const out = std::cout.rdbuf(said.rdbuf());
+  paperboat::tui::render_banner(false);
+  std::cout.rdbuf(out);
+  fs::current_path(was);
+  CHECK(said.str().find(paperboat::tui::kVersion) != std::string::npos);
+  CHECK(said.str().find("v9.9.9-theirs") == std::string::npos);
+  fs::remove_all(here);
+}
+
 TEST_CASE("check_station reports each stage as it starts and ends") {
   const fs::path dir = fs::temp_directory_path() / "pb_check_progress";
   fs::remove_all(dir);
@@ -2977,14 +3037,20 @@ TEST_CASE("toolkit list ended by SIGTERM or SIGINT while it asks paperboat: pape
   const fs::path sleeper = tmp / "sleep.pid";  // its child's pid: that one must end too (a process group, not just sh)
   std::ofstream(fake) << "#!/bin/sh\nsleep 93 & echo $! > " << sleeper.string() << "\nwait\necho '[]'\n";
   fs::permissions(fake, fs::perms::owner_all, fs::perm_options::replace);
+  // signalled once that pid is written, waited for at most 20 s: a fixed wait was too short on a busy computer
+  const std::string until_asked =
+      "end=time.time()+20\n"
+      "while time.time()<end and not (os.path.exists(sys.argv[-1]) and open(sys.argv[-1]).read().strip().isdigit()):\n"
+      " time.sleep(0.05)\n";
   // python starts it (SIGINT not ignored, as a shell's background job would have it), signals it while it waits
   const std::string drive =
       "import os,signal,subprocess,sys,time\n"
-      "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n"
-      "time.sleep(1.5)\np.send_signal(getattr(signal,sys.argv[2]))\n"
+      "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n" +
+      until_asked +
+      "p.send_signal(getattr(signal,sys.argv[2]))\n"
       "t=time.time()\nr=p.wait(timeout=5)\nprint(r, round(time.time()-t,1))\n";
   for (const char* sig : {"SIGTERM", "SIGINT"}) {
-    const auto r = core::ProcessRunner::run_sync({"python3", "-c", drive, cli.string(), sig}, {},
+    const auto r = core::ProcessRunner::run_sync({"python3", "-c", drive, cli.string(), sig, sleeper.string()}, {},
                                                  {{"PAPERBOAT_BIN", fake.string()}}, std::chrono::seconds(30));
     INFO(sig << ": " << r.stdout_text << r.stderr_text);
     CHECK(r.exit_code == 0);  // it ended within 5 s of the signal
@@ -3001,11 +3067,12 @@ TEST_CASE("toolkit list ended by SIGTERM or SIGINT while it asks paperboat: pape
   }
   // started with SIGINT ignored (a shell's background job): it stays ignored; the ask ends at its 10 s as ever
   const std::string ignoring =
-      "import signal,subprocess,sys,time\n"
+      "import os,signal,subprocess,sys,time\n"
       "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,"
       "preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))\n"
-      "t=time.time()\ntime.sleep(1.5)\np.send_signal(signal.SIGINT)\nprint(p.wait(timeout=20), int(time.time()-t))\n";
-  const auto r = core::ProcessRunner::run_sync({"python3", "-c", ignoring, cli.string()}, {},
+      "t=time.time()\n" +
+      until_asked + "p.send_signal(signal.SIGINT)\nprint(p.wait(timeout=20), int(time.time()-t))\n";
+  const auto r = core::ProcessRunner::run_sync({"python3", "-c", ignoring, cli.string(), sleeper.string()}, {},
                                                {{"PAPERBOAT_BIN", fake.string()}}, std::chrono::seconds(40));
   INFO(r.stdout_text << r.stderr_text);
   // not ended by it, nor was paperboat: it listed (the built-in toolkit alone) once paperboat's 10 s were up

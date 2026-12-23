@@ -93,7 +93,7 @@ bool under_dir(const std::string& rel_low, const std::string& dir_low) {
 // The folders hub.toml names as a hub's own packages, which a guest changes nothing in (Malachite's rule, the same
 // for every guest of a hub: shareRoutes.ts `ownPackages`): every path it names, as it is written and where a link leads.
 struct Packages {
-  // hub.toml is there and can't be read or isn't TOML: any folder might be one of them, so no guest writes anywhere
+  // Nothing to go by (named_in_hub_toml): any folder might be one of them, so no guest writes anywhere
   bool unknown = false;
   std::vector<std::string> folders;  // hub-relative, lower case, as written and as a link leads
 };
@@ -126,32 +126,53 @@ std::optional<std::string> folder_key(const fs::path& at, const fs::path& base) 
   return key == "." ? std::string() : lower_ascii(key);
 }
 
-Packages declared_packages(const fs::path& root) {
-  Packages found;
+// The paths hub.toml names, as written. While it is gone or empty, the ones it named when it was last read. None: it
+// can't be read or isn't TOML, or it is gone or empty and was never read.
+std::optional<std::vector<std::string>> named_in_hub_toml(const fs::path& root) {
+  static std::mutex lock;
+  static std::map<std::string, std::vector<std::string>> last_read;  // by hub
   const fs::path file = hub_toml(root);
   std::error_code ec;
-  // not there at all (a link is there, though it lead nowhere): no settings, no declarations
-  if (fs::symlink_status(file, ec).type() == fs::file_type::not_found) return found;
-  const auto fail = [&] {
-    found.unknown = true;
-    return found;
-  };
-  ec.clear();
-  const auto status = fs::status(file, ec);  // follows a link: one that leads nowhere, or to a folder, can't be read
-  if (ec || !fs::is_regular_file(status)) return fail();
-  std::ifstream in(file, std::ios::binary);
-  if (!in) return fail();
-  std::stringstream text;
-  text << in.rdbuf();
-  if (in.bad()) return fail();
+  std::string text;
+  // a link is there, though it lead nowhere
+  if (fs::symlink_status(file, ec).type() != fs::file_type::not_found) {
+    ec.clear();
+    const auto status = fs::status(file, ec);  // follows a link: one that leads nowhere, or to a folder, can't be read
+    if (ec || !fs::is_regular_file(status)) return std::nullopt;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return std::nullopt;
+    std::stringstream read;
+    read << in.rdbuf();
+    if (in.bad()) return std::nullopt;
+    text = read.str();
+  }
+  if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);  // a byte order mark alone is an empty file too
+  const std::string hub = canonical_or_normal(root).generic_string();
+  const std::lock_guard guard(lock);
+  if (text.find_first_not_of(" \t\r\n") == std::string::npos) {
+    const auto last = last_read.find(hub);
+    if (last == last_read.end()) return std::nullopt;
+    return last->second;
+  }
   std::vector<std::string> paths;
   try {
-    named_paths(toml::parse(text.str()), paths);
+    named_paths(toml::parse(text), paths);
   } catch (...) {  // toml::parse_error, or anything else that stops it reading: not known is not none
-    return fail();
+    return std::nullopt;
+  }
+  last_read[hub] = paths;
+  return paths;
+}
+
+Packages declared_packages(const fs::path& root) {
+  Packages found;
+  const auto paths = named_in_hub_toml(root);
+  if (!paths) {
+    found.unknown = true;
+    return found;
   }
   const fs::path base = canonical_or_normal(root);
-  for (const std::string& declared : paths) {
+  for (const std::string& declared : *paths) {
     if (declared.empty()) continue;  // no path written: none named
     const fs::path abs = (root / declared).lexically_normal();
     // as it is written and where a link leads (the folder need not be there: both are then the written one)
@@ -197,6 +218,33 @@ bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write
   return true;
 }
 
+fs::path shared_root(const GatewayContext& gateway) {
+  std::lock_guard lock(workspace_lock);
+  if (!current_workspace.is_object() || current_workspace.value("hub", "") != gateway.hub_id) return {};
+  return canonical_or_normal(current_workspace.value("root", ""));
+}
+
+// Taken: a folder or a [packages] entry has the name. Refused: hub.toml names that folder (or one in it, or around it) as
+// a package's, can't be read, or packages/ is a link or a file.
+PackagePlace place_for_package(const fs::path& root, const std::string& name) {
+  std::error_code ec;
+  const auto packages = fs::symlink_status(root / "packages", ec);
+  if (packages.type() != fs::file_type::not_found && !fs::is_directory(packages)) return PackagePlace::refused;
+  if (fs::symlink_status(root / "packages" / name, ec).type() != fs::file_type::not_found) return PackagePlace::taken;
+  const Packages declared = declared_packages(root);
+  if (declared.unknown) return PackagePlace::refused;
+  try {
+    if (const toml::table toml = toml::parse_file(hub_toml(root).string()); toml["packages"][name])
+      return PackagePlace::taken;
+  } catch (const toml::parse_error&) {
+    return PackagePlace::refused;
+  }
+  const std::string rel = lower_ascii("packages/" + name);
+  for (const std::string& dir : declared.folders)
+    if (dir.empty() || under_dir(rel, dir) || under_dir(dir, rel)) return PackagePlace::refused;
+  return PackagePlace::free;
+}
+
 ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& path, const ix::HttpRequestPtr& request,
                            const std::string& remote, const GatewayContext& gateway) {
   const auto route = std::find_if(table.begin(), table.end(), [&](const Route& r) {
@@ -215,10 +263,8 @@ ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& p
       const std::string requested_hub = query(request->uri, "hub");
       if (!requested_hub.empty() && requested_hub != gateway.hub_id)
         return refuse(403, say("simplicial.msg.not-this-folder"));
-      std::lock_guard lock(workspace_lock);
-      if (!current_workspace.is_object() || current_workspace.value("hub", "") != gateway.hub_id)
-        return refuse(403, say("simplicial.msg.not-this-folder"));
-      ask.root = canonical_or_normal(current_workspace.value("root", ""));
+      ask.root = shared_root(gateway);
+      if (ask.root.empty()) return refuse(403, say("simplicial.msg.not-this-folder"));
     } else {
       ask.root = root_of(ask.cli, request->uri);
     }

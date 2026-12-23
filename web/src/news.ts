@@ -8,10 +8,10 @@
 import { useEffect, useRef } from "react";
 import type { Toast, ToastNews } from "@paperboatlab/ui";
 import { engineSaid, toast } from "./docs.ts";
-import { everyRun, goingRun, type EngineState } from "./engine.ts";
+import { everyRun, goingRun, nameOf, someoneElses, type EngineState, type FlowRun } from "./engine.ts";
 
 type Seen = Pick<EngineState, "connection" | "engine" | "run" | "failed"> &
-  Partial<Pick<EngineState, "toolkits" | "toolkitChange" | "logs" | "others">>;
+  Partial<Pick<EngineState, "toolkits" | "toolkitChange" | "logs" | "others" | "person">>;
 /** The words are the catalogue's (messages.ts). `restart`: the toast offers Restart station and Later. */
 export type News = ToastNews & { about: "station" | "run" | "toolkit" | "engine"; restart?: boolean };
 
@@ -19,6 +19,26 @@ const FROM: Record<string, string> = { launcher: "the Launcher", terminal: "the 
 // an app (paperboat app open sets PAPERBOAT_FROM to its name) by its name capitalised: julix → Julix
 const fromWords = (f: string) =>
   f.startsWith("tui:") ? "the terminal" : (FROM[f] ?? (f ? f[0].toUpperCase() + f.slice(1) : "the terminal"));
+
+/** What a run's end is news of, if anything. A run of another person's that the lost station took with it says
+ *  nothing: it may go on, and is said again when the station is back. */
+function ended(run: NonNullable<FlowRun["run"]>, of: { failed: string[] }, now: Seen): ToastNews | undefined {
+  const theirs = someoneElses(run, now.person) ? nameOf(run.by!) : undefined;
+  const lost = now.connection !== "open";
+  if (run.status === "failed") {
+    const why = lost
+      ? "The station went away mid-run"
+      : of.failed.length
+        ? `${of.failed[0]} failed`
+        : "The station stopped it";
+    if (!theirs) return toast("simplicial.msg.run-failed", { why });
+    return lost ? undefined : toast("simplicial.msg.others-run-failed", { who: theirs, why });
+  }
+  if (theirs) return run.abandoned ? toast("simplicial.msg.others-run-disconnected", { who: theirs }) : undefined;
+  if (run.stoppedBy && run.stoppedBy.person !== now.person)
+    return toast("simplicial.msg.your-run-stopped", { who: nameOf(run.stoppedBy) });
+  return undefined;
+}
 
 /** The news between two states of the engine, if any. `restarts`: this page may restart the station (not in a shared
  *  hub). */
@@ -33,18 +53,14 @@ export function news(was: Seen, now: Seen, restarts = true): News[] {
   } else if (was.connection !== "open" && now.connection === "open" && was.engine) {
     out.push({ about: "station", ...toast("simplicial.msg.station-back", { station: was.engine }) }); // engine set: it had said hello before
   }
-  // the run that goes, or went, whether its flow is on the canvas or kept aside (another flow opened meanwhile)
-  const id = (goingRun(was) ?? goingRun(now))?.id;
-  const earlier = everyRun(was).find((r) => r.run?.id === id)?.run,
-    later = everyRun(now).find((r) => r.run?.id === id);
-  if (earlier?.status === "running" && later?.run?.status === "failed") {
-    const why =
-      now.connection !== "open"
-        ? "The station went away mid-run"
-        : later.failed.length
-          ? `${later.failed[0]} failed`
-          : "The station stopped it";
-    out.push({ about: "run", ...toast("simplicial.msg.run-failed", { why }) });
+  // each run that went, whether its flow is on the canvas or kept aside (another flow opened meanwhile)
+  for (const { run } of everyRun(was)) {
+    if (run?.status !== "running") continue;
+    const later = everyRun(now).find((r) => r.run?.id === run.id);
+    if (later?.run && later.run.status !== "running") {
+      const said = ended(later.run, later, now);
+      if (said) out.push({ about: "run", ...said });
+    }
   }
   const c = now.toolkitChange;
   if (c && c !== was.toolkitChange) {

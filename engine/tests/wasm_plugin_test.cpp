@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdlib>
 #include <iterator>
@@ -99,6 +100,7 @@ struct Run {
   std::vector<std::string> records;  // node, t and value bits
   std::vector<std::string> logs;
   std::string status;
+  double last = 0;  // the last number recorded
 };
 
 std::string bits(double v) {
@@ -107,10 +109,12 @@ std::string bits(double v) {
   return std::to_string(b);
 }
 
-Run run(const tk::Registry& registry, const json& graph, double duration, double dt = 0.01) {
+Run run(const tk::Registry& registry, const json& graph, double duration, double dt = 0.01,
+        const std::string& solver = "rk4") {
   const tk::Catalog catalog = tk::load_descriptor(kDescriptor, registry);
-  const core::Station station{
-      .engine = "abi", .catalog = &catalog, .run = {.dt = dt, .duration = duration, .real_time = false}};
+  const core::Station station{.engine = "abi",
+                              .catalog = &catalog,
+                              .run = {.dt = dt, .duration = duration, .real_time = false, .solver = solver}};
   Run out;
   out.status = core::run(
       "r", graph, nullptr, station,
@@ -122,7 +126,7 @@ Run run(const tk::Registry& registry, const json& graph, double duration, double
       [&](std::span<const core::Sample> samples) {
         for (const auto& s : samples) {
           std::string v;
-          if (const double* d = std::get_if<double>(&s.v)) v = bits(*d);
+          if (const double* d = std::get_if<double>(&s.v)) v = bits(*d), out.last = *d;
           out.records.push_back(std::string(s.node) + " " + bits(s.t) + " " + v);
         }
       });
@@ -179,6 +183,26 @@ TEST_CASE("a flow with a WebAssembly plugin's blocks gives the native plugin's r
   CHECK(native.records.size() > 100);
   CHECK(wasm.records == native.records);
   CHECK(wasm.logs == native.logs);
+}
+
+TEST_CASE("a plugin's block reads its jump from the right side, in WebAssembly as natively", "[wasm-plugin]") {
+  if (!ready()) return;
+  constexpr double kEnd = 1.0;
+  // on the grid of the run's 10 ms steps, and a rounding before and after it
+  const double grid = 0.57;
+  for (const double at : {0.5, std::nextafter(0.5, 0.0), std::nextafter(0.5, 1.0), grid, std::nextafter(grid, 1.0)}) {
+    const json flow = {{"nodes", {node("j", "jump", {{"at", at}}), node("i", "integrator"), node("g", "graph")}},
+                       {"edges", {edge("j", "y", "i", "u"), edge("i", "y", "g", "in")}}};
+    for (const char* solver : {"euler", "rk4"}) {
+      INFO(solver << ", at " << bits(at));
+      const Run native = run(native_registry(), flow, kEnd, 0.01, solver);
+      const Run wasm = run(wasm_registry(), flow, kEnd, 0.01, solver);
+      REQUIRE(native.status == "done");
+      CHECK(wasm.status == "done");
+      CHECK(wasm.records == native.records);
+      CHECK(std::abs(native.last - (kEnd - at)) < 1e-9);  // the integral of the jump, exactly
+    }
+  }
 }
 
 TEST_CASE("a WebAssembly plugin's step runs in a Step flow as the native one", "[wasm-plugin]") {

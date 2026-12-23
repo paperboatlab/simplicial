@@ -773,6 +773,35 @@ TEST_CASE("toolkits list, requirements detection, and installer lifecycle") {
   fs::remove_all(tmp, ec);
 }
 
+TEST_CASE("a toolkit's releases are listed without the settings of the current folder's repository") {
+  namespace fs = std::filesystem;
+  const fs::path tmp = fs::temp_directory_path() / "pb_releases_here";
+  fs::remove_all(tmp);
+  const auto git = [&](const std::string& repo, const std::string& args) {
+    REQUIRE(
+        std::system(("git -C '" + (tmp / repo).string() + "' -c user.email=test@example.com -c user.name=test " + args)
+                        .c_str()) == 0);
+  };
+  for (const auto& [repo, tag] :
+       {std::pair{"wanted", "v0.1.0"}, std::pair{"other", "v9.0.0"}, std::pair{"here", "v1.0.0"}}) {
+    fs::create_directories(tmp / repo);
+    git(repo, "init -q");
+    git(repo, "commit -q --allow-empty -m one");
+    git(repo, std::string("tag ") + tag);
+  }
+  tk::ToolkitEntry entry;
+  entry.name = "opencv";
+  entry.repo = "file://" + (tmp / "wanted").string();
+  // a repository that sends one address to another
+  git("here", "config 'url.file://" + (tmp / "other").string() + ".insteadOf' '" + entry.repo + "'");
+  const fs::path was = fs::current_path();
+  fs::current_path(tmp / "here");
+  const auto releases = tk::list_releases(entry);
+  fs::current_path(was);
+  CHECK(releases == std::vector<std::string>{"0.1.0"});
+  fs::remove_all(tmp);
+}
+
 TEST_CASE("parse_release_tags sorts semver tags newest first") {
   const std::string mock_tags = R"(
 f97ce82222540c918b12ecbdc9eb7b8bf25c1bcc	refs/tags/v0.1.0

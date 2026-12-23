@@ -1,5 +1,5 @@
 ---
-help: ["simplicial.panel.example-banner#examples", "simplicial.dialog.copy-example#examples", "simplicial.dialog.example-offer#examples", "simplicial.page.start#files", "simplicial.dialog.open#files", "simplicial.dialog.open-file#files", "simplicial.dialog.open-folder#files", "simplicial.dialog.choose-folder#files", "simplicial.dialog.connect-hub#files", "simplicial.dialog.open-from-hub#files", "simplicial.dialog.save-to-hub#files", "simplicial.dialog.unsaved#files", "simplicial.dialog.flow-station#a-flow-and-its-station", "simplicial.dialog.find-station#a-flow-and-its-station", "simplicial.dialog.review#a-flow-and-its-station", "simplicial.dialog.server-gone#when-simplicial-stops"]
+help: ["simplicial.panel.example-banner#examples", "simplicial.dialog.copy-example#examples", "simplicial.dialog.example-offer#examples", "simplicial.page.start#files", "simplicial.dialog.open#files", "simplicial.dialog.open-file#files", "simplicial.dialog.open-folder#files", "simplicial.dialog.choose-folder#files", "simplicial.dialog.open-from-hub#files", "simplicial.dialog.save-to-hub#files", "simplicial.dialog.unsaved#files", "simplicial.dialog.flow-station#a-flow-and-its-station", "simplicial.dialog.find-station#a-flow-and-its-station", "simplicial.dialog.review#a-flow-and-its-station", "simplicial.dialog.server-gone#when-simplicial-stops"]
 ---
 
 # Getting started

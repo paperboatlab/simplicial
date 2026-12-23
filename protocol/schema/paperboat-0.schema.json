@@ -638,6 +638,10 @@
           "type": "string",
           "description": "The id of a text param of names (split on spaces and commas: \"x v theta\") that are the outputs, ids in that order; the first vector input gets one component per name, units by position from a `units` param. Demux's names. (ports_from \"names\" does the same for the inputs: Mux.)"
         },
+        "series_from": {
+          "type": "string",
+          "description": "The id of a text param naming a series' elements (\"x v a\"; a matrix's rows split by \";\") that shapes the outputs, in the unit of the `unit` param: a form with no output gets one port per element; else the first output is a number, a vector with those components, or a matrix. From series' columns."
+        },
         "elementwise": {
           "type": "boolean",
           "description": "It works element by element: its signal ports take vectors too (they are marked broadcast), scalars broadcast, and with any vector in, its outputs are vectors of that length, one instance per element. Absent: false."
@@ -1008,6 +1012,25 @@
         }
       }
     },
+    "Person": {
+      "type": "object",
+      "description": "Somebody who watches or runs on a station: one of a shared hub's people, or the one person of a station that isn't shared (no name or colour).",
+      "properties": {
+        "person": {
+          "type": "string",
+          "description": "Who, among this station's connections (hello.person)."
+        },
+        "name": {
+          "type": "string"
+        },
+        "color": {
+          "type": "integer",
+          "description": "Their colour in the hub, 1 to 5."
+        }
+      },
+      "required": ["person"],
+      "additionalProperties": false
+    },
     "hello": {
       "type": "object",
       "properties": {
@@ -1059,6 +1082,10 @@
         "workspace": {
           "type": "boolean",
           "description": "The station's WebAssembly plugins read the folder the page has open: the page sends `workspace` on connect and when it changes (the scratchpad, simplicial#412)."
+        },
+        "person": {
+          "type": "string",
+          "description": "Who this connection is among those who watch runs, as a run's by.person says it. Present: the station takes flow.watch."
         }
       },
       "required": ["type", "protocol", "engine"],
@@ -1113,6 +1140,10 @@
         },
         "view": {
           "$ref": "#/$defs/View"
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "entities"],
@@ -1133,6 +1164,10 @@
           "items": {
             "$ref": "#/$defs/EntityPatch"
           }
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "entities"],
@@ -1215,6 +1250,10 @@
             "type": ["number", "boolean", "string"]
           },
           "description": "The variables that changed, by name, with their new values."
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "values"],
@@ -1239,6 +1278,10 @@
         },
         "at": {
           "type": "string"
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "values"],
@@ -1252,6 +1295,18 @@
         },
         "run": {
           "type": "string"
+        },
+        "flow": {
+          "type": "string",
+          "description": "The flow it is a run of, when others may watch it: as flow.watch named it."
+        },
+        "by": {
+          "$ref": "#/$defs/Person",
+          "description": "Who started it."
+        },
+        "after": {
+          "$ref": "#/$defs/Person",
+          "description": "Whose run is right before it in the queue (a shared hub)."
         }
       },
       "required": ["type", "run"],
@@ -1265,6 +1320,33 @@
         },
         "run": {
           "type": "string"
+        },
+        "flow": {
+          "type": "string",
+          "description": "The flow it is a run of, when others may watch it: as flow.watch named it."
+        },
+        "by": {
+          "$ref": "#/$defs/Person",
+          "description": "Who started it."
+        }
+      },
+      "required": ["type", "run"],
+      "additionalProperties": false
+    },
+    "run.starter": {
+      "type": "object",
+      "description": "To those who watch a run (flow.watch): its starter's connection is gone, or they are back.",
+      "properties": {
+        "type": {
+          "const": "run.starter"
+        },
+        "run": {
+          "type": "string"
+        },
+        "stops_in": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Present: the starter is gone, and the run stops in this many seconds unless their person shows the flow again. Absent: they are back."
         }
       },
       "required": ["type", "run"],
@@ -1333,6 +1415,10 @@
           },
           "required": ["spool", "guaranteed", "tables", "signals"],
           "additionalProperties": false
+        },
+        "stopped_by": {
+          "$ref": "#/$defs/Person",
+          "description": "Who stopped a run others may watch, when somebody did."
         }
       },
       "required": ["type", "run", "status"],
@@ -1405,6 +1491,10 @@
         "port": {
           "type": "string",
           "description": "The monitor's input this sample came in by, for one with several (a scope's a, b\u2026). Absent: in."
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "node", "t", "v"],
@@ -1422,6 +1512,10 @@
           "items": {
             "$ref": "#/$defs/signal"
           }
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "list"],
@@ -1438,6 +1532,10 @@
         },
         "state": {
           "$ref": "#/$defs/NodeState"
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "node", "state"],
@@ -1461,6 +1559,10 @@
         "msg": {
           "type": "string",
           "description": "The message's id in Simplicial's catalogue (web/src/messages.ts), when the engine said one of its own: the page's toast of it links its page in the docs."
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "level", "text"],
@@ -1574,6 +1676,25 @@
       "required": ["type", "variables"],
       "additionalProperties": false
     },
+    "flow.watch": {
+      "type": "object",
+      "description": "The flow this connection's page shows now, so it hears that flow's run, whoever started it. A run is watched when its starter shows the flow that graph.run names (flow_file).",
+      "properties": {
+        "type": {
+          "const": "flow.watch"
+        },
+        "flow": {
+          "type": "string",
+          "description": "As graph.run's flow_file says it; empty for a flow that isn't saved."
+        },
+        "renamed": {
+          "type": "boolean",
+          "description": "The same flow by another name (Save, Save as): this connection's run goes with it."
+        }
+      },
+      "required": ["type", "flow"],
+      "additionalProperties": false
+    },
     "workspace": {
       "description": "UI → station, only to a station whose hello says `workspace: true` (the scratchpad, simplicial#412): the folder the page has open, on connect and whenever it changes. Its toolkits' WebAssembly plugins read that folder, read-only, and nothing else, from the next run on; a file param outside it is refused.",
       "type": "object",
@@ -1594,6 +1715,10 @@
       "properties": {
         "type": {
           "const": "run.cancel"
+        },
+        "run": {
+          "type": "string",
+          "description": "The run to stop: one this connection started, or one of the flow it shows. Absent: its own."
         }
       },
       "required": ["type"],
@@ -1632,6 +1757,98 @@
       "required": ["type", "run", "seeds"],
       "additionalProperties": false
     },
+    "run.recorded": {
+      "description": "A To series block took its first sample: its samples in the results are the signal `name`, and `file`, when set, holds that signal alone once the run ends. The page needs nothing of it.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "run.recorded"
+        },
+        "run": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string",
+          "description": "The block's id."
+        },
+        "name": {
+          "type": "string",
+          "description": "The signal's name in the run's results."
+        },
+        "interpolation": {
+          "enum": ["linear", "hold"]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1,
+          "maxItems": 2,
+          "description": "[n] for a vector, [rows, columns] for a matrix; absent for a number."
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A vector's component names."
+        },
+        "file": {
+          "type": "string",
+          "description": "Written too, as a results file of its own."
+        }
+      },
+      "required": ["type", "run", "node", "name", "interpolation"],
+      "additionalProperties": false
+    },
+    "series.state": {
+      "description": "What a To series has kept, during a run (at most ~20 a second) and at its end: its tile on the Board shows it. Not recorded.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "series.state"
+        },
+        "run": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string",
+          "description": "The block's id."
+        },
+        "name": {
+          "type": "string"
+        },
+        "kept": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Samples kept so far (at most the block's limit)."
+        },
+        "t": {
+          "type": "number"
+        },
+        "v": {
+          "description": "The last one's value: a number, or a vector's or matrix's elements row-major. A NaN is null.",
+          "oneOf": [
+            {
+              "type": ["number", "null"]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": ["number", "null"]
+              }
+            }
+          ]
+        }
+      },
+      "required": ["type", "run", "node", "name", "kept", "t"],
+      "additionalProperties": false
+    },
     "run.speed": {
       "description": "Both ways (#219). UI \u2192 station: the speed changed during a run; the run goes on from where it is at this speed (between runs it is ignored; one out of range is refused with a log error). Station \u2192 UI: the run took it, from now on at this speed.",
       "type": "object",
@@ -1646,7 +1863,7 @@
         },
         "run": {
           "type": "string",
-          "description": "The run that took it (station \u2192 UI only)."
+          "description": "Station to UI: the run that took it. UI to station: the run to change, when this connection did not start it: its starter's alone."
         }
       },
       "required": ["type", "speed"],
@@ -1663,6 +1880,10 @@
         },
         "down": {
           "type": "boolean"
+        },
+        "run": {
+          "type": "string",
+          "description": "The run the key is for, when this connection shows it and did not start it: its starter's alone."
         }
       },
       "required": ["type", "key", "down"],
@@ -1803,10 +2024,13 @@
             "variables.patch",
             "run.queued",
             "run.started",
+            "run.starter",
             "run.progress",
             "run.finished",
             "run.sample_times",
             "run.seeds",
+            "run.recorded",
+            "series.state",
             "run.speed",
             "signal",
             "signals",
@@ -1983,6 +2207,18 @@
           "if": {
             "properties": {
               "type": {
+                "const": "run.starter"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/run.starter"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "run.progress"
               }
             }
@@ -2025,6 +2261,30 @@
           },
           "then": {
             "$ref": "#/$defs/run.seeds"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.recorded"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/run.recorded"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "series.state"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/series.state"
           }
         },
         {
@@ -2187,6 +2447,7 @@
             "run.cancel",
             "run.speed",
             "input",
+            "flow.watch",
             "station.restart",
             "toolkit.install",
             "toolkit.versions",
@@ -2245,6 +2506,18 @@
           },
           "then": {
             "$ref": "#/$defs/run.cancel"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "flow.watch"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/flow.watch"
           }
         },
         {
@@ -3032,6 +3305,10 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "node", "fraction"],
@@ -3061,6 +3338,10 @@
         "unit": {
           "type": "string",
           "description": "y's unit."
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "node", "series", "x", "y"],
@@ -3090,6 +3371,10 @@
         "port": {
           "type": "string",
           "description": "The input it is about, for a monitor of several. Absent: in."
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "node", "state", "t"],
@@ -3127,6 +3412,10 @@
         },
         "field": {
           "$ref": "#/$defs/FrameField"
+        },
+        "run": {
+          "type": "string",
+          "description": "The run it is of, on a run that others may watch (flow.watch)."
         }
       },
       "required": ["type", "node", "t"],

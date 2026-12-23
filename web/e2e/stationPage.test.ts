@@ -37,9 +37,9 @@ const flowNames = async (page: Page) =>
   (await page.locator(".station-page .start-recent .start-group").first().locator(".start-rec b").allInnerTexts()).map(
     (s) => s.trim(),
   );
-/** The hub's Files key, the package's folder, the package: the question, then Switch. */
-async function switchToPackageFromFiles(page: Page, trigger = ".ws-files") {
-  await page.locator(trigger).click();
+/** The hub's name (its files), the package's folder, the package: the question, then Switch. */
+async function switchToPackageFromFiles(page: Page) {
+  await page.locator(".ws-well").click();
   const fly = page.locator(".hub-fly");
   const row = fly.locator(".file-row").filter({ hasText: "tiny.pst" });
   await fly.locator(".file-row").first().waitFor();
@@ -139,8 +139,8 @@ test("with no hub, Open .pst… picks a package in the file browser and the page
     await region.getByRole("heading", { name: /^tiny/ }).waitFor();
     await region.getByText("0.1.0", { exact: true }).waitFor();
     assert.match(await region.locator(".station-where").innerText(), /motor-bench\/tiny\.pst$/);
-    const blocks = await region.getByRole("list", { name: "Blocks" }).innerText();
-    assert.match(blocks, /Tiny/);
+    // the new station's list: the one before it is there until this station's catalog arrives
+    await region.getByRole("list", { name: "Blocks" }).filter({ hasText: "Tiny" }).waitFor();
     // the folder's flows whose reference names this package, and not the one that names another station (the list is
     // read from the folder after the page shows: wait for its row)
     await region.getByRole("button", { name: /^step/ }).waitFor();
@@ -520,14 +520,14 @@ test("a shared session shows the same page: Scratchpad's flows, the hub's packag
     await page.keyboard.press("Escape");
     await files.waitFor({ state: "hidden" });
     // Files, the package, today's question, then the page for the package: its flows newest first
-    await switchToPackageFromFiles(page, ".ws-well");
+    await switchToPackageFromFiles(page);
     const region = station(page, "tiny");
     await region.getByRole("heading", { name: /^tiny/ }).waitFor();
     assert.deepEqual(starts, [{ hub: hubId, path: "stations/tiny.pst", sha256: digest }]);
     await page.locator(".station-page .start-rec", { hasText: "step-response" }).waitFor();
     assert.deepEqual(await flowNames(page), ["step-response", "speed-loop", "load-disturbance"]);
-    const blocks = await region.getByRole("list", { name: "Blocks" }).innerText();
-    assert.match(blocks, /Tiny/);
+    // the new station's list: the one before it is there until this station's catalog arrives
+    await region.getByRole("list", { name: "Blocks" }).filter({ hasText: "Tiny" }).waitFor();
     const signals = await region.getByRole("list", { name: "Signals" }).innerText();
     assert.match(signals, /y/);
     // import in a shared session: the same picker, within what a guest may write
@@ -652,6 +652,40 @@ test("a package opened by its address, in a folder or in a hub, ends on its page
     await station(whole, "tiny").getByRole("heading", { name: /^tiny/ }).waitFor();
   } finally {
     await sv.end(`http://127.0.0.1:${hubWeb}`, env, tmp);
+    removeTemp(tmp);
+  }
+});
+
+// opening a flow changes nothing in it, whether its station is started for it or runs already
+test("a flow opened while its station already runs is as it was saved", { skip, timeout: 240_000 }, async () => {
+  const tmp = tempDir("page-running");
+  const sv = new Services();
+  const env = sv.env(tmp);
+  const folder = path.join(tmp, "lab");
+  fs.mkdirSync(folder, { recursive: true });
+  const digest = packStation(tmp, path.join(folder, "tiny.pst"), env);
+  const made = { name: "tiny", version: "0.1.0", sha256: digest, path: "../tiny.pst" };
+  writeFlow(folder, "flows/step.psf", made, NOW - 60);
+  writeFlow(folder, "flows/moved.psf", { ...made, path: "../old/tiny.pst" }, NOW - 60); // where it was before
+  let base = "";
+  try {
+    base = `http://127.0.0.1:${await sv.server(folder, env)}`;
+    const context = await sv.open(tmp);
+    // the first window starts the station, the others find it running
+    for (const flow of ["moved", "step", "moved"]) {
+      const page = await context.newPage();
+      await page.goto(`${base}/?open=:flows/${flow}.psf`);
+      if (flow === "moved") {
+        await page.getByText("the flow pointed to ../old/tiny.pst").waitFor();
+        await page.waitForFunction(() => document.title.startsWith("●"));
+      } else {
+        await page.getByText("Opened step.psf").waitFor();
+        assert.doesNotMatch(await page.title(), /●/);
+      }
+      await page.close();
+    }
+  } finally {
+    await sv.end(base || undefined, env, tmp);
     removeTemp(tmp);
   }
 });

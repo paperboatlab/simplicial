@@ -33,6 +33,10 @@ struct RunningStation {
   bool page = false;
 };
 
+// Why a start nobody asked for is refused: the station waits for a person (by_itself.cpp). A start record with it
+// says `waits`, so the page shows a station that waits, not one that failed.
+inline constexpr const char* kStationWaits = "This station waits for you to start it.";
+
 // A station on its way up (pb#332), from `paperboat start/run` until it serves: what a wait screen
 // shows instead of scraping logs. The stage words are the contract.
 struct StartingStation {
@@ -266,6 +270,8 @@ class StationManager {
   static void remember_start(const std::filesystem::path& dir);
   // The files of `dir` that differ from that start, by their paths in it; none when there was no such start.
   static std::vector<std::string> changed_since_start(const std::filesystem::path& dir);
+  // A link of `dir` that leads out of it (its path in it), which alone makes its station wait every time; else "".
+  static std::string link_leading_out(const std::filesystem::path& dir);
   static void drop_python_caches(const std::filesystem::path& dir);  // Python makes them again from the sources
 
   // Lifecycle execution

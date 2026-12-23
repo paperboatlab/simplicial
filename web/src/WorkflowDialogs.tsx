@@ -1,10 +1,10 @@
 // The workflow's dialogs (state/workflow.ts holds which is open): our pickers over a hub (Find the station…, Open
-// file…, Save as…), Open's asks (Open from where, Connect to a hub, a typed folder or file, Copy to), Make a package and
+// file…, Save as…), Open's asks (Open from where, a typed folder or file, Copy to), Make a package and
 // the folder it asks for, and the offer of an example of a package you don't have. Each does what the page's workflow
 // says (App.tsx), handed in.
-import { ExampleOffer, HelpScope, type ExampleOfferAdapter, type useToasts } from "@paperboatlab/ui";
+import { ExampleOffer, HelpScope, hubsWindow, type ExampleOfferAdapter, type useToasts } from "@paperboatlab/ui";
 import type { FileEntry } from "@paperboatlab/ui/files";
-import { ConnectHub, OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
+import { OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import { AskOpen, shell, TypedPath, type Workspace } from "@paperboatlab/ui/workspace";
 import type { RefObject } from "react";
 import { HELP } from "./docs.ts";
@@ -34,15 +34,14 @@ const describe = (e: FileEntry) => {
   );
 };
 
-/** `ws`, `wsHub`: the workspace, and its hub if it is one; `hubs`, `hubOf`, `opening`: the hubs known, one by id, and
- *  the folder or hub on its way; `finding`: the flow Find the station… is for (its hub is where it looks); `saveName`: Save as…'s name; `apps`:
- *  the apps' labels; `notes`: the toasts; the rest, what each dialog's answer does. */
+/** `ws`, `wsHub`: the workspace, and its hub if it is one; `hubs`, `hubOf`: the hubs known, and one by id; `finding`:
+ *  the flow Find the station… is for (its hub is where it looks); `saveName`: Save as…'s name; `apps`: the apps'
+ *  labels; `notes`: the toasts; the rest, what each dialog's answer does. */
 export function WorkflowDialogs(p: {
   ws: Workspace | null;
   wsHub: Hub | undefined;
   hubs: Hub[];
   hubOf: (id: string) => Hub;
-  opening: Parameters<typeof ConnectHub>[0]["opening"];
   finding: RefObject<{ at: OpenedFile } | null>;
   foundIt: (root: Root, path: string) => void;
   openIn: (root: Root, path: string) => Promise<unknown>;
@@ -53,8 +52,6 @@ export function WorkflowDialogs(p: {
   importIn: (root: Root, path: string) => Promise<unknown>;
   closeImport: () => void;
   openLocal: () => Promise<unknown>;
-  newHub: () => void;
-  connect: (id: string, thenOpen?: boolean) => void;
   workInFolder: (path: string) => void;
   apps: Record<string, string>;
   notes: ReturnType<typeof useToasts>;
@@ -136,23 +133,8 @@ export function WorkflowDialogs(p: {
               setAsk(null);
               void p.openLocal();
             }}
-            onConnect={() => setAsk("connect-open")}
+            onConnect={() => (setAsk(null), hubsWindow(ws?.root)?.())}
             onClose={() => setAsk(null)}
-          />
-        </HelpScope>
-      )}
-      {(ask === "connect" || ask === "connect-open") && (
-        <HelpScope id={HELP["connect-hub"]}>
-          <ConnectHub
-            app="Simplicial"
-            hubs={hubs}
-            opening={p.opening}
-            onNew={p.newHub}
-            onClose={() => setAsk(null)}
-            onConnect={(id) => {
-              setAsk(null);
-              p.connect(id, ask === "connect-open");
-            }}
           />
         </HelpScope>
       )}

@@ -49,6 +49,7 @@ endif()
 add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/session.cpp
   src/serve.cpp
+  src/shared_runs.cpp src/run_log.cpp
   src/web/http.cpp
   src/web/page_server.cpp
   src/web/page_state.cpp
@@ -64,6 +65,7 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/subsystems.cpp
   src/record.cpp
   src/results_sink.cpp
+  src/series_file.cpp
   src/main.cpp
   ${PAPERBOAT_PROCESS_SOURCE}
   src/station_manager/ports.cpp
