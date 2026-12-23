@@ -311,7 +311,8 @@ export type Stored = {
   pendingWrite?: boolean;
   /** Offline children of linked subsystems. The project keeps the complete .psf records. */
   expanded?: Graph;
-  /** An older or incomplete view must never replace a file. */
+  /** Only `false` says `project` holds the file's records, so it may replace the file. An older version kept just
+   *  what its canvas showed and wrote nothing here (#630). */
   copyOnly?: boolean;
   project: StationFlow | StationFlow0;
 };
