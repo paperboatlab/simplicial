@@ -1,0 +1,27 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "step",
+    "nodes": [
+      {"id":"begin","type":"start","params":{},"pos":[0,0]},
+      {"id":"on","type":"step_signal","params":{"value":12},"pos":[150,0]},
+      {"id":"run","type":"wait","params":{"seconds":2},"pos":[300,0]},
+      {"id":"off","type":"step_signal","params":{"value":-12},"pos":[450,0]},
+      {"id":"rest","type":"wait","params":{"seconds":1},"pos":[600,0]},
+      {"id":"voltage","type":"sum","params":{},"pos":[600,100]},
+      {"id":"graph","type":"graph","params":{},"pos":[750,100]}
+    ],
+    "edges": [
+      {"from":["begin","next"],"to":["on","in"]},
+      {"from":["on","next"],"to":["run","in"]},
+      {"from":["run","next"],"to":["off","in"]},
+      {"from":["off","next"],"to":["rest","in"]},
+      {"from":["on","y"],"to":["voltage","a"]},
+      {"from":["off","y"],"to":["voltage","b"]},
+      {"from":["voltage","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":5}
+}

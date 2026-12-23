@@ -1,39 +1,70 @@
-# step
+# Step blocks
 
-The path of a Step flow (`flows = ["step"]`): control passes along step wires from one block to the
-next. Hats start a path: `start` once, `when` each time its signal `cond` rises. Then
-`wait`, `repeat` (leaves by `loop` `times` times, then by `done`), `while`, `say`,
-`join` and `stop`, which ends the whole run. To branch, use a [base](../base/index.md) logic
-block in its step form. See [Flows](https://paperboatlab.org/apps/simplicial/user_manual.html#flow).
+Start paths, wait, repeat and stop: what happens one thing after another.
+
+In a step flow a **path** goes from block to block along the wires. It is at one block at a time and goes on when that block is done. [[reference/blocks/step/start|Start]], [[reference/blocks/step/when|When]] and [[reference/blocks/step/signal_step|Signal → Step]] start paths. [[reference/blocks/step/wait|Wait]], [[reference/blocks/step/repeat|Repeat]], [[reference/blocks/step/while|While]] and [[reference/blocks/step/join|Join]] decide when a path goes on, and where to. A logic block such as [[reference/blocks/base/if|If]] branches it, with `form` at `step`.
+
+Several paths can run side by side. A path that reaches a block with another path in it waits until that one has left, except at a Join.
+
+Ordinary blocks work beside the paths and are computed at every clock step. [[reference/blocks/step/step_signal|Step → Signal]] gives them a value from a path. A [[guides/write/group-blocks|story]] is a group of ordinary blocks that work while a path is in it.
+
+The run ends at a [[reference/blocks/step/stop|Stop]], when every path has ended and no block can start another, or after the run's duration.
 
 ## Blocks
 
+### Start a path
+
 |  | Block | What it does |
 | :---: | --- | --- |
-| ![Join](join-light.svg) | [[reference/blocks/step/join\|Join]] | Waits for paths to arrive, then goes on as one. |
-| ![Repeat](repeat-light.svg) | [[reference/blocks/step/repeat\|Repeat]] | Leaves by loop a number of times, then by done; count is the lap. |
-| ![Say](say-light.svg) | [[reference/blocks/step/say\|Say]] | Writes a line to the Console as the path passes. |
-| ![Signal → Step](signal_step-light.svg) | [[reference/blocks/step/signal_step\|Signal → Step]] | Turns a 0/1 (boolean) signal into a step: starts a path when it rises (or falls). |
-| ![Start](start-light.svg) | [[reference/blocks/step/start\|Start]] | Starts a path once, when the run begins. |
-| ![Step → Signal](step_signal-light.svg) | [[reference/blocks/step/step_signal\|Step → Signal]] | Sets its signal y to value when a path passes, and holds it until one passes again. |
-| ![Stop](stop-light.svg) | [[reference/blocks/step/stop\|Stop]] | Ends the whole run. |
-| ![Wait](wait-light.svg) | [[reference/blocks/step/wait\|Wait]] | Holds the path for a while. |
-| ![When](when-light.svg) | [[reference/blocks/step/when\|When]] | Starts a path each time its condition rises (or falls): a key, a threshold. |
-| ![While](while-light.svg) | [[reference/blocks/step/while\|While]] | Leaves by loop while its condition holds. |
+| ![Start](start-light.svg) | [[reference/blocks/step/start\|Start]] | Start a path once, when the run begins. |
+| ![When](when-light.svg) | [[reference/blocks/step/when\|When]] | Start a path each time a condition begins to hold, or ends. |
+| ![Signal → Step](signal_step-light.svg) | [[reference/blocks/step/signal_step\|Signal → Step]] | Start a path when a signal goes to 1, or back to 0. |
+
+### Lead a path
+
+|  | Block | What it does |
+| :---: | --- | --- |
+| ![Wait](wait-light.svg) | [[reference/blocks/step/wait\|Wait]] | Hold a path for some seconds. |
+| ![Repeat](repeat-light.svg) | [[reference/blocks/step/repeat\|Repeat]] | Send a path round a loop a number of times. |
+| ![While](while-light.svg) | [[reference/blocks/step/while\|While]] | Send a path round a loop while a condition holds. |
+| ![Join](join-light.svg) | [[reference/blocks/step/join\|Join]] | Wait for several paths, then go on as one. |
+
+### Do something
+
+|  | Block | What it does |
+| :---: | --- | --- |
+| ![Say](say-light.svg) | [[reference/blocks/step/say\|Say]] | Write a line to the Console as a path passes. |
+| ![Step → Signal](step_signal-light.svg) | [[reference/blocks/step/step_signal\|Step → Signal]] | Set a signal to a value when a path passes. |
+| ![Stop](stop-light.svg) | [[reference/blocks/step/stop\|Stop]] | End the whole run when a path arrives. |
+
+## Related information
+
+- **Topics:** [[guides/write/write-a-step-flow|Write a step flow]], [[tutorials/filling-sequence|Run a filling sequence]], [[guides/write/group-blocks|Group blocks into a story]]
+- **Blocks:** [[reference/blocks/base/index|Basic blocks]]
 
 ## Contents
 
-### Blocks
+### Start a path
 
 ```toctree
-[[reference/blocks/step/join]]
-[[reference/blocks/step/repeat]]
-[[reference/blocks/step/say]]
-[[reference/blocks/step/signal_step]]
 [[reference/blocks/step/start]]
+[[reference/blocks/step/when]]
+[[reference/blocks/step/signal_step]]
+```
+
+### Lead a path
+
+```toctree
+[[reference/blocks/step/wait]]
+[[reference/blocks/step/repeat]]
+[[reference/blocks/step/while]]
+[[reference/blocks/step/join]]
+```
+
+### Do something
+
+```toctree
+[[reference/blocks/step/say]]
 [[reference/blocks/step/step_signal]]
 [[reference/blocks/step/stop]]
-[[reference/blocks/step/wait]]
-[[reference/blocks/step/when]]
-[[reference/blocks/step/while]]
 ```

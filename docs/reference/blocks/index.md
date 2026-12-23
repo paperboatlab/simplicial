@@ -165,22 +165,22 @@ The blocks the Board shows: monitors drawn as instruments, and controls the user
 | [[reference/blocks/board/switch\|Switch]] | A board switch: toggle (click to flip) or momentary (press and hold). |
 | [[reference/blocks/board/view3d\|3D view]] | Shows the Station's 3D scene — its objects and meshes — on the Board. |
 
-### step
+### Step blocks
 
-The path of a Step flow (`flows = ["step"]`): control passes along step wires from one block to the next. Hats start a path: `start` once, `when` each time its signal `cond` rises. Then `wait`, `repeat` (leaves by `loop` `times` times, then by `done`), `while`, `say`, `join` and `stop`, which ends the whole run. To branch, use a [base](../base/index.md) logic block in its step form. See [Flows](https://paperboatlab.org/apps/simplicial/user_manual.html#flow). See [[reference/blocks/step/index|step]].
+Start paths, wait, repeat and stop: what happens one thing after another. See [[reference/blocks/step/index|Step blocks]].
 
 | Block | What it does |
 | --- | --- |
-| [[reference/blocks/step/join\|Join]] | Waits for paths to arrive, then goes on as one. |
-| [[reference/blocks/step/repeat\|Repeat]] | Leaves by loop a number of times, then by done; count is the lap. |
-| [[reference/blocks/step/say\|Say]] | Writes a line to the Console as the path passes. |
-| [[reference/blocks/step/signal_step\|Signal → Step]] | Turns a 0/1 (boolean) signal into a step: starts a path when it rises (or falls). |
-| [[reference/blocks/step/start\|Start]] | Starts a path once, when the run begins. |
-| [[reference/blocks/step/step_signal\|Step → Signal]] | Sets its signal y to value when a path passes, and holds it until one passes again. |
-| [[reference/blocks/step/stop\|Stop]] | Ends the whole run. |
-| [[reference/blocks/step/wait\|Wait]] | Holds the path for a while. |
-| [[reference/blocks/step/when\|When]] | Starts a path each time its condition rises (or falls): a key, a threshold. |
-| [[reference/blocks/step/while\|While]] | Leaves by loop while its condition holds. |
+| [[reference/blocks/step/join\|Join]] | Wait for several paths, then go on as one. |
+| [[reference/blocks/step/repeat\|Repeat]] | Send a path round a loop a number of times. |
+| [[reference/blocks/step/say\|Say]] | Write a line to the Console as a path passes. |
+| [[reference/blocks/step/signal_step\|Signal → Step]] | Start a path when a signal goes to 1, or back to 0. |
+| [[reference/blocks/step/start\|Start]] | Start a path once, when the run begins. |
+| [[reference/blocks/step/step_signal\|Step → Signal]] | Set a signal to a value when a path passes. |
+| [[reference/blocks/step/stop\|Stop]] | End the whole run when a path arrives. |
+| [[reference/blocks/step/wait\|Wait]] | Hold a path for some seconds. |
+| [[reference/blocks/step/when\|When]] | Start a path each time a condition begins to hold, or ends. |
+| [[reference/blocks/step/while\|While]] | Send a path round a loop while a condition holds. |
 
 ### group
 

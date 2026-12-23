@@ -1,0 +1,23 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "step",
+    "nodes": [
+      {"id":"oven","type":"start","params":{},"pos":[0,0]},
+      {"id":"heat","type":"wait","params":{"seconds":3},"pos":[150,0]},
+      {"id":"hot","type":"say","params":{"text":"oven hot"},"pos":[300,0]},
+      {"id":"dough","type":"start","params":{},"pos":[0,100]},
+      {"id":"knead","type":"wait","params":{"seconds":2},"pos":[150,100]},
+      {"id":"ready","type":"say","params":{"text":"dough ready"},"pos":[300,100]}
+    ],
+    "edges": [
+      {"from":["oven","next"],"to":["heat","in"]},
+      {"from":["heat","next"],"to":["hot","in"]},
+      {"from":["dough","next"],"to":["knead","in"]},
+      {"from":["knead","next"],"to":["ready","in"]}
+    ]
+  },
+  "run": {"duration":10}
+}

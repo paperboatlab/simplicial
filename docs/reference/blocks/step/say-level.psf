@@ -1,0 +1,24 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "step",
+    "nodes": [
+      {"id":"begin","type":"start","params":{},"pos":[0,0]},
+      {"id":"first","type":"say","params":{"text":"filling"},"pos":[150,0]},
+      {"id":"pour","type":"wait","params":{"seconds":2},"pos":[300,0]},
+      {"id":"then","type":"say","params":{"text":"level"},"pos":[450,0]},
+      {"id":"inflow","type":"constant","params":{"value":0.5},"pos":[150,100]},
+      {"id":"level","type":"integrator","params":{"initial":1},"pos":[300,100]}
+    ],
+    "edges": [
+      {"from":["begin","next"],"to":["first","in"]},
+      {"from":["first","next"],"to":["pour","in"]},
+      {"from":["pour","next"],"to":["then","in"]},
+      {"from":["inflow","y"],"to":["level","u"]},
+      {"from":["level","y"],"to":["then","value"]}
+    ]
+  },
+  "run": {"duration":10}
+}
