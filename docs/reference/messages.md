@@ -4,3 +4,8 @@ Every message Simplicial shows, as it shows it, with what it means and what to d
 
 ```reference messages
 ```
+
+## See also
+
+- [[troubleshooting|Troubleshooting]]
+- [[reference/interface|Interface]]
