@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <condition_variable>
 #include <deque>
@@ -274,23 +275,76 @@ struct Session::State {
   // by id, a patch per kFrame of *sim* time (each stamped with its run clock), so a run as fast as
   // it can still leaves the Station's motion for a replay. Anything else sends the batch first, so
   // the order holds. The flusher sends a batch that a pause left.
+  //
+  // What goes to the socket waits in `outbox`, in order: a send blocks for as long as the client takes to read, and a
+  // run goes on meanwhile.
   static constexpr auto kBatch = std::chrono::milliseconds(30);
   std::mutex out;  // the batch, and the order of what goes out
   std::vector<json> batch;
-  std::optional<json> progress;      // the newest run.progress of the batch
+  std::optional<json> progress;  // the newest run.progress of the batch
   static constexpr double kFrame = 1.0 / 30;  // s of sim time a scene.patch merges
-  json patched = json::array();      // the batch's scene.patch entities since patched_from, merged by id
+  json patched = json::array();  // the batch's scene.patch entities since patched_from, merged by id
   std::map<std::string, std::size_t> patched_at;
   std::optional<double> patched_from, patched_t;  // the run clock of the first and last patch merged
-  std::vector<json> patches;         // the batch's earlier merged patches, in order
-  std::string audience;              // the run the batch is of, when others may watch it
+  std::vector<json> patches;  // the batch's earlier merged patches, in order
+  std::string audience;  // the run the batch is of, when others may watch it
   std::chrono::steady_clock::time_point batch_since;
-  std::condition_variable_any wake;
+
+  static constexpr std::size_t kUnsent = 64 * 1024 * 1024;  // bytes waiting before a run waits for its client
+  static constexpr std::size_t kPrompt = 1024 * 1024;  // up to these, an emit off the run sees its message sent
+  static inline thread_local const std::stop_token* on_run = nullptr;  // a run's thread: what stops its run
+  std::mutex outbox_mutex;  // taken after `out`, never before it
+  std::condition_variable_any outbox_wake;
+  std::deque<std::string> outbox;
+  std::size_t unsent = 0;  // bytes in it and in flight
+  std::uint64_t taken = 0, gone = 0;  // messages taken into it (under `out` too), and gone from it
+  bool writing = false;  // one thread sends at a time: the order
+  /** The first that waits, to the socket (call with `lock` on `outbox_mutex` held, and nobody `writing`). */
+  void write_next(std::unique_lock<std::mutex>& lock) {
+    writing = true;
+    const std::string text = std::move(outbox.front());
+    outbox.pop_front();
+    lock.unlock();
+    if (!closed) send(text);
+    lock.lock();
+    unsent -= text.size();
+    ++gone;
+    writing = false;
+    outbox_wake.notify_all();
+  }
+  void queue(std::string text) {
+    std::lock_guard lock(outbox_mutex);
+    unsent += text.size();
+    ++taken;
+    outbox.push_back(std::move(text));
+    outbox_wake.notify_all();
+  }
+  // After an emit, `out` let go. A run's thread sends nothing: it goes on while the flusher does, and waits only while
+  // more than kUnsent waits, until its run is stopped. Another thread returns with its message sent, unless much waits:
+  // then it goes on, so the socket's thread still hears run.cancel.
+  void after_emit(std::uint64_t mine) {
+    std::unique_lock lock(outbox_mutex);
+    if (on_run) {
+      outbox_wake.wait(lock, *on_run, [this] { return unsent <= kUnsent || closed; });
+      return;
+    }
+    while (gone < mine && unsent <= kPrompt) {
+      if (writing) outbox_wake.wait(lock);
+      else write_next(lock);
+    }
+  }
   std::jthread flusher{[this](std::stop_token stop) {
-    std::unique_lock lock(out);
     while (!stop.stop_requested()) {
-      wake.wait_for(lock, stop, kBatch, [] { return false; });
-      if (pending() && std::chrono::steady_clock::now() - batch_since >= kBatch) flush();
+      {
+        std::unique_lock lock(outbox_mutex);
+        outbox_wake.wait_for(lock, stop, kBatch, [this] { return !outbox.empty() && !writing; });
+      }
+      {
+        std::lock_guard lock(out);
+        if (pending() && std::chrono::steady_clock::now() - batch_since >= kBatch) flush();
+      }
+      std::unique_lock lock(outbox_mutex);
+      while (!stop.stop_requested() && !writing && !outbox.empty()) write_next(lock);
     }
   }};
   struct Messages;  // the page's messages' handlers (on_message)
@@ -307,7 +361,10 @@ struct Session::State {
     versions_task = {};
     poster = {};
     flusher = {};
-    std::lock_guard lock(out);
+    std::lock_guard held(out);
+    std::unique_lock lock(outbox_mutex);
+    outbox_wake.wait(lock, [this] { return !writing; });
+    while (!outbox.empty()) write_next(lock);  // what the threads stopped here left
   }
 
   /** Send what the batch holds: one sample as itself, more as one `signals` (call with `out` held). */
@@ -326,13 +383,13 @@ struct Session::State {
   /** To this connection, and, a message of a run others may watch (`of`, which it then names), to them. */
   void deliver(const json& msg, const std::string& of) {
     if (of.empty()) {
-      if (!closed) send(msg.dump());
+      if (!closed) queue(msg.dump());
       return;
     }
     json named = msg;
     named["run"] = of;
     const auto text = std::make_shared<const std::string>(named.dump());
-    if (!closed) send(*text);
+    if (!closed) queue(*text);
     member.runs->send(of, named, text);
   }
   void flush() {
@@ -350,7 +407,16 @@ struct Session::State {
     std::optional<json> fitted;  // an older engine's schema, when the host gave one (set_schema_keys)
     if (const auto accepted = schema_keys()) fitted = fit_to_schema(given, *accepted);
     const json& msg = fitted ? *fitted : given;
-    std::lock_guard lock(out);
+    std::uint64_t mine = 0;
+    {
+      std::lock_guard lock(out);
+      add(msg, of);
+      mine = taken;
+    }
+    after_emit(mine);
+  }
+  /** `msg` into the batch, or, any other, after what the batch holds (call with `out` held). */
+  void add(const json& msg, const std::string& of) {
     const std::string type = msg.is_object() ? msg.value("type", "") : "";
     if (type == "signal" || type == "run.progress" || type == "scene.patch") {
       const auto now = std::chrono::steady_clock::now();
@@ -474,6 +540,10 @@ void Session::send_message(const json& message) { state_->emit(message); }
 
 void Session::close() {
   state_->closed = true;
+  {
+    std::lock_guard lock(state_->outbox_mutex);  // a run waiting for this client looks again
+    state_->outbox_wake.notify_all();
+  }
   if (state_->member.runs) state_->member.runs->leave(state_->member.connection);
 }
 
@@ -647,6 +717,7 @@ void Session::State::Messages::graph_run(const json& msg) {
                         claimed = std::move(claimed)](std::stop_token own) mutable {
     const std::stop_callback forwarded(own, [stopper]() mutable { stopper.request_stop(); });
     const std::stop_token stop = stopper.get_token();
+    State::on_run = &stop;
     // A finished run as it is said: who stopped it, when someone did; then the flow is free.
     auto finish = [&s, &others, &claimed](json said) {
       if (claimed) {
