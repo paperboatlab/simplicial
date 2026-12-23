@@ -577,6 +577,31 @@
       "fix": "Nothing to do."
     },
     {
+      "id": "simplicial.msg.example-in-hub",
+      "level": "done",
+      "from": "page",
+      "title": "Copied to {path}",
+      "detail": "in this hub",
+      "params": {
+        "path": "where it went, in the hub"
+      },
+      "meaning": "The example is copied into the shared hub, where it can change.",
+      "fix": "Nothing to do."
+    },
+    {
+      "id": "simplicial.msg.example-needs-host",
+      "level": "info",
+      "from": "page",
+      "title": "{name} is in the package {package}",
+      "detail": "the host doesn't have it, and can install it",
+      "params": {
+        "name": "the example",
+        "package": "the package"
+      },
+      "meaning": "An example of a package the host doesn't have has no files here to copy.",
+      "fix": "Ask the host to install the package."
+    },
+    {
       "id": "simplicial.msg.example-not-copied",
       "level": "error",
       "from": "page",
@@ -897,6 +922,25 @@
       },
       "meaning": "The paperboat command refused or failed; its words say why.",
       "fix": "Read them: they name what to change."
+    },
+    {
+      "id": "simplicial.msg.in-hub-already",
+      "level": "error",
+      "from": "server",
+      "title": "{name} is already in the hub",
+      "params": {
+        "name": "the folder"
+      },
+      "meaning": "A copy is made into a new folder only, and one of that name is there.",
+      "fix": "Use the one that is there, or ask the host to rename it."
+    },
+    {
+      "id": "simplicial.msg.copy-failed",
+      "level": "error",
+      "from": "server",
+      "title": "Paperboat couldn't copy it: the host's log says why",
+      "meaning": "The host's Paperboat refused or failed to copy an example into the shared hub.",
+      "fix": "Ask the host: the reason is where the shared hub runs."
     },
     {
       "id": "simplicial.msg.not-a-flow-file",

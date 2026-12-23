@@ -28,6 +28,8 @@ fs::path root_of(const std::string& cli, const std::string& uri);
 fs::path canonical_or_normal(const fs::path& p);
 fs::path opened_root();
 bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write);
+// The shared hub's folder, for a guest of it; empty when the page doesn't work in that hub.
+fs::path shared_root(const GatewayContext& gateway);
 
 // A request as its route gets it: `cli` for a route of this computer's own (Guard::here and in_root), `root` for one
 // that works in a hub or folder (in_root), and `gateway` when proxied through Paperboat's shared-hub gateway.

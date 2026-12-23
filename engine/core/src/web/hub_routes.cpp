@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <iostream>
 #include <functional>
 #include <fstream>
 #include <iomanip>
@@ -100,11 +101,42 @@ ix::HttpResponsePtr launcher(const Ask& a) {
 }
 
 ix::HttpResponsePtr example_list(const Ask& a) {
-  return respond(200, "application/json", hubs::examples(a.cli).dump());
+  const json all = hubs::examples(a.cli);
+  if (!a.gateway.active) return respond(200, "application/json", all.dump());
+  // a guest gets no path of this computer's, and nothing to install with
+  json safe = json::array();
+  for (const auto& e : all) {
+    json row = json::object();
+    for (const char* key : {"id", "name", "app", "description", "source", "package", "version"})
+      if (e.contains(key)) row[key] = e[key];
+    safe.push_back(std::move(row));
+  }
+  return respond(200, "application/json", safe.dump());
+}
+
+// A guest's Copy of an example: into a new folder at the top of the shared hub, never a place the guest names. What
+// Paperboat says names this computer's paths, so it stays in this server's log.
+ix::HttpResponsePtr copy_into_shared_hub(const Ask& a) {
+  const std::string id = query(a.request->uri, "id");
+  if (!query(a.request->uri, "to").empty()) return refuse(403, say("simplicial.msg.not-this-folder"));
+  const fs::path root = shared_root(a.gateway);
+  const std::string folder = id.substr(id.rfind('/') + 1);  // the copy's name, as `example copy` makes it
+  if (root.empty() || folder.empty() || !guest_path_allowed(root, folder, true))
+    return refuse(403, say("simplicial.msg.not-this-folder"));
+  std::error_code ec;
+  if (fs::exists(fs::symlink_status(root / folder, ec)))
+    return refuse(409, say("simplicial.msg.in-hub-already", {{"name", folder}}));
+  const json r = hubs::copy_example(a.cli, id, root.string(), /*open=*/false);
+  if (r.contains("error")) {
+    std::cerr << "simplicial: a guest's copy of " << id << " failed: " << r["error"].get<std::string>() << std::endl;
+    return refuse(502, say("simplicial.msg.copy-failed"));
+  }
+  return respond(200, "application/json", json{{"path", folder}}.dump());
 }
 
 ix::HttpResponsePtr example_open_or_copy(const Ask& a) {
   if (!posted(a.request)) return not_from_page();
+  if (a.gateway.active) return copy_into_shared_hub(a);
   const std::string id = query(a.request->uri, "id"), to = query(a.request->uri, "to");
   const json r = a.path.ends_with("/open") ? hubs::open_example(a.cli, id, to) : hubs::copy_example(a.cli, id, to);
   if (r.contains("install"))
@@ -545,14 +577,14 @@ std::vector<Route> hub_routes() {
       };
   return {
       {"/__paperboat/launcher", exact, here, launcher, false},
-      {"/__paperboat/examples", exact, here, example_list, false},
+      {"/__paperboat/examples", exact, here, example_list, true},
       {"/__paperboat/example/open", exact, here, example_open_or_copy, false},
-      {"/__paperboat/example/copy", exact, here, example_open_or_copy, false},
+      {"/__paperboat/example/copy", exact, here, example_open_or_copy, true},
       {"/__paperboat/station/", prefix, here, subject(station_route), false},
       {"/__paperboat/package/", prefix, here, subject(package_route), false},
       {"/__paperboat/subsystems", exact, here, subsystem_shelf, false},
       {"/__paperboat/workspace", exact, here, workspace_route, true},
-      {"/__paperboat/recent", exact, here, workspace_route, false},
+      {"/__paperboat/recent", exact, here, workspace_route, true},
       {"/__paperboat/settings", exact, here, workspace_route, false},
       {"/__paperboat/hubs", exact, here, hub_list, false},
       {"/__paperboat/hub/apps", exact, here, hub_apps_or_sessions, true},
