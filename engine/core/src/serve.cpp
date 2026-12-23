@@ -41,6 +41,20 @@ using namespace web;
 
 namespace {
 
+// A station a hub is shared with: the gateway's token is in its environment.
+bool shared_station() { return std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr; }
+
+// Who a connection is (paperboat#777's headers). Not shared: the one person here. From a gateway that says nothing of
+// them: each connection a person of its own.
+Person person_of(const ix::WebSocketHttpHeaders& headers, const std::string& connection) {
+  if (!shared_station()) return {};
+  Person person{.key = header_value(headers, "X-Paperboat-Session-Id"),
+                .name = decode(header_value(headers, "X-Paperboat-Person-Name")),
+                .color = std::atoi(header_value(headers, "X-Paperboat-Person-Color").c_str())};
+  if (person.key.empty()) person.key = "connection " + connection;
+  return person;
+}
+
 // Shared scratchpads serve the authenticated gateway only, including after a browser signs out.
 bool station_access(const ix::WebSocketHttpHeaders& headers) {
   if (!this_computer(headers)) return false;
@@ -79,6 +93,7 @@ struct Server::State {
   std::mutex mutex;  // never held while sending or waiting
   std::map<std::string, std::shared_ptr<Session>> sessions;  // by connection id; null while one is being made
   LiveLists live;  // Julix's variables, shared by every session
+  SharedRuns shared;  // the runs its connections watch: before nothing that a session needs as it ends
   std::unique_ptr<PackageWatch> packages;  // toolkits installed anywhere while it serves (paperboat#258)
   std::mutex ending_mutex;
   std::condition_variable ended;
@@ -169,6 +184,12 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
       guarded_http([&s](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>&) {
         if (!station_access(request->headers)) return refuse(403, say("simplicial.msg.not-here"));
         const std::string path = decode(request->uri.substr(0, request->uri.find('?')));
+        // the gateway's word that a session is over (paperboat#777): its runs stop now
+        if (path == "/_paperboat/revoke" && request->method == "POST" && shared_station()) {
+          const auto body = json::parse(request->body, nullptr, /*allow_exceptions=*/false);
+          if (body.is_object()) s.shared.revoke(body.value("sessionId", std::string()));
+          return respond(200, "text/plain", "");
+        }
         if (path == "/variables.remote") {
           json variables;
           std::string label;
@@ -203,7 +224,8 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
               [&s] {
                 std::lock_guard lock(s.mutex);
                 return s.live.merged;
-              }),
+              },
+              {.runs = &s.shared, .connection = id, .person = person_of(msg->openInfo.headers, id)}),
           [&s, id](Session* gone) { s.end(gone, id); });
       json remote_snapshot;
       std::string remote_label;
@@ -225,7 +247,10 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
         std::lock_guard lock(s.mutex);
         if (auto it = s.sessions.find(id); it != s.sessions.end()) gone = std::move(it->second), s.sessions.erase(it);
       }
-      if (gone) gone->close();
+      if (gone) {
+        gone->close();
+        s.shared.keep(id, std::move(gone));  // while a run it started goes on for others, or for its person's return
+      }
     } else if (msg->type == ix::WebSocketMessageType::Message) {
       std::shared_ptr<Session> session;  // kept while it answers, though its connection may end meanwhile
       {
@@ -265,6 +290,7 @@ std::string Server::start() {
   set_restart_handler([this] {
     StationManager::unregister_running_station(state_->port);
     state_->server.stop();
+    state_->shared.clear();
     state_->wait_ended();  // each run's record and results finished before the process goes
     exec_remembered_args();
   });
@@ -282,6 +308,7 @@ void Server::stop() {
     left.swap(state_->sessions);
   }
   left.clear();
+  state_->shared.clear();
   state_->wait_ended();
 }
 

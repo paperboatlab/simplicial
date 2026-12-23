@@ -157,6 +157,7 @@ add_executable(paperboat_tests
   remote_test.cpp
   server_test.cpp
   shared_station_test.cpp
+  shared_runs_test.cpp
   local_only_test.cpp
   shared_guest_test.cpp
   subsystems_test.cpp

@@ -354,6 +354,15 @@ export type ToolkitStatus = {
   busy?: "installing" | "updating" | "uninstalling";
 };
 
+/** Somebody who watches or runs on a station: one of a shared hub's people, or the one person of a station that isn't shared (no name or colour). */
+export type Person = {
+  /** Who, among this station's connections (hello.person). */
+  person: string;
+  name?: string;
+  /** Their colour in the hub, 1 to 5. */
+  color?: number;
+};
+
 export type GraphNode = {
   id: string;
   type: string;
@@ -828,6 +837,8 @@ export type ServerMsg =
     flows?: FlowType[];
     /** The station's WebAssembly plugins read the folder the page has open: the page sends `workspace` on connect and when it changes (the scratchpad, simplicial#412). */
     workspace?: boolean;
+    /** Who this connection is among those who watch runs, as a run's by.person says it. Present: the station takes flow.watch. */
+    person?: string;
   }
   | {
     type: "catalog";
@@ -842,12 +853,16 @@ export type ServerMsg =
     type: "scene";
     entities: Entity[];
     view?: View;
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "scene.patch";
     /** The run clock, s, of the state it brings (during a run). A replay puts the Station back at it. */
     t?: number;
     entities: EntityPatch[];
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "graph.load";
@@ -879,19 +894,39 @@ export type ServerMsg =
     values: Record<string, number | boolean | string>;
     error?: string;
     at?: string;
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "variables.patch";
     /** The variables that changed, by name, with their new values. */
     values: Record<string, number | boolean | string>;
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "run.queued";
     run: string;
+    /** The flow it is a run of, when others may watch it: as flow.watch named it. */
+    flow?: string;
+    /** Who started it. */
+    by?: Person;
+    /** Whose run is right before it in the queue (a shared hub). */
+    after?: Person;
   }
   | {
     type: "run.started";
     run: string;
+    /** The flow it is a run of, when others may watch it: as flow.watch named it. */
+    flow?: string;
+    /** Who started it. */
+    by?: Person;
+  }
+  | {
+    type: "run.starter";
+    run: string;
+    /** Present: the starter is gone, and the run stops in this many seconds unless their person shows the flow again. Absent: they are back. */
+    stops_in?: number;
   }
   | {
     type: "run.progress";
@@ -917,6 +952,8 @@ export type ServerMsg =
       /** Its signals: one per monitor input. */
       signals: number;
     };
+    /** Who stopped a run others may watch, when somebody did. */
+    stopped_by?: Person;
   }
   | {
     type: "run.sample_times";
@@ -972,7 +1009,7 @@ export type ServerMsg =
     type: "run.speed";
     /** Times real time (1: as the clock goes; 0: as fast as it can), as RunSettings.speed. */
     speed: number;
-    /** The run that took it (station → UI only). */
+    /** Station to UI: the run that took it. UI to station: the run to change, when this connection did not start it: its starter's alone. */
     run?: string;
   }
   | {
@@ -985,20 +1022,28 @@ export type ServerMsg =
     components?: VectorComponent[];
     /** The monitor's input this sample came in by, for one with several (a scope's a, b…). Absent: in. */
     port?: string;
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "signals";
     list: Extract<ServerMsg, { type: "signal" }>[];
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "node.state";
     node: string;
     state: NodeState;
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "node.progress";
     node: string;
     fraction: number;
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "metric";
@@ -1010,6 +1055,8 @@ export type ServerMsg =
     y: number;
     /** y's unit. */
     unit?: string;
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "monitor.state";
@@ -1021,6 +1068,8 @@ export type ServerMsg =
     v?: number;
     /** The input it is about, for a monitor of several. Absent: in. */
     port?: string;
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "frame";
@@ -1031,6 +1080,8 @@ export type ServerMsg =
     view?: [number, number, number, number];
     shapes?: FrameShape[];
     field?: FrameField;
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "log";
@@ -1039,6 +1090,8 @@ export type ServerMsg =
     node?: string;
     /** The message's id in Simplicial's catalogue (web/src/messages.ts), when the engine said one of its own: the page's toast of it links its page in the docs. */
     msg?: string;
+    /** The run it is of, on a run that others may watch (flow.watch). */
+    run?: string;
   }
   | {
     type: "toolkits.status";
@@ -1105,18 +1158,29 @@ export type ClientMsg =
   }
   | {
     type: "run.cancel";
+    /** The run to stop: one this connection started, or one of the flow it shows. Absent: its own. */
+    run?: string;
   }
   | {
     type: "run.speed";
     /** Times real time (1: as the clock goes; 0: as fast as it can), as RunSettings.speed. */
     speed: number;
-    /** The run that took it (station → UI only). */
+    /** Station to UI: the run that took it. UI to station: the run to change, when this connection did not start it: its starter's alone. */
     run?: string;
   }
   | {
     type: "input";
     key: string;
     down: boolean;
+    /** The run the key is for, when this connection shows it and did not start it: its starter's alone. */
+    run?: string;
+  }
+  | {
+    type: "flow.watch";
+    /** As graph.run's flow_file says it; empty for a flow that isn't saved. */
+    flow: string;
+    /** The same flow by another name (Save, Save as): this connection's run goes with it. */
+    renamed?: boolean;
   }
   | {
     type: "station.restart";
