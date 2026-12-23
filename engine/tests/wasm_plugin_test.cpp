@@ -112,10 +112,9 @@ std::string bits(double v) {
 Run run(const tk::Registry& registry, const json& graph, double duration, double dt = 0.01,
         const std::string& solver = "rk4") {
   const tk::Catalog catalog = tk::load_descriptor(kDescriptor, registry);
-  const core::Station station{
-      .engine = "abi",
-      .catalog = &catalog,
-      .run = {.dt = dt, .duration = duration, .real_time = false, .solver = solver}};
+  const core::Station station{.engine = "abi",
+                              .catalog = &catalog,
+                              .run = {.dt = dt, .duration = duration, .real_time = false, .solver = solver}};
   Run out;
   out.status = core::run(
       "r", graph, nullptr, station,
