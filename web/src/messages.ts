@@ -859,8 +859,8 @@ export const MESSAGES = msg([
     from: "server",
     title: "{name} is already in the hub",
     params: { name: "the folder" },
-    meaning: "A copy is made into a new folder only, and one of that name is there.",
-    fix: "Use the one that is there, or ask the host to rename it.",
+    meaning: "A copy or a new package goes into a new folder only, and one of that name is there.",
+    fix: "Use the one that is there, pick another name, or ask the host to rename it.",
   },
   {
     id: "simplicial.msg.copy-failed",
