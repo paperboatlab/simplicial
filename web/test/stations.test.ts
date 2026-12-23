@@ -4,6 +4,7 @@ import {
   candidates,
   connectedSharedScratchpad,
   othersScratchpad,
+  patience,
   sameRunningStation,
   sharedPackageChoices,
   sharedStationChoices,
@@ -128,4 +129,17 @@ test("shared selection combines fresh visible packages with active stations by e
     { name: "motor", path: "stations/one.pst", version: "1", sha256: "a".repeat(64) },
     { name: "motor", path: "stations/two.pst", version: "1", sha256: "b".repeat(64) },
   ]);
+});
+
+test("a station on record gets longer to say hello than a port that may hold anything (#616)", () => {
+  const running = [
+    { engine: "cart", port: 51302 },
+    { engine: "paperboat", port: 51303 },
+  ];
+  assert.equal(patience("ws://localhost:51302", running), 30_000);
+  assert.equal(patience("ws://127.0.0.1:51302", running), 30_000);
+  assert.equal(patience("ws://localhost:51303", running), 4000, "it listens, with no record");
+  assert.equal(patience("ws://localhost:51304", running), 4000, "nothing there");
+  assert.equal(patience("ws://lab-pc:51302", running), 4000, "another computer's");
+  assert.equal(patience("ws://localhost:51302", null), 4000, "no server to ask");
 });

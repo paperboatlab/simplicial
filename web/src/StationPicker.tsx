@@ -8,6 +8,7 @@ import { say } from "./messages.ts";
 import {
   candidates,
   othersScratchpad,
+  patience,
   probe,
   recent,
   sharedPackageChoices,
@@ -203,7 +204,7 @@ export function useStations(
     const running = runningStations();
     void Promise.all(
       all.map(async (u) => {
-        const f = await probe(u);
+        const f = await probe(u, patience(u, await running));
         const other = !!f && u !== current && othersScratchpad(f, await running);
         if (!f || !live) return;
         if (other) setOthers((l) => [...new Set([...l, u.slice(u.lastIndexOf(":") + 1)])]);
