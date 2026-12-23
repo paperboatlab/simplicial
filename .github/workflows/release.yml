@@ -60,7 +60,7 @@ jobs:
     runs-on: macos-15  # Xcode 16.3+: libc++ with std::jthread
     timeout-minutes: 60  # the engine from nothing, Wasmtime and the page
     env:
-      CMAKE_OSX_DEPLOYMENT_TARGET: "14.0"
+      MACOSX_DEPLOYMENT_TARGET: "14.0"  # the name CMake, the compiler and the linker read (#654)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: python3 scripts/check_version.py --tag "$GITHUB_REF_NAME"
@@ -85,6 +85,12 @@ jobs:
           other=$(for f in $top/bin/simplicial-engine $top/bin/paperboat-scratchpad $top/lib/*.dylib; do otool -L "$f" | tail -n +2; done |
             grep -vE '^\s+(/usr/lib/|/System/Library/|@rpath/|@loader_path/)' || true)
           [ -z "$other" ] || { echo "it links outside itself and the system:"; echo "$other"; exit 1; }
+          # and every binary in it says macOS 14.0: a build without the target takes the runner's own version (#654)
+          find $top -type f | while read -r f; do
+            case $(file -b "$f") in Mach-O*) ;; *) continue ;; esac
+            minos=$(otool -l "$f" | awk '$1 == "minos" { print $2 }')
+            [ "$minos" = 14.0 ] || { echo "$f is built for macOS ${minos:-?}, not 14.0"; exit 1; }
+          done
           $top/bin/simplicial-engine --help > /dev/null
           tar -czf $top-darwin-arm64.tar.gz $top
           echo "TARBALL=$top-darwin-arm64.tar.gz" >> $GITHUB_ENV
