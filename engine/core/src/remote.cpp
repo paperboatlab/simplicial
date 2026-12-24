@@ -576,6 +576,9 @@ struct RemoteRuntime::State {
     json args = {{"runtime", runtime},
                  {"mode", "station"},
                  {"project", fs::absolute(project).string()},
+                 // nobody else's: one that another start of this station uses has its modules as they were before an
+                 // edit (paperboat#917). A paperboatd before 0.15 ignores it, and they share one as before
+                 {"own", true},
                  {"owner", "simplicial:" + fs::absolute(project).string()}};
     // an example's station: paperboatd keeps the runtime from writing into it, on every backend (paperboat#85;
     // an older paperboatd ignores it, and only its containers mount the project read-only)

@@ -259,6 +259,34 @@ test("with no file, Choose a station shows, and picking one opens it", {
   }
 });
 
+// A station whose hello takes longer than the 4 s an unknown port gets, as in a container (#616): held still meanwhile,
+// it listens and says nothing.
+test("a station on record that is slow to answer is waited for, never said not to be there", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const { page, base, station, run: records, stop } = await start("picker-slow");
+  const { pid } = JSON.parse(fs.readFileSync(path.join(records, `station-${station}.json`), "utf8")) as { pid: number };
+  try {
+    const { cmd, run, until } = page;
+    process.kill(pid, "SIGSTOP");
+    await cmd("Page.navigate", { url: `${base}/` });
+    await until("Choose a station", picker, 20000);
+    const notes = `[...document.querySelectorAll(".stations-note")].map((n) => n.textContent).join(" ")`;
+    await sleep(7000);
+    assert.match(await run<string>(notes), /Looking on this machine/, "still looking after 7 s");
+    process.kill(pid, "SIGCONT");
+    await until(
+      "our station in the list, with no Look again",
+      `[...document.querySelectorAll(".stations-row .stations-url")].some((e) => e.textContent === "localhost:${station}")`,
+      20000,
+    );
+  } finally {
+    process.kill(pid, "SIGCONT"); // a process held still doesn't end
+    await stop();
+  }
+});
+
 // #574: a scratchpad on the scratchpad's port that this Simplicial has no record of is another Simplicial's. Choose a
 // station doesn't list it, and a flow on the scratchpad says who has the port, not that it can't be found.
 test("another Simplicial's scratchpad on port 51301 isn't taken for this one's", {
