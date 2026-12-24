@@ -7,7 +7,8 @@ import { canonical, ordinaryDocument } from "./flow/liveGraph.ts";
 import { useProjectHistory, type HistoryOptions } from "./flow/projectHistory.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
 import type { StationFlow } from "./protocol.ts";
-import { clearAutosave, loadAutosave, saveAutosave, type Stored } from "./project.ts";
+import type { Root } from "./hubs.ts";
+import { autosaveKey, clearAutosave, keptWork, loadAutosave, saveAutosave, type Stored } from "./project.ts";
 
 /** A question before something is replaced, and its answers; the last is the safe one (Esc). `looked`: where it looked (E1). */
 export type Notice = {
@@ -26,8 +27,12 @@ const SETTLED_MS = 60;
 const collapsed = (doc: StationFlow) => ({ ...doc, flow: collapseLinks(doc.flow) });
 
 export function useProject(
-  /** The station's name (hello.engine): unsaved work is kept per station. */
+  /** The station's name (hello.engine), and the hub or folder the flow is in, else the window's (null: neither;
+   *  undefined: not known yet). Unsaved work is kept, offered and cleared for the two together. */
   engine: string,
+  at: Root | null | undefined,
+  /** All of the station's starter is here: graph.load, its last message. */
+  started: boolean,
   /** The project as the page holds it now, and what it is made of (it is taken again when one changes). */
   snapshot: () => StationFlow,
   parts: unknown[],
@@ -38,9 +43,14 @@ export function useProject(
   original: StationFlow | null,
   canvas: HistoryOptions,
   copyBoard: boolean,
+  /** An example's window: nothing in it can be saved. */
+  example: boolean,
 ) {
   const view = useMemo(snapshot, parts);
-  const [baseline, setBaseline] = useState<{ view: StationFlow; key: string } | null>(null);
+  // `kept`: where this flow's unsaved work is kept. It is the flow's from when it was taken: a window that goes to
+  // another folder still shows the flow before for a while, and that one's work is not the new folder's.
+  const [baseline, setBaseline] = useState<{ view: StationFlow; key: string; kept: string } | null>(null);
+  const place = at === undefined ? undefined : autosaveKey(engine, at);
   const savedView = baseline?.view;
   const live = !!canvas.live;
   const history = useProjectHistory(canvas, view.flow, original?.flow, !!baseline);
@@ -74,7 +84,8 @@ export function useProject(
   const [opening, setOpening] = useState(false);
   const [changed, setChanged] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const checked = useRef("");
+  const checked = useRef(""); // the place whose kept work has been looked at
+  const chosen = useRef(false); // a flow was opened on purpose (the address's): the window starts with no offer over it
   // Until a receipt arrives either the previous or the submitted view
   // could be on disk. Undo can return to the former while the POST waits.
   const [submitted, setSubmitted] = useState<string | null>(null);
@@ -104,7 +115,7 @@ export function useProject(
     reset();
     setChanged(changed);
     setOpening(true);
-    checked.current = engine;
+    chosen.current = true;
   }
   useEffect(() => {
     reset();
@@ -112,7 +123,8 @@ export function useProject(
     setOpening(false);
   }, [engine]);
   useEffect(() => {
-    if (!engine || baseline !== null) return;
+    // A station's own starter is recorded only once all of it is here, however long it takes (#418).
+    if (!engine || place === undefined || baseline !== null || !(opening || started)) return;
     // Wait for the loaded canvas, linked blocks and wires to settle. Another flow may be opened before this fires, and
     // before React cancels it: `view` is then the flow before, not to be recorded as the new one's saved state. Read the
     // owner here, not in the render: the effect above may have just reset it.
@@ -120,20 +132,27 @@ export function useProject(
     const t = window.setTimeout(
       () => {
         if (owner.current !== of) return;
-        setBaseline({ view, key });
+        setBaseline({ view, key, kept: place });
         setOpening(false);
       },
       opening ? SETTLED_MS : 500,
     );
     return () => window.clearTimeout(t);
-  }, [engine, key, baseline, opening, openings]);
+  }, [engine, place, started, key, baseline, opening, openings]);
 
-  // Unsaved work is kept as it happens. Check for an older recovery copy
-  // before clearing anything on first load, including the render that offers it.
+  // Unsaved work is kept as it happens. Coming to a place (after a reload, or in another folder), what it has from
+  // before is offered back first, and nothing is cleared until that is answered, nor in the render that offers it.
   useEffect(() => {
-    if (!savedView || live || checked.current !== engine || notice) return;
-    if (!dirty) return void clearAutosave(engine);
-    saveAutosave(engine, {
+    if (!engine || !baseline) return;
+    const { kept } = baseline;
+    if (checked.current !== kept) {
+      const over = !checked.current && chosen.current;
+      checked.current = kept;
+      if (!over && offer(kept)) return;
+    }
+    if (live || notice) return;
+    if (!dirty) return void clearAutosave(kept);
+    saveAutosave(kept, {
       name,
       savedAt: Date.now(),
       project: file,
@@ -141,16 +160,18 @@ export function useProject(
       copyOnly: copyOnly || !!projection.error,
       pendingWrite: pendingWrite || undefined,
     });
-  }, [key, dirty, live, savedView, pendingWrite, copyOnly]);
+  }, [engine, baseline, key, dirty, live, pendingWrite, copyOnly]);
 
-  // After a reload: the work this station had unsaved, offered back once the starter has settled.
-  useEffect(() => {
-    if (baseline === null || checked.current === engine) return;
-    checked.current = engine;
-    const s = loadAutosave(engine);
-    if (!s) return;
+  /** Offers what was kept in the place `kept`, and says whether there was any that isn't what is open. */
+  function offer(kept: string): boolean {
+    const found = keptWork(engine, kept);
+    if (!found) return false;
+    const { work: s, from } = found;
     const incomplete = s.copyOnly !== false;
-    if (!s.pendingWrite && !incomplete && canonical(s.project) === canonical(file)) return void clearAutosave(engine);
+    if (!s.pendingWrite && !incomplete && canonical(s.project) === canonical(file)) {
+      clearAutosave(from);
+      return false;
+    }
     setNotice({
       title: "Restore your last session?",
       text: [`“${s.name}” had changes that weren't saved (${ago(s.savedAt, Date.now())}).`],
@@ -161,14 +182,21 @@ export function useProject(
           run: () => {
             opened(true);
             setCopyOnly(incomplete);
-            restore(s);
+            if (s.placed) return restore(s);
+            // An older version's, from a folder it doesn't name: a new flow with no file, so that Save asks where to,
+            // kept in this place from now on. An example's window can't save it: there it stays for the next one too.
+            const copy = { ...s, name: "Untitled" };
+            if (!example) saveAutosave(kept, copy);
+            if (!example && from !== kept && loadAutosave(kept)) clearAutosave(from);
+            restore(copy);
           },
         },
-        { label: "Discard", run: () => clearAutosave(engine) },
+        { label: "Discard", run: () => clearAutosave(from) },
         { label: "Not now" },
       ],
     });
-  }, [baseline, engine]); // eslint-disable-line react-hooks/exhaustive-deps -- once per station
+    return true;
+  }
 
   return {
     dirty,
@@ -192,7 +220,8 @@ export function useProject(
     opened,
     /** The flow is being replaced or left without its edits (Don't save): their recovery copy goes. */
     discard() {
-      if (!live) clearAutosave(engine);
+      const kept = baseline?.kept ?? place;
+      if (!live && kept) clearAutosave(kept);
     },
     beginSave() {
       if (owner.current !== session) throw new Error("Another flow is open.");
@@ -211,15 +240,18 @@ export function useProject(
     },
     // The closure belongs to the render submitted to the writer. Newer
     // edits stay dirty and keep their recovery copy until their own Save.
-    saved() {
-      setBaseline({ view, key });
+    // `to`: the hub or folder it was written in, whose flow it is from now on.
+    saved(to?: Root) {
+      const kept = baseline?.kept ?? place ?? autosaveKey(engine, null);
+      const now = to ? autosaveKey(engine, to) : kept;
+      setBaseline({ view, key, kept: now });
       setCopyOnly(false);
       setUncertain(false);
       setOpening(false);
       setChanged(false);
-      if (key !== latest.current) return false;
-      clearAutosave(engine);
-      return true;
+      const clean = key === latest.current;
+      if (clean || now !== kept) clearAutosave(kept); // written elsewhere: newer edits are kept there
+      return clean;
     },
   };
 }

@@ -205,11 +205,12 @@ TEST_CASE("StationManager trusts only its own records, and lists only stations o
     const char* v = std::getenv(name);
     return v ? std::optional<std::string>(v) : std::nullopt;
   };
-  const auto own = kept("PAPERBOAT_RUNTIME_DIR"), xdg = kept("XDG_RUNTIME_DIR");
+  const auto own = kept("PAPERBOAT_RUNTIME_DIR");
   const fs::path tmp = fs::temp_directory_path() / ("pb-test-records-" + std::to_string(getpid()));
   fs::remove_all(tmp);
-  unsetenv("PAPERBOAT_RUNTIME_DIR");
-  setenv("XDG_RUNTIME_DIR", tmp.c_str(), 1);
+  // named, or the listing also looks at whatever listens on this computer's station ports (51301 to 51335), and the port
+  // the system gives the station below can be one of them
+  setenv("PAPERBOAT_RUNTIME_DIR", (tmp / "paperboat").c_str(), 1);
 
   // a station listening on a port of its own
   const int sock = socket(AF_INET, SOCK_STREAM, 0);
@@ -335,7 +336,6 @@ TEST_CASE("StationManager trusts only its own records, and lists only stations o
   close(sock);
   fs::remove_all(tmp);
   own ? setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : unsetenv("PAPERBOAT_RUNTIME_DIR");
-  xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
 }
 
 TEST_CASE("StationManager check_station validates missing vs valid descriptors") {
@@ -2292,6 +2292,147 @@ fs::path find_cli() {
   return fs::is_regular_file(beside) ? beside : fs::path{"bin/paperboat"};
 }
 }  // namespace
+
+// A start the page asks for takes its port, and its package a host, as it is answered: its own process has written
+// nothing yet, and another that arrives meanwhile must see both. Packages of one file name unpack into one folder, so
+// each start has it until its station serves (#655).
+TEST_CASE("station/start gives starts that arrive together a port each, and one package one host (#655)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_port_claim_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path cli = find_cli(), hub = root / "hub", app = root / "app", launched = root / "launched.txt";
+  REQUIRE(fs::is_regular_file(cli));
+  // an app folder of its own for the page server: the page, the marks of an engine root, and the packer it reads a
+  // .pst with
+  fs::create_directories(app / "web" / "dist");
+  std::ofstream(app / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(app / "commands.toml") << "";
+  fs::create_directories(app / "engine" / "toolkit");
+  fs::create_directory_symlink(tk::find_repo_root() / "scripts", app / "scripts");
+  const fs::path paperboat = fake_paperboat(root / "paperboat", "build");
+  // two packages of one name, at two paths, that differ in what they hold
+  const auto package =
+      [&](const std::string& at, int k) {
+        const fs::path src = root / "source" / at / "tiny";
+        fs::create_directories(src);
+        std::ofstream(src / "station.toml")
+            << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\n"
+               "language = \"cpp\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
+        std::ofstream(src / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n# k = " << k << "\n";
+        std::ofstream(src / "main.cpp") << "int main() {}\n";
+        std::ofstream(src / "CMakeLists.txt") << "project(tiny CXX)\n";
+        fs::create_directories(hub / at);
+        REQUIRE(pack_with(paperboat, src, hub / at / "tiny.pst").value("ok", false));
+      };
+  package("a", 1);
+  package("b", 3);
+  package("c", 5);
+  // the station host: it says which port it got and what it read in its folder, then registers as a station does
+  const fs::path host = root / "host.sh";
+  std::ofstream(host) << "#!/bin/sh\n"
+                         "while [ $# -gt 0 ]; do [ \"$1\" = --port ] && port=$2; shift; done\n"
+                         "echo \"$$ $port $(grep -o 'k = [0-9]' descriptor.toml)\" >> \""
+                      << launched.string()
+                      << "\"\n"
+                         "echo \"{\\\"port\\\": $port, \\\"pid\\\": $$}\" > "
+                         "\"$PAPERBOAT_RUNTIME_DIR/station-$port.json\"\n"
+                         "exec sleep 60\n";
+  fs::permissions(host, fs::perms::owner_all);
+
+  const int web = core::StationManager::find_free_port(23000, 23999);
+  const int server = core::ProcessRunner::run_detached(
+      {cli.string(), "web", "start", "--port", std::to_string(web), "--folder", hub.string()}, app,
+      {{"PAPERBOAT_ROOT", app.string()},
+       {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+       {"PAPERBOAT_BIN", paperboat.string()},
+       {"PAPERBOAT_STATION", host.string()},
+       {"PAPERBOAT_RUNTIME_DIR", core::StationManager::runtime_dir().string()},
+       {"HOME", (root / "home").string()},
+       {"PAPERBOAT_HOME", (root / "home" / "paperboat").string()}},
+      root / "web.log");
+  REQUIRE(server > 0);
+  std::vector<int> ports;  // every port a start was given: its processes are stopped at the end
+  struct Stop {
+    int server;
+    const std::vector<int>& ports;
+    fs::path launched, root;
+    ~Stop() {
+      for (const auto& start : core::StationManager::list_starting_stations())
+        if (std::ranges::find(ports, start.port) != ports.end()) core::ProcessRunner::kill_pgid(start.pid);
+      for (const auto& line : lines_of(launched)) core::ProcessRunner::kill_pid(std::stoi(line));
+      for (const int port : ports) core::StationManager::unregister_running_station(port);
+      core::ProcessRunner::kill_pgid(server);
+      std::error_code gone;
+      fs::remove_all(root, gone);
+    }
+  } const stop{server, ports, launched, root};
+
+  const auto start = [web, &hub](const std::string& package_path) {
+    const std::string request = "POST /__paperboat/station/start?folder=" + hub.string() + "&path=" + package_path +
+                                " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(web) +
+                                "\r\nX-Paperboat-Page: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    std::string answer;
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(web));
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
+      (void)::send(fd, request.data(), request.size(), 0);
+      char buf[4096];
+      for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) answer.append(buf, static_cast<std::size_t>(n));
+    }
+    ::close(fd);
+    const auto at = answer.find("\"port\":");
+    return at == std::string::npos ? 0 : std::atoi(answer.c_str() + at + 7);
+  };
+  for (int i = 0; i < 100 && !core::StationManager::is_port_listening(web); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  REQUIRE(core::StationManager::is_port_listening(web));
+
+  const auto together = [&](const std::string& one, const std::string& other) {
+    std::pair<int, int> got;
+    std::thread first([&] { got.first = start(one); });
+    got.second = start(other);
+    first.join();
+    ports.insert(ports.end(), {got.first, got.second});
+    return got;
+  };
+
+  // what the hosts launched so far read, by port, once there are `count` of them
+  const auto hosts = [&](std::size_t count) {
+    for (int i = 0; i < 1200 && lines_of(launched).size() < count; ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    std::this_thread::sleep_for(std::chrono::seconds(1));  // one host too many would be up by now
+    std::multimap<int, std::string> out;
+    for (const auto& line : lines_of(launched)) {
+      std::istringstream in(line);
+      int pid = 0, port = 0;
+      std::string read;
+      in >> pid >> port;
+      std::getline(in >> std::ws, read);
+      out.emplace(port, read);
+    }
+    return out;
+  };
+
+  const auto same = together("c/tiny.pst", "c/tiny.pst");
+  REQUIRE(same.first > 0);
+  CHECK(same.second == same.first);  // one package, one host
+  CHECK(hosts(1).size() == 1);
+
+  const auto two = together("a/tiny.pst", "b/tiny.pst");  // neither has a host that listens yet
+  REQUIRE(two.first > 0);
+  REQUIRE(two.second > 0);
+  CHECK(two.first != two.second);
+  CHECK(two.first != same.first);
+  CHECK(two.second != same.first);
+  const auto read = hosts(3);
+  REQUIRE(read.count(two.first) == 1);  // each started, and read its own package
+  REQUIRE(read.count(two.second) == 1);
+  CHECK(read.find(two.first)->second == "k = 1");
+  CHECK(read.find(two.second)->second == "k = 3");
+}
 
 TEST_CASE("a --port that is not a port number is an error, not an uncaught exception (#191)") {
   const fs::path cli = find_cli();
