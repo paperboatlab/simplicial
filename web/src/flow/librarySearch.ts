@@ -20,7 +20,7 @@ export function groupsOf(blocks: BlockDef[]): string[] {
 /** What the card's tag says: a step block is "step", else the station's kind. */
 export const kindWord = (b: BlockDef) => (hasStepPorts(b) ? "step" : b.kind);
 
-/** Best matches first (the kit's rank): the name starting with the query, a word of it, the name containing it, then
+/** Best matches first (the kit's rank): the name, then names that start with the query, then names with its words, then
  *  the rest (description, group, kind, ports and params). */
 export function findBlocks(blocks: BlockDef[], query: string): BlockDef[] {
   return rank(blocks, query, (b) => [

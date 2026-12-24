@@ -61,16 +61,16 @@ function readBack(file: string): Read {
 
 const SCOPE = `document.querySelector(".pg-board figure.scope")`;
 const setName = (page: Page, value: string) =>
-  page.run(`(() => { const i = document.querySelector('.save-results input[aria-label="Name"]');
+  page.run(`(() => { const i = document.querySelector('.save-run input[aria-label="Name"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${JSON.stringify(value)});
     i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
 /** A switch of the dialog by its name: on or off, null when it isn't there. */
 const checked = (page: Page, label: string) =>
   page.run<boolean | null>(
-    `(() => { const s = document.querySelector('.save-results [role="switch"][aria-label=${JSON.stringify(label)}]'); return s ? s.getAttribute("aria-checked") === "true" : null; })()`,
+    `(() => { const s = document.querySelector('.save-run [role="switch"][aria-label=${JSON.stringify(label)}]'); return s ? s.getAttribute("aria-checked") === "true" : null; })()`,
   );
 const flip = (page: Page, label: string) =>
-  page.run(`document.querySelector('.save-results [role="switch"][aria-label=${JSON.stringify(label)}]').click()`);
+  page.run(`document.querySelector('.save-run [role="switch"][aria-label=${JSON.stringify(label)}]').click()`);
 const THEMES = JSON.stringify({ version: 1, theme: "light", scale: 1 });
 
 test("Save results: the run's results saved and read back; the Scope's settings, zoom, cursors and trigger", {
@@ -96,7 +96,7 @@ test("Save results: the run's results saved and read back; the Scope's settings,
 
     // before a run Save results says why it can't
     await page.key("s", "KeyS", 83, CTRL | ALT);
-    assert.equal(await run<boolean>(`!!document.querySelector(".save-results")`), false, "no dialog without a run");
+    assert.equal(await run<boolean>(`!!document.querySelector(".save-run")`), false, "no dialog without a run");
 
     await page.key("r", "KeyR", 82, CTRL);
     await until("the run's end", `document.querySelector(".run-state")?.dataset.status === "done"`, 60000);
@@ -173,17 +173,17 @@ test("Save results: the run's results saved and read back; the Scope's settings,
 
     // Run › Save results (Ctrl Alt S): every monitor, the whole run, into the folder
     await page.key("s", "KeyS", 83, CTRL | ALT);
-    await until("Save results", `document.querySelector(".save-results")`);
+    await until("Save results", `document.querySelector(".save-run")`);
     assert.equal(
-      await run<string>(`document.querySelector('.save-results input[aria-label="Name"]').value`),
+      await run<string>(`document.querySelector('.save-run input[aria-label="Name"]').value`),
       "runs/motor.pbr",
     );
     assert.equal(await checked(page, "Every monitor"), true);
     assert.equal(await checked(page, "Only the visible range"), null, "no range from the notch");
-    await click(".save-results .key", "Save");
+    await click(".save-run .key", "Save");
     const whole = path.join(folder, "runs", "motor.pbr");
     await waitFor("the results file", () => fs.existsSync(whole), 20000);
-    await until("the dialog closed", `!document.querySelector(".save-results")`);
+    await until("the dialog closed", `!document.querySelector(".save-run")`);
     await until(
       "the toast",
       `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Saved runs/motor.pbr"))`,
@@ -211,26 +211,26 @@ test("Save results: the run's results saved and read back; the Scope's settings,
     await click(".pg-board .scope-keys button", "⋯");
     await until("the Scope's ⋯", `${SCOPE}.querySelector(".scope-pop")`);
     await click(".pg-board .scope-pop .opt", "Save results…");
-    await until("Save results", `document.querySelector(".save-results")`);
+    await until("Save results", `document.querySelector(".save-run")`);
     assert.equal(await checked(page, "Every monitor"), false);
     assert.deepEqual(
       await run<string[]>(
-        `[...document.querySelectorAll('.save-results [aria-label="Monitors"] label')].filter((l) => l.querySelector("input").checked).map((l) => l.textContent.trim())`,
+        `[...document.querySelectorAll('.save-run [aria-label="Monitors"] label')].filter((l) => l.querySelector("input").checked).map((l) => l.textContent.trim())`,
       ),
       ["scope"],
     );
     await setName(page, "runs/motor-detail.pbr");
     const shown = await run<string>(
-      `[...document.querySelectorAll(".save-results .set-row")].find((r) => r.textContent.startsWith("Only the visible range")).querySelector("small").textContent`,
+      `[...document.querySelectorAll(".save-run .set-row")].find((r) => r.textContent.startsWith("Only the visible range")).querySelector("small").textContent`,
     );
     await flip(page, "Only the visible range");
     await flip(page, "Parameters");
     assert.equal(await checked(page, "Only the visible range"), true);
     assert.equal(await checked(page, "Parameters"), false);
-    await click(".save-results .key", "Save");
+    await click(".save-run .key", "Save");
     const detail = path.join(folder, "runs", "motor-detail.pbr");
     await waitFor("the detail file", () => fs.existsSync(detail), 20000);
-    await until("the dialog closed", `!document.querySelector(".save-results")`);
+    await until("the dialog closed", `!document.querySelector(".save-run")`);
     const some = readBack(detail);
     assert.deepEqual(some.signals, ["scope.a", "scope.b"]);
     assert.ok(some.rows < all.rows, `the time shown only (${some.rows} of ${all.rows} rows)`);
@@ -247,7 +247,7 @@ test("Save results: the run's results saved and read back; the Scope's settings,
   }
 });
 
-const DIALOG = `document.querySelector(".save-results")`;
+const DIALOG = `document.querySelector(".save-run")`;
 /** Where focus is, as a word: the dialog's field or key by its name, or "outside" when it is not in a dialog. */
 const focused = (page: Page) =>
   page.run<string>(
@@ -281,7 +281,7 @@ test("Save results: the kit's parts in light and dark, a modal, and a taken name
     await until("Save results", DIALOG);
 
     assert.equal(
-      await run<number>(`${DIALOG}.querySelectorAll('[class*="save-results-"]').length`),
+      await run<number>(`${DIALOG}.querySelectorAll('[class*="save-run-"]').length`),
       0,
       "no class of its own",
     );
@@ -348,7 +348,7 @@ test("Save results: the kit's parts in light and dark, a modal, and a taken name
 
     // a name that is taken: asks first, Cancel the default; nothing is written until Replace
     await setName(page, "runs/motor.pbr");
-    await click(".save-results .key", "Save");
+    await click(".save-run .key", "Save");
     await until(
       "the question",
       `[...document.querySelectorAll(".dialog")].some((d) => d.getAttribute("aria-label") === "Replace the file?")`,
@@ -373,12 +373,12 @@ test("Save results: the kit's parts in light and dark, a modal, and a taken name
     await until("the question closed", `!document.querySelector('.dialog[aria-label="Replace the file?"]')`);
     assert.ok(await run<boolean>(`!!${DIALOG}`), "the dialog is still open after Cancel");
     assert.equal(fs.readFileSync(taken, "utf8"), "an earlier run", "not replaced");
-    await click(".save-results .key", "Save");
+    await click(".save-run .key", "Save");
     await until("the question", `document.querySelector('.dialog[aria-label="Replace the file?"]')`);
     await page.key("Escape", "Escape", 27); // Esc is Cancel too
     await until("the question closed", `!document.querySelector('.dialog[aria-label="Replace the file?"]')`);
     assert.equal(fs.readFileSync(taken, "utf8"), "an earlier run", "not replaced");
-    await click(".save-results .key", "Save");
+    await click(".save-run .key", "Save");
     await until("the question", `document.querySelector('.dialog[aria-label="Replace the file?"]')`);
     await click(".dialog .key", "Replace");
     await waitFor("the file replaced", () => fs.readFileSync(taken).subarray(0, 2).toString() === "PK", 20000);
@@ -390,7 +390,7 @@ test("Save results: the kit's parts in light and dark, a modal, and a taken name
     fs.chmodSync(taken, 0o444);
     await page.key("s", "KeyS", 83, CTRL | ALT);
     await until("Save results", DIALOG);
-    await click(".save-results .key", "Save");
+    await click(".save-run .key", "Save");
     await until("the refusal", `${DIALOG}.querySelector(".dialog-foot .field-error")`);
     assert.match(
       await run<string>(`${DIALOG}.querySelector(".dialog-foot .field-error").textContent`),
@@ -464,12 +464,12 @@ test("Save results: a range with no sample and a read-only folder are said, and 
       const [from, to] = (await run<string>(`${rangeRow}.textContent`)).split(/ – | s/).map(Number);
       between = Math.ceil(from) > to;
       if (between) break;
-      await click(".save-results .key", "Cancel");
+      await click(".save-run .key", "Cancel");
       await until("the dialog closed", `!${DIALOG}`);
     }
     assert.ok(between, "the Scope shows no sample");
     await flip(page, "Only the visible range");
-    await click(".save-results .key", "Save");
+    await click(".save-run .key", "Save");
     await until("no samples, beside the range", `${rangeRow}.querySelector(".field-error")`);
     assert.match(await run<string>(`${rangeRow}.textContent`), /^No samples between 3\.\d+ and 3\.\d+ s$/);
     assert.equal(await run<boolean>(`!!${DIALOG}.querySelector(".dialog-foot .field-error")`), false, "said once");
@@ -479,7 +479,7 @@ test("Save results: a range with no sample and a read-only folder are said, and 
     assert.equal(await run<boolean>(`!!${rangeRow}.querySelector(".field-error")`), false);
 
     fs.chmodSync(runs, 0o555);
-    await click(".save-results .key", "Save");
+    await click(".save-run .key", "Save");
     await until("why", `${DIALOG}.querySelector(".dialog-foot .field-error")`);
     assert.equal(
       await run<string>(`${DIALOG}.querySelector(".dialog-foot .field-error").textContent`),
@@ -487,7 +487,7 @@ test("Save results: a range with no sample and a read-only folder are said, and 
     );
     await shots("save-read-only");
     fs.chmodSync(runs, 0o755);
-    await click(".save-results .key", "Save");
+    await click(".save-run .key", "Save");
     await waitFor("the results file", () => fs.existsSync(path.join(runs, "motor.pbr")), 20000);
     assert.deepEqual(page.errors, []);
   } finally {
