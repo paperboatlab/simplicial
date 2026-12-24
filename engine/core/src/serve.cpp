@@ -129,6 +129,7 @@ struct Server::State {
   }
 
   void toolkits_changed(const json& change) {
+    Session::packages_changed();
     std::vector<std::shared_ptr<Session>> targets;
     {
       std::lock_guard lock(mutex);

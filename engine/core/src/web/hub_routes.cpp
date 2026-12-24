@@ -32,6 +32,7 @@
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/core/examples.hpp"
+#include "paperboat/core/guest_list.hpp"
 #include "paperboat/core/hubs.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/results.hpp"
@@ -100,18 +101,29 @@ ix::HttpResponsePtr launcher(const Ask& a) {
                                   {{"why", r.stderr_text.empty() ? "can't run " + a.cli : r.stderr_text}}));
 }
 
-ix::HttpResponsePtr example_list(const Ask& a) {
-  const json all = hubs::examples(a.cli);
-  if (!a.gateway.active) return respond(200, "application/json", all.dump());
-  // a guest gets no path of this computer's, and nothing to install with
-  json safe = json::array();
-  for (const auto& e : all) {
+// The examples a guest gets: Paperboat's and the hub's own (GuestList), with no path of this computer's and nothing to
+// install with. From a Paperboat that doesn't say which those are: the ones it ships and the ones in the hub's folder.
+json guest_examples(const Ask& a) {
+  const fs::path root = shared_root(a.gateway);
+  const auto known = GuestList::ask(a.cli, root);
+  const auto named = [&](const json& e) {
+    if (known.told()) return known.example(e["id"]);
+    const fs::path in = canonical_or_normal(e.value("path", "")).lexically_relative(root);
+    return e.value("source", "") == "examples" || (!root.empty() && !in.empty() && *in.begin() != "..");
+  };
+  json out = json::array();
+  for (const auto& e : hubs::examples(a.cli)) {
+    if (!named(e)) continue;
     json row = json::object();
     for (const char* key : {"id", "name", "app", "description", "source", "package", "version"})
       if (e.contains(key)) row[key] = e[key];
-    safe.push_back(std::move(row));
+    out.push_back(std::move(row));
   }
-  return respond(200, "application/json", safe.dump());
+  return out;
+}
+
+ix::HttpResponsePtr example_list(const Ask& a) {
+  return respond(200, "application/json", (a.gateway.active ? guest_examples(a) : hubs::examples(a.cli)).dump());
 }
 
 // A guest's Copy of an example: into a new folder at the top of the shared hub, never a place the guest names. What
@@ -126,7 +138,9 @@ ix::HttpResponsePtr copy_into_shared_hub(const Ask& a) {
   std::error_code ec;
   if (fs::exists(fs::symlink_status(root / folder, ec)))
     return refuse(409, say("simplicial.msg.in-hub-already", {{"name", folder}}));
-  const json r = hubs::copy_example(a.cli, id, root.string(), /*open=*/false);
+  // one the guest wasn't told of is answered as one there isn't
+  const bool told = std::ranges::any_of(guest_examples(a), [&](const json& e) { return e["id"] == id; });
+  const json r = told ? hubs::copy_example(a.cli, id, root.string(), /*open=*/false) : json{{"error", "not listed"}};
   if (r.contains("error")) {
     std::cerr << "simplicial: a guest's copy of " << id << " failed: " << r["error"].get<std::string>() << std::endl;
     return refuse(502, say("simplicial.msg.copy-failed"));

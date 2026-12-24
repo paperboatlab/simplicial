@@ -11,10 +11,12 @@
 #include <mutex>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string_view>
 #include <thread>
 #include <unordered_map>
 
+#include "paperboat/core/guest_list.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
@@ -119,7 +121,36 @@ std::filesystem::path shared_hub() {
   std::error_code ec;
   return shared_station() ? std::filesystem::current_path(ec) : std::filesystem::path();
 }
+// What this shared station's people may be told the host has. Asked for by the first who needs it, and again when a
+// package came or went (`again`); nobody waits for that one.
+std::shared_ptr<const GuestList> guest_list(bool again = false) {
+  static std::mutex mutex;
+  static std::shared_ptr<const GuestList> kept;
+  const auto ask = [] {
+    return std::make_shared<const GuestList>(GuestList::ask(StationManager::paperboat_cli().string(), shared_hub()));
+  };
+  const auto fresh = again ? ask() : nullptr;
+  std::lock_guard lock(mutex);
+  if (fresh) kept = fresh;
+  else if (!kept) kept = ask();
+  return kept;
+}
+// The engine's news as a guest hears it: which engine or runtime, and how it is going. Why it failed, the folder it
+// ran for and what the host added to it are the host's, and so is a runtime that isn't Paperboat's or the hub's.
+std::optional<json> for_guest(const json& event) {
+  const std::string runtime = event.value("runtime", "");
+  if (event.value("event", "") == "packages.native_only") return std::nullopt;
+  if (!runtime.empty() && !guest_list()->runtime(runtime)) return std::nullopt;
+  json out = json::object();
+  for (const char* key : {"event", "engine", "runtime", "backend", "emulated"})
+    if (event.contains(key)) out[key] = event[key];
+  return out;
+}
 }  // namespace
+
+void Session::packages_changed() {
+  if (shared_station()) guest_list(/*again=*/true);
+}
 
 void set_schema_keys(SchemaKeys keys) {
   std::lock_guard lock(g_schema_keys_mutex);
@@ -479,6 +510,16 @@ struct Session::State {
     return {};
   }
   std::filesystem::path repo_root() const { return toolkit::find_repo_root(info.dir); }
+  std::set<std::string> loaded;  // the toolkits this station has: the groups its catalog's blocks and objects are in
+  // Whether a shared station's people may hear of a toolkit: one the station has (its blocks are there to use), one of
+  // Paperboat's or of the hub's own (GuestList), or one a file of the hub asks for.
+  auto guests_toolkits() const {
+    return [this, asked = std::optional<std::set<std::string>>()](const std::string& name) mutable {
+      if (loaded.contains(name) || guest_list()->package(name)) return true;
+      if (!asked) asked = packages_asked_for(shared_hub());
+      return asked->contains(name);
+    };
+  }
   json current_toolkits(std::string_view busy_name = {}, std::string_view busy_state = {},
                         bool fetch_versions = false) {
     std::string bname(busy_name);
@@ -489,7 +530,13 @@ struct Session::State {
       bstate = busy_action;
     }
     const auto list = toolkit::list_toolkits(repo_root(), info.dir, fetch_versions);
-    return json::parse(toolkit::toolkits_json(list, bname, bstate));
+    json all = json::parse(toolkit::toolkits_json(list, bname, bstate));
+    if (!shared_station()) return all;
+    json told = json::array();
+    for (auto named = guests_toolkits(); auto& t : all)
+      if (t.value("builtin", false) || t.value("required", false) || named(t.value("name", "")))
+        told.push_back(std::move(t));
+    return told;
   }
   void emit_toolkits(std::string_view busy_name = {}, std::string_view busy_state = {}, bool fetch_versions = false) {
     emit({{"type", "toolkits.status"}, {"toolkits", current_toolkits(busy_name, busy_state, fetch_versions)}});
@@ -519,6 +566,9 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
                 {"station", parts.station_view},
                 {"run", settings_json(s.info.run)},
                 {"flows", parts.flows}};  // the flow types a sheet may be (#9)
+  for (const char* kind : {"blocks", "objects"})
+    if (parts.catalog.contains(kind))
+      for (const auto& part : parts.catalog[kind]) s.loaded.insert(part.value("group", ""));
   const json toolkits = s.current_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true);
   if (!toolkits.empty()) hello["toolkits"] = toolkits;
   if (const char* why = std::getenv(kNativeEnv); why && *why) hello["native"] = why;  // the run notch says it
@@ -545,10 +595,24 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
 }
 
 void Session::toolkits_changed(const json& change) {
-  state_->tell({{"type", "toolkits.status"}, {"toolkits", state_->current_toolkits()}, {"changed", change}});
+  json said = change;
+  if (shared_station()) {
+    auto named = state_->guests_toolkits();
+    json kept = {{"added", json::array()}, {"removed", json::array()}};
+    for (const char* key : {"added", "removed"})
+      for (const auto& t : change.value(key, json::array()))
+        if (named(t.value("name", ""))) kept[key].push_back(t);
+    if (kept["added"].empty() && kept["removed"].empty()) return;
+    said.update(kept);
+    if (said["package"].is_object() && !named(said["package"].value("name", ""))) said["package"] = nullptr;
+  }
+  state_->tell({{"type", "toolkits.status"}, {"toolkits", state_->current_toolkits()}, {"changed", said}});
 }
 
-void Session::engine_event(const json& event) { state_->tell({{"type", "engine.event"}, {"event", event}}); }
+void Session::engine_event(const json& event) {
+  if (const auto said = shared_station() ? for_guest(event) : std::optional(event))
+    state_->tell({{"type", "engine.event"}, {"event", *said}});
+}
 
 void Session::send_message(const json& message) { state_->tell(message); }
 
