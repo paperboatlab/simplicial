@@ -36,6 +36,7 @@ void add_variable(Registry& registry) {
                          },
                          "A variable's value: constant for the run, or live if the variable is tunable.",
                          {.compact = true, .glyph = "const", .value = "{name}", .icon = constant_icon()});
+  t.def.outputs[0].type = "any";  // a number, a text, a vector…: what the variable is
   // Reads a variable through Context::variable, which the run records: a run-once reuses it
   // while that variable holds the same value.
   t.def.cacheable = true;
