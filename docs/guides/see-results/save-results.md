@@ -1,38 +1,65 @@
 # Save results to a file
 
-Use this to keep a run's samples.
-
-1. Run the flow.
-2. Choose {menu}`Run > Save results…`.
-3. Name the file, ending in `.pbr`.
-4. Choose what it holds.
-5. Press **Save**.
-
-The `.pbr` file is in your folder or hub.
+A results file keeps the signals of a run, and with them everything that led to them: the flow as it ran, its variables and its run settings. Save one when you want to compare a run with a later one, work on the numbers in another program, or play a signal back into a flow. The file ends in `.pbr`, and other apps and programs can read it, too.
 
 > [!note] Picture: simplicial-save-results
 > **Shows:** the Save results dialog with every monitor chosen.
-> **State:** `motor-speed.psf` in a folder, run once; {menu}`Run > Save results…` open; the name `runs/motor-speed.pbr` as it is offered.
-> **Labels:** 1 the file, 2 the signals it holds, 3 what it carries with them
+> **State:** `motor-speed.psf` (beside [[getting-started]]) in a folder called `flows`, run once; {menu}`Run > Save results…` open; the name `runs/motor-speed.pbr` as it is offered.
+> **Labels:** 1 the name of the file, 2 the signals it holds, 3 the variables, 4 what every file carries
 > **Crop:** the dialog.
-> **Alt:** A dialog with the name of a file, a list of what it holds and the key Save.
-> **Caption:** The file holds the signals of the run and what is needed to repeat it.
+> **Alt:** A dialog with the name of a file, switches for what it holds, and the key Save.
+> **Caption:** Simplicial suggests the folder `runs` and the name of the flow.
 
-## Variations
+## Save a run
 
-- **Every monitor**, or only those you choose. **Parameters** adds the flow's variables and the station's properties.
-- **Only the visible range** saves what a Scope shows.
-- A **To series** block names a signal in the results, and can write its own file.
-- Unzipped, each table opens in a spreadsheet. In Julia, `load_results` reads the file.
+After a run, choose {menu}`Run > Save results…` or press {kbd}`Ctrl Alt S`. The dialog has a name for the file, inside the folder or hub of your window, and these rows:
 
-## If it doesn't work
+| Row | What it does |
+| --- | --- |
+| **Every monitor** | Saves the signals of all Scopes, Graphs, Displays and To series blocks. Switch it off to choose some of them |
+| **Parameters** | Adds the variables of the flow and the properties of the station's objects |
+| **Carries** | Says what every file holds: the flow as it ran, the run settings, the version of Simplicial and the time of the run |
 
-- *Run the flow first*, or *This run's results weren't kept*: run again.
-- *Open a folder or hub to save into*.
-- *A results file's name ends in .pbr*: change the name.
+Press **Save**. Simplicial makes the folder `runs` if it isn't there, and asks before it replaces a file.
+
+## Save the part you see in a Scope
+
+A long run often has one interesting second. [[guides/see-results/plot-with-the-scope|Zoom in]] on it in the Scope, and choose **Save results…** in the menu {menu}`⋯` of the Scope. The dialog opens with this Scope chosen, and with one more row, **Only the visible range**, which names the times on the screen. Switch it on to save this part alone.
+
+## Save every run by itself
+
+A [[reference/blocks/base/to_series|To series]] block writes its signal to a file at the end of each run, without a question. You give it the name of the file in `file`. [[guides/see-results/record-and-play-signals|Record and play back signals]] shows it.
+
+In a terminal, `--results` saves the whole run:
+
+```sh
+paperboat run motor-speed.psf --results runs/motor-speed.pbr
+```
+
+## Use the file
+
+In the file, a signal has the name of the block that recorded it, and of the input when the block has several. The speed of the motor went into the second input of the Scope, so it is called `scope-1.b`. This is how you get at it:
+
+| Where | How |
+| --- | --- |
+| Another flow | A [[reference/blocks/base/from_series\|From series]] block plays a signal of the file |
+| Julia, in [Julix](pb:julix/index) or in a [Malachite](pb:malachite/index) note | `load_results("runs/motor-speed.pbr")["scope-1.b"]`, see [Save results](pb:julix/guides/share/save-results) in the Julix guide |
+| Python | The module `paperboat.results`, see [Results in Python and C++](pb:paperboat/develop/results) |
+| A spreadsheet or MATLAB | `paperboat pbr export` makes a CSV or a MAT file of it, see [Work with results files](pb:paperboat/guides/terminal/check-results) |
+
+The file is a zip with a table of numbers in it, so any program that reads CSV can use it, also without Paperboat.
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+| --- | --- |
+| **Save results…** is grey | Point at it to read why. Either there was no run yet, or a run is going on, or the window has no folder: choose {menu}`File > Open folder…` first |
+| *This run's results weren't kept* | Simplicial keeps the last three runs. Run the flow again |
+| *A results file's name ends in .pbr* | Add the ending to the name |
+| A signal is missing | A run records what goes into a monitor block. Wire the signal to a Scope or a To series block, and run again |
 
 ## See also
 
-- [[concepts/runs-and-results]]
-- [[reference/formats]]
-- [[guides/see-results/record-and-play-signals]]
+- **Topics:** [[guides/see-results/record-and-play-signals|Record and play back signals]], [[guides/run/run-from-the-command-line|Run a flow from the terminal]]
+- **Concepts:** [[concepts/runs-and-results|Runs and results]]
+- **Reference:** [[reference/formats|File formats]]
