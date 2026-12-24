@@ -34,12 +34,9 @@ With `domain` at `z`, four times 0.25 over `1 0 0 0` is the mean of the last fou
 
 ![[transfer_fn-average.psf]]
 
-The input goes from 0 to 1 at 0.3 s, and the average follows in four steps:
+The measured value goes from 0 to 1 at 0.3 s, and the average follows in four steps:
 
-| Time (s) | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 |
-| --- | --- | --- | --- | --- | --- |
-| Input | 0 | 1 | 1 | 1 | 1 |
-| Output | 0 | 0.25 | 0.5 | 0.75 | 1 |
+![[transfer_fn-average.csv]]
 
 ## Inputs
 

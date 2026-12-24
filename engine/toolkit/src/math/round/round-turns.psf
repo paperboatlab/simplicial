@@ -6,12 +6,13 @@
     "flow": "signal",
     "nodes": [
       {"id":"travelled","type":"ramp","params":{"slope":0.8},"pos":[0,0]},
-      {"id":"turns","type":"round","params":{"mode":"floor"},"pos":[150,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+      {"id":"turns","type":"round","params":{"mode":"floor"},"pos":[170,100]},
+      {"id":"scope","type":"scope","params":{},"pos":[310,0]}
     ],
     "edges": [
+      {"from":["travelled","y"],"to":["scope","a"]},
       {"from":["travelled","y"],"to":["turns","u"]},
-      {"from":["turns","y"],"to":["graph","in"]}
+      {"from":["turns","y"],"to":["scope","b"]}
     ]
   },
   "run": {"duration":4}

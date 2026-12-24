@@ -6,12 +6,13 @@
     "flow": "signal",
     "nodes": [
       {"id":"level","type":"sine","params":{"amplitude":1,"frequency":0.5},"pos":[0,0]},
-      {"id":"sampled","type":"zoh","params":{"sample_time":0.2},"pos":[150,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+      {"id":"sampled","type":"zoh","params":{"sample_time":0.2},"pos":[180,100]},
+      {"id":"scope","type":"scope","params":{},"pos":[360,0]}
     ],
     "edges": [
+      {"from":["level","y"],"to":["scope","a"]},
       {"from":["level","y"],"to":["sampled","u"]},
-      {"from":["sampled","y"],"to":["graph","in"]}
+      {"from":["sampled","y"],"to":["scope","b"]}
     ]
   },
   "run": {"duration":1.95}

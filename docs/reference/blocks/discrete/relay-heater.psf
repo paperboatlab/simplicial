@@ -7,16 +7,17 @@
     "nodes": [
       {"id":"target","type":"constant","params":{"value":20},"pos":[0,0]},
       {"id":"error","type":"sum","params":{"signs":"+-"},"pos":[150,0]},
-      {"id":"heater","type":"relay","params":{"on_at":1,"off_at":-1,"on_value":100},"pos":[300,0]},
-      {"id":"box","type":"transfer_fn","params":{"num":"0.4","den":"60 1"},"pos":[450,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[600,0]}
+      {"id":"heater","type":"relay","params":{"on_at":2,"off_at":-2,"on_value":40},"pos":[300,0]},
+      {"id":"box","type":"transfer_fn","params":{"num":"1","den":"60 1"},"pos":[450,100]},
+      {"id":"scope","type":"scope","params":{},"pos":[620,0]}
     ],
     "edges": [
       {"from":["target","y"],"to":["error","a"]},
       {"from":["box","y"],"to":["error","b"]},
       {"from":["error","y"],"to":["heater","u"]},
+      {"from":["heater","y"],"to":["scope","a"]},
       {"from":["heater","y"],"to":["box","u"]},
-      {"from":["box","y"],"to":["graph","in"]}
+      {"from":["box","y"],"to":["scope","b"]}
     ]
   },
   "run": {"duration":120}

@@ -20,17 +20,11 @@ A motor has to turn 10 rad, and its amplifier gives 12 V at most. `kp` is 6, `ki
 
 ![[pid-position.psf]]
 
-The target goes to 10 rad at 0.5 s. The angle passes it by 0.75 rad 1.5 s later and then settles on it.
+The target goes to 10 rad at 0.5 s. How far the angle passes it depends on `anti_windup`:
 
 ![[pid-position.csv]]
 
-How far it goes depends on `anti_windup`:
-
-| `anti_windup` | Highest angle |
-| --- | --- |
-| `none` | 13.1 rad |
-| `clamp` | 10.8 rad |
-| `back_calc`, with `kt` at 1 | 10.0 rad |
+With `none` it goes to 13.1 rad, and with `clamp` to 10.8 rad. With `back_calc`, and `kt` at 1, it hardly passes 10 rad.
 
 ## Inputs
 

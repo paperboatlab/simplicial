@@ -34,12 +34,9 @@ So `A` is `-2 0; 1 0` and `B` is `4; 0`. With `1 0; 0 1` for `C`, the output has
 
 ![[reference/blocks/continuous/state_space-motor.psf]]
 
-The voltage goes from 0 V to 12 V at 0.5 s. The speed settles at 24 rad/s, and the angle goes on growing:
+The voltage goes from 0 V to 12 V at 0.5 s. The speed settles at 24 rad/s. The angle goes on growing, to 72 rad at 4 s:
 
-| Time (s) | 0.5 | 1 | 2 | 3 | 4 |
-| --- | --- | --- | --- | --- | --- |
-| Speed (rad/s) | 0 | 15.2 | 22.8 | 23.8 | 24.0 |
-| Angle (rad) | 0 | 4.4 | 24.6 | 48.1 | 72.0 |
+![[reference/blocks/continuous/state_space-motor.csv]]
 
 ## Ports
 

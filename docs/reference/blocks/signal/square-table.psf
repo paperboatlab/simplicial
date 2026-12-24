@@ -6,13 +6,14 @@
     "flow": "signal",
     "nodes": [
       {"id":"speed","type":"square","params":{"amplitude":0.1,"frequency":0.25},"pos":[0,0]},
-      {"id":"position","type":"integrator","params":{},"pos":[150,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+      {"id":"position","type":"integrator","params":{},"pos":[210,100]},
+      {"id":"scope","type":"scope","params":{},"pos":[360,0]}
     ],
     "edges": [
+      {"from":["speed","y"],"to":["scope","a"]},
       {"from":["speed","y"],"to":["position","u"]},
-      {"from":["position","y"],"to":["graph","in"]}
+      {"from":["position","y"],"to":["scope","b"]}
     ]
   },
-  "run": {"duration":8}
+  "run": {"duration":9}
 }

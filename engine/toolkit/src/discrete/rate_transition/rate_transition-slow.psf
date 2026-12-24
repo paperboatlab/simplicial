@@ -6,12 +6,13 @@
     "flow": "signal",
     "nodes": [
       {"id":"temperature","type":"function","params":{"f":"10 + 2 * t"},"pos":[0,0]},
-      {"id":"slow","type":"rate_transition","params":{"sample_time":0.5,"mode":"delay","initial":10},"pos":[150,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+      {"id":"slow","type":"rate_transition","params":{"sample_time":0.5,"mode":"delay","initial":10},"pos":[190,100]},
+      {"id":"scope","type":"scope","params":{},"pos":[370,0]}
     ],
     "edges": [
+      {"from":["temperature","y"],"to":["scope","a"]},
       {"from":["temperature","y"],"to":["slow","u"]},
-      {"from":["slow","y"],"to":["graph","in"]}
+      {"from":["slow","y"],"to":["scope","b"]}
     ]
   },
   "run": {"duration":2.4}

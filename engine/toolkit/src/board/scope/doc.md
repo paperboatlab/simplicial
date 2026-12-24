@@ -14,12 +14,9 @@ The target jumps to 100 rad/s at 1 s. The motor follows it with a time constant 
 
 ![[scope-target.psf]]
 
-| Time | `a`: target | `b`: motor |
-|---|---|---|
-| 0.5 s | 0 | 0 |
-| 1.5 s | 100 | 63.2 |
-| 2 s | 100 | 86.5 |
-| 3 s | 100 | 98.2 |
+Half a second after the jump the motor turns at 63.2 rad/s, and a second after it at 86.5 rad/s:
+
+![[scope-target.csv]]
 
 Two cursors on the Scope show the same: from the jump to 63 rad/s the motor takes 0.5 s.
 

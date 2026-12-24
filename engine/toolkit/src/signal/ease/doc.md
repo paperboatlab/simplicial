@@ -21,18 +21,9 @@ A gripper opens by 80 mm in 2 s. A [[ramp]] gives the progress, and a [[gain]] t
 
 ![[ease-gripper.psf]]
 
-The gripper starts and stops gently, and is halfway after 1 s:
+With `in-out` the gripper starts and stops gently, and is halfway after 1 s. With `in` it has opened by 20 mm then, with `out` by 60 mm:
 
 ![[ease-gripper.csv]]
-
-### Compare the shapes
-
-| Progress | 0 | 0.25 | 0.5 | 0.75 | 1 |
-| --- | --- | --- | --- | --- | --- |
-| `in-out` | 0 | 0.156 | 0.5 | 0.844 | 1 |
-| `in` | 0 | 0.063 | 0.25 | 0.563 | 1 |
-| `out` | 0 | 0.438 | 0.75 | 0.938 | 1 |
-| `linear` | 0 | 0.25 | 0.5 | 0.75 | 1 |
 
 ## Inputs
 

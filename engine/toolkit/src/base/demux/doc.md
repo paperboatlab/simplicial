@@ -14,12 +14,9 @@ The State space block gives the states of a motor as one vector: its speed and i
 
 ![[demux-states.psf]]
 
-The motor gets 12 V at 0.5 s:
+The motor gets 12 V at 0.5 s. Its speed settles at 24 rad/s, and its angle grows to 72 rad at 4 s:
 
-| Time (s) | 0.5 | 1 | 2 | 4 |
-| --- | --- | --- | --- | --- |
-| Speed (rad/s) | 0 | 15.2 | 22.8 | 24.0 |
-| Angle (rad) | 0 | 4.4 | 24.6 | 72.0 |
+![[demux-states.csv]]
 
 ## Inputs
 

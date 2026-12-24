@@ -16,7 +16,7 @@ A robot speeds up by 1 m/s each second. It may go 2 m/s, and 4 m/s from the thir
 
 ![[clamp-speed.psf]]
 
-The speed stays at 2 m/s from 2 s on. At 3 s the limit rises, and the speed follows the wish again until it reaches 4 m/s.
+The speed stays at 2 m/s from 2 s on. At 3 s the limit rises, and the speed follows the wish again until it reaches 4 m/s:
 
 ![[clamp-speed.csv]]
 

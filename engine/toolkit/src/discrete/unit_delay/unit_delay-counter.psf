@@ -8,13 +8,14 @@
       {"id":"one","type":"constant","params":{"value":1},"pos":[0,0]},
       {"id":"before","type":"unit_delay","params":{"sample_time":1},"pos":[0,100]},
       {"id":"count","type":"sum","params":{},"pos":[150,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+      {"id":"scope","type":"scope","params":{},"pos":[300,90]}
     ],
     "edges": [
       {"from":["one","y"],"to":["count","a"]},
       {"from":["before","y"],"to":["count","b"]},
       {"from":["count","y"],"to":["before","u"]},
-      {"from":["count","y"],"to":["graph","in"]}
+      {"from":["count","y"],"to":["scope","a"]},
+      {"from":["before","y"],"to":["scope","b"]}
     ]
   },
   "run": {"duration":5.5}

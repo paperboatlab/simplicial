@@ -20,7 +20,7 @@ A count is the count before, plus 1. `before` keeps it for a second, and the [[s
 
 ![[unit_delay-counter.psf]]
 
-The count starts at 1 and grows each second:
+The count starts at 1 and grows each second. `before` has the same values one second later:
 
 ![[unit_delay-counter.csv]]
 

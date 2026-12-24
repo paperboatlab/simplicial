@@ -6,12 +6,13 @@
     "flow": "signal",
     "nodes": [
       {"id":"wanted","type":"sine","params":{"amplitude":20,"frequency":1},"pos":[0,0]},
-      {"id":"voltage","type":"saturation","params":{"min":-12,"max":12},"pos":[150,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+      {"id":"voltage","type":"saturation","params":{"min":-12,"max":12},"pos":[180,100]},
+      {"id":"scope","type":"scope","params":{},"pos":[340,0]}
     ],
     "edges": [
+      {"from":["wanted","y"],"to":["scope","a"]},
       {"from":["wanted","y"],"to":["voltage","u"]},
-      {"from":["voltage","y"],"to":["graph","in"]}
+      {"from":["voltage","y"],"to":["scope","b"]}
     ]
   },
   "run": {"duration":2}
