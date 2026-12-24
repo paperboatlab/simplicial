@@ -5,7 +5,6 @@ import {
   installOffer,
   offeredAddons,
   type OfferedAddon,
-  type ToastNews,
   type useToasts,
 } from "@paperboatlab/ui";
 import { useRef, useState } from "react";
@@ -22,14 +21,6 @@ export type Offer = {
   index?: string;
   adds?: OfferedAddon[];
 };
-
-/** The toast of a package that wasn't installed: why, the CLI's last `paperboat: ` line (before it come the steps it
- *  began, "checking … against your packages…", and what it says of an index); Details has all it said. */
-export function notInstalled(pkg: string, e: unknown): ToastNews {
-  const news = failure("simplicial.msg.package-not-installed", e, { package: pkg });
-  const why = [...(e instanceof Error ? e.message : "").matchAll(/^paperboat: (.*?):?$/gm)].at(-1);
-  return why ? { ...news, detail: why[1] } : news;
-}
 
 /** from: the folder an example opens beside; notes: the window toasts; failed: say an error there. */
 export function useExampleOffer(
@@ -86,7 +77,7 @@ export function useExampleOffer(
         }),
       });
     } catch (e) {
-      notes.show({ id: t, ...notInstalled(o.pkg, e) });
+      notes.show({ id: t, ...failure("simplicial.msg.package-not-installed", e, { package: o.pkg }) });
       throw e;
     }
   };
