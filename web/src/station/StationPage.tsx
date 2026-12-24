@@ -11,13 +11,16 @@ import {
   ReactFlow,
   ReactFlowProvider,
   applyNodeChanges,
+  useNodesInitialized,
+  useReactFlow,
+  useStore,
   type Connection,
   type Edge,
   type Node,
   type NodeChange,
   type NodeProps,
 } from "@xyflow/react";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Vars } from "../flow/flowContexts.ts";
 import type { ObjectDef, Overrides, ParamValue, Station, StationObject } from "../protocol.ts";
 import {
@@ -270,6 +273,28 @@ function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
 }
 const NODE_TYPES = { object: ObjectCard };
 
+const FIT = { maxZoom: 1, padding: 0.3 };
+
+/** Fits the graph once its canvas has a size, and again at each new size, until somebody moves the view. `fitView`
+ *  alone fits a graph that came up behind the station page to a canvas of no size: 30 %, in the corner. */
+function useFit() {
+  const { fitView } = useReactFlow();
+  const measured = useNodesInitialized();
+  const width = useStore((s) => s.width);
+  const height = useStore((s) => s.height);
+  const fitted = useRef(""); // the size it was fitted to: an edit measures the cards again, and leaves the view
+  const moved = useRef(false);
+  useEffect(() => {
+    const size = `${width}x${height}`;
+    if (!measured || !width || !height || moved.current || fitted.current === size) return;
+    fitted.current = size;
+    void fitView(FIT);
+  }, [measured, width, height, fitView]);
+  return (e: MouseEvent | TouchEvent | null) => {
+    if (e) moved.current = true; // null: the fit itself
+  };
+}
+
 function ObjectGraph({
   station,
   defs,
@@ -312,6 +337,7 @@ function ObjectGraph({
       targetHandle: slot,
     })),
   );
+  const onMove = useFit();
   const connect = (c: Connection) => {
     if (c.source && c.target && c.targetHandle && c.source !== c.target)
       onChange(setLink(station, c.target, c.targetHandle, c.source));
@@ -322,7 +348,8 @@ function ObjectGraph({
       edges={edges}
       nodeTypes={NODE_TYPES}
       fitView
-      fitViewOptions={{ maxZoom: 1, padding: 0.3 }}
+      fitViewOptions={FIT}
+      onMove={onMove}
       minZoom={0.3}
       maxZoom={1.6}
       proOptions={{ hideAttribution: true }}
