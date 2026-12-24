@@ -338,6 +338,9 @@ export type Stored = {
    *  what its canvas showed and wrote nothing here (#630). */
   copyOnly?: boolean;
   project: StationFlow | StationFlow0;
+  /** Unsaved work that was here before, never offered to the window that kept this one: it is offered once this one has
+   *  been saved or discarded. */
+  older?: Stored;
 };
 
 /** Where unsaved work on this station is kept: apart for each hub and folder, whose files may have the same names. With
@@ -350,7 +353,7 @@ const isStored = (v: unknown): v is Stored =>
 
 /** The unsaved work of the last session on this station and in this place (`key`: autosaveKey's), kept as it happens. */
 export const loadAutosave = (key: string): Stored | undefined => read(key, isStored);
-export const saveAutosave = (key: string, s: Omit<Stored, "placed">) => write(key, { ...s, placed: true });
+export const saveAutosave = (key: string, s: Stored) => write(key, s);
 export const clearAutosave = (key: string) => write(key, undefined);
 /** What to offer back in a place: its own unsaved work, else what an older version kept for this station, which doesn't
  *  say what folder its file is in (`placed` missing). `from`: where it is kept. */

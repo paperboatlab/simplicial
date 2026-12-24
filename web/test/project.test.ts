@@ -385,10 +385,10 @@ test("unsaved work is kept for its station and its hub or folder; an older versi
   };
   const [bench, rig, , , none] = keys;
 
-  saveAutosave(bench, work);
+  saveAutosave(bench, { ...work, placed: true });
   assert.equal(keptWork("scratchpad", bench)?.from, bench);
   assert.equal(keptWork("scratchpad", rig), undefined);
-  saveAutosave(none, work); // a window with neither: its own, and no folder's
+  saveAutosave(none, { ...work, placed: true }); // a window with neither: its own, and no folder's
   assert.equal(keptWork("scratchpad", none)?.from, none);
   assert.equal(keptWork("scratchpad", rig), undefined);
 
