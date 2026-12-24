@@ -41,6 +41,11 @@ GuestList GuestList::ask(const std::string& cli, const fs::path& hub) {
   return GuestList(r.ok() ? json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false) : json());
 }
 
+bool GuestList::runtime(const std::string& id) const {
+  static const std::set<std::string> shipped = {"julia", "omc", "python", "wasm-build"};
+  return (told_ ? runtimes_ : shipped).contains(id.substr(0, id.find('@')));
+}
+
 std::set<std::string> packages_asked_for(const fs::path& hub) {
   std::set<std::string> out;
   if (hub.empty()) return out;
