@@ -372,6 +372,57 @@ test(
     }),
 );
 
+test(
+  "more tabs than the head holds scroll sideways, the Arrange key staying in",
+  { skip: missing, timeout: 180_000 },
+  () =>
+    onBoard(
+      "board-many-tabs",
+      {
+        paperboat: 1,
+        station: { name: "scratchpad" },
+        flow: { nodes: [{ id: "wave", type: "sine", pos: [0, 0] }], edges: [] },
+        board: { tabs: Array.from({ length: 16 }, (_, i) => `Tab ${i + 1}`), instruments: [] },
+      },
+      async (page, shot) => {
+        const { run, until, cmd, key, settled } = page;
+        await until(
+          "the tab strip",
+          `document.querySelector(${JSON.stringify(SEL.tabs)})?.querySelectorAll('[role="tab"]').length === 16`,
+        );
+        await cmd("Emulation.setDeviceMetricsOverride", {
+          width: 1000,
+          height: 800,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await settled();
+        const strip = `document.querySelector(${JSON.stringify(SEL.tabs)})`;
+        const panel = `document.querySelector(".pg-board .panel")`;
+        const inside = (el: string, box: string) =>
+          run<boolean>(`(() => { const a = ${el}.getBoundingClientRect(), b = ${box}.getBoundingClientRect();
+          return a.left >= b.left - 1 && a.right <= b.right + 1; })()`);
+        for (const theme of ["light", "dark"]) {
+          await run(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+          await shot(`tabs-${theme}`);
+        }
+        assert.ok(await run<boolean>(`${strip}.scrollWidth > ${strip}.clientWidth`), "more tabs than fit");
+        assert.equal(await inside(arrangeKey, panel), true, "the Arrange key is in the panel");
+        const name = `${panel}.querySelector(".panel-head > b")`;
+        assert.ok(await run<boolean>(`${name}.scrollWidth <= ${name}.clientWidth`), "the panel's name in full");
+        // the last tab: Left from the first goes round to it, and the strip scrolls it in
+        const tab = (i: number) => `${strip}.querySelectorAll('[role="tab"]')[${i}]`;
+        await run(`${tab(0)}.focus()`);
+        await key("ArrowLeft", "ArrowLeft", 37);
+        await until("the last tab chosen", `${tab(15)}.getAttribute("aria-selected") === "true"`);
+        await settled();
+        assert.equal(await inside(tab(15), strip), true, "the last tab is in the strip");
+        assert.equal(await inside(tab(15), panel), true, "and in the panel");
+        await shot("tabs-last");
+      },
+    ),
+);
+
 test("the empty Board says how to fill it; Arrange still shows its cells", { skip: missing, timeout: 180_000 }, () =>
   onBoard(
     "board-empty",
