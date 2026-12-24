@@ -275,7 +275,10 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   static_assert(std::atomic<bool>::is_always_lock_free);
   for (const int sig : {SIGINT, SIGTERM}) std::signal(sig, [](int) { stopped = true; });
   std::cout << "Simplicial web app on http://localhost:" << port << "/  (Ctrl+C stops it)" << std::endl;
-  while (!stopped) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  while (!stopped) {
+    ProcessRunner::reap_detached();  // the stations it started that were stopped
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
   // a background install's CLI first (by its pid; it runs in a group of its own, so nothing else ends it), then the
   // server goes: its record, and no waiting on its threads
   ProcessRunner::end_background();

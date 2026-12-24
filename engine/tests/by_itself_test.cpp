@@ -2,6 +2,7 @@
 // last started here, packages that run from their module as ever (by_itself.cpp, the page server's station/start).
 
 #include <chrono>
+#include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -320,6 +321,14 @@ TEST_CASE("the page server starts a changed station only when a person asks") {
   CHECK(posted(port, itself).find("\"waits\":true") != std::string::npos);
   CHECK(posted(port, itself + "&asked=1").find("\"port\":") != std::string::npos);
   REQUIRE(remembered("/bench"));  // done before the next one writes the same file
+  // its start fails (there is no paperboat here to build it with) and ends, and the server that started it takes it
+  // away: as a zombie it would count as running for every other process (#616)
+  int started = 0;
+  for (const auto& start : StationManager::list_starting_stations())
+    if (start.name == "bench") started = start.pid;
+  REQUIRE(started > 0);
+  for (int i = 0; i < 100 && ::kill(started, 0) == 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  CHECK(::kill(started, 0) != 0);
 
   // the person presses Start: the station is started (its build has no paperboat here and fails), and remembered
   CHECK(posted(port, route + "&asked=1").find("\"port\":") != std::string::npos);
