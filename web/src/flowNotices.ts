@@ -48,6 +48,9 @@ export const otherScratchpadNotice = (file: string, port: number, without: () =>
   };
 };
 
+/** The title of both dialogs that offer to switch the window's station: what is at hand, never a question. */
+const OTHER_STATION = "Another station";
+
 /** E5: the flow `file`'s station (`to`) isn't this window's (`engine`). */
 export const otherStationNotice = (
   file: string,
@@ -55,9 +58,9 @@ export const otherStationNotice = (
   to: string,
   act: { switch: () => void; newWindow: () => void },
 ): Notice => ({
-  title: `Open ${file} on ${to}?`,
+  title: OTHER_STATION,
   text: [
-    `This window works on ${engine}. Switch it to ${to}, or open ${file} in a new window and keep ${engine} here.`,
+    `${file} is a flow on ${to}, and this window works on ${engine}. Switch it to ${to}, or open ${file} in a new window and keep ${engine} here.`,
   ],
   actions: [
     { label: "Switch", primary: true, run: act.switch },
@@ -91,9 +94,9 @@ export const openStationNotice = (
   engine: string,
   act: { switch: () => void; newWindow: () => void },
 ): Notice => ({
-  title: `Open ${st ? st.name : name}?`,
+  title: OTHER_STATION,
   text: [
-    `This window works on ${engine}. Switch it to ${st?.name ?? "that station"} to see its page, or open it in a new window.`,
+    `This window works on ${engine}. Switch it to ${st?.name ?? name} to see its page, or open it in a new window.`,
   ],
   actions: [
     { label: "Switch", primary: true, run: act.switch },

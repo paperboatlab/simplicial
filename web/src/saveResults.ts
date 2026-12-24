@@ -38,13 +38,16 @@ export function roundRange(range: readonly [number, number]): readonly [number, 
   return [Math.floor(range[0] * k + noise) / k, Math.ceil(range[1] * k - noise) / k];
 }
 
+/** Why nothing can be saved before the first run: the search offers Run right under it. */
+export const RUN_FIRST = "Run the flow first";
+
 /** Why Save results… can't run now, in the page's words; "" when it can. */
 export function whyNoResults(
   run: RunState | null,
   opts: { running: boolean; root: boolean; readOnly: string },
 ): string {
   if (opts.running) return "A run is in progress: save its results when it ends";
-  if (!run) return "Run the flow first";
+  if (!run) return RUN_FIRST;
   if (!run.results) return "This run's results weren't kept";
   if (opts.readOnly) return opts.readOnly;
   if (!opts.root) return "Open a folder or hub to save into";

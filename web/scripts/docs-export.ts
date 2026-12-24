@@ -16,7 +16,7 @@ const entry = `
 import { KIT_MESSAGES } from "@paperboatlab/ui";
 import { docsExport } from "@paperboatlab/ui/export";
 import { fileMenu, hubCommands } from "@paperboatlab/ui/workspace";
-import { fileItems, MENUS, registry } from "./web/src/menus.ts";
+import { fileItems, GROUP_TITLES, MENUS, registry } from "./web/src/menus.ts";
 import { APP, INTERFACE } from "./web/src/docs.ts";
 import { MESSAGES } from "./web/src/messages.ts";
 const version = JSON.parse(${JSON.stringify(fs.readFileSync(path.join(root, "package.json"), "utf8"))}).version;
@@ -29,7 +29,7 @@ const commands = [...fileCommands, ...registry({
   mode: "navigator", page: "flow", station: true, hidden: () => false, focus: false, console: false, theme: "system", running: false, whyNot: "",
   flow: { lock: "", undo: false, redo: false, copy: false, paste: false, arrange: true, picked: false }, board: false, sampleTimes: false,
 }, on), ...hubCommands({ onFiles: none, onSwitch: none })];  // docsExport adds the kit's own (Screenshot and annotate's)
-export const files = docsExport({ app: APP, version, commands, menus: MENUS, ids: [...INTERFACE],
+export const files = docsExport({ app: APP, version, commands, menus: MENUS, groupTitles: GROUP_TITLES, ids: [...INTERFACE],
   messages: [...MESSAGES], kitMessages: KIT_MESSAGES, pages: { simplicial: "Simplicial", editor: false } });  // no code editor: no Editor page
 `;
 // the engine's words, from the catalogue's `server` messages (the kit's cppMessages): checked with the rest

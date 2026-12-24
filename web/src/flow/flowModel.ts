@@ -123,6 +123,15 @@ export function makeNode(
 }
 
 /**
+ * `next` as it is put on the canvas in place of `shown`: a block in both keeps the size it was measured at. React Flow
+ * hides a block without one, and draws none of its wires, until it has measured it.
+ */
+export function withSizes(next: FlowNode[], shown: FlowNode[]): FlowNode[] {
+  const sizes = new Map(shown.map((n) => [n.id, n.measured]));
+  return next.map((n) => ({ ...n, measured: sizes.get(n.id) }));
+}
+
+/**
  * Keep the linked blocks in step with the station: one per station object that spawns
  * one (same id), none for objects that are gone. Returns `nodes` itself when nothing changes.
  */

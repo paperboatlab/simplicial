@@ -129,6 +129,13 @@ test("a check the CLI refused (one range it can't read refuses the list, #330): 
       ],
     ],
   );
+  // a word about an index before the refusal is no reason; Details keeps it
+  const offline = `paperboat: index lab: offline: using the cache from yesterday\n${why}`;
+  assert.deepEqual(refusedRows([{ kind: "toolkit", name: "control", range: "^0.3.1" }], offline)[0].work, {
+    state: "failed",
+    text: "couldn't be checked · meshop: '^0.1' isn't a range Paperboat reads",
+    why: offline,
+  });
   assert.equal(needShown(rows).length, 2); // the notice shows them: never nothing
   assert.equal(needsTitle("lift-control.pss", rows), "lift-control.pss needs 2 packages.");
   assert.match(refusedText(rows), /^Paperboat couldn't check them, so nothing is offered/);

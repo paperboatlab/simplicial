@@ -14,6 +14,14 @@ name: release
 on:
   push:
     tags: ['v*']
+  # by hand, on a branch or a commit: Linux's archive at package.json's version and the journeys on it. It publishes
+  # nothing, whatever it is started on:  gh workflow run release.yml --ref <branch> [-f commit=<sha>]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "a commit to build; empty: the branch it is started on"
+        type: string
+        default: ""
 
 concurrency:  # a release is never cancelled
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}  # off a pull request a run is its own group: nothing queued is ever cancelled
@@ -31,8 +39,10 @@ jobs:
       CC: gcc-14
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { ref: "${{ inputs.commit }}" }  # empty for a tag: its own commit
       # the tag is the engine's version (engine/CMakeLists.txt) and package.json's, before anything is built (#300)
-      - run: python3 scripts/check_version.py --tag "$GITHUB_REF_NAME"
+      - if: github.event_name == 'push'
+        run: python3 scripts/check_version.py --tag "$GITHUB_REF_NAME"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: 22 }  # no npm cache: a release builds from the lockfile alone
       - run: npm ci && npm run build
@@ -44,7 +54,7 @@ jobs:
           cmake --build engine/build  # everything: the SDK install below needs every library it lists
       - name: Pack
         run: |
-          v=${GITHUB_REF_NAME#v}
+          v=$(node -p 'require("./package.json").version')  # the tag's, checked above
           top=simplicial-$v
           scripts/pack.sh $top  # the layout ctest's release_opens_on_scratchpad opens a flow in (#92)
           cp -r web/dist $top/web/
@@ -57,7 +67,10 @@ jobs:
 
   # the same folder for macOS arm64 (#375), named for its machine: simplicial-<version>-darwin-arm64.tar.gz
   macos-arm:
-    runs-on: macos-15  # Xcode 16.3+: libc++ with std::jthread
+    if: github.event_name == 'push'
+    # the Mac of a tag's push is the one MAC_RELEASE_RUNNER names (arm64, macOS 15), where it is set; any other run's is
+    # GitHub's. It needs, beyond Xcode, node and brew: cmake 3.25 and python3
+    runs-on: ${{ github.event_name == 'push' && github.ref_type == 'tag' && vars.MAC_RELEASE_RUNNER || 'macos-15' }}  # Xcode 16.3+: libc++ with std::jthread
     timeout-minutes: 60  # the engine from nothing, Wasmtime and the page
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"  # the name CMake, the compiler and the linker read (#654)
@@ -134,7 +147,7 @@ jobs:
             "linux-x86_64=archives/simplicial-$v.tar.gz" "darwin-arm64=archives/simplicial-$v-darwin-arm64.tar.gz" \
             --repo "https://github.com/$GITHUB_REPOSITORY" --license GPL-3.0-only --requires ">=0.9.0" \
             --paperboat "$RUNNER_TEMP/pb/root/usr/bin/paperboat"
-          tar -czf "index-entry-simplicial-$v.tar.gz" -C index-entry packages
+          tar -czf "index-entry-simplicial-$v.tar.gz" -C index-entry "$(ls index-entry)"  # packages, or packages-2 from Paperboat 0.15.0's script
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: { name: release-index-entry, path: "index-entry-simplicial-*.tar.gz", if-no-files-found: ignore }
 
@@ -143,17 +156,21 @@ jobs:
   journeys:
     needs: tarball
     permissions: { contents: read }
-    uses: paperboatlab/paperboat/.github/workflows/journeys.yml@e14e383dace8630da3a7879dc355e830eb363a51
-    with: { app: simplicial, artifacts: release, ref: e14e383dace8630da3a7879dc355e830eb363a51 }  # the same pin: the specs that go with the workflow
+    uses: paperboatlab/paperboat/.github/workflows/journeys.yml@f1b1f02d5e774c593e12610e857c6725b7ac4a00
+    with: { app: simplicial, artifacts: release, ref: f1b1f02d5e774c593e12610e857c6725b7ac4a00 }  # the same pin: the specs that go with the workflow
 
   # the six-platform proof (#257): the parity fixtures' modules bit for bit in paperboat-station on Linux and macOS,
   # x86_64 and arm64 (Windows: paperboat#3); nothing is published unless every platform gives the same bits
   parity:
+    if: github.event_name == 'push'
     permissions: { contents: read }
     uses: ./.github/workflows/parity.yml
+    with:
+      mac_arm: ${{ github.event_name == 'push' && github.ref_type == 'tag' && vars.MAC_RELEASE_RUNNER || 'macos-15' }}  # as macos-arm's
 
   publish:
     needs: [journeys, provenance, parity, index-entry]
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: { contents: write }

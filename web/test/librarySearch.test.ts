@@ -7,6 +7,7 @@ import {
   kindWord,
   libraryToolkits,
   SHELVES,
+  shelfOf,
   subsystemCards,
   type ShelfPss,
 } from "../src/flow/librarySearch.ts";
@@ -37,8 +38,8 @@ test("names first, then a word of the name, then descriptions and ports", () => 
   const all = [sine, gain, rad, start];
   assert.deepEqual(
     findBlocks(all, "g").map((b) => b.type),
-    ["gain", "rad_to_deg", "sine"],
-  ); // the name, inside a name, the group
+    ["gain"],
+  ); // the start of a word, not a letter inside one
   assert.deepEqual(
     findBlocks(all, "deg").map((b) => b.type),
     ["rad_to_deg"],
@@ -186,8 +187,8 @@ test("a package's subsystems: a card each under the package's name, with its por
   );
   assert.deepEqual(
     findSubsystems(cards, "level from").map((c) => c.id),
-    ["mytools/tank"],
-    "its note too",
+    ["mytools/level-controller", "mytools/tank"],
+    "a name first, then a note; from is a small word, which none has to have",
   );
   assert.deepEqual(
     findSubsystems(cards, "mytools").map((c) => c.id),
@@ -209,4 +210,19 @@ test("the Subsystems shelf: a row per package, after the toolkits installed, its
     SHELVES.indexOf("Subsystems") > SHELVES.indexOf("User toolkit") &&
       SHELVES.indexOf("Subsystems") < SHELVES.indexOf("Not installed"),
   );
+});
+
+test("a package that brings a toolkit and subsystems under one name has an entry for each, with its own cards", () => {
+  const cards = subsystemCards([{ package: "control", file: "tank.pss", pss: pss("tank") }]);
+  const pid = def("pid", "PID", "control");
+  const clash = libraryToolkits([gain, pid], [], cards);
+  assert.deepEqual(
+    clash.map((t) => [t.key, t.name, t.group, t.count]),
+    [
+      ["math", "math", "Built in", 1],
+      ["control", "control", "This station", 1],
+      ["subsystems:control", "control", "Subsystems", 1],
+    ],
+  );
+  assert.deepEqual([shelfOf(pid), shelfOf(cards[0])], ["control", "subsystems:control"]);
 });

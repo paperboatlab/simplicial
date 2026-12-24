@@ -119,6 +119,7 @@ inline std::vector<std::pair<std::string, std::string>> run_env(const StationMan
     if (const std::string version = StationManager::paperboat_version(); !version.empty())
       env.emplace_back("PAPERBOAT_PLATFORM_VERSION", version);
   }
+  if (toolkit::no_toolkit_list_said()) env.emplace_back(toolkit::kNoToolkitListSaid, "1");
   return env;
 }
 

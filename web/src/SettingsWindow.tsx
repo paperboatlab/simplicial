@@ -118,7 +118,7 @@ export function SettingsWindow({
                   </SettingRow>
                   <SettingRow label="Folder" hint="Where its files are">
                     <span className="well wide" title={hub.root}>
-                      <Icon name="folder" size={14} />
+                      <Icon name="folder" />
                       <span>{`\u200e${tilde(hub.root, home)}`}</span>
                     </span>
                     <Run c={cmd("file.closeWorkspace")} />

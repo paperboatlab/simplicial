@@ -3,15 +3,16 @@
 // the group's card shows them as its fields. Changes apply as they are made, as on the canvas. Save as .pss writes the
 // group as a subsystem file, or lists what inside comes from outside it (Julix, the flow, a station object) with the
 // two ways out: expose it, or use its value.
-import { Dialog, Key } from "@paperboatlab/ui";
+import { type Ask, AskDialog, Dialog, Key } from "@paperboatlab/ui";
 import { freeName, inlineRef, isRef } from "@paperboatlab/ui/canvas";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ParamDef, ParamValue, Variable, Variables } from "../protocol.ts";
 import { isBlock, type BlockNode, type FlowNode } from "./flowModel.ts";
 import { descendants, isFrame, type GroupNode } from "./groups.ts";
 import { isPortBlock } from "./portBlocks.ts";
 import { exposeAs, inlineDefault, type Outside } from "./pss.ts";
 import { HELP } from "../docs.ts";
+import { replaceAsk } from "../SaveResultsDialog.tsx";
 
 type Props = {
   id: string;
@@ -19,8 +20,9 @@ type Props = {
   /** The variables a param inside may name now: the flow's, the station's and Julix's (for an exposed one's default). */
   known: Variables;
   setNodes: (f: (ns: FlowNode[]) => FlowNode[]) => void;
-  /** Write the group as `path` (beside the flow): what breaks the self-contained rule, else nothing; null: it failed (said). */
-  onSave?: (path: string) => Promise<Outside[] | null>;
+  /** Write the group as `path` (beside the flow), over a file already there only with `replace` (else "taken"): what
+   *  breaks the self-contained rule, else nothing; null: it failed (said). */
+  onSave?: (path: string, replace: boolean) => Promise<Outside[] | "taken" | null>;
   lock: string;
   onClose: () => void;
 };
@@ -47,6 +49,8 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }
   const [path, setPath] = useState(`${(group?.data.label || "subsystem").toLowerCase().replace(/[^\w.-]+/g, "-")}.pss`);
   const [refused, setRefused] = useState<Outside[] | null>(null);
   const [saving, setSaving] = useState(false);
+  const [taken, setTaken] = useState<Ask | null>(null);
+  const now = useRef<(replace: boolean) => unknown>(undefined); // Replace saves the group as it is when it is pressed
   if (!group) return null;
   const mask = group.data.mask ?? [];
   const blocks = blocksOf(id, nodes);
@@ -143,19 +147,21 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }
       return left?.length ? left : null;
     });
   };
-  const save = async () => {
+  const save = async (replace = false) => {
     if (!onSave) return;
     setSaving(true);
     try {
-      const out = await onSave(path);
+      const out = await onSave(path, replace);
+      if (out === "taken") return setTaken(replaceAsk(path, () => now.current?.(true)));
       setRefused(out?.length ? out : null);
       if (out && !out.length) onClose();
     } finally {
       setSaving(false);
     }
   };
+  now.current = save;
 
-  return (
+  const dialog = (
     <Dialog
       help={HELP.mask}
       title={`Parameters of ${group.data.label}`}
@@ -351,5 +357,11 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }
         </section>
       </div>
     </Dialog>
+  );
+  return (
+    <>
+      {dialog}
+      {taken && <AskDialog ask={taken} onClose={() => setTaken(null)} />}
+    </>
   );
 }

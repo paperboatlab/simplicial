@@ -347,10 +347,7 @@ test("desktop selects a same-path replacement, saves its reference, and reuses i
     );
     const activeResponse = await fetch(`${address}/__paperboat/stations`, { headers: { "X-Paperboat-Page": "1" } });
     const active = (await activeResponse.json()) as { port?: number }[];
-    assert.ok(
-      active.some((station) => station.port === oldPort),
-      "the old host remains active for its existing session",
-    );
+    // the old one had its last window closed above: it is there for a minute more at most (engine: cli_test.cpp, #657)
     assert.ok(
       active.some((station) => station.port === newPort),
       "the replacement host remains active for its flow",

@@ -1,7 +1,8 @@
 // ?open=<hub>:<path> shows a .pst's station page or opens a flow on its station.
 // A bare path uses the served workspace; a whole path (the file manager's) makes its folder or hub the workspace first
 // when none is open, and with one open is read in it, else refused: a link never moves a window's workspace from under
-// it. Flow links survive a station switch.
+// it. The server tells where the file is, by any name of its folder (a link to it, another letter case). Flow links
+// survive a station switch.
 import { isAbsolute } from "@paperboatlab/ui/workspace";
 import { useEffect, useRef } from "react";
 import {
@@ -21,23 +22,6 @@ import { toSearch, type Opening } from "./stationLink.ts";
 
 /** A file in no hub, named by its whole path. */
 export const namesWholePath = (o: NonNullable<Opening["open"]>) => !o.hub && isAbsolute(o.path);
-
-/**
- * What a whole path means for the workspace the server has (`workspace`, null: none open). With none, the server makes
- * the file's folder (or the hub that holds it) the workspace: `{ set: true }`. With a folder or hub open nothing may
- * change, so the file opens only when it is inside it, by its path there; a path outside it (or one that climbs out
- * with `..`) is `null`: refused.
- */
-export function wholePathIn(path: string, workspace: { root: string } | null): { set: true } | { path: string } | null {
-  if (!workspace) return { set: true };
-  const slashed = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
-  const root = slashed(workspace.root);
-  const file = slashed(path);
-  const blind = /^[A-Za-z]:/.test(root); // a Windows drive: no telling its letters' case apart
-  if (!(blind ? file.toLowerCase() : file).startsWith(`${blind ? root.toLowerCase() : root}/`)) return null;
-  const inside = file.slice(root.length + 1);
-  return inside.split("/").some((part) => part === "" || part === "." || part === "..") ? null : { path: inside };
-}
 
 export function startupTarget(o: NonNullable<Opening["open"]>, workspace: Parameters<typeof rootOf>[0]) {
   const root = o.hub ? { hub: o.hub } : rootOf(workspace);
@@ -64,7 +48,7 @@ export const afterOpen = (a: Opening, now: string) =>
 
 /** Open the address's flow (`address`) once, when it can: `take` opens it on this window's station (`use`, `auto`,
  *  `started` as stationLink.ts says), `switchTo` goes to its own; `setWs`: the workspace as the server has it now;
- *  `done`: it has been asked for (the Start page may show); `failed`: say an error. */
+ *  `done`: it has been asked for (the station page may show); `failed`: say an error. */
 export function useOpenOnStart(
   address: Opening,
   s: { booted: boolean; engine: string; starter: unknown },
@@ -96,17 +80,10 @@ export function useOpenOnStart(
     opening.current = true;
     void (async () => {
       try {
-        let served = await getWorkspace();
-        let target = o;
-        if (namesWholePath(o)) {
-          const at = wholePathIn(o.path, served.workspace);
-          if (!at) throw new Error("not in the folder or hub this window has open");
-          if ("path" in at) target = at;
-          else {
-            served = await setWorkspace({ file: o.path });
-            if (served.path !== undefined) target = { path: served.path };
-          }
-        }
+        const whole = namesWholePath(o);
+        const served = whole ? await setWorkspace({ file: o.path, stay: true }) : await getWorkspace();
+        if (whole && served.path === undefined) throw new Error("not in the folder or hub this window has open");
+        const target = served.path === undefined ? o : { path: served.path };
         setWs(served.workspace);
         const { station, flow } = startupTarget(target, served.workspace);
         if (station) {

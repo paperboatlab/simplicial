@@ -176,19 +176,25 @@ class Steps final : public Executor {
       }
 
       run.store_step_outputs();
+      const bool timed_out = s.duration > 0 && t >= s.duration - 1e-9 * std::max(1.0, s.duration);
+      const bool paths_over = paths.empty() && std::ranges::none_of(g.hats, [&](const std::string& h) {
+                                return g.nodes.at(h).step->may_start();
+                              });
+      // The run's last step shows what the paths left, not what was there before they moved (#408): asked now, the
+      // continuous states still at t. Only the station can end the run later in the step.
+      const bool last = stopped || paths_over || timed_out;
+      if (last) run.pass_again();
       // the next step: the clock's, ending at a story's end (its seconds) or sooner at an event (an until)
       run.context().dt = run.story_step(t);
-      const auto domain_ended = run.advance();
+      const auto domain_ended = run.advance_station();
+      if (domain_ended && !last) run.pass_again();
+      run.advance_states();
       const double taken = run.context().dt;
       fixed = fixed && taken == s.dt;
-      const bool over =
-          stopped || domain_ended || (paths.empty() && std::ranges::none_of(g.hats, [&](const std::string& h) {
-                                        return g.nodes.at(h).step->may_start();
-                                      }));
       // How far through its time limit: the run may end sooner (Stop, every path ended).
       const auto progress = s.duration > 0 ? std::optional(std::min(1.0, t / s.duration)) : std::nullopt;
-      // a frame every emit_every clock steps, or that much sim time once events set the steps
-      if ((fixed ? k % s.emit_every == 0 : t - framed >= s.emit_every * s.dt - 1e-9) || over) {
+      // a frame every emit_every clock steps, or that much sim time once events set the steps; and the last step's
+      if ((fixed ? k % s.emit_every == 0 : t - framed >= s.emit_every * s.dt - 1e-9) || last || domain_ended) {
         run.frame(samples, progress);
         framed = t;
       }
@@ -203,11 +209,11 @@ class Steps final : public Executor {
         run.log("warn", *domain_ended);
         break;
       }
-      if (over) {
+      if (paths_over) {
         run.log("info", std::string("every path ended") + at);
         break;
       }
-      if (s.duration > 0 && t >= s.duration - 1e-9 * std::max(1.0, s.duration)) {
+      if (timed_out) {
         char limit[64];
         std::snprintf(limit, sizeof limit, "stopped after %s s", toolkit::number_text(s.duration).c_str());
         run.log("info", limit);

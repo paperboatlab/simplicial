@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <condition_variable>
 #include <deque>
@@ -10,10 +11,12 @@
 #include <mutex>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string_view>
 #include <thread>
 #include <unordered_map>
 
+#include "paperboat/core/guest_list.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
@@ -118,7 +121,36 @@ std::filesystem::path shared_hub() {
   std::error_code ec;
   return shared_station() ? std::filesystem::current_path(ec) : std::filesystem::path();
 }
+// What this shared station's people may be told the host has. Asked for by the first who needs it, and again when a
+// package came or went (`again`); nobody waits for that one.
+std::shared_ptr<const GuestList> guest_list(bool again = false) {
+  static std::mutex mutex;
+  static std::shared_ptr<const GuestList> kept;
+  const auto ask = [] {
+    return std::make_shared<const GuestList>(GuestList::ask(StationManager::paperboat_cli().string(), shared_hub()));
+  };
+  const auto fresh = again ? ask() : nullptr;
+  std::lock_guard lock(mutex);
+  if (fresh) kept = fresh;
+  else if (!kept) kept = ask();
+  return kept;
+}
+// The engine's news as a guest hears it: which engine or runtime, and how it is going. Why it failed, the folder it
+// ran for and what the host added to it are the host's, and so is a runtime that isn't Paperboat's or the hub's.
+std::optional<json> for_guest(const json& event) {
+  const std::string runtime = event.value("runtime", "");
+  if (event.value("event", "") == "packages.native_only") return std::nullopt;
+  if (!runtime.empty() && !guest_list()->runtime(runtime)) return std::nullopt;
+  json out = json::object();
+  for (const char* key : {"event", "engine", "runtime", "backend", "emulated"})
+    if (event.contains(key)) out[key] = event[key];
+  return out;
+}
 }  // namespace
+
+void Session::packages_changed() {
+  if (shared_station()) guest_list(/*again=*/true);
+}
 
 void set_schema_keys(SchemaKeys keys) {
   std::lock_guard lock(g_schema_keys_mutex);
@@ -274,23 +306,86 @@ struct Session::State {
   // by id, a patch per kFrame of *sim* time (each stamped with its run clock), so a run as fast as
   // it can still leaves the Station's motion for a replay. Anything else sends the batch first, so
   // the order holds. The flusher sends a batch that a pause left.
+  //
+  // What goes to the socket waits in `outbox`, in order: a send blocks for as long as the client takes to read, and a
+  // run, and what the server says to every page, go on meanwhile.
   static constexpr auto kBatch = std::chrono::milliseconds(30);
   std::mutex out;  // the batch, and the order of what goes out
   std::vector<json> batch;
-  std::optional<json> progress;      // the newest run.progress of the batch
+  std::optional<json> progress;  // the newest run.progress of the batch
   static constexpr double kFrame = 1.0 / 30;  // s of sim time a scene.patch merges
-  json patched = json::array();      // the batch's scene.patch entities since patched_from, merged by id
+  json patched = json::array();  // the batch's scene.patch entities since patched_from, merged by id
   std::map<std::string, std::size_t> patched_at;
   std::optional<double> patched_from, patched_t;  // the run clock of the first and last patch merged
-  std::vector<json> patches;         // the batch's earlier merged patches, in order
-  std::string audience;              // the run the batch is of, when others may watch it
+  std::vector<json> patches;  // the batch's earlier merged patches, in order
+  std::string audience;  // the run the batch is of, when others may watch it
   std::chrono::steady_clock::time_point batch_since;
-  std::condition_variable_any wake;
+
+  static constexpr std::size_t kUnsent = 64 * 1024 * 1024;  // bytes waiting before a run waits for its client
+  static constexpr std::size_t kPrompt = 1024 * 1024;  // up to these, an emit off the run sees its message sent
+  static inline thread_local const std::stop_token* on_run = nullptr;  // a run's thread: what stops its run
+  std::mutex outbox_mutex;  // taken after `out`, never before it
+  std::condition_variable_any outbox_wake;
+  std::deque<std::string> outbox;
+  std::string* shared_waits = nullptr;  // the one in it that is the shared variables (variables.remote)
+  std::size_t unsent = 0;  // bytes in it and in flight
+  std::uint64_t taken = 0, gone = 0;  // messages taken into it (under `out` too), and gone from it
+  bool writing = false;  // one thread sends at a time: the order
+  /** The first that waits, to the socket (call with `lock` on `outbox_mutex` held, and nobody `writing`). */
+  void write_next(std::unique_lock<std::mutex>& lock) {
+    writing = true;
+    if (shared_waits == &outbox.front()) shared_waits = nullptr;
+    const std::string text = std::move(outbox.front());
+    outbox.pop_front();
+    lock.unlock();
+    if (!closed) send(text);
+    lock.lock();
+    unsent -= text.size();
+    ++gone;
+    writing = false;
+    outbox_wake.notify_all();
+  }
+  // `shared`: the shared variables, whole. Newer ones take the place of those that still wait, so a client that reads
+  // nothing has one list waiting, however often Julix sends.
+  void queue(std::string text, bool shared = false) {
+    std::lock_guard lock(outbox_mutex);
+    unsent += text.size();
+    if (shared && shared_waits) {
+      unsent -= shared_waits->size();
+      *shared_waits = std::move(text);
+      return;
+    }
+    ++taken;
+    outbox.push_back(std::move(text));
+    if (shared) shared_waits = &outbox.back();
+    outbox_wake.notify_all();
+  }
+  // After an emit, `out` let go. A run's thread sends nothing: it goes on while the flusher does, and waits only while
+  // more than kUnsent waits, until its run is stopped. Another thread returns with its message sent, unless much waits:
+  // then it goes on, so the socket's thread still hears run.cancel.
+  void after_emit(std::uint64_t mine) {
+    std::unique_lock lock(outbox_mutex);
+    if (on_run) {
+      outbox_wake.wait(lock, *on_run, [this] { return unsent <= kUnsent || closed; });
+      return;
+    }
+    while (gone < mine && unsent <= kPrompt) {
+      if (writing) outbox_wake.wait(lock);
+      else write_next(lock);
+    }
+  }
   std::jthread flusher{[this](std::stop_token stop) {
-    std::unique_lock lock(out);
     while (!stop.stop_requested()) {
-      wake.wait_for(lock, stop, kBatch, [] { return false; });
-      if (pending() && std::chrono::steady_clock::now() - batch_since >= kBatch) flush();
+      {
+        std::unique_lock lock(outbox_mutex);
+        outbox_wake.wait_for(lock, stop, kBatch, [this] { return !outbox.empty() && !writing; });
+      }
+      {
+        std::lock_guard lock(out);
+        if (pending() && std::chrono::steady_clock::now() - batch_since >= kBatch) flush();
+      }
+      std::unique_lock lock(outbox_mutex);
+      while (!stop.stop_requested() && !writing && !outbox.empty()) write_next(lock);
     }
   }};
   struct Messages;  // the page's messages' handlers (on_message)
@@ -307,7 +402,10 @@ struct Session::State {
     versions_task = {};
     poster = {};
     flusher = {};
-    std::lock_guard lock(out);
+    std::lock_guard held(out);
+    std::unique_lock lock(outbox_mutex);
+    outbox_wake.wait(lock, [this] { return !writing; });
+    while (!outbox.empty()) write_next(lock);  // what the threads stopped here left
   }
 
   /** Send what the batch holds: one sample as itself, more as one `signals` (call with `out` held). */
@@ -326,13 +424,13 @@ struct Session::State {
   /** To this connection, and, a message of a run others may watch (`of`, which it then names), to them. */
   void deliver(const json& msg, const std::string& of) {
     if (of.empty()) {
-      if (!closed) send(msg.dump());
+      if (!closed) queue(msg.dump(), msg.is_object() && msg.value("type", "") == "variables.remote");
       return;
     }
     json named = msg;
     named["run"] = of;
     const auto text = std::make_shared<const std::string>(named.dump());
-    if (!closed) send(*text);
+    if (!closed) queue(*text);
     member.runs->send(of, named, text);
   }
   void flush() {
@@ -347,10 +445,23 @@ struct Session::State {
   }
   void emit(const json& given, const std::string& of = {}) {
     if (closed && of.empty()) return;  // a watched run goes on for the others
+    after_emit(put(given, of));
+  }
+  /** What the server says to every page, from one thread: the flusher sends it, as a run's, so a page that reads
+   *  nothing holds up neither the pages after it nor what is said next. */
+  void tell(const json& news) {
+    if (!closed) put(news, {});
+  }
+  /** `given` into the batch or the outbox; returns `taken` after it. */
+  std::uint64_t put(const json& given, const std::string& of) {
     std::optional<json> fitted;  // an older engine's schema, when the host gave one (set_schema_keys)
     if (const auto accepted = schema_keys()) fitted = fit_to_schema(given, *accepted);
-    const json& msg = fitted ? *fitted : given;
     std::lock_guard lock(out);
+    add(fitted ? *fitted : given, of);
+    return taken;
+  }
+  /** `msg` into the batch, or, any other, after what the batch holds (call with `out` held). */
+  void add(const json& msg, const std::string& of) {
     const std::string type = msg.is_object() ? msg.value("type", "") : "";
     if (type == "signal" || type == "run.progress" || type == "scene.patch") {
       const auto now = std::chrono::steady_clock::now();
@@ -399,6 +510,16 @@ struct Session::State {
     return {};
   }
   std::filesystem::path repo_root() const { return toolkit::find_repo_root(info.dir); }
+  std::set<std::string> loaded;  // the toolkits this station has: the groups its catalog's blocks and objects are in
+  // Whether a shared station's people may hear of a toolkit: one the station has (its blocks are there to use), one of
+  // Paperboat's or of the hub's own (GuestList), or one a file of the hub asks for.
+  auto guests_toolkits() const {
+    return [this, asked = std::optional<std::set<std::string>>()](const std::string& name) mutable {
+      if (loaded.contains(name) || guest_list()->package(name)) return true;
+      if (!asked) asked = packages_asked_for(shared_hub());
+      return asked->contains(name);
+    };
+  }
   json current_toolkits(std::string_view busy_name = {}, std::string_view busy_state = {},
                         bool fetch_versions = false) {
     std::string bname(busy_name);
@@ -409,7 +530,13 @@ struct Session::State {
       bstate = busy_action;
     }
     const auto list = toolkit::list_toolkits(repo_root(), info.dir, fetch_versions);
-    return json::parse(toolkit::toolkits_json(list, bname, bstate));
+    json all = json::parse(toolkit::toolkits_json(list, bname, bstate));
+    if (!shared_station()) return all;
+    json told = json::array();
+    for (auto named = guests_toolkits(); auto& t : all)
+      if (t.value("builtin", false) || t.value("required", false) || named(t.value("name", "")))
+        told.push_back(std::move(t));
+    return told;
   }
   void emit_toolkits(std::string_view busy_name = {}, std::string_view busy_state = {}, bool fetch_versions = false) {
     emit({{"type", "toolkits.status"}, {"toolkits", current_toolkits(busy_name, busy_state, fetch_versions)}});
@@ -439,6 +566,9 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
                 {"station", parts.station_view},
                 {"run", settings_json(s.info.run)},
                 {"flows", parts.flows}};  // the flow types a sheet may be (#9)
+  for (const char* kind : {"blocks", "objects"})
+    if (parts.catalog.contains(kind))
+      for (const auto& part : parts.catalog[kind]) s.loaded.insert(part.value("group", ""));
   const json toolkits = s.current_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true);
   if (!toolkits.empty()) hello["toolkits"] = toolkits;
   if (const char* why = std::getenv(kNativeEnv); why && *why) hello["native"] = why;  // the run notch says it
@@ -465,15 +595,33 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
 }
 
 void Session::toolkits_changed(const json& change) {
-  state_->emit({{"type", "toolkits.status"}, {"toolkits", state_->current_toolkits()}, {"changed", change}});
+  json said = change;
+  if (shared_station()) {
+    auto named = state_->guests_toolkits();
+    json kept = {{"added", json::array()}, {"removed", json::array()}};
+    for (const char* key : {"added", "removed"})
+      for (const auto& t : change.value(key, json::array()))
+        if (named(t.value("name", ""))) kept[key].push_back(t);
+    if (kept["added"].empty() && kept["removed"].empty()) return;
+    said.update(kept);
+    if (said["package"].is_object() && !named(said["package"].value("name", ""))) said["package"] = nullptr;
+  }
+  state_->tell({{"type", "toolkits.status"}, {"toolkits", state_->current_toolkits()}, {"changed", said}});
 }
 
-void Session::engine_event(const json& event) { state_->emit({{"type", "engine.event"}, {"event", event}}); }
+void Session::engine_event(const json& event) {
+  if (const auto said = shared_station() ? for_guest(event) : std::optional(event))
+    state_->tell({{"type", "engine.event"}, {"event", *said}});
+}
 
-void Session::send_message(const json& message) { state_->emit(message); }
+void Session::send_message(const json& message) { state_->tell(message); }
 
 void Session::close() {
   state_->closed = true;
+  {
+    std::lock_guard lock(state_->outbox_mutex);  // a run waiting for this client looks again
+    state_->outbox_wake.notify_all();
+  }
   if (state_->member.runs) state_->member.runs->leave(state_->member.connection);
 }
 
@@ -647,6 +795,7 @@ void Session::State::Messages::graph_run(const json& msg) {
                         claimed = std::move(claimed)](std::stop_token own) mutable {
     const std::stop_callback forwarded(own, [stopper]() mutable { stopper.request_stop(); });
     const std::stop_token stop = stopper.get_token();
+    State::on_run = &stop;
     // A finished run as it is said: who stopped it, when someone did; then the flow is free.
     auto finish = [&s, &others, &claimed](json said) {
       if (claimed) {
@@ -842,10 +991,10 @@ void Session::State::Messages::flow_watch(const json& msg) {
 // `run`: the one to stop, this connection's own when it names none.
 void Session::State::Messages::run_cancel(const json& msg) {
   auto& s = state;
-  const std::string run = msg.value("run", "");
-  const bool own = run.empty() || run == s.run_id;
+  const std::string named = msg.value("run", "");
+  const bool own = named.empty() || named == s.run_id;
   // a run others watch: stopped through them, so its end says who
-  if (s.member.runs && s.member.runs->stop(own ? s.run_id : run, s.member.connection)) return;
+  if (s.member.runs && s.member.runs->stop(own ? s.run_id : named, s.member.connection)) return;
   if (own) s.run.request_stop();
 }
 
@@ -862,9 +1011,9 @@ void Session::State::Messages::run_speed(const json& msg) {
     return;
   }
   // another's run is its starter's to change, from any window of theirs
-  if (const std::string run = msg.value("run", ""); !run.empty() && run != s.run_id) {
+  if (const std::string named = msg.value("run", ""); !named.empty() && named != s.run_id) {
     if (s.member.runs)
-      s.member.runs->control(run, s.member.connection, [asked](const auto& run_of) { run_of.speed(asked); });
+      s.member.runs->control(named, s.member.connection, [asked](const auto& run_of) { run_of.speed(asked); });
     return;
   }
   if (s.live_run == 0) return;
@@ -877,9 +1026,9 @@ void Session::State::Messages::input(const json& msg) {
   auto& s = state;
   const std::string key = msg.value("key", "");
   const bool down = msg.value("down", false);
-  if (const std::string run = msg.value("run", ""); !run.empty() && run != s.run_id) {
+  if (const std::string named = msg.value("run", ""); !named.empty() && named != s.run_id) {
     if (s.member.runs)
-      s.member.runs->control(run, s.member.connection, [&](const auto& run_of) { run_of.input(key, down); });
+      s.member.runs->control(named, s.member.connection, [&](const auto& run_of) { run_of.input(key, down); });
     return;
   }
   s.press(key, down);

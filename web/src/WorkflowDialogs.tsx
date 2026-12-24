@@ -6,7 +6,7 @@ import { ExampleOffer, HelpScope, hubsWindow, type ExampleOfferAdapter, type use
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import { AskOpen, shell, TypedPath, type Workspace } from "@paperboatlab/ui/workspace";
-import type { RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { HELP } from "./docs.ts";
 import type { Offer } from "./exampleOffer.ts";
 import { listHub, rootOf, type HubEntry, type OpenedFile, type Root } from "./hubs.ts";
@@ -34,22 +34,29 @@ const describe = (e: FileEntry) => {
   );
 };
 
-/** `ws`, `wsHub`: the workspace, and its hub if it is one; `hubs`, `hubOf`: the hubs known, and one by id; `finding`:
- *  the flow Find the station… is for (its hub is where it looks); `saveName`: Save as…'s name; `apps`: the apps'
- *  labels; `notes`: the toasts; the rest, what each dialog's answer does. */
+/** `ws`, `wsHub`: the workspace, and its hub if it is one; `home`: the home folder, said as ~; `hubs`, `hubOf`: the
+ *  hubs known, and one by id; `finding`: the flow Find the station… is for (its hub is where it looks); `saveName`,
+ *  `saveFolder`: Save as…'s name, and the folder of the hub it opens in; `apps`: the apps' labels; `notes`: the toasts;
+ *  the rest, what each dialog's answer does. */
 export function WorkflowDialogs(p: {
   ws: Workspace | null;
   wsHub: Hub | undefined;
+  home: string | undefined;
   hubs: Hub[];
   hubOf: (id: string) => Hub;
   finding: RefObject<{ at: OpenedFile } | null>;
   foundIt: (root: Root, path: string) => void;
   openIn: (root: Root, path: string) => Promise<unknown>;
   saveName: string;
-  saveIn: (root: Root, path: string) => Promise<unknown>;
-  /** The flow Import a flow… picked, waiting for the hub's Save as picker: where it goes, and what saving it does. */
+  saveFolder?: string;
+  /** Save as, from the hub's picker (`replace`: its key said Replace). */
+  saveIn: (root: Root, path: string, replace: boolean) => Promise<unknown>;
+  /** The flow Import a flow… picked, waiting for the hub's Save as picker: where it goes, and what saving it does
+   *  (`replace`: the picker's key said Replace). */
   importing: Picked | null;
-  importIn: (root: Root, path: string) => Promise<unknown>;
+  /** The folder it opens in: the one of the station's newest flow. */
+  importFolder?: string;
+  importIn: (root: Root, path: string, replace: boolean) => Promise<unknown>;
   closeImport: () => void;
   openLocal: () => Promise<unknown>;
   workInFolder: (path: string) => void;
@@ -65,6 +72,17 @@ export function WorkflowDialogs(p: {
   const { filePick, ask, openTypes, askFolder, making } = useWorkflow();
   const { setFilePick, setAsk, setAskFolder, setMaking } = useWorkflow();
   const { ws, wsHub, hubs, finding, offer } = p;
+  // what the Save as picker lists, for Save as… and Import…: its key says Replace for a name in it, and Save while it
+  // has no list yet. A file that came in since is in neither, so the save is refused rather than replacing it.
+  const shown = useRef<readonly HubEntry[]>([]);
+  const listToSave = async () => {
+    const none: readonly HubEntry[] = [];
+    shown.current = none;
+    const rows = await listHub({ hub: wsHub!.id });
+    if (shown.current === none) shown.current = rows; // an earlier picker's answer, late, isn't this one's
+    return rows;
+  };
+  const replaces = (path: string) => shown.current.some((e) => e.path === path);
   const pickFolder = (title: string): Promise<string | null> => {
     const sh = shell();
     return sh ? sh.pickFolder(title) : new Promise((done) => setAskFolder({ title, done }));
@@ -103,9 +121,10 @@ export function WorkflowDialogs(p: {
             what="the flow"
             types={["psf"]}
             hub={wsHub}
-            list={() => listHub({ hub: wsHub.id })}
+            list={listToSave}
             name={p.saveName}
-            onSave={(path) => void p.saveIn({ hub: wsHub.id }, path)}
+            folder={p.saveFolder}
+            onSave={(path) => void p.saveIn({ hub: wsHub.id }, path, replaces(path))}
             onClose={() => setFilePick(null)}
           />
         </HelpScope>
@@ -116,9 +135,10 @@ export function WorkflowDialogs(p: {
             what="the flow"
             types={["psf"]}
             hub={wsHub}
-            list={() => listHub({ hub: wsHub.id })}
+            list={listToSave}
             name={p.importing.name}
-            onSave={(path) => void p.importIn({ hub: wsHub.id }, path)}
+            folder={p.importFolder}
+            onSave={(path) => void p.importIn({ hub: wsHub.id }, path, replaces(path))}
             onClose={p.closeImport}
           />
         </HelpScope>
@@ -158,6 +178,7 @@ export function WorkflowDialogs(p: {
             root={rootOf(ws)!}
             rootPath={ws.root}
             hub={ws.kind === "hub" ? ws.name : undefined}
+            home={p.home}
             apps={p.apps}
             show={p.notes.show}
             pickFolder={pickFolder}

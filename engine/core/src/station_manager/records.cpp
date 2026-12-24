@@ -170,11 +170,11 @@ std::vector<RunningStation> StationManager::list_running_stations() {
     }
   }
 
-  // A station started from a .pst: the start record of the process that started it names the archive and digest it
-  // was unpacked from (its own record has the unpacked folder, one for every export of that name). A later start on a
-  // port replaces an earlier one, and a failed start has no station.
+  // A station of an unpacked package: the start record of the process that started it names the digest it holds, and
+  // the archive for a start from the .pst (its own record has the unpacked folder, one for every export of that name).
+  // A later start on a port replaces an earlier one, and a failed start has no station.
   for (const auto& start : list_starting_stations()) {
-    if (start.state == "failed" || start.package_path.empty() || start.package_sha256.empty()) continue;
+    if (start.state == "failed" || start.package_sha256.empty()) continue;
     for (auto& b : result)
       if (b.port == start.port) {
         b.package_path = start.package_path;
@@ -227,6 +227,21 @@ std::vector<RunningStation> StationManager::list_running_stations() {
 
   std::ranges::sort(result, [](const RunningStation& a, const RunningStation& b) { return a.port < b.port; });
   return result;
+}
+
+bool StationManager::page_server_running() {
+  std::error_code ec;
+  for (const auto& entry : fs::directory_iterator(runtime_dir(), ec)) {
+    const fs::path path = entry.path();
+    std::string text;
+    if (!path.filename().string().starts_with("station-") || path.extension() != ".json" || !read_record(path, text))
+      continue;
+    const json doc = json::parse(text, nullptr, /*allow_exceptions=*/false);
+    if (!doc.is_object() || !doc.contains("page") || doc["page"] != true) continue;
+    if (doc.contains("pid") && doc["pid"].is_number_integer() && ProcessRunner::is_alive(doc["pid"].get<int>()))
+      return true;
+  }
+  return false;
 }
 
 namespace {
@@ -317,6 +332,19 @@ void StationManager::remove_start_record(int pid) {
   fs::remove(start_record_path(pid), ec);
 }
 
+bool StationManager::update_start_stage(int port, std::string_view stage, int pid) {
+  if (pid <= 0) return false;
+  auto starting = list_starting_stations();
+  const auto found = std::ranges::find_if(starting.rbegin(), starting.rend(), [&](const StartingStation& station) {
+    return station.port == port && station.state == "starting" && station.pid == pid;
+  });
+  if (found == starting.rend()) return false;
+  StartingStation station = *found;
+  station.stage = std::string(stage);
+  write_start_record(station);
+  return true;
+}
+
 std::vector<StartingStation> StationManager::list_starting_stations() {
   std::vector<StartingStation> out;
   const int64_t now = now_ms();
@@ -363,6 +391,18 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
     return std::tie(a.started_at_ms, a.updated_at_ms) < std::tie(b.started_at_ms, b.updated_at_ms);
   });
   return out;
+}
+
+bool StationManager::superseded(const StartingStation& start) {
+  std::error_code ec;
+  const fs::path package = fs::weakly_canonical(start.package_path, ec);
+  if (ec || package.empty()) return false;
+  return std::ranges::any_of(list_starting_stations(), [&](const StartingStation& later) {
+    std::error_code each;
+    return later.started_at_ms > start.started_at_ms && later.state != "failed" && !later.package_path.empty() &&
+           later.package_sha256 != start.package_sha256 && fs::weakly_canonical(later.package_path, each) == package &&
+           fs::exists(runtime_record_path(later.port), each);
+  });
 }
 
 std::string StationManager::status_json(std::string_view filter) {

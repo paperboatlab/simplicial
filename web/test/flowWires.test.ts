@@ -74,7 +74,7 @@ test("routes are worked out again only when the wires or the geometry changed", 
   assert.equal(cache.passes, 4, "a wire bent");
 });
 
-test("the measures of a big flow's blocks, one in each, are one pass of the routes", () => {
+test("a row of moves in a big flow: the first three at once, the others in one pass", () => {
   let clock = 0;
   const waiting: (() => void)[] = [];
   const cache = routeCache(
@@ -88,14 +88,17 @@ test("the measures of a big flow's blocks, one in each, are one pass of the rout
   const lookup = new Map() as never;
   const wires = [wire("a", "b")];
   let asked = 0;
+  cache.routes(lookup, wires, "open", () => asked++);
+  clock += 1000;
+  for (const at of ["moved", "measured"]) cache.routes(lookup, wires, at, () => asked++);
   const first = cache.routes(lookup, wires, "0", () => asked++);
-  assert.equal(cache.passes, 1, "the first goes at once");
+  assert.equal(cache.passes, 4, "after a still moment, three go at once: blocks turned have their wires turned");
   for (let i = 1; i <= 200; i++)
     assert.equal(
       cache.routes(lookup, wires, String(i), () => asked++),
       first,
     );
-  assert.equal(cache.passes, 1, "200 changes in one task: no pass");
+  assert.equal(cache.passes, 4, "200 more changes in one task: no pass");
   assert.equal(waiting.length, 1, "asked to look again once");
   waiting[0]();
   assert.equal(asked, 1);
@@ -103,12 +106,19 @@ test("the measures of a big flow's blocks, one in each, are one pass of the rout
     cache.routes(lookup, wires, "200", () => asked++),
     first,
   );
-  assert.equal(cache.passes, 2, "the changes of the task are one pass");
+  assert.equal(cache.passes, 5, "the changes of the task are one pass");
   assert.equal(cache.routes(lookup, wires, "200"), cache.routes(lookup, wires, "200"));
-  assert.equal(cache.passes, 2);
+  assert.equal(cache.passes, 5);
+  cache.routes(lookup, wires, "201", () => asked++);
+  assert.equal(cache.passes, 5, "the row goes on: it waits");
+  waiting[1]();
+  cache.routes(lookup, wires, "201", () => asked++);
+  clock += 101;
+  cache.routes(lookup, wires, "202", () => asked++);
+  assert.equal(cache.passes, 7, "still for a moment: at once again");
 });
 
-test("a flow of many wires waits for the end of the task from its second pass", () => {
+test("a flow of many wires waits in a row of moves however quick its passes are", () => {
   const waiting: (() => void)[] = [];
   const cache = routeCache(
     (() => new Map()) as never,
@@ -116,9 +126,8 @@ test("a flow of many wires waits for the end of the task from its second pass", 
     () => 0,
   );
   const many = Array.from({ length: 80 }, (_, i) => wire(`a${i}`, `b${i}`));
-  cache.routes(new Map() as never, many, "0");
-  for (let i = 1; i <= 30; i++) cache.routes(new Map() as never, many, String(i));
-  assert.equal(cache.passes, 1);
+  for (let i = 0; i <= 30; i++) cache.routes(new Map() as never, many, String(i));
+  assert.equal(cache.passes, 3);
   assert.equal(waiting.length, 1);
   // and a small one, however many changes, goes at once: a dragged block's wires follow it
   const small = routeCache(
@@ -128,6 +137,29 @@ test("a flow of many wires waits for the end of the task from its second pass", 
   );
   for (let i = 0; i < 30; i++) small.routes(new Map() as never, [wire("a", "b")], String(i));
   assert.equal(small.passes, 30);
+});
+
+test("a big flow opened over another: nothing is routed until its blocks are measured, then at once", () => {
+  const cache = routeCache(
+    (() => new Map()) as never,
+    () => {},
+    () => 0,
+  );
+  const block = (id: string, measured: boolean, hidden = false) => [
+    id,
+    { id, hidden, internals: { handleBounds: measured ? { source: [], target: [] } : undefined } },
+  ];
+  const lookup = (...blocks: unknown[][]) => new Map(blocks as [string, unknown][]) as never;
+  const flow = (name: string) => Array.from({ length: 80 }, (_, i) => wire(`${name}${i}`, `${name}${i + 1}`));
+  // a drag in the first flow has used up what goes at once
+  for (let i = 0; i < 10; i++) cache.routes(lookup(block("a", true)), flow("a"), String(i));
+  assert.equal(cache.passes, 3);
+  cache.routes(lookup(block("b", false), block("c", true)), flow("b"), "opened");
+  assert.equal(cache.passes, 3, "a block is not measured yet, and not shown");
+  cache.routes(lookup(block("b", true), block("c", true)), flow("b"), "measured");
+  assert.equal(cache.passes, 4, "other wires: at once");
+  cache.routes(lookup(block("b", true), block("c", false, true)), flow("b"), "moved");
+  assert.equal(cache.passes, 5, "a hidden block is never measured: it holds nothing up");
 });
 
 test("a port measured again, a hair off, is not a change of the geometry", () => {

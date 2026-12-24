@@ -15,6 +15,7 @@ import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { chromium, type Page } from "playwright-core";
 
 const root = process.argv[2];
@@ -145,7 +146,13 @@ try {
   page.setDefaultTimeout(10_000);
   page.on("pageerror", (e) => fail(`page error on ${page.url()}: ${e.message}`));
   page.on("response", (r) => r.status() >= 400 && fail(`${r.status()} for ${r.url()}`));
-  const at = (p: string) => page.waitForFunction((want) => location.href.endsWith(want), p, { timeout: 5000 });
+  // the address as the browser tells it, not as a function in the page finds it: a help page is replaced while that runs in
+  // it. A hundred looks, not five seconds: a machine that stands still for a while doesn't use them up
+  const at = async (p: string, part: "href" | "pathname" = "href") => {
+    const there = () => new URL(page.url())[part].endsWith(p);
+    for (let look = 0; look < 100 && !there(); look++) await sleep(50);
+    assert.ok(there(), `the address is ${page.url()}, not …${p}`);
+  };
   const doc = page.locator("article.pb-reader-doc"); // the page as the reader draws it
   // the reader changes the address before it scrolls: wait until the heading is at the top of the view, then read where
   // it is (after 5 s, wherever it is: the check fails with its position)
@@ -196,7 +203,7 @@ try {
     await page.getByRole("combobox").fill("subsystem files");
     await page.getByRole("option").first().waitFor();
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => location.pathname.endsWith("flow_files.html"), null, { timeout: 5000 });
+    await at("flow_files.html", "pathname");
   });
   await step("a link to a heading lands on it", async () => {
     await page.goto(`${base}technical_manual.html`);
