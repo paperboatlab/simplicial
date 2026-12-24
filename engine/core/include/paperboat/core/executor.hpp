@@ -129,7 +129,7 @@ class Run {
   // (flat records, sent by frame()), in a buffer of the run's that the next pass() fills again (#258, E1b).
   const Samples& pass();
   // After the paths of a Step flow moved, in the run's last step (#408): every signal block and monitor that reads
-  // something else than when it was last called, in order, and those of a story a path is still at. What the monitors
+  // something else than in the pass, in order, and those of a story a path is still at. What the monitors
   // show then takes the place of the pass's samples (a Scope's goes out as one more). A block that keeps state is
   // asked what it would give (Block::outputs_for); one that can't say takes the step the next pass would have been.
   void pass_again();
@@ -249,8 +249,10 @@ class Run {
   std::optional<std::string> cache_signature(const Node& node) const;
   // Whether pass_again() asks `block` what it would give, not to step.
   bool asks(const toolkit::Block& block) const { return again_ && !block.stateless() && block.states() == 0; }
-  // Whether one of the node's wires, but those from a block of `loop`, gives something else than when it was last
-  // called: false when its outputs don't come from its inputs.
+  // Whether the node takes its inputs as numbers, in `x` (numbers_in), not as Values, in `in` (inputs_of).
+  static bool reads_numbers(Node& node);
+  // Whether one of the node's wires, but those from a block of `loop`, gives something else than it did in the pass:
+  // false when its outputs don't come from its inputs.
   bool reads_anew(Node& node, const Loop* loop);
   // A story's samples: a Scope's sent, the other monitors' latest kept for the next frame.
   void keep_story(Samples samples);

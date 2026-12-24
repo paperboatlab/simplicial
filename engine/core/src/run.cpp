@@ -1452,12 +1452,16 @@ void Run::keep_story(Samples samples) {
   for (auto& [node, list] : latest) story_samples_.insert_or_assign(std::string(node), std::move(list));
 }
 
+bool Run::reads_numbers(Node& node) {
+  if (node.commented && node.comment_mode == "through") return false;
+  return node.numeric_model || (!node.object && numeric_of(node));
+}
+
 bool Run::reads_anew(Node& node, const Loop* loop) {
   const bool through = node.commented && node.comment_mode == "through";
   if (!through && node.object && !(node.model && node.model->feedthrough())) return false;
   if (!through && node.block && !node.def.feedthrough) return false;
-  // what it read last: numbers in `x` for a numeric block or Model (numbers_in), else its inputs in `in`
-  const bool numbers = !through && (node.numeric_model || (!node.object && numeric_of(node)));
+  const bool numbers = reads_numbers(node);
   return std::ranges::any_of(node.wired, [&](const Node::Wired& w) {
     if (loop && std::ranges::any_of(loop->blocks, [&](const auto& id) { return g_.nodes.at(id).out == w.from; }))
       return false;
@@ -1678,7 +1682,13 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
     auto& node = *at;
     const auto& id = node.id;
     if (node.loop) solve_loop(*node.loop);
-    if (off_hit(node)) continue;
+    if (off_hit(node)) {
+      // it holds; what it would have read is kept, for a Step run that ends here (pass_again())
+      if (!g_.has_steps) continue;
+      if (reads_numbers(node)) numbers_in(node);
+      else inputs_of(node);
+      continue;
+    }
     ctx_.node = id;  // the call (#258: no guard per call; a call that throws leaves it set for end())
     const OwnDt dt(ctx_, own_dt(node));
     if (node.commented && node.comment_mode == "through") {

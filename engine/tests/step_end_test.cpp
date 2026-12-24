@@ -245,3 +245,34 @@ TEST_CASE("a Step run's end shows what its last story gave, and a story still ru
   CHECK(inside.last("trace") == 20.0);
   CHECK(inside.samples("shown").size() == 6);
 }
+
+TEST_CASE(
+    "a Step run that ends between two clock steps: a block of the clock's reads what a step set, not the time (#408)") {
+  const core::Station station{
+      .engine = "rig", .catalog = &catalog(), .run = {.dt = 0.1, .duration = 5, .emit_every = 1, .real_time = false}};
+  // Start → [a story, 0.55 s] → [y: 2], and every path has ended, at 0.55 s
+  const json graph = {
+      {"nodes",
+       {node("start", "start"), node("ten", "gain", {{"k", 10}}), node("set", "step_signal", {{"value", 2}}),
+        node("sine", "sine", {{"frequency", 0.2}}), node("held", "total"), node("total", "total"),
+        node("unsaid", "unsaid"), node("sampled", "display"), node("shown", "display"), node("doubled", "display"),
+        node("now", "display")}},
+      {"edges",
+       {wire("start", "next", "story", "in"), wire("story", "next", "set", "in"), wire("sine", "y", "held", "u"),
+        wire("set", "y", "total", "u"), wire("set", "y", "unsaid", "u"), wire("held", "y", "sampled", "in"),
+        wire("total", "y", "shown", "in"), wire("unsaid", "y", "doubled", "in"), wire("sine", "y", "now", "in")}},
+      {"groups", {{{"id", "story"}, {"kind", "story"}, {"nodes", {"ten"}}, {"params", {{"seconds", 0.55}}}}}}};
+  Shown out;
+  out.status = core::run("r", graph, nullptr, station, [&](const json& m) { out.messages.push_back(m); }, nullptr, {});
+  CHECK(out.status == "done");
+  const auto sine = [](double t) { return std::sin(0.4 * std::numbers::pi * t); };
+  REQUIRE_FALSE(out.samples("now").empty());
+  CHECK_THAT(out.samples("now").back().first, WithinAbs(0.55, 1e-12));
+  CHECK_THAT(out.last("now"), WithinAbs(sine(0.55), 1e-12));
+  // the sum of the clock steps' values, 0 … 0.5 s: it holds until the next one, which never comes
+  double sum = 0;
+  for (int k = 0; k <= 5; ++k) sum += sine(0.1 * k);
+  CHECK_THAT(out.last("sampled"), WithinAbs(sum, 1e-12));
+  CHECK(out.last("shown") == 2.0);
+  CHECK(out.last("doubled") == 4.0);
+}
