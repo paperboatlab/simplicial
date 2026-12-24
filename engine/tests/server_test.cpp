@@ -241,7 +241,7 @@ TEST_CASE("a closed connection's number is no other's while its thread may still
   page->close();
   char byte = 0;
   CHECK(::recv(ends[1], &byte, 1, 0) == 0);  // the other end hears of it at once
-  CHECK(page->recv(&byte, 1) < 0);           // and it is read no more
+  CHECK(page->recv(&byte, 1) < 0);  // and it is read no more
   const int next = ::socket(AF_UNIX, SOCK_STREAM, 0);
   CHECK(next != ends[0]);
   ::close(next);
