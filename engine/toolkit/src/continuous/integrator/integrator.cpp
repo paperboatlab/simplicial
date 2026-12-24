@@ -10,6 +10,7 @@
 
 #include "common.hpp"
 #include "continuous/compact.hpp"
+#include "continuous/matrix.hpp"
 #include "paperboat/toolkit/solve.hpp"
 
 namespace paperboat::toolkit::continuous {
@@ -65,6 +66,8 @@ class Integrator : public NumericBlock {  // inputs u, reset; output y
       return;
     }
     const double u = ports.in[0];
+    if (u != held_) solver_->restart();  // what it carries is for the input it had
+    held_ = u;
     solve::State s = {y_};
     solver_->step(s, ctx.t, ctx.dt, [&](double, const solve::State& x) {
       const double saved = y_;
@@ -82,6 +85,7 @@ class Integrator : public NumericBlock {  // inputs u, reset; output y
   double initial_, lower_, upper_, y_;
   std::string solver_name_;
   std::unique_ptr<solve::Solver> solver_;
+  double held_ = 0.0;  // the input its own solver last held
   bool integrated_ = false;  // the run integrates y (integrated())
   bool was_high_ = false;
 };
@@ -96,8 +100,8 @@ void add_integrator(Registry& registry) {
        {.id = "limit", .default_value = 0, .type = "boolean"},
        {.id = "lower", .default_value = -1.0},
        {.id = "upper", .default_value = 1.0}},
-      [](const Values& p, const Config&) {
-        return std::make_unique<Integrator>(get_or(p, "initial"), get_text(p, "solver", "auto"),
+      [](const Values& p, const Config& c) {
+        return std::make_unique<Integrator>(get_or(p, "initial"), param_text(p, c, "solver", "auto"),
                                             get_or(p, "limit") != 0, get_or(p, "lower", -1.0), get_or(p, "upper", 1.0));
       },
       "Accumulates its input over time: y' = u from its initial value. Limit holds it between lower and upper; "

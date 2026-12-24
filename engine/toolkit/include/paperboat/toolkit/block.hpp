@@ -287,6 +287,7 @@ struct ObjectDef {
 struct Handle {
   std::string kind;
   std::shared_ptr<const void> data;
+  friend bool operator==(const Handle&, const Handle&) = default;  // the same record, not an equal one
 };
 
 template <class T>

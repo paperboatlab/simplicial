@@ -357,6 +357,33 @@ TEST_CASE("cvode and ida start afresh when the state changed between steps (#217
   }
 }
 
+TEST_CASE("a Model on its own cvode or ida goes through the jumps of its inputs") {
+  // x' = -50 x + u, u held over each step: exactly e^(-50 h) x + (1 - e^(-50 h)) / 50 u at its end
+  struct Lag final : Model {
+    explicit Lag(std::string_view solver) : Model({0.0}, solver) {}
+    State derivatives(double, const State& x, const Values& in) const override { return {get_or(in, "u") - 50 * x[0]}; }
+    Values read() const override { return {{"x", x()[0]}}; }
+    std::vector<Entity> entities(const std::string&, double) const override { return {}; }
+  };
+  const double h = 0.01, e = std::exp(-50 * h);
+  for (const char* name : {"cvode", "ida"}) {
+    if (!has(name)) SKIP("the engine is built without SUNDIALS");
+    for (int wave = 0; wave < 6; ++wave) {
+      INFO(name << ", wave " << wave);
+      Lag lag(name);
+      double x = 0, off = 0;
+      for (int k = 0; k < 200; ++k) {
+        const bool rest = k >= 40 + 10 * wave && k < 70 + 10 * wave;
+        const double u = rest ? 0.0 : 1.5 * std::cos(9 * k * h + wave);
+        lag.step({.t = k * h, .dt = h}, {{"u", u}});
+        x = e * x + (1 - e) / 50 * u;
+        off = std::max(off, std::abs(lag.x()[0] - x));
+      }
+      CHECK(off < 1e-4 * 0.03);  // of the largest x
+    }
+  }
+}
+
 TEST_CASE("cvode and ida say what's wrong (#217)") {
   for (const char* name : {"cvode", "ida"}) {
     if (!has(name)) SKIP("the engine is built without SUNDIALS");
