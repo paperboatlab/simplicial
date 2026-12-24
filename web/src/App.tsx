@@ -1531,6 +1531,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes,
     failed,
   });
+  /** A package's subsystem from the library: a copy, as a file from outside the hub (the package keeps the original). */
+  const placeShelved = (c: SubsystemCard, at?: { x: number; y: number }) =>
+    placeCopy(c.pss, c.id, `From the package ${c.package}: a copy, so it stays as it is when the package changes`, at);
   // another person's run is stopped after asking; your own, from whichever window, at once
   const cancel = () => {
     const run = going;
@@ -2224,6 +2227,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           onMask={setMaskOf}
                           fit={FIT}
                           onLocate={locate}
+                          onSubsystem={placeShelved}
                         />
                       </SavedAt.Provider>
                     </div>
@@ -2429,13 +2433,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               close("library");
             }}
             onPlace={(c) => {
-              // a package's subsystem: a copy, as a file from outside the hub (the package keeps the original)
               close("library");
-              placeCopy(
-                c.pss,
-                c.id,
-                `From the package ${c.package}: a copy, so it stays as it is when the package changes`,
-              );
+              placeShelved(c);
             }}
           />
         )}
