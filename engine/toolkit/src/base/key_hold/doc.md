@@ -18,7 +18,7 @@ The page of the [[switch]] shows a flow that you work by hand while it runs.
 
 ## Parameters
 
-- `key`: The key. Click the field and press it.
+- `key`: The name of the key, for example `Space`.
 
 ## See also
 

@@ -7,7 +7,7 @@
     "nodes": [
       {"id":"push","type":"step","params":{"at":0.5,"value":1},"pos":[0,0]},
       {"id":"platform","type":"zpk","params":{"zeros":"","poles":"-1+3j -1-3j","gain":10},"pos":[150,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+      {"id":"graph","type":"graph","params":{},"pos":[390,0]}
     ],
     "edges": [
       {"from":["push","y"],"to":["platform","u"]},

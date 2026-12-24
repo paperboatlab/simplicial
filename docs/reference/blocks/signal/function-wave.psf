@@ -6,7 +6,7 @@
     "flow": "signal",
     "nodes": [
       {"id":"shaking","type":"function","params":{"f":"2 * exp(-t) * cos(6 * t)"},"pos":[0,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[150,0]}
+      {"id":"graph","type":"graph","params":{},"pos":[240,0]}
     ],
     "edges": [
       {"from":["shaking","y"],"to":["graph","in"]}

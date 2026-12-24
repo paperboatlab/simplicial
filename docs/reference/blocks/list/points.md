@@ -22,7 +22,7 @@ A [[reference/blocks/list/range|Range]] gives x from −2 to 2, and an [[referen
 
 ![[reference/blocks/list/points-parabola.psf]]
 
-The display shows how many there are, and the first four: `5 points: (-2, 4), (-1, 1), (0, 0), (1, 1), …`
+The display shows the first four, *(-2, 4), (-1, 1), (0, 0), (1, 1), …*, and beside its name *5 points*.
 
 ## Ports
 

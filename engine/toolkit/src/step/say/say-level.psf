@@ -6,11 +6,11 @@
     "flow": "step",
     "nodes": [
       {"id":"begin","type":"start","params":{},"pos":[0,0]},
-      {"id":"first","type":"say","params":{"text":"filling"},"pos":[150,0]},
-      {"id":"pour","type":"wait","params":{"seconds":2},"pos":[300,0]},
-      {"id":"then","type":"say","params":{"text":"level"},"pos":[450,0]},
-      {"id":"inflow","type":"constant","params":{"value":0.5},"pos":[150,100]},
-      {"id":"level","type":"integrator","params":{"initial":1},"pos":[300,100]}
+      {"id":"first","type":"say","params":{"text":"filling"},"pos":[240,0]},
+      {"id":"pour","type":"wait","params":{"seconds":2},"pos":[480,0]},
+      {"id":"then","type":"say","params":{"text":"level"},"pos":[720,0]},
+      {"id":"inflow","type":"constant","params":{"value":0.5},"pos":[240,140]},
+      {"id":"level","type":"integrator","params":{"initial":1},"pos":[480,140]}
     ],
     "edges": [
       {"from":["begin","next"],"to":["first","in"]},

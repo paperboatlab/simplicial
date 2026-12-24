@@ -6,10 +6,10 @@
     "flow": "step",
     "nodes": [
       {"id":"door","type":"pulse","params":{"period":4,"width":25,"delay":1},"pos":[0,0]},
-      {"id":"opens","type":"signal_step","params":{},"pos":[150,0]},
-      {"id":"hello","type":"say","params":{"text":"door open"},"pos":[300,0]},
-      {"id":"closes","type":"signal_step","params":{"on":"fall"},"pos":[150,100]},
-      {"id":"bye","type":"say","params":{"text":"door closed"},"pos":[300,100]}
+      {"id":"opens","type":"signal_step","params":{},"pos":[160,0]},
+      {"id":"hello","type":"say","params":{"text":"door open"},"pos":[400,0]},
+      {"id":"closes","type":"signal_step","params":{"on":"fall"},"pos":[160,140]},
+      {"id":"bye","type":"say","params":{"text":"door closed"},"pos":[400,140]}
     ],
     "edges": [
       {"from":["door","y"],"to":["opens","signal"]},

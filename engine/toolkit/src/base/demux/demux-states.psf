@@ -8,9 +8,9 @@
       {"id":"voltage","type":"step","params":{"at":0.5,"value":12},"pos":[0,0]},
       {"id":"volts","type":"mux","params":{"names":"v"},"pos":[150,0]},
       {"id":"motor","type":"state_space","params":{"A":"-2 0; 1 0","B":"4; 0","C":"1 0; 0 1"},"pos":[300,0]},
-      {"id":"states","type":"demux","params":{"names":"speed angle","units":"rad/s rad"},"pos":[450,0]},
-      {"id":"speed","type":"display","params":{},"pos":[600,-50]},
-      {"id":"angle","type":"display","params":{},"pos":[600,50]}
+      {"id":"states","type":"demux","params":{"names":"speed angle","units":"rad/s rad"},"pos":[530,0]},
+      {"id":"speed","type":"display","params":{},"pos":[700,-50]},
+      {"id":"angle","type":"display","params":{},"pos":[700,50]}
     ],
     "edges": [
       {"from":["voltage","y"],"to":["volts","v"]},

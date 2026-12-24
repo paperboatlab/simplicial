@@ -6,8 +6,8 @@
     "flow": "signal",
     "nodes": [
       {"id":"drive","type":"square","params":{"amplitude":0.1,"frequency":0.03333333333333333},"pos":[0,0]},
-      {"id":"opening","type":"integrator","params":{"limit":true,"lower":0,"upper":1},"pos":[150,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+      {"id":"opening","type":"integrator","params":{"limit":true,"lower":0,"upper":1},"pos":[200,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[350,0]}
     ],
     "edges": [
       {"from":["drive","y"],"to":["opening","u"]},

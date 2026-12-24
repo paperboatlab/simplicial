@@ -7,7 +7,7 @@
     "nodes": [
       {"id":"times","type":"range","params":{"start":0,"stop":0.03997732426303855,"count":1764},"pos":[0,0]},
       {"id":"tone","type":"function","params":{"f":"0.2 * sin(2 * pi * 440 * (t + x))"},"pos":[150,0]},
-      {"id":"speaker","type":"speaker","params":{},"pos":[300,0]}
+      {"id":"speaker","type":"speaker","params":{},"pos":[450,0]}
     ],
     "edges": [
       {"from":["times","y"],"to":["tone","x"]},

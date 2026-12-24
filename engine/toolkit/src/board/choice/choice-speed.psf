@@ -5,8 +5,8 @@
   "flow": {
     "flow": "signal",
     "nodes": [
-      {"id":"gear","type":"choice","params":{"options":"slow, normal, fast","initial":1},"pos":[0,0]},
-      {"id":"speeds","type":"series","params":{"start":10,"step":15,"count":3},"pos":[0,100]},
+      {"id":"gear","type":"choice","params":{"options":"slow, normal, fast","initial":1},"pos":[0,100]},
+      {"id":"speeds","type":"series","params":{"start":10,"step":15,"count":3},"pos":[0,0]},
       {"id":"speed","type":"item","params":{},"pos":[150,0]},
       {"id":"graph","type":"graph","params":{},"pos":[300,0]}
     ],

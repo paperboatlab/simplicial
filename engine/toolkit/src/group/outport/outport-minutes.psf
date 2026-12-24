@@ -11,8 +11,8 @@
       {"id":"rest","type":"function","params":{"f":"x - 60 * floor(x / 60)"},"pos":[300,100]},
       {"id":"min","type":"outport","params":{"name":"minutes"},"pos":[450,0]},
       {"id":"sec","type":"outport","params":{"name":"seconds"},"pos":[450,100]},
-      {"id":"minutes","type":"display","params":{},"pos":[300,0]},
-      {"id":"seconds","type":"display","params":{},"pos":[300,100]}
+      {"id":"minutes","type":"display","params":{},"pos":[620,0]},
+      {"id":"seconds","type":"display","params":{},"pos":[620,100]}
     ],
     "edges": [
       {"from":["time","y"],"to":["t","outer"]},

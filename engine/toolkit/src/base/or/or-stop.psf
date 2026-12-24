@@ -7,8 +7,8 @@
     "nodes": [
       {"id":"button_1","type":"function","params":{"f":"(t > 1) && (t < 1.5)"},"pos":[0,-50]},
       {"id":"button_2","type":"function","params":{"f":"(t > 3) && (t < 3.5)"},"pos":[0,50]},
-      {"id":"stop","type":"or","params":{},"pos":[150,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+      {"id":"stop","type":"or","params":{},"pos":[210,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[360,0]}
     ],
     "edges": [
       {"from":["button_1","y"],"to":["stop","a"]},

@@ -30,7 +30,7 @@ The page of the [[reference/blocks/board/switch|Switch]] shows a flow that you w
 
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
-| `key` | a key | `Space` | The key. Click the field and press it. |
+| `key` | a key | `Space` | The name of the key, for example `Space`. |
 
 ## Block characteristics
 

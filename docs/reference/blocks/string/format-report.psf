@@ -5,10 +5,10 @@
   "flow": {
     "flow": "signal",
     "nodes": [
-      {"id":"level","type":"constant","params":{"value":2.5},"pos":[0,-50]},
-      {"id":"tank","type":"text","params":{"value":"north"},"pos":[0,50]},
+      {"id":"level","type":"constant","params":{"value":2.5},"pos":[0,50]},
+      {"id":"tank","type":"text","params":{"value":"north"},"pos":[0,-50]},
       {"id":"line","type":"format","params":{"template":"Tank {name}: {level} m"},"pos":[150,0]},
-      {"id":"shown","type":"display","params":{},"pos":[300,0]}
+      {"id":"shown","type":"display","params":{},"pos":[400,0]}
     ],
     "edges": [
       {"from":["tank","y"],"to":["line","name"]},

@@ -6,10 +6,10 @@
     "flow": "step",
     "nodes": [
       {"id":"begin","type":"start","params":{},"pos":[0,0]},
-      {"id":"blinks","type":"repeat","params":{"times":3},"pos":[150,0]},
-      {"id":"blink","type":"say","params":{"text":"blink"},"pos":[300,0]},
-      {"id":"end","type":"say","params":{"text":"done"},"pos":[300,100]},
-      {"id":"half","type":"wait","params":{"seconds":0.5},"pos":[0,100]}
+      {"id":"blinks","type":"repeat","params":{"times":3},"pos":[240,0]},
+      {"id":"blink","type":"say","params":{"text":"blink"},"pos":[480,0]},
+      {"id":"end","type":"say","params":{"text":"done"},"pos":[480,140]},
+      {"id":"half","type":"wait","params":{"seconds":0.5},"pos":[0,140]}
     ],
     "edges": [
       {"from":["begin","next"],"to":["blinks","in"]},

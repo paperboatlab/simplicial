@@ -7,9 +7,9 @@
     "nodes": [
       {"id":"shaking","type":"sine","params":{"amplitude":0.4,"frequency":12},"pos":[0,-50]},
       {"id":"noise","type":"random_number","params":{"min":-0.3,"max":0.3,"seed":4},"pos":[0,50]},
-      {"id":"measured","type":"sum","params":{},"pos":[150,0]},
-      {"id":"spectrum","type":"fft","params":{},"pos":[300,0]},
-      {"id":"hertz","type":"display","params":{},"pos":[450,0]}
+      {"id":"measured","type":"sum","params":{},"pos":[200,0]},
+      {"id":"spectrum","type":"fft","params":{},"pos":[350,0]},
+      {"id":"hertz","type":"display","params":{},"pos":[500,0]}
     ],
     "edges": [
       {"from":["shaking","y"],"to":["measured","a"]},

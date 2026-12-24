@@ -5,10 +5,10 @@
   "flow": {
     "flow": "signal",
     "nodes": [
-      {"id":"speed","type":"constant","params":{"value":30},"pos":[0,-50]},
-      {"id":"size","type":"constant","params":{"value":0.6},"pos":[0,50]},
+      {"id":"speed","type":"constant","params":{"value":30},"pos":[0,50]},
+      {"id":"size","type":"constant","params":{"value":0.6},"pos":[0,-50]},
       {"id":"drag","type":"function","params":{"f":"0.5 * 1.2 * size * speed^2"},"pos":[150,0]},
-      {"id":"shown","type":"display","params":{},"pos":[300,0]}
+      {"id":"shown","type":"display","params":{},"pos":[400,0]}
     ],
     "edges": [
       {"from":["size","y"],"to":["drag","size"]},

@@ -12,7 +12,7 @@
       {"id":"sum","type":"sum","params":{},"pos":[300,0]},
       {"id":"half","type":"gain","params":{"k":0.5},"pos":[450,0]},
       {"id":"mean","type":"outport","params":{"name":"mean"},"pos":[600,0]},
-      {"id":"shown","type":"display","params":{},"pos":[300,0]}
+      {"id":"shown","type":"display","params":{},"pos":[570,0]}
     ],
     "edges": [
       {"from":["north","y"],"to":["a","outer"]},
