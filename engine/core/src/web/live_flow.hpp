@@ -10,7 +10,8 @@ bool editing_live(const fs::path& file);
 ix::HttpResponsePtr live_flow(const Ask& a);
 ix::HttpResponsePtr hub_presence(const Ask& a);
 ix::HttpResponsePtr revoke_live(const std::string& body);
+/** `as_new`: only where no file is, whichever server or app puts one there meanwhile (412 then, as `unchanged`). */
 ix::HttpResponsePtr write_file(const fs::path& file, const std::string& bytes,
-                               const std::function<bool()>& unchanged = {});
+                               const std::function<bool()>& unchanged = {}, bool as_new = false);
 
 }  // namespace paperboat::core::web

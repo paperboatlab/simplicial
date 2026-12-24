@@ -1225,7 +1225,7 @@ export type ClientMsg =
   }
   | {
     type: "workspace";
-    /** The folder's absolute path on this computer; null on the Start page (no folder open): they read nothing. */
+    /** The folder's absolute path on this computer; null while no folder is open: they read nothing. */
     folder: string | null;
   }
   | {

@@ -191,8 +191,8 @@ export const writePss = async (r: Root, path: string, file: SubsystemFile) =>
   void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: JSON.stringify(file, null, 2) }));
 /** Write a flow's text as it is, to `path` in a hub or folder (Import a flow…): the route Save writes by, whose body is
  *  the file; the same for the desktop and a guest, as far as the server lets the guest write there. */
-export const writeFlowText = async (r: Root, path: string, text: string) =>
-  void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: text }));
+export const writeFlowText = async (r: Root, path: string, text: string, replace: boolean) =>
+  void (await ask(`/__paperboat/hub/file${q(r, path)}${replace ? "" : "&create=1"}`, { ...page(), body: text }));
 /** Live requests use the same page and server identity checks as Save. */
 export async function askLive(
   hub: string,
@@ -476,6 +476,27 @@ const params = (w: Which) => `?${new URLSearchParams(Object.entries(w).filter((e
 /** The station a flow (or a name) resolves to. */
 export const findStation = async (w: Which): Promise<Finding> =>
   GUEST ? { missing: { name: w.name ?? "" }, looked: [] } : (await ask(`/__paperboat/station/find${params(w)}`)).json();
+/** The station that runs on `port`, where it is in `root`, looked for as the one of a flow (`path`) or by its name; null
+ *  when it isn't there. By name the server answers the newest copy in the hub, which may be another one: then the
+ *  others are asked for by their paths (#657). */
+export async function stationIn(
+  root: Root,
+  which: { path: string } | { name: string; version?: string },
+  port: number,
+): Promise<Place | null> {
+  const place = (f: Finding) => ("found" in f ? f.found : null);
+  const here = (p: Place | null) =>
+    p && (p.where === "path" || p.where === "workspace") && p.port === port ? p : null;
+  const first = place(await findStation({ ...root, ...which }));
+  if (here(first) || first?.where !== "workspace") return here(first);
+  for (const row of await listHub(root)) {
+    // a flow's row has the station it names, any other row the station it is
+    if (row.station?.name !== first.name || row.path.endsWith(".psf") || row.path === first.path) continue;
+    const other = here(place(await findStation({ ...root, path: row.path })));
+    if (other) return other;
+  }
+  return null;
+}
 /** Start a station (a .pst or folder in a hub, or an installed one by name): its port, once it is on its way.
  *  `asked`: the person pressed Run or a button that says so; without it, one written in code may wait for them. */
 export const startStation = async (

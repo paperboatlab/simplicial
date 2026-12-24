@@ -235,19 +235,23 @@ test("with no file, Choose a station shows, and picking one opens it", {
 }, async () => {
   const { page, base, station, stop } = await start("picker");
   try {
-    const { cmd, run, until } = page;
+    const { cmd, run, until, key } = page;
     // as `paperboat app open simplicial` and the Launcher's Open: the page's server's address, nothing more
     await cmd("Page.navigate", { url: `${base}/` });
     await until("Choose a station", picker, 20000);
-    const row = `.stations-row .stations-url`;
+    const row = `.stations-list .hub-pick small`; // the kit's PickRow
     await until(
       "our station in the list",
       `[...document.querySelectorAll("${row}")].some((e) => e.textContent === "localhost:${station}")`,
       20000,
     );
-    await run(
-      `[...document.querySelectorAll(".stations-row")].find((b) => b.textContent.includes("localhost:${station}")).click()`,
-    );
+    // Tab reaches the row, and shows that it did: the focus ring, not only a slightly stronger border
+    const focused = `document.activeElement.closest(".stations-list .hub-pick")`;
+    const ours = `!!${focused}?.textContent.includes("localhost:${station}")`;
+    for (let i = 0; i < 20 && !(await run<boolean>(ours)); i++) await key("Tab", "Tab", 9);
+    assert.equal(await run<boolean>(ours), true, "Tab reaches our station");
+    assert.equal(await run<string>(`getComputedStyle(${focused}).outlineStyle`), "solid", "with the focus ring");
+    await run(`${focused}.click()`);
     await until(
       "the station to open",
       `location.search.includes("station=ws") && !document.querySelector(".splash") && !(${picker})`,
@@ -459,7 +463,7 @@ test("a python example's window opens on its own station, and it runs", {
       /"path":"remote-python"/,
     );
     assert.ok(fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0, "a lease from our paperboatd");
-    await sleep(1500); // the starter settles (projectSession.ts)
+    await until("the starter taken", `document.querySelector(".pg-flow [data-taken]")`);
     await key("r", "KeyR", 82, 2);
     await until(
       "the run to end",
@@ -584,14 +588,17 @@ test("with no file, Open .pst… on a station package opens its station", {
       180000,
     );
     await until("remote-python's hello", `document.body.innerText.includes("remote-python")`, 20000);
-    // its runtime is a lease of our paperboatd's, not of one the developer runs
-    assert.ok(fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0, "a lease from our paperboatd");
+    // its runtime is a lease of our paperboatd's, not of one the developer runs; paperboatd takes it on its own time
+    await waitFor(
+      "a lease from our paperboatd",
+      () => fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0,
+    );
     // and the picker lists it next time, as a .pst opened lately
     await cmd("Page.navigate", { url: `${base}/` });
     await until("Choose a station again", picker, 20000);
     await until(
       "the recent .pst",
-      `[...document.querySelectorAll(".stations-row")].some((b) => b.title === ${JSON.stringify(pst)})`,
+      `[...document.querySelectorAll(".stations-list .hub-pick")].some((b) => b.title === ${JSON.stringify(pst)})`,
       10000,
     );
   } finally {

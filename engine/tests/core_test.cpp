@@ -693,11 +693,15 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
 }
 
 TEST_CASE("a headless run prints only the protocol's JSON lines, whatever the station's code prints (#254)") {
-  const auto began = std::chrono::steady_clock::now();
-  const auto r =
-      core::ProcessRunner::run_sync({PAPERBOAT_TEST_CHATTY_STATION, "--run"}, {}, {}, std::chrono::seconds(60));
-  // the helper it leaves running (sleep 3) doesn't hold its stdout open: the protocol's copy isn't inherited
-  CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(2500));
+  const auto helper = std::filesystem::temp_directory_path() / ("pb-chatty-" + std::to_string(::getpid()));
+  std::filesystem::create_directories(helper);
+  const auto r = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CHATTY_STATION, "--run"}, {},
+                                               {{"CHATTY", helper.string()}}, std::chrono::seconds(60));
+  // the helper it leaves running doesn't hold its stdout open: the protocol's copy isn't inherited. The run returns
+  // while the helper still runs: not a time limit, which a busy computer passes by itself
+  CHECK(std::filesystem::exists(helper / "helper"));
+  CHECK_FALSE(std::filesystem::exists(helper / "ended"));
+  std::filesystem::remove_all(helper);  // and the helper ends
   INFO("stdout:\n" << r.stdout_text << "\nstderr:\n" << r.stderr_text);
   CHECK(r.exit_code == 0);
   std::istringstream lines(r.stdout_text);
