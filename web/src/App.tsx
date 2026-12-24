@@ -2022,7 +2022,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
         {!booted ? (
           <StationSplash
-            ready={!!state.engine}
+            ready={!!state.starter.graph}
             onReady={() => setBooted(true)}
             onLog={showLog}
             start={start}
