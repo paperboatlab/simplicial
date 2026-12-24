@@ -163,6 +163,13 @@ target_include_directories(paperboat_toolkit SYSTEM PRIVATE
   $<BUILD_INTERFACE:${boost_math_SOURCE_DIR}/include>
   $<BUILD_INTERFACE:${pocketfft_include}>)
 target_compile_definitions(paperboat_toolkit PRIVATE BOOST_MATH_STANDALONE=1)
+# GCC's flow analysis misfires in two files, on code that is not ours: a warning there, never an error (PAPERBOAT_WERROR)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  # std::variant's copy (GCC 16)
+  set_source_files_properties(src/discrete/unit_delay/unit_delay.cpp PROPERTIES COMPILE_OPTIONS -Wno-error=free-nonheap-object)
+  # pocketfft's header, inlined into ours
+  set_source_files_properties(src/signal/fft/fft.cpp PROPERTIES COMPILE_OPTIONS -Wno-error=maybe-uninitialized)
+endif()
 set_target_properties(paperboat_toolkit PROPERTIES EXPORT_NAME toolkit)
 target_link_libraries(paperboat_toolkit
   PUBLIC nlohmann_json::nlohmann_json paperboat::solvers  # variables.hpp takes the protocol's JSON
