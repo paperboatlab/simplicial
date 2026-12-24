@@ -141,11 +141,14 @@ endif()
 if(NOT PAPERBOAT_CORE_ONLY)
 set(USE_TLS OFF CACHE BOOL "" FORCE)
 set(USE_ZLIB OFF CACHE BOOL "" FORCE)
-set(IXWEBSOCKET_INSTALL ${PAPERBOAT_INSTALL} CACHE BOOL "" FORCE)  # the SDK links it: core uses it privately
+# The SDK links it: core uses it privately. Its headers and library are installed as patched here, and
+# PaperboatConfig.cmake takes no other copy; a new version needs the patch looked at (cmake/pins.cmake).
+set(IXWEBSOCKET_INSTALL ${PAPERBOAT_INSTALL} CACHE BOOL "" FORCE)
 pinned_url(ixwebsocket_url IXWEBSOCKET)
 FetchContent_Declare(ixwebsocket SYSTEM  # SYSTEM goes right after the name: CMake 3.25 reads it at the end as a URL
   URL ${ixwebsocket_url}
-  URL_HASH SHA256=${PIN_IXWEBSOCKET_SHA256})
+  URL_HASH SHA256=${PIN_IXWEBSOCKET_SHA256}
+  PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch-ixwebsocket.cmake)
 FetchContent_MakeAvailable(ixwebsocket)
 endif()
 
