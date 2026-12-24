@@ -952,6 +952,8 @@ export type ServerMsg =
       /** Its signals: one per monitor input. */
       signals: number;
     };
+    /** Whether a block of it looked at the keys held down (a Key, a Switch). false: a key pressed meanwhile had no part in its results. Absent: a run that doesn't say. */
+    keys?: boolean;
     /** Who stopped a run others may watch, when somebody did. */
     stopped_by?: Person;
     /** The run had ended before this connection came to its flow (a reload, a flow opened): it is shown as the flow's last run, and is no news. */
