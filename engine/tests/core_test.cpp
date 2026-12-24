@@ -1130,8 +1130,8 @@ TEST_CASE("a step's signal output feeds signal blocks, and back into it, a clock
                         {{"from", {"half", "y"}}, {"to", {"g", "in"}}}}}};
   Collected out;
   CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}) == "done");
-  // The last pass saw the progress after the clock step before the last: 0.9, halved.
-  CHECK_THAT(out.last_signal("g"), WithinAbs(0.45, 1e-9));
+  // Each pass sees the progress after the clock step before it, and the run's end the last one's (#408): 1, halved.
+  CHECK_THAT(out.last_signal("g"), WithinAbs(0.5, 1e-9));
 }
 
 TEST_CASE("Step → Signal: a path sets a signal that signal blocks read, and it holds") {
