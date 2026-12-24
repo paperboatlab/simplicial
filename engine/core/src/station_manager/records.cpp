@@ -365,6 +365,18 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
   return out;
 }
 
+bool StationManager::superseded(const StartingStation& start) {
+  std::error_code ec;
+  const fs::path package = fs::weakly_canonical(start.package_path, ec);
+  if (ec || package.empty()) return false;
+  return std::ranges::any_of(list_starting_stations(), [&](const StartingStation& later) {
+    std::error_code each;
+    return later.started_at_ms > start.started_at_ms && later.state != "failed" && !later.package_path.empty() &&
+           later.package_sha256 != start.package_sha256 && fs::weakly_canonical(later.package_path, each) == package &&
+           fs::exists(runtime_record_path(later.port), each);
+  });
+}
+
 std::string StationManager::status_json(std::string_view filter) {
   const auto matches = [&](std::string_view name, int port) {
     return filter.empty() || filter == name || filter == std::to_string(port);
