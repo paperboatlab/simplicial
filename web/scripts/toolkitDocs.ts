@@ -16,7 +16,7 @@
 // Pure but for `sourceOf` and the kit's stylesheet; toolkit-docs.ts writes the files.
 import fs from "node:fs";
 import path from "node:path";
-import { inForm } from "@paperboatlab/ui/canvas";
+import { inForm } from "../src/flow/flowModel.ts"; // the app's, so a page has the ports the app shows
 import { blockSvg, defaults, defOf, type Theme } from "./blockDrawing.ts";
 import { blockText, type BlockText, type Line, sections } from "./blockText.ts";
 import { rstToMarkdown } from "./rst.ts";

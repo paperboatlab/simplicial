@@ -2,12 +2,11 @@ Switch something on and off by hand during a run.
 
 ## Description
 
-> [!warning] Known fault
-> The setting `key` has no effect, because the app sends no key to the flow. Work the switch with the mouse on the Board.
-
 The Switch block puts a switch on the Board. `y` is 1 while it is on, and 0 while it is off.
 
-With `mode` at `toggle` a click flips it. With `momentary` the instrument has a key **hold** instead, and the switch is on while you hold it down.
+With `mode` at `toggle` a click flips it. With `momentary` the instrument has a button **hold** instead, and the switch is on while you hold it down.
+
+A key of the keyboard does the same as the mouse when you write its name in `key`. The page of the [[key]] block lists the names.
 
 You can work it during a run only. The run goes in real time. Before and after a run the switch shows `initial`.
 
@@ -31,7 +30,7 @@ The level rises from 0 to 1 l while the valve is open:
 
 - `mode`: `toggle` flips with a click, `momentary` is on while you hold it.
 - `initial`: The state at the beginning of a run.
-- `key`: A key of the keyboard that works the switch. It has no effect in the app.
+- `key`: The name of a key that works the switch, empty for none.
 
 ## Tips
 
@@ -40,4 +39,4 @@ The level rises from 0 to 1 l while the valve is open:
 ## See also
 
 - **Topics:** [[guides/see-results/use-the-board|Arrange the Board]], [[guides/run/run-and-replay|Run and replay a flow]]
-- **Blocks:** [[choice]], [[boolean]], [[signal_switch]], [[lamp]]
+- **Blocks:** [[choice]], [[key]], [[boolean]], [[signal_switch]], [[lamp]]

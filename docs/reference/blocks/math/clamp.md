@@ -18,7 +18,7 @@ Where both limits are fixed, take [[reference/blocks/math/saturation|Saturation]
 
 ### Keep a robot below an allowed speed
 
-A robot speeds up by 1 m/s each second. It may go 2 m/s, and 4 m/s from the third second on: the [[reference/blocks/signal/function|f(t)]] `t < 3 ? 2 : 4` gives that limit.
+A robot speeds up by 1 m/s each second. It may go 2 m/s at first, and 4 m/s from 3 s on: the [[reference/blocks/signal/function|f(t)]] `t < 3 ? 2 : 4` gives that limit.
 
 ![[reference/blocks/math/clamp-speed.psf]]
 

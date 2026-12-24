@@ -27,7 +27,7 @@ When `reset` rises above 0, the output goes back to `initial`. Holding it high d
 
 ### Build a motor from its equation
 
-A small motor turns at 2 rad/s for each volt, and needs 0.5 s to get there. Its speed $\omega$ follows from the voltage $v$:
+A small motor turns at 2 rad/s for each volt, with a time constant of 0.5 s. Its speed $\omega$ follows from the voltage $v$:
 
 $$
 \dot{\omega} = \frac{2\,v - \omega}{0.5}

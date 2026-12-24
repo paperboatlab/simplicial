@@ -10,7 +10,7 @@ Test whether all of several conditions hold.
 
 The And block holds when every one of its inputs holds. An input holds while it is above 0, so 1 and 0.2 hold, and 0 and −1 don't.
 
-The block gives 1 while it holds and 0 while it doesn't.
+With `form` at `signal` the block gives 1 while it holds and 0 while it doesn't. With `form` at `step` it stands in the path of a step flow, which leaves by `yes` when all of them hold, and by `no` when one doesn't.
 
 | `a` | `b` | `y` |
 | --- | --- | --- |
@@ -18,9 +18,6 @@ The block gives 1 while it holds and 0 while it doesn't.
 | 1 | 0 | 0 |
 | 0 | 1 | 0 |
 | 1 | 1 | 1 |
-
-> [!warning] Known fault
-> With `form` at `step` the block has no port where the path comes in, so it can't stand in the path of a step flow. Leave `form` at `signal` and wire the block to the `cond` of an [[reference/blocks/base/if|If]] in its step form instead.
 
 ## Examples
 
@@ -43,6 +40,7 @@ The parameter `inputs` sets how many there are. With its default:
 | Port | Form | Type | Description |
 | --- | --- | --- | --- |
 | `a`, `b` | `signal`, `step` | signal | The conditions. One that isn't connected doesn't hold. |
+| `in` | `step` | step | The path comes in here. |
 
 ### Outputs
 
@@ -56,7 +54,7 @@ The parameter `inputs` sets how many there are. With its default:
 
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
-| `form` | `signal`, `step` | `signal` | `signal` gives 1 or 0. `step` doesn't work: see the known fault above. |
+| `form` | `signal`, `step` | `signal` | `signal` gives 1 or 0, `step` branches the path of a step flow. |
 | `inputs` | whole number, `1` to `26` | `2` | How many conditions there are. |
 
 ## Block characteristics

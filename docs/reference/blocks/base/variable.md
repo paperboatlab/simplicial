@@ -14,9 +14,6 @@ The value stays the same during a run, unless the variable is tunable. Then the 
 
 A number comes out as a number, a boolean as 1 or 0, a matrix as a matrix, and an option or a text as text. While Julix runs on the same computer, its variables can be chosen too.
 
-> [!warning] Known fault
-> A text from this block is refused by blocks whose input takes only text, such as [[reference/blocks/string/change_case|Change Case]]. Put a [[reference/blocks/base/to_text|To Text]] between them.
-
 ## Examples
 
 ### Set a motor's voltage in one place
@@ -33,7 +30,7 @@ The Display shows 12 rad/s. Set `volts` to 12 in the Variables card, and the nex
 
 | Port | Type | Description |
 | --- | --- | --- |
-| `y` | signal | The variable's value. |
+| `y` | any | The variable's value. |
 
 ## Parameters
 

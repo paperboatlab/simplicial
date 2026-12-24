@@ -8,9 +8,6 @@ The value stays the same during a run, unless the variable is tunable. Then the 
 
 A number comes out as a number, a boolean as 1 or 0, a matrix as a matrix, and an option or a text as text. While Julix runs on the same computer, its variables can be chosen too.
 
-> [!warning] Known fault
-> A text from this block is refused by blocks whose input takes only text, such as [[change_case]]. Put a [[to_text]] between them.
-
 ## Examples
 
 ### Set a motor's voltage in one place

@@ -4,7 +4,7 @@ Test whether all of several conditions hold.
 
 The And block holds when every one of its inputs holds. An input holds while it is above 0, so 1 and 0.2 hold, and 0 and −1 don't.
 
-The block gives 1 while it holds and 0 while it doesn't.
+With `form` at `signal` the block gives 1 while it holds and 0 while it doesn't. With `form` at `step` it stands in the path of a step flow, which leaves by `yes` when all of them hold, and by `no` when one doesn't.
 
 | `a` | `b` | `y` |
 | --- | --- | --- |
@@ -12,9 +12,6 @@ The block gives 1 while it holds and 0 while it doesn't.
 | 1 | 0 | 0 |
 | 0 | 1 | 0 |
 | 1 | 1 | 1 |
-
-> [!warning] Known fault
-> With `form` at `step` the block has no port where the path comes in, so it can't stand in the path of a step flow. Leave `form` at `signal` and wire the block to the `cond` of an [[if]] in its step form instead.
 
 ## Examples
 
@@ -30,6 +27,7 @@ The pump is switched on at 1 s, and stops at 4 s because the tank is full.
 
 ## Inputs
 
+- `in`: The path comes in here.
 - `a`, `b`: The conditions. One that isn't connected doesn't hold.
 
 ## Outputs
@@ -40,7 +38,7 @@ The pump is switched on at 1 s, and stops at 4 s because the tank is full.
 
 ## Parameters
 
-- `form`: `signal` gives 1 or 0. `step` doesn't work: see the known fault above.
+- `form`: `signal` gives 1 or 0, `step` branches the path of a step flow.
 - `inputs` (whole number, `1` to `26`): How many conditions there are.
 
 ## See also
