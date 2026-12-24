@@ -2458,6 +2458,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         <WorkflowDialogs
           ws={ws}
           wsHub={wsHub}
+          home={userHome}
           hubs={hubs}
           hubOf={hubOf}
           finding={finding}

@@ -726,21 +726,30 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   std::ofstream(root / "lib" / "tank.pss") << "{}";
   std::ofstream(root / "lib" / "level controller.pss") << "{}";
   std::ofstream(root / "out" / "mytools" / "paperboat-package.toml") << "paperboat-package = 1\n";
+  fs::create_directories(root / "out" / "unwell");
+  std::ofstream(root / "out" / "unwell" / "paperboat-package.toml") << "paperboat-package = 1\n";
   fs::create_directories(root / "elsewhere");  // a package this server's make didn't write
   std::ofstream(root / "elsewhere" / "paperboat-package.toml") << "paperboat-package = 1\n";
   fs::create_directory_symlink(root / "out" / "mytools", root / "linked");  // the made folder by another path
   const fs::path cli = root.string() + "-paperboat";  // not in the folder it serves
   const fs::path said = root / "said";
   std::ofstream(cli)
-      << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
-      << "  \"package make taken\") echo 'a package folder taken is already there' >&2; exit 2 ;;\n"
+      << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string()
+      << "\ncase \"$1 $2 $3\" in\n"
+      // a refusal, as the CLI answers one with --json: on stdout, its lines whole, and nothing on stderr
+      << "  \"package make taken\") printf '%s\\n' "
+         "'{\"error\":\"a package folder taken is already there\\nmake it elsewhere\",\"msg\":null}'; exit 2 ;;\n"
+      << "  \"package make unwell\") echo '{\"name\":\"unwell\",\"folder\":\"" << (root / "out" / "unwell").string()
+      << "\",\"files\":1,\"hub\":null}' ;;\n"
       << "  \"package make given\") echo '{\"name\":\"given\",\"folder\":\"/x/given\",\"files\":[],\"addons\":[],\"installed\":{\"name\":\"given\",\"version\":\"2.0.0\",\"source\":\"index:paperboat-index\",\"hub\":null}}' ;;\n"
       << "  \"package make dotted\") echo '{\"name\":\"dotted\",\"folder\":\"/x/folder/./dotted/\",\"files\":[],\"addons\":[]}' ;;\n"
       << "  \"package make control\") echo '{\"name\":\"control\",\"folder\":\"/x/control\",\"files\":[],\"addons\":[],\"installed\":{\"name\":\"control\",\"version\":\"1.2.0\",\"source\":\"index:paperboat-index\",\"hub\":null}}' ;;\n"
       << "  \"package make mytools\") case \"$*\" in *--dry-run*) echo '{\"name\":\"mytools\",\"folder\":\"/x/mytools\",\"files\":[],\"addons\":[],\"installed\":null}' ;;\n"
       << "    *) echo '{\"name\":\"mytools\",\"folder\":\"" << (root / "out" / "mytools").string()
       << "\",\"files\":2,\"hub\":null}' ;; esac ;;\n"
-      << "  \"package install --from\") echo 'installing mytools 0.1.0' >&2; echo '{'; echo '  \"installed\": [{\"kind\":\"subsystem-library\",\"name\":\"mytools\"}],'; echo '  \"pending\": [],'; echo '  \"skipped\": []'; echo '}' ;;\n"
+      << "  \"package install --from\") case \"$4\" in */unwell) printf '%s\\n' "
+         "'{\"error\":\"julia failed (exit 1):\\nno such file\",\"msg\":null}'; exit 2 ;; esac;\n"
+      << "    echo 'installing mytools 0.1.0' >&2; echo '{'; echo '  \"installed\": [{\"kind\":\"subsystem-library\",\"name\":\"mytools\"}],'; echo '  \"pending\": [],'; echo '  \"skipped\": []'; echo '}' ;;\n"
       << "  \"package pack " << (root / "out" / "mytools").string() << "\") echo 'packed "
       << (root / "mytools-0.1.0.pbpkg").string() << "' ;;\n"
       << "  *) exit 1 ;;\nesac\n";
@@ -794,7 +803,7 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   const std::string taken = answer_of(port, "POST", "/__paperboat/package/make",
                                       json{{"name", "taken"}, {"files", {"lib/tank.pss"}}, {"to", out}}.dump());
   CHECK(taken.starts_with("HTTP/1.1 502"));
-  CHECK(body_of(taken).find("a package folder taken is already there") != std::string::npos);
+  CHECK(body_of(taken).find("a package folder taken is already there\nmake it elsewhere") != std::string::npos);
   // refused here, the CLI never asked: a file outside the folder or not there, a name that isn't a package's (or would
   // be an option), no files, no folder to make it in (the page isn't in a hub), a licence that would be an option, a GET
   CHECK(answer_of(port, "POST", "/__paperboat/package/make",
@@ -818,21 +827,33 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   CHECK(answer_of(port, "GET", "/__paperboat/package/make").starts_with("HTTP/1.1 405"));
 
   // Install it for me now: from the made folder, in the background as any install
-  const std::string started = answer_of(port, "POST", "/__paperboat/package/install?from=" + made);
-  CHECK(started.starts_with("HTTP/1.1 202"));
-  const json id = json::parse(body_of(started), nullptr, false);
-  REQUIRE(id.contains("id"));
-  json state;
-  for (int i = 0; i < 100; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100)))
-    if (state = json::parse(
-            body_of(answer_of(port, "GET", "/__paperboat/package/install?id=" + std::to_string(id["id"].get<int>()))),
-            nullptr, false);
-        state.value("state", "") != "working")
-      break;
+  const auto installed = [&](const std::string& from) {
+    const std::string started = answer_of(port, "POST", "/__paperboat/package/install?from=" + from);
+    CHECK(started.starts_with("HTTP/1.1 202"));
+    const json id = json::parse(body_of(started), nullptr, false);
+    REQUIRE(id.contains("id"));
+    json now;
+    for (int i = 0; i < 100; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100)))
+      if (now = json::parse(
+              body_of(answer_of(port, "GET", "/__paperboat/package/install?id=" + std::to_string(id["id"].get<int>()))),
+              nullptr, false);
+          now.value("state", "") != "working")
+        break;
+    return now;
+  };
+  const json state = installed(made);
   CHECK(state.value("state", "") == "done");
   // what it put in, from its --json answer read whole, for the made toast (QA on 0.3.1); its line is what it said
   CHECK(state.value("installed", -1) == 1);
   CHECK(state.value("line", "") == "installing mytools 0.1.0");
+  // refused by the CLI: its words, every line
+  const std::string unwell = (root / "out" / "unwell").string();
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make",
+                  json{{"name", "unwell"}, {"files", {"lib/tank.pss"}}, {"to", out}}.dump())
+            .starts_with("HTTP/1.1 200"));
+  const json refused = installed(unwell);
+  CHECK(refused.value("state", "") == "failed");
+  CHECK(refused.value("error", "") == "julia failed (exit 1):\nno such file");
   CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + out)
             .starts_with("HTTP/1.1 400"));  // not a package's folder
   // only a folder this server's make wrote (simplicial#341): another package's folder is refused, never installed
@@ -869,6 +890,8 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
                      "package make mytools " + tank + " " + level + " --to " + out + " --license CC-BY-4.0 --json",
                      "package make taken " + tank + " --to " + out + " --json",
                      "package install --from " + made + " --json",
+                     "package make unwell " + tank + " --to " + out + " --json",
+                     "package install --from " + unwell + " --json",
                      "package pack " + made + " --to " + root.string(),
                      "package pack " + made + " --to " + root.string(),  // the made folder by its symlink: its own path
                  });
