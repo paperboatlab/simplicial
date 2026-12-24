@@ -2,6 +2,8 @@
 
 #include "common.hpp"
 
+#include <atomic>
+
 namespace paperboat::core {
 
 using namespace station_manager_detail;
@@ -64,6 +66,32 @@ std::string StationManager::python_missing(const fs::path& python, const PythonS
 
 namespace {
 
+#ifndef _WIN32
+// The stations a check starts have process groups of their own, which a terminal's Ctrl-C doesn't reach: a signal that
+// ends the check ends them first (#607). The catalog's is a background run_stream, the smoke test's is here.
+std::atomic<pid_t> g_smoke_station{0};
+
+void end_stations(int sig) {
+  if (const pid_t pid = g_smoke_station.load(); pid > 1) kill(-pid, SIGTERM);
+  ProcessRunner::end_background();
+  std::signal(sig, SIG_DFL);
+  raise(sig);  // the check ends by it as this returns
+}
+
+struct EndsWithStations {
+  static constexpr std::array kSignals{SIGINT, SIGTERM, SIGHUP};
+  std::array<void (*)(int), kSignals.size()> before{};
+  EndsWithStations() {
+    for (std::size_t i = 0; i < before.size(); ++i) before[i] = std::signal(kSignals[i], end_stations);
+  }
+  EndsWithStations(const EndsWithStations&) = delete;
+  EndsWithStations& operator=(const EndsWithStations&) = delete;
+  ~EndsWithStations() {
+    for (std::size_t i = 0; i < before.size(); ++i) std::signal(kSignals[i], before[i]);
+  }
+};
+#endif
+
 // `check` in stages: the manifest and the folder, the catalog, a protocol smoke test on a live station, and the
 // golden run. Each stage is a function over one StationCheck, and returns false when it failed, which ends the check.
 struct StationCheck {
@@ -92,6 +120,7 @@ struct StationCheck {
 #else
     kill(-smoke_pid, SIGTERM);
     kill(smoke_pid, SIGTERM);
+    g_smoke_station = 0;
 #endif
     StationManager::free_port(smoke_port, 1000);
     StationManager::unregister_running_station(smoke_port);
@@ -259,7 +288,7 @@ bool is_domain_type(const fs::path& dir, const std::string& domain, const std::s
 
 // The domain's blocks and station objects are registered in C++ (or Python), which a static load cannot see: ask the
 // built station what it offers. True when it answered with its counts.
-bool count_from_station(StationCheck& c) {
+bool count_from_station(StationCheck& c, std::string& why) {
   const StationManifest& manifest = c.manifest;
   const bool remote = manifest.language == "julia" || manifest.language == "python";
   // a C++ station's in the station host, from its module (paperboat#301); natively when it has a reason
@@ -275,7 +304,18 @@ bool count_from_station(StationCheck& c) {
   if (c.fast || (!remote && host.command.empty())) return false;
   std::vector<std::string> command = remote ? remote_command(c.dir) : host.command;
   command.emplace_back("--catalog");
-  const auto probe = ProcessRunner::run_sync(command, c.dir);
+  ProcessResult probe;
+  probe.exit_code = ProcessRunner::run_stream(
+      command, c.dir, {},
+      [&](std::string_view stream, std::string_view line) {
+        (stream == "stdout" ? probe.stdout_text : probe.stderr_text).append(line).append("\n");
+      },
+      {}, /*background=*/true);
+  // a Julia or Python station whose file doesn't load can't serve either: what it said, not another wait for it (#607)
+  if (remote && !probe.ok()) {
+    why = output_of(probe);
+    return false;
+  }
   try {
     const auto got = nlohmann::json::parse(probe.stdout_text);
     c.res.block_count = static_cast<int>(got.at("blocks").size());
@@ -348,7 +388,13 @@ bool check_catalog(StationCheck& c) {
     } else if ((msg.find("no block type") != std::string::npos ||
                 msg.find("no station template") != std::string::npos) &&
                is_domain_type(c.dir, res.domain, quoted_type(msg))) {
-      if (!count_from_station(c))
+      std::string why;
+      const bool counted = count_from_station(c, why);
+      if (!why.empty()) {
+        step.duration_seconds = seconds_since(t_start);
+        return c.fail(step, "station failed to start: " + why);
+      }
+      if (!counted)
         res.warnings.push_back("domain block/station template provided by runtime (counts need a built station): " +
                                msg);
       catalog_success = true;
@@ -435,6 +481,9 @@ bool check_smoke(StationCheck& c) {
     return c.fail(step, "failed to start station process");
   }
   c.smoke_pid = station_pid;
+#ifndef _WIN32
+  g_smoke_station = station_pid;
+#endif
   c.smoke_port = smoke_port;
 
   RunningStation rb;
@@ -582,6 +631,10 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   check.registry = toolkit::builtins();
   if (registry_extension()) registry_extension()(check.registry);
 
+#ifndef _WIN32
+  std::optional<EndsWithStations> on_signal;
+  if (!fast) on_signal.emplace();  // a server's check of a package is fast: it starts no station
+#endif
   if (!check_manifest(check) || !check_catalog(check)) return res;
   if (fast) {
     check.finish({"smoke", false, true, "skipped (--fast)", 0.0});

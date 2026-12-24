@@ -232,12 +232,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   // and its digest go in this start's record (below), where a running host's listing finds them.
   std::string package_sha256;
   if (!from_package.empty()) {
-    std::ifstream stamp(target / ".pst-stamp.json", std::ios::binary);
-    const nlohmann::json doc = nlohmann::json::parse(stamp, nullptr, /*allow_exceptions=*/false);
-    package_sha256 = doc.is_object() ? doc.value("sha256", std::string{}) : std::string{};
-    if (package_sha256.size() != 64 ||
-        !std::ranges::all_of(package_sha256, [](unsigned char c) { return std::isxdigit(c); }))
-      return refused("could not verify the extracted package digest");
+    package_sha256 = unpacked_digest(target);
+    if (package_sha256.empty()) return refused("could not verify the extracted package digest");
     // The digest the page server's start pinned this one to: read once, and not handed on to what this start runs.
     std::string selected;
     if (const char* pinned = std::getenv("PAPERBOAT_START_PACKAGE_SHA256"); pinned && *pinned) selected = pinned;
@@ -255,6 +251,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   }
 
   const fs::path dir = resolve_station_dir(target);
+  // a start by the folder, or the name, of an unpacked package has that export's host too (#656)
+  if (from_package.empty()) package_sha256 = unpacked_digest(dir);
   if (fs::is_directory(dir)) platform::keep_tools_out_of(dir);
   if (!from_package.empty()) platform::keep_tools_out_of_hub_at(from_package.parent_path());
   const fs::path wb_bin = scratchpad_binary(toolkit::find_repo_root(dir));
@@ -301,6 +299,11 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   if (!may_run()) return refused(kStationWaits);
   if (!is_prebuilt_wb && !opts.by_itself) remember_start(dir);
 
+  // The port is freed if it is taken (below). A headless run listens on none, and leaves what is on it, a window's
+  // scratchpad too (#618). Not a Python or Julia station's: a paperboatd before 0.15 has one runtime for a folder, so
+  // the run would get the modules the station there imported, as they were before an edit, and share their state
+  // (paperboat#917).
+  const bool takes_port = !opts.run || kind == StationKind::Python || kind == StationKind::Julia;
   const std::string domain_name = is_prebuilt_wb ? "scratchpad" : dir.filename().string();
   // Flushed per line: when stdout is a pipe (the console, a log file) lines still come live.
   std::string last_error;  // the station's last `error: …` line: why it stopped, for the window waiting on it
@@ -342,7 +345,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   const bool building = kind == StationKind::Cpp && opts.build;
   StartingStation start{.name = domain_name,
                         .dir = dir,
-                        .port = port,
+                        // a headless run on the station's own port has none: that port's records are another's
+                        .port = takes_port || opts.port > 0 ? port : 0,
                         .pid = platform::current_pid(),
                         .state = building ? "building" : "starting",
                         .stage = "prepare",
@@ -376,7 +380,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   };
 
   // Free port if already listening
-  if (is_port_listening(port)) {
+  if (takes_port && is_port_listening(port)) {
     std::cout << "[notice] port " << port << " is in use, stopping the station on it…\n";
     if (!free_port(port, 2000)) {
       const std::string taken = "port " + std::to_string(port) + " is in use by another program";
@@ -384,7 +388,8 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
       return failed(taken, true);  // the window waiting on it says so
     }
   }
-  unregister_running_station(port);  // nothing listens on it now: a record left by a station that died is not an up one
+  // nothing listens on it now: a record left by a station that died is not an up one
+  if (takes_port) unregister_running_station(port);
 
   // One run of the station's process, and whether it came up in it: it registers itself once it serves (serve.cpp), and
   // takes its record away when it ends, so a thread looks for the record while the process runs. A station that came
@@ -394,18 +399,34 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
                             const std::vector<std::pair<std::string, std::string>>& env) {
     last_error.clear();
     std::atomic<bool> up = false, over = false;
+    std::stop_source stop;
     std::thread watch([&] {
       while (!over && !up) {
         std::error_code ec;
-        if (fs::exists(runtime_record_path(port), ec)) {
+        if (fs::exists(runtime_record_path(start.port), ec)) {
           up = true;
           folder.reset();
         } else {
           std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
       }
+      // A package's station that a newer export took the place of: ended when no window is on it any more (#657). A run
+      // from the command line has none, and ends by itself.
+      auto used = std::chrono::steady_clock::now(), next = used + opts.unused / 12;
+      while (!over && !opts.run && !start.package_path.empty()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        const auto now = std::chrono::steady_clock::now();
+        if (now < next) continue;
+        next = now + opts.unused / 12;
+        if (!superseded(start) || has_clients(port)) used = now;
+        if (now - used < opts.unused) continue;
+        std::cout << "a newer " << start.package_path.filename().string() << " is running: stopping this one"
+                  << std::endl;
+        stop.request_stop();
+        return;
+      }
     });
-    const int code = ProcessRunner::run_stream(args, cwd, env, log_cb);
+    const int code = ProcessRunner::run_stream(args, cwd, env, log_cb, stop.get_token());
     over = true;
     watch.join();
     came_up = up;
@@ -553,7 +574,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     env.emplace_back(core::kStartEnv, opts.by_itself ? "by-itself" : "asked");  // remote.cpp, as it loads the code
     std::cout << "simplicial running " << manifest.run << " (" << manifest.language << ") on " << ws_url(port)
               << std::endl;
-    now_at("starting", "waiting");
+    now_at("starting", "runtime:" + manifest.language);
     for (;;) {
       if (!may_run()) return failed(kStationWaits);
       const int code = run_once(args, dir, env);

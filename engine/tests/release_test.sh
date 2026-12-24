@@ -40,4 +40,11 @@ for i in $(seq 200); do [ -f "$here/rt/station-$port.json" ] && break; sleep 0.1
 [ -f "$here/rt/station-$port.json" ] || { echo "the running scratchpad didn't start"; cat "$here/running.log"; exit 1; }
 echo '{"paperboat":1,"station":{"name":"scratchpad"},"flow":{"nodes":[],"edges":[]}}' > "$here/lab/live.psf"
 cd "$here/lab"
-"$here/simplicial/bin/simplicial" open live.psf --run --port $((port + 1))  # not 51301: a running Simplicial's own
+# --port: not 51301, a running Simplicial's own. With no toolkit list from paperboat (`false`), the command says so, and
+# the station it starts, which asks for the list for the results file, not again (#618)
+PAPERBOAT_BIN=false "$here/simplicial/bin/simplicial" open live.psf --run --results "$here/live.pbr" \
+  --port $((port + 1)) > "$here/run.log" 2>&1 ||
+  { echo "the flow didn't run"; cat "$here/run.log"; exit 1; }
+grep -q "^simplicial: no toolkit list from paperboat" "$here/run.log" ||
+  { echo "the command doesn't say that paperboat gave no toolkit list"; cat "$here/run.log"; exit 1; }
+! grep "^\[.*no toolkit list from paperboat" "$here/run.log" || { echo "the station says it again"; exit 1; }
