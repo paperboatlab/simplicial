@@ -17,6 +17,7 @@ import {
   fileReply,
   keptKey,
   gate,
+  left,
   live,
   masked,
   move,
@@ -30,6 +31,8 @@ import {
   setValue,
   within,
   taken,
+  watchVanished,
+  wires,
 } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
@@ -123,6 +126,24 @@ test("ordinary Save refuses a removed variable still in use and Undo restores th
   assert.deepEqual(JSON.parse(auto).project, draft);
   await a.keyboard.press(shortcut("z"));
   await save(a, disk, annotated("changed"));
+});
+
+// Undo puts back the blocks as they were. One put back without its size is hidden, and its wires are not drawn, until it
+// has been measured again: the whole flow blinked at each Undo.
+test("Undo and Redo of a drag keep every block and wire in sight", { skip: missing }, async (t) => {
+  const { a } = await ordinary(t, annotated("hold"));
+  await wires(a).first().waitFor({ state: "attached" });
+  const from = await left(a, "x");
+  await move(a, "x", 40, 30);
+  await waitFor("the drag", async () => (await left(a, "x")) !== from);
+  const to = await left(a, "x");
+  const vanished = await watchVanished(a);
+  await a.keyboard.press(shortcut("z"));
+  await waitFor("the drag undone", async () => (await left(a, "x")) === from);
+  await a.keyboard.press(shortcut("y"));
+  await waitFor("the drag done again", async () => (await left(a, "x")) === to);
+  await taken(a);
+  assert.deepEqual(await vanished(), []);
 });
 
 for (const replace of [true, false]) {

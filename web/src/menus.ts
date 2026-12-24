@@ -3,6 +3,9 @@
 // says why. Pure: the app passes what it shows and what it can do.
 import { type Command, searchCommand, type Theme } from "@paperboatlab/ui";
 import { F1_DOES } from "./docs.ts";
+import { NO_CONNECTION } from "./locks.ts";
+import { RUN_FIRST } from "./saveResults.ts";
+import { withWords } from "./searchWords.ts";
 
 export type Mode = "navigator" | "commander" | "lookout";
 export type Page = "station" | "flow" | "board";
@@ -35,6 +38,9 @@ const LATER = "Not in v0.1 yet";
 const NOTHING = "Select blocks on the Flow first";
 const RUNNING = "A run is in progress";
 
+/** What is done to the picked blocks: by key and in the dialog over them, and by name in Ctrl K. */
+export type BlockAct = "comment" | "bypass" | "subsystem" | "frame";
+
 export type View = {
   mode: Mode;
   page: Page;
@@ -60,6 +66,8 @@ export type View = {
     paste: boolean;
     arrange: boolean;
     picked: boolean;
+    /** What can be done to the picked blocks (FlowControls.can); absent without a canvas. */
+    can?: Record<BlockAct, boolean>;
   };
   /** The Board is being arranged (its instruments moved and sized, decorations and tabs edited). */
   board: boolean;
@@ -106,6 +114,7 @@ export type Do = {
   sampleTimes: () => void;
   /** Place a subsystem file (.pss) on the Flow (#235). */
   placePss: () => void;
+  block: (act: BlockAct) => void;
 };
 
 const later = (id: string, label: string, menu: string, group: string, shortcut?: string): Command => ({
@@ -134,7 +143,7 @@ export function fileItems(items: Command[], running: boolean, readOnly = ""): Co
     "file.closeWorkspace",
   ]);
   const saves = new Set(["file.save", "file.saveAs"]);
-  return items.map((c) =>
+  return withWords(items).map((c) =>
     readOnly && saves.has(c.id)
       ? { ...c, enabled: false, why: readOnly }
       : running && busy.has(c.id)
@@ -174,7 +183,18 @@ export function registry(v: View, a: Do): Command[] {
     checked: !v.hidden(p),
     run: () => a.toggle(p),
   });
-  return [
+  // Done to the picked blocks. In Ctrl K, not in the bar (no such menu): the canvas has the dialog over them.
+  const block = (act: BlockAct, label: string, why: string, shortcut?: string): Command => ({
+    id: `block.${act}`,
+    label,
+    menu: "keys",
+    group: "block",
+    shortcut,
+    enabled: !v.flow.lock && !!v.flow.can?.[act],
+    why: v.flow.lock || (v.flow.copy ? why : NOTHING),
+    run: () => a.block(act),
+  });
+  return withWords([
     edit("edit.undo", "Undo", "undo", "Ctrl Z", v.flow.undo, "Nothing to undo", a.undo),
     edit("edit.redo", "Redo", "undo", "Ctrl Shift Z", v.flow.redo, "Nothing to redo", a.redo),
     edit("edit.cut", "Cut", "clip", "Ctrl X", v.flow.copy, NOTHING, a.cut),
@@ -200,6 +220,11 @@ export function registry(v: View, a: Do): Command[] {
       why: v.flow.lock,
       run: a.placePss,
     },
+
+    block("comment", "Comment out", NOTHING, "Ctrl /"),
+    block("bypass", "Bypass", NOTHING, "Ctrl Shift Y"),
+    block("subsystem", "Subsystem", "Pick blocks or groups in the same place (not some in a frame)"),
+    block("frame", "Frame", "A frame goes round blocks on one level, not round groups"),
 
     ...MODES.map(
       (m): Command => ({
@@ -307,6 +332,7 @@ export function registry(v: View, a: Do): Command[] {
       chord: { key: "r", ctrl: true },
       enabled: !v.whyNot,
       why: v.whyNot,
+      first: v.whyNot === NO_CONNECTION ? "run.station" : undefined,
       run: a.run,
     },
     {
@@ -337,6 +363,7 @@ export function registry(v: View, a: Do): Command[] {
       chord: { key: "s", ctrl: true, alt: true },
       enabled: !v.resultsWhy,
       why: v.resultsWhy,
+      first: v.resultsWhy === RUN_FIRST ? "run.run" : undefined,
       run: a.saveResults,
     },
     {
@@ -381,5 +408,5 @@ export function registry(v: View, a: Do): Command[] {
     },
     { id: "help.report", label: "Report an issue…", menu: "help", group: "docs", run: a.report },
     { id: "help.about", label: "About Simplicial", menu: "help", group: "about", run: a.about },
-  ];
+  ]);
 }

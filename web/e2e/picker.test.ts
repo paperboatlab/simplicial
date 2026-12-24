@@ -346,6 +346,36 @@ test("another Simplicial's scratchpad on port 51301 isn't taken for this one's",
   }
 });
 
+// While the station a window started is still on its way, another Simplicial's can take its port: the window took that
+// one's flow and runs for its own, without a word (#609).
+test("a window waiting for the station it started doesn't take another Simplicial's on its port", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const { page, base, folder, env, stop } = await start("waits");
+  const theirs = fs.mkdtempSync("/tmp/pbrt-e2e-");
+  const at = await port();
+  const other = spawnStation(at, folder, { ...env, PAPERBOAT_RUNTIME_DIR: theirs });
+  const stations = [other];
+  try {
+    await waitFor("the other's station", () => hello(`ws://127.0.0.1:${at}`), 30_000);
+    const { cmd, run, until } = page;
+    const asked = new URLSearchParams({ station: `ws://localhost:${at}`, start: JSON.stringify({ name: "tiny" }) });
+    await cmd("Page.navigate", { url: `${base}/?${asked}` });
+    await until("the window to wait", `document.querySelector(".splash")`, 20000);
+    await sleep(4000); // it asks each second, and the splash hands over within one
+    assert.ok(await run<boolean>(`!!document.querySelector(".splash")`), "still waiting for its own");
+    // the other's gone, and its own is there
+    await stopAll([other]);
+    stations.push(spawnStation(at, folder, env));
+    await until("its own station", `!document.querySelector(".splash") && document.querySelector(".pg-flow")`, 30000);
+  } finally {
+    await stopAll(stations);
+    await stop();
+    fs.rmSync(theirs, { recursive: true, force: true });
+  }
+});
+
 test("opening a .psf goes to its flow and never asks for a station", { skip: missing, timeout: 120_000 }, async () => {
   const { page, base, station, stop } = await start("psf");
   try {

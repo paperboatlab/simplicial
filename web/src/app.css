@@ -151,6 +151,9 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .sample-legend span { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
 .sample-legend i { width: 10px; height: 10px; border-radius: 2px; }
 .wire-hit { fill: none; stroke: transparent; stroke-width: 14px; pointer-events: stroke; }
+/* a block with its ports in the search's line of help (BlockDrawing) */
+.block-drawing > rect { fill: var(--surface-raised); stroke: var(--line-strong); }
+.block-drawing > g > text { font-size: 11px; fill: var(--text-muted); }
 /* the minimap: Navigator only, bottom-right; a sunken well, blocks grey, running in the accent, failed red, the view the clear window */
 .flow-canvas .react-flow__minimap { width: 160px; height: 100px; margin: 12px; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
 .flow-canvas .react-flow__minimap svg { display: block; width: 160px; height: 100px; }

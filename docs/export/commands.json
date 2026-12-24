@@ -16,6 +16,9 @@
       "alias": [
         "create",
         "blank",
+        "empty diagram",
+        "new model",
+        "clear canvas",
         "start over",
         "new file"
       ],
@@ -173,6 +176,13 @@
       ],
       "keys": [
         "Ctrl Z"
+      ],
+      "description": "Takes back the last change.",
+      "alias": [
+        "back",
+        "revert",
+        "take back",
+        "oops"
       ]
     },
     {
@@ -183,6 +193,13 @@
       ],
       "keys": [
         "Ctrl Shift Z"
+      ],
+      "description": "Makes the change again that Undo took back.",
+      "alias": [
+        "again",
+        "forward",
+        "repeat",
+        "do over"
       ]
     },
     {
@@ -193,6 +210,13 @@
       ],
       "keys": [
         "Ctrl X"
+      ],
+      "description": "Takes what is picked off the canvas, to paste it.",
+      "alias": [
+        "move",
+        "take out",
+        "clipboard",
+        "scissors"
       ]
     },
     {
@@ -203,6 +227,13 @@
       ],
       "keys": [
         "Ctrl C"
+      ],
+      "description": "Copies what is picked, to paste it.",
+      "alias": [
+        "duplicate",
+        "clone",
+        "clipboard",
+        "same again"
       ]
     },
     {
@@ -213,6 +244,13 @@
       ],
       "keys": [
         "Ctrl V"
+      ],
+      "description": "Puts what was copied on the canvas.",
+      "alias": [
+        "insert copy",
+        "clipboard",
+        "duplicate",
+        "put back"
       ]
     },
     {
@@ -223,6 +261,13 @@
       ],
       "keys": [
         "Ctrl A"
+      ],
+      "description": "Picks every block and wire on the canvas.",
+      "alias": [
+        "everything",
+        "all blocks",
+        "pick all",
+        "mark all"
       ]
     },
     {
@@ -233,6 +278,13 @@
       ],
       "keys": [
         "Ctrl F"
+      ],
+      "description": "Finds a block, a name or a value on the canvas.",
+      "alias": [
+        "search",
+        "look for",
+        "locate",
+        "where is"
       ]
     },
     {
@@ -241,7 +293,72 @@
       "menu": [
         "Edit"
       ],
-      "keys": []
+      "keys": [],
+      "description": "Puts a saved group of blocks on the canvas.",
+      "alias": [
+        "pss",
+        "import subsystem",
+        "reuse",
+        "saved blocks"
+      ]
+    },
+    {
+      "id": "block.comment",
+      "label": "Comment out",
+      "menu": [],
+      "keys": [
+        "Ctrl /"
+      ],
+      "description": "Leaves the picked blocks out of the run.",
+      "alias": [
+        "disable",
+        "turn off",
+        "mute",
+        "skip block"
+      ]
+    },
+    {
+      "id": "block.bypass",
+      "label": "Bypass",
+      "menu": [],
+      "keys": [
+        "Ctrl Shift Y"
+      ],
+      "description": "Lets the signal through as if the picked blocks were not there.",
+      "alias": [
+        "skip",
+        "disable",
+        "pass through",
+        "comment through"
+      ]
+    },
+    {
+      "id": "block.subsystem",
+      "label": "Subsystem",
+      "menu": [],
+      "keys": [],
+      "description": "Puts what is picked into one block.",
+      "alias": [
+        "group",
+        "wrap",
+        "collapse",
+        "nest",
+        "make a block"
+      ]
+    },
+    {
+      "id": "block.frame",
+      "label": "Frame",
+      "menu": [],
+      "keys": [],
+      "description": "Draws a box with a title round what is picked.",
+      "alias": [
+        "group",
+        "box",
+        "area",
+        "outline",
+        "region"
+      ]
     },
     {
       "id": "view.navigator",
@@ -249,7 +366,14 @@
       "menu": [
         "View"
       ],
-      "keys": []
+      "keys": [],
+      "description": "Shows one page at a time.",
+      "alias": [
+        "one page",
+        "single view",
+        "view mode",
+        "simple view"
+      ]
     },
     {
       "id": "view.commander",
@@ -257,7 +381,14 @@
       "menu": [
         "View"
       ],
-      "keys": []
+      "keys": [],
+      "description": "Shows Station and Flow side by side.",
+      "alias": [
+        "side by side",
+        "split view",
+        "two pages",
+        "view mode"
+      ]
     },
     {
       "id": "view.lookout",
@@ -265,7 +396,14 @@
       "menu": [
         "View"
       ],
-      "keys": []
+      "keys": [],
+      "description": "The Board fills the window.",
+      "alias": [
+        "board view",
+        "full board",
+        "dashboard",
+        "view mode"
+      ]
     },
     {
       "id": "view.next",
@@ -273,6 +411,13 @@
       "menu": [],
       "keys": [
         "Alt M"
+      ],
+      "description": "Goes round Navigator, Commander and Lookout.",
+      "alias": [
+        "change view",
+        "switch view",
+        "cycle",
+        "layout"
       ]
     },
     {
@@ -283,6 +428,14 @@
       ],
       "keys": [
         "Alt 1"
+      ],
+      "description": "Shows the rig in 3D.",
+      "alias": [
+        "scene",
+        "3d",
+        "plant",
+        "robot",
+        "machine"
       ]
     },
     {
@@ -293,6 +446,13 @@
       ],
       "keys": [
         "Alt 2"
+      ],
+      "description": "Shows the blocks and wires.",
+      "alias": [
+        "diagram",
+        "canvas",
+        "schematic",
+        "block diagram"
       ]
     },
     {
@@ -303,6 +463,13 @@
       ],
       "keys": [
         "Alt 3"
+      ],
+      "description": "Shows the dials, plots and switches of the run.",
+      "alias": [
+        "dashboard",
+        "plots",
+        "instruments",
+        "gauges"
       ]
     },
     {
@@ -313,6 +480,13 @@
       ],
       "keys": [
         "Ctrl Alt B"
+      ],
+      "description": "Shows or hides the numbers with a name.",
+      "alias": [
+        "parameters",
+        "constants",
+        "workspace",
+        "values"
       ]
     },
     {
@@ -323,6 +497,14 @@
       ],
       "keys": [
         "Ctrl `"
+      ],
+      "description": "What Simplicial and your runs have said.",
+      "alias": [
+        "messages",
+        "output",
+        "log",
+        "errors",
+        "print"
       ]
     },
     {
@@ -350,7 +532,14 @@
         "View",
         "Theme"
       ],
-      "keys": []
+      "keys": [],
+      "description": "The light theme, in every app.",
+      "alias": [
+        "theme",
+        "light mode",
+        "bright",
+        "white"
+      ]
     },
     {
       "id": "view.theme.dark",
@@ -359,7 +548,14 @@
         "View",
         "Theme"
       ],
-      "keys": []
+      "keys": [],
+      "description": "The dark theme, in every app.",
+      "alias": [
+        "theme",
+        "dark mode",
+        "night",
+        "black"
+      ]
     },
     {
       "id": "view.theme.system",
@@ -368,7 +564,14 @@
         "View",
         "Theme"
       ],
-      "keys": []
+      "keys": [],
+      "description": "Light or dark, as the computer is.",
+      "alias": [
+        "theme",
+        "automatic theme",
+        "default",
+        "follow"
+      ]
     },
     {
       "id": "view.arrange",
@@ -376,7 +579,16 @@
       "menu": [
         "View"
       ],
-      "keys": []
+      "keys": [],
+      "description": "Lines the blocks up from left to right.",
+      "alias": [
+        "tidy",
+        "auto layout",
+        "clean up",
+        "align",
+        "line up",
+        "organize"
+      ]
     },
     {
       "id": "view.sampleTimes",
@@ -384,7 +596,15 @@
       "menu": [
         "View"
       ],
-      "keys": []
+      "keys": [],
+      "description": "Shows how often each block runs.",
+      "alias": [
+        "rates",
+        "colors",
+        "step size",
+        "discrete",
+        "period"
+      ]
     },
     {
       "id": "view.board.arrange",
@@ -392,7 +612,14 @@
       "menu": [
         "View"
       ],
-      "keys": []
+      "keys": [],
+      "description": "Moves and sizes the dials and plots.",
+      "alias": [
+        "edit board",
+        "dashboard layout",
+        "move plots",
+        "resize"
+      ]
     },
     {
       "id": "run.run",
@@ -402,6 +629,14 @@
       ],
       "keys": [
         "Ctrl R"
+      ],
+      "description": "Starts the simulation.",
+      "alias": [
+        "simulate",
+        "start",
+        "play",
+        "go",
+        "execute"
       ]
     },
     {
@@ -412,6 +647,14 @@
       ],
       "keys": [
         "Esc"
+      ],
+      "description": "Ends the run. What it has so far stays.",
+      "alias": [
+        "stop",
+        "abort",
+        "end run",
+        "kill",
+        "halt"
       ]
     },
     {
@@ -422,6 +665,14 @@
       ],
       "keys": [
         "Ctrl ."
+      ],
+      "description": "Opens the run's time, speed and buttons.",
+      "alias": [
+        "player",
+        "pause",
+        "speed",
+        "replay",
+        "timeline"
       ]
     },
     {
@@ -432,6 +683,15 @@
       ],
       "keys": [
         "Ctrl Alt S"
+      ],
+      "description": "Writes the last run's signals to a file.",
+      "alias": [
+        "export results",
+        "record",
+        "data",
+        "csv",
+        "download",
+        "to file"
       ]
     },
     {
@@ -440,7 +700,17 @@
       "menu": [
         "Run"
       ],
-      "keys": []
+      "keys": [],
+      "description": "How long a run lasts, and how it is computed.",
+      "alias": [
+        "stop time",
+        "duration",
+        "solver",
+        "step size",
+        "simulation length",
+        "end time",
+        "tolerance"
+      ]
     },
     {
       "id": "run.station",
@@ -448,7 +718,15 @@
       "menu": [
         "Run"
       ],
-      "keys": []
+      "keys": [],
+      "description": "The rig or model this flow works on.",
+      "alias": [
+        "switch station",
+        "plant",
+        "robot",
+        "connect",
+        "rig"
+      ]
     },
     {
       "id": "run.toolkits",
@@ -456,7 +734,16 @@
       "menu": [
         "Run"
       ],
-      "keys": []
+      "keys": [],
+      "description": "Installs more blocks, such as control and vision.",
+      "alias": [
+        "install blocks",
+        "library",
+        "more blocks",
+        "add-ons",
+        "plugins",
+        "package manager"
+      ]
     },
     {
       "id": "run.runtimes",
@@ -464,7 +751,15 @@
       "menu": [
         "Run"
       ],
-      "keys": []
+      "keys": [],
+      "description": "The Python and Julia versions code runs in.",
+      "alias": [
+        "containers",
+        "podman",
+        "engines",
+        "python version",
+        "julia version"
+      ]
     },
     {
       "id": "run.export",
@@ -472,7 +767,15 @@
       "menu": [
         "Run"
       ],
-      "keys": []
+      "keys": [],
+      "description": "The station as one file, for another computer.",
+      "alias": [
+        "share",
+        "package",
+        "send",
+        "pst",
+        "save model"
+      ]
     },
     {
       "id": "help.docs",
@@ -482,6 +785,14 @@
       ],
       "keys": [
         "F1"
+      ],
+      "description": "Simplicial's guide.",
+      "alias": [
+        "help",
+        "manual",
+        "documentation",
+        "tutorial",
+        "guide"
       ]
     },
     {
@@ -492,6 +803,13 @@
       ],
       "keys": [
         "Ctrl /"
+      ],
+      "description": "Every key of Simplicial, in a list.",
+      "alias": [
+        "hotkeys",
+        "keys",
+        "key bindings",
+        "shortcut list"
       ]
     },
     {
@@ -500,7 +818,14 @@
       "menu": [
         "Help"
       ],
-      "keys": []
+      "keys": [],
+      "description": "Tells us what went wrong, on GitHub.",
+      "alias": [
+        "bug",
+        "problem",
+        "feedback",
+        "something is broken"
+      ]
     },
     {
       "id": "help.about",
@@ -508,7 +833,14 @@
       "menu": [
         "Help"
       ],
-      "keys": []
+      "keys": [],
+      "description": "The version, and what Simplicial is made with.",
+      "alias": [
+        "version",
+        "licence",
+        "credits",
+        "update"
+      ]
     },
     {
       "id": "hub.files",
