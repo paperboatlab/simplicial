@@ -13,6 +13,8 @@
 #   list     prints a JSON array of {name, version?, installed?, builtin?}: what is installed, for doctor
 #   after    what the user does for it to take effect, said after an install or a removal
 #   make     the files `paperboat package make` puts in an add-on of this kind (Make a package…, paperboat#259)
+#   builds   what `install` builds with on this computer when the add-on brings no plugin: paperboat's dry run says so,
+#            and what of it isn't here, before anything is fetched (paperboat#444); an older paperboat passes over it
 
 [[handles]]
 kind    = "toolkit"
@@ -21,6 +23,7 @@ scope   = "user"
 install = ["toolkit", "install", "{name}", "--path", "{dir}"]
 remove  = ["toolkit", "uninstall", "{name}"]
 list    = ["toolkit", "list", "--json"]
+builds  = ["cmake", "c++"]
 after   = "Restart the station to load its blocks"
 
 # A package's subsystems (paperboat#259, P7): a folder of .pss files, kept in $PAPERBOAT_HOME/subsystems/<package>/
