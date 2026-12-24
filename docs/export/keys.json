@@ -123,6 +123,22 @@
       "where": "window"
     },
     {
+      "keys": "Ctrl /",
+      "mac": "⌘ /",
+      "command": "block.comment",
+      "label": "Comment out",
+      "menu": null,
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl Shift Y",
+      "mac": "⌘ Shift Y",
+      "command": "block.bypass",
+      "label": "Bypass",
+      "menu": null,
+      "where": "window"
+    },
+    {
       "keys": "Alt M",
       "mac": "Option M",
       "command": "view.next",

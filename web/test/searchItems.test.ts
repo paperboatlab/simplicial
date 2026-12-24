@@ -34,9 +34,9 @@ test("the blocks one can add: no station object's, sorted by toolkit", () => {
 
 test("a block item places its block; a monitor shows as the Board's", () => {
   const placed: string[] = [];
-  const [scope, gain] = blockItems([def("scope", "sinks", { kind: "monitor" }), def("gain")], (b) =>
-    placed.push(b.type),
-  );
+  const [scope, gain] = blockItems([def("scope", "sinks", { kind: "monitor" }), def("gain")], {
+    place: (b) => placed.push(b.type),
+  });
   assert.equal(scope.icon, "a-board");
   assert.equal(scope.group, "sinks");
   assert.equal(gain.icon, "a-flow");
@@ -55,7 +55,7 @@ test("commands first (quiet ones left out, what can't run last), then blocks, st
       cmd("view.board"),
       cmd("on", { shortcut: "Ctrl O" }),
     ],
-    blocks: blockItems([def("gain", "math")], () => {}),
+    blocks: blockItems([def("gain", "math")], { place: () => {} }),
     stations: [
       { url: "ws://localhost:1", name: "here" },
       { url: "ws://localhost:2", name: "there" },

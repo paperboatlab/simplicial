@@ -1,5 +1,6 @@
 // Ctrl K's items (the kit's Search): the registry's commands, the catalog's blocks, the stations that answer and the
-// flow's variables; quick add at a point lists the blocks alone. Pure; web/test/searchItems.test.ts runs it.
+// flow's variables; quick add at a point lists the blocks alone. Each has the words it is found by (searchWords.ts).
+// Pure; web/test/searchItems.test.ts runs it.
 import {
   type Command,
   EXAMPLES_TO_INSTALL,
@@ -8,26 +9,53 @@ import {
   isEnabled,
   type SearchItem,
 } from "@paperboatlab/ui";
-import { MENUS, PAGES, type Page } from "./menus.ts";
+import { MENUS, MODES, PAGES, type Mode, type Page } from "./menus.ts";
 import type { BlockDef, Variables } from "./protocol.ts";
+import { BLOCK_WORDS } from "./searchWords.ts";
 import type { Found } from "./stations.ts";
 
 const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v));
+
+// the ways to begin, in the order Ctrl K shows them before anything is typed
+const FIRST = ["b:sum", "b:scope", "run.run", "help.docs"];
+/** What Ctrl K starts with: of the ways to begin, those that can run now (an empty flow: nothing to run). */
+export const firstSteps = (items: SearchItem[]): string[] =>
+  FIRST.filter((id) => items.some((it) => it.id === id && !it.disabled));
 
 /** The catalog's blocks a person can add (not a station object's), by toolkit. */
 export const addableBlocks = (blocks: BlockDef[]) =>
   blocks.filter((b) => !b.linked).sort((a, b) => (a.group ?? "").localeCompare(b.group ?? ""));
 
-/** The blocks as Search items; `place` adds one (quick add places it at its point). */
-export const blockItems = (blocks: BlockDef[], place: (b: BlockDef) => void): SearchItem[] =>
+/** The blocks as Search items, under their toolkits; `place` adds one, `lock` is why none can be added now ("" when one
+ *  can), `drawn` draws a row's icon and the block in the line of help. */
+export const blockItems = (
+  blocks: BlockDef[],
+  o: {
+    place: (b: BlockDef) => void;
+    lock?: string;
+    drawn?: (b: BlockDef) => Pick<SearchItem, "glyph" | "drawing">;
+  },
+): SearchItem[] =>
   blocks.map((b) => ({
     id: `b:${b.type}`,
     label: b.label,
-    detail: `${b.kind} · ${b.group ?? b.type}`,
+    alias: BLOCK_WORDS[b.type],
+    description: b.description,
     group: b.group ?? "Blocks",
     icon: b.kind === "monitor" ? "a-board" : "a-flow",
-    run: () => place(b),
+    ...o.drawn?.(b),
+    disabled: !!o.lock,
+    why: o.lock,
+    run: () => o.place(b),
   }));
+
+// "Dark" and "Navigator" say little on their own, away from their menu's heading
+const inWords = (c: Command) =>
+  c.id.startsWith("view.theme.")
+    ? `Theme: ${c.label}`
+    : MODES.includes(c.id.slice(5) as Mode)
+      ? `View: ${c.label}`
+      : c.label;
 
 /** Everything Ctrl K lists, in its order: commands (what can't run last), blocks, stations, variables. */
 export function searchItems(o: {
@@ -49,17 +77,22 @@ export function searchItems(o: {
         (c): SearchItem => ({
           // what can't run goes last
           id: c.id,
-          label: c.label,
-          group: c.group === EXAMPLES_TO_INSTALL ? EXAMPLES_TO_INSTALL_LABEL : "Commands",
+          label: inWords(c),
+          alias: c.alias,
+          description: c.description,
+          group: c.group === EXAMPLES_TO_INSTALL ? EXAMPLES_TO_INSTALL_LABEL : c.menu === "help" ? "Help" : "Commands",
           icon: c.id.startsWith("view.") && PAGES.includes(c.id.slice(5) as Page) ? "go" : "command",
-          detail: c.id.startsWith("example:") ? c.meta : MENUS.find((m) => m.id === c.menu)?.label,
+          menu: MENUS.find((m) => m.id === c.menu)?.label,
+          detail: c.id.startsWith("example:") ? c.meta : undefined,
           shortcut: c.shortcut,
           disabled: !isEnabled(c),
           why: c.why,
+          first: c.first,
           run: c.run,
         }),
       ),
-    ...o.blocks.map((b) => ({ ...b, group: "Blocks" })),
+    // under one heading: the block's toolkit beside its name
+    ...o.blocks.map((b) => ({ ...b, detail: b.group === "Blocks" ? undefined : b.group, group: "Blocks" })),
     ...o.stations.map(
       (f): SearchItem => ({
         id: `s:${f.url ?? `package:${f.path}`}`,
