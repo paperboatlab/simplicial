@@ -575,6 +575,14 @@ const char* const kNoToolkitList =
     "and paperboat gave none here (not installed, it failed, or it has not fetched its package index yet); only the "
     "built-in toolkits are listed";
 
+// kNoToolkitList, said once.
+static std::atomic<bool>& said_no_list() {
+  static std::atomic<bool> said = std::getenv(kNoToolkitListSaid) != nullptr;
+  return said;
+}
+
+bool no_toolkit_list_said() { return said_no_list(); }
+
 // The paperboat CLIs, in the order they are tried: $PAPERBOAT_BIN, then each `paperboat` on PATH as a shell finds the
 // command (absolute entries only, never `.`, a project folder; an executable file).
 static std::vector<fs::path> paperboat_clis() {
@@ -952,7 +960,8 @@ static std::optional<std::vector<ToolkitEntry>> paperboat_entries(bool wait) {
     st->asking = true;
     const auto ask = [cli = clis.front(), key] {
       auto got = ask_paperboat(cli);  // ends by kPaperboatWait, its process killed if it hasn't
-      if (!got) std::cerr << "simplicial: no toolkit list from paperboat (it failed, or didn't answer in 10 s)\n";
+      if (!got && !no_toolkit_list_said())
+        std::cerr << "simplicial: no toolkit list from paperboat (it failed, or didn't answer in 10 s)\n";
       std::lock_guard l(st->mutex);
       st->asking = false;
       st->key = key;
@@ -1230,10 +1239,7 @@ std::vector<ToolkitEntry> list_toolkits(const fs::path& repo_root, const fs::pat
   const fs::path root = repo_root.empty() ? find_repo_root(station_dir) : repo_root;
   std::string why;
   auto entries = root.empty() ? std::vector<ToolkitEntry>{} : with_installed(registry_entries(&why), root);
-  if (!why.empty()) {
-    static std::once_flag said;
-    std::call_once(said, [&] { std::cerr << "simplicial: " << why << '\n'; });
-  }
+  if (!why.empty() && !said_no_list().exchange(true)) std::cerr << "simplicial: " << why << '\n';
   const auto reqs = load_toolkit_requirements(station_dir, entries);
   for (auto& e : entries) {
     const fs::path target = toolkit_dir(root, e.name);
