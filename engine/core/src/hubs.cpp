@@ -128,6 +128,8 @@ json found(const char* where, const StationInfo& s, const Elsewhere& outside, co
   else {
     std::error_code ec;
     const fs::path dir = fs::weakly_canonical(root / s.at, ec);  // a link's target
+    // an unpacked package found as a folder: a host of the export it holds now, never of an older one (#656)
+    const std::string holds = s.at.extension() == ".pst" ? "" : StationManager::unpacked_digest(dir);
     for (const auto& r : outside.running) {
       if (r.name != s.name) continue;
       if (s.at.extension() == ".pst") {
@@ -137,7 +139,8 @@ json found(const char* where, const StationInfo& s, const Elsewhere& outside, co
         if (r.package_path.empty() || r.sha256 != s.sha256) continue;
         std::error_code package_ec;
         if (ec || fs::weakly_canonical(r.package_path, package_ec) != dir || package_ec) continue;
-      } else if (std::error_code at_ec; r.at.empty() || fs::weakly_canonical(r.at, at_ec) != dir) {
+      } else if (std::error_code at_ec;
+                 r.at.empty() || fs::weakly_canonical(r.at, at_ec) != dir || (!holds.empty() && r.sha256 != holds)) {
         continue;
       }
       out["port"] = r.port;

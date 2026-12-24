@@ -1355,6 +1355,67 @@ TEST_CASE(
 // Paperboat's QA of P8 (B2): an example installed with a package is read-only, and its module was built into its own
 // build-wasm/: "can't make …/build-wasm: Permission denied". A station whose folder can't be written (an example, or a
 // read-only folder) keeps its module where its native build goes, in Simplicial's cache, never in its folder.
+// What `station/find` matches a host's export by: a start from the folder of an unpacked package, by its path or its
+// name, says the digest it holds, as a start from the .pst does (#656).
+TEST_CASE("a station started from an unpacked package's folder is listed with the export's digest (#656)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_folder_digest_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path installed = root / "home" / ".paperboat" / "stations" / "tiny";
+  fs::create_directories(installed);
+  std::ofstream(installed / "station.toml")
+      << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\n"
+         "language = \"cpp\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(installed / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n";
+  std::ofstream(installed / "main.cpp") << "int main() {}\n";
+  std::ofstream(installed / "CMakeLists.txt") << "project(tiny CXX)\n";
+  const std::string sha(64, 'c');
+  std::ofstream(installed / ".pst-stamp.json") << "{\"sha256\": \"" << sha << "\"}";
+  // a station host that serves: it listens on its port and registers
+  const fs::path host = root / "host.py";
+  std::ofstream(host) << "#!/usr/bin/env python3\n"
+                         "import json, os, socket, sys, time\n"
+                         "port = int(sys.argv[sys.argv.index('--port') + 1])\n"
+                         "s = socket.socket()\n"
+                         "s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
+                         "s.bind(('127.0.0.1', port))\n"
+                         "s.listen()\n"
+                         "with open(os.environ['PAPERBOAT_RUNTIME_DIR'] + f'/station-{port}.json', 'w') as f:\n"
+                         "    json.dump({'port': port, 'pid': os.getpid(), 'station_dir': os.getcwd()}, f)\n"
+                         "time.sleep(60)\n";
+  fs::permissions(host, fs::perms::owner_all);
+  const fs::path paperboat = fake_paperboat(root / "paperboat", "build");
+
+  const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  const auto runtime = own ? std::optional<std::string>(own) : std::nullopt;
+  ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
+  const int port = core::StationManager::find_free_port(23000, 23999);
+  const int start = core::ProcessRunner::run_detached(
+      {find_cli().string(), "start", installed.string(), "--port", std::to_string(port)}, {},
+      {{"HOME", (root / "home").string()},
+       {"PAPERBOAT_HOME", (root / "home" / "paperboat").string()},
+       {"PAPERBOAT_BIN", paperboat.string()},
+       {"PAPERBOAT_STATION", host.string()}},
+      root / "start.log");
+  REQUIRE(start > 0);
+  std::optional<core::RunningStation> running;
+  for (int i = 0; i < 600 && !running; ++i) {
+    for (const auto& r : core::StationManager::list_running_stations())
+      if (r.port == port) running = r;
+    if (!running) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  if (running) core::ProcessRunner::kill_pid(running->pid);
+  core::ProcessRunner::kill_pgid(start);
+  if (runtime) ::setenv("PAPERBOAT_RUNTIME_DIR", runtime->c_str(), 1);
+  else ::unsetenv("PAPERBOAT_RUNTIME_DIR");
+  std::stringstream log;
+  log << std::ifstream(root / "start.log").rdbuf();
+  INFO(log.str());
+  REQUIRE(running);
+  CHECK(running->package_sha256 == sha);
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("a read-only C++ station builds and keeps its module in the cache, not in its folder", "[station]") {
   const fs::path root = fs::temp_directory_path() / ("pb_module_read_only_" + std::to_string(::getpid()));
   std::error_code ec;

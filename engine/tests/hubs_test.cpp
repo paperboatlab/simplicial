@@ -23,6 +23,20 @@ void write(const fs::path& p, const std::string& text = "{}") {
   std::ofstream(p) << text;
 }
 
+// HOME for the length of a test: the user's stations are under it
+struct TempHome {
+  explicit TempHome(const fs::path& home) {
+    fs::create_directories(home);
+    if (const char* v = std::getenv("HOME")) saved = v;
+    setenv("HOME", home.c_str(), 1);
+  }
+  ~TempHome() {
+    if (saved) setenv("HOME", saved->c_str(), 1);
+    else unsetenv("HOME");
+  }
+  std::optional<std::string> saved;
+};
+
 }  // namespace
 
 TEST_CASE("a hub's tree: folders first, no dot entries or node_modules") {
@@ -414,18 +428,9 @@ TEST_CASE("a file named on the command line is a path in the hub or folder it is
 }
 
 TEST_CASE("a packaged host is reused only for its exact archive path and digest") {
-  const auto saved_home = std::getenv("HOME") ? std::optional<std::string>(std::getenv("HOME")) : std::nullopt;
   const fs::path dir = fs::temp_directory_path() / "pb_hubs_package_identity";
   fs::remove_all(dir);
-  fs::create_directories(dir / "home");
-  setenv("HOME", (dir / "home").c_str(), 1);
-  struct RestoreHome {
-    std::optional<std::string> home;
-    ~RestoreHome() {
-      if (home) setenv("HOME", home->c_str(), 1);
-      else unsetenv("HOME");
-    }
-  } restore{saved_home};
+  const TempHome home(dir / "home");
 
   const fs::path hub = dir / "hub";
   const fs::path selected = hub / "tiny.pst";
@@ -494,6 +499,25 @@ TEST_CASE("a linked package is running when the file it points to is, and the ot
       CHECK(found["found"].value("port", 0) == 51302);
     }
   }
+  fs::remove_all(dir);
+}
+
+TEST_CASE("an installed package found by name has the host of the export it holds, not of an older one (#656)") {
+  const fs::path dir = fs::temp_directory_path() / "pb_hubs_installed_export";
+  fs::remove_all(dir);
+  const TempHome home(dir / "home");
+  const fs::path installed = core::StationManager::user_stations_dir() / "tiny";
+  station_folder(installed, "tiny", "1.0.0");
+  const std::string older(64, 'a'), newer(64, 'b');
+  write(installed / ".pst-stamp.json", "{\"sha256\": \"" + newer + "\"}");
+  // both started from that folder, the older one first, on the lower port
+  hubs::Elsewhere outside{hubs::stations({installed}), {{installed, "tiny", "1.0.0", older, 51301, {}}}};
+  auto found = hubs::find({}, "", "tiny", "", outside);
+  CHECK(found["found"]["where"] == "installed");
+  CHECK_FALSE(found["found"].contains("port"));  // none holds what is installed: a new host starts
+  outside.running.push_back({installed, "tiny", "1.0.0", newer, 51302, {}});
+  found = hubs::find({}, "", "tiny", "", outside);
+  CHECK(found["found"]["port"] == 51302);
   fs::remove_all(dir);
 }
 

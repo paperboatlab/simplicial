@@ -327,6 +327,9 @@ class StationManager {
   static PackResult pack_station(const std::filesystem::path& path = {}, const std::filesystem::path& out_path = {},
                                  bool fast = true, const PackProgress& progress = {}, bool bundle_deps = false,
                                  const PackMessage& message = {});
+  // The digest of the export a folder in the user's stations was unpacked from, by the stamp unpack_station leaves; ""
+  // for any other folder.
+  static std::string unpacked_digest(const std::filesystem::path& dir);
   static UnpackResult unpack_station(const std::filesystem::path& archive_path,
                                      const std::filesystem::path& dest_dir = {}, bool verify = true,
                                      const PackProgress& progress = {});
