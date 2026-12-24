@@ -19,8 +19,8 @@ A flow without objects shows *0 objects* and *Add an object or a mesh on the Sta
 
 ### Watch a cart-pole beside its curves
 
-1. Open the example 02 Cart-Pole and copy it to a folder, so that you can change it.
-2. Add a 3D view block to the flow.
+1. Copy the example 02 Cart-Pole and start the station of the copy, as [[guides/write/open-an-example|Open an example]] shows.
+2. Add a 3D view block to the flow of the copy.
 3. Press {kbd}`Ctrl R`, then {kbd}`Alt 3` for the Board.
 
 The cart moves on its rail beside the curves, and in the replay both show the same time.
