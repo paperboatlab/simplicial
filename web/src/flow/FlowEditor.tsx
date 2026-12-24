@@ -6,6 +6,7 @@ import {
   CanvasTools,
   ConnectionLine,
   CANVAS_GESTURES,
+  EmptyCanvas,
   nodeGeometry,
   SNAP,
   WireDragContext,
@@ -78,6 +79,7 @@ import { Boundary, GroupBox } from "./Groups.tsx";
 import { display, isFrame, isLevel, type GroupData, type GroupNode } from "./groups.ts";
 import { useLitWires } from "./litWires.ts";
 import { PORT_IN } from "./portBlocks.ts";
+import type { BlockAct } from "../menus.ts";
 import { SelectionDialog } from "./SelectionDialog.tsx";
 import { usePortDirections } from "./usePortDirections.ts";
 import { useWireDrag } from "./wireDrag.ts";
@@ -100,6 +102,9 @@ export type FlowControls = {
   /** A new block at a point on the screen (quick add's spot), on the open level. */
   place: (def: BlockDef, at: { x: number; y: number }) => void;
   fit: () => void;
+  /** What can be done to the picked blocks, and doing it (Ctrl K). */
+  can: Record<BlockAct, boolean>;
+  act: (what: BlockAct) => void;
 };
 
 type Props = {
@@ -361,6 +366,16 @@ export function FlowEditor({
     arrange,
     place,
     fit: () => void fitView({ ...fit, duration: 200 }),
+    can: {
+      comment: pickedBlocks.length > 0,
+      bypass: pickedBlocks.length > 0,
+      subsystem: canGroup,
+      frame: canFrame,
+    },
+    act: (what) => {
+      if (what === "comment" || what === "bypass") toggleComment(what === "comment" ? "out" : "through");
+      else if (!lock) group(what === "frame" ? "visual" : "subsystem");
+    },
   };
   useEffect(() => () => void (controls.current = null), [controls]);
 
@@ -538,11 +553,7 @@ export function FlowEditor({
                               />
                             </ReactFlow>
                           </WireDragContext.Provider>
-                          {shown.nodes.length === 0 && (
-                            <p className="canvas-empty">
-                              <kbd className="kbd">/</kbd> or double-click to add a block
-                            </p>
-                          )}
+                          {shown.nodes.length === 0 && <EmptyCanvas />}
                           {hint && <DropHint hint={hint} rel={rel} />}
                         </div>
                       </CommentedOutContext.Provider>
