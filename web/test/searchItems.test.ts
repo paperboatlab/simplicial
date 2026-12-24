@@ -97,7 +97,10 @@ test("what is picked is named for the first heading: a block, a group, how many;
   assert.equal(pickedOn([block("Gain", {}, false), block("Cart", { linked: true })]), undefined);
   assert.deepEqual(pickedOn([block("Gain"), block("Sum", {}, false)]), { kind: "block", name: "Gain" });
   assert.deepEqual(pickedOn([group]), { kind: "block", name: "Controller" });
-  assert.deepEqual(pickedOn([block("Gain"), block("Cart", { linked: true }), group]), { kind: "block", name: "2 blocks" });
+  assert.deepEqual(pickedOn([block("Gain"), block("Cart", { linked: true }), group]), {
+    kind: "block",
+    name: "2 blocks",
+  });
 });
 
 test("Ctrl K exposes a visible, not-yet-running package as a station choice", () => {
