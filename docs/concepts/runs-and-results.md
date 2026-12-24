@@ -8,7 +8,7 @@ A flow has its own time. Ten seconds of the motor in [[getting-started|Getting s
 
 Some runs can't be computed ahead, because something in them happens while you watch:
 
-- the flow has a Key, a Switch or a Choice that you work, or a Speaker that you hear;
+- the flow has a Switch or a Choice that you work, or a Speaker that you hear;
 - it has a tunable variable, which you may move at any moment;
 - it runs until you stop it.
 

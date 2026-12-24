@@ -1,62 +1,85 @@
 # Install a toolkit
 
-Use this when a block you need is in an optional toolkit.
+The 117 blocks that come with Simplicial cover signals, dynamic systems, maths, logic, step flows and the Board. For more there are *toolkits*: sets of blocks on one subject that you install when you need them.
 
-1. Choose {menu}`Run > Toolkits…`.
-2. Find the toolkit in the registry.
-3. Add it.
-4. Watch the Console.
-5. Press **Restart station**.
+| Toolkit | Blocks for |
+| --- | --- |
+| `control` | Filters, state feedback, observers, Kalman filters and model predictive control |
+| `optimization` | Linear, quadratic and nonlinear optimisation problems |
+| `opencv` | Images and video |
+| `meshop` | Triangle meshes: load them, check them for printing, save them |
 
-The toolkit's blocks show in the Block library.
+This page installs `optimization` and finds its block Solve QP.
 
-## When a toolkit changes
+## Install the package
 
-A toolkit installed, updated or removed while a station runs is announced, with **Restart station** and **Later**: the station runs the old blocks until it restarts. A removed toolkit that the station needs is reported as missing. A station that does not use the toolkit needs no restart.
+A toolkit comes in a Paperboat package. Install the package in the Launcher, on the page **Packages**, or in a terminal:
 
-## Build tools
+```sh
+paperboat package install optimization
+```
 
-A toolkit without a WebAssembly plugin is built on your computer, with CMake and a C++ compiler. A C++ station that runs from its module needs neither.
+[Install a Paperboat package](pb:paperboat/guides/packages/install) shows both ways in detail. A window of Simplicial that is open tells you when the toolkit is there: *Toolkit optimization … installed*.
+
+A station loads its blocks when it starts, so it has to start again:
+
+1. Choose {menu}`Run > Toolkits…`. The toolkit is under **Installed**, with its version.
+2. Press **Restart station**.
+3. Double-click the canvas and type `qp`. **Solve QP** is there, under the heading of its toolkit.
+
+> [!note] Picture: simplicial-install-toolkits-window
+> **Shows:** the Toolkits window with one toolkit installed.
+> **State:** `motor-speed.psf` (beside [[getting-started]]) open; the package optimization installed; {menu}`Run > Toolkits…` open on the page Installed.
+> **Labels:** 1 the pages Installed and Add toolkits, 2 an installed toolkit, 3 Restart station
+> **Crop:** the dialog.
+> **Alt:** The Toolkits window with the toolkit optimization and the key Restart station.
+> **Caption:** Installed toolkits have their version beside them, and a key that updates them when a newer one is out.
+
+## Toolkits that are built on your computer
+
+The package of `optimization` contains a finished plugin. Those of `control`, `opencv` and `meshop` contain source code, which is compiled when you install them. This takes a few minutes and needs CMake and a C++ compiler:
 
 | System | Command |
 | --- | --- |
-| Fedora, RHEL | `sudo dnf install cmake gcc-c++` |
-| Debian, Ubuntu | `sudo apt install cmake g++` |
+| Fedora | `sudo dnf install cmake gcc-c++` |
+| Ubuntu, Debian | `sudo apt install cmake g++` |
 | openSUSE | `sudo zypper install cmake gcc-c++` |
 | Arch | `sudo pacman -S cmake gcc` |
 | macOS | `xcode-select --install`, then `brew install cmake` |
 
-In the scratchpad, a WebAssembly toolkit's blocks read only the folder you have open. A file setting is relative to that folder.
+To see first whether something is missing, add `--dry-run`:
 
-> [!note] Picture: simplicial-install-toolkits-window
-> **Shows:** the Toolkits window with one toolkit installed and the others of the index below it.
-> **State:** a new flow without a station; the toolkit control installed (with optimization, which it needs); {menu}`Run > Toolkits…` open.
-> **Labels:** 1 an installed toolkit, 2 a toolkit to install, 3 Restart station
-> **Crop:** the dialog.
-> **Alt:** A list of installed toolkits and below it the toolkits of the index with their versions.
-> **Caption:** Installed toolkits come first, those you can add below them.
+```text
+$ paperboat package install control --dry-run
+control 0.3.0: the plan (a dry run: nothing is installed)
+  toolkit           control           install       → Simplicial toolkits, built on this computer with CMake and a C++ compiler; CMake isn't here
+needs package optimization *
+problem: toolkit control is built on this computer, and CMake isn't here: sudo dnf install cmake
+```
 
-## Variations
+## Add, update and remove in Simplicial
 
-- From a terminal: `simplicial toolkit install control`.
-- A toolkit with a WebAssembly plugin builds nothing: `paperboat package install optimization`.
-- `simplicial toolkit install <name> --path <folder> --plugin <file>` installs from a folder with a plugin you give.
-- Toolkits install per user, in `$PAPERBOAT_HOME/toolkits`.
-- An installed toolkit shows **Update** when a newer release is out. The registry offers each toolkit at a pinned release or `dev`.
-- The Toolkits window and `simplicial toolkit install` build a native plugin; they fetch no WebAssembly plugin. `paperboat package install` does. `simplicial toolkit list --json` says which each one has, `wasm` or `native`.
-- A native plugin serves the scratchpad, Python and Julia stations and C++ stations that run natively. A C++ station's module takes the toolkit from Paperboat's build image.
-- `paperboat addon add toolkit <folder or git URL>` installs one too. A toolkit from a package keeps the package's version; one from your own folder shows *local*, and `simplicial update` leaves it as it is.
-- In a WebAssembly toolkit, `qp` and `lp` run; `nlp` needs Ipopt, which is not there. A Python or Julia station gives such blocks its folder to read and `output/` to write.
+The Toolkits window can do the same without the Launcher. On the page **Add toolkits**, choose a version and press **Add**; the Console shows how far it is. This way always compiles the toolkit, also when its package has a finished plugin. On the page **Installed**, a toolkit with a newer release has a key that updates it, and ✕ removes it.
 
-## If it doesn't work
+Remove a toolkit that came with a package by removing the package, for example with `paperboat package remove optimization`. Otherwise the package counts as installed, and installing it again does nothing.
 
-- *CMake or a compiler is missing*: run the command the message gives, then install again. The table below lists them.
-- A package's toolkit failed this way waits: `paperboat package doctor --fix` installs it once the tools are there.
-- *Only the host can install or remove toolkits*: ask the host of the shared hub.
-- *This station needs it*: a toolkit the station uses cannot be removed.
+## Open a flow that needs a toolkit
+
+Whoever opens your flow needs its toolkits too. A block whose toolkit is missing keeps its place, its wires and its values on the canvas, and works again when the toolkit is there. When a whole station needs a missing toolkit, the window offers to install it before the station starts.
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+| --- | --- |
+| *CMake or a compiler is missing* | Run the command that stands in the message, then `paperboat package doctor --fix` |
+| The new blocks can't be found | The station still runs with the old ones. Press **Restart station** in {menu}`Run > Toolkits…` |
+| *This station needs it: it can't be removed* | The code of the open station uses the toolkit |
+| A block of a toolkit can't find a file | It reads files only in the folder or hub that is open. Give the file's path relative to that folder |
+| *Only the host can install or remove toolkits* | You are a guest in a shared hub. Ask the person who shares it |
+| *No toolkit list* | Paperboat couldn't read its package index. `paperboat toolkit list` says why |
 
 ## See also
 
-- [[reference/blocks/index|Blocks]]
-- [[guides/write/save-a-subsystem]]
-- [[technical/toolkit-plugins]]
+- **Reference:** [[reference/blocks/index|Blocks]]
+- **Topics:** [[guides/write/save-a-subsystem|Reuse a subsystem]], [[guides/share/make-a-package|Make a package]]
+- **For developers:** [[technical/toolkit-plugins|Toolkit plugins]]
