@@ -47,10 +47,9 @@ test("in a shared hub an example is copied into it, and its recent files open", 
     { id: "optimization/sweep", name: "Sweep", app: "simplicial", source: "index", package: "optimization" },
     { id: "thesis/pole", name: "Pole", app: "simplicial", source: "package", package: "thesis" },
   ]);
-  const everything = JSON.stringify([
-    { id: "example:simplicial/cart", kind: "example", installed: true, from: "paperboat" },
-    { id: "example:optimization/sweep", kind: "example", installed: false, from: "paperboat" },
-    { id: "example:thesis/pole", kind: "example", installed: true, from: "yours" },
+  const told = JSON.stringify([
+    { id: "example:simplicial/cart", kind: "example", installed: true },
+    { id: "example:optimization/sweep", kind: "example", installed: false },
   ]);
   fs.writeFileSync(
     cli,
@@ -60,7 +59,7 @@ case "$*" in
   "settings --json") echo '{}';;
   "app list") echo '[]';;
   "example list"*) echo '${examples}';;
-  "list --json") echo '${everything}';;
+  "list --guest ${folder} --json") echo '${told}';;
   "example copy simplicial/cart --to "*) mkdir "$5/cart" && echo "{\\"path\\":\\"$5/cart\\"}";;
   *) exit 1;;
 esac

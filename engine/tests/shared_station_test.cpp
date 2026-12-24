@@ -314,8 +314,8 @@ class Daemon {
   int fd_ = -1, listener_ = -1;
 };
 
-// The host of a station whose hub is `hub`: its Paperboat, beside the hub, with a toolkit of each kind. `lists`: it has
-// `paperboat list`.
+// The host of a station whose hub is `hub`: its Paperboat, beside the hub, with a toolkit of each kind. `lists`: it says
+// what a guest may be told of (`paperboat list --guest`).
 struct Host {
   fs::path hub = Station::fresh(), dir = hub.string() + "-host";
   json toolkits = json::array(), rows = json::array();
@@ -324,25 +324,22 @@ struct Host {
     fs::remove_all(dir);
     fs::create_directories(dir / "app" / "engine" / "toolkit");
     std::ofstream(dir / "app" / "commands.toml") << "";
-    const json paperboat = {{"from", "paperboat"}}, yours = {{"from", "yours"}};
-    toolkit("control", paperboat, true);
-    toolkit("meshop", paperboat, false);
-    toolkit("bench", {{"from", "hub"}, {"hub", hub.string()}}, true);
-    toolkit("other-lab", {{"from", "hub"}, {"hub", dir.string()}}, true);
-    toolkit("thesis", yours, true);
-    toolkit("private-index", yours, false);
-    toolkit("in-hub-toml", yours, true);
-    toolkit("in-a-subsystem", yours, true);
-    rows.push_back({{"id", "runtime:julia"}, {"kind", "runtime"}, {"from", "paperboat"}, {"installed", true}});
-    rows.push_back({{"id", "runtime:fortran"}, {"kind", "runtime"}, {"from", "yours"}, {"installed", true}});
+    toolkit("control", true, true);
+    toolkit("meshop", true, false);
+    toolkit("bench", true, true);
+    toolkit("thesis", false, true);
+    toolkit("private-index", false, false);
+    toolkit("in-hub-toml", false, true);
+    toolkit("in-a-subsystem", false, true);
+    rows.push_back({{"id", "runtime:julia"}, {"kind", "runtime"}, {"installed", true}});
     fs::create_directories(hub / ".paperboat");
     std::ofstream(hub / ".paperboat" / "hub.toml") << "[packages]\nin-hub-toml = \"^1.0\"\n";
     fs::create_directories(hub / "parts");
     std::ofstream(hub / "parts" / "arm.pss") << json{{"toolkits", json::array({{{"name", "in-a-subsystem"}}})}};
-    std::ofstream(dir / "paperboat") << "#!/bin/sh\ncase \"$*\" in\n  \"toolkit list --json\") echo '"
-                                     << toolkits.dump() << "' ;;\n"
-                                     << (lists ? "  \"list --json\") echo '" + rows.dump() + "' ;;\n" : "")
-                                     << "  *) exit 2 ;;\nesac\n";
+    std::ofstream(dir / "paperboat")
+        << "#!/bin/sh\ncase \"$*\" in\n  \"toolkit list --json\") echo '" << toolkits.dump() << "' ;;\n"
+        << (lists ? "  \"list --guest " + hub.string() + " --json\") echo '" + rows.dump() + "' ;;\n" : "")
+        << "  *) exit 2 ;;\nesac\n";
     fs::permissions(dir / "paperboat", fs::perms::owner_all);
   }
   Host(const Host&) = delete;
@@ -358,15 +355,11 @@ struct Host {
   }
 
  private:
-  void toolkit(const std::string& name, const json& from, bool installed) {
+  // `told`: Paperboat has it in a guest's list, a row for its package as for any that brings one thing
+  void toolkit(const std::string& name, bool told, bool installed) {
     toolkits.push_back({{"name", name}, {"kind", "optional"}, {"repo", ""}, {"commits", json::object()}});
-    json row = {{"id", "toolkit:" + name + "/" + name},
-                {"kind", "toolkit"},
-                {"label", name},
-                {"package", name},
-                {"installed", installed}};
-    row.update(from);
-    rows.push_back(row);
+    if (told)
+      rows.push_back({{"id", "package:" + name}, {"kind", "package"}, {"package", name}, {"installed", installed}});
     if (!installed) return;
     fs::create_directories(dir / "app" / "engine" / "toolkit" / name);
     std::ofstream(dir / "app" / "engine" / "toolkit" / name / "toolkit.toml") << "version = \"1.2.3\"\n";
