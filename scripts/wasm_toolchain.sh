@@ -29,7 +29,10 @@ wt=wasmtime-v$WASMTIME_VERSION-$wt_arch-linux
 mkdir -p "$dir"
 
 # fetch <url> <file> <sha256> <tree>: download the archive once and keep it; check it against the pin on every run
-# (a cache restores it); unpack it only when its tree is missing. An archive that fails its check is removed.
+# (a cache restores it); unpack it only when its tree is missing, in a folder beside it and moved into place at the end:
+# an unpack that is cut off leaves no tree. An archive that fails its check is removed.
+part=
+trap 'rm -rf "$part"' EXIT
 fetch() {
   local url=$1 file=$dir/$2 sha=$3 tree=$dir/$4
   if [ ! -f "$file" ]; then
@@ -41,7 +44,12 @@ fetch() {
     echo "wasm_toolchain.sh: $url: sha256 differs from the pinned one" >&2
     exit 1
   fi
-  [ -d "$tree" ] || tar -xf "$file" -C "$dir"
+  if [ ! -d "$tree" ]; then
+    part=$(mktemp -d "$dir/.unpack.XXXXXX")
+    tar -xf "$file" -C "$part"
+    [ -d "$tree" ] || mv "$part/$4" "$tree"  # there by now: another run's
+    rm -rf "$part"
+  fi
 }
 fetch "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION%%.*}/$sdk.tar.gz" "$sdk.tar.gz" "$sdk_sha" "$sdk"
 fetch "https://github.com/bytecodealliance/wasmtime/releases/download/v$WASMTIME_VERSION/$wt.tar.xz" "$wt.tar.xz" "$wt_sha" "$wt"
