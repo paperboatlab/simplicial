@@ -7,6 +7,7 @@ import {
   kindWord,
   libraryToolkits,
   SHELVES,
+  shelfOf,
   subsystemCards,
   type ShelfPss,
 } from "../src/flow/librarySearch.ts";
@@ -209,4 +210,19 @@ test("the Subsystems shelf: a row per package, after the toolkits installed, its
     SHELVES.indexOf("Subsystems") > SHELVES.indexOf("User toolkit") &&
       SHELVES.indexOf("Subsystems") < SHELVES.indexOf("Not installed"),
   );
+});
+
+test("a package that brings a toolkit and subsystems under one name has an entry for each, with its own cards", () => {
+  const cards = subsystemCards([{ package: "control", file: "tank.pss", pss: pss("tank") }]);
+  const pid = def("pid", "PID", "control");
+  const clash = libraryToolkits([gain, pid], [], cards);
+  assert.deepEqual(
+    clash.map((t) => [t.key, t.name, t.group, t.count]),
+    [
+      ["math", "math", "Built in", 1],
+      ["control", "control", "This station", 1],
+      ["subsystems:control", "control", "Subsystems", 1],
+    ],
+  );
+  assert.deepEqual([shelfOf(pid), shelfOf(cards[0])], ["control", "subsystems:control"]);
 });

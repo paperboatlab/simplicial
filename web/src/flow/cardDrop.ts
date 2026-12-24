@@ -1,6 +1,7 @@
 // A block's card dropped on the Flow canvas (#50): while one is dragged, plan what dropping it here
 // would do (insert it into a wire, connect it to a near port, or just place it), show that (DropHint),
-// and do it on drop. A drag source sets `dragging` and puts BLOCK_DRAG in the drag's types.
+// and do it on drop. A package's subsystem is only placed. A drag source sets `dragging` and puts BLOCK_DRAG in the
+// drag's types.
 
 import { useState, type DragEvent, type RefObject, type Dispatch, type SetStateAction } from "react";
 import type { XYPosition } from "@xyflow/react";
@@ -8,11 +9,12 @@ import { wireMismatch } from "@paperboatlab/ui/canvas";
 import type { BlockDef, PortDef } from "../protocol.ts";
 import { connect, freeId, makeNode, portDef, type FlowNode, type Wire } from "./flowModel.ts";
 import { inLevel } from "./flowGraph.ts";
+import type { SubsystemCard } from "./librarySearch.ts";
 
 const typeOf = (p: PortDef) => p.type ?? "signal";
 /** The drag's type for a block's card; what is dragged is in `dragging` (a drag's data can't be read before the drop). */
 export const BLOCK_DRAG = "application/x-paperboat-block";
-export const dragging: { current: BlockDef | null } = { current: null };
+export const dragging: { current: BlockDef | SubsystemCard | null } = { current: null };
 /** About a block's size, for where a new one goes under the pointer. */
 export const BLOCK_SIZE = { w: 156, h: 70 };
 
@@ -85,6 +87,7 @@ export function useCardDrop(
   setEdges: Dispatch<SetStateAction<Wire[]>>,
   screenToFlowPosition: (at: XYPosition) => XYPosition,
   live = false,
+  onSubsystem?: (card: SubsystemCard, at: XYPosition) => void,
 ) {
   const [hint, setHint] = useState<Hint | null>(null);
   const plan = (def: BlockDef, x: number, y: number): Plan => {
@@ -108,8 +111,10 @@ export function useCardDrop(
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
     const def = dragging.current!;
-    const pl = plan(def, e.clientX, e.clientY);
-    setHint({ plan: pl, x: e.clientX, y: e.clientY, label: describeDrop(def, pl) });
+    const at = { x: e.clientX, y: e.clientY };
+    if ("package" in def) return setHint({ plan: { kind: "place" }, ...at, label: `Place ${def.id} here` });
+    const pl = plan(def, at.x, at.y);
+    setHint({ plan: pl, ...at, label: describeDrop(def, pl) });
   };
   const onDrop = (e: DragEvent) => {
     if (!ours(e)) return;
@@ -117,6 +122,7 @@ export function useCardDrop(
     const def = dragging.current!;
     dragging.current = null;
     setHint(null);
+    if ("package" in def) return onSubsystem?.(def, { x: e.clientX, y: e.clientY });
     const pl = plan(def, e.clientX, e.clientY);
     const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
     const id = live ? `${def.type}-${crypto.randomUUID()}` : freeId(def.type, nodes);

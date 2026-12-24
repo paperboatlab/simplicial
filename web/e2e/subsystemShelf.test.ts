@@ -1,7 +1,8 @@
 // End to end (paperboat#259, P7, #282): a package's subsystems on the block library's Subsystems shelf. The engine's
 // `library install` (what `paperboat package install` runs for a subsystem-library add-on) keeps the package's .pss
 // files; the library lists the package on its shelf, a card each under the package's name (mytools/tank), found by a
-// search too; picking one places a copy of it on the Flow.
+// search too; picking one, or dragging it onto the canvas, places a copy of it on the Flow. A package with a toolkit's
+// name has a row of its own, and a card's name is read whole.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -45,6 +46,13 @@ test("a package's subsystems: on the Subsystems shelf under its name, found by a
   const installed = spawnSync(ENGINE, ["library", "install", "mytools", "--path", addon], { env, encoding: "utf8" });
   assert.equal(installed.status, 0, installed.stderr);
   assert.equal(installed.stdout, "installed mytools: 1 subsystem on the library shelf (mytools/…)\n");
+  // a second package, named as a palette group is, its file's name longer than a card is wide
+  const waves = path.join(tmp, "signal", "subsystem-library");
+  fs.mkdirSync(waves, { recursive: true });
+  const LONG = "three-phase-source-with-harmonics";
+  fs.writeFileSync(path.join(waves, `${LONG}.pss`), JSON.stringify({ ...TANK, name: LONG, note: "Three sines" }));
+  const second = spawnSync(ENGINE, ["library", "install", "signal", "--path", waves], { env, encoding: "utf8" });
+  assert.equal(second.status, 0, second.stderr);
   const app = await startApp(tmp, { folder, env });
   const { page } = app;
   try {
@@ -73,6 +81,23 @@ test("a package's subsystems: on the Subsystems shelf under its name, found by a
       /A tank's level from its flows/,
     );
 
+    // the package named as the palette's `signal`: a row each, picked apart, each with its own cards
+    const rowOf = (shelf: string) => `.lib-nav [role=group][aria-label="${shelf}"] .tk-row[data-toolkit="signal"]`;
+    const picked = `[...document.querySelectorAll(".lib-nav .tk-row[aria-selected=true]")].map((r) => r.closest("[role=group]")?.getAttribute("aria-label"))`;
+    await click(rowOf("Subsystems"));
+    await until("its card alone", `JSON.stringify(${cards}) === '["signal/${LONG}"]'`);
+    assert.deepEqual(await run<string[]>(picked), ["Subsystems"]);
+    assert.ok(
+      await run<boolean>(
+        `(() => { const b = document.querySelector(".lib-cards .tk-block b"); return b.scrollWidth <= b.clientWidth; })()`,
+      ),
+      "its name is read whole",
+    );
+    await click(rowOf("Built in"));
+    await until("the palette's own cards", `${cards}.includes("Sine")`);
+    assert.deepEqual(await run<string[]>(picked), ["Built in"]);
+    assert.ok(!(await run<string[]>(cards)).some((c) => c.includes("/")), "no subsystem among them");
+
     // found by a search, among the blocks; Enter places a copy, and the library closes
     await run(`document.querySelector('.lib-nav .tk-row[data-toolkit="All"], .lib-nav .tk-row')?.click()`);
     await run(`document.querySelector('.block-library input')?.focus()`);
@@ -88,6 +113,35 @@ test("a package's subsystems: on the Subsystems shelf under its name, found by a
     );
     assert.ok(await run<boolean>(`document.body.textContent.includes("From the package mytools: a copy")`));
     await until("its inside on the Flow", `(${flowHead}).includes("1 block")`);
+
+    // dragged onto the canvas, as a block's card is: placed under the pointer, and the library closes
+    await click(".pg-flow .key", "Add block");
+    await until("the block library", `document.querySelector('.lib-nav .tk-row[data-toolkit="mytools"]')`);
+    await click('.lib-nav .tk-row[data-toolkit="mytools"]');
+    await until("its card alone", `JSON.stringify(${cards}) === '["mytools/tank"]'`);
+    const drag = (type: string, on: string, at = "") =>
+      `${on}.dispatchEvent(new DragEvent("${type}", { bubbles: true, cancelable: true, dataTransfer: window.dt, ${at} }))`;
+    const canvas = `document.querySelector(".flow-canvas")`;
+    await run(`(() => {
+      const r = ${canvas}.getBoundingClientRect();
+      window.dt = new DataTransfer();
+      window.at = { clientX: r.left + r.width / 4, clientY: r.top + r.height / 4 };
+      window.card = document.querySelector(".tk-block");
+      ${drag("dragstart", "window.card")};
+      ${drag("dragover", canvas, "...window.at")};
+    })()`);
+    await until("what the drop does", `document.body.textContent.includes("Place mytools/tank here")`);
+    await run(`(() => { ${drag("drop", canvas, "...window.at")}; ${drag("dragend", "window.card")}; })()`);
+    await until("a second copy, the library closed", `!${library} && (${flowHead}).includes("2 blocks")`);
+    assert.ok(
+      await run<boolean>(
+        `[...document.querySelectorAll(".react-flow__node")].some((n) => {
+          const r = n.getBoundingClientRect(), { clientX: x, clientY: y } = window.at;
+          return r.left <= x && x <= r.right && r.top - 20 <= y && y <= r.bottom;
+        })`,
+      ),
+      "under the pointer",
+    );
   } finally {
     await app.stop();
   }
