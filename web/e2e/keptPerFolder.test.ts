@@ -381,8 +381,12 @@ test("work of a window that is still there is offered to no other one, until it 
   await asksNothing(copy);
   await copy.close();
 
-  const crashed = a.waitForEvent("crash");
-  void a.goto("chrome://crash").catch(() => {});
+  // The first window goes with no word to its page: its process is ended. Not with chrome://crash or Page.crash: the
+  // browser says that a page crashed only once the system has written the dead process's core dump, which took 7 s on a
+  // busy machine. The page answers first, so a window that stands still fails here, not as a crash that never came.
+  await a.waitForFunction(() => true);
+  const crashed = a.waitForEvent("crash", { timeout: 0 }); // as long as the test may take
+  void a.goto("chrome://kill").catch(() => {});
   await crashed;
   const d = await at();
   await offered(d, "live.psf").waitFor();
