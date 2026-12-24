@@ -347,6 +347,12 @@ json known(const std::string& cli) {
   return out;
 }
 
+json paperboat_list(const std::string& cli) {
+  const auto r = ProcessRunner::run_sync({cli, "list", "--json"}, {}, {}, std::chrono::seconds(10));
+  const json all = r.ok() ? json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false) : json();
+  return all.is_array() ? all : json::array();
+}
+
 json examples(const std::string& cli) {
   auto r = ProcessRunner::run_sync({cli, "example", "list", "--app", "simplicial", "--index", "--json"}, {}, {},
                                    std::chrono::seconds(60));

@@ -140,6 +140,7 @@ struct Server::State {
 
   // paperboatd's engine news (Podman starting, its machine missing…): every page says it once
   void engine_event(const json& event) {
+    if (event.value("event", "") == "list.changed") Session::packages_changed();
     std::vector<std::shared_ptr<Session>> targets;
     {
       std::lock_guard lock(mutex);

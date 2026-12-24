@@ -365,6 +365,30 @@ export async function listSubsystems(): Promise<ShelfPss[]> {
     return [];
   }
 }
+/** A row of Paperboat's list (`paperboat list`), as much of it as this page reads: something installed on this computer or
+ *  not, by what its manifest says of it, in plain text. */
+export type ListRow = {
+  /** Never changes: `block:<package>/<type>` for a toolkit's block. */
+  id: string;
+  kind: string;
+  label: string;
+  description?: string;
+  alias?: string[];
+  package?: string;
+  installed: boolean;
+};
+/** Paperboat's list; a guest's is what the share tells them of the host's. Undefined when there was no answer. */
+export async function paperboatList(): Promise<ListRow[] | undefined> {
+  try {
+    const r = await fetch(GUEST ? `${HUB_BASE}/api/launcher/list` : "/__paperboat/list");
+    const said = r.ok ? await r.json() : undefined;
+    const rows = GUEST ? said?.rows : said;
+    return Array.isArray(rows) ? rows : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Paperboat's examples for Simplicial (`paperboat example list`, paperboat#72): Ctrl+K's Open example: <name>. None
  *  without Paperboat, or when the page has no server of its own. */
 export async function listExamples(): Promise<Example[]> {

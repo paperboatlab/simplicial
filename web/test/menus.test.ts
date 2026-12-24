@@ -17,6 +17,7 @@ const view: View = {
   running: false,
   whyNot: "",
   resultsWhy: "",
+  restartWhy: "",
   flow: { lock: "", undo: true, redo: false, copy: true, paste: false, arrange: true, picked: false },
   board: false,
   sampleTimes: false,
@@ -211,6 +212,17 @@ test("Search… is in Help; a row that waits for another names it", () => {
   const before = registry({ ...view, whyNot: NO_CONNECTION, resultsWhy: RUN_FIRST }, act);
   assert.equal(find(before, "run.saveResults").first, "run.run");
   assert.equal(find(before, "run.run").first, "run.station");
+});
+
+test("Restart station runs, or says whose it is", () => {
+  const c = find(registry(view, act), "run.restart");
+  assert.deepEqual([c.label, c.menu, on(c)], ["Restart station", "run", true]);
+  calls.length = 0;
+  c.run();
+  assert.deepEqual(calls, ["restart()"]);
+  const why = "Only the host can restart the station.";
+  const guests = find(registry({ ...view, restartWhy: why }, act), "run.restart");
+  assert.deepEqual([on(guests), guests.why], [false, why]);
 });
 
 test("the picked blocks' actions run where they can, and say why where they can't", () => {

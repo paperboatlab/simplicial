@@ -126,6 +126,11 @@ ix::HttpResponsePtr example_list(const Ask& a) {
   return respond(200, "application/json", (a.gateway.active ? guest_examples(a) : hubs::examples(a.cli)).dump());
 }
 
+// What Ctrl K can find that this station doesn't have: Paperboat's list. A guest's page asks the share for theirs.
+ix::HttpResponsePtr paperboat_list(const Ask& a) {
+  return respond(200, "application/json", hubs::paperboat_list(a.cli).dump());
+}
+
 // A guest's Copy of an example: into a new folder at the top of the shared hub, never a place the guest names. What
 // Paperboat says names this computer's paths, so it stays in this server's log.
 ix::HttpResponsePtr copy_into_shared_hub(const Ask& a) {
@@ -614,6 +619,7 @@ std::vector<Route> hub_routes() {
   };
   return {
       {"/__paperboat/launcher", exact, here, launcher, false},
+      {"/__paperboat/list", exact, here, paperboat_list, false},
       {"/__paperboat/examples", exact, here, example_list, true},
       {"/__paperboat/example/open", exact, here, example_open_or_copy, false},
       {"/__paperboat/example/copy", exact, here, example_open_or_copy, true},

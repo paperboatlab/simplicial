@@ -9,6 +9,7 @@ import { useEffect, useRef } from "react";
 import type { Toast, ToastNews } from "@paperboatlab/ui";
 import { engineSaid, toast } from "./docs.ts";
 import { everyRun, goingRun, nameOf, someoneElses, type EngineState, type FlowRun } from "./engine.ts";
+import { RESTART_LABEL } from "./menus.ts";
 
 type Seen = Pick<EngineState, "connection" | "engine" | "run" | "failed"> &
   Partial<Pick<EngineState, "toolkits" | "toolkitChange" | "logs" | "others" | "person">>;
@@ -133,7 +134,7 @@ export function useNews(
           ...(offer && restart
             ? {
                 actions: [
-                  { label: "Restart station", primary: true, run: restart },
+                  { label: RESTART_LABEL, primary: true, run: restart },
                   { label: "Later", run: () => {} },
                 ],
               }

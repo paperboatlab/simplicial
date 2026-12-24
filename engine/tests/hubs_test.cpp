@@ -195,6 +195,23 @@ TEST_CASE("the examples come from paperboat example list; none without it; open 
   fs::remove_all(dir);
 }
 
+TEST_CASE("Paperboat's list as it answers; none without Paperboat, or from one that has no list") {
+  const fs::path dir = fs::temp_directory_path() / "pb_hubs_list";
+  fs::remove_all(dir);
+  const fs::path cli = dir / "paperboat";
+  const nlohmann::json rows =
+      nlohmann::json::array({{{"id", "block:kit/kalman"}, {"kind", "block"}, {"package", "kit"}, {"installed", true}}});
+  write(cli, "#!/bin/sh\n[ \"$*\" = \"list --json\" ] || exit 1\necho '" + rows.dump() + "'\n");
+  fs::permissions(cli, fs::perms::owner_all);
+  CHECK(hubs::paperboat_list(cli.string()) == rows);
+  write(cli, "#!/bin/sh\necho '{\"error\": \"no command list\"}'\n");
+  CHECK(hubs::paperboat_list(cli.string()) == nlohmann::json::array());
+  write(cli, "#!/bin/sh\nexit 2\n");
+  CHECK(hubs::paperboat_list(cli.string()) == nlohmann::json::array());
+  CHECK(hubs::paperboat_list((dir / "no-such-paperboat").string()) == nlohmann::json::array());
+  fs::remove_all(dir);
+}
+
 TEST_CASE(
     "examples of packages you don't have: listed with --index, open says the install, the plan says what it adds") {
   const fs::path dir = fs::temp_directory_path() / "pb_hubs_index_examples";

@@ -86,7 +86,7 @@ import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.t
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
 import { BlockDrawing, BlockMark } from "./flow/BlockDrawing.tsx";
-import { addableBlocks, blockItems, firstSteps, pickedOn, searchItems } from "./searchItems.ts";
+import { addableBlocks, blockItems, firstSteps, pickedOn, searchItems, waitingBlocks } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
 import {
@@ -213,6 +213,7 @@ import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
 import { useExampleCopy } from "./exampleCopy.ts";
 import { usePageKeys } from "./pageKeys.ts";
+import { usePaperboatList } from "./paperboatList.ts";
 import { useServedFlow } from "./servedFlow.ts";
 import { useOpenOnStart } from "./openOnStart.ts";
 import {
@@ -1737,6 +1738,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         running,
         whyNot,
         resultsWhy,
+        restartWhy: GUEST
+          ? toast("simplicial.msg.host-only", { what: "restart the station" }).title
+          : state.connection === "open"
+            ? ""
+            : "No station to restart",
         flow: {
           lock,
           undo: history.canUndo,
@@ -1765,6 +1771,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         runSettings: WITHOUT ? undefined : () => open("runSettings"),
         saveResults: () => askResults(),
         toolkits: WITHOUT ? undefined : () => dispatch({ type: "dialogs/toolkits" }),
+        restart: restartStation,
         runtimes: () => void manageRuntimes().catch((e) => failed("simplicial.msg.launcher-not-opened", e)),
         report: () => window.open(ISSUES, "_blank", "noopener"),
         docs: openDocs,
@@ -1890,11 +1897,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       : undefined;
   }, [state.connection, state.engine]);
   const stations = useStations(!!search && !search.at, 0, URL_, connected, ws?.hub).found;
+  // a toolkit installed while the page is open: its blocks can be found before the station has them
+  const listed = usePaperboatList(subscribe, !!search && !search.at);
+  const waiting = waitingBlocks(listed, {
+    blocks: state.blocks,
+    toolkits: state.toolkits,
+    every: !!state.workspace, // only the scratchpad has it
+    guest: GUEST,
+  });
   const searchList: SearchItem[] = search?.at
     ? blockList
     : searchItems({
         commands,
-        blocks: blockList,
+        blocks: [...blockList, ...waiting],
         stations,
         url: URL_,
         openStation: chooseStation,
@@ -2390,6 +2405,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               station={state.engine || undefined}
               asked={toolkits.asked}
               send={send}
+              restart={restartStation}
               onClose={() => {
                 close("toolkits");
               }}
