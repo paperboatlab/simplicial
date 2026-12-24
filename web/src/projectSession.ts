@@ -86,6 +86,22 @@ export function useProject(
   const [notice, setNotice] = useState<Notice | null>(null);
   const checked = useRef(""); // the place whose kept work has been looked at
   const chosen = useRef(false); // a flow was opened on purpose (the address's): the window starts with no offer over it
+  // The place whose kept work is this window's to write over or clear: it offered it, or wrote it itself. What it finds
+  // there otherwise it was opened over without a word (`chosen`), so it stays: untouched while this window has no unsaved
+  // work, then beside this window's (`older`).
+  const mine = useRef("");
+  const older = useRef<Stored>(undefined);
+  function keep(kept: string, work?: Stored) {
+    if (mine.current !== kept) {
+      if (!work) return;
+      older.current = loadAutosave(kept);
+      mine.current = kept;
+    }
+    if (work) return saveAutosave(kept, { ...work, placed: true, older: older.current });
+    if (older.current) saveAutosave(kept, older.current);
+    else clearAutosave(kept);
+    mine.current = "";
+  }
   // Until a receipt arrives either the previous or the submitted view
   // could be on disk. Undo can return to the former while the POST waits.
   const [submitted, setSubmitted] = useState<string | null>(null);
@@ -151,8 +167,8 @@ export function useProject(
       if (!over && offer(kept)) return;
     }
     if (live || notice) return;
-    if (!dirty) return void clearAutosave(kept);
-    saveAutosave(kept, {
+    if (!dirty) return keep(kept);
+    keep(kept, {
       name,
       savedAt: Date.now(),
       project: file,
@@ -168,8 +184,10 @@ export function useProject(
     if (!found) return false;
     const { work: s, from } = found;
     const incomplete = s.copyOnly !== false;
+    mine.current = from;
+    older.current = s.older;
     if (!s.pendingWrite && !incomplete && canonical(s.project) === canonical(file)) {
-      clearAutosave(from);
+      keep(from);
       return false;
     }
     setNotice({
@@ -186,12 +204,13 @@ export function useProject(
             // An older version's, from a folder it doesn't name: a new flow with no file, so that Save asks where to,
             // kept in this place from now on. An example's window can't save it: there it stays for the next one too.
             const copy = { ...s, name: "Untitled" };
-            if (!example) saveAutosave(kept, copy);
+            if (!example) saveAutosave(kept, { ...copy, placed: true });
             if (!example && from !== kept && loadAutosave(kept)) clearAutosave(from);
+            mine.current = example && from !== kept ? "" : kept;
             restore(copy);
           },
         },
-        { label: "Discard", run: () => clearAutosave(from) },
+        { label: "Discard", run: () => keep(from) },
         { label: "Not now" },
       ],
     });
@@ -221,7 +240,7 @@ export function useProject(
     /** The flow is being replaced or left without its edits (Don't save): their recovery copy goes. */
     discard() {
       const kept = baseline?.kept ?? place;
-      if (!live && kept) clearAutosave(kept);
+      if (!live && kept) keep(kept);
     },
     beginSave() {
       if (owner.current !== session) throw new Error("Another flow is open.");
@@ -250,7 +269,7 @@ export function useProject(
       setOpening(false);
       setChanged(false);
       const clean = key === latest.current;
-      if (clean || now !== kept) clearAutosave(kept); // written elsewhere: newer edits are kept there
+      if (clean || now !== kept) keep(kept); // written elsewhere: newer edits are kept there
       return clean;
     },
   };

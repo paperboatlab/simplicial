@@ -452,12 +452,13 @@ TEST_CASE("a runtime's frame over the cap is refused as a broken runtime", "[rem
     return fd;
   };
   const int control = listen_at(dir / "control.sock"), runtime = listen_at(dir / "runtime.sock");
+  std::string asked;
   {
     // a paperboatd and a runtime of the test's own: the lease, the hello, then a length of 257 MiB
     std::jthread fake([&] {
       char in[4096];
       const int daemon = ::accept(control, nullptr, nullptr);
-      (void)::recv(daemon, in, sizeof in, 0);  // acquire
+      if (const auto n = ::recv(daemon, in, sizeof in, 0); n > 0) asked.assign(in, static_cast<std::size_t>(n));
       const std::string reply =
           "{\"event\":\"x\"}\n" +
           json{{"id", 1}, {"ok", true}, {"result", {{"ipc", dir.string()}, {"id", "l1"}}}}.dump() + "\n";
@@ -484,6 +485,10 @@ TEST_CASE("a runtime's frame over the cap is refused as a broken runtime", "[rem
   }
   ::close(control);
   ::close(runtime);
+  // and what it asked paperboatd for: a runtime no other start of the station has, with the files as they are now
+  const json request = json::parse(asked);
+  CHECK(request["op"] == "acquire");
+  CHECK(request["args"]["own"] == true);
   if (before.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");  // as it was, for the tests after this one
   else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
   fs::remove_all(dir);

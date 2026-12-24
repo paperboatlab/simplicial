@@ -367,3 +367,57 @@ test("a slow station's new flow is not marked changed until it is edited", { ski
   await p.keyboard.press("ArrowDown");
   await unsaved(p).waitFor();
 });
+
+// A window opened on a file by its address starts on that file, with no offer over it. So what was left unsaved before
+// is not its to drop: it is offered by the next window that opens with nothing asked for.
+const offered = (p: Page, name: string) => p.getByText(`“${name}” had changes that weren't saved`);
+
+test("a window opened on a file leaves the unsaved work it doesn't offer", { skip: missing }, async (t) => {
+  const { p, url, onDisk } = await editor(t);
+  await rename(p, "hold", "changed");
+  await waitFor("the edit to be kept", async () => (await recovery(p)).includes("changed"));
+  await p.goto(`${url}&open=one:more.psf`);
+  await shows(p, "other");
+  assert.equal(await button(p, "Restore").count(), 0, "nothing is offered over the file asked for");
+  // nor is it dropped as this window goes on to another file, or saves one with nothing to save
+  await pick(p, "same.psf");
+  await shows(p, "hold");
+  await p.keyboard.press(shortcut("s"));
+  await p.locator(".toast").filter({ hasText: "Saved same.psf" }).waitFor();
+  await p.goto(url);
+  await offered(p, "same.psf").waitFor();
+  await button(p, "Restore").click();
+  await shows(p, "changed");
+  assert.equal(onDisk(), "hold");
+});
+
+test("unsaved work of a window opened on a file is kept beside the older one, each offered in turn", {
+  skip: missing,
+}, async (t) => {
+  const { p, url } = await editor(t);
+  await rename(p, "hold", "changed");
+  await waitFor("the edit to be kept", async () => (await recovery(p)).includes("changed"));
+  await p.goto(`${url}&open=one:more.psf`);
+  await shows(p, "other");
+  await rename(p, "other", "newer");
+  await waitFor("this one to be kept too", async () => (await recovery(p)).includes("newer"));
+  assert.match(await recovery(p), /changed/);
+  // the newer one first; restored and saved, it goes, and the older one is offered
+  await p.goto(url);
+  await offered(p, "more.psf").waitFor();
+  await button(p, "Restore").click();
+  await shows(p, "newer");
+  await waitFor("it to be kept again", async () => (await recovery(p)).includes("newer"));
+  assert.match(await recovery(p), /changed/);
+  await p.keyboard.press(shortcut("s"));
+  await button(p, "Replace").click();
+  await unsaved(p).waitFor({ state: "detached" });
+  assert.doesNotMatch(await recovery(p), /newer/);
+  await p.goto(url);
+  await offered(p, "same.psf").waitFor();
+  await button(p, "Discard").click();
+  await waitFor("nothing to be kept", async () => (await recovery(p)) === "");
+  await p.reload();
+  await p.locator(".pg-flow [data-taken]").waitFor();
+  assert.equal(await button(p, "Restore").count(), 0);
+});
