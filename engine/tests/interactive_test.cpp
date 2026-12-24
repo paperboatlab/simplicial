@@ -3,6 +3,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "paperboat/toolkit/registry.hpp"
@@ -29,6 +30,44 @@ TEST_CASE("key follows keys_down for its configured key") {
   CHECK(get_or(space->step(ctx, {}), "pressed") == 0.0);
 
   CHECK(get_or(space->step(Context{0.0, 0.01, nullptr}, {}), "pressed") == 0.0);  // no input source
+}
+
+TEST_CASE("a key is the same however a person writes it, for Key, Key Hold and a Switch") {
+  const std::vector<std::pair<std::string, std::vector<std::string>>> keys = {
+      {"Space", {"Space", "space", " ", "space bar", "SPACEBAR"}},
+      {"KeyA", {"A", "a", "KeyA", "key a", " a "}},
+      {"Digit1", {"1", "Digit1", "digit 1"}},
+      {"Numpad1", {"Numpad1", "numpad 1", "num 1"}},
+      {"F5", {"F5", "f5"}},
+      {"ArrowUp", {"ArrowUp", "arrow up", "Arrow-Up", "up", "Up arrow", "↑"}},
+      {"PageDown", {"PageDown", "page down", "pgdn"}},
+      {"Enter", {"Enter", "return"}},
+      {"Escape", {"Escape", "esc"}},
+      {"ShiftLeft", {"ShiftLeft", "shift", "left shift"}},
+      {"ControlRight", {"ControlRight", "right ctrl"}},
+      {"Minus", {"Minus", "-"}},
+      {"Slash", {"Slash", "/"}},
+      {"btn", {"btn"}},  // not a key's name: as written
+  };
+  // what the block gives with `down` held, `key` written in its setting
+  const auto pressed = [](const char* block, const std::string& key, const std::string& down) {
+    const Template* t = builtins().find(block);
+    REQUIRE(t != nullptr);
+    const auto b = t->make({{"initial", 0.0}}, {{"key", key}, {"mode", "momentary"}});
+    const KeySet held{down};
+    const Context ctx{.t = 0.0, .dt = 0.01, .keys_down = &held, .node = "b"};
+    b->step(ctx, {});  // a Switch only latches on its first pass
+    const Values out = b->step(ctx, {});
+    return get_or(out, t->def.outputs[0].id) == 1.0;
+  };
+  for (const char* block : {"base/key", "base/key_hold", "board/switch"})
+    for (const auto& [code, names] : keys)
+      for (const auto& name : names) {
+        INFO(block << ": \"" << name << "\" for " << code);
+        CHECK(pressed(block, name, code));
+        CHECK_FALSE(pressed(block, name, "KeyZ"));
+      }
+  CHECK_FALSE(pressed("board/switch", "", "Space"));  // no key set
 }
 
 TEST_CASE("board switch supports toggle and momentary modes") {

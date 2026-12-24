@@ -5,6 +5,7 @@
 
 #include "common.hpp"
 #include "base/key_shared.hpp"
+#include "key_name.hpp"
 
 namespace paperboat::toolkit::base {
 namespace {
@@ -41,7 +42,7 @@ void add_key_hold(Registry& registry) {
   hold.def.view = {.compact = true, .glyph = "⌨", .value = "{key}"};
   hold.make = [](const Values&, const Config& config) {
     auto it = config.find("key");
-    return std::make_unique<KeyHold>(it == config.end() ? "Space" : it->second);
+    return std::make_unique<KeyHold>(it == config.end() ? "Space" : key_code(it->second));
   };
   hold.def.cacheable = false;  // reads the keys held in the UI: never reused from an earlier run
   hold.def.interactive = true;
