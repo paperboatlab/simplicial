@@ -28,17 +28,11 @@ A car gets faster by 2 m/s each second. The block takes its speed every 0.5 s an
 
 ![[reference/blocks/discrete/discrete_integrator-distance.psf]]
 
+After 3 s the car has gone 9 m, and `trapezoid` gives exactly that. `forward` gives 7.5 m and `backward` 10.5 m:
+
 ![[reference/blocks/discrete/discrete_integrator-distance.csv]]
 
-After 3 s the car has gone 9 m. The three methods give:
-
-| `method` | Distance after 3 s |
-| --- | --- |
-| `forward` | 7.5 m |
-| `backward` | 10.5 m |
-| `trapezoid` | 9 m |
-
-With a shorter `sample_time` they come closer to each other.
+With a shorter `sample_time` the three come closer to each other.
 
 ## Ports
 

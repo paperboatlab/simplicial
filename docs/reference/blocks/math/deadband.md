@@ -24,7 +24,7 @@ A joystick rarely comes back to exactly 0, and the robot would creep. Here the s
 
 ![[reference/blocks/math/deadband-joystick.psf]]
 
-At its ends the stick gives 1 and −1, the command 0.8 and −0.8.
+At its ends the stick gives 1 and −1, the command 0.8 and −0.8:
 
 ![[reference/blocks/math/deadband-joystick.csv]]
 

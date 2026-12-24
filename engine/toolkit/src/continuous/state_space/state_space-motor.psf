@@ -9,15 +9,14 @@
       {"id":"vector","type":"mux","params":{"names":"v"},"pos":[150,0]},
       {"id":"motor","type":"state_space","params":{"A":"-2 0; 1 0","B":"4; 0","C":"1 0; 0 1","D":"0","x0":""},"pos":[300,0]},
       {"id":"split","type":"demux","params":{"names":"speed angle"},"pos":[530,0]},
-      {"id":"speed","type":"graph","params":{},"pos":[700,-50]},
-      {"id":"angle","type":"graph","params":{},"pos":[700,50]}
+      {"id":"scope","type":"scope","params":{},"pos":[700,0]}
     ],
     "edges": [
       {"from":["voltage","y"],"to":["vector","v"]},
       {"from":["vector","y"],"to":["motor","u"]},
       {"from":["motor","y"],"to":["split","u"]},
-      {"from":["split","speed"],"to":["speed","in"]},
-      {"from":["split","angle"],"to":["angle","in"]}
+      {"from":["split","speed"],"to":["scope","a"]},
+      {"from":["split","angle"],"to":["scope","b"]}
     ]
   },
   "run": {"duration":4}

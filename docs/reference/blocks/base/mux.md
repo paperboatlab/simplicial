@@ -22,12 +22,9 @@ Two motors are alike: 2 rad/s for each volt, with a time constant of 0.5 s. Thei
 
 ![[reference/blocks/base/mux-motors.psf]]
 
-The left motor gets 12 V at 0.5 s, the right one 6 V at 1 s:
+The left motor gets 12 V at 0.5 s, the right one 6 V at 1 s. The speeds keep the names, so the Scope shows `left` and `right`:
 
-| Time (s) | 0.5 | 1 | 2 | 4 |
-| --- | --- | --- | --- | --- |
-| Left (rad/s) | 0 | 15.2 | 22.8 | 24.0 |
-| Right (rad/s) | 0 | 0 | 10.4 | 12.0 |
+![[reference/blocks/base/mux-motors.csv]]
 
 ## Ports
 

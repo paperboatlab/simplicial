@@ -53,7 +53,7 @@ The valve is open after 10 s and stays there while the drive goes on pushing. Th
 
 ![[reference/blocks/continuous/integrator-valve.csv]]
 
-A [[reference/blocks/math/saturation|Saturation]] block behind an Integrator without limits would start to close the valve at 20 s: the integral has then grown to 1.5 and first has to come back to 1.
+With `limit` off the integral grows to 1.5 and first has to come back. A [[reference/blocks/math/saturation|Saturation]] block behind it would keep the valve open until 20 s.
 
 ## Ports
 

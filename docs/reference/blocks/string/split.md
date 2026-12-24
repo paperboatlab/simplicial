@@ -16,9 +16,6 @@ The Split block cuts its text at each `delimiter`, and leaves the delimiter out.
 
 A part that doesn't exist is an empty text. An empty text has 0 parts. An empty `delimiter` cuts after every letter.
 
-> [!warning] Known fault
-> With an empty `delimiter`, a letter such as ü or é is cut into pieces, and the run stops with an error. Set a `delimiter` for texts with such letters.
-
 ## Examples
 
 ### Read a line of measurements

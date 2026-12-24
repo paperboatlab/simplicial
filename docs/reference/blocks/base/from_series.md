@@ -26,14 +26,13 @@ Between two values the block draws a straight line or holds the last one, as the
 
 The motor turned 72.0 rad in these 4 s.
 
-When the run lasts longer than the recording, `after` decides. The speed was 23.98 rad/s at its end:
+### Go on after the recording
 
-| `after` | At 4.5 s | At 5 s | At 6 s |
-| --- | --- | --- | --- |
-| `hold` | 23.98 | 23.98 | 23.98 |
-| `zero` | 0 | 0 | 0 |
-| `extrapolate` | 24.00 | 24.02 | 24.07 |
-| `repeat` | 0 | 15.2 | 22.8 |
+In a run of 7 s the same recording ends after 4 s, at 23.98 rad/s. `after` decides how the speed goes on:
+
+![[reference/blocks/base/from_series-after.csv]]
+
+`extrapolate` goes on as steeply as the recording ended. Here it gives 24.07 rad/s at 6 s.
 
 ## Ports
 

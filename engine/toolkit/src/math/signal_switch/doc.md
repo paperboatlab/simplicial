@@ -10,11 +10,11 @@ The solver ends a step where the block switches, so the change comes at the righ
 
 ### Go on without a broken sensor
 
-A temperature sensor breaks after 2 s. A flow that controls a heater then takes an estimate of 19 °C.
+A temperature sensor breaks after 2 s and gives 25 °C from then on. A flow that controls a heater takes an estimate of 19 °C instead.
 
 ![[signal_switch-sensor.psf]]
 
-`working` is 1 until 2 s and 0 from then on. The output follows the sensor, then the estimate:
+`working` is 1 until 2 s and 0 from then on. The temperature used is the sensor's, then the estimate:
 
 ![[signal_switch-sensor.csv]]
 

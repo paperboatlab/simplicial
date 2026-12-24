@@ -6,14 +6,15 @@
     "flow": "signal",
     "nodes": [
       {"id":"valve","type":"switch","params":{"initial":false},"pos":[0,0]},
-      {"id":"inflow","type":"gain","params":{"k":0.5},"pos":[150,0]},
-      {"id":"level","type":"integrator","params":{},"pos":[300,0]},
-      {"id":"graph","type":"graph","params":{},"pos":[450,0]}
+      {"id":"inflow","type":"gain","params":{"k":0.5},"pos":[150,100]},
+      {"id":"level","type":"integrator","params":{},"pos":[290,100]},
+      {"id":"scope","type":"scope","params":{},"pos":[440,0]}
     ],
     "edges": [
+      {"from":["valve","y"],"to":["scope","a"]},
       {"from":["valve","y"],"to":["inflow","u"]},
       {"from":["inflow","y"],"to":["level","u"]},
-      {"from":["level","y"],"to":["graph","in"]}
+      {"from":["level","y"],"to":["scope","b"]}
     ]
   },
   "run": {"duration":5}

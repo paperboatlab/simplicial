@@ -10,8 +10,7 @@ Write a text in capital or small letters.
 
 The Change Case block gives its text in capitals with `upper`, in small letters with `lower`, and with a capital at the start of each word with `title`. Digits and signs stay as they are.
 
-> [!warning] Known fault
-> Only the letters A to Z change: ü, é and others stay as they are. With `title`, a letter after an apostrophe becomes a capital too. Type the text the way you need it where this matters.
+Letters outside English change too: `über Öl` becomes `ÜBER ÖL`. In capitals, ß becomes SS. An apostrophe doesn't start a new word, so `title` makes `Pump's` of `pump's`.
 
 ## Examples
 

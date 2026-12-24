@@ -10,11 +10,11 @@ On, the output is `on_value`, off, it is `off_value`. The block starts off. The 
 
 ### Keep a box warm
 
-A heater of 100 W keeps a box 20 °C warmer than the room. It switches on when the box is 1 °C too cold, and off when it is 1 °C too warm. `on_at` is 1, `off_at` −1 and `on_value` 100.
+A heater of 40 W keeps a box 20 °C warmer than the room. It switches on when the box is 2 °C too cold, and off when it is 2 °C too warm: `on_at` is 2, `off_at` −2 and `on_value` 40.
 
 ![[relay-heater.psf]]
 
-The box reaches 21 °C after 45 s. From then on it swings between 19 °C and 21 °C:
+The box is 22 °C warmer than the room after 48 s, and the heater switches off. From then on the box swings between 18 °C and 22 °C above the room:
 
 ![[relay-heater.csv]]
 

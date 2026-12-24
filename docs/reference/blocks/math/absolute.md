@@ -20,7 +20,7 @@ A pendulum swings 2 cm to either side, once in 2 s. Its distance from the middle
 
 ![[reference/blocks/math/absolute-pendulum.psf]]
 
-The distance is 2 cm at both ends of the swing, and 0 each time the pendulum passes the middle.
+The distance is 2 cm at both ends of the swing, and 0 each time the pendulum passes the middle:
 
 ![[reference/blocks/math/absolute-pendulum.csv]]
 

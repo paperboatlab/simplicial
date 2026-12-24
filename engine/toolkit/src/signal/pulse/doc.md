@@ -14,7 +14,7 @@ A valve lets 2 l/s through. It opens every 2 s for a quarter of the time, first 
 
 ![[pulse-valve.psf]]
 
-Each time it is open for half a second and lets 1 l through. After four times the display shows 4, in litres.
+Each time it is open for half a second and lets 1 l through. The [[integrator]] counts the litres, 4 after four times:
 
 ![[pulse-valve.csv]]
 

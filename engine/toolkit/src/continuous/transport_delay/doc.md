@@ -20,18 +20,11 @@ A controller turns a motor to 10 rad, and the measured angle reaches it 0.2 s la
 
 ![[transport_delay-loop.psf]]
 
-The target goes to 10 rad at 0.5 s. The controller pushes for too long, because it sees the angle as it was, and the motor swings to 13.9 rad.
+The target goes to 10 rad at 0.5 s. The controller pushes for too long, because it sees the angle as it was. The longer the delay, the further the motor swings:
 
 ![[transport_delay-loop.csv]]
 
-The longer the delay, the further it swings:
-
-| `delay` | Highest angle |
-| --- | --- |
-| 0 s | 11.7 rad |
-| 0.1 s | 12.6 rad |
-| 0.2 s | 13.9 rad |
-| 0.4 s | 17.1 rad |
+Without a delay the angle goes to 11.7 rad, with 0.2 s to 13.9 rad and with 0.4 s to 17.1 rad.
 
 ## Inputs
 

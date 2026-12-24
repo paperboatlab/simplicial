@@ -20,17 +20,11 @@ An encoder gives the angle of a motor. The Derivative block makes the speed from
 
 ![[derivative-speed.psf]]
 
-The motor gets 12 V at 0.5 s and settles at 24 rad/s. Half a second later it turns at 15.2 rad/s, and the block gives 13.0 rad/s: it is about 0.1 s behind.
+The motor gets 12 V at 0.5 s and settles at 24 rad/s. At 1 s it turns at 15.2 rad/s, and the block gives 13.0 rad/s: it is about 0.1 s behind. With a `tau` of 0.5 s it is much further behind:
 
 ![[derivative-speed.csv]]
 
-With another `tau`, the speed it gives at 1 s is:
-
-| `tau` | Output at 1 s |
-| --- | --- |
-| 0.01 s | 15.0 rad/s |
-| 0.1 s | 13.0 rad/s |
-| 0.5 s | 6.3 rad/s |
+With a `tau` of 0.01 s the block gives 15.0 rad/s at 1 s, almost the motor's own speed.
 
 ## Inputs
 

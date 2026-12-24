@@ -14,16 +14,9 @@ A temperature starts at 10 °C and rises by 2 °C each second. The block works w
 
 ![[rate_transition-slow.psf]]
 
-The output is one sample behind:
+With `hold` the output takes the temperature at each sample. With `delay` it is one sample behind, and begins with `initial`, 10 °C here:
 
 ![[rate_transition-slow.csv]]
-
-The two modes give, in °C:
-
-| Time (s) | 0 | 0.5 | 1 | 1.5 | 2 |
-| --- | --- | --- | --- | --- | --- |
-| `hold` | 10 | 11 | 12 | 13 | 14 |
-| `delay`, with `initial` at 10 | 10 | 10 | 11 | 12 | 13 |
 
 ## Inputs
 
