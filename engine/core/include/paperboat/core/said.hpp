@@ -36,6 +36,7 @@ inline constexpr Message all[] = {
     {"simplicial.msg.not-shared", "not available in a shared hub"},
     {"simplicial.msg.post-from-page", "POST from the page{what}"},
     {"simplicial.msg.not-a-station", "not a .pst or an unpackaged station in the hub"},
+    {"simplicial.msg.package-changed", "The selected package changed while it was opening. Choose the current package again."},
     {"simplicial.msg.no-installed-station", "no installed station {name}"},
     {"simplicial.msg.no-station-port", "no free station port (51301-51399)"},
     {"simplicial.msg.cant-start", "can't start {name}"},

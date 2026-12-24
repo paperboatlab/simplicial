@@ -446,6 +446,7 @@ TEST_CASE("the page server says why it won't start a package: another digest, no
   // the package is not the one the page chose
   CHECK(answer.starts_with("HTTP/1.1 409"));
   CHECK(answer.find("The selected package changed while it was opening.") != std::string::npos);
+  CHECK(answer.find("X-Paperboat-Msg: simplicial.msg.package-changed") != std::string::npos);
   answer = posted(port, start + "tank.pst&sha256=not-a-digest");
   CHECK(answer.starts_with("HTTP/1.1 400"));
   CHECK(answer.find("a SHA-256 package digest") != std::string::npos);
