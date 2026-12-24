@@ -24,7 +24,7 @@ void add_text(Registry& registry) {
   text.name = "base/text";
   text.def = {.type = "text",
               .label = "Text",
-              .outputs = {{"y"}},
+              .outputs = {{"y", "any"}},  // a text input takes it, and the number inputs of flows saved before
               .params = {{.id = "value", .type = "text", .default_text = "hello"}},
               .description = "A piece of text you set."};
   text.make = [](const Values&, const Config& config) {
