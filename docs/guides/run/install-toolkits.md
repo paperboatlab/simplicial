@@ -23,9 +23,10 @@ paperboat package install optimization
 
 A station loads its blocks when it starts, so it has to start again:
 
-1. Choose {menu}`Run > Toolkits…`. The toolkit is under **Installed**, with its version.
-2. Press **Restart station**.
-3. Double-click the canvas and type `qp`. **Solve QP** is there, under the heading of its toolkit.
+1. Choose {menu}`Run > Restart station`. During a run it is greyed, because a restart would end the run.
+2. Double-click the canvas and type `qp`. **Solve QP** is there, under the heading of its toolkit.
+
+{menu}`Run > Toolkits…` lists the toolkits you have, with their versions:
 
 > [!note] Picture: simplicial-install-toolkits-window
 > **Shows:** the Toolkits window with one toolkit installed.
@@ -72,7 +73,7 @@ Whoever opens your flow needs its toolkits too. A block whose toolkit is missing
 | Problem | Cause and fix |
 | --- | --- |
 | *CMake or a compiler is missing* | Run the command that stands in the message, then `paperboat package doctor --fix` |
-| The new blocks can't be found | The station still runs with the old ones. Press **Restart station** in {menu}`Run > Toolkits…` |
+| The new blocks aren't in the search, or are greyed there | The station still runs with the old ones. Choose {menu}`Run > Restart station` |
 | *This station needs it: it can't be removed* | The code of the open station uses the toolkit |
 | A block of a toolkit can't find a file | It reads files only in the folder or hub that is open. Give the file's path relative to that folder |
 | *Only the host can install or remove toolkits* | You are a guest in a shared hub. Ask the person who shares it |
