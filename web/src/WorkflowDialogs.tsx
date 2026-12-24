@@ -6,7 +6,7 @@ import { ExampleOffer, HelpScope, hubsWindow, type ExampleOfferAdapter, type use
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import { AskOpen, shell, TypedPath, type Workspace } from "@paperboatlab/ui/workspace";
-import type { RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { HELP } from "./docs.ts";
 import type { Offer } from "./exampleOffer.ts";
 import { listHub, rootOf, type HubEntry, type OpenedFile, type Root } from "./hubs.ts";
@@ -47,9 +47,10 @@ export function WorkflowDialogs(p: {
   openIn: (root: Root, path: string) => Promise<unknown>;
   saveName: string;
   saveIn: (root: Root, path: string) => Promise<unknown>;
-  /** The flow Import a flow… picked, waiting for the hub's Save as picker: where it goes, and what saving it does. */
+  /** The flow Import a flow… picked, waiting for the hub's Save as picker: where it goes, and what saving it does
+   *  (`replace`: the picker's key said Replace). */
   importing: Picked | null;
-  importIn: (root: Root, path: string) => Promise<unknown>;
+  importIn: (root: Root, path: string, replace: boolean) => Promise<unknown>;
   closeImport: () => void;
   openLocal: () => Promise<unknown>;
   workInFolder: (path: string) => void;
@@ -65,6 +66,7 @@ export function WorkflowDialogs(p: {
   const { filePick, ask, openTypes, askFolder, making } = useWorkflow();
   const { setFilePick, setAsk, setAskFolder, setMaking } = useWorkflow();
   const { ws, wsHub, hubs, finding, offer } = p;
+  const shown = useRef<readonly HubEntry[]>([]); // what Import's picker lists: it says Replace for a name in it
   const pickFolder = (title: string): Promise<string | null> => {
     const sh = shell();
     return sh ? sh.pickFolder(title) : new Promise((done) => setAskFolder({ title, done }));
@@ -116,9 +118,15 @@ export function WorkflowDialogs(p: {
             what="the flow"
             types={["psf"]}
             hub={wsHub}
-            list={() => listHub({ hub: wsHub.id })}
+            list={async () => (shown.current = await listHub({ hub: wsHub.id }))}
             name={p.importing.name}
-            onSave={(path) => void p.importIn({ hub: wsHub.id }, path)}
+            onSave={(path) =>
+              void p.importIn(
+                { hub: wsHub.id },
+                path,
+                shown.current.some((e) => e.path === path),
+              )
+            }
             onClose={p.closeImport}
           />
         </HelpScope>

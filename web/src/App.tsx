@@ -1629,7 +1629,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       failed("simplicial.msg.not-imported", e, { name: picked.name });
     }
   };
-  const importIn = async (root: Root, path: string) => {
+  const importIn = async (root: Root, path: string, replace: boolean) => {
     const it = importing;
     setFilePick(null);
     setImporting(null);
@@ -1637,7 +1637,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const hub = hubOf(root.hub).name;
     try {
       const inHub = stationInHub(it.station, await listHub(root), GUEST);
-      await writeFlowText(root, path, it.text);
+      await writeFlowText(root, path, it.text, replace);
       const name = stem(path),
         where = importedWhere(hub, path);
       notes.show(

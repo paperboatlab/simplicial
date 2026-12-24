@@ -2,11 +2,13 @@
 // Origin), and the page server's routes refuse a name that isn't this computer's (DNS rebinding) and its share
 // socket another site's page.
 
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <limits>
 #include <mutex>
@@ -959,17 +961,21 @@ TEST_CASE("Save results asks before it replaces a file, refuses a read-only one 
   std::ofstream(spool / "manifest.toml") << "kind = \"results\"\n";
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  const auto serve = [&](int at) {
+    const int pid = core::ProcessRunner::run_detached(
+        {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(at), "--folder", (root / "ws").string()}, root,
+        {{"PAPERBOAT_ROOT", root.string()},
+         {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+         {"PAPERBOAT_HOME", (root / "home").string()},
+         {"PAPERBOAT_BIN", "/nonexistent/paperboat"}},
+        root / "web.log");
+    REQUIRE(pid > 0);
+    for (int i = 0; i < 100 && status_of(at, "/", "127.0.0.1:" + std::to_string(at)).empty(); ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    return pid;
+  };
   const int port = test_port();
-  const int pid = core::ProcessRunner::run_detached(
-      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", (root / "ws").string()}, root,
-      {{"PAPERBOAT_ROOT", root.string()},
-       {"PAPERBOAT_NO_SCRATCHPAD", "1"},
-       {"PAPERBOAT_HOME", (root / "home").string()},
-       {"PAPERBOAT_BIN", "/nonexistent/paperboat"}},
-      root / "web.log");
-  REQUIRE(pid > 0);
-  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  const int pid = serve(port);
   const auto save = [&](const std::string& path, const std::string& extra = "") {
     return answer_of(port, "POST", "/__paperboat/results/save?folder=" + (root / "ws").string() + "&path=" + path,
                      R"({"run":"run-1.pbr")" + extra + "}");
@@ -1025,6 +1031,10 @@ TEST_CASE("Save results asks before it replaces a file, refuses a read-only one 
   const auto post = [&](const std::string& path, const std::string& body) {
     return answer_of(port, "POST", "/__paperboat/hub/file?folder=" + (root / "ws").string() + "&path=" + path, body);
   };
+  const auto left_over = [](const fs::path& folder) {  // a temporary file of a save
+    return std::ranges::any_of(fs::directory_iterator(folder),
+                               [](const fs::directory_entry& e) { return e.path().extension() == ".saving"; });
+  };
   std::ofstream(root / "usual") << "as any new file";
   const fs::perms usual = fs::status(root / "usual").permissions();
   for (const std::string name : {"f.psf", "f.pss", "screenshots/f.scene.toml"}) {
@@ -1045,8 +1055,31 @@ TEST_CASE("Save results asks before it replaces a file, refuses a read-only one 
     CHECK(refused.find(at.filename().string() + " is read-only") != std::string::npos);
     CHECK(text(at) == "two");
     CHECK((fs::status(at).permissions() == locked));
-    CHECK_FALSE(fs::exists(at.string() + ".saving"));
+    CHECK_FALSE(left_over(at.parent_path()));
   }
+
+  // create=1, an import whose picker didn't say Replace: a flow that came in under the name is refused and left (#659)
+  CHECK(post("new%2Fin.psf&create=1", "imported").starts_with("HTTP/1.1 200"));
+  CHECK(text(root / "ws" / "new" / "in.psf") == "imported");
+  CHECK(said(post("new%2Fin.psf&create=1", "another"), 409, "simplicial.msg.flow-exists"));
+  CHECK(text(root / "ws" / "new" / "in.psf") == "imported");
+  CHECK_FALSE(left_over(root / "ws" / "new"));
+  CHECK(post("new%2Fin.psf", "replaced").starts_with("HTTP/1.1 200"));
+  CHECK(text(root / "ws" / "new" / "in.psf") == "replaced");
+  // two servers on one hub asked for the same new name at once: one says it is saved, and the file is that one's
+  const int second = port + 1000;
+  const int other = serve(second);
+  for (int i = 0; i < 20; ++i) {
+    const std::string name = "both" + std::to_string(i) + ".psf";
+    const std::string route = "/__paperboat/hub/file?folder=" + (root / "ws").string() + "&create=1&path=" + name;
+    auto theirs = std::async(std::launch::async, [&] { return answer_of(second, "POST", route, "theirs"); });
+    const std::string ours = answer_of(port, "POST", route, "ours");
+    const bool won = ours.starts_with("HTTP/1.1 200");
+    CHECK(said(won ? theirs.get() : ours, 409, "simplicial.msg.flow-exists"));
+    CHECK(text(root / "ws" / name) == (won ? "ours" : "theirs"));
+  }
+  CHECK_FALSE(left_over(root / "ws"));
+  core::ProcessRunner::kill_pid(other);
 
   // a backslash is no folder mark: nothing is written under a name that has one
   CHECK(save("runs%5Cb.pbr").starts_with("HTTP/1.1 400"));
