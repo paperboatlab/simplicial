@@ -48,6 +48,13 @@ test("no key acts on the flow or the run behind a dialog", { skip: missing, time
     const status = () => run<string | undefined>(`document.querySelector(".run-state")?.dataset.status`);
     const dialogs = () => run<number>(`document.querySelectorAll('[role="dialog"][aria-modal="true"]').length`);
 
+    // on the canvas, with nothing open, / is quick add (the canvas took the key and did nothing with it)
+    const quick = `document.querySelector('.search input[placeholder="Add a block here"]')`;
+    await key("/", "Slash", 191);
+    await until("quick add", quick);
+    await key("Escape", "Escape", 27);
+    await until("quick add closed", `!${quick}`);
+
     await mouse(node("sine"));
     await until("the block chosen", `${node("sine")}.classList.contains("selected")`);
     await key("c", "KeyC", 67, CTRL); // something to paste

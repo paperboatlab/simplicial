@@ -5,6 +5,7 @@
 // a file, reading and checking one (format 0, full copies, still reads), and what the browser keeps (the autosave). The shapes are `StationFlow`/`StationFlow0` in protocol.ts, generated from the schema.
 import { readStored as read, writeStored as write } from "@paperboatlab/ui";
 import { FLOW_FORMAT, parseFlow as parseFile } from "@paperboatlab/ui/flowfile";
+import type { Root } from "./hubs.ts";
 import type {
   BoardLayout,
   Graph,
@@ -321,12 +322,14 @@ const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFin
 
 // ---- What the browser keeps: the autosave (Open recent is the store every app shares: hubs.ts) ----
 
-/** Unsaved work kept in this browser: its file's path (in `hub` or `folder`, if it has a place), when, and what it held. */
+/** Unsaved work kept in this browser: its file's path in the hub or folder it is kept for ("Untitled": no file yet),
+ *  when, and what it held. */
 export type Stored = {
   name: string;
-  hub?: string;
-  folder?: string;
   savedAt: number;
+  /** Kept for its hub or folder, or for a window with neither. An older version kept one per station, whatever folder
+   *  it came from, and wrote nothing here. */
+  placed?: true;
   /** Disk may already differ even if this draft matches the opening view. */
   pendingWrite?: boolean;
   /** Offline children of linked subsystems. The project keeps the complete .psf records. */
@@ -335,14 +338,68 @@ export type Stored = {
    *  what its canvas showed and wrote nothing here (#630). */
   copyOnly?: boolean;
   project: StationFlow | StationFlow0;
+  /** When it was first offered back. Work nobody took goes KEPT_FOR after that, and never before it was offered. */
+  offered?: number;
+  /** An older version kept all of a place's work together: what was there before this one. */
+  older?: Stored;
 };
 
-const autosaveKey = (engine: string) => `simplicial.autosave:${engine}`;
+/** How long work that was offered, and neither restored nor discarded, is still kept and offered: 90 days. */
+export const KEPT_FOR = 90 * 24 * 3600 * 1000;
+
+/** Where unsaved work on this station is kept: apart for each hub and folder, whose files may have the same names. With
+ *  neither (`at` null), by the station alone. */
+export const autosaveKey = (engine: string, at: Root | null) =>
+  `simplicial.autosave:${engine}${!at ? "" : at.hub ? `:hub:${at.hub}` : `:folder:${at.folder}`}`;
+/** And in that place (`place`: autosaveKey's), apart for each window, so that none writes over another's: `window`'s id
+ *  and which of its own it is, for one that comes to the place again. */
+export const windowKey = (place: string, window: string, nth: number) => `${place}:window:${window}.${nth}`;
 
 const isStored = (v: unknown): v is Stored =>
   isObj(v) && isText(v.name) && isNum(v.savedAt) && isObj(v.project) && "flow" in v.project;
 
-/** The unsaved work of this station's last session, kept as it happens. */
-export const loadAutosave = (engine: string): Stored | undefined => read(autosaveKey(engine), isStored);
-export const saveAutosave = (engine: string, s: Stored) => write(autosaveKey(engine), s);
-export const clearAutosave = (engine: string) => write(autosaveKey(engine), undefined);
+/** Unsaved work under its key, kept as it happens. */
+export const loadAutosave = (key: string): Stored | undefined => read(key, isStored);
+export const saveAutosave = (key: string, s: Stored) => write(key, s);
+export const clearAutosave = (key: string) => write(key, undefined);
+
+/** Unsaved work found in a place: its key, and the window that kept it ("": an older version's, which didn't say). */
+export type Kept = { key: string; window: string; savedAt: number };
+
+/** All the unsaved work to offer back in a place, the newest first. With it what an older version kept for this station,
+ *  which doesn't say what folder its file is in (`placed` missing). */
+export function keptWork(engine: string, place: string, now = Date.now()): Kept[] {
+  apart(place);
+  const found: Kept[] = [];
+  const add = (key: string, window: string) => {
+    const work = loadAutosave(key);
+    if (!work) return;
+    if (work.offered !== undefined && now - work.offered > KEPT_FOR) clearAutosave(key);
+    else found.push({ key, window, savedAt: work.savedAt });
+  };
+  const start = `${place}:window:`;
+  for (const key of storedKeys()) {
+    const id = key.startsWith(start) && /^([\w-]*)\.\d+$/.exec(key.slice(start.length));
+    if (id) add(key, id[1]);
+  }
+  const station = autosaveKey(engine, null);
+  if (!loadAutosave(station)?.placed) add(station, "");
+  return found.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** What an older version kept in a place, all of it together, gets a key for each, as a window's own has. */
+function apart(place: string) {
+  const all = loadAutosave(place);
+  if (!all?.placed) return;
+  clearAutosave(place); // first: the browser may not have room for both
+  for (let s: Stored | undefined = all; s; s = s.older)
+    saveAutosave(windowKey(place, "", s.savedAt), { ...s, older: undefined });
+}
+
+function storedKeys(): string[] {
+  try {
+    return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "");
+  } catch {
+    return []; // storage blocked: nothing is kept
+  }
+}

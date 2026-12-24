@@ -18,7 +18,7 @@ const ALLOWED: [file: RegExp, line: RegExp, why: string][] = [
   [/./, /\bkeys[:=]\s*"/, "a panel's or the notch's keys: the kit describes them"],
   [
     /^web\/src\/menus\.ts$/,
-    /^\s*(\.\.\.\(.*\? \[)?(edit|later|drawer)\(/,
+    /^\s*(\.\.\.\(.*\? \[)?(edit|later|drawer|block)\(/,
     "a command's shortcut, given to the menus' own helpers",
   ],
   [

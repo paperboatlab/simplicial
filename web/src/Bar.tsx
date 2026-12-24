@@ -15,7 +15,7 @@ import {
   type useToasts,
 } from "@paperboatlab/ui";
 import type { ReactNode, RefObject } from "react";
-import { MENUS, PANES, type Mode } from "./menus.ts";
+import { GROUP_TITLES, MENUS, PANES, type Mode } from "./menus.ts";
 import { MODE_KEYS, PANE_NAME, sketch } from "./windowLayout.ts";
 
 /** A view mode's name, and its picture (its window sketch) for the view switch folded in a narrow bar (the kit's
@@ -77,7 +77,7 @@ export function Bar({
       </span>
       {booted && (
         <>
-          <MenuBar commands={commands} menus={MENUS} groupTitles={{ theme: "Theme" }} />
+          <MenuBar commands={commands} menus={MENUS} groupTitles={GROUP_TITLES} />
           {well}
           <span className="bend">
             <span className="modes" title="View mode (Alt M steps through them)" data-bar-fold="2">

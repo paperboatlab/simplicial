@@ -51,7 +51,7 @@ async function switchToPackageFromFiles(page: Page) {
       .first()
       .click();
   await row.click();
-  await page.getByRole("dialog", { name: "Open tiny?" }).getByRole("button", { name: "Switch" }).click();
+  await page.getByRole("dialog", { name: "Another station" }).getByRole("button", { name: "Switch" }).click();
 }
 /** A window opened on a running station by its address starts on its starter: Close file (Ctrl W) is the station page. */
 async function closeToStationPage(page: Page) {
@@ -78,7 +78,7 @@ test("with no hub, a window with no station shows the page for Scratchpad", { sk
     await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
     await closeToStationPage(page);
     const region = station(page, "Scratchpad");
-    await region.getByRole("heading", { name: "Scratchpad" }).waitFor();
+    await region.getByRole("heading", { name: "Scratchpad", level: 2 }).waitFor();
     await region.getByText("Built in. Flow and Board with the standard and installed toolkits.").waitFor();
     const toolkits = await region.getByRole("list", { name: "Toolkits" }).innerText();
     assert.match(toolkits, /base/);
@@ -124,7 +124,7 @@ test("with no hub, Open .pst… picks a package in the file browser and the page
     await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
     await closeToStationPage(page);
     const scratchpad = station(page, "Scratchpad");
-    await scratchpad.getByRole("heading", { name: "Scratchpad" }).waitFor();
+    await scratchpad.getByRole("heading", { name: "Scratchpad", level: 2 }).waitFor();
     // the folder is open: the flows saved on the Scratchpad are its flows on the page (none here)
     await scratchpad.getByText("No flow here uses Scratchpad yet.").waitFor();
     // Open .pst… with no hub: no system dialog in a browser, so the typed path
@@ -133,7 +133,7 @@ test("with no hub, Open .pst… picks a package in the file browser and the page
     await typed.getByLabel("The file's path").fill(path.join(plain, "tiny.pst"));
     await typed.getByRole("button", { name: "Open", exact: true }).click();
     // the window is on another station: today's question, then the page
-    const question = page.getByRole("dialog", { name: "Open tiny?" });
+    const question = page.getByRole("dialog", { name: "Another station" });
     await question.getByRole("button", { name: "Switch" }).click();
     const region = station(page, "tiny");
     await region.getByRole("heading", { name: /^tiny/ }).waitFor();
@@ -173,7 +173,7 @@ test("with a hub, the page lists the package's flows newest first, and Choose a 
     await closeToStationPage(page);
     const scratchpad = station(page, "Scratchpad");
     // the Scratchpad's flows are the ones whose header names it
-    await scratchpad.getByRole("heading", { name: "Scratchpad" }).waitFor();
+    await scratchpad.getByRole("heading", { name: "Scratchpad", level: 2 }).waitFor();
     await scratchpad.getByRole("button", { name: /^sketch/ }).waitFor();
     assert.deepEqual(await flowNames(page), ["sketch"]);
     // the hub's Files: the package, then today's question
@@ -186,6 +186,9 @@ test("with a hub, the page lists the package's flows newest first, and Choose a 
     await page.locator(".station-page .start-rec", { hasText: "step-response" }).waitFor();
     assert.deepEqual(await flowNames(page), ["step-response", "speed-loop", "load-disturbance"]);
     await region.getByRole("button", { name: "Import a flow…" }).waitFor();
+    // a heading over each list, and the lists are lists (#659)
+    await region.getByRole("heading", { name: /^Flows on tiny/, level: 3 }).waitFor();
+    assert.equal(await region.getByRole("list", { name: "Flows on tiny" }).getByRole("listitem").count(), 3);
     assert.equal(starts.length, 1, "one start for the switch");
     // Choose a station…: the existing dialog, unchanged: what runs on this machine, and its Open .pst…
     await region.getByRole("button", { name: "Choose a station…" }).click();
@@ -239,6 +242,8 @@ test("the package opened again shows its page over the open flow, which is first
     await picker.locator(".file-row, [role=treeitem]").filter({ hasText: "tiny.pst" }).first().click();
     await picker.getByRole("button", { name: "Open", exact: true }).click();
     await region.waitFor();
+    // the focus was on the flow, now hidden: the page takes it, and so is read out (#659)
+    assert.ok(await region.evaluate((el) => el === document.activeElement), "the page that came up has the focus");
     assert.deepEqual(await flowNames(page), ["speed-loop", "step-response", "load-disturbance"], "the open flow first");
     assert.match(await region.locator(".start-rec", { hasText: "speed-loop" }).innerText(), /Open/);
     assert.equal(starts.length, 1, "the host runs already: nothing starts");
@@ -283,6 +288,42 @@ test("the package opened again shows its page over the open flow, which is first
   }
 });
 
+test("a new flow saved in a hub with two packages of its station's name says which one it is on (#657)", {
+  skip,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("page-twins");
+  const sv = new Services();
+  const { hub, digest } = makeHub(tmp, sv.env(tmp));
+  packStation(tmp, path.join(hub, "bench/tiny.pst"), sv.env(tmp), 2); // the one its name alone finds
+  const env = sv.env(tmp, hubCli(tmp, [{ id: hubId, name: HUB, path: hub }]));
+  let web = 0;
+  try {
+    const scratch = await sv.scratchpad(hub, env);
+    web = await sv.server(hub, env);
+    const page = await (await sv.open(tmp)).newPage();
+    await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
+    await switchToPackageFromFiles(page);
+    await station(page, "tiny").getByRole("button", { name: "New blank flow" }).click();
+    await page.locator(".pg-flow").waitFor();
+    await page.keyboard.press(shortcut("s"));
+    const save = page.getByRole("dialog", { name: "Save the flow as" });
+    await save.getByLabel("File name").fill("fresh.psf");
+    await save.getByRole("button", { name: "Save", exact: true }).click();
+    const file = path.join(hub, "fresh.psf");
+    await waitFor("the saved flow", async () => fs.existsSync(file), 20_000);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).station, {
+      name: "tiny",
+      version: "0.1.0",
+      sha256: digest,
+      path: "stations/tiny.pst",
+    });
+  } finally {
+    await sv.end(`http://127.0.0.1:${web}`, env, tmp);
+    removeTemp(tmp);
+  }
+});
+
 test("Import a flow… copies a flow into the hub: a free name, a taken name, a station that is not there, a file that is no flow", {
   skip,
   timeout: 300_000,
@@ -319,7 +360,8 @@ test("Import a flow… copies a flow into the hub: a free name, a taken name, a 
     const original = fs.readFileSync(sweep, "utf8");
     await importFile("gearbox-sweep.psf", original);
     assert.equal(await saveDialog.getByLabel("File name").inputValue(), "gearbox-sweep.psf");
-    await intoFlows();
+    // it opens in the folder of the station's newest flow (flows/step-response.psf)
+    await saveDialog.locator('[role="treeitem"][data-path="flows"][aria-selected="true"]').waitFor();
     await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Imported gearbox-sweep").waitFor();
     assert.equal(
@@ -341,12 +383,29 @@ test("Import a flow… copies a flow into the hub: a free name, a taken name, a 
     await page.getByText("Imported step-response").waitFor();
     assert.equal(fs.readFileSync(path.join(hub, "flows/step-response.psf"), "utf8"), takenText);
 
+    // a flow that comes in under the name while the picker is open: Save doesn't replace it (#659)
+    const meanwhile = path.join(hub, "flows/rotor-check.psf");
+    await importFile("rotor-check.psf", original);
+    await intoFlows();
+    await saveDialog.getByRole("button", { name: "Save", exact: true }).waitFor();
+    fs.writeFileSync(meanwhile, takenText);
+    await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByText("Can't import rotor-check.psf").waitFor();
+    await page.getByText("flows/rotor-check.psf already exists").waitFor();
+    assert.equal(fs.readFileSync(meanwhile, "utf8"), takenText, "the other's flow is as it was");
+    // again: the picker has it now, and Replace replaces it
+    await importFile("rotor-check.psf", original);
+    await intoFlows();
+    await saveDialog.getByRole("button", { name: "Replace" }).click();
+    await page.getByText("Imported rotor-check").waitFor();
+    assert.equal(fs.readFileSync(meanwhile, "utf8"), original);
+
     // a station that is a folder in the hub is in the hub: copied, with no warning
     const lathe = writeFlow(outside, "lathe-run.psf", { name: "lathe", version: "0.4.0" });
     await importFile("lathe-run.psf", fs.readFileSync(lathe, "utf8"));
     await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Imported lathe-run").waitFor();
-    assert.ok(fs.existsSync(path.join(hub, "lathe-run.psf")));
+    assert.ok(fs.existsSync(path.join(hub, "flows/lathe-run.psf")));
     assert.equal(await page.getByText("is not in Furuta Lab", { exact: false }).count(), 0, "its station is there");
 
     // a station that is not in the hub: copied, with a warning that names it
@@ -355,7 +414,7 @@ test("Import a flow… copies a flow into the hub: a free name, a taken name, a 
     await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
     const warning = page.getByText("Its station, pendulum 0.2.0, is not in Furuta Lab", { exact: false });
     await warning.waitFor();
-    assert.ok(fs.existsSync(path.join(hub, "pendulum-check.psf")), "copied all the same, at the top of the hub");
+    assert.ok(fs.existsSync(path.join(hub, "flows/pendulum-check.psf")), "copied all the same, beside the others");
     assert.equal(
       await flowNames(page).then((n) => n.includes("pendulum-check")),
       false,
@@ -369,6 +428,99 @@ test("Import a flow… copies a flow into the hub: a free name, a taken name, a 
     // a file that is not a .psf
     await importFile("notes.txt", "{}");
     await page.getByText("Can't import notes.txt").waitFor();
+  } finally {
+    await sv.end(`http://127.0.0.1:${web}`, env, tmp);
+    removeTemp(tmp);
+  }
+});
+
+test("Save as in a hub never replaces a flow that came in while its picker was open, unless Replace was chosen", {
+  skip,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("page-save-as");
+  const sv = new Services();
+  const { hub } = makeHub(tmp, sv.env(tmp));
+  const env = sv.env(tmp, hubCli(tmp, [{ id: hubId, name: HUB, path: hub }]));
+  let web = 0;
+  try {
+    const scratch = await sv.scratchpad(hub, env);
+    web = await sv.server(hub, env);
+    const page = await (await sv.open(tmp)).newPage();
+    await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
+    await page.locator(".pg-flow").waitFor();
+    const dialog = page.getByRole("dialog", { name: "Save the flow as" });
+    const key = (name: string) => dialog.getByRole("button", { name, exact: true });
+    const listed = () => dialog.locator('[role="treeitem"][data-path="flows"]').waitFor();
+    const refused = async () => {
+      await page.getByText("Can't save rotor-check.psf").waitFor();
+      await page.getByText("rotor-check.psf already exists").waitFor();
+    };
+    const file = path.join(hub, "rotor-check.psf");
+    const theirs = fs.readFileSync(path.join(hub, "flows/sketch.psf"), "utf8");
+
+    // the picker has listed the hub, then somebody else's flow comes in under the name
+    await page.keyboard.press(shortcut("s"));
+    await listed();
+    await dialog.getByLabel("File name").fill("rotor-check.psf");
+    await key("Save").waitFor();
+    fs.writeFileSync(file, theirs);
+    await key("Save").click();
+    await refused();
+    assert.equal(fs.readFileSync(file, "utf8"), theirs, "the other's flow is as it was");
+
+    // again: the picker has it now and offers Replace; this flow stayed unsaved, so Save still asks where
+    await page.keyboard.press(shortcut("s"));
+    await listed();
+    await dialog.getByLabel("File name").fill("rotor-check.psf");
+    await key("Replace").waitFor();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    // a picker that has no list yet says Save: not a word about the flow, so it is not replaced either
+    await page.reload();
+    await page.locator(".pg-flow").waitFor();
+    await page.keyboard.press(shortcut("s"));
+    await listed();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    await page.route("**/__paperboat/hub/files*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.keyboard.press(shortcut("s"));
+    await dialog.getByLabel("File name").fill("rotor-check.psf");
+    await key("Save").click();
+    await refused();
+    answer(); // from here on a listing is answered at once
+    assert.equal(fs.readFileSync(file, "utf8"), theirs, "and is still as it was");
+
+    // Replace replaces it, and from then on Save writes this window's own file with no question
+    await page.keyboard.press(shortcut("s"));
+    await listed();
+    await dialog.getByLabel("File name").fill("rotor-check.psf");
+    await key("Replace").click();
+    const nodes = () => (JSON.parse(fs.readFileSync(file, "utf8")) as { flow: { nodes: unknown[] } }).flow.nodes.length;
+    await waitFor("the flow replaced", async () => fs.readFileSync(file, "utf8") !== theirs, 20_000);
+    await page.waitForFunction(() => document.title.includes("rotor-check"));
+    const before = nodes();
+    assert.ok(before > 0, "the starter has blocks");
+    await page.locator(".pg-flow").click();
+    await page.keyboard.press(shortcut("a"));
+    await page.keyboard.press("Delete");
+    await page.waitForFunction(() => document.title.startsWith("● "));
+    await page.keyboard.press(shortcut("s"));
+    await waitFor("the change saved", async () => nodes() === 0, 20_000);
+
+    // Save as… for a flow of the hub opens in the flow's own folder: a new name goes beside it
+    await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}&open=${hubId}:flows/sketch.psf`);
+    await page.waitForFunction(() => document.title.includes("sketch"));
+    await page.keyboard.press(shortcut("Shift+s"));
+    await dialog.locator('[role="treeitem"][data-path="flows/sketch.psf"]').waitFor();
+    await key("Replace").waitFor(); // its own name is the one offered
+    await dialog.getByLabel("File name").fill("sketch-2.psf");
+    await key("Save").click();
+    await waitFor("the copy beside it", async () => fs.existsSync(path.join(hub, "flows/sketch-2.psf")), 20_000);
   } finally {
     await sv.end(`http://127.0.0.1:${web}`, env, tmp);
     removeTemp(tmp);
@@ -482,7 +634,7 @@ test("a shared session shows the same page: Scratchpad's flows, the hub's packag
     await page.goto(`http://127.0.0.1:${web}/`);
     await closeToStationPage(page);
     const scratchpad = station(page, "Scratchpad");
-    await scratchpad.getByRole("heading", { name: "Scratchpad" }).waitFor();
+    await scratchpad.getByRole("heading", { name: "Scratchpad", level: 2 }).waitFor();
     await scratchpad.getByRole("button", { name: /^sketch/ }).waitFor();
     assert.deepEqual(await flowNames(page), ["sketch"], "the flows whose header names it, from the shared listing");
     const toolkits = await scratchpad.getByRole("list", { name: "Toolkits" }).innerText();
@@ -738,11 +890,15 @@ test("a whole path in the address moves no workspace that is open: inside it ope
     await climbing.goto(address(up));
     await climbing.getByText(`Can't open ${up}`).waitFor();
     assert.equal(await served(), root);
-    // inside it: its path there, the same page as by the bare path
-    const inside = await context.newPage();
-    await inside.goto(address(path.join(mine, "tiny.pst")));
-    await station(inside, "tiny").getByRole("heading", { name: /^tiny/ }).waitFor();
-    assert.equal(await served(), root);
+    // inside it: its path there, the same page as by the bare path; also through a link to the folder
+    fs.symlinkSync(mine, path.join(tmp, "link"), "dir");
+    for (const folder of [mine, path.join(tmp, "link")]) {
+      const inside = await context.newPage();
+      await inside.goto(address(path.join(folder, "tiny.pst")));
+      await station(inside, "tiny").getByRole("heading", { name: /^tiny/ }).waitFor();
+      assert.equal(await served(), root);
+      await inside.close();
+    }
   } finally {
     await sv.end(`http://127.0.0.1:${web}`, env, tmp);
     removeTemp(tmp);

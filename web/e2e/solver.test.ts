@@ -317,7 +317,7 @@ test("without WebGL only the 3D view says so: the Board's Scope draws a run", { 
       await page.key("1", "Digit1", 49, 1); // Alt 1: the Station
       await until(
         "the 3D view's message",
-        `document.querySelector(".pg-station [role=status]")?.textContent.includes("3D view unavailable: WebGL could not start")`,
+        `document.querySelector(".pg-station [role=status]")?.textContent.includes("3D view unavailable")`,
       );
       assert.equal(await run<boolean>(`!!document.querySelector(".pg-station canvas")`), false);
       await page.settled(); // the page slides in
@@ -583,8 +583,8 @@ test(
         await timedRun(page);
         // ⋯ › window 5 s
         await page.run(`document.querySelector('.pg-board .scope button[aria-label="More"]').click()`);
-        await page.until("the Scope's menu", `document.querySelector(".pg-board .scope-pop")`, 5000);
-        const win = `[...document.querySelectorAll(".pg-board .scope-pop label")].find((l) => l.textContent.trim().startsWith("window")).querySelector("input")`;
+        await page.until("the Scope's menu", `document.querySelector(".scope-pop")`, 5000);
+        const win = `[...document.querySelectorAll(".scope-pop label")].find((l) => l.textContent.trim().startsWith("window")).querySelector("input")`;
         await page.run(`${win}.select()`);
         await page.cmd("Input.insertText", { text: "5" });
         await page.run(`${win}.blur()`);

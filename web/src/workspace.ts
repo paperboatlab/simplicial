@@ -21,14 +21,16 @@ export const hubIn = (hubs: Hub[], ws: Ws, id: string): Hub =>
 export const closingOf = (ws: Ws) => (ws ? (ws.kind === "hub" ? "the hub" : "the folder") : undefined);
 
 export function useWorkspace() {
-  const [ws, setWs] = useState<Ws>(null);
+  const [ws, setWs] = useState<Ws>(); // undefined until the page's server has said
   const [home, setHome] = useState<string>();
   const [recent, setRecent] = useState<RecentEntry[]>([]);
   const [hubs, setHubs] = useState<Hub[]>([]);
   const opener = useOpening(); // a folder or hub on its way: Start and the well say so
-  const hubOf = (id: string) => hubIn(hubs, ws, id);
+  const hubOf = (id: string) => hubIn(hubs, ws ?? null, id);
   return {
-    ws,
+    ws: ws ?? null,
+    /** The server has said which it is, or that there is none. */
+    known: ws !== undefined,
     setWs,
     home,
     setHome,
@@ -46,6 +48,6 @@ export function useWorkspace() {
     hubOf,
     /** The workspace's hub, if it is one. */
     wsHub: ws?.kind === "hub" && ws.hub ? hubOf(ws.hub) : undefined,
-    closing: closingOf(ws),
+    closing: closingOf(ws ?? null),
   };
 }

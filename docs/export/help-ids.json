@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-help-ids/1",
   "app": "simplicial",
-  "version": "0.13.1",
+  "version": "0.14.1",
   "ids": [
     {
       "id": "simplicial.page.start",
@@ -51,7 +51,7 @@
     {
       "id": "simplicial.dialog.search",
       "kind": "dialog",
-      "title": "Command search (Ctrl K)"
+      "title": "Search (Ctrl K)"
     },
     {
       "id": "simplicial.dialog.settings",
@@ -534,6 +534,11 @@
       "title": "not a .pst or an unpackaged station in the hub"
     },
     {
+      "id": "simplicial.msg.package-changed",
+      "kind": "message",
+      "title": "The selected package changed while it was opening. Choose the current package again."
+    },
+    {
       "id": "simplicial.msg.no-installed-station",
       "kind": "message",
       "title": "no installed station {name}"
@@ -650,6 +655,11 @@
     },
     {
       "id": "simplicial.msg.results-exists",
+      "kind": "message",
+      "title": "{name} already exists"
+    },
+    {
+      "id": "simplicial.msg.flow-exists",
       "kind": "message",
       "title": "{name} already exists"
     },

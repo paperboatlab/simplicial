@@ -1,8 +1,11 @@
 // What a From series block shows of its file (simplicial#549): the file read over the route the page serves files by
 // today (/__paperboat/hub/preview, which gives a shared hub's person what it may read), its signals, the columns a
 // signal's elements are named by, and the sketch of its shape on the block's plate. A run reads the file itself.
+// The page reads the file with the kit's Node library until its server passes requests on to Paperboat's results service
+// (simplicial#542): readSeriesFile is the one place that does.
 import type { IconDef, Pt } from "@paperboatlab/ui/canvas";
-import { readResults, type Results, type ResultsSignal } from "@paperboatlab/ui/results";
+import { readResults } from "@paperboatlab/ui/pbr/node";
+import type { Results, ResultsSignal } from "@paperboatlab/ui/results";
 import { useEffect, useState } from "react";
 import { readPreview, type Root } from "../hubs.ts";
 

@@ -84,6 +84,16 @@ PackResult StationManager::pack_station(const fs::path& path, const fs::path& ou
   return res;
 }
 
+std::string StationManager::unpacked_digest(const fs::path& dir) {
+  std::error_code ec;
+  if (!fs::equivalent(dir / "..", user_stations_dir(), ec) || ec) return {};
+  std::ifstream stamp(dir / ".pst-stamp.json", std::ios::binary);
+  const json doc = json::parse(stamp, nullptr, /*allow_exceptions=*/false);
+  const std::string sha = doc.is_object() ? doc.value("sha256", std::string{}) : std::string{};
+  const bool whole = sha.size() == 64 && std::ranges::all_of(sha, [](unsigned char c) { return std::isxdigit(c); });
+  return whole ? sha : std::string{};
+}
+
 UnpackResult StationManager::unpack_station(const fs::path& archive_in, const fs::path& dest_dir, bool verify,
                                             const PackProgress& progress) {
   UnpackResult res;

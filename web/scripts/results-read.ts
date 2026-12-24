@@ -1,10 +1,10 @@
 // node --import ./web/scripts/kit.ts web/scripts/results-read.ts <file.pbr>...: a run's results, written by the engine (paperboat::pbr), read back
-// by the kit's TypeScript reader (@paperboatlab/ui/results, simplicial#465): the container whole, its hashes right,
+// by the kit's TypeScript reader (@paperboatlab/ui/pbr/node, simplicial#465): the container whole, its hashes right,
 // every table's rows as its manifest counts them and as wide as its columns, and its events, parameters and log.
 // CI runs it on engine/bench/results/*.pbr; the browser tests (web/e2e/results.test.ts) on a file Save results wrote,
 // with --json: a line per file of what it holds (its signals, rows, run span and parameters' kinds).
 import fs from "node:fs";
-import { readResults } from "@paperboatlab/ui/results";
+import { readResults } from "@paperboatlab/ui/pbr/node";
 
 const json = process.argv.includes("--json");
 const files = process.argv.slice(2).filter((a) => a !== "--json");

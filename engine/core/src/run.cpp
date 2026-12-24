@@ -343,12 +343,7 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
       // A story's pass: its blocks, once. Its monitors' latest samples wait for the next frame,
       // except Scopes, which are instruments and sample every pass.
       story.step->until_now = [this, node = &g_.nodes.at(gid)] { return toolkit::get_or(inputs_of(*node), "until"); };
-      story.step->pass = [this, order = nodes_of(story.order)] {
-        Samples rest = emit_scope_samples(pass_over(order));
-        std::map<std::string_view, Samples> latest;  // this pass's samples, by monitor
-        for (auto& sample : rest) latest[sample.node].push_back(std::move(sample));
-        for (auto& [node, list] : latest) story_samples_.insert_or_assign(std::string(node), std::move(list));
-      };
+      story.step->pass = [this, order = nodes_of(story.order)] { keep_story(pass_over(order)); };
       if (!story.release.empty()) {
         // Released outputs read as unwired once the path leaves: a story that drives
         // something stops driving it, while its results hold for what comes after.
@@ -1365,10 +1360,8 @@ Run::Numbers Run::numbers_in(const Node& node) {
     if (const double* v = std::get_if<double>(w.value)) node.x[w.index] = *v;  // anything else reads 0, as get_or
   }
   if (n > 64) wired = ~std::uint64_t{0};
-  if (ready) {  // from now on in place or by index: every source keeps giving its outputs
-    node.in_mask = wired;
-    node.in_ready = true;
-  }
+  node.in_mask = wired;
+  if (ready) node.in_ready = true;  // from now on in place or by index: every source keeps giving its outputs
   return {node.x, wired};
 }
 
@@ -1416,7 +1409,9 @@ void Run::put_values(Node& node, std::span<const double> y) {
 
 void Run::step_numbers(Node& node, toolkit::NumericBlock& block, std::span<double> out) {
   const auto in = numbers_in(node);
-  block.step_into(ctx_, {.in = in.x, .out = out, .wired_mask = in.wired});
+  const toolkit::Ports ports{.in = in.x, .out = out, .wired_mask = in.wired};
+  if (asks(block) && block.outputs_for_into(ctx_, ports)) return;
+  block.step_into(ctx_, ports);
 }
 
 const toolkit::Values& Run::outputs_of(Node& node) {
@@ -1444,10 +1439,80 @@ const Samples& Run::pass() {
   if (!logged_.empty() && settings_.output_step > 0 && !on_output_grid(ctx_.t))  // only the output step's multiples
     std::erase_if(samples, [&](const Sample& s) {
       const int at = s.series < recording_of_.size() ? recording_of_[s.series] : -1;
-      return is_scope_sample(s) && (at < 0 || recordings_[at].node->rate_period <= 0);
+      return is_scope_sample(s) && (at < 0 || recordings_[static_cast<std::size_t>(at)].node->rate_period <= 0);
     });
   emit_scope_samples_in(samples);
   return samples;
+}
+
+void Run::keep_story(Samples samples) {
+  Samples rest = emit_scope_samples(std::move(samples));
+  std::map<std::string_view, Samples> latest;  // by monitor
+  for (auto& sample : rest) latest[sample.node].push_back(std::move(sample));
+  for (auto& [node, list] : latest) story_samples_.insert_or_assign(std::string(node), std::move(list));
+}
+
+bool Run::reads_numbers(Node& node) {
+  if (node.commented && node.comment_mode == "through") return false;
+  return node.numeric_model || (!node.object && numeric_of(node));
+}
+
+bool Run::reads_anew(Node& node, const Loop* loop) {
+  const bool through = node.commented && node.comment_mode == "through";
+  if (!through && node.object && !(node.model && node.model->feedthrough())) return false;
+  if (!through && node.block && !node.def.feedthrough) return false;
+  const bool numbers = reads_numbers(node);
+  return std::ranges::any_of(node.wired, [&](const Node::Wired& w) {
+    if (loop && std::ranges::any_of(loop->blocks, [&](const auto& id) { return g_.nodes.at(id).out == w.from; }))
+      return false;
+    const auto from = w.from->find(w.from_port);
+    const toolkit::Value* now = from == w.from->end() ? nullptr : &from->second;  // null: not given, read as 0
+    if (numbers) {
+      if (w.index >= node.x.size()) return true;  // never called
+      if (w.index < 64 && ((node.in_mask >> w.index) & 1) != (now ? 1U : 0U)) return true;
+      const double* number = now ? std::get_if<double>(now) : nullptr;
+      return !toolkit::same_number(number ? *number : 0.0, node.x[w.index]);
+    }
+    const auto was = node.in.find(w.port->id);
+    return was == node.in.end() ? now != nullptr : !now || !same_value(was->second, *now);
+  });
+}
+
+void Run::pass_again() {
+  again_ = true;
+  // One group of blocks in order; whether any was called. A loop is solved whole, when something from outside it changed.
+  const auto over = [&](const std::vector<Node*>& order, const auto& keep) {
+    std::set<std::string_view> solved;
+    bool any = false;
+    for (Node* node : order) {
+      if (node->loop && std::ranges::any_of(node->loop->blocks, [&](const std::string& id) {
+            return reads_anew(g_.nodes.at(id), node->loop);
+          }))
+        solved.insert(node->loop->blocks.begin(), node->loop->blocks.end());
+      if (!(node->in_loop ? solved.contains(node->id) : reads_anew(*node, nullptr))) continue;
+      keep(pass_over(std::vector<Node*>{node}));
+      any = true;
+    }
+    return any;
+  };
+  const auto shown = [&](Samples samples) {
+    emit_scope_samples_in(samples);
+    for (auto& sample : samples) {
+      const auto old = std::ranges::find(pass_samples_, sample.series, &Sample::series);
+      if (old == pass_samples_.end()) pass_samples_.push_back(std::move(sample));
+      else *old = std::move(sample);
+    }
+  };
+  // A story's blocks read those outside it, and those outside read a story's: once more for each story, at most.
+  for (std::size_t round = 0; round <= g_.stories.size(); ++round) {
+    bool any = over(order_, shown);
+    for (auto& [gid, story] : g_.stories)
+      if (story.step->active())
+        any = over(nodes_of(story.order), [&](Samples samples) { keep_story(std::move(samples)); }) || any;
+    if (!any) break;
+  }
+  again_ = false;
+  commit_variables();
 }
 
 bool Run::on_output_grid(double t) const {
@@ -1594,6 +1659,7 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
   // them is not its (#155 review); there it holds, and its dt is the clock step.
   const bool clock_hit = hit({.period = settings_.dt, .offset = 0}, ctx_.t);
   const auto off_hit = [&](const Node& n) {
+    if (again_) return false;
     if (!clock_hit && n.on_clock) return true;
     return n.rate_period > 0 && !hit({.period = n.rate_period, .offset = n.rate_offset}, ctx_.t);
   };
@@ -1616,7 +1682,13 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
     auto& node = *at;
     const auto& id = node.id;
     if (node.loop) solve_loop(*node.loop);
-    if (off_hit(node)) continue;
+    if (off_hit(node)) {
+      // it holds; what it would have read is kept, for a Step run that ends here (pass_again())
+      if (!g_.has_steps) continue;
+      if (reads_numbers(node)) numbers_in(node);
+      else inputs_of(node);
+      continue;
+    }
     ctx_.node = id;  // the call (#258: no guard per call; a call that throws leaves it set for end())
     const OwnDt dt(ctx_, own_dt(node));
     if (node.commented && node.comment_mode == "through") {
@@ -1643,7 +1715,8 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
               throw GraphError(node.id, node.id + ": To series takes a matrix with rows of one length");
             values.insert(values.end(), row.begin(), row.end());
           }
-          if (const int kept = recording_of_[node.series]; kept >= 0) recordings_[kept].rows = matrix->size();
+          if (const int kept = recording_of_[node.series]; kept >= 0)
+            recordings_[static_cast<std::size_t>(kept)].rows = matrix->size();
           flat = std::move(values);
           shown = &flat;
         } else if (shown && !std::holds_alternative<double>(*shown) &&
@@ -1734,7 +1807,9 @@ void Run::give_outputs(Node& node) {
   } else if (!node.def.feedthrough) {
     set_outputs(*node.out, node.block->outputs());  // its inputs come after the pass
   } else {
-    set_outputs(*node.out, node.block->step(ctx_, inputs_of(node)));
+    const auto& in = inputs_of(node);
+    auto given = asks(*node.block) ? node.block->outputs_for(ctx_, in) : std::nullopt;
+    set_outputs(*node.out, given ? std::move(*given) : node.block->step(ctx_, in));
   }
   validate_vector_outputs(node, *node.out);
 }
@@ -1960,6 +2035,12 @@ void Run::store_step_outputs(const std::string& id) {
 
 std::optional<std::string> Run::advance() {
   // what runs on the clock first, from this pass's outputs; then the continuous states over the step
+  auto ended = advance_station();
+  advance_states();
+  return ended;
+}
+
+std::optional<std::string> Run::advance_station() {
   for (auto& item : objects_) {
     if (std::ranges::any_of(continuous_, [&](const Continuous& c) { return c.model == item.instance.get(); })) continue;
     ctx_.node = item.id;  // the call (#258: no guard per call)
@@ -1969,7 +2050,10 @@ std::optional<std::string> Run::advance() {
                                                                                             : toolkit::Values{});
     ctx_.node = {};
   }
-  auto ended = state_ ? state_->step(ctx_) : std::nullopt;
+  return state_ ? state_->step(ctx_) : std::nullopt;
+}
+
+void Run::advance_states() {
   const double t0 = ctx_.t;
   // the run's end: its state stays there, never a solver step past it (#114)
   // (what steps itself took its last update above, as Simulink's discrete states at the final time do)
@@ -1986,7 +2070,7 @@ std::optional<std::string> Run::advance() {
       ctx_.t = t0;
     }
     ctx_.dt = 0;
-    return ended;
+    return;
   }
   // the step's ends, when it is logged inside (log_between) or has an event: empty while the run has no state
   auto& x0 = step_x0_;
@@ -2168,7 +2252,6 @@ std::optional<std::string> Run::advance() {
     ctx_.node = {};
   }
   ctx_.t = t0;
-  return ended;
 }
 
 // Every continuous block evaluated at (t, x), then their zero crossings and the Models' events, in order;
@@ -2319,7 +2402,7 @@ void Run::record(std::span<const Sample> samples) {
       recorded_.push_back(s);
       continue;
     }
-    RecordedSeries& r = recordings_[at];
+    RecordedSeries& r = recordings_[static_cast<std::size_t>(at)];
     if (r.seen++ % r.what.every != 0) continue;
     const double* number = std::get_if<double>(&s.v);
     const auto* vector = std::get_if<std::vector<double>>(&s.v);

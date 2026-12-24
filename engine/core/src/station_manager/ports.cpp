@@ -44,6 +44,38 @@ bool StationManager::is_port_listening(int port) {
   return false;
 }
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+// The sockets of this computer's at `port` in `state` (/proc/net/tcp's two digits), by their inode.
+static std::vector<std::string> sockets_on(int port, std::string_view state) {
+  std::string hex_port;
+  {
+    std::stringstream ss;
+    ss << std::uppercase << std::hex << port;
+    hex_port = ss.str();
+    while (hex_port.size() < 4) hex_port = "0" + hex_port;
+  }
+
+  std::vector<std::string> socket_inodes;
+  for (const char* netfile : {"/proc/net/tcp", "/proc/net/tcp6"}) {
+    std::ifstream in(netfile);
+    if (!in) continue;
+    std::string line;
+    // skip header
+    std::getline(in, line);
+    while (std::getline(in, line)) {
+      std::istringstream iss(line);
+      std::string sl, local_addr, rem_addr, st, tx_rx, tr, retr, uid, timeout, inode;
+      if (iss >> sl >> local_addr >> rem_addr >> st >> tx_rx >> tr >> retr >> uid >> timeout >> inode) {
+        if (st == state && local_addr.ends_with(":" + hex_port)) {
+          socket_inodes.push_back(inode);
+        }
+      }
+    }
+  }
+  return socket_inodes;
+}
+#endif
+
 int StationManager::find_pid_by_port(int port) {
   if (port <= 0) return 0;
 
@@ -89,32 +121,7 @@ int StationManager::find_pid_by_port(int port) {
   return 0;
 #else
 
-  // Search socket inode in /proc/net/tcp and /proc/net/tcp6
-  std::string hex_port;
-  {
-    std::stringstream ss;
-    ss << std::uppercase << std::hex << port;
-    hex_port = ss.str();
-    while (hex_port.size() < 4) hex_port = "0" + hex_port;
-  }
-
-  std::vector<std::string> socket_inodes;
-  for (const char* netfile : {"/proc/net/tcp", "/proc/net/tcp6"}) {
-    std::ifstream in(netfile);
-    if (!in) continue;
-    std::string line;
-    // skip header
-    std::getline(in, line);
-    while (std::getline(in, line)) {
-      std::istringstream iss(line);
-      std::string sl, local_addr, rem_addr, st, tx_rx, tr, retr, uid, timeout, inode;
-      if (iss >> sl >> local_addr >> rem_addr >> st >> tx_rx >> tr >> retr >> uid >> timeout >> inode) {
-        if (st == "0A" && local_addr.ends_with(":" + hex_port)) {
-          socket_inodes.push_back(inode);
-        }
-      }
-    }
-  }
+  const std::vector<std::string> socket_inodes = sockets_on(port, "0A");  // listening
 
   if (!socket_inodes.empty()) {
     DIR* proc = opendir("/proc");
@@ -176,6 +183,33 @@ bool StationManager::stop_user_service(const std::string& unit_name, int ours) {
   ProcessRunner::run_sync({"systemctl", "--user", "stop", unit_name});
   ProcessRunner::run_sync({"systemctl", "--user", "reset-failed", unit_name});
   return true;
+}
+
+bool StationManager::has_clients(int port) {
+#ifdef _WIN32
+  (void)port;
+  return true;
+#elif defined(__APPLE__)
+  const pid_t pid = find_pid_by_port(port);
+  const int fd_bytes = pid > 0 ? proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nullptr, 0) : 0;
+  if (fd_bytes <= 0) return true;
+  std::vector<proc_fdinfo> fds(static_cast<std::size_t>(fd_bytes) / sizeof(proc_fdinfo));
+  const int fd_got =
+      proc_pidinfo(pid, PROC_PIDLISTFDS, 0, fds.data(), static_cast<int>(fds.size() * sizeof(proc_fdinfo)));
+  if (fd_got <= 0) return true;
+  fds.resize(static_cast<std::size_t>(fd_got) / sizeof(proc_fdinfo));
+  return std::ranges::any_of(fds, [&](const proc_fdinfo& fd) {
+    if (fd.proc_fdtype != PROX_FDTYPE_SOCKET) return false;
+    socket_fdinfo si{};
+    if (proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDSOCKETINFO, &si, sizeof(si)) != static_cast<int>(sizeof(si)))
+      return false;
+    if (si.psi.soi_kind != SOCKINFO_TCP) return false;
+    const auto& tcp = si.psi.soi_proto.pri_tcp;
+    return tcp.tcpsi_state == TSI_S_ESTABLISHED && ntohs(static_cast<uint16_t>(tcp.tcpsi_ini.insi_lport)) == port;
+  });
+#else
+  return !sockets_on(port, "01").empty();  // established, this end the station's
+#endif
 }
 
 // Only what is ours goes (#177): the process a record of ours names, when it is the one on the port. Another

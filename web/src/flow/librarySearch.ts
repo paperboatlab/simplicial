@@ -11,6 +11,8 @@ import { hasStepPorts } from "./flowModel.ts";
 const ORDER = ["base", "signal", "continuous", "discrete", "math", "board", "step", "string", "group", "list"];
 
 export const groupOf = (b: BlockDef) => b.group ?? "other";
+/** Which entry of the library's list a card is under (LibraryToolkit.key). */
+export const shelfOf = (x: BlockDef | SubsystemCard) => ("package" in x ? `subsystems:${x.package}` : groupOf(x));
 
 export function groupsOf(blocks: BlockDef[]): string[] {
   const rank = (g: string) => (ORDER.includes(g) ? ORDER.indexOf(g) : ORDER.length);
@@ -20,7 +22,7 @@ export function groupsOf(blocks: BlockDef[]): string[] {
 /** What the card's tag says: a step block is "step", else the station's kind. */
 export const kindWord = (b: BlockDef) => (hasStepPorts(b) ? "step" : b.kind);
 
-/** Best matches first (the kit's rank): the name starting with the query, a word of it, the name containing it, then
+/** Best matches first (the kit's rank): the name, then names that start with the query, then names with its words, then
  *  the rest (description, group, kind, ports and params). */
 export function findBlocks(blocks: BlockDef[], query: string): BlockDef[] {
   return rank(blocks, query, (b) => [
@@ -48,9 +50,11 @@ export const SHELVES = [
 ] as const;
 export type Shelf = (typeof SHELVES)[number];
 
-/** A toolkit in the library's list (the kit's Toolkit): a palette group the station offers, or an optional toolkit not
- *  installed. `count` is how many of its blocks the station offers. */
+/** A toolkit in the library's list (the kit's Toolkit): a palette group the station offers, an optional toolkit not
+ *  installed, or a package's subsystems. `count` is how many of its blocks the station offers. `key` tells it apart: a
+ *  package may bring a toolkit and subsystems under one name. */
 export type LibraryToolkit = {
+  key: string;
   name: string;
   kind: string;
   installed: boolean;
@@ -80,9 +84,10 @@ export function libraryToolkits(
   const offered = groupsOf(blocks).map((g): LibraryToolkit => {
     const count = blocks.filter((b) => groupOf(b) === g).length;
     const t = optional.get(g);
-    if (builtIn.has(g)) return { name: g, kind: "built in", installed: true, group: "Built in", count };
+    if (builtIn.has(g)) return { key: g, name: g, kind: "built in", installed: true, group: "Built in", count };
     if (t)
       return {
+        key: g,
         name: g,
         kind: "optional",
         installed: true,
@@ -92,12 +97,13 @@ export function libraryToolkits(
         repo: t.repo,
         version: known(t.version),
       };
-    return { name: g, kind: "this station", installed: true, group: "This station", count };
+    return { key: g, name: g, kind: "this station", installed: true, group: "This station", count };
   });
   const absent = [...optional.values()]
     .filter((t) => !t.installed && !offered.some((o) => o.name === t.name))
     .map(
       (t): LibraryToolkit => ({
+        key: t.name,
         name: t.name,
         kind: "optional",
         installed: false,
@@ -109,13 +115,14 @@ export function libraryToolkits(
         blocks: t.blocks,
       }),
     );
-  const packages = [...new Set(subsystems.map((c) => c.package))].map(
-    (p): LibraryToolkit => ({
-      name: p,
+  const packages = [...new Map(subsystems.map((c) => [shelfOf(c), c.package]))].map(
+    ([key, name]): LibraryToolkit => ({
+      key,
+      name,
       kind: "subsystems",
       installed: true,
       group: "Subsystems",
-      count: subsystems.filter((c) => c.package === p).length,
+      count: subsystems.filter((c) => c.package === name).length,
     }),
   );
   return [...offered, ...packages, ...absent]

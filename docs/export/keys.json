@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-keys/1",
   "app": "simplicial",
-  "version": "0.13.1",
+  "version": "0.14.1",
   "keys": [
     {
       "keys": "Ctrl N",
@@ -123,6 +123,22 @@
       "where": "window"
     },
     {
+      "keys": "Ctrl /",
+      "mac": "⌘ /",
+      "command": "block.comment",
+      "label": "Comment out",
+      "menu": null,
+      "where": "window"
+    },
+    {
+      "keys": "Ctrl Shift Y",
+      "mac": "⌘ Shift Y",
+      "command": "block.bypass",
+      "label": "Bypass",
+      "menu": null,
+      "where": "window"
+    },
+    {
       "keys": "Alt M",
       "mac": "Option M",
       "command": "view.next",
@@ -182,9 +198,10 @@
       "keys": "Ctrl K",
       "mac": "⌘ K",
       "command": "view.search",
-      "label": "Command search…",
-      "menu": "View",
-      "where": "window"
+      "label": "Search…",
+      "menu": "Help",
+      "where": "window",
+      "from": "kit"
     },
     {
       "keys": "Ctrl R",

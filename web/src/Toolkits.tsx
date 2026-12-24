@@ -71,7 +71,10 @@ export function Toolkits({
                 keep: t.required ? "This station needs it: it can't be removed" : undefined,
                 update: newerRelease(versionOf(t), t.versions),
               })),
-            empty: "No optional toolkits installed.",
+            // a guest is told of Paperboat's, the hub's and the station's own (session.cpp), not of every one there is
+            empty: GUEST
+              ? "None of this hub's or Paperboat's toolkits is installed."
+              : "No optional toolkits installed.",
             remove: connected
               ? (name) => {
                   setAsked((a) => ({ ...a, [name]: "uninstalling" }));
@@ -95,7 +98,7 @@ export function Toolkits({
             pickVersion: true,
             // the list is paperboat's (#132), from its index, which has toolkits: none listed is none found
             error:
-              connected && items.length === 0
+              connected && !GUEST && items.length === 0
                 ? "No toolkit list: Simplicial lists the toolkits Paperboat knows from its package index, and Paperboat gave none here. Check that Paperboat is installed and has fetched the index (paperboat toolkit list says why not)."
                 : undefined,
             items: items.map((t) => ({

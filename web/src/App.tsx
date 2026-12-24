@@ -85,7 +85,8 @@ import { useNews } from "./news.ts";
 import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
-import { addableBlocks, blockItems, searchItems } from "./searchItems.ts";
+import { BlockDrawing, BlockMark } from "./flow/BlockDrawing.tsx";
+import { addableBlocks, blockItems, firstSteps, pickedOn, searchItems } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
 import {
@@ -103,6 +104,7 @@ import { Variables } from "./Variables.tsx";
 import { StationPanel, useStationView } from "./station/StationPanel.tsx";
 import {
   openStation,
+  ownStation,
   remember,
   sameRunningStation,
   connectedSharedScratchpad,
@@ -146,6 +148,7 @@ import { saveBody, savedText, whyNoResults, type ResultsChoice } from "./saveRes
 import { fidelity, runTakes } from "./runNotch.ts";
 import { Toolkits } from "./Toolkits.tsx";
 import {
+  FLOW_EXISTS,
   clearRecent,
   writeFlowText,
   listSubsystems,
@@ -168,6 +171,7 @@ import {
   writeFlow,
   UnconfirmedWrite,
   writeShot,
+  stationIn,
   type Finding,
   type OpenedFile,
   type Place,
@@ -193,7 +197,7 @@ import {
   versionNote,
   type Note,
 } from "./stationLink.ts";
-import type { RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
+import type { BlockDef, RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
@@ -222,6 +226,7 @@ import {
 } from "./flowNotices.ts";
 import { useWorkspace } from "./workspace.ts";
 import { GUEST, APP_BASE, HUB_BASE, hubData } from "./hubs.ts";
+import { folderOf } from "@paperboatlab/ui/hub";
 import { useSharedHub, HubPeople } from "@paperboatlab/ui/workspace";
 import { People } from "./People.tsx";
 import { useHubPresence, filePeopleMap } from "./presence.ts";
@@ -258,6 +263,8 @@ const BARE = !OPENING.station && !OPENING.open && !OPENING.start && !WITHOUT;
 /** The station: ?station=ws://host:port, else the page's own host (the engine serves the page and the socket on one port). */
 const URL_ = WITHOUT ? "" : (OPENING.station ?? (location.host ? `ws://${location.host}` : "ws://localhost:51301"));
 const PORT = stationPortOf(URL_);
+/** This window's station was started for it: no other on its port is taken. */
+const OURS = OPENING.start ? () => ownStation(URL_) : undefined;
 const ISSUES = "https://github.com/paperboatlab/simplicial/issues/new";
 const placeFromRunning = (station: Running): Place => {
   const scratchpad = station.engine === "scratchpad" && station.path === undefined;
@@ -279,7 +286,7 @@ const BOARD_HEIGHT = 330,
   BOARD_HEIGHT_KEY = "paperboat.height:simplicial.commander.board";
 
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
-  const { state, send, subscribe, log, open: openFlow, replay, rename: renameFlow } = useEngine(URL_);
+  const { state, send, subscribe, log, open: openFlow, replay, rename: renameFlow } = useEngine(URL_, OURS);
   const notes = useToasts();
   // Podman starting, failing or lacking its machine, and a lease that runs natively (paperboat#663): said once, as toasts
   const engineEvents = useMemo(() => engineListen(subscribe), [subscribe]);
@@ -359,7 +366,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // example, else the server's (PAPERBOAT_EXAMPLE, paperboat#85), so a window opened without ?example= has it too.
   const workspace = useWorkspace(); // workspace.ts
   const { ws, setWs, home: userHome, setHome: setUserHome, recent, setRecent, hubs, setHubs, opener } = workspace;
-  const { loadRecent, hubOf, wsHub, closing: closingWs } = workspace;
+  const { loadRecent, hubOf, wsHub, closing: closingWs, known: wsKnown } = workspace;
   // The scratchpad's toolkits' WebAssembly plugins read the folder open here, read-only, and nothing else
   // (simplicial#412): it hears it once it says hello, and again whenever it changes.
   useEffect(() => {
@@ -431,7 +438,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         if (BARE && at) void openExampleStation(at).then((ok) => ok || setPending(false));
         else if (BARE) setPending(false);
       },
-      () => setPending(!!OPENING.open),
+      () => {
+        setWs((w) => w ?? null); // no answer: as with none open
+        setPending(!!OPENING.open);
+      },
     );
     loadRecent();
     void listHubs().then(setHubs);
@@ -584,6 +594,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [theirs?.id, takes]);
   const localProject = useProject(
     state.engine,
+    rootOf(file) ?? (wsKnown ? (rootOf(ws) ?? null) : undefined),
     !!state.starter.graph,
     () => flowFile({ name: state.engine }),
     [nodes, edges, state.loaded, state.engine, changes, kept, saved, runSettings],
@@ -611,6 +622,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       live: liveFlow ? sharing.history : null,
     },
     !!copyTaken.current,
+    example,
   );
   const project = liveFlow ? { ...localProject, dirty: sharing.dirty } : localProject;
   // Wait for this file’s initial projection before attaching the connector.
@@ -620,8 +632,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   });
   const { history } = project;
   /** The flow is saved: the browser's old Board layout it took, if any, has found its home. */
-  const savedProject = () => {
-    const clean = project.saved();
+  const savedProject = (to?: Root) => {
+    const clean = project.saved(to);
     if (copyTaken.current) dropBrowserLayout(copyTaken.current);
     copyTaken.current = "";
     return clean;
@@ -1187,7 +1199,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       setWs(r.workspace);
       const root = rootOf(r.workspace);
       if (!root || !r.path) throw new Error("not in a folder");
-      await saveIn(root, r.path);
+      await saveIn(root, r.path, true); // the system's dialog asked
     } catch (e) {
       failed("simplicial.msg.not-saved", e, { name: baseName(p) });
     }
@@ -1216,7 +1228,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       throw new Error("This station's .pst is no longer visible in the hub. Open the current package from Files.");
     return { ...found.found, port: running.port };
   };
-  const writeIn = async (root: Root, path: string): Promise<Note | null | false> => {
+  const writeIn = async (root: Root, path: string, replace: boolean): Promise<Note | null | false> => {
     if (example) throw new Error(READ_ONLY);
     if (liveFlow && root.hub === file?.hub && path === file?.path) {
       if (GUEST && !WITHOUT) {
@@ -1241,20 +1253,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const ticket = project.beginSave();
     let uncertain = false;
     try {
-      let f: Finding | null = null;
       let place: Place | null = null;
       if (GUEST && !WITHOUT) place = await sharedPlaceIn(root);
-      else {
+      else if (PORT) {
         const sameFile = root.hub === file?.hub && root.folder === file?.folder && path === file?.path;
-        try {
-          f = await findStation(sameFile ? { ...root, path } : { ...root, name: state.engine, version: ref.version });
-        } catch {
-          /* by name */
-        }
-        place =
-          f && "found" in f && (f.found.where === "path" || f.found.where === "workspace") && f.found.port === PORT
-            ? f.found
-            : null;
+        // none found: by name
+        place = await stationIn(root, sameFile ? { path } : { name: state.engine, version: ref.version }, PORT).catch(
+          () => null,
+        );
       }
       if (!ticket.current()) return false;
       const before =
@@ -1300,14 +1306,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       }
       if (project.copyOnly && listedAt(root, path))
         throw new Error("This draft may be missing file details. Save a copy under a new name.");
-      await writeFlow(root, path, outgoing, before, project.copyOnly);
+      await writeFlow(root, path, outgoing, before, project.copyOnly || !replace);
       if (!ticket.current()) return false;
       setOriginal(outgoing);
       setRef(station);
       keys.current.saved(state.flow, { ...root, path });
       setFile({ ...root, path });
       setUntitled(false);
-      const clean = savedProject();
+      const clean = savedProject(root);
       loadRecent();
       if (place) setHome({ ...place, at: root });
       if (!clean) return false;
@@ -1322,10 +1328,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       ticket.finish(uncertain);
     }
   };
-  const saveIn = async (root: Root, path: string) => {
+  /** `replace` false: only as a new file; one that is there is refused, and stays as it is. */
+  const saveIn = async (root: Root, path: string, replace: boolean) => {
     setFilePick(null);
     try {
-      const apart = await writeIn(root, path);
+      const apart = await writeIn(root, path, replace);
       if (apart === false) return;
       notes.show(apart ? shown(apart) : toast("simplicial.msg.saved", { name: baseName(path) }));
     } catch (e) {
@@ -1337,7 +1344,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (example) return refuse();
     const root = rootOf(file);
     if (!root || !file) return void saveFileAs();
-    void saveIn(root, file.path);
+    void saveIn(root, file.path, true);
   };
   saveNow.current = saveFile;
   // ?open=: the flow the address asks for, once the station has said hello, or without one (openOnStart.ts)
@@ -1525,6 +1532,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes,
     failed,
   });
+  /** A package's subsystem from the library: a copy, as a file from outside the hub (the package keeps the original). */
+  const placeShelved = (c: SubsystemCard, at?: { x: number; y: number }) =>
+    placeCopy(c.pss, c.id, `From the package ${c.package}: a copy, so it stays as it is when the package changes`, at);
   // another person's run is stopped after asking; your own, from whichever window, at once
   const cancel = () => {
     const run = going;
@@ -1577,7 +1587,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     failed,
   });
 
-  const picked = nodes.some((n) => n.selected && !(isBlock(n) && n.data.def.linked));
+  const picked = pickedOn(nodes);
   // The station page shows while the window has a station and no flow in front, or comes over the open flow
   // (stationPageOver); the File menu's "a file is open" is about the flow, not the page.
   const noFlow = booted && !WITHOUT && !pending && !file && !untitled;
@@ -1624,7 +1634,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       failed("simplicial.msg.not-imported", e, { name: picked.name });
     }
   };
-  const importIn = async (root: Root, path: string) => {
+  const importIn = async (root: Root, path: string, replace: boolean) => {
     const it = importing;
     setFilePick(null);
     setImporting(null);
@@ -1632,7 +1642,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const hub = hubOf(root.hub).name;
     try {
       const inHub = stationInHub(it.station, await listHub(root), GUEST);
-      await writeFlowText(root, path, it.text);
+      await writeFlowText(root, path, it.text, replace);
       const name = stem(path),
         where = importedWhere(hub, path);
       notes.show(
@@ -1731,10 +1741,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           lock,
           undo: history.canUndo,
           redo: history.canRedo,
-          copy: picked,
+          copy: !!picked,
           paste: !!flow.current?.canPaste(),
           arrange: canArrangeFlow(nodes, level),
           picked: !lock && (nodes.some((n) => n.selected) || edges.some((e) => e.selected)),
+          can: flow.current?.can,
         },
         board: arranging,
         sampleTimes: sampleOverlay,
@@ -1772,6 +1783,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         arrangeBoard,
         sampleTimes: () => setSampleOverlay((on) => !on),
         placePss,
+        block: (act) => flow.current?.act(act),
       },
     ),
     ...(GUEST
@@ -1833,8 +1845,21 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
   const blocks = useMemo(() => addableBlocks(state.blocks), [state.blocks]);
-  const blockList = blockItems(blocks, (b) => {
-    if (search?.at) flow.current?.place(b, search.at);
+  /** A block in the middle of the Flow in view. */
+  const addInMiddle = (b: BlockDef) => {
+    const r = flowBody.current?.getBoundingClientRect();
+    if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  };
+  const blockList = blockItems(blocks, {
+    // quick add: at its point; Ctrl K: in the middle, the Flow brought in view first (its page slides in)
+    place: (b) => {
+      if (search?.at) return flow.current?.place(b, search.at);
+      if (flowInView) return addInMiddle(b);
+      go("flow");
+      window.setTimeout(() => addInMiddle(b), 520);
+    },
+    lock,
+    drawn: (b) => ({ glyph: <BlockMark def={b} />, drawing: () => <BlockDrawing def={b} /> }),
   });
   // Ctrl K lists stations from this station's local catalogue or the shared hub's running stations and visible packages.
   const chooseStation = (station: Found) =>
@@ -2020,7 +2045,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
         {!booted ? (
           <StationSplash
-            ready={!!state.engine}
+            ready={!!state.starter.graph}
             onReady={() => setBooted(true)}
             onLog={showLog}
             start={start}
@@ -2203,6 +2228,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           onMask={setMaskOf}
                           fit={FIT}
                           onLocate={locate}
+                          onSubsystem={placeShelved}
                         />
                       </SavedAt.Provider>
                     </div>
@@ -2378,8 +2404,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             setNodes={setNodes}
             lock={lock}
             onClose={() => setMaskOf(null)}
-            onSave={(path) =>
-              savePss(maskOf, path).catch((e) => {
+            onSave={(path, replace) =>
+              savePss(maskOf, path, replace).catch((e) => {
+                if (e.msg === FLOW_EXISTS) return "taken" as const;
                 failed("simplicial.msg.not-saved", e, { name: path });
                 return null;
               })
@@ -2403,19 +2430,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 {},
               )}
             onAdd={(b) => {
-              // in the middle of the Flow in view, as quick add does at the cursor
-              const r = flowBody.current?.getBoundingClientRect();
-              if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+              addInMiddle(b);
               close("library");
             }}
             onPlace={(c) => {
-              // a package's subsystem: a copy, as a file from outside the hub (the package keeps the original)
               close("library");
-              placeCopy(
-                c.pss,
-                c.id,
-                `From the package ${c.package}: a copy, so it stays as it is when the package changes`,
-              );
+              placeShelved(c);
             }}
           />
         )}
@@ -2424,12 +2444,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           <HelpScope id={HELP.search}>
             <Search
               items={searchList}
+              app="simplicial"
+              picked={search.at ? undefined : picked}
               footer={search.at ? undefined : exampleFooter}
               at={search.at}
-              action={search.at ? "add here" : "run"}
+              action={search.at ? "add here" : undefined}
+              start={search.at ? undefined : firstSteps(searchList)}
               onClose={() => close("search")}
-              scopes={search.at ? [] : ["All", "Commands", "Blocks", "Variables", "Stations"]}
-              placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"}
+              placeholder={search.at ? "Add a block here" : undefined}
             />
           </HelpScope>
         )}
@@ -2437,14 +2459,17 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         <WorkflowDialogs
           ws={ws}
           wsHub={wsHub}
+          home={userHome}
           hubs={hubs}
           hubOf={hubOf}
           finding={finding}
           foundIt={foundIt}
           openIn={openFromDialog}
           saveName={file ? stem(file.path) : state.engine}
+          saveFolder={file && file.hub === wsHub?.id ? folderOf(file.path) : undefined}
           saveIn={saveIn}
           importing={importing}
+          importFolder={stationFlows?.[0] && folderOf(stationFlows[0].path)}
           importIn={importIn}
           closeImport={() => {
             setFilePick(null);
@@ -2466,7 +2491,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           dirty={dirty}
           write={() => {
             const root = rootOf(file);
-            return root && file ? writeIn(root, file.path) : null;
+            return root && file ? writeIn(root, file.path, true) : null;
           }}
           saveAs={() => void saveFileAs()}
           failed={failed}

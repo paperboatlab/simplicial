@@ -2,6 +2,7 @@
 // middle of a run that sends a lot (it breaks, they close it, or the gateway drops it when they sign out), many times;
 // another person's run starts every time. And two people, as the gateway says who they are, on one flow's run.
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -17,6 +18,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #ifndef MSG_NOSIGNAL
@@ -170,20 +172,30 @@ class Wire {
 // The solver station as `paperboat share` runs one: a process of its own, its connections only the gateway's. It
 // asks git for toolkits' versions; here git is a stand-in that takes a moment and reaches nothing.
 struct Station {
-  fs::path dir = fs::temp_directory_path() / ("pb-shared-station-" + std::to_string(::getpid()));
+  fs::path dir;
   int port = core::StationManager::find_free_port(23000, 23999);
   int pid = -1;
 
-  Station() {
-    fs::remove_all(dir);
-    fs::create_directories(dir);
+  static fs::path fresh() {
+    const fs::path at = fs::temp_directory_path() / ("pb-shared-station-" + std::to_string(::getpid()));
+    fs::remove_all(at);
+    fs::create_directories(at);
+    return at;
+  }
+  // `env`: more of its environment, over what it has of its own; `hub`: the folder it is of, a fresh one if not given.
+  explicit Station(const std::vector<std::pair<std::string, std::string>>& env = {}, const fs::path& hub = {})
+      : dir(hub.empty() ? fresh() : hub) {
     std::ofstream(dir / "git") << "#!/bin/sh\nsleep 0.05\n";
     fs::permissions(dir / "git", fs::perms::owner_all);
     const std::string path = std::getenv("PATH") ? std::getenv("PATH") : "/usr/bin:/bin";
-    pid = core::ProcessRunner::run_detached(
-        {PAPERBOAT_SOLVER_STATION, "--port", std::to_string(port)}, dir,
-        {{"PAPERBOAT_STATION_TOKEN", kToken}, {"PATH", dir.string() + ":" + path}, {"PAPERBOAT_BIN", "false"}},
-        dir / "station.log");
+    std::vector<std::pair<std::string, std::string>> all = {
+        {"PAPERBOAT_STATION_TOKEN", kToken}, {"PATH", dir.string() + ":" + path}, {"PAPERBOAT_BIN", "false"}};
+    for (const auto& given : env) {
+      std::erase_if(all, [&](const auto& own) { return own.first == given.first; });
+      all.push_back(given);
+    }
+    pid = core::ProcessRunner::run_detached({PAPERBOAT_SOLVER_STATION, "--port", std::to_string(port)}, dir, all,
+                                            dir / "station.log");
     for (int i = 0; i < 200 && !Wire(port).open(); ++i) std::this_thread::sleep_for(50ms);
   }
   ~Station() {
@@ -263,6 +275,179 @@ std::string person(const std::string& session, const std::string& name, int colo
 }
 
 }  // namespace
+
+namespace {
+
+// What a station hears of paperboatd: its control socket, with one listener, told what a test says.
+class Daemon {
+ public:
+  explicit Daemon(const fs::path& run) {
+    fs::create_directories(run);
+    const std::string at = (run / "control.sock").string();
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    REQUIRE(at.size() < sizeof addr.sun_path);
+    std::strncpy(addr.sun_path, at.c_str(), sizeof addr.sun_path - 1);
+    fd_ = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    REQUIRE(::bind(fd_, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+    REQUIRE(::listen(fd_, 4) == 0);
+  }
+  Daemon(const Daemon&) = delete;
+  Daemon& operator=(const Daemon&) = delete;
+  ~Daemon() {
+    if (listener_ >= 0) ::close(listener_);
+    ::close(fd_);
+  }
+  bool heard() {  // the station asked for the news
+    pollfd ready{fd_, POLLIN, 0};
+    if (::poll(&ready, 1, 10000) <= 0) return false;
+    listener_ = ::accept(fd_, nullptr, nullptr);
+    char buffer[256];
+    return listener_ >= 0 && ::recv(listener_, buffer, sizeof buffer, 0) > 0;
+  }
+  void say(const json& event) const {
+    const std::string line = event.dump() + "\n";
+    REQUIRE(::send(listener_, line.data(), line.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(line.size()));
+  }
+
+ private:
+  int fd_ = -1, listener_ = -1;
+};
+
+// The host of a station whose hub is `hub`: its Paperboat, beside the hub, with a toolkit of each kind. `lists`: it says
+// what a guest may be told of (`paperboat list --guest`).
+struct Host {
+  fs::path hub = Station::fresh(), dir = hub.string() + "-host";
+  json toolkits = json::array(), rows = json::array();
+
+  explicit Host(bool lists) {
+    fs::remove_all(dir);
+    fs::create_directories(dir / "app" / "engine" / "toolkit");
+    std::ofstream(dir / "app" / "commands.toml") << "";
+    toolkit("control", true, true);
+    toolkit("meshop", true, false);
+    toolkit("bench", true, true);
+    toolkit("thesis", false, true);
+    toolkit("private-index", false, false);
+    toolkit("in-hub-toml", false, true);
+    toolkit("in-a-subsystem", false, true);
+    rows.push_back({{"id", "runtime:julia"}, {"kind", "runtime"}, {"installed", true}});
+    fs::create_directories(hub / ".paperboat");
+    std::ofstream(hub / ".paperboat" / "hub.toml") << "[packages]\nin-hub-toml = \"^1.0\"\n";
+    fs::create_directories(hub / "parts");
+    std::ofstream(hub / "parts" / "arm.pss") << json{{"toolkits", json::array({{{"name", "in-a-subsystem"}}})}};
+    std::ofstream(dir / "paperboat")
+        << "#!/bin/sh\ncase \"$*\" in\n  \"toolkit list --json\") echo '" << toolkits.dump() << "' ;;\n"
+        << (lists ? "  \"list --guest " + hub.string() + " --json\") echo '" + rows.dump() + "' ;;\n" : "")
+        << "  *) exit 2 ;;\nesac\n";
+    fs::permissions(dir / "paperboat", fs::perms::owner_all);
+  }
+  Host(const Host&) = delete;
+  Host& operator=(const Host&) = delete;
+  ~Host() {
+    std::error_code ignored;
+    fs::remove_all(dir, ignored);
+  }
+  std::vector<std::pair<std::string, std::string>> env() const {
+    return {{"PAPERBOAT_BIN", (dir / "paperboat").string()},
+            {"PAPERBOAT_ROOT", (dir / "app").string()},
+            {"PAPERBOAT_RUNTIME_DIR", (dir / "run").string()}};
+  }
+
+ private:
+  // `told`: Paperboat has it in a guest's list, a row for its package as for any that brings one thing
+  void toolkit(const std::string& name, bool told, bool installed) {
+    toolkits.push_back({{"name", name}, {"kind", "optional"}, {"repo", ""}, {"commits", json::object()}});
+    if (told)
+      rows.push_back({{"id", "package:" + name}, {"kind", "package"}, {"package", name}, {"installed", installed}});
+    if (!installed) return;
+    fs::create_directories(dir / "app" / "engine" / "toolkit" / name);
+    std::ofstream(dir / "app" / "engine" / "toolkit" / name / "toolkit.toml") << "version = \"1.2.3\"\n";
+  }
+};
+
+std::vector<std::string> names(const json& toolkits) {
+  std::vector<std::string> out;
+  for (const auto& t : toolkits)
+    if (!t.value("builtin", false)) out.push_back(t.value("name", ""));
+  std::ranges::sort(out);
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("a shared station's people hear of Paperboat's toolkits, the hub's own and those its files ask for") {
+  const Host host(true);
+  Daemon daemon(host.dir / "run");
+  Station station(host.env(), host.hub);
+  REQUIRE(station.pid > 0);
+  Wire ada(station.port);
+  REQUIRE(ada.open());
+  const std::vector<std::string> all = {"bench", "control", "in-a-subsystem", "in-hub-toml", "meshop"};
+  const auto hello = ada.next({"hello"}, 10s);
+  REQUIRE(hello);
+  CHECK(names(hello->at("toolkits")) == all);
+  ada.send({{"type", "toolkit.versions"}});
+  const auto versions = ada.next({"toolkits.status"}, 10s);
+  REQUIRE(versions);
+  CHECK(names(versions->at("toolkits")) == all);
+
+  // The host changes things: what isn't the guests' to hear of is passed over in silence
+  REQUIRE(daemon.heard());
+  const auto changed = [](const char* how, const std::vector<std::string>& toolkits) {
+    json event = {{"event", "packages.changed"},
+                  {"from", "launcher"},
+                  {"added", json::array()},
+                  {"removed", json::array()},
+                  {"packages", json::array()}};
+    for (const auto& name : toolkits) {
+      event[how].push_back({{"kind", "toolkit"}, {"name", name}, {"version", "1.2.3"}});
+      event["packages"].push_back({{"name", name}, {"version", "1.2.3"}, {"was", "1.2.2"}});
+    }
+    return event;
+  };
+  daemon.say(changed("added", {"thesis"}));
+  daemon.say(changed("removed", {"private-index"}));
+  daemon.say(changed("added", {"thesis", "control"}));
+  const auto news = ada.next({"toolkits.status"}, 15s);
+  REQUIRE(news);
+  const json control = {{"name", "control"}, {"version", "1.2.3"}};
+  CHECK(
+      news->at("changed") ==
+      json{{"added", json::array({control})}, {"removed", json::array()}, {"package", nullptr}, {"from", "launcher"}});
+  CHECK(names(news->at("toolkits")) == all);
+  daemon.say(changed("removed", {"bench"}));
+  const auto bench = ada.next({"toolkits.status"}, 15s);
+  REQUIRE(bench);
+  CHECK(bench->at("changed").at("package") == json{{"name", "bench"}, {"version", "1.2.3"}, {"was", "1.2.2"}});
+
+  // and of its engine: how a runtime of Paperboat's does, not why, nor what it ran for
+  const std::string secret = "/home/ada/thesis";
+  daemon.say({{"event", "packages.native_only"},
+              {"runtime", "julia@1.11.9"},
+              {"project", secret},
+              {"packages", json::array({"Thesis"})},
+              {"message", "Thesis was added"}});
+  daemon.say({{"event", "runtime.pulling"}, {"runtime", "fortran@1.0"}});
+  daemon.say({{"event", "runtime.pull_failed"}, {"runtime", "julia@1.11.9"}, {"error", secret}});
+  daemon.say({{"event", "engine.start_failed"}, {"engine", "podman"}, {"machine", "ada"}, {"error", secret}});
+  const auto pull = ada.next({"engine.event"}, 10s), start = ada.next({"engine.event"}, 10s);
+  REQUIRE((pull && start));
+  CHECK(pull->at("event") == json{{"event", "runtime.pull_failed"}, {"runtime", "julia@1.11.9"}});
+  CHECK(start->at("event") == json{{"event", "engine.start_failed"}, {"engine", "podman"}});
+}
+
+TEST_CASE("with a Paperboat that has no list, a shared station's people hear of the toolkits the hub asks for") {
+  const Host host(false);
+  Station station(host.env(), host.hub);
+  REQUIRE(station.pid > 0);
+  Wire ada(station.port);
+  REQUIRE(ada.open());
+  const auto hello = ada.next({"hello"}, 10s);
+  REQUIRE(hello);
+  CHECK(names(hello->at("toolkits")) == std::vector<std::string>{"in-a-subsystem", "in-hub-toml"});
+  CHECK(hello->at("toolkits").at(0).at("builtin") == true);
+}
 
 TEST_CASE("a shared station's people see one run, and signing out ends it") {
   Station station;

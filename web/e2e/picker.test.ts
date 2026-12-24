@@ -235,19 +235,23 @@ test("with no file, Choose a station shows, and picking one opens it", {
 }, async () => {
   const { page, base, station, stop } = await start("picker");
   try {
-    const { cmd, run, until } = page;
+    const { cmd, run, until, key } = page;
     // as `paperboat app open simplicial` and the Launcher's Open: the page's server's address, nothing more
     await cmd("Page.navigate", { url: `${base}/` });
     await until("Choose a station", picker, 20000);
-    const row = `.stations-row .stations-url`;
+    const row = `.stations-list .hub-pick small`; // the kit's PickRow
     await until(
       "our station in the list",
       `[...document.querySelectorAll("${row}")].some((e) => e.textContent === "localhost:${station}")`,
       20000,
     );
-    await run(
-      `[...document.querySelectorAll(".stations-row")].find((b) => b.textContent.includes("localhost:${station}")).click()`,
-    );
+    // Tab reaches the row, and shows that it did: the focus ring, not only a slightly stronger border
+    const focused = `document.activeElement.closest(".stations-list .hub-pick")`;
+    const ours = `!!${focused}?.textContent.includes("localhost:${station}")`;
+    for (let i = 0; i < 20 && !(await run<boolean>(ours)); i++) await key("Tab", "Tab", 9);
+    assert.equal(await run<boolean>(ours), true, "Tab reaches our station");
+    assert.equal(await run<string>(`getComputedStyle(${focused}).outlineStyle`), "solid", "with the focus ring");
+    await run(`${focused}.click()`);
     await until(
       "the station to open",
       `location.search.includes("station=ws") && !document.querySelector(".splash") && !(${picker})`,
@@ -255,6 +259,34 @@ test("with no file, Choose a station shows, and picking one opens it", {
     );
     assert.equal(new URLSearchParams(await run<string>("location.search")).get("station"), `ws://localhost:${station}`);
   } finally {
+    await stop();
+  }
+});
+
+// A station whose hello takes longer than the 4 s an unknown port gets, as in a container (#616): held still meanwhile,
+// it listens and says nothing.
+test("a station on record that is slow to answer is waited for, never said not to be there", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const { page, base, station, run: records, stop } = await start("picker-slow");
+  const { pid } = JSON.parse(fs.readFileSync(path.join(records, `station-${station}.json`), "utf8")) as { pid: number };
+  try {
+    const { cmd, run, until } = page;
+    process.kill(pid, "SIGSTOP");
+    await cmd("Page.navigate", { url: `${base}/` });
+    await until("Choose a station", picker, 20000);
+    const notes = `[...document.querySelectorAll(".stations-note")].map((n) => n.textContent).join(" ")`;
+    await sleep(7000);
+    assert.match(await run<string>(notes), /Looking on this machine/, "still looking after 7 s");
+    process.kill(pid, "SIGCONT");
+    await until(
+      "our station in the list, with no Look again",
+      `[...document.querySelectorAll(".stations-list .hub-pick small")].some((e) => e.textContent === "localhost:${station}")`,
+      20000,
+    );
+  } finally {
+    process.kill(pid, "SIGCONT"); // a process held still doesn't end
     await stop();
   }
 });
@@ -309,6 +341,36 @@ test("another Simplicial's scratchpad on port 51301 isn't taken for this one's",
     await shots("flow-other-scratchpad");
   } finally {
     other.kill();
+    await stop();
+    fs.rmSync(theirs, { recursive: true, force: true });
+  }
+});
+
+// While the station a window started is still on its way, another Simplicial's can take its port: the window took that
+// one's flow and runs for its own, without a word (#609).
+test("a window waiting for the station it started doesn't take another Simplicial's on its port", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const { page, base, folder, env, stop } = await start("waits");
+  const theirs = fs.mkdtempSync("/tmp/pbrt-e2e-");
+  const at = await port();
+  const other = spawnStation(at, folder, { ...env, PAPERBOAT_RUNTIME_DIR: theirs });
+  const stations = [other];
+  try {
+    await waitFor("the other's station", () => hello(`ws://127.0.0.1:${at}`), 30_000);
+    const { cmd, run, until } = page;
+    const asked = new URLSearchParams({ station: `ws://localhost:${at}`, start: JSON.stringify({ name: "tiny" }) });
+    await cmd("Page.navigate", { url: `${base}/?${asked}` });
+    await until("the window to wait", `document.querySelector(".splash")`, 20000);
+    await sleep(4000); // it asks each second, and the splash hands over within one
+    assert.ok(await run<boolean>(`!!document.querySelector(".splash")`), "still waiting for its own");
+    // the other's gone, and its own is there
+    await stopAll([other]);
+    stations.push(spawnStation(at, folder, env));
+    await until("its own station", `!document.querySelector(".splash") && document.querySelector(".pg-flow")`, 30000);
+  } finally {
+    await stopAll(stations);
     await stop();
     fs.rmSync(theirs, { recursive: true, force: true });
   }
@@ -431,7 +493,7 @@ test("a python example's window opens on its own station, and it runs", {
       /"path":"remote-python"/,
     );
     assert.ok(fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0, "a lease from our paperboatd");
-    await sleep(1500); // the starter settles (projectSession.ts)
+    await until("the starter taken", `document.querySelector(".pg-flow [data-taken]")`);
     await key("r", "KeyR", 82, 2);
     await until(
       "the run to end",
@@ -556,14 +618,17 @@ test("with no file, Open .pst… on a station package opens its station", {
       180000,
     );
     await until("remote-python's hello", `document.body.innerText.includes("remote-python")`, 20000);
-    // its runtime is a lease of our paperboatd's, not of one the developer runs
-    assert.ok(fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0, "a lease from our paperboatd");
+    // its runtime is a lease of our paperboatd's, not of one the developer runs; paperboatd takes it on its own time
+    await waitFor(
+      "a lease from our paperboatd",
+      () => fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0,
+    );
     // and the picker lists it next time, as a .pst opened lately
     await cmd("Page.navigate", { url: `${base}/` });
     await until("Choose a station again", picker, 20000);
     await until(
       "the recent .pst",
-      `[...document.querySelectorAll(".stations-row")].some((b) => b.title === ${JSON.stringify(pst)})`,
+      `[...document.querySelectorAll(".stations-list .hub-pick")].some((b) => b.title === ${JSON.stringify(pst)})`,
       10000,
     );
   } finally {

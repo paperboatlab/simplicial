@@ -20,6 +20,7 @@ add_executable(paperboat_core_tests
   matrix_test.cpp
   vector_test.cpp
   run_steps_test.cpp
+  step_end_test.cpp
   model_outputs_test.cpp
   list_test.cpp
   nan_test.cpp
@@ -118,6 +119,8 @@ add_test(NAME run_core_reaches_no_host
 if(UNIX)
   # scripts/build_wasm.sh with an absolute BUILD_DIR, and a relative one (#305): a stand-in cmake, nothing built
   add_test(NAME build_wasm_takes_any_build_dir COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/build_wasm_dir_test.sh)
+  # the pinned toolchain's scripts, after an unpack that was cut off: stand-in curl and tar, nothing downloaded
+  add_test(NAME toolchain_unpacks_again COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/toolchain_unpack_test.sh)
   add_test(NAME release_opens_on_scratchpad COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/release_test.sh ${CMAKE_BINARY_DIR})
 endif()
 
@@ -287,6 +290,12 @@ string(REGEX REPLACE ".*COMPATIBILITY ([A-Za-z]+).*" "\\1" _pb_version_rule "${_
 add_test(NAME sdk_version_accepts_older_0x
   COMMAND ${CMAKE_COMMAND} "-DCOMPATIBILITY=${_pb_version_rule}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sdk-version-test"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_version_test.cmake)
+
+# A program built against the installed SDK gets the SDK's own IXWebSocket, headers and library, with its patch.
+add_test(NAME sdk_websocket
+  COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/sdk-websocket
+          -DCXX=${CMAKE_CXX_COMPILER} "-DGENERATOR=${CMAKE_GENERATOR}" -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} -DCONFIG=$<CONFIG>
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_websocket_test.cmake)
 
 # The Values deprecation reaches a station built against the installed SDK (#329): its warning is at the station's line.
 add_test(NAME sdk_station_values_deprecation

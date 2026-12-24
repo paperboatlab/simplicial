@@ -7,6 +7,8 @@ set(PIN_JSON_URL https://github.com/nlohmann/json/releases/download/v3.12.0/json
 set(PIN_JSON_SHA256 42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
 set(PIN_TOML_URL https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.4.0.tar.gz)
 set(PIN_TOML_SHA256 8517f65938a4faae9ccf8ebb36631a38c1cadfb5efa85d9a72e15b9e97d25155)
+# patched as it is fetched (patch-ixwebsocket.cmake): a new version needs the patch looked at, and the SDK's
+# sdk_websocket test; the build stops when it no longer fits
 set(PIN_IXWEBSOCKET_URL https://github.com/machinezone/IXWebSocket/archive/refs/tags/v12.1.0.tar.gz)
 set(PIN_IXWEBSOCKET_SHA256 55f3a5d3a1a2c5f19d737c24e6aced28d1200f8f5deb45ecd8e5d46f765b5288)
 set(PIN_SUNDIALS_URL https://github.com/LLNL/sundials/releases/download/v7.9.0/sundials-7.9.0.tar.gz)

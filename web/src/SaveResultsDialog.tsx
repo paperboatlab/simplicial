@@ -27,6 +27,16 @@ export const RESULTS_EXISTS = "simplicial.msg.results-exists";
 /** Its answer to a range with no sample in it (#574): said beside the range. */
 const NO_SAMPLES = "simplicial.msg.results-no-samples";
 
+/** Asked before `path`, a file already there, is written over (Save results…, Save as .pss): the kit's confirm, a danger
+ *  key and the focus on Cancel. */
+export const replaceAsk = (path: string, run: () => void): Ask => ({
+  title: "Replace the file?",
+  note: `${path.trim()} is already in this folder or hub. Replacing it can't be undone.`,
+  ok: "Replace",
+  danger: true,
+  run,
+});
+
 export type SaveResultsAsk = {
   /** A Scope's Export: that monitor first, and the time it shows (null in xy and fft). */
   monitor?: string;
@@ -90,19 +100,10 @@ export function SaveResultsDialog({
       setBusy(false);
     }
   };
-  // the kit's confirm: a danger key, the focus on Cancel. One object while it is open, so it isn't opened again each render
+  // one object while it is open, so it isn't opened again each render
   const saving = useRef(save);
   saving.current = save;
-  const replaceAsk = useMemo<Ask>(
-    () => ({
-      title: "Replace the file?",
-      note: `${path.trim()} is already in this folder or hub. Replacing it can't be undone.`,
-      ok: "Replace",
-      danger: true,
-      run: () => void saving.current(true),
-    }),
-    [path],
-  );
+  const asked = useMemo(() => replaceAsk(path, () => void saving.current(true)), [path]);
   const version = typeof __VERSION__ === "string" ? __VERSION__ : "";
   return (
     <>
@@ -110,7 +111,7 @@ export function SaveResultsDialog({
         help={HELP["run-controls"]}
         title="Save results"
         focus='input[aria-label="Name"]'
-        className="save-results"
+        className="save-run"
         wide
         onClose={() => !busy && onClose()}
         foot={why ? <span className="field-error">{why}</span> : undefined}
@@ -173,7 +174,7 @@ export function SaveResultsDialog({
           </SettingRow>
         </SettingsSection>
       </Dialog>
-      {taken && <AskDialog ask={replaceAsk} onClose={() => setTaken(false)} />}
+      {taken && <AskDialog ask={asked} onClose={() => setTaken(false)} />}
     </>
   );
 }
