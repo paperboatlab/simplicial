@@ -8,7 +8,7 @@ Write a text in capital or small letters.
 
 ## Description
 
-The Change Case block gives its text in capitals with `upper`, in small letters with `lower`, and with a capital at the start of each word with `title`. Digits and signs stay as they are.
+The Change Case block gives its text in capitals with `upper` and in small letters with `lower`. With `title` each word gets a capital at its start and small letters after it: `MOTOR on` becomes `Motor On`. Digits and signs stay as they are.
 
 Letters outside English change too: `über Öl` becomes `ÜBER ÖL`. In capitals, ß becomes SS. An apostrophe doesn't start a new word, so `title` makes `Pump's` of `pump's`.
 
