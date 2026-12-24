@@ -235,19 +235,23 @@ test("with no file, Choose a station shows, and picking one opens it", {
 }, async () => {
   const { page, base, station, stop } = await start("picker");
   try {
-    const { cmd, run, until } = page;
+    const { cmd, run, until, key } = page;
     // as `paperboat app open simplicial` and the Launcher's Open: the page's server's address, nothing more
     await cmd("Page.navigate", { url: `${base}/` });
     await until("Choose a station", picker, 20000);
-    const row = `.stations-row .stations-url`;
+    const row = `.stations-list .hub-pick small`; // the kit's PickRow
     await until(
       "our station in the list",
       `[...document.querySelectorAll("${row}")].some((e) => e.textContent === "localhost:${station}")`,
       20000,
     );
-    await run(
-      `[...document.querySelectorAll(".stations-row")].find((b) => b.textContent.includes("localhost:${station}")).click()`,
-    );
+    // Tab reaches the row, and shows that it did: the focus ring, not only a slightly stronger border
+    const focused = `document.activeElement.closest(".stations-list .hub-pick")`;
+    const ours = `!!${focused}?.textContent.includes("localhost:${station}")`;
+    for (let i = 0; i < 20 && !(await run<boolean>(ours)); i++) await key("Tab", "Tab", 9);
+    assert.equal(await run<boolean>(ours), true, "Tab reaches our station");
+    assert.equal(await run<string>(`getComputedStyle(${focused}).outlineStyle`), "solid", "with the focus ring");
+    await run(`${focused}.click()`);
     await until(
       "the station to open",
       `location.search.includes("station=ws") && !document.querySelector(".splash") && !(${picker})`,
@@ -566,7 +570,7 @@ test("with no file, Open .pst… on a station package opens its station", {
     await until("Choose a station again", picker, 20000);
     await until(
       "the recent .pst",
-      `[...document.querySelectorAll(".stations-row")].some((b) => b.title === ${JSON.stringify(pst)})`,
+      `[...document.querySelectorAll(".stations-list .hub-pick")].some((b) => b.title === ${JSON.stringify(pst)})`,
       10000,
     );
   } finally {

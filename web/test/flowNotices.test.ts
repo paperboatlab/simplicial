@@ -46,13 +46,15 @@ test("another Simplicial's scratchpad on the port: it says so and what to do", (
 
 test("E5 and a .pst: Switch, New window, Cancel", () => {
   const e5 = otherStationNotice("f", "pendulum", "cart", { switch: none, newWindow: none });
-  assert.equal(e5.title, "Open f on cart?");
-  assert.match(e5.text[0], /^This window works on pendulum\. Switch it to cart, or open f in a new window/);
-  assert.deepEqual(labels(e5), ["*Switch", "New window", "Cancel"]);
-  assert.equal(
-    openStationNotice(undefined, "x.pst", "pendulum", { switch: none, newWindow: none }).title,
-    "Open x.pst?",
+  assert.equal(e5.title, "Another station"); // a noun, as every title is (#659)
+  assert.match(
+    e5.text[0],
+    /^f is a flow on cart, and this window works on pendulum\. Switch it to cart, or open f in a new window/,
   );
+  assert.deepEqual(labels(e5), ["*Switch", "New window", "Cancel"]);
+  const pst = openStationNotice(undefined, "x.pst", "pendulum", { switch: none, newWindow: none });
+  assert.equal(pst.title, "Another station");
+  assert.match(pst.text[0], /^This window works on pendulum\. Switch it to x\.pst to see its page/);
   assert.match(
     openStationNotice({ name: "cart" }, "x.pst", "pendulum", { switch: none, newWindow: none }).text[0],
     /Switch it to cart to see its page/,

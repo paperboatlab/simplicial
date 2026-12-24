@@ -261,6 +261,25 @@ export const initial: EngineState = {
   others: {},
 };
 
+/** What samples say besides their history, which is in `traces` already (useEngine adds each as it arrives): the latest
+ *  value of each monitor, its vector's labels, and how far the run is. One new state for them all: a batch holds every
+ *  sample of 30 ms, and a copy of the maps for each cost samples × monitors (#187). */
+function sampled(s: EngineState, list: SignalMsg[]): EngineState {
+  const latest = { ...s.latest };
+  let { vectorComponents, run } = s;
+  let simTime = run?.simTime ?? 0;
+  for (const m of list) {
+    latest[m.node] = m.v;
+    if (m.components) {
+      if (vectorComponents === s.vectorComponents) vectorComponents = { ...vectorComponents };
+      vectorComponents[m.node] = m.components;
+    }
+    simTime = Math.max(simTime, m.t);
+  }
+  if (run) run = { ...run, simTime };
+  return { ...s, run, latest, vectorComponents };
+}
+
 const runOf = (s: FlowRun): FlowRun => Object.fromEntries(RUN_FIELDS.map((f) => [f, s[f]])) as FlowRun;
 const noRun = ({ traces, sceneHistory }: Stores): FlowRun => ({ ...runOf(initial), traces, sceneHistory });
 const eachRun = (others: EngineState["others"], to: (r: FlowRun) => FlowRun): EngineState["others"] =>
@@ -671,19 +690,8 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     const state: SeriesState = { name: m.name, kept: m.kept, t: m.t, v: m.v };
     return { ...s, series: { ...s.series, [m.node]: state } };
   },
-  signal: (s, m) => {
-    // Its history is in `traces` already (useEngine adds it as it arrives); here only the
-    // latest value, for readouts.
-    const latest = { ...s.latest, [m.node]: m.v };
-    const vectorComponents = m.components ? { ...s.vectorComponents, [m.node]: m.components } : s.vectorComponents;
-    const run = s.run ? { ...s.run, simTime: Math.max(s.run.simTime ?? 0, m.t) } : s.run;
-    return { ...s, run, latest, vectorComponents };
-  },
-  signals: (s, m) => {
-    let out = s;
-    for (const one of m.list) out = reduce(out, one);
-    return { ...out, traceVersion: s.traceVersion + 1 };
-  },
+  signal: (s, m) => sampled(s, [m]),
+  signals: (s, m) => ({ ...sampled(s, m.list), traceVersion: s.traceVersion + 1 }),
   log: (s, m) => {
     const logs = pushLog(s.logs, {
       level: m.level,

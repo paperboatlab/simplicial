@@ -169,6 +169,7 @@ import {
   writeFlow,
   UnconfirmedWrite,
   writeShot,
+  stationIn,
   type Finding,
   type OpenedFile,
   type Place,
@@ -1247,20 +1248,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const ticket = project.beginSave();
     let uncertain = false;
     try {
-      let f: Finding | null = null;
       let place: Place | null = null;
       if (GUEST && !WITHOUT) place = await sharedPlaceIn(root);
-      else {
+      else if (PORT) {
         const sameFile = root.hub === file?.hub && root.folder === file?.folder && path === file?.path;
-        try {
-          f = await findStation(sameFile ? { ...root, path } : { ...root, name: state.engine, version: ref.version });
-        } catch {
-          /* by name */
-        }
-        place =
-          f && "found" in f && (f.found.where === "path" || f.found.where === "workspace") && f.found.port === PORT
-            ? f.found
-            : null;
+        // none found: by name
+        place = await stationIn(root, sameFile ? { path } : { name: state.engine, version: ref.version }, PORT).catch(
+          () => null,
+        );
       }
       if (!ticket.current()) return false;
       const before =
