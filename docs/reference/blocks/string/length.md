@@ -8,10 +8,7 @@ Count the letters of a text.
 
 ## Description
 
-The Length block gives the number of letters in its text. Spaces, digits and signs count too. An empty text has 0.
-
-> [!warning] Known fault
-> A letter such as ü or é counts as two, and some other signs as three or four. Use the block only for texts with the letters A to Z, digits and plain signs.
+The Length block gives the number of letters in its text. Spaces, digits and signs count too, and so do letters outside English: `Grüße` has 5. An empty text has 0.
 
 ## Examples
 
@@ -43,6 +40,10 @@ The display shows 7. A [[reference/blocks/base/compare|Compare]] behind it can t
 | --- | --- |
 | Flows | Signal flows and step flows |
 | Direct feedthrough | Yes |
+
+## Tips
+
+- An accent can be stored as a character of its own, as in some files from a Mac. Then é counts as two letters.
 
 ## See also
 

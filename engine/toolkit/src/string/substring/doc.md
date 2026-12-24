@@ -6,9 +6,6 @@ The Substring block gives `length` letters of its text, from the place `start` o
 
 With `length` below 0 the piece goes to the end of the text. A piece that would go beyond the end stops there.
 
-> [!warning] Known fault
-> A letter such as ü or é counts as two or more, and a cut in the middle of one stops the run with an error. Cut such texts with [[split]] instead.
-
 ## Examples
 
 ### Take a date apart
