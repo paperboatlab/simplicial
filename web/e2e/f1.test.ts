@@ -35,7 +35,7 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
     await cmd("Page.addScriptToEvaluateOnNewDocument", {
       source: "window.open = (url) => { window.__opened = String(url); return null; };",
     });
-    // a flow on its station (as file.test.ts opens one): its panels; then closed (Ctrl W), the Start page
+    // a flow on its station (as file.test.ts opens one): its panels; then closed (Ctrl W), the station page
     await cmd("Page.navigate", { url: app.url("loop.psf") });
     await until(
       "the flow on its station",
@@ -108,7 +108,7 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
       "the refusal's toast",
       `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Can't change the workspace"))`,
     ).catch(async (e: Error) => {
-      // what there is instead: the toasts, a dialog, the Start page's opening
+      // what there is instead: the toasts, a dialog, the station page's opening
       const seen =
         await run<string>(`JSON.stringify({ toasts: [...document.querySelectorAll(".toast")].map((t) => t.textContent),
           dialogs: [...document.querySelectorAll("[role=dialog], dialog")].map((d) => d.textContent?.slice(0, 200)),
