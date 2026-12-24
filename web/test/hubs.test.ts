@@ -1,7 +1,7 @@
 // File › Open and Save as through the hubs: what the page's server says, as the kit's picker takes it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listExamples, openExample, parseFlow, stem, toEntries, toHub } from "../src/hubs.ts";
+import { listExamples, openExample, parseFlow, stationIn, stem, toEntries, toHub } from "../src/hubs.ts";
 import { hubTrouble, MISSING_FOLDER, NOT_A_HUB } from "@paperboatlab/ui/hub";
 
 test("a served hub row becomes the kit's; a gone one says so", () => {
@@ -113,4 +113,40 @@ test("settings: the flush sends the picks not yet written as a keepalive POST th
   assert.equal(sent[0].init.keepalive, true, "outlives the page");
   assert.equal(new Headers(sent[0].init.headers).get("X-Paperboat-Page"), "1");
   assert.equal(sent[0].init.body, '{"theme":"dark"}');
+});
+
+test("the window's station in a hub is the copy it runs, not the newest of its name (#657)", async () => {
+  const real = globalThis.fetch;
+  const asked: string[] = [];
+  const found = (where: string, path: string, port?: number) => ({ found: { where, path, name: "tiny", port } });
+  try {
+    globalThis.fetch = (async (url: string) => {
+      const u = new URL(url, "http://page");
+      asked.push(`${u.pathname.split("/").pop()} ${u.searchParams.get("path") ?? u.searchParams.get("name")}`);
+      if (!u.pathname.endsWith("/find"))
+        return Response.json([
+          { path: "flows/loop.psf", kind: "file", station: { name: "tiny" }, parent: "a/tiny.pst" },
+          { path: "a/tiny.pst", kind: "file", station: { name: "tiny" } },
+          { path: "b/other.pst", kind: "file", station: { name: "other" } },
+          { path: "b/tiny.pst", kind: "file", station: { name: "tiny" } },
+        ]);
+      const path = u.searchParams.get("path");
+      if (u.searchParams.get("name") === "lone") return Response.json(found("running", "/elsewhere/lone", 51301));
+      if (path === "flows/loop.psf") return Response.json(found("path", "a/tiny.pst"));
+      return Response.json(
+        path ? found("path", path, path === "b/tiny.pst" ? 51302 : undefined) : found("workspace", "a/tiny.pst"),
+      );
+    }) as typeof fetch;
+    const hub = { hub: "furuta" };
+    assert.equal((await stationIn(hub, { name: "tiny" }, 51302))?.path, "b/tiny.pst");
+    assert.deepEqual(asked.splice(0), ["find tiny", "files null", "find b/tiny.pst"]);
+    assert.equal(await stationIn(hub, { name: "tiny" }, 51303), null); // none of them runs there
+    asked.length = 0;
+    // a flow that says which one it is on, and a station that isn't in the hub: the first answer is the answer
+    assert.equal(await stationIn(hub, { path: "flows/loop.psf" }, 51302), null);
+    assert.equal(await stationIn(hub, { name: "lone" }, 51301), null);
+    assert.deepEqual(asked, ["find flows/loop.psf", "find lone"]);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

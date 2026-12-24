@@ -338,26 +338,68 @@ export type Stored = {
    *  what its canvas showed and wrote nothing here (#630). */
   copyOnly?: boolean;
   project: StationFlow | StationFlow0;
+  /** When it was first offered back. Work nobody took goes KEPT_FOR after that, and never before it was offered. */
+  offered?: number;
+  /** An older version kept all of a place's work together: what was there before this one. */
+  older?: Stored;
 };
 
+/** How long work that was offered, and neither restored nor discarded, is still kept and offered: 90 days. */
+export const KEPT_FOR = 90 * 24 * 3600 * 1000;
+
 /** Where unsaved work on this station is kept: apart for each hub and folder, whose files may have the same names. With
- *  neither (`at` null), by the station alone, as an older version kept all of it. */
+ *  neither (`at` null), by the station alone. */
 export const autosaveKey = (engine: string, at: Root | null) =>
   `simplicial.autosave:${engine}${!at ? "" : at.hub ? `:hub:${at.hub}` : `:folder:${at.folder}`}`;
+/** And in that place (`place`: autosaveKey's), apart for each window, so that none writes over another's: `window`'s id
+ *  and which of its own it is, for one that comes to the place again. */
+export const windowKey = (place: string, window: string, nth: number) => `${place}:window:${window}.${nth}`;
 
 const isStored = (v: unknown): v is Stored =>
   isObj(v) && isText(v.name) && isNum(v.savedAt) && isObj(v.project) && "flow" in v.project;
 
-/** The unsaved work of the last session on this station and in this place (`key`: autosaveKey's), kept as it happens. */
+/** Unsaved work under its key, kept as it happens. */
 export const loadAutosave = (key: string): Stored | undefined => read(key, isStored);
-export const saveAutosave = (key: string, s: Omit<Stored, "placed">) => write(key, { ...s, placed: true });
+export const saveAutosave = (key: string, s: Stored) => write(key, s);
 export const clearAutosave = (key: string) => write(key, undefined);
-/** What to offer back in a place: its own unsaved work, else what an older version kept for this station, which doesn't
- *  say what folder its file is in (`placed` missing). `from`: where it is kept. */
-export function keptWork(engine: string, key: string): { work: Stored; from: string } | undefined {
-  const own = loadAutosave(key);
-  if (own) return { work: own, from: key };
-  const from = autosaveKey(engine, null);
-  const old = loadAutosave(from);
-  return old && !old.placed ? { work: old, from } : undefined;
+
+/** Unsaved work found in a place: its key, and the window that kept it ("": an older version's, which didn't say). */
+export type Kept = { key: string; window: string; savedAt: number };
+
+/** All the unsaved work to offer back in a place, the newest first. With it what an older version kept for this station,
+ *  which doesn't say what folder its file is in (`placed` missing). */
+export function keptWork(engine: string, place: string, now = Date.now()): Kept[] {
+  apart(place);
+  const found: Kept[] = [];
+  const add = (key: string, window: string) => {
+    const work = loadAutosave(key);
+    if (!work) return;
+    if (work.offered !== undefined && now - work.offered > KEPT_FOR) clearAutosave(key);
+    else found.push({ key, window, savedAt: work.savedAt });
+  };
+  const start = `${place}:window:`;
+  for (const key of storedKeys()) {
+    const id = key.startsWith(start) && /^([\w-]*)\.\d+$/.exec(key.slice(start.length));
+    if (id) add(key, id[1]);
+  }
+  const station = autosaveKey(engine, null);
+  if (!loadAutosave(station)?.placed) add(station, "");
+  return found.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** What an older version kept in a place, all of it together, gets a key for each, as a window's own has. */
+function apart(place: string) {
+  const all = loadAutosave(place);
+  if (!all?.placed) return;
+  clearAutosave(place); // first: the browser may not have room for both
+  for (let s: Stored | undefined = all; s; s = s.older)
+    saveAutosave(windowKey(place, "", s.savedAt), { ...s, older: undefined });
+}
+
+function storedKeys(): string[] {
+  try {
+    return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "");
+  } catch {
+    return []; // storage blocked: nothing is kept
+  }
 }

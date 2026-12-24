@@ -46,7 +46,7 @@ namespace {
 // request held that long would hold one of the server's few threads. POST answers 202 {id} at once (the same id while
 // that package@version is still being installed: one CLI, not two); GET /__paperboat/package/install?id= says how it
 // goes, {state: working|done|failed, line (the CLI's latest), error (its words, when it failed)}, and the page waits on
-// it. The last 32 are kept; one stops after 30 minutes, as before.
+// it. The last 32 are kept, and any that still works; one stops after 30 minutes, as before.
 struct PackageJob {
   std::string package, version, state = "working", line, error;
   int installed = -1;  // how many add-ons it put in, from its --json answer (a made package's install); -1: not said
@@ -84,6 +84,13 @@ json json_at_end(const std::vector<std::string>& lines) {
   return json(json::value_t::discarded);
 }
 
+// Why the CLI refused, in its own words: with --json its answer on stdout, {"error": …}, and nothing on stderr; else what
+// it wrote on stderr.
+std::string why_refused(const std::string& cli, const json& answer, const std::string& stderr_text) {
+  if (answer.is_object() && answer.contains("error") && answer["error"].is_string()) return answer["error"];
+  return stderr_text.empty() ? "can't run " + cli : stderr_text;
+}
+
 // One install in the background: `name`@`version` from where packages are found, or a made package's folder (`name`
 // the folder, no version: `package install --from <folder>`, with `--hub` when it was made in the hub).
 int start_package_install(const std::string& cli, const std::string& name, const std::string& version,
@@ -98,14 +105,15 @@ int start_package_install(const std::string& cli, const std::string& name, const
     if (j.package == name && j.version == version && j.state == "working") return id;
   const int id = package_jobs_next++;
   package_jobs[id] = PackageJob{name, version, "working", "", ""};
-  while (package_jobs.size() > 32) package_jobs.erase(package_jobs.begin());
+  for (auto it = package_jobs.begin(); package_jobs.size() > 32 && it != package_jobs.end();)
+    it = it->second.state == "working" ? std::next(it) : package_jobs.erase(it);
   std::thread([argv, id]() {
     const std::string& program = argv.front();
     const auto set = [&](auto&& change) {
       std::lock_guard l(package_jobs_lock);
       if (const auto it = package_jobs.find(id); it != package_jobs.end()) change(it->second);
     };
-    std::string said;  // its stderr: a refusal's words
+    std::string said;  // its stderr
     std::vector<std::string> out;  // its stdout: with --json, its answer at the end
     // nothing it throws may leave the thread: that ends the page server
     try {
@@ -145,9 +153,7 @@ int start_package_install(const std::string& cli, const std::string& name, const
           j.installed = static_cast<int>(answer["installed"].size());
         if (code == 0 && !late) return void(j.state = "done");
         j.state = "failed";
-        j.error = late           ? "paperboat package install: no answer in 30 minutes"
-                  : said.empty() ? "can't run " + program
-                                 : said;
+        j.error = late ? "paperboat package install: no answer in 30 minutes" : why_refused(program, answer, said);
       });
     } catch (const std::exception& e) {
       set([&](PackageJob& j) { j.state = "failed", j.error = std::string("the install stopped: ") + e.what(); });
@@ -369,7 +375,7 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
   };
   const auto cli_said = [&](const ProcessResult& r) {
     return refuse(502, say("simplicial.msg.paperboat-said",
-                           {{"why", r.stderr_text.empty() ? "can't run " + cli : r.stderr_text}}));
+                           {{"why", why_refused(cli, json::parse(r.stdout_text, nullptr, false), r.stderr_text)}}));
   };
   if (path == "/__paperboat/package/make") {
     // {name, files: [paths in the folder or hub], dry?, to? (the folder it goes in; none in a hub: its packages/), license?}
@@ -453,8 +459,7 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
                                            std::chrono::seconds(60));
     const json rows = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
     if (rows.is_array()) return respond(200, "application/json", rows.dump());
-    return refuse(502, say("simplicial.msg.paperboat-said",
-                           {{"why", r.stderr_text.empty() ? "can't run " + cli : r.stderr_text}}));
+    return cli_said(r);
   }
   const std::string name = query(request->uri, "package"), version = query(request->uri, "version");
   const auto word = [](const std::string& w, const char* also) {

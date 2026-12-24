@@ -261,6 +261,25 @@ export const initial: EngineState = {
   others: {},
 };
 
+/** What samples say besides their history, which is in `traces` already (useEngine adds each as it arrives): the latest
+ *  value of each monitor, its vector's labels, and how far the run is. One new state for them all: a batch holds every
+ *  sample of 30 ms, and a copy of the maps for each cost samples × monitors (#187). */
+function sampled(s: EngineState, list: SignalMsg[]): EngineState {
+  const latest = { ...s.latest };
+  let { vectorComponents, run } = s;
+  let simTime = run?.simTime ?? 0;
+  for (const m of list) {
+    latest[m.node] = m.v;
+    if (m.components) {
+      if (vectorComponents === s.vectorComponents) vectorComponents = { ...vectorComponents };
+      vectorComponents[m.node] = m.components;
+    }
+    simTime = Math.max(simTime, m.t);
+  }
+  if (run) run = { ...run, simTime };
+  return { ...s, run, latest, vectorComponents };
+}
+
 const runOf = (s: FlowRun): FlowRun => Object.fromEntries(RUN_FIELDS.map((f) => [f, s[f]])) as FlowRun;
 const noRun = ({ traces, sceneHistory }: Stores): FlowRun => ({ ...runOf(initial), traces, sceneHistory });
 const eachRun = (others: EngineState["others"], to: (r: FlowRun) => FlowRun): EngineState["others"] =>
@@ -671,19 +690,8 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     const state: SeriesState = { name: m.name, kept: m.kept, t: m.t, v: m.v };
     return { ...s, series: { ...s.series, [m.node]: state } };
   },
-  signal: (s, m) => {
-    // Its history is in `traces` already (useEngine adds it as it arrives); here only the
-    // latest value, for readouts.
-    const latest = { ...s.latest, [m.node]: m.v };
-    const vectorComponents = m.components ? { ...s.vectorComponents, [m.node]: m.components } : s.vectorComponents;
-    const run = s.run ? { ...s.run, simTime: Math.max(s.run.simTime ?? 0, m.t) } : s.run;
-    return { ...s, run, latest, vectorComponents };
-  },
-  signals: (s, m) => {
-    let out = s;
-    for (const one of m.list) out = reduce(out, one);
-    return { ...out, traceVersion: s.traceVersion + 1 };
-  },
+  signal: (s, m) => sampled(s, [m]),
+  signals: (s, m) => ({ ...sampled(s, m.list), traceVersion: s.traceVersion + 1 }),
   log: (s, m) => {
     const logs = pushLog(s.logs, {
       level: m.level,
@@ -792,8 +800,10 @@ const RETRY_MS = 1000;
  * goes away; on reconnect the station resends catalog, scene and starter graph. To the same station only: its hello
  * says who it is (`server`, new each start, kept by a restart), and another on the address (another session's
  * scratchpad, another Paperboat home's) is taken no further. The kit's ServerGone says so (#395).
+ * `ours`: whether what answers is the station this window started, asked before each try until it said hello once:
+ * while a slow one starts, another Simplicial's can take its port (#609). One function for the page's life.
  */
-export function useEngine(url: string) {
+export function useEngine(url: string, ours?: () => Promise<boolean>) {
   // Each flow's run has its own stores; the reducer only carries them along.
   const stores = useRef(new Map<string, Stores>());
   const storesOf = useCallback((flow: string): Stores => {
@@ -851,10 +861,18 @@ export function useEngine(url: string) {
       pending = [];
       dispatch({ type: "flow.message", flow: pendingFlow, msg: { type: "signals", list } });
     };
+    let greeted = false;
+    const again = () => {
+      if (stopped) return;
+      dispatch({ type: "connection", value: "closed" });
+      retry = window.setTimeout(connect, RETRY_MS);
+    };
     // Live variables from Julix come on the WebSocket: the station sends them as a client opens and whenever
     // they change (#175).
-    const connect = () => {
+    const connect = async () => {
       if (serverReplaced(url)) return;
+      if (ours && !greeted && !(await ours())) return again();
+      if (stopped) return;
       const ws = new WebSocket(url);
       socket.current = ws;
       heard.current = null;
@@ -875,6 +893,7 @@ export function useEngine(url: string) {
             dispatch({ type: "connection", value: "open" });
           }
           if (msg.type === "hello") {
+            greeted = true;
             me.current = msg.person;
             router.current.hello(msg.person);
             if (named.current) showing();
@@ -914,14 +933,12 @@ export function useEngine(url: string) {
       };
       ws.onclose = () => {
         if (heard.current === ws) heard.current = null;
-        if (stopped) return;
-        dispatch({ type: "connection", value: "closed" });
-        retry = window.setTimeout(connect, RETRY_MS);
+        again();
       };
     };
     dispatch({ type: "reset" });
     if (!url) return; // a flow opened without a station (?nostation): nothing to connect to
-    connect();
+    void connect();
     return () => {
       stopped = true;
       if (frame !== undefined) cancelAnimationFrame(frame);
@@ -934,7 +951,7 @@ export function useEngine(url: string) {
         ws.close();
       }
     };
-  }, [url, storesOf, tell, showing]);
+  }, [url, ours, storesOf, tell, showing]);
 
   // Julix's variables through the page's server, which Julix shares with as with a station: the page has them with no
   // station, and its station gets them as soon as it connects (a station Julix hasn't found yet, or never will).

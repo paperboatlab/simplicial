@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-messages/1",
   "app": "simplicial",
-  "version": "0.13.1",
+  "version": "0.14.1",
   "messages": [
     {
       "id": "simplicial.msg.station-lost",
@@ -878,6 +878,14 @@
       "fix": "Choose a .pst, or an unpackaged station."
     },
     {
+      "id": "simplicial.msg.package-changed",
+      "level": "error",
+      "from": "server",
+      "title": "The selected package changed while it was opening. Choose the current package again.",
+      "meaning": "The .pst was replaced after the page listed it, so its station wasn't started.",
+      "fix": "Choose the package again: the one that is there now is started."
+    },
+    {
       "id": "simplicial.msg.no-installed-station",
       "level": "error",
       "from": "server",
@@ -1101,6 +1109,17 @@
       },
       "meaning": "Save results never writes over a file unasked: the engine answers that the name is taken and writes nothing, and the page asks whether to replace it.",
       "fix": "Replace the file when asked, or give another name."
+    },
+    {
+      "id": "simplicial.msg.flow-exists",
+      "level": "error",
+      "from": "server",
+      "title": "{name} already exists",
+      "params": {
+        "name": "the file's name"
+      },
+      "meaning": "A flow that came in under this name since the list was read is never written over unasked: nothing was written.",
+      "fix": "Import or save it again: the list has the new flow now, and Replace writes over it. Or give another name."
     },
     {
       "id": "simplicial.msg.file-read-only",

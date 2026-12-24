@@ -49,6 +49,10 @@ if [ "$(sha256 "$archive")" != "$sha" ]; then
   exit 1
 fi
 if [ ! -d "$dir/$name" ]; then
-  if [ "$ext" = zip ]; then unzip -q "$archive" -d "$dir"; else tar -xf "$archive" -C "$dir"; fi
+  # in a folder beside it, moved into place at the end: an unpack that is cut off leaves no tree
+  part=$(mktemp -d "$dir/.unpack.XXXXXX")
+  trap 'rm -rf "$part"' EXIT
+  if [ "$ext" = zip ]; then unzip -q "$archive" -d "$part"; else tar -xf "$archive" -C "$part"; fi
+  [ -d "$dir/$name" ] || mv "$part/$name" "$dir/$name"  # there by now: another run's
 fi
 echo "$dir/$name"

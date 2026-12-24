@@ -297,7 +297,7 @@ test("an example opened where it is is read-only: no save, no edit, a run writes
       "the example banner",
       `document.querySelector(".example-banner")?.textContent.startsWith("00 Loop This example is read-only.")`,
     );
-    await sleep(1500); // the opened flow settles (projectSession.ts)
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`);
     assert.equal(
       await run<boolean>(
         `[...document.querySelectorAll(".pg-flow .key")].find((k) => k.textContent.includes("Add block"))?.disabled`,

@@ -18,6 +18,7 @@ export function MakePackage({
   root,
   rootPath,
   hub,
+  home,
   apps,
   show,
   pickFolder,
@@ -30,6 +31,8 @@ export function MakePackage({
   rootPath: string;
   /** The hub's name, when the page works in one: Where offers its packages/ first. */
   hub?: string;
+  /** The home folder, said as ~; none in a shared hub, whose people never see the host's. */
+  home?: string;
   /** An app's label by its manifest name: "Subsystems · Simplicial". */
   apps: Readonly<Record<string, string>>;
   show: Show;
@@ -62,6 +65,7 @@ export function MakePackage({
       paths={paths}
       root={rootPath}
       hub={hub}
+      home={home}
       apps={apps}
       lead={MAKE_LEAD}
       licenceHint={makeLicenceHint}

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(paperboat VERSION 0.13.1 LANGUAGES CXX)  # the one version: --version, packages, and the v<version> release tag
+project(paperboat VERSION 0.14.1 LANGUAGES CXX)  # the one version: --version, packages, and the v<version> release tag
 set(PAPERBOAT_PRERELEASE "")  # "" for a stable release; the tag is v<VERSION>[-<PRERELEASE>] (GUIDELINES §9, Versioning)
 set(PAPERBOAT_VERSION "${PROJECT_VERSION}")
 if(PAPERBOAT_PRERELEASE)
@@ -138,11 +138,21 @@ endif()
 if(NOT PAPERBOAT_CORE_ONLY)
 set(USE_TLS OFF CACHE BOOL "" FORCE)
 set(USE_ZLIB OFF CACHE BOOL "" FORCE)
-set(IXWEBSOCKET_INSTALL ${PAPERBOAT_INSTALL} CACHE BOOL "" FORCE)  # the SDK links it: core uses it privately
+# The SDK links it: core uses it privately. Its headers and library are installed as patched here, and
+# PaperboatConfig.cmake takes no other copy; a new version needs the patch looked at (cmake/pins.cmake).
+set(IXWEBSOCKET_INSTALL ${PAPERBOAT_INSTALL} CACHE BOOL "" FORCE)
 pinned_url(ixwebsocket_url IXWEBSOCKET)
+# A changed patch reaches a build folder that has the one before: the folder is configured again, and the source is
+# unpacked and patched in a folder named after the patch. In the one before, it would find what that patch wrote.
+set(ixwebsocket_patch ${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch-ixwebsocket.cmake)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ixwebsocket_patch})
+file(SHA256 ${ixwebsocket_patch} ixwebsocket_patch_id)
+string(SUBSTRING ${ixwebsocket_patch_id} 0 8 ixwebsocket_patch_id)
 FetchContent_Declare(ixwebsocket SYSTEM  # SYSTEM goes right after the name: CMake 3.25 reads it at the end as a URL
   URL ${ixwebsocket_url}
-  URL_HASH SHA256=${PIN_IXWEBSOCKET_SHA256})
+  URL_HASH SHA256=${PIN_IXWEBSOCKET_SHA256}
+  SOURCE_DIR ${FETCHCONTENT_BASE_DIR}/ixwebsocket-src-${ixwebsocket_patch_id}
+  PATCH_COMMAND ${CMAKE_COMMAND} -P ${ixwebsocket_patch})
 FetchContent_MakeAvailable(ixwebsocket)
 endif()
 
@@ -424,8 +434,9 @@ if(PAPERBOAT_BUILD_TESTS)  # core-only: the run core's tests alone (tests/CMakeL
   FetchContent_MakeAvailable(Catch2)
   add_subdirectory(tests)
 endif()
-# paperboat_bench (#258): the engine's benchmark fixtures; its digests are a test (bench_identity).
-option(PAPERBOAT_BUILD_BENCH "Build paperboat_bench, the engine's benchmark (engine/bench)" ${PROJECT_IS_TOP_LEVEL})
+# paperboat_bench (#258): the engine's benchmark fixtures; its digests are a test (bench_identity), so it is built with
+# the tests, and not for a release (#328). scripts/bench.sh asks for it.
+option(PAPERBOAT_BUILD_BENCH "Build paperboat_bench, the engine's benchmark (engine/bench)" ${PAPERBOAT_BUILD_TESTS})
 if(PAPERBOAT_BUILD_BENCH)
   add_subdirectory(bench)
 endif()

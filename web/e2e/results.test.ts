@@ -60,6 +60,10 @@ function readBack(file: string): Read {
 }
 
 const SCOPE = `document.querySelector(".pg-board figure.scope")`;
+/** The Scope's plot with the run drawn to its end (`end` s): a run says done before the plot is there, and the plot is
+ *  made before the samples are in it. */
+const drawn = (end: number) =>
+  `${SCOPE}?.querySelector(".u-over") && Number(${SCOPE}.querySelector(".pb-results")?.dataset.span?.split(" ")[1]) >= ${end}`;
 const setName = (page: Page, value: string) =>
   page.run(`(() => { const i = document.querySelector('.save-run input[aria-label="Name"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${JSON.stringify(value)});
@@ -100,22 +104,23 @@ test("Save results: the run's results saved and read back; the Scope's settings,
 
     await page.key("r", "KeyR", 82, CTRL);
     await until("the run's end", `document.querySelector(".run-state")?.dataset.status === "done"`, 60000);
+    await until("the Scope's plot of the run", drawn(FLOW.run.duration));
 
     // the layout's Scope settings, read as they were saved: input b hidden, no grid, a 2 s window
     await until("the Scope's legend", `${SCOPE}.querySelector(".scope-legend .scope-entry")`);
     assert.equal(await run<number>(`${SCOPE}.querySelectorAll(".scope-legend .scope-entry.off").length`), 1);
     await click(".pg-board .scope-keys button", "⋯");
-    await until("the Scope's ⋯", `${SCOPE}.querySelector(".scope-pop")`);
-    assert.equal(await run<string>(`${SCOPE}.querySelector('.scope-pop input[type="number"]').value`), "2");
+    await until("the Scope's ⋯", `document.querySelector(".scope-pop")`);
+    assert.equal(await run<string>(`document.querySelector('.scope-pop input[type="number"]').value`), "2");
     assert.equal(
       await run<boolean>(
-        `[...${SCOPE}.querySelectorAll(".scope-pop label")].find((l) => l.textContent.trim() === "grid").querySelector("input").checked`,
+        `[...document.querySelectorAll(".scope-pop label")].find((l) => l.textContent.trim() === "grid").querySelector("input").checked`,
       ),
       false,
     );
     // its Export is the kit's, with Save results… in place of the plot's Results items
     const items = await run<string[]>(
-      `[...${SCOPE}.querySelectorAll(".scope-pop .opt")].map((b) => b.textContent.trim())`,
+      `[...document.querySelectorAll(".scope-pop .opt")].map((b) => b.textContent.trim())`,
     );
     const mac = shortcutModifier().key === "Meta";
     for (const item of [
@@ -131,7 +136,7 @@ test("Save results: the run's results saved and read back; the Scope's settings,
       false,
     );
     await click(".pg-board .scope-keys button", "⋯");
-    await until("the Scope's ⋯ closed", `!${SCOPE}.querySelector(".scope-pop")`);
+    await until("the Scope's ⋯ closed", `!document.querySelector(".scope-pop")`);
 
     // the Scope on the Board: C its cursors and readout, Z the zoom tool (Esc back), T its trigger
     const press = async (key: string, code: string, vk: number) => {
@@ -152,23 +157,23 @@ test("Save results: the run's results saved and read back; the Scope's settings,
       if (await run<boolean>(`!!${triggerKey}`))
         return run<boolean>(`${triggerKey}.getAttribute("aria-pressed") === "true"`);
       await click(".pg-board .scope-keys button", "⋯");
-      await until("the Scope's ⋯", `${SCOPE}.querySelector(".scope-pop")`);
+      await until("the Scope's ⋯", `document.querySelector(".scope-pop")`);
       const on = await run<boolean>(
-        `[...${SCOPE}.querySelectorAll(".scope-pop .opt")].find((b) => b.textContent.trim() === "trigger").classList.contains("on")`,
+        `[...document.querySelectorAll(".scope-pop .opt")].find((b) => b.textContent.trim() === "trigger").classList.contains("on")`,
       );
       await click(".pg-board .scope-keys button", "⋯");
-      await until("the Scope's ⋯ closed", `!${SCOPE}.querySelector(".scope-pop")`);
+      await until("the Scope's ⋯ closed", `!document.querySelector(".scope-pop")`);
       return on;
     };
     const triggerMenu = async () => {
       await press("t", "KeyT", 84);
-      await until("the trigger's menu", `${SCOPE}.querySelector('.scope-pop[aria-label="Trigger"]')`);
+      await until("the trigger's menu", `document.querySelector('.scope-pop[aria-label="Trigger"]')`);
     };
     await triggerMenu();
-    await click(".pg-board .scope-pop .opt", "rising");
+    await click(".scope-pop .opt", "rising");
     await waitFor("the trigger on", () => triggerOn());
-    if (!(await run<boolean>(`!!${SCOPE}.querySelector('.scope-pop[aria-label="Trigger"]')`))) await triggerMenu();
-    await click(".pg-board .scope-pop .opt", "No trigger");
+    if (!(await run<boolean>(`!!document.querySelector('.scope-pop[aria-label="Trigger"]')`))) await triggerMenu();
+    await click(".scope-pop .opt", "No trigger");
     await waitFor("the trigger off", async () => !(await triggerOn()));
 
     // Run › Save results (Ctrl Alt S): every monitor, the whole run, into the folder
@@ -209,8 +214,8 @@ test("Save results: the run's results saved and read back; the Scope's settings,
       modifiers: CTRL,
     });
     await click(".pg-board .scope-keys button", "⋯");
-    await until("the Scope's ⋯", `${SCOPE}.querySelector(".scope-pop")`);
-    await click(".pg-board .scope-pop .opt", "Save results…");
+    await until("the Scope's ⋯", `document.querySelector(".scope-pop")`);
+    await click(".scope-pop .opt", "Save results…");
     await until("Save results", `document.querySelector(".save-run")`);
     assert.equal(await checked(page, "Every monitor"), false);
     assert.deepEqual(
@@ -248,10 +253,11 @@ test("Save results: the run's results saved and read back; the Scope's settings,
 });
 
 const DIALOG = `document.querySelector(".save-run")`;
-/** Where focus is, as a word: the dialog's field or key by its name, or "outside" when it is not in a dialog. */
+/** Where focus is, as a word: the dialog's field or key by its name, "a toast" (they stand over a dialog, and Tab goes
+ *  on to their keys after its own), or "outside". */
 const focused = (page: Page) =>
   page.run<string>(
-    `(() => { const a = document.activeElement; return a && a.closest(".dialog") ? (a.getAttribute("aria-label") || (a.querySelector("kbd") ? a.firstChild.textContent : a.textContent).trim() || a.tagName) : "outside"; })()`,
+    `(() => { const a = document.activeElement; return a?.closest(".toasts") ? "a toast" : a && a.closest(".dialog") ? (a.getAttribute("aria-label") || (a.querySelector("kbd") ? a.firstChild.textContent : a.textContent).trim() || a.tagName) : "outside"; })()`,
   );
 
 test("Save results: the kit's parts in light and dark, a modal, and a taken name asks before it is replaced (#554)", {
@@ -316,16 +322,20 @@ test("Save results: the kit's parts in light and dark, a modal, and a taken name
       await until("the monitors gone", `!${DIALOG}.querySelector('[aria-label="Monitors"]')`);
     }
 
-    // focus starts in the name, and Tab goes round inside the dialog, forward and back
+    // focus starts in the name, and Tab goes round the dialog and the toast over it, forward and back, never to the page
     assert.equal(await focused(page), "Name");
-    const seen = new Set<string>();
+    const went: string[] = [];
     for (let i = 0; i < 12; i++) {
       await page.key("Tab", "Tab", 9);
-      const at = await focused(page);
-      assert.notEqual(at, "outside", `Tab stays in the dialog (${[...seen]})`);
-      seen.add(at);
+      went.push(await focused(page));
+      assert.notEqual(went.at(-1), "outside", `Tab never reaches the page behind (${went})`);
     }
-    assert.ok(seen.has("Name") && seen.has("Save") && seen.has("Cancel"), `Tab reaches them all (${[...seen]})`);
+    for (const name of ["Name", "Save", "Cancel"]) assert.ok(went.includes(name), `Tab reaches ${name} (${went})`);
+    if (went.includes("a toast"))
+      assert.ok(
+        went.lastIndexOf("Name") > went.indexOf("a toast"),
+        `past a toast's keys it is in the dialog (${went})`,
+      );
     await run(`${DIALOG}.querySelector('input[aria-label="Name"]').focus()`);
     await page.key("Tab", "Tab", 9, 8); // Shift Tab from the first goes to the last
     assert.notEqual(await focused(page), "outside");
@@ -440,6 +450,7 @@ test("Save results: a range with no sample and a read-only folder are said, and 
     await until("the Scope", SCOPE);
     await page.key("r", "KeyR", 82, CTRL);
     await until("the run's end", `document.querySelector(".run-state")?.dataset.status === "done"`, 60000);
+    await until("the Scope's plot of the run", drawn(flow.run.duration));
 
     // the Scope zoomed in between two samples
     const rangeRow = `[...${DIALOG}.querySelectorAll(".set-row")].find((r) => r.textContent.startsWith("Only the visible range")).querySelector("small")`;
@@ -458,8 +469,8 @@ test("Save results: a range with no sample and a read-only folder are said, and 
       });
       await page.settled();
       await click(".pg-board .scope-keys button", "⋯");
-      await until("the Scope's ⋯", `${SCOPE}.querySelector(".scope-pop")`);
-      await click(".pg-board .scope-pop .opt", "Save results…");
+      await until("the Scope's ⋯", `document.querySelector(".scope-pop")`);
+      await click(".scope-pop .opt", "Save results…");
       await until("Save results", DIALOG);
       const [from, to] = (await run<string>(`${rangeRow}.textContent`)).split(/ – | s/).map(Number);
       between = Math.ceil(from) > to;

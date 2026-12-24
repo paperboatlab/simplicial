@@ -192,10 +192,10 @@ tk::SeriesData copy_series_data(const char* node, size_t node_size, const double
   if (interpolation != PB_TABLE_LINEAR && interpolation != PB_TABLE_HOLD)
     throw Refused{PB_E_ARGUMENT, id + ": interpolation must be PB_TABLE_LINEAR or PB_TABLE_HOLD"};
   const std::size_t width = columns;
+  const std::size_t height = rows;
   const std::size_t max_rows = std::vector<double>().max_size();
-  if (rows == 0 || columns == 0 || rows > max_rows || width > max_rows ||
-      static_cast<std::size_t>(rows) > std::numeric_limits<std::size_t>::max() / width ||
-      static_cast<std::size_t>(rows) * width > max_rows)
+  if (rows == 0 || columns == 0 || height > max_rows || width > max_rows ||
+      height > std::numeric_limits<std::size_t>::max() / width || height * width > max_rows)
     throw Refused{PB_E_ARGUMENT, id + ": invalid series dimensions"};
   require_buffer(times, static_cast<std::size_t>(rows) * sizeof(double), "times");
   const std::size_t count = static_cast<std::size_t>(rows) * width;

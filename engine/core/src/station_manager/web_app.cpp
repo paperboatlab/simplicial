@@ -31,8 +31,24 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
       std::vector<std::string> argv = {exe.string(), "web", "start", "--port", std::to_string(port), "--host", host};
       if (!folder.empty()) argv.insert(argv.end(), {"--folder", folder.string()});
       if (!open.empty()) argv.insert(argv.end(), {"--open", open.string()});
+      std::error_code ec;
+      const std::uintmax_t logged = fs::is_regular_file(log_path, ec) ? fs::file_size(log_path, ec) : 0;
       const int pid = ProcessRunner::run_detached(argv, web, {}, log_path);
       if (pid <= 0) return false;
+      // It is in the background once it serves the page and recorded itself (on any --host, so its port isn't asked).
+      // One that ended before that refused what it was given (a --folder or --open that is none): said here, in its own
+      // words, as the same command says it in the foreground.
+      const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+      while (recorded_pid(port) != pid && std::chrono::steady_clock::now() < until) {
+        if (!ProcessRunner::is_alive(pid)) {
+          std::ifstream log(log_path, std::ios::binary);
+          log.seekg(static_cast<std::streamoff>(logged));
+          const std::string why{std::istreambuf_iterator<char>(log), {}};
+          std::cerr << (why.empty() ? "error: the web app ended as it started\n" : why);
+          return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      }
       std::cout << "Web app on http://localhost:" << port << "/ in the background (PID " << pid << ", log: " << log_path
                 << ")\n";
       return true;
@@ -71,11 +87,6 @@ bool StationManager::stop_app(int port) {
   }
   std::cout << "==> Web application stopped.\n";
   return true;
-}
-
-bool StationManager::restart_app(int port, const std::string& host) {
-  stop_app(port);
-  return start_app(port, host, false);
 }
 
 std::string StationManager::open_flow(const fs::path& root, const fs::path& file, int port, std::string& error) {

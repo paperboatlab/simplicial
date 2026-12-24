@@ -8,6 +8,7 @@ import {
   buildProject,
   diff,
   keptParts,
+  KEPT_FOR,
   keptWork,
   mergeOverrides,
   opened,
@@ -15,7 +16,9 @@ import {
   PROJECT_VERSION,
   relPath,
   saveAutosave,
+  type Stored,
   upgrade,
+  windowKey,
   type Now,
   type Starter,
 } from "../src/project.ts";
@@ -366,34 +369,65 @@ test("a key __proto__ in a file's overrides is a key, not the object's prototype
   assert.equal(JSON.stringify(d), '{"variables":{"__proto__":5},"objects":{"__proto__":{"props":{"a":2}}}}');
 });
 
-test("unsaved work is kept for its station and its hub or folder; an older version's, for any of them", () => {
+test("unsaved work is kept for its station, its hub or folder and its window; an older version's is found too", () => {
   const store = new Map<string, string>();
   Object.assign(globalThis, {
     localStorage: {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => void store.set(k, String(v)),
       removeItem: (k: string) => void store.delete(k),
+      key: (i: number) => [...store.keys()][i] ?? null,
+      get length() {
+        return store.size;
+      },
     },
   });
   const places = [{ folder: "/bench" }, { folder: "/rig" }, { hub: "furuta" }, { hub: "/bench" }, null];
   const keys = places.map((at) => autosaveKey("scratchpad", at));
   assert.equal(new Set([...keys, autosaveKey("cart-pole", null)]).size, places.length + 1);
-  const work = {
+  const work = (savedAt: number, more: Partial<Stored> = {}): Stored => ({
     name: "live.psf",
-    savedAt: 1,
+    savedAt,
+    placed: true,
     project: buildProject({ station: { name: "scratchpad" }, flow, overrides: {}, variables: [], run: {} }),
-  };
+    ...more,
+  });
   const [bench, rig, , , none] = keys;
+  const found = (place: string, now?: number) => keptWork("scratchpad", place, now).map((k) => [k.window, k.savedAt]);
 
-  saveAutosave(bench, work);
-  assert.equal(keptWork("scratchpad", bench)?.from, bench);
-  assert.equal(keptWork("scratchpad", rig), undefined);
-  saveAutosave(none, work); // a window with neither: its own, and no folder's
-  assert.equal(keptWork("scratchpad", none)?.from, none);
-  assert.equal(keptWork("scratchpad", rig), undefined);
+  // each window its own, the newest first, and no other place's
+  saveAutosave(windowKey(bench, "a", 1), work(1));
+  saveAutosave(windowKey(bench, "b", 1), work(3));
+  saveAutosave(windowKey(bench, "a", 2), work(2));
+  saveAutosave(windowKey(none, "c", 1), work(4));
+  assert.deepEqual(found(bench), [
+    ["b", 3],
+    ["a", 2],
+    ["a", 1],
+  ]);
+  assert.deepEqual(found(none), [["c", 4]]);
+  assert.deepEqual(found(rig), []);
 
-  store.set(none, JSON.stringify(work)); // as an older version wrote it
-  assert.deepEqual(keptWork("scratchpad", rig), { work, from: none });
-  assert.equal(keptWork("scratchpad", bench)?.from, bench, "its own comes first");
-  assert.equal(keptWork("cart-pole", rig), undefined);
+  // an older version's: all of a place's together, and before that one for the station, for any place
+  saveAutosave(rig, work(6, { older: work(5) }));
+  assert.deepEqual(found(rig), [
+    ["", 6],
+    ["", 5],
+  ]);
+  assert.equal(store.has(rig), false);
+  saveAutosave(none, work(7, { placed: undefined }));
+  assert.deepEqual(found(rig)[0], ["", 7]);
+  assert.deepEqual(found(bench)[0], ["", 7]);
+  assert.deepEqual(keptWork("cart-pole", autosaveKey("cart-pole", { folder: "/rig" })), []);
+
+  // it goes KEPT_FOR after it was first offered, however old it is, and never before it was offered
+  const key = windowKey(bench, "b", 1);
+  saveAutosave(key, work(3, { offered: 10 }));
+  assert.equal(found(bench, 10 + KEPT_FOR).length, 4);
+  assert.deepEqual(found(bench, 11 + KEPT_FOR), [
+    ["", 7],
+    ["a", 2],
+    ["a", 1],
+  ]);
+  assert.equal(store.has(key), false);
 });

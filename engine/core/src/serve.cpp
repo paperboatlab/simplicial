@@ -129,6 +129,7 @@ struct Server::State {
   }
 
   void toolkits_changed(const json& change) {
+    Session::packages_changed();
     std::vector<std::shared_ptr<Session>> targets;
     {
       std::lock_guard lock(mutex);
@@ -320,7 +321,10 @@ int serve(Server::Pages pages, int port) {
   toolkit::paperboat_in_background();  // long-lived: a slow paperboat never holds a page
   Server server(std::move(pages), port);
   if (auto error = server.start(); !error.empty()) {
-    std::cerr << "cannot listen on port " << port << ": " << error << '\n';
+    // `error: `: why the station didn't come up, which the window waiting on it says (run_station's last_error)
+    if (StationManager::is_port_listening(port))
+      std::cerr << "error: port " << port << " is in use by another program\n";
+    else std::cerr << "error: cannot listen on port " << port << ": " << error << '\n';
     return 1;
   }
   std::cout << "simplicial station (" << server.engine() << ") on ws://localhost:" << port << std::endl;

@@ -2,8 +2,8 @@
 // menu on one of them offers Make a package from these… with "2 files"; the kit's dialog shows each file and what takes
 // it (`package make --dry-run`), what it becomes (mytools/level-controller, mytools/tank) and what it needs (the files'
 // own toolkits). A name you have a package of already is warned of (the dry run's `installed`), and Add files… lists the folder's
-// other files something takes, unticked. Make package runs `package make`, then `package install --from` it, and one
-// toast says how it went. The
+// other files something takes, unticked. A folder of that name in the place chosen is warned of too, said from ~, and
+// Make is off. Make package runs `package make`, then `package install --from` it, and one toast says how it went. The
 // real engine and page in a headless Chromium over CDP; a stand-in CLI. `npm run e2e` (SIMPLICIAL_BUILD=<engine build>).
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -18,7 +18,7 @@ test("Make a package from these…: two .pss chosen in Show files, made into a f
 }, async () => {
   const tmp = tempDir("make");
   const folder = path.join(tmp, "lab"),
-    out = path.join(tmp, "out"),
+    out = path.join(tmp, "home", "Packages"), // in the test's home folder: said from ~
     cli = path.join(tmp, "paperboat"),
     said = path.join(tmp, "said");
   fs.mkdirSync(path.join(folder, "lib"), { recursive: true });
@@ -52,7 +52,7 @@ else if (w === "package make") {
   const files = a.filter((x) => x.endsWith(".pss"));
   const takes = (f) => f.endsWith(".pss") ? { kind: "subsystem-library", label: "Subsystems", by: "app simplicial" }
     : f.endsWith(".jl") ? { kind: "julia-package", label: "Julia package", by: "runtime julia" } : { kind: null, label: null, by: null };
-  if (a.includes("--dry-run")) console.log(JSON.stringify({ name: a[2], folder: "/x/" + a[2],
+  if (a.includes("--dry-run")) console.log(JSON.stringify({ name: a[2], folder: a[a.indexOf("--to") + 1] + "/" + a[2], there: a[2] === "old-tools",
     files: a.slice(3).filter((x) => x.startsWith("/")).map((f) => ({ file: f, ...takes(f) })),
     addons: files.length ? [{ kind: "subsystem-library", name: a[2], files }] : [],
     installed: a[2] === "control" ? { name: "control", version: "1.2.0", source: "index:paperboat-index", hub: null } : null }));
@@ -141,6 +141,19 @@ else process.exit(1);
       await run<string>(`document.querySelector(".make-package .make-taken").textContent`),
       /from paperboat-index · yours would be a second control/,
     );
+    // a folder of that name in the place chosen: warned of, said from ~, and Make is off
+    const make = `[...document.querySelectorAll(".make-package button")].find((b) => b.textContent.trim() === "Make package")`;
+    await run(`${name}.select()`);
+    await cmd("Input.insertText", { text: "old-tools" });
+    await until(
+      "the folder there",
+      `document.querySelector(".make-package .make-taken")?.textContent.includes("old-tools is already in this folder.")`,
+    );
+    assert.match(
+      await run<string>(`document.querySelector(".make-package .make-where").textContent`),
+      /^~\/Packages\/old-tools/,
+    );
+    assert.equal(await run<boolean>(`${make}.disabled`), true);
     await run(`${name}.select()`);
     await cmd("Input.insertText", { text: "mytools" });
     await until("no warning", `!document.querySelector(".make-package .make-taken")`);
@@ -167,9 +180,7 @@ else process.exit(1);
     assert.match(text, /control \^0\.3\.1/);
     assert.match(text, /from level-controller\.pss/);
     assert.match(text, /CC-BY-4\.0/);
-    await mouse(
-      `[...document.querySelectorAll(".make-package button")].find((b) => b.textContent.trim() === "Make package")`,
-    );
+    await mouse(make);
 
     // made, installed for you: one toast; the CLI asked as it should be
     await until(

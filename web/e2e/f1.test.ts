@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { docsVersion } from "@paperboatlab/ui/export/files";
-import { missing, ROOT, sleep, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, ROOT, startApp, tempDir, testEnv } from "./harness.ts";
 
 // the docs the page opens are the build's (web/scripts/build.ts): this release's on the commit of its tag, else "next"
 const DOCS = `https://paperboatlab.org/docs/simplicial/${docsVersion(ROOT)}/`;
@@ -35,7 +35,7 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
     await cmd("Page.addScriptToEvaluateOnNewDocument", {
       source: "window.open = (url) => { window.__opened = String(url); return null; };",
     });
-    // a flow on its station (as file.test.ts opens one): its panels; then closed (Ctrl W), the Start page
+    // a flow on its station (as file.test.ts opens one): its panels; then closed (Ctrl W), the station page
     await cmd("Page.navigate", { url: app.url("loop.psf") });
     await until(
       "the flow on its station",
@@ -43,9 +43,8 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
       40000,
     );
     await settled();
-    // and the opened flow taken as it settled (projectSession: its parts quiet for a moment), which the page doesn't show:
-    // a close before then, with the CPU throttled below, can find it changed and ask about it
-    await sleep(500);
+    // a close before the page has taken the flow, with the CPU throttled below, can find it changed and ask about it
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`);
 
     /** F1 with the focus on `focus` (an expression for an element, or null: nothing focused): where it sent the window. */
     const f1 = async (focus: string) => {
@@ -108,7 +107,7 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
       "the refusal's toast",
       `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("Can't change the workspace"))`,
     ).catch(async (e: Error) => {
-      // what there is instead: the toasts, a dialog, the Start page's opening
+      // what there is instead: the toasts, a dialog, the station page's opening
       const seen =
         await run<string>(`JSON.stringify({ toasts: [...document.querySelectorAll(".toast")].map((t) => t.textContent),
           dialogs: [...document.querySelectorAll("[role=dialog], dialog")].map((d) => d.textContent?.slice(0, 200)),

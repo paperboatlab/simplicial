@@ -14,6 +14,8 @@ from __future__ import annotations  # macOS's own python3 is 3.9: `X | None` in 
 
 import argparse
 import asyncio
+import contextlib
+import io
 import json
 import sys
 from pathlib import Path
@@ -76,6 +78,30 @@ def cycle_graph(blocks: list[dict]) -> dict:
     }
 
 
+def in_short(text: str) -> str:
+    """An error's text without the WebAssembly backtrace in the middle of it: what happened, and its cause."""
+    what, _, rest = text.partition("error while executing at wasm backtrace:")
+    _, _, cause = rest.partition("Caused by:")
+    return what + " ".join(cause.split()) if cause.strip() else text
+
+
+async def handshake(ws: ClientConnection) -> dict[str, dict]:
+    """The handshake's messages by type, up to graph.load: hello and catalog first, then the scene; a station
+    with variables also sends variables.load and variables.values, in among them, and one with a starter
+    station its station.load: graph.load comes last."""
+    first = {}
+    while "graph.load" not in first:
+        msg = await recv(ws)
+        # The station host still serves a module whose main threw or exited, and says why to each page.
+        check(msg["type"] != "log" or msg["level"] != "error", in_short(msg.get("text", "")))
+        check(msg["type"] not in first or msg["type"] == "variables.values", f"{msg['type']} twice in the handshake")
+        first[msg["type"]] = msg
+    check(list(first)[:2] == ["hello", "catalog"], "hello, then catalog, come first")
+    check(set(first) <= {"hello", "catalog", "scene", "variables.load", "variables.values", "station.load", "graph.load"},
+          f"unexpected handshake messages: {sorted(set(first))}")
+    return first
+
+
 async def run_until_finished(ws: ClientConnection, graph: dict, cancel_after: float | None = None,
                              settings: dict | None = None, check_schema: bool = True) -> list[dict]:
     await send(ws, {"type": "graph.run", "graph": graph, **({"settings": settings} if settings else {})}, check_schema)
@@ -106,17 +132,7 @@ async def main() -> None:
         return await self_test()
 
     async with connect("localhost", args.port) as ws:
-        # The handshake, up to graph.load: hello and catalog first, then the scene; a station
-        # with variables also sends variables.load and variables.values, in among them, and one with
-        # a starter station its station.load: graph.load comes last.
-        first = {}
-        while "graph.load" not in first:
-            msg = await recv(ws)
-            check(msg["type"] not in first or msg["type"] == "variables.values", f"{msg['type']} twice in the handshake")
-            first[msg["type"]] = msg
-        check(list(first)[:2] == ["hello", "catalog"], "hello, then catalog, come first")
-        check(set(first) <= {"hello", "catalog", "scene", "variables.load", "variables.values", "station.load", "graph.load"},
-              f"unexpected handshake messages: {sorted(set(first))}")
+        first = await handshake(ws)
         hello, catalog, loaded = first["hello"], first["catalog"], first["graph.load"]
         scene = first.get("scene", {"type": "missing", "entities": []})
         check(hello["protocol"] == "paperboat/0", "hello")
@@ -245,6 +261,18 @@ class FakeStation:
         self.sent.put_nowait(json.dumps({"type": "run.finished", "run": run, "status": status}))
 
 
+async def handshake_failure(log: str) -> str:
+    """What the smoke test says of a station that sends this error, as a `log`, in its handshake."""
+    station = FakeStation(0)
+    for msg in ({"type": "hello", "protocol": "paperboat/0", "engine": "fake"}, {"type": "catalog", "blocks": []},
+                {"type": "log", "level": "error", "text": log}, {"type": "graph.load", "graph": {"nodes": [], "edges": []}}):
+        station.sent.put_nowait(json.dumps(msg))
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said), contextlib.suppress(SystemExit):
+        await handshake(station)
+    return said.getvalue().strip()
+
+
 async def self_test() -> None:
     starter = {"nodes": [{"id": "scope", "type": "scope", "params": {}}], "edges": []}
     # a run over before its cancel: none is sent, so the next run ends on its own (#598)
@@ -255,6 +283,13 @@ async def self_test() -> None:
     going = FakeStation(5)
     await starter_and_cancel(going, starter, {"scope"})
     check(going.cancels == 1, f"a run under way was cancelled {going.cancels} times")
+    # one whose main threw, or exited: the station's own words, without a backtrace (#607)
+    said = await handshake_failure("the station didn't open: no calibration file")
+    check(said == "FAIL: the station didn't open: no calibration file", f"a station whose main threw: {said}")
+    said = await handshake_failure("the station's module stopped as it opened: error while executing at wasm backtrace:\n"
+                                   "    0: 0x1f2 - main\n\nCaused by:\n    Exited with i32 exit status 3")
+    check(said == "FAIL: the station's module stopped as it opened: Exited with i32 exit status 3",
+          f"a station whose main exited: {said}")
     print("self-test: ok")
 
 

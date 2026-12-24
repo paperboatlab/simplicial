@@ -23,6 +23,20 @@ void write(const fs::path& p, const std::string& text = "{}") {
   std::ofstream(p) << text;
 }
 
+// HOME for the length of a test: the user's stations are under it
+struct TempHome {
+  explicit TempHome(const fs::path& home) {
+    fs::create_directories(home);
+    if (const char* v = std::getenv("HOME")) saved = v;
+    setenv("HOME", home.c_str(), 1);
+  }
+  ~TempHome() {
+    if (saved) setenv("HOME", saved->c_str(), 1);
+    else unsetenv("HOME");
+  }
+  std::optional<std::string> saved;
+};
+
 }  // namespace
 
 TEST_CASE("a hub's tree: folders first, no dot entries or node_modules") {
@@ -108,10 +122,16 @@ TEST_CASE("the hubs come from paperboat hub list --json; none without it") {
           "\", \"place\": \"local\", \"shown\": \"~/lab\","
           " \"conflicts\": [\"a (conflicted copy).psf\"]},\n"
           " {\"id\": \"h2\", \"name\": \"gone\", \"path\": \"/nowhere/gone\", \"place\": \"dropbox\", \"shown\": \"/nowhere/gone\", \"missing\": true},\n"
+          " {\"id\": \"h3\", \"name\": \"plain\", \"path\": \"" +
+          (dir / "lab").string() +
+          "\", \"missing\": true, \"notHub\": true},\n"
+          " {\"id\": \"h4\", \"name\": \"odd\", \"path\": \"" +
+          (dir / "lab").string() +
+          "\", \"missing\": true, \"problem\": \"hub.toml: line 2 is not valid\"},\n"
           " {\"name\": \"no id\"}]\nEOF\n");
   fs::permissions(cli, fs::perms::owner_all);
   const auto got = hubs::list(cli.string());
-  REQUIRE(got.size() == 2);
+  REQUIRE(got.size() == 4);
   CHECK(got[0] == nlohmann::json{{"id", "h1"},
                                  {"name", "lab"},
                                  {"place", "local"},
@@ -121,6 +141,12 @@ TEST_CASE("the hubs come from paperboat hub list --json; none without it") {
                                  {"conflicts", 1}});
   CHECK(got[1]["missing"] == true);
   CHECK(got[1]["place"] == "dropbox");
+  CHECK_FALSE(got[1].contains("notHub"));
+  // a folder that is there but can't be used says why, as Paperboat does (#659)
+  CHECK(got[2]["missing"] == true);
+  CHECK(got[2]["notHub"] == true);
+  CHECK(got[3]["missing"] == true);
+  CHECK(got[3]["problem"] == "hub.toml: line 2 is not valid");
   CHECK(hubs::list((dir / "no-such-paperboat").string()).empty());  // no Malachite, no hub
   write(cli, "#!/bin/sh\necho 'malachite: not installed' >&2\nexit 1\n");
   CHECK(hubs::list(cli.string()).empty());
@@ -401,19 +427,43 @@ TEST_CASE("a file named on the command line is a path in the hub or folder it is
   fs::remove_all(base);
 }
 
+TEST_CASE("a listing reads a flow again only when its file has changed (#659)") {
+  const fs::path dir = fs::temp_directory_path() / "pb_hubs_headers";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const fs::path psf = dir / "flow.psf";
+  const auto station = [&](const std::string& name, fs::file_time_type at) {
+    std::ofstream(psf) << R"({"paperboat":1,"station":{"name":")" << name << R"("},"flow":{}})";
+    fs::last_write_time(psf, at);
+  };
+  const auto listed = [&] { return hubs::kept_header(psf).value().value("name", ""); };
+  const auto earlier = fs::file_time_type::clock::now() - std::chrono::hours(1);
+  station("one", earlier);
+  CHECK(listed() == "one");
+  station("two", earlier);  // of the same size and time: not looked into
+  CHECK(listed() == "one");
+  station("two", earlier + std::chrono::seconds(1));
+  CHECK(listed() == "two");
+  station("three", earlier + std::chrono::seconds(1));  // of another size
+  CHECK(listed() == "three");
+  // just written: it may be written again before the file's clock moves on
+  const auto now = fs::file_time_type::clock::now();
+  station("four", now);
+  CHECK(listed() == "four");
+  station("five", now);
+  CHECK(listed() == "five");
+  // no flow any more
+  std::ofstream(psf) << "not a flow";
+  CHECK_FALSE(hubs::kept_header(psf).has_value());
+  fs::remove(psf);
+  CHECK_FALSE(hubs::kept_header(psf).has_value());
+  fs::remove_all(dir);
+}
+
 TEST_CASE("a packaged host is reused only for its exact archive path and digest") {
-  const auto saved_home = std::getenv("HOME") ? std::optional<std::string>(std::getenv("HOME")) : std::nullopt;
   const fs::path dir = fs::temp_directory_path() / "pb_hubs_package_identity";
   fs::remove_all(dir);
-  fs::create_directories(dir / "home");
-  setenv("HOME", (dir / "home").c_str(), 1);
-  struct RestoreHome {
-    std::optional<std::string> home;
-    ~RestoreHome() {
-      if (home) setenv("HOME", home->c_str(), 1);
-      else unsetenv("HOME");
-    }
-  } restore{saved_home};
+  const TempHome home(dir / "home");
 
   const fs::path hub = dir / "hub";
   const fs::path selected = hub / "tiny.pst";
@@ -458,6 +508,49 @@ TEST_CASE("a packaged host is reused only for its exact archive path and digest"
   found = hubs::find(hub, "scratchpad.pst", "", "", outside);
   CHECK(found["found"]["name"] == "scratchpad");
   CHECK_FALSE(found["found"].contains("port"));  // a bare scratchpad isn't this packaged namesake
+  fs::remove_all(dir);
+}
+
+TEST_CASE("a linked package is running when the file it points to is, and the other way round (#657)") {
+  const fs::path dir = fs::temp_directory_path() / "pb_hubs_linked_package";
+  fs::remove_all(dir);
+  const fs::path hub = dir / "hub";
+  pack(hub / "tiny.pst", "tiny", "1.0.0", "module");
+  fs::create_symlink("tiny.pst", hub / "other-name.pst");
+  const auto packed = hubs::stations({hub / "tiny.pst"});
+  REQUIRE(packed.size() == 1);
+
+  // a start by the page, which follows the link, runs from the target's folder; one by name from the link's
+  for (const auto& [folder, started] : {std::pair{"tiny", "tiny.pst"}, std::pair{"other-name", "other-name.pst"}}) {
+    INFO(started);
+    const hubs::Elsewhere outside{{},
+                                  {{core::StationManager::user_stations_dir() / folder, "tiny", "1.0.0",
+                                    packed.front().sha256, 51302, hub / started}}};
+    for (const char* asked : {"tiny.pst", "other-name.pst"}) {
+      INFO(asked);
+      const auto found = hubs::find(hub, asked, "", "", outside);
+      CHECK(found["found"].value("port", 0) == 51302);
+    }
+  }
+  fs::remove_all(dir);
+}
+
+TEST_CASE("an installed package found by name has the host of the export it holds, not of an older one (#656)") {
+  const fs::path dir = fs::temp_directory_path() / "pb_hubs_installed_export";
+  fs::remove_all(dir);
+  const TempHome home(dir / "home");
+  const fs::path installed = core::StationManager::user_stations_dir() / "tiny";
+  station_folder(installed, "tiny", "1.0.0");
+  const std::string older(64, 'a'), newer(64, 'b');
+  write(installed / ".pst-stamp.json", "{\"sha256\": \"" + newer + "\"}");
+  // both started from that folder, the older one first, on the lower port
+  hubs::Elsewhere outside{hubs::stations({installed}), {{installed, "tiny", "1.0.0", older, 51301, {}}}};
+  auto found = hubs::find({}, "", "tiny", "", outside);
+  CHECK(found["found"]["where"] == "installed");
+  CHECK_FALSE(found["found"].contains("port"));  // none holds what is installed: a new host starts
+  outside.running.push_back({installed, "tiny", "1.0.0", newer, 51302, {}});
+  found = hubs::find({}, "", "tiny", "", outside);
+  CHECK(found["found"]["port"] == 51302);
   fs::remove_all(dir);
 }
 

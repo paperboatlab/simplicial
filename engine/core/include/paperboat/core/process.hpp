@@ -56,6 +56,10 @@ class ProcessRunner {
                           const std::vector<std::pair<std::string, std::string>>& env = {},
                           const std::filesystem::path& log_file = {});
 
+  // For a server, now and then: takes away its run_detached children that have ended. Until then each is a zombie, which
+  // every other process takes for alive (#616). Their exit status is gone with it.
+  static void reap_detached();
+
   // Check if a process PID is currently alive. A child of ours that has exited is not, though nobody has waited for it
   // yet; it is left as it is (its exit status, its pid) for whoever does.
   static bool is_alive(int pid);
@@ -68,6 +72,11 @@ class ProcessRunner {
 
   // Read process command line from /proc/<pid>/cmdline.
   static std::string read_cmdline(int pid);
+
+  // A command line's own child: run_stream without a process group of its own, so it can ask on the terminal and
+  // Ctrl-C ends both. Nothing is forwarded or killed; returns when the child has ended and its output is closed.
+  static int run_attached(const std::vector<std::string>& args, const std::filesystem::path& cwd = {},
+                          ProcessOutputCallback on_output = nullptr);
 };
 
 #ifdef _WIN32

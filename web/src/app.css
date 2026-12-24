@@ -39,7 +39,14 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* a page's head: its name, its sum in words; its tools (Panel tools) at the right end, the hide key last */
 .pg .panel-head > small:not(.sum) { display: none; }  /* a page's count is for its slim bar; its head says it in words */
 .panel-head > small { margin-left: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.panel-head > .tabs { height: 100%; border: 0; padding: 0; margin-left: var(--space-4); }
+/* more tabs than the head holds scroll sideways, its keys and tools staying in (#609); the strip reaches over the
+   head's rule, so the chosen tab's line isn't clipped by its scroll */
+.panel-head > .tabs {
+  height: calc(100% + 1px); margin: 0 0 -1px var(--space-4); border: 0; padding: 0;
+  flex: 1 1 0; min-width: 0; overflow: auto hidden; scrollbar-width: none;
+}
+.panel-head > .tabs > button { flex: none; white-space: nowrap; }
+.panel-head > .tabs > .tabs-line { bottom: 0; }
 .bread { display: flex; align-items: center; gap: 14px; margin-left: var(--space-4); font: var(--size-2xs) var(--font-mono); color: var(--text-muted); white-space: nowrap; overflow: hidden; }
 .bread b { font-weight: 500; color: var(--text); }
 .bread small { margin-left: 6px; font-size: var(--size-2xs); color: var(--text-muted); }
@@ -134,8 +141,6 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* A selection (the marquee, no box after it, the outlines, a wire's handles and remove key) is the kit's (canvas.css):
    no rules of its own here but --select-outline on the app's own frames, pills and decorations. */
 .flow-canvas .react-flow__node { font: var(--size-2xs) var(--font-sans); color: var(--text); }
-.flow-canvas .react-flow__node.selectable:focus-visible { outline: none; }
-.flow-canvas .react-flow__node:focus-visible > :first-child { outline: 2px solid var(--focus); outline-offset: 3px; }
 .flow-canvas.locked .react-flow__handle { cursor: default; }
 /* View › Sample times (#126): blocks outlined as Simulink colours them, a legend at the top right */
 .page-body:has(> .sample-legend) { position: relative; }
@@ -146,8 +151,9 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .sample-legend span { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
 .sample-legend i { width: 10px; height: 10px; border-radius: 2px; }
 .wire-hit { fill: none; stroke: transparent; stroke-width: 14px; pointer-events: stroke; }
-.canvas-empty { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: var(--size-sm); color: var(--text-muted); pointer-events: none; }
-.canvas-empty .kbd { margin-right: 6px; }
+/* a block with its ports in the search's line of help (BlockDrawing) */
+.block-drawing > rect { fill: var(--surface-raised); stroke: var(--line-strong); }
+.block-drawing > g > text { font-size: 11px; fill: var(--text-muted); }
 /* the minimap: Navigator only, bottom-right; a sunken well, blocks grey, running in the accent, failed red, the view the clear window */
 .flow-canvas .react-flow__minimap { width: 160px; height: 100px; margin: 12px; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
 .flow-canvas .react-flow__minimap svg { display: block; width: 160px; height: 100px; }
@@ -214,15 +220,9 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 /* over it, its optional toolkit's face not here, with Install when the toolkit isn't (paperboat#452) */
 .board-cell > .missing-part { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 1; margin: 0; display: flex; align-items: center; gap: var(--space-2); padding: 4px 8px; border-radius: var(--radius-sm); background: var(--surface-raised); border: 1px solid var(--line); font-size: var(--size-2xs); color: var(--text-muted); }
 .board-cell > .missing-part span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Choose a station: the stations found, one row each (its name, its address in mono), then an address field */
+/* Choose a station: the stations found, one of the kit's PickRow each, then an address field */
 .stations-window { width: min(520px, 92vw); }
-.stations-list { display: flex; flex-direction: column; gap: 2px; min-height: 64px; max-height: 320px; overflow: auto; padding: 4px; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: var(--radius-md); }
-.stations-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-3); min-height: 34px; padding: 0 10px; border-radius: var(--radius-sm); cursor: pointer; }
-.stations-row:hover { background: var(--surface-raised); }
-.stations-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.stations-row[aria-selected="true"] { box-shadow: inset 0 0 0 1.5px var(--accent-select); }
-.stations-name { font: 500 var(--size-sm) var(--font-sans); }
-.stations-url { margin-left: auto; font: var(--size-2xs) var(--font-mono); color: var(--text-muted); }
+.stations-list { min-height: 64px; max-height: 320px; overflow: auto; }
 .stations-note { padding: 8px 10px; font-size: var(--size-xs); color: var(--text-muted); }
 .stations-addr { display: flex; gap: var(--space-2); }
 .stations-addr .well { flex: 1; }
@@ -267,7 +267,7 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .splash-more { position: fixed; left: 50%; top: calc(50% + 120px); transform: translateX(-50%); z-index: 5; }
 .splash-stage:has(~ .splash-waits) .splash-say { color: var(--text); }  /* a station that waits is no failure */
 
-/* the one file workflow: the Start page in the bay's card while no file is open; the Flow's head names the file (no
+/* the one file workflow: the station page in the bay's card while no file is open; the Flow's head names the file (no
    document field in the bar's centre); the picker's preview of a flow or a station */
 .bay > .start-card { flex: 1; min-height: 0; display: flex; }
 /* The station page (StationPage.tsx), on the kit's Start classes: the station, its two keys, what it provides, Start's own keys; the flows and the recent lists at the right */
@@ -279,6 +279,8 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .station-where .pb-icon { flex: none; }
 .station-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px -6px; }
 .station-provides { margin-top: 28px; }
+.start-card:focus { outline: none; }  /* the focus of the page as a whole, as it comes up */
+.station-list { list-style: none; margin: 0; padding: 0; }
 .station-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .station-open { margin-top: 24px; }
 .station-open .station-keys { margin-bottom: 0; }
@@ -303,8 +305,13 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .dialog.block-library { width: min(1080px, calc(100vw / var(--page-zoom, 1) - 32px)); height: min(700px, calc(100vh / var(--page-zoom, 1) - 64px)); padding-bottom: 0; }
 .lib-body { flex: 1; min-height: 0; display: flex; gap: 18px; }
 .lib-nav { flex: none; width: 232px; margin-bottom: 18px; border-radius: var(--radius-lg); background: var(--surface-sunken); overflow: auto; }
+.lib-nav .tk-list:not(:last-child) { padding-bottom: 2px; }  /* a list a shelf, one after another as one list's groups */
+.lib-nav .tk-list + .tk-list { padding-top: 0; }
 .lib-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .lib-cards { flex: 1; min-height: 0; overflow: auto; padding: 4px 2px 12px; margin-top: 8px; }
+/* a name is read whole: its tag goes under it when both don't fit, and a longer one wraps (mytools/level-controller) */
+.lib-cards .tk-block-name { flex-wrap: wrap; row-gap: 2px; }
+.lib-cards .tk-block-name b { white-space: normal; overflow-wrap: anywhere; }
 .lib-empty { margin: 24px 2px; font-size: var(--size-sm); color: var(--text-muted); }
 /* Toolkits in a shared hub: the host's to change */
 .host-only { display: contents; }

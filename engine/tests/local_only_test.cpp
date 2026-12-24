@@ -2,11 +2,13 @@
 // Origin), and the page server's routes refuse a name that isn't this computer's (DNS rebinding) and its share
 // socket another site's page.
 
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <limits>
 #include <mutex>
@@ -316,6 +318,55 @@ TEST_CASE(
   fs::remove_all(root);
 }
 
+TEST_CASE("web start --daemon says when what it started refused --open, and succeeds once the page is served") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_daemon_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "x.pst") << "a package";
+  std::ofstream(root / "x.psf") << "{}";
+  const int port = test_port();
+  const auto start = [&](const std::string& open, const std::string& host = "127.0.0.1") {
+    return core::ProcessRunner::run_sync(
+        {PAPERBOAT_TEST_CLI, "web", "start", "--daemon", "--port", std::to_string(port), "--host", host, "--folder",
+         root.string(), "--open", (root / open).string()},
+        root,
+        {{"PAPERBOAT_ROOT", root.string()},
+         {"PAPERBOAT_RUNTIME_DIR", (root / "run").string()},
+         {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+         {"PAPERBOAT_BIN", "false"}},
+        std::chrono::seconds(60));
+  };
+  for (int again = 0; again < 2; ++again) {  // the log goes on from the last one: only this start's words
+    const auto refused = start("x.psf");
+    CHECK(refused.exit_code == 1);
+    CHECK(refused.stderr_text ==
+          "error: " + (root / "x.psf").string() + " is not a station package (.pst) in " + root.string() + "\n");
+    CHECK(refused.stdout_text.find("in the background") == std::string::npos);
+    CHECK_FALSE(connects(port));
+  }
+  const auto up = start("x.pst");
+  CHECK(up.exit_code == 0);
+  CHECK(connects(port));
+  const auto end = [](const std::string& said) {
+    const auto at = said.find("(PID ");
+    REQUIRE(at != std::string::npos);
+    core::ProcessRunner::kill_pid(std::stoi(said.substr(at + 5)));
+  };
+  end(up.stdout_text);
+#ifdef __linux__  // where all of 127/8 is this computer's: an address that isn't 127.0.0.1 is served as soon as it is
+  const auto before = std::chrono::steady_clock::now();
+  const auto other = start("x.pst", "127.0.0.2");
+  CHECK(other.exit_code == 0);
+  CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(10));  // not the whole wait for it (15 s)
+  end(other.stdout_text);
+#endif
+  fs::remove_all(root);
+}
+
 // `paperboat open <folder>` and `open <file.pst>` serve as `simplicial` does with them (bin/simplicial): the app server
 // in that folder, the package's page on the first load. A server already there is never stopped for it.
 TEST_CASE("open serves a folder or a station package as simplicial does, and takes no server's port") {
@@ -501,6 +552,9 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
       << "  \"package check --needs\") echo '[{\"kind\":\"toolkit\",\"name\":\"control\",\"range\":\"^0.3.1\",\"state\":\"missing\",\"have\":null,"
       << "\"from\":null,\"install\":{\"package\":\"control\",\"version\":\"0.3.1\",\"update\":false}}]' ;;\n"
       << "  \"package install control@0.3.1\") echo 'building control 0.3.1'; sleep 1; exit 0 ;;\n"
+      << "  \"package install slow@0.0.1\") while [ ! -e " << (root / "go").string()
+      << " ]; do sleep 0.1; done; exit 0 ;;\n"
+      << "  \"package install quick@\"*) exit 0 ;;\n"
       << "  \"package install mpc@0.2.0\") echo 'mpc can'\"'\"'t be installed: ControlSystems 1.10 needs Polynomials 4' >&2; exit 1 ;;\n"
       << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
@@ -565,6 +619,20 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
     if (line.starts_with("package ")) lines.push_back(line);  // the server asks other things as it starts (hub list, …)
   CHECK(lines == std::vector<std::string>{"package check --needs " + needs + " --json", "package install control@0.3.1",
                                           "package install mpc@0.2.0"});
+
+  // the oldest that has ended makes room for a new one, never one that still works: its page asks for it (#341)
+  const std::string slow = id_of(answer_of(port, "POST", "/__paperboat/package/install?package=slow&version=0.0.1"));
+  REQUIRE_FALSE(slow.empty());
+  for (int i = 0; i < 40; ++i) {
+    const std::string quick = "/__paperboat/package/install?package=quick&version=0.0." + std::to_string(i);
+    ended(id_of(answer_of(port, "POST", quick)));
+  }
+  CHECK(answer_of(port, "GET", "/__paperboat/package/install?id=" + id).starts_with("HTTP/1.1 404"));
+  const json still = state_of(slow);
+  std::ofstream(root / "go") << "";
+  REQUIRE(still.is_object());
+  CHECK(still.value("state", "") == "working");
+  CHECK(ended(slow).value("state", "") == "done");
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
@@ -658,21 +726,30 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   std::ofstream(root / "lib" / "tank.pss") << "{}";
   std::ofstream(root / "lib" / "level controller.pss") << "{}";
   std::ofstream(root / "out" / "mytools" / "paperboat-package.toml") << "paperboat-package = 1\n";
+  fs::create_directories(root / "out" / "unwell");
+  std::ofstream(root / "out" / "unwell" / "paperboat-package.toml") << "paperboat-package = 1\n";
   fs::create_directories(root / "elsewhere");  // a package this server's make didn't write
   std::ofstream(root / "elsewhere" / "paperboat-package.toml") << "paperboat-package = 1\n";
   fs::create_directory_symlink(root / "out" / "mytools", root / "linked");  // the made folder by another path
   const fs::path cli = root.string() + "-paperboat";  // not in the folder it serves
   const fs::path said = root / "said";
   std::ofstream(cli)
-      << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string() << "\ncase \"$1 $2 $3\" in\n"
-      << "  \"package make taken\") echo 'a package folder taken is already there' >&2; exit 2 ;;\n"
+      << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " << said.string()
+      << "\ncase \"$1 $2 $3\" in\n"
+      // a refusal, as the CLI answers one with --json: on stdout, its lines whole, and nothing on stderr
+      << "  \"package make taken\") printf '%s\\n' "
+         "'{\"error\":\"a package folder taken is already there\\nmake it elsewhere\",\"msg\":null}'; exit 2 ;;\n"
+      << "  \"package make unwell\") echo '{\"name\":\"unwell\",\"folder\":\"" << (root / "out" / "unwell").string()
+      << "\",\"files\":1,\"hub\":null}' ;;\n"
       << "  \"package make given\") echo '{\"name\":\"given\",\"folder\":\"/x/given\",\"files\":[],\"addons\":[],\"installed\":{\"name\":\"given\",\"version\":\"2.0.0\",\"source\":\"index:paperboat-index\",\"hub\":null}}' ;;\n"
       << "  \"package make dotted\") echo '{\"name\":\"dotted\",\"folder\":\"/x/folder/./dotted/\",\"files\":[],\"addons\":[]}' ;;\n"
       << "  \"package make control\") echo '{\"name\":\"control\",\"folder\":\"/x/control\",\"files\":[],\"addons\":[],\"installed\":{\"name\":\"control\",\"version\":\"1.2.0\",\"source\":\"index:paperboat-index\",\"hub\":null}}' ;;\n"
       << "  \"package make mytools\") case \"$*\" in *--dry-run*) echo '{\"name\":\"mytools\",\"folder\":\"/x/mytools\",\"files\":[],\"addons\":[],\"installed\":null}' ;;\n"
       << "    *) echo '{\"name\":\"mytools\",\"folder\":\"" << (root / "out" / "mytools").string()
       << "\",\"files\":2,\"hub\":null}' ;; esac ;;\n"
-      << "  \"package install --from\") echo 'installing mytools 0.1.0' >&2; echo '{'; echo '  \"installed\": [{\"kind\":\"subsystem-library\",\"name\":\"mytools\"}],'; echo '  \"pending\": [],'; echo '  \"skipped\": []'; echo '}' ;;\n"
+      << "  \"package install --from\") case \"$4\" in */unwell) printf '%s\\n' "
+         "'{\"error\":\"julia failed (exit 1):\\nno such file\",\"msg\":null}'; exit 2 ;; esac;\n"
+      << "    echo 'installing mytools 0.1.0' >&2; echo '{'; echo '  \"installed\": [{\"kind\":\"subsystem-library\",\"name\":\"mytools\"}],'; echo '  \"pending\": [],'; echo '  \"skipped\": []'; echo '}' ;;\n"
       << "  \"package pack " << (root / "out" / "mytools").string() << "\") echo 'packed "
       << (root / "mytools-0.1.0.pbpkg").string() << "' ;;\n"
       << "  *) exit 1 ;;\nesac\n";
@@ -726,7 +803,7 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   const std::string taken = answer_of(port, "POST", "/__paperboat/package/make",
                                       json{{"name", "taken"}, {"files", {"lib/tank.pss"}}, {"to", out}}.dump());
   CHECK(taken.starts_with("HTTP/1.1 502"));
-  CHECK(body_of(taken).find("a package folder taken is already there") != std::string::npos);
+  CHECK(body_of(taken).find("a package folder taken is already there\nmake it elsewhere") != std::string::npos);
   // refused here, the CLI never asked: a file outside the folder or not there, a name that isn't a package's (or would
   // be an option), no files, no folder to make it in (the page isn't in a hub), a licence that would be an option, a GET
   CHECK(answer_of(port, "POST", "/__paperboat/package/make",
@@ -750,21 +827,33 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   CHECK(answer_of(port, "GET", "/__paperboat/package/make").starts_with("HTTP/1.1 405"));
 
   // Install it for me now: from the made folder, in the background as any install
-  const std::string started = answer_of(port, "POST", "/__paperboat/package/install?from=" + made);
-  CHECK(started.starts_with("HTTP/1.1 202"));
-  const json id = json::parse(body_of(started), nullptr, false);
-  REQUIRE(id.contains("id"));
-  json state;
-  for (int i = 0; i < 100; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100)))
-    if (state = json::parse(
-            body_of(answer_of(port, "GET", "/__paperboat/package/install?id=" + std::to_string(id["id"].get<int>()))),
-            nullptr, false);
-        state.value("state", "") != "working")
-      break;
+  const auto installed = [&](const std::string& from) {
+    const std::string started = answer_of(port, "POST", "/__paperboat/package/install?from=" + from);
+    CHECK(started.starts_with("HTTP/1.1 202"));
+    const json id = json::parse(body_of(started), nullptr, false);
+    REQUIRE(id.contains("id"));
+    json now;
+    for (int i = 0; i < 100; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(100)))
+      if (now = json::parse(
+              body_of(answer_of(port, "GET", "/__paperboat/package/install?id=" + std::to_string(id["id"].get<int>()))),
+              nullptr, false);
+          now.value("state", "") != "working")
+        break;
+    return now;
+  };
+  const json state = installed(made);
   CHECK(state.value("state", "") == "done");
   // what it put in, from its --json answer read whole, for the made toast (QA on 0.3.1); its line is what it said
   CHECK(state.value("installed", -1) == 1);
   CHECK(state.value("line", "") == "installing mytools 0.1.0");
+  // refused by the CLI: its words, every line
+  const std::string unwell = (root / "out" / "unwell").string();
+  CHECK(answer_of(port, "POST", "/__paperboat/package/make",
+                  json{{"name", "unwell"}, {"files", {"lib/tank.pss"}}, {"to", out}}.dump())
+            .starts_with("HTTP/1.1 200"));
+  const json refused = installed(unwell);
+  CHECK(refused.value("state", "") == "failed");
+  CHECK(refused.value("error", "") == "julia failed (exit 1):\nno such file");
   CHECK(answer_of(port, "POST", "/__paperboat/package/install?from=" + out)
             .starts_with("HTTP/1.1 400"));  // not a package's folder
   // only a folder this server's make wrote (simplicial#341): another package's folder is refused, never installed
@@ -801,6 +890,8 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
                      "package make mytools " + tank + " " + level + " --to " + out + " --license CC-BY-4.0 --json",
                      "package make taken " + tank + " --to " + out + " --json",
                      "package install --from " + made + " --json",
+                     "package make unwell " + tank + " --to " + out + " --json",
+                     "package install --from " + unwell + " --json",
                      "package pack " + made + " --to " + root.string(),
                      "package pack " + made + " --to " + root.string(),  // the made folder by its symlink: its own path
                  });
@@ -929,6 +1020,27 @@ TEST_CASE("the page server writes a file only in the folder or hub the window ha
   CHECK(answer_of(port, "GET", "/__paperboat/hub/file?folder=" + (root / "other").string() + "&path=kept.psf")
             .starts_with("HTTP/1.1 200"));
 
+  // a file a window's address names (`stay`) leaves the open folder open: its path there, by any name of the folder;
+  // none for a file elsewhere, or behind a link that leads out
+  const auto stay = [&](const fs::path& file) {
+    return answer_of(port, "POST", "/__paperboat/workspace", R"({"stay":true,"file":")" + file.string() + "\"}");
+  };
+  const std::string ws_root = "\"root\":\"" + fs::canonical(root / "ws").string() + "\"";
+  for (const fs::path& folder : {root / "ws", root / "ws-link"}) {
+    const std::string in = stay(folder / "sub" / "c.psf");
+    INFO(in);
+    CHECK(in.find(R"("path":"sub/c.psf")") != std::string::npos);
+    CHECK(in.find(ws_root) != std::string::npos);
+  }
+  for (const fs::path& file : {root / "other" / "kept.psf", root / "ws" / "out" / "kept.psf"}) {
+    const std::string out = stay(file);
+    INFO(out);
+    CHECK(out.starts_with("HTTP/1.1 200"));
+    CHECK(out.find("\"path\"") == std::string::npos);
+    CHECK(out.find(ws_root) != std::string::npos);
+  }
+  CHECK(stay(root / "ws" / "none.psf").starts_with("HTTP/1.1 404"));
+
   // the window opens the hub: its files are written, the folder's no more
   CHECK(answer_of(port, "POST", "/__paperboat/workspace", R"({"hub":"h1"})").starts_with("HTTP/1.1 200"));
   CHECK(write("hub=h1", "n.psf").starts_with("HTTP/1.1 200"));
@@ -939,12 +1051,84 @@ TEST_CASE("the page server writes a file only in the folder or hub the window ha
   CHECK(answer_of(port, "POST", "/__paperboat/workspace", "{}").starts_with("HTTP/1.1 200"));
   CHECK(refused(write("hub=h1", "z.psf")));
   CHECK(refused(write(ws, "z.psf")));
+  // two windows that open a file each at the same time: the first one's folder stays
+  CHECK(stay(root / "other" / "kept.psf").find(R"("path":"kept.psf")") != std::string::npos);
+  CHECK(stay(root / "ws" / "a.psf").find("\"path\"") == std::string::npos);
   CHECK_FALSE(fs::exists(root / "hub" / "z.psf"));
   CHECK_FALSE(fs::exists(root / "ws" / "z.psf"));
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
 }
+// A hub whose hub.toml can't be read or is empty (paperboat#751), as `paperboat hub list` says with a `problem`: opened by
+// no way in, with the reason, and nothing kept of it; the hub that is open stays open under its name.
+TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open stays (paperboat#751)") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_unread_hub_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  for (const char* dir : {"web/dist", "engine/toolkit", "ws", "home", "furuta/flows"})
+    fs::create_directories(root / dir);
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "furuta" / "flows" / "swing.psf") << "{}";
+  const fs::path cli = root / "paperboat", hub = root / "furuta";
+  std::ofstream(cli) << "#!/bin/sh\n[ \"$1 $2\" = \"hub list\" ] && cat '" << (root / "hubs.json").string() << "'\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  const std::string why = "can't read .paperboat/hub.toml: the file is empty";
+  const auto listed = [&](bool readable) {
+    json h = {{"id", "h1"}, {"name", readable ? "Furuta Lab" : "furuta"}, {"path", hub.string()}};
+    if (!readable) h.update({{"missing", true}, {"problem", why}});
+    std::ofstream(root / "hubs.json") << json::array({h}).dump();
+  };
+  const std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
+                                                                {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+                                                                {"PAPERBOAT_HOME", (root / "home").string()},
+                                                                {"PAPERBOAT_BIN", cli.string()}};
+  const int port = test_port();
+  const auto start = [&](const fs::path& folder) {
+    return std::vector<std::string>{PAPERBOAT_TEST_CLI,   "web",      "start",        "--port",
+                                    std::to_string(port), "--folder", folder.string()};
+  };
+
+  listed(false);
+  // a start on it says why and ends
+  const auto refused = core::ProcessRunner::run_sync(start(hub), root, env, std::chrono::seconds(30));
+  CHECK(refused.exit_code == 1);
+  CHECK(refused.stderr_text.find("error: " + why) != std::string::npos);
+
+  const int pid = core::ProcessRunner::run_detached(start(root / "ws"), root, env, root / "web.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && !connects(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  const std::vector<json> ways = {
+      {{"hub", "h1"}}, {{"folder", hub.string()}}, {{"file", (hub / "flows" / "swing.psf").string()}}};
+  const auto enter = [&](const json& way) { return answer_of(port, "POST", "/__paperboat/workspace", way.dump()); };
+  for (const json& way : ways) {
+    const std::string said = enter(way);
+    INFO(way.dump() << ": " << said);
+    CHECK(said.starts_with("HTTP/1.1 502"));
+    CHECK(said.find("X-Paperboat-Msg: simplicial.msg.paperboat-said") != std::string::npos);
+    CHECK(said.find(why) != std::string::npos);
+  }
+  CHECK(answer_of(port, "GET", "/__paperboat/workspace").find((root / "ws").string()) != std::string::npos);
+  CHECK(answer_of(port, "GET", "/__paperboat/recent").find(hub.string()) == std::string::npos);
+
+  // open, and then its hub.toml can't be read: it stays the hub it is, by every way in
+  listed(true);
+  CHECK(enter(ways[0]).starts_with("HTTP/1.1 200"));
+  listed(false);
+  for (const json& way : ways) {
+    const std::string said = enter(way);
+    INFO(way.dump() << ": " << said);
+    CHECK(said.starts_with("HTTP/1.1 200"));
+    CHECK(said.find(R"("hub":"h1")") != std::string::npos);
+    CHECK(said.find(R"("name":"Furuta Lab")") != std::string::npos);
+    CHECK(said.find("\"problem\"") == std::string::npos);
+  }
+
+  core::ProcessRunner::kill_pid(pid);
+  fs::remove_all(root);
+}
+
 // Save results… (simplicial#554): the page server never writes a results file over another one unasked, nor over a
 // read-only one; a refused or failed save leaves the file as it was and no temporary file, and says nothing of one.
 TEST_CASE("Save results asks before it replaces a file, refuses a read-only one and names no temporary file (#554)") {
@@ -959,17 +1143,21 @@ TEST_CASE("Save results asks before it replaces a file, refuses a read-only one 
   std::ofstream(spool / "manifest.toml") << "kind = \"results\"\n";
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  const auto serve = [&](int at) {
+    const int pid = core::ProcessRunner::run_detached(
+        {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(at), "--folder", (root / "ws").string()}, root,
+        {{"PAPERBOAT_ROOT", root.string()},
+         {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+         {"PAPERBOAT_HOME", (root / "home").string()},
+         {"PAPERBOAT_BIN", "/nonexistent/paperboat"}},
+        root / "web.log");
+    REQUIRE(pid > 0);
+    for (int i = 0; i < 100 && status_of(at, "/", "127.0.0.1:" + std::to_string(at)).empty(); ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    return pid;
+  };
   const int port = test_port();
-  const int pid = core::ProcessRunner::run_detached(
-      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", (root / "ws").string()}, root,
-      {{"PAPERBOAT_ROOT", root.string()},
-       {"PAPERBOAT_NO_SCRATCHPAD", "1"},
-       {"PAPERBOAT_HOME", (root / "home").string()},
-       {"PAPERBOAT_BIN", "/nonexistent/paperboat"}},
-      root / "web.log");
-  REQUIRE(pid > 0);
-  for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1:" + std::to_string(port)).empty(); ++i)
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  const int pid = serve(port);
   const auto save = [&](const std::string& path, const std::string& extra = "") {
     return answer_of(port, "POST", "/__paperboat/results/save?folder=" + (root / "ws").string() + "&path=" + path,
                      R"({"run":"run-1.pbr")" + extra + "}");
@@ -1025,6 +1213,10 @@ TEST_CASE("Save results asks before it replaces a file, refuses a read-only one 
   const auto post = [&](const std::string& path, const std::string& body) {
     return answer_of(port, "POST", "/__paperboat/hub/file?folder=" + (root / "ws").string() + "&path=" + path, body);
   };
+  const auto left_over = [](const fs::path& folder) {  // a temporary file of a save
+    return std::ranges::any_of(fs::directory_iterator(folder),
+                               [](const fs::directory_entry& e) { return e.path().extension() == ".saving"; });
+  };
   std::ofstream(root / "usual") << "as any new file";
   const fs::perms usual = fs::status(root / "usual").permissions();
   for (const std::string name : {"f.psf", "f.pss", "screenshots/f.scene.toml"}) {
@@ -1045,8 +1237,35 @@ TEST_CASE("Save results asks before it replaces a file, refuses a read-only one 
     CHECK(refused.find(at.filename().string() + " is read-only") != std::string::npos);
     CHECK(text(at) == "two");
     CHECK((fs::status(at).permissions() == locked));
-    CHECK_FALSE(fs::exists(at.string() + ".saving"));
+    CHECK_FALSE(left_over(at.parent_path()));
   }
+
+  // create=1, an import whose picker didn't say Replace (#659) or a subsystem saved as a .pss: a file that is there is
+  // refused and left
+  for (const std::string name : {"in.psf", "in.pss"}) {
+    const fs::path at = root / "ws" / "new" / name;
+    CHECK(post("new%2F" + name + "&create=1", "imported").starts_with("HTTP/1.1 200"));
+    CHECK(text(at) == "imported");
+    CHECK(said(post("new%2F" + name + "&create=1", "another"), 409, "simplicial.msg.flow-exists"));
+    CHECK(text(at) == "imported");
+    CHECK_FALSE(left_over(at.parent_path()));
+    CHECK(post("new%2F" + name, "replaced").starts_with("HTTP/1.1 200"));
+    CHECK(text(at) == "replaced");
+  }
+  // two servers on one hub asked for the same new name at once: one says it is saved, and the file is that one's
+  const int second = port + 1000;
+  const int other = serve(second);
+  for (int i = 0; i < 40; ++i) {
+    const std::string name = "both" + std::to_string(i) + (i % 2 ? ".pss" : ".psf");
+    const std::string route = "/__paperboat/hub/file?folder=" + (root / "ws").string() + "&create=1&path=" + name;
+    auto theirs = std::async(std::launch::async, [&] { return answer_of(second, "POST", route, "theirs"); });
+    const std::string ours = answer_of(port, "POST", route, "ours");
+    const bool won = ours.starts_with("HTTP/1.1 200");
+    CHECK(said(won ? theirs.get() : ours, 409, "simplicial.msg.flow-exists"));
+    CHECK(text(root / "ws" / name) == (won ? "ours" : "theirs"));
+  }
+  CHECK_FALSE(left_over(root / "ws"));
+  core::ProcessRunner::kill_pid(other);
 
   // a backslash is no folder mark: nothing is written under a name that has one
   CHECK(save("runs%5Cb.pbr").starts_with("HTTP/1.1 400"));

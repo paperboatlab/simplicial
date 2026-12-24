@@ -99,25 +99,44 @@ export function cdpCalls(send: (message: string) => void, ms = CMD_MS) {
 }
 // 20000-29999: below Linux's ephemeral range (32768-60999), where a port may be an outgoing connection's and a server
 // then can't bind it, and clear of Paperboat's own (the page server's 30471, stations' 51301-51399, Squero's 592xx):
-// `web start` frees its port first, which would stop a running page server there. Each test file's process walks on from
-// a place of its own, picked by chance: the sessions of one computer share its ports (a sandbox has none of its own), so
-// two running side by side don't give out the same one before either listens on it.
-let given = Math.floor(Math.random() * 10_000);
-const free = (p: number) =>
-  new Promise<boolean>((ok) => {
-    const s = net
-      .createServer()
-      .once("error", () => ok(false))
-      .listen(p, "127.0.0.1", () => s.close(() => ok(true)));
+// `web start` frees its port first, which would stop a running page server there.
+const PORTS = 20_000;
+const BLOCK = 100;
+const listen = (p: number) =>
+  new Promise<net.Server | null>((ok) => {
+    const s = net.createServer().once("error", () => ok(null));
+    s.listen(p, "127.0.0.1", () => ok(s));
   });
-/** A port for a station or a page server: nothing listens on it, and no test was given it. On one that is taken the
- *  engine exits, and the test would talk to whatever is there, another test's station say. */
-export async function port() {
+// Each test file's process has a block of ports of its own, and holds it by listening on the block's last port until the
+// process ends. Looking for a port nobody listens on is not enough: a test that stops its station and starts it again on
+// the same port leaves it free in between, and a test file running beside it took it there, so the page found another
+// test's station (#671).
+let block: Promise<number> | undefined;
+async function claim() {
+  const from = Math.floor(Math.random() * 100);
   for (let i = 0; i < 100; i++) {
-    const p = 20000 + (given++ % 10_000);
-    if (await free(p)) return p;
+    const first = PORTS + ((from + i) % 100) * BLOCK;
+    const held = await listen(first + BLOCK - 1);
+    held?.unref();
+    if (held) return first;
   }
-  assert.fail("no free port among 100 on 20000-29999");
+  assert.fail("every block of ports on 20000-29999 is held");
+}
+let given = 0;
+/** A port for a station or a page server: nothing listens on it, no test was given it, and none in another file will be
+ *  while this one runs, so a station can stop and start again on it. On one that is taken the engine exits, and the test
+ *  would talk to whatever is there, another test's station say. */
+export async function port() {
+  block ??= claim();
+  const first = await block;
+  while (given < BLOCK - 1) {
+    const p = first + given++;
+    const s = await listen(p);
+    if (!s) continue;
+    await new Promise((closed) => s.close(closed));
+    return p;
+  }
+  assert.fail(`no port left in ${first}-${first + BLOCK - 2}, this file's own`);
 }
 
 // each browser spawnBrowser started: what it said on stderr, for connect to tell why it didn't start, and the port its
@@ -290,10 +309,12 @@ export async function choose(
 export const tempDir = (tag: string) =>
   fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), `simplicial-e2e-${tag}-`));
 
-/** The environment of a test's processes: a Paperboat home in its folder, this checkout, and no CLI (`/bin/false`)
- *  unless `more` names one. */
+/** The environment of a test's processes: a home and a Paperboat home in its folder, this checkout, and no CLI
+ *  (`/bin/false`) unless `more` names one. The home too: every .pst is unpacked into ~/.paperboat/stations/<its name>,
+ *  and two tests at once with a package of one name would replace each other's files. */
 export const testEnv = (tmp: string, more: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   ...process.env,
+  HOME: path.join(tmp, "home"),
   PAPERBOAT_HOME: path.join(tmp, "home"),
   PAPERBOAT_ROOT: ROOT,
   PAPERBOAT_BIN: "/bin/false",

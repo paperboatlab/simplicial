@@ -161,10 +161,29 @@ export function probe(url: string, ms = 4000): Promise<Found | undefined> {
 /** The port Simplicial starts its scratchpad on (simplicial_engine.cpp's start_scratchpad): taken, it starts none. */
 export const SCRATCHPAD_PORT = 51301;
 
+/** The port of a station's address on this machine; 0 for one elsewhere. */
+const localPort = (url = "") => Number(/^ws:\/\/(?:localhost|127\.0\.0\.1):(\d+)$/.exec(url)?.[1] ?? 0);
+
+/** How long `url` gets to say hello, in ms: a station `running` has on record is there, and in a container its hello can
+ *  take 7 s (#616). Anything else may be no station at all: what listens with no record is a "paperboat". */
+export const patience = (url: string, running: readonly Running[] | null): number =>
+  onRecord(url, running) ? 30_000 : 4000;
+
+const onRecord = (url: string, running: readonly Running[] | null) =>
+  !!running?.some((r) => r.port === localPort(url) && r.engine !== "paperboat");
+
+/** Whether the station at `url` is one this Simplicial started: they are on record once they listen. One elsewhere, or
+ *  when its stations aren't known, counts as its own. */
+export async function ownStation(url: string): Promise<boolean> {
+  if (!localPort(url)) return true;
+  const running = await runningStations();
+  return !running || onRecord(url, running);
+}
+
 /** Whether `f` is a scratchpad on this machine that this Simplicial didn't start: it isn't in `running`, its stations
  *  (null: not known, so no). It is another Simplicial's, and is never taken for this one's (#574). */
 export function othersScratchpad(f: Found, running: readonly Running[] | null): boolean {
-  const port = Number(/^ws:\/\/(?:localhost|127\.0\.0\.1):(\d+)$/.exec(f.url ?? "")?.[1] ?? 0);
+  const port = localPort(f.url);
   return (
     f.name === "scratchpad" && !!port && !!running && !running.some((r) => r.port === port && r.engine === "scratchpad")
   );

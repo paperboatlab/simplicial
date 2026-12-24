@@ -2,6 +2,7 @@
 // check` through the page server (hubs.ts checkNeeds; the CLI holds the one version rule), and the kit's NeedsNotice
 // rows from the answer. Simplicial adds what only it knows: the file's blocks each toolkit brings and this station
 // hasn't, which stay lost blocks until the install. Pure; fileNeeds.tsx holds the notice and runs the installs.
+import { firstLine } from "@paperboatlab/ui";
 import { needMet, type NeedCheck, type NeedRow } from "@paperboatlab/ui/packages";
 import type { BlockDef, SubsystemFile, ToolkitStatus } from "./protocol.ts";
 
@@ -47,11 +48,7 @@ export const needsText = (rows: NeedCheck[]) =>
  *  each failed with the CLI's words ("couldn't be checked · meshop: '^0.1' isn't a range Paperboat reads"), nothing
  *  offered, and all it said under Details. Never no notice at all. */
 export function refusedRows(needs: Need[], why: string): NeedRow[] {
-  const said =
-    why
-      .split("\n")
-      .map((l) => l.trim().replace(/^paperboat:\s*/, ""))
-      .filter(Boolean)[0] ?? "paperboat package check failed";
+  const said = firstLine(why) || "paperboat package check failed";
   return needs.map((n) => ({
     kind: n.kind,
     name: n.name,

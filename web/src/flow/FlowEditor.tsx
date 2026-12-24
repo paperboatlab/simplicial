@@ -2,6 +2,7 @@
 // levels, the selection dialog, the canvas tools, the minimap (Navigator) and the empty canvas's hint. The canvas
 // state is the app's (App.tsx: it runs it, counts it and undoes it); this fills `controls` with what the menus do.
 import {
+  EmptyCanvas,
   useCanvasHotkeys,
   CanvasTools,
   ConnectionLine,
@@ -22,7 +23,6 @@ import {
   useReactFlow,
   useStore,
   useStoreApi,
-  useUpdateNodeInternals,
   type FitViewOptions,
   type OnEdgesChange,
   type OnNodesChange,
@@ -63,6 +63,7 @@ import { withBlock } from "./flowGraph.ts";
 import { useFlowGroups } from "./flowGroups.ts";
 import { arrangeFlowNodes, clearWireBends } from "./flowLayout.ts";
 import { useFlowLevels } from "./flowLevels.ts";
+import type { SubsystemCard } from "./librarySearch.ts";
 import {
   hasStepPorts,
   inForm,
@@ -78,6 +79,7 @@ import { Boundary, GroupBox } from "./Groups.tsx";
 import { display, isFrame, isLevel, type GroupData, type GroupNode } from "./groups.ts";
 import { useLitWires } from "./litWires.ts";
 import { PORT_IN } from "./portBlocks.ts";
+import type { BlockAct } from "../menus.ts";
 import { SelectionDialog } from "./SelectionDialog.tsx";
 import { usePortDirections } from "./usePortDirections.ts";
 import { useWireDrag } from "./wireDrag.ts";
@@ -100,6 +102,9 @@ export type FlowControls = {
   /** A new block at a point on the screen (quick add's spot), on the open level. */
   place: (def: BlockDef, at: { x: number; y: number }) => void;
   fit: () => void;
+  /** What can be done to the picked blocks, and doing it (Ctrl K). */
+  can: Record<BlockAct, boolean>;
+  act: (what: BlockAct) => void;
 };
 
 type Props = {
@@ -123,12 +128,14 @@ type Props = {
   /** Why the flow can't be edited now (a run); "" while it can. */
   lock: string;
   controls: MutableRefObject<FlowControls | null>;
-  /** Quick add at a point on the screen (a double-click on empty canvas). */
-  onQuickAdd: (at: { x: number; y: number }) => void;
+  /** Quick add: at a point on the screen (a double-click on empty canvas), else at the cursor (`/`). */
+  onQuickAdd: (at?: { x: number; y: number }) => void;
   /** Show a group's parameters (its mask). */
   onMask?: (id: string) => void;
   /** Find a linked group's missing file. */
   onLocate?: (id: string) => void;
+  /** A package's subsystem dropped at a point on the screen: placed there as a copy. */
+  onSubsystem?: (card: SubsystemCard, at: { x: number; y: number }) => void;
   /** Room left round the flow when it is fitted (clear of the canvas tools and the run notch at its foot). */
   fit: FitViewOptions;
 };
@@ -153,6 +160,7 @@ export function FlowEditor({
   onQuickAdd,
   onMask = () => {},
   onLocate = () => {},
+  onSubsystem,
   fit,
 }: Props) {
   const states = useContext(RunStates);
@@ -308,12 +316,10 @@ export function FlowEditor({
     });
   };
 
-  const updateNodeInternals = useUpdateNodeInternals();
   const turn = (edit: (n: BlockNode) => FlowNode) => {
     if (pickedBlocks.length === 0 || lock) return;
     const ids = new Set(pickedBlocks.map((b) => b.id));
     setNodes((ns) => ns.map((n) => (!ids.has(n.id) || !isBlock(n) ? n : edit(n))));
-    pickedBlocks.forEach((b) => updateNodeInternals(b.id));
   };
   const [help, setHelp] = useState(false);
   // Esc is the canvas's while it has something for it: its help, a wire being drawn, a selection, or a level to leave.
@@ -332,6 +338,7 @@ export function FlowEditor({
   useCanvasHotkeys(
     {
       hasSelection: (many || pickedWires.length > 0) && !lock,
+      onInsert: () => onQuickAdd(),
       onRotateCW: () => turn((n) => rotateBlock(n, true)),
       onRotateCCW: () => turn((n) => rotateBlock(n, false)),
       onFlipH: () => turn((n) => flipBlock(n, "x")),
@@ -361,6 +368,16 @@ export function FlowEditor({
     arrange,
     place,
     fit: () => void fitView({ ...fit, duration: 200 }),
+    can: {
+      comment: pickedBlocks.length > 0,
+      bypass: pickedBlocks.length > 0,
+      subsystem: canGroup,
+      frame: canFrame,
+    },
+    act: (what) => {
+      if (what === "comment" || what === "bypass") toggleComment(what === "comment" ? "out" : "through");
+      else if (!lock) group(what === "frame" ? "visual" : "subsystem");
+    },
   };
   useEffect(() => () => void (controls.current = null), [controls]);
 
@@ -375,6 +392,7 @@ export function FlowEditor({
     setEdges,
     screenToFlowPosition,
     live,
+    onSubsystem,
   );
   const geometry = useStore((st) => wholePixels(nodeGeometry(st.nodeLookup)));
   // `geometry` stands for the lookup, which React Flow changes in place
@@ -538,11 +556,7 @@ export function FlowEditor({
                               />
                             </ReactFlow>
                           </WireDragContext.Provider>
-                          {shown.nodes.length === 0 && (
-                            <p className="canvas-empty">
-                              <kbd className="kbd">/</kbd> or double-click to add a block
-                            </p>
-                          )}
+                          {shown.nodes.length === 0 && <EmptyCanvas />}
                           {hint && <DropHint hint={hint} rel={rel} />}
                         </div>
                       </CommentedOutContext.Provider>

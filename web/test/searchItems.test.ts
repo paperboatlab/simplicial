@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Command } from "@paperboatlab/ui";
-import { addableBlocks, blockItems, searchItems } from "../src/searchItems.ts";
+import { addableBlocks, blockItems, pickedOn, searchItems } from "../src/searchItems.ts";
+import type { FlowNode } from "../src/flow/flowModel.ts";
 import type { BlockDef } from "../src/protocol.ts";
 
 const def = (type: string, group?: string, more: Partial<BlockDef> = {}): BlockDef => ({
@@ -34,9 +35,9 @@ test("the blocks one can add: no station object's, sorted by toolkit", () => {
 
 test("a block item places its block; a monitor shows as the Board's", () => {
   const placed: string[] = [];
-  const [scope, gain] = blockItems([def("scope", "sinks", { kind: "monitor" }), def("gain")], (b) =>
-    placed.push(b.type),
-  );
+  const [scope, gain] = blockItems([def("scope", "sinks", { kind: "monitor" }), def("gain")], {
+    place: (b) => placed.push(b.type),
+  });
   assert.equal(scope.icon, "a-board");
   assert.equal(scope.group, "sinks");
   assert.equal(gain.icon, "a-flow");
@@ -55,7 +56,7 @@ test("commands first (quiet ones left out, what can't run last), then blocks, st
       cmd("view.board"),
       cmd("on", { shortcut: "Ctrl O" }),
     ],
-    blocks: blockItems([def("gain", "math")], () => {}),
+    blocks: blockItems([def("gain", "math")], { place: () => {} }),
     stations: [
       { url: "ws://localhost:1", name: "here" },
       { url: "ws://localhost:2", name: "there" },
@@ -86,6 +87,20 @@ test("commands first (quiet ones left out, what can't run last), then blocks, st
   assert.equal(byId["v:f"].detail, "ƒ k*2");
   byId["v:k"].run?.();
   assert.equal(shown, 1);
+});
+
+test("what is picked is named for the first heading: a block, a group, how many; a station object's own doesn't count", () => {
+  const block = (label: string, more: object = {}, selected = true) =>
+    ({ type: "block", selected, data: { def: { ...def("x"), label, ...more } } }) as unknown as FlowNode;
+  const group = { type: "group", selected: true, data: { label: "Controller" } } as unknown as FlowNode;
+  assert.equal(pickedOn([]), undefined);
+  assert.equal(pickedOn([block("Gain", {}, false), block("Cart", { linked: true })]), undefined);
+  assert.deepEqual(pickedOn([block("Gain"), block("Sum", {}, false)]), { kind: "block", name: "Gain" });
+  assert.deepEqual(pickedOn([group]), { kind: "block", name: "Controller" });
+  assert.deepEqual(pickedOn([block("Gain"), block("Cart", { linked: true }), group]), {
+    kind: "block",
+    name: "2 blocks",
+  });
 });
 
 test("Ctrl K exposes a visible, not-yet-running package as a station choice", () => {
