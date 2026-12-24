@@ -1,5 +1,6 @@
 import { Instrument } from "@paperboatlab/ui/plot";
-import { Scene3D, type InstrumentProps } from "@paperboat/host";
+import { SceneView } from "@paperboatlab/ui/stage";
+import type { InstrumentProps } from "@paperboat/host";
 
 /** The Board's 3D view: the Station's scene itself, on the kit's stage, to keep it in view while the Flow and Board run. It has no wire of its own. */
 export function View3DInstrument({ name, state, scene }: InstrumentProps) {
@@ -14,7 +15,7 @@ export function View3DInstrument({ name, state, scene }: InstrumentProps) {
       className="view3d"
     >
       {count > 0 && (
-        <Scene3D
+        <SceneView
           key={JSON.stringify(state.view)}
           view={state.view}
           grid={state.view.mode !== "3d" || state.view.grid !== false}
