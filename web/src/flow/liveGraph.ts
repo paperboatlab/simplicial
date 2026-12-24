@@ -29,24 +29,36 @@ function conflict(): never {
 }
 
 /** Use the shared canvas to validate the topology. A linked subsystem
- * stores its children in the .pss, so model its boundary as one vertex. */
-export function topology(g: Graph): Canvas {
+ * stores its children in the .pss, so model its boundary as one vertex.
+ * The canvas takes IDs of 128 characters, less than a wire between blocks
+ * with long names has, so the model has its own: `short` gives them. */
+export function topology(g: Graph): { model: Canvas; short: (id: string) => string } {
+  const ids = new Map<string, string>();
+  const short = (id: string) => {
+    if (id && !ids.has(id)) ids.set(id, String(ids.size));
+    return ids.get(id) ?? id; // an empty one stays, and the canvas refuses it
+  };
   const links = new Set(g.groups?.filter((x) => x.source).map((x) => x.id));
   const owner = (id: string) => {
     const prefix = id.split("/")[0];
     return links.has(prefix) ? prefix : id;
   };
-  return canvas.read(
+  const model = canvas.read(
     JSON.stringify({
       nodes: [...g.nodes, ...(g.groups ?? [])].map((n) => ({
-        id: n.id,
+        id: short(n.id),
         name: n.id,
         x: n.pos?.[0] ?? 0,
         y: n.pos?.[1] ?? 0,
       })),
-      edges: g.edges.map((e) => ({ id: wireId(e), from: owner(e.from[0]), to: owner(e.to[0]) })),
+      edges: g.edges.map((e) => ({
+        id: short(wireId(e)),
+        from: short(owner(e.from[0])),
+        to: short(owner(e.to[0])),
+      })),
     }),
   );
+  return { model, short };
 }
 
 // Apply only fields touched by the gesture. Keep absent defaults absent
@@ -113,12 +125,12 @@ export function applyGraphEdit({ before, after }: { before: Graph; after: Graph 
   const nodes = patch(before.nodes, after.nodes, onto.nodes, (n) => n.id, strict, nodeFields);
   let edges = patch(before.edges, after.edges, onto.edges, wireId, strict);
   const kept = new Set(nodes.map((n) => n.id));
-  let model = topology(onto);
+  let { model, short } = topology(onto);
   for (const n of onto.nodes) {
     if (kept.has(n.id)) continue;
-    model = canvas.apply(model, { op: { kind: "remove", id: n.id } }, "peer");
+    model = canvas.apply(model, { op: { kind: "remove", id: short(n.id) } }, "peer");
   }
-  const gone = new Set(onto.edges.filter((e) => !model.edges.has(wireId(e))).map(wireId));
+  const gone = new Set(onto.edges.filter((e) => !model.edges.has(short(wireId(e)))).map(wireId));
   // A local delete removes incident wires in the same step. An inverse
   // or stale delete must never silently remove a new wire from a peer.
   if (strict && edges.some((e) => gone.has(wireId(e)))) conflict();
