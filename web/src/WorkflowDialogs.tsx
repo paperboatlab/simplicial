@@ -34,23 +34,28 @@ const describe = (e: FileEntry) => {
   );
 };
 
-/** `ws`, `wsHub`: the workspace, and its hub if it is one; `hubs`, `hubOf`: the hubs known, and one by id; `finding`:
- *  the flow Find the station… is for (its hub is where it looks); `saveName`: Save as…'s name; `apps`: the apps'
- *  labels; `notes`: the toasts; the rest, what each dialog's answer does. */
+/** `ws`, `wsHub`: the workspace, and its hub if it is one; `home`: the home folder, said as ~; `hubs`, `hubOf`: the
+ *  hubs known, and one by id; `finding`: the flow Find the station… is for (its hub is where it looks); `saveName`,
+ *  `saveFolder`: Save as…'s name, and the folder of the hub it opens in; `apps`: the apps' labels; `notes`: the toasts;
+ *  the rest, what each dialog's answer does. */
 export function WorkflowDialogs(p: {
   ws: Workspace | null;
   wsHub: Hub | undefined;
+  home: string | undefined;
   hubs: Hub[];
   hubOf: (id: string) => Hub;
   finding: RefObject<{ at: OpenedFile } | null>;
   foundIt: (root: Root, path: string) => void;
   openIn: (root: Root, path: string) => Promise<unknown>;
   saveName: string;
+  saveFolder?: string;
   /** Save as, from the hub's picker (`replace`: its key said Replace). */
   saveIn: (root: Root, path: string, replace: boolean) => Promise<unknown>;
   /** The flow Import a flow… picked, waiting for the hub's Save as picker: where it goes, and what saving it does
    *  (`replace`: the picker's key said Replace). */
   importing: Picked | null;
+  /** The folder it opens in: the one of the station's newest flow. */
+  importFolder?: string;
   importIn: (root: Root, path: string, replace: boolean) => Promise<unknown>;
   closeImport: () => void;
   openLocal: () => Promise<unknown>;
@@ -118,6 +123,7 @@ export function WorkflowDialogs(p: {
             hub={wsHub}
             list={listToSave}
             name={p.saveName}
+            folder={p.saveFolder}
             onSave={(path) => void p.saveIn({ hub: wsHub.id }, path, replaces(path))}
             onClose={() => setFilePick(null)}
           />
@@ -131,6 +137,7 @@ export function WorkflowDialogs(p: {
             hub={wsHub}
             list={listToSave}
             name={p.importing.name}
+            folder={p.importFolder}
             onSave={(path) => void p.importIn({ hub: wsHub.id }, path, replaces(path))}
             onClose={p.closeImport}
           />
@@ -171,6 +178,7 @@ export function WorkflowDialogs(p: {
             root={rootOf(ws)!}
             rootPath={ws.root}
             hub={ws.kind === "hub" ? ws.name : undefined}
+            home={p.home}
             apps={p.apps}
             show={p.notes.show}
             pickFolder={pickFolder}
