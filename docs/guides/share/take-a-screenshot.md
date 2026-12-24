@@ -1,27 +1,34 @@
 # Take a screenshot
 
-Use this to show a flow or a result in a report.
+Take a picture of a flow, the Board or a scene on the Station page, for a report or a question to a colleague. You can put numbers and arrows on it. For a plot alone, the Scope writes a picture of its own, which stays sharp at every size when you choose SVG.
 
-1. Choose {menu}`View > Screenshot and annotate…`, or press {kbd}`Ctrl K` and choose it.
-2. Choose the window, a panel or a region.
-3. Mark it up.
-4. Press {kbd}`Ctrl C` to copy, or {kbd}`Ctrl S` to save.
+## Take a flow for a report
 
-A saved picture is in `screenshots/` in your folder or hub.
+The controller of `motor-speed.psf` should stand in a report, with a number on each block that the text explains.
 
-## Variations
+1. Set the window up as the picture should show it. Choose **Navigator** to give the flow the whole window, and press the last key at the bottom left to fit the flow in.
+2. Choose {menu}`View > Screenshot and annotate…`.
+3. Next to **What**, choose **A panel** and click the Flow panel. Press **Capture**. In a browser tab, the browser asks first whether the page may see itself.
+4. Press {kbd}`N` and click the Sum, the PID and the Transfer function. They get the numbers 1, 2 and 3.
+5. Press **Copy** to paste the picture into your report, or **Save…** to keep it in the hub.
 
-- Saved pictures do not go into Recent.
-- The capture and its tools are the same in every app: [Take a screenshot](pb:paperboat/guides/organise/screenshot).
-- Take light, dark or both. **View** also copies the window to the clipboard and retakes the last screenshot.
-- **Save…** writes `<name>-light` and `<name>-dark` pictures and `<name>.scene.toml`, which Shots reads to take them again. A file of the same name is replaced.
+**Save…** writes the picture into the folder `screenshots`, and beside it a small file that remembers your numbers. When you have tuned the gains, {menu}`View > Retake the last screenshot` takes the panel again and puts the numbers back in their places.
 
-## If it doesn't work
+{menu}`View > Screenshot the window to the clipboard` copies the whole window at once, without questions and marks.
 
-- **Save…** is greyed with no folder or hub open, and in an example.
-- In a browser, you are asked to share the tab each time.
+All apps have this tool. Its choices, marks and keys are in the Paperboat guide: [Take a screenshot](pb:paperboat/guides/organise/screenshot).
+
+## Take a plot
+
+Open **⋯** at the top right of a [[guides/see-results/plot-with-the-scope|Scope]]. Under **Export**, **Picture** saves the plot as PNG or SVG, and **Copy picture** ({kbd}`Ctrl Shift C`) puts it on the clipboard. This picture has the curves, axes and names, and nothing of the window round it.
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+| --- | --- |
+| **Save…** is grey | No folder or hub is open, or the flow is an example. **Copy** works in both cases |
 
 ## See also
 
-- [Take a screenshot (Paperboat)](pb:paperboat/guides/organise/screenshot)
-- [[guides/see-results/plot-with-the-scope]]
+- **Topics:** [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]], [[guides/see-results/save-results|Save results to a file]] for the numbers
+- **Paperboat:** [Take a screenshot](pb:paperboat/guides/organise/screenshot), [Screenshots](pb:paperboat/reference/screenshots)

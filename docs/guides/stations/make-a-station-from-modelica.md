@@ -59,7 +59,6 @@ A property that you change in Simplicial counts for one flow. When the plant its
 | --- | --- |
 | *… can't be a station yet: …* | The model has a part that a station can't hold, such as a delay. The message names it, and [Station export](pb:articula/reference/export-station) says what to do instead |
 | *tank (tank) has no input "inflow"* | You renamed the input since an earlier export. Delete its wire and draw it again |
-| The Station page looks empty | Press **3D** and then **Graph**. The card comes to the middle |
 | *It runs an FMU …* | Simplicial doesn't run FMUs. Export the model as a station, with the command in the message |
 
 ## See also

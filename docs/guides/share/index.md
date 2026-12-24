@@ -2,15 +2,16 @@
 
 Work on a flow with other people, or pass on what you made.
 
-There are two ways to share. To *work together*, share the hub the flow is in: the others open it in their browser, see your blocks move as you move them, and watch the same runs. The flow runs on your computer, so they need nothing installed. To *pass something on*, give a file. A flow (`.psf`) is enough for somebody who has the station. A station packs into a `.pst` file. Subsystems you want to use in many flows, or give to many people, go into a package.
+There are two ways to share. To *work together*, share the hub that the flow is in. The others open it in their browser, see your blocks move as you move them, and watch the same runs. The flows run on your computer, so the others install nothing. To *pass something on*, give a file: a flow, a packed station, or a package of subsystems that others can use as blocks.
 
 > [!note] Picture: simplicial-share-together
-> **Shows:** two people in one flow: Mei's disc in the bar and what they have selected on the canvas.
-> **State:** the hub **Furuta Lab**, shared; `motor-speed.psf` open in two windows, the other one as a guest called Mei who has the PID selected; both windows live.
-> **Labels:** 1 who is here, 2 Mei's selection
+> **Shows:** two people in one flow, with the selection of the other one.
+> **State:** the hub **Furuta Lab**, shared with `paperboat share`; two browsers signed in to the shared address, as **Mei** and as **Tomas**, both with `flows/motor-speed.psf` open in Navigator; Mei has selected the PID and her pointer is beside it; seen in the browser of Tomas.
+> **Labels:** 1 who is here, 2 the flow is live, 3 what Mei has selected
+> **Place:** here. Also in `guides/share/edit-a-flow-together.md`, after its first paragraph, with the same caption.
 > **Crop:** the Flow panel and the bar above it.
-> **Alt:** A flow with a coloured outline and the name Mei on one of its blocks.
-> **Caption:** In a shared hub you see who has the flow open (1) and what they have selected (2).
+> **Alt:** A flow of five blocks. The PID has a coloured outline with the name Mei, and two discs with letters stand in the bar.
+> **Caption:** Tomas sees who is here (1), that the flow is live (2), and that Mei has selected the PID (3).
 
 ## Topics
 

@@ -1,35 +1,46 @@
 # Edit a flow together
 
-Use this to work on one flow from two windows.
+Two people can build one flow at the same time. Blocks, wires, variables and the layout of the Board reach the other person as you change them, and are saved by themselves. It works the same between two windows of your own.
 
-1. Save the flow in a hub.
-2. Stop any run.
-3. Press **Edit live** on the Flow canvas, in each window.
-4. Edit the blocks, wires, variables and Board.
+## With others in a shared hub
 
-The head says **Live · saved**, and how many windows are connected. Changes save by themselves.
+Open a saved flow of a [[guides/share/work-in-a-shared-hub|shared hub]]. It is live from the start: the head of the Flow panel says **Live · saved**, and every change goes to the others and into the file.
 
-> [!note] Picture: simplicial-edit-a-flow-together-live
-> **Shows:** the head of the Flow panel while two windows edit one flow.
-> **State:** `motor-speed.psf` in the hub **Furuta Lab**, open in two windows of the same person, **Edit live** pressed in both.
-> **Labels:** 1 Live and saved, 2 how many windows are connected
-> **Crop:** the head of the Flow panel and a little of the canvas.
-> **Alt:** The Flow panel's head with the words Live and saved, and 2 windows.
-> **Caption:** While a flow is live, the head says so and changes save by themselves.
+You see the pointers of the others on the canvas, with their names, and a coloured outline round the blocks they have selected. When Mei types 0.3 into the **kp** of the PID and presses {kbd}`Enter`, the number under the block changes in the window of Tomas too.
 
-## Variations
+You don't have to take turns. If Mei sets **kp** while Tomas sets **ki** of the same PID, or moves it, all the changes stay.
 
-- In a shared hub, a flow joins without the key.
-- Undo takes back only your own changes. Each window keeps its own selection, view and runs.
+## In two windows of your own
 
-## If it doesn't work
+The two windows can also be yours. Build the flow in one, and put the other on a second screen in **Lookout**, where the Board fills the window.
 
-- *Live conflict*: **Download draft** keeps your version.
-- After a server restart, reload the same tab and press **Recover live draft**.
-- To keep changes outside the Flow canvas, variables and Board, use **Save as…**.
-- Changes to the structure of subsystems are not part of live editing.
+1. Save the flow, and open it in both windows.
+2. Press **Edit live** at the top of the Flow panel, in both windows.
+
+The key now says **Live · saved**. Rest the pointer on it to read how many windows are connected. A run that you start in one window is drawn in both.
+
+## What stays your own
+
+- **The view.** Your zoom, your selection and the page you look at.
+- **Undo.** {kbd}`Ctrl Z` takes back your own changes and leaves those of the others.
+- **The run settings.** The length of a run, its speed and its solver count for the runs you start, and don't go into the shared file. If you change them, a dot beside the flow's name says that something isn't saved. **Save as…** keeps them, in a copy.
+
+## Leave the groups as they are
+
+You can change the blocks inside a [[guides/write/group-blocks|subsystem]] of a live flow. The subsystem itself has to stay as it is. When you make or take apart a group, move it, or type a value on its card, your window stops with **Live conflict**.
+
+Make such changes before you share the flow, or use **Save as…** and make them in the copy.
+
+## Troubleshooting
+
+| What you read | Cause and fix |
+| --- | --- |
+| **Live conflict** | You changed a group, two of you changed the same value at the same moment, or a window that isn't live wrote the file. Press the words, and choose **Download draft** to keep your version. Then open the flow again |
+| **Not saved · retrying** | The connection is gone. Go on working, and leave the tab open. Your changes are sent when it is back |
+| **Recover live draft** in place of **Edit live** | The page was loaded again before your last changes were saved. Press the key to get them back |
+| *Save this flow and stop any run before joining.* | **Edit live** needs a saved flow and no run going on |
 
 ## See also
 
-- [[guides/share/work-in-a-shared-hub]]
-- [[guides/organise/open-and-save]]
+- **Topics:** [[guides/share/work-in-a-shared-hub|Work in a shared hub]], [[guides/organise/open-and-save|Open and save flows]], [[guides/write/group-blocks|Group blocks]]
+- **Paperboat:** [History of a hub](pb:paperboat/guides/hubs/history)
