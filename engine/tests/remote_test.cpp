@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <csignal>
@@ -13,12 +14,15 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <regex>
 #include <string>
 #include <thread>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <mutex>
 #include <vector>
@@ -493,3 +497,117 @@ TEST_CASE("a runtime's frame over the cap is refused as a broken runtime", "[rem
   else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
   fs::remove_all(dir);
 }
+
+// A paperboatd and a runtime of the test's own: the lease, the hello, and never an answer to the load, as from a file
+// that waits for ever, or ends its own thread. What paperboatd is asked after that is kept.
+struct SilentRuntime {
+  fs::path dir;
+  bool prints;  // the file prints as it waits, without a pause
+  std::string before;
+  int control = -1, runtime = -1;
+  std::atomic<int> daemon{-1}, station{-1};
+  std::promise<void> load;
+  std::promise<json> next;
+  std::future<void> loading = load.get_future();
+  std::future<json> asked = next.get_future();
+  std::jthread fake;
+
+  explicit SilentRuntime(const std::string& name, bool printing = false)
+      : dir(fs::temp_directory_path() / ("simplicial-" + name + "-" + std::to_string(::getpid()))), prints(printing) {
+    fs::create_directories(dir);
+    if (const char* had = std::getenv("PAPERBOAT_RUNTIME_DIR")) before = had;
+    ::setenv("PAPERBOAT_RUNTIME_DIR", dir.c_str(), 1);
+    control = listen_at(dir / "control.sock");
+    runtime = listen_at(dir / "runtime.sock");
+    fake = std::jthread([this] { answer(); });
+  }
+  SilentRuntime(const SilentRuntime&) = delete;
+  SilentRuntime& operator=(const SilentRuntime&) = delete;
+  ~SilentRuntime() {
+    for (const int fd : {control, runtime, daemon.load(), station.load()}) ::shutdown(fd, SHUT_RDWR);  // no more waits
+    fake.join();
+    for (const int fd : {control, runtime, daemon.load(), station.load()}) ::close(fd);
+    if (before.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");  // as it was, for the tests after this one
+    else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+  }
+
+  static int listen_at(const fs::path& path) {
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    std::memcpy(addr.sun_path, path.c_str(), path.string().size() + 1);
+    REQUIRE(::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+    REQUIRE(::listen(fd, 1) == 0);
+    return fd;
+  }
+  void reply(int id, const json& result) const {
+    const std::string line = json{{"id", id}, {"ok", true}, {"result", result}}.dump() + "\n";
+    (void)::send(daemon, line.data(), line.size(), 0);
+  }
+  void frame(const std::string& text) const {
+    const char length[] = {static_cast<char>(text.size()), 0, 0, 0};
+    (void)::send(station, length, sizeof length, 0);
+    (void)::send(station, text.data(), text.size(), 0);
+  }
+  void answer() {
+    char in[4096];
+    daemon = ::accept(control, nullptr, nullptr);
+    if (::recv(daemon, in, sizeof in, 0) <= 0) return;  // acquire
+    reply(1, {{"ipc", dir.string()}, {"id", "l1"}});
+    station = ::accept(runtime, nullptr, nullptr);
+    frame(R"({"type": "hello", "runtime": {"version": "0"}})");
+    if (::recv(station, in, sizeof in, 0) <= 0) return;  // load
+    load.set_value();
+    for (pollfd asks{daemon, POLLIN, 0}; prints && ::poll(&asks, 1, 20) == 0;)
+      frame(R"({"type": "stream", "name": "stdout", "text": "waiting"})");
+    const ssize_t n = ::recv(daemon, in, sizeof in, 0);
+    const json got = n > 0 ? json::parse(in, in + n, nullptr, false) : json();
+    if (got.is_object()) reply(got.value("id", 0), json::object());
+    next.set_value(got);
+  }
+
+  // The runtime is given back to be stopped, within a few seconds: nothing of it is left.
+  void check_stopped() {
+    REQUIRE(asked.wait_for(std::chrono::seconds(10)) == std::future_status::ready);
+    const json got = asked.get();
+    REQUIRE(got.is_object());
+    CHECK(got["op"] == "release");
+    CHECK(got["args"] == json{{"lease", "l1"}, {"stop", true}});
+  }
+};
+
+TEST_CASE("a station's file that never finishes loading is given up in time, and its runtime stopped (#607)",
+          "[remote]") {
+  SilentRuntime silent("late");
+  CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", silent.dir, "station.py", {}, std::chrono::seconds(1)); }(),
+                    ContainsSubstring("station.py did not finish loading in 1 s"));
+  silent.check_stopped();
+}
+
+TEST_CASE("a station's file that prints all the time as it waits is given up in time too (#607)", "[remote]") {
+  SilentRuntime printing("prints", true);
+  CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", printing.dir, "station.py", {}, std::chrono::seconds(1)); }(),
+                    ContainsSubstring("station.py did not finish loading in 1 s"));
+  printing.check_stopped();
+}
+
+#ifdef PAPERBOAT_TEST_CLI
+TEST_CASE("stopping a check stops the station it started, still loading, and its runtime (#607)", "[remote]") {
+  SilentRuntime silent("stopped");
+  const fs::path dir = silent.dir / "station";
+  fs::copy(fixtures() / "python", dir);
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "check", dir.string()}, silent.dir,
+      {{"PAPERBOAT_HOME", (silent.dir / "home").string()}, {"PAPERBOAT_BIN", "/bin/false"}}, silent.dir / "check.log");
+  REQUIRE(pid > 0);
+  const bool loading = silent.loading.wait_for(std::chrono::seconds(30)) == std::future_status::ready;
+  ::kill(pid, SIGINT);  // Ctrl-C reaches the check alone: its station has a process group of its own
+  int status = 0;
+  CHECK(::waitpid(pid, &status, 0) == pid);
+  REQUIRE(loading);
+  CHECK(WIFSIGNALED(status));
+  silent.check_stopped();
+}
+#endif
