@@ -86,6 +86,9 @@ struct StationRunOptions {
   std::string results = "";  // --results <file>: a headless run's results file there (simplicial#465)
   std::string command = "";  // the command line, as the record names it
   bool by_itself = false;  // nobody asked for this start (a flow was opened): see starts_by_itself
+  // A package's station that a newer export has taken the place of (superseded) ends once nothing has been connected to
+  // it for this long: more than a page takes to load again, and than a run goes on with nobody there (SharedRuns)
+  std::chrono::milliseconds unused = std::chrono::minutes(1);
 };
 
 enum class StationKind { Cpp, Python, Julia, Unknown };
@@ -177,6 +180,8 @@ class StationManager {
   // Port inspection & cleanup
   static bool is_port_listening(int port);
   static int find_pid_by_port(int port);
+  // Whether a page or a program is connected to what listens on `port`; true where that can't be told (Windows).
+  static bool has_clients(int port);
   static bool free_port(int port, int timeout_ms = 2000);
   /** Stops a user unit only when its main process is `ours` (a record of ours names it); false otherwise. */
   static bool stop_user_service(const std::string& unit_name, int ours);
@@ -198,6 +203,9 @@ class StationManager {
   static void claim_start_record(StartingStation& station);
   static void remove_start_record(int pid);
   static std::vector<StartingStation> list_starting_stations();
+  // Whether the station of a later start is up from another export at the same path: every window that opens the package
+  // is given that one, never this one again (#657).
+  static bool superseded(const StartingStation& start);
   // `paperboat status --json` and the web host's /__paperboat/status: every station starting or
   // running, `{ "stations": [{ name, state, stage?, elapsed, port, url?, error? }] }`. `filter`: a
   // name or port; empty, all.
