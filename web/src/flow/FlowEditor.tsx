@@ -123,8 +123,8 @@ type Props = {
   /** Why the flow can't be edited now (a run); "" while it can. */
   lock: string;
   controls: MutableRefObject<FlowControls | null>;
-  /** Quick add at a point on the screen (a double-click on empty canvas). */
-  onQuickAdd: (at: { x: number; y: number }) => void;
+  /** Quick add: at a point on the screen (a double-click on empty canvas), else at the cursor (`/`). */
+  onQuickAdd: (at?: { x: number; y: number }) => void;
   /** Show a group's parameters (its mask). */
   onMask?: (id: string) => void;
   /** Find a linked group's missing file. */
@@ -330,6 +330,7 @@ export function FlowEditor({
   useCanvasHotkeys(
     {
       hasSelection: (many || pickedWires.length > 0) && !lock,
+      onInsert: () => onQuickAdd(),
       onRotateCW: () => turn((n) => rotateBlock(n, true)),
       onRotateCCW: () => turn((n) => rotateBlock(n, false)),
       onFlipH: () => turn((n) => flipBlock(n, "x")),
