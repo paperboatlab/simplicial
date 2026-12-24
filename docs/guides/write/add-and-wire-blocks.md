@@ -8,12 +8,14 @@ A flow grows a block at a time: add a block, give it its values, and draw a wire
 
 ## Add a block
 
-Double-click an empty spot of the Flow, type the block's name and press {kbd}`Enter`. The block stands where you clicked. Add a Step, a Transfer function and a Scope this way, from left to right.
+Double-click an empty spot of the Flow, or press {kbd}`/`, and type the name of a block. {kbd}`Enter` puts the block on that spot. Add a Step, a Transfer function and a Scope this way, from left to right.
 
-When you don't know the name, press **Add block** at the top of the Flow. The **Block library** has a card for every block, sorted by *toolkit*, a set of blocks on one subject. Its search also reads the descriptions: `minimum`, for example, finds the Saturation, which keeps a signal between a minimum and a maximum. Press {kbd}`Enter` to add the chosen block, or drag its card onto the canvas.
+The search knows other words too: `limit` finds the Saturation, which keeps a signal between a minimum and a maximum. Under the list you read what the chosen block does, and you see its ports.
+
+To look through all the blocks, press **Add block** at the top of the Flow. The **Block library** has a card for each one, sorted by *toolkit*, a set of blocks on one subject. Press {kbd}`Enter` to add the chosen block, or drag its card onto the canvas.
 
 > [!note] Picture: simplicial-add-and-wire-blocks-library
-> **Shows:** the Block library with a search for a word that stands in a description.
+> **Shows:** the Block library with a search for a word that stands in the descriptions.
 > **State:** `motor-open-loop.psf` (beside this page) open; **Add block** pressed; `minimum` typed in the search field; **All** chosen at the left; the Saturation chosen.
 > **Labels:** 1 the toolkits, 2 the search, 3 a block with its ports
 > **Crop:** the dialog.
@@ -74,7 +76,7 @@ A card that you drop near a free port is wired to that port in the same way.
 | Problem | Cause and fix |
 | --- | --- |
 | The wire doesn't join the port | The two ports carry different things. Hold the wire over the port and read why, for example *joins a step port to a signal port*. [[concepts/blocks-ports-and-values\|Blocks, ports and values]] says which kinds go together. |
-| *Nothing matches* in the search | The search of a double-click knows names only: try the Block library. A block that isn't there either belongs to a toolkit that isn't installed. |
+| *Nothing matches* in the search | Try a shorter word, or look through the Block library. The block may belong to a toolkit that isn't installed: [[guides/run/install-toolkits\|Install a toolkit]]. |
 
 ## See also
 

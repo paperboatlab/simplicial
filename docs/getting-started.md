@@ -111,7 +111,7 @@ The motor now passes 90 rad/s after 0.16 s, three times as soon. It also shoots 
 
 ## Save the flow
 
-Press {kbd}`Ctrl S`, choose a folder and call the flow `motor-speed.psf`. The file holds the blocks, their values, the wires and the layout of the Board. Next time, open it with {menu}`File > Open file…`.
+Press {kbd}`Ctrl S`, choose a folder and call the flow `motor-speed.psf`. The file holds the blocks, their values, the wires and the layout of the Board. The folder you chose is now the one you work in, and its name stands beside the menus. Next time, open the flow with {menu}`File > Open file…`.
 
 ## Next steps
 

@@ -1,39 +1,56 @@
 # Open an example
 
-Use this to see a finished flow, or to start from one.
+Simplicial comes with ten finished flows, from a room thermostat to the pantograph of a train. Open one to see how something is done, or to start your own work from it. An example is read-only: you can run it and look into every block, and nothing you do changes it.
 
 > [!note] Picture: simplicial-open-an-example-banner
-> **Shows:** an example's window: the flow, and the banner that says it can't be changed.
-> **State:** the example 01 Smart Thermostat opened with Ctrl K, its station started, not run yet; the Flow page in Navigator.
-> **Labels:** 1 the banner, 2 Copy to a folder…
-> **Crop:** the Flow panel with the banner above it.
-> **Alt:** A flow of six blocks with a banner above it: This example is read-only.
-> **Caption:** An example opens read-only. **Copy to a folder…** gives you a copy to change.
+> **Shows:** an example's window: the flow, and the line above it that says it can't be changed.
+> **State:** the example 02 Cart-Pole opened with Ctrl K from a window on the folder `~/flows`, its station started, run once; the Flow page in Navigator.
+> **Labels:** 1 the line of an example, 2 Copy to ~/flows
+> **Crop:** the Flow panel with the line above it.
+> **Alt:** A flow of seven blocks with a line above it: This example is read-only. Copy it to make changes.
+> **Caption:** An example runs like any flow, but can't be changed (1). The key on its line makes a copy that can (2).
 
-1. Press {kbd}`Ctrl K`.
-2. Type `example`.
-3. Choose **Open example:** and the example's name.
-4. Press {kbd}`Ctrl R` to run it.
-5. To change it, press **copy it to** *folder* in the line at the top.
+## Run an example
 
-The copy opens in a new window, and it is yours to edit.
+1. Press {kbd}`Ctrl K` and type `example`.
+2. Choose **Open example: 02 Cart-Pole**. It opens in a window of its own.
+3. When the flow is there, press {kbd}`Ctrl R`.
 
-While an example is read-only, its Flow, Station page and Variables do not change, **Save** and **Save as…** are off, and it is not added to Recent. A run works as usual. The examples of Simplicial are a smart thermostat, a cart-pole, a low poly island, a cocktail barista, a rover lander, a robot pick-and-place, an airfoil CFD, an air hockey tracker, a modular synth and a train pantograph.
+The cart-pole is a pole hinged on a cart, and the flow moves the cart so that the pole stays up. It starts tilted by 0.12 rad, about 7°. The cart runs 0.34 m to the side to catch it, and the pole stands upright after half a second. **Board** ({kbd}`Alt 3`) shows both curves, and **Station** ({kbd}`Alt 1`) the cart in 3D.
 
-## Variations
+The program behind a flow is called its [[concepts/flows-and-stations|station]], and an example brings its own. The first start can take a while: a station in C++, like this one, is built on your computer in about half a minute, and a station in Python or Julia downloads the runtime of its language once. After that an example is there in a few seconds.
 
-- From a terminal, `paperboat example list --app simplicial` lists the examples.
-- An example from a package you have not installed is listed under **Examples in packages to install**. Opening it offers **Install and open**.
-- An example from a package shows the package's name beside it. To list the ones you could install: `paperboat example list --app simplicial --index`.
-- A C++ example builds in `$PAPERBOAT_HOME/cache/simplicial/examples`, not in its own folder. An example's hub is not listed among your hubs.
+[[tutorials/index#examples|Tutorials and examples]] shows all ten with a picture. In the search, a few more stand under **Examples in packages to install**. When you choose one of those, Simplicial offers to install its package first.
 
-## If it doesn't work
+## Copy it to change it
 
-- The list is empty: examples come from Paperboat. Check that Paperboat is installed.
-- An example will not save: it is read-only. Copy it first.
-- A write by the station's code fails with *is read-only: it is an example; copy it to change it*: copy the example.
+The key on the line above the flow makes the copy. It names the folder you came from, as in **Copy to ~/flows**, or it says **Copy to a folder…** and asks for one.
+
+The copy is a folder with everything the example is made of: the code of its station and a `README.md` that explains the model. It opens in a new window, which asks for a station, because the station of the copy doesn't run yet. Start it in a terminal:
+
+```sh
+paperboat run ~/flows/02-cart-pole-cpp
+```
+
+In the window press **Look again** and choose **02-cart-pole-cpp**. Now nothing is locked. For example, set `pole_length` to `2` under **Variables** and run the flow: with the longer pole, the cart has to run 0.42 m.
+
+Press {kbd}`Ctrl S` and save the flow in the folder of the copy, for example as `long-pole.psf`. From then on you open this file, and its station starts by itself:
+
+```sh
+paperboat open ~/flows/02-cart-pole-cpp/long-pole.psf
+```
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+| --- | --- |
+| The window says *Taking longer than usual* | The station is being built, or its runtime downloaded. **Show log** says how far it is |
+| The window of the copy offers only **scratchpad** | The station of the copy doesn't run. Start it with `paperboat run` and the copy's folder, then press **Look again** |
+| The example loses its station when you start the copy's | Both use the same address, so the copy's station takes the place of the example's. Close the example's window |
+| *… is read-only: it is an example; copy it to change it* in the Console | The code of the station writes a file. Run a copy |
 
 ## See also
 
-- [[guides/organise/open-and-save]]
-- [[reference/interface]]
+- **Examples:** [[tutorials/index#examples|The examples of Simplicial]]
+- **Topics:** [[guides/organise/open-and-save|Open and save flows]], [[guides/stations/index|Write stations]], [Open an example in any app, or from a terminal](pb:paperboat/guides/packages/examples)
+- **Concepts:** [[concepts/flows-and-stations|Flows and stations]], [[concepts/trust-and-starting-stations|Trust and starting stations]]

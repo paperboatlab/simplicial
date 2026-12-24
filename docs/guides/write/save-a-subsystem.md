@@ -58,7 +58,7 @@ A linked subsystem is read from its file whenever a flow is opened. To improve t
 
 1. Press **unlink** on one copy. It becomes an ordinary subsystem again, and you can edit its inside.
 2. Change it, and test it in this flow.
-3. Press **params** and save it under the same file name.
+3. Press **params**, save it under the same file name and choose **Replace**.
 
 Flows that link to the file have the new version the next time you open them. An unlinked copy stays as it is.
 
