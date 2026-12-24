@@ -980,6 +980,27 @@ TEST_CASE("the page server writes a file only in the folder or hub the window ha
   CHECK(answer_of(port, "GET", "/__paperboat/hub/file?folder=" + (root / "other").string() + "&path=kept.psf")
             .starts_with("HTTP/1.1 200"));
 
+  // a file a window's address names (`stay`) leaves the open folder open: its path there, by any name of the folder;
+  // none for a file elsewhere, or behind a link that leads out
+  const auto stay = [&](const fs::path& file) {
+    return answer_of(port, "POST", "/__paperboat/workspace", R"({"stay":true,"file":")" + file.string() + "\"}");
+  };
+  const std::string ws_root = "\"root\":\"" + fs::canonical(root / "ws").string() + "\"";
+  for (const fs::path& folder : {root / "ws", root / "ws-link"}) {
+    const std::string in = stay(folder / "sub" / "c.psf");
+    INFO(in);
+    CHECK(in.find(R"("path":"sub/c.psf")") != std::string::npos);
+    CHECK(in.find(ws_root) != std::string::npos);
+  }
+  for (const fs::path& file : {root / "other" / "kept.psf", root / "ws" / "out" / "kept.psf"}) {
+    const std::string out = stay(file);
+    INFO(out);
+    CHECK(out.starts_with("HTTP/1.1 200"));
+    CHECK(out.find("\"path\"") == std::string::npos);
+    CHECK(out.find(ws_root) != std::string::npos);
+  }
+  CHECK(stay(root / "ws" / "none.psf").starts_with("HTTP/1.1 404"));
+
   // the window opens the hub: its files are written, the folder's no more
   CHECK(answer_of(port, "POST", "/__paperboat/workspace", R"({"hub":"h1"})").starts_with("HTTP/1.1 200"));
   CHECK(write("hub=h1", "n.psf").starts_with("HTTP/1.1 200"));
@@ -990,6 +1011,9 @@ TEST_CASE("the page server writes a file only in the folder or hub the window ha
   CHECK(answer_of(port, "POST", "/__paperboat/workspace", "{}").starts_with("HTTP/1.1 200"));
   CHECK(refused(write("hub=h1", "z.psf")));
   CHECK(refused(write(ws, "z.psf")));
+  // two windows that open a file each at the same time: the first one's folder stays
+  CHECK(stay(root / "other" / "kept.psf").find(R"("path":"kept.psf")") != std::string::npos);
+  CHECK(stay(root / "ws" / "a.psf").find("\"path\"") == std::string::npos);
   CHECK_FALSE(fs::exists(root / "hub" / "z.psf"));
   CHECK_FALSE(fs::exists(root / "ws" / "z.psf"));
 
