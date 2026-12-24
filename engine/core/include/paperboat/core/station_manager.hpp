@@ -188,6 +188,7 @@ class StationManager {
   static void register_running_station(const RunningStation& station);
   static void unregister_running_station(int port);
   static std::vector<RunningStation> list_running_stations();
+  static bool page_server_running();  // one with a record (RunningStation::page), so not one that has taken its away
   // Stations being started (runtime_dir()/starting-<pid>.json), dead or stale ones pruned: a record
   // whose process is gone, or a failed one older than a minute.
   static std::filesystem::path start_record_path(int pid);
@@ -306,7 +307,6 @@ class StationManager {
   static bool start_app(int port = 30471, const std::string& host = "127.0.0.1", bool daemon = false,
                         const std::filesystem::path& folder = {}, const std::filesystem::path& open = {});
   static bool stop_app(int port = 30471);
-  static bool restart_app(int port = 30471, const std::string& host = "127.0.0.1");
   static bool build_app();
   // A window on the flow `file` of the hub or folder `root`, in the Simplicial `paperboat app open` runs there (started
   // when none does, on `port` when given; none is stopped), at `?open=` the flow, as a file picked in the hub tree

@@ -1111,14 +1111,16 @@ int cmd_web(const std::vector<std::string_view>& args) {
   }
 
   if (sub == "start") {
+    core::StationManager::free_port(port, 2000);  // a page server there first: the scratchpad may go with it
     start_scratchpad();
     if (!open.empty() && folder.empty()) folder = fs::absolute(open).parent_path();  // the file's own folder
     return core::StationManager::start_app(port, host, daemon, folder, open) ? 0 : 1;
   } else if (sub == "stop") {
     return core::StationManager::stop_app(port) ? 0 : 1;
   } else if (sub == "restart") {
+    core::StationManager::stop_app(port);  // first, as above
     start_scratchpad();
-    return core::StationManager::restart_app(port, host) ? 0 : 1;
+    return core::StationManager::start_app(port, host, false) ? 0 : 1;
   } else if (sub == "build") {
     return core::StationManager::build_app() ? 0 : 1;
   } else {

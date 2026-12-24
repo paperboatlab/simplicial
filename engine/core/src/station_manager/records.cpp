@@ -229,6 +229,21 @@ std::vector<RunningStation> StationManager::list_running_stations() {
   return result;
 }
 
+bool StationManager::page_server_running() {
+  std::error_code ec;
+  for (const auto& entry : fs::directory_iterator(runtime_dir(), ec)) {
+    const fs::path path = entry.path();
+    std::string text;
+    if (!path.filename().string().starts_with("station-") || path.extension() != ".json" || !read_record(path, text))
+      continue;
+    const json doc = json::parse(text, nullptr, /*allow_exceptions=*/false);
+    if (!doc.is_object() || !doc.contains("page") || doc["page"] != true) continue;
+    if (doc.contains("pid") && doc["pid"].is_number_integer() && ProcessRunner::is_alive(doc["pid"].get<int>()))
+      return true;
+  }
+  return false;
+}
+
 namespace {
 int64_t now_ms() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())

@@ -73,11 +73,6 @@ bool StationManager::stop_app(int port) {
   return true;
 }
 
-bool StationManager::restart_app(int port, const std::string& host) {
-  stop_app(port);
-  return start_app(port, host, false);
-}
-
 std::string StationManager::open_flow(const fs::path& root, const fs::path& file, int port, std::string& error) {
   const fs::path cli = paperboat_cli();
   if (cli.empty()) {
