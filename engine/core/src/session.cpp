@@ -146,6 +146,27 @@ std::optional<json> for_guest(const json& event) {
     if (event.contains(key)) out[key] = event[key];
   return out;
 }
+
+// The number of a connection's run that is going, else 0. All of a station's are counted: a restart would end each.
+class RunNumber {
+ public:
+  RunNumber() = default;
+  RunNumber(const RunNumber&) = delete;
+  RunNumber& operator=(const RunNumber&) = delete;
+  ~RunNumber() { set(0); }
+  operator int() const { return number_; }
+  void set(int number) { count(number_.exchange(number), number); }
+  void end(int number) {  // not if a newer run has started meanwhile
+    int mine = number;
+    if (number_.compare_exchange_strong(mine, 0)) count(number, 0);
+  }
+  static bool any() { return going_ > 0; }
+
+ private:
+  static void count(int was, int now) { going_ += (now != 0 ? 1 : 0) - (was != 0 ? 1 : 0); }
+  std::atomic<int> number_{0};
+  static inline std::atomic<int> going_{0};
+};
 }  // namespace
 
 void Session::packages_changed() {
@@ -215,7 +236,7 @@ struct Session::State {
   std::shared_ptr<RunResults> results;  // the run's results (simplicial#465), told when something live feeds it
   int runs = 0;
   std::string next_run_id() { return member.runs ? member.runs->next_run() : "run-" + std::to_string(runs + 1); }
-  std::atomic<int> live_run{0};  // the number of the run that is going, else 0
+  RunNumber live_run;
   // The page shows a flow whose run is another connection's: that run has the 3D scene.
   bool watching() const { return member.runs && shown && member.runs->busy(*shown, member.connection); }
   // A key or switch of the run's, held or let go.
@@ -653,7 +674,7 @@ void Session::State::Messages::graph_run(const json& msg) {
   auto& s = state;
   const std::string type = msg.value("type", "");
   const bool shared = shared_station();
-  if (shared && s.live_run.load() != 0) return;  // the existing Run control is now Stop
+  if (shared && s.live_run != 0) return;  // the existing Run control is now Stop
   // Others watch the run of a saved flow that its page shows; such a flow has one run at a time.
   const std::string flow = msg.value("flow_file", "");
   const bool watched = s.member.runs && !flow.empty() && s.shown == flow;
@@ -692,7 +713,7 @@ void Session::State::Messages::graph_run(const json& msg) {
     std::lock_guard lock(s.mutex);
     return std::exchange(s.speed, std::nullopt);
   };
-  s.live_run = number;
+  s.live_run.set(number);
   auto keys_now = [&s] {
     std::lock_guard lock(s.mutex);
     auto down = s.keys;
@@ -717,7 +738,7 @@ void Session::State::Messages::graph_run(const json& msg) {
                                       },
                                   .input = [&s](const std::string& key, bool down) { s.press(key, down); }};
     if (!s.member.runs->claim(flow, id, s.member.connection, stopper, std::move(controls))) {
-      s.live_run = 0;  // somebody else's got there first: this connection has no run
+      s.live_run.set(0);  // somebody else's got there first: this connection has no run
       return;
     }
     claimed = std::make_unique<Claimed>(*s.member.runs, id);
@@ -805,8 +826,7 @@ void Session::State::Messages::graph_run(const json& msg) {
       claimed.reset();
     };
     if (turn && !turn->wait(stop)) {
-      int mine = number;
-      s.live_run.compare_exchange_strong(mine, 0);
+      s.live_run.end(number);
       finish({{"type", "run.finished"}, {"run", id}, {"status", "cancelled"}});
       return;
     }
@@ -843,8 +863,7 @@ void Session::State::Messages::graph_run(const json& msg) {
         }
       }
       if (m.value("type", "") == "run.finished") {  // before the UI hears it: its next edit is not a tuning
-        int mine = number;
-        s.live_run.compare_exchange_strong(mine, 0);  // not if a newer run has started meanwhile
+        s.live_run.end(number);
         if (results)
           for (const auto& warning : results->warnings()) s.log("warn", warning);
         json said = m;
@@ -879,6 +898,7 @@ void Session::State::Messages::graph_run(const json& msg) {
                        .report_source = report,
                        .read_series = series_reader(report)};
     s.page->run(id, graph, station, variables, settings, emit, sink, live, stop);
+    s.live_run.end(number);  // a page that said no end
   });
 }
 
@@ -1036,6 +1056,7 @@ void Session::State::Messages::input(const json& msg) {
 
 void Session::State::Messages::station_restart(const json& /*msg*/) {
   auto& s = state;
+  if (RunNumber::any()) return s.log(say("simplicial.msg.restart-waits"));  // it would end it, whoever's it is
   s.log("info", "restarting station…");
   const auto dir = s.info.rebuilds ? s.info.dir : std::filesystem::path();  // a station host's page only relaunches
   std::thread([dir] {

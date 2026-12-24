@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Command } from "@paperboatlab/ui";
-import { addableBlocks, blockItems, pickedOn, searchItems } from "../src/searchItems.ts";
+import { addableBlocks, blockItems, pickedOn, searchItems, waitingBlocks } from "../src/searchItems.ts";
 import type { FlowNode } from "../src/flow/flowModel.ts";
 import type { BlockDef } from "../src/protocol.ts";
 
@@ -121,4 +121,49 @@ test("Ctrl K exposes a visible, not-yet-running package as a station choice", ()
   assert.equal(item.disabled, false);
   item.run?.();
   assert.deepEqual(opened, ["stations/motor.pst"]);
+});
+
+test("a block of a toolkit installed since the station started waits for its restart, which is the host's in a shared hub", () => {
+  const row = (id: string, more = {}) => ({
+    id,
+    kind: "block",
+    label: id,
+    package: "control",
+    installed: true,
+    ...more,
+  });
+  const rows = [
+    row("block:control/kalman", { label: "Kalman filter", description: "Estimates a state.", alias: ["estimator"] }),
+    row("block:control/pid"), // the station has it
+    row("block:meshop/mesh", { package: "meshop", installed: false }),
+    row("block:rig/lift", { package: "rig" }),
+    row("package:control", { kind: "package" }),
+  ];
+  const at = { blocks: [def("pid", "control")], toolkits: [], every: true, guest: false };
+  const waits = waitingBlocks(rows, at);
+  assert.deepEqual(
+    waits.map((i) => i.id),
+    ["block:control/kalman", "block:rig/lift"],
+  );
+  const [kalman] = waits;
+  assert.equal(kalman.label, "Kalman filter");
+  assert.equal(kalman.description, "Estimates a state.");
+  assert.equal(kalman.alias?.[0], "estimator");
+  assert.equal(kalman.group, "control");
+  assert.deepEqual(
+    [kalman.disabled, kalman.why, kalman.first],
+    [true, "The station loads it when it starts again", "run.restart"],
+  );
+  const [theirs] = waitingBlocks(rows, { ...at, guest: true });
+  assert.deepEqual(
+    [theirs.disabled, theirs.why, theirs.first],
+    [true, "The station loads it when the host starts it again", undefined],
+  );
+  // a station of one's own loads the toolkits it imports, whatever else is installed
+  const control = { name: "control", repo: "", installed: true, required: true };
+  assert.deepEqual(
+    waitingBlocks(rows, { ...at, every: false, toolkits: [control] }).map((i) => i.id),
+    ["block:control/kalman"],
+  );
+  assert.deepEqual(waitingBlocks(rows, { ...at, every: false }), []);
 });

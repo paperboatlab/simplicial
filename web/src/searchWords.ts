@@ -95,6 +95,14 @@ export const COMMAND_WORDS: Readonly<Record<string, Words>> = {
     "tolerance",
   ),
   "run.station": words("The rig or model this flow works on.", "switch station", "plant", "robot", "connect", "rig"),
+  "run.restart": words(
+    "Starts the station again, with the toolkits as they are now.",
+    "reload",
+    "reboot",
+    "relaunch",
+    "load toolkits",
+    "refresh blocks",
+  ),
   "run.toolkits": words(
     "Installs more blocks, such as control and vision.",
     "install blocks",

@@ -245,6 +245,7 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
                                            "/__paperboat/recent",
                                            "/__paperboat/settings",
                                            "/__paperboat/hubs",
+                                           "/__paperboat/list",
                                            "/__paperboat/examples",
                                            "/__paperboat/station/log?port=1",
                                            "/__paperboat/station/find?name=x",

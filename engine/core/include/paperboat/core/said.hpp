@@ -41,6 +41,7 @@ inline constexpr Message all[] = {
     {"simplicial.msg.no-station-port", "no free station port (51301-51399)"},
     {"simplicial.msg.cant-start", "can't start {name}"},
     {"simplicial.msg.install-busy", "another install is running: wait for it, then try again"},
+    {"simplicial.msg.restart-waits", "A run is in progress: restart the station when it ends"},
     {"simplicial.msg.no-missing-toolkit", "no start on that port is missing a toolkit"},
     {"simplicial.msg.package-name", "a package name: a-z, 0-9 and -"},
     {"simplicial.msg.licence", "a licence: an SPDX identifier or expression"},

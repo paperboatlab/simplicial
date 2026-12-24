@@ -24,6 +24,10 @@ nlohmann::json known(const std::string& cli);
 // list without them. [] when the CLI is missing or fails (the app works without Paperboat).
 nlohmann::json examples(const std::string& cli);
 
+// What a search can find of everything Paperboat knows, installed or not (`<cli> list --json`: docs/technical/packages.md
+// of Paperboat, "The list"), as it answers. [] when the CLI is missing, fails or doesn't know the command (before 0.16).
+nlohmann::json paperboat_list(const std::string& cli);
+
 // `<cli> example open <id> [--to <to>] --json`: the example opened where it is, in a new window ({…, path, cache,
 // session, url}); `to`, an absolute folder, is where its banner's Copy goes (paperboat#75). Or {error} (the CLI's,
 // else what it said on stderr), with `install` ({package, version, command}) when it is in a package you don't have.

@@ -36,7 +36,7 @@ export const PANES: Record<Mode, Pane[]> = { navigator: ["r"], commander: ["bd",
 export const NO_STATION = "This station has no Station page";
 const LATER = "Not in v0.1 yet";
 const NOTHING = "Select blocks on the Flow first";
-const RUNNING = "A run is in progress";
+export const RUNNING = "A run is in progress";
 
 /** What is done to the picked blocks: by key and in the dialog over them, and by name in Ctrl K. */
 export type BlockAct = "comment" | "bypass" | "subsystem" | "frame";
@@ -56,6 +56,8 @@ export type View = {
   whyNot: string;
   /** Why Save results… can't run now (saveResults.ts); "" when it can. */
   resultsWhy: string;
+  /** Why the station can't be restarted from here; "" when it can. */
+  restartWhy: string;
   /** The Flow canvas: what its Edit items can do now, and why the flow can't be edited ("" when it can).
    *  `picked`: something is picked on it, so Ctrl / comments it out there (the canvas's key) instead of opening the shortcuts. */
   flow: {
@@ -94,6 +96,8 @@ export type Do = {
   saveResults: () => void;
   /** Toolkits…; absent without a station. */
   toolkits?: () => void;
+  /** The station starts again, and loads the toolkits as they are now. */
+  restart: () => void;
   /** Manage runtimes…: the Launcher's Runtimes page. */
   runtimes: () => void;
   report: () => void;
@@ -151,6 +155,10 @@ export function fileItems(items: Command[], running: boolean, readOnly = ""): Co
         : c,
   );
 }
+
+/** Restart station: in the Run menu and Ctrl K, on the toast of a changed toolkit and in Toolkits…. */
+export const RESTART = "run.restart";
+export const RESTART_LABEL = "Restart station";
 
 export function registry(v: View, a: Do): Command[] {
   const nav = v.mode === "navigator";
@@ -386,6 +394,15 @@ export function registry(v: View, a: Do): Command[] {
       enabled: !!a.toolkits,
       why: "No station: toolkits install into the engine that serves one",
       run: () => a.toolkits?.(),
+    },
+    {
+      id: RESTART,
+      label: RESTART_LABEL,
+      menu: "run",
+      group: "station",
+      enabled: !v.restartWhy,
+      why: v.restartWhy,
+      run: a.restart,
     },
     {
       id: "run.runtimes",
