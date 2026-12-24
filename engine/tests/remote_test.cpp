@@ -8,6 +8,8 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cerrno>
+#include <condition_variable>
 #include <csignal>
 #include <map>
 #include <cstdlib>
@@ -19,18 +21,21 @@
 #include <regex>
 #include <string>
 #include <thread>
+#include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <mutex>
+#include <poll.h>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/remote.hpp"
+#include "paperboat/core/station_manager.hpp"
 #include "paperboat/toolkit/platform.hpp"
 
 using Catch::Matchers::ContainsSubstring;
@@ -86,6 +91,82 @@ TEST_CASE("a runtime's definition reads into the engine's in each shorthand") {
 }
 
 namespace {
+
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+
+bool receive_exact(int fd, char* out, std::size_t size, std::chrono::milliseconds timeout) {
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  while (size) {
+    const auto left =
+        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+    if (left <= std::chrono::milliseconds::zero()) return false;
+    pollfd ready{fd, POLLIN, 0};
+    const int polled = ::poll(&ready, 1, static_cast<int>(left.count()));
+    if (polled <= 0) return false;
+    const ssize_t got = ::recv(fd, out, size, 0);
+    if (got <= 0) return false;
+    out += got;
+    size -= static_cast<std::size_t>(got);
+  }
+  return true;
+}
+
+bool receive_line(int fd, std::string& line, std::chrono::milliseconds timeout = std::chrono::seconds(3)) {
+  line.clear();
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  for (;;) {
+    const auto left =
+        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+    if (left <= std::chrono::milliseconds::zero()) return false;
+    pollfd ready{fd, POLLIN, 0};
+    const int polled = ::poll(&ready, 1, static_cast<int>(left.count()));
+    if (polled <= 0) return false;
+    char c = 0;
+    if (::recv(fd, &c, 1, 0) != 1) return false;
+    if (c == '\n') return true;
+    line += c;
+  }
+}
+
+bool send_bytes(int fd, std::string_view text) {
+  while (!text.empty()) {
+    const ssize_t sent = ::send(fd, text.data(), text.size(), MSG_NOSIGNAL);
+    if (sent <= 0) return false;
+    text.remove_prefix(static_cast<std::size_t>(sent));
+  }
+  return true;
+}
+
+void suppress_sigpipe(int fd) {
+#ifdef SO_NOSIGPIPE
+  int one = 1;
+  ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#else
+  (void)fd;
+#endif
+}
+
+std::string remote_frame(const json& message) {
+  const std::string body = message.dump();
+  const auto size = static_cast<std::uint32_t>(body.size());
+  std::string frame{static_cast<char>(size), static_cast<char>(size >> 8), static_cast<char>(size >> 16),
+                    static_cast<char>(size >> 24)};
+  frame += body;
+  return frame;
+}
+
+bool receive_remote_frame(int fd, json& message, std::chrono::milliseconds timeout = std::chrono::seconds(3)) {
+  unsigned char size[4] = {};
+  if (!receive_exact(fd, reinterpret_cast<char*>(size), sizeof size, timeout)) return false;
+  const std::uint32_t count = std::uint32_t{size[0]} | std::uint32_t{size[1]} << 8 | std::uint32_t{size[2]} << 16 |
+                              std::uint32_t{size[3]} << 24;
+  std::string body(count, '\0');
+  if (!receive_exact(fd, body.data(), body.size(), timeout)) return false;
+  message = json::parse(body, nullptr, false);
+  return !message.is_discarded();
+}
 
 fs::path found() {
   if (const char* d = std::getenv("PAPERBOATD"); d && *d) return d;
@@ -380,6 +461,469 @@ TEST_CASE("an engine event: what the page says in words, and a lease's why_nativ
   CHECK_FALSE(engine_event({{"event", "packages.changed"}}));
   CHECK_FALSE(engine_event(json::array()));
   CHECK_FALSE(engine_event({{"event", 3}}));
+}
+
+TEST_CASE("a remote startup reads events off the lease and releases it normally", "[remote]") {
+  const fs::path home = fs::temp_directory_path() / ("simplicial-start-events-" + std::to_string(::getpid()));
+  const fs::path runtime_dir = home / "runtime";
+  const fs::path ipc = home / "lease";
+  fs::remove_all(home);
+  fs::create_directories(runtime_dir);
+  fs::create_directories(ipc);
+
+  const char* old_runtime = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  const std::string previous_runtime = old_runtime ? old_runtime : "";
+  ::setenv("PAPERBOAT_RUNTIME_DIR", runtime_dir.c_str(), 1);
+  struct RestoreRuntime {
+    std::string previous;
+    ~RestoreRuntime() {
+      if (previous.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");
+      else ::setenv("PAPERBOAT_RUNTIME_DIR", previous.c_str(), 1);
+    }
+  } restore{previous_runtime};
+
+  constexpr int station_port = 51351;
+  constexpr int other_port = 51352;
+  paperboat::core::StartingStation active{.name = "fake-python",
+                                          .dir = home,
+                                          .port = station_port,
+                                          .pid = static_cast<int>(::getpid()),
+                                          .state = "starting",
+                                          .stage = "waiting",
+                                          .started_at_ms = 0,
+                                          .updated_at_ms = 0,
+                                          .error = {},
+                                          .missing = {}};
+  paperboat::core::StationManager::write_start_record(active);
+
+  int hold[2] = {-1, -1};
+  REQUIRE(::pipe(hold) == 0);
+  const pid_t other_pid = ::fork();
+  REQUIRE(other_pid >= 0);
+  if (other_pid == 0) {
+    ::close(hold[1]);
+    char c = 0;
+    while (::read(hold[0], &c, 1) > 0) {
+    }
+    _exit(0);
+  }
+  ::close(hold[0]);
+  struct HeldChild {
+    int pipe;
+    pid_t pid;
+    ~HeldChild() {
+      if (pipe >= 0) ::close(pipe);
+      if (pid > 0) ::waitpid(pid, nullptr, 0);
+    }
+  } held{hold[1], other_pid};
+  paperboat::core::StartingStation concurrent{.name = "fake-julia",
+                                              .dir = home,
+                                              .port = other_port,
+                                              .pid = static_cast<int>(other_pid),
+                                              .state = "starting",
+                                              .stage = "waiting",
+                                              .started_at_ms = 0,
+                                              .updated_at_ms = 0,
+                                              .error = {},
+                                              .missing = {}};
+  paperboat::core::StationManager::write_start_record(concurrent);
+
+  const fs::path control_path = runtime_dir / "control.sock";
+  const int listener = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  REQUIRE(listener >= 0);
+  sockaddr_un control_addr{};
+  control_addr.sun_family = AF_UNIX;
+  const std::string control_name = control_path.string();
+  std::memcpy(control_addr.sun_path, control_name.c_str(), control_name.size() + 1);
+  REQUIRE(::bind(listener, reinterpret_cast<sockaddr*>(&control_addr), sizeof control_addr) == 0);
+  REQUIRE(::listen(listener, 4) == 0);
+
+  const fs::path runtime_path = ipc / "runtime.sock";
+  const int runtime_listener = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  REQUIRE(runtime_listener >= 0);
+  sockaddr_un runtime_addr{};
+  runtime_addr.sun_family = AF_UNIX;
+  const std::string runtime_name = runtime_path.string();
+  std::memcpy(runtime_addr.sun_path, runtime_name.c_str(), runtime_name.size() + 1);
+  REQUIRE(::bind(runtime_listener, reinterpret_cast<sockaddr*>(&runtime_addr), sizeof runtime_addr) == 0);
+  REQUIRE(::listen(runtime_listener, 1) == 0);
+
+  std::mutex daemon_mutex;
+  std::condition_variable daemon_cv;
+  int event_fd = -1;
+  bool acquire_seen = false;
+  bool allow_acquire = false;
+  bool flood_ready = false;
+  bool flood_backpressure = false;
+  bool partial_mode = false;
+  bool partial_ready = false;
+  bool acquire_reply_sent = false;
+  bool flood_closed = false;
+  bool flood_timed_out = false;
+  std::size_t flood_bytes = 0;
+  std::chrono::steady_clock::time_point acquire_reply_at{};
+  std::chrono::steady_clock::duration close_after_reply{};
+  bool released = false;
+  std::string daemon_error;
+  std::jthread event_writer;
+  std::jthread daemon_thread([&] {
+    int lease_fd = -1;
+    int subscribed_fd = -1;
+    auto fail = [&](std::string message) {
+      std::lock_guard lock(daemon_mutex);
+      if (daemon_error.empty()) daemon_error = std::move(message);
+      daemon_cv.notify_all();
+    };
+    auto accept_for = [&](int& fd) {
+      pollfd ready{listener, POLLIN, 0};
+      if (::poll(&ready, 1, 3000) <= 0) return false;
+      fd = ::accept(listener, nullptr, nullptr);
+      return fd >= 0;
+    };
+
+    if (!accept_for(lease_fd) || !accept_for(subscribed_fd)) {
+      fail("the runtime start did not open a separate event connection");
+      if (lease_fd >= 0) ::close(lease_fd);
+      if (subscribed_fd >= 0) ::close(subscribed_fd);
+      return;
+    }
+    suppress_sigpipe(lease_fd);
+    suppress_sigpipe(subscribed_fd);
+    const int send_buffer = 8192;
+    ::setsockopt(subscribed_fd, SOL_SOCKET, SO_SNDBUF, &send_buffer, sizeof send_buffer);
+    std::string line;
+    if (!receive_line(subscribed_fd, line) || json::parse(line).value("op", "") != "subscribe") {
+      fail("the second connection did not subscribe");
+      ::close(lease_fd);
+      ::close(subscribed_fd);
+      return;
+    }
+    if (!send_bytes(subscribed_fd, "{\"id\":1,\"ok\":true,\"result\":{}}\n")) {
+      fail("the subscription reply was not read");
+      ::close(lease_fd);
+      ::close(subscribed_fd);
+      return;
+    }
+    {
+      std::lock_guard lock(daemon_mutex);
+      event_fd = subscribed_fd;
+      daemon_cv.notify_all();
+    }
+
+    json acquire;
+    if (!receive_line(lease_fd, line) || !(acquire = json::parse(line)).is_object() ||
+        acquire.value("op", "") != "acquire") {
+      fail("the lease connection did not send acquire");
+      ::close(lease_fd);
+      ::close(subscribed_fd);
+      return;
+    }
+    {
+      std::unique_lock lock(daemon_mutex);
+      acquire_seen = true;
+      daemon_cv.notify_all();
+      daemon_cv.wait_for(lock, std::chrono::seconds(3), [&] { return allow_acquire; });
+      if (!allow_acquire) {
+        daemon_error = "the test did not release the slow acquire";
+        daemon_cv.notify_all();
+        ::close(lease_fd);
+        ::close(subscribed_fd);
+        return;
+      }
+      partial_mode = true;
+      daemon_cv.notify_all();
+      daemon_cv.wait_for(lock, std::chrono::seconds(2), [&] { return partial_ready; });
+      if (!partial_ready) {
+        daemon_error = "the event writer did not reach its split-frame stream";
+        daemon_cv.notify_all();
+        ::close(lease_fd);
+        ::close(subscribed_fd);
+        return;
+      }
+      acquire_reply_at = std::chrono::steady_clock::now();
+      acquire_reply_sent = true;
+    }
+    const json lease = {
+        {"id", "fake-lease"}, {"ipc", ipc.string()}, {"backend", "podman"}, {"instance", "fake-python"}};
+    if (!send_bytes(lease_fd, json{{"id", acquire.value("id", -1LL)}, {"ok", true}, {"result", lease}}.dump() + "\n")) {
+      fail("the acquire reply was not delivered");
+      ::close(lease_fd);
+      ::close(subscribed_fd);
+      return;
+    }
+    event_writer.join();  // the subscriber must close while the writer is still active
+
+    if (!receive_line(lease_fd, line)) {
+      fail("the lease connection closed before release");
+      ::close(lease_fd);
+      ::close(subscribed_fd);
+      return;
+    }
+    const json release = json::parse(line, nullptr, false);
+    if (!release.is_object() || release.value("op", "") != "release" ||
+        !send_bytes(lease_fd,
+                    json{{"id", release.value("id", -1LL)}, {"ok", true}, {"result", json::object()}}.dump() + "\n")) {
+      fail("the normal release request was not handled");
+      ::close(lease_fd);
+      ::close(subscribed_fd);
+      return;
+    }
+    {
+      std::lock_guard lock(daemon_mutex);
+      released = true;
+      daemon_cv.notify_all();
+    }
+    ::close(lease_fd);
+    ::close(subscribed_fd);
+  });
+
+  std::jthread runtime_thread([&] {
+    pollfd ready{runtime_listener, POLLIN, 0};
+    if (::poll(&ready, 1, 5000) <= 0) return;
+    const int fd = ::accept(runtime_listener, nullptr, nullptr);
+    if (fd < 0) return;
+    send_bytes(fd, remote_frame({{"type", "hello"}, {"runtime", {{"version", "3.12.0"}}}}));
+    json request;
+    std::string error;
+    if (receive_remote_frame(fd, request))
+      send_bytes(
+          fd, remote_frame({{"id", request.value("id", -1LL)}, {"ok", true}, {"result", {{"types", json::array()}}}}));
+    while (receive_remote_frame(fd, request)) {
+    }
+    ::close(fd);
+  });
+
+  std::unique_ptr<paperboat::core::RemoteRuntime> remote;
+  std::mutex station_mutex;
+  std::condition_variable station_cv;
+  bool station_done = false;
+  std::string station_error;
+  std::jthread station_thread([&] {
+    try {
+      remote = std::make_unique<paperboat::core::RemoteRuntime>("python", home, "station.py", nullptr,
+                                                                std::chrono::seconds(0), station_port);
+    } catch (const std::exception& error) {
+      station_error = error.what();
+    }
+    {
+      std::lock_guard lock(station_mutex);
+      station_done = true;
+      station_cv.notify_all();
+    }
+  });
+
+  {
+    std::unique_lock lock(daemon_mutex);
+    daemon_cv.wait_for(lock, std::chrono::seconds(3), [&] { return acquire_seen || !daemon_error.empty(); });
+  }
+  auto stage = [&](int port) {
+    const json stations = json::parse(paperboat::core::StationManager::status_json(std::to_string(port)))["stations"];
+    return stations.empty() ? std::string() : stations[0].value("stage", "");
+  };
+  auto reaches_stage = [&](int port, const std::string& expected) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (std::chrono::steady_clock::now() < deadline) {
+      if (stage(port) == expected) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return stage(port) == expected;
+  };
+  auto emit = [&](const json& message) {
+    std::lock_guard lock(daemon_mutex);
+    return event_fd >= 0 && send_bytes(event_fd, message.dump() + "\n");
+  };
+
+  const bool got_acquire = [&] {
+    std::lock_guard lock(daemon_mutex);
+    return acquire_seen;
+  }();
+  CHECK(got_acquire);
+  if (got_acquire && emit({{"event", "engine.starting"}, {"engine", "podman"}})) {
+    CHECK(reaches_stage(station_port, "podman"));
+    CHECK(stage(other_port) == "waiting");  // a concurrent station has its own record
+    CHECK(emit({{"event", "engine.machine_missing"}, {"engine", "podman"}}));
+    CHECK(stage(station_port) == "podman");  // a missing machine from another start is not progress for this one
+    CHECK(emit({{"event", "runtime.pulling"}, {"runtime", "julia@1.11.9"}}));
+    CHECK(stage(station_port) == "podman");  // another runtime's event cannot change this start
+    CHECK(emit({{"event", "engine.started"}, {"engine", "podman"}}));
+    CHECK(reaches_stage(station_port, "runtime:python"));
+    CHECK(emit({{"event", "runtime.pulling"}, {"runtime", "python@3.12"}}));
+    CHECK(reaches_stage(station_port, "runtime:python@3.12"));
+    CHECK(emit({{"event", "runtime.started"}, {"runtime", "python@3.12"}}));
+    CHECK(reaches_stage(station_port, "connecting"));
+    CHECK(stage(other_port) == "waiting");
+  }
+
+  event_writer = std::jthread([&] {
+    int fd = -1;
+    {
+      std::lock_guard lock(daemon_mutex);
+      fd = event_fd;
+    }
+    if (fd < 0) return;
+    const int flags = ::fcntl(fd, F_GETFL, 0);
+    if (flags >= 0) ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);  // test watchdog
+    enum class WriteResult { sent, closed, timed_out };
+    bool announce_partial = false;
+    auto send_fragment = [&](std::string_view data) {
+      while (!data.empty()) {
+        if (std::chrono::steady_clock::now() >= deadline) return WriteResult::timed_out;
+        const ssize_t sent = ::send(fd, data.data(), data.size(), MSG_NOSIGNAL);
+        if (sent > 0) {
+          data.remove_prefix(static_cast<std::size_t>(sent));
+          {
+            std::lock_guard lock(daemon_mutex);
+            flood_bytes += static_cast<std::size_t>(sent);
+            if (flood_bytes >= 16 * 1024 && flood_backpressure) flood_ready = true;
+            daemon_cv.notify_all();
+          }
+          continue;
+        }
+        if (sent < 0 && errno == EINTR) continue;
+        if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+          std::lock_guard lock(daemon_mutex);
+          flood_backpressure = true;
+          if (flood_bytes >= 16 * 1024) flood_ready = true;
+          if (announce_partial) partial_ready = true;
+          daemon_cv.notify_all();
+          continue;
+        }
+        return WriteResult::closed;
+      }
+      return WriteResult::sent;
+    };
+    auto finish = [&](bool timed_out) {
+      if (timed_out) ::shutdown(fd, SHUT_RDWR);  // release a broken reader so the test itself stays bounded
+      std::lock_guard lock(daemon_mutex);
+      flood_timed_out = timed_out;
+      flood_closed = !timed_out;
+      if (acquire_reply_sent) close_after_reply = std::chrono::steady_clock::now() - acquire_reply_at;
+      daemon_cv.notify_all();
+    };
+    auto send_or_finish = [&](std::string_view data) {
+      const WriteResult result = send_fragment(data);
+      if (result == WriteResult::sent) return true;
+      finish(result == WriteResult::timed_out);
+      return false;
+    };
+
+    const std::string one_event = R"({"event":"packages.changed"})"
+                                  "\n";
+    std::string event_batch;
+    event_batch.reserve(64 * 1024);
+    while (event_batch.size() < 64 * 1024) event_batch += one_event;
+    while (true) {
+      {
+        std::lock_guard lock(daemon_mutex);
+        if (partial_mode) break;
+      }
+      if (!send_or_finish(event_batch)) return;
+    }
+
+    const std::string partial = R"({"event":"packages.changed"})";
+    const std::string partial_padding(64 * 1024, ' ');
+    if (!send_or_finish("\n") || !send_or_finish(partial)) return;
+    announce_partial = true;
+    if (!send_or_finish(partial_padding)) return;
+    while (true) {
+      if (!send_or_finish("\n") || !send_or_finish(event_batch)) return;
+    }
+  });
+
+  {
+    std::unique_lock lock(daemon_mutex);
+    daemon_cv.wait_for(lock, std::chrono::seconds(2), [&] { return flood_ready || !daemon_error.empty(); });
+    CHECK(flood_ready);
+    allow_acquire = true;
+    daemon_cv.notify_all();
+  }
+  {
+    std::unique_lock lock(station_mutex);
+    station_cv.wait_for(lock, std::chrono::seconds(5), [&] { return station_done; });
+  }
+  const bool constructed = [&] {
+    std::lock_guard lock(station_mutex);
+    return station_done && station_error.empty() && remote != nullptr;
+  }();
+  CHECK(constructed);
+
+  {
+    std::unique_lock lock(daemon_mutex);
+    daemon_cv.wait_for(lock, std::chrono::seconds(1), [&] { return flood_closed || flood_timed_out; });
+    CHECK(flood_closed);
+    CHECK_FALSE(flood_timed_out);
+    CHECK(flood_backpressure);
+    CHECK(flood_bytes >= 16 * 1024);
+    CHECK(acquire_reply_sent);
+    CHECK(close_after_reply < std::chrono::milliseconds(1500));
+  }
+  CHECK(stage(station_port) == "connecting");  // closing its progress reader preserves the last useful stage
+  CHECK(stage(other_port) == "waiting");
+
+  bool subscriber_closed = false;
+  if (event_fd >= 0) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    char chunk[4096];
+    while (std::chrono::steady_clock::now() < deadline) {
+      const ssize_t count = ::recv(event_fd, chunk, sizeof chunk, 0);
+      if (count == 0) {
+        subscriber_closed = true;
+        break;
+      }
+      if (count > 0) continue;  // queued events precede EOF on the subscriber
+      if (errno == ECONNRESET || errno == ENOTCONN) {
+        subscriber_closed = true;
+        break;
+      }
+      if (errno == EINTR) continue;
+      if (errno != EAGAIN && errno != EWOULDBLOCK) break;
+      pollfd ready{event_fd, POLLIN | POLLHUP, 0};
+      const auto left =
+          std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+      if (::poll(&ready, 1, static_cast<int>(left.count())) <= 0) break;
+    }
+  }
+  CHECK(subscriber_closed);
+  if (event_fd >= 0) {
+    timeval timeout{0, 250000};
+    ::setsockopt(event_fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
+    const std::string backlog =
+        json{{"event", "packages.changed"}, {"noise", std::string(2 * 1024 * 1024, 'x')}}.dump() + "\n";
+    const auto before = std::chrono::steady_clock::now();
+    CHECK_FALSE(send_bytes(event_fd, backlog));
+    CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(1));
+  }
+  remote.reset();  // the persistent lease connection still receives release after the event client is gone
+  station_thread.join();
+  daemon_thread.join();
+  runtime_thread.join();
+
+  {
+    std::lock_guard lock(daemon_mutex);
+    CHECK(released);
+    CHECK(daemon_error.empty());
+  }
+  CHECK(station_error.empty());
+  paperboat::core::StartingStation retry{.name = "fake-python-retry",
+                                         .dir = home,
+                                         .port = station_port,
+                                         .pid = static_cast<int>(other_pid),
+                                         .state = "starting",
+                                         .stage = "waiting",
+                                         .started_at_ms = 0,
+                                         .updated_at_ms = 0,
+                                         .error = {},
+                                         .missing = {}};
+  paperboat::core::StationManager::write_start_record(retry);
+  CHECK_FALSE(paperboat::core::StationManager::update_start_stage(station_port, "podman", active.pid));
+  CHECK(stage(station_port) == "waiting");  // a delayed event from the prior attempt cannot rewrite a retry
+  paperboat::core::StationManager::remove_start_record(active.pid);
+  paperboat::core::StationManager::remove_start_record(static_cast<int>(other_pid));
+  ::close(listener);
+  ::close(runtime_listener);
+  fs::remove_all(home);
 }
 
 TEST_CASE("the station follows a running paperboatd: subscribes, and passes each toolkit change on", "[packages]") {

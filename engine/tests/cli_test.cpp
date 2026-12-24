@@ -2997,6 +2997,29 @@ TEST_CASE("paperboat status: a start's stage, its failure, and stale records pru
   clear(dead.pid);
   CHECK(status("pb332-demo").empty());
 
+  StartingStation waiting{.name = "pb332-waiting",
+                          .dir = "/tmp/pb332-waiting",
+                          .port = 59335,
+                          .pid = static_cast<int>(getpid()),
+                          .state = "starting",
+                          .stage = "runtime:python",
+                          .started_at_ms = 0,
+                          .updated_at_ms = 0,
+                          .error = {}};
+  StationManager::write_start_record(waiting);
+  CHECK(StationManager::update_start_stage(waiting.port, "podman", waiting.pid));
+  auto podman = status("59335");
+  REQUIRE(podman.size() == 1);
+  CHECK(podman[0]["stage"] == "podman");
+  CHECK_FALSE(StationManager::update_start_stage(waiting.port, "runtime:julia@1.11", waiting.pid + 1));
+  CHECK(status("59335")[0]["stage"] == "podman");
+  waiting.state = "failed";
+  waiting.error = "the Podman machine is missing";
+  StationManager::write_start_record(waiting);
+  CHECK_FALSE(StationManager::update_start_stage(waiting.port, "runtime:python/3.12", waiting.pid));
+  CHECK_FALSE(StationManager::update_start_stage(waiting.port, "runtime:python/3.12", waiting.pid));
+  clear(waiting.pid);
+
   // Failed two minutes ago for toolkits it needs (#122): kept for the wait screen's Install, unlike a plain failure;
   // a new start on its port replaces it.
   const auto old_record = [](int pid, int port, const nlohmann::json& missing) {

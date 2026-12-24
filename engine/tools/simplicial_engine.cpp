@@ -1021,12 +1021,12 @@ int cmd_status(const std::vector<std::string_view>& args) {
               << " `simplicial start <station>` starts one.\n";
     return 0;
   }
-  std::cout << std::left << std::setw(10) << "STATE" << std::setw(11) << "STAGE" << std::setw(7) << "PORT"
+  std::cout << std::left << std::setw(10) << "STATE" << std::setw(22) << "STAGE" << std::setw(7) << "PORT"
             << std::setw(24) << "NAME" << "ELAPSED\n";
   for (const auto& b : list) {
     std::ostringstream elapsed;
     if (b.contains("elapsed")) elapsed << std::fixed << std::setprecision(1) << b["elapsed"].get<double>() << " s";
-    std::cout << std::left << std::setw(10) << b.value("state", "") << std::setw(11) << b.value("stage", "-")
+    std::cout << std::left << std::setw(10) << b.value("state", "") << std::setw(22) << b.value("stage", "-")
               << std::setw(7) << b.value("port", 0) << std::setw(24) << b.value("name", "") << elapsed.str() << '\n';
     if (b.contains("error")) std::cout << "  " << b["error"].get<std::string>() << '\n';
   }

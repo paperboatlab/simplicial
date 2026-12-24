@@ -46,7 +46,8 @@ struct StartingStation {
   int port = 0;
   int pid = 0;  // the paperboat process starting it
   std::string state;  // "building", "starting" or "failed"
-  std::string stage;  // "prepare", "configure", "compile" (building), "waiting" (starting: launched, not answering yet)
+  std::string
+      stage;  // setup/build stages, "waiting", or "podman", "runtime:<id>" and "connecting" for Python/Julia starts
   int64_t started_at_ms = 0;
   int64_t updated_at_ms = 0;
   std::string error;  // when failed
@@ -195,6 +196,8 @@ class StationManager {
   // The record of a start just launched as `station.pid`, so its port and package are taken before that process has
   // written anything: it writes over this one, and one it already wrote stays.
   static void claim_start_record(StartingStation& station);
+  // A Python or Julia host reports its runtime lifecycle through the same status record the page polls.
+  static bool update_start_stage(int port, std::string_view stage, int pid);
   static void remove_start_record(int pid);
   static std::vector<StartingStation> list_starting_stations();
   // `paperboat status --json` and the web host's /__paperboat/status: every station starting or

@@ -554,7 +554,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     env.emplace_back(core::kStartEnv, opts.by_itself ? "by-itself" : "asked");  // remote.cpp, as it loads the code
     std::cout << "simplicial running " << manifest.run << " (" << manifest.language << ") on " << ws_url(port)
               << std::endl;
-    now_at("starting", "waiting");
+    now_at("starting", "runtime:" + manifest.language);
     for (;;) {
       if (!may_run()) return failed(kStationWaits);
       const int code = run_once(args, dir, env);

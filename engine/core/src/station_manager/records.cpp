@@ -317,6 +317,19 @@ void StationManager::remove_start_record(int pid) {
   fs::remove(start_record_path(pid), ec);
 }
 
+bool StationManager::update_start_stage(int port, std::string_view stage, int pid) {
+  if (pid <= 0) return false;
+  auto starting = list_starting_stations();
+  const auto found = std::ranges::find_if(starting.rbegin(), starting.rend(), [&](const StartingStation& station) {
+    return station.port == port && station.state == "starting" && station.pid == pid;
+  });
+  if (found == starting.rend()) return false;
+  StartingStation station = *found;
+  station.stage = std::string(stage);
+  write_start_record(station);
+  return true;
+}
+
 std::vector<StartingStation> StationManager::list_starting_stations() {
   std::vector<StartingStation> out;
   const int64_t now = now_ms();
