@@ -2658,8 +2658,13 @@ TEST_CASE("paperboat open validates project file and station") {
   fs::remove_all(fs::temp_directory_path() / "pb_test_station-builder");
 }
 
-// A headless run listens on no port: the station a window has on the run's port is left running (#618).
-TEST_CASE("a headless run leaves the station on its port running (#618)") {
+// A run beside a window's station: a headless one of a tiny station of that language, on the port where another process
+// listens and is registered. Whether that one is still there after it, and its record.
+struct Beside {
+  bool alive = false, listed = false, ran = false;
+  int code = -1;
+};
+Beside headless_run_beside(const std::string& language, bool named_port) {
   const fs::path root = fs::temp_directory_path() / ("pb_run_leaves_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
@@ -2669,12 +2674,14 @@ TEST_CASE("a headless run leaves the station on its port running (#618)") {
   const int port = core::StationManager::find_free_port(23000, 23999);
   const fs::path src = root / "tiny";
   fs::create_directories(src);
-  std::ofstream(src / "station.toml")
-      << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\nport = " << port
-      << "\nlanguage = \"cpp\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\nport = " << port
+                                      << "\nlanguage = \"" << language
+                                      << "\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
   std::ofstream(src / "descriptor.toml") << "domain = \"tiny\"\n";
-  std::ofstream(src / "main.cpp") << "int main() {}\n";
-  std::ofstream(src / "CMakeLists.txt") << "project(tiny CXX)\n";
+  if (language == "cpp") {
+    std::ofstream(src / "main.cpp") << "int main() {}\n";
+    std::ofstream(src / "CMakeLists.txt") << "project(tiny CXX)\n";
+  }
   // the window's station: it listens on that port and registers
   const fs::path window = root / "window.py";
   std::ofstream(window) << "#!/usr/bin/env python3\n"
@@ -2705,19 +2712,38 @@ TEST_CASE("a headless run leaves the station on its port running (#618)") {
   ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
   core::StationRunOptions opts;
   opts.run = true;
-  const int code = core::StationManager::run_station(src, opts);
+  if (named_port) opts.port = port;
+  Beside out;
+  out.code = core::StationManager::run_station(src, opts);
   ::unsetenv("PAPERBOAT_BIN");
   ::unsetenv("PAPERBOAT_STATION");
-  const bool alive = core::ProcessRunner::is_alive(station);
-  const bool listed = fs::exists(core::StationManager::runtime_record_path(port));
+  out.ran = fs::exists(host.parent_path() / "args.txt");
+  out.alive = core::ProcessRunner::is_alive(station);
+  out.listed = fs::exists(core::StationManager::runtime_record_path(port));
   core::ProcessRunner::kill_pid(station);
   if (runtime) ::setenv("PAPERBOAT_RUNTIME_DIR", runtime->c_str(), 1);
   else ::unsetenv("PAPERBOAT_RUNTIME_DIR");
-  CHECK(code == 0);
-  CHECK(fs::exists(host.parent_path() / "args.txt"));  // the run itself ran
-  CHECK(alive);
-  CHECK(listed);
   fs::remove_all(root, ec);
+  return out;
+}
+
+// A headless run listens on no port: the station a window has on the run's port is left running (#618).
+TEST_CASE("a headless run leaves the station on its port running (#618)") {
+  for (const bool named_port : {false, true}) {
+    const Beside run = headless_run_beside("cpp", named_port);
+    CHECK(run.code == 0);
+    CHECK(run.ran);
+    CHECK(run.alive);
+    CHECK(run.listed);
+  }
+}
+
+// A paperboatd before 0.15 has one runtime for a folder: beside the station a window has, the run would compute with the
+// modules that one imported, from before an edit (paperboat#917).
+TEST_CASE("a headless run of a Python station ends the one on its port, for a runtime of its own (#618)") {
+  const Beside run = headless_run_beside("python", false);  // its file isn't there: the run stops after the port's turn
+  CHECK_FALSE(run.alive);
+  CHECK_FALSE(run.listed);
 }
 
 // The app saves format 1 (#66): the station is a header, found at its path from the .psf, else in the hub.
