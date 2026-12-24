@@ -1192,7 +1192,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       setWs(r.workspace);
       const root = rootOf(r.workspace);
       if (!root || !r.path) throw new Error("not in a folder");
-      await saveIn(root, r.path);
+      await saveIn(root, r.path, true); // the system's dialog asked
     } catch (e) {
       failed("simplicial.msg.not-saved", e, { name: baseName(p) });
     }
@@ -1221,7 +1221,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       throw new Error("This station's .pst is no longer visible in the hub. Open the current package from Files.");
     return { ...found.found, port: running.port };
   };
-  const writeIn = async (root: Root, path: string): Promise<Note | null | false> => {
+  const writeIn = async (root: Root, path: string, replace: boolean): Promise<Note | null | false> => {
     if (example) throw new Error(READ_ONLY);
     if (liveFlow && root.hub === file?.hub && path === file?.path) {
       if (GUEST && !WITHOUT) {
@@ -1305,7 +1305,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       }
       if (project.copyOnly && listedAt(root, path))
         throw new Error("This draft may be missing file details. Save a copy under a new name.");
-      await writeFlow(root, path, outgoing, before, project.copyOnly);
+      await writeFlow(root, path, outgoing, before, project.copyOnly || !replace);
       if (!ticket.current()) return false;
       setOriginal(outgoing);
       setRef(station);
@@ -1327,10 +1327,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       ticket.finish(uncertain);
     }
   };
-  const saveIn = async (root: Root, path: string) => {
+  /** `replace` false: only as a new file; one that is there is refused, and stays as it is. */
+  const saveIn = async (root: Root, path: string, replace: boolean) => {
     setFilePick(null);
     try {
-      const apart = await writeIn(root, path);
+      const apart = await writeIn(root, path, replace);
       if (apart === false) return;
       notes.show(apart ? shown(apart) : toast("simplicial.msg.saved", { name: baseName(path) }));
     } catch (e) {
@@ -1342,7 +1343,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (example) return refuse();
     const root = rootOf(file);
     if (!root || !file) return void saveFileAs();
-    void saveIn(root, file.path);
+    void saveIn(root, file.path, true);
   };
   saveNow.current = saveFile;
   // ?open=: the flow the address asks for, once the station has said hello, or without one (openOnStart.ts)
@@ -2471,7 +2472,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           dirty={dirty}
           write={() => {
             const root = rootOf(file);
-            return root && file ? writeIn(root, file.path) : null;
+            return root && file ? writeIn(root, file.path, true) : null;
           }}
           saveAs={() => void saveFileAs()}
           failed={failed}
