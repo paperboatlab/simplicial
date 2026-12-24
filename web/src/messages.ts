@@ -961,6 +961,16 @@ export const MESSAGES = msg([
     fix: "Replace the file when asked, or give another name.",
   },
   {
+    id: "simplicial.msg.flow-exists",
+    level: "error",
+    from: "server",
+    title: "{name} already exists",
+    params: { name: "the file's name" },
+    meaning:
+      "A flow that came in under this name since the list was read is never written over unasked: nothing was written.",
+    fix: "Import or save it again: the list has the new flow now, and Replace writes over it. Or give another name.",
+  },
+  {
     id: "simplicial.msg.file-read-only",
     level: "error",
     from: "server",

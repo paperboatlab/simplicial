@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, sleep, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
+import { missing, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
 
 const FLOW = {
   paperboat: 1,
@@ -54,7 +54,7 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
     await key("2", "Digit2", 50, 1); // Alt 2: the Flow
     const card = `document.querySelector('.react-flow__node[data-id="ctl"]')`;
     await until("the subsystem's card", card);
-    await sleep(1500); // the opened flow settles (projectSession.ts)
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`);
 
     // its parameters: tick gain1's k, label it
     await mouse(`[...${card}.querySelectorAll(".key")].find((k) => k.textContent.trim() === "params")`);
@@ -165,7 +165,7 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
       await cmd("Page.navigate", { url: app.url("ctl.psf") });
       await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("ctl.psf")`, 40000);
       await key("2", "Digit2", 50, 1);
-      await sleep(1500); // the opened flow settles (projectSession.ts)
+      await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`);
     };
     await reopen();
     await until("the moved note", `document.body.innerText.includes("pid.pss moved")`);

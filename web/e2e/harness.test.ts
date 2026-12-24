@@ -88,3 +88,32 @@ test("port gives no port twice, and none that something listens on", async () =>
     taken.close();
   }
 });
+
+test("two test files side by side never get each other's ports, not even one whose station is stopped (#671)", async () => {
+  // the other file's process: told where to look first, it is given 3 ports there, none of ours, and stays till killed
+  const mine = await port();
+  const other = spawn(
+    process.execPath,
+    [
+      "-e",
+      `Math.random = () => ${(Math.floor((mine - 20000) / 100) + 0.5) / 100};
+       import(${JSON.stringify(new URL("./harness.ts", import.meta.url).href)})
+         .then(async (h) => console.log("ports", await h.port(), await h.port(), await h.port()));
+       setInterval(() => {}, 1000);`,
+    ],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  );
+  try {
+    let said = "";
+    other.stdout.on("data", (d) => (said += d));
+    await waitFor("the other's ports", () => /^ports( \d+){3}\n/m.test(said));
+    const theirs = (said.match(/\d+/g) ?? []).map(Number);
+    const blockOf = (p: number) => Math.floor(p / 100);
+    assert.ok(
+      theirs.every((p) => blockOf(p) !== blockOf(mine)),
+      `${theirs}, away from ours at ${mine}`,
+    );
+  } finally {
+    await stopAll([other]);
+  }
+});

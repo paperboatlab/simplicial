@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, sleep, spawnStation, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
+import { missing, spawnStation, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
 
 test("Julix's variables reach the page with no station, and a station started later runs with them", {
   skip: missing,
@@ -118,7 +118,7 @@ test("Julix's variables reach the page with no station, and a station started la
     const hint = `[...document.querySelectorAll(".param-hint")].find((h) => h.querySelector("b").textContent === "k")`;
     const plate = `document.querySelector('.react-flow__node[data-id="c1"] .plate')`;
     await until("c1's plate", plate);
-    await sleep(1500); // the opened flow settles (projectSession.ts)
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`);
     await mouse(plate, 2);
     await until("c1's card", field);
     await mouse(field);
