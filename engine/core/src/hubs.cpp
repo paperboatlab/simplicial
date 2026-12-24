@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <regex>
 #include <sstream>
 #include <system_error>
@@ -255,6 +256,33 @@ std::optional<std::int64_t> written_at(const fs::path& file) {
 
 }  // namespace
 
+std::optional<json> kept_header(const fs::path& psf) {
+  struct Read {
+    fs::file_time_type at;
+    std::uintmax_t size = 0;
+    std::optional<json> header;
+  };
+  static std::mutex mutex;
+  static std::map<fs::path, Read> kept;
+  std::error_code ec;
+  const auto at = fs::last_write_time(psf, ec);
+  const auto size = ec ? 0 : fs::file_size(psf, ec);
+  if (ec) return header(psf);
+  {
+    const std::lock_guard lock(mutex);
+    if (const auto it = kept.find(psf); it != kept.end() && it->second.at == at && it->second.size == size)
+      return it->second.header;
+  }
+  auto read = header(psf);
+  // One written just now may be written again within the same tick of the file's clock, unseen by its time
+  if (fs::file_time_type::clock::now() - at > std::chrono::seconds(2)) {
+    const std::lock_guard lock(mutex);
+    if (kept.size() >= 20'000) kept.clear();  // hubs closed long ago
+    kept[psf] = {at, size, read};
+  }
+  return read;
+}
+
 void annotate(json& rows, const fs::path& root, const std::vector<StationInfo>& in_hub, const Elsewhere& outside) {
   for (auto& e : rows) {
     const std::string p = e["path"];
@@ -267,7 +295,7 @@ void annotate(json& rows, const fs::path& root, const std::vector<StationInfo>& 
       }
     }
     if (!ends_with(p, ".psf")) continue;
-    const auto h = header(root / p);
+    const auto h = kept_header(root / p);
     if (!h) continue;
     e["station"] = *h;
     const json r =
