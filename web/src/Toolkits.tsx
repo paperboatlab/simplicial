@@ -3,7 +3,7 @@
 // installed toolkits the environment, the toolkits paperboat lists from its package index the registry; installing,
 // updating and removing are the station's (`toolkit.install`, `toolkit.uninstall`; `toolkits.status` says how it goes,
 // the Console what it printed), and a restart of the station picks the blocks up.
-import { newerRelease, PackagePanel, PackageWindow } from "@paperboatlab/ui/packages";
+import { HostOnly, newerRelease, PackagePanel, PackageWindow } from "@paperboatlab/ui/packages";
 import { useEffect, useState } from "react";
 import { GUEST } from "./hubs.ts";
 import { RESTART_LABEL } from "./menus.ts";
@@ -53,9 +53,8 @@ export function Toolkits({
   };
   return (
     <PackageWindow title="Toolkits" tags={[engine && `engine ${engine}`, station]} onClose={onClose}>
-      {GUEST && <p className="host-only-why">Only the host can install or remove toolkits, or restart the station.</p>}
-      {/* in a shared hub these are the host's (session.cpp refuses them): its keys greyed, in their places */}
-      <fieldset className="host-only" disabled={GUEST}>
+      {/* in a shared hub these are the host's (session.cpp refuses them) */}
+      <HostOnly why="Only the host can install or remove toolkits, or restart the station." off={GUEST}>
         <PackagePanel
           noun="toolkit"
           busy={working ? `${busyOf(working)} ${working.name}` : ""}
@@ -118,7 +117,7 @@ export function Toolkits({
             add: (name, v) => connected && install(name, v),
           }}
         />
-      </fieldset>
+      </HostOnly>
     </PackageWindow>
   );
 }

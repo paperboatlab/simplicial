@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ExampleOffer } from "@paperboatlab/ui";
+import { ExampleOffer, peopleRows } from "@paperboatlab/ui";
 import { HubPeople } from "@paperboatlab/ui/workspace";
 import { People } from "../src/People.tsx";
 import { useExampleOffer } from "../src/exampleOffer.ts";
@@ -15,20 +15,8 @@ const localPeople = [
   { actor: "actor-e", name: "Em", color: 5, state: "here" as const, flow: "epsilon.psf" },
   { actor: "actor-f", name: "Fran", color: 6, state: "here" as const, flow: "zeta.psf" },
 ];
-const sharedHub = {
-  entries: localPeople.map(({ actor, name, color, state, flow }) => {
-    const place = state === "lost" ? "Disconnected · In the hub" : (flow ?? "In the hub");
-    const disc = {
-      id: actor,
-      name,
-      color,
-      state,
-      others: localPeople.map((person) => person.name),
-      label: name + " · " + place,
-    };
-    return { path: flow, place, disc };
-  }),
-} as never;
+// as the kit's useSharedHub makes them
+const sharedHub = { entries: peopleRows(localPeople.map(({ flow, ...p }) => ({ ...p, path: flow }))) } as never;
 
 function Fixture() {
   const shared = document.documentElement.dataset.mode === "shared";

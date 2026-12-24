@@ -53,6 +53,8 @@ class StateSpaceBlock : public Block {
     }
 
     if (model_.n > 0) {
+      if (u != held_) solver_->restart();  // what it carries is for the input it had
+      held_ = u;
       solve::State state = x_;
       solver_->step(state, ctx.t, ctx.dt, [&](double, const solve::State& x) { return rate(x, u); });
       x_ = std::move(state);
@@ -109,6 +111,7 @@ class StateSpaceBlock : public Block {
   std::string solver_name_;
   solve::State x_;
   std::unique_ptr<solve::Solver> solver_;
+  Vector held_;  // the input its own solver last held
   bool integrated_ = false;  // the run integrates x (integrated())
 };
 

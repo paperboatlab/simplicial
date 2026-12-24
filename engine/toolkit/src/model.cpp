@@ -19,6 +19,10 @@ Model::Model(solve::State initial, std::string_view solver, solve::Options optio
     : x_(std::move(initial)), solver_(solve::make(solver, options)), follows_run_(is_auto(solver)) {}
 
 void Model::step(const Context& ctx, const Values& in) {
+  if (in != last_in_) {  // what the solver carries is for the inputs it had
+    solver_->restart();
+    last_in_ = in;
+  }
   solver_->step(x_, ctx.t, ctx.dt, [&](double t, const solve::State& x) { return derivatives(t, x, in); });
 }
 

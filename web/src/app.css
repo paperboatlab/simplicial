@@ -15,7 +15,6 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .modes { margin-right: var(--space-2); }
 .modes .seg button { display: inline-flex; align-items: center; }
 .mode-pic { fill: none; stroke: currentColor; stroke-width: 4; }
-.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }  /* for a screen reader only (the run notch's status) */
 /* icon keys in the bar are rounded squares (the Panels key's shape), pressed as every kit key; the Console key's count of errors in red */
 .bar-key.round { border-radius: var(--radius-md); }
 
@@ -313,10 +312,6 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .lib-cards .tk-block-name { flex-wrap: wrap; row-gap: 2px; }
 .lib-cards .tk-block-name b { white-space: normal; overflow-wrap: anywhere; }
 .lib-empty { margin: 24px 2px; font-size: var(--size-sm); color: var(--text-muted); }
-/* Toolkits in a shared hub: the host's to change */
-.host-only { display: contents; }
-.host-only .seg button:disabled { opacity: 0.45; cursor: default; }
-.host-only-why { margin: 0; color: var(--text-muted); font-size: var(--size-2xs); }
 .lib-absent { max-width: 720px; display: flex; flex-direction: column; gap: var(--gutter); }
 .lib-foot { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 2px 12px; border-top: 1px solid var(--line); font-size: var(--size-meta); color: var(--text-muted); }
 .lib-foot .kbd { margin-right: 4px; }
