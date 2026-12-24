@@ -30,7 +30,11 @@ A robot has two wheels, each with a motor of its own. You don't need to draw the
 
 *One Transfer function computes both motors.*
 
-The Mux joins the two voltages into one vector and gives them the names `left` and `right`. The Transfer function works *element by element*: a vector goes in, every element gets a state of its own, and a vector comes out. With 3 V for the left motor from 1 s and 5 V for the right one from 2 s, the Scope draws two lines with those names. They settle at 60 and 100 rad/s.
+The Mux joins the two voltages into one vector and gives them the names `left` and `right`. The Transfer function works *element by element*: a vector goes in, every element gets a state of its own, and a vector comes out. With 3 V for the left motor from 1 s and 5 V for the right one from 2 s, the Scope draws two lines with those names. They settle at 60 and 100 rad/s:
+
+![[two-wheels.csv]]
+
+*The speeds of both motors in rad/s.*
 
 Most blocks that compute with numbers work like this. The page of a block says so under **Block characteristics**. When a vector and a number meet in one block, the number counts for every element. Two vectors that meet need the same length, or the run stops and says which lengths it found. A [[reference/blocks/base/demux|Demux]] takes a vector apart again.
 
@@ -42,7 +46,9 @@ A param takes a number, or the name of a [[guides/write/use-variables|variable]]
 
 ## Names
 
-Every block gets a name in its flow, made of its type and a number, such as `pid-1`. A signal is called after the block and the port it comes from: `pid-1.u` is what the PID gives out. You meet these names in the plots, in the Console and in results files. For a name of your own, wire the signal to a [[reference/blocks/base/to_series|To series]] block, which records it under the name you type, or join signals with a Mux: its names become the names of the lines in a plot.
+Every block has a name in its flow. One that you add gets its type and a number, such as `pid-1`. The flows of this guide use names that say what a block is for, such as `controller`. To do the same in a flow of yours, open the [[reference/formats|flow file]] in a text editor and change the name everywhere it stands, in the wires too.
+
+A signal is called after the block and the port it comes from: `controller.u` is what the PID gives out. You meet these names in the plots, in the Console and in results files. For a name that you choose in the window, wire the signal to a [[reference/blocks/base/to_series|To series]] block, which records it under the name you type, or join signals with a Mux: its names become the names of the lines in a plot.
 
 ## See also
 

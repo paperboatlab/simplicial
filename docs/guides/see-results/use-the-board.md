@@ -29,6 +29,8 @@ The flow of this page heats a room by hand. A Switch turns the heater on, a Tran
 
 Press {kbd}`Ctrl R`, go to the Board ({kbd}`Alt 3`) and click the switch. The temperature rises from 10 °C towards 30 °C. After about nine seconds it passes 22 °C, and the lamp *too warm* lights. Switch the heater off, and the room cools down.
 
+The keyboard can work the switch too. Write the name of a key, for example `h`, into the setting **key** of the Switch and run again: now {kbd}`H` turns the heater on and off, on every page of the window. The blocks [[reference/blocks/base/key|Key]] and [[reference/blocks/base/key_hold|Key Hold]] bring other keys into a flow.
+
 ## Arrange the instruments
 
 Press **Arrange** at the top right of the Board, or choose {menu}`View > Arrange the Board`. The cells of the Board appear, six in a row.
@@ -61,10 +63,10 @@ The bar over the cells adds things that don't come from a block:
 Double-click a text to change it. A name in braces stands for a value: the note *Keep the room below 22 °C. It has 21.0 °C now.* is written as
 
 ```text
-Keep the room below 22 °C. It has {display-1:.1f} °C now.
+Keep the room below 22 °C. It has {thermometer:.1f} °C now.
 ```
 
-`{display-1}` shows what that instrument shows, and `:.1f` rounds it to one decimal. While you type, the names you can use stand above the cells, and a click puts one into the text. A [[guides/write/use-variables|variable]] of the flow works in the same way.
+`{thermometer}` stands for what the instrument with this name shows, and `:.1f` rounds it to one decimal. While you type, the names you can use stand above the cells, and a click puts one into the text. A [[guides/write/use-variables|variable]] of the flow works in the same way.
 
 To remove a frame or a text, click it and press {kbd}`Delete`.
 

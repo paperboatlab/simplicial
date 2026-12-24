@@ -31,7 +31,7 @@ To watch the path move, set the speed in the run controls to **1×** and run the
 
 | The run ends | Console |
 | --- | --- |
-| when a path reaches a **Stop**. All other paths end with it | *stopped by stop-1 at t = 5.00 s* |
+| when a path reaches a **Stop**. All other paths end with it | *stopped by stop at t = 5.00 s* |
 | when every path has ended and no block can start another | *every path ended at t = 5.00 s* |
 | when its length is over | *stopped after 10 s* |
 

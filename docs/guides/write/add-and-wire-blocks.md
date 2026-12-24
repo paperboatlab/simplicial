@@ -58,7 +58,11 @@ Press {kbd}`Ctrl R`. The speed rises to 200 rad/s: 10 V at 20 rad/s for each vol
 
 The battery of this motor gives 6 V at most, so a Saturation belongs between the voltage and the motor. Open the Block library, search for it, and drag its card onto the wire. The wire turns bold and a line of text says what the drop does: *Insert Saturation: step-1.y → u, y → transfer_fn-1.u*. Let go, and the block is wired on both sides.
 
-Set its **min** to `-6` and its **max** to `6`, and run again. Now the speed stops at 120 rad/s.
+Set its **min** to `-6` and its **max** to `6`, and run again. Now the speed stops at 120 rad/s:
+
+![[motor-open-loop.csv]]
+
+*The speed of the motor in rad/s with 10 V, and with the battery that gives 6 V at most.*
 
 A card that you drop near a free port is wired to that port in the same way.
 

@@ -11,17 +11,17 @@
   ],
   "flow": {
     "nodes": [
-      { "id": "in-1", "type": "inport", "pos": [0, 0], "params": { "name": "Wanted" } },
-      { "id": "in-2", "type": "inport", "pos": [0, 100], "params": { "name": "Measured" } },
-      { "id": "sum-1", "type": "sum", "pos": [180, 30], "params": { "signs": "+-" } },
-      { "id": "pid-1", "type": "pid", "pos": [360, 30], "params": { "kp": { "var": "kp" }, "ki": { "var": "ki" }, "u_min": { "expr": "-u_max" }, "u_max": { "var": "u_max" } } },
-      { "id": "out-1", "type": "outport", "pos": [560, 46], "params": { "name": "Voltage" } }
+      { "id": "wanted", "type": "inport", "pos": [0, 0], "params": { "name": "Wanted" } },
+      { "id": "measured", "type": "inport", "pos": [0, 100], "params": { "name": "Measured" } },
+      { "id": "error", "type": "sum", "pos": [180, 30], "params": { "signs": "+-" } },
+      { "id": "controller", "type": "pid", "pos": [360, 30], "params": { "kp": { "var": "kp" }, "ki": { "var": "ki" }, "u_min": { "expr": "-u_max" }, "u_max": { "var": "u_max" } } },
+      { "id": "voltage", "type": "outport", "pos": [560, 46], "params": { "name": "Voltage" } }
     ],
     "edges": [
-      { "from": ["in-1", "y"], "to": ["sum-1", "a"] },
-      { "from": ["in-2", "y"], "to": ["sum-1", "b"] },
-      { "from": ["sum-1", "y"], "to": ["pid-1", "e"] },
-      { "from": ["pid-1", "u"], "to": ["out-1", "u"] }
+      { "from": ["wanted", "y"], "to": ["error", "a"] },
+      { "from": ["measured", "y"], "to": ["error", "b"] },
+      { "from": ["error", "y"], "to": ["controller", "e"] },
+      { "from": ["controller", "u"], "to": ["voltage", "u"] }
     ]
   }
 }

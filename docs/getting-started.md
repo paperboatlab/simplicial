@@ -98,14 +98,11 @@ Press {kbd}`Ctrl R` again. The Scope on the Board has two lines: the wanted spee
 
 ## Make it faster
 
-Double-click the PID, set `kp` to `0.4` and `ki` to `0.8`, and run once more.
+Double-click the PID, set `kp` to `0.4` and `ki` to `0.8`, and run once more. This is how the two runs compare:
 
-> [!note] Picture: simplicial-getting-started-result
-> **Shows:** the Scope of the motor flow after the change: the speed shoots over the wanted 100 rad/s and settles.
-> **State:** `motor-speed.psf` with `kp` 0.4 and `ki` 0.8 on the PID, run once, in **Lookout**; the Scope zoomed to 0 to 4 s.
-> **Crop:** the Scope on the Board, with its keys.
-> **Alt:** A Scope with two lines: a step to 100, and a speed that overshoots to about 126 before it settles.
-> **Caption:** With four times the gain the motor answers sooner and overshoots.
+![[motor-speed.csv]]
+
+*The speed in rad/s during the first four seconds: the wanted one, and the motor with `kp` at 0.1 and at 0.4.*
 
 The motor now passes 90 rad/s after 0.16 s, three times as soon. It also shoots over to 126 rad/s before it settles, and the controller asks for 40 V at the start where it asked for 10 V before. More gain buys speed and costs overshoot and voltage. [[tutorials/closed-loop-control|Tune a motor controller]] goes on from here and finds a setting between the two.
 

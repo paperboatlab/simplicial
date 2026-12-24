@@ -39,7 +39,11 @@ In the second flow, a [[reference/blocks/base/from_series|From series]] block re
 
 The Transfer function below it is the simple model: one block that stands for the whole control loop, with 40 above the line and s² + 10 s + 40 below. Both signals go to a Scope. Run the flow, and you see one curve, because the second lies exactly on the first: for this step, the motor and its controller behave like this one block.
 
-Change `den` of the Transfer function to `1 12 40` and run again. Now the curves part, and at 1.46 s the model lags 8.4 rad/s behind the recording.
+Change `den` of the Transfer function to `1 12 40` and run again. Now the curves part, and at 1.46 s the model lags 8.4 rad/s behind the recording:
+
+![[guides/see-results/play-speed.csv]]
+
+*The recorded speed and that of the changed model, in rad/s.*
 
 ## Fit the recording to the run
 

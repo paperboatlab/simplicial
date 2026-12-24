@@ -6,7 +6,7 @@
   "flow": {
     "nodes": [
       {
-        "id": "step-1",
+        "id": "target",
         "type": "step",
         "pos": [
           0,
@@ -18,7 +18,7 @@
         }
       },
       {
-        "id": "sum-1",
+        "id": "error",
         "type": "sum",
         "pos": [
           220,
@@ -29,7 +29,7 @@
         }
       },
       {
-        "id": "pid-1",
+        "id": "controller",
         "type": "pid",
         "pos": [
           420,
@@ -45,7 +45,7 @@
         }
       },
       {
-        "id": "transfer_fn-1",
+        "id": "motor",
         "type": "transfer_fn",
         "pos": [
           640,
@@ -57,7 +57,7 @@
         }
       },
       {
-        "id": "scope-1",
+        "id": "speed",
         "type": "scope",
         "pos": [
           900,
@@ -68,61 +68,61 @@
     "edges": [
       {
         "from": [
-          "step-1",
+          "target",
           "y"
         ],
         "to": [
-          "sum-1",
+          "error",
           "a"
         ]
       },
       {
         "from": [
-          "sum-1",
+          "error",
           "y"
         ],
         "to": [
-          "pid-1",
+          "controller",
           "e"
         ]
       },
       {
         "from": [
-          "pid-1",
+          "controller",
           "u"
         ],
         "to": [
-          "transfer_fn-1",
+          "motor",
           "u"
         ]
       },
       {
         "from": [
-          "transfer_fn-1",
+          "motor",
           "y"
         ],
         "to": [
-          "sum-1",
+          "error",
           "b"
         ]
       },
       {
         "from": [
-          "step-1",
+          "target",
           "y"
         ],
         "to": [
-          "scope-1",
+          "speed",
           "a"
         ]
       },
       {
         "from": [
-          "transfer_fn-1",
+          "motor",
           "y"
         ],
         "to": [
-          "scope-1",
+          "speed",
           "b"
         ]
       }

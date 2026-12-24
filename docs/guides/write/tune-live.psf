@@ -7,19 +7,19 @@
   ],
   "flow": {
     "nodes": [
-      { "id": "square-1", "type": "square", "pos": [0, -70], "params": { "amplitude": 50, "frequency": 0.25 } },
-      { "id": "sum-1", "type": "sum", "pos": [220, 40], "params": { "signs": "+-" } },
-      { "id": "pid-1", "type": "pid", "pos": [420, 40], "params": { "kp": { "var": "kp" }, "ki": { "var": "ki" } } },
-      { "id": "transfer_fn-1", "type": "transfer_fn", "pos": [640, 40], "params": { "num": "400", "den": "1 12 20" } },
-      { "id": "scope-1", "type": "scope", "pos": [900, -62] }
+      { "id": "target", "type": "square", "pos": [0, -70], "params": { "amplitude": 50, "frequency": 0.25 } },
+      { "id": "error", "type": "sum", "pos": [220, 40], "params": { "signs": "+-" } },
+      { "id": "controller", "type": "pid", "pos": [420, 40], "params": { "kp": { "var": "kp" }, "ki": { "var": "ki" } } },
+      { "id": "motor", "type": "transfer_fn", "pos": [640, 40], "params": { "num": "400", "den": "1 12 20" } },
+      { "id": "speed", "type": "scope", "pos": [900, -62] }
     ],
     "edges": [
-      { "from": ["square-1", "y"], "to": ["sum-1", "a"] },
-      { "from": ["sum-1", "y"], "to": ["pid-1", "e"] },
-      { "from": ["pid-1", "u"], "to": ["transfer_fn-1", "u"] },
-      { "from": ["transfer_fn-1", "y"], "to": ["sum-1", "b"] },
-      { "from": ["square-1", "y"], "to": ["scope-1", "a"] },
-      { "from": ["transfer_fn-1", "y"], "to": ["scope-1", "b"] }
+      { "from": ["target", "y"], "to": ["error", "a"] },
+      { "from": ["error", "y"], "to": ["controller", "e"] },
+      { "from": ["controller", "u"], "to": ["motor", "u"] },
+      { "from": ["motor", "y"], "to": ["error", "b"] },
+      { "from": ["target", "y"], "to": ["speed", "a"] },
+      { "from": ["motor", "y"], "to": ["speed", "b"] }
     ]
   },
   "run": { "duration": 0 }

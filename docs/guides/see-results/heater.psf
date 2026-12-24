@@ -3,34 +3,34 @@
   "station": { "name": "scratchpad" },
   "flow": {
     "nodes": [
-      { "id": "switch-1", "type": "switch", "pos": [0, 0], "params": { "initial": false } },
-      { "id": "transfer_fn-1", "type": "transfer_fn", "pos": [240, 0], "params": { "num": "20", "den": "10 1" } },
-      { "id": "constant-1", "type": "constant", "pos": [240, 130], "params": { "value": 10 } },
-      { "id": "sum-1", "type": "sum", "pos": [500, 0] },
-      { "id": "display-1", "type": "display", "pos": [760, -130] },
-      { "id": "graph-1", "type": "graph", "pos": [760, 0] },
-      { "id": "lamp-1", "type": "lamp", "pos": [760, 130], "params": { "threshold": 22, "label": "too warm", "color": "danger" } }
+      { "id": "heater", "type": "switch", "pos": [0, 0], "params": { "initial": false } },
+      { "id": "warming", "type": "transfer_fn", "pos": [240, 0], "params": { "num": "20", "den": "10 1" } },
+      { "id": "outside", "type": "constant", "pos": [240, 130], "params": { "value": 10 } },
+      { "id": "room", "type": "sum", "pos": [500, 0] },
+      { "id": "thermometer", "type": "display", "pos": [760, -130] },
+      { "id": "temperature", "type": "graph", "pos": [760, 0] },
+      { "id": "alarm", "type": "lamp", "pos": [760, 130], "params": { "threshold": 22, "label": "too warm", "color": "danger" } }
     ],
     "edges": [
-      { "from": ["switch-1", "y"], "to": ["transfer_fn-1", "u"] },
-      { "from": ["transfer_fn-1", "y"], "to": ["sum-1", "a"] },
-      { "from": ["constant-1", "y"], "to": ["sum-1", "b"] },
-      { "from": ["sum-1", "y"], "to": ["display-1", "in"] },
-      { "from": ["sum-1", "y"], "to": ["graph-1", "in"] },
-      { "from": ["sum-1", "y"], "to": ["lamp-1", "in"] }
+      { "from": ["heater", "y"], "to": ["warming", "u"] },
+      { "from": ["warming", "y"], "to": ["room", "a"] },
+      { "from": ["outside", "y"], "to": ["room", "b"] },
+      { "from": ["room", "y"], "to": ["thermometer", "in"] },
+      { "from": ["room", "y"], "to": ["temperature", "in"] },
+      { "from": ["room", "y"], "to": ["alarm", "in"] }
     ]
   },
   "board": {
     "columns": 6,
     "instruments": [
-      { "block": "switch-1", "size": "compact", "at": [0, 0] },
-      { "block": "lamp-1", "size": "compact", "at": [1, 0] },
-      { "block": "display-1", "size": "normal", "at": [0, 1] },
-      { "block": "graph-1", "at": [2, 0], "span": [4, 3] }
+      { "block": "heater", "size": "compact", "at": [0, 0] },
+      { "block": "alarm", "size": "compact", "at": [1, 0] },
+      { "block": "thermometer", "size": "normal", "at": [0, 1] },
+      { "block": "temperature", "at": [2, 0], "span": [4, 3] }
     ],
     "decorations": [
       { "kind": "section", "text": "Heater", "at": [0, 0], "span": [2, 2] },
-      { "kind": "label", "style": "note", "text": "Keep the room below 22 °C. It has {display-1:.1f} °C now.", "at": [0, 2], "span": [2, 1] }
+      { "kind": "label", "style": "note", "text": "Keep the room below 22 °C. It has {thermometer:.1f} °C now.", "at": [0, 2], "span": [2, 1] }
     ]
   },
   "run": { "duration": 60 }

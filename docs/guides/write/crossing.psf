@@ -3,17 +3,17 @@
   "station": { "name": "scratchpad" },
   "flow": {
     "nodes": [
-      { "id": "start-1", "type": "start", "pos": [0, 0] },
-      { "id": "say-1", "type": "say", "pos": [220, 0], "params": { "text": "Walk" } },
-      { "id": "wait-1", "type": "wait", "pos": [440, 0], "params": { "seconds": 5 } },
-      { "id": "say-2", "type": "say", "pos": [660, 0], "params": { "text": "Don't walk" } },
-      { "id": "stop-1", "type": "stop", "pos": [880, 0] }
+      { "id": "start", "type": "start", "pos": [0, 0] },
+      { "id": "walk", "type": "say", "pos": [220, 0], "params": { "text": "Walk" } },
+      { "id": "wait", "type": "wait", "pos": [440, 0], "params": { "seconds": 5 } },
+      { "id": "dont-walk", "type": "say", "pos": [660, 0], "params": { "text": "Don't walk" } },
+      { "id": "stop", "type": "stop", "pos": [880, 0] }
     ],
     "edges": [
-      { "from": ["start-1", "next"], "to": ["say-1", "in"] },
-      { "from": ["say-1", "next"], "to": ["wait-1", "in"] },
-      { "from": ["wait-1", "next"], "to": ["say-2", "in"] },
-      { "from": ["say-2", "next"], "to": ["stop-1", "in"] }
+      { "from": ["start", "next"], "to": ["walk", "in"] },
+      { "from": ["walk", "next"], "to": ["wait", "in"] },
+      { "from": ["wait", "next"], "to": ["dont-walk", "in"] },
+      { "from": ["dont-walk", "next"], "to": ["stop", "in"] }
     ]
   },
   "run": { "duration": 10 }
