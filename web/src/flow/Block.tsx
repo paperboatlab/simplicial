@@ -15,9 +15,10 @@ import {
   rotateIcon,
   signOf,
   usePortLayout,
+  usePortsMeasured,
 } from "@paperboatlab/ui/canvas";
-import { Position, useReactFlow, useStore, useUpdateNodeInternals, type NodeProps } from "@xyflow/react";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Position, useReactFlow, useStore, type NodeProps } from "@xyflow/react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { runWord } from "../engine.ts";
 import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
@@ -50,13 +51,9 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
   const on = useContext(OnBlocks).has(id);
   const [noteOpen, setNoteOpen] = useState(false);
   const [bound, setBound] = useState<string | null>(null); // the param whose binding is shown
-  // Ports that follow a param come and go: have the canvas measure the handles again.
-  const updateInternals = useUpdateNodeInternals();
+  // Ports that follow a param come and go, and all of them move as the block turns or unfolds: they are measured again.
   const portKey = [...def.inputs, ...def.outputs].map((p) => p.id).join(",");
-  useEffect(
-    () => updateInternals(id),
-    [portKey, id, updateInternals, data.rotation, data.mirror, data.ports, unfolded],
-  );
+  usePortsMeasured(id, JSON.stringify([portKey, data.rotation, data.mirror, data.ports, unfolded]));
   const hasPlate = (!!def.view?.compact || iconValid(def.view?.icon)) && !missing && !hasStepPorts(def);
   const gone = missing && lock !== STATION_WAITS; // said on the card: the station is here and has no such block
   const plate = hasPlate && !unfolded;

@@ -22,7 +22,6 @@ import {
   useReactFlow,
   useStore,
   useStoreApi,
-  useUpdateNodeInternals,
   type FitViewOptions,
   type OnEdgesChange,
   type OnNodesChange,
@@ -308,12 +307,10 @@ export function FlowEditor({
     });
   };
 
-  const updateNodeInternals = useUpdateNodeInternals();
   const turn = (edit: (n: BlockNode) => FlowNode) => {
     if (pickedBlocks.length === 0 || lock) return;
     const ids = new Set(pickedBlocks.map((b) => b.id));
     setNodes((ns) => ns.map((n) => (!ids.has(n.id) || !isBlock(n) ? n : edit(n))));
-    pickedBlocks.forEach((b) => updateNodeInternals(b.id));
   };
   const [help, setHelp] = useState(false);
   // Esc is the canvas's while it has something for it: its help, a wire being drawn, a selection, or a level to leave.
