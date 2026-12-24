@@ -141,8 +141,6 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* A selection (the marquee, no box after it, the outlines, a wire's handles and remove key) is the kit's (canvas.css):
    no rules of its own here but --select-outline on the app's own frames, pills and decorations. */
 .flow-canvas .react-flow__node { font: var(--size-2xs) var(--font-sans); color: var(--text); }
-.flow-canvas .react-flow__node.selectable:focus-visible { outline: none; }
-.flow-canvas .react-flow__node:focus-visible > :first-child { outline: 2px solid var(--focus); outline-offset: 3px; }
 .flow-canvas.locked .react-flow__handle { cursor: default; }
 /* View › Sample times (#126): blocks outlined as Simulink colours them, a legend at the top right */
 .page-body:has(> .sample-legend) { position: relative; }
@@ -153,8 +151,6 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .sample-legend span { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
 .sample-legend i { width: 10px; height: 10px; border-radius: 2px; }
 .wire-hit { fill: none; stroke: transparent; stroke-width: 14px; pointer-events: stroke; }
-.canvas-empty { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; font-size: var(--size-sm); color: var(--text-muted); pointer-events: none; }
-.canvas-empty .kbd { margin-right: 6px; }
 /* the minimap: Navigator only, bottom-right; a sunken well, blocks grey, running in the accent, failed red, the view the clear window */
 .flow-canvas .react-flow__minimap { width: 160px; height: 100px; margin: 12px; background: var(--surface-sunken); border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
 .flow-canvas .react-flow__minimap svg { display: block; width: 160px; height: 100px; }
@@ -224,7 +220,6 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 /* Choose a station: the stations found, one of the kit's PickRow each, then an address field */
 .stations-window { width: min(520px, 92vw); }
 .stations-list { min-height: 64px; max-height: 320px; overflow: auto; }
-.stations-list .hub-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }  /* inside: the list scrolls */
 .stations-note { padding: 8px 10px; font-size: var(--size-xs); color: var(--text-muted); }
 .stations-addr { display: flex; gap: var(--space-2); }
 .stations-addr .well { flex: 1; }

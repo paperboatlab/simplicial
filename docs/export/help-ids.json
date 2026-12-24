@@ -51,7 +51,7 @@
     {
       "id": "simplicial.dialog.search",
       "kind": "dialog",
-      "title": "Command search (Ctrl K)"
+      "title": "Search (Ctrl K)"
     },
     {
       "id": "simplicial.dialog.settings",

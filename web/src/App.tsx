@@ -2431,7 +2431,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               at={search.at}
               action={search.at ? "add here" : "run"}
               onClose={() => close("search")}
-              scopes={search.at ? [] : ["All", "Commands", "Blocks", "Variables", "Stations"]}
               placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"}
             />
           </HelpScope>

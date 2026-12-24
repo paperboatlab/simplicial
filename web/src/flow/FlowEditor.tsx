@@ -2,6 +2,7 @@
 // levels, the selection dialog, the canvas tools, the minimap (Navigator) and the empty canvas's hint. The canvas
 // state is the app's (App.tsx: it runs it, counts it and undoes it); this fills `controls` with what the menus do.
 import {
+  EmptyCanvas,
   useCanvasHotkeys,
   CanvasTools,
   ConnectionLine,
@@ -22,7 +23,6 @@ import {
   useReactFlow,
   useStore,
   useStoreApi,
-  useUpdateNodeInternals,
   type FitViewOptions,
   type OnEdgesChange,
   type OnNodesChange,
@@ -123,8 +123,8 @@ type Props = {
   /** Why the flow can't be edited now (a run); "" while it can. */
   lock: string;
   controls: MutableRefObject<FlowControls | null>;
-  /** Quick add at a point on the screen (a double-click on empty canvas). */
-  onQuickAdd: (at: { x: number; y: number }) => void;
+  /** Quick add: at a point on the screen (a double-click on empty canvas), else at the cursor (`/`). */
+  onQuickAdd: (at?: { x: number; y: number }) => void;
   /** Show a group's parameters (its mask). */
   onMask?: (id: string) => void;
   /** Find a linked group's missing file. */
@@ -308,12 +308,10 @@ export function FlowEditor({
     });
   };
 
-  const updateNodeInternals = useUpdateNodeInternals();
   const turn = (edit: (n: BlockNode) => FlowNode) => {
     if (pickedBlocks.length === 0 || lock) return;
     const ids = new Set(pickedBlocks.map((b) => b.id));
     setNodes((ns) => ns.map((n) => (!ids.has(n.id) || !isBlock(n) ? n : edit(n))));
-    pickedBlocks.forEach((b) => updateNodeInternals(b.id));
   };
   const [help, setHelp] = useState(false);
   // Esc is the canvas's while it has something for it: its help, a wire being drawn, a selection, or a level to leave.
@@ -332,6 +330,7 @@ export function FlowEditor({
   useCanvasHotkeys(
     {
       hasSelection: (many || pickedWires.length > 0) && !lock,
+      onInsert: () => onQuickAdd(),
       onRotateCW: () => turn((n) => rotateBlock(n, true)),
       onRotateCCW: () => turn((n) => rotateBlock(n, false)),
       onFlipH: () => turn((n) => flipBlock(n, "x")),
@@ -538,11 +537,7 @@ export function FlowEditor({
                               />
                             </ReactFlow>
                           </WireDragContext.Provider>
-                          {shown.nodes.length === 0 && (
-                            <p className="canvas-empty">
-                              <kbd className="kbd">/</kbd> or double-click to add a block
-                            </p>
-                          )}
+                          {shown.nodes.length === 0 && <EmptyCanvas />}
                           {hint && <DropHint hint={hint} rel={rel} />}
                         </div>
                       </CommentedOutContext.Provider>

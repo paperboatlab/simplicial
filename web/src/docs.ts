@@ -25,7 +25,7 @@ export const INTERFACE = [
   { id: "simplicial.panel.run-controls", kind: "panel", title: "Run controls (the notch)" },
   { id: "simplicial.panel.example-banner", kind: "panel", title: "Example banner" },
   { id: "simplicial.panel.needs", kind: "panel", title: "A subsystem's toolkits" },
-  { id: "simplicial.dialog.search", kind: "dialog", title: "Command search (Ctrl K)" },
+  { id: "simplicial.dialog.search", kind: "dialog", title: "Search (Ctrl K)" },
   { id: "simplicial.dialog.settings", kind: "dialog", title: "Settings" },
   { id: "simplicial.dialog.about", kind: "dialog", title: "About Simplicial" },
   { id: "simplicial.dialog.console", kind: "dialog", title: "Console" },
