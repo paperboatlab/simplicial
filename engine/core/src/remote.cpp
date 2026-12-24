@@ -631,7 +631,8 @@ struct RemoteRuntime::State {
       return Clock::now() - *cancelled > 3s;
     };
     for (json m;;) {
-      if (!read_frame(m, give_up)) {
+      // asked again at each notification: code that prints all the time leaves no quiet moment to ask in
+      if (!read_frame(m, give_up) || (m.contains("type") && give_up())) {
         if (late) release();
         close_all();
         if (late)
@@ -1022,6 +1023,7 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
     running = nullptr;
     return code;
   } catch (const std::exception& e) {
+    running = nullptr;  // gone with the try
     std::cerr << "error: " << e.what() << '\n';
     return 1;
   }

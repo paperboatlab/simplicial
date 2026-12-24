@@ -19,6 +19,7 @@
 #include <regex>
 #include <string>
 #include <thread>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -496,6 +497,7 @@ TEST_CASE("a runtime's frame over the cap is refused as a broken runtime", "[rem
 // that waits for ever, or ends its own thread. What paperboatd is asked after that is kept.
 struct SilentRuntime {
   fs::path dir;
+  bool prints;  // the file prints as it waits, without a pause
   std::string before;
   int control = -1, runtime = -1;
   std::atomic<int> daemon{-1}, station{-1};
@@ -505,8 +507,8 @@ struct SilentRuntime {
   std::future<json> asked = next.get_future();
   std::jthread fake;
 
-  explicit SilentRuntime(const std::string& name)
-      : dir(fs::temp_directory_path() / ("simplicial-" + name + "-" + std::to_string(::getpid()))) {
+  explicit SilentRuntime(const std::string& name, bool printing = false)
+      : dir(fs::temp_directory_path() / ("simplicial-" + name + "-" + std::to_string(::getpid()))), prints(printing) {
     fs::create_directories(dir);
     if (const char* had = std::getenv("PAPERBOAT_RUNTIME_DIR")) before = had;
     ::setenv("PAPERBOAT_RUNTIME_DIR", dir.c_str(), 1);
@@ -539,18 +541,22 @@ struct SilentRuntime {
     const std::string line = json{{"id", id}, {"ok", true}, {"result", result}}.dump() + "\n";
     (void)::send(daemon, line.data(), line.size(), 0);
   }
+  void frame(const std::string& text) const {
+    const char length[] = {static_cast<char>(text.size()), 0, 0, 0};
+    (void)::send(station, length, sizeof length, 0);
+    (void)::send(station, text.data(), text.size(), 0);
+  }
   void answer() {
     char in[4096];
     daemon = ::accept(control, nullptr, nullptr);
     if (::recv(daemon, in, sizeof in, 0) <= 0) return;  // acquire
     reply(1, {{"ipc", dir.string()}, {"id", "l1"}});
     station = ::accept(runtime, nullptr, nullptr);
-    const std::string hello = R"({"type": "hello", "runtime": {"version": "0"}})";
-    const char length[] = {static_cast<char>(hello.size()), 0, 0, 0};
-    (void)::send(station, length, sizeof length, 0);
-    (void)::send(station, hello.data(), hello.size(), 0);
+    frame(R"({"type": "hello", "runtime": {"version": "0"}})");
     if (::recv(station, in, sizeof in, 0) <= 0) return;  // load
     load.set_value();
+    for (pollfd asks{daemon, POLLIN, 0}; prints && ::poll(&asks, 1, 20) == 0;)
+      frame(R"({"type": "stream", "name": "stdout", "text": "waiting"})");
     const ssize_t n = ::recv(daemon, in, sizeof in, 0);
     const json got = n > 0 ? json::parse(in, in + n, nullptr, false) : json();
     if (got.is_object()) reply(got.value("id", 0), json::object());
@@ -573,6 +579,13 @@ TEST_CASE("a station's file that never finishes loading is given up in time, and
   CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", silent.dir, "station.py", {}, std::chrono::seconds(1)); }(),
                     ContainsSubstring("station.py did not finish loading in 1 s"));
   silent.check_stopped();
+}
+
+TEST_CASE("a station's file that prints all the time as it waits is given up in time too (#607)", "[remote]") {
+  SilentRuntime printing("prints", true);
+  CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", printing.dir, "station.py", {}, std::chrono::seconds(1)); }(),
+                    ContainsSubstring("station.py did not finish loading in 1 s"));
+  printing.check_stopped();
 }
 
 #ifdef PAPERBOAT_TEST_CLI
