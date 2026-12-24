@@ -13,6 +13,7 @@ import { relPath, besidePath } from "../project.ts";
 import type { Graph, SubsystemFile, Variable } from "../protocol.ts";
 import { useWorkflow } from "../state/page.tsx";
 import { sourceLabel } from "../variableEdits.ts";
+import { BLOCK_SIZE } from "./cardDrop.ts";
 import { fromGraph, toFlow } from "./flowGraph.ts";
 import { freeId, type FlowNode, type Wire } from "./flowModel.ts";
 import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom } from "./pss.ts";
@@ -189,10 +190,13 @@ export function useSubsystemFiles({
       failed("simplicial.msg.not-placed", e, { name: baseName(path) });
     }
   };
-  /** A .pss placed as a copy, its inside in a new group in the middle of the view (nothing to link it to). */
-  const placeCopy = (f: SubsystemFile, name: string, why: string) => {
+  /** A .pss placed as a copy, its inside in a new group (nothing to link it to): in the middle of the view, or under
+   *  the pointer where its card was dropped (`drop`, on the screen), as a block's is. */
+  const placeCopy = (f: SubsystemFile, name: string, why: string, drop?: { x: number; y: number }) => {
     const gid = freeId(f.kind, nodes);
-    const at = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    const at = screenToFlowPosition(drop ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    if (drop) at.x -= BLOCK_SIZE.w / 2;
+    if (drop) at.y -= 16;
     const g = toFlow(nodes, edges, state.loaded?.flow);
     show(
       expandLink(

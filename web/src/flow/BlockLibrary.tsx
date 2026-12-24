@@ -5,7 +5,7 @@
 // and its ports. Click or Enter adds it to the Flow (as quick add does), or drag it onto the canvas (cardDrop.ts plans
 // the drop). Arrows move between cards; Esc closes. Quick add (/) stays the fast way at the cursor. The Subsystems
 // shelf has the .pss files packages installed (paperboat#259, #282), a card each under the package's name
-// (mytools/tank): click or Enter places a copy of it.
+// (mytools/tank): click or Enter places a copy of it, or drag it onto the canvas.
 import { Dialog, Icon, Key, Tag } from "@paperboatlab/ui";
 import { BlockIcon, Glyph, captionValue } from "@paperboatlab/ui/canvas";
 import {
@@ -18,11 +18,20 @@ import {
   ToolkitList,
   ToolkitRow,
   cardTowards,
+  toolkitGroups,
 } from "@paperboatlab/ui/toolkits";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import type { BlockDef, ParamValue, ToolkitStatus } from "../protocol.ts";
 import { BLOCK_DRAG, dragging } from "./cardDrop.ts";
-import { findBlocks, findSubsystems, groupOf, kindWord, libraryToolkits, type SubsystemCard } from "./librarySearch.ts";
+import {
+  findBlocks,
+  findSubsystems,
+  kindWord,
+  libraryToolkits,
+  shelfOf,
+  type LibraryToolkit,
+  type SubsystemCard,
+} from "./librarySearch.ts";
 import { HELP } from "../docs.ts";
 import { GUEST } from "../hubs.ts";
 
@@ -44,8 +53,9 @@ function Plate({ def }: { def: BlockDef }) {
 
 /** A card: a block, or a package's subsystem. */
 type Item = BlockDef | SubsystemCard;
+/** Cards under their toolkit's name; null: a search's, one list. */
+type Section = [LibraryToolkit | null, Item[]];
 const isPss = (x: Item): x is SubsystemCard => "package" in x;
-const sectionOf = (x: Item) => (isPss(x) ? x.package : groupOf(x));
 
 export function BlockLibrary({
   blocks,
@@ -72,7 +82,7 @@ export function BlockLibrary({
   onToolkits?: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState(""); // "" every toolkit; else one
+  const [group, setGroup] = useState(""); // "" every toolkit; else one's key
   const [sel, setSel] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
   const shelves = useMemo(() => libraryToolkits(blocks, toolkits, subsystems), [blocks, toolkits, subsystems]);
@@ -80,16 +90,17 @@ export function BlockLibrary({
     (): Item[] => [...findBlocks(blocks, query), ...findSubsystems(subsystems, query)],
     [blocks, subsystems, query],
   );
-  const picked = shelves.find((t) => t.name === group);
+  const picked = shelves.find((t) => t.key === group);
   const missing = picked && !picked.installed ? picked : undefined;
   // Every toolkit with no search: a section each; one toolkit, its section; a search, one list, best matches first.
-  const sections: [string | null, Item[]][] = missing
+  const cardsOf = (t: LibraryToolkit): Section => [t, found.filter((x) => shelfOf(x) === t.key)];
+  const sections: Section[] = missing
     ? []
     : picked
-      ? [[picked.name, found.filter((b) => sectionOf(b) === picked.name)]]
+      ? [cardsOf(picked)]
       : query.trim()
         ? [[null, found]]
-        : shelves.filter((t) => t.installed).map((t) => [t.name, found.filter((b) => sectionOf(b) === t.name)]);
+        : shelves.filter((t) => t.installed).map(cardsOf);
   const flat = sections.flatMap(([, list]) => list);
   const at = Math.min(sel, flat.length - 1);
   useEffect(() => setSel(0), [query, group]);
@@ -119,6 +130,22 @@ export function BlockLibrary({
   };
 
   const pick = (x: Item) => (isPss(x) ? onPlace?.(x) : onAdd(x));
+  /** What makes a card one to drag onto the canvas (cardDrop.ts), its data `id`. */
+  const drag = (x: Item, id: string) => ({
+    draggable: true,
+    onDragStart: (e: DragEvent) => {
+      dragging.current = x;
+      e.dataTransfer.setData(BLOCK_DRAG, id);
+      e.dataTransfer.effectAllowed = "copy";
+      setTimeout(() => document.body.classList.add("lib-dragging")); // the library lets the pointer through to the canvas (after this event, or the drag is cancelled)
+    },
+    onDragEnd: () => {
+      const dropped = !dragging.current; // the canvas's drop takes it (cardDrop.ts)
+      dragging.current = null;
+      document.body.classList.remove("lib-dragging");
+      if (dropped) onClose();
+    },
+  });
   const pssCard = (c: SubsystemCard, i: number) => (
     <BlockCard
       key={c.id}
@@ -130,9 +157,10 @@ export function BlockLibrary({
       plate={<Icon name="a-flow" />}
       selected={i === at}
       data-i={i}
-      title={`${c.id}: click to place a copy of it`}
+      title={`${c.id}: click to place a copy of it, or drag onto the canvas`}
       onMouseMove={() => i !== at && setSel(i)}
       onClick={() => pick(c)}
+      {...drag(c, c.id)}
     />
   );
   const card = (b: Item, i: number) =>
@@ -150,22 +178,10 @@ export function BlockLibrary({
         plate={<Plate def={b} />}
         selected={i === at}
         data-i={i}
-        draggable
         title={`${b.label} (${b.type}): click to add, or drag onto the canvas`}
         onMouseMove={() => i !== at && setSel(i)}
         onClick={() => onAdd(b)}
-        onDragStart={(e) => {
-          dragging.current = b;
-          e.dataTransfer.setData(BLOCK_DRAG, b.type);
-          e.dataTransfer.effectAllowed = "copy";
-          setTimeout(() => document.body.classList.add("lib-dragging")); // the library lets the pointer through to the canvas (after this event, or the drag is cancelled)
-        }}
-        onDragEnd={() => {
-          const dropped = !dragging.current; // the canvas's drop takes it (cardDrop.ts)
-          dragging.current = null;
-          document.body.classList.remove("lib-dragging");
-          if (dropped) onClose();
-        }}
+        {...drag(b, b.type)}
       />
     );
 
@@ -180,26 +196,34 @@ export function BlockLibrary({
     >
       <div className="lib-body" onKeyDown={onKey}>
         <nav className="lib-nav" aria-label="Toolkits">
-          <ToolkitList
-            dense
-            toolkits={shelves}
-            selected={group}
-            onSelect={(t) => setGroup(t.name)}
-            icon={(t) => (t.group === "Built in" ? "package" : undefined)}
-            sub={(t) => (t.installed ? found.filter((b) => sectionOf(b) === t.name).length : (t.blocks?.length ?? ""))}
-            end={() => null}
-            before={
-              <ToolkitRow
-                dense
-                toolkit={{ name: "All", installed: true }}
-                icon="a-toolkits"
-                sub={found.length}
-                end={null}
-                selected={group === ""}
-                onSelect={() => setGroup("")}
-              />
-            }
-          />
+          {/* a list for each shelf: a package may bring a toolkit and subsystems under one name, and a list tells its
+              rows apart by their names */}
+          {(shelves.length > 0 ? toolkitGroups(shelves) : [{ group: undefined, toolkits: [] }]).map((shelf, k) => (
+            <ToolkitList
+              key={shelf.group ?? ""}
+              dense
+              label={shelf.group}
+              toolkits={shelf.toolkits}
+              selected={shelf.toolkits.find((t) => t.key === group)?.name}
+              onSelect={(t) => setGroup(t.key)}
+              icon={(t) => (t.group === "Built in" ? "package" : undefined)}
+              sub={(t) => (t.installed ? cardsOf(t)[1].length : (t.blocks?.length ?? ""))}
+              end={() => null}
+              before={
+                k === 0 && (
+                  <ToolkitRow
+                    dense
+                    toolkit={{ name: "All", installed: true }}
+                    icon="a-toolkits"
+                    sub={found.length}
+                    end={null}
+                    selected={group === ""}
+                    onSelect={() => setGroup("")}
+                  />
+                )
+              }
+            />
+          ))}
         </nav>
         <div className="lib-main">
           <BlockSearch
@@ -245,10 +269,10 @@ export function BlockLibrary({
               <p className="lib-empty">{query ? `Nothing matches “${query}”` : "This station offers no blocks here"}</p>
             ) : (
               sections.map(
-                ([g, list]) =>
-                  list.length > 0 && (
-                    <BlockSection key={g ?? "found"} title={g ?? undefined} count={g ? list.length : undefined}>
-                      {list.map((b) => card(b, i++))}
+                ([t, cards]) =>
+                  cards.length > 0 && (
+                    <BlockSection key={t?.key ?? "found"} title={t?.name} count={t ? cards.length : undefined}>
+                      {cards.map((x) => card(x, i++))}
                     </BlockSection>
                   ),
               )

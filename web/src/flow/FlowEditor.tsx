@@ -63,6 +63,7 @@ import { withBlock } from "./flowGraph.ts";
 import { useFlowGroups } from "./flowGroups.ts";
 import { arrangeFlowNodes, clearWireBends } from "./flowLayout.ts";
 import { useFlowLevels } from "./flowLevels.ts";
+import type { SubsystemCard } from "./librarySearch.ts";
 import {
   hasStepPorts,
   inForm,
@@ -129,6 +130,8 @@ type Props = {
   onMask?: (id: string) => void;
   /** Find a linked group's missing file. */
   onLocate?: (id: string) => void;
+  /** A package's subsystem dropped at a point on the screen: placed there as a copy. */
+  onSubsystem?: (card: SubsystemCard, at: { x: number; y: number }) => void;
   /** Room left round the flow when it is fitted (clear of the canvas tools and the run notch at its foot). */
   fit: FitViewOptions;
 };
@@ -153,6 +156,7 @@ export function FlowEditor({
   onQuickAdd,
   onMask = () => {},
   onLocate = () => {},
+  onSubsystem,
   fit,
 }: Props) {
   const states = useContext(RunStates);
@@ -374,6 +378,7 @@ export function FlowEditor({
     setEdges,
     screenToFlowPosition,
     live,
+    onSubsystem,
   );
   const geometry = useStore((st) => wholePixels(nodeGeometry(st.nodeLookup)));
   // `geometry` stands for the lookup, which React Flow changes in place
