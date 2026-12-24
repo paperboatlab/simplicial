@@ -103,6 +103,7 @@ import { Variables } from "./Variables.tsx";
 import { StationPanel, useStationView } from "./station/StationPanel.tsx";
 import {
   openStation,
+  ownStation,
   remember,
   sameRunningStation,
   connectedSharedScratchpad,
@@ -260,6 +261,8 @@ const BARE = !OPENING.station && !OPENING.open && !OPENING.start && !WITHOUT;
 /** The station: ?station=ws://host:port, else the page's own host (the engine serves the page and the socket on one port). */
 const URL_ = WITHOUT ? "" : (OPENING.station ?? (location.host ? `ws://${location.host}` : "ws://localhost:51301"));
 const PORT = stationPortOf(URL_);
+/** This window's station was started for it: no other on its port is taken. */
+const OURS = OPENING.start ? () => ownStation(URL_) : undefined;
 const ISSUES = "https://github.com/paperboatlab/simplicial/issues/new";
 const placeFromRunning = (station: Running): Place => {
   const scratchpad = station.engine === "scratchpad" && station.path === undefined;
@@ -281,7 +284,7 @@ const BOARD_HEIGHT = 330,
   BOARD_HEIGHT_KEY = "paperboat.height:simplicial.commander.board";
 
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
-  const { state, send, subscribe, log, open: openFlow, replay, rename: renameFlow } = useEngine(URL_);
+  const { state, send, subscribe, log, open: openFlow, replay, rename: renameFlow } = useEngine(URL_, OURS);
   const notes = useToasts();
   // Podman starting, failing or lacking its machine, and a lease that runs natively (paperboat#663): said once, as toasts
   const engineEvents = useMemo(() => engineListen(subscribe), [subscribe]);

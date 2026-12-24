@@ -800,8 +800,10 @@ const RETRY_MS = 1000;
  * goes away; on reconnect the station resends catalog, scene and starter graph. To the same station only: its hello
  * says who it is (`server`, new each start, kept by a restart), and another on the address (another session's
  * scratchpad, another Paperboat home's) is taken no further. The kit's ServerGone says so (#395).
+ * `ours`: whether what answers is the station this window started, asked before each try until it said hello once:
+ * while a slow one starts, another Simplicial's can take its port (#609). One function for the page's life.
  */
-export function useEngine(url: string) {
+export function useEngine(url: string, ours?: () => Promise<boolean>) {
   // Each flow's run has its own stores; the reducer only carries them along.
   const stores = useRef(new Map<string, Stores>());
   const storesOf = useCallback((flow: string): Stores => {
@@ -859,10 +861,18 @@ export function useEngine(url: string) {
       pending = [];
       dispatch({ type: "flow.message", flow: pendingFlow, msg: { type: "signals", list } });
     };
+    let greeted = false;
+    const again = () => {
+      if (stopped) return;
+      dispatch({ type: "connection", value: "closed" });
+      retry = window.setTimeout(connect, RETRY_MS);
+    };
     // Live variables from Julix come on the WebSocket: the station sends them as a client opens and whenever
     // they change (#175).
-    const connect = () => {
+    const connect = async () => {
       if (serverReplaced(url)) return;
+      if (ours && !greeted && !(await ours())) return again();
+      if (stopped) return;
       const ws = new WebSocket(url);
       socket.current = ws;
       heard.current = null;
@@ -883,6 +893,7 @@ export function useEngine(url: string) {
             dispatch({ type: "connection", value: "open" });
           }
           if (msg.type === "hello") {
+            greeted = true;
             me.current = msg.person;
             router.current.hello(msg.person);
             if (named.current) showing();
@@ -922,14 +933,12 @@ export function useEngine(url: string) {
       };
       ws.onclose = () => {
         if (heard.current === ws) heard.current = null;
-        if (stopped) return;
-        dispatch({ type: "connection", value: "closed" });
-        retry = window.setTimeout(connect, RETRY_MS);
+        again();
       };
     };
     dispatch({ type: "reset" });
     if (!url) return; // a flow opened without a station (?nostation): nothing to connect to
-    connect();
+    void connect();
     return () => {
       stopped = true;
       if (frame !== undefined) cancelAnimationFrame(frame);
@@ -942,7 +951,7 @@ export function useEngine(url: string) {
         ws.close();
       }
     };
-  }, [url, storesOf, tell, showing]);
+  }, [url, ours, storesOf, tell, showing]);
 
   // Julix's variables through the page's server, which Julix shares with as with a station: the page has them with no
   // station, and its station gets them as soon as it connects (a station Julix hasn't found yet, or never will).
