@@ -879,11 +879,15 @@ test("a whole path in the address moves no workspace that is open: inside it ope
     await climbing.goto(address(up));
     await climbing.getByText(`Can't open ${up}`).waitFor();
     assert.equal(await served(), root);
-    // inside it: its path there, the same page as by the bare path
-    const inside = await context.newPage();
-    await inside.goto(address(path.join(mine, "tiny.pst")));
-    await station(inside, "tiny").getByRole("heading", { name: /^tiny/ }).waitFor();
-    assert.equal(await served(), root);
+    // inside it: its path there, the same page as by the bare path; also through a link to the folder
+    fs.symlinkSync(mine, path.join(tmp, "link"), "dir");
+    for (const folder of [mine, path.join(tmp, "link")]) {
+      const inside = await context.newPage();
+      await inside.goto(address(path.join(folder, "tiny.pst")));
+      await station(inside, "tiny").getByRole("heading", { name: /^tiny/ }).waitFor();
+      assert.equal(await served(), root);
+      await inside.close();
+    }
   } finally {
     await sv.end(`http://127.0.0.1:${web}`, env, tmp);
     removeTemp(tmp);

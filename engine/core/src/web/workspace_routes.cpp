@@ -47,7 +47,8 @@ json shared_recent(const GatewayContext& gateway) {
 
 // GET /__paperboat/workspace: {workspace, home}. POST (from the page) {folder: path} | {hub: id} | {file: path} | {}:
 // work in that folder (or the hub whose folder holds it), that hub, the folder or hub of that file ({workspace,
-// path}: the file's path in it), or nothing (Close folder, Close hub). The store every app shares:
+// path}: the file's path in it), or nothing (Close folder, Close hub). {file: path, stay: true}, a window's address: a
+// folder or hub that is open stays, and `path` is answered only for a file in it. The store every app shares:
 // GET /__paperboat/recent and /__paperboat/settings; POST {clear: true} and {theme} (from the page).
 ix::HttpResponsePtr workspace_route(const Ask& a) {
   const std::string& path = a.path;
@@ -126,6 +127,12 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
       const fs::path at = workspace::typed(body.value(file ? "file" : "folder", ""));
       const fs::path dir = file ? at.parent_path() : at;
       if (at.empty() || !fs::is_directory(dir, ec)) return refuse(404, say("simplicial.msg.no-folder"));
+      if (body.value("stay", false) && current_workspace.is_object()) {
+        if (!fs::is_regular_file(at, ec)) return refuse(404, say("simplicial.msg.not-found"));
+        if (const auto rel = hubs::path_in(current_workspace["root"].get<std::string>(), at)) out["path"] = *rel;
+        out["workspace"] = current_workspace;
+        return respond(200, "application/json", out.dump());
+      }
       current_workspace = workspace::place_of(dir, hubs::known(cli));
       if (file)
         out["path"] = fs::weakly_canonical(at, ec)
