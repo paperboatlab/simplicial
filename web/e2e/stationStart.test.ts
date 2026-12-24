@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { spawnStation, startApp, tempDir, testEnv } from "./harness.ts";
+import { sleep, spawnStation, startApp, tempDir, testEnv } from "./harness.ts";
 
 test("a slow station start shows Podman and runtime phases, then clears on failure, retry and ready", async () => {
   const tmp = tempDir("station-start");
@@ -70,6 +70,24 @@ test("a slow station start shows Podman and runtime phases, then clears on failu
       "station ready",
       `document.body.innerText.includes("Flow") && !document.body.innerText.includes("Starting Python 3.12")`,
     );
+  } finally {
+    await app.stop();
+  }
+});
+
+test("Choose a station stays open, with the address typed so far, while the page asks for a station again", async () => {
+  const tmp = tempDir("station-asks");
+  const folder = path.join(tmp, "project");
+  fs.mkdirSync(folder);
+  const app = await startApp(tmp, { folder, env: testEnv(tmp), station: false });
+  try {
+    await app.page.run(`location.href = ${JSON.stringify(app.url())}`);
+    const field = `document.querySelector('input[aria-label="Station address"]')`;
+    await app.page.until("Choose a station", `!!${field}`);
+    await app.page.run(`(window.typedIn = ${field}).focus()`);
+    await app.page.cmd("Input.insertText", { text: "51399" });
+    await sleep(3000); // it asks each second
+    assert.equal(await app.page.run(`window.typedIn.isConnected && window.typedIn.value`), "51399");
   } finally {
     await app.stop();
   }

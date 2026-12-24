@@ -325,7 +325,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [booted, setBooted] = useState(WITHOUT); // the splash has handed over (at once without a station)
   const [retrying, setRetrying] = useState(false); // the first try found no station
   useEffect(() => {
-    setRetrying(state.connection === "closed");
+    if (state.connection === "closed") setRetrying(true);
   }, [state.connection]);
   useEffect(() => {
     if (!GUEST && state.engine) remember(URL_);

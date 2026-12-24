@@ -409,6 +409,7 @@ class StartupEvents {
  public:
   StartupEvents(int port, int start_pid, std::string runtime)
       : port_(port), start_pid_(start_pid), runtime_(std::move(runtime)) {
+    if (start_pid_ <= 0) return;  // no record to write in
     try {
       fd_ = connect_unix(control_socket());  // the lease connection already started paperboatd if needed
       if (fd_ < 0 || !write_all(fd_, R"({"id":1,"op":"subscribe"})"
@@ -453,7 +454,6 @@ class StartupEvents {
   }
 
   void event(const json& message) const {
-    if (start_pid_ <= 0) return;
     if (!message.is_object() || !message.value("event", json()).is_string()) return;
     const std::string name = message["event"];
     if (name == "engine.starting" && message.value("engine", "") == "podman") {
