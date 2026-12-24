@@ -236,3 +236,54 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
     await app.stop();
   }
 });
+
+// Lookout has two drawers or three beside the Board. An edge dragged wider stops where another of them would have no
+// room left: the Flow drawer folded in the middle of a drag of the Variables (#609).
+test("Lookout: an edge dragged wider never folds another drawer", { skip: missing, timeout: 180_000 }, async () => {
+  const tmp = tempDir("drag-drawers");
+  const folder = path.join(tmp, "work"),
+    home = path.join(tmp, "home");
+  fs.mkdirSync(home);
+  fs.mkdirSync(folder);
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+  const { page } = app;
+  try {
+    const { run, until, settled, key, mouse, cmd } = page;
+    await cmd("Emulation.setDeviceMetricsOverride", { width: 1300, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cmd("Page.navigate", { url: app.url() });
+    await until("the page", `!!document.querySelector(".react-flow__pane")`, 40000);
+    await key("m", "KeyM", 77, ALT);
+    await key("m", "KeyM", 77, ALT);
+    await until("Lookout", `document.querySelector(".win").dataset.mode === "lookout"`);
+    for (const name of ["Flow", "Variables"]) {
+      await mouse(`document.querySelector('.panel[aria-label="${name}"] .panel-slim')`);
+      await settled();
+    }
+    const widths = () =>
+      run<Record<string, number>>(`Object.fromEntries(["Flow", "Variables", "Board"].map((n) =>
+        [n, document.querySelector('.panel[aria-label="' + n + '"]').getBoundingClientRect().width]))`);
+    const drag = async (name: string, dx: number) => {
+      const at = await page.still(`document.querySelector('.panel-handle[aria-label="${name} width"]')`);
+      assert.ok(at, `${name} has its width handle`);
+      const press = { button: "left", buttons: 1, clickCount: 1 };
+      await cmd("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], ...press });
+      for (let step = 1; step <= 5; step++)
+        await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0] + (dx * step) / 5, y: at[1], ...press });
+      await cmd("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[0] + dx, y: at[1], ...press });
+      await settled();
+    };
+    for (const [name, other, dx] of [
+      ["Variables", "Flow", -300],
+      ["Flow", "Variables", 300],
+    ] as const) {
+      const before = await widths();
+      await drag(name, dx);
+      const after = await widths();
+      assert.equal(after[other], before[other], `${other} stays docked while ${name} is dragged wider`);
+      assert.ok(after.Board >= MAIN - 0.5, `the Board keeps ${MAIN} px (${after.Board})`);
+    }
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await app.stop();
+  }
+});
