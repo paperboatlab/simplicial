@@ -1,5 +1,5 @@
-// End to end: Ctrl K and quick add over a real station. An empty canvas names their two keys; Ctrl K starts with four
-// first steps, finds a block by another word, says what it does and draws it, and Enter puts it on the Flow, also from
+// End to end: Ctrl K and quick add over a real station. An empty canvas names their two keys; Ctrl K starts with the
+// first steps that can run, finds a block by another word, says what it does and draws it, and Enter puts it on the Flow, also from
 // another page; Save results… before a run has Run right under it; a picked block's actions run from there.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -49,7 +49,7 @@ test("Ctrl K finds a block by another word and adds it; what can't run says what
       until(`${n} blocks`, `document.querySelectorAll(".react-flow__node").length === ${n}`);
 
     await app.shot("empty");
-    assert.deepEqual(await search(""), ["Sum · math", "Scope · board", "Run", "Docs"]);
+    assert.deepEqual(await search(""), ["Sum · math", "Scope · board", "Docs"]); // nothing to run yet
     await app.shot("first-steps");
     await key("Escape", "Escape", 27);
     assert.equal((await search("add"))[0], "Sum · add"); // the word that found it
@@ -58,6 +58,8 @@ test("Ctrl K finds a block by another word and adds it; what can't run says what
     await app.shot("add");
     await enter();
     await blocks(1);
+    assert.deepEqual(await search(""), ["Sum · math", "Scope · board", "Run", "Docs"]);
+    await key("Escape", "Escape", 27);
 
     const rows = await search("save results");
     assert.match(rows[rows.findIndex((r) => r.startsWith("Save results")) + 1], /^First: Run/);

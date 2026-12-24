@@ -86,7 +86,7 @@ import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.t
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
 import { BlockDrawing, BlockMark } from "./flow/BlockDrawing.tsx";
-import { addableBlocks, blockItems, FIRST, searchItems } from "./searchItems.ts";
+import { addableBlocks, blockItems, firstSteps, searchItems } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
 import {
@@ -2444,7 +2444,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               footer={search.at ? undefined : exampleFooter}
               at={search.at}
               action={search.at ? "add here" : undefined}
-              start={search.at ? undefined : FIRST}
+              start={search.at ? undefined : firstSteps(searchList)}
               onClose={() => close("search")}
               placeholder={search.at ? "Add a block here" : undefined}
             />

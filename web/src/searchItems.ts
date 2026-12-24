@@ -16,8 +16,11 @@ import type { Found } from "./stations.ts";
 
 const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v));
 
-/** What Ctrl K starts with, before anything is typed: two blocks, Run and the guide. */
-export const FIRST = ["b:sum", "b:scope", "run.run", "help.docs"];
+// the ways to begin, in the order Ctrl K shows them before anything is typed
+const FIRST = ["b:sum", "b:scope", "run.run", "help.docs"];
+/** What Ctrl K starts with: of the ways to begin, those that can run now (an empty flow: nothing to run). */
+export const firstSteps = (items: SearchItem[]): string[] =>
+  FIRST.filter((id) => items.some((it) => it.id === id && !it.disabled));
 
 /** The catalog's blocks a person can add (not a station object's), by toolkit. */
 export const addableBlocks = (blocks: BlockDef[]) =>
