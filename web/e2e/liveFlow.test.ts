@@ -638,8 +638,8 @@ function annotated(name: string, direct = false) {
   return doc;
 }
 
-/** Where the hub's unsaved work is kept, and where an older version kept every folder's. */
-const KEPT = "simplicial.autosave:scratchpad:hub:one";
+/** Where the hub's unsaved work is kept, each window's with its id after it, and where an older version kept all of it. */
+const KEPT = "simplicial.autosave:scratchpad:hub:one:window:";
 const KEPT_BEFORE = "simplicial.autosave:scratchpad";
 
 async function ordinary(t: TestContext, seed: StationFlow) {
@@ -722,7 +722,7 @@ test("late Save keeps the newer value dirty through a rename and live join", { s
   await setValue(a, "y", "73");
   const first = await duringSave(a, () => setValue(a, "y", "87"));
   const dirty = await a.locator(".pg-flow .dirty").count();
-  const autosave = await a.evaluate((key) => localStorage.getItem(key), KEPT);
+  const autosave = await a.evaluate((key) => localStorage.getItem(key), await keptKey(a));
   assert.equal(dirty, 1);
   assert.ok(autosave);
   assert.deepEqual(JSON.parse(autosave).project, doc("hold", 87));
@@ -733,7 +733,7 @@ test("late Save keeps the newer value dirty through a rename and live join", { s
   await a.keyboard.press("Escape");
   await rename(a, "hold", "changed");
   await save(a, disk, doc("changed", 87));
-  assert.equal(await a.evaluate((key) => localStorage.getItem(key), KEPT), null);
+  assert.equal(await a.evaluate((key) => localStorage.getItem(key), await keptKey(a)), null);
   const c = await fresh();
   await c.goto(url);
   await row(c, "changed").waitFor();
@@ -796,15 +796,22 @@ test("ordinary Save refuses a removed variable still in use and Undo restores th
   assert.equal(await a.locator(".pg-flow .dirty").count(), 1);
   const draft = annotated("changed");
   draft.variables?.shift();
-  const auto = await a.evaluate((key) => localStorage.getItem(key), KEPT);
+  const auto = await a.evaluate((key) => localStorage.getItem(key), await keptKey(a));
   assert.ok(auto);
   assert.deepEqual(JSON.parse(auto).project, draft);
   await a.keyboard.press(shortcut("z"));
   await save(a, disk, annotated("changed"));
 });
 
-const autosave = (p: Page): Promise<StationFlow | undefined> =>
-  p.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null")?.project, KEPT);
+/** The key of the hub's unsaved work, "" when there is none. */
+const keptKey = (p: Page) =>
+  p.evaluate((at) => {
+    const keys = Object.keys(localStorage).filter((key) => key.startsWith(at));
+    if (keys.length > 1) throw new Error(`more than one window's is kept: ${keys}`);
+    return keys[0] ?? "";
+  }, KEPT);
+const autosave = async (p: Page): Promise<StationFlow | undefined> =>
+  p.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null")?.project, await keptKey(p));
 
 async function restoreDraft(p: Page, expected: StationFlow) {
   await p.reload();
@@ -854,7 +861,7 @@ for (const replace of [true, false]) {
           localStorage.removeItem(kept);
           localStorage.setItem(before, JSON.stringify({ project, savedAt: Date.now(), name: "same.psf" }));
         },
-        { project: draft, kept: KEPT, before: KEPT_BEFORE },
+        { project: draft, kept: await keptKey(a), before: KEPT_BEFORE },
       );
     const write = button(a, replace ? "Replace" : "Save");
     await restoreDraft(a, draft);
@@ -1546,7 +1553,7 @@ test("an older draft without the file's own records cannot replace a file", { sk
       delete project.flow.edges[0].tag;
       localStorage.setItem(before, JSON.stringify({ name, savedAt, project }));
     },
-    [KEPT, KEPT_BEFORE],
+    [await keptKey(a), KEPT_BEFORE],
   );
   for (let reload = 0; reload < 2; reload++) {
     await a.reload();
@@ -1591,7 +1598,7 @@ test("an older expanded linked draft can be rescued but cannot replace a file", 
         JSON.stringify({ name, savedAt, project: { paperboat, station, variables, run, flow: expanded } }),
       );
     },
-    [KEPT, KEPT_BEFORE],
+    [await keptKey(a), KEPT_BEFORE],
   );
   for (let reload = 0; reload < 2; reload++) {
     await a.reload();
