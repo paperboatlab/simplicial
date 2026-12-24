@@ -496,16 +496,23 @@ TEST_CASE("shared station runs wait in order and a cancelled waiter never enters
   REQUIRE(await_event("crun.queued"));
   b.on_message(R"({"type":"run.cancel"})");
   REQUIRE(await_event("brun.finishedcancelled"));
+  // c waits while a is in the page. Not told by which of the two connections hears first: a run gives its place away
+  // before its last message has gone out
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  const auto entered = [](Asked& page) {
+    std::lock_guard lock(page.mutex);
+    return std::ranges::find(page.calls, "run") != page.calls.end();
+  };
+  CHECK_FALSE(entered(three));
   {
     std::lock_guard lock(one.mutex);
     one.hold = false;
     one.changed.notify_all();
   }
+  REQUIRE(await_event("arun.finisheddone"));
   REQUIRE(await_event("crun.finisheddone"));
-  std::lock_guard lock(guard);
-  CHECK(std::find(events.begin(), events.end(), "brun.started") == events.end());
-  CHECK(std::find(events.begin(), events.end(), "arun.finisheddone") <
-        std::find(events.begin(), events.end(), "crun.started"));
+  CHECK(entered(three));
+  CHECK_FALSE(entered(two));
 }
 
 TEST_CASE("a shared station refuses what is the host's before anything runs, and the desktop's does it") {
