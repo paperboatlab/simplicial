@@ -214,6 +214,7 @@ import { useExampleOffer } from "./exampleOffer.ts";
 import { useExampleCopy } from "./exampleCopy.ts";
 import { usePageKeys } from "./pageKeys.ts";
 import { usePaperboatList } from "./paperboatList.ts";
+import { useRunKeys } from "./runKeys.ts";
 import { useServedFlow } from "./servedFlow.ts";
 import { useOpenOnStart } from "./openOnStart.ts";
 import {
@@ -1869,6 +1870,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     { booted, running, replay: !!state.replay, search: !!search },
     { cancel, "leave-replay": () => replay.exit(), "quick-add": () => quickAdd() },
   );
+  useRunKeys(state.run, send); // the other keys are the run's
 
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
   const blocks = useMemo(() => addableBlocks(state.blocks), [state.blocks]);
