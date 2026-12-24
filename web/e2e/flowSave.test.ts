@@ -5,7 +5,6 @@ import { test } from "node:test";
 import type { StationFlow } from "../src/protocol.ts";
 import { missing, waitFor } from "./harness.ts";
 import {
-  KEPT,
   KEPT_BEFORE,
   annotated,
   ask,
@@ -16,6 +15,7 @@ import {
   draftDocument,
   duringSave,
   fileReply,
+  keptKey,
   gate,
   live,
   masked,
@@ -44,7 +44,7 @@ test("late Save keeps the newer value dirty through a rename and live join", { s
   await setValue(a, "y", "73");
   const first = await duringSave(a, () => setValue(a, "y", "87"));
   const dirty = await a.locator(".pg-flow .dirty").count();
-  const autosave = await a.evaluate((key) => localStorage.getItem(key), KEPT);
+  const autosave = await a.evaluate((key) => localStorage.getItem(key), await keptKey(a));
   assert.equal(dirty, 1);
   assert.ok(autosave);
   assert.deepEqual(JSON.parse(autosave).project, doc("hold", 87));
@@ -55,7 +55,7 @@ test("late Save keeps the newer value dirty through a rename and live join", { s
   await a.keyboard.press("Escape");
   await rename(a, "hold", "changed");
   await save(a, disk, doc("changed", 87));
-  assert.equal(await a.evaluate((key) => localStorage.getItem(key), KEPT), null);
+  assert.equal(await a.evaluate((key) => localStorage.getItem(key), await keptKey(a)), null);
   const c = await fresh();
   await c.goto(url);
   await row(c, "changed").waitFor();
@@ -118,7 +118,7 @@ test("ordinary Save refuses a removed variable still in use and Undo restores th
   assert.equal(await a.locator(".pg-flow .dirty").count(), 1);
   const draft = annotated("changed");
   draft.variables?.shift();
-  const auto = await a.evaluate((key) => localStorage.getItem(key), KEPT);
+  const auto = await a.evaluate((key) => localStorage.getItem(key), await keptKey(a));
   assert.ok(auto);
   assert.deepEqual(JSON.parse(auto).project, draft);
   await a.keyboard.press(shortcut("z"));
@@ -164,7 +164,7 @@ for (const replace of [true, false]) {
           localStorage.removeItem(kept);
           localStorage.setItem(before, JSON.stringify({ project, savedAt: Date.now(), name: "same.psf" }));
         },
-        { project: draft, kept: KEPT, before: KEPT_BEFORE },
+        { project: draft, kept: await keptKey(a), before: KEPT_BEFORE },
       );
     const write = button(a, replace ? "Replace" : "Save");
     await restoreDraft(a, draft);
