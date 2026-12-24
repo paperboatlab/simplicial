@@ -43,6 +43,9 @@ class Session {
   /** A toolkit was installed, updated or removed anywhere (paperboat#258; `change` is toolkit_change's): the toolkits
    *  as they are now, with what changed, so the page offers a station restart. */
   void toolkits_changed(const json& change);
+  /** Before it, once for every session: a shared station asks Paperboat again what its people may be told of
+   *  (guest_list.hpp). It waits for the answer. */
+  static void packages_changed();
   /** The engine said something of itself (paperboat#663; `event` is engine_event's, as paperboatd sent it): the page
    *  says it once, in its toasts. */
   void engine_event(const json& event);

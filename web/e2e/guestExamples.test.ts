@@ -45,6 +45,12 @@ test("in a shared hub an example is copied into it, and its recent files open", 
   const examples = JSON.stringify([
     { id: "simplicial/cart", name: "Cart", app: "simplicial", source: "bundled", package: "simplicial" },
     { id: "optimization/sweep", name: "Sweep", app: "simplicial", source: "index", package: "optimization" },
+    { id: "thesis/pole", name: "Pole", app: "simplicial", source: "package", package: "thesis" },
+  ]);
+  const everything = JSON.stringify([
+    { id: "example:simplicial/cart", kind: "example", installed: true, from: "paperboat" },
+    { id: "example:optimization/sweep", kind: "example", installed: false, from: "paperboat" },
+    { id: "example:thesis/pole", kind: "example", installed: true, from: "yours" },
   ]);
   fs.writeFileSync(
     cli,
@@ -54,6 +60,7 @@ case "$*" in
   "settings --json") echo '{}';;
   "app list") echo '[]';;
   "example list"*) echo '${examples}';;
+  "list --json") echo '${everything}';;
   "example copy simplicial/cart --to "*) mkdir "$5/cart" && echo "{\\"path\\":\\"$5/cart\\"}";;
   *) exit 1;;
 esac
@@ -100,6 +107,13 @@ esac
       await page.locator(".search-box input").fill("copy example");
       await page.getByRole("option", { name }).click();
     };
+
+    // the search has Paperboat's examples, and none of the host's own
+    await page.keyboard.press(shortcut("k"));
+    await page.locator(".search-box input").fill("copy example");
+    await page.getByRole("option", { name: "Copy example: Cart" }).waitFor();
+    assert.equal(await page.getByRole("option", { name: "Copy example: Pole" }).count(), 0);
+    await page.keyboard.press("Escape");
 
     // one of a package the host doesn't have: its row says so, and nothing is copied
     await choose("Copy example: Sweep");

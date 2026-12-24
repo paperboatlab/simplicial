@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <nlohmann/json.hpp>
 
 #include "paperboat/core/process.hpp"
@@ -139,9 +140,10 @@ struct SharedHub {
     std::ofstream(cli)
         << "#!/bin/sh\ncase \"$*\" in\n  \"hub list --json\") echo '[{\"id\":\"lab\",\"name\":\"Lab\",\"path\":"
         << json(hub.string()).dump() << "}]' ;;\n"
-        << "  \"example list\"*) echo '[{\"id\":\"simplicial/cart\",\"name\":\"Cart\",\"app\":\"simplicial\","
-           "\"path\":\"/secret/examples/cart\",\"root\":\"/secret/examples\",\"source\":\"examples\"}]' ;;\n"
+        << "  \"example list\"*) echo '" << examples().dump() << "' ;;\n"
+        << "  \"list --json\") cat '" << (root / "list.json").string() << "' ;;\n"
         << "  \"example copy simplicial/cart --to \"*) mkdir \"$5/cart\" && echo \"{\\\"path\\\":\\\"$5/cart\\\"}\" ;;\n"
+        << "  \"example copy thesis/pole --to \"*) mkdir \"$5/pole\" && echo \"{\\\"path\\\":\\\"$5/pole\\\"}\" ;;\n"
         << "  \"example copy simplicial/broken --to \"*) echo '{\"error\":\"/secret/broken is not readable\"}'; exit 1 ;;\n"
         << kPackageCli << "  *) exit 1 ;;\nesac\n";
     fs::permissions(cli, fs::perms::owner_all);
@@ -166,6 +168,39 @@ struct SharedHub {
     fs::remove_all(root);
   }
 
+  // The host's examples: Paperboat's, the hub's own package's, one of the host's own, and two that aren't installed, of
+  // Paperboat's index and of another
+  json examples() const {
+    const auto one = [](const std::string& id, const std::string& name, const std::string& path, const char* source) {
+      return json{{"id", id},
+                  {"name", name},
+                  {"app", "simplicial"},
+                  {"path", path},
+                  {"root", "/secret"},
+                  {"source", source},
+                  {"package", id.substr(0, id.find('/'))}};
+    };
+    return {one("simplicial/cart", "Cart", "/secret/examples/cart", "examples"),
+            one("simplicial/broken", "Broken", "/secret/examples/broken", "examples"),
+            one("rig/stand", "Stand", (hub / "packages" / "rig" / "stand").string(), "local"),
+            one("thesis/pole", "Pole", "/secret/thesis/pole", "package"),
+            one("optim/sweep", "Sweep", "", "index"),
+            one("group/draft", "Draft", "", "index")};
+  }
+  // Paperboat has `paperboat list` from now on, which says where each of them is from
+  void lists() const {
+    const auto row = [](const std::string& id, const json& from, bool installed = true) {
+      json out = {{"id", "example:" + id}, {"kind", "example"}, {"installed", installed}};
+      out.update(from);
+      return out;
+    };
+    std::ofstream(root / "list.json") << json{row("simplicial/cart", {{"from", "paperboat"}}),
+                                              row("simplicial/broken", {{"from", "paperboat"}}),
+                                              row("rig/stand", {{"from", "hub"}, {"hub", hub.string()}}),
+                                              row("thesis/pole", {{"from", "yours"}}),
+                                              row("optim/sweep", {{"from", "paperboat"}}, false),
+                                              row("group/draft", {{"from", "yours"}}, false)};
+  }
   void toml(const std::string& text) const {
     fs::create_directories(hub / ".paperboat");
     fs::remove_all(hub / ".paperboat" / "hub.toml");
@@ -680,6 +715,27 @@ TEST_CASE("a guest lists examples with no path of this computer's, and copies on
   const Reply opened = ask(shared.port, "POST", "/__paperboat/example/open?id=simplicial/cart");
   CHECK(opened.status == 403);
   CHECK(opened.msg == "simplicial.msg.not-shared");
+}
+
+TEST_CASE("a guest's examples are Paperboat's and the hub's own") {
+  SharedHub shared;
+  const bool lists = GENERATE(false, true);  // whether Paperboat says where each is from
+  CAPTURE(lists);
+  if (lists) shared.lists();
+  const Reply list = ask(shared.port, "GET", "/__paperboat/examples");
+  REQUIRE(list.status == 200);
+  std::vector<std::string> ids;
+  for (const auto& e : json::parse(list.body)) ids.push_back(e.value("id", ""));
+  std::vector<std::string> told = {"simplicial/cart", "simplicial/broken", "rig/stand"};
+  if (lists) told.push_back("optim/sweep");
+  CHECK(ids == told);
+
+  // Copy says of another the same as of one there isn't
+  const std::string copy = "/__paperboat/example/copy?id=";
+  const Reply other = ask(shared.port, "POST", copy + "thesis/pole"), none = ask(shared.port, "POST", copy + "no/such");
+  CHECK(other.status == 502);
+  CHECK(other.body == none.body);
+  CHECK_FALSE(fs::exists(shared.hub / "pole"));
 }
 
 TEST_CASE("a guest copies no example over a folder hub.toml names as a package") {
