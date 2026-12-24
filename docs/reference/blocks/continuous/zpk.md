@@ -67,7 +67,7 @@ The push comes at 0.5 s. The platform swings to 1.35 one second later and settle
 | --- | --- |
 | Flows | Signal flows |
 | Signals | Element by element: a vector in gives a vector out. The run's solver integrates a number. A vector's elements are integrated once each clock step with their input held, which is less exact in a feedback loop. |
-| Direct feedthrough | Yes, except where a solver integrates it and there are more poles than zeros |
+| Direct feedthrough | Yes, except where there are more poles than zeros, `start` is `zero`, and neither `tustin` nor a `sample_time` is set |
 | Continuous states | 1 for each pole; none in `z` or with `tustin` |
 
 ## See also
