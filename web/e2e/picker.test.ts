@@ -282,7 +282,7 @@ test("a station on record that is slow to answer is waited for, never said not t
     process.kill(pid, "SIGCONT");
     await until(
       "our station in the list, with no Look again",
-      `[...document.querySelectorAll(".stations-row .stations-url")].some((e) => e.textContent === "localhost:${station}")`,
+      `[...document.querySelectorAll(".stations-list .hub-pick small")].some((e) => e.textContent === "localhost:${station}")`,
       20000,
     );
   } finally {
