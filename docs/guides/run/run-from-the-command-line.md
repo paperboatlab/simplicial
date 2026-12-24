@@ -35,13 +35,13 @@ unzip -p runs/motor.pbr tables/main.csv
 ```
 
 ```text
-t,scope-1.a,scope-1.b
+t,speed.a,speed.b
 0,0,0
 0.01,0,0
 0.02,0,0
 ```
 
-There is one column for each input of the Scope: `scope-1.a` is the wanted speed and `scope-1.b` the speed of the motor.
+There is one column for each input of the Scope, which has the name `speed` in this flow: `speed.a` is the wanted speed and `speed.b` the speed of the motor. A Scope that you added in the window is called `scope-1`.
 
 ## Try many values in a script
 
@@ -60,7 +60,7 @@ for kp in (0.1, 0.2, 0.4):
     subprocess.run(command, check=True, capture_output=True)
     with zipfile.ZipFile(results) as z:
         rows = csv.DictReader(io.StringIO(z.read("tables/main.csv").decode()))
-        print(kp, round(max(float(row["scope-1.b"]) for row in rows), 1))
+        print(kp, round(max(float(row["speed.b"]) for row in rows), 1))
 ```
 
 ```text
@@ -76,7 +76,7 @@ The stronger the controller, the further the motor shoots over 100 rad/s. The th
 The command ends with the exit code 0 when the run went to its end, and with 1 when it failed. A failed run prints the reason, and its results file holds the log and the samples up to that point:
 
 ```text
-[scratchpad] {"level":"error","node":"pid-1","text":"pid-1: invalid variables: pid-1.ki: unknown variable \"ki\" (kp?)","type":"log"}
+[scratchpad] {"level":"error","node":"controller","text":"controller: invalid variables: controller.ki: unknown variable \"ki\" (kp?)","type":"log"}
 [scratchpad] {"run":"run-1","status":"failed","type":"run.finished"}
 ```
 

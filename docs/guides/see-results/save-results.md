@@ -38,12 +38,12 @@ paperboat run motor-speed.psf --results runs/motor-speed.pbr
 
 ## Use the file
 
-In the file, a signal has the name of the block that recorded it, and of the input when the block has several. The speed of the motor went into the second input of the Scope, so it is called `scope-1.b`. This is how you get at it:
+In the file, a signal has the name of the block that recorded it, and of the input when the block has several. A Scope that you added in the window has the name `scope-1`. In the flow file of this guide it is called `speed`, and the speed of the motor goes into its second input: that signal is `speed.b`. This is how you get at it:
 
 | Where | How |
 | --- | --- |
 | Another flow | A [[reference/blocks/base/from_series\|From series]] block plays a signal of the file |
-| Julia, in [Julix](pb:julix/index) or in a [Malachite](pb:malachite/index) note | `load_results("runs/motor-speed.pbr")["scope-1.b"]`, see [Save results](pb:julix/guides/share/save-results) in the Julix guide |
+| Julia, in [Julix](pb:julix/index) or in a [Malachite](pb:malachite/index) note | `load_results("runs/motor-speed.pbr")["speed.b"]`, see [Save results](pb:julix/guides/share/save-results) in the Julix guide |
 | Python | The module `paperboat.results`, see [Results in Python and C++](pb:paperboat/develop/results) |
 | A spreadsheet or MATLAB | `paperboat pbr export` makes a CSV or a MAT file of it, see [Work with results files](pb:paperboat/guides/terminal/check-results) |
 

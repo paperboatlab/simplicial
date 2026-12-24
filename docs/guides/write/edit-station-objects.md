@@ -18,7 +18,13 @@ This page uses a copy of the example 02 Cart-Pole. [[guides/write/open-an-exampl
 2. Click the cart. A card with its properties opens.
 3. Set `theta0`, the angle at which the pole starts, to `0.3`.
 
-The pole in the view leans further at once. Run the flow with {kbd}`Ctrl R`: to catch the pole, the cart now runs 0.90 m to the side, where the 0.12 rad of the example needed 0.34 m. With `theta0` at `0.6` the rail is too short: after 0.8 s the cart hits its end, and the pole falls over.
+The pole in the view leans further at once. Run the flow with {kbd}`Ctrl R`: to catch the pole, the cart now runs 0.90 m to the side, where the 0.12 rad of the example needed 0.34 m.
+
+![[guides/write/cart-start.csv]]
+
+*Where the cart is, in metres, for the two start angles.*
+
+With `theta0` at `0.6` the rail is too short: after 0.8 s the cart hits its end, and the pole falls over.
 
 A dot beside a property says that your flow changed it. Point at the dot to read the station's own value, and press it to go back to that value.
 

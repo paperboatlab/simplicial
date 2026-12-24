@@ -40,6 +40,10 @@ For RK45, CVODE and IDA, **Relative tolerance** and **Absolute tolerance** set t
 
 RK45's few steps are exact, but a curve through 87 points has corners. **Refine** computes more points inside each step: with `4`, the Scope gets 345 of them. **Output step** gives points at even times instead, for example every 0.1 s, which is handy when the numbers go to a table. Both change what is drawn and saved, and neither changes what is computed.
 
+![[guides/run/smoother.csv]]
+
+*The motor speeds up: the curve through RK45's own points, and with **Refine** at 4.*
+
 ## Troubleshooting
 
 | Problem | Cause and fix |

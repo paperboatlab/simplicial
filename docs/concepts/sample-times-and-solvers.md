@@ -47,7 +47,13 @@ A real controller is a small computer. It reads the speed, sets a voltage, and h
 
 *The motor flow with a controller that sets its voltage ten times a second.*
 
-The gains are the same as before, but now the speed shoots up to 158 rad/s and swings for three seconds. A hold of 0.05 s gives 141 rad/s. This time a smaller clock step doesn't help, because the overshoot is no error of the computer: the motor always gets a voltage that is a little old, and a real one would swing in the same way.
+The gains are the same as before, but now the speed shoots up to 158 rad/s and swings for three seconds. A hold of 0.05 s gives 141 rad/s:
+
+![[digital-motor.csv]]
+
+*The speed in rad/s, with a voltage that changes at any time, and with one that is held for 0.05 s and for 0.1 s.*
+
+This time a smaller clock step doesn't help, because the overshoot is no error of the computer: the motor always gets a voltage that is a little old, and a real one would swing in the same way.
 
 Choose {menu}`View > Sample times` after a run to see it. Continuous blocks get a black frame, constant ones magenta, and each discrete rate a colour of its own, the fastest in red.
 

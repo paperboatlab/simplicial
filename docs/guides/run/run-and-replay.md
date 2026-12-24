@@ -37,7 +37,7 @@ Choose a speed before you run, for example **1×**, and the run keeps pace with 
 
 Some flows run in real time without being asked, because a person takes part:
 
-- a flow with a [[reference/blocks/board/switch|Switch]] or a [[reference/blocks/board/choice|Choice]], which you work on the Board, or with a [[reference/blocks/board/speaker|Speaker]];
+- a flow with a [[reference/blocks/board/switch|Switch]] or a [[reference/blocks/board/choice|Choice]], which you work on the Board, with a [[reference/blocks/base/key|Key]], which you press, or with a [[reference/blocks/board/speaker|Speaker]];
 - a flow with a [[guides/write/use-variables|tunable variable]], which you can change during the run;
 - a flow that runs until you stop it.
 

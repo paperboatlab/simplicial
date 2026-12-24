@@ -3,15 +3,15 @@
   "station": { "name": "scratchpad" },
   "flow": {
     "nodes": [
-      { "id": "from_series-1", "type": "from_series", "pos": [240, -70], "params": { "file": "speed.pbr", "signal": "speed" } },
-      { "id": "step-1", "type": "step", "pos": [0, 60], "params": { "value": 100, "at": 1 } },
-      { "id": "transfer_fn-1", "type": "transfer_fn", "pos": [240, 60], "params": { "num": "40", "den": "1 10 40" } },
-      { "id": "scope-1", "type": "scope", "pos": [500, -10] }
+      { "id": "recording", "type": "from_series", "pos": [240, -70], "params": { "file": "speed.pbr", "signal": "speed" } },
+      { "id": "target", "type": "step", "pos": [0, 60], "params": { "value": 100, "at": 1 } },
+      { "id": "model", "type": "transfer_fn", "pos": [240, 60], "params": { "num": "40", "den": "1 10 40" } },
+      { "id": "speed", "type": "scope", "pos": [500, -10] }
     ],
     "edges": [
-      { "from": ["step-1", "y"], "to": ["transfer_fn-1", "u"] },
-      { "from": ["from_series-1", "y"], "to": ["scope-1", "a"] },
-      { "from": ["transfer_fn-1", "y"], "to": ["scope-1", "b"] }
+      { "from": ["target", "y"], "to": ["model", "u"] },
+      { "from": ["recording", "y"], "to": ["speed", "a"] },
+      { "from": ["model", "y"], "to": ["speed", "b"] }
     ]
   },
   "run": { "duration": 5 }

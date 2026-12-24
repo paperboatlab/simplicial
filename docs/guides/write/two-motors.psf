@@ -3,20 +3,20 @@
   "station": { "name": "scratchpad" },
   "flow": {
     "nodes": [
-      { "id": "step-1", "type": "step", "pos": [0, 160], "params": { "value": 100, "at": 1 } },
-      { "id": "transfer_fn-1", "type": "transfer_fn", "pos": [640, 20], "params": { "num": "400", "den": "1 12 20" } },
-      { "id": "transfer_fn-2", "type": "transfer_fn", "pos": [640, 280], "params": { "num": "300", "den": "1 12 20" } },
-      { "id": "scope-1", "type": "scope", "pos": [900, 160] }
+      { "id": "target", "type": "step", "pos": [0, 160], "params": { "value": 100, "at": 1 } },
+      { "id": "left-motor", "type": "transfer_fn", "pos": [640, 20], "params": { "num": "400", "den": "1 12 20" } },
+      { "id": "right-motor", "type": "transfer_fn", "pos": [640, 280], "params": { "num": "300", "den": "1 12 20" } },
+      { "id": "speeds", "type": "scope", "pos": [900, 160] }
     ],
     "edges": [
-      { "from": ["step-1", "y"], "to": ["left/in-1", "outer"] },
-      { "from": ["left/out-1", "outer"], "to": ["transfer_fn-1", "u"] },
-      { "from": ["transfer_fn-1", "y"], "to": ["left/in-2", "outer"] },
-      { "from": ["step-1", "y"], "to": ["right/in-1", "outer"] },
-      { "from": ["right/out-1", "outer"], "to": ["transfer_fn-2", "u"] },
-      { "from": ["transfer_fn-2", "y"], "to": ["right/in-2", "outer"] },
-      { "from": ["transfer_fn-1", "y"], "to": ["scope-1", "a"] },
-      { "from": ["transfer_fn-2", "y"], "to": ["scope-1", "b"] }
+      { "from": ["target", "y"], "to": ["left/wanted", "outer"] },
+      { "from": ["left/voltage", "outer"], "to": ["left-motor", "u"] },
+      { "from": ["left-motor", "y"], "to": ["left/measured", "outer"] },
+      { "from": ["target", "y"], "to": ["right/wanted", "outer"] },
+      { "from": ["right/voltage", "outer"], "to": ["right-motor", "u"] },
+      { "from": ["right-motor", "y"], "to": ["right/measured", "outer"] },
+      { "from": ["left-motor", "y"], "to": ["speeds", "a"] },
+      { "from": ["right-motor", "y"], "to": ["speeds", "b"] }
     ],
     "groups": [
       { "id": "left", "kind": "subsystem", "label": "Speed controller, left", "nodes": [], "pos": [200, 0], "source": { "path": "speed-controller.pss", "name": "speed-controller.pss" }, "values": { "kp": 0.12, "ki": 0.24 } },
