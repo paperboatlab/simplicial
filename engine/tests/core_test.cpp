@@ -1609,6 +1609,63 @@ TEST_CASE("a delay gives its input from n clock steps ago, any value") {
   CHECK_THAT(v[10], WithinAbs(0.7, 1e-12));  // t = 1.0 shows t = 0.7
 }
 
+// It asked GitHub for each toolkit's releases first, one after another: with a slow connection the page stayed at
+// "Connecting to the station".
+TEST_CASE("a page's hello asks no repository for a toolkit's releases; toolkit.versions does") {
+  namespace fs = std::filesystem;
+  const fs::path root = fs::temp_directory_path() / ("paperboat_hello_versions_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  fs::create_directories(root);
+  std::ofstream(root / "commands.toml") << "";
+  const std::string repo = (root / "abc.git").string();
+  REQUIRE(std::system(("git init -q '" + repo + "' && git -C '" + repo +
+                       "' -c user.name=t -c user.email=t@t commit -q --allow-empty -m one && git -C '" + repo +
+                       "' tag v0.1.0")
+                          .c_str()) == 0);
+  struct Root {
+    std::optional<std::string> was;
+    explicit Root(const fs::path& to) {
+      if (const char* v = std::getenv("PAPERBOAT_ROOT")) was = v;
+      ::setenv("PAPERBOAT_ROOT", to.c_str(), 1);
+    }
+    ~Root() { was ? ::setenv("PAPERBOAT_ROOT", was->c_str(), 1) : ::unsetenv("PAPERBOAT_ROOT"); }
+  } const at_root(root);
+  const stand_in::UsePaperboat paperboat(
+      stand_in::paperboat(root, "[[toolkits]]\nname = \"abc\"\nkind = \"optional\"\nrepo = \"" + repo + "\"\n"));
+
+  const core::Station station{.engine = "test", .catalog = &rig::catalog()};
+  std::vector<json> sent;
+  std::mutex mutex;
+  const auto abc = [&](const char* type) {  // the toolkit as the last message of that type has it
+    std::lock_guard lock(mutex);
+    json found;
+    for (const auto& m : sent)
+      if (m["type"] == type)
+        for (const auto& t : m.value("toolkits", json::array()))
+          if (t["name"] == "abc") found = t;
+    return found;
+  };
+  {
+    core::Session session(station, [&](const std::string& text) {
+      std::lock_guard lock(mutex);
+      receive(sent, text);
+    });
+    const json hello = abc("hello");
+    REQUIRE(hello.is_object());
+    CHECK_FALSE(hello.contains("versions"));
+    CHECK_FALSE(hello.contains("default"));
+    session.on_message(R"({"type": "toolkit.versions", "name": "abc"})");
+    for (int i = 0; i < 1000 && abc("toolkits.status").is_null(); ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  const json status = abc("toolkits.status");
+  REQUIRE(status.is_object());
+  CHECK(status["versions"] == json{"0.1.0"});
+  CHECK(status["default"] == "0.1.0");
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("session reports toolkits in hello and triggers restart handler on station.restart") {
   const core::Station station{.engine = "test", .catalog = &rig::catalog(), .run = {.real_time = false}};
   std::vector<json> sent;

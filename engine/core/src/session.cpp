@@ -569,7 +569,9 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
   for (const char* kind : {"blocks", "objects"})
     if (parts.catalog.contains(kind))
       for (const auto& part : parts.catalog[kind]) s.loaded.insert(part.value("group", ""));
-  const json toolkits = s.current_toolkits(/*busy_name=*/{}, /*busy_state=*/{}, /*fetch_versions=*/true);
+  // without their releases: GitHub is asked for each toolkit's, and the page would wait for all of them. Toolkits… asks
+  // when it opens (toolkit.versions)
+  const json toolkits = s.current_toolkits();
   if (!toolkits.empty()) hello["toolkits"] = toolkits;
   if (const char* why = std::getenv(kNativeEnv); why && *why) hello["native"] = why;  // the run notch says it
   if (s.info.opened_folder) hello["workspace"] = true;  // the page says its folder (simplicial#412)
