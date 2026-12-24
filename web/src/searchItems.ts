@@ -11,8 +11,9 @@ import {
   type SearchItem,
 } from "@paperboatlab/ui";
 import { type FlowNode, isBlock } from "./flow/flowModel.ts";
-import { MENUS, MODES, PAGES, type Mode, type Page } from "./menus.ts";
-import type { BlockDef, Variables } from "./protocol.ts";
+import type { ListRow } from "./hubs.ts";
+import { MENUS, MODES, PAGES, RESTART, type Mode, type Page } from "./menus.ts";
+import type { BlockDef, ToolkitStatus, Variables } from "./protocol.ts";
 import { BLOCK_WORDS } from "./searchWords.ts";
 import type { Found } from "./stations.ts";
 
@@ -59,6 +60,31 @@ export const blockItems = (
     why: o.lock,
     run: () => o.place(b),
   }));
+
+/** The blocks of installed toolkits that the station doesn't have yet, by Paperboat's list: a toolkit's are loaded when
+ *  the station starts. `every`: it loads every toolkit (the scratchpad); another station loads those it imports, so the
+ *  rest are no rows here. Each says what is missing: a restart, which in a shared hub is the host's. */
+export const waitingBlocks = (
+  rows: ListRow[],
+  o: { blocks: BlockDef[]; toolkits: ToolkitStatus[]; every: boolean; guest: boolean },
+): SearchItem[] =>
+  rows.flatMap((r) => {
+    const type = r.id.slice(r.id.indexOf("/") + 1);
+    const loads = o.every || o.toolkits.some((t) => t.required && t.name === r.package);
+    if (r.kind !== "block" || !r.installed || !loads || o.blocks.some((b) => b.type === type)) return [];
+    return {
+      id: r.id,
+      label: r.label,
+      alias: [...(r.alias ?? []), ...(BLOCK_WORDS[type] ?? [])],
+      description: r.description,
+      group: r.package ?? "Blocks",
+      icon: "a-flow",
+      disabled: true,
+      why: o.guest ? "The station loads it when the host starts it again" : "The station loads it when it starts again",
+      first: o.guest ? undefined : RESTART,
+      run: () => {},
+    };
+  });
 
 // "Dark" and "Navigator" say little on their own, away from their menu's heading
 const inWords = (c: Command) =>

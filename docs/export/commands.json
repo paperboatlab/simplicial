@@ -761,6 +761,22 @@
       ]
     },
     {
+      "id": "run.restart",
+      "label": "Restart station",
+      "menu": [
+        "Run"
+      ],
+      "keys": [],
+      "description": "Starts the station again, with the toolkits as they are now.",
+      "alias": [
+        "reload",
+        "reboot",
+        "relaunch",
+        "load toolkits",
+        "refresh blocks"
+      ]
+    },
+    {
       "id": "run.runtimes",
       "label": "Manage runtimes…",
       "menu": [

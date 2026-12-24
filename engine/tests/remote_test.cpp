@@ -450,7 +450,7 @@ TEST_CASE("an engine event: what the page says in words, and a lease's why_nativ
   using paperboat::core::engine_event;
   for (const char* name :
        {"engine.starting", "engine.started", "engine.start_failed", "engine.machine_missing", "engine.machine_made",
-        "runtime.pulling", "runtime.pull_failed", "packages.native_only", "runtime.emulated"}) {
+        "runtime.pulling", "runtime.pull_failed", "packages.native_only", "runtime.emulated", "list.changed"}) {
     const json e = {{"event", name}, {"engine", "podman"}};
     CHECK(engine_event(e) == e);
   }
