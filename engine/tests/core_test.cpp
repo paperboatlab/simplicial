@@ -3652,7 +3652,7 @@ TEST_CASE("engine.event reaches the page; engine.machine makes the machine on th
     return events(name);
   };
   session.engine_event({{"event", "engine.starting"}, {"engine", "podman"}});
-  REQUIRE(events("engine.starting").size() == 1);
+  REQUIRE(wait_for("engine.starting").size() == 1);
   CHECK(events("engine.starting")[0]["engine"] == "podman");
   // nothing makes the machine unasked: a machine_missing event is only said
   session.engine_event({{"event", "engine.machine_missing"}, {"engine", "podman"}});

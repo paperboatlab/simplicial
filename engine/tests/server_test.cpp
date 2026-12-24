@@ -121,6 +121,70 @@ TEST_CASE("live variables from several clients are merged; an empty list or a cl
 }
 
 namespace {
+// A page that reads its handshake and then nothing: its window is frozen, or its computer sleeps.
+struct Frozen {
+  int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  explicit Frozen(int port) {
+    const int small = 4096;
+    ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &small, sizeof small);
+    const timeval ten{10, 0};
+    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &ten, sizeof ten);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(port));
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    REQUIRE(::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+    const std::string req = "GET / HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
+                            "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+                            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    REQUIRE(::send(fd, req.data(), req.size(), 0) == static_cast<ssize_t>(req.size()));
+    REQUIRE(read_to("\"variables.remote\"").find("\"hello\"") != std::string::npos);  // the last of the handshake
+  }
+  ~Frozen() { ::close(fd); }
+  // What it is sent up to `end` ("" when that never comes).
+  std::string read_to(const std::string& end) const {
+    std::string in;
+    std::string chunk(1 << 16, '\0');
+    for (ssize_t n; (n = ::recv(fd, chunk.data(), chunk.size(), 0)) > 0;) {
+      const std::size_t from = in.size() > end.size() ? in.size() - end.size() : 0;
+      in.append(chunk, 0, static_cast<std::size_t>(n));
+      if (in.find(end, from) != std::string::npos) return in;
+    }
+    return {};
+  }
+};
+}  // namespace
+
+// One thread says the shared variables, and what paperboatd says, to every page. It waited for a page that read nothing:
+// no other heard more of either, for as long as that page was there.
+TEST_CASE("a page that reads nothing keeps no other from Julix's variables, and gets the newest when it reads again") {
+  ix::initNetSystem();
+  static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
+  const int port = 22000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  core::Server server(station, port);
+  REQUIRE(server.start().empty());
+  auto frozen = std::make_unique<Frozen>(port);
+  Client page(port), julix(port);
+  constexpr int kLists = 200;  // of 100 kB: more than the frozen page's connection holds
+  std::jthread sending([&julix] {
+    for (int n = 1; n <= kLists; ++n)
+      julix.set(
+          json::array({{{"name", "server_test_n"}, {"type", "number"}, {"value", n}},
+                       {{"name", "server_test_text"}, {"type", "string"}, {"value", std::string(100'000, '.')}}}));
+  });
+  const bool all = page.sees("server_test_n", kLists);
+  CHECK(all);
+  if (all) {
+    const std::string later = frozen->read_to("\"value\":" + std::to_string(kLists) + "}");
+    REQUIRE(!later.empty());
+    std::size_t lists = 0;
+    for (std::size_t at = 0; (at = later.find("\"variables.remote\"", at)) != std::string::npos; ++at) ++lists;
+    CHECK(lists < kLists);  // not each of them: the newest took the place of those that waited
+  }
+  frozen.reset();
+}
+
+namespace {
 // What the server answers a raw HTTP GET of `path` ("" when it closed without one).
 std::string raw_get(int port, const std::string& path) {
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
@@ -177,7 +241,7 @@ TEST_CASE("a closed connection's number is no other's while its thread may still
   page->close();
   char byte = 0;
   CHECK(::recv(ends[1], &byte, 1, 0) == 0);  // the other end hears of it at once
-  CHECK(page->recv(&byte, 1) < 0);           // and it is read no more
+  CHECK(page->recv(&byte, 1) < 0);  // and it is read no more
   const int next = ::socket(AF_UNIX, SOCK_STREAM, 0);
   CHECK(next != ends[0]);
   ::close(next);
