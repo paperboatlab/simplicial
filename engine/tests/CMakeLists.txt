@@ -9,6 +9,7 @@ if(NOT WIN32)  # Windows builds its own few below
 add_executable(paperboat_core_tests
   solve_test.cpp
   interactive_test.cpp
+  own_solver_test.cpp
   step_test.cpp
   station_test.cpp
   moved_blocks_test.cpp
