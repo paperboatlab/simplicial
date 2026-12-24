@@ -176,7 +176,7 @@ try {
     await at("getting-started.html");
     await doc.getByRole("heading", { name: /^Getting started/, level: 1 }).waitFor();
   });
-  // the page that shows a light and dark pair, if any: Simplicial's docs have none yet
+  // the first page that shows a light and dark pair, if any: a block's, with its icon
   const pairPage = files.find(
     (f) =>
       f.endsWith(".html") &&
@@ -187,8 +187,10 @@ try {
   else
     for (const scheme of ["light", "dark"] as const)
       await step(`a light and dark pair shows its ${scheme} picture in the ${scheme} theme`, async () => {
-        await page.goto(base + pairPage);
+        // the theme before the page: the reader reads it as it draws and listens for a change only when it has drawn, so
+        // one set in between is lost
         await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(base + pairPage);
         const shown = doc.locator(`img.pair-${scheme}`).first(),
           other = doc.locator(`img.pair-${scheme === "light" ? "dark" : "light"}`).first();
         await shown.scrollIntoViewIfNeeded();
