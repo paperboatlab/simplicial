@@ -5,6 +5,7 @@
 // a file, reading and checking one (format 0, full copies, still reads), and what the browser keeps (the autosave). The shapes are `StationFlow`/`StationFlow0` in protocol.ts, generated from the schema.
 import { readStored as read, writeStored as write } from "@paperboatlab/ui";
 import { FLOW_FORMAT, parseFlow as parseFile } from "@paperboatlab/ui/flowfile";
+import type { Root } from "./hubs.ts";
 import type {
   BoardLayout,
   Graph,
@@ -321,12 +322,14 @@ const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFin
 
 // ---- What the browser keeps: the autosave (Open recent is the store every app shares: hubs.ts) ----
 
-/** Unsaved work kept in this browser: its file's path (in `hub` or `folder`, if it has a place), when, and what it held. */
+/** Unsaved work kept in this browser: its file's path in the hub or folder it is kept for ("Untitled": no file yet),
+ *  when, and what it held. */
 export type Stored = {
   name: string;
-  hub?: string;
-  folder?: string;
   savedAt: number;
+  /** Kept for its hub or folder, or for a window with neither. An older version kept one per station, whatever folder
+   *  it came from, and wrote nothing here. */
+  placed?: true;
   /** Disk may already differ even if this draft matches the opening view. */
   pendingWrite?: boolean;
   /** Offline children of linked subsystems. The project keeps the complete .psf records. */
@@ -337,12 +340,24 @@ export type Stored = {
   project: StationFlow | StationFlow0;
 };
 
-const autosaveKey = (engine: string) => `simplicial.autosave:${engine}`;
+/** Where unsaved work on this station is kept: apart for each hub and folder, whose files may have the same names. With
+ *  neither (`at` null), by the station alone, as an older version kept all of it. */
+export const autosaveKey = (engine: string, at: Root | null) =>
+  `simplicial.autosave:${engine}${!at ? "" : at.hub ? `:hub:${at.hub}` : `:folder:${at.folder}`}`;
 
 const isStored = (v: unknown): v is Stored =>
   isObj(v) && isText(v.name) && isNum(v.savedAt) && isObj(v.project) && "flow" in v.project;
 
-/** The unsaved work of this station's last session, kept as it happens. */
-export const loadAutosave = (engine: string): Stored | undefined => read(autosaveKey(engine), isStored);
-export const saveAutosave = (engine: string, s: Stored) => write(autosaveKey(engine), s);
-export const clearAutosave = (engine: string) => write(autosaveKey(engine), undefined);
+/** The unsaved work of the last session on this station and in this place (`key`: autosaveKey's), kept as it happens. */
+export const loadAutosave = (key: string): Stored | undefined => read(key, isStored);
+export const saveAutosave = (key: string, s: Omit<Stored, "placed">) => write(key, { ...s, placed: true });
+export const clearAutosave = (key: string) => write(key, undefined);
+/** What to offer back in a place: its own unsaved work, else what an older version kept for this station, which doesn't
+ *  say what folder its file is in (`placed` missing). `from`: where it is kept. */
+export function keptWork(engine: string, key: string): { work: Stored; from: string } | undefined {
+  const own = loadAutosave(key);
+  if (own) return { work: own, from: key };
+  const from = autosaveKey(engine, null);
+  const old = loadAutosave(from);
+  return old && !old.placed ? { work: old, from } : undefined;
+}

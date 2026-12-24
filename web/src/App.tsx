@@ -359,7 +359,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // example, else the server's (PAPERBOAT_EXAMPLE, paperboat#85), so a window opened without ?example= has it too.
   const workspace = useWorkspace(); // workspace.ts
   const { ws, setWs, home: userHome, setHome: setUserHome, recent, setRecent, hubs, setHubs, opener } = workspace;
-  const { loadRecent, hubOf, wsHub, closing: closingWs } = workspace;
+  const { loadRecent, hubOf, wsHub, closing: closingWs, known: wsKnown } = workspace;
   // The scratchpad's toolkits' WebAssembly plugins read the folder open here, read-only, and nothing else
   // (simplicial#412): it hears it once it says hello, and again whenever it changes.
   useEffect(() => {
@@ -431,7 +431,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         if (BARE && at) void openExampleStation(at).then((ok) => ok || setPending(false));
         else if (BARE) setPending(false);
       },
-      () => setPending(!!OPENING.open),
+      () => {
+        setWs((w) => w ?? null); // no answer: as with none open
+        setPending(!!OPENING.open);
+      },
     );
     loadRecent();
     void listHubs().then(setHubs);
@@ -584,6 +587,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [theirs?.id, takes]);
   const localProject = useProject(
     state.engine,
+    rootOf(file) ?? (wsKnown ? (rootOf(ws) ?? null) : undefined),
     !!state.starter.graph,
     () => flowFile({ name: state.engine }),
     [nodes, edges, state.loaded, state.engine, changes, kept, saved, runSettings],
@@ -611,6 +615,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       live: liveFlow ? sharing.history : null,
     },
     !!copyTaken.current,
+    example,
   );
   const project = liveFlow ? { ...localProject, dirty: sharing.dirty } : localProject;
   // Wait for this file’s initial projection before attaching the connector.
@@ -620,8 +625,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   });
   const { history } = project;
   /** The flow is saved: the browser's old Board layout it took, if any, has found its home. */
-  const savedProject = () => {
-    const clean = project.saved();
+  const savedProject = (to?: Root) => {
+    const clean = project.saved(to);
     if (copyTaken.current) dropBrowserLayout(copyTaken.current);
     copyTaken.current = "";
     return clean;
@@ -1307,7 +1312,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       keys.current.saved(state.flow, { ...root, path });
       setFile({ ...root, path });
       setUntitled(false);
-      const clean = savedProject();
+      const clean = savedProject(root);
       loadRecent();
       if (place) setHome({ ...place, at: root });
       if (!clean) return false;
