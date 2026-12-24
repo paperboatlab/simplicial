@@ -559,6 +559,8 @@ void ProcessRunner::end_background() {
     if (HANDLE job = slot.load()) TerminateJobObject(job, 143);  // the CLI and what it started
 }
 
+void ProcessRunner::reap_detached() {}  // Windows keeps no zombies
+
 bool ProcessRunner::is_alive(int pid) {
   if (pid <= 0) return false;
   HANDLE h = open_process(pid, SYNCHRONIZE);

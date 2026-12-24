@@ -11,6 +11,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
+#include <mutex>
 #include <poll.h>
 #include <sys/stat.h>
 #ifdef __linux__
@@ -34,6 +35,9 @@ namespace fs = std::filesystem;
 static std::atomic<pid_t> g_active_child_pgid{0};
 // The children background run_streams run now (each its own process group, by its pid): end_background's.
 static std::array<std::atomic<pid_t>, 64> g_background{};
+// The children run_detached started and nobody has waited for: reap_detached's.
+static std::mutex g_detached_mutex;
+static std::vector<pid_t> g_detached;
 
 void signal_handler(int sig) {
   pid_t pgid = g_active_child_pgid.load();
@@ -405,6 +409,8 @@ int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::
   if (pid < 0) return -1;
   if (pid > 0) {
     // Parent returns child pid
+    const std::lock_guard lock(g_detached_mutex);
+    g_detached.push_back(pid);
     return pid;
   }
 
@@ -436,6 +442,11 @@ int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::
   close_inherited();  // nothing else is inherited: a server's listening socket would outlive it in the detached process
 
   exec_child(args, cwd, launch);
+}
+
+void ProcessRunner::reap_detached() {
+  const std::lock_guard lock(g_detached_mutex);
+  std::erase_if(g_detached, [](pid_t pid) { return waitpid(pid, nullptr, WNOHANG) != 0; });  // ended, or not ours now
 }
 
 bool ProcessRunner::is_alive(int pid) {
