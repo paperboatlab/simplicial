@@ -46,7 +46,7 @@ namespace {
 // request held that long would hold one of the server's few threads. POST answers 202 {id} at once (the same id while
 // that package@version is still being installed: one CLI, not two); GET /__paperboat/package/install?id= says how it
 // goes, {state: working|done|failed, line (the CLI's latest), error (its words, when it failed)}, and the page waits on
-// it. The last 32 are kept; one stops after 30 minutes, as before.
+// it. The last 32 are kept, and any that still works; one stops after 30 minutes, as before.
 struct PackageJob {
   std::string package, version, state = "working", line, error;
   int installed = -1;  // how many add-ons it put in, from its --json answer (a made package's install); -1: not said
@@ -98,7 +98,8 @@ int start_package_install(const std::string& cli, const std::string& name, const
     if (j.package == name && j.version == version && j.state == "working") return id;
   const int id = package_jobs_next++;
   package_jobs[id] = PackageJob{name, version, "working", "", ""};
-  while (package_jobs.size() > 32) package_jobs.erase(package_jobs.begin());
+  for (auto it = package_jobs.begin(); package_jobs.size() > 32 && it != package_jobs.end();)
+    it = it->second.state == "working" ? std::next(it) : package_jobs.erase(it);
   std::thread([argv, id]() {
     const std::string& program = argv.front();
     const auto set = [&](auto&& change) {

@@ -501,6 +501,9 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
       << "  \"package check --needs\") echo '[{\"kind\":\"toolkit\",\"name\":\"control\",\"range\":\"^0.3.1\",\"state\":\"missing\",\"have\":null,"
       << "\"from\":null,\"install\":{\"package\":\"control\",\"version\":\"0.3.1\",\"update\":false}}]' ;;\n"
       << "  \"package install control@0.3.1\") echo 'building control 0.3.1'; sleep 1; exit 0 ;;\n"
+      << "  \"package install slow@0.0.1\") while [ ! -e " << (root / "go").string()
+      << " ]; do sleep 0.1; done; exit 0 ;;\n"
+      << "  \"package install quick@\"*) exit 0 ;;\n"
       << "  \"package install mpc@0.2.0\") echo 'mpc can'\"'\"'t be installed: ControlSystems 1.10 needs Polynomials 4' >&2; exit 1 ;;\n"
       << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
@@ -565,6 +568,20 @@ TEST_CASE("the page server checks a file's needs with the CLI and installs what 
     if (line.starts_with("package ")) lines.push_back(line);  // the server asks other things as it starts (hub list, …)
   CHECK(lines == std::vector<std::string>{"package check --needs " + needs + " --json", "package install control@0.3.1",
                                           "package install mpc@0.2.0"});
+
+  // the oldest that has ended makes room for a new one, never one that still works: its page asks for it (#341)
+  const std::string slow = id_of(answer_of(port, "POST", "/__paperboat/package/install?package=slow&version=0.0.1"));
+  REQUIRE_FALSE(slow.empty());
+  for (int i = 0; i < 40; ++i) {
+    const std::string quick = "/__paperboat/package/install?package=quick&version=0.0." + std::to_string(i);
+    ended(id_of(answer_of(port, "POST", quick)));
+  }
+  CHECK(answer_of(port, "GET", "/__paperboat/package/install?id=" + id).starts_with("HTTP/1.1 404"));
+  const json still = state_of(slow);
+  std::ofstream(root / "go") << "";
+  REQUIRE(still.is_object());
+  CHECK(still.value("state", "") == "working");
+  CHECK(ended(slow).value("state", "") == "done");
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
