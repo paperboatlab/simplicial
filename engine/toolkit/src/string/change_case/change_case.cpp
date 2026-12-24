@@ -9,6 +9,7 @@
 
 #include "common.hpp"
 #include "paperboat/toolkit/bases.hpp"
+#include "string/letters.hpp"
 
 namespace paperboat::toolkit::string {
 namespace {
@@ -19,24 +20,7 @@ class ChangeCase final : public Block {
 
   Values step(const Context&, const Values& in) override {
     std::string text = in.contains("text") ? value_to_text(in.at("text")) : "";
-    if (mode_ == 0) {
-      for (char& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    } else if (mode_ == 1) {
-      for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    } else if (mode_ == 2) {
-      bool new_word = true;
-      for (char& c : text) {
-        if (std::isspace(static_cast<unsigned char>(c)) || std::ispunct(static_cast<unsigned char>(c))) {
-          new_word = true;
-        } else if (new_word) {
-          c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-          new_word = false;
-        } else {
-          c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        }
-      }
-    }
-    return {{"y", text}};
+    return {{"y", mode_ == 0 ? upper(text) : mode_ == 1 ? lower(text) : mode_ == 2 ? title(text) : text}};
   }
 
  private:

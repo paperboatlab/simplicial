@@ -9,6 +9,7 @@
 
 #include "common.hpp"
 #include "paperboat/toolkit/bases.hpp"
+#include "string/letters.hpp"
 
 namespace paperboat::toolkit::string {
 namespace {
@@ -22,7 +23,8 @@ class Substring final : public Block {
     double start_d = in.contains("start") ? get_or(in, "start") : default_start_;
     double len_d = in.contains("length") ? get_or(in, "length") : default_length_;
 
-    long long n = static_cast<long long>(text.size());
+    const auto all = letters(text);
+    long long n = static_cast<long long>(all.size());
     long long start = static_cast<long long>(start_d);
     if (start < 0) start += n;
     if (start < 0) start = 0;
@@ -34,7 +36,9 @@ class Substring final : public Block {
     } else {
       len = std::min(static_cast<long long>(len_d), n - start);
     }
-    return {{"y", text.substr(static_cast<std::size_t>(start), static_cast<std::size_t>(len))}};
+    std::string out;
+    for (long long i = start; i < start + len; ++i) out += all[static_cast<std::size_t>(i)];
+    return {{"y", out}};
   }
 
  private:
