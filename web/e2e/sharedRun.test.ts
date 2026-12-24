@@ -91,13 +91,14 @@ const failing = {
   },
 };
 
-/** The W key, on a Display. */
+/** The W key, on a Display, and a Switch. */
 const driven = {
   ...flow,
   flow: {
     nodes: [
       { id: "forward", type: "key", pos: [0, 0], params: { key: "KeyW" } },
       { id: "display", type: "display", pos: [220, 0], params: {} },
+      { id: "lights", type: "switch", pos: [0, 140], params: { initial: 0 } },
     ],
     edges: [{ from: ["forward", "pressed"], to: ["display", "in"] }],
   },
@@ -371,5 +372,34 @@ test("in a shared hub a person's keys go to their own run, not to another's they
   await bo.waitForTimeout(500); // nothing marks that nothing will come
   assert.equal((await dock(bo)).value, 0);
   await bo.keyboard.up("w");
+  assert.deepEqual(errors, []);
+});
+
+test("one person's second window, and theirs after a reload, work the run's keys and its Switch", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { station, window, errors } = await lab(t, false);
+  const first = await window(station, "drive.psf"),
+    second = await window(station, "drive.psf");
+  await first.keyboard.press("Control+r");
+  await until("the run in the first", first, (d) => running(d) && d.value === 0);
+  const lights = (page: Page) => page.locator('.pg-board [data-card="lights"]').getByRole("switch");
+  const works = async (page: Page, on: boolean) => {
+    await until("the run in this window", page, (d) => running(d) && d.value === 0);
+    await page.keyboard.down("w");
+    await until("the key", page, (d) => d.value === 1);
+    await page.keyboard.up("w");
+    await until("let go", page, (d) => d.value === 0);
+    await lights(page).click();
+    for (const p of [first, second])
+      await waitFor("the Switch, in both", async () => (await lights(p).getAttribute("aria-checked")) === `${on}`);
+  };
+  await works(second, true);
+  // a reload keeps the station and not the flow, which the person opens again
+  await first.goto(`${first.url()}&open=lab:drive.psf`);
+  await first.locator(".pg-flow .sum").filter({ hasText: "drive.psf" }).waitFor({ state: "attached" });
+  await first.keyboard.press("Alt+3");
+  await works(first, false);
   assert.deepEqual(errors, []);
 });
