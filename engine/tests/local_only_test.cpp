@@ -327,10 +327,10 @@ TEST_CASE("web start --daemon says when what it started refused --open, and succ
   std::ofstream(root / "x.pst") << "a package";
   std::ofstream(root / "x.psf") << "{}";
   const int port = test_port();
-  const auto start = [&](const std::string& open) {
+  const auto start = [&](const std::string& open, const std::string& host = "127.0.0.1") {
     return core::ProcessRunner::run_sync(
-        {PAPERBOAT_TEST_CLI, "web", "start", "--daemon", "--port", std::to_string(port), "--folder", root.string(),
-         "--open", (root / open).string()},
+        {PAPERBOAT_TEST_CLI, "web", "start", "--daemon", "--port", std::to_string(port), "--host", host, "--folder",
+         root.string(), "--open", (root / open).string()},
         root,
         {{"PAPERBOAT_ROOT", root.string()},
          {"PAPERBOAT_RUNTIME_DIR", (root / "run").string()},
@@ -349,9 +349,19 @@ TEST_CASE("web start --daemon says when what it started refused --open, and succ
   const auto up = start("x.pst");
   CHECK(up.exit_code == 0);
   CHECK(connects(port));
-  const auto at = up.stdout_text.find("(PID ");
-  REQUIRE(at != std::string::npos);
-  core::ProcessRunner::kill_pid(std::stoi(up.stdout_text.substr(at + 5)));
+  const auto end = [](const std::string& said) {
+    const auto at = said.find("(PID ");
+    REQUIRE(at != std::string::npos);
+    core::ProcessRunner::kill_pid(std::stoi(said.substr(at + 5)));
+  };
+  end(up.stdout_text);
+#ifdef __linux__  // where all of 127/8 is this computer's: an address that isn't 127.0.0.1 is served as soon as it is
+  const auto before = std::chrono::steady_clock::now();
+  const auto other = start("x.pst", "127.0.0.2");
+  CHECK(other.exit_code == 0);
+  CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(10));  // not the whole wait for it (15 s)
+  end(other.stdout_text);
+#endif
   fs::remove_all(root);
 }
 

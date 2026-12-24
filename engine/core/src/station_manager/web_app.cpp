@@ -35,10 +35,11 @@ bool StationManager::start_app(int port, const std::string& host, bool daemon, c
       const std::uintmax_t logged = fs::is_regular_file(log_path, ec) ? fs::file_size(log_path, ec) : 0;
       const int pid = ProcessRunner::run_detached(argv, web, {}, log_path);
       if (pid <= 0) return false;
-      // It is in the background once it serves the page. One that ended before that refused what it was given (a
-      // --folder or --open that is none): said here, in its own words, as the same command says it in the foreground.
+      // It is in the background once it serves the page and recorded itself (on any --host, so its port isn't asked).
+      // One that ended before that refused what it was given (a --folder or --open that is none): said here, in its own
+      // words, as the same command says it in the foreground.
       const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(15);
-      while (!is_port_listening(port) && std::chrono::steady_clock::now() < until) {
+      while (recorded_pid(port) != pid && std::chrono::steady_clock::now() < until) {
         if (!ProcessRunner::is_alive(pid)) {
           std::ifstream log(log_path, std::ios::binary);
           log.seekg(static_cast<std::streamoff>(logged));
