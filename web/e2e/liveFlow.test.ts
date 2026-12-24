@@ -28,6 +28,7 @@ import {
   fileReply,
   initial,
   keptKey,
+  left,
   linked,
   live,
   masked,
@@ -47,6 +48,7 @@ import {
   windows,
   within,
   taken,
+  watchVanished,
 } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
@@ -986,6 +988,20 @@ test("ordinary variable renames still wait for Save", { skip: missing }, async (
   await row(a, "changed").waitFor();
   await runBound(a);
   assert.deepEqual(errors, []);
+});
+
+test("an edit in a live flow keeps every block and wire in sight, in both windows", { skip: missing }, async (t) => {
+  const { a, b, at } = await pair(t);
+  const from = await left(b, "x");
+  const vanished = await Promise.all([a, b].map(watchVanished));
+  await move(a, "x", 40, 30);
+  await waitFor("the peer to see the drag", async () => (await left(b, "x")) !== from);
+  await setValue(b, "x", "19");
+  await waitFor("the peer's value", () => at("x").params?.value === 19);
+  await node(a, "x").getByText("19", { exact: true }).waitFor();
+  await a.keyboard.press(shortcut("z"));
+  await waitFor("the peer to see it undone", async () => (await left(b, "x")) === from);
+  for (const seen of vanished) assert.deepEqual(await seen(), []);
 });
 
 test("undo skips a disconnected wire when a peer occupies its input and stays live", { skip: missing }, async (t) => {
