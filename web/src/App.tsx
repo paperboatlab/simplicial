@@ -85,7 +85,8 @@ import { useNews } from "./news.ts";
 import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
-import { addableBlocks, blockItems, searchItems } from "./searchItems.ts";
+import { BlockDrawing, BlockMark } from "./flow/BlockDrawing.tsx";
+import { addableBlocks, blockItems, firstSteps, searchItems } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
 import {
@@ -103,6 +104,7 @@ import { Variables } from "./Variables.tsx";
 import { StationPanel, useStationView } from "./station/StationPanel.tsx";
 import {
   openStation,
+  ownStation,
   remember,
   sameRunningStation,
   connectedSharedScratchpad,
@@ -195,7 +197,7 @@ import {
   versionNote,
   type Note,
 } from "./stationLink.ts";
-import type { RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
+import type { BlockDef, RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
@@ -260,6 +262,8 @@ const BARE = !OPENING.station && !OPENING.open && !OPENING.start && !WITHOUT;
 /** The station: ?station=ws://host:port, else the page's own host (the engine serves the page and the socket on one port). */
 const URL_ = WITHOUT ? "" : (OPENING.station ?? (location.host ? `ws://${location.host}` : "ws://localhost:51301"));
 const PORT = stationPortOf(URL_);
+/** This window's station was started for it: no other on its port is taken. */
+const OURS = OPENING.start ? () => ownStation(URL_) : undefined;
 const ISSUES = "https://github.com/paperboatlab/simplicial/issues/new";
 const placeFromRunning = (station: Running): Place => {
   const scratchpad = station.engine === "scratchpad" && station.path === undefined;
@@ -281,7 +285,7 @@ const BOARD_HEIGHT = 330,
   BOARD_HEIGHT_KEY = "paperboat.height:simplicial.commander.board";
 
 export function App({ settings: loaded }: { settings: LoadedSettings }) {
-  const { state, send, subscribe, log, open: openFlow, replay, rename: renameFlow } = useEngine(URL_);
+  const { state, send, subscribe, log, open: openFlow, replay, rename: renameFlow } = useEngine(URL_, OURS);
   const notes = useToasts();
   // Podman starting, failing or lacking its machine, and a lease that runs natively (paperboat#663): said once, as toasts
   const engineEvents = useMemo(() => engineListen(subscribe), [subscribe]);
@@ -1737,6 +1741,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           paste: !!flow.current?.canPaste(),
           arrange: canArrangeFlow(nodes, level),
           picked: !lock && (nodes.some((n) => n.selected) || edges.some((e) => e.selected)),
+          can: flow.current?.can,
         },
         board: arranging,
         sampleTimes: sampleOverlay,
@@ -1774,6 +1779,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         arrangeBoard,
         sampleTimes: () => setSampleOverlay((on) => !on),
         placePss,
+        block: (act) => flow.current?.act(act),
       },
     ),
     ...(GUEST
@@ -1835,8 +1841,21 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
   const blocks = useMemo(() => addableBlocks(state.blocks), [state.blocks]);
-  const blockList = blockItems(blocks, (b) => {
-    if (search?.at) flow.current?.place(b, search.at);
+  /** A block in the middle of the Flow in view. */
+  const addInMiddle = (b: BlockDef) => {
+    const r = flowBody.current?.getBoundingClientRect();
+    if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  };
+  const blockList = blockItems(blocks, {
+    // quick add: at its point; Ctrl K: in the middle, the Flow brought in view first (its page slides in)
+    place: (b) => {
+      if (search?.at) return flow.current?.place(b, search.at);
+      if (flowInView) return addInMiddle(b);
+      go("flow");
+      window.setTimeout(() => addInMiddle(b), 520);
+    },
+    lock,
+    drawn: (b) => ({ glyph: <BlockMark def={b} />, drawing: () => <BlockDrawing def={b} /> }),
   });
   // Ctrl K lists stations from this station's local catalogue or the shared hub's running stations and visible packages.
   const chooseStation = (station: Found) =>
@@ -2022,7 +2041,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
         {!booted ? (
           <StationSplash
-            ready={!!state.engine}
+            ready={!!state.starter.graph}
             onReady={() => setBooted(true)}
             onLog={showLog}
             start={start}
@@ -2406,9 +2425,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 {},
               )}
             onAdd={(b) => {
-              // in the middle of the Flow in view, as quick add does at the cursor
-              const r = flowBody.current?.getBoundingClientRect();
-              if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+              addInMiddle(b);
               close("library");
             }}
             onPlace={(c) => {
@@ -2429,9 +2446,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               items={searchList}
               footer={search.at ? undefined : exampleFooter}
               at={search.at}
-              action={search.at ? "add here" : "run"}
+              action={search.at ? "add here" : undefined}
+              start={search.at ? undefined : firstSteps(searchList)}
               onClose={() => close("search")}
-              placeholder={search.at ? "Add a block here" : "Search commands, blocks, variables and stations"}
+              placeholder={search.at ? "Add a block here" : undefined}
             />
           </HelpScope>
         )}

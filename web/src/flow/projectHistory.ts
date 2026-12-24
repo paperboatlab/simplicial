@@ -1,7 +1,7 @@
 import { commandKey, dialogOpen } from "@paperboatlab/ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Graph, Variables } from "../protocol.ts";
-import type { FlowNode, Wire } from "./flowModel.ts";
+import { withSizes, type FlowNode, type Wire } from "./flowModel.ts";
 import { ordinaryGraph, type GraphSource } from "./liveGraph.ts";
 import { collapseLinks } from "./pssLinks.ts";
 
@@ -75,7 +75,7 @@ export function useProjectHistory(
     if (!next) return;
     (redo ? past : future).current.push(current.current);
     current.current = next;
-    restore(next);
+    restore({ ...next, nodes: withSizes(next.nodes, nodes) });
   }
   const history = live ?? {
     canUndo: local && past.current.length > 0,

@@ -25,13 +25,16 @@ export function linkedLock(level: string | null, nodes: FlowNode[]): string {
   return linkedTo ? `Linked to ${linkedTo.path}: Unlink it to edit it here` : "";
 }
 
+/** Why the flow can't run without one: the search offers Choose a station… right under it. */
+export const NO_CONNECTION = "Not connected to a station";
+
 /** Why the flow can't run, or "": a run is in progress, its requested file is opening, no station, nothing on it, a
  *  block the station lacks, or a linked group whose file is missing. */
 export function whyNoRun(at: { running: boolean; opening: boolean; connected: boolean; nodes: FlowNode[] }): string {
   const { nodes } = at;
   if (at.running) return "A run is in progress";
   if (at.opening) return "The requested flow is still opening";
-  if (!at.connected) return "Not connected to a station";
+  if (!at.connected) return NO_CONNECTION;
   if (!nodes.length) return "The flow is empty: add a block (/)";
   if (nodes.some((n) => isBlock(n) && n.data.missing))
     return "A block this station doesn't have is on the flow: replace or delete it";

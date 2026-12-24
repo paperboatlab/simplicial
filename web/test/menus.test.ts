@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileMenu } from "@paperboatlab/ui/workspace";
+import { NO_CONNECTION } from "../src/locks.ts";
 import { fileItems, MENUS, registry, type Do, type View } from "../src/menus.ts";
+import { RUN_FIRST } from "../src/saveResults.ts";
 
 const view: View = {
   mode: "navigator",
@@ -35,7 +37,7 @@ test("every command sits in a menu of the bar, but the keys-only ones; ids and c
   const menus = new Set(MENUS.map((m) => m.id));
   assert.deepEqual(
     cs.filter((c) => !menus.has(c.menu)).map((c) => c.id),
-    ["view.next"],
+    ["block.comment", "block.bypass", "block.subsystem", "block.frame", "view.next"],
   );
   assert.equal(new Set(cs.map((c) => c.id)).size, cs.length);
   const chords = cs.filter((c) => c.chord).map((c) => JSON.stringify(c.chord));
@@ -200,4 +202,26 @@ test("View › Focus mode: checked while on, the key shown, no chord (the kit he
   calls.length = 0;
   off.run();
   assert.deepEqual(calls, ["focus()"]);
+});
+
+test("Search… is in Help; a row that waits for another names it", () => {
+  const cs = registry(view, act);
+  assert.equal(find(cs, "view.search").menu, "help");
+  assert.equal(find(cs, "run.saveResults").first, undefined);
+  const before = registry({ ...view, whyNot: NO_CONNECTION, resultsWhy: RUN_FIRST }, act);
+  assert.equal(find(before, "run.saveResults").first, "run.run");
+  assert.equal(find(before, "run.run").first, "run.station");
+});
+
+test("the picked blocks' actions run where they can, and say why where they can't", () => {
+  const can = { comment: true, bypass: true, subsystem: true, frame: false };
+  const cs = registry({ ...view, flow: { ...view.flow, can } }, act);
+  assert.ok(on(find(cs, "block.subsystem")));
+  assert.equal(find(cs, "block.frame").why, "A frame goes round blocks on one level, not round groups");
+  calls.length = 0;
+  find(cs, "block.bypass").run();
+  assert.deepEqual(calls, ["block(bypass)"]);
+  const none = registry({ ...view, flow: { ...view.flow, copy: false } }, act);
+  assert.equal(on(find(none, "block.comment")), false);
+  assert.equal(find(none, "block.frame").why, "Select blocks on the Flow first");
 });

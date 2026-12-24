@@ -58,6 +58,33 @@ export async function taken(p: Page) {
     return at() === was;
   });
 }
+export const wires = (p: Page) => p.locator(".pg-flow .react-flow__edge");
+/** Where a block is on the canvas, across. */
+export const left = (p: Page, id: string) =>
+  node(p, id).evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).e);
+
+/** From now on, what goes out of sight on the canvas, if only for a frame: a block hidden, a wire taken away. */
+export async function watchVanished(p: Page) {
+  type Watched = Window & { vanished: string[] };
+  await p.evaluate(() => {
+    const vanished: string[] = ((window as unknown as Watched).vanished = []);
+    new MutationObserver((changes) => {
+      for (const { target, removedNodes } of changes) {
+        const block = (target as Element).closest<HTMLElement>(".react-flow__node");
+        if (block?.style.visibility === "hidden") vanished.push(`block ${block.dataset.id}`);
+        for (const n of removedNodes)
+          if (n instanceof Element && (n.matches(".react-flow__edge") || n.querySelector(".react-flow__edge")))
+            vanished.push("wire");
+      }
+    }).observe(document.querySelector(".pg-flow .react-flow")!, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["style"],
+    });
+  });
+  return () => p.evaluate(() => (window as unknown as Watched).vanished);
+}
+
 export async function move(p: Page, id: string, dx: number, dy = 0) {
   const box = await node(p, id).locator(".plate").boundingBox();
   assert.ok(box);

@@ -412,9 +412,10 @@ export type Served = {
   path?: string;
 };
 export const getWorkspace = async (): Promise<Served> => (await ask("/__paperboat/workspace")).json();
-/** Work in a folder (or the hub that holds it), a hub, the folder or hub of a file (`path`: the file's in it), or nothing. */
+/** Work in a folder (or the hub that holds it), a hub, the folder or hub of a file (`path`: the file's in it), or nothing.
+ *  `stay`: the folder or hub that is open stays (`path`: only for a file in it). */
 export const setWorkspace = async (
-  to: { folder: string } | { hub: string } | { file: string } | Record<string, never>,
+  to: { folder: string } | { hub: string } | { file: string; stay?: true } | Record<string, never>,
 ): Promise<Served> => (await ask("/__paperboat/workspace", page(to))).json();
 /** The recent list every app shares; in a shared hub, that hub's files, by their paths in it. */
 export const getRecent = async (): Promise<RecentStore> => (await ask("/__paperboat/recent")).json();

@@ -5,9 +5,10 @@ import type { MessageId, Values } from "./messages.ts";
 import { splashWords, words } from "./splash.ts";
 import type { useStationStart } from "./stationStart.ts";
 
-/** `ready`: the station said hello; `onReady`: the splash has handed over; `onLog`: its log in the Console; `start`: its
- *  start, polled; `retrying`: the first try found none; `url`: its address; `retry`: start it again (a window that
- *  started it); `without`: open the flow without a station (a window opened on one); `failed`: say an error. */
+/** `ready`: the station's own flow is here, the last it sends as it says hello (a block added to the canvas before went
+ *  when it came); `onReady`: the splash has handed over; `onLog`: its log in the Console; `start`: its start, polled;
+ *  `retrying`: the first try found none; `url`: its address; `retry`: start it again (a window that started it);
+ *  `without`: open the flow without a station (a window opened on one); `failed`: say an error. */
 export function StationSplash({
   ready,
   onReady,

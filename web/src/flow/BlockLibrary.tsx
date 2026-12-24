@@ -7,7 +7,6 @@
 // shelf has the .pss files packages installed (paperboat#259, #282), a card each under the package's name
 // (mytools/tank): click or Enter places a copy of it.
 import { Dialog, Icon, Key, Tag } from "@paperboatlab/ui";
-import { BlockIcon, Glyph, captionValue } from "@paperboatlab/ui/canvas";
 import {
   BlockCard,
   BlockSearch,
@@ -20,7 +19,8 @@ import {
   cardTowards,
 } from "@paperboatlab/ui/toolkits";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import type { BlockDef, ParamValue, ToolkitStatus } from "../protocol.ts";
+import type { BlockDef, ToolkitStatus } from "../protocol.ts";
+import { Plate } from "./BlockDrawing.tsx";
 import { BLOCK_DRAG, dragging } from "./cardDrop.ts";
 import { findBlocks, findSubsystems, groupOf, kindWord, libraryToolkits, type SubsystemCard } from "./librarySearch.ts";
 import { HELP } from "../docs.ts";
@@ -28,19 +28,6 @@ import { GUEST } from "../hubs.ts";
 
 const ports = (b: BlockDef) =>
   `${b.inputs.map((p) => p.id).join(", ") || "–"} → ${b.outputs.map((p) => p.id).join(", ") || "–"}`;
-
-/** The block's plate as the canvas draws it: its icon, else its glyph; a card-only block, its kind's icon. */
-function Plate({ def }: { def: BlockDef }) {
-  const defaults = Object.fromEntries(def.params.map((p) => [p.id, p.default])) as Record<string, ParamValue>;
-  const v = def.view;
-  return v?.icon ? (
-    <BlockIcon icon={v.icon} type={def.type} fill={(t) => captionValue(t, defaults)} />
-  ) : v?.glyph ? (
-    <Glyph name={captionValue(v.glyph, defaults)} />
-  ) : (
-    <Icon name={def.kind === "monitor" ? "a-board" : "a-flow"} />
-  );
-}
 
 /** A card: a block, or a package's subsystem. */
 type Item = BlockDef | SubsystemCard;
