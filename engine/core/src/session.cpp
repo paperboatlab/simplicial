@@ -242,7 +242,7 @@ struct Session::State {
   // A key or switch of the run's, held or let go.
   void press(const std::string& key, bool down) {
     std::lock_guard lock(mutex);
-    if (results && live_run != 0) results->live_input();  // a key fed the run: its results aren't guaranteed
+    if (results && live_run != 0) results->key_held();
     if (down) {
       keys.insert(key);
       pressed.insert(key);
@@ -802,6 +802,7 @@ void Session::State::Messages::graph_run(const json& msg) {
   {
     std::lock_guard lock(s.mutex);
     s.results = run_results;
+    if (run_results && !s.keys.empty()) run_results->key_held();  // still down from before
   }
   const json by = s.member.runs ? s.member.runs->who(s.member.connection) : json();
   auto turn = shared ? std::make_unique<SharedTurn>(by) : nullptr;

@@ -11,13 +11,15 @@ type Pressed = Pick<
   "key" | "code" | "repeat" | "isComposing" | "defaultPrevented" | "target" | "ctrlKey" | "metaKey" | "altKey"
 >;
 
-const MODIFIERS = ["Control", "Meta", "Alt", "Shift"];
+const WINDOWS = ["Control", "Meta"]; // Ctrl and Cmd: its shortcuts, and picking several blocks
+const MODIFIERS = ["Alt", "Shift"];
 /** They press the button that has the focus. */
 const presses = (e: Pick<KeyboardEvent, "key">) => e.key === " " || e.key === "Enter";
 
 /** Whether the key going down is the run's. `clicked`: what a click of the mouse left the focus on. */
 export function runKey(e: Pressed, clicked: EventTarget | null): boolean {
   if (!e.code || e.repeat || e.isComposing || e.defaultPrevented || typing(e.target)) return false;
+  if (WINDOWS.includes(e.key)) return false;
   if ((e.ctrlKey || e.metaKey || e.altKey) && !MODIFIERS.includes(e.key)) return false;
   const at = e.target as Element | null;
   if (ownKeys(at) && !at?.closest(".run-player")) return false;

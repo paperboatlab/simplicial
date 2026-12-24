@@ -5,13 +5,14 @@
 
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
 namespace paperboat::toolkit {
 
 // "KeyW" for w, W, "key w" and KeyW, "ArrowUp" for up and "arrow up": capitals, spaces, - and _ make no difference.
-// A name it doesn't know stays as written.
+// Throws std::invalid_argument for a name that no key has, and for Ctrl and Cmd: they are the window's.
 inline std::string key_code(const std::string& written) {
   const auto small = [](std::string_view s) {
     std::string out;
@@ -25,11 +26,16 @@ inline std::string key_code(const std::string& written) {
         "Space spacebar | Enter return | Escape esc | Tab | Backspace | Delete del | Insert ins | Home | End | "
         "PageUp pgup | PageDown pgdn | ArrowUp up uparrow ↑ | ArrowDown down downarrow ↓ | ArrowLeft left leftarrow ← | "
         "ArrowRight right rightarrow → | ShiftLeft shift leftshift | ShiftRight rightshift | "
-        "ControlLeft control leftcontrol ctrl leftctrl | ControlRight rightcontrol rightctrl | "
-        "AltLeft alt leftalt option | AltRight rightalt altgr | MetaLeft meta cmd command | MetaRight | CapsLock | "
+        "Ctrl control controlleft controlright leftctrl rightctrl leftcontrol rightcontrol "
+        "cmd command meta metaleft metaright leftcmd rightcmd leftcommand rightcommand win windows | "
+        "AltLeft alt leftalt option | AltRight rightalt altgr | CapsLock | "
         "Comma , | Period . dot | Slash / | Semicolon ; | Quote ' | BracketLeft [ | BracketRight ] | Backslash \\ | "
         "Minus | Equal = | Backquote ` | NumpadEnter | NumpadAdd | NumpadSubtract | NumpadMultiply | NumpadDivide | "
-        "NumpadDecimal");
+        "NumpadDecimal | NumpadEqual | NumpadComma | NumLock | ScrollLock | Pause break | PrintScreen | "
+        "ContextMenu menu | Help | IntlBackslash < | IntlRo | IntlYen | KanaMode | Convert | NonConvert | Lang1 | "
+        "Lang2 | Lang3 | Lang4 | Lang5 | MediaPlayPause | MediaStop | MediaTrackNext | MediaTrackPrevious | "
+        "AudioVolumeUp | AudioVolumeDown | AudioVolumeMute | BrowserBack | BrowserForward | BrowserHome | "
+        "BrowserRefresh | BrowserSearch | BrowserStop | BrowserFavorites");
     std::map<std::string, std::string> names;
     std::string code;
     for (std::string word; keys >> word;) {
@@ -55,7 +61,11 @@ inline std::string key_code(const std::string& written) {
   const std::string name = small(written);
   if (name.empty() && !written.empty()) return written == "-" ? "Minus" : "Space";
   const auto it = known.find(name);
-  return it == known.end() ? written : it->second;
+  if (it == known.end()) throw std::invalid_argument("key: \"" + written + "\" is not a key like W, Space, Up or F5");
+  if (it->second == "Ctrl")
+    throw std::invalid_argument("key: \"" + written +
+                                "\": Ctrl and Cmd are for the window's shortcuts, use another key");
+  return it->second;
 }
 
 }  // namespace paperboat::toolkit
