@@ -348,20 +348,28 @@ test("a flow opened again before it is recorded still marks its next edit", { sk
 });
 
 // The window opened on a station starts on its starter, a new flow. Its record as saved waits for all of the starter
-// (graph.load, the last the station sends): taken while a slow one was still on its way, it showed as changed.
-test("a slow station's new flow is not marked changed until it is edited", { skip: missing }, async (t) => {
+// (graph.load, the last the station sends): taken while a slow one was still on its way, it showed as changed. Nor is
+// there a canvas before it: a block added to one was gone when the starter came.
+test("a slow station's new flow comes with the canvas, not marked changed until it is edited", {
+  skip: missing,
+}, async (t) => {
   const { p, url } = await editor(t);
+  let early = -1;
   await p.routeWebSocket(/localhost/, (ws) => {
     ws.connectToServer().onMessage((m) => {
       const late = typeof m === "string" && JSON.parse(m).type === "graph.load";
-      if (late) setTimeout(() => ws.send(m), 1500);
-      else ws.send(m);
+      if (!late) return ws.send(m);
+      setTimeout(async () => {
+        early = await p.locator(".pg-flow .react-flow").count();
+        ws.send(m);
+      }, 3000);
     });
   });
   await p.goto(url);
   const block = p.locator(".pg-flow .react-flow__node").first();
   await block.waitFor();
   await p.locator(".pg-flow [data-taken]").waitFor();
+  assert.equal(early, 0, "a canvas before the station's flow was there");
   assert.equal(await unsaved(p).count(), 0);
   await block.locator(".plate").click();
   await p.keyboard.press("ArrowDown");
