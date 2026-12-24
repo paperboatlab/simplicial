@@ -7,7 +7,7 @@ import {
   refersTo,
   type RotationDeg,
   iconEnd,
-  inForm as kitInForm,
+  inForm,
   signalEnd,
   type PortSides,
   type WireEnd,
@@ -77,16 +77,7 @@ export const isBlock = (n: FlowNode): n is BlockNode => n.type === "block";
  */
 export type Wire = Edge<{ type: string; points?: WirePoint[] }, "wire">;
 
-/** A block as its params make it (the kit's). Where a param sets the number of inputs (And's), the port a path comes in
- *  by stays: the kit's puts only the values' ports there, and the engine has both. */
-export function inForm(def: BlockDef, params: Record<string, ParamValue>): BlockDef {
-  const out = kitInForm(def, params);
-  const form = def.ports_from ? def.forms?.find((f) => f.name === params.form) : undefined;
-  const path = form?.inputs.filter((p) => p.type === "step" && !out.inputs.some((q) => q.id === p.id));
-  return path?.length && form?.inputs.some((p) => p.type !== "step")
-    ? { ...out, inputs: [...path, ...out.inputs] }
-    : out;
-}
+export { inForm };
 
 /** A block's ports as they are now (a magic block's: its form's). */
 export const portsOf = (n: BlockNode) => inForm(n.data.def, n.data.params);
