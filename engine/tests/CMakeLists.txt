@@ -23,6 +23,7 @@ add_executable(paperboat_core_tests
   step_end_test.cpp
   model_outputs_test.cpp
   list_test.cpp
+  letters_test.cpp
   nan_test.cpp
   sample_test.cpp
   system_test.cpp
