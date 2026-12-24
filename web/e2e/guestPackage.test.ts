@@ -113,6 +113,10 @@ else if (all.startsWith("package make ")) {
     assert.ok(await dialog.getByRole("switch", { name: "Install it for me now" }).isDisabled());
     await dialog.getByText("Only the host can install it.").waitFor();
     await dialog.getByText("Only the host can choose another folder.").waitFor();
+    // where the host's home folder and the hub are is the host's to know
+    const told = await page.evaluate(async () => (await fetch("/__paperboat/workspace")).json());
+    assert.deepEqual([told.home, told.workspace.root], ["", "Shared hub"]);
+    assert.ok(!(await page.content()).includes(tmp));
 
     await dialog.getByRole("textbox", { name: "Name" }).fill("tools");
     await dialog.getByRole("button", { name: "Make package" }).click();
