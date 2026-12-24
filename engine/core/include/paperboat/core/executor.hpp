@@ -128,6 +128,11 @@ class Run {
   // Every signal block outside stories, once, in order. Returns the monitors' samples
   // (flat records, sent by frame()), in a buffer of the run's that the next pass() fills again (#258, E1b).
   const Samples& pass();
+  // After the paths of a Step flow moved, in the run's last step (#408): every signal block and monitor that reads
+  // something else than in the pass, in order, and those of a story a path is still at. What the monitors
+  // show then takes the place of the pass's samples (a Scope's goes out as one more). A block that keeps state is
+  // asked what it would give (Block::outputs_for); one that can't say takes the step the next pass would have been.
+  void pass_again();
   Samples pass_over(const std::vector<std::string>& order);
   Samples pass_over(const std::vector<Node*>& order);
   // The same into `samples`, which it clears first: a buffer kept from pass to pass, no vector made (#258, E1b).
@@ -149,8 +154,11 @@ class Run {
   void store_step_outputs();
   void store_step_outputs(const std::string& node);
   // After a pass: station objects move under their linked blocks' inputs, then the domain
-  // state. Returns a message if the domain ends the run.
+  // state, then what the run integrates. Returns a message if the domain ends the run.
   std::optional<std::string> advance();
+  // Its two halves: what steps itself on the clock, and the continuous states over the step.
+  std::optional<std::string> advance_station();
+  void advance_states();
   // Sends samples, the scene's changes and the run's progress; waits to keep real time, at the
   // speed the UI asked for last (#219). The progress goes out when it moved visibly (#258): by a thousandth of the
   // run at least, or to its end; every frame of a run in real time.
@@ -239,6 +247,15 @@ class Run {
   // What a block whose outputs may be reused is, for the cache: type, ports, params, text,
   // lanes, the run's dt and solver, its files. None for a block that is always called.
   std::optional<std::string> cache_signature(const Node& node) const;
+  // Whether pass_again() asks `block` what it would give, not to step.
+  bool asks(const toolkit::Block& block) const { return again_ && !block.stateless() && block.states() == 0; }
+  // Whether the node takes its inputs as numbers, in `x` (numbers_in), not as Values, in `in` (inputs_of).
+  static bool reads_numbers(Node& node);
+  // Whether one of the node's wires, but those from a block of `loop`, gives something else than it did in the pass:
+  // false when its outputs don't come from its inputs.
+  bool reads_anew(Node& node, const Loop* loop);
+  // A story's samples: a Scope's sent, the other monitors' latest kept for the next frame.
+  void keep_story(Samples samples);
   // A signal block's (or linked block's) outputs for this pass, into outputs_.
   void give_outputs(Node& node);
   // An algebraic loop's torn outputs, solved by Newton's method (Graph::loops), into outputs_;
@@ -395,6 +412,7 @@ class Run {
   std::vector<double> end_inputs_, crossing_inputs_, inputs_now_;
   bool crossing_inputs_ok_ = true;
   bool logging_ = false;
+  bool again_ = false;  // in pass_again(): a block with state is asked, not stepped, and none waits for its hit
   bool on_output_grid(double t) const;
   void log_between(double t0, double h, const toolkit::solve::State& x0, const toolkit::solve::State& f0,
                    const toolkit::solve::State& x1);

@@ -25,7 +25,7 @@ if [ "${NATIVE_ONLY:-0}" != 1 ]; then
     eval "$(scripts/wasm_toolchain.sh)"
     export WASI_SDK_PREFIX WASMTIME
   fi
-  PRESET=wasm BUILD_DIR="$wasm_dir" TARGET=paperboat_bench scripts/build_wasm.sh >/dev/null
+  PRESET=wasm BUILD_DIR="$wasm_dir" TARGET=paperboat_bench scripts/build_wasm.sh -DPAPERBOAT_BUILD_BENCH=ON >/dev/null
   echo "bench.sh: WebAssembly (Wasmtime)" >&2
   bench=$PWD/engine/bench
   nice -n 15 "$WASMTIME" run -W exceptions=y --dir "$bench::$bench" "$wasm_dir/bench/paperboat_bench" "$bench" "${args[@]}" |
