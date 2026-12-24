@@ -123,8 +123,8 @@ else()
   target_compile_options(paperboat_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
 endif()
 # Our own code builds with no warning (#306): CI's Linux build makes each one an error. Only this build's, never a
-# station's that links the SDK. Where one of GCC's flow analysis warnings misfires, it stays a warning in that file alone
-# (toolkit/CMakeLists.txt).
+# station's that links the SDK. No warning is let through here: one that misfires on the standard library's or a bundled
+# header's code is switched off for that target (toolkit/CMakeLists.txt) or around that header (signal/fft).
 option(PAPERBOAT_WERROR "Treat warnings in the engine's own code as errors" OFF)
 if(PAPERBOAT_WERROR)
   if(MSVC)

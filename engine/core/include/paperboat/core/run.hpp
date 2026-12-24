@@ -99,7 +99,7 @@ struct Station {
   // this graph. Empty: default_executor().
   std::function<std::unique_ptr<Executor>(const Graph&, const RunSettings&)> executor = {};
   json initial_psf = nullptr;
-  std::string initial_psf_name = "";
+  std::string initial_psf_name = {};  // not "", which may throw: GCC 15 then warns of `run` in each Station filled
   bool opened_folder = false;  // PageInfo::opened_folder: the scratchpad's
 };
 
