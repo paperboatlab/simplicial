@@ -878,6 +878,14 @@
       "fix": "Choose a .pst, or an unpackaged station."
     },
     {
+      "id": "simplicial.msg.package-changed",
+      "level": "error",
+      "from": "server",
+      "title": "The selected package changed while it was opening. Choose the current package again.",
+      "meaning": "The .pst was replaced after the page listed it, so its station wasn't started.",
+      "fix": "Choose the package again: the one that is there now is started."
+    },
+    {
       "id": "simplicial.msg.no-installed-station",
       "level": "error",
       "from": "server",

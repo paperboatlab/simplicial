@@ -534,6 +534,11 @@
       "title": "not a .pst or an unpackaged station in the hub"
     },
     {
+      "id": "simplicial.msg.package-changed",
+      "kind": "message",
+      "title": "The selected package changed while it was opening. Choose the current package again."
+    },
+    {
       "id": "simplicial.msg.no-installed-station",
       "kind": "message",
       "title": "no installed station {name}"
