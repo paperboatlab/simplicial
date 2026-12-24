@@ -427,6 +427,39 @@ TEST_CASE("a file named on the command line is a path in the hub or folder it is
   fs::remove_all(base);
 }
 
+TEST_CASE("a listing reads a flow again only when its file has changed (#659)") {
+  const fs::path dir = fs::temp_directory_path() / "pb_hubs_headers";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const fs::path psf = dir / "flow.psf";
+  const auto station = [&](const std::string& name, fs::file_time_type at) {
+    std::ofstream(psf) << R"({"paperboat":1,"station":{"name":")" << name << R"("},"flow":{}})";
+    fs::last_write_time(psf, at);
+  };
+  const auto listed = [&] { return hubs::kept_header(psf).value().value("name", ""); };
+  const auto earlier = fs::file_time_type::clock::now() - std::chrono::hours(1);
+  station("one", earlier);
+  CHECK(listed() == "one");
+  station("two", earlier);  // of the same size and time: not looked into
+  CHECK(listed() == "one");
+  station("two", earlier + std::chrono::seconds(1));
+  CHECK(listed() == "two");
+  station("three", earlier + std::chrono::seconds(1));  // of another size
+  CHECK(listed() == "three");
+  // just written: it may be written again before the file's clock moves on
+  const auto now = fs::file_time_type::clock::now();
+  station("four", now);
+  CHECK(listed() == "four");
+  station("five", now);
+  CHECK(listed() == "five");
+  // no flow any more
+  std::ofstream(psf) << "not a flow";
+  CHECK_FALSE(hubs::kept_header(psf).has_value());
+  fs::remove(psf);
+  CHECK_FALSE(hubs::kept_header(psf).has_value());
+  fs::remove_all(dir);
+}
+
 TEST_CASE("a packaged host is reused only for its exact archive path and digest") {
   const fs::path dir = fs::temp_directory_path() / "pb_hubs_package_identity";
   fs::remove_all(dir);

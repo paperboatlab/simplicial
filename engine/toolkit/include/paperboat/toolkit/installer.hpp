@@ -124,6 +124,10 @@ std::filesystem::path find_repo_root(const std::filesystem::path& hint = {});
 
 // What to say when paperboat gave no toolkit list: why, and what is listed all the same.
 extern const char* const kNoToolkitList;
+// Whether this process has said it, or the command that started it: a station writes to its command's terminal, which
+// gives it kNoToolkitListSaid=1 when the line is there already (#618).
+bool no_toolkit_list_said();
+inline constexpr const char* kNoToolkitListSaid = "PAPERBOAT_NO_TOOLKIT_LIST_SAID";
 
 // Where toolkits are installed: <root>/engine/toolkit in a checkout (compiled into the engine), else
 // $PAPERBOAT_HOME/toolkits, where each is built as a plugin against the installed SDK (pb#354).

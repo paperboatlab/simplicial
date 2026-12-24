@@ -2495,6 +2495,89 @@ TEST_CASE("station/start gives starts that arrive together a port each, and one 
   CHECK(read.find(two.second)->second == "k = 3");
 }
 
+TEST_CASE("the station of a replaced package ends once the new one is up and no window is on it (#657)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_replaced_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "source" / "tiny", pst = root / "hub" / "tiny.pst", host = root / "host.py";
+  fs::create_directories(src);
+  fs::create_directories(pst.parent_path());
+  std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\n"
+                                         "language = \"cpp\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "CMakeLists.txt") << "project(tiny CXX)\n";
+  // the station host: it takes connections on its port and registers, as a station does
+  std::ofstream(host) << "#!/usr/bin/env python3\nimport json, os, socket, sys\n"
+                         "port = int(sys.argv[sys.argv.index('--port') + 1])\n"
+                         "s = socket.create_server(('127.0.0.1', port))\n"
+                         "with open(f\"{os.environ['PAPERBOAT_RUNTIME_DIR']}/station-{port}.json\", 'w') as f:\n"
+                         "    json.dump({'port': port, 'pid': os.getpid()}, f)\n"
+                         "held = []\nwhile True: held.append(s.accept()[0])\n";
+  fs::permissions(host, fs::perms::owner_all);
+  std::map<std::string, std::optional<std::string>> was;
+  for (const char* name : {"HOME", "PAPERBOAT_RUNTIME_DIR", "PAPERBOAT_STATION"}) {
+    const char* v = std::getenv(name);
+    was[name] = v ? std::optional<std::string>(v) : std::nullopt;
+  }
+  ::setenv("HOME", (root / "home").c_str(), 1);
+  ::setenv("PAPERBOAT_RUNTIME_DIR", (root / "run").c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
+  const fs::path program = fake_paperboat(root / "paperboat", "build");
+  const UsePaperboat paperboat(program);
+  REQUIRE(pack_with(program, src, pst).value("ok", false));
+
+  using core::StationManager;
+  const auto until = [](const auto& done) {
+    for (int i = 0; i < 200 && !done(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    return done();
+  };
+  const int port = StationManager::find_free_port(23000, 23999);
+  core::StationRunOptions opts;
+  opts.port = port;
+  opts.unused = std::chrono::seconds(1);
+  std::atomic<bool> ended = false;
+  std::thread old([&] {
+    StationManager::run_station(pst, opts);
+    ended = true;
+  });
+  const int newer = core::ProcessRunner::run_detached({"sleep", "60"});  // the process that starts the new one
+  CHECK(until([&] { return StationManager::is_port_listening(port); }));
+  std::this_thread::sleep_for(std::chrono::seconds(2));
+  CHECK_FALSE(ended);  // no window is on it, but there is no other
+
+  const int window = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(static_cast<uint16_t>(port));
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  CHECK(::connect(window, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+  core::StartingStation start{.name = "tiny",
+                              .dir = pst,
+                              .port = port + 1,
+                              .pid = newer,
+                              .state = "starting",
+                              .stage = "waiting",
+                              .started_at_ms = 0,
+                              .updated_at_ms = 0,
+                              .error = {},
+                              .package_path = pst,
+                              .package_sha256 = std::string(64, '0')};
+  StationManager::write_start_record(start);
+  std::ofstream(StationManager::runtime_record_path(port + 1)) << "{}";  // it is up
+  std::this_thread::sleep_for(std::chrono::seconds(2));
+  CHECK_FALSE(ended);  // a window is on the old one
+  ::close(window);
+  CHECK(until([&] { return ended.load(); }));
+  CHECK_FALSE(StationManager::is_port_listening(port));
+
+  if (!ended) StationManager::free_port(port);
+  old.join();
+  core::ProcessRunner::kill_pgid(newer);
+  for (const auto& [name, v] : was) v ? (void)::setenv(name.c_str(), v->c_str(), 1) : (void)::unsetenv(name.c_str());
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("a --port that is not a port number is an error, not an uncaught exception (#191)") {
   const fs::path cli = find_cli();
   REQUIRE(fs::is_regular_file(cli));

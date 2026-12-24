@@ -87,6 +87,9 @@ struct StationRunOptions {
   std::string results = "";  // --results <file>: a headless run's results file there (simplicial#465)
   std::string command = "";  // the command line, as the record names it
   bool by_itself = false;  // nobody asked for this start (a flow was opened): see starts_by_itself
+  // A package's station that a newer export has taken the place of (superseded) ends once nothing has been connected to
+  // it for this long: more than a page takes to load again, and than a run goes on with nobody there (SharedRuns)
+  std::chrono::milliseconds unused = std::chrono::minutes(1);
 };
 
 enum class StationKind { Cpp, Python, Julia, Unknown };
@@ -178,6 +181,8 @@ class StationManager {
   // Port inspection & cleanup
   static bool is_port_listening(int port);
   static int find_pid_by_port(int port);
+  // Whether a page or a program is connected to what listens on `port`; true where that can't be told (Windows).
+  static bool has_clients(int port);
   static bool free_port(int port, int timeout_ms = 2000);
   /** Stops a user unit only when its main process is `ours` (a record of ours names it); false otherwise. */
   static bool stop_user_service(const std::string& unit_name, int ours);
@@ -189,6 +194,7 @@ class StationManager {
   static void register_running_station(const RunningStation& station);
   static void unregister_running_station(int port);
   static std::vector<RunningStation> list_running_stations();
+  static bool page_server_running();  // one with a record (RunningStation::page), so not one that has taken its away
   // Stations being started (runtime_dir()/starting-<pid>.json), dead or stale ones pruned: a record
   // whose process is gone, or a failed one older than a minute.
   static std::filesystem::path start_record_path(int pid);
@@ -200,6 +206,9 @@ class StationManager {
   static bool update_start_stage(int port, std::string_view stage, int pid);
   static void remove_start_record(int pid);
   static std::vector<StartingStation> list_starting_stations();
+  // Whether the station of a later start is up from another export at the same path: every window that opens the package
+  // is given that one, never this one again (#657).
+  static bool superseded(const StartingStation& start);
   // `paperboat status --json` and the web host's /__paperboat/status: every station starting or
   // running, `{ "stations": [{ name, state, stage?, elapsed, port, url?, error? }] }`. `filter`: a
   // name or port; empty, all.
@@ -309,7 +318,6 @@ class StationManager {
   static bool start_app(int port = 30471, const std::string& host = "127.0.0.1", bool daemon = false,
                         const std::filesystem::path& folder = {}, const std::filesystem::path& open = {});
   static bool stop_app(int port = 30471);
-  static bool restart_app(int port = 30471, const std::string& host = "127.0.0.1");
   static bool build_app();
   // A window on the flow `file` of the hub or folder `root`, in the Simplicial `paperboat app open` runs there (started
   // when none does, on `port` when given; none is stopped), at `?open=` the flow, as a file picked in the hub tree

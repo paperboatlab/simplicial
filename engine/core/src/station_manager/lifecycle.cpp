@@ -395,6 +395,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
                             const std::vector<std::pair<std::string, std::string>>& env) {
     last_error.clear();
     std::atomic<bool> up = false, over = false;
+    std::stop_source stop;
     std::thread watch([&] {
       while (!over && !up) {
         std::error_code ec;
@@ -405,8 +406,23 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
           std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
       }
+      // A package's station that a newer export took the place of: ended when no window is on it any more (#657). A run
+      // from the command line has none, and ends by itself.
+      auto used = std::chrono::steady_clock::now(), next = used + opts.unused / 12;
+      while (!over && !opts.run && !start.package_path.empty()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        const auto now = std::chrono::steady_clock::now();
+        if (now < next) continue;
+        next = now + opts.unused / 12;
+        if (!superseded(start) || has_clients(port)) used = now;
+        if (now - used < opts.unused) continue;
+        std::cout << "a newer " << start.package_path.filename().string() << " is running: stopping this one"
+                  << std::endl;
+        stop.request_stop();
+        return;
+      }
     });
-    const int code = ProcessRunner::run_stream(args, cwd, env, log_cb);
+    const int code = ProcessRunner::run_stream(args, cwd, env, log_cb, stop.get_token());
     over = true;
     watch.join();
     came_up = up;

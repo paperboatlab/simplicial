@@ -56,6 +56,10 @@ class ProcessRunner {
                           const std::vector<std::pair<std::string, std::string>>& env = {},
                           const std::filesystem::path& log_file = {});
 
+  // For a server, now and then: takes away its run_detached children that have ended. Until then each is a zombie, which
+  // every other process takes for alive (#616). Their exit status is gone with it.
+  static void reap_detached();
+
   // Check if a process PID is currently alive. A child of ours that has exited is not, though nobody has waited for it
   // yet; it is left as it is (its exit status, its pid) for whoever does.
   static bool is_alive(int pid);

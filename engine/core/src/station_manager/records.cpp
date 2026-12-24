@@ -229,6 +229,21 @@ std::vector<RunningStation> StationManager::list_running_stations() {
   return result;
 }
 
+bool StationManager::page_server_running() {
+  std::error_code ec;
+  for (const auto& entry : fs::directory_iterator(runtime_dir(), ec)) {
+    const fs::path path = entry.path();
+    std::string text;
+    if (!path.filename().string().starts_with("station-") || path.extension() != ".json" || !read_record(path, text))
+      continue;
+    const json doc = json::parse(text, nullptr, /*allow_exceptions=*/false);
+    if (!doc.is_object() || !doc.contains("page") || doc["page"] != true) continue;
+    if (doc.contains("pid") && doc["pid"].is_number_integer() && ProcessRunner::is_alive(doc["pid"].get<int>()))
+      return true;
+  }
+  return false;
+}
+
 namespace {
 int64_t now_ms() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
@@ -376,6 +391,18 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
     return std::tie(a.started_at_ms, a.updated_at_ms) < std::tie(b.started_at_ms, b.updated_at_ms);
   });
   return out;
+}
+
+bool StationManager::superseded(const StartingStation& start) {
+  std::error_code ec;
+  const fs::path package = fs::weakly_canonical(start.package_path, ec);
+  if (ec || package.empty()) return false;
+  return std::ranges::any_of(list_starting_stations(), [&](const StartingStation& later) {
+    std::error_code each;
+    return later.started_at_ms > start.started_at_ms && later.state != "failed" && !later.package_path.empty() &&
+           later.package_sha256 != start.package_sha256 && fs::weakly_canonical(later.package_path, each) == package &&
+           fs::exists(runtime_record_path(later.port), each);
+  });
 }
 
 std::string StationManager::status_json(std::string_view filter) {
