@@ -638,6 +638,10 @@ function annotated(name: string, direct = false) {
   return doc;
 }
 
+/** Where the hub's unsaved work is kept, and where an older version kept every folder's. */
+const KEPT = "simplicial.autosave:scratchpad:hub:one";
+const KEPT_BEFORE = "simplicial.autosave:scratchpad";
+
 async function ordinary(t: TestContext, seed: StationFlow) {
   const w = await windows(t, seed);
   t.after(() => assert.deepEqual(w.errors, []));
@@ -718,7 +722,7 @@ test("late Save keeps the newer value dirty through a rename and live join", { s
   await setValue(a, "y", "73");
   const first = await duringSave(a, () => setValue(a, "y", "87"));
   const dirty = await a.locator(".pg-flow .dirty").count();
-  const autosave = await a.evaluate(() => localStorage.getItem("simplicial.autosave:scratchpad"));
+  const autosave = await a.evaluate((key) => localStorage.getItem(key), KEPT);
   assert.equal(dirty, 1);
   assert.ok(autosave);
   assert.deepEqual(JSON.parse(autosave).project, doc("hold", 87));
@@ -729,7 +733,7 @@ test("late Save keeps the newer value dirty through a rename and live join", { s
   await a.keyboard.press("Escape");
   await rename(a, "hold", "changed");
   await save(a, disk, doc("changed", 87));
-  assert.equal(await a.evaluate(() => localStorage.getItem("simplicial.autosave:scratchpad")), null);
+  assert.equal(await a.evaluate((key) => localStorage.getItem(key), KEPT), null);
   const c = await fresh();
   await c.goto(url);
   await row(c, "changed").waitFor();
@@ -792,7 +796,7 @@ test("ordinary Save refuses a removed variable still in use and Undo restores th
   assert.equal(await a.locator(".pg-flow .dirty").count(), 1);
   const draft = annotated("changed");
   draft.variables?.shift();
-  const auto = await a.evaluate(() => localStorage.getItem("simplicial.autosave:scratchpad"));
+  const auto = await a.evaluate((key) => localStorage.getItem(key), KEPT);
   assert.ok(auto);
   assert.deepEqual(JSON.parse(auto).project, draft);
   await a.keyboard.press(shortcut("z"));
@@ -800,7 +804,7 @@ test("ordinary Save refuses a removed variable still in use and Undo restores th
 });
 
 const autosave = (p: Page): Promise<StationFlow | undefined> =>
-  p.evaluate(() => JSON.parse(localStorage.getItem("simplicial.autosave:scratchpad") ?? "null")?.project);
+  p.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null")?.project, KEPT);
 
 async function restoreDraft(p: Page, expected: StationFlow) {
   await p.reload();
@@ -843,19 +847,21 @@ for (const replace of [true, false]) {
     };
     await a.keyboard.press(shortcut("s"));
     await refused();
-    // Old drafts contain only the document, time and name.
+    // Old drafts contain only the document, time and name; they come back as a new flow, which has no file to replace.
     if (!replace)
-      await a.evaluate((project) => {
-        localStorage.setItem(
-          "simplicial.autosave:scratchpad",
-          JSON.stringify({ project, savedAt: Date.now(), name: "same.psf" }),
-        );
-      }, draft);
+      await a.evaluate(
+        ({ project, kept, before }) => {
+          localStorage.removeItem(kept);
+          localStorage.setItem(before, JSON.stringify({ project, savedAt: Date.now(), name: "same.psf" }));
+        },
+        { project: draft, kept: KEPT, before: KEPT_BEFORE },
+      );
+    const write = button(a, replace ? "Replace" : "Save");
     await restoreDraft(a, draft);
     await a.keyboard.press(replace ? shortcut("s") : shortcut("Shift+s"));
-    await button(a, "Replace").waitFor();
+    await write.waitFor();
     if (!replace) await a.getByLabel("File name", { exact: true }).fill("recovered");
-    await button(a, replace ? "Replace" : "Save").click();
+    await write.click();
     await refused();
     await restoreDraft(a, draft);
     await b.goto(url);
@@ -871,7 +877,7 @@ for (const replace of [true, false]) {
     // The last use alone, either a block formula or a subsystem value,
     // still blocks the write after repairing the global formula and x.
     await a.keyboard.press(shortcut("s"));
-    await button(a, "Replace").click();
+    await write.click();
     const field = replace ? "y.value" : "inner.localGain";
     await a.getByText(`${field} still uses "${name}"`, { exact: false }).first().waitFor();
     assert.deepEqual(posts, []);
@@ -891,10 +897,10 @@ for (const replace of [true, false]) {
       repaired.flow.groups[0].values = { localGain: 52 };
     }
     await a.keyboard.press(shortcut("s"));
-    await button(a, "Replace").waitFor();
+    await write.waitFor();
     if (!replace) await a.getByLabel("File name", { exact: true }).fill("recovered");
     const reply = fileReply(a);
-    await button(a, replace ? "Replace" : "Save").click();
+    await write.click();
     assert.equal((await reply).status(), 200);
     await a.locator(".pg-flow .dirty").waitFor({ state: "hidden" });
     assert.equal(await autosave(a), undefined);
@@ -1529,21 +1535,25 @@ test("an older draft without the file's own records cannot replace a file", { sk
   await setValue(a, "y", "82");
   await waitFor("the kept edit", async () => (await autosave(a))?.flow.nodes[2].params?.value === 82);
   // 0.9.0 kept only what its canvas showed, and nothing said that the rest was missing (#630).
-  await a.evaluate(() => {
-    const key = "simplicial.autosave:scratchpad";
-    const { name, savedAt, project } = JSON.parse(localStorage.getItem(key) ?? "null");
-    delete project.ui;
-    delete project.note;
-    delete project.flow.note;
-    delete project.flow.nodes[0].note;
-    delete project.flow.edges[0].tag;
-    localStorage.setItem(key, JSON.stringify({ name, savedAt, project }));
-  });
+  await a.evaluate(
+    ([kept, before]) => {
+      const { name, savedAt, project } = JSON.parse(localStorage.getItem(kept) ?? "null");
+      localStorage.removeItem(kept);
+      delete project.ui;
+      delete project.note;
+      delete project.flow.note;
+      delete project.flow.nodes[0].note;
+      delete project.flow.edges[0].tag;
+      localStorage.setItem(before, JSON.stringify({ name, savedAt, project }));
+    },
+    [KEPT, KEPT_BEFORE],
+  );
   for (let reload = 0; reload < 2; reload++) {
     await a.reload();
     await button(a, "Restore").click();
     await a.locator(".pg-flow .dirty").waitFor();
     await a.keyboard.press(shortcut("s"));
+    await a.getByLabel("File name", { exact: true }).fill("same"); // the file it was of: a new flow names none
     await button(a, "Replace").click();
     await a
       .getByText(/Save a copy under a new name/)
@@ -1553,7 +1563,6 @@ test("an older draft without the file's own records cannot replace a file", { sk
     assert.ok(await autosave(a));
   }
   await a.keyboard.press(shortcut("s"));
-  await button(a, "Replace").waitFor();
   await a.getByLabel("File name", { exact: true }).fill("copy");
   const accepted = fileReply(a);
   await button(a, "Save").click();
@@ -1572,21 +1581,25 @@ test("an older expanded linked draft can be rescued but cannot replace a file", 
   await rename(a, "hold", "changed");
   await a.locator(".pg-flow .dirty").waitFor();
   // Before linked drafts included the file, only the expanded editor view survived.
-  await a.evaluate(() => {
-    const key = "simplicial.autosave:scratchpad";
-    const { name, savedAt, expanded, project } = JSON.parse(localStorage.getItem(key) ?? "null");
-    const { paperboat, station, variables, run } = project;
-    localStorage.setItem(
-      key,
-      JSON.stringify({ name, savedAt, project: { paperboat, station, variables, run, flow: expanded } }),
-    );
-  });
+  await a.evaluate(
+    ([kept, before]) => {
+      const { name, savedAt, expanded, project } = JSON.parse(localStorage.getItem(kept) ?? "null");
+      const { paperboat, station, variables, run } = project;
+      localStorage.removeItem(kept);
+      localStorage.setItem(
+        before,
+        JSON.stringify({ name, savedAt, project: { paperboat, station, variables, run, flow: expanded } }),
+      );
+    },
+    [KEPT, KEPT_BEFORE],
+  );
   for (let reload = 0; reload < 2; reload++) {
     await a.reload();
     await button(a, "Restore").click();
     await row(a, "changed").waitFor();
     await a.locator(".pg-flow .dirty").waitFor();
     await a.keyboard.press(shortcut("s"));
+    await a.getByLabel("File name", { exact: true }).fill("same"); // the file it was of: a new flow names none
     await button(a, "Replace").click();
     await a
       .getByText(/Save a copy under a new name/)
@@ -1596,7 +1609,6 @@ test("an older expanded linked draft can be rescued but cannot replace a file", 
     assert.ok(await autosave(a));
   }
   await a.keyboard.press(shortcut("s"));
-  await button(a, "Replace").waitFor();
   await a.getByLabel("File name", { exact: true }).fill("copy");
   const accepted = fileReply(a);
   await button(a, "Save").click();

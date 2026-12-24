@@ -3,15 +3,18 @@ import { test } from "node:test";
 import type { Graph, ObjectDef, Overrides, StationFlow0 } from "../src/protocol.ts";
 import {
   applyOverrides,
+  autosaveKey,
   besidePath,
   buildProject,
   diff,
   keptParts,
+  keptWork,
   mergeOverrides,
   opened,
   parseFlow,
   PROJECT_VERSION,
   relPath,
+  saveAutosave,
   upgrade,
   type Now,
   type Starter,
@@ -361,4 +364,36 @@ test("a key __proto__ in a file's overrides is a key, not the object's prototype
   assert.deepEqual(Object.keys(d.variables ?? {}), ["__proto__"]);
   assert.deepEqual(Object.keys(d.objects ?? {}), ["__proto__"]);
   assert.equal(JSON.stringify(d), '{"variables":{"__proto__":5},"objects":{"__proto__":{"props":{"a":2}}}}');
+});
+
+test("unsaved work is kept for its station and its hub or folder; an older version's, for any of them", () => {
+  const store = new Map<string, string>();
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, String(v)),
+      removeItem: (k: string) => void store.delete(k),
+    },
+  });
+  const places = [{ folder: "/bench" }, { folder: "/rig" }, { hub: "furuta" }, { hub: "/bench" }, null];
+  const keys = places.map((at) => autosaveKey("scratchpad", at));
+  assert.equal(new Set([...keys, autosaveKey("cart-pole", null)]).size, places.length + 1);
+  const work = {
+    name: "live.psf",
+    savedAt: 1,
+    project: buildProject({ station: { name: "scratchpad" }, flow, overrides: {}, variables: [], run: {} }),
+  };
+  const [bench, rig, , , none] = keys;
+
+  saveAutosave(bench, work);
+  assert.equal(keptWork("scratchpad", bench)?.from, bench);
+  assert.equal(keptWork("scratchpad", rig), undefined);
+  saveAutosave(none, work); // a window with neither: its own, and no folder's
+  assert.equal(keptWork("scratchpad", none)?.from, none);
+  assert.equal(keptWork("scratchpad", rig), undefined);
+
+  store.set(none, JSON.stringify(work)); // as an older version wrote it
+  assert.deepEqual(keptWork("scratchpad", rig), { work, from: none });
+  assert.equal(keptWork("scratchpad", bench)?.from, bench, "its own comes first");
+  assert.equal(keptWork("cart-pole", rig), undefined);
 });
