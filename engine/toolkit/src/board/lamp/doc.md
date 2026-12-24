@@ -4,7 +4,7 @@ Light up when a value passes a limit.
 
 The Lamp block compares `in` with `threshold` and lights while the condition holds. With the defaults it lights above 0.5, so a condition from a [[compare]] or an [[and]] lights it. `op` chooses another comparison.
 
-With `latch` on, the lamp stays lit from the first time on until the run ends, however short that time was. It says *armed* before and *tripped* after.
+With `latch` on, the lamp stays lit from the first time on until the run ends, however short that time was. It says *ARMED* before and *TRIPPED* after.
 
 `y` is 1 while the lamp is lit, so the flow can act on it.
 
@@ -18,9 +18,9 @@ The temperature swings between 23 °C and 33 °C, once every 4 s. Both lamps lig
 
 | Time | Temperature | `now` | `ever` |
 |---|---|---|---|
-| 0 s | 28 °C | *off* | *armed* |
-| 1 s | 33 °C | *on* | *tripped* |
-| 3 s | 23 °C | *off* | *tripped* |
+| 0 s | 28 °C | *OFF* | *ARMED* |
+| 1 s | 33 °C | *ON* | *TRIPPED* |
+| 3 s | 23 °C | *OFF* | *TRIPPED* |
 
 ## Inputs
 
@@ -35,7 +35,7 @@ The temperature swings between 23 °C and 33 °C, once every 4 s. Both lamps lig
 - `threshold`: The limit. It can follow a tunable variable during the run.
 - `op`: The comparison, with `in` on the left and `threshold` on the right.
 - `latch`: When on, the lamp stays lit until the run ends.
-- `label`: The text above the lamp. When it is empty, the block's name stands there.
+- `label`: The name under the lamp. When it is empty, the block's own name stands there.
 - `color`: `signal` lights in the colour of the app, `danger` in red.
 
 ## Tips

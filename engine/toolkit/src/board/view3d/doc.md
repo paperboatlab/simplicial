@@ -3,7 +3,7 @@ Show the station's scene on the Board.
 ## Description
 
 > [!warning] Known fault
-> The setting `grid` has no effect. The floor shows when **Grid** on the Station page is on.
+> The setting `grid` has no effect: the Board shows the floor either way. To see the scene without it, turn **Grid** off on the Station page.
 
 The 3D view block puts the scene of the Station page on the Board, so that you see the objects move beside the curves. It has no ports and needs no wire. It draws every object of the station, and turns and zooms like the Station page.
 

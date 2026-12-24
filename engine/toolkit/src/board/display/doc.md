@@ -10,7 +10,7 @@ Any value can go in:
 |---|---|
 | a number | the number, rounded to four decimals |
 | a text | the text |
-| a vector | its first numbers and how many there are; a larger instrument shows more |
+| a vector | its first numbers, each after its place counted from 0, and how many there are; a larger instrument shows more |
 | a matrix | its size and its first numbers, on a large instrument as a table |
 | points | the first points and how many there are |
 
@@ -24,7 +24,7 @@ Any value can go in:
 |---|---|---|
 | `number` | the number 21.456789 | *21.4568* |
 | `text` | the text `ready` | *ready* |
-| `vector` | the numbers from 0 to 9 | *0, 1, 2, 3, 4, 5, …* and *10 vector* |
+| `vector` | the numbers from 0 to 9 | *0: 0.0000, 1: 1.0000, 2: 2.0000, …* and *10 vector* |
 
 ## Inputs
 

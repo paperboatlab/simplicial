@@ -54,7 +54,7 @@ The parameter `inputs` sets how many there are. With its default:
 
 ## Tips
 
-- With **+** on the Scope you add a signal without a wire.
+- To add a signal from the Board, choose **+ tap** under **⋯** on the Scope and pick an output. Simplicial draws the wire, and adds an input when none is free.
 - A Scope draws numbers. A text or a matrix has to go to a [[reference/blocks/board/display|Display]].
 
 ## See also
