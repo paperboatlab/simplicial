@@ -34,7 +34,7 @@ function Frame({ id, data, selected }: NodeProps<GroupNode>) {
           aria-label="Collapse"
           onClick={() => update(id, { collapsed: true })}
         >
-          <Icon name="chevron-down" size={14} />
+          <Icon name="chevron-down" />
         </button>
         <input
           className="frame-label nodrag"

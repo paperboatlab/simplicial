@@ -90,7 +90,7 @@ export function SelectionDialog(p: Props) {
   const unfold = (m: "comment" | "group", label: string) => (
     <MenuKey size="sm" kind="quiet" menu={label} items={menus[m]} menuClassName="sel-pop">
       {label}
-      <Icon name="chevron-down" size={12} />
+      <Icon name="chevron-down" />
     </MenuKey>
   );
   return (

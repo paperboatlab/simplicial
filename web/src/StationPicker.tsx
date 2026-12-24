@@ -92,7 +92,7 @@ export function StationPicker({
           return (
             <PickRow
               key={f.url ?? `package:${f.path}`}
-              glyph={<Icon name={f.url ? "a-station" : "file-zip"} size={20} />}
+              glyph={<Icon name={f.url ? "a-station" : "file-zip"} />}
               name={f.version ? `${f.name} ${f.version}` : f.name}
               line={where}
               fact={f.url === current ? "this page" : undefined}
@@ -105,7 +105,7 @@ export function StationPicker({
           recentPst.map((p) => (
             <PickRow
               key={p}
-              glyph={<Icon name="file-zip" size={20} />}
+              glyph={<Icon name="file-zip" />}
               name={baseName(p)}
               line=".pst, opened lately"
               title={p}
