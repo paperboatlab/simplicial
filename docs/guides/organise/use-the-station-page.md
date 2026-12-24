@@ -37,7 +37,7 @@ A notification tells you when the station of the flow isn't in the hub. The flow
 | A station that runs, or a package you had open lately | **Choose a station…** | Pick it in the list |
 | A station in a `.pst` file | **Open .pst…** | Pick the file |
 
-The window changes to that station and shows its page. A flow that is open asks about unsaved changes first.
+The window asks about unsaved changes, then changes to that station. A package opens with its station page. A station that was running already opens with its starting flow.
 
 **Choose a station…** also takes an address, such as `51302` or `localhost:51302`. Use it for a station that you started in a terminal with `paperboat run`, which prints the address.
 
