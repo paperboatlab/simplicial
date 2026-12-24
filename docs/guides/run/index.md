@@ -34,8 +34,8 @@ The run settings say how long a run lasts, how large its steps are and which sol
 
 | Command | Description |
 | --- | --- |
-| `simplicial run <flow.psf>` | Run a flow without a window |
-| `simplicial toolkit install <name>` | Install a toolkit |
+| `paperboat run <flow.psf>` | Run a flow without a window |
+| `paperboat package install <name>` | Install the package of a toolkit |
 | `paperboat open <flow.psf>` | Open a flow in a window |
 
 [[reference/commands|Commands]] has all of them.

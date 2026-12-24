@@ -1,42 +1,64 @@
 # Run and replay a flow
 
-Use this to compute a flow and look back over the run.
-
-1. Press {kbd}`Ctrl R`, or **Run** in the run controls.
-2. Wait for the run line to finish.
-3. Press play on the run line, or drag the line.
-4. Press {kbd}`Esc` to leave the replay.
-
-By default the run goes as fast as it can. The Scope, the Board and the Station then show where it ended, and the replay plays it back.
+A run computes what a flow does over time, as fast as your computer can. Afterwards you play it back at any speed, stop where something interesting happens, and read every signal at that moment. This page uses the motor of [[getting-started|Getting started]].
 
 > [!note] Picture: simplicial-run-and-replay-controls
 > **Shows:** the run controls, open, after a run, with the replay paused.
-> **State:** `motor-speed.psf` run once; the replay paused at 2 s of 10 s; the pointer on the run controls.
-> **Labels:** 1 Run, 2 the replay key, 3 the line of the replay, 4 the replay's speed, 5 the solver, 6 More
-> **Crop:** the run controls.
-> **Alt:** The run controls after a run, with the replay at 2 s.
-> **Caption:** After a run the same controls play it back.
+> **State:** `motor-speed.psf` (beside [[getting-started]]) run once; the replay paused at 1.8 s of 10 s; the pointer on the run controls.
+> **Labels:** 1 Run, 2 the replay key, 3 the line of the replay, 4 the replay's speed, 5 the solver and the clock step, 6 the ⋮ menu
+> **Crop:** the run controls and a little of the canvas above them.
+> **Alt:** The run controls after a run, with the replay at 1.8 s.
+> **Caption:** The run controls stand at the foot of the window. After a run they play it back.
 
-## Variations
+## Run a flow
 
-- In a replay, {kbd}`←` and {kbd}`→` step one sample, {kbd}`Home` and {kbd}`End` jump to the ends, {kbd}`Space` plays.
-- Choose the replay speed: 0.1× to 10×, or **Custom…** from 0.1× to 100×. **Loop the replay** is under **More**.
-- To watch a run as it goes, set the speed to 0.1×, 0.5×, **1× (real time)**, 2× or 10×. A new speed applies at once.
-- Set the length under **More**. ∞ runs until cancelled.
-- A run is paced in real time even at **max** when it must be worked or heard: a **Key**, **Key Hold**, **Switch**, **Choice** or **Speaker** block, a tunable variable, or an endless run. The Console says why.
-- A flow with no Scope replays the Station's moves. A long run keeps them within 20 000 frames or about 64 MB, thinned evenly; **More** says so.
-- The replay speed and loop you pick stay for the next replay.
+Press {kbd}`Ctrl R`. You can also point at the run controls at the foot of the window, which open, and press **Run**.
 
-## If it doesn't work
+The ten seconds of the motor take a small fraction of a second to compute. The controls then show a tick and the length of the run, and the Scope on the Board ({kbd}`Alt 3`) shows the whole curve. {kbd}`Esc` or **Stop** ends a run early; what was computed until then stays.
 
-- {kbd}`Esc` cancels a run.
-- A run that failed says why in the run controls. It replays up to where it stopped.
-- *Queued* means another run is using a shared station. **Cancel** takes yours out of the queue.
-- *This station waits for you to start it*: see [[concepts/trust-and-starting-stations]].
-- The reason can be a block, a run setting the station refused, or a station that ran out of memory.
-- A run that plotted nothing and moved nothing has nothing to replay.
+## Play the run back
+
+Press the play key beside **Run** to see the run at the speed of a real motor. The curves on the Board are drawn as they arose, and numbers, lamps and the 3D scene move with them. The list beside the line sets the speed of the replay, from a tenth of real time to ten times as fast. **Custom…** takes any speed up to 100×.
+
+To go to one moment, drag the point on the line. At 1.8 s, for example, the motor is at its highest speed, 101.7 rad/s. After a click on the line, these keys work too:
+
+| Key | What it does |
+| --- | --- |
+| {kbd}`←` {kbd}`→` | Go back or forward by one sample |
+| {kbd}`Home` {kbd}`End` | Go to the beginning or to the end |
+| {kbd}`Space` | Play or pause |
+| {kbd}`Esc` | Leave the replay and show the end of the run again |
+
+**Loop the replay**, in the menu {menu}`⋮` of the run controls, starts again at the beginning each time the end is reached.
+
+## Watch a flow while it runs
+
+Choose a speed before you run, for example **1×**, and the run keeps pace with the clock on the wall. You can change the speed while it goes, and **max** computes the rest at once.
+
+Some flows run in real time without being asked, because a person takes part:
+
+- a flow with a [[reference/blocks/board/switch|Switch]] or a [[reference/blocks/board/choice|Choice]], which you work on the Board, or with a [[reference/blocks/board/speaker|Speaker]];
+- a flow with a [[guides/write/use-variables|tunable variable]], which you can change during the run;
+- a flow that runs until you stop it.
+
+The [Console](pb:paperboat/reference/interface) then says why, for example *running live, in real time: the flow has interactive blocks (Switch)*.
+
+## Set how long it runs
+
+Open {menu}`⋮` in the run controls and type the seconds after **for**. The key **∞** beside it makes a run that goes on until you stop it. The flow keeps the length in its file, together with the other [[guides/run/change-run-settings|run settings]].
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+| --- | --- |
+| **Run** is grey | Point at it to read why. Often the flow is empty, has no station, or has a block that its station doesn't know |
+| The run controls say that a block failed | Open the Console. It names the block and the reason; a click on the name shows the block on the canvas. The replay goes up to the moment of the failure |
+| There is no replay key | The run recorded nothing. Wire the signal to a [[reference/blocks/board/scope\|Scope]] and run again |
+| The 3D scene moves in jumps in the replay of a long run | The replay keeps 20 000 pictures of the scene at most, spread over the whole run. Run a shorter time |
+| The controls say **Queued** | In a shared hub, somebody else's run comes first. Yours starts after it, or press **Cancel** |
 
 ## See also
 
-- [[guides/see-results/plot-with-the-scope]]
-- [[guides/run/change-run-settings]]
+- **Topics:** [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]], [[guides/run/change-run-settings|Change the run settings]], [[guides/see-results/save-results|Save results to a file]]
+- **Concepts:** [[concepts/runs-and-results|Runs and results]]
+- **Reference:** [[reference/shortcuts|Keyboard shortcuts]]

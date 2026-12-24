@@ -19,7 +19,7 @@ If you know Simulink, you know most of Simplicial already: blocks, wires, subsys
 | Model settings, solver pane | [[guides/run/change-run-settings\|Run settings]] |
 | Sample time colours | {menu}`View > Sample times` |
 | To Workspace, From Workspace | [[guides/see-results/record-and-play-signals\|To series and From series]], with a results file |
-| `sim("model")` | `simplicial run` in a terminal: [[guides/run/run-from-the-command-line\|Run a flow from the terminal]] |
+| `sim("model")` | `paperboat run` in a terminal: [[guides/run/run-from-the-command-line\|Run a flow from the terminal]] |
 | Toolbox | [[guides/run/install-toolkits\|Toolkit]] |
 
 ## Blocks
