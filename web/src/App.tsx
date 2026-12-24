@@ -146,6 +146,7 @@ import { saveBody, savedText, whyNoResults, type ResultsChoice } from "./saveRes
 import { fidelity, runTakes } from "./runNotch.ts";
 import { Toolkits } from "./Toolkits.tsx";
 import {
+  FLOW_EXISTS,
   clearRecent,
   writeFlowText,
   listSubsystems,
@@ -2384,8 +2385,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             setNodes={setNodes}
             lock={lock}
             onClose={() => setMaskOf(null)}
-            onSave={(path) =>
-              savePss(maskOf, path).catch((e) => {
+            onSave={(path, replace) =>
+              savePss(maskOf, path, replace).catch((e) => {
+                if (e.msg === FLOW_EXISTS) return "taken" as const;
                 failed("simplicial.msg.not-saved", e, { name: path });
                 return null;
               })

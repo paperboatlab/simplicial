@@ -1107,19 +1107,23 @@ TEST_CASE("Save results asks before it replaces a file, refuses a read-only one 
     CHECK_FALSE(left_over(at.parent_path()));
   }
 
-  // create=1, an import whose picker didn't say Replace: a flow that came in under the name is refused and left (#659)
-  CHECK(post("new%2Fin.psf&create=1", "imported").starts_with("HTTP/1.1 200"));
-  CHECK(text(root / "ws" / "new" / "in.psf") == "imported");
-  CHECK(said(post("new%2Fin.psf&create=1", "another"), 409, "simplicial.msg.flow-exists"));
-  CHECK(text(root / "ws" / "new" / "in.psf") == "imported");
-  CHECK_FALSE(left_over(root / "ws" / "new"));
-  CHECK(post("new%2Fin.psf", "replaced").starts_with("HTTP/1.1 200"));
-  CHECK(text(root / "ws" / "new" / "in.psf") == "replaced");
+  // create=1, an import whose picker didn't say Replace (#659) or a subsystem saved as a .pss: a file that is there is
+  // refused and left
+  for (const std::string name : {"in.psf", "in.pss"}) {
+    const fs::path at = root / "ws" / "new" / name;
+    CHECK(post("new%2F" + name + "&create=1", "imported").starts_with("HTTP/1.1 200"));
+    CHECK(text(at) == "imported");
+    CHECK(said(post("new%2F" + name + "&create=1", "another"), 409, "simplicial.msg.flow-exists"));
+    CHECK(text(at) == "imported");
+    CHECK_FALSE(left_over(at.parent_path()));
+    CHECK(post("new%2F" + name, "replaced").starts_with("HTTP/1.1 200"));
+    CHECK(text(at) == "replaced");
+  }
   // two servers on one hub asked for the same new name at once: one says it is saved, and the file is that one's
   const int second = port + 1000;
   const int other = serve(second);
-  for (int i = 0; i < 20; ++i) {
-    const std::string name = "both" + std::to_string(i) + ".psf";
+  for (int i = 0; i < 40; ++i) {
+    const std::string name = "both" + std::to_string(i) + (i % 2 ? ".pss" : ".psf");
     const std::string route = "/__paperboat/hub/file?folder=" + (root / "ws").string() + "&create=1&path=" + name;
     auto theirs = std::async(std::launch::async, [&] { return answer_of(second, "POST", route, "theirs"); });
     const std::string ours = answer_of(port, "POST", route, "ours");
