@@ -37,5 +37,5 @@ The motor turns at 15.2 rad/s half a second later and comes close to 24 rad/s:
 
 ## See also
 
-- **Topics:** [[tutorials/closed-loop-control|Closed-loop control]]
+- **Topics:** [[tutorials/closed-loop-control|Tune a motor controller]]
 - **Blocks:** [[ramp]], [[pulse]], [[constant]], [[transfer_fn]]

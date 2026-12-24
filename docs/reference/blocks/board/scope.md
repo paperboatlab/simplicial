@@ -54,10 +54,10 @@ The parameter `inputs` sets how many there are. With its default:
 
 ## Tips
 
-- To add a signal from the Board, choose **+ tap** under **⋯** on the Scope and pick an output. Simplicial draws the wire, and adds an input when none is free.
+- To add a signal from the Board, choose **+ tap** under the Scope and pick an output. On a small Scope it is under **⋯**. Simplicial draws the wire, and adds an input when none is free.
 - A Scope draws numbers. A text or a matrix has to go to a [[reference/blocks/board/display|Display]].
 
 ## See also
 
-- **Topics:** [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]], [[reference/shortcuts|Shortcuts]]
+- **Topics:** [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]], [[reference/shortcuts|Keyboard shortcuts]]
 - **Blocks:** [[reference/blocks/board/graph|Graph]], [[reference/blocks/signal/fft|FFT]], [[reference/blocks/base/mux|Mux]], [[reference/blocks/board/display|Display]]

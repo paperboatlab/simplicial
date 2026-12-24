@@ -64,5 +64,5 @@ How far it goes depends on `anti_windup`:
 
 ## See also
 
-- **Topics:** [[tutorials/closed-loop-control|Closed-loop control]]
+- **Topics:** [[tutorials/closed-loop-control|Tune a motor controller]]
 - **Blocks:** [[transfer_fn]], [[integrator]], [[derivative]], [[saturation]], [[sum]]

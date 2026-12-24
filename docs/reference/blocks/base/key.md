@@ -39,5 +39,5 @@ The page of the [[reference/blocks/board/switch|Switch]] shows a flow that you w
 
 ## See also
 
-- **Topics:** [[guides/see-results/use-the-board|Arrange the Board]], [[guides/run/run-and-replay|Run and replay]]
+- **Topics:** [[guides/see-results/use-the-board|Arrange the Board]], [[guides/run/run-and-replay|Run and replay a flow]]
 - **Blocks:** [[reference/blocks/board/switch|Switch]], [[reference/blocks/base/key_hold|Key Hold]], [[reference/blocks/step/when|When]]

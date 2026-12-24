@@ -22,5 +22,5 @@ The page of the [[switch]] shows a flow that you work by hand while it runs.
 
 ## See also
 
-- **Topics:** [[guides/see-results/use-the-board|Arrange the Board]], [[guides/run/run-and-replay|Run and replay]]
+- **Topics:** [[guides/see-results/use-the-board|Arrange the Board]], [[guides/run/run-and-replay|Run and replay a flow]]
 - **Blocks:** [[switch]], [[key]], [[integrator]]

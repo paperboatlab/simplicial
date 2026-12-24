@@ -91,5 +91,5 @@ A [[reference/blocks/math/saturation|Saturation]] block behind an Integrator wit
 
 ## See also
 
-- **Topics:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[tutorials/closed-loop-control|Closed-loop control]]
+- **Topics:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[tutorials/closed-loop-control|Tune a motor controller]]
 - **Blocks:** [[reference/blocks/continuous/transfer_fn|Transfer function]], [[reference/blocks/continuous/state_space|State space]], [[reference/blocks/continuous/derivative|Derivative]], [[reference/blocks/discrete/discrete_integrator|Discrete integrator]]

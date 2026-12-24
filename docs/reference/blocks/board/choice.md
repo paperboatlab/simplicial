@@ -51,5 +51,5 @@ The speed goes from 25 to 40 and then to 10 m/s:
 
 ## See also
 
-- **Topics:** [[guides/see-results/use-the-board|Arrange the Board]], [[guides/run/run-and-replay|Run and replay]]
+- **Topics:** [[guides/see-results/use-the-board|Arrange the Board]], [[guides/run/run-and-replay|Run and replay a flow]]
 - **Blocks:** [[reference/blocks/board/switch|Switch]], [[reference/blocks/list/item|Item]], [[reference/blocks/math/signal_switch|Signal switch]], [[reference/blocks/base/to_text|To Text]]

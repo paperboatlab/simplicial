@@ -73,5 +73,5 @@ A [[saturation]] block behind an Integrator without limits would start to close 
 
 ## See also
 
-- **Topics:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[tutorials/closed-loop-control|Closed-loop control]]
+- **Topics:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[tutorials/closed-loop-control|Tune a motor controller]]
 - **Blocks:** [[transfer_fn]], [[state_space]], [[derivative]], [[discrete_integrator]]

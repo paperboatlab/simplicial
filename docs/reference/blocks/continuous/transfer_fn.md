@@ -84,5 +84,5 @@ The input goes from 0 to 1 at 0.3 s, and the average follows in four steps:
 
 ## See also
 
-- **Topics:** [[tutorials/closed-loop-control|Closed-loop control]], [[concepts/sample-times-and-solvers|Sample times and solvers]]
+- **Topics:** [[tutorials/closed-loop-control|Tune a motor controller]], [[concepts/sample-times-and-solvers|Sample times and solvers]]
 - **Blocks:** [[reference/blocks/continuous/zpk|Zero-pole-gain]], [[reference/blocks/continuous/state_space|State space]], [[reference/blocks/continuous/integrator|Integrator]], [[reference/blocks/continuous/pid|PID]]

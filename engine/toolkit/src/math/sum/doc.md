@@ -34,5 +34,5 @@ The display shows 1.5: the level is 1.5 m too low.
 
 ## See also
 
-- **Topics:** [[tutorials/closed-loop-control|Closed-loop control]]
+- **Topics:** [[tutorials/closed-loop-control|Tune a motor controller]]
 - **Blocks:** [[gain]], [[arithmetic]], [[pid]], [[aggregate]]

@@ -33,10 +33,10 @@ Two cursors on the Scope show the same: from the jump to 63 rad/s the motor take
 
 ## Tips
 
-- To add a signal from the Board, choose **+ tap** under **⋯** on the Scope and pick an output. Simplicial draws the wire, and adds an input when none is free.
+- To add a signal from the Board, choose **+ tap** under the Scope and pick an output. On a small Scope it is under **⋯**. Simplicial draws the wire, and adds an input when none is free.
 - A Scope draws numbers. A text or a matrix has to go to a [[display]].
 
 ## See also
 
-- **Topics:** [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]], [[reference/shortcuts|Shortcuts]]
+- **Topics:** [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]], [[reference/shortcuts|Keyboard shortcuts]]
 - **Blocks:** [[graph]], [[fft]], [[mux]], [[display]]

@@ -58,5 +58,5 @@ One input for each sign in `signs`. With its default:
 
 ## See also
 
-- **Topics:** [[tutorials/closed-loop-control|Closed-loop control]]
+- **Topics:** [[tutorials/closed-loop-control|Tune a motor controller]]
 - **Blocks:** [[reference/blocks/math/gain|Gain]], [[reference/blocks/math/arithmetic|Arithmetic]], [[reference/blocks/continuous/pid|PID]], [[reference/blocks/list/aggregate|Aggregate]]

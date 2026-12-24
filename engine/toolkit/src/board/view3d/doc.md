@@ -25,5 +25,5 @@ The cart moves on its rail beside the curves, and in the replay both show the sa
 
 ## See also
 
-- **Topics:** [[guides/see-results/watch-the-station|Watch the station]], [[guides/see-results/use-the-board|Arrange the Board]], [[guides/write/edit-station-objects|Edit station objects]]
+- **Topics:** [[guides/see-results/watch-the-station|Watch the station]], [[guides/see-results/use-the-board|Arrange the Board]], [[guides/write/edit-station-objects|Change the station's objects]]
 - **Blocks:** [[graph]], [[scope]]
