@@ -4,6 +4,7 @@ import {
   connect,
   freeId,
   hasStepPorts,
+  inForm,
   makeNode,
   markUses,
   makeWire,
@@ -40,6 +41,30 @@ test("a new block takes its params' defaults; a linked one can't be deleted", ()
   assert.equal(makeNode(gain, "gain-2", 0, 0).data.params.k, 1);
   assert.equal(n.deletable, true);
   assert.equal(makeNode(cart, "c", 0, 0).deletable, false);
+});
+
+test("a logic block on a Step flow keeps the port a path comes in by, whatever its number of inputs", () => {
+  const signal = (id: string) => ({ id, type: "signal" });
+  const path = (id: string) => ({ id, type: "step" });
+  const and: BlockDef = {
+    type: "and",
+    label: "And",
+    kind: "function",
+    inputs: [signal("a"), signal("b")],
+    outputs: [signal("y")],
+    params: [
+      { id: "form", type: "enum", default: "signal", options: ["signal", "step"] },
+      { id: "inputs", type: "number", default: 2 },
+    ],
+    forms: [
+      { name: "signal", inputs: [signal("a"), signal("b")], outputs: [signal("y")] },
+      { name: "step", inputs: [path("in"), signal("a"), signal("b")], outputs: [path("yes"), path("no")] },
+    ],
+    ports_from: "inputs",
+  };
+  const inputs = (params: Parameters<typeof inForm>[1]) => inForm(and, params).inputs.map((p) => `${p.id}: ${p.type}`);
+  assert.deepEqual(inputs({ form: "step", inputs: 3 }), ["in: step", "a: signal", "b: signal", "c: signal"]);
+  assert.deepEqual(inputs({ form: "signal", inputs: 3 }), ["a: signal", "b: signal", "c: signal"]);
 });
 
 test("free ids count up from 1", () => {

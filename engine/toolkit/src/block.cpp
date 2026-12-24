@@ -207,6 +207,15 @@ void series_ports(const BlockDef& def, const Config& text, BlockDef& out) {
 
 BlockDef with_ports_from(const BlockDef& def, const Values& params, const Config& text) {
   BlockDef out = def;
+  // The param decides the inputs for values, each like the first of them. Beside those, the one a path comes in by (a
+  // step form's `in`) stays.
+  const auto value = [](const PortDef& p) { return p.type != "step"; };
+  const auto first = std::ranges::find_if(def.inputs, value);
+  const PortDef proto = first != def.inputs.end() ? *first
+                        : def.inputs.empty()      ? PortDef{.id = "a", .type = "signal"}
+                                                  : def.inputs.front();
+  if (first == def.inputs.end()) out.inputs.clear();
+  else std::erase_if(out.inputs, value);
 
   if (def.ports_from == "template") {
     std::string_view tmpl_text = "Hello {name}";
@@ -221,7 +230,6 @@ BlockDef with_ports_from(const BlockDef& def, const Values& params, const Config
       }
     }
     const auto names = parse_placeholders(tmpl_text);
-    out.inputs.clear();
     for (const auto& name : names) {
       out.inputs.push_back({.id = name, .type = "any"});
     }
@@ -243,8 +251,6 @@ BlockDef with_ports_from(const BlockDef& def, const Values& params, const Config
       }
     }
     count = std::clamp(count, 1, 26);
-    const PortDef proto = def.inputs.empty() ? PortDef{.id = "a", .type = "signal"} : def.inputs.front();
-    out.inputs.clear();
     for (int i = 0; i < count; ++i) {
       PortDef p = proto;
       p.id = std::string(1, static_cast<char>('a' + i));
@@ -257,8 +263,6 @@ BlockDef with_ports_from(const BlockDef& def, const Values& params, const Config
   if (auto it = text.find(def.ports_from); it != text.end()) {
     signs_text = it->second;
   }
-  const PortDef proto = def.inputs.empty() ? PortDef{.id = "a", .type = "signal"} : def.inputs.front();
-  out.inputs.clear();
   for (std::size_t i = 0; i < parse_signs(signs_text).size(); ++i) {
     PortDef p = proto;
     p.id = std::string(1, static_cast<char>('a' + i));

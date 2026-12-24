@@ -15,6 +15,7 @@ add_executable(paperboat_core_tests
   events_test.cpp
   variables_test.cpp
   connection_test.cpp
+  block_wires_test.cpp
   toolkit_phase1_test.cpp
   math_signal_test.cpp
   matrix_test.cpp
@@ -23,6 +24,7 @@ add_executable(paperboat_core_tests
   step_end_test.cpp
   model_outputs_test.cpp
   list_test.cpp
+  letters_test.cpp
   nan_test.cpp
   sample_test.cpp
   system_test.cpp

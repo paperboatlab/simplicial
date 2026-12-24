@@ -9,6 +9,7 @@
 
 #include "common.hpp"
 #include "paperboat/toolkit/bases.hpp"
+#include "string/letters.hpp"
 
 namespace paperboat::toolkit::string {
 namespace {
@@ -28,7 +29,7 @@ class Split final : public Block {
 
     std::vector<std::string> parts;
     if (delim.empty()) {
-      for (char c : text) parts.push_back(std::string(1, c));
+      for (const auto& letter : letters(text)) parts.emplace_back(letter);
     } else {
       std::size_t start = 0;
       while (start <= text.size()) {
