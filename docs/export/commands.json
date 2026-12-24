@@ -234,6 +234,9 @@
         "clone",
         "clipboard",
         "same again"
+      ],
+      "on": [
+        "block"
       ]
     },
     {
@@ -315,6 +318,9 @@
         "turn off",
         "mute",
         "skip block"
+      ],
+      "on": [
+        "block"
       ]
     },
     {
@@ -330,6 +336,9 @@
         "disable",
         "pass through",
         "comment through"
+      ],
+      "on": [
+        "block"
       ]
     },
     {
@@ -344,6 +353,9 @@
         "collapse",
         "nest",
         "make a block"
+      ],
+      "on": [
+        "block"
       ]
     },
     {
@@ -358,6 +370,9 @@
         "area",
         "outline",
         "region"
+      ],
+      "on": [
+        "block"
       ]
     },
     {

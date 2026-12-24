@@ -1,6 +1,7 @@
 // End to end: Ctrl K and quick add over a real station. An empty canvas names their two keys; Ctrl K starts with the
 // first steps that can run, finds a block by another word, says what it does and draws it, and Enter puts it on the Flow, also from
-// another page; Save results… before a run has Run right under it; a picked block's actions run from there.
+// another page; Save results… before a run has Run right under it; a picked block's actions come first and run from there,
+// and what was chosen comes back under Lately.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,6 +14,15 @@ const ROWS = `[...document.querySelectorAll(".search-row > span:nth-child(2)")].
   const small = name.querySelector("small")?.textContent;
   return small ? name.textContent.slice(0, -small.length) + " · " + small : name.textContent;
 })`;
+
+// the rows under a heading, by name
+const UNDER = (heading: string) => `(() => {
+  const all = [...document.querySelectorAll(".search-list .search-group, .search-list [role=option]")];
+  const from = all.findIndex((e) => e.textContent === ${JSON.stringify(heading)} && e.matches(".search-group"));
+  if (from < 0) return null;
+  const to = all.findIndex((e, i) => i > from && e.matches(".search-group"));
+  return all.slice(from + 1, to < 0 ? undefined : to).map((e) => e.children[1].firstChild.textContent);
+})()`;
 
 test("Ctrl K finds a block by another word and adds it; what can't run says what comes first", {
   skip: missing,
@@ -58,7 +68,12 @@ test("Ctrl K finds a block by another word and adds it; what can't run says what
     await app.shot("add");
     await enter();
     await blocks(1);
-    assert.deepEqual(await search(""), ["Sum · math", "Scope · board", "Run", "Docs"]);
+    await search("");
+    const made = ["Copy", "Comment out", "Bypass", "Subsystem", "Frame"]; // for the block just added, still picked
+    assert.deepEqual(await run(UNDER("For Sum")), made);
+    assert.deepEqual(await run(UNDER("Lately")), ["Sum"]);
+    assert.deepEqual(await run(UNDER("First steps")), ["Scope", "Run", "Docs"]);
+    await app.shot("for-sum");
     await key("Escape", "Escape", 27);
 
     const rows = await search("save results");
@@ -78,6 +93,9 @@ test("Ctrl K finds a block by another word and adds it; what can't run says what
     await app.shot("bypass");
     await enter();
     await until("it bypassed", `document.querySelector(".commented, [data-commented]")`);
+    await search("");
+    assert.deepEqual(await run(UNDER("For Sum")), made);
+    assert.deepEqual(await run(UNDER("Lately")), ["Gain", "Sum"]);
   } finally {
     await app.stop();
   }
