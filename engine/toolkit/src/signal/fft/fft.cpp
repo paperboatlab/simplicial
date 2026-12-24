@@ -13,7 +13,15 @@
 #include <vector>
 
 #include "common.hpp"
+// GCC says that a value in it may not be set. It is a system header, but its code is inlined into ours.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 #include "pocketfft_hdronly.h"
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 namespace paperboat::toolkit::signal {
 namespace {
