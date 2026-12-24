@@ -125,6 +125,22 @@ ix::HttpResponsePtr toolkit_file(const Ask& a) {
 
 }  // namespace
 
+namespace {
+
+// The scratchpad a page server started for its windows (start_scratchpad) goes with the last page server: nothing else
+// would stop it (#616). One a person started has its start's record on the port, and stays.
+void stop_scratchpad() {
+  if (const char* no = std::getenv("PAPERBOAT_NO_SCRATCHPAD"); no && *no && std::string_view(no) != "0") return;
+  constexpr int kPort = 51301;
+  if (StationManager::page_server_running()) return;
+  for (const auto& start : StationManager::list_starting_stations())
+    if (start.port == kPort && start.state != "failed") return;
+  for (const auto& station : StationManager::list_running_stations())
+    if (station.port == kPort && station.domain == "scratchpad") StationManager::free_port(kPort, 2000);
+}
+
+}  // namespace
+
 // Where Julix shares into the page's server (its record's ws_url); the page itself is never a station.
 constexpr const char* kSharePath = "/__paperboat/share";
 
@@ -275,11 +291,15 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   static_assert(std::atomic<bool>::is_always_lock_free);
   for (const int sig : {SIGINT, SIGTERM}) std::signal(sig, [](int) { stopped = true; });
   std::cout << "Simplicial web app on http://localhost:" << port << "/  (Ctrl+C stops it)" << std::endl;
-  while (!stopped) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  while (!stopped) {
+    ProcessRunner::reap_detached();  // the stations it started that were stopped
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
   // a background install's CLI first (by its pid; it runs in a group of its own, so nothing else ends it), then the
   // server goes: its record, and no waiting on its threads
   ProcessRunner::end_background();
   StationManager::unregister_running_station(port);
+  stop_scratchpad();
   std::_Exit(0);
 }
 

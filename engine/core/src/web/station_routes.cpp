@@ -201,8 +201,7 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
       if (!requested_sha256.empty() && !sha256_text(requested_sha256))
         return refuse(400, say("simplicial.msg.request", {{"why", "a SHA-256 package digest"}}));
       if (!requested_sha256.empty() && !same_sha256(requested_sha256, package_sha256))
-        return respond(409, "text/plain; charset=utf-8",
-                       "The selected package changed while it was opening. Choose the current package again.");
+        return refuse(409, say("simplicial.msg.package-changed"));
       workspace::remember("file", target, id);
     } else if (!query(request->uri, "sha256").empty()) {
       return refuse(400, say("simplicial.msg.request", {{"why", "a digest only for a .pst package"}}));

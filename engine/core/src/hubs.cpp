@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <regex>
 #include <sstream>
 #include <system_error>
@@ -128,6 +129,8 @@ json found(const char* where, const StationInfo& s, const Elsewhere& outside, co
   else {
     std::error_code ec;
     const fs::path dir = fs::weakly_canonical(root / s.at, ec);  // a link's target
+    // an unpacked package found as a folder: a host of the export it holds now, never of an older one (#656)
+    const std::string holds = s.at.extension() == ".pst" ? "" : StationManager::unpacked_digest(dir);
     for (const auto& r : outside.running) {
       if (r.name != s.name) continue;
       if (s.at.extension() == ".pst") {
@@ -137,7 +140,8 @@ json found(const char* where, const StationInfo& s, const Elsewhere& outside, co
         if (r.package_path.empty() || r.sha256 != s.sha256) continue;
         std::error_code package_ec;
         if (ec || fs::weakly_canonical(r.package_path, package_ec) != dir || package_ec) continue;
-      } else if (std::error_code at_ec; r.at.empty() || fs::weakly_canonical(r.at, at_ec) != dir) {
+      } else if (std::error_code at_ec;
+                 r.at.empty() || fs::weakly_canonical(r.at, at_ec) != dir || (!holds.empty() && r.sha256 != holds)) {
         continue;
       }
       out["port"] = r.port;
@@ -249,6 +253,33 @@ std::optional<std::int64_t> written_at(const fs::path& file) {
 
 }  // namespace
 
+std::optional<json> kept_header(const fs::path& psf) {
+  struct Read {
+    fs::file_time_type at;
+    std::uintmax_t size = 0;
+    std::optional<json> header;
+  };
+  static std::mutex mutex;
+  static std::map<fs::path, Read> kept;
+  std::error_code ec;
+  const auto at = fs::last_write_time(psf, ec);
+  const auto size = ec ? 0 : fs::file_size(psf, ec);
+  if (ec) return header(psf);
+  {
+    const std::lock_guard lock(mutex);
+    if (const auto it = kept.find(psf); it != kept.end() && it->second.at == at && it->second.size == size)
+      return it->second.header;
+  }
+  auto read = header(psf);
+  // One written just now may be written again within the same tick of the file's clock, unseen by its time
+  if (fs::file_time_type::clock::now() - at > std::chrono::seconds(2)) {
+    const std::lock_guard lock(mutex);
+    if (kept.size() >= 20'000) kept.clear();  // hubs closed long ago
+    kept[psf] = {at, size, read};
+  }
+  return read;
+}
+
 void annotate(json& rows, const fs::path& root, const std::vector<StationInfo>& in_hub, const Elsewhere& outside) {
   for (auto& e : rows) {
     const std::string p = e["path"];
@@ -261,7 +292,7 @@ void annotate(json& rows, const fs::path& root, const std::vector<StationInfo>& 
       }
     }
     if (!ends_with(p, ".psf")) continue;
-    const auto h = header(root / p);
+    const auto h = kept_header(root / p);
     if (!h) continue;
     e["station"] = *h;
     const json r =
@@ -398,6 +429,9 @@ json list(const std::string& cli) {
                 {"pst", 0}};
     if (missing) {
       hub["missing"] = true;
+      // why, when the folder is there: it is no hub, or its hub.toml can't be read
+      for (const char* why : {"notHub", "problem"})
+        if (h.contains(why)) hub[why] = h[why];
     } else {
       // ponytail: walks the whole hub on every list; keep a count per hub if hubs get big
       int psf = 0, pst = 0;

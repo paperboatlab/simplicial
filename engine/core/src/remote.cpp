@@ -364,6 +364,15 @@ bool read_all(int fd, char* out, std::size_t n, GiveUp give_up) {
   return true;
 }
 
+bool read_line_by(int fd, std::string& line, Clock::time_point deadline) {
+  line.clear();
+  for (char c;;) {
+    if (!read_all(fd, &c, 1, [&] { return Clock::now() > deadline; })) return false;
+    if (c == '\n') return true;
+    line += c;
+  }
+}
+
 // paperboatd, started as the CLI starts it when nobody listens.
 int open_control() {
   const fs::path sock = control_socket();
@@ -393,6 +402,120 @@ int open_control() {
   }
   throw std::runtime_error("paperboatd did not start; see " + (sock.parent_path() / "paperboatd.log").string());
 }
+
+// A start's progress uses its own subscription connection. The lease connection must stay un-subscribed:
+// paperboatd broadcasts to every subscriber, and drops a blocked subscriber together with its leases.
+class StartupEvents {
+ public:
+  StartupEvents(int port, int start_pid, std::string runtime)
+      : port_(port), start_pid_(start_pid), runtime_(std::move(runtime)) {
+    if (start_pid_ <= 0) return;  // no record to write in
+    try {
+      fd_ = connect_unix(control_socket());  // the lease connection already started paperboatd if needed
+      if (fd_ < 0 || !write_all(fd_, R"({"id":1,"op":"subscribe"})"
+                                     "\n")) {
+        close();
+        return;
+      }
+      const auto deadline = Clock::now() + 1s;  // progress is optional; do not hold up the acquire
+      for (std::string line; read_line_by(fd_, line, deadline);) {
+        const json message = json::parse(line, nullptr, false);
+        if (message.is_object() && message.contains("event")) event(message);
+        if (!message.is_object() || message.value("id", -1LL) != 1) continue;
+        if (!message.value("ok", false)) {
+          close();
+          return;
+        }
+        reader_ = std::jthread([this](std::stop_token stop) { read_events(stop); });
+        return;
+      }
+      close();
+    } catch (...) {
+      close();
+    }
+  }
+
+  ~StartupEvents() { stop(); }
+  StartupEvents(const StartupEvents&) = delete;
+  StartupEvents& operator=(const StartupEvents&) = delete;
+
+  void stop() {
+    if (reader_.joinable()) {
+      reader_.request_stop();
+      reader_.join();
+    }
+    close();
+  }
+
+ private:
+  void close() {
+    if (fd_ >= 0) ::close(fd_);
+    fd_ = -1;
+  }
+
+  void event(const json& message) const {
+    if (!message.is_object() || !message.value("event", json()).is_string()) return;
+    const std::string name = message["event"];
+    if (name == "engine.starting" && message.value("engine", "") == "podman") {
+      StationManager::update_start_stage(port_, "podman", start_pid_);
+      return;
+    }
+    if (name == "engine.started" && message.value("engine", "") == "podman") {
+      StationManager::update_start_stage(port_, "runtime:" + runtime_, start_pid_);
+      return;
+    }
+    const std::string id = message.value("runtime", "");
+    if (name == "runtime.pulling" && (id == runtime_ || id.starts_with(runtime_ + "@"))) {
+      StationManager::update_start_stage(port_, "runtime:" + id, start_pid_);
+    } else if (name == "runtime.started" && (id == runtime_ || id.starts_with(runtime_ + "@"))) {
+      StationManager::update_start_stage(port_, "connecting", start_pid_);
+    }
+  }
+
+  void read_events(std::stop_token stop) {
+    std::string pending;
+    constexpr std::size_t shutdown_attempts = 32;
+    std::size_t remaining_shutdown_attempts = shutdown_attempts;
+    for (;;) {
+      const bool stopping = stop.stop_requested();
+      if (stopping && remaining_shutdown_attempts == 0) return;
+      if (stopping) --remaining_shutdown_attempts;  // includes interrupted polls, not just reads
+      pollfd ready{fd_, POLLIN, 0};
+      const int status = ::poll(&ready, 1, stopping ? 0 : 200);
+      if (status < 0) {
+        if (errno == EINTR) continue;
+        return;
+      }
+      if (status == 0) {
+        if (stopping) return;  // drain events sent before the acquire reply, then close the bounded subscriber
+        continue;
+      }
+      char chunk[4096];
+      const ssize_t count = ::recv(fd_, chunk, sizeof chunk, 0);
+      if (count <= 0) return;
+      pending.append(chunk, static_cast<std::size_t>(count));
+      if (pending.size() > 1024 * 1024) return;
+      for (std::size_t at; (at = pending.find('\n')) != std::string::npos;) {
+        const std::string line = pending.substr(0, at);
+        pending.erase(0, at + 1);
+        const json message = json::parse(line, nullptr, false);
+        if (message.is_object() && message.contains("event")) {
+          try {
+            event(message);
+          } catch (...) {
+            // Progress is optional. A malformed or unavailable notice cannot fail a runtime start.
+          }
+        }
+      }
+    }
+  }
+
+  int port_;
+  int start_pid_;
+  std::string runtime_;
+  int fd_ = -1;
+  std::jthread reader_;
+};
 
 }  // namespace
 
@@ -497,9 +620,12 @@ struct RemoteRuntime::State {
   fs::path project;
   std::string file;
   std::function<void()> before_code;
+  std::chrono::seconds load_within{0};
+  int port = 0;
   std::mutex mutex;  // one request in flight
   int control = -1;  // paperboatd: the lease lives as long as this connection
   int sock = -1;     // <ipc>/runtime.sock
+  std::atomic<bool> ended{false};
   int generation = 0;
   long long next_id = 1;
   json lease;
@@ -529,6 +655,16 @@ struct RemoteRuntime::State {
       if (!m.is_object() || m.value("id", -1LL) != id) continue;  // an event
       if (!m.value("ok", false)) throw std::runtime_error("paperboatd: " + m.value("error", "refused " + op));
       return m["result"];
+    }
+  }
+
+  // Not kept warm: the next start loads edited code (and Python modules) fresh. A paperboatd before
+  // paperboat#66 ignores `stop` and keeps it warm for its idle timeout.
+  void release() noexcept {
+    if (control < 0 || !lease.contains("id")) return;
+    try {
+      control_call("release", {{"lease", lease["id"]}, {"stop", true}}, 15s);
+    } catch (...) {
     }
   }
 
@@ -572,6 +708,15 @@ struct RemoteRuntime::State {
     close_all();
     if (before_code) before_code();
     control = open_control();
+    int start_pid = 0;
+    if (port > 0) {
+      const auto starting = StationManager::list_starting_stations();
+      const auto found = std::ranges::find_if(starting.rbegin(), starting.rend(), [&](const StartingStation& station) {
+        return station.port == port && station.state == "starting";
+      });
+      if (found != starting.rend()) start_pid = found->pid;
+    }
+    StartupEvents events(port, start_pid, runtime);
     std::cerr << "starting the " << runtime << " runtime…" << std::endl;
     json args = {{"runtime", runtime},
                  {"mode", "station"},
@@ -584,6 +729,7 @@ struct RemoteRuntime::State {
     // an older paperboatd ignores it, and only its containers mount the project read-only)
     if (examples::inside(project)) args["readonly"] = true;
     lease = control_call("acquire", args);
+    events.stop();
     const fs::path path = fs::path(lease.value("ipc", "")) / "runtime.sock";
     for (const auto until = Clock::now() + 5min; (sock = connect_unix(path)) < 0;) {  // the image may still be pulling
       if (Clock::now() > until) throw std::runtime_error(runtime + " did not start (" + path.string() + ")");
@@ -597,13 +743,16 @@ struct RemoteRuntime::State {
     std::cerr << runtime << " " << hello["runtime"].value("version", "") << " on " << lease.value("backend", "") << " ("
               << lease.value("instance", "") << ")" << std::endl;
     if (before_code) before_code();
-    request("load", {{"path", file}}, nullptr);
+    const auto loaded_by = load_within.count() > 0 ? std::optional(Clock::now() + load_within) : std::nullopt;
+    request("load", {{"path", file}}, nullptr, loaded_by);
     return Def::parse(body).value("result", Def::object());  // its definitions in the file's order
   }
 
   // One request; notifications meanwhile go to ctx's Console. A cancelled run stops waiting a
   // few seconds after it asked (the connection goes with it: the next instance starts the runtime again).
-  json request(const std::string& op, const json& args, const tk::Context* ctx) {
+  // Past `until` the runtime is stopped: code that hangs, or that ended its own thread, never answers (#607).
+  json request(const std::string& op, const json& args, const tk::Context* ctx,
+               std::optional<Clock::time_point> until = std::nullopt) {
     if (sock < 0) throw std::runtime_error("the " + runtime + " runtime has stopped; the next run starts it again");
     const long long id = next_id++;
     if (!write_frame({{"id", id}, {"op", op}, {"args", args}})) {
@@ -611,14 +760,21 @@ struct RemoteRuntime::State {
       throw std::runtime_error("the " + runtime + " runtime has stopped");
     }
     std::optional<Clock::time_point> cancelled;
+    bool late = false;
     const auto give_up = [&] {
+      if (until && Clock::now() > *until) return late = true;
       if (!ctx || !ctx->stop_requested()) return false;
       if (!cancelled) cancelled = Clock::now();
       return Clock::now() - *cancelled > 3s;
     };
     for (json m;;) {
-      if (!read_frame(m, give_up)) {
+      // asked again at each notification: code that prints all the time leaves no quiet moment to ask in
+      if (!read_frame(m, give_up) || (m.contains("type") && give_up())) {
+        if (late) release();
         close_all();
+        if (late)
+          throw std::runtime_error(file + " did not finish loading in " + std::to_string(load_within.count()) +
+                                   " s: a station's file must not wait or exit as it loads");
         throw std::runtime_error(cancelled ? "cancelled while " + runtime + " was still in " + op
                                            : "the " + runtime + " runtime has stopped");
       }
@@ -646,23 +802,30 @@ struct RemoteRuntime::State {
   }
 };
 
-RemoteRuntime::RemoteRuntime(std::string runtime, fs::path project, std::string file, std::function<void()> before_code)
+RemoteRuntime::RemoteRuntime(std::string runtime, fs::path project, std::string file,
+                             std::function<void(RemoteRuntime&)> before_code, std::chrono::seconds load_within,
+                             int port)
     : state_(new State) {
   state_->runtime = std::move(runtime);
   state_->project = std::move(project);
   state_->file = std::move(file);
-  state_->before_code = std::move(before_code);
+  if (before_code) state_->before_code = [this, call = std::move(before_code)] { call(*this); };
+  state_->load_within = load_within;
+  state_->port = port;
+  const auto drop = [this] {
+    while (state_->ended) ::pause();  // a signal's thread is ending it, and the process with it: not a failed start
+    state_->close_all();
+    delete state_;
+  };
   try {
     std::lock_guard lock(state_->mutex);
     types_ = state_->start().value("types", Def::array());
   } catch (const RemoteError& e) {  // the file failed to load: its traceback says where
     e.print(state_->runtime);
-    state_->close_all();
-    delete state_;
+    drop();
     throw;
   } catch (...) {
-    state_->close_all();
-    delete state_;
+    drop();
     throw;
   }
 }
@@ -674,14 +837,8 @@ RemoteRuntime::~RemoteRuntime() {
 
 void RemoteRuntime::end() noexcept {
   // ponytail: no lock, so a signal can end a runtime that's busy; the process exits right after
-  // Not kept warm: the next start loads edited code (and Python modules) fresh. A paperboatd before
-  // paperboat#66 ignores `stop` and keeps it warm for its idle timeout.
-  if (state_->control >= 0 && state_->lease.contains("id")) {
-    try {
-      state_->control_call("release", {{"lease", state_->lease["id"]}, {"stop", true}}, 15s);
-    } catch (...) {
-    }
-  }
+  state_->ended = true;
+  state_->release();
   state_->close_all();
 }
 
@@ -723,7 +880,9 @@ void RemoteRuntime::drop(const Instance& instance) noexcept {
 #else  // _WIN32: no runtimes yet (pb#438 phase 8)
 
 struct RemoteRuntime::State {};
-RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, std::function<void()>) : state_(nullptr) {
+RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, std::function<void(RemoteRuntime&)>,
+                             std::chrono::seconds, int)
+    : state_(nullptr) {
   throw std::runtime_error("Julia and Python stations need Linux or macOS; Windows has no runtime for them");
 }
 RemoteRuntime::~RemoteRuntime() = default;
@@ -929,6 +1088,7 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
 
 int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<std::string> process) {
   remember_args(std::move(process));
+  static std::atomic<RemoteRuntime*> running{nullptr};
 #ifndef _WIN32
   // Ctrl+C or a stop ends the runtime with the station: block the signals in every thread
   // (the server's come later and inherit the mask) and wait for them on one.
@@ -936,7 +1096,6 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
   sigemptyset(&signals);
   for (const int s : {SIGINT, SIGTERM, SIGHUP}) sigaddset(&signals, s);
   pthread_sigmask(SIG_BLOCK, &signals, nullptr);
-  static std::atomic<RemoteRuntime*> running{nullptr};
   std::thread([] {
     int sig = 0;
     sigwait(&signals, &sig);
@@ -964,15 +1123,20 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
     const char* how = std::getenv(kStartEnv);
     const std::string start = how ? how : "";
     bool started = false;
-    RemoteRuntime runtime(manifest.language, dir, manifest.run, [&] {
+    const auto before_code = [&](RemoteRuntime& starting) {
+      running = &starting;  // a stop from here on ends the runtime too, while its file still loads (#607)
       StationManager::drop_python_caches(dir);  // only sources that can be read run
       if (start == "by-itself" && !StationManager::starts_by_itself(dir)) throw std::runtime_error(kStationWaits);
       if (start == "asked" && !started) StationManager::remember_start(dir);
-    });
+    };
+    const Options asked = parse_options(argc, argv, manifest.port);
+    // `check` asks for the catalog, and has to end (#607): its smoke test gives a whole start 2 minutes. Julia may
+    // compile the station's packages first.
+    const auto load_within = !asked.catalog ? 0min : manifest.language == "julia" ? 10min : 2min;
+    // a page waits for a station that serves: not for a headless run, nor for a listing of the blocks
+    RemoteRuntime runtime(manifest.language, dir, manifest.run, before_code, load_within,
+                          asked.run || asked.catalog ? 0 : asked.port);
     started = true;
-#ifndef _WIN32
-    running = &runtime;
-#endif
     static tk::Registry registry = tk::builtins();
     // installed toolkits, as the scratchpad loads them; a WebAssembly one sees the station's folder and its output/ only
     for (const auto& p : tk::load_plugins(registry, tk::plugin_dirs(),
@@ -996,11 +1160,10 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
       station.view = json::parse(text.str());
     }
     const int code = main(station, argc, argv, manifest.port);
-#ifndef _WIN32
     running = nullptr;
-#endif
     return code;
   } catch (const std::exception& e) {
+    running = nullptr;  // gone with the try
     std::cerr << "error: " << e.what() << '\n';
     return 1;
   }
