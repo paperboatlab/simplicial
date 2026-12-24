@@ -28,7 +28,7 @@ The flow runs on its own station, with the [[guides/run/change-run-settings|run 
 
 ## Look at the results
 
-The results file holds every sample. Simplicial opens it with a [[guides/see-results/record-and-play-signals|From series]] block, and [Julix](pb:julix/index) and [Malachite](pb:malachite/index) read it too. It is a zip archive with plain tables in it, so any program can get at the numbers:
+The results file holds every sample. Simplicial opens it with a [[guides/see-results/record-and-play-signals|From series]] block, and Julia code reads it in [Julix](pb:julix/index) or in a [Malachite](pb:malachite/index) note. It is a zip archive with plain tables in it, so any program can get at the numbers:
 
 ```sh
 unzip -p runs/motor.pbr tables/main.csv

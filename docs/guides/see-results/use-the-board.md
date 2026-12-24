@@ -1,37 +1,94 @@
 # Arrange the Board
 
-Use this to see instruments and work controls while a flow runs.
+The Board shows the instruments of a flow: its plots, numbers and lamps, and the switches you work during a run. Simplicial lines them up by itself. You can arrange them so that they read like the panel of a machine, with frames, headings and notes, and the flow keeps this layout in its file.
 
-1. Add monitor blocks on the Flow, for example **Display**, **Graph**, **Lamp** or **Switch**.
-2. Press {kbd}`Alt 3` to show the Board.
-3. Choose {menu}`View > Arrange the Board`.
-4. Drag each instrument to its place and drag its corner to size it.
-5. Run the flow.
+> [!note] Picture: simplicial-use-the-board-run
+> **Shows:** the Board of a room with a heater, during a run.
+> **State:** `heater.psf` (beside this page), running; the switch turned on after about 3 s and off again when the lamp lit; the run at about 20 s; Navigator on the Board.
+> **Crop:** the Board panel down to the foot of the graph.
+> **Alt:** A Board with a frame called Heater round a switch, a lamp and a number, a note below them, and a large curve beside them.
+> **Caption:** The Board of this page's flow. You work the heater with the switch and watch the temperature.
 
-Each monitor block has its instrument on the Board, and the run fills it.
+## Put instruments on the Board
 
-The layout is saved in the flow file. A station can give a layout of its own.
+These blocks have an instrument on the Board. It appears when you put the block on the flow, and it goes when you delete the block.
+
+| Block | Its instrument |
+| --- | --- |
+| [[reference/blocks/board/scope\|Scope]] | A plot of many signals, to study |
+| [[reference/blocks/board/graph\|Graph]] | A simple plot of one signal |
+| [[reference/blocks/board/display\|Display]] | A number, a text or a small table |
+| [[reference/blocks/board/lamp\|Lamp]] | A light that is on above a limit |
+| [[reference/blocks/board/switch\|Switch]], [[reference/blocks/board/choice\|Choice]] | A control you work during a run |
+| [[reference/blocks/board/speaker\|Speaker]] | A signal as sound |
+| [[reference/blocks/board/view3d\|3D view]] | The scene of the Station page |
+
+The flow of this page heats a room by hand. A Switch turns the heater on, a Transfer function says how much warmer that makes the room, and the Number adds the 10 °C it has without a heater:
+
+![[guides/see-results/heater.psf]]
+
+Press {kbd}`Ctrl R`, go to the Board ({kbd}`Alt 3`) and click the switch. The temperature rises from 10 °C towards 30 °C. After about nine seconds it passes 22 °C, and the lamp *too warm* lights. Switch the heater off, and the room cools down.
+
+## Arrange the instruments
+
+Press **Arrange** at the top right of the Board, or choose {menu}`View > Arrange the Board`. The cells of the Board appear, six in a row.
 
 > [!note] Picture: simplicial-use-the-board-arrange
 > **Shows:** the Board while you arrange it.
-> **State:** `motor-tuned.psf` run once; {menu}`View > Arrange the Board` chosen; the Graph in size L, the Display and the Lamp in size S; one section title *Motor* above them.
-> **Labels:** 1 the size of an instrument, 2 the corner you drag, 3 what you can add, 4 Done
-> **Crop:** the Board panel.
-> **Alt:** The Board with a grid behind three instruments, a bar of things to add and the key Done.
-> **Caption:** While you arrange, every instrument shows its sizes and can be dragged.
+> **State:** `heater.psf` after a run of about 15 s in which the switch was on for some seconds; **Arrange** pressed.
+> **Labels:** 1 the sizes of an instrument, 2 the corner you drag, 3 what you can add, 4 Done
+> **Crop:** the Board panel down to the second row of empty cells.
+> **Alt:** The Board with a grid behind its instruments, a bar of things to add, and the key Done.
+> **Caption:** While you arrange, each instrument shows its sizes.
 
-## Variations
+- To move an instrument, drag it to another cell, or click it and press the arrow keys.
+- To change its size, choose **S** for one cell, **M** for two side by side, **L** for a square of four or **XL** for a square of nine.
+- To give a plot any other size, drag its lower right corner.
 
-- While arranging, **Add** puts in headings, notes, rules, sections and tabs. Double click text to edit it. Arrow keys move the focused item.
-- **Back to the station's layout, or the automatic one** undoes your arrangement.
-- **Switch** toggles or is momentary, and can have a key. **Choice** gives the option you pick. **Speaker** plays a signal. **3D view** shows the station.
+Press **Done** when you are finished. This flow comes with its Board arranged. To start from the automatic order instead, press **Reset layout**.
 
-## If it doesn't work
+## Add frames, headings and notes
 
-- An instrument's face did not load: **Load again**, or install the toolkit it comes from.
-- *The Board is narrower than its layout: widen it to arrange*.
+The bar over the cells adds things that don't come from a block:
+
+| Key | What it adds |
+| --- | --- |
+| **Section** | A frame with a title, to put round a group of instruments |
+| **Label** | A text, as a heading or as a small note |
+| **Rule —**, **Rule \|** | A line between two rows or two columns |
+| **Console** | The messages of the run |
+
+Double-click a text to change it. A name in braces stands for a value: the note *Keep the room below 22 °C. It has 21.0 °C now.* is written as
+
+```text
+Keep the room below 22 °C. It has {display-1:.1f} °C now.
+```
+
+`{display-1}` shows what that instrument shows, and `:.1f` rounds it to one decimal. While you type, the names you can use stand above the cells, and a click puts one into the text. A [[guides/write/use-variables|variable]] of the flow works in the same way.
+
+To remove a frame or a text, click it and press {kbd}`Delete`.
+
+## Spread the instruments over tabs
+
+**+ Tab** gives the Board another page, for example one for the person who drives the machine and one for you. The names of the tabs stand at the top of the Board. Type a new name into the field in the bar.
+
+To put an instrument on another tab, drag it. The bar then shows a target for each of the other tabs, such as *to Main*, where you drop it.
+
+## Tips
+
+- The layout belongs to the flow, so save it with {kbd}`Ctrl S`. A flow without a layout of its own takes the one of its station, if the station has one.
+- In the view **Commander** the Board lies under the flow, and in **Lookout** it fills the window. {kbd}`Alt M` goes from one view to the next.
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+| --- | --- |
+| *The Board is narrower than its layout: widen it to arrange.* | The panel has no room for all the cells of a row. Fold the card **Variables** away, or choose the view **Lookout** |
+| A switch doesn't move | It works during a run only |
+| *… face isn't installed* | The instrument comes from a [[guides/run/install-toolkits\|toolkit]] that this computer doesn't have. Press **Install…** |
 
 ## See also
 
-- [[reference/blocks/board/index|The instruments]]
-- [[guides/see-results/plot-with-the-scope]]
+- **Topics:** [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]], [[guides/see-results/watch-the-station|Watch the station]], [[guides/run/run-and-replay|Run and replay a flow]]
+- **Blocks:** [[reference/blocks/board/index|All blocks of the Board]]
+- **Reference:** [[reference/interface|Interface]]
