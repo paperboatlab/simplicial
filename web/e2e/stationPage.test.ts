@@ -283,6 +283,42 @@ test("the package opened again shows its page over the open flow, which is first
   }
 });
 
+test("a new flow saved in a hub with two packages of its station's name says which one it is on (#657)", {
+  skip,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("page-twins");
+  const sv = new Services();
+  const { hub, digest } = makeHub(tmp, sv.env(tmp));
+  packStation(tmp, path.join(hub, "bench/tiny.pst"), sv.env(tmp), 2); // the one its name alone finds
+  const env = sv.env(tmp, hubCli(tmp, [{ id: hubId, name: HUB, path: hub }]));
+  let web = 0;
+  try {
+    const scratch = await sv.scratchpad(hub, env);
+    web = await sv.server(hub, env);
+    const page = await (await sv.open(tmp)).newPage();
+    await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
+    await switchToPackageFromFiles(page);
+    await station(page, "tiny").getByRole("button", { name: "New blank flow" }).click();
+    await page.locator(".pg-flow").waitFor();
+    await page.keyboard.press(shortcut("s"));
+    const save = page.getByRole("dialog", { name: "Save the flow as" });
+    await save.getByLabel("File name").fill("fresh.psf");
+    await save.getByRole("button", { name: "Save", exact: true }).click();
+    const file = path.join(hub, "fresh.psf");
+    await waitFor("the saved flow", async () => fs.existsSync(file), 20_000);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).station, {
+      name: "tiny",
+      version: "0.1.0",
+      sha256: digest,
+      path: "stations/tiny.pst",
+    });
+  } finally {
+    await sv.end(`http://127.0.0.1:${web}`, env, tmp);
+    removeTemp(tmp);
+  }
+});
+
 test("Import a flow… copies a flow into the hub: a free name, a taken name, a station that is not there, a file that is no flow", {
   skip,
   timeout: 300_000,
