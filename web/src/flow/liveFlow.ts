@@ -7,7 +7,7 @@ import { applyOverrides, diff } from "../project.ts";
 import type { Notice } from "../projectSession.ts";
 import type { BlockDef, Connectors, Graph, StationFlow, StationRef, Variables } from "../protocol.ts";
 import { fromGraph, toFlow } from "./flowGraph.ts";
-import { type FlowNode, type Wire, withoutLooseWires, wireEnd } from "./flowModel.ts";
+import { type FlowNode, type Wire, withoutLooseWires, wireEnd, withSizes } from "./flowModel.ts";
 import {
   applyEdit,
   expandGraph,
@@ -285,7 +285,7 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
     previous = asView(asGraph(next), variables, g.board);
     if (!same(g.board, view.board)) o.setBoard(g.board);
     if (!same(variables, view.variables)) o.setVariables(variables);
-    o.setNodes(selected(next.nodes, view.nodes));
+    o.setNodes(withSizes(selected(next.nodes, view.nodes), view.nodes));
     o.setEdges(selected(next.edges, view.edges));
     render();
   }
