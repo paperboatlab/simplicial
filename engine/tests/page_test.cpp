@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <iostream>
 #include <condition_variable>
 #include <mutex>
@@ -789,6 +790,42 @@ TEST_CASE("a client that reads slowly does not hold up its run, and gets everyth
   CHECK(client.lines() == all);
   std::lock_guard lock(client.mutex);
   CHECK(client.got.back()["type"] == "run.finished");
+}
+
+TEST_CASE("what the server says to every page never waits for one that reads nothing") {
+  Asked asked;
+  Client client;
+  core::Session session(std::make_unique<CannedPage>(asked), client.send());
+  client.stall(true);
+  auto told = std::async(std::launch::async, [&] {
+    session.engine_event({{"event", "engine.starting"}, {"engine", "podman"}});
+    for (int n = 1; n <= 500; ++n)
+      session.send_message(
+          {{"type", "variables.remote"}, {"source", "julix"}, {"variables", json::array({{{"n", n}}})}});
+    session.toolkits_changed({{"id", "control"}, {"action", "installed"}});
+  });
+  const bool on = told.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+  client.stall(false);  // whatever happened, so the session can end
+  CHECK(on);
+  told.get();
+  // it reads again: the news in order, of the shared variables the newest alone (and one that was on its way)
+  const auto heard = [&](const char* type) {
+    std::lock_guard lock(client.mutex);
+    std::vector<json> out;
+    for (const json& m : client.got)
+      if (m.value("type", "") == type) out.push_back(m);
+    return out;
+  };
+  const auto status = [&] {
+    const auto all = heard("toolkits.status");
+    return !all.empty() && all.back().contains("changed");
+  };
+  REQUIRE(soon(status));
+  CHECK(heard("engine.event").size() == 1);
+  const auto lists = heard("variables.remote");
+  REQUIRE(!lists.empty());
+  CHECK(lists.size() <= 2);
+  CHECK(lists.back()["variables"][0]["n"] == 500);
 }
 
 TEST_CASE("a run waits for a client only once 64 MiB are unsent, and stopping it ends the wait (#188)") {

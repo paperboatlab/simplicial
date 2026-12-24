@@ -37,6 +37,7 @@ class Session {
   Session& operator=(const Session&) = delete;
 
   void on_message(const std::string& text);
+  // The next three are what the server says to every page: each is queued and returns at once, whatever the page reads.
   /** Send a server message to this connection (the server's shared variables use it). */
   void send_message(const json& message);
   /** A toolkit was installed, updated or removed anywhere (paperboat#258; `change` is toolkit_change's): the toolkits

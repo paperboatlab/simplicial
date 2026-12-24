@@ -277,7 +277,7 @@ struct Session::State {
   // the order holds. The flusher sends a batch that a pause left.
   //
   // What goes to the socket waits in `outbox`, in order: a send blocks for as long as the client takes to read, and a
-  // run goes on meanwhile.
+  // run, and what the server says to every page, go on meanwhile.
   static constexpr auto kBatch = std::chrono::milliseconds(30);
   std::mutex out;  // the batch, and the order of what goes out
   std::vector<json> batch;
@@ -296,12 +296,14 @@ struct Session::State {
   std::mutex outbox_mutex;  // taken after `out`, never before it
   std::condition_variable_any outbox_wake;
   std::deque<std::string> outbox;
+  std::string* shared_waits = nullptr;  // the one in it that is the shared variables (variables.remote)
   std::size_t unsent = 0;  // bytes in it and in flight
   std::uint64_t taken = 0, gone = 0;  // messages taken into it (under `out` too), and gone from it
   bool writing = false;  // one thread sends at a time: the order
   /** The first that waits, to the socket (call with `lock` on `outbox_mutex` held, and nobody `writing`). */
   void write_next(std::unique_lock<std::mutex>& lock) {
     writing = true;
+    if (shared_waits == &outbox.front()) shared_waits = nullptr;
     const std::string text = std::move(outbox.front());
     outbox.pop_front();
     lock.unlock();
@@ -312,11 +314,19 @@ struct Session::State {
     writing = false;
     outbox_wake.notify_all();
   }
-  void queue(std::string text) {
+  // `shared`: the shared variables, whole. Newer ones take the place of those that still wait, so a client that reads
+  // nothing has one list waiting, however often Julix sends.
+  void queue(std::string text, bool shared = false) {
     std::lock_guard lock(outbox_mutex);
     unsent += text.size();
+    if (shared && shared_waits) {
+      unsent -= shared_waits->size();
+      *shared_waits = std::move(text);
+      return;
+    }
     ++taken;
     outbox.push_back(std::move(text));
+    if (shared) shared_waits = &outbox.back();
     outbox_wake.notify_all();
   }
   // After an emit, `out` let go. A run's thread sends nothing: it goes on while the flusher does, and waits only while
@@ -383,7 +393,7 @@ struct Session::State {
   /** To this connection, and, a message of a run others may watch (`of`, which it then names), to them. */
   void deliver(const json& msg, const std::string& of) {
     if (of.empty()) {
-      if (!closed) queue(msg.dump());
+      if (!closed) queue(msg.dump(), msg.is_object() && msg.value("type", "") == "variables.remote");
       return;
     }
     json named = msg;
@@ -404,16 +414,20 @@ struct Session::State {
   }
   void emit(const json& given, const std::string& of = {}) {
     if (closed && of.empty()) return;  // a watched run goes on for the others
+    after_emit(put(given, of));
+  }
+  /** What the server says to every page, from one thread: the flusher sends it, as a run's, so a page that reads
+   *  nothing holds up neither the pages after it nor what is said next. */
+  void tell(const json& news) {
+    if (!closed) put(news, {});
+  }
+  /** `given` into the batch or the outbox; returns `taken` after it. */
+  std::uint64_t put(const json& given, const std::string& of) {
     std::optional<json> fitted;  // an older engine's schema, when the host gave one (set_schema_keys)
     if (const auto accepted = schema_keys()) fitted = fit_to_schema(given, *accepted);
-    const json& msg = fitted ? *fitted : given;
-    std::uint64_t mine = 0;
-    {
-      std::lock_guard lock(out);
-      add(msg, of);
-      mine = taken;
-    }
-    after_emit(mine);
+    std::lock_guard lock(out);
+    add(fitted ? *fitted : given, of);
+    return taken;
   }
   /** `msg` into the batch, or, any other, after what the batch holds (call with `out` held). */
   void add(const json& msg, const std::string& of) {
@@ -531,12 +545,12 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
 }
 
 void Session::toolkits_changed(const json& change) {
-  state_->emit({{"type", "toolkits.status"}, {"toolkits", state_->current_toolkits()}, {"changed", change}});
+  state_->tell({{"type", "toolkits.status"}, {"toolkits", state_->current_toolkits()}, {"changed", change}});
 }
 
-void Session::engine_event(const json& event) { state_->emit({{"type", "engine.event"}, {"event", event}}); }
+void Session::engine_event(const json& event) { state_->tell({{"type", "engine.event"}, {"event", event}}); }
 
-void Session::send_message(const json& message) { state_->emit(message); }
+void Session::send_message(const json& message) { state_->tell(message); }
 
 void Session::close() {
   state_->closed = true;
