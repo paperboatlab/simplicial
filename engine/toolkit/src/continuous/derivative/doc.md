@@ -40,7 +40,7 @@ With a `tau` of 0.01 s the block gives 15.0 rad/s at 1 s, almost the motor's own
 - `realize`: `tustin` works in samples, `solver` lets the solver integrate the filter.
 - `sample_time` (`0` or more): Time between two samples with `tustin`. `0` is every clock step.
 - `start`: `zero` starts from an input of 0, `steady` from the first input.
-- `solver`: With `realize` at `solver`: `auto` is the run's solver.
+- `solver`: With `realize` at `solver`: `auto` is the run's solver. Don't choose `discrete`: the output is wrong with it.
 
 ## Block characteristics
 
