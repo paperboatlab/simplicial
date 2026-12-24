@@ -2646,6 +2646,26 @@ TEST_CASE("paperboat open validates project file and station") {
   INFO(res16.stdout_text << res16.stderr_text);
   CHECK(res16.exit_code == 1);
   CHECK_FALSE(failed_start_on(late));
+  // a port another program has fails the start too (#609): the window that waits on it says so, not "retrying" for good
+  const int other = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  REQUIRE(::bind(other, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
+  REQUIRE(::listen(other, 16) == 0);
+  socklen_t len = sizeof(addr);
+  REQUIRE(::getsockname(other, reinterpret_cast<sockaddr*>(&addr), &len) == 0);
+  const std::string taken = std::to_string(ntohs(addr.sin_port));
+  const auto res17 = core::ProcessRunner::run_sync(
+      {cli.string(), "run", valid_proj.string(), "--no-build", "--results", results.string(), "--port", taken});
+  CHECK(res17.exit_code == 1);
+  CHECK(res17.stderr_text.find("choose another with --port") != std::string::npos);
+  CHECK(failed_start_on(taken));
+  // taken while the station was on its way: the station's own `error:` line, which fails its start as above
+  const auto res18 = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CHATTY_STATION, "--port", taken});
+  CHECK(res18.exit_code == 1);
+  CHECK(res18.stderr_text.find("error: port " + taken + " is in use by another program") != std::string::npos);
+  ::close(other);
   auto res8 = core::ProcessRunner::run_sync({cli.string(), "open", valid_proj.string(), "--results", results.string()});
   CHECK(res8.exit_code == 2);
   CHECK(res8.stderr_text.find("--results needs a run that ends") != std::string::npos);
