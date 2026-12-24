@@ -143,8 +143,8 @@ jobs:
   journeys:
     needs: tarball
     permissions: { contents: read }
-    uses: paperboatlab/paperboat/.github/workflows/journeys.yml@e14e383dace8630da3a7879dc355e830eb363a51
-    with: { app: simplicial, artifacts: release, ref: e14e383dace8630da3a7879dc355e830eb363a51 }  # the same pin: the specs that go with the workflow
+    uses: paperboatlab/paperboat/.github/workflows/journeys.yml@335de7edbacfa77fa96c4ba9077ba903a2ab0fec
+    with: { app: simplicial, artifacts: release, ref: 335de7edbacfa77fa96c4ba9077ba903a2ab0fec }  # the same pin: the specs that go with the workflow
 
   # the six-platform proof (#257): the parity fixtures' modules bit for bit in paperboat-station on Linux and macOS,
   # x86_64 and arm64 (Windows: paperboat#3); nothing is published unless every platform gives the same bits
