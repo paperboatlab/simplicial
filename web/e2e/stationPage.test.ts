@@ -341,6 +341,23 @@ test("Import a flow… copies a flow into the hub: a free name, a taken name, a 
     await page.getByText("Imported step-response").waitFor();
     assert.equal(fs.readFileSync(path.join(hub, "flows/step-response.psf"), "utf8"), takenText);
 
+    // a flow that comes in under the name while the picker is open: Save doesn't replace it (#659)
+    const meanwhile = path.join(hub, "flows/rotor-check.psf");
+    await importFile("rotor-check.psf", original);
+    await intoFlows();
+    await saveDialog.getByRole("button", { name: "Save", exact: true }).waitFor();
+    fs.writeFileSync(meanwhile, takenText);
+    await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByText("Can't import rotor-check.psf").waitFor();
+    await page.getByText("flows/rotor-check.psf already exists").waitFor();
+    assert.equal(fs.readFileSync(meanwhile, "utf8"), takenText, "the other's flow is as it was");
+    // again: the picker has it now, and Replace replaces it
+    await importFile("rotor-check.psf", original);
+    await intoFlows();
+    await saveDialog.getByRole("button", { name: "Replace" }).click();
+    await page.getByText("Imported rotor-check").waitFor();
+    assert.equal(fs.readFileSync(meanwhile, "utf8"), original);
+
     // a station that is a folder in the hub is in the hub: copied, with no warning
     const lathe = writeFlow(outside, "lathe-run.psf", { name: "lathe", version: "0.4.0" });
     await importFile("lathe-run.psf", fs.readFileSync(lathe, "utf8"));
@@ -369,6 +386,89 @@ test("Import a flow… copies a flow into the hub: a free name, a taken name, a 
     // a file that is not a .psf
     await importFile("notes.txt", "{}");
     await page.getByText("Can't import notes.txt").waitFor();
+  } finally {
+    await sv.end(`http://127.0.0.1:${web}`, env, tmp);
+    removeTemp(tmp);
+  }
+});
+
+test("Save as in a hub never replaces a flow that came in while its picker was open, unless Replace was chosen", {
+  skip,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("page-save-as");
+  const sv = new Services();
+  const { hub } = makeHub(tmp, sv.env(tmp));
+  const env = sv.env(tmp, hubCli(tmp, [{ id: hubId, name: HUB, path: hub }]));
+  let web = 0;
+  try {
+    const scratch = await sv.scratchpad(hub, env);
+    web = await sv.server(hub, env);
+    const page = await (await sv.open(tmp)).newPage();
+    await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
+    await page.locator(".pg-flow").waitFor();
+    const dialog = page.getByRole("dialog", { name: "Save the flow as" });
+    const key = (name: string) => dialog.getByRole("button", { name, exact: true });
+    const listed = () => dialog.locator('[role="treeitem"][data-path="flows"]').waitFor();
+    const refused = async () => {
+      await page.getByText("Can't save rotor-check.psf").waitFor();
+      await page.getByText("rotor-check.psf already exists").waitFor();
+    };
+    const file = path.join(hub, "rotor-check.psf");
+    const theirs = fs.readFileSync(path.join(hub, "flows/sketch.psf"), "utf8");
+
+    // the picker has listed the hub, then somebody else's flow comes in under the name
+    await page.keyboard.press(shortcut("s"));
+    await listed();
+    await dialog.getByLabel("File name").fill("rotor-check.psf");
+    await key("Save").waitFor();
+    fs.writeFileSync(file, theirs);
+    await key("Save").click();
+    await refused();
+    assert.equal(fs.readFileSync(file, "utf8"), theirs, "the other's flow is as it was");
+
+    // again: the picker has it now and offers Replace; this flow stayed unsaved, so Save still asks where
+    await page.keyboard.press(shortcut("s"));
+    await listed();
+    await dialog.getByLabel("File name").fill("rotor-check.psf");
+    await key("Replace").waitFor();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    // a picker that has no list yet says Save: not a word about the flow, so it is not replaced either
+    await page.reload();
+    await page.locator(".pg-flow").waitFor();
+    await page.keyboard.press(shortcut("s"));
+    await listed();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    await page.route("**/__paperboat/hub/files*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.keyboard.press(shortcut("s"));
+    await dialog.getByLabel("File name").fill("rotor-check.psf");
+    await key("Save").click();
+    await refused();
+    answer(); // from here on a listing is answered at once
+    assert.equal(fs.readFileSync(file, "utf8"), theirs, "and is still as it was");
+
+    // Replace replaces it, and from then on Save writes this window's own file with no question
+    await page.keyboard.press(shortcut("s"));
+    await listed();
+    await dialog.getByLabel("File name").fill("rotor-check.psf");
+    await key("Replace").click();
+    const nodes = () => (JSON.parse(fs.readFileSync(file, "utf8")) as { flow: { nodes: unknown[] } }).flow.nodes.length;
+    await waitFor("the flow replaced", async () => fs.readFileSync(file, "utf8") !== theirs, 20_000);
+    await page.waitForFunction(() => document.title.includes("rotor-check"));
+    const before = nodes();
+    assert.ok(before > 0, "the starter has blocks");
+    await page.locator(".pg-flow").click();
+    await page.keyboard.press(shortcut("a"));
+    await page.keyboard.press("Delete");
+    await page.waitForFunction(() => document.title.startsWith("● "));
+    await page.keyboard.press(shortcut("s"));
+    await waitFor("the change saved", async () => nodes() === 0, 20_000);
   } finally {
     await sv.end(`http://127.0.0.1:${web}`, env, tmp);
     removeTemp(tmp);

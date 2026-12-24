@@ -54,8 +54,9 @@ export function useSubsystemFiles({
   const { filePick, setFilePick } = useWorkflow();
   const locating = useRef<string | null>(null); // the linked group whose .pss the picker finds (else it places one)
   const pssInput = useRef<HTMLInputElement>(null); // a .pss from elsewhere (no hub or folder): placed as a copy
-  /** Save as .pss (#235): group `id` as a subsystem file at `path` beside the flow, or what inside comes from outside it. */
-  const savePss = async (id: string, path: string) => {
+  /** Save as .pss (#235): group `id` as a subsystem file at `path` beside the flow, or what inside comes from outside it.
+   *  A file that is there is written over only with `replace`: else FLOW_EXISTS is thrown, and nothing has changed. */
+  const savePss = async (id: string, path: string, replace: boolean) => {
     const root = file && rootOf(file);
     if (!root) throw new Error("Save the flow first: a .pss is written beside it");
     const at = besidePath(file.path, path);
@@ -86,7 +87,7 @@ export function useSubsystemFiles({
       );
     const pss = buildPss({ ...parts, name: stem(at), toolkits });
     const text = JSON.stringify(pss, null, 2);
-    await writePss(root, at, pss);
+    await writePss(root, at, pss, replace);
     // from now on the group is linked to it: its inside is the file's
     const linked = linkGroup(toFlow(nodes, edges, state.loaded?.flow), id, pss, {
       path: relPath(file.path, at),

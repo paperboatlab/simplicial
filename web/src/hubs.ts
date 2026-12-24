@@ -187,12 +187,14 @@ export const pssFiles = (r: Root) => ({
   read: async (path: string) => (await ask(`/__paperboat/hub/file${q(r, path)}`)).text(),
   list: async () => (await listHub(r)).map((e) => e.path).filter((p) => p.endsWith(".pss")),
 });
-export const writePss = async (r: Root, path: string, file: SubsystemFile) =>
-  void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: JSON.stringify(file, null, 2) }));
+export const writePss = async (r: Root, path: string, file: SubsystemFile, replace: boolean) =>
+  writeFlowText(r, path, JSON.stringify(file, null, 2), replace);
+/** The server's answer to a flow or subsystem written without `replace` over one that is there: nothing was written. */
+export const FLOW_EXISTS = "simplicial.msg.flow-exists";
 /** Write a flow's text as it is, to `path` in a hub or folder (Import a flow…): the route Save writes by, whose body is
  *  the file; the same for the desktop and a guest, as far as the server lets the guest write there. */
-export const writeFlowText = async (r: Root, path: string, text: string) =>
-  void (await ask(`/__paperboat/hub/file${q(r, path)}`, { ...page(), body: text }));
+export const writeFlowText = async (r: Root, path: string, text: string, replace: boolean) =>
+  void (await ask(`/__paperboat/hub/file${q(r, path)}${replace ? "" : "&create=1"}`, { ...page(), body: text }));
 /** Live requests use the same page and server identity checks as Save. */
 export async function askLive(
   hub: string,
