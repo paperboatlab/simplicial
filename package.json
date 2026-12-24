@@ -29,7 +29,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@paperboatlab/collab": "github:paperboatlab/paperboat-collab#b4ee23ea097d115467a31fbb0eccbb9a681b88f6",
-    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#13519a315392a7d8e57a50397531964645eafc04",
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#da83de52966bcfc27f794790f65db1fe4a055403",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
