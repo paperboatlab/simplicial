@@ -1,0 +1,29 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"time","type":"constant","params":{"value":135},"pos":[0,0]},
+      {"id":"t","type":"inport","params":{"name":"time"},"pos":[150,0]},
+      {"id":"whole","type":"function","params":{"f":"floor(x / 60)"},"pos":[300,0]},
+      {"id":"rest","type":"function","params":{"f":"x - 60 * floor(x / 60)"},"pos":[300,100]},
+      {"id":"min","type":"outport","params":{"name":"minutes"},"pos":[450,0]},
+      {"id":"sec","type":"outport","params":{"name":"seconds"},"pos":[450,100]},
+      {"id":"minutes","type":"display","params":{},"pos":[300,0]},
+      {"id":"seconds","type":"display","params":{},"pos":[300,100]}
+    ],
+    "edges": [
+      {"from":["time","y"],"to":["t","outer"]},
+      {"from":["t","y"],"to":["whole","x"]},
+      {"from":["t","y"],"to":["rest","x"]},
+      {"from":["whole","y"],"to":["min","u"]},
+      {"from":["rest","y"],"to":["sec","u"]},
+      {"from":["min","outer"],"to":["minutes","in"]},
+      {"from":["sec","outer"],"to":["seconds","in"]}
+    ],
+    "groups": [{"id":"clock face","kind":"subsystem","label":"Minutes and seconds","nodes":["t","whole","rest","min","sec"],"pos":[150,0]}]
+  },
+  "run": {"duration":1}
+}
