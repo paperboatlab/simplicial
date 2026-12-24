@@ -99,6 +99,7 @@ export type Sample = {
 
 export class TraceStore {
   private byNode = new Map<string, Channel[]>();
+  private listeners = new Map<string, Set<(v: unknown) => void>>();
   version = 0;
 
   clear(): void {
@@ -108,6 +109,7 @@ export class TraceStore {
 
   /** A number joins its input's channel; a vector one channel per component. Text is not plotted. */
   add(s: Sample): void {
+    for (const hears of this.listeners.get(s.node) ?? []) hears(s.v);
     const port = s.port ?? "in";
     if (typeof s.v === "number") this.channel(s.node, port, port).buf.push(s.t, s.v);
     else if (Array.isArray(s.v))
@@ -117,6 +119,16 @@ export class TraceStore {
         if (typeof x === "number")
           this.channel(s.node, `${port}.${name}`, port === "in" ? name : `${port}.${name}`, c?.unit).buf.push(s.t, x);
       });
+  }
+
+  /**
+   * Hear every value a monitor gets as it comes, until the returned function is called: for a Speaker, which plays them
+   * all. (An instrument's `latest` is the newest at each drawn frame, and a full channel thins.)
+   */
+  listen(node: string, hears: (v: unknown) => void): () => void {
+    const all = this.listeners.get(node) ?? new Set();
+    this.listeners.set(node, all.add(hears));
+    return () => void all.delete(hears);
   }
 
   /** A monitor's channels, in the order they first arrived. */
