@@ -1194,7 +1194,7 @@ void Run::plan() {
   }
   // What samples (#258): each monitor input (or instrument) a series of its own, and the output wired into each
   // input, for a vector's component names, so a pass looks neither up by name.
-  scope_series_.clear();
+  every_pass_.clear();
   recordings_.clear();
   recording_of_.clear();
   for (auto& [id, n] : g_.nodes) {
@@ -1206,13 +1206,16 @@ void Run::plan() {
           const auto it = std::ranges::find(outs, wire->second.second, &toolkit::PortDef::id);
           n.sources[i] = it == outs.end() ? nullptr : &*it;
         }
-    n.series = static_cast<std::uint32_t>(scope_series_.size());
+    n.series = static_cast<std::uint32_t>(every_pass_.size());
     const bool samples = !(n.object || n.block) || !n.def.instrument.empty();
     if (!samples) continue;
     // a To series records every pass, as a Scope shows it
     const bool scope = n.def.instrument == "scope" || n.def.instrument == "graph" || n.records.has_value();
-    scope_series_.insert(scope_series_.end(), std::max<std::size_t>(1, n.def.inputs.size()), scope ? 1 : 0);
-    recording_of_.resize(scope_series_.size(), -1);
+    every_pass_.insert(every_pass_.end(), std::max<std::size_t>(1, n.def.inputs.size()),
+                       scope                           ? EveryPass::plot
+                       : n.def.instrument == "speaker" ? EveryPass::sound
+                                                       : EveryPass::no);
+    recording_of_.resize(every_pass_.size(), -1);
     if (n.records && !n.commented) {
       recording_of_[n.series] = static_cast<int>(recordings_.size());
       recordings_.push_back({.node = &n, .what = *n.records});
@@ -1564,7 +1567,11 @@ void Run::log_between(double t0, double h, const toolkit::solve::State& x0, cons
 
 bool Run::is_scope_sample(const Sample& sample) const {
   // A graph plots over time too: both sample every pass, so they show every step a solver took.
-  return sample.series < scope_series_.size() && scope_series_[sample.series] != 0;
+  return sample.series < every_pass_.size() && every_pass_[sample.series] == EveryPass::plot;
+}
+
+bool Run::goes_every_pass(const Sample& sample) const {
+  return sample.series < every_pass_.size() && every_pass_[sample.series] != EveryPass::no;
 }
 
 Samples Run::emit_scope_samples(Samples samples) {
@@ -1573,9 +1580,9 @@ Samples Run::emit_scope_samples(Samples samples) {
 }
 
 void Run::emit_scope_samples_in(Samples& samples) {
-  // the Scopes' in order, then the rest kept in theirs for frame(); no buffer made (#258, E1b): a pass whose
-  // samples are all the Scopes' (or none) sends them as they are
-  const auto scope = [&](const Sample& s) { return is_scope_sample(s); };
+  // the Scopes' and Speakers' in order, then the rest kept in theirs for frame(); no buffer made (#258, E1b): a pass
+  // whose samples are all theirs (or none) sends them as they are
+  const auto scope = [&](const Sample& s) { return goes_every_pass(s); };
   const auto count = static_cast<std::size_t>(std::ranges::count_if(samples, scope));
   if (count == samples.size()) {
     emit_samples(samples);

@@ -136,12 +136,19 @@ struct SharedHub {
     fs::create_directories(root / "tmp");  // the page server's own temporary folder
     // the stand-in for `paperboat hub list --json`: this hub is the hub the guests were let into. And for two examples,
     // one that copies and one that fails in words that name a path of this computer.
+    // Until lists(), it is 0.15.1, which has no list and says so in these words, on stdout, with 2.
+    std::ofstream(root / "no-command.json") << R"({
+  "error": "no command 'list' · paperboat help lists them",
+  "msg": "paperboat.msg.no-command"
+}
+)";
     const fs::path cli = root / "paperboat";
     std::ofstream(cli)
         << "#!/bin/sh\ncase \"$*\" in\n  \"hub list --json\") echo '[{\"id\":\"lab\",\"name\":\"Lab\",\"path\":"
         << json(hub.string()).dump() << "}]' ;;\n"
         << "  \"example list\"*) echo '" << examples().dump() << "' ;;\n"
-        << "  \"list --guest " << hub.string() << " --json\") cat '" << (root / "list.json").string() << "' ;;\n"
+        << "  \"list --guest " << hub.string() << " --json\") cat '" << (root / "list.json").string()
+        << "' 2>/dev/null || { cat '" << (root / "no-command.json").string() << "'; exit 2; } ;;\n"
         << "  \"example copy simplicial/cart --to \"*) mkdir \"$5/cart\" && echo \"{\\\"path\\\":\\\"$5/cart\\\"}\" ;;\n"
         << "  \"example copy thesis/pole --to \"*) mkdir \"$5/pole\" && echo \"{\\\"path\\\":\\\"$5/pole\\\"}\" ;;\n"
         << "  \"example copy simplicial/broken --to \"*) echo '{\"error\":\"/secret/broken is not readable\"}'; exit 1 ;;\n"
@@ -171,14 +178,18 @@ struct SharedHub {
   // The host's examples: Paperboat's, the hub's own package's, one of the host's own, and two that aren't installed, of
   // Paperboat's index and of another
   json examples() const {
-    const auto one = [](const std::string& id, const std::string& name, const std::string& path, const char* source) {
-      return json{{"id", id},
-                  {"name", name},
-                  {"app", "simplicial"},
-                  {"path", path},
-                  {"root", "/secret"},
-                  {"source", source},
-                  {"package", id.substr(0, id.find('/'))}};
+    // as 0.15.1 gives them: one that isn't installed has no path, and Paperboat's own are in no package
+    const auto one = [](const std::string& id, const std::string& name, const std::string& path,
+                        const std::string& source) {
+      json row = {{"app", "simplicial"}, {"description", "A flow"}, {"id", id}, {"kind", ""}, {"name", name}};
+      row["source"] = source;
+      row["path"] = path.empty() ? json() : json(path);
+      row["root"] = path.empty() ? json() : json("/secret");
+      row["package"] = source == "examples" ? json() : json(id.substr(0, id.find('/')));
+      row["version"] = source == "examples" ? json() : json("0.2.3");
+      if (source == "index")
+        row.update({{"cache", false}, {"index", "paperboatlab"}, {"install", "paperboat package install " + id}});
+      return row;
     };
     return {one("simplicial/cart", "Cart", "/secret/examples/cart", "examples"),
             one("simplicial/broken", "Broken", "/secret/examples/broken", "examples"),

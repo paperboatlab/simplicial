@@ -315,7 +315,7 @@ class Daemon {
 };
 
 // The host of a station whose hub is `hub`: its Paperboat, beside the hub, with a toolkit of each kind. `lists`: it says
-// what a guest may be told of (`paperboat list --guest`).
+// what a guest may be told of (`paperboat list --guest`), else it is 0.15.1, which answers in these words, with 2.
 struct Host {
   fs::path hub = Station::fresh(), dir = hub.string() + "-host";
   json toolkits = json::array(), rows = json::array();
@@ -336,10 +336,15 @@ struct Host {
     std::ofstream(hub / ".paperboat" / "hub.toml") << "[packages]\nin-hub-toml = \"^1.0\"\n";
     fs::create_directories(hub / "parts");
     std::ofstream(hub / "parts" / "arm.pss") << json{{"toolkits", json::array({{{"name", "in-a-subsystem"}}})}};
+    std::ofstream(dir / "no-command.json") << R"({
+  "error": "no command 'list' · paperboat help lists them",
+  "msg": "paperboat.msg.no-command"
+}
+)";
     std::ofstream(dir / "paperboat")
         << "#!/bin/sh\ncase \"$*\" in\n  \"toolkit list --json\") echo '" << toolkits.dump() << "' ;;\n"
         << (lists ? "  \"list --guest " + hub.string() + " --json\") echo '" + rows.dump() + "' ;;\n" : "")
-        << "  *) exit 2 ;;\nesac\n";
+        << "  *) cat '" << (dir / "no-command.json").string() << "'; exit 2 ;;\nesac\n";
     fs::permissions(dir / "paperboat", fs::perms::owner_all);
   }
   Host(const Host&) = delete;
@@ -437,8 +442,9 @@ TEST_CASE("a shared station's people hear of Paperboat's toolkits, the hub's own
   CHECK(start->at("event") == json{{"event", "engine.start_failed"}, {"engine", "podman"}});
 }
 
-TEST_CASE("with a Paperboat that has no list, a shared station's people hear of the toolkits the hub asks for") {
+TEST_CASE("with a Paperboat that has no list, a shared station's people hear of its runtimes and the hub's toolkits") {
   const Host host(false);
+  Daemon daemon(host.dir / "run");
   Station station(host.env(), host.hub);
   REQUIRE(station.pid > 0);
   Wire ada(station.port);
@@ -447,6 +453,17 @@ TEST_CASE("with a Paperboat that has no list, a shared station's people hear of 
   REQUIRE(hello);
   CHECK(names(hello->at("toolkits")) == std::vector<std::string>{"in-a-subsystem", "in-hub-toml"});
   CHECK(hello->at("toolkits").at(0).at("builtin") == true);
+
+  // a runtime that ships with Paperboat is told of, one the host made isn't
+  ada.send({{"type", "toolkit.versions"}});  // answered, she is one of those the news goes to
+  REQUIRE(ada.next({"toolkits.status"}, 10s));
+  REQUIRE(daemon.heard());
+  daemon.say({{"event", "runtime.pulling"}, {"runtime", "fortran@1.0"}});
+  daemon.say(
+      {{"event", "runtime.pulling"}, {"runtime", "julia@1.11.9"}, {"backend", "podman"}, {"project", "/home/ada"}});
+  const auto pull = ada.next({"engine.event"}, 10s);
+  REQUIRE(pull);
+  CHECK(pull->at("event") == json{{"event", "runtime.pulling"}, {"runtime", "julia@1.11.9"}, {"backend", "podman"}});
 }
 
 TEST_CASE("a shared station's people see one run, and signing out ends it") {

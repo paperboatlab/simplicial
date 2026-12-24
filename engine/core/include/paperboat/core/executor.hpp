@@ -142,6 +142,7 @@ class Run {
   Samples emit_scope_samples(Samples samples);
   void emit_scope_samples_in(Samples& samples);
   bool is_scope_sample(const Sample& sample) const;
+  bool goes_every_pass(const Sample& sample) const;
   // One block of a run that evaluates once: its outputs from the run's cache when nothing it
   // depends on changed since a run computed them (node.state "cached", the logs, metrics and
   // frame it sent shown again), else called like pass_over({id}) (node.state "running", then
@@ -447,7 +448,10 @@ class Run {
   std::vector<Node*> nodes_of(const std::vector<std::string>& ids);
   std::map<std::string, Samples, std::less<>>
       story_samples_;  // monitor → its latest story pass's samples, until the next frame
-  std::vector<char> scope_series_;  // by Sample::series: a Scope's or a Graph's (plan())
+  // by Sample::series (plan()): what is sent at every pass, not once a frame. A plot's (a Scope, a Graph, a To series)
+  // also between the steps; a Speaker's are chunks of sound, one a step
+  enum class EveryPass : char { no, plot, sound };
+  std::vector<EveryPass> every_pass_;
   // To series (series_data.hpp): the recordings, each one's place by Sample::series (-1: not recorded), and a
   // pass's samples as they reach the records
   std::vector<RecordedSeries> recordings_;

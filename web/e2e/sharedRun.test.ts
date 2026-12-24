@@ -91,13 +91,30 @@ const failing = {
   },
 };
 
+/** The W key, on a Display. */
+const driven = {
+  ...flow,
+  flow: {
+    nodes: [
+      { id: "forward", type: "key", pos: [0, 0], params: { key: "KeyW" } },
+      { id: "display", type: "display", pos: [220, 0], params: {} },
+    ],
+    edges: [{ from: ["forward", "pressed"], to: ["display", "in"] }],
+  },
+};
+
 /** A hub "lab" with its flows, its station and page server, and a browser. */
 async function lab(t: TestContext, shared: boolean) {
   const tmp = tempDir("shared-run");
   const hub = path.join(tmp, "lab"),
     cli = path.join(tmp, "paperboat");
   fs.mkdirSync(hub);
-  for (const [name, doc] of Object.entries({ "swing.psf": flow, "balance.psf": flow, "inertia.psf": failing }))
+  for (const [name, doc] of Object.entries({
+    "swing.psf": flow,
+    "balance.psf": flow,
+    "inertia.psf": failing,
+    "drive.psf": driven,
+  }))
     fs.writeFileSync(path.join(hub, name), JSON.stringify(doc));
   fs.writeFileSync(
     cli,
@@ -332,5 +349,27 @@ test("one person's two windows: the second watches the first's run and stops it 
   await esc(second);
   await until("stopped from the second", first, (d) => d.status === "cancelled");
   assert.equal(await second.locator(".dialog").count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test("in a shared hub a person's keys go to their own run, not to another's they watch", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { station, window, errors } = await lab(t, true);
+  const ada = await window(await gateway(t, station, "ada", "Ada", 1), "drive.psf"),
+    bo = await window(await gateway(t, station, "bo", "Bo", 2), "drive.psf");
+  await ada.keyboard.press("Control+r");
+  await until("Ada's run", ada, (d) => running(d) && d.value === 0);
+  await until("Ada's run on Bo's page", bo, (d) => running(d) && d.value === 0);
+  await ada.keyboard.down("w");
+  await until("her key, for Ada", ada, (d) => d.value === 1);
+  await until("her key, for Bo", bo, (d) => d.value === 1);
+  await ada.keyboard.up("w");
+  await until("let go", bo, (d) => d.value === 0);
+  await bo.keyboard.down("w");
+  await bo.waitForTimeout(500); // nothing marks that nothing will come
+  assert.equal((await dock(bo)).value, 0);
+  await bo.keyboard.up("w");
   assert.deepEqual(errors, []);
 });

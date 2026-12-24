@@ -2,9 +2,10 @@ import { Instrument } from "@paperboatlab/ui/plot";
 import { SceneView } from "@paperboatlab/ui/stage";
 import type { InstrumentProps } from "@paperboat/host";
 
-/** The Board's 3D view: the Station's scene itself, on the kit's stage, to keep it in view while the Flow and Board run. It has no wire of its own. */
-export function View3DInstrument({ name, state, scene }: InstrumentProps) {
+/** The Board's 3D view: the Station's scene itself, on the kit's stage, to keep it in view while the Flow and Board run. It has no wire of its own. Its `grid` setting off hides the floor grid; on, there is one unless the Station's own view has none. */
+export function View3DInstrument({ name, state, scene, params }: InstrumentProps) {
   const count = Object.keys(state.entities).length;
+  const wanted = params?.grid !== false && params?.grid !== 0;
   return (
     <Instrument
       name={name}
@@ -18,7 +19,7 @@ export function View3DInstrument({ name, state, scene }: InstrumentProps) {
         <SceneView
           key={JSON.stringify(state.view)}
           view={state.view}
-          grid={state.view.mode !== "3d" || state.view.grid !== false}
+          grid={wanted && (state.view.mode !== "3d" || state.view.grid !== false)}
           entities={scene}
           cube="compact"
         />

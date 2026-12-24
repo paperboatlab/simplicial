@@ -108,8 +108,11 @@ json guest_examples(const Ask& a) {
   const auto known = GuestList::ask(a.cli, root);
   const auto named = [&](const json& e) {
     if (known.told()) return known.example(e["id"]);
-    const fs::path in = canonical_or_normal(e.value("path", "")).lexically_relative(root);
-    return e.value("source", "") == "examples" || (!root.empty() && !in.empty() && *in.begin() != "..");
+    if (e.value("source", "") == "examples") return true;
+    const auto at = e.find("path");  // null for one of a package that isn't installed
+    if (root.empty() || at == e.end() || !at->is_string() || at->get<std::string>().empty()) return false;
+    const fs::path in = canonical_or_normal(at->get<std::string>()).lexically_relative(root);
+    return !in.empty() && *in.begin() != "..";
   };
   json out = json::array();
   for (const auto& e : hubs::examples(a.cli)) {
