@@ -530,11 +530,13 @@ class Pages {
   }
 }
 
-/** The docs hub of `toolkits`: every file's path and text. `title` names the hub (its reader's bar). */
+/** The docs hub of `toolkits`: every file's path and text. `title` is what its reader's bar says. */
 export function toolkitHub(toolkits: Toolkit[], o: Options & { title: string }): Files {
   const pages = new Pages(toolkits, HUB, o),
     hub: Files = new Map();
-  hub.set(".paperboat/hub.toml", `id = "h_toolkits"\nname = ${JSON.stringify(o.title)}\nschema = 3\n`);
+  // the name isn't the title: a hub whose name starts with an app's is that app's guide for Malachite, which would then
+  // look for the links into Simplicial's guide (`pb:simplicial/…`) here
+  hub.set(".paperboat/hub.toml", `id = "h_toolkits"\nname = "Toolkits"\nschema = 3\n`);
   hub.set(".paperboat/reader.toml", `title = ${JSON.stringify(o.title)}\n`);
   const list = toolkits.map((t) => [`[${md(t.name)}](${t.name}/index.md)`, String(blocksOf(t).length)]);
   hub.set(

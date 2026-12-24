@@ -20,7 +20,7 @@ const catalog: Catalog = JSON.parse(fs.readFileSync(path.join(fixture, "rig.json
 const rig = { name: "rig", catalog, source: sourceOf(path.join(fixture, "src/rig")) };
 const missing: string[] = [];
 const hub = toolkitHub([rig], {
-  title: "Rig toolkits",
+  title: "Simplicial rig toolkits",
   themes: kitThemes(),
   report: (file, what) => missing.push(`${file}: ${what}`),
   elsewhere: (type) => (type === "pid" ? "continuous" : undefined),
@@ -42,6 +42,11 @@ test("a fixture toolkit's hub is its kept copy, file for file", () => {
     .sort();
   assert.deepEqual(files, [...hub.keys()].sort(), "PB_UPDATE=1 writes it again, then read the diff");
   for (const f of files) assert.equal(hub.get(f), fs.readFileSync(path.join(kept, f), "utf8"), f);
+});
+
+test("the hub is no app's guide by its name, so Malachite takes `pb:simplicial/…` for a link to Simplicial's", () => {
+  assert.match(hub.get(".paperboat/hub.toml")!, /^name = "Toolkits"$/m);
+  assert.match(hub.get(".paperboat/reader.toml")!, /^title = "Simplicial rig toolkits"$/m);
 });
 
 test("every block of its own has a page and a light and dark drawing with its catalog's ports", () => {
