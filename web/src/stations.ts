@@ -167,7 +167,18 @@ const localPort = (url = "") => Number(/^ws:\/\/(?:localhost|127\.0\.0\.1):(\d+)
 /** How long `url` gets to say hello, in ms: a station `running` has on record is there, and in a container its hello can
  *  take 7 s (#616). Anything else may be no station at all: what listens with no record is a "paperboat". */
 export const patience = (url: string, running: readonly Running[] | null): number =>
-  running?.some((r) => r.port === localPort(url) && r.engine !== "paperboat") ? 30_000 : 4000;
+  onRecord(url, running) ? 30_000 : 4000;
+
+const onRecord = (url: string, running: readonly Running[] | null) =>
+  !!running?.some((r) => r.port === localPort(url) && r.engine !== "paperboat");
+
+/** Whether the station at `url` is one this Simplicial started: they are on record once they listen. One elsewhere, or
+ *  when its stations aren't known, counts as its own. */
+export async function ownStation(url: string): Promise<boolean> {
+  if (!localPort(url)) return true;
+  const running = await runningStations();
+  return !running || onRecord(url, running);
+}
 
 /** Whether `f` is a scratchpad on this machine that this Simplicial didn't start: it isn't in `running`, its stations
  *  (null: not known, so no). It is another Simplicial's, and is never taken for this one's (#574). */
