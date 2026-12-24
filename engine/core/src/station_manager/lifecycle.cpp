@@ -299,20 +299,11 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   if (!may_run()) return refused(kStationWaits);
   if (!is_prebuilt_wb && !opts.by_itself) remember_start(dir);
 
-  // Free port if already listening. A headless run listens on none, and leaves what is on it, a window's scratchpad
-  // too (#618). Not a Python or Julia station's: a paperboatd before 0.15 has one runtime for a folder, so the run would
-  // get the modules the station there imported, as they were before an edit, and share their state (paperboat#917).
+  // The port is freed if it is taken (below). A headless run listens on none, and leaves what is on it, a window's
+  // scratchpad too (#618). Not a Python or Julia station's: a paperboatd before 0.15 has one runtime for a folder, so
+  // the run would get the modules the station there imported, as they were before an edit, and share their state
+  // (paperboat#917).
   const bool takes_port = !opts.run || kind == StationKind::Python || kind == StationKind::Julia;
-  if (takes_port && is_port_listening(port)) {
-    std::cout << "[notice] port " << port << " is in use, stopping the station on it…\n";
-    if (!free_port(port, 2000)) {
-      std::cerr << "error: port " << port << " is in use by another program: choose another with --port\n";
-      return 1;
-    }
-  }
-
-  // nothing listens on it now: a record left by a station that died is not an up one
-  if (takes_port) unregister_running_station(port);
   const std::string domain_name = is_prebuilt_wb ? "scratchpad" : dir.filename().string();
   // Flushed per line: when stdout is a pipe (the console, a log file) lines still come live.
   std::string last_error;  // the station's last `error: …` line: why it stopped, for the window waiting on it
@@ -377,7 +368,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     start.stage = stage;
     write_start_record(start);
   };
-  // `said`: the station printed it itself (log_cb has, with its name before it): not a second time
+  // `said`: it is printed already (a station's own line by log_cb, with its name before it): not a second time
   const auto failed = [&](const std::string& message, bool said = false) {
     if (!said && !message.starts_with("build failed"))
       std::cerr << "error: " << message << '\n';  // a build failure printed its whole output already
@@ -387,6 +378,19 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     forget.keep = true;
     return 1;
   };
+
+  // Free port if already listening
+  if (takes_port && is_port_listening(port)) {
+    std::cout << "[notice] port " << port << " is in use, stopping the station on it…\n";
+    if (!free_port(port, 2000)) {
+      const std::string taken = "port " + std::to_string(port) + " is in use by another program";
+      std::cerr << "error: " << taken << ": choose another with --port\n";
+      return failed(taken, true);  // the window waiting on it says so
+    }
+  }
+  // nothing listens on it now: a record left by a station that died is not an up one
+  if (takes_port) unregister_running_station(port);
+
   // One run of the station's process, and whether it came up in it: it registers itself once it serves (serve.cpp), and
   // takes its record away when it ends, so a thread looks for the record while the process runs. A station that came
   // up and later exits non-zero didn't fail to start, whatever `error:` line it printed on the way (#101).
