@@ -226,6 +226,7 @@ import {
 } from "./flowNotices.ts";
 import { useWorkspace } from "./workspace.ts";
 import { GUEST, APP_BASE, HUB_BASE, hubData } from "./hubs.ts";
+import { folderOf } from "@paperboatlab/ui/hub";
 import { useSharedHub, HubPeople } from "@paperboatlab/ui/workspace";
 import { People } from "./People.tsx";
 import { useHubPresence, filePeopleMap } from "./presence.ts";
@@ -2465,8 +2466,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           foundIt={foundIt}
           openIn={openFromDialog}
           saveName={file ? stem(file.path) : state.engine}
+          saveFolder={file && file.hub === wsHub?.id ? folderOf(file.path) : undefined}
           saveIn={saveIn}
           importing={importing}
+          importFolder={stationFlows?.[0] && folderOf(stationFlows[0].path)}
           importIn={importIn}
           closeImport={() => {
             setFilePick(null);
