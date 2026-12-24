@@ -86,7 +86,7 @@ import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.t
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
 import { BlockDrawing, BlockMark } from "./flow/BlockDrawing.tsx";
-import { addableBlocks, blockItems, firstSteps, searchItems } from "./searchItems.ts";
+import { addableBlocks, blockItems, firstSteps, pickedOn, searchItems } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
 import {
@@ -1583,7 +1583,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     failed,
   });
 
-  const picked = nodes.some((n) => n.selected && !(isBlock(n) && n.data.def.linked));
+  const picked = pickedOn(nodes);
   // The station page shows while the window has a station and no flow in front, or comes over the open flow
   // (stationPageOver); the File menu's "a file is open" is about the flow, not the page.
   const noFlow = booted && !WITHOUT && !pending && !file && !untitled;
@@ -1737,7 +1737,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           lock,
           undo: history.canUndo,
           redo: history.canRedo,
-          copy: picked,
+          copy: !!picked,
           paste: !!flow.current?.canPaste(),
           arrange: canArrangeFlow(nodes, level),
           picked: !lock && (nodes.some((n) => n.selected) || edges.some((e) => e.selected)),
@@ -2444,6 +2444,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           <HelpScope id={HELP.search}>
             <Search
               items={searchList}
+              app="simplicial"
+              picked={search.at ? undefined : picked}
               footer={search.at ? undefined : exampleFooter}
               at={search.at}
               action={search.at ? "add here" : undefined}
