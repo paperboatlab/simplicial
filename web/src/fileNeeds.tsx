@@ -14,12 +14,13 @@ import type { BlockDef, SubsystemFile, ToolkitStatus } from "./protocol.ts";
 type FileNeed = NeedRow & { refused?: boolean };
 
 /** The notices, and `check(what, f)`: ask what the file `f` (named `what`) needs. `toolkits`, `blocks`: the station's;
- *  `restart`: restart the station (a toolkit loads when it starts); `log`, `showConsole`: a refusal's Details;
- *  `failed`: say an error as a toast. */
+ *  `restart`: restart the station (a toolkit loads when it starts), once a run that goes has ended (`waits`: one goes);
+ *  `log`, `showConsole`: a refusal's Details; `failed`: say an error as a toast. */
 export function useFileNeeds({
   toolkits,
   blocks,
   restart,
+  waits,
   log,
   showConsole,
   failed,
@@ -27,6 +28,7 @@ export function useFileNeeds({
   toolkits: ToolkitStatus[];
   blocks: BlockDef[];
   restart: () => void;
+  waits: () => boolean;
   log: (level: "error", text: string) => void;
   showConsole: () => void;
   failed: (id: MessageId, err: unknown, params?: Values) => void;
@@ -44,7 +46,7 @@ export function useFileNeeds({
     // a toolkit loads when the station starts, so it restarts once, after the installs
     install: async (r, { line }) => {
       await installPackage(r.install!.package, r.install!.version, line);
-      return `installed ${r.install!.version} · restarting the station…`;
+      return `installed ${r.install!.version} · ${waits() ? "the station restarts when the run ends" : "restarting the station…"}`;
     },
     after: () => restart(),
   });

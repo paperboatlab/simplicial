@@ -1,5 +1,5 @@
 // End to end: a toolkit is installed while the page is open. Its blocks are in Ctrl K at once, greyed, with what is missing
-// under them: Restart station, which starts the station again. In a shared hub the restart is the host's, and what a guest
+// under them: Restart station, which starts the station again, once no run goes. In a shared hub the restart is the host's, and what a guest
 // finds is what the share tells them. Paperboat, paperboatd and the share are stand-ins here.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -41,7 +41,12 @@ test("the blocks of a toolkit installed with the page open are in Ctrl K, and Re
   for (const dir of [folder, run]) fs.mkdirSync(dir);
   fs.writeFileSync(
     path.join(folder, "one.psf"),
-    `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } })}\n`,
+    `${JSON.stringify({
+      paperboat: 1,
+      station: { name: "scratchpad" },
+      flow: { nodes: [{ id: "sine", type: "sine", pos: [0, 0] }], edges: [] },
+      run: { duration: 600, speed: 1 },
+    })}\n`,
   );
   fs.writeFileSync(list, JSON.stringify([block("block:builtin/gain")])); // one the station has
   fs.writeFileSync(cli, `#!/bin/sh\n[ "$*" = "list --json" ] || exit 1\ncat '${list}'\n`, { mode: 0o755 });
@@ -56,9 +61,9 @@ test("the blocks of a toolkit installed with the page open are in Ctrl K, and Re
   const env = testEnv(tmp, { PAPERBOAT_BIN: cli, PAPERBOAT_RUNTIME_DIR: run });
   const app = await startApp(tmp, { folder, env });
   try {
-    const { run: js, until, key, cmd, settled } = app.page;
+    const { run: js, until, key, cmd, click, settled } = app.page;
     await cmd("Page.navigate", { url: app.url("one.psf") });
-    await until("the empty canvas", `document.querySelector(".empty-canvas")`, 40_000);
+    await until("the flow", `document.querySelector(".react-flow__node")`, 40_000);
     await waitFor("the station to follow paperboatd", () => told.size > 0);
     await key("k", "KeyK", 75, 2);
     await until("the search", `document.querySelector(".search input")`);
@@ -83,8 +88,60 @@ test("the blocks of a toolkit installed with the page open are in Ctrl K, and Re
       `document.querySelector(".search-help p")?.textContent === "The station loads it when it starts again."`,
     );
     await app.shot("new-block");
-    await key("ArrowDown", "ArrowDown", 40);
     const [station] = told;
+
+    // while a run goes nothing restarts the station: here, in the Run menu and in Toolkits…, each says why
+    const why = "A run is in progress",
+      status = `document.querySelector(".run-state")?.dataset.status`;
+    await key("Escape", "Escape", 27);
+    await until("the search closed", `!document.querySelector(".search")`);
+    await key("r", "KeyR", 82, 2);
+    await until("the run", `${status} === "running"`, 20_000);
+    await key("k", "KeyK", 75, 2);
+    await until("the search", `document.querySelector(".search input")`);
+    await cmd("Input.insertText", { text: "observer" });
+    await until("the first step greyed", `document.querySelector(".search-step")?.closest(".search-row.unavailable")`);
+    await key("ArrowDown", "ArrowDown", 40);
+    await until("why it waits", `document.querySelector(".search-help p")?.textContent === "${why}."`);
+    await app.shot("restart-waits");
+    await key("Enter", "Enter", 13);
+    await settled();
+    assert.ok(await js<boolean>(`!!document.querySelector(".search")`), "Enter does nothing there");
+    await key("Escape", "Escape", 27);
+    await until("the search closed", `!document.querySelector(".search")`);
+    const item = `[...document.querySelectorAll('.menu .menu-item')]`;
+    await click(".menubar button", "Run");
+    await until("the Run menu", `${item}.some((i) => i.textContent.includes("Restart station"))`);
+    assert.deepEqual(
+      await js<unknown[]>(
+        `${item}.filter((i) => i.textContent.includes("Restart station")).map((i) => [i.ariaDisabled, i.title])`,
+      ),
+      [["true", why]],
+    );
+    await app.shot("restart-waits-menu");
+    await click(".menu .menu-item", "Toolkits");
+    const button = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Restart station")`;
+    await until("Toolkits…", button);
+    assert.deepEqual(await js<unknown[]>(`[${button}.disabled, ${button}.title]`), [true, why]);
+    await app.shot("restart-waits-toolkits");
+    await key("Escape", "Escape", 27);
+    await until("Toolkits… closed", `!${button}`);
+    assert.ok(told.has(station), "the station that runs is the one there was");
+    assert.equal(await js<string>(status), "running");
+
+    // the run ended: the same row restarts it
+    await key("k", "KeyK", 75, 2);
+    await until("the search", `document.querySelector(".search input")`);
+    await cmd("Input.insertText", { text: "cancel" });
+    await until("Cancel", `document.querySelector(".search-row")?.textContent.startsWith("Cancel")`);
+    await key("Enter", "Enter", 13);
+    await until("the run's end", `${status} !== "running"`, 20_000);
+    await key("k", "KeyK", 75, 2);
+    await until("the search", `document.querySelector(".search input")`);
+    await cmd("Input.insertText", { text: "observer" });
+    await until("the first step", `document.querySelector(".search-step")?.closest(".search-row:not(.unavailable)")`);
+    await key("Home", "Home", 36);
+    await key("ArrowDown", "ArrowDown", 40);
     await key("Enter", "Enter", 13);
     await until("the search gone", `!document.querySelector(".search")`);
     // the station's process starts again: it leaves paperboatd and comes back

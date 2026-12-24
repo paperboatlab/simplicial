@@ -36,7 +36,7 @@ export const PANES: Record<Mode, Pane[]> = { navigator: ["r"], commander: ["bd",
 export const NO_STATION = "This station has no Station page";
 const LATER = "Not in v0.1 yet";
 const NOTHING = "Select blocks on the Flow first";
-const RUNNING = "A run is in progress";
+export const RUNNING = "A run is in progress";
 
 /** What is done to the picked blocks: by key and in the dialog over them, and by name in Ctrl K. */
 export type BlockAct = "comment" | "bypass" | "subsystem" | "frame";

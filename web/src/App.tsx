@@ -81,7 +81,7 @@ import { monitorIdsOf, useBoardWiring } from "./board/boardWiring.ts";
 import { consoleLines, goingRun, nameOf, someoneElses, useEngine } from "./engine.ts";
 import { flowKeys } from "./flowRuns.ts";
 import { runSpan, thinNote } from "./replay.ts";
-import { useNews } from "./news.ts";
+import { restartWaits, useNews } from "./news.ts";
 import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
@@ -128,7 +128,7 @@ import { MAKE_LABEL, MAKE_WHY } from "./make.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
-import { fileItems, NO_STATION, PAGES, PANES, registry, type Page, type Pane } from "./menus.ts";
+import { fileItems, NO_STATION, PAGES, PANES, registry, RUNNING, type Page, type Pane } from "./menus.ts";
 import {
   besidePath,
   buildProject,
@@ -357,6 +357,29 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the run the station has going for this window, whichever flow is on the canvas; what it makes is that flow's
   const going = goingRun(state);
   const running = !!going;
+  // why the station can't be restarted now, in the Run menu, Ctrl K, Toolkits… and on a changed toolkit's notice: a
+  // restart ends the run, yours or another person's
+  const restartWhy = GUEST
+    ? toast("simplicial.msg.host-only", { what: "restart the station" }).title
+    : state.connection !== "open"
+      ? "No station to restart"
+      : running
+        ? RUNNING
+        : "";
+  const notices = {
+    ...notes,
+    toasts: useMemo(() => restartWaits(notes.toasts, restartWhy), [notes.toasts, restartWhy]),
+    log: useMemo(() => restartWaits(notes.log, restartWhy), [notes.log, restartWhy]),
+  };
+  // what a subsystem needed is installed: the restart that loads it waits for the run's end
+  const [restartDue, setRestartDue] = useState(false);
+  const runsNow = useRef(running);
+  runsNow.current = running;
+  useEffect(() => {
+    if (!restartDue || running) return;
+    setRestartDue(false);
+    restartStation();
+  }, [restartDue, running, restartStation]);
   // the flow stays editable while another person's run is watched: that is for the next run
   const starting = running && !someoneElses(going, state.person);
   const [askStop, setAskStop] = useState<{ run: string; ask: Ask } | null>(null);
@@ -1505,7 +1528,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const { check: checkFile, notices: needsNotices } = useFileNeeds({
     toolkits: state.toolkits,
     blocks: state.blocks,
-    restart: restartStation,
+    restart: () => setRestartDue(true),
+    waits: () => runsNow.current,
     log,
     showConsole: () => open("console"),
     failed,
@@ -1738,11 +1762,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         running,
         whyNot,
         resultsWhy,
-        restartWhy: GUEST
-          ? toast("simplicial.msg.host-only", { what: "restart the station" }).title
-          : state.connection === "open"
-            ? ""
-            : "No station to restart",
+        restartWhy,
         flow: {
           lock,
           undo: history.canUndo,
@@ -2055,7 +2075,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           onConsole={() => dispatch({ type: "dialogs/toggle", dialog: "console" })}
           errors={errors}
           conKey={conKey}
-          notes={notes}
+          notes={notices}
         />
 
         {!booted ? (
@@ -2406,6 +2426,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               asked={toolkits.asked}
               send={send}
               restart={restartStation}
+              restartWhy={restartWhy}
               onClose={() => {
                 close("toolkits");
               }}
@@ -2494,7 +2515,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           openLocal={() => openLocal()}
           workInFolder={workInFolder}
           apps={appLabels}
-          notes={notes}
+          notes={notices}
           offer={offer}
           offerKey={offerKey}
           exampleOfferAdapter={exampleOfferAdapter}
@@ -2526,7 +2547,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           />
         )}
         {shot.element}
-        <Toasts toasts={notes.toasts} onDismiss={notes.dismiss} />
+        <Toasts toasts={notices.toasts} onDismiss={notes.dismiss} />
       </div>
     </DocsScope>
   );

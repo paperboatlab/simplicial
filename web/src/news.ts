@@ -118,6 +118,21 @@ export function news(was: Seen, now: Seen, restarts = true): News[] {
   return out;
 }
 
+/** Notices as they stand while the station can't be restarted (`why`, "" when it can). A key on a toast can't be greyed,
+ *  so Restart station leaves theirs and their words say why, until it can be. */
+export const restartWaits = <T extends Pick<Toast, "actions" | "detail">>(notices: T[], why: string): T[] =>
+  why
+    ? notices.map((n) =>
+        n.actions?.some((a) => a.label === RESTART_LABEL)
+          ? {
+              ...n,
+              detail: [n.detail, why].filter(Boolean).join(" · "),
+              actions: n.actions.filter((a) => a.label !== RESTART_LABEL),
+            }
+          : n,
+      )
+    : notices;
+
 /** Shows the engine's news as toasts; the station's loss and its return are one toast. */
 export function useNews(
   state: EngineState,

@@ -924,6 +924,14 @@
       "fix": "Wait for the one running to finish."
     },
     {
+      "id": "simplicial.msg.restart-waits",
+      "level": "error",
+      "from": "server",
+      "title": "A run is in progress: restart the station when it ends",
+      "meaning": "A restart would end the run. It may be in another window, or somebody else's.",
+      "fix": "Wait for the run to end or stop it, then choose Restart station again."
+    },
+    {
       "id": "simplicial.msg.no-missing-toolkit",
       "level": "error",
       "from": "server",

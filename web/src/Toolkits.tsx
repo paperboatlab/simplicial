@@ -18,6 +18,7 @@ export function Toolkits({
   asked: face,
   send,
   restart,
+  restartWhy,
   onClose,
 }: {
   toolkits: ToolkitStatus[];
@@ -30,6 +31,8 @@ export function Toolkits({
   station?: string;
   send: (m: ClientMsg) => void;
   restart: () => void;
+  /** Why the station can't be restarted now; "" when it can. */
+  restartWhy: string;
   onClose: () => void;
 }) {
   // what was asked and not yet answered by a toolkits.status, so the row says so at once
@@ -88,8 +91,8 @@ export function Toolkits({
             actions: [
               {
                 label: RESTART_LABEL,
-                title: "Its blocks come with a restart, after installing or removing",
-                disabled: !connected,
+                title: restartWhy || "Its blocks come with a restart, after installing or removing",
+                disabled: !!restartWhy,
                 run: () => {
                   onClose();
                   restart();

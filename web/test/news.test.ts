@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { initial, reduce, type EngineState } from "../src/engine.ts";
-import { news } from "../src/news.ts";
+import { RESTART_LABEL } from "../src/menus.ts";
+import { news, restartWaits } from "../src/news.ts";
 import { ReplayStore } from "../src/replay.ts";
 import { TraceStore } from "../src/traces.ts";
 
@@ -131,6 +132,22 @@ test("a toolkit this station uses, updated anywhere: Restart station or Later; t
       state: "warning",
     },
   );
+});
+
+test("while a run goes the notice has no Restart station and says why; after it, it is as it was", () => {
+  const act = (label: string) => ({ label, run: () => {} });
+  const asks = { detail: "it runs the old blocks", actions: [act(RESTART_LABEL), act("Later")] },
+    other = { detail: "saved", actions: [act("Show")] },
+    plain = { detail: "done" };
+  const list: Parameters<typeof restartWaits>[0] = [asks, other, plain];
+  const [waits, ...rest] = restartWaits(list, "A run is in progress");
+  assert.equal(waits.detail, "it runs the old blocks · A run is in progress");
+  assert.deepEqual(
+    waits.actions?.map((a) => a.label),
+    ["Later"],
+  );
+  assert.deepEqual(rest, [other, plain]);
+  assert.equal(restartWaits(list, ""), list);
 });
 
 test("in a shared hub a restart is the host's: the same news offers no key and says who restarts", () => {
