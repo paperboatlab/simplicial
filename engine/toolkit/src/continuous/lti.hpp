@@ -331,6 +331,8 @@ class Lti : public NumericBlock {
     double y = D_ * u;  // from this step's input and the state before it is advanced
     for (std::size_t i = 0; i < order_; ++i) y += C_[i] * x_[i];
     if (order_ > 0) {
+      if (u != held_) solver_->restart();  // what it carries is for the input it had
+      held_ = u;
       solve::State state = x_;
       solver_->step(state, ctx.t, ctx.dt, [&](double, const solve::State& x) {
         solve::State dx(order_, 0.0);
@@ -363,6 +365,7 @@ class Lti : public NumericBlock {
   double D_ = 0.0;
   solve::State x_;
   std::unique_ptr<solve::Solver> solver_;
+  double held_ = 0.0;  // the input its own solver last held
   solve::State s_;
   bool started_ = false;
   Sampler sampler_;
