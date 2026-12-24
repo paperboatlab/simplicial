@@ -583,8 +583,8 @@ test(
         await timedRun(page);
         // ⋯ › window 5 s
         await page.run(`document.querySelector('.pg-board .scope button[aria-label="More"]').click()`);
-        await page.until("the Scope's menu", `document.querySelector(".pg-board .scope-pop")`, 5000);
-        const win = `[...document.querySelectorAll(".pg-board .scope-pop label")].find((l) => l.textContent.trim().startsWith("window")).querySelector("input")`;
+        await page.until("the Scope's menu", `document.querySelector(".scope-pop")`, 5000);
+        const win = `[...document.querySelectorAll(".scope-pop label")].find((l) => l.textContent.trim().startsWith("window")).querySelector("input")`;
         await page.run(`${win}.select()`);
         await page.cmd("Input.insertText", { text: "5" });
         await page.run(`${win}.blur()`);

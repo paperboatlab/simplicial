@@ -31,6 +31,7 @@
 #endif
 
 #include "paperboat/toolkit/self.hpp"
+#include "trim.hpp"
 
 namespace paperboat::toolkit {
 
@@ -121,12 +122,6 @@ constexpr const char* kArch =
     "other";
 #endif
 
-std::string trim(std::string_view s) {
-  const auto b = s.find_first_not_of(" \t\r\n");
-  if (b == std::string_view::npos) return {};
-  return std::string(s.substr(b, s.find_last_not_of(" \t\r\n") - b + 1));
-}
-
 // What this machine's CPU offers, as the key reads it: Linux's feature flags; elsewhere the CPU's name (macOS's
 // machdep.cpu.brand_string, Windows' ProcessorNameString: libuv's, so Julia's Sys.cpu_info()[1].model)
 std::string features_here() {
@@ -196,11 +191,11 @@ std::string cpu_key(std::string_view arch, std::string_view features) {
 std::string cpu_features(std::string_view cpuinfo) {
   std::istringstream in{std::string(cpuinfo)};
   for (std::string line; std::getline(in, line);) {
-    if (trim(line).empty()) break;  // the first processor's block only
+    if (trimmed(line).empty()) break;  // the first processor's block only
     const auto colon = line.find(':');
     if (colon == std::string::npos) continue;
-    const std::string name = trim(std::string_view(line).substr(0, colon));
-    if (name == "flags" || name == "Features") return trim(std::string_view(line).substr(colon + 1));
+    const std::string name = trimmed(std::string_view(line).substr(0, colon));
+    if (name == "flags" || name == "Features") return trimmed(std::string_view(line).substr(colon + 1));
   }
   return {};
 }

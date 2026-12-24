@@ -51,7 +51,7 @@
     {
       "id": "simplicial.dialog.search",
       "kind": "dialog",
-      "title": "Command search (Ctrl K)"
+      "title": "Search (Ctrl K)"
     },
     {
       "id": "simplicial.dialog.settings",
@@ -650,6 +650,11 @@
     },
     {
       "id": "simplicial.msg.results-exists",
+      "kind": "message",
+      "title": "{name} already exists"
+    },
+    {
+      "id": "simplicial.msg.flow-exists",
       "kind": "message",
       "title": "{name} already exists"
     },

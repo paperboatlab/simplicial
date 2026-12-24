@@ -693,11 +693,15 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
 }
 
 TEST_CASE("a headless run prints only the protocol's JSON lines, whatever the station's code prints (#254)") {
-  const auto began = std::chrono::steady_clock::now();
-  const auto r =
-      core::ProcessRunner::run_sync({PAPERBOAT_TEST_CHATTY_STATION, "--run"}, {}, {}, std::chrono::seconds(60));
-  // the helper it leaves running (sleep 3) doesn't hold its stdout open: the protocol's copy isn't inherited
-  CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds(2500));
+  const auto helper = std::filesystem::temp_directory_path() / ("pb-chatty-" + std::to_string(::getpid()));
+  std::filesystem::create_directories(helper);
+  const auto r = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CHATTY_STATION, "--run"}, {},
+                                               {{"CHATTY", helper.string()}}, std::chrono::seconds(60));
+  // the helper it leaves running doesn't hold its stdout open: the protocol's copy isn't inherited. The run returns
+  // while the helper still runs: not a time limit, which a busy computer passes by itself
+  CHECK(std::filesystem::exists(helper / "helper"));
+  CHECK_FALSE(std::filesystem::exists(helper / "ended"));
+  std::filesystem::remove_all(helper);  // and the helper ends
   INFO("stdout:\n" << r.stdout_text << "\nstderr:\n" << r.stderr_text);
   CHECK(r.exit_code == 0);
   std::istringstream lines(r.stdout_text);
@@ -922,6 +926,10 @@ struct Slide final : tk::Step {
   tk::Values outputs() const override { return {{"progress", done}}; }
   double done = 0, seen = -1;
 };
+struct Gap final : tk::Step {  // its output holds a NaN, the same one all along
+  std::string tick(const tk::Context&, const tk::Values&) override { return "next"; }
+  tk::Values outputs() const override { return {{"y", tk::List{std::nan(""), 1.0}}}; }
+};
 struct Shown final : tk::Block {  // a monitor that shows its input as is
   tk::Values step(const tk::Context&, const tk::Values&) override { return {}; }
 };
@@ -938,6 +946,9 @@ const tk::Registry& registry() {
                                               .label = "Slide",
                                               .inputs = {{"in", "step"}, {"curve"}},
                                               .outputs = {{"next", "step"}, {"progress"}}}));
+    out.add(tk::define_block<Gap>(
+        "words",
+        {.type = "gap", .label = "Gap", .inputs = {{"in", "step"}}, .outputs = {{"next", "step"}, {"y", "numbers"}}}));
     out.add(tk::define_block<Shown>("words", {.type = "graph",
                                               .label = "Graph",
                                               .kind = tk::Kind::Monitor,
@@ -1146,6 +1157,77 @@ TEST_CASE("Step → Signal: a path sets a signal that signal blocks read, and it
   CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}) == "done");
   CHECK(out.last_signal("shown_on") == 2.0);  // set once, held after the path moved on
   CHECK(out.last_signal("shown_off") == 0.0);
+}
+
+TEST_CASE("a Step run that ends in the clock step where a step set its output shows it (#408)") {
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"words\"\nimport = [\"step\", \"board\"]\n", words::registry());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 5, .emit_every = 1, .real_time = false}};
+  // Start → [y: 2] → Stop, or the path ends there: a Display straight on y, one past a subsystem's Out, and a Scope
+  const auto flow = [](bool stop, double wait) {
+    json graph = {{"nodes",
+                   {{{"id", "start"}, {"type", "start"}},
+                    {{"id", "set"}, {"type", "step_signal"}, {"params", {{"value", 2}}}},
+                    {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", wait}}}},
+                    {{"id", "shown"}, {"type", "display"}},
+                    {{"id", "out"}, {"type", "outport"}},
+                    {{"id", "through"}, {"type", "display"}},
+                    {{"id", "trace"}, {"type", "scope"}}}},
+                  {"edges",
+                   {{{"from", {"start", "next"}}, {"to", {"set", "in"}}},
+                    {{"from", {"set", "y"}}, {"to", {"shown", "in"}}},
+                    {{"from", {"set", "y"}}, {"to", {"out", "u"}}},
+                    {{"from", {"out", "outer"}}, {"to", {"through", "in"}}},
+                    {{"from", {"set", "y"}}, {"to", {"trace", "a"}}}}}};
+    graph["edges"].push_back({{"from", {"set", "next"}}, {"to", {"wait", "in"}}});
+    if (stop) {
+      graph["nodes"].push_back({{"id", "stop"}, {"type", "stop"}});
+      graph["edges"].push_back({{"from", {"wait", "next"}}, {"to", {"stop", "in"}}});
+    }
+    return graph;
+  };
+  for (const bool stop : {true, false}) {
+    INFO((stop ? "Stop" : "the path ends"));
+    Collected out;
+    CHECK(core::run("r", flow(stop, 0), nullptr, station, out.emit(), nullptr, {}) == "done");
+    for (const auto* monitor : {"shown", "through", "trace"}) {
+      INFO(monitor);
+      CHECK(out.last_signal(monitor) == 2.0);
+    }
+    // a clock step or more between the two: the pass saw it, and nothing is sampled twice
+    Collected later;
+    CHECK(core::run("r", flow(stop, 0.3), nullptr, station, later.emit(), nullptr, {}) == "done");
+    CHECK(later.last_signal("trace") == 2.0);
+    std::vector<double> times;
+    for (const auto& m : later.messages)
+      if (m["type"] == "signal" && m["node"] == "trace") times.push_back(m["t"]);
+    CHECK(std::ranges::adjacent_find(times) == times.end());
+  }
+}
+
+TEST_CASE("a Step run's end samples no monitor again that reads the same NaN (#408)") {
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"words\"\nimport = [\"step\", \"board\"]\n", words::registry());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.1, .duration = 5, .emit_every = 1, .real_time = false}};
+  // Start → [y: NaN] → Wait, then the path ends: the passes during the wait have read y already
+  const json graph = {{"nodes",
+                       {{{"id", "start"}, {"type", "start"}},
+                        {{"id", "gap"}, {"type", "gap"}},
+                        {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 0.3}}}},
+                        {{"id", "trace"}, {"type", "scope"}}}},
+                      {"edges",
+                       {{{"from", {"start", "next"}}, {"to", {"gap", "in"}}},
+                        {{"from", {"gap", "next"}}, {"to", {"wait", "in"}}},
+                        {{"from", {"gap", "y"}}, {"to", {"trace", "a"}}}}}};
+  Collected out;
+  CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}) == "done");
+  std::vector<double> times;
+  for (const auto& m : out.messages)
+    if (m["type"] == "signal" && m["node"] == "trace") times.push_back(m["t"]);
+  CHECK_FALSE(times.empty());
+  CHECK(std::ranges::adjacent_find(times) == times.end());
 }
 
 TEST_CASE("a story with reset starts its blocks afresh each time a path arrives") {

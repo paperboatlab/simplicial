@@ -29,10 +29,10 @@ test("Ctrl K finds a block by another word and adds it; what can't run says what
   try {
     const { run, until, key, cmd, settled } = app.page;
     await cmd("Page.navigate", { url: app.url("one.psf") });
-    await until("the empty canvas's line", `document.querySelector(".empty-canvas")`, 40_000);
-    assert.equal(
-      await run(`document.querySelector(".empty-canvas").textContent`),
-      "/ adds a block · Ctrl K finds everything",
+    await until(
+      "the empty canvas's line",
+      `document.querySelector(".empty-canvas")?.textContent === "/ adds a block · Ctrl K finds everything"`,
+      40_000,
     );
     const search = async (typed: string) => {
       await key("k", "KeyK", 75, CTRL);

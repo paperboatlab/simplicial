@@ -253,7 +253,7 @@ bool visit_names(json& value, const auto& replace) {
   if (!value.contains("expr") || value["expr"].is_null()) return true;
   if (!value["expr"].is_string()) return false;
   auto& text = value["expr"].get_ref<std::string&>();
-  const auto ident = [](unsigned char ch) { return std::isalnum(ch) || ch == '_'; };
+  const auto ident = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
   for (std::size_t i = 0; i < text.size();) {
     if (!ident(text[i]) || std::isdigit(static_cast<unsigned char>(text[i])) ||
         (i && (ident(text[i - 1]) || text[i - 1] == '.'))) {

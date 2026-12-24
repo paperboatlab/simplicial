@@ -195,6 +195,15 @@
       "where": "window"
     },
     {
+      "keys": "Ctrl K",
+      "mac": "⌘ K",
+      "command": "view.search",
+      "label": "Search…",
+      "menu": "Help",
+      "where": "window",
+      "from": "kit"
+    },
+    {
       "keys": "Ctrl R",
       "mac": "⌘ R",
       "command": "run.run",
@@ -224,14 +233,6 @@
       "command": "run.saveResults",
       "label": "Save results…",
       "menu": "Run",
-      "where": "window"
-    },
-    {
-      "keys": "Ctrl K",
-      "mac": "⌘ K",
-      "command": "view.search",
-      "label": "Search…",
-      "menu": "Help",
       "where": "window"
     },
     {

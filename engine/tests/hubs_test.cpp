@@ -461,6 +461,30 @@ TEST_CASE("a packaged host is reused only for its exact archive path and digest"
   fs::remove_all(dir);
 }
 
+TEST_CASE("a linked package is running when the file it points to is, and the other way round (#657)") {
+  const fs::path dir = fs::temp_directory_path() / "pb_hubs_linked_package";
+  fs::remove_all(dir);
+  const fs::path hub = dir / "hub";
+  pack(hub / "tiny.pst", "tiny", "1.0.0", "module");
+  fs::create_symlink("tiny.pst", hub / "other-name.pst");
+  const auto packed = hubs::stations({hub / "tiny.pst"});
+  REQUIRE(packed.size() == 1);
+
+  // a start by the page, which follows the link, runs from the target's folder; one by name from the link's
+  for (const auto& [folder, started] : {std::pair{"tiny", "tiny.pst"}, std::pair{"other-name", "other-name.pst"}}) {
+    INFO(started);
+    const hubs::Elsewhere outside{{},
+                                  {{core::StationManager::user_stations_dir() / folder, "tiny", "1.0.0",
+                                    packed.front().sha256, 51302, hub / started}}};
+    for (const char* asked : {"tiny.pst", "other-name.pst"}) {
+      INFO(asked);
+      const auto found = hubs::find(hub, asked, "", "", outside);
+      CHECK(found["found"].value("port", 0) == 51302);
+    }
+  }
+  fs::remove_all(dir);
+}
+
 TEST_CASE("a station in a folder is running only when one runs from that folder, not a twin elsewhere") {
   // an example and its copy: the same name and version in two folders, the copy's station running
   const fs::path dir = fs::temp_directory_path() / "pb_hubs_twins";

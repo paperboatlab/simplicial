@@ -12,7 +12,7 @@ declare const __DOCS__: string; // web/scripts/build.ts: a release's version, el
 /** The app's name in the docs' URLs. */
 export const APP = "simplicial";
 
-/** Every panel, page and dialog, by its help id, in window order: the Start page, the window's panels (the Station,
+/** Every panel, page and dialog, by its help id, in window order: the station page, the window's panels (the Station,
  *  the Flow, the Board, Variables, the run's notch, the notices over them), then the dialogs. `HELP.<name>` is what
  *  the page uses. */
 export const INTERFACE = [
@@ -25,7 +25,7 @@ export const INTERFACE = [
   { id: "simplicial.panel.run-controls", kind: "panel", title: "Run controls (the notch)" },
   { id: "simplicial.panel.example-banner", kind: "panel", title: "Example banner" },
   { id: "simplicial.panel.needs", kind: "panel", title: "A subsystem's toolkits" },
-  { id: "simplicial.dialog.search", kind: "dialog", title: "Command search (Ctrl K)" },
+  { id: "simplicial.dialog.search", kind: "dialog", title: "Search (Ctrl K)" },
   { id: "simplicial.dialog.settings", kind: "dialog", title: "Settings" },
   { id: "simplicial.dialog.about", kind: "dialog", title: "About Simplicial" },
   { id: "simplicial.dialog.console", kind: "dialog", title: "Console" },

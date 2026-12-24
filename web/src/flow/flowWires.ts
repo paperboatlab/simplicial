@@ -88,19 +88,24 @@ const wiresKey = (edges: readonly Wire[]) =>
 export const wholePixels = (geometry: string) =>
   geometry.replace(/-?\d+\.\d+(?:e[-+]?\d+)?/g, (n) => String(Math.round(Number(n))));
 
-/** A pass that took longer than this (ms), or a flow with more wires than this, makes the next change wait for the end of the task it came in. */
+/** After a pass that took longer than this (ms), or in a flow with more wires than this, a run of changes waits. */
 const SLOW_MS = 24;
 const MANY_WIRES = 60;
+/** How many moves of a big flow's blocks in a row are routed at once, and how long without one (ms) ends the row. */
+const AT_ONCE = 3;
+const STILL_MS = 100;
 
 /**
  * The routes of the wires shown, worked out again only when what they depend on changed: the wires as the routing reads
  * them, or where the parts and their ports are (`geometry`, the kit's nodeGeometry through `wholePixels`, which stands
- * for the node lookup React Flow changes in place). Two things made 200 blocks take minutes to open (#573): the wires
- * shown are a new array on every render, so a memo keyed by the array worked every route out again on each render; and
- * the kit's blocks each have the canvas measure their ports as they mount, so a flow of 200 changed its geometry 200
- * times, one block at a time, in one task. One pass takes long in a big flow (the router's work grows faster than the
- * wires), so after a slow pass the next change waits (`schedule` calls back, once, when to look again): the changes of
- * one task become one pass, and the wires keep their last routes meanwhile. A small flow routes at once.
+ * for the node lookup React Flow changes in place). The wires shown are a new array on every render, so a memo keyed by
+ * the array worked every route out again on each one, and 200 blocks took minutes to open (#573).
+ * One pass takes long in a big flow (the router's work grows faster than the wires), so there a row of moves (a block
+ * dragged) waits: `schedule` calls back, once, when to look again, the moves until then become one pass, and the wires
+ * keep their last routes meanwhile. The first moves of a row go at once, so that blocks turned, flipped or brought back
+ * by an undo have their wires on their ports from the first frame: first the change itself, then the ports as measured
+ * (#758). Other wires than before (another flow, a wire more) are never a drag, and start a new row. Blocks that have
+ * just come in are hidden until React Flow has measured them, so nothing is routed until then. A small flow never waits.
  * `passes` counts the routes worked out, for a test that counts work, not time.
  */
 export function routeCache(
@@ -113,6 +118,9 @@ export function routeCache(
   let took = 0;
   let waiting = false;
   let due = false;
+  let row = 0; // the moves since the last still moment, or since the wires were others
+  let last = -Infinity; // when the last move was seen or routed
+  let wires: string | undefined;
   const cache = {
     passes: 0,
     /** `again`: asked to be called when the canvas should ask again, after a change that waited. */
@@ -122,9 +130,16 @@ export function routeCache(
       geometry: string,
       again: () => void = () => {},
     ) {
-      const asked = `${geometry}\n${wiresKey(shownEdges)}`;
+      const wiresNow = wiresKey(shownEdges);
+      const asked = `${geometry}\n${wiresNow}`;
       if (routes && asked === key) return routes;
-      if (routes && (took > SLOW_MS || shownEdges.length > MANY_WIRES) && !due) {
+      if (routes && [...nodeLookup.values()].some((n) => !n.hidden && !n.internals.handleBounds)) return routes;
+      if (wiresNow !== wires || now() - last > STILL_MS) row = 0;
+      wires = wiresNow;
+      last = now();
+      row++;
+      const big = took > SLOW_MS || shownEdges.length > MANY_WIRES;
+      if (routes && big && row > AT_ONCE && !due) {
         if (!waiting) {
           waiting = true;
           schedule(() => {
@@ -140,7 +155,8 @@ export function routeCache(
       cache.passes++;
       const start = now();
       routes = route(nodeLookup, shownEdges);
-      took = now() - start;
+      last = now();
+      took = last - start;
       return routes;
     },
   };

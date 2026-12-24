@@ -1,7 +1,7 @@
 // The one command registry (REBRAND "Menu bar"): the menu bar, Ctrl K and the shortcuts all read this list,
 // so a label, a key and why an item can't run never drift apart. An item that can't run stays, greyed, and
 // says why. Pure: the app passes what it shows and what it can do.
-import type { Command, Theme } from "@paperboatlab/ui";
+import { type Command, searchCommand, type Theme } from "@paperboatlab/ui";
 import { F1_DOES } from "./docs.ts";
 import { NO_CONNECTION } from "./locks.ts";
 import { RUN_FIRST } from "./saveResults.ts";
@@ -321,6 +321,8 @@ export function registry(v: View, a: Do): Command[] {
       checked: v.board,
       run: a.arrangeBoard,
     },
+    searchCommand(a.search),
+
     {
       id: "run.run",
       label: "Run",
@@ -393,17 +395,6 @@ export function registry(v: View, a: Do): Command[] {
     },
     later("run.export", "Export station…", "run", "station"),
 
-    // the kit's searchCommand, spelt out: this file stays free of the kit's components
-    {
-      id: "view.search",
-      label: "Search…",
-      menu: "help",
-      group: "search",
-      shortcut: "Ctrl K",
-      chord: { key: "k", ctrl: true },
-      quiet: true,
-      run: a.search,
-    },
     // F1 is the window's own key (docs.ts f1Key): the page of the panel or dialog with the focus, else the docs
     { id: "help.docs", label: "Docs", menu: "help", group: "docs", shortcut: "F1", keyDoes: F1_DOES, run: a.docs },
     {

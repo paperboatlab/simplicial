@@ -1444,7 +1444,7 @@ const Samples& Run::pass() {
   if (!logged_.empty() && settings_.output_step > 0 && !on_output_grid(ctx_.t))  // only the output step's multiples
     std::erase_if(samples, [&](const Sample& s) {
       const int at = s.series < recording_of_.size() ? recording_of_[s.series] : -1;
-      return is_scope_sample(s) && (at < 0 || recordings_[at].node->rate_period <= 0);
+      return is_scope_sample(s) && (at < 0 || recordings_[static_cast<std::size_t>(at)].node->rate_period <= 0);
     });
   emit_scope_samples_in(samples);
   return samples;
@@ -1643,7 +1643,8 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
               throw GraphError(node.id, node.id + ": To series takes a matrix with rows of one length");
             values.insert(values.end(), row.begin(), row.end());
           }
-          if (const int kept = recording_of_[node.series]; kept >= 0) recordings_[kept].rows = matrix->size();
+          if (const int kept = recording_of_[node.series]; kept >= 0)
+            recordings_[static_cast<std::size_t>(kept)].rows = matrix->size();
           flat = std::move(values);
           shown = &flat;
         } else if (shown && !std::holds_alternative<double>(*shown) &&
@@ -2319,7 +2320,7 @@ void Run::record(std::span<const Sample> samples) {
       recorded_.push_back(s);
       continue;
     }
-    RecordedSeries& r = recordings_[at];
+    RecordedSeries& r = recordings_[static_cast<std::size_t>(at)];
     if (r.seen++ % r.what.every != 0) continue;
     const double* number = std::get_if<double>(&s.v);
     const auto* vector = std::get_if<std::vector<double>>(&s.v);

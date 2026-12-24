@@ -1,13 +1,15 @@
 // Choose a station (a window in the centre): over the splash while no station answers, and from File any time. Desktop
 // lists recent and local answers; a shared page lists its active stations and visible hub packages.
 import { useEffect, useState } from "react";
-import { Dialog, Key } from "@paperboatlab/ui";
+import { Dialog, Icon, Key } from "@paperboatlab/ui";
+import { PickRow } from "@paperboatlab/ui/hub";
 import { baseName } from "@paperboatlab/ui/workspace";
 import { GUEST, listHub, runningStations } from "./hubs.ts";
 import { say } from "./messages.ts";
 import {
   candidates,
   othersScratchpad,
+  patience,
   probe,
   recent,
   sharedPackageChoices,
@@ -84,38 +86,31 @@ export function StationPicker({
             ? `Nothing answers at ${current}. Choose a station, or give its address.`
             : "The stations on this machine, and the ones you used."}
       </p>
-      <div className="stations-list" role="listbox" aria-label="Stations" aria-busy={looking}>
-        {found.map((f) => (
-          <button
-            key={f.url ?? `package:${f.path}`}
-            type="button"
-            role="option"
-            aria-selected={!!f.url && f.url === current}
-            className="stations-row"
-            onClick={() => onStation(f)}
-          >
-            <span className="stations-name">
-              {f.name}
-              {f.version ? ` ${f.version}` : ""}
-            </span>
-            <span className="stations-url">{f.path ?? f.url?.replace(/^ws:\/\//, "")}</span>
-            {f.url === current && <span className="tag">this page</span>}
-          </button>
-        ))}
+      <section className="hub-picks stations-list" aria-label="Stations" aria-busy={looking}>
+        {found.map((f) => {
+          const where = f.path ?? f.url?.replace(/^ws:\/\//, "") ?? "";
+          return (
+            <PickRow
+              key={f.url ?? `package:${f.path}`}
+              glyph={<Icon name={f.url ? "a-station" : "file-zip"} size={20} />}
+              name={f.version ? `${f.name} ${f.version}` : f.name}
+              line={where}
+              fact={f.url === current ? "this page" : undefined}
+              title={where}
+              onPick={() => onStation(f)}
+            />
+          );
+        })}
         {onRecent &&
           recentPst.map((p) => (
-            <button
+            <PickRow
               key={p}
-              type="button"
-              role="option"
-              aria-selected={false}
-              className="stations-row"
+              glyph={<Icon name="file-zip" size={20} />}
+              name={baseName(p)}
+              line=".pst, opened lately"
               title={p}
-              onClick={() => onRecent(p)}
-            >
-              <span className="stations-name">{baseName(p)}</span>
-              <span className="stations-url">.pst, opened lately</span>
-            </button>
+              onPick={() => onRecent(p)}
+            />
           ))}
         {looking ? (
           <span className="stations-note">{GUEST ? "Loading available stations" : "Looking on this machine"}</span>
@@ -134,7 +129,7 @@ export function StationPicker({
             {say("simplicial.msg.other-scratchpad", { port, file: "" }).title}
           </span>
         ))}
-      </div>
+      </section>
       {!GUEST && (
         <form
           className="stations-addr"
@@ -203,7 +198,7 @@ export function useStations(
     const running = runningStations();
     void Promise.all(
       all.map(async (u) => {
-        const f = await probe(u);
+        const f = await probe(u, patience(u, await running));
         const other = !!f && u !== current && othersScratchpad(f, await running);
         if (!f || !live) return;
         if (other) setOthers((l) => [...new Set([...l, u.slice(u.lastIndexOf(":") + 1)])]);

@@ -64,7 +64,7 @@ export const afterOpen = (a: Opening, now: string) =>
 
 /** Open the address's flow (`address`) once, when it can: `take` opens it on this window's station (`use`, `auto`,
  *  `started` as stationLink.ts says), `switchTo` goes to its own; `setWs`: the workspace as the server has it now;
- *  `done`: it has been asked for (the Start page may show); `failed`: say an error. */
+ *  `done`: it has been asked for (the station page may show); `failed`: say an error. */
 export function useOpenOnStart(
   address: Opening,
   s: { booted: boolean; engine: string; starter: unknown },

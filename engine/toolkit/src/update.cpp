@@ -1,17 +1,13 @@
 #include "paperboat/toolkit/update.hpp"
 
-#include <cctype>
 #include <sstream>
+
+#include "trim.hpp"
 
 namespace paperboat::toolkit {
 namespace {
 
 namespace fs = std::filesystem;
-
-std::string trimmed(std::string s) {
-  while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
-  return s;
-}
 
 // Runs `git -C dir <args>`; out gets its output. False when it fails.
 bool git(const fs::path& dir, std::vector<std::string> args, std::string& out, const ToolkitLog& log = {}) {

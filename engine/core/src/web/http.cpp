@@ -189,7 +189,8 @@ std::string safe_base_path(std::string_view raw) {
   while (raw.size() > 1 && raw.back() == '/') raw.remove_suffix(1);
   if (raw.empty() || raw == "/") return "";
   if (raw.front() != '/' || raw.starts_with("//")) return "";
-  for (const unsigned char c : raw) {
+  for (const char each : raw) {
+    const auto c = static_cast<unsigned char>(each);
     if (c <= 0x20 || c >= 0x7f || c == '\\' || c == '"' || c == '\'' || c == '<' || c == '>') return "";
   }
   // Reject ".." segments so the base path stays clean and normalized.

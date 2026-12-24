@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, shot, sleep, startApp, tempDir, testEnv } from "./harness.ts";
+import { missing, shot, startApp, tempDir, testEnv } from "./harness.ts";
 import { shortcutModifier } from "./shortcuts.ts";
 
 const primary = shortcutModifier();
@@ -108,7 +108,7 @@ test("a selection: the marquee only while dragging, no box after, a thin accent 
       });
       for (let i = 1; i <= 8; i++)
         await move(from[0] + ((to[0] - from[0]) * i) / 8, from[1] + ((to[1] - from[1]) * i) / 8, 1, CTRL);
-      await sleep(100);
+      await until(`${scheme}: the marquee drawn`, `document.querySelector(".pg-flow .react-flow__selection")`);
       const marquee = await run<{ border: string; radius: string } | null>(`(() => {
         const m = document.querySelector(".pg-flow .react-flow__selection");
         if (!m) return null;
