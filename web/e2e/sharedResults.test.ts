@@ -89,8 +89,8 @@ test("a person in a shared hub saves a run's results, and another finds the file
   await a.keyboard.press(shortcut("r"));
   await a.locator('.run-state[data-status="done"]').waitFor();
   await a.keyboard.press(shortcut("Alt+s"));
-  assert.equal(await a.locator('.save-results input[aria-label="Name"]').inputValue(), "runs/response.pbr");
-  await a.locator(".save-results").getByRole("button", { name: "Save", exact: true }).click();
+  assert.equal(await a.locator('.save-run input[aria-label="Name"]').inputValue(), "runs/response.pbr");
+  await a.locator(".save-run").getByRole("button", { name: "Save", exact: true }).click();
   await a.getByText("Saved runs/response.pbr", { exact: true }).waitFor();
   assert.deepEqual(hostRuns(), kept);
 

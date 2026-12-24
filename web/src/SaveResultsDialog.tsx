@@ -110,7 +110,7 @@ export function SaveResultsDialog({
         help={HELP["run-controls"]}
         title="Save results"
         focus='input[aria-label="Name"]'
-        className="save-results"
+        className="save-run"
         wide
         onClose={() => !busy && onClose()}
         foot={why ? <span className="field-error">{why}</span> : undefined}

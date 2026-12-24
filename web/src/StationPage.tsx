@@ -4,10 +4,10 @@
 // workflow (Open folder…, Open file…, Connect to a hub…) and the recent lists. With a hub open it also imports a flow from
 // outside. App.tsx supplies what it reads and does what it asks: this is the drawing, on the kit's Start classes.
 import { Icon, Key, Spinner, Tag } from "@paperboatlab/ui";
+import { FileIcon } from "@paperboatlab/ui/files";
 import { HubMark } from "@paperboatlab/ui/hub";
 import {
   baseName,
-  FileGlyph,
   isOpening,
   recentFor,
   tilde,
@@ -76,7 +76,7 @@ export function StationPage(p: StationPageProps) {
       ) : e.kind === "hub" ? (
         <HubMark />
       ) : (
-        <FileGlyph path={e.path} kind={e.kind === "folder" ? "folder" : "file"} />
+        <FileIcon name={e.path} kind={e.kind === "folder" ? "folder" : "file"} className="ws-glyph" />
       )}
       <span>
         <b>{baseName(e.path)}</b>
@@ -209,7 +209,7 @@ export function StationPage(p: StationPageProps) {
                       disabled={busy}
                       onClick={() => p.onFlow(f)}
                     >
-                      <FileGlyph path={f.path} kind="file" />
+                      <FileIcon name={f.path} className="ws-glyph" />
                       <span>
                         <b>{f.name}</b>
                         <small>{f.path}</small>

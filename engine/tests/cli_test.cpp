@@ -205,11 +205,12 @@ TEST_CASE("StationManager trusts only its own records, and lists only stations o
     const char* v = std::getenv(name);
     return v ? std::optional<std::string>(v) : std::nullopt;
   };
-  const auto own = kept("PAPERBOAT_RUNTIME_DIR"), xdg = kept("XDG_RUNTIME_DIR");
+  const auto own = kept("PAPERBOAT_RUNTIME_DIR");
   const fs::path tmp = fs::temp_directory_path() / ("pb-test-records-" + std::to_string(getpid()));
   fs::remove_all(tmp);
-  unsetenv("PAPERBOAT_RUNTIME_DIR");
-  setenv("XDG_RUNTIME_DIR", tmp.c_str(), 1);
+  // named, or the listing also looks at whatever listens on this computer's station ports (51301 to 51335), and the port
+  // the system gives the station below can be one of them
+  setenv("PAPERBOAT_RUNTIME_DIR", (tmp / "paperboat").c_str(), 1);
 
   // a station listening on a port of its own
   const int sock = socket(AF_INET, SOCK_STREAM, 0);
@@ -335,7 +336,6 @@ TEST_CASE("StationManager trusts only its own records, and lists only stations o
   close(sock);
   fs::remove_all(tmp);
   own ? setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : unsetenv("PAPERBOAT_RUNTIME_DIR");
-  xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
 }
 
 TEST_CASE("StationManager check_station validates missing vs valid descriptors") {
