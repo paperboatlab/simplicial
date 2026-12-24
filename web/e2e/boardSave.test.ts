@@ -205,7 +205,9 @@ test(
         await until("the flow marked changed", `!!document.querySelector(".pg-flow .dirty")`);
         assert.notEqual(await stored(page), null);
         // not saved, another flow opened (its unsaved work not offered back): the copy is still there for it
-        await run(`localStorage.removeItem("simplicial.autosave:scratchpad")`);
+        await run(
+          `Object.keys(localStorage).filter((k) => k.startsWith("simplicial.autosave:")).forEach((k) => localStorage.removeItem(k))`,
+        );
         await open("other.psf");
         assert.deepEqual(await area(page, "time"), { col: 2, row: 1, w: 2, h: 2 });
         // saved: the layout is the file's, and the copy is gone
