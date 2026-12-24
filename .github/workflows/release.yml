@@ -68,7 +68,9 @@ jobs:
   # the same folder for macOS arm64 (#375), named for its machine: simplicial-<version>-darwin-arm64.tar.gz
   macos-arm:
     if: github.event_name == 'push'
-    runs-on: macos-15  # Xcode 16.3+: libc++ with std::jthread
+    # the Mac of a tag's push is the one MAC_RELEASE_RUNNER names (arm64, macOS 15), where it is set; any other run's is
+    # GitHub's. It needs, beyond Xcode, node and brew: cmake 3.25 and python3
+    runs-on: ${{ github.event_name == 'push' && github.ref_type == 'tag' && vars.MAC_RELEASE_RUNNER || 'macos-15' }}  # Xcode 16.3+: libc++ with std::jthread
     timeout-minutes: 60  # the engine from nothing, Wasmtime and the page
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"  # the name CMake, the compiler and the linker read (#654)
@@ -163,6 +165,8 @@ jobs:
     if: github.event_name == 'push'
     permissions: { contents: read }
     uses: ./.github/workflows/parity.yml
+    with:
+      mac_arm: ${{ github.event_name == 'push' && github.ref_type == 'tag' && vars.MAC_RELEASE_RUNNER || 'macos-15' }}  # as macos-arm's
 
   publish:
     needs: [journeys, provenance, parity, index-entry]
