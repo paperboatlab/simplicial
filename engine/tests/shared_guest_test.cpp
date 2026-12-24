@@ -141,7 +141,7 @@ struct SharedHub {
         << "#!/bin/sh\ncase \"$*\" in\n  \"hub list --json\") echo '[{\"id\":\"lab\",\"name\":\"Lab\",\"path\":"
         << json(hub.string()).dump() << "}]' ;;\n"
         << "  \"example list\"*) echo '" << examples().dump() << "' ;;\n"
-        << "  \"list --json\") cat '" << (root / "list.json").string() << "' ;;\n"
+        << "  \"list --guest " << hub.string() << " --json\") cat '" << (root / "list.json").string() << "' ;;\n"
         << "  \"example copy simplicial/cart --to \"*) mkdir \"$5/cart\" && echo \"{\\\"path\\\":\\\"$5/cart\\\"}\" ;;\n"
         << "  \"example copy thesis/pole --to \"*) mkdir \"$5/pole\" && echo \"{\\\"path\\\":\\\"$5/pole\\\"}\" ;;\n"
         << "  \"example copy simplicial/broken --to \"*) echo '{\"error\":\"/secret/broken is not readable\"}'; exit 1 ;;\n"
@@ -187,19 +187,12 @@ struct SharedHub {
             one("optim/sweep", "Sweep", "", "index"),
             one("group/draft", "Draft", "", "index")};
   }
-  // Paperboat has `paperboat list` from now on, which says where each of them is from
+  // Paperboat says from now on which of them a guest may be told of
   void lists() const {
-    const auto row = [](const std::string& id, const json& from, bool installed = true) {
-      json out = {{"id", "example:" + id}, {"kind", "example"}, {"installed", installed}};
-      out.update(from);
-      return out;
-    };
-    std::ofstream(root / "list.json") << json{row("simplicial/cart", {{"from", "paperboat"}}),
-                                              row("simplicial/broken", {{"from", "paperboat"}}),
-                                              row("rig/stand", {{"from", "hub"}, {"hub", hub.string()}}),
-                                              row("thesis/pole", {{"from", "yours"}}),
-                                              row("optim/sweep", {{"from", "paperboat"}}, false),
-                                              row("group/draft", {{"from", "yours"}}, false)};
+    json rows = json::array();
+    for (const char* id : {"simplicial/cart", "simplicial/broken", "rig/stand", "optim/sweep"})
+      rows.push_back({{"id", std::string("example:") + id}, {"kind", "example"}});
+    std::ofstream(root / "list.json") << rows;
   }
   void toml(const std::string& text) const {
     fs::create_directories(hub / ".paperboat");

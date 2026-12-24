@@ -21,35 +21,24 @@ std::string text(const json& row, const char* key) {
   return it != row.end() && it->is_string() ? it->get<std::string>() : std::string();
 }
 
-bool same_folder(const fs::path& a, const fs::path& b) {
-  std::error_code ec;
-  return !a.empty() && !b.empty() && fs::equivalent(a, b, ec) && !ec;
-}
-
 }  // namespace
 
-GuestList::GuestList(const json& rows, const fs::path& hub) : told_(rows.is_array()) {
+GuestList::GuestList(const json& rows) : told_(rows.is_array()) {
   if (!told_) return;
-  std::set<std::string> hosts;  // names something of the host's own has too: never told by another's row
   for (const auto& row : rows) {
-    if (!row.is_object()) continue;
-    const std::string id = text(row, "id"), kind = text(row, "kind"), from = text(row, "from");
-    const std::string name = id.substr(id.find_last_of(":/") + 1);
-    const bool known = from == "paperboat" || (from == "hub" && same_folder(text(row, "hub"), hub));
-    auto& packages = known ? packages_ : hosts;
-    if (const std::string package = text(row, "package"); !package.empty()) packages.insert(package);
-    if (kind == "toolkit" || kind == "package") packages.insert(name);
-    if (!known) continue;
+    const std::string id = text(row, "id"), kind = text(row, "kind"), name = id.substr(id.find_last_of(":/") + 1);
+    if (const std::string package = text(row, "package"); !package.empty()) packages_.insert(package);
+    if (kind == "toolkit") packages_.insert(name);
     if (kind == "runtime") runtimes_.insert(name);
     if (kind == "example") examples_.insert(id.substr(id.find(':') + 1));
   }
-  for (const auto& name : hosts) packages_.erase(name);
 }
 
 GuestList GuestList::ask(const std::string& cli, const fs::path& hub) {
-  if (cli.empty()) return {json(), hub};
-  const auto r = ProcessRunner::run_sync({cli, "list", "--json"}, {}, {}, std::chrono::seconds(10));
-  return {r.ok() ? json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false) : json(), hub};
+  if (cli.empty()) return GuestList(json());
+  const auto r =
+      ProcessRunner::run_sync({cli, "list", "--guest", hub.string(), "--json"}, {}, {}, std::chrono::seconds(10));
+  return GuestList(r.ok() ? json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false) : json());
 }
 
 std::set<std::string> packages_asked_for(const fs::path& hub) {

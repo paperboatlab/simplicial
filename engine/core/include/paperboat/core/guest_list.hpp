@@ -1,10 +1,9 @@
 #pragma once
 
-// What a guest of a shared hub may be told its host has: what is Paperboat's (it ships with Paperboat or is in
-// Paperboat's own index) and what is the hub's own. Anything else is the host's and isn't named, unless a file of the
-// hub asks for it. Paperboat says where each thing is from (`paperboat list --json`); one without that list, before
-// 0.16, tells nothing apart, and nothing is taken for Paperboat's. The share decides its own answers by the same rule
-// (paperboat's apps/share/src/guest.ts).
+// What a guest of a shared hub may be told its host has. Paperboat decides it (`paperboat list --guest <hub folder>`):
+// what ships with Paperboat or is in Paperboat's own index, and what the hub's own packages bring. One that doesn't know
+// the option, before 0.16, tells nothing apart, and nothing is taken for Paperboat's. What a file of the hub asks for is
+// told as well, whoever's it is.
 
 #include <filesystem>
 #include <set>
@@ -16,8 +15,8 @@ namespace paperboat::core {
 
 class GuestList {
  public:
-  // `rows`: what `paperboat list --json` printed, anything else for none.
-  GuestList(const nlohmann::json& rows, const std::filesystem::path& hub);
+  // `rows`: what the command printed, anything else for none.
+  explicit GuestList(const nlohmann::json& rows);
   // Asks `cli`, 10 s at most.
   static GuestList ask(const std::string& cli, const std::filesystem::path& hub);
 
