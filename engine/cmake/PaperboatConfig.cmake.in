@@ -3,12 +3,14 @@
 # results kind), paperboat::warnings. A core-only SDK (PAPERBOAT_CORE_ONLY, the WebAssembly build) has paperboat::run,
 # paperboat::toolkit and paperboat::solvers.
 @PACKAGE_INIT@
+set(_paperboat_prefix "${PACKAGE_PREFIX_DIR}")  # a dependency's config may set its own
 
 include(CMakeFindDependencyMacro)
 find_dependency(nlohmann_json 3.11 HINTS "${PACKAGE_PREFIX_DIR}")
 if(NOT @PAPERBOAT_CORE_ONLY@)  # the host's server
   find_dependency(Threads)  # ixwebsocket's
-  find_dependency(ixwebsocket HINTS "${PACKAGE_PREFIX_DIR}")
+  # the SDK's own, with its patch (engine/cmake/patch-ixwebsocket.cmake): no other copy on the computer
+  find_dependency(ixwebsocket PATHS "${_paperboat_prefix}" NO_DEFAULT_PATH)
 endif()
 if(@PAPERBOAT_WITH_SUNDIALS@)  # the toolkit's implicit solvers: static, so a station links them too
   find_dependency(SUNDIALS 7 CONFIG COMPONENTS cvode ida HINTS "${PACKAGE_PREFIX_DIR}")
