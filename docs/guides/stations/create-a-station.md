@@ -76,7 +76,7 @@ pb.register("scale", Scale, definition={
 
 A station reads its code when it starts. Save the file and choose {menu}`Run > Restart station`. The window stays, and both Scale blocks have the setting **offset** now. Set it to `1` on the lower one and run again: the Display shows 7.
 
-That is how you work on a station: change the code, restart the station, run the flow. After a change in one of the `.toml` files it is the same.
+That is how you work on a station: change the code, restart the station, run the flow. After a change in one of the `.toml` files it is the same. Only C++ code asks for more: it is compiled when you type `paperboat run demo` again.
 
 A mistake in the code stops the station, and the terminal names the line. Correct it, start the station with `paperboat run demo` again, and open your flow again.
 
