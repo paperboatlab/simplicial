@@ -290,10 +290,12 @@ export async function choose(
 export const tempDir = (tag: string) =>
   fs.mkdtempSync(path.join(process.env.SIMPLICIAL_E2E_TMP ?? os.tmpdir(), `simplicial-e2e-${tag}-`));
 
-/** The environment of a test's processes: a Paperboat home in its folder, this checkout, and no CLI (`/bin/false`)
- *  unless `more` names one. */
+/** The environment of a test's processes: a home and a Paperboat home in its folder, this checkout, and no CLI
+ *  (`/bin/false`) unless `more` names one. The home too: every .pst is unpacked into ~/.paperboat/stations/<its name>,
+ *  and two tests at once with a package of one name would replace each other's files. */
 export const testEnv = (tmp: string, more: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   ...process.env,
+  HOME: path.join(tmp, "home"),
   PAPERBOAT_HOME: path.join(tmp, "home"),
   PAPERBOAT_ROOT: ROOT,
   PAPERBOAT_BIN: "/bin/false",
