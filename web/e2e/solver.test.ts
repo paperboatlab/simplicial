@@ -317,7 +317,7 @@ test("without WebGL only the 3D view says so: the Board's Scope draws a run", { 
       await page.key("1", "Digit1", 49, 1); // Alt 1: the Station
       await until(
         "the 3D view's message",
-        `document.querySelector(".pg-station [role=status]")?.textContent.includes("3D view unavailable: WebGL could not start")`,
+        `document.querySelector(".pg-station [role=status]")?.textContent.includes("3D view unavailable")`,
       );
       assert.equal(await run<boolean>(`!!document.querySelector(".pg-station canvas")`), false);
       await page.settled(); // the page slides in

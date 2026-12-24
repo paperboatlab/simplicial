@@ -26,6 +26,8 @@ export const MENUS: { id: string; label: string }[] = [
   { id: "run", label: "Run" },
   { id: "help", label: "Help" },
 ];
+/** The headings over groups of a menu's items, in the bar and in the exported command list. */
+export const GROUP_TITLES: Record<string, string> = { theme: "Theme" };
 /** The panes each mode can hide, in screen order. */
 export const PANES: Record<Mode, Pane[]> = { navigator: ["r"], commander: ["bd", "r"], lookout: ["st", "fl", "r"] };
 export const NO_STATION = "This station has no Station page";

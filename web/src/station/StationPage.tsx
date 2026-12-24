@@ -4,7 +4,7 @@
 // and places are edited here and sent to the station (`station.set`). A linked object's block is on the Flow.
 import { Key, RemoveKey, Select, valueText } from "@paperboatlab/ui";
 import { BlockCard, ParamRow, PortHandle } from "@paperboatlab/ui/canvas";
-import type { Entity, View } from "@paperboatlab/ui/stage";
+import { SceneView, type Entity, type View } from "@paperboatlab/ui/stage";
 import {
   Background,
   Position,
@@ -20,7 +20,6 @@ import {
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Vars } from "../flow/flowContexts.ts";
 import type { ObjectDef, Overrides, ParamValue, Station, StationObject } from "../protocol.ts";
-import { Scene3D } from "./Scene3D.ts";
 import {
   entitiesOf,
   graphPos,
@@ -74,7 +73,7 @@ export function StationPage({
       {mode === "3d" ? (
         <>
           {/* the stage's camera is placed from the view at mount: a new view remounts it */}
-          <Scene3D
+          <SceneView
             key={JSON.stringify(view)}
             view={view}
             grid={grid}
