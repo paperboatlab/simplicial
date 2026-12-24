@@ -8,9 +8,6 @@ Text travels on a wire like a number does. Use it to write a line for the Consol
 
 [[reference/blocks/string/text_test|Text Test]] looks for a word. It gives 1 or 0 in a signal flow, and chooses the way in a step flow.
 
-> [!warning] Known fault
-> Blocks whose input takes only text refuse a wire from a [[reference/blocks/base/text|Text]] block, a [[reference/blocks/base/variable|Variable]] block, or the `name` of a [[reference/blocks/board/choice|Choice]]. Put a [[reference/blocks/base/to_text|To Text]] block between them, or let a [[reference/blocks/string/format|Format]] block give the text.
-
 ## Blocks
 
 ### Put together

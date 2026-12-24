@@ -170,6 +170,33 @@ test("the guide's pages: links from its root, the contents, the example files be
   );
 });
 
+test("a page has the ports the app shows: the one a path comes in by stays beside those a parameter counts", () => {
+  const toolkit = garden(
+    HOSE.replace("what comes in.", "what comes in.\n- `a`, `b`: what it adds.").replace(
+      "- `length`",
+      "- `inputs`: how many.\n- `length`",
+    ),
+  );
+  const [hose] = toolkit.catalog.blocks;
+  const out = hose.outputs,
+    values = [
+      { id: "a", type: "signal" },
+      { id: "b", type: "signal" },
+    ];
+  Object.assign(hose, {
+    inputs: values,
+    ports_from: "inputs",
+    params: [{ id: "inputs", type: "number", default: 2 }, ...hose.params],
+    forms: [
+      { name: "signal", inputs: values, outputs: out },
+      { name: "step", inputs: [{ id: "in", type: "step" }, ...values], outputs: out },
+    ],
+  });
+  const page = guide(toolkit).get("garden/hose.md")!;
+  assert.match(page, /^\| `a`, `b` \| `signal`, `step` \| signal \| what it adds\. \|$/m);
+  assert.match(page, /^\| `in` \| `step` \| step \| what comes in\. \|$/m);
+});
+
 test("a built-in block's text and its catalog agree, or nothing is made", () => {
   const fails = (toolkit: ReturnType<typeof garden>, why: RegExp) => assert.throws(() => guide(toolkit), why);
   fails(garden(undefined), /garden\/hose\/doc\.md: the block has no text/);

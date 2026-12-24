@@ -8,9 +8,6 @@ Pick one of several options by hand during a run.
 
 ## Description
 
-> [!warning] Known fault
-> `name` counts as a number port, so a text input, such as the one of a [[reference/blocks/string/replace|Replace]], refuses its wire. Lead `name` through a [[reference/blocks/base/to_text|To Text]] first.
-
 The Choice block puts its options on the Board, and you click the one you want. `y` gives its place, counted from 0, and `name` its text.
 
 You can choose during a run only. The run goes in real time. Before a run the Board marks the first option, whatever `initial` is.
@@ -34,7 +31,7 @@ The speed goes from 25 to 40 and then to 10 m/s:
 | Port | Type | Description |
 | --- | --- | --- |
 | `y` | signal | The place of the option, from 0. |
-| `name` | signal | The text of the option. |
+| `name` | any | The text of the option. |
 
 ## Parameters
 
