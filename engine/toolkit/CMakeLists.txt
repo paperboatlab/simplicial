@@ -163,6 +163,8 @@ target_include_directories(paperboat_toolkit SYSTEM PRIVATE
   $<BUILD_INTERFACE:${boost_math_SOURCE_DIR}/include>
   $<BUILD_INTERFACE:${pocketfft_include}>)
 target_compile_definitions(paperboat_toolkit PRIVATE BOOST_MATH_STANDALONE=1)
+# GCC (15 and 16) says that libstdc++'s std::variant copy frees memory it never took, where a block copies a Value
+target_compile_options(paperboat_toolkit PRIVATE $<$<CXX_COMPILER_ID:GNU>:-Wno-free-nonheap-object>)
 set_target_properties(paperboat_toolkit PROPERTIES EXPORT_NAME toolkit)
 target_link_libraries(paperboat_toolkit
   PUBLIC nlohmann_json::nlohmann_json paperboat::solvers  # variables.hpp takes the protocol's JSON
