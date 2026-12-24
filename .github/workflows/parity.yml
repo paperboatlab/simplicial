@@ -10,6 +10,11 @@ name: parity
 
 on:
   workflow_call:
+    inputs:
+      mac_arm:
+        description: "the arm64 Mac's runner label (release.yml: a tag's own); the matrix's otherwise"
+        type: string
+        default: ""
   workflow_dispatch:
   pull_request:
     paths:
@@ -82,7 +87,8 @@ jobs:
       matrix:
         # a pull request takes no Mac: a release (release.yml calls this) and Run workflow run all three
         include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"name":"Linux arm64","platform":"linux-arm64","runner":"ubuntu-24.04-arm"}]' || '[{"name":"Linux arm64","platform":"linux-arm64","runner":"ubuntu-24.04-arm"},{"name":"macOS x86_64","platform":"macos-x86_64","runner":"macos-15-intel"},{"name":"macOS arm64","platform":"macos-arm64","runner":"macos-15"}]') }}
-    runs-on: ${{ matrix.runner }}
+    # the arm64 Mac is the caller's; the Intel one is GitHub's. Beyond Xcode and brew it needs cmake 3.25 and python3
+    runs-on: ${{ matrix.platform == 'macos-arm64' && inputs.mac_arm || matrix.runner }}
     timeout-minutes: 45  # 5 to 19
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
