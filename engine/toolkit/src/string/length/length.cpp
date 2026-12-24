@@ -9,6 +9,7 @@
 
 #include "common.hpp"
 #include "paperboat/toolkit/bases.hpp"
+#include "string/letters.hpp"
 
 namespace paperboat::toolkit::string {
 
@@ -26,7 +27,7 @@ void add_length(Registry& registry) {
   len.make = [](const Values&, const Config&) {
     return std::make_unique<Stateless>([](const Context&, const Values& in) {
       std::string text = in.contains("text") ? value_to_text(in.at("text")) : "";
-      return Values{{"y", static_cast<double>(text.size())}};
+      return Values{{"y", static_cast<double>(letters(text).size())}};
     });
   };
   registry.add(std::move(len));
