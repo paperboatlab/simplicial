@@ -530,6 +530,30 @@ TEST_CASE("a fixed-step solver steps exactly by the step it is given") {
   CHECK(rk45->next_step() > 0.01);  // an easy step: it would take a longer one next
 }
 
+TEST_CASE("the arrays a solver keeps follow a state that grows and shrinks (#328)") {
+  namespace s = paperboat::toolkit::solve;
+  // each state on its own: x_i' = sin(t) − (i + 1) x_i
+  const s::DerivInto f = [](double t, std::span<const double> x, std::span<double> dx) {
+    REQUIRE(dx.size() == x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) dx[i] = std::sin(t) - static_cast<double>(i + 1) * x[i];
+  };
+  for (const auto& name : s::names()) {
+    INFO(name);
+    const auto kept = s::make(name);
+    for (const std::size_t n : std::vector<std::size_t>{2, 1, 5, 3}) {
+      INFO(n << " states");
+      const auto fresh = s::make(name);
+      s::State a(n, 1.0), b = a;
+      kept->restart();  // as a run does when an event changes the state
+      for (int i = 0; i < 10; ++i) {
+        kept->step_into(a, 0.05 * i, 0.05, f);
+        fresh->step_into(b, 0.05 * i, 0.05, f);
+      }
+      CHECK(a == b);
+    }
+  }
+}
+
 TEST_CASE("every solver's step_into gives step's bits, its f writing into arrays (#258)") {
   namespace s = paperboat::toolkit::solve;
   // a damped oscillator with a forcing term: x'' = sin(3t) − 0.4 x' − 2 x
