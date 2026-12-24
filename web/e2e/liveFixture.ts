@@ -394,12 +394,19 @@ export async function duringSave(
   return JSON.parse(("status" in response ? response.request() : response).postDataJSON().text);
 }
 
-/** Where the hub's unsaved work is kept, and where an older version kept every folder's. */
-export const KEPT = "simplicial.autosave:scratchpad:hub:one";
+/** Where the hub's unsaved work is kept, each window's with its id after it, and where an older version kept all of it. */
+const KEPT = "simplicial.autosave:scratchpad:hub:one:window:";
 export const KEPT_BEFORE = "simplicial.autosave:scratchpad";
 
-export const autosave = (p: Page): Promise<StationFlow | undefined> =>
-  p.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null")?.project, KEPT);
+/** The key of the hub's unsaved work, "" when there is none. */
+export const keptKey = (p: Page) =>
+  p.evaluate((at) => {
+    const keys = Object.keys(localStorage).filter((key) => key.startsWith(at));
+    if (keys.length > 1) throw new Error(`more than one window's is kept: ${keys}`);
+    return keys[0] ?? "";
+  }, KEPT);
+export const autosave = async (p: Page): Promise<StationFlow | undefined> =>
+  p.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null")?.project, await keptKey(p));
 
 export async function restoreDraft(p: Page, expected: StationFlow) {
   await p.reload();

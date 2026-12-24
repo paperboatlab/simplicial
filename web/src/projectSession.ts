@@ -8,7 +8,9 @@ import { useProjectHistory, type HistoryOptions } from "./flow/projectHistory.ts
 import { collapseLinks } from "./flow/pssLinks.ts";
 import type { StationFlow } from "./protocol.ts";
 import type { Root } from "./hubs.ts";
-import { autosaveKey, clearAutosave, keptWork, loadAutosave, saveAutosave, type Stored } from "./project.ts";
+import { holdWindow, isOwn, unlessLiving } from "./keptWindows.ts";
+import { WINDOW_ID } from "./presence.ts";
+import { autosaveKey, clearAutosave, keptWork, loadAutosave, saveAutosave, windowKey, type Stored } from "./project.ts";
 
 /** A question before something is replaced, and its answers; the last is the safe one (Esc). `looked`: where it looked (E1). */
 export type Notice = {
@@ -23,6 +25,8 @@ export type Notice = {
 /** How long an opened project's parts stay unchanged before it counts as settled: its own renders take a few ms, an
  *  edit by hand comes later. */
 const SETTLED_MS = 60;
+/** From an answer about unsaved work to the next question: a double click on Discard is not an answer to both. */
+const NEXT_MS = 400;
 
 const collapsed = (doc: StationFlow) => ({ ...doc, flow: collapseLinks(doc.flow) });
 
@@ -86,22 +90,15 @@ export function useProject(
   const [notice, setNotice] = useState<Notice | null>(null);
   const checked = useRef(""); // the place whose kept work has been looked at
   const chosen = useRef(false); // a flow was opened on purpose (the address's): the window starts with no offer over it
-  // The place whose kept work is this window's to write over or clear: it offered it, or wrote it itself. What it finds
-  // there otherwise it was opened over without a word (`chosen`), so it stays: untouched while this window has no unsaved
-  // work, then beside this window's (`older`).
-  const mine = useRef("");
-  const older = useRef<Stored>(undefined);
-  function keep(kept: string, work?: Stored) {
-    if (mine.current !== kept) {
-      if (!work) return;
-      older.current = loadAutosave(kept);
-      mine.current = kept;
-    }
-    if (work) return saveAutosave(kept, { ...work, placed: true, older: older.current });
-    if (older.current) saveAutosave(kept, older.current);
-    else clearAutosave(kept);
-    mine.current = "";
+  // Where this window keeps its own unsaved work: a new key each time it comes to a place, so that nothing it finds
+  // there, another window's or its own from before, is written over.
+  const own = useRef({ place: "", key: "", nth: 0 });
+  function keep(place: string, work?: Stored) {
+    if (own.current.place !== place) return;
+    if (work) saveAutosave(own.current.key, { ...work, placed: true });
+    else clearAutosave(own.current.key);
   }
+  useEffect(holdWindow, []);
   // Until a receipt arrives either the previous or the submitted view
   // could be on disk. Undo can return to the former while the POST waits.
   const [submitted, setSubmitted] = useState<string | null>(null);
@@ -157,16 +154,18 @@ export function useProject(
   }, [engine, place, started, key, baseline, opening, openings]);
 
   // Unsaved work is kept as it happens. Coming to a place (after a reload, or in another folder), what it has from
-  // before is offered back first, and nothing is cleared until that is answered, nor in the render that offers it.
+  // before is offered back.
   useEffect(() => {
     if (!engine || !baseline) return;
     const { kept } = baseline;
     if (checked.current !== kept) {
       const over = !checked.current && chosen.current;
       checked.current = kept;
-      if (!over && offer(kept)) return;
+      const nth = own.current.nth + 1;
+      own.current = { place: kept, key: windowKey(kept, WINDOW_ID, nth), nth };
+      if (!over) void offer(kept);
     }
-    if (live || notice) return;
+    if (live) return;
     if (!dirty) return keep(kept);
     keep(kept, {
       name,
@@ -178,19 +177,36 @@ export function useProject(
     });
   }, [engine, baseline, key, dirty, live, pendingWrite, copyOnly]);
 
-  /** Offers what was kept in the place `kept`, and says whether there was any that isn't what is open. */
-  function offer(kept: string): boolean {
-    const found = keptWork(engine, kept);
-    if (!found) return false;
-    const { work: s, from } = found;
-    const incomplete = s.copyOnly !== false;
-    mine.current = from;
-    older.current = s.older;
-    if (!s.pendingWrite && !incomplete && canonical(s.project) === canonical(file)) {
-      keep(from);
-      return false;
+  const now = useRef({ file, dirty, notice });
+  now.current = { file, dirty, notice };
+  const asked = useRef<{ notice: Notice; done: () => void }>(undefined);
+  useEffect(() => {
+    if (asked.current && asked.current.notice !== notice) asked.current.done(); // answered, or another took its place
+  }, [notice]);
+
+  /** Offers what was kept in the place `kept`, one question at a time: this window's own from before a reload, then the
+   *  newest first. Once one is restored, the others wait for the next window. */
+  async function offer(kept: string) {
+    const of = owner.current;
+    const here = () => owner.current === of && checked.current === kept;
+    const all = keptWork(engine, kept).sort((a, b) => +isOwn(b.window) - +isOwn(a.window));
+    for (const { key, window } of all) {
+      await unlessLiving(window, async () => {
+        if (here()) await ask(kept, key);
+      });
+      if (!here() || now.current.dirty || now.current.notice) return;
     }
-    setNotice({
+  }
+
+  /** Asks about the unsaved work under `from`, unless it is gone or is what is open. It is answered when this returns. */
+  async function ask(kept: string, from: string) {
+    const s = loadAutosave(from);
+    if (!s) return;
+    const incomplete = s.copyOnly !== false;
+    if (!s.pendingWrite && !incomplete && canonical(s.project) === canonical(now.current.file))
+      return clearAutosave(from);
+    saveAutosave(from, { ...s, offered: s.offered ?? Date.now() });
+    const question: Notice = {
       title: "Restore your last session?",
       text: [`“${s.name}” had changes that weren't saved (${ago(s.savedAt, Date.now())}).`],
       actions: [
@@ -200,21 +216,24 @@ export function useProject(
           run: () => {
             opened(true);
             setCopyOnly(incomplete);
-            if (s.placed) return restore(s);
-            // An older version's, from a folder it doesn't name: a new flow with no file, so that Save asks where to,
-            // kept in this place from now on. An example's window can't save it: there it stays for the next one too.
-            const copy = { ...s, name: "Untitled" };
-            if (!example) saveAutosave(kept, { ...copy, placed: true });
-            if (!example && from !== kept && loadAutosave(kept)) clearAutosave(from);
-            mine.current = example && from !== kept ? "" : kept;
-            restore(copy);
+            // An older version's, from a folder it doesn't name: a new flow with no file, so that Save asks where to. An
+            // example's window can't save it: there it stays for the next one too.
+            const work = { ...s, name: s.placed ? s.name : "Untitled", offered: undefined };
+            if (s.placed || !example) clearAutosave(from);
+            keep(kept, work);
+            restore(work);
           },
         },
-        { label: "Discard", run: () => keep(from) },
+        { label: "Discard", run: () => clearAutosave(from) },
         { label: "Not now" },
       ],
+    };
+    await new Promise<void>((done) => {
+      asked.current = { notice: question, done };
+      setNotice(question);
     });
-    return true;
+    asked.current = undefined;
+    await new Promise((next) => window.setTimeout(next, NEXT_MS));
   }
 
   return {

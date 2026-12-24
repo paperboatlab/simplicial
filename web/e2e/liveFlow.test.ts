@@ -15,7 +15,6 @@ import {
   waitForServer,
 } from "./harness.ts";
 import {
-  KEPT,
   KEPT_BEFORE,
   annotated,
   ask,
@@ -28,6 +27,7 @@ import {
   duringSave,
   fileReply,
   initial,
+  keptKey,
   left,
   linked,
   live,
@@ -673,7 +673,7 @@ test("an older draft without the file's own records cannot replace a file", { sk
       delete project.flow.edges[0].tag;
       localStorage.setItem(before, JSON.stringify({ name, savedAt, project }));
     },
-    [KEPT, KEPT_BEFORE],
+    [await keptKey(a), KEPT_BEFORE],
   );
   for (let reload = 0; reload < 2; reload++) {
     await a.reload();
@@ -718,7 +718,7 @@ test("an older expanded linked draft can be rescued but cannot replace a file", 
         JSON.stringify({ name, savedAt, project: { paperboat, station, variables, run, flow: expanded } }),
       );
     },
-    [KEPT, KEPT_BEFORE],
+    [await keptKey(a), KEPT_BEFORE],
   );
   for (let reload = 0; reload < 2; reload++) {
     await a.reload();
