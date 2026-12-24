@@ -360,7 +360,8 @@ test("Import a flow… copies a flow into the hub: a free name, a taken name, a 
     const original = fs.readFileSync(sweep, "utf8");
     await importFile("gearbox-sweep.psf", original);
     assert.equal(await saveDialog.getByLabel("File name").inputValue(), "gearbox-sweep.psf");
-    await intoFlows();
+    // it opens in the folder of the station's newest flow (flows/step-response.psf)
+    await saveDialog.locator('[role="treeitem"][data-path="flows"][aria-selected="true"]').waitFor();
     await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Imported gearbox-sweep").waitFor();
     assert.equal(
@@ -404,7 +405,7 @@ test("Import a flow… copies a flow into the hub: a free name, a taken name, a 
     await importFile("lathe-run.psf", fs.readFileSync(lathe, "utf8"));
     await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Imported lathe-run").waitFor();
-    assert.ok(fs.existsSync(path.join(hub, "lathe-run.psf")));
+    assert.ok(fs.existsSync(path.join(hub, "flows/lathe-run.psf")));
     assert.equal(await page.getByText("is not in Furuta Lab", { exact: false }).count(), 0, "its station is there");
 
     // a station that is not in the hub: copied, with a warning that names it
@@ -413,7 +414,7 @@ test("Import a flow… copies a flow into the hub: a free name, a taken name, a 
     await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
     const warning = page.getByText("Its station, pendulum 0.2.0, is not in Furuta Lab", { exact: false });
     await warning.waitFor();
-    assert.ok(fs.existsSync(path.join(hub, "pendulum-check.psf")), "copied all the same, at the top of the hub");
+    assert.ok(fs.existsSync(path.join(hub, "flows/pendulum-check.psf")), "copied all the same, beside the others");
     assert.equal(
       await flowNames(page).then((n) => n.includes("pendulum-check")),
       false,
@@ -510,6 +511,16 @@ test("Save as in a hub never replaces a flow that came in while its picker was o
     await page.waitForFunction(() => document.title.startsWith("● "));
     await page.keyboard.press(shortcut("s"));
     await waitFor("the change saved", async () => nodes() === 0, 20_000);
+
+    // Save as… for a flow of the hub opens in the flow's own folder: a new name goes beside it
+    await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}&open=${hubId}:flows/sketch.psf`);
+    await page.waitForFunction(() => document.title.includes("sketch"));
+    await page.keyboard.press(shortcut("Shift+s"));
+    await dialog.locator('[role="treeitem"][data-path="flows/sketch.psf"]').waitFor();
+    await key("Replace").waitFor(); // its own name is the one offered
+    await dialog.getByLabel("File name").fill("sketch-2.psf");
+    await key("Save").click();
+    await waitFor("the copy beside it", async () => fs.existsSync(path.join(hub, "flows/sketch-2.psf")), 20_000);
   } finally {
     await sv.end(`http://127.0.0.1:${web}`, env, tmp);
     removeTemp(tmp);
