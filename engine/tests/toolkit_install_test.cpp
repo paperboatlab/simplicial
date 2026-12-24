@@ -809,3 +809,37 @@ TEST_CASE("a missing CMake or compiler comes with the command that installs it o
   CHECK(plugin_build_tools_command(true, false, "windows", "") == "winget install Kitware.CMake");
   CHECK(plugin_build_tools_command(false, false, "linux", fedora).empty());
 }
+
+#ifndef _WIN32
+// git and CMake: started with their arguments, not as one shell string (#184)
+TEST_CASE("an install's commands keep this process's TMPDIR, and ask on the terminal only from a command line (#184)") {
+  namespace tk = paperboat::toolkit;
+  const fs::path own = fs::temp_directory_path() / "pb_own_tmpdir";
+  fs::create_directories(own);
+  const char* was = std::getenv("TMPDIR");
+  const std::string saved = was ? was : "";
+  setenv("TMPDIR", own.c_str(), 1);
+  std::string out;
+  CHECK(tk::run_command({"sh", "-c", "echo \"$TMPDIR\""}, {}, {}, nullptr, &out) == 0);
+  CHECK(out == own.string() + "\n");
+  // a command line's: in its process group, so git can ask for a password on the terminal and Ctrl-C ends both
+  const std::vector<std::string> group = {"sh", "-c", "echo \"$(ps -o pgid= -p $$) ${GIT_TERMINAL_PROMPT:-asks}\""};
+  out.clear();  // it adds to what is there
+  CHECK(tk::run_command(group, {}, {}, nullptr, &out) == 0);
+  CHECK(std::stoi(out) == ::getpgrp());
+  CHECK(out.find("asks") != std::string::npos);
+  // a server's: a group of its own, which the server ends as it stops, and nobody to answer a question
+  tk::paperboat_in_background(true);
+  out.clear();
+  CHECK(tk::run_command(group, {}, {}, nullptr, &out) == 0);
+  tk::paperboat_in_background(false);
+  CHECK(std::stoi(out) != ::getpgrp());
+  CHECK(out.find(" 0") != std::string::npos);
+  std::string last;
+  CHECK(tk::run_command({"no-such-tool-184"}, {}, {}, &last) != 0);
+  CHECK(last.find("no-such-tool-184") != std::string::npos);
+  if (was) setenv("TMPDIR", saved.c_str(), 1);
+  else unsetenv("TMPDIR");
+  fs::remove_all(own);
+}
+#endif

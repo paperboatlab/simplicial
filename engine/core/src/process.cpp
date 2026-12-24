@@ -137,9 +137,10 @@ bool cloexec_pipe(int fds[2]) {
 #endif
 }
 
-// `in`: the write end of a pipe its stdin reads (else its stdin is the parent's).
+// `in`: the write end of a pipe its stdin reads (else its stdin is the parent's). `own_group` false leaves the child in
+// this process's group: a terminal's.
 pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, const Env& env, Pipes& pipes,
-                  int* in = nullptr) {
+                  int* in = nullptr, bool own_group = true) {
   int pipe_out[2];
   int pipe_err[2];
   int pipe_in[2] = {-1, -1};
@@ -159,8 +160,7 @@ pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, con
   }
 
   if (pid == 0) {
-    // Put child and all descendants into a new process group
-    setpgid(0, 0);
+    if (own_group) setpgid(0, 0);  // the child and all its descendants, to end them together
     close(pipe_out[0]);
     close(pipe_err[0]);
     if (in) dup2(pipe_in[0], STDIN_FILENO);
@@ -233,6 +233,23 @@ void pump(Pipes pipes, const std::function<bool()>& before, const std::function<
     close(owned[i]);
   }
 }
+
+// The two pipes' chunks as whole lines to `to`; end() gives what no newline ended.
+struct Lines {
+  const ProcessOutputCallback& to;
+  std::array<std::string, 2> rest{};  // stdout, stderr: the part after the last newline
+  static constexpr std::array<std::string_view, 2> kNames{"stdout", "stderr"};
+
+  void add(int stream, std::string_view chunk) {
+    const auto at = static_cast<std::size_t>(stream);
+    rest[at].append(chunk);
+    process_buffer_lines(rest[at], kNames[at], to);
+  }
+  void end() {
+    for (std::size_t i = 0; i < 2; ++i)
+      if (!rest[i].empty() && to) to(kNames[i], trim_trailing_newlines(rest[i]));
+  }
+};
 
 // Wait up to `timeout_ms` for `alive()` to turn false; past it, `signal(SIGKILL)`.
 bool wait_or_kill(const std::function<bool()>& alive, const std::function<void(int)>& signal, int timeout_ms) {
@@ -347,8 +364,7 @@ int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::pa
 
   int status = 0;
   bool reaped = false;
-  std::array<std::string, 2> line_bufs;  // stdout, stderr: the part after the last newline
-  constexpr std::array<std::string_view, 2> names{"stdout", "stderr"};
+  Lines lines{on_output};
   pump(
       pipes,
       [&] {
@@ -358,21 +374,14 @@ int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::pa
         }
         return true;
       },
-      [&](int stream, std::string_view chunk) {
-        const auto at = static_cast<std::size_t>(stream);
-        line_bufs[at].append(chunk);
-        process_buffer_lines(line_bufs[at], names[at], on_output);
-      },
+      [&](int stream, std::string_view chunk) { lines.add(stream, chunk); },
       [&] {
         if (waitpid(pid, &status, WNOHANG) != pid) return true;
         reaped = true;  // keep its status: a second waitpid would find no child
         return false;
       });
 
-  // Drain remaining buffers
-  for (std::size_t i = 0; i < 2; ++i) {
-    if (!line_bufs[i].empty() && on_output) on_output(names[i], trim_trailing_newlines(line_bufs[i]));
-  }
+  lines.end();
 
   // Clean termination of process group
   kill_pgid(pid, SIGTERM, 1000);
@@ -389,6 +398,28 @@ int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::pa
   }
 
   return exit_code;
+}
+
+int ProcessRunner::run_attached(const std::vector<std::string>& args, const fs::path& cwd,
+                                ProcessOutputCallback on_output) {
+  if (args.empty()) return -1;
+
+  Pipes pipes;
+  const pid_t pid = spawn_piped(args, cwd, {}, pipes, nullptr, /*own_group=*/false);
+  if (pid < 0) return -1;
+
+  // until both pipes close, as a shell's pipe reads: every line the command and what it started wrote
+  Lines lines{on_output};
+  pump(
+      pipes, [] { return true; }, [&](int stream, std::string_view chunk) { lines.add(stream, chunk); },
+      [] { return true; });
+  lines.end();
+
+  int status = 0;
+  pid_t got = 0;
+  while ((got = waitpid(pid, &status, 0)) < 0 && errno == EINTR) {
+  }
+  return got == pid ? exit_code_of(status, -1) : -1;
 }
 
 void ProcessRunner::end_background() {
