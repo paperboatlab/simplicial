@@ -1,13 +1,13 @@
 # Blocks
 
-Every block of the rig toolkit, from its catalog.
+Every block of the rig toolkit.
 
 | Block | Type | What it does |
 | --- | --- | --- |
-| [Pump](pump.md) | `pump` | Moves water at a rate, in litres a second. |
-| [Tank level \| gauge](tank_level.md) | `tank_level` | The level of a \<tank\>, from its \*inflow\* and outflow. |
-| [Valves](valves.md) | `valves` | One output per valve named. |
-| [Start](start.md) | `start` | Where a run begins. |
+| [[rig/blocks/pump\|Pump]] | `pump` | Moves water into the tank at the rate you ask for. |
+| [[rig/blocks/tank_level\|Tank level \| gauge]] | `tank_level` | The level of a \<tank\>, from its \*inflow\* and outflow. |
+| [[rig/blocks/valves\|Valves]] | `valves` | One output per valve named. |
+| [[rig/blocks/start\|Start]] | `start` | Where a run begins. |
 
 ```toctree
 [[rig/blocks/pump]]

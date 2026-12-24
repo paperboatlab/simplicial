@@ -6,6 +6,7 @@
 // npm run docs:blocks -- [--check] [options]
 //   The blocks' pages of Simplicial's guide, docs/reference/blocks, from the built-in toolkits: every file of that
 //   folder is written by this and none by hand. With --check nothing is written: it fails when a page isn't up to date.
+//   (Its --guide <dir> is another guide's folder reference/blocks, where the pages' links are right.)
 //
 //   --engine <paperboat-catalog>      makes each package's catalog
 //   --catalog <package>=<file.json>   or takes it from a file (any number)
@@ -20,7 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { kitThemes } from "./blockDrawing.ts";
-import { type Catalog, type Files, guideBlocks, sourceOf, type Toolkit, toolkitHub } from "./toolkitDocs.ts";
+import { type Catalog, type Files, GUIDE, guideBlocks, sourceOf, type Toolkit, toolkitHub } from "./toolkitDocs.ts";
 
 const root = path.join(import.meta.dirname, "../..");
 const builtin = path.join(root, "engine/toolkit/src");
@@ -41,6 +42,9 @@ if (!out || (o.guide && positionals.length) || (o.check && !o.guide))
     "usage: npm run docs:toolkits -- <out> [--engine <paperboat-catalog>] [--catalog <package>=<file>]... [<package>...]\n" +
       "       npm run docs:blocks -- [--check] --engine <paperboat-catalog>",
   );
+// it removes what it didn't write there, so never from a folder of other pages
+if (o.guide && !path.resolve(o.guide).split(path.sep).join("/").endsWith(`/${GUIDE}`))
+  throw new Error(`--guide ${o.guide}: give a guide's folder ${GUIDE}`);
 
 const files = new Map(
   o.catalog.map((c) => {
@@ -74,12 +78,14 @@ const toolkits: Toolkit[] = packages.map((name) => ({
   catalog: catalogOf(name),
   source: sourceOf(path.join(o.src, name)),
 }));
-const missing: string[] = [];
+const missing = new Map<string, string[]>();
 const options = {
   themes: kitThemes(),
-  strict: path.resolve(o.src) === builtin && !process.env.PB_DOCS_DRAFT,
-  report: (m: string) => missing.push(m),
-  elsewhere: (type: string) => inSource.find((t) => fs.existsSync(path.join(o.src, t, type, "doc.md"))),
+  strict: path.resolve(o.src) === builtin,
+  report: (file: string, what: string) => missing.set(file, [...(missing.get(file) ?? []), what]),
+  // the guide has a page of every built-in block
+  elsewhere: (type: string) =>
+    fs.readdirSync(builtin).find((t) => fs.existsSync(path.join(builtin, t, type, "doc.md"))),
 };
 const count = (made: Files) => [...made.keys()].filter((p) => p.endsWith(".svg")).length / 2;
 const write = (made: Files) => {
@@ -110,6 +116,7 @@ if (o.guide) {
     write(made);
   }
   console.log(`${packages.length} toolkits, ${count(made)} blocks, ${o.check ? "up to date" : "written"} in ${out}`);
+  if (old.length) console.log(`gone: ${old.join(", ")}`);
 } else {
   const hub = toolkitHub(toolkits, { ...options, title: o.title });
   // <out>: new, empty, or ours (its hub.toml says h_toolkits), emptied first
@@ -122,4 +129,5 @@ if (o.guide) {
   write(hub);
   console.log(`${packages.length} toolkits, ${count(hub)} blocks, to ${out}`);
 }
-if (missing.length) console.log(`${missing.length} texts missing:\n  ${missing.join("\n  ")}`);
+if (missing.size)
+  console.log(`not complete:${[...missing].map(([file, what]) => `\n  ${file}: ${what.join(", ")}`).join("")}`);

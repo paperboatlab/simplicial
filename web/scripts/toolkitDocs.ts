@@ -45,7 +45,7 @@ export type CatalogBlock = {
   feedthrough?: boolean;
   elementwise?: boolean;
   flows?: string[];
-  forms?: { name: string; inputs?: CatalogPort[]; outputs?: CatalogPort[] }[];
+  forms?: { name: string; inputs: CatalogPort[]; outputs: CatalogPort[] }[];
   view?: unknown;
 };
 export type Catalog = { blocks: CatalogBlock[] };
@@ -56,10 +56,13 @@ export type Source = {
   examples?: (block: string) => Map<string, string>;
 };
 
-/** A toolkit's source folder (engine/toolkit/src/<package>): `docs/index.md` or `docs/index.rst`, and each block's
- *  `<block>/doc.md`, `<block>/doc.rst` or `docs/blocks/<block>.rst`. The reStructuredText of a toolkit in a repository
- *  of its own becomes Markdown. A block's examples are the `.psf` and `.csv` files beside its text. */
+/** A toolkit's source folder: `docs/index.md` or `docs/index.rst`, and each block's `doc.md` or `doc.rst` in the
+ *  block's folder, or `docs/blocks/<block>.rst`. The blocks' folders are in the toolkit's own (a built-in one,
+ *  engine/toolkit/src/<package>) or in its `src/<package>` (a repository of its own, engine/toolkit/<package>), whose
+ *  reStructuredText becomes Markdown. A block's examples are the `.psf` and `.csv` files beside its text. */
 export function sourceOf(dir: string): Source {
+  const inner = path.join("src", path.basename(dir)),
+    blocks = fs.existsSync(path.join(dir, inner)) ? inner : "";
   const read = (rel: string) => {
     const p = path.join(dir, rel);
     return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : undefined;
@@ -70,18 +73,13 @@ export function sourceOf(dir: string): Source {
   };
   return {
     text: (file) => {
-      const doc = file.match(/^(.+)\/doc\.md$/)?.[1];
-      return (
-        read(file) ??
-        (file === "docs/index.md"
-          ? rst("docs/index.rst", 1)
-          : doc !== undefined
-            ? (rst(`${doc}/doc.rst`, 2) ?? rst(`docs/blocks/${doc}.rst`, 2))
-            : undefined)
-      );
+      if (file === "docs/index.md") return read(file) ?? rst("docs/index.rst", 1);
+      const block = path.dirname(file),
+        at = path.join(blocks, block);
+      return read(`${at}/doc.md`) ?? rst(`${at}/doc.rst`, 2) ?? rst(`docs/blocks/${block}.rst`, 2);
     },
     examples: (block) => {
-      const at = path.join(dir, block);
+      const at = path.join(dir, blocks, block);
       const names = fs.existsSync(at) ? fs.readdirSync(at).filter((f) => /\.(psf|csv)$/.test(f)) : [];
       return new Map(names.sort().map((f) => [f, fs.readFileSync(path.join(at, f), "utf8")]));
     },
@@ -98,7 +96,7 @@ export type Files = Map<string, string>;
 export const blocksOf = (t: Toolkit) => t.catalog.blocks.filter((b) => (b.group ?? t.name) === t.name);
 /** By the name people read, which isn't always the type: Number is `constant`. */
 const byName = (blocks: CatalogBlock[]) =>
-  blocks.toSorted((a, b) => (a.label.toLowerCase() < b.label.toLowerCase() ? -1 : 1));
+  blocks.toSorted((a, b) => (title(a).toLowerCase() < title(b).toLowerCase() ? -1 : 1));
 
 // Markdown text from the catalog: nothing in it reads as markup
 const md = (s: unknown) => String(s ?? "").replace(/([\\`*_[\]<>])/g, "\\$1");
@@ -137,8 +135,8 @@ export type Options = {
    *  missing text is only missing on the page, and `report` hears of it. A text that names what isn't there fails
    *  either way. */
   strict?: boolean;
-  report?: (missing: string) => void;
-  /** The toolkit of a block that isn't among those the pages are made for: linked to its page in the guide. */
+  report?: (file: string, missing: string) => void;
+  /** The built-in toolkit of a block that isn't among those the pages are made for: linked to its page in the guide. */
   elsewhere?: (type: string) => string | undefined;
 };
 
@@ -147,6 +145,8 @@ class Pages {
   problems: string[] = [];
   private where = new Map<string, { toolkit: string; block: CatalogBlock }>();
   private texts = new Map<string, BlockText>();
+  /** The files that aren't there: said once, not again for all that would be in them. */
+  private none = new Set<string>();
 
   readonly toolkits: Toolkit[];
   readonly place: Place;
@@ -159,9 +159,10 @@ class Pages {
     for (const t of toolkits) for (const block of blocksOf(t)) this.where.set(block.type, { toolkit: t.name, block });
   }
 
-  missing(what: string) {
-    if (this.o.strict) this.problems.push(what);
-    else this.o.report?.(what);
+  missing(file: string, what: string) {
+    if (this.none.has(file)) return;
+    if (this.o.strict) this.problems.push(`${file}: ${what}`);
+    else this.o.report?.(file, what);
   }
 
   /** A block's text, read once. */
@@ -173,8 +174,10 @@ class Pages {
       const file = `${key}/doc.md`;
       const own = t.source?.text(`${b.type}/doc.md`);
       try {
-        if (own === undefined) this.missing(`${file}: the block has no text`);
-        else text = blockText(own, file);
+        if (own === undefined) {
+          this.missing(file, "the block has no text");
+          this.none.add(file);
+        } else text = blockText(own, file);
       } catch (e) {
         this.problems.push((e as Error).message);
       }
@@ -240,7 +243,7 @@ class Pages {
         else if (by.has(name)) this.problems.push(`${file}: ${what} \`${name}\` twice`);
         by.set(name, l);
       }
-    for (const name of names) if (!by.has(name)) this.missing(`${file}: ${what} \`${name}\` has no text`);
+    for (const name of names) if (!by.has(name)) this.missing(file, `${what} \`${name}\` has no text`);
     return by;
   }
 
@@ -287,7 +290,7 @@ class Pages {
       ["Size", (g) => vector(g.port)],
       ["Description", (g) => this.links(g.line?.text ?? "", file)],
     ];
-    const used = columns.filter(([name, of]) => name === "Description" || groups.some((g) => of(g)));
+    const used = columns.filter(([, of]) => groups.some((g) => of(g)));
     const out = [`### ${side === "inputs" ? "Inputs" : "Outputs"}`];
     if (from) out.push(this.dynamic(b, from, what));
     if (groups.length)
@@ -314,7 +317,7 @@ class Pages {
               ? `One ${what} for each name that ${p} uses.`
               : `The parameter ${p} sets how many there are.`;
     // a series' columns are ports of their own only in the form that says so
-    const form = param === "columns" ? b.forms?.find((f) => !f.outputs?.length)?.name : undefined;
+    const form = param === "columns" ? b.forms?.find((f) => !f.outputs.length)?.name : undefined;
     return `${form ? `In the form ${code(form)}, ${each[0].toLowerCase()}${each.slice(1)}` : each} With its default:`;
   }
 
@@ -354,7 +357,7 @@ class Pages {
       ["Unit", (p) => md(p.unit ?? "")],
       ["Description", (p) => this.links(texts.get(p.id)?.text ?? "", file)],
     ];
-    const used = columns.filter(([name, of]) => name !== "Unit" || params.some((p) => of(p)));
+    const used = columns.filter(([, of]) => params.some((p) => of(p)));
     return [
       "## Parameters",
       table(
@@ -365,7 +368,7 @@ class Pages {
   }
 
   private characteristics(b: CatalogBlock, text: BlockText, file: string): string[] {
-    const inputs = (b.forms?.length ? b.forms.flatMap((f) => f.inputs ?? []) : (b.inputs ?? [])).filter(
+    const inputs = (b.forms?.length ? b.forms.flatMap((f) => f.inputs) : (b.inputs ?? [])).filter(
       (p) => p.type !== "step",
     );
     const flows = b.flows ?? ["signal", "step"];
@@ -406,7 +409,7 @@ class Pages {
     ];
     const section = (name: string, body: string | undefined, needed: boolean) => {
       if (body) page.push(`## ${name}`, prose(body));
-      else if (needed) this.missing(`${file}: no "## ${name}"`);
+      else if (needed) this.missing(file, `no "## ${name}"`);
     };
     section("Description", text.description, true);
     section("Examples", text.examples, true);
@@ -415,11 +418,12 @@ class Pages {
     page.push(...this.params(b, text, file), ...this.characteristics(b, text, file));
     section("Tips", text.tips, false);
     section("See also", text.seeAlso, true);
-    for (const name of examples.keys())
-      if (!files.used.has(name)) this.problems.push(`${file}: ${name} beside it is on no page: embed or remove it`);
+    if (this.o.strict)
+      for (const name of examples.keys())
+        if (!files.used.has(name)) this.problems.push(`${file}: ${name} beside it is on no page: embed or remove it`);
     out.set(`${b.type}.md`, `${page.filter(Boolean).join("\n\n")}\n`);
     for (const theme of this.o.themes) out.set(`${b.type}-${theme.name}.svg`, `${blockSvg(b, theme)}\n`);
-    for (const [name, body] of examples) out.set(name, body);
+    for (const [name, body] of examples) if (files.used.has(name)) out.set(name, body);
     return out;
   }
 
@@ -455,7 +459,7 @@ class Pages {
       own = t.source?.text("docs/index.md")?.trim(),
       blocks = blocksOf(t),
       types = blocks.map((b) => b.type);
-    if (own === undefined) this.missing(`${file}: the toolkit has no text`);
+    if (own === undefined) this.missing(file, "the toolkit has no text");
     const [head, ...rest] = sections(own ?? `# ${line(t.name)}\n\nThe ${md(t.name)} toolkit's blocks.`, 2);
     const page = [this.links(head.body, file)];
     const rows = (names: string[]) =>

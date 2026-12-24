@@ -178,9 +178,12 @@ jobs:
         run: |
           free -m || true
           sudo dmesg 2>/dev/null | grep -i -E 'out of memory|oom|killed process|chrom' | tail -n 40 || true
-      # the toolkits' docs (malachite#358): a Malachite hub made from every built-in package's catalog, each block drawn
-      # with its catalog's ports (it fails on one that isn't), then exported and checked as an app's docs are, by
-      # Malachite's docs action on a build of Malachite at a pinned commit
+      # the guide's pages of the built-in blocks (docs/reference/blocks), made from the blocks' catalogs and the texts
+      # beside their code: it fails when a page isn't what they make now, or a block, port or param has no text
+      - if: ${{ matrix.shard == 2 }}
+        run: npm run docs:blocks -- --check --engine engine/build/tools/paperboat-catalog
+      # the toolkits' docs (malachite#358): the same pages as a Malachite hub of their own, exported and checked as an
+      # app's docs are, by Malachite's docs action on a build of Malachite at a pinned commit
       - if: ${{ matrix.shard == 2 }}
         run: npm run docs:toolkits -- "$RUNNER_TEMP/toolkits" --engine engine/build/tools/paperboat-catalog
       - if: ${{ matrix.shard == 2 }}

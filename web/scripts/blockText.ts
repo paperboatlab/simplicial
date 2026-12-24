@@ -39,19 +39,25 @@ const LISTS = {
   "Block characteristics": "characteristics",
 } as const;
 
-/** A Markdown text cut at its headings of `level`: what stands before the first, then each heading with its text.
- *  A code block's lines are never headings. */
-export function sections(text: string, level: number): { title: string; body: string }[] {
-  const out = [{ title: "", lines: [] as string[] }];
-  const mark = `${"#".repeat(level)} `;
+/** The lines of a Markdown text, each with whether it stands in a code block. */
+function* linesOf(text: string): Generator<[line: string, code: boolean]> {
   let fence = "";
   for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
     const f = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
     if (f && !fence) fence = f;
     else if (f && f[0] === fence[0] && f.length >= fence.length) fence = "";
-    if (!fence && line.startsWith(mark)) out.push({ title: line.slice(mark.length).trim(), lines: [] });
-    else out.at(-1)!.lines.push(line);
+    yield [line, !!fence];
   }
+}
+
+/** A Markdown text cut at its headings of `level`: what stands before the first, then each heading with its text.
+ *  A code block's lines are never headings. */
+export function sections(text: string, level: number): { title: string; body: string }[] {
+  const out = [{ title: "", lines: [] as string[] }];
+  const mark = `${"#".repeat(level)} `;
+  for (const [line, code] of linesOf(text))
+    if (!code && line.startsWith(mark)) out.push({ title: line.slice(mark.length).trim(), lines: [] });
+    else out.at(-1)!.lines.push(line);
   return out.map((s) => ({ title: s.title, body: s.lines.join("\n").trim() }));
 }
 
@@ -78,7 +84,8 @@ export function blockText(text: string, file: string): BlockText {
   const parts = sections(text, 2);
   const out: BlockText = { inputs: [], outputs: [], parameters: [], characteristics: [] };
   if (!parts.some((p) => p.title in PROSE || p.title in LISTS)) {
-    out.description = text.trim().replace(/^(#{2,5}) /gm, "#$1 ") || undefined;
+    const down = [...linesOf(text.trim())].map(([line, code]) => (code ? line : line.replace(/^(#{2,5}) /, "#$1 ")));
+    out.description = down.join("\n") || undefined;
     return out;
   }
   const [head, ...rest] = parts;

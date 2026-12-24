@@ -1,8 +1,9 @@
-// reStructuredText to Markdown, for the prose the built-in toolkits keep in their folders (`docs/index.rst`, a block's
-// `doc.rst`, `docs/blocks/<type>.rst`), which the Sphinx docs read and the toolkits' docs hub (a Malachite hub, plain
-// Markdown) carries too. Only what those files use: section titles, paragraphs, bullet and numbered lists, literal
-// blocks, `.. code-block::`, `.. list-table::`, `.. toctree::` (the hub makes its own), inline literals, emphasis and
-// links. Anything else throws, naming the line, so a construct the converter lacks is never dropped without a word.
+// reStructuredText to Markdown, for the texts the toolkits in repositories of their own keep in their folders
+// (`docs/index.rst`, a block's `doc.rst`, `docs/blocks/<type>.rst`), which the Sphinx docs read and the toolkits' docs
+// hub (a Malachite hub, plain Markdown) carries too; the built-in toolkits' texts are Markdown. Only what those files
+// use: section titles, paragraphs, bullet and numbered lists, literal blocks, `.. code-block::`, `.. list-table::`,
+// `.. toctree::` (the hub makes its own), inline literals, emphasis and links. Anything else throws, naming the line,
+// so a construct the converter lacks is never dropped without a word.
 
 export type RstOptions = {
   /** The Markdown heading level of the first section style the text uses (1: `#`). */
