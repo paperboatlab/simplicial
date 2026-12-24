@@ -24,7 +24,7 @@ void add_now(Registry& registry) {
   now_t.def.label = "Now";
   now_t.def.kind = Kind::Source;
   now_t.def.outputs = {{.id = "y", .type = "signal"}};
-  now_t.def.description = "Current run clock in milliseconds.";
+  now_t.def.description = "The run's time, in milliseconds.";
   now_t.def.view = {.compact = true, .glyph = "now"};
   now_t.make = [](const Values&, const Config&) { return std::make_unique<Now>(); };
   now_t.def.cacheable = false;  // reads the clock
