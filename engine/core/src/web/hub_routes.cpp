@@ -10,9 +10,11 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <iostream>
 #include <functional>
 #include <fstream>
 #include <iomanip>
@@ -45,7 +47,8 @@ namespace paperboat::core::web {
 namespace {
 
 // The hubs for the page's File › Open and Save as (paperboat#16): GET /__paperboat/hubs, a hub's files
-// (GET /__paperboat/hub/files?hub=<id>, with their stations: hubs::entries), and one .psf in it (GET to read, POST
+// (GET /__paperboat/hub/files?hub=<id>, with desktop entries from hubs::entries and filtered shared .pst metadata from
+// hubs::stations), and one .psf in it (GET to read, POST
 // to write: /__paperboat/hub/file?hub=<id>&path=<in the hub>). Only for this computer, and a write only from the
 // page itself (its own header, which a cross-site form can't send). Nothing when `path` isn't a hub or station route.
 // Ctrl+K's Open example: <name> (paperboat#72): GET /__paperboat/examples (`paperboat example list --app simplicial`,
@@ -58,6 +61,20 @@ namespace {
 // folder this window has open, and bytes that are that kind of file, at most kShotMax. The route writes them as it writes a flow, but never
 // through a link (screenshots/x.png -> ../flow.psf would put an image over a flow).
 constexpr std::size_t kShotMax = std::size_t{32} << 20;  // a 4K window as PNG is well under it
+constexpr std::uintmax_t kSharedStationBytesMax = std::uintmax_t{8} << 30;
+
+bool no_symlink_path(const fs::path& root, const std::string& rel) {
+  const fs::path path = rel;
+  if (path.empty() || path.is_absolute()) return false;
+  std::error_code ec;
+  fs::path at = root;
+  for (const auto& part : path.lexically_normal()) {
+    at /= part;
+    const auto status = fs::symlink_status(at, ec);
+    if (ec || fs::is_symlink(status)) return false;
+  }
+  return true;
+}
 
 bool screenshot_file(const std::string& rel, const std::string& body) {
   constexpr std::string_view dir = "screenshots/";
@@ -84,11 +101,42 @@ ix::HttpResponsePtr launcher(const Ask& a) {
 }
 
 ix::HttpResponsePtr example_list(const Ask& a) {
-  return respond(200, "application/json", hubs::examples(a.cli).dump());
+  const json all = hubs::examples(a.cli);
+  if (!a.gateway.active) return respond(200, "application/json", all.dump());
+  // a guest gets no path of this computer's, and nothing to install with
+  json safe = json::array();
+  for (const auto& e : all) {
+    json row = json::object();
+    for (const char* key : {"id", "name", "app", "description", "source", "package", "version"})
+      if (e.contains(key)) row[key] = e[key];
+    safe.push_back(std::move(row));
+  }
+  return respond(200, "application/json", safe.dump());
+}
+
+// A guest's Copy of an example: into a new folder at the top of the shared hub, never a place the guest names. What
+// Paperboat says names this computer's paths, so it stays in this server's log.
+ix::HttpResponsePtr copy_into_shared_hub(const Ask& a) {
+  const std::string id = query(a.request->uri, "id");
+  if (!query(a.request->uri, "to").empty()) return refuse(403, say("simplicial.msg.not-this-folder"));
+  const fs::path root = shared_root(a.gateway);
+  const std::string folder = id.substr(id.rfind('/') + 1);  // the copy's name, as `example copy` makes it
+  if (root.empty() || folder.empty() || !guest_path_allowed(root, folder, true))
+    return refuse(403, say("simplicial.msg.not-this-folder"));
+  std::error_code ec;
+  if (fs::exists(fs::symlink_status(root / folder, ec)))
+    return refuse(409, say("simplicial.msg.in-hub-already", {{"name", folder}}));
+  const json r = hubs::copy_example(a.cli, id, root.string(), /*open=*/false);
+  if (r.contains("error")) {
+    std::cerr << "simplicial: a guest's copy of " << id << " failed: " << r["error"].get<std::string>() << std::endl;
+    return refuse(502, say("simplicial.msg.copy-failed"));
+  }
+  return respond(200, "application/json", json{{"path", folder}}.dump());
 }
 
 ix::HttpResponsePtr example_open_or_copy(const Ask& a) {
   if (!posted(a.request)) return not_from_page();
+  if (a.gateway.active) return copy_into_shared_hub(a);
   const std::string id = query(a.request->uri, "id"), to = query(a.request->uri, "to");
   const json r = a.path.ends_with("/open") ? hubs::open_example(a.cli, id, to) : hubs::copy_example(a.cli, id, to);
   if (r.contains("install"))
@@ -106,7 +154,7 @@ ix::HttpResponsePtr hub_list(const Ask& a) { return respond(200, "application/js
 // the hub's other apps (paperboat-ui#129): the installed ones and the types each opens (`app list`, apps.toml
 // `opens`), and what runs now (`session list`, Switch app…); [] without the CLI
 ix::HttpResponsePtr hub_apps_or_sessions(const Ask& a) {
-  if (a.gateway.active && !a.path.ends_with("/apps")) return refuse(403, say("simplicial.msg.not-here"));
+  if (a.gateway.active && !a.path.ends_with("/apps")) return refuse(403, say("simplicial.msg.not-shared"));
   const auto r = ProcessRunner::run_sync({a.cli, a.path.ends_with("/apps") ? "app" : "session", "list", "--json"}, {},
                                          {}, std::chrono::seconds(10));
   const json list = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json::array();
@@ -131,8 +179,79 @@ ix::HttpResponsePtr hub_apps_or_sessions(const Ask& a) {
 ix::HttpResponsePtr hub_files(const Ask& a) {
   if (a.gateway.active) {
     json visible = json::array();
+    std::vector<fs::path> packages;
+    std::map<std::string, json> station_by_path;
+    std::map<std::string, std::string> station_warnings;
+    std::error_code ec;
     for (const auto& entry : hubs::files(a.root)) {
-      if (guest_path_allowed(a.root, entry.value("path", ""), false)) visible.push_back(entry);
+      const std::string path = entry.value("path", "");
+      if (!guest_path_allowed(a.root, path, false)) continue;
+      visible.push_back(entry);
+      if (entry.value("kind", "") != "file" || !path.ends_with(".pst")) continue;
+      if (!no_symlink_path(a.root, path)) {
+        station_warnings[path] = "Station package links aren't followed in shared hubs.";
+        continue;
+      }
+      const auto at = hubs::inside(a.root, path);
+      if (!at || at->extension() != ".pst") {
+        station_warnings[path] = "Station package couldn't be read.";
+        continue;
+      }
+      const auto status = fs::symlink_status(*at, ec);
+      if (ec || fs::is_symlink(status) || !fs::is_regular_file(status)) {
+        station_warnings[path] = "Station package couldn't be read.";
+        ec.clear();
+        continue;
+      }
+      const auto size = fs::file_size(*at, ec);
+      if (ec || size > kSharedStationBytesMax) {
+        station_warnings[path] = "Station package is too large to inspect in a shared hub.";
+        ec.clear();
+        continue;
+      }
+      packages.push_back(*at);
+    }
+    // Read every filtered, in-hub .pst path in one batch so listing order never hides a
+    // later package. The desktop reader has a fixed timeout; oversized and unreadable files
+    // get an explicit warning and don't reach it.
+    const fs::path canonical_root = fs::weakly_canonical(a.root, ec);
+    if (!ec) {
+      for (const auto& station : hubs::stations(packages)) {
+        if (station.name.empty() || station.sha256.size() != 64) continue;
+        const fs::path canonical_package = fs::weakly_canonical(station.at, ec);
+        if (ec) {
+          ec.clear();
+          continue;
+        }
+        const std::string path = canonical_package.lexically_relative(canonical_root).generic_string();
+        if (path.empty() || path.starts_with("..")) continue;
+        station_by_path[path] = {{"name", station.name}, {"version", station.version}, {"sha256", station.sha256}};
+      }
+    }
+    // The same rows a desktop listing has (hubs::annotate): each file's modification time, and for a flow its header
+    // and the package it resolves to. A shared hub looks nowhere but in its own visible packages.
+    std::vector<hubs::StationInfo> in_hub;
+    for (const auto& [path, station] : station_by_path)
+      in_hub.push_back({fs::path(path),
+                        station.at("name").get<std::string>(),
+                        station.at("version").get<std::string>(),
+                        station.at("sha256").get<std::string>(),
+                        0,
+                        {}});
+    // Nothing else of this computer is looked at (no running host, no installed station), but the one station every
+    // window has: the built-in Scratchpad, which a flow saved on it names. In a shared hub a header with no name at all
+    // is the Scratchpad's too (the page reads it so: a flow a pre-fix session saved).
+    hubs::Elsewhere built_in;
+    built_in.installed.push_back({fs::path(), "scratchpad", "", "", 0, {}});
+    built_in.installed.push_back({fs::path(), "", "", "", 0, {}});
+    hubs::annotate(visible, a.root, in_hub, built_in);
+    for (auto& entry : visible) {
+      const std::string path = entry.value("path", "");
+      if (entry.contains("station") || !path.ends_with(".pst")) continue;
+      if (auto warning = station_warnings.find(path); warning != station_warnings.end())
+        entry["warn"] = warning->second;
+      else if (entry.value("kind", "") == "file")
+        entry["warn"] = "Station package metadata couldn't be read within the shared listing limit.";
     }
     return respond(200, "application/json", visible.dump());
   }
@@ -156,19 +275,6 @@ ix::HttpResponsePtr page_of(const Ask& a, const std::string& app, std::string& u
   return nullptr;
 }
 
-// POST: Open in Malachite (the well's menu): Malachite's page on this hub, for the page to go to (QA of Morph mode, B3:
-// it opened a second window and server, whatever the setting said)
-ix::HttpResponsePtr hub_malachite(const Ask& a) {
-  if (!posted(a.request)) return not_from_page();
-  if (a.gateway.active) {
-    if (a.gateway.hub_base.empty()) return refuse(403, say("simplicial.msg.not-here"));
-    return respond(200, "application/json", json{{"url", a.gateway.hub_base + "/malachite/"}}.dump());
-  }
-  std::string url;
-  if (auto refused = page_of(a, "malachite", url)) return refused;
-  return respond(200, "application/json", json{{"url", url}}.dump());
-}
-
 // POST /__paperboat/hub/open?hub=|folder=&path=<in it>&app=<name>: another app's page on this hub or folder, at that
 // file (`paperboat app open <app> <root> --no-open`, `?open=<path>`): a file the hub tree picks that the app opens
 ix::HttpResponsePtr hub_open(const Ask& a) {
@@ -186,17 +292,12 @@ ix::HttpResponsePtr hub_open(const Ask& a) {
   std::string url;
   if (a.gateway.active) {
     if (a.gateway.hub_base.empty() || (app != "malachite" && app != "simplicial"))
-      return refuse(403, say("simplicial.msg.not-here"));
+      return refuse(403, say("simplicial.msg.not-shared"));
     url = a.gateway.hub_base + "/" + app + "/";
   } else if (auto refused = page_of(a, app, url)) {
     return refused;
   }
-  std::string open;  // the path, percent-encoded but for what a path keeps
-  for (const char ch : at->lexically_relative(fs::weakly_canonical(a.root, ec)).generic_string()) {
-    const auto c = static_cast<unsigned char>(ch);
-    if (std::isalnum(c) || std::strchr("-._~/", c)) open += static_cast<char>(c);
-    else open += "%" + std::string(1, "0123456789ABCDEF"[c >> 4]) + "0123456789ABCDEF"[c & 15];
-  }
+  const std::string open = percent_encoded(at->lexically_relative(fs::weakly_canonical(a.root, ec)).generic_string());
   return respond(200, "application/json", json{{"url", url + "?open=" + open}}.dump());
 }
 
@@ -320,10 +421,15 @@ std::string number(double x) {
 // range ([from, to] in s; absent: the whole run), parameters (false: the flow's variables and the station's props left
 // out of parameters.csv), replace (true: a file already there is written over; absent or false: 409, the file as it
 // was)}. A range with no sample in it is refused (400). Only into the folder or hub this window has open, never an example's, never a read-only file (403, even told
-// to replace); written beside the file, then renamed onto it, so a sync client never sees half of it.
+// to replace); written beside the file, then renamed onto it, so a sync client never sees half of it. In a shared hub,
+// only where a guest saves a flow (guest_path_allowed), and refused in the same words.
 ix::HttpResponsePtr results_save(const Ask& a) {
   if (!posted(a.request)) return not_from_page();
+  // a guest saves only runs of this share: with no folder of its own for them, the runs here are the host's too
+  if (a.gateway.active && share_home().empty()) return refuse(403, say("simplicial.msg.not-shared"));
   const std::string rel = query(a.request->uri, "path");
+  if (a.gateway.active && !guest_path_allowed(a.root, rel, true))
+    return refuse(403, say("simplicial.msg.not-this-folder"));
   const auto file = hubs::inside(a.root, rel);
   if (!file || file->extension() != ".pbr" || file->filename().string().starts_with("."))
     return refuse(400, say("simplicial.msg.not-a-results-file"));
@@ -335,7 +441,7 @@ ix::HttpResponsePtr results_save(const Ask& a) {
   const json run = body.is_object() ? body.value("run", json()) : json();
   const std::string spool_name = run.is_string() ? run.get<std::string>() : "";
   if (spool_name.empty() || spool_name.starts_with(".") || !spool_name.ends_with(".pbr") ||
-      spool_name.find_first_of("/\\") != std::string::npos)
+      spool_name.find_first_of("/\\:") != std::string::npos)
     return refuse(400, say("simplicial.msg.bad-request", {{"why", "Save results names a run's results by its name"}}));
   std::error_code ec;
   const fs::path spool = results_spool_dir() / spool_name;
@@ -343,6 +449,10 @@ ix::HttpResponsePtr results_save(const Ask& a) {
   // a file already there: never a read-only one, and one that is writable only when the page says to replace it. Asked
   // again just before the rename, as the file can appear while the results are written.
   const bool replace = body.value("replace", json(false)) == json(true);
+  // one save at a time: in a shared hub two people can save one name at once, into the one temporary file, and the
+  // second is to be asked whether to replace the first's
+  static std::mutex saving;
+  const std::lock_guard one(saving);
   const auto taken = [&]() -> ix::HttpResponsePtr {
     std::error_code why;
     if (!fs::exists(fs::symlink_status(*file, why))) return nullptr;
@@ -465,28 +575,33 @@ std::vector<Route> hub_routes() {
       [](ix::HttpResponsePtr (*route)(const std::string&, const ix::HttpRequestPtr&, const std::string&)) {
         return [route](const Ask& a) { return route(a.path, a.request, a.cli); };
       };
+  // a guest's make and pack are the same routes, on the shared hub's files only
+  const auto make_or_pack = [](const Ask& a) {
+    return a.gateway.active ? shared_package_route(a) : package_route(a.path, a.request, a.cli);
+  };
   return {
       {"/__paperboat/launcher", exact, here, launcher, false},
-      {"/__paperboat/examples", exact, here, example_list, false},
+      {"/__paperboat/examples", exact, here, example_list, true},
       {"/__paperboat/example/open", exact, here, example_open_or_copy, false},
-      {"/__paperboat/example/copy", exact, here, example_open_or_copy, false},
+      {"/__paperboat/example/copy", exact, here, example_open_or_copy, true},
       {"/__paperboat/station/", prefix, here, subject(station_route), false},
+      {"/__paperboat/package/make", exact, here, make_or_pack, true},
+      {"/__paperboat/package/pack", exact, here, make_or_pack, true},
       {"/__paperboat/package/", prefix, here, subject(package_route), false},
       {"/__paperboat/subsystems", exact, here, subsystem_shelf, false},
       {"/__paperboat/workspace", exact, here, workspace_route, true},
-      {"/__paperboat/recent", exact, here, workspace_route, false},
+      {"/__paperboat/recent", exact, here, workspace_route, true},
       {"/__paperboat/settings", exact, here, workspace_route, false},
       {"/__paperboat/hubs", exact, here, hub_list, false},
       {"/__paperboat/hub/apps", exact, here, hub_apps_or_sessions, true},
       {"/__paperboat/hub/sessions", exact, here, hub_apps_or_sessions, false},
       {"/__paperboat/hub/files", exact, in_root, hub_files, true},
-      {"/__paperboat/hub/malachite", exact, in_root, hub_malachite, true},
       {"/__paperboat/hub/open", exact, in_root, hub_open, true},
       {"/__paperboat/hub/preview", exact, in_root, hub_preview, true},
       {"/__paperboat/hub/presence", exact, in_root, hub_presence, true},
       {"/__paperboat/hub/live", exact, in_root, live_flow, true},
       {"/__paperboat/hub/file", exact, in_root, hub_file, true},
-      {"/__paperboat/results/save", exact, in_root, results_save, false},
+      {"/__paperboat/results/save", exact, in_root, results_save, true},
       {"/__paperboat/hub", prefix, in_root, not_found, false},
   };
 }

@@ -184,7 +184,10 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
   const auto refused = [&](const std::string& message) {
     std::cerr << "error: " << message << '\n';
     if (opts.port > 0) {
-      StartingStation r{.name = target.stem().string(),
+      // a folder (an unpacked package's too, `lab-0.1.0`) is named whole; a file without its ending
+      std::error_code de;
+      const fs::path named = fs::is_directory(target, de) ? target.filename() : target.stem();
+      StartingStation r{.name = named.string(),
                         .dir = target,
                         .port = opts.port,
                         .pid = platform::current_pid(),
@@ -200,7 +203,11 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
 
   // If target is an archive (.pst or .paperboat-pkg or .pkk), unpack it first to user_stations_dir
   const fs::path from_package = is_package(target) ? fs::absolute(target) : fs::path{};
+  // Every package of one file name unpacks into that one folder: this start has it to itself from the unpack until its
+  // station serves, and so has read it (#655).
+  std::optional<RuntimeLock> folder;
   if (is_package(target)) {
+    folder.emplace("unpack-" + target.stem().string() + ".lock");
     fs::path udir = user_stations_dir();
     std::error_code ec;
     fs::create_directories(udir, ec);
@@ -221,7 +228,35 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     target = unpack_res.destination_dir;
   }
 
+  // The host records only its unpacked folder, which every export of that file name shares: the archive it came from
+  // and its digest go in this start's record (below), where a running host's listing finds them.
+  std::string package_sha256;
+  if (!from_package.empty()) {
+    std::ifstream stamp(target / ".pst-stamp.json", std::ios::binary);
+    const nlohmann::json doc = nlohmann::json::parse(stamp, nullptr, /*allow_exceptions=*/false);
+    package_sha256 = doc.is_object() ? doc.value("sha256", std::string{}) : std::string{};
+    if (package_sha256.size() != 64 ||
+        !std::ranges::all_of(package_sha256, [](unsigned char c) { return std::isxdigit(c); }))
+      return refused("could not verify the extracted package digest");
+    // The digest the page server's start pinned this one to: read once, and not handed on to what this start runs.
+    std::string selected;
+    if (const char* pinned = std::getenv("PAPERBOAT_START_PACKAGE_SHA256"); pinned && *pinned) selected = pinned;
+#if defined(_WIN32)
+    _putenv_s("PAPERBOAT_START_PACKAGE_SHA256", "");
+#else
+    unsetenv("PAPERBOAT_START_PACKAGE_SHA256");
+#endif
+    if (!selected.empty()) {
+      const bool same = selected.size() == package_sha256.size() &&
+                        std::equal(selected.begin(), selected.end(), package_sha256.begin(),
+                                   [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
+      if (!same) return refused("the selected package changed before it started; choose the current package again");
+    }
+  }
+
   const fs::path dir = resolve_station_dir(target);
+  if (fs::is_directory(dir)) platform::keep_tools_out_of(dir);
+  if (!from_package.empty()) platform::keep_tools_out_of_hub_at(from_package.parent_path());
   const fs::path wb_bin = scratchpad_binary(toolkit::find_repo_root(dir));
   std::error_code wb_ec;
   const bool is_prebuilt_wb = !wb_bin.empty() && fs::is_regular_file(dir, wb_ec) && fs::equivalent(dir, wb_bin, wb_ec);
@@ -258,6 +293,13 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     }
     if (port <= 0) port = 51301;
   }
+
+  // Nobody asked for this start (a flow was opened): refused, before anything is stopped or built, unless the station
+  // is one that starts by itself (by_itself.cpp). One a person asked for is remembered as it is now, before its build.
+  // Asked again right before anything of the station's runs: it may have been edited since.
+  const auto may_run = [&] { return !opts.by_itself || is_prebuilt_wb || starts_by_itself(dir); };
+  if (!may_run()) return refused(kStationWaits);
+  if (!is_prebuilt_wb && !opts.by_itself) remember_start(dir);
 
   // Free port if already listening
   if (is_port_listening(port)) {
@@ -316,7 +358,9 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
                         .stage = "prepare",
                         .started_at_ms = 0,
                         .updated_at_ms = 0,
-                        .error = {}};
+                        .error = {},
+                        .package_path = from_package,
+                        .package_sha256 = package_sha256};
   write_start_record(start);
   struct Forget {
     int pid;
@@ -351,8 +395,12 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::thread watch([&] {
       while (!over && !up) {
         std::error_code ec;
-        if (fs::exists(runtime_record_path(port), ec)) up = true;
-        else std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        if (fs::exists(runtime_record_path(port), ec)) {
+          up = true;
+          folder.reset();
+        } else {
+          std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
       }
     });
     const int code = ProcessRunner::run_stream(args, cwd, env, log_cb);
@@ -408,6 +456,7 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::string shown;
     const auto in_host = [&]() -> std::optional<std::string> {
       now_at("building", "module");
+      if (!may_run()) return kStationWaits;  // the station's sources are about to be compiled
       auto host = host_command(dir, manifest, opts.build, [&](std::string_view line) { log_cb("stderr", line); });
       if (!host.error.empty()) return host.error;
       args = std::move(host.command);
@@ -426,15 +475,15 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
           std::cout << "[timing] build completed in " << elapsed << " s\n";
         }
       }
-      // Locate binary in build/ (or use installed prebuilt scratchpad executable directly)
-      const fs::path build = is_prebuilt_wb ? fs::path{} : examples::build_dir(dir);
-      const fs::path run = manifest.run.empty() ? fs::path{} : fs::path(manifest.run).lexically_normal();
-      const fs::path named =
-          !run.empty() && *run.begin() == "build" ? build / run.lexically_relative("build") : dir / run;
-      fs::path bin =
-          is_prebuilt_wb
-              ? wb_bin
-              : (manifest.has_manifest && !run.empty() && fs::is_regular_file(named) ? named : built_binary(build));
+      // Locate binary in the build folder (or use installed prebuilt scratchpad executable directly). --no-build with
+      // nothing built here runs what the station folder's own build/ holds.
+      fs::path build = is_prebuilt_wb ? fs::path{} : examples::build_dir(dir);
+      if (!is_prebuilt_wb && !opts.build && !fs::exists(build / "CMakeCache.txt")) build = dir / "build";
+      const fs::path named = manifest.run.empty() ? fs::path{} : run_path(dir, build, manifest.run);
+      fs::path bin = is_prebuilt_wb ? wb_bin
+                                    : (manifest.has_manifest && !manifest.run.empty() && fs::is_regular_file(named)
+                                           ? named
+                                           : built_binary(build));
       if (bin.empty() && dir.filename() == "scratchpad") {
         const fs::path root = toolkit::find_repo_root(dir);
         if (!root.empty()) bin = scratchpad_binary(root);
@@ -472,10 +521,12 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     }
     now_at("starting", "waiting");
     for (;;) {
+      if (!may_run()) return failed(kStationWaits);
       const int code = run_once(args, run_cwd, env);
       if (code != core::kRestartExit) return stopped(code);
       std::cout << "restarting " << shown << "…" << std::endl;
       if (!native) {  // its module again: built now if it went stale meanwhile
+        remember_start(dir);  // a restart is a person's own
         if (const auto why = in_host()) return failed(*why);
         with_options();
         now_at("starting", "waiting");
@@ -497,14 +548,17 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::vector<std::pair<std::string, std::string>> env = run_env(manifest, opts);
     env.emplace_back(core::kSupervisedEnv, "1");
     env.emplace_back(core::kServerIdEnv, core::fresh_server_id());  // the same through its restarts, as above
+    env.emplace_back(core::kStartEnv, opts.by_itself ? "by-itself" : "asked");  // remote.cpp, as it loads the code
     std::cout << "simplicial running " << manifest.run << " (" << manifest.language << ") on " << ws_url(port)
               << std::endl;
     now_at("starting", "runtime:" + manifest.language);
     for (;;) {
+      if (!may_run()) return failed(kStationWaits);
       const int code = run_once(args, dir, env);
       // a runtime paperboatd can't give (no backend, a broken podman): said, not waited on forever (a stop says nothing)
       if (code != core::kRestartExit) return stopped(code);
       std::cout << "restarting " << manifest.run << "…" << std::endl;
+      remember_start(dir);
     }
   }
 }

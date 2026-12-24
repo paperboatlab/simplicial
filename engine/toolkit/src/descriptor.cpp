@@ -1030,6 +1030,7 @@ std::string catalog_message(const Catalog& catalog, int indent) {
     if (!e.def.ports_from.empty()) block["ports_from"] = e.def.ports_from;
     if (!e.def.inputs_from.empty()) block["inputs_from"] = e.def.inputs_from;
     if (!e.def.outputs_from.empty()) block["outputs_from"] = e.def.outputs_from;
+    if (!e.def.series_from.empty()) block["series_from"] = e.def.series_from;
     if (e.def.elementwise) block["elementwise"] = true;
     if (!e.def.flows.empty()) block["flows"] = e.def.flows;  // absent: every flow type
     if (!e.def.view.empty()) {

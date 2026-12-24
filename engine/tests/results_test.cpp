@@ -5,6 +5,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -19,6 +20,7 @@
 
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/run.hpp"
+#include "paperboat/core/series_file.hpp"
 #include "paperboat/core/server.hpp"
 #include "rig.hpp"
 
@@ -107,6 +109,26 @@ std::string part_hash(const pbr::Results& r, const std::string& path) {
   return it == r.container.parts.end() ? std::string() : it->second.entry.string_or("sha256");
 }
 
+void set_env(const char* name, const std::string& value) {  // "": unset
+#if defined(_WIN32)
+  _putenv_s(name, value.c_str());
+#else
+  if (value.empty()) unsetenv(name);
+  else setenv(name, value.c_str(), 1);
+#endif
+}
+
+// An environment variable for as long as this lives, then as it was
+struct Env {
+  const char* name;
+  std::string was;
+  Env(const char* variable, const std::string& value) : name(variable) {
+    if (const char* v = std::getenv(variable)) was = v;
+    set_env(variable, value);
+  }
+  ~Env() { set_env(name, was); }
+};
+
 std::optional<std::int64_t> seed_of(const pbr::Results& r, const std::string& node) {
   if (const auto* seeds = r.manifest().find("seed"))
     for (const auto& s : seeds->items())
@@ -114,7 +136,150 @@ std::optional<std::int64_t> seed_of(const pbr::Results& r, const std::string& no
   return std::nullopt;
 }
 
+const pbr::Value* data_source(const pbr::Results& r, const std::string& path) {
+  if (const auto* sources = r.manifest().find("source"))
+    for (const auto& source : sources->items())
+      if (source.string_or("path") == path && source.string_or("role") == "data") return &source;
+  return nullptr;
+}
+
 }  // namespace
+
+TEST_CASE("host-reported input metadata is kept from the bytes used by each run") {
+  const fs::path dir = fresh_dir("paperboat_results_data_sources");
+  const fs::path spool = dir / "spool";
+  const fs::path first_target = dir / "first.pbr";
+  const fs::path second_target = dir / "second.pbr";
+  const std::string consumed = "series bytes as read by the host";
+  const fs::path changed_file = dir / "inputs" / "series.pbr";
+  write(changed_file, consumed);
+  const core::RunDataSource first_source{
+      .file = changed_file, .bytes = consumed.size(), .sha256 = "sha256:" + pbr::sha256_hex(consumed)};
+  fs::remove(changed_file);  // the source may change after the host reads it
+
+  {
+    core::RunResults first({.run = "run-1", .engine = "rig", .target = first_target, .spool = spool});
+    const core::LiveRun context{.report_source = [&](const core::RunDataSource& source) { first.add_source(source); }};
+    REQUIRE(context.report_source);
+    context.report_source(first_source);
+    context.report_source(first_source);  // two blocks read the same input
+    first.add({{"type", "run.finished"}, {"run", "run-1"}, {"status", "failed"}});
+    REQUIRE(first.error().empty());
+    REQUIRE(first.finished());
+  }
+  const auto failed = pbr::Results::open(first_target);
+  CHECK(failed.manifest().at("results").at("run").at("status").as_string() == "failed");
+  const auto* kept = data_source(failed, "inputs/series.pbr");
+  REQUIRE(kept);
+  CHECK(kept->at("bytes").as_int() == static_cast<std::int64_t>(consumed.size()));
+  CHECK(kept->at("sha256").as_string() == first_source.sha256);
+  CHECK_FALSE(kept->contains("copied"));
+  CHECK_FALSE(failed.container.has("sources/inputs/series.pbr"));
+  const auto* sources = failed.manifest().find("source");
+  REQUIRE(sources);
+  CHECK(std::ranges::count_if(sources->items(),
+                              [](const pbr::Value& source) { return source.string_or("role") == "data"; }) == 1);
+
+  {
+    const std::string next_bytes = "different input for the next run";
+    core::RunResults second({.run = "run-2", .engine = "rig", .target = second_target, .spool = spool});
+    const core::LiveRun context{.report_source = [&](const core::RunDataSource& source) { second.add_source(source); }};
+    context.report_source(
+        {.file = dir.parent_path() / "elsewhere" / "next.pbr",  // outside the results' folder: its name only
+         .bytes = next_bytes.size(),
+         .sha256 = "sha256:" + pbr::sha256_hex(next_bytes)});
+    second.add({{"type", "run.finished"}, {"run", "run-2"}, {"status", "cancelled"}});
+    REQUIRE(second.error().empty());
+    REQUIRE(second.finished());
+  }
+  const auto cancelled = pbr::Results::open(second_target);
+  CHECK(cancelled.manifest().at("results").at("run").at("status").as_string() == "stopped");
+  REQUIRE(data_source(cancelled, "next.pbr"));
+  CHECK_FALSE(data_source(cancelled, "inputs/series.pbr"));  // a consecutive run has its own source list
+  CHECK(data_source(failed, "inputs/series.pbr")->at("sha256").as_string() == first_source.sha256);
+  fs::remove_all(dir);
+}
+
+TEST_CASE("the reader of From series gives a saved run's samples and says which bytes it read") {
+  const fs::path dir = fresh_dir("paperboat_results_series_reader");
+  const fs::path target = dir / "shared" / "earlier.pbr";
+  fs::create_directories(target.parent_path());
+  const Ran ran = run_into(dir / "spool", random_flow(7), {}, {}, target);
+  const auto saved = pbr::Results::open(target);
+
+  std::vector<core::RunDataSource> said;
+  const core::SeriesReader read = core::series_reader([&](const core::RunDataSource& s) { said.push_back(s); });
+  const core::SeriesInput input = read("from", target.string(), "scope-n.a");
+  CHECK(input.node == "from");
+  CHECK(input.columns == 1);
+  const auto& recorded = ran.samples.at("scope-n.a");
+  REQUIRE(input.samples.times.size() == recorded.size());
+  REQUIRE(input.samples.values.size() == recorded.size());
+  bool same = true;
+  for (std::size_t i = 0; i < recorded.size(); ++i)
+    same = same && same_bits(input.samples.times[i], recorded[i].first) &&
+           same_bits(input.samples.values[i], recorded[i].second);
+  CHECK(same);
+  CHECK(input.samples.hold == (saved.signal("scope-n.a")->string_or("interpolation", "linear") != "linear"));
+  REQUIRE(said.size() == 1);
+  std::ifstream in(target, std::ios::binary);
+  const std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  CHECK(said.front().file == target);
+  CHECK(said.front().bytes == bytes.size());
+  CHECK(said.front().sha256 == "sha256:" + pbr::sha256_hex(bytes));
+
+  CHECK_THROWS_WITH(read("from", (dir / "none.pbr").string(), "scope-n.a"), ContainsSubstring("is not there"));
+  CHECK_THROWS_WITH(read("from", target.string(), "scope-n.b"), ContainsSubstring("has no such signal"));
+  CHECK(said.size() == 1);  // nothing is said of a file that gave nothing
+  // only a regular file or a results folder is read: a device would never end
+  fs::create_directories(dir / "no.pbr");
+  CHECK_THROWS_WITH(read("from", (dir / "no.pbr").string(), "scope-n.a"), ContainsSubstring("is not a results file"));
+#if !defined(_WIN32)
+  CHECK_THROWS_WITH(read("from", "/dev/zero", "scope-n.a"), ContainsSubstring("is not a results file"));
+#endif
+
+  // shared, the station host reads only inside the shared folder
+#if !defined(_WIN32)
+  setenv("PAPERBOAT_STATION_TOKEN", "test", 1);
+  setenv("PAPERBOAT_STATION_ROOT", (dir / "shared").c_str(), 1);
+  CHECK_NOTHROW(read("from", target.string(), "scope-n.a"));
+  setenv("PAPERBOAT_STATION_ROOT", (dir / "spool").c_str(), 1);
+  CHECK_THROWS_WITH(read("from", target.string(), "scope-n.a"), ContainsSubstring("is outside the shared folder"));
+  CHECK_THROWS_WITH(read("from", (dir / "spool" / ".." / "shared" / "earlier.pbr").string(), "scope-n.a"),
+                    ContainsSubstring("is outside the shared folder"));
+  unsetenv("PAPERBOAT_STATION_ROOT");
+  unsetenv("PAPERBOAT_STATION_TOKEN");
+#endif
+  fs::remove_all(dir);
+}
+
+TEST_CASE("the reader of From series takes a signal from the rows of its table that sampled it") {
+  const fs::path dir = fresh_dir("paperboat_results_series_rows");
+  const fs::path target = dir / "two.pbr";
+  pbr::Value signals = pbr::Value::array();
+  for (const char* id : {"a", "b"}) {
+    pbr::Value signal;
+    signal.set("id", id);
+    signal.set("table", "main");
+    signals.push_back(std::move(signal));
+  }
+  pbr::Value results;
+  results.set("signal", std::move(signals));
+  pbr::Value manifest;
+  manifest.set("results", std::move(results));
+  pbr::ResultsWriter writer(target, std::move(manifest));
+  writer.table("main", {{.id = "t", .values = {0.0, 0.5, 1.0}},
+                        {.id = "a", .values = {1.0, 2.0, 3.0}},
+                        {.id = "b", .values = {4.0, pbr::Datum{}, 6.0}}});
+  writer.close();
+
+  const core::SeriesReader read = core::series_reader(nullptr);
+  const core::SeriesInput b = read("from", target.string(), "b");
+  CHECK(b.samples.times == std::vector<double>{0.0, 1.0});
+  CHECK(b.samples.values == std::vector<double>{4.0, 6.0});
+  CHECK(read("from", target.string(), "a").samples.times.size() == 3);
+  fs::remove_all(dir);
+}
 
 TEST_CASE("a run spools its results: every sample in a table per time base, and what made the run (#465)") {
   const fs::path spool = fresh_dir("paperboat_results_spool");
@@ -352,26 +517,44 @@ TEST_CASE("a run that never finishes leaves a readable folder, stopped where it 
 TEST_CASE("a headless --run writes the results file PAPERBOAT_RESULTS names (#465)") {
   const fs::path dir = fresh_dir("paperboat_results_headless");
   const fs::path target = dir / "out" / "rig.pbr";
-#if defined(_WIN32)
-  _putenv_s("PAPERBOAT_RESULTS", target.string().c_str());
-#else
-  setenv("PAPERBOAT_RESULTS", target.string().c_str(), 1);
-#endif
   const core::Station station{
       .engine = "rig", .catalog = &rig::catalog(), .run = {.dt = 0.01, .duration = 0.5, .real_time = false}};
   std::ostringstream out;
-  const auto status = core::run_starter(station, out, std::vector<std::pair<std::string, std::string>>{});
-#if defined(_WIN32)
-  _putenv_s("PAPERBOAT_RESULTS", "");
-#else
-  unsetenv("PAPERBOAT_RESULTS");
-#endif
+  std::string status;
+  {
+    const Env wanted("PAPERBOAT_RESULTS", target.string());
+    status = core::run_starter(station, out, std::vector<std::pair<std::string, std::string>>{});
+  }
   CHECK(status == "done");
   REQUIRE(fs::is_regular_file(target));
   const auto r = pbr::Results::open(target);
   CHECK(r.manifest().at("results").at("run").at("status").as_string() == "finished");
   CHECK(r.series("graph-x").t.size() > 10);
   fs::remove_all(dir);
+}
+
+TEST_CASE("a shared hub's runs are kept apart: twenty of them leave the host's last runs where they are") {
+  const fs::path home = fresh_dir("paperboat_results_host"), share = fresh_dir("paperboat_results_share");
+  const Env hosts("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
+  const auto names = [](const fs::path& dir) {
+    std::set<std::string> out;
+    for (const auto& e : fs::directory_iterator(dir)) out.insert(e.path().filename().string());
+    return out;
+  };
+  const fs::path own = core::results_spool_dir();
+  for (std::size_t i = 0; i < core::kKeptRuns; ++i) run_into(core::results_spool_dir(), random_flow(1));
+  const auto last = names(own);
+  REQUIRE(last.size() == core::kKeptRuns);
+  {
+    const Env shared("PAPERBOAT_SHARE_HOME", share.string());
+    CHECK(core::results_spool_dir() == share / "cache" / "simplicial" / "runs");
+    for (int i = 0; i < 20; ++i) run_into(core::results_spool_dir(), random_flow(1));
+    CHECK(names(core::results_spool_dir()).size() == core::kKeptRuns);
+  }
+  CHECK(core::results_spool_dir() == own);
+  CHECK(names(own) == last);
+  fs::remove_all(home);
+  fs::remove_all(share);
 }
 
 // The kept bench run (engine/bench/results/pid-position.pbr): what `paperboat run --results` wrote of a station's

@@ -24,6 +24,8 @@ std::string content_type(const fs::path& file);
 ix::HttpResponsePtr respond(int status, const std::string& type, std::string body);
 ix::HttpResponsePtr refuse(int status, const Said& said);
 std::string decode(const std::string& uri);
+// `text` percent-encoded but for what a path keeps (letters, digits, - . _ ~ /): a path in a URL.
+std::string percent_encoded(const std::string& text);
 std::string query(const std::string& uri, const std::string& name);
 std::string header_value(const ix::WebSocketHttpHeaders& headers, std::string_view name);
 bool constant_time_eq(std::string_view a, std::string_view b);
@@ -70,7 +72,12 @@ auto guarded_http(F f) {
         response = refuse(400, say("simplicial.msg.bad-request", {{"why", err.what()}}));
       }
     }
-    if (response) response->headers[kServerHeader] = server_id();
+    if (response) {
+      response->headers[kServerHeader] = server_id();
+      // a connection gets one answer, and the answer says so: a client that keeps connections would else send its next
+      // request on one that is closing (#712)
+      response->headers["Connection"] = "close";
+    }
     return response;
   };
 }

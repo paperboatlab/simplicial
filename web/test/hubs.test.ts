@@ -1,25 +1,31 @@
 // File › Open and Save as through the hubs: what the page's server says, as the kit's picker takes it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { holds, listExamples, openExample, parseFlow, stem, toEntries, toHub } from "../src/hubs.ts";
+import { listExamples, openExample, parseFlow, stem, toEntries, toHub } from "../src/hubs.ts";
+import { hubTrouble, MISSING_FOLDER, NOT_A_HUB } from "@paperboatlab/ui/hub";
 
-test("a hub says how many flows and stations it holds; a gone one says so instead", () => {
-  assert.equal(holds(3, 1), "3 flows · 1 station");
-  assert.equal(holds(1, 0), "1 flow");
-  assert.equal(holds(0, 2), "2 stations");
-  assert.equal(holds(), "no flows or stations");
+test("a served hub row becomes the kit's; a gone one says so", () => {
   assert.deepEqual(toHub({ id: "h", name: "lab", place: "dropbox", path: "~/Dropbox/lab", psf: 2, conflicts: 1 }), {
     id: "h",
     name: "lab",
     place: "dropbox",
     path: "~/Dropbox/lab",
-    holds: "2 flows",
     conflicts: 1,
   });
   const gone = toHub({ id: "g", name: "gone", place: "somewhere-new", path: "/x", missing: true });
   assert.equal(gone.place, "local");
   assert.equal(gone.missing, true);
-  assert.equal(gone.holds, undefined);
+});
+
+test("a hub that can't be used keeps why: not a hub, or a hub.toml that can't be read", () => {
+  const folder = toHub({ id: "f", name: "plain", path: "/p", missing: true, notHub: true });
+  assert.deepEqual([folder.missing, folder.notHub, folder.problem], [true, true, undefined]);
+  const broken = toHub({ id: "b", name: "odd", path: "/b", missing: true, problem: "hub.toml: line 2 is not valid" });
+  assert.deepEqual([broken.missing, broken.notHub, broken.problem], [true, undefined, "hub.toml: line 2 is not valid"]);
+  assert.equal(hubTrouble(folder), NOT_A_HUB);
+  assert.equal(hubTrouble(broken), "hub.toml: line 2 is not valid");
+  assert.equal(hubTrouble(toHub({ id: "g", name: "gone", path: "/g", missing: true })), MISSING_FOLDER);
+  assert.equal(hubTrouble(toHub({ id: "h", name: "lab", path: "/l", psf: 1 })), null);
 });
 
 test("the server's rows become the tree's entries", () => {

@@ -8,11 +8,14 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
+
+#include <toml++/toml.hpp>
 
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
@@ -47,12 +50,12 @@ fs::path root_of(const std::string& cli, const std::string& uri) {
 
 std::mutex workspace_lock;
 
-json current_workspace = nullptr;  // {kind, root, name, hub?} or null: the Start page
+json current_workspace = nullptr;  // {kind, root, name, hub?} or null: no folder or hub open
 
 // The paperboat CLI (Malachite adds `hub`), or $PAPERBOAT_BIN (the platform's name for it; a stand-in in tests).
 std::string paperboat_cli() {
-  const char* env = std::getenv("PAPERBOAT_BIN");
-  return env && *env ? env : "paperboat";
+  const std::string named = platform::tool_env("PAPERBOAT_BIN");
+  return named.empty() ? "paperboat" : named;
 }
 
 fs::path canonical_or_normal(const fs::path& p) {
@@ -61,7 +64,7 @@ fs::path canonical_or_normal(const fs::path& p) {
   return ec ? p.lexically_normal() : c;
 }
 
-// The folder or hub this window has open (the page's workspace), as its real path; empty on the Start page.
+// The folder or hub this window has open (the page's workspace), as its real path; empty with none open.
 fs::path opened_root() {
   std::lock_guard lock(workspace_lock);
   const std::string root = current_workspace.is_object() ? current_workspace.value("root", "") : "";
@@ -87,31 +90,104 @@ bool under_dir(const std::string& rel_low, const std::string& dir_low) {
   return !dir_low.empty() && (rel_low == dir_low || rel_low.starts_with(dir_low + "/"));
 }
 
-bool in_packages(const fs::path& root, const fs::path& rel) {
-  const std::string rel_low = lower_ascii(rel.generic_string());
-  if (under_dir(rel_low, "packages")) return true;
-  // Also protect custom package paths declared in .malachite/hub.toml.
-  std::ifstream in(root / ".malachite" / "hub.toml", std::ios::binary);
-  if (!in) return false;
-  std::string line;
-  while (std::getline(in, line)) {
-    const auto eq = line.find('=');
-    if (eq == std::string::npos) continue;
-    const auto key = lower_ascii(line.substr(0, eq));
-    if (key.find("path") == std::string::npos) continue;
-    const auto q1 = line.find_first_of("\"'", eq + 1);
-    if (q1 == std::string::npos) continue;
-    const auto q2 = line.find(line[q1], q1 + 1);
-    if (q2 == std::string::npos || q2 <= q1 + 1) continue;
-    const std::string declared = line.substr(q1 + 1, q2 - q1 - 1);
-    const fs::path abs = (root / declared).lexically_normal();
-    const fs::path base = canonical_or_normal(root);
-    const fs::path r1 = abs.lexically_relative(root);
-    const fs::path r2 = canonical_or_normal(abs).lexically_relative(base);
-    if (!r1.empty() && *r1.begin() != ".." && under_dir(rel_low, lower_ascii(r1.generic_string()))) return true;
-    if (!r2.empty() && *r2.begin() != ".." && under_dir(rel_low, lower_ascii(r2.generic_string()))) return true;
+// The folders hub.toml names as a hub's own packages, which a guest changes nothing in (Malachite's rule, the same
+// for every guest of a hub: shareRoutes.ts `ownPackages`): every path it names, as it is written and where a link leads.
+struct Packages {
+  // Nothing to go by (named_in_hub_toml): any folder might be one of them, so no guest writes anywhere
+  bool unknown = false;
+  std::vector<std::string> folders;  // hub-relative, lower case, as written and as a link leads
+};
+
+// Every string that a key naming a path holds in `node` and below, whatever it is in (a table of any depth, an inline
+// table, a table of an array of tables, a dotted or a quoted key: all of them are tables, or keys of tables, once read
+// as TOML; `path = { dir = "…" }` names `dir`'s folder too).
+void named_paths(const toml::node& node, std::vector<std::string>& out, bool named = false) {
+  if (const auto* text = node.as_string()) {
+    if (named) out.push_back(text->get());
+  } else if (const auto* table = node.as_table()) {
+    for (const auto& [key, child] : *table)  // under a key that names a path, every string below it does too
+      named_paths(child, out, named || lower_ascii(std::string(key.str())).find("path") != std::string::npos);
+  } else if (const auto* list = node.as_array()) {
+    for (const auto& child : *list) named_paths(child, out, named);
   }
-  return false;
+}
+
+// hub.toml, the hub's own settings (and which packages are its own: `[packages]`).
+fs::path hub_toml(const fs::path& root) { return root / ".paperboat" / "hub.toml"; }
+
+// A folder named by `at` as a key under `base`: hub-relative, lower case, "/" between its parts and none at the end,
+// no empty or "." part and ".." resolved (the lexical forms `ghost/pkg/`, `./ghost//pkg/.` and `ghost/x/../pkg` are one
+// folder); "" for the hub itself; none when it leaves the hub (it names nothing in it).
+std::optional<std::string> folder_key(const fs::path& at, const fs::path& base) {
+  const fs::path rel = at.lexically_normal().lexically_relative(base);
+  std::string key = rel.generic_string();
+  while (!key.empty() && key.back() == '/') key.pop_back();
+  if (rel.empty() || key == ".." || key.starts_with("../")) return std::nullopt;
+  return key == "." ? std::string() : lower_ascii(key);
+}
+
+// The paths hub.toml names, as written. While it is gone or empty, the ones it named when it was last read. None: it
+// can't be read or isn't TOML, or it is gone or empty and was never read.
+std::optional<std::vector<std::string>> named_in_hub_toml(const fs::path& root) {
+  static std::mutex lock;
+  static std::map<std::string, std::vector<std::string>> last_read;  // by hub
+  const fs::path file = hub_toml(root);
+  std::error_code ec;
+  std::string text;
+  // a link is there, though it lead nowhere
+  if (fs::symlink_status(file, ec).type() != fs::file_type::not_found) {
+    ec.clear();
+    const auto status = fs::status(file, ec);  // follows a link: one that leads nowhere, or to a folder, can't be read
+    if (ec || !fs::is_regular_file(status)) return std::nullopt;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return std::nullopt;
+    std::stringstream read;
+    read << in.rdbuf();
+    if (in.bad()) return std::nullopt;
+    text = read.str();
+  }
+  if (text.starts_with("\xEF\xBB\xBF")) text.erase(0, 3);  // a byte order mark alone is an empty file too
+  const std::string hub = canonical_or_normal(root).generic_string();
+  const std::lock_guard guard(lock);
+  if (text.find_first_not_of(" \t\r\n") == std::string::npos) {
+    const auto last = last_read.find(hub);
+    if (last == last_read.end()) return std::nullopt;
+    return last->second;
+  }
+  std::vector<std::string> paths;
+  try {
+    named_paths(toml::parse(text), paths);
+  } catch (...) {  // toml::parse_error, or anything else that stops it reading: not known is not none
+    return std::nullopt;
+  }
+  last_read[hub] = paths;
+  return paths;
+}
+
+Packages declared_packages(const fs::path& root) {
+  Packages found;
+  const auto paths = named_in_hub_toml(root);
+  if (!paths) {
+    found.unknown = true;
+    return found;
+  }
+  const fs::path base = canonical_or_normal(root);
+  for (const std::string& declared : *paths) {
+    if (declared.empty()) continue;  // no path written: none named
+    const fs::path abs = (root / declared).lexically_normal();
+    // as it is written and where a link leads (the folder need not be there: both are then the written one)
+    for (const auto& folder : {folder_key(abs, root.lexically_normal()), folder_key(canonical_or_normal(abs), base)})
+      if (folder) found.folders.push_back(*folder);
+  }
+  return found;
+}
+
+// Whether `rel` is in `packages/` or in a folder hub.toml names as a package.
+bool in_packages(const Packages& declared, const fs::path& rel) {
+  const std::string rel_low = lower_ascii(rel.generic_string());
+  if (under_dir(rel_low, "packages") || declared.unknown) return true;
+  return std::ranges::any_of(declared.folders,
+                             [&](const std::string& dir) { return dir.empty() || under_dir(rel_low, dir); });
 }
 
 }  // namespace
@@ -127,6 +203,7 @@ bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write
   if (real_rel.empty() || has_hidden_segment(real_rel)) return false;
   if (examples::inside(*at)) return false;
   // Reject symlinks anywhere along the requested path that point outside or to a hidden/package path.
+  const Packages declared = write ? declared_packages(root) : Packages{};
   std::error_code ec;
   fs::path walk = root;
   for (const auto& part : norm) {
@@ -134,11 +211,38 @@ bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write
     if (fs::is_symlink(fs::symlink_status(walk, ec))) {
       const fs::path target = canonical_or_normal(walk).lexically_relative(base);
       if (target.empty() || has_hidden_segment(target)) return false;
-      if (write && in_packages(root, target)) return false;
+      if (write && in_packages(declared, target)) return false;
     }
   }
-  if (write && (in_packages(root, norm) || in_packages(root, real_rel))) return false;
+  if (write && (in_packages(declared, norm) || in_packages(declared, real_rel))) return false;
   return true;
+}
+
+fs::path shared_root(const GatewayContext& gateway) {
+  std::lock_guard lock(workspace_lock);
+  if (!current_workspace.is_object() || current_workspace.value("hub", "") != gateway.hub_id) return {};
+  return canonical_or_normal(current_workspace.value("root", ""));
+}
+
+// Taken: a folder or a [packages] entry has the name. Refused: hub.toml names that folder (or one in it, or around it) as
+// a package's, can't be read, or packages/ is a link or a file.
+PackagePlace place_for_package(const fs::path& root, const std::string& name) {
+  std::error_code ec;
+  const auto packages = fs::symlink_status(root / "packages", ec);
+  if (packages.type() != fs::file_type::not_found && !fs::is_directory(packages)) return PackagePlace::refused;
+  if (fs::symlink_status(root / "packages" / name, ec).type() != fs::file_type::not_found) return PackagePlace::taken;
+  const Packages declared = declared_packages(root);
+  if (declared.unknown) return PackagePlace::refused;
+  try {
+    if (const toml::table toml = toml::parse_file(hub_toml(root).string()); toml["packages"][name])
+      return PackagePlace::taken;
+  } catch (const toml::parse_error&) {
+    return PackagePlace::refused;
+  }
+  const std::string rel = lower_ascii("packages/" + name);
+  for (const std::string& dir : declared.folders)
+    if (dir.empty() || under_dir(rel, dir) || under_dir(dir, rel)) return PackagePlace::refused;
+  return PackagePlace::free;
 }
 
 ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& path, const ix::HttpRequestPtr& request,
@@ -147,7 +251,7 @@ ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& p
     return r.match == Match::exact ? path == r.path : path.starts_with(r.path);
   });
   if (route == table.end()) return nullptr;
-  if (gateway.active && !route->guest_allowed) return refuse(403, say("simplicial.msg.not-here"));
+  if (gateway.active && !route->guest_allowed) return refuse(403, say("simplicial.msg.not-shared"));
   Ask ask{path, request, {}, {}, gateway};
   if (route->guard != Guard::page) {
     if (!from_here(remote)) return refuse(403, say("simplicial.msg.hubs-here-only"));
@@ -159,10 +263,8 @@ ix::HttpResponsePtr answer(const std::vector<Route>& table, const std::string& p
       const std::string requested_hub = query(request->uri, "hub");
       if (!requested_hub.empty() && requested_hub != gateway.hub_id)
         return refuse(403, say("simplicial.msg.not-this-folder"));
-      std::lock_guard lock(workspace_lock);
-      if (!current_workspace.is_object() || current_workspace.value("hub", "") != gateway.hub_id)
-        return refuse(403, say("simplicial.msg.not-this-folder"));
-      ask.root = canonical_or_normal(current_workspace.value("root", ""));
+      ask.root = shared_root(gateway);
+      if (ask.root.empty()) return refuse(403, say("simplicial.msg.not-this-folder"));
     } else {
       ask.root = root_of(ask.cli, request->uri);
     }

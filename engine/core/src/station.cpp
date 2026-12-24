@@ -1,13 +1,61 @@
 #include "paperboat/core/station.hpp"
 
 #include <algorithm>
+#include <deque>
 #include <filesystem>
+#include <optional>
 #include <set>
 
 namespace paperboat::core {
 
 namespace {
+namespace fs = std::filesystem;
+
 constexpr double kLane = 1.2;  // m between station objects in depth, so they don't overlap
+
+thread_local const HubOnly* g_hub_only = nullptr;
+
+// Where opening `path` would end: every link followed, one to a file that isn't there too (a write would follow it),
+// which weakly_canonical leaves as it is written. None: links that go round, or one that can't be read.
+std::optional<fs::path> followed(const fs::path& path) {
+  std::error_code ec;
+  const fs::path whole = fs::absolute(path, ec);
+  if (ec) return std::nullopt;
+  const fs::path under = whole.relative_path();
+  std::deque<fs::path> left(under.begin(), under.end());
+  fs::path at = whole.root_path();
+  for (int links = 0; !left.empty();) {
+    const fs::path part = left.front();
+    left.pop_front();
+    if (part.empty() || part == ".") continue;
+    if (part == "..") {
+      at = at.parent_path();
+      continue;
+    }
+    const fs::path next = at / part;
+    if (!fs::is_symlink(fs::symlink_status(next, ec))) {
+      at = next;
+      continue;
+    }
+    const fs::path to = fs::read_symlink(next, ec);
+    if (ec || ++links > 40) return std::nullopt;
+    if (to.is_absolute()) at = to.root_path();
+    const fs::path rest = to.relative_path();
+    left.insert(left.begin(), rest.begin(), rest.end());
+  }
+  return at;
+}
+}  // namespace
+
+HubOnly::HubOnly(const fs::path& hub) : hub_(followed(hub).value_or(hub)), outer_(g_hub_only) { g_hub_only = this; }
+HubOnly::~HubOnly() { g_hub_only = outer_; }
+
+bool HubOnly::allows(const fs::path& path) {
+  if (!g_hub_only) return true;
+  const auto at = followed(path);
+  if (!at) return false;
+  const fs::path rel = at->lexically_relative(g_hub_only->hub_);
+  return !rel.empty() && *rel.begin() != "..";
 }
 
 StationObjects make_station(const json& station, const toolkit::Catalog& catalog) {
@@ -29,8 +77,13 @@ StationObjects make_station(const json& station, const toolkit::Catalog& catalog
       } else {
         std::string text = given.value(p.id, p.default_text);
         // A file is named relative to the descriptor, so a station runs from anywhere.
-        if (p.type == "file" && !text.empty() && std::filesystem::path(text).is_relative())
-          text = (catalog.dir / text).string();
+        if (p.type == "file" && !text.empty()) {
+          const std::string written = text;
+          if (fs::path(text).is_relative()) text = (catalog.dir / text).string();
+          if (!HubOnly::allows(text))
+            throw GraphError(
+                id, id + ": " + written + " is not in the hub, and a shared hub's station uses only the hub's files");
+        }
         props[p.id] = text;
       }
     }

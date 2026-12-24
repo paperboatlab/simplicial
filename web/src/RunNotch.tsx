@@ -11,20 +11,22 @@ import {
   Notch,
   NotchChip,
   NotchError,
+  NotchRider,
   NotchSep,
   NotchTime,
+  PersonDisc,
   Popover,
   Select,
   type NotchAvoid,
   type NotchHandle,
 } from "@paperboatlab/ui";
-import type { RunState } from "./engine.ts";
+import { nameOf, someoneElses, type RunState } from "./engine.ts";
 import type { RunSettings } from "./protocol.ts";
 import { REPLAY_SPEEDS, type Playback, type ReplayState } from "./replay.ts";
 import { digitsOf, RunLine, type ReplayControls } from "./ReplayBar.tsx";
 import { SPEEDS } from "./RunSettingsDialog.tsx";
 import { lengthText, parseLength } from "./runLength.ts";
-import { failureShown, fidelity, peekOf } from "./runNotch.ts";
+import { aheadOf, failureShown, fidelity, ownerOf, peekOf, stopsIn } from "./runNotch.ts";
 import { changed } from "./runSettings.ts";
 import { HELP } from "./docs.ts";
 
@@ -101,15 +103,21 @@ function RunLength(p: Next & { speed?: boolean }) {
   );
 }
 
-/** How fast the next run goes; during a run it changes the run at once. */
-function RunSpeed(p: Next) {
-  const speed = p.value.speed ?? p.defaults.speed ?? 0,
+/** How fast the next run goes; during a run it changes the run at once. `theirs`: another person's run is going, at
+ *  its starter's speed. */
+function RunSpeed(p: Next & { theirs?: { name: string; speed?: number } }) {
+  const speed = p.theirs?.speed ?? p.value.speed ?? p.defaults.speed ?? 0,
     set = setter(p);
   return (
     <Select
       label="Speed"
       value={speed}
-      title="max: as fast as it can, then replay it; else times real time (1×: real time). During a run, it changes the run at once"
+      disabled={!!p.theirs}
+      title={
+        p.theirs
+          ? `Only ${p.theirs.name} can change the speed`
+          : "max: as fast as it can, then replay it; else times real time (1×: real time). During a run, it changes the run at once"
+      }
       onChange={(speed) => set({ speed })}
       options={SPEEDS.map((x) => ({ value: x, label: x === 0 ? "max" : `${x}×` }))}
     />
@@ -122,6 +130,8 @@ const CUSTOM_SPEED = { min: 0.1, max: 100, step: 0.1, unit: "×" };
 export type RunNotchProps = Next & {
   run: RunState | null;
   running: boolean;
+  /** Who this connection is among those who watch runs (hello.person). */
+  person?: string;
   /** Why the flow can't run, if it can't. */
   whyNot: string;
   onRun: () => void;
@@ -138,6 +148,10 @@ export type RunNotchProps = Next & {
   /** Why the station runs natively, not from its module (hello.native, paperboat#392): a toolkit Paperboat's build image
    *  doesn't carry yet, named. A "native" chip says so; under ⋯, the line in full. */
   native?: string;
+  /** The station has not started: it starts with the first run, or which of its files changed (waits.ts). A press
+   *  starts it (onStart), with no run. */
+  waits?: string;
+  onStart?: () => void;
   /** What failed, in words: the run's host's reason (run.finished.error), else "pid1 failed", else the run's own
    *  error when no block failed it. */
   failed?: string;
@@ -161,7 +175,23 @@ export function RunNotch(p: RunNotchProps) {
         : (p.run?.simTime ?? 0)
       : 0;
   const digits = timeline ? digitsOf(from, to) : 1;
-  const peek = peekOf(p.run, duration, p.replay);
+  // a run whose starter is gone counts down: the clock is read again as the seconds pass
+  const [now, setNow] = useState(Date.now);
+  const stopsAt = p.run?.stopsAt;
+  useEffect(() => {
+    if (stopsAt === undefined) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [stopsAt]);
+  const peek = peekOf(p.run, duration, p.replay, p.person, now);
+  const owner = ownerOf(p.run, p.person);
+  const ahead = aheadOf(p.run, p.person);
+  const left = stopsIn(p.run, now);
+  const theirs = p.running && someoneElses(p.run, p.person) ? p.run!.by! : undefined;
+  // a run this window didn't start never opens its notch
+  const opens = useRef(p.run?.by ? undefined : p.run?.id);
+  if (!p.run?.by) opens.current = p.run?.id;
   const failed = !p.running && p.run?.status === "failed";
   const failure = failureShown(p.run, p.running, p.replay);
   const [more, setMore] = useState(false);
@@ -205,13 +235,20 @@ export function RunNotch(p: RunNotchProps) {
       custom={CUSTOM_SPEED}
     />
   ) : (
-    p.clock && <RunSpeed defaults={p.defaults} value={p.value} onChange={p.onChange} />
+    p.clock && (
+      <RunSpeed
+        defaults={p.defaults}
+        value={p.value}
+        onChange={p.onChange}
+        theirs={theirs && { name: nameOf(theirs), speed: p.run?.speed }}
+      />
+    )
   );
   return (
     <>
       <span
         ref={stateRef}
-        className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}`}
+        className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}${ahead ? " after" : ""}`}
         data-status={p.run?.status ?? ""}
         aria-live="polite"
         aria-atomic="true"
@@ -224,7 +261,7 @@ export function RunNotch(p: RunNotchProps) {
         shortcut={null}
         keys="Ctrl ."
         handle={p.handle}
-        openOn={p.run?.id}
+        openOn={opens.current}
         avoid={AVOID}
         peek={peek}
         drops={DROPS}
@@ -236,7 +273,13 @@ export function RunNotch(p: RunNotchProps) {
               kind="primary"
               icon="debug-stop"
               aria-label={p.run?.waiting ? "Cancel queued run" : "Stop"}
-              title={p.run?.waiting ? "Cancel queued run (Esc)" : "Stop the run (Esc)"}
+              title={
+                p.run?.waiting
+                  ? "Cancel queued run (Esc)"
+                  : theirs
+                    ? `Stop ${nameOf(theirs)}'s run (Esc)`
+                    : "Stop the run (Esc)"
+              }
               onClick={p.onCancel}
             >
               <span className="run-word">{p.run?.waiting ? "Queued · Cancel" : "Stop"}</span>
@@ -265,19 +308,45 @@ export function RunNotch(p: RunNotchProps) {
           {/* Pause and Step for a run in progress go here once paperboat/0 has run.pause and run.step (simplicial#204) */}
           <NotchSep />
           {failure ? (
-            <NotchError title={p.failed}>{p.failed ?? "failed"}</NotchError>
+            <>
+              {owner && <PersonDisc small {...owner} />}
+              <NotchError title={p.failed}>{p.failed ?? "failed"}</NotchError>
+            </>
           ) : (
             <>
-              <NotchTime
-                className="run-time"
-                value={time.toFixed(digits)}
-                unit={`/ ${duration > 0 || timeline ? `${+to.toFixed(digits)} s` : "∞"}`}
-              />
-              <RunLine from={from} to={to} time={time} playing={playing} controls={timeline ? p.controls : undefined} />
+              {ahead && (
+                <span className="run-ahead">
+                  after <PersonDisc small {...ahead} />
+                </span>
+              )}
+              {left === undefined ? (
+                <NotchTime
+                  className="run-time"
+                  value={time.toFixed(digits)}
+                  unit={`/ ${duration > 0 || timeline ? `${+to.toFixed(digits)} s` : "∞"}`}
+                />
+              ) : (
+                <NotchTime className="run-lost" value={`stops in ${left}`} unit="s" />
+              )}
+              {/* their disc rides where the line has got to, and stays at its end once the run is over */}
+              <NotchRider owner={owner} at={p.running ? (to > from ? (time - from) / (to - from) : 0) : 1}>
+                <RunLine
+                  from={from}
+                  to={to}
+                  time={time}
+                  playing={playing}
+                  controls={timeline ? p.controls : undefined}
+                />
+              </NotchRider>
             </>
           )}
           <span className="run-speed">{speed}</span>
           <NotchSep className="before-fidelity" />
+          {p.waits && (
+            <NotchChip className="run-waits" title={`Start station: ${p.waits}`} onClick={p.onStart}>
+              {p.waits}
+            </NotchChip>
+          )}
           {p.native && (
             <NotchChip className="run-native" title={p.native} onClick={toggleMore}>
               native

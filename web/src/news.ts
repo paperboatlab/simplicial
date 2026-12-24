@@ -1,16 +1,17 @@
 // What the page tells in a toast (the kit's useToasts; ui-example.html §10): work in the background and its
 // end. Losing the station (working while it reconnects, then done on the same toast), a run that ends in
 // a fault, and a toolkit installed, updated or removed anywhere (paperboat#258): a station that uses it runs the
-// blocks it loaded until it restarts, so the toast offers Restart station or Later; one it needs that was removed is
+// blocks it loaded until it restarts, so the toast offers Restart station or Later (in a shared hub only the host can, and
+// the toast says who); one it needs that was removed is
 // said missing, with no Restart (it couldn't start without it). The Console keeps the lines; a
 // failure's detail points there.
 import { useEffect, useRef } from "react";
 import type { Toast, ToastNews } from "@paperboatlab/ui";
 import { engineSaid, toast } from "./docs.ts";
-import type { EngineState } from "./engine.ts";
+import { everyRun, goingRun, nameOf, someoneElses, type EngineState, type FlowRun } from "./engine.ts";
 
 type Seen = Pick<EngineState, "connection" | "engine" | "run" | "failed"> &
-  Partial<Pick<EngineState, "toolkits" | "toolkitChange" | "logs">>;
+  Partial<Pick<EngineState, "toolkits" | "toolkitChange" | "logs" | "others" | "person">>;
 /** The words are the catalogue's (messages.ts). `restart`: the toast offers Restart station and Later. */
 export type News = ToastNews & { about: "station" | "run" | "toolkit" | "engine"; restart?: boolean };
 
@@ -19,8 +20,29 @@ const FROM: Record<string, string> = { launcher: "the Launcher", terminal: "the 
 const fromWords = (f: string) =>
   f.startsWith("tui:") ? "the terminal" : (FROM[f] ?? (f ? f[0].toUpperCase() + f.slice(1) : "the terminal"));
 
-/** The news between two states of the engine, if any. */
-export function news(was: Seen, now: Seen): News[] {
+/** What a run's end is news of, if anything. A run of another person's that the lost station took with it says
+ *  nothing: it may go on, and is said again when the station is back. */
+function ended(run: NonNullable<FlowRun["run"]>, of: { failed: string[] }, now: Seen): ToastNews | undefined {
+  const theirs = someoneElses(run, now.person) ? nameOf(run.by!) : undefined;
+  const lost = now.connection !== "open";
+  if (run.status === "failed") {
+    const why = lost
+      ? "The station went away mid-run"
+      : of.failed.length
+        ? `${of.failed[0]} failed`
+        : "The station stopped it";
+    if (!theirs) return toast("simplicial.msg.run-failed", { why });
+    return lost ? undefined : toast("simplicial.msg.others-run-failed", { who: theirs, why });
+  }
+  if (theirs) return run.abandoned ? toast("simplicial.msg.others-run-disconnected", { who: theirs }) : undefined;
+  if (run.stoppedBy && run.stoppedBy.person !== now.person)
+    return toast("simplicial.msg.your-run-stopped", { who: nameOf(run.stoppedBy) });
+  return undefined;
+}
+
+/** The news between two states of the engine, if any. `restarts`: this page may restart the station (not in a shared
+ *  hub). */
+export function news(was: Seen, now: Seen, restarts = true): News[] {
   const out: News[] = [];
   if (was.connection === "open" && now.connection === "closed") {
     out.push({
@@ -31,14 +53,18 @@ export function news(was: Seen, now: Seen): News[] {
   } else if (was.connection !== "open" && now.connection === "open" && was.engine) {
     out.push({ about: "station", ...toast("simplicial.msg.station-back", { station: was.engine }) }); // engine set: it had said hello before
   }
-  if (was.run && now.run?.id === was.run.id && was.run.status === "running" && now.run.status === "failed") {
-    const why =
-      now.connection !== "open"
-        ? "The station went away mid-run"
-        : now.failed.length
-          ? `${now.failed[0]} failed`
-          : "The station stopped it";
-    out.push({ about: "run", ...toast("simplicial.msg.run-failed", { why }) });
+  // each run that ended since `was`, whether its flow is on the canvas or kept aside (another flow opened meanwhile):
+  // one drawn running there, or one whose start and end both came in before the page drew it (a busy window). One
+  // that was over when this page came to its flow (`past`) is no news, nor is a saved run opened: no station said it
+  // ended.
+  const drawn = everyRun(was);
+  for (const later of everyRun(now)) {
+    const run = later.run;
+    if (!run || run.status === "running" || run.past) continue;
+    const before = drawn.find((r) => r.run?.id === run.id)?.run;
+    if (before ? before.status !== "running" : !run.finished) continue;
+    const said = ended(run, later, now);
+    if (said) out.push({ about: "run", ...said });
   }
   const c = now.toolkitChange;
   if (c && c !== was.toolkitChange) {
@@ -56,11 +82,11 @@ export function news(was: Seen, now: Seen): News[] {
     const detail = missing.length
       ? `${station} needs ${missing.join(", ")} to start again; it keeps the blocks it loaded until then`
       : uses
-        ? `${station} runs the old blocks until it restarts`
+        ? `${station} runs the old blocks until ${restarts ? "it restarts" : "the host restarts it"}`
         : c.added.length
           ? "a station that uses it loads it when it starts"
           : "a station that used it needs it again to start";
-    const offer = uses && !missing.length;
+    const offer = restarts && uses && !missing.length;
     const said = { what: detail, from: fromWords(c.from) };
     const t =
       names.length > 1
@@ -83,8 +109,8 @@ export function news(was: Seen, now: Seen): News[] {
     last !== before.at(-1) &&
     last.level === "error" &&
     last.msg &&
-    now.run?.status !== "running" &&
-    !(was.run?.status === "running")
+    !goingRun(now) &&
+    !goingRun(was)
   ) {
     out.push({ about: "engine", ...engineSaid(last.msg, last.text) });
   }
@@ -100,7 +126,7 @@ export function useNews(
   const was = useRef<Seen>(state);
   const lost = useRef<number | undefined>(undefined);
   useEffect(() => {
-    for (const { about, restart: offer, ...t } of news(was.current, state)) {
+    for (const { about, restart: offer, ...t } of news(was.current, state, Boolean(restart))) {
       if (about === "toolkit") {
         show({
           ...t,

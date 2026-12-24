@@ -2,7 +2,9 @@
 // a web station (the station's own page, GUIDELINES §6.4) and its bridge script. The page's own
 // server is web/page_server.cpp; this file and web/ are the only ones that know sockets.
 
+#include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -39,6 +41,20 @@ using namespace web;
 
 namespace {
 
+// A station a hub is shared with: the gateway's token is in its environment.
+bool shared_station() { return std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr; }
+
+// Who a connection is (paperboat#777's headers). Not shared: the one person here. From a gateway that says nothing of
+// them: each connection a person of its own.
+Person person_of(const ix::WebSocketHttpHeaders& headers, const std::string& connection) {
+  if (!shared_station()) return {};
+  Person person{.key = header_value(headers, "X-Paperboat-Session-Id"),
+                .name = decode(header_value(headers, "X-Paperboat-Person-Name")),
+                .color = std::atoi(header_value(headers, "X-Paperboat-Person-Color").c_str())};
+  if (person.key.empty()) person.key = "connection " + connection;
+  return person;
+}
+
 // Shared scratchpads serve the authenticated gateway only, including after a browser signs out.
 bool station_access(const ix::WebSocketHttpHeaders& headers) {
   if (!this_computer(headers)) return false;
@@ -74,39 +90,72 @@ struct Server::State {
   const PageInfo& station;
   int port;
   ix::HttpServer server;  // also upgrades WebSocket connections, on the same port
-  std::mutex mutex;
-  std::map<std::string, std::unique_ptr<Session>> sessions;  // by connection id
+  std::mutex mutex;  // never held while sending or waiting
+  std::map<std::string, std::shared_ptr<Session>> sessions;  // by connection id; null while one is being made
   LiveLists live;  // Julix's variables, shared by every session
+  SharedRuns shared;  // the runs its connections watch: before nothing that a session needs as it ends
   std::unique_ptr<PackageWatch> packages;  // toolkits installed anywhere while it serves (paperboat#258)
+  std::mutex ending_mutex;
+  std::condition_variable ended;
+  int ending = 0;  // sessions on their way out, each on a thread of its own
+
+  // Ending a session waits for its threads, so it has a thread of its own: never the one that let go of it last,
+  // which may be one of those, or be inside the socket library's close callback, where the library holds a lock
+  // that a send on any thread may be waiting for.
+  void end(Session* gone, const std::string& connection) {
+    {
+      std::lock_guard lock(ending_mutex);
+      ++ending;
+    }
+    std::thread([this, gone, connection] {
+      delete gone;  // first: its run ends, whatever telling the other pages takes
+      clear_remote(connection);
+      std::lock_guard lock(ending_mutex);
+      --ending;
+      ended.notify_all();
+    }).detach();
+  }
+  void wait_ended() {
+    std::unique_lock lock(ending_mutex);
+    ended.wait(lock, [this] { return ending == 0; });
+  }
+
+  // Every session there is (call with `mutex` held): each is kept while it is told, though its connection may end.
+  std::vector<std::shared_ptr<Session>> each() const {
+    std::vector<std::shared_ptr<Session>> all;
+    for (const auto& [id, session] : sessions)
+      if (session) all.push_back(session);
+    return all;
+  }
 
   void toolkits_changed(const json& change) {
-    std::vector<Session*> targets;
+    std::vector<std::shared_ptr<Session>> targets;
     {
       std::lock_guard lock(mutex);
-      for (auto& [id, session] : sessions) targets.push_back(session.get());
+      targets = each();
     }
-    for (Session* session : targets) session->toolkits_changed(change);
+    for (const auto& session : targets) session->toolkits_changed(change);
   }
 
   // paperboatd's engine news (Podman starting, its machine missing…): every page says it once
   void engine_event(const json& event) {
-    std::vector<Session*> targets;
+    std::vector<std::shared_ptr<Session>> targets;
     {
       std::lock_guard lock(mutex);
-      for (auto& [id, session] : sessions) targets.push_back(session.get());
+      targets = each();
     }
-    for (Session* session : targets) session->engine_event(event);
+    for (const auto& session : targets) session->engine_event(event);
   }
 
   void broadcast_remote() {
-    std::vector<Session*> targets;
+    std::vector<std::shared_ptr<Session>> targets;
     json message;
     {
       std::lock_guard lock(mutex);
       message = live.message();
-      for (auto& [id, session] : sessions) targets.push_back(session.get());
+      targets = each();
     }
-    for (Session* session : targets) session->send_message(message);
+    for (const auto& session : targets) session->send_message(message);
   }
 
   void publish_remote(const std::string& connection, const json& variables, const std::string& label) {
@@ -135,6 +184,12 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
       guarded_http([&s](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>&) {
         if (!station_access(request->headers)) return refuse(403, say("simplicial.msg.not-here"));
         const std::string path = decode(request->uri.substr(0, request->uri.find('?')));
+        // the gateway's word that a session is over (paperboat#777): its runs stop now
+        if (path == "/_paperboat/revoke" && request->method == "POST" && shared_station()) {
+          const auto body = json::parse(request->body, nullptr, /*allow_exceptions=*/false);
+          if (body.is_object()) s.shared.revoke(body.value("sessionId", std::string()));
+          return respond(200, "text/plain", "");
+        }
         if (path == "/variables.remote") {
           json variables;
           std::string label;
@@ -153,46 +208,54 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
     if (msg->type == ix::WebSocketMessageType::Open && !station_access(msg->openInfo.headers)) {
       ws.close(4403, "not from a page on this computer");  // no session: what it sends next goes nowhere
     } else if (msg->type == ix::WebSocketMessageType::Open) {
+      // The session keeps its socket: a send of its still going out when the connection's thread is done has it. The
+      // server listed it before this call.
+      const auto clients = s.server.getClients();
+      const auto socket = *std::ranges::find(clients, &ws, [](const auto& client) { return client.get(); });
+      {
+        std::lock_guard lock(s.mutex);
+        s.sessions[id] = nullptr;  // its place, which a close takes away even while it is being made
+      }
       // sendText is thread-safe in IXWebSocket, so runs can send from their own thread.
-      auto session = std::make_unique<Session>(
-          s.pages(), [&ws](const std::string& text) { ws.sendText(text); },
-          [&s, id](const json& variables, const std::string& label) { s.publish_remote(id, variables, label); },
-          [&s] {
-            std::lock_guard lock(s.mutex);
-            return s.live.merged;
-          });
-      Session* created = nullptr;
+      std::shared_ptr<Session> session(
+          new Session(
+              s.pages(), [socket](const std::string& text) { socket->sendText(text); },
+              [&s, id](const json& variables, const std::string& label) { s.publish_remote(id, variables, label); },
+              [&s] {
+                std::lock_guard lock(s.mutex);
+                return s.live.merged;
+              },
+              {.runs = &s.shared, .connection = id, .person = person_of(msg->openInfo.headers, id)}),
+          [&s, id](Session* gone) { s.end(gone, id); });
       json remote_snapshot;
       std::string remote_label;
       {
         std::lock_guard lock(s.mutex);
-        created = session.get();
-        s.sessions[id] = std::move(session);
+        const auto it = s.sessions.find(id);
+        if (it == s.sessions.end()) return;  // closed meanwhile: the session ends here
+        it->second = session;
         remote_snapshot = s.live.merged;
         remote_label = s.live.label;
       }
       // A client that opens gets what Julix shares now, none too: the page takes them only from here (#175).
-      if (created)
-        created->send_message({{"type", "variables.remote"}, {"source", remote_label}, {"variables", remote_snapshot}});
+      session->send_message({{"type", "variables.remote"}, {"source", remote_label}, {"variables", remote_snapshot}});
     } else if (msg->type == ix::WebSocketMessageType::Close) {
-      std::unique_ptr<Session> gone;  // destroyed outside the lock: joins its run
+      // Nothing here may wait for a thread that sends (State::end says why): the session is only taken out and
+      // muted. Ending it stops its run, which gives its place in the queue back.
+      std::shared_ptr<Session> gone;
       {
         std::lock_guard lock(s.mutex);
         if (auto it = s.sessions.find(id); it != s.sessions.end()) gone = std::move(it->second), s.sessions.erase(it);
       }
-      s.clear_remote(id);
-      // A run's own send can be what finds the socket closed: this callback then runs on the
-      // run's thread, which can't join itself (that aborted the station). Mute the session and
-      // let another thread stop and join it.
-      if (gone && gone->on_own_thread()) {
+      if (gone) {
         gone->close();
-        std::thread([dying = std::move(gone)]() mutable { dying.reset(); }).detach();
+        s.shared.keep(id, std::move(gone));  // while a run it started goes on for others, or for its person's return
       }
     } else if (msg->type == ix::WebSocketMessageType::Message) {
-      Session* session = nullptr;
+      std::shared_ptr<Session> session;  // kept while it answers, though its connection may end meanwhile
       {
         std::lock_guard lock(s.mutex);
-        if (auto it = s.sessions.find(id); it != s.sessions.end()) session = it->second.get();
+        if (auto it = s.sessions.find(id); it != s.sessions.end()) session = it->second;
       }
       if (session) session->on_message(msg->str);  // each connection has its own callback thread
     }
@@ -227,6 +290,8 @@ std::string Server::start() {
   set_restart_handler([this] {
     StationManager::unregister_running_station(state_->port);
     state_->server.stop();
+    state_->shared.clear();
+    state_->wait_ended();  // each run's record and results finished before the process goes
     exec_remembered_args();
   });
   return {};
@@ -237,8 +302,14 @@ void Server::stop() {
   state_->packages.reset();
   set_restart_handler(nullptr);
   state_->server.stop();
-  std::lock_guard lock(state_->mutex);
-  state_->sessions.clear();
+  std::map<std::string, std::shared_ptr<Session>> left;  // what no close callback took
+  {
+    std::lock_guard lock(state_->mutex);
+    left.swap(state_->sessions);
+  }
+  left.clear();
+  state_->shared.clear();
+  state_->wait_ended();
 }
 
 int serve(const Station& station, int port) {

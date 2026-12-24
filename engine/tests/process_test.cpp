@@ -16,6 +16,7 @@
 #endif
 
 #include "paperboat/core/process.hpp"
+#include "paperboat/toolkit/platform.hpp"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -90,6 +91,60 @@ TEST_CASE("process: run_sync captures stdout, stderr and the exit code") {
   CHECK_FALSE(r.timed_out);
 }
 
+#ifndef _WIN32
+TEST_CASE("process: a program run as a tool comes from the computer, never from a hub or through a relative PATH") {
+  namespace platform = paperboat::platform;
+  const fs::path root = fs::temp_directory_path() / ("pb_tools_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path hub = root / "hub", station = hub / "stations" / "tank", outside = root / "outside";
+  const auto program = [](const fs::path& at, const std::string& says) {
+    fs::create_directories(at.parent_path());
+    std::ofstream(at) << "#!/bin/sh\necho " << says << "\n";
+    fs::permissions(at, fs::perms::owner_all);
+  };
+  fs::create_directories(hub / ".paperboat");
+  std::ofstream(hub / ".paperboat" / "hub.toml") << "name = \"Furuta Lab\"\n";
+  program(hub / "pb-tool", "hub");
+  program(hub / "bin" / "pb-tool", "hub-bin");
+  program(station / "bin" / "pb-tool", "station");
+  program(outside / "pb-tool", "computer");
+  fs::create_directory_symlink(hub / "bin", root / "way-in");  // a good-looking folder that leads into the hub
+  platform::keep_tools_out_of(station);
+
+  const std::string was_path = std::getenv("PATH");
+  const std::string path = ".::" + hub.string() + ":" + (station / "bin").string() + ":" + (root / "way-in").string() +
+                           ":" + outside.string() + ":" + was_path;
+  ::setenv("PATH", path.c_str(), 1);
+  ::setenv("PAPERBOAT_BIN", (hub / "pb-tool").c_str(), 1);
+  CHECK(platform::find_tool("pb-tool") == outside / "pb-tool");
+  CHECK(platform::tool_env("PAPERBOAT_BIN").empty());
+  CHECK(ProcessRunner::run_sync({"pb-tool"}, hub).stdout_text == "computer\n");
+  CHECK(ProcessRunner::run_sync({"pb-tool"}, station / "bin").stdout_text == "computer\n");
+  const auto seen = ProcessRunner::run_sync({"/bin/sh", "-c", "echo \"$PATH\"; echo \"[${PAPERBOAT_BIN-unset}]\""});
+  CHECK(seen.stdout_text == outside.string() + ":" + was_path + "\n[unset]\n");
+  ::setenv("PAPERBOAT_BIN", "pb-tool", 1);  // a bare name is looked for on the same PATH
+  CHECK(platform::tool_env("PAPERBOAT_BIN") == "pb-tool");
+  ::unsetenv("PAPERBOAT_BIN");
+  ::setenv("PATH", was_path.c_str(), 1);
+  fs::remove_all(root, ec);
+}
+
+TEST_CASE("process: the home folder and what holds it are no hub for tools") {
+  namespace platform = paperboat::platform;
+  const fs::path root = fs::temp_directory_path() / ("pb_tools_home_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::create_directories(root / "home" / "bin");
+  const std::string was_home = std::getenv("HOME");
+  ::setenv("HOME", (root / "home").c_str(), 1);
+  platform::keep_tools_out_of(root / "home");
+  platform::keep_tools_out_of(root);
+  CHECK_FALSE(platform::kept_out(root / "home" / "bin"));
+  ::setenv("HOME", was_home.c_str(), 1);
+  fs::remove_all(root, ec);
+}
+#endif
+
 TEST_CASE("process: a missing program is a failure, not a crash") {
   const auto r = ProcessRunner::run_sync({"paperboat-no-such-program-xyz"});
   CHECK_FALSE(r.ok());
@@ -124,6 +179,29 @@ TEST_CASE("process: run_stream hands over output a line at a time and returns th
   CHECK(lines[0] == "one");
   CHECK(lines[1] == "two");
 }
+
+#ifndef _WIN32
+// A failed command's last line is why it failed, so what a child says as it ends is heard too (#619). The first line's
+// handler holds until the child is gone: the rest is then in the pipe when the runner finds that it ended.
+TEST_CASE("process: run_stream hands over what its child said as it ended") {
+  const fs::path go = fs::temp_directory_path() / ("pb_last_words_" + std::to_string(::getpid()));
+  fs::remove(go);
+  std::vector<std::string> lines;
+  const int code = ProcessRunner::run_stream(
+      {"sh", "-c", "echo $$; while [ ! -e \"$0\" ]; do sleep 0.01; done; echo no network >&2; exit 1", go.string()}, {},
+      {}, [&](std::string_view, std::string_view line) {
+        lines.emplace_back(line);
+        if (lines.size() > 1) return;
+        const int child = std::stoi(lines[0]);
+        std::ofstream(go) << "";
+        CHECK(wait_for([&] { return !ProcessRunner::is_alive(child); }));
+      });
+  fs::remove(go);
+  CHECK(code == 1);
+  REQUIRE(lines.size() == 2);
+  CHECK(lines[1] == "no network");
+}
+#endif
 
 TEST_CASE("process: run_stream ends its child when asked to stop") {
   std::stop_source stop;

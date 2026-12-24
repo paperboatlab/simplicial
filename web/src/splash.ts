@@ -21,7 +21,11 @@ export function splashWords(at: {
       say: `Installing the ${words(installing)} toolkit${installing.length > 1 ? "s" : ""}`,
       detail: `Built once, then the station starts${at.stage ? ` · ${at.stage}` : ""}`,
     };
-  if (failed) return { say: `${failed.name} didn't start`, detail: failed.error ?? "see the log" };
+  if (failed)
+    return {
+      say: `${failed.name} ${failed.waits ? "is not started" : "didn't start"}`,
+      detail: failed.error ?? "see the log",
+    };
   if (at.stage === "podman") return { say: "Starting Podman", detail: at.url };
   if (at.stage === "connecting" || at.stage === "waiting") return { say: "Connecting to the station", detail: at.url };
   if (at.stage?.startsWith("runtime:")) {

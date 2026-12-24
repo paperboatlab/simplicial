@@ -7,9 +7,11 @@
 #include <csignal>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -229,8 +231,37 @@ TEST_CASE("StationManager trusts only its own records, and lists only stations o
   const fs::path record = tmp / "paperboat" / file;
   REQUIRE(fs::is_regular_file(record));
   CHECK((fs::status(record).permissions() & fs::perms::all) == (fs::perms::owner_read | fs::perms::owner_write));
-  const auto listed = core::StationManager::list_running_stations();
+  auto listed = core::StationManager::list_running_stations();
   CHECK(std::ranges::count_if(listed, [&](const core::RunningStation& r) { return r.port == mock.port; }) == 1);
+  // started from a .pst: the start record of the process that started it names the archive and its digest, from before
+  // the host runs; the host's own record, with its unpacked folder, never does
+  const fs::path package = tmp / "tiny.pst";
+  const std::string package_sha256(64, 'a');
+  CHECK((*std::ranges::find_if(listed, [&](const core::RunningStation& r) {
+          return r.port == mock.port;
+        })).package_path.empty());
+  core::StartingStation start{.name = "tiny",
+                              .dir = tmp / "stations" / "tiny",
+                              .port = mock.port,
+                              .pid = getpid(),
+                              .state = "starting",
+                              .stage = "waiting",
+                              .error = {},
+                              .package_path = package,
+                              .package_sha256 = package_sha256};
+  core::StationManager::write_start_record(start);
+  listed = core::StationManager::list_running_stations();
+  const auto running = std::ranges::find_if(listed, [&](const core::RunningStation& r) { return r.port == mock.port; });
+  REQUIRE(running != listed.end());
+  CHECK(running->package_path == package);
+  CHECK(running->package_sha256 == package_sha256);
+  start.state = "failed";  // a failed start has no station: its package is not the running one's
+  core::StationManager::write_start_record(start);
+  listed = core::StationManager::list_running_stations();
+  CHECK(std::ranges::find_if(listed, [&](const core::RunningStation& r) {
+          return r.port == mock.port;
+        })->package_sha256.empty());
+  core::StationManager::remove_start_record(start.pid);
 
   // another user's record there (a link to a root-owned file stands in) is neither read nor removed;
   // a half-written one of ours is pruned
@@ -464,7 +495,7 @@ TEST_CASE("StationManager check_station says when it has no Python to run the pr
   CHECK_FALSE(res.ok);
   REQUIRE_FALSE(res.errors.empty());
   CHECK_THAT(res.errors.back(), ContainsSubstring("no python3 was found"));
-  CHECK_THAT(res.errors.back(), ContainsSubstring("no environment of its own"));
+  CHECK_THAT(res.errors.back(), ContainsSubstring("with the Python on this computer"));
   CHECK_THAT(res.errors.back(), ContainsSubstring("PAPERBOAT_PYTHON"));
   CHECK_THAT(res.errors.back(), !ContainsSubstring("127"));
   REQUIRE_FALSE(res.steps.empty());
@@ -734,6 +765,44 @@ TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes bui
   fs::remove(pkg_path, ec);
   fs::remove_all(unpack_dir, ec);
   fs::remove_all(unpack_dir.string() + "_capped", ec);
+}
+
+TEST_CASE("station check unpacks a package into a new folder of its own and removes it", "[cli][package]") {
+  const fs::path base = fs::temp_directory_path() / ("pb_own_unpack_" + std::to_string(::getpid()));
+  const fs::path src = base / "src", tmp = base / "tmp", pkg = base / "cart.pst";
+  fs::remove_all(base);
+  fs::create_directories(src);
+  std::ofstream(src / "station.toml")
+      << "[station]\nformat = 0\nname = \"cart-pole\"\nversion = \"0.1.0\"\n"
+         "language = \"python\"\nrun = \"server.py\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"cart-pole\"\nimport = [\"math\"]\n";
+  std::ofstream(src / "server.py") << "\n";
+  REQUIRE(core::StationManager::pack_station(src, pkg, /*fast=*/true).ok);
+  std::ofstream(base / "torn.pst") << "not a package\n";
+
+  // a folder somebody else made under a name the check could be guessed to use: not the check's to write or remove
+  fs::create_directories(tmp / "pb_check_cart");
+  std::ofstream(tmp / "pb_check_cart" / "keep") << "somebody else's\n";
+  const auto left = [&] {
+    std::vector<std::string> names;
+    for (const auto& e : fs::directory_iterator(tmp)) names.push_back(e.path().filename().string());
+    return names;
+  };
+
+  const char* was = std::getenv("TMPDIR");
+  const std::optional<std::string> own = was ? std::optional<std::string>(was) : std::nullopt;
+  setenv("TMPDIR", tmp.c_str(), 1);
+  const auto good = core::StationManager::check_station(pkg, /*fast=*/true);
+  const auto after_good = left();
+  const auto torn = core::StationManager::check_station(base / "torn.pst", /*fast=*/true);
+  own ? setenv("TMPDIR", own->c_str(), 1) : unsetenv("TMPDIR");
+
+  CHECK(good.ok);
+  CHECK(after_good == std::vector<std::string>{"pb_check_cart"});
+  CHECK_FALSE(torn.ok);
+  CHECK(left() == std::vector<std::string>{"pb_check_cart"});
+  CHECK(fs::is_regular_file(tmp / "pb_check_cart" / "keep"));
+  fs::remove_all(base);
 }
 
 // A station's files are the user's: a .pst packed or unpacked over one keeps its mode, and never replaces a read-only
@@ -1917,6 +1986,26 @@ TEST_CASE("render_banner non-interactive executes cleanly without exception") {
   CHECK_NOTHROW(paperboat::tui::render_banner(false));
 }
 
+TEST_CASE("the banner's version is Simplicial's, whatever repository the current folder is") {
+  const fs::path here = fs::temp_directory_path() / "pb_banner_here";
+  fs::remove_all(here);
+  fs::create_directories(here);
+  REQUIRE(std::system(("cd '" + here.string() +
+                       "' && git init -q && git -c user.email=test@example.com -c user.name=test commit -q "
+                       "--allow-empty -m one && git tag v9.9.9-theirs")
+                          .c_str()) == 0);
+  const fs::path was = fs::current_path();
+  fs::current_path(here);
+  std::ostringstream said;
+  auto* const out = std::cout.rdbuf(said.rdbuf());
+  paperboat::tui::render_banner(false);
+  std::cout.rdbuf(out);
+  fs::current_path(was);
+  CHECK(said.str().find(paperboat::tui::kVersion) != std::string::npos);
+  CHECK(said.str().find("v9.9.9-theirs") == std::string::npos);
+  fs::remove_all(here);
+}
+
 TEST_CASE("check_station reports each stage as it starts and ends") {
   const fs::path dir = fs::temp_directory_path() / "pb_check_progress";
   fs::remove_all(dir);
@@ -2005,6 +2094,40 @@ TEST_CASE("a Python station gets `import paperboat` on PYTHONPATH and $PAPERBOAT
   CHECK(core::StationManager::prepare_python_env(root).python_bin == "python3");
   fs::remove_all(root);
 }
+
+#ifndef _WIN32
+TEST_CASE("a station's tools always come from Simplicial and the computer, not from its folder or its hub") {
+  const fs::path root = fs::temp_directory_path() / ("pb_station_tools_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path hub = root / "hub", station = hub / "stations" / "tank";
+  const auto program = [](const fs::path& at) {
+    fs::create_directories(at.parent_path());
+    std::ofstream(at) << "#!/bin/sh\n";
+    fs::permissions(at, fs::perms::owner_all);
+  };
+  fs::create_directories(hub / ".paperboat");
+  std::ofstream(hub / ".paperboat" / "hub.toml") << "name = \"Furuta Lab\"\n";
+  program(station / ".venv" / "bin" / "python3");
+  program(station / "build" / "cmake-here");
+  std::ofstream(station / "build" / "CMakeCache.txt")
+      << "CMAKE_COMMAND:INTERNAL=" << (station / "build" / "cmake-here").string() << "\n";
+  // a hub that looks like a checkout of Simplicial
+  std::ofstream(hub / "commands.toml") << "";
+  fs::create_directories(hub / "engine" / "toolkit");
+
+  const char* named = std::getenv("PAPERBOAT_PYTHON");
+  const std::string was_named = named ? named : "";
+  ::unsetenv("PAPERBOAT_PYTHON");
+  const auto env = core::StationManager::prepare_python_env({}, station);
+  if (named) ::setenv("PAPERBOAT_PYTHON", was_named.c_str(), 1);
+  CHECK_FALSE(paperboat::platform::kept_out(env.python_bin.has_parent_path() ? env.python_bin : "/usr/bin/python3"));
+  CHECK(paperboat::platform::cmake_command(station / "build") != (station / "build" / "cmake-here").string());
+  CHECK(tk::find_repo_root(station) != hub);
+  CHECK(core::examples::build_dir(station).lexically_relative(hub).string().starts_with(".."));
+  fs::remove_all(root, ec);
+}
+#endif
 
 TEST_CASE("the host's PYTHONPATH and JULIA_* never reach a station (#322)") {
   const fs::path dir = fs::temp_directory_path() / "pb_env_leak";
@@ -2170,6 +2293,147 @@ fs::path find_cli() {
 }
 }  // namespace
 
+// A start the page asks for takes its port, and its package a host, as it is answered: its own process has written
+// nothing yet, and another that arrives meanwhile must see both. Packages of one file name unpack into one folder, so
+// each start has it until its station serves (#655).
+TEST_CASE("station/start gives starts that arrive together a port each, and one package one host (#655)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_port_claim_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path cli = find_cli(), hub = root / "hub", app = root / "app", launched = root / "launched.txt";
+  REQUIRE(fs::is_regular_file(cli));
+  // an app folder of its own for the page server: the page, the marks of an engine root, and the packer it reads a
+  // .pst with
+  fs::create_directories(app / "web" / "dist");
+  std::ofstream(app / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(app / "commands.toml") << "";
+  fs::create_directories(app / "engine" / "toolkit");
+  fs::create_directory_symlink(tk::find_repo_root() / "scripts", app / "scripts");
+  const fs::path paperboat = fake_paperboat(root / "paperboat", "build");
+  // two packages of one name, at two paths, that differ in what they hold
+  const auto package =
+      [&](const std::string& at, int k) {
+        const fs::path src = root / "source" / at / "tiny";
+        fs::create_directories(src);
+        std::ofstream(src / "station.toml")
+            << "[station]\nformat = 0\nname = \"tiny\"\nversion = \"0.1.0\"\n"
+               "language = \"cpp\"\nrun = \"build/tiny\"\ndescriptor = \"descriptor.toml\"\n";
+        std::ofstream(src / "descriptor.toml") << "domain = \"tiny\"\nimport = [\"math\"]\n# k = " << k << "\n";
+        std::ofstream(src / "main.cpp") << "int main() {}\n";
+        std::ofstream(src / "CMakeLists.txt") << "project(tiny CXX)\n";
+        fs::create_directories(hub / at);
+        REQUIRE(pack_with(paperboat, src, hub / at / "tiny.pst").value("ok", false));
+      };
+  package("a", 1);
+  package("b", 3);
+  package("c", 5);
+  // the station host: it says which port it got and what it read in its folder, then registers as a station does
+  const fs::path host = root / "host.sh";
+  std::ofstream(host) << "#!/bin/sh\n"
+                         "while [ $# -gt 0 ]; do [ \"$1\" = --port ] && port=$2; shift; done\n"
+                         "echo \"$$ $port $(grep -o 'k = [0-9]' descriptor.toml)\" >> \""
+                      << launched.string()
+                      << "\"\n"
+                         "echo \"{\\\"port\\\": $port, \\\"pid\\\": $$}\" > "
+                         "\"$PAPERBOAT_RUNTIME_DIR/station-$port.json\"\n"
+                         "exec sleep 60\n";
+  fs::permissions(host, fs::perms::owner_all);
+
+  const int web = core::StationManager::find_free_port(23000, 23999);
+  const int server = core::ProcessRunner::run_detached(
+      {cli.string(), "web", "start", "--port", std::to_string(web), "--folder", hub.string()}, app,
+      {{"PAPERBOAT_ROOT", app.string()},
+       {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+       {"PAPERBOAT_BIN", paperboat.string()},
+       {"PAPERBOAT_STATION", host.string()},
+       {"PAPERBOAT_RUNTIME_DIR", core::StationManager::runtime_dir().string()},
+       {"HOME", (root / "home").string()},
+       {"PAPERBOAT_HOME", (root / "home" / "paperboat").string()}},
+      root / "web.log");
+  REQUIRE(server > 0);
+  std::vector<int> ports;  // every port a start was given: its processes are stopped at the end
+  struct Stop {
+    int server;
+    const std::vector<int>& ports;
+    fs::path launched, root;
+    ~Stop() {
+      for (const auto& start : core::StationManager::list_starting_stations())
+        if (std::ranges::find(ports, start.port) != ports.end()) core::ProcessRunner::kill_pgid(start.pid);
+      for (const auto& line : lines_of(launched)) core::ProcessRunner::kill_pid(std::stoi(line));
+      for (const int port : ports) core::StationManager::unregister_running_station(port);
+      core::ProcessRunner::kill_pgid(server);
+      std::error_code gone;
+      fs::remove_all(root, gone);
+    }
+  } const stop{server, ports, launched, root};
+
+  const auto start = [web, &hub](const std::string& package_path) {
+    const std::string request = "POST /__paperboat/station/start?folder=" + hub.string() + "&path=" + package_path +
+                                " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(web) +
+                                "\r\nX-Paperboat-Page: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    std::string answer;
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(web));
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
+      (void)::send(fd, request.data(), request.size(), 0);
+      char buf[4096];
+      for (ssize_t n; (n = ::recv(fd, buf, sizeof buf, 0)) > 0;) answer.append(buf, static_cast<std::size_t>(n));
+    }
+    ::close(fd);
+    const auto at = answer.find("\"port\":");
+    return at == std::string::npos ? 0 : std::atoi(answer.c_str() + at + 7);
+  };
+  for (int i = 0; i < 100 && !core::StationManager::is_port_listening(web); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  REQUIRE(core::StationManager::is_port_listening(web));
+
+  const auto together = [&](const std::string& one, const std::string& other) {
+    std::pair<int, int> got;
+    std::thread first([&] { got.first = start(one); });
+    got.second = start(other);
+    first.join();
+    ports.insert(ports.end(), {got.first, got.second});
+    return got;
+  };
+
+  // what the hosts launched so far read, by port, once there are `count` of them
+  const auto hosts = [&](std::size_t count) {
+    for (int i = 0; i < 1200 && lines_of(launched).size() < count; ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    std::this_thread::sleep_for(std::chrono::seconds(1));  // one host too many would be up by now
+    std::multimap<int, std::string> out;
+    for (const auto& line : lines_of(launched)) {
+      std::istringstream in(line);
+      int pid = 0, port = 0;
+      std::string read;
+      in >> pid >> port;
+      std::getline(in >> std::ws, read);
+      out.emplace(port, read);
+    }
+    return out;
+  };
+
+  const auto same = together("c/tiny.pst", "c/tiny.pst");
+  REQUIRE(same.first > 0);
+  CHECK(same.second == same.first);  // one package, one host
+  CHECK(hosts(1).size() == 1);
+
+  const auto two = together("a/tiny.pst", "b/tiny.pst");  // neither has a host that listens yet
+  REQUIRE(two.first > 0);
+  REQUIRE(two.second > 0);
+  CHECK(two.first != two.second);
+  CHECK(two.first != same.first);
+  CHECK(two.second != same.first);
+  const auto read = hosts(3);
+  REQUIRE(read.count(two.first) == 1);  // each started, and read its own package
+  REQUIRE(read.count(two.second) == 1);
+  CHECK(read.find(two.first)->second == "k = 1");
+  CHECK(read.find(two.second)->second == "k = 3");
+}
+
 TEST_CASE("a --port that is not a port number is an error, not an uncaught exception (#191)") {
   const fs::path cli = find_cli();
   REQUIRE(fs::is_regular_file(cli));
@@ -2219,6 +2483,28 @@ TEST_CASE("paperboat open validates project file and station") {
   CHECK(res4.exit_code != 0);
   fs::remove(tmp);
 
+  // A file open can't take gets one plain sentence, not the JSON reader's error
+  const fs::path saved = fs::temp_directory_path() / "open_results.pbr";
+  std::ofstream(saved) << "PBR not json";
+  const auto refused = core::ProcessRunner::run_sync({cli.string(), "open", saved.string()});
+  CHECK(refused.exit_code == 1);
+  CHECK(refused.stderr_text ==
+        "error: open takes a flow (.psf), a station package (.pst) or a folder, not open_results.pbr\n");
+  fs::remove(saved);
+  // --run is a flow's: a folder is run with `run`
+  const auto folder_run =
+      core::ProcessRunner::run_sync({cli.string(), "open", fs::temp_directory_path().string(), "--run"});
+  CHECK(folder_run.exit_code == 2);
+  CHECK(folder_run.stderr_text.starts_with("error: --run takes a flow (.psf)"));
+  // what only a headless run does is refused without --run, not dropped
+  const auto unrun = core::ProcessRunner::run_sync({cli.string(), "open", "x.psf", "--record", "runs"});
+  CHECK(unrun.exit_code == 2);
+  CHECK(unrun.stderr_text.starts_with("error: --record and --no-build go with --run"));
+  // the usage names what open takes
+  const auto usage = core::ProcessRunner::run_sync({cli.string(), "open"});
+  CHECK(usage.exit_code == 2);
+  CHECK(usage.stderr_text.find("<file.psf|file.pst|folder>") != std::string::npos);
+
   // Valid project with --run runs headlessly against a station: a built one, the program a script
   // (a Python station's process is the engine itself now, with a runtime from paperboatd).
   const fs::path station_dir = fs::temp_directory_path() / "pb_test_station";
@@ -2227,14 +2513,16 @@ TEST_CASE("paperboat open validates project file and station") {
   std::ofstream(station_dir / "station.toml") << "[station]\nformat = 0\nname = \"test_probe\"\nlanguage = \"cpp\"\n"
                                                  "run = \"server.sh\"\ndescriptor = \"descriptor.toml\"\n";
   std::ofstream(station_dir / "descriptor.toml") << "domain = \"test_probe\"\nimport = [\"math\"]\n";
+  // the stand-in for the station host is Simplicial's program, so it is not in the station's folder
+  const fs::path host = fs::temp_directory_path() / "pb_test_station-host.sh";
   const auto script = [&](const std::string& body) {
-    std::ofstream(station_dir / "server.sh") << "#!/bin/sh\n" << body << "\n";
-    fs::permissions(station_dir / "server.sh", fs::perms::owner_all);
+    std::ofstream(host) << "#!/bin/sh\n" << body << "\n";
+    fs::permissions(host, fs::perms::owner_all);
   };
   script("exit 0");
   // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host
   give_module(station_dir);
-  ::setenv("PAPERBOAT_STATION", (station_dir / "server.sh").c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
   // a Paperboat that says no build image's digest (0.5.0): the module's made-up image is current
   const UsePaperboat paperboat(fake_paperboat(fs::temp_directory_path() / "pb_test_station-paperboat", "no-podman"));
 
@@ -2366,6 +2654,7 @@ TEST_CASE("paperboat open validates project file and station") {
   fs::remove(valid_proj);
   fs::remove_all(record_dir);
   fs::remove_all(station_dir);
+  fs::remove(host);
   fs::remove_all(fs::temp_directory_path() / "pb_test_station-builder");
 }
 
@@ -2382,11 +2671,13 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
       << "[station]\nformat = 0\nname = \"test_rel_probe\"\nversion = \"0.1.0\"\n"
          "language = \"cpp\"\nrun = \"server.sh\"\ndescriptor = \"descriptor.toml\"\n";
   std::ofstream(station / "descriptor.toml") << "domain = \"test_rel_probe\"\nimport = [\"math\"]\n";
-  std::ofstream(station / "server.sh") << "#!/bin/sh\nprintf ran > ran.txt\n";
-  fs::permissions(station / "server.sh", fs::perms::owner_all);
-  // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host
+  // a C++ station runs in the station host from its module (paperboat#301): the script stands in for the host, which
+  // is Simplicial's program and so not in the hub
+  const fs::path host = hub.parent_path() / "pb_test_hub_66-host.sh";
+  std::ofstream(host) << "#!/bin/sh\nprintf ran > ran.txt\n";
+  fs::permissions(host, fs::perms::owner_all);
   give_module(station);
-  ::setenv("PAPERBOAT_STATION", (station / "server.sh").c_str(), 1);
+  ::setenv("PAPERBOAT_STATION", host.c_str(), 1);
   // a Paperboat that says no build image's digest (0.5.0): the module's made-up image is current
   const UsePaperboat paperboat(fake_paperboat(hub.parent_path() / "pb_test_hub_66-paperboat", "no-podman"));
 
@@ -2408,8 +2699,13 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
   CHECK(at_path.exit_code == 0);
   CHECK(fs::is_regular_file(station / "ran.txt"));
 
-  // a stale path: the hub (the folder with a .malachite/) still has it
-  fs::create_directories(hub / ".malachite");
+  // a stale path, in a folder whose .paperboat/ has no hub.toml (as ~/.paperboat/stations has): not a hub, no station
+  fs::create_directories(hub / ".paperboat");
+  const auto not_a_hub = flow("../stations/moved");
+  CHECK(not_a_hub.exit_code != 0);
+
+  // a stale path: the hub (the folder with a .paperboat/hub.toml) still has it
+  std::ofstream(hub / ".paperboat" / "hub.toml") << "id = \"h_test\"\n";
   const auto in_hub = flow("../stations/moved");
   INFO(in_hub.stdout_text << in_hub.stderr_text);
   CHECK(in_hub.exit_code == 0);
@@ -2421,6 +2717,7 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
         0);
   ::unsetenv("PAPERBOAT_STATION");
   fs::remove_all(hub);
+  fs::remove(host);
 }
 
 TEST_CASE("every command in the table is in the help menu and the prompt's help") {
@@ -2926,14 +3223,20 @@ TEST_CASE("toolkit list ended by SIGTERM or SIGINT while it asks paperboat: pape
   const fs::path sleeper = tmp / "sleep.pid";  // its child's pid: that one must end too (a process group, not just sh)
   std::ofstream(fake) << "#!/bin/sh\nsleep 93 & echo $! > " << sleeper.string() << "\nwait\necho '[]'\n";
   fs::permissions(fake, fs::perms::owner_all, fs::perm_options::replace);
+  // signalled once that pid is written, waited for at most 20 s: a fixed wait was too short on a busy computer
+  const std::string until_asked =
+      "end=time.time()+20\n"
+      "while time.time()<end and not (os.path.exists(sys.argv[-1]) and open(sys.argv[-1]).read().strip().isdigit()):\n"
+      " time.sleep(0.05)\n";
   // python starts it (SIGINT not ignored, as a shell's background job would have it), signals it while it waits
   const std::string drive =
       "import os,signal,subprocess,sys,time\n"
-      "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n"
-      "time.sleep(1.5)\np.send_signal(getattr(signal,sys.argv[2]))\n"
+      "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n" +
+      until_asked +
+      "p.send_signal(getattr(signal,sys.argv[2]))\n"
       "t=time.time()\nr=p.wait(timeout=5)\nprint(r, round(time.time()-t,1))\n";
   for (const char* sig : {"SIGTERM", "SIGINT"}) {
-    const auto r = core::ProcessRunner::run_sync({"python3", "-c", drive, cli.string(), sig}, {},
+    const auto r = core::ProcessRunner::run_sync({"python3", "-c", drive, cli.string(), sig, sleeper.string()}, {},
                                                  {{"PAPERBOAT_BIN", fake.string()}}, std::chrono::seconds(30));
     INFO(sig << ": " << r.stdout_text << r.stderr_text);
     CHECK(r.exit_code == 0);  // it ended within 5 s of the signal
@@ -2950,11 +3253,12 @@ TEST_CASE("toolkit list ended by SIGTERM or SIGINT while it asks paperboat: pape
   }
   // started with SIGINT ignored (a shell's background job): it stays ignored; the ask ends at its 10 s as ever
   const std::string ignoring =
-      "import signal,subprocess,sys,time\n"
+      "import os,signal,subprocess,sys,time\n"
       "p=subprocess.Popen([sys.argv[1],'toolkit','list','--json'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,"
       "preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))\n"
-      "t=time.time()\ntime.sleep(1.5)\np.send_signal(signal.SIGINT)\nprint(p.wait(timeout=20), int(time.time()-t))\n";
-  const auto r = core::ProcessRunner::run_sync({"python3", "-c", ignoring, cli.string()}, {},
+      "t=time.time()\n" +
+      until_asked + "p.send_signal(signal.SIGINT)\nprint(p.wait(timeout=20), int(time.time()-t))\n";
+  const auto r = core::ProcessRunner::run_sync({"python3", "-c", ignoring, cli.string(), sleeper.string()}, {},
                                                {{"PAPERBOAT_BIN", fake.string()}}, std::chrono::seconds(40));
   INFO(r.stdout_text << r.stderr_text);
   // not ended by it, nor was paperboat: it listed (the built-in toolkit alone) once paperboat's 10 s were up

@@ -27,6 +27,7 @@ add_executable(paperboat_core_tests
   system_test.cpp
   run_data_test.cpp
   series_shared_test.cpp
+  from_series_test.cpp
   outputs_shape_test.cpp
   numeric_block_test.cpp
   numeric_model_test.cpp
@@ -141,6 +142,7 @@ add_executable(paperboat_tests
   page_test.cpp
   record_test.cpp
   results_test.cpp
+  to_series_test.cpp
   cache_test.cpp
   speed_test.cpp
   flow_type_test.cpp
@@ -149,11 +151,15 @@ add_executable(paperboat_tests
   self_test.cpp
   process_test.cpp
   hubs_test.cpp
+  by_itself_test.cpp
   workspace_test.cpp
   examples_test.cpp
   remote_test.cpp
   server_test.cpp
+  shared_station_test.cpp
+  shared_runs_test.cpp
   local_only_test.cpp
+  shared_guest_test.cpp
   subsystems_test.cpp
 )
 target_link_libraries(paperboat_tests
@@ -188,7 +194,12 @@ target_compile_definitions(paperboat_solver_station
 # The station module's test station (#256), here as the native program its source also is: its starter runs headless.
 # Its C file is C, not C++ (#346): the module compiles it as C, and so does this.
 enable_language(C)
-add_executable(paperboat_module_station module-station/main.cpp module-station/domain/tank.cpp module-station/domain/feedthrough.c)
+add_executable(paperboat_module_station
+  module-station/main.cpp
+  module-station/domain/probe.cpp
+  module-station/domain/tank.cpp
+  module-station/domain/feedthrough.c
+)
 target_link_libraries(paperboat_module_station PRIVATE paperboat::core paperboat_warnings)
 target_include_directories(paperboat_module_station PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/module-station)
 target_compile_definitions(paperboat_module_station PRIVATE PAPERBOAT_DESCRIPTOR="${CMAKE_CURRENT_SOURCE_DIR}/module-station/descriptor.toml")
@@ -197,7 +208,16 @@ add_test(NAME module_station_runs_natively COMMAND paperboat_module_station --ru
 add_executable(paperboat_chatty_station chatty-station/main.cpp)
 target_link_libraries(paperboat_chatty_station PRIVATE paperboat::toolkit paperboat::core paperboat_warnings)
 add_dependencies(paperboat_tests paperboat_chatty_station)
+# shared_station_test runs the solver station as a shared hub's: a process of its own.
+add_dependencies(paperboat_tests paperboat_solver_station)
+target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_SOLVER_STATION="$<TARGET_FILE:paperboat_solver_station>")
 target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_TEST_CHATTY_STATION="$<TARGET_FILE:paperboat_chatty_station>")
+# The desktop package-replacement e2e's station (web/e2e/desktopPackageReplacement.test.ts): x' = u - k x, run as the station
+# host of a .pst (--module, --descriptor, --port), so the e2e starts a package through the real `start` with a station built here.
+add_executable(paperboat_replacement_station replacement-station/main.cpp)
+target_link_libraries(paperboat_replacement_station PRIVATE paperboat::toolkit paperboat::core paperboat_warnings)
+target_compile_definitions(paperboat_replacement_station
+  PRIVATE PAPERBOAT_DESCRIPTOR="${CMAKE_CURRENT_SOURCE_DIR}/replacement-station/descriptor.toml")
 # Toolkit plugins (pb#352): two tiny ones, one built for another paperboat.
 if(PAPERBOAT_SHARED_LIBS)
   foreach(plugin good bad)
@@ -229,6 +249,14 @@ if(TARGET simplicial_new)
 endif()
 if(TARGET simplicial-engine)
   target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_TEST_CLI="$<TARGET_FILE:simplicial-engine>")
+endif()
+
+# local_only_test loads it into the page server it stops: a signal handler that allocates ends the server (#190)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_library(paperboat_signal_guard SHARED signal_guard.c)
+  target_link_libraries(paperboat_signal_guard PRIVATE ${CMAKE_DL_LIBS})
+  add_dependencies(paperboat_tests paperboat_signal_guard)
+  target_compile_definitions(paperboat_tests PRIVATE PAPERBOAT_SIGNAL_GUARD="$<TARGET_FILE:paperboat_signal_guard>")
 endif()
 
 # the signal test's own process: signals sent across the start of the paperboat it asks (paperboat#256)

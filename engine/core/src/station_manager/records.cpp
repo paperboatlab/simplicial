@@ -2,6 +2,10 @@
 
 #include "common.hpp"
 
+#ifndef _WIN32
+#include <sys/file.h>  // flock
+#endif
+
 namespace paperboat::core {
 
 using namespace station_manager_detail;
@@ -166,6 +170,18 @@ std::vector<RunningStation> StationManager::list_running_stations() {
     }
   }
 
+  // A station started from a .pst: the start record of the process that started it names the archive and digest it
+  // was unpacked from (its own record has the unpacked folder, one for every export of that name). A later start on a
+  // port replaces an earlier one, and a failed start has no station.
+  for (const auto& start : list_starting_stations()) {
+    if (start.state == "failed" || start.package_path.empty() || start.package_sha256.empty()) continue;
+    for (auto& b : result)
+      if (b.port == start.port) {
+        b.package_path = start.package_path;
+        b.package_sha256 = start.package_sha256;
+      }
+  }
+
   // Fallback probe for the station ports: the examples (51301..51310), then the next free numbers. Only in the
   // user's own session: with a runtime dir of its own (a sandbox's, a test's) what listens there is someone else's (#301).
   const char* own_dir = std::getenv("PAPERBOAT_RUNTIME_DIR");
@@ -226,15 +242,38 @@ fs::path StationManager::start_record_path(int pid) {
   return runtime_dir() / ("starting-" + std::to_string(pid) + ".json");
 }
 
-void StationManager::write_start_record(StartingStation& b) {
-  std::error_code ec;
+RuntimeLock::RuntimeLock(const std::string& name, std::chrono::seconds wait) {
+#ifndef _WIN32
+  fd_ = ::open((made_runtime_dir() / name).c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+  const auto until = std::chrono::steady_clock::now() + wait;
+  while (fd_ >= 0 && ::flock(fd_, LOCK_EX | LOCK_NB) != 0 && (errno == EWOULDBLOCK || errno == EINTR) &&
+         std::chrono::steady_clock::now() < until)
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+#else
+  (void)name;
+  (void)wait;
+#endif
+}
+
+RuntimeLock::~RuntimeLock() {
+#ifndef _WIN32
+  if (fd_ < 0) return;
+  ::flock(fd_, LOCK_UN);  // a child forked meanwhile may still hold the descriptor
+  ::close(fd_);
+#endif
+}
+
+namespace {
+
+// `b`, stamped now, as its record's text in `tmp`; false when it can't be written. A new start replaces what earlier
+// ones on its port left (a failure kept for its Install).
+bool stage_start_record(StartingStation& b, const fs::path& tmp) {
   made_runtime_dir();
   b.updated_at_ms = now_ms();
-  if (b.started_at_ms ==
-      0) {  // a new start: it replaces what earlier ones on its port left (a failure kept for its Install)
+  if (b.started_at_ms == 0) {
     b.started_at_ms = b.updated_at_ms;
-    for (const auto& old : list_starting_stations())
-      if (old.port == b.port && old.pid != b.pid) remove_start_record(old.pid);
+    for (const auto& old : StationManager::list_starting_stations())
+      if (old.port == b.port && old.pid != b.pid) StationManager::remove_start_record(old.pid);
   }
   json doc = {{"name", b.name},
               {"dir", b.dir.string()},
@@ -246,15 +285,31 @@ void StationManager::write_start_record(StartingStation& b) {
               {"updated_at_ms", b.updated_at_ms}};
   if (!b.error.empty()) doc["error"] = b.error;
   if (!b.missing.empty()) doc["missing"] = b.missing;
+  if (!b.package_path.empty()) doc["package_path"] = b.package_path.string();
+  if (!b.package_sha256.empty()) doc["package_sha256"] = b.package_sha256;
+  std::ofstream out(tmp);
+  if (!out) return false;
+  out << doc.dump() << '\n';
+  return true;
+}
+
+}  // namespace
+
+void StationManager::write_start_record(StartingStation& b) {
   // Written whole, then renamed into place: a reader never sees half a record.
   const fs::path path = start_record_path(b.pid);
   const fs::path tmp = path.string() + ".tmp";
-  {
-    std::ofstream out(tmp);
-    if (!out) return;
-    out << doc.dump() << '\n';
-  }
-  fs::rename(tmp, path, ec);
+  std::error_code ec;
+  if (stage_start_record(b, tmp)) fs::rename(tmp, path, ec);
+}
+
+void StationManager::claim_start_record(StartingStation& b) {
+  // linked into place, which fails where a record is: the started process may have written its own, a newer one
+  const fs::path path = start_record_path(b.pid);
+  const fs::path tmp = path.string() + ".claim.tmp";
+  std::error_code ec;
+  if (stage_start_record(b, tmp)) fs::create_hard_link(tmp, path, ec);
+  fs::remove(tmp, ec);
 }
 
 void StationManager::remove_start_record(int pid) {
@@ -299,6 +354,8 @@ std::vector<StartingStation> StationManager::list_starting_stations() {
         b.updated_at_ms = doc.value("updated_at_ms", int64_t{0});
         b.error = doc.value("error", "");
         b.missing = doc.value("missing", std::vector<std::string>{});
+        b.package_path = doc.value("package_path", "");
+        b.package_sha256 = doc.value("package_sha256", "");
       } catch (...) {
         b.pid = 0;  // unreadable: pruned below
       }
@@ -347,6 +404,7 @@ std::string StationManager::status_json(std::string_view filter) {
                 {"dir", b.dir.string()},
                 {"elapsed", std::round(static_cast<double>(now - b.started_at_ms) / 100.0) / 10.0}};
     if (!b.error.empty()) one["error"] = b.error;
+    if (b.error == kStationWaits) one["waits"] = true;
     if (!b.missing.empty()) one["missing"] = b.missing;
     list.push_back(std::move(one));
   }

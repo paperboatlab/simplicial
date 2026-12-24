@@ -1,4 +1,4 @@
-"""Every GitHub workflow parses as YAML (release.yml didn't after #125: a ': ' in a plain `run:` made it a mapping,
+"""Every GitHub workflow and composite action parses as YAML (release.yml didn't after #125: a ': ' in a plain `run:` made it a mapping,
 and GitHub then ran no job at all, a tag included), and every `uses:` is pinned to a commit SHA, its tag in a
 comment (#169): a moved tag never runs with the release's credentials. Dependabot moves the pins.
 `python3 scripts/check_workflows.py`; CI runs it."""
@@ -24,15 +24,17 @@ assert unpinned("      - uses: actions/checkout@v5\n    uses: o/r/.github/workfl
 assert not unpinned("  - uses: a/b@" + "0" * 40 + "  # v1\n  - uses: ./local\n  - { uses: 'a/b@" + "f" * 40 + "' }")
 
 bad = 0
-for f in sorted((Path(__file__).resolve().parent.parent / ".github" / "workflows").glob("*.y*ml")):
+root = Path(__file__).resolve().parent.parent / ".github"
+for f in sorted((root / "workflows").glob("*.y*ml")) + sorted((root / "actions").glob("*/action.y*ml")):
+    name, key = (f.name, "jobs") if f.parent.name == "workflows" else (f"{f.parent.name}/{f.name}", "runs")
     try:
         doc = yaml.safe_load(f.read_text())
-        if not isinstance(doc, dict) or not isinstance(doc.get("jobs"), dict) or not doc["jobs"]:
-            raise ValueError("no jobs")
+        if not isinstance(doc, dict) or not isinstance(doc.get(key), dict) or not doc[key]:
+            raise ValueError(f"no {key}")
         if loose := unpinned(f.read_text()):
             raise ValueError("pin these to a commit SHA, the tag in a comment: " + ", ".join(loose))
-        print(f"ok  {f.name}")
+        print(f"ok  {name}")
     except Exception as err:  # a scanner error, or a file that isn't a workflow
-        print(f"BAD {f.name}: {err}")
+        print(f"BAD {name}: {err}")
         bad += 1
 sys.exit(1 if bad else 0)

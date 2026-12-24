@@ -26,6 +26,18 @@ export const cantFindNotice = (
   ],
 });
 
+/** In E1's place in a shared hub, for a flow whose station is unpackaged (stationLink.unpackagedStation): the host's
+ *  alone, whether it runs for them or not. `command`: what the host runs to share it (stationLink.packCommand). */
+export const hostStationNotice = (made: StationRef, command: string | undefined, without: () => void): Notice => {
+  const only = say("simplicial.msg.host-only", { what: "use it" }).title;
+  return {
+    title: `${made.name} is an unpackaged station`,
+    text: [command ? `${only} To share it, the host runs:` : only],
+    ...(command ? { command } : {}),
+    actions: [{ label: "Open without a station", run: without }, { label: "Cancel" }],
+  };
+};
+
 /** In E1's place for a flow on the scratchpad, when another Simplicial's is on its port (#574). */
 export const otherScratchpadNotice = (file: string, port: number, without: () => void): Notice => {
   const { title, detail } = say("simplicial.msg.other-scratchpad", { port, file });
@@ -81,7 +93,7 @@ export const openStationNotice = (
 ): Notice => ({
   title: `Open ${st ? st.name : name}?`,
   text: [
-    `This window works on ${engine}. Switch it to ${st?.name ?? "that station"} (a new flow on its starter), or open it in a new window.`,
+    `This window works on ${engine}. Switch it to ${st?.name ?? "that station"} to see its page, or open it in a new window.`,
   ],
   actions: [
     { label: "Switch", primary: true, run: act.switch },

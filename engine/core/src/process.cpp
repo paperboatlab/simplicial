@@ -1,5 +1,6 @@
 #include "paperboat/core/process.hpp"
 #include "paperboat/toolkit/installer.hpp"
+#include "paperboat/toolkit/platform.hpp"
 
 #include <algorithm>
 #include <array>
@@ -44,28 +45,6 @@ void signal_handler(int sig) {
 
 using Env = std::vector<std::pair<std::string, std::string>>;
 
-// Build environment vector for execvpe / execve: `custom_env` first, then every inherited
-// variable it doesn't override.
-std::vector<std::string> prepare_env(const Env& custom_env) {
-  std::vector<std::string> env_strings;
-  std::vector<std::string> overridden;
-  for (const auto& [k, v] : custom_env) {
-    overridden.push_back(k);
-    env_strings.push_back(k + "=" + v);
-  }
-
-  if (environ) {
-    for (char** env = environ; *env != nullptr; ++env) {
-      std::string entry = *env;
-      auto eq = entry.find('=');
-      if (eq != std::string::npos && std::ranges::find(overridden, entry.substr(0, eq)) == overridden.end()) {
-        env_strings.push_back(entry);
-      }
-    }
-  }
-  return env_strings;
-}
-
 std::string trim_trailing_newlines(std::string_view s) {
   while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) {
     s.remove_suffix(1);
@@ -83,17 +62,26 @@ void process_buffer_lines(std::string& buffer, std::string_view stream_name, con
   }
 }
 
+// What a child is started with, worked out before the fork: a forked child of a threaded process must take no lock.
+struct Launch {
+  std::string program;  // args[0] found as a tool is (platform::find_tool); empty when there is none: exit 127
+  std::vector<std::string> env;
+};
+
+Launch launch_of(const std::vector<std::string>& args, const Env& env) {
+  return {platform::find_tool(args[0]).string(), platform::tool_environment(env)};
+}
+
 // In a forked child: move to `cwd`, then replace the process with `args`. Never returns.
-[[noreturn]] void exec_child(const std::vector<std::string>& args, const fs::path& cwd, const Env& env) {
+[[noreturn]] void exec_child(const std::vector<std::string>& args, const fs::path& cwd, Launch& launch) {
   if (!cwd.empty()) {
     std::error_code ec;
     fs::current_path(cwd, ec);
   }
 
-  std::vector<std::string> env_strings = prepare_env(env);
   std::vector<char*> envp;
-  envp.reserve(env_strings.size() + 1);
-  for (auto& s : env_strings) envp.push_back(s.data());
+  envp.reserve(launch.env.size() + 1);
+  for (auto& s : launch.env) envp.push_back(s.data());
   envp.push_back(nullptr);
 
   std::vector<char*> argv;
@@ -105,9 +93,9 @@ void process_buffer_lines(std::string& buffer, std::string_view stream_name, con
   // macOS has no execvpe: we are the forked child, so swap in the new environment and let
   // execvp search PATH
   environ = envp.data();
-  execvp(argv[0], argv.data());
+  execvp(launch.program.c_str(), argv.data());
 #else
-  execvpe(argv[0], argv.data(), envp.data());
+  execvpe(launch.program.c_str(), argv.data(), envp.data());
 #endif
   _exit(127);
 }
@@ -159,6 +147,7 @@ pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, con
   // forks meanwhile holds none of them, so it can't keep a pipe open past this one's end or its timeout
   if (!cloexec_pipe(pipe_out) || !cloexec_pipe(pipe_err) || (in && !cloexec_pipe(pipe_in))) return -1;
 
+  Launch launch = launch_of(args, env);
   pid_t pid = fork();
   if (pid < 0) {
     close(pipe_out[0]);
@@ -180,7 +169,7 @@ pid_t spawn_piped(const std::vector<std::string>& args, const fs::path& cwd, con
     close(pipe_out[1]);
     close(pipe_err[1]);
     close_inherited();
-    exec_child(args, cwd, env);
+    exec_child(args, cwd, launch);
   }
 
   close(pipe_out[1]);
@@ -234,8 +223,14 @@ void pump(Pipes pipes, const std::function<bool()>& before, const std::function<
     if (!after()) break;
   }
 
+  // What a child wrote just before it ended may still be in a pipe: read what is there, without waiting for the pipe's
+  // end, which a process it started can put off for good (#619). Bounded, as such a one may go on writing.
   for (std::size_t i = 0; i < 2; ++i) {
-    if (!closed[i]) close(owned[i]);
+    if (closed[i]) continue;
+    ssize_t n = 0;
+    for (int reads = 0; reads < 256 && (n = read(owned[i], buf.data(), buf.size())) > 0; ++reads)
+      on_data(static_cast<int>(i), {buf.data(), static_cast<std::size_t>(n)});
+    close(owned[i]);
   }
 }
 
@@ -405,6 +400,7 @@ int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::
                                 const fs::path& log_file) {
   if (args.empty()) return -1;
 
+  Launch launch = launch_of(args, env);
   pid_t pid = fork();
   if (pid < 0) return -1;
   if (pid > 0) {
@@ -439,7 +435,7 @@ int ProcessRunner::run_detached(const std::vector<std::string>& args, const fs::
   }
   close_inherited();  // nothing else is inherited: a server's listening socket would outlive it in the detached process
 
-  exec_child(args, cwd, env);
+  exec_child(args, cwd, launch);
 }
 
 bool ProcessRunner::is_alive(int pid) {

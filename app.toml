@@ -1,0 +1,13 @@
+# What Paperboat knows of this app (paperboat docs/technical/config.md, "app.toml"): app.toml in the release archive,
+# and beside the app's entry in the package index. commands lists the first words of commands.toml, hosts the kinds of
+# addons.toml.
+name = "simplicial"
+label = "Simplicial"
+description = "Visual flow, station and block-diagram simulation"
+launch = "bin/simplicial"
+port = 30471
+runtimes = []
+commands = ["station", "run", "build", "deps", "check", "pack", "new", "open", "toolkit", "library"]
+hosts = ["toolkit", "subsystem-library"]
+opens = ["psf", "pst"]
+views = ["pbr"]

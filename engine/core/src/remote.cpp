@@ -291,15 +291,8 @@ fs::path control_socket() { return platform::runtime_dir() / "control.sock"; }
 
 // paperboatd: $PAPERBOATD, else on PATH (beside `paperboat`).
 std::string daemon_path() {
-  if (!env("PAPERBOATD").empty()) return env("PAPERBOATD");
-  const std::string path = env("PATH");
-  for (std::size_t at = 0; at <= path.size();) {
-    const std::size_t end = std::min(path.find(':', at), path.size());
-    const fs::path p = fs::path(path.substr(at, end - at)) / "paperboatd";
-    if (access(p.c_str(), X_OK) == 0) return p.string();
-    at = end + 1;
-  }
-  return "";
+  if (const std::string named = platform::tool_env("PAPERBOATD"); !named.empty()) return named;
+  return platform::find_tool("paperboatd").string();
 }
 
 int connect_unix(const fs::path& path) {
@@ -342,38 +335,43 @@ bool write_all(int fd, std::string_view data) {
   return true;
 }
 
-// Exactly n bytes; false on a closed socket, or when `give_up` says so (polled every 100 ms).
+// The most a runtime's frame or a line of paperboatd's may hold: whatever sends more is broken (#189).
+constexpr std::size_t kMaxFrame = std::size_t{256} << 20;
+
+// What there is, up to n bytes; 0 on a closed socket, or when `give_up` says so (polled every 100 ms).
 template <class GiveUp>
-bool read_all(int fd, char* out, std::size_t n, GiveUp give_up) {
-  while (n > 0) {
+std::size_t read_some(int fd, char* out, std::size_t n, GiveUp give_up) {
+  for (;;) {
     pollfd p{fd, POLLIN, 0};
     if (const int r = ::poll(&p, 1, 100); r <= 0) {
-      if (r < 0 && errno != EINTR) return false;
-      if (give_up()) return false;
+      if ((r < 0 && errno != EINTR) || give_up()) return 0;
       continue;
     }
     const ssize_t r = ::recv(fd, out, n, 0);
-    if (r <= 0) return false;
-    out += r;
-    n -= static_cast<std::size_t>(r);
+    return r > 0 ? static_cast<std::size_t>(r) : 0;
   }
-  return true;
 }
 
-bool read_all_by(int fd, char* out, std::size_t n, Clock::time_point deadline) {
-  return read_all(fd, out, n, [&] { return Clock::now() > deadline; });
+// Exactly n bytes; false as read_some's 0.
+template <class GiveUp>
+bool read_all(int fd, char* out, std::size_t n, GiveUp give_up) {
+  while (n > 0) {
+    const std::size_t r = read_some(fd, out, n, give_up);
+    if (r == 0) return false;
+    out += r;
+    n -= r;
+  }
+  return true;
 }
 
 bool read_line_by(int fd, std::string& line, Clock::time_point deadline) {
   line.clear();
   for (char c;;) {
-    if (!read_all_by(fd, &c, 1, deadline)) return false;
+    if (!read_all(fd, &c, 1, [&] { return Clock::now() > deadline; })) return false;
     if (c == '\n') return true;
     line += c;
   }
 }
-
-json parse_control_line(const std::string& line) { return json::parse(line, nullptr, false); }
 
 // paperboatd, started as the CLI starts it when nobody listens.
 int open_control() {
@@ -420,7 +418,7 @@ class StartupEvents {
       }
       const auto deadline = Clock::now() + 1s;  // progress is optional; do not hold up the acquire
       for (std::string line; read_line_by(fd_, line, deadline);) {
-        const json message = parse_control_line(line);
+        const json message = json::parse(line, nullptr, false);
         if (message.is_object() && message.contains("event")) event(message);
         if (!message.is_object() || message.value("id", -1LL) != 1) continue;
         if (!message.value("ok", false)) {
@@ -500,7 +498,7 @@ class StartupEvents {
       for (std::size_t at; (at = pending.find('\n')) != std::string::npos;) {
         const std::string line = pending.substr(0, at);
         pending.erase(0, at + 1);
-        const json message = parse_control_line(line);
+        const json message = json::parse(line, nullptr, false);
         if (message.is_object() && message.contains("event")) {
           try {
             event(message);
@@ -621,6 +619,7 @@ struct RemoteRuntime::State {
   std::string runtime;
   fs::path project;
   std::string file;
+  std::function<void()> before_code;
   int port = 0;
   std::mutex mutex;  // one request in flight
   int control = -1;  // paperboatd: the lease lives as long as this connection
@@ -628,18 +627,29 @@ struct RemoteRuntime::State {
   int generation = 0;
   long long next_id = 1;
   json lease;
-  std::string body;  // the last frame read, as sent
+  std::string body;    // the last frame read, as sent
+  std::string unread;  // what came from paperboatd after the last line taken
 
   // acquire may pull the image: 30 minutes by default
   json control_call(const std::string& op, const json& args, std::chrono::seconds wait = 30min) {
     const long long id = next_id++;
     if (!write_all(control, json{{"id", id}, {"op", op}, {"args", args}}.dump() + "\n"))
       throw std::runtime_error("paperboatd went away");
-    std::string line;
     const auto deadline = Clock::now() + wait;
-    for (;;) {
-      if (!read_line_by(control, line, deadline)) throw std::runtime_error("paperboatd went away");
-      const json m = parse_control_line(line);
+    for (std::size_t seen = 0;;) {
+      const std::size_t end = unread.find('\n', seen);
+      if (end == std::string::npos) {
+        seen = unread.size();
+        if (seen > kMaxFrame) broken("paperboatd");
+        char block[4096];
+        const std::size_t n = read_some(control, block, sizeof block, [&] { return Clock::now() > deadline; });
+        if (n == 0) throw std::runtime_error("paperboatd went away");
+        unread.append(block, n);
+        continue;
+      }
+      const json m = json::parse(unread.substr(0, end), nullptr, false);
+      unread.erase(0, end + 1);
+      seen = 0;
       if (!m.is_object() || m.value("id", -1LL) != id) continue;  // an event
       if (!m.value("ok", false)) throw std::runtime_error("paperboatd: " + m.value("error", "refused " + op));
       return m["result"];
@@ -650,6 +660,13 @@ struct RemoteRuntime::State {
     if (sock >= 0) ::close(sock);
     if (control >= 0) ::close(control);
     sock = control = -1;
+    unread.clear();
+  }
+
+  // What `who` sends is past all reading: its connection goes, and the next instance starts the runtime again.
+  [[noreturn]] void broken(const std::string& who) {
+    close_all();
+    throw std::runtime_error(who + " sent more than 256 MiB in one reply");
   }
 
   bool read_frame(json& out, const std::function<bool()>& give_up) {
@@ -657,6 +674,7 @@ struct RemoteRuntime::State {
     if (!read_all(sock, reinterpret_cast<char*>(len), 4, give_up)) return false;
     const std::uint32_t n =
         std::uint32_t{len[0]} | std::uint32_t{len[1]} << 8 | std::uint32_t{len[2]} << 16 | std::uint32_t{len[3]} << 24;
+    if (n > kMaxFrame) broken(runtime);
     body.assign(n, '\0');
     if (!read_all(sock, body.data(), n, give_up)) return false;
     out = json::parse(body, nullptr, false);
@@ -676,6 +694,7 @@ struct RemoteRuntime::State {
   // Lease the runtime, wait for its hello, load the domain file.
   Def start() {
     close_all();
+    if (before_code) before_code();
     control = open_control();
     int start_pid = 0;
     if (port > 0) {
@@ -708,6 +727,7 @@ struct RemoteRuntime::State {
     ++generation;
     std::cerr << runtime << " " << hello["runtime"].value("version", "") << " on " << lease.value("backend", "") << " ("
               << lease.value("instance", "") << ")" << std::endl;
+    if (before_code) before_code();
     request("load", {{"path", file}}, nullptr);
     return Def::parse(body).value("result", Def::object());  // its definitions in the file's order
   }
@@ -757,10 +777,13 @@ struct RemoteRuntime::State {
   }
 };
 
-RemoteRuntime::RemoteRuntime(std::string runtime, fs::path project, std::string file, int port) : state_(new State) {
+RemoteRuntime::RemoteRuntime(std::string runtime, fs::path project, std::string file, std::function<void()> before_code,
+                             int port)
+    : state_(new State) {
   state_->runtime = std::move(runtime);
   state_->project = std::move(project);
   state_->file = std::move(file);
+  state_->before_code = std::move(before_code);
   state_->port = port;
   try {
     std::lock_guard lock(state_->mutex);
@@ -833,7 +856,7 @@ void RemoteRuntime::drop(const Instance& instance) noexcept {
 #else  // _WIN32: no runtimes yet (pb#438 phase 8)
 
 struct RemoteRuntime::State {};
-RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, int) : state_(nullptr) {
+RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, std::function<void()>, int) : state_(nullptr) {
   throw std::runtime_error("Julia and Python stations need Linux or macOS; Windows has no runtime for them");
 }
 RemoteRuntime::~RemoteRuntime() = default;
@@ -1069,15 +1092,21 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
     const std::string domain = tk::descriptor_domain(read_text(descriptor));
     if (domain.empty())
       throw std::runtime_error(descriptor.string() + ": needs a `domain`, the package its types join");
-    int port = manifest.port;
-    for (int i = 0; i + 1 < argc; ++i)
-      if (std::string_view(argv[i]) == "--port") {
-        try {
-          port = std::stoi(argv[i + 1]);
-        } catch (...) {
-        }
-      }
-    RemoteRuntime runtime(manifest.language, dir, manifest.run, port);
+    // A start nobody asked for loads the station's code only as it was at the last asked one, however late the load
+    // is; an asked start is remembered as it loads, its packages in place.
+    const char* how = std::getenv(kStartEnv);
+    const std::string start = how ? how : "";
+    bool started = false;
+    const auto before_code = [&] {
+      StationManager::drop_python_caches(dir);  // only sources that can be read run
+      if (start == "by-itself" && !StationManager::starts_by_itself(dir)) throw std::runtime_error(kStationWaits);
+      if (start == "asked" && !started) StationManager::remember_start(dir);
+    };
+    // a page waits for a station that serves: not for a headless run, nor for a listing of the blocks
+    const Options asked = parse_options(argc, argv, manifest.port);
+    RemoteRuntime runtime(manifest.language, dir, manifest.run, before_code,
+                          asked.run || asked.catalog ? 0 : asked.port);
+    started = true;
 #ifndef _WIN32
     running = &runtime;
 #endif

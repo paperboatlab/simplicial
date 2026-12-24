@@ -90,6 +90,9 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
    the speed drop first, and gives way only at tight; here it takes the line's room */
 .run-player .notch-error { flex: 1; }
 .run-player .key[aria-pressed="true"] { color: var(--accent-text); }
+/* a watched run: "after" and the disc of the person whose run is first, at rest too (the kit leads with the disc) */
+.run-ahead { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--text-muted); font: var(--size-meta) var(--font-mono); }
+.run-state.after + .notch-mark .notch-key > .pb-person { order: 1; }
 .run-player .select-wrap { flex: none; min-width: 66px; }  /* wider for a custom speed (12.35×): never cut */
 /* the speed a step further from the line than the notch's gap: 16 px (--space-4), its thumb never at the well */
 .run-player .run-speed > .select-wrap { margin-inline-start: var(--space-2); }
@@ -263,10 +266,31 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .fit small { grid-column: 1; font-size: var(--size-2xs); color: var(--text-muted); }
 .fit > :last-child { grid-row: 1 / 3; grid-column: 2; }
 .splash-more { position: fixed; left: 50%; top: calc(50% + 120px); transform: translateX(-50%); z-index: 5; }
+.splash-stage:has(~ .splash-waits) .splash-say { color: var(--text); }  /* a station that waits is no failure */
 
 /* the one file workflow: the Start page in the bay's card while no file is open; the Flow's head names the file (no
    document field in the bar's centre); the picker's preview of a flow or a station */
 .bay > .start-card { flex: 1; min-height: 0; display: flex; }
+/* The station page (StationPage.tsx), on the kit's Start classes: the station, its two keys, what it provides, Start's own keys; the flows and the recent lists at the right */
+.station-page h2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.station-where { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 14px; min-width: 0; font: var(--size-sm) var(--font-sans); }
+.station-where.mono { align-items: center; font: var(--size-2xs) var(--font-mono); }
+.station-where > span { min-width: 0; }
+.station-where.mono > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.station-where .pb-icon { flex: none; }
+.station-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px -6px; }
+.station-provides { margin-top: 28px; }
+.station-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.station-open { margin-top: 24px; }
+.station-open .station-keys { margin-bottom: 0; }
+.station-flowhead { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.station-flowhead .start-glab { flex: 1; margin: 0; }
+.station-end { display: inline-flex; align-items: center; gap: 8px; }
+.station-page .start-none { margin: 4px 0 0; }
+/* a file row's warning (the kit's .file-warn, "x not found") never takes the room of the file's name: at most two fifths of
+   the row, the rest an ellipsis (its title has it whole). The name is cut to what is left of the row, so a long warning
+   would leave it "s…psf". */
+.file-row .file-warn { flex: 0 1 auto; max-width: 40%; }
 /* an example's window (paperboat#75): the kit's banner card at the bay's top, a gutter in like the page; its ring of
    ground a gutter wide (concentric with the bay) hides the page above, sliding up behind it */
 .bay > .example-banner, .bay > [data-help] > .example-banner { margin-bottom: var(--gutter); position: relative; z-index: 1; box-shadow: 0 0 0 var(--gutter) var(--surface-ground); }
@@ -283,6 +307,10 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .lib-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .lib-cards { flex: 1; min-height: 0; overflow: auto; padding: 4px 2px 12px; margin-top: 8px; }
 .lib-empty { margin: 24px 2px; font-size: var(--size-sm); color: var(--text-muted); }
+/* Toolkits in a shared hub: the host's to change */
+.host-only { display: contents; }
+.host-only .seg button:disabled { opacity: 0.45; cursor: default; }
+.host-only-why { margin: 0; color: var(--text-muted); font-size: var(--size-2xs); }
 .lib-absent { max-width: 720px; display: flex; flex-direction: column; gap: var(--gutter); }
 .lib-foot { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 2px 12px; border-top: 1px solid var(--line); font-size: var(--size-meta); color: var(--text-muted); }
 .lib-foot .kbd { margin-right: 4px; }
@@ -323,3 +351,16 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 .flow-peer-pointer::before { content: ""; position: absolute; width: 9px; height: 9px; border-radius: 50%; left: -4.5px; top: -4.5px; background: currentColor; box-shadow: 0 0 0 1px var(--surface); }
 .flow-peer-pointer > span { position: absolute; left: 6px; top: 3px; white-space: nowrap; border: 1px solid; border-radius: var(--radius-sm); background: var(--surface-raised); padding: 1px 5px; font: 600 var(--size-xs) var(--font-sans); }
 @media (prefers-reduced-motion: no-preference) { .flow-peer-pointer { transition: transform 90ms linear; } }
+
+/* From series' card: its file's signals and a picture of the one picked, across both columns of the params */
+.series-file { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; max-width: 260px; }
+/* the picker is a popup's width by itself: here it is the card's */
+.series-file .pb-results-picker { width: auto; grid-template-columns: minmax(0, 1fr); }
+.series-file .pb-results-picker ul { max-height: 130px; overflow: auto; }
+.series-note { margin: 0; font: var(--size-2xs) var(--font-sans); color: var(--text-muted); }
+.series-note.warn { color: var(--text); }
+.series-signal { margin: 0; font: var(--size-2xs) var(--font-mono); }
+/* the file's row has the card's width: its label, then a field that takes the rest, so a path reads */
+.series-row { display: contents; }
+.series-row > .param-field { justify-self: stretch; }
+.series-row .param-well.text { flex: 1; width: auto; min-width: 0; }

@@ -697,7 +697,7 @@ TEST_CASE("a remote startup reads events off the lease and releases it normally"
   std::string station_error;
   std::jthread station_thread([&] {
     try {
-      remote = std::make_unique<paperboat::core::RemoteRuntime>("python", home, "station.py", station_port);
+      remote = std::make_unique<paperboat::core::RemoteRuntime>("python", home, "station.py", nullptr, station_port);
     } catch (const std::exception& error) {
       station_error = error.what();
     }
@@ -975,5 +975,60 @@ TEST_CASE("the station follows a running paperboatd: subscribes, and passes each
   REQUIRE(got.size() == 1);
   CHECK(got[0]["added"] == json{{{"name", "mpc"}, {"version", "0.1.2"}}});
   CHECK(got[0]["from"] == "terminal");
+  fs::remove_all(dir);
+}
+
+// A runtime that claims a reply past what a frame may hold is broken: refused before anything that size is made (#189).
+// paperboatd's reply comes in two pieces, the first with an event before it: the control socket is read in blocks.
+TEST_CASE("a runtime's frame over the cap is refused as a broken runtime", "[remote]") {
+  const fs::path dir = fs::temp_directory_path() / ("simplicial-cap-" + std::to_string(::getpid()));
+  fs::create_directories(dir);
+  const char* had = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  const std::string before = had ? had : "";
+  ::setenv("PAPERBOAT_RUNTIME_DIR", dir.c_str(), 1);
+  const auto listen_at = [](const fs::path& path) {
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    std::memcpy(addr.sun_path, path.c_str(), path.string().size() + 1);
+    REQUIRE(::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+    REQUIRE(::listen(fd, 1) == 0);
+    return fd;
+  };
+  const int control = listen_at(dir / "control.sock"), runtime = listen_at(dir / "runtime.sock");
+  {
+    // a paperboatd and a runtime of the test's own: the lease, the hello, then a length of 257 MiB
+    std::jthread fake([&] {
+      char in[4096];
+      const int daemon = ::accept(control, nullptr, nullptr);
+      (void)::recv(daemon, in, sizeof in, 0);  // acquire
+      const std::string reply =
+          "{\"event\":\"x\"}\n" +
+          json{{"id", 1}, {"ok", true}, {"result", {{"ipc", dir.string()}, {"id", "l1"}}}}.dump() + "\n";
+      (void)::send(daemon, reply.data(), 20, 0);
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      (void)::send(daemon, reply.data() + 20, reply.size() - 20, 0);
+      const int station = ::accept(runtime, nullptr, nullptr);
+      const auto length = [&](std::size_t n) {  // u32, little endian
+        const char bytes[] = {static_cast<char>(n), static_cast<char>(n >> 8), static_cast<char>(n >> 16),
+                              static_cast<char>(n >> 24)};
+        (void)::send(station, bytes, sizeof bytes, 0);
+      };
+      const std::string hello = R"({"type": "hello", "runtime": {"version": "0"}})";
+      length(hello.size());
+      (void)::send(station, hello.data(), hello.size(), 0);
+      (void)::recv(station, in, sizeof in, 0);  // load
+      length(std::size_t{257} << 20);
+      ::close(station);
+      ::close(daemon);
+    });
+    CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", dir, "station.py"); }(), ContainsSubstring("256 MiB"));
+    ::shutdown(control, SHUT_RDWR);  // nobody came: the fake's accept ends
+    ::shutdown(runtime, SHUT_RDWR);
+  }
+  ::close(control);
+  ::close(runtime);
+  if (before.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");  // as it was, for the tests after this one
+  else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
   fs::remove_all(dir);
 }

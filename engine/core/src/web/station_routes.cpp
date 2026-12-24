@@ -1,6 +1,7 @@
 #include "page_server.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -34,13 +35,54 @@ fs::path start_log(int port) {
   return platform::runtime_dir() / ("simplicial-station-" + std::to_string(port) + ".log");
 }
 
+bool sha256_text(const std::string& value) {
+  return value.size() == 64 && std::ranges::all_of(value, [](unsigned char c) { return std::isxdigit(c); });
+}
+
+bool same_sha256(const std::string& a, const std::string& b) {
+  return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](unsigned char x, unsigned char y) {
+           return std::tolower(x) == std::tolower(y);
+         });
+}
+
+// The port of the host that runs the package at `package` with this digest already (a live host, or one starting), else
+// 0: a package is one host, the one its path and digest name (hubs::found matches a host to a package the same way).
+int running_host(const fs::path& package, const std::string& sha256) {
+  std::error_code ec;
+  const fs::path wanted = fs::weakly_canonical(package, ec);
+  if (ec) return 0;
+  const auto same = [&](const fs::path& at, const std::string& digest) {
+    std::error_code each;
+    return !at.empty() && same_sha256(digest, sha256) && fs::weakly_canonical(at, each) == wanted && !each;
+  };
+  for (const auto& host : StationManager::list_running_stations())
+    if (same(host.package_path, host.package_sha256)) return host.port;
+  for (const auto& start : StationManager::list_starting_stations())
+    if (start.state != "failed" && start.port > 0 && same(start.package_path, start.package_sha256)) return start.port;
+  return 0;
+}
+
+// The record of the `start` just launched as `pid`: its port, and a package's path and digest, are taken from now on,
+// while it unpacks and builds (#655).
+void claim(StartingStation start, int pid) {
+  start.pid = pid;
+  start.state = "starting";
+  start.stage = "prepare";
+  start.started_at_ms = 0;
+  start.error.clear();
+  start.missing.clear();
+  StationManager::claim_start_record(start);
+}
+
 }  // namespace
 
 // A flow's station (plans/2026-11-26_12-55_psf_pst_rework.md), for this computer only:
 // GET /__paperboat/station/find?hub=&path=<psf> (or &name=&version=): where it is (hubs::find);
 // POST /__paperboat/station/start?hub=&path=<pst or station folder> (or ?name=&version=, an installed one), from
 // the page: `paperboat start` it on a free port, in the background, and answer {port, url} (the page then waits on
-// /__paperboat/status); GET /__paperboat/station/log?port=: what a start the page asked for wrote.
+// /__paperboat/status), or, for a .pst already running (its path and digest), that host's, or {waits} for a station
+// that waits for a person (&asked=1: they asked); GET /__paperboat/station/
+// log?port=: what a start the page asked for wrote.
 ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequestPtr& request, const std::string& cli) {
   const std::string id = query(request->uri, "hub"), rel = query(request->uri, "path");
   const std::string name = query(request->uri, "name"), version = query(request->uri, "version");
@@ -129,7 +171,8 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
             {platform::exe_path().string(), "start", installing.dir.string(), "--port", std::to_string(port)}, {}, {},
             start_log(port));
         if (pid <= 0) return fail("can't start " + installing.name);
-        StationManager::remove_start_record(installing.pid);  // the new start writes its own
+        claim(installing, pid);
+        StationManager::remove_start_record(installing.pid);
         busy = false;
       } catch (const std::exception& err) {
         fail(std::string("the install stopped: ") + err.what());
@@ -141,25 +184,77 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
   if (request->method != "POST" || !from_page(request))
     return refuse(405, say("simplicial.msg.post-from-page", {{"what", " starts a station"}}));
   fs::path target;
+  std::string package_sha256;
   if (!root.empty()) {
-    const auto at = hubs::inside(root, rel);
+    // "." is the folder itself: a station's folder opened as the window's folder, its flow in it
+    const auto at = rel == "." ? std::optional(fs::weakly_canonical(root, ec)) : hubs::inside(root, rel);
     if (!at ||
         !(at->extension() == ".pst" ? fs::is_regular_file(*at, ec) : fs::is_regular_file(*at / "station.toml", ec)))
       return refuse(400, say("simplicial.msg.not-a-station"));
     target = *at;
-    if (target.extension() == ".pst") workspace::remember("file", target, id);
+    if (target.extension() == ".pst") {
+      const auto packages = hubs::stations({target});
+      if (packages.size() != 1 || !sha256_text(packages.front().sha256))
+        return refuse(400, say("simplicial.msg.not-a-station"));
+      package_sha256 = packages.front().sha256;
+      const std::string requested_sha256 = query(request->uri, "sha256");
+      if (!requested_sha256.empty() && !sha256_text(requested_sha256))
+        return refuse(400, say("simplicial.msg.request", {{"why", "a SHA-256 package digest"}}));
+      if (!requested_sha256.empty() && !same_sha256(requested_sha256, package_sha256))
+        return respond(409, "text/plain; charset=utf-8",
+                       "The selected package changed while it was opening. Choose the current package again.");
+      workspace::remember("file", target, id);
+    } else if (!query(request->uri, "sha256").empty()) {
+      return refuse(400, say("simplicial.msg.request", {{"why", "a digest only for a .pst package"}}));
+    }
   } else {
     const json f = hubs::find({}, "", name, version, hubs::elsewhere());
     if (!f.contains("found") || f["found"]["where"] != "installed")
       return refuse(404, say("simplicial.msg.no-installed-station", {{"name", name}}));
     target = f["found"].value("path", "");
   }
+  // `asked=1`: a person pressed Start or Run. Without it a flow was opened, and a station written in code starts only
+  // when it is what a person started here before; else the page is told that it waits (by_itself.cpp).
+  const bool asked = query(request->uri, "asked") == "1";
+  if (!asked && target.extension() != ".pst" && !StationManager::starts_by_itself(target)) {
+    json waits{{"waits", true}, {"changed", StationManager::changed_since_start(target)}};
+    if (const std::string out = StationManager::link_leading_out(target); !out.empty()) waits["out"] = out;
+    return respond(200, "application/json", waits.dump());
+  }
+  // from here to the new start's record, one start at a time: two that arrive together never get one port, nor one
+  // package two hosts
+  static std::mutex starting;  // where there is no file lock (Windows)
+  const std::lock_guard here{starting};
+  const RuntimeLock ports("ports.lock");
+  // the package opened again, from this window or another: its host is running, so it is that one, never another
+  if (!package_sha256.empty())
+    if (const int running = running_host(target, package_sha256); running > 0)
+      return respond(200, "application/json",
+                     json{{"port", running}, {"url", "ws://localhost:" + std::to_string(running)}}.dump());
   const int port = StationManager::find_free_port(51301, 51399);
   if (port <= 0) return refuse(503, say("simplicial.msg.no-station-port"));
-  const int pid = ProcessRunner::run_detached(
-      {platform::exe_path().string(), "start", target.string(), "--port", std::to_string(port)}, {}, {},
-      start_log(port));
+  std::vector<std::pair<std::string, std::string>> env;
+  if (!package_sha256.empty()) env.emplace_back("PAPERBOAT_START_PACKAGE_SHA256", package_sha256);
+  std::vector<std::string> argv = {platform::exe_path().string(), "start", target.string(), "--port",
+                                   std::to_string(port)};
+  // A package that would be built on this computer waits too. An example doesn't, and only this server may know the
+  // folder is one (`paperboat example open` started it there): `paperboat start` mustn't look again.
+  if (!asked && !examples::shipped(target)) argv.emplace_back("--by-itself");
+  const int pid = ProcessRunner::run_detached(argv, {}, env, start_log(port));
   if (pid <= 0) return refuse(500, say("simplicial.msg.cant-start", {{"name", target.filename().string()}}));
+  std::error_code dir_ec;
+  claim({.name = (fs::is_directory(target, dir_ec) ? target.filename() : target.stem()).string(),
+         .dir = target,
+         .port = port,
+         .pid = pid,
+         .state = {},
+         .stage = {},
+         .started_at_ms = 0,
+         .updated_at_ms = 0,
+         .error = {},
+         .package_path = package_sha256.empty() ? fs::path{} : target,
+         .package_sha256 = package_sha256},
+        pid);
   return respond(200, "application/json",
                  json{{"port", port}, {"url", "ws://localhost:" + std::to_string(port)}}.dump());
 }

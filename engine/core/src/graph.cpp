@@ -190,6 +190,8 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
   // or an in-memory graph without a file keeps the station's directory.
   const std::filesystem::path flow_dir = graph.value("flow_dir", std::string{});
   const auto& file_base = flow_dir.empty() ? catalog.dir : flow_dir;
+  if (!flow_dir.empty() && !HubOnly::allows(flow_dir))
+    throw GraphError("this flow is not in the hub, and a shared hub's station runs only the hub's flows");
 
   // The sheet's flow type (#9): each block must work in it.
   if (auto mismatch = toolkit::flow_mismatch(graph, catalog)) throw GraphError(mismatch->node, mismatch->message);
@@ -241,8 +243,14 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
         params[p.id] = number_param(given, p.id, p.default_value);  // a boolean reads as 1 or 0
       } else {
         text[p.id] = given.value(p.id, p.default_text);
-        if (p.type == "file" && !text[p.id].empty() && std::filesystem::path(text[p.id]).is_relative())
-          text[p.id] = (file_base / text[p.id]).lexically_normal().string();
+        if (p.type == "file" && !text[p.id].empty()) {
+          const std::string written = text[p.id];
+          if (std::filesystem::path(written).is_relative())
+            text[p.id] = (file_base / written).lexically_normal().string();
+          if (!HubOnly::allows(text[p.id]))
+            throw GraphError(node.id, node.id + ": " + written +
+                                          " is not in the hub, and a shared hub's station uses only the hub's files");
+        }
       }
     }
     // A magic block's ports are those of its form.
@@ -299,6 +307,10 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
       // outputs (a Switch) is an ordinary block instead, sampled on its first output.
       if (node.entry->from && node.entry->from->make)
         node.monitor = made([&] { return node.entry->make(params, text); });
+      if (const auto* recorder = dynamic_cast<const toolkit::SeriesRecorder*>(node.monitor.get())) {
+        node.records = recorder->recording();
+        if (node.records->name.empty()) node.records->name = node.id;
+      }
     } else if (toolkit::has_step_ports(def)) {
       if (!node.entry->from || !node.entry->from->make_step) {
         if (!commented_out) throw GraphError(node.id, "no implementation for step block type: " + type);
@@ -319,6 +331,20 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     node.text = std::move(text);
     ids.push_back(node.id);
     out.nodes.emplace(node.id, std::move(node));
+  }
+
+  // What To series blocks record are signals of the run's results: each name once, and no other block's
+  std::map<std::string, std::string, std::less<>> recorded;
+  for (const auto& id : ids) {
+    const auto& node = out.nodes.at(id);
+    if (!node.records || node.commented) continue;
+    const std::string& name = node.records->name;
+    const auto per_input = out.nodes.find(name.substr(0, name.find('.')));
+    if (name != id &&
+        (out.nodes.contains(name) || (per_input != out.nodes.end() && per_input->second.def.sample_per_input)))
+      throw GraphError(id, id + ": \"" + name + "\" is what another block's samples are called: pick another name");
+    if (const auto [at, fresh] = recorded.emplace(name, id); !fresh)
+      throw GraphError(id, "To series blocks " + at->second + " and " + id + " both record \"" + name + "\"");
   }
 
   // Each story becomes a step node of its own.

@@ -1,7 +1,10 @@
 // A run's results (results.hpp, simplicial#465): its samples, messages and what made it, written as they come into a
 // results file (paperboat::pbr) in the folder form in the engine's cache, and zipped where --results asks.
+#include "paperboat/core/examples.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/write_failure.hpp"
+#include "paperboat/core/run.hpp"
+#include "web/page_server.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -17,6 +20,7 @@
 #include <optional>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <thread>
 #include <tuple>
 #include <utility>
@@ -229,6 +233,12 @@ std::string source_path(const fs::path& file, const fs::path& base) {
   return rel.generic_string();
 }
 
+bool canonical_sha256(std::string_view hash) {
+  return hash.size() == 71 && hash.starts_with("sha256:") && std::all_of(hash.begin() + 7, hash.end(), [](char c) {
+           return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+         });
+}
+
 // Where a source is copied: sources/ and its path without its . and .. names
 std::string copy_path(const std::string& path) {
   std::string out = "sources";
@@ -242,11 +252,11 @@ std::string copy_path(const std::string& path) {
   return out;
 }
 
-// The folder `.malachite/` marks a hub: the nearest above `from`, else `from` itself
+// `.paperboat/hub.toml` marks a hub (not bare `.paperboat/`, which `$HOME/.paperboat/stations` also uses): the nearest above `from`, else `from` itself
 fs::path hub_or_folder(const fs::path& from) {
   std::error_code ec;
   for (fs::path d = from; !d.empty(); d = d.parent_path()) {
-    if (fs::is_directory(d / ".malachite", ec)) return d;
+    if (fs::is_regular_file(d / ".paperboat" / "hub.toml", ec)) return d;
     if (d == d.parent_path()) break;
   }
   return from;
@@ -284,7 +294,12 @@ std::optional<FileHash> file_hash(const fs::path& path) {
 
 }  // namespace
 
-fs::path results_spool_dir() { return toolkit::paperboat_home() / "cache" / "simplicial" / "runs"; }
+fs::path share_home() { return env("PAPERBOAT_SHARE_HOME"); }
+
+fs::path results_spool_dir() {
+  const fs::path share = share_home();
+  return (share.empty() ? toolkit::paperboat_home() : share) / "cache" / "simplicial" / "runs";
+}
 
 std::optional<fs::path> results_target_from_env() {
   const std::string target = env("PAPERBOAT_RESULTS");
@@ -327,6 +342,15 @@ struct RunResults::State {
   };
   std::map<std::uint32_t, Series> series;
   std::vector<Table> tables;
+  // A To series block (run.recorded): its samples are the signal `name`, and `file`, when set, holds that signal alone
+  struct Recorded {
+    std::string name = {}, unit = {}, interpolation = {}, file = {};
+    std::vector<std::int64_t> shape = {};  // empty: a number
+    std::vector<std::string> labels = {};
+  };
+  std::map<std::string, Recorded, std::less<>> recorded;  // by node
+  std::vector<std::string> warnings;  // the files that were not written, and why
+  bool files_said = false;
   // a table not yet written: the series sampled at its first time, until a sample of another time or one of them again
   struct Pending {
     double t = 0;
@@ -353,16 +377,20 @@ struct RunResults::State {
 
   // ---- what made the run ----
 
+  static pbr::Value origin() {
+    pbr::Value o;
+    o.set("app", "simplicial");
+    o.set("app_version", PAPERBOAT_VERSION);
+    o.set("engine_version", PAPERBOAT_VERSION);
+    // Paperboat's own, when the command that asked for the run said it (PAPERBOAT_VERSION is this engine's there)
+    if (const std::string pb = env("PAPERBOAT_PLATFORM_VERSION"); !pb.empty()) o.set("paperboat_version", pb);
+    return o;
+  }
+
   pbr::Value manifest() {
     pbr::Value m;
     m.set("created", pbr::Value::datetime(wall_text(started, false)));
-    pbr::Value origin;
-    origin.set("app", "simplicial");
-    origin.set("app_version", PAPERBOAT_VERSION);
-    origin.set("engine_version", PAPERBOAT_VERSION);
-    // Paperboat's own, when the command that asked for the run said it (PAPERBOAT_VERSION is this engine's there)
-    if (const std::string pb = env("PAPERBOAT_PLATFORM_VERSION"); !pb.empty()) origin.set("paperboat_version", pb);
-    m.set("origin", origin);
+    m.set("origin", origin());
     m.set("environment", environment());
     pbr::Value results;
     if (!start.engine.empty()) results.set("model", start.engine);
@@ -431,12 +459,22 @@ struct RunResults::State {
     return list;
   }
 
+  // What the sources' paths are relative to: the folder the results go to, else the flow's hub or folder
+  fs::path source_base() const {
+    if (!start.target.empty()) return start.target.parent_path();
+    return start.flow.empty() ? fs::path() : hub_or_folder(fs::absolute(start.flow).parent_path());
+  }
+
+  // A data source's: a run from the page has no flow file among its sources, only the saved flow's folder
+  fs::path data_base() const {
+    const fs::path base = source_base();
+    return base.empty() && !start.flow_dir.empty() ? hub_or_folder(start.flow_dir) : base;
+  }
+
   // sources/: the flow file, the station's text files (its module by its hash only); the run as given in
   // extensions/simplicial/run.json
   void sources() {
-    const fs::path base = !start.target.empty() ? start.target.parent_path()
-                          : !start.flow.empty() ? hub_or_folder(fs::absolute(start.flow).parent_path())
-                                                : fs::path();
+    const fs::path base = source_base();
     std::error_code ec;
     if (!start.flow.empty() && fs::is_regular_file(start.flow, ec)) {
       const std::string path = source_path(start.flow, base);
@@ -482,6 +520,31 @@ struct RunResults::State {
     json run = {{"graph", start.graph}, {"variables", start.variables}, {"settings", start.settings}};
     if (!start.station.is_null()) run["station"] = start.station;
     w->add("extensions/simplicial/run.json", run.dump(2) + "\n", "application/json", "extension");
+  }
+
+  // An updated host reports what it actually read. Keep its name and exact content metadata: looking at the file again
+  // here could record bytes different from the ones the module consumed.
+  void data_source(const RunDataSource& source) {
+    if (!source.file.is_absolute()) throw std::invalid_argument("data source file must be an absolute path");
+    if (source.bytes > static_cast<std::uint64_t>(INT64_MAX))
+      throw std::invalid_argument("data source byte count is too large");
+    if (!canonical_sha256(source.sha256))
+      throw std::invalid_argument("data source hash must be sha256 followed by 64 lowercase hex digits");
+    const std::string path = source_path(source.file, data_base());
+    pbr::Value& list = w->manifest().get_or_add("source", pbr::Value::array());
+    for (const auto& entry : list.items()) {
+      const auto* bytes = entry.find("bytes");
+      if (entry.string_or("path") == path && entry.string_or("role") == "data" &&
+          entry.string_or("sha256") == source.sha256 && bytes && bytes->is_integer() &&
+          bytes->as_int() == static_cast<std::int64_t>(source.bytes))
+        return;
+    }
+    pbr::Value entry;
+    entry.set("path", path);
+    entry.set("role", "data");
+    entry.set("bytes", static_cast<std::int64_t>(source.bytes));
+    entry.set("sha256", source.sha256);
+    list.push_back(std::move(entry));
   }
 
   // parameters.csv: the flow's variables, its blocks' params, the station's props and the run's settings, each with
@@ -587,6 +650,12 @@ struct RunResults::State {
     if (!pending) return;
     Pending p = std::move(*pending);
     pending.reset();
+    std::vector<const Recorded*> as(p.first.size(), nullptr);
+    for (std::size_t i = 0; i < p.ids.size(); ++i)
+      if (const auto it = recorded.find(p.ids[i]); it != recorded.end()) {
+        as[i] = &it->second;
+        p.ids[i] = it->second.name;
+      }
     std::vector<std::size_t> order(p.first.size());
     for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
     std::ranges::sort(order, [&](std::size_t a, std::size_t b) { return p.ids[a] < p.ids[b]; });
@@ -611,15 +680,34 @@ struct RunResults::State {
         s.kind = Series::Kind::vector;
         s.width = v->size();
         if (p.units[i].size() == s.width) component_units(p.units[i]);
-        for (std::size_t e = 1; e <= s.width; ++e) columns.push_back(s.id + "[" + std::to_string(e) + "]");
-      } else {
-        if (std::holds_alternative<std::string>(first.v)) s.kind = Series::Kind::text;
-        columns.push_back(s.id);
+      } else if (std::holds_alternative<std::string>(first.v)) {
+        s.kind = Series::Kind::text;
       }
+      const Recorded* rec = as[i];
+      if (rec && !rec->unit.empty()) unit = rec->unit;
       if (!unit.empty()) signal.set("unit", unit);
       signal.set("path", s.id);
       if (s.kind == Series::Kind::text) signal.set("type", "text");
-      if (s.kind == Series::Kind::vector) signal.set("shape", pbr::Value::array({pbr::Value(std::int64_t(s.width))}));
+      const bool matrix =
+          rec && rec->shape.size() == 2 && rec->shape[0] * rec->shape[1] == static_cast<std::int64_t>(s.width);
+      if (matrix) {
+        signal.set("shape", pbr::Value::array({pbr::Value(rec->shape[0]), pbr::Value(rec->shape[1])}));
+      } else if (s.kind == Series::Kind::vector) {
+        signal.set("shape", pbr::Value::array({pbr::Value(static_cast<std::int64_t>(s.width))}));
+      }
+      if (rec && rec->labels.size() == s.width && !rec->labels.empty()) {
+        pbr::Value labels = pbr::Value::array();
+        for (const auto& label : rec->labels) labels.push_back(label);
+        signal.set("labels", std::move(labels));
+      }
+      if (rec && rec->interpolation == "hold") signal.set("interpolation", "hold");
+      if (matrix) {
+        for (auto& column : pbr::element_ids(signal)) columns.push_back(std::move(column));
+      } else if (s.kind == Series::Kind::vector) {
+        for (std::size_t e = 1; e <= s.width; ++e) columns.push_back(s.id + "[" + std::to_string(e) + "]");
+      } else {
+        columns.push_back(s.id);
+      }
       signals.push_back(std::move(signal));
       table.series.push_back(number);
       series[number] = s;
@@ -701,6 +789,135 @@ struct RunResults::State {
     }
     const json units = m.value("components", json::array());
     sample(number(node, port), s, &units);
+  }
+
+  // ---- To series ----
+
+  void recording(const json& m) {
+    const std::string node = opt_text(m, "node");
+    Recorded r{.name = opt_text(m, "name"),
+               .unit = opt_text(m, "unit"),
+               .interpolation = opt_text(m, "interpolation"),
+               .file = opt_text(m, "file")};
+    if (node.empty() || r.name.empty()) return;
+    if (const auto it = m.find("shape"); it != m.end() && it->is_array())
+      for (const auto& d : *it)
+        if (d.is_number_integer()) r.shape.push_back(d.get<std::int64_t>());
+    if (const auto it = m.find("labels"); it != m.end() && it->is_array())
+      for (const auto& label : *it)
+        if (label.is_string()) r.labels.push_back(label.get<std::string>());
+    recorded.insert_or_assign(node, std::move(r));
+  }
+
+  static std::string not_written(std::string_view node, std::string_view file, std::string_view why) {
+    return std::string(node) + ": " + std::string(file) + " was not written: " + std::string(why);
+  }
+
+  // The results failed: no To series file either, each of them said
+  void files_lost() {
+    if (files_said) return;
+    files_said = true;
+    for (const auto& [node, r] : recorded)
+      if (!r.file.empty()) warnings.push_back(not_written(node, r.file, "this run's results are not kept"));
+  }
+
+  // Where a To series' `file` goes: from the flow's folder, inside its hub. A shared station
+  // (PAPERBOAT_STATION_TOKEN) writes only inside the folder it shares, and only where a guest may save.
+  fs::path series_target(const std::string& file) const {
+    const fs::path flows = !start.flow_dir.empty() ? start.flow_dir
+                           : start.flow.empty()    ? fs::path()
+                                                   : fs::absolute(start.flow).parent_path();
+    const fs::path given = file;
+    if (given.extension() != ".pbr") throw std::runtime_error("its name must end in .pbr");
+    if (flows.empty()) throw std::runtime_error("the flow is not saved, so it has no folder");
+    const fs::path target = (flows / given).lexically_normal();  // an absolute `file` replaces the folder
+    const bool shared = std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr;
+    fs::path root = hub_or_folder(flows);
+    if (shared) {
+      const std::string told = env("PAPERBOAT_STATION_ROOT");
+      root = told.empty() ? fs::current_path() : fs::path(told);
+    }
+    const fs::path base = fs::canonical(root);
+    const fs::path inside = fs::weakly_canonical(target).lexically_relative(base);
+    if (inside.empty() || inside == "." || *inside.begin() == "..")
+      throw std::runtime_error(shared ? "it is outside the shared folder" : "it is outside the hub");
+    if (examples::inside(target)) throw std::runtime_error("the examples are read-only");
+    if (shared) {
+      fs::path named = target.lexically_relative(root);  // as written, so a link on the way is seen
+      if (named.empty() || *named.begin() == "..") named = inside;
+      if (!web::guest_path_allowed(base, named.generic_string(), true))
+        throw std::runtime_error("a shared hub does not save there");
+    }
+    return target;
+  }
+
+  // `dir`'s zip form at `target`, made beside it and renamed onto it in one step
+  static void zip_to(const fs::path& dir, const fs::path& target) {
+    std::error_code ec;
+    fs::create_directories(target.parent_path(), ec);
+    const fs::path zipping = target.parent_path() / ("." + target.filename().string() + ".zipping");
+    if (read_only(target)) throw say("simplicial.msg.file-read-only", {{"name", target.string()}});
+    fs::remove(zipping, ec);  // one a crash left, whatever its mode
+    pbr::zip_folder(dir, zipping);
+    keep_mode(target, zipping);
+    fs::remove(target, ec);  // Windows renames onto no file
+    fs::rename(zipping, target);
+  }
+
+  // A recorded signal as a results file of its own, from the finished results
+  void series_file(const pbr::Results& done, const Recorded& r) const {
+    const pbr::Value* entry = done.signal(r.name);
+    if (!entry) throw std::runtime_error("it recorded no sample");
+    const fs::path target = series_target(r.file);
+    const pbr::Series kept = done.series(r.name);
+    const std::vector<std::string> ids = pbr::element_ids(*entry);
+    std::vector<pbr::Column> columns = {{.id = "t", .values = {}}};
+    for (const auto& id : ids) columns.push_back({.id = id, .values = {}});
+    for (std::size_t row = 0; row < kept.t.size(); ++row) {
+      const auto& cells = kept.value[row];
+      // a row of its table where only the table's other signals were sampled
+      if (std::ranges::all_of(cells, [](const pbr::Datum& v) { return std::holds_alternative<std::monostate>(v); }))
+        continue;
+      columns.front().values.emplace_back(kept.t[row]);
+      for (std::size_t i = 0; i < cells.size(); ++i) columns[i + 1].values.push_back(cells[i]);
+    }
+    pbr::Value signal = *entry;
+    signal.set("table", "main");
+    pbr::Value results;
+    results.set("signal", pbr::Value::array({std::move(signal)}));
+    pbr::Value m;
+    m.set("created", pbr::Value::datetime(wall_text(started, false)));
+    m.set("origin", origin());
+    m.set("results", std::move(results));
+
+    const fs::path made = start.spool / ("." + done_folder.filename().string() + ".series");
+    fs::remove_all(made);
+    pbr::ResultsWriter writer(made, std::move(m));
+    writer.table("main", columns);
+    writer.close(pbr::Form::folder);
+    try {
+      zip_to(made, target);
+    } catch (...) {
+      std::error_code ec;
+      fs::remove_all(made, ec);
+      throw;
+    }
+    fs::remove_all(made);
+  }
+
+  // Each To series' `file`, once the run's results are whole: one that can't be written is said, the results stay
+  void series_files() {
+    files_said = true;
+    std::optional<pbr::Results> done;
+    for (const auto& [node, r] : recorded) {
+      if (r.file.empty()) continue;
+      try {
+        if (!done) done.emplace(pbr::Results::open(done_folder));
+        series_file(*done, r);
+      } catch (const std::exception& err) {
+        warnings.push_back(not_written(node, r.file, err.what()));
+      }
+    }
   }
 
   // ---- the messages ----
@@ -786,17 +1003,8 @@ struct RunResults::State {
     w->close(pbr::Form::folder);
     w.reset();
     finished = true;
-    if (!start.target.empty()) {  // --results: the zip form there, made and renamed in one step
-      std::error_code ec;
-      fs::create_directories(start.target.parent_path(), ec);
-      const fs::path zipping = start.target.parent_path() / ("." + start.target.filename().string() + ".zipping");
-      if (read_only(start.target)) throw say("simplicial.msg.file-read-only", {{"name", start.target.string()}});
-      fs::remove(zipping, ec);  // one a crash left, whatever its mode
-      pbr::zip_folder(done_folder, zipping);
-      keep_mode(start.target, zipping);
-      fs::remove(start.target, ec);  // Windows renames onto no file
-      fs::rename(zipping, start.target);
-    }
+    series_files();
+    if (!start.target.empty()) zip_to(done_folder, start.target);  // --results: the zip form there
   }
 };
 
@@ -843,9 +1051,30 @@ Records RunResults::records() {
 void RunResults::add(const json& message) {
   auto& s = *state_;
   std::lock_guard lock(s.mutex);
+  const std::string type = opt_text(message, "type");
+  if (type == "run.recorded") s.recording(message);
+  if (s.w) {
+    try {
+      s.message(message);
+    } catch (const std::exception& err) {
+      s.fail(err);
+    }
+  }
+  if (type == "run.finished" && !s.error.empty()) s.files_lost();
+}
+
+std::vector<std::string> RunResults::warnings() const {
+  auto& s = *state_;
+  std::lock_guard lock(s.mutex);
+  return s.warnings;
+}
+
+void RunResults::add_source(const RunDataSource& source) {
+  auto& s = *state_;
+  std::lock_guard lock(s.mutex);
   if (!s.w) return;
   try {
-    s.message(message);
+    s.data_source(source);
   } catch (const std::exception& err) {
     s.fail(err);
   }

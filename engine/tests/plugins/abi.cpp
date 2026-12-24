@@ -4,9 +4,11 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
+#include <paperboat/toolkit/breaks.hpp>
 #include <paperboat/toolkit/plugin.hpp>
 #include <paperboat/toolkit/registry.hpp>
 
@@ -81,6 +83,21 @@ struct Integrator final : tk::Block {
   int integrations = 0;
 };
 
+// A source whose output jumps from 0 to 1 once, at `at`, which it declares: it reads the time with Breaks.
+struct Jump final : tk::Block {
+  static constexpr bool values_ports = true;
+  explicit Jump(const tk::Values& p) : at(tk::get_or(p, "at", 0.5)) {}
+  tk::Values step(const tk::Context& ctx, const tk::Values&) override {
+    y = breaks.at(ctx.t, ctx.minor, [this](double x) { return next_breakpoint(x); }) < at ? 0.0 : 1.0;
+    return outputs();
+  }
+  tk::Values outputs() const override { return {{"y", y}}; }
+  double next_breakpoint(double t) const override { return t < at ? at : std::numeric_limits<double>::infinity(); }
+  double at;
+  double y = 0;
+  tk::Breaks breaks;
+};
+
 // A Step: on entry it takes its input; it leaves by `out` on its second tick, with what it took as its output.
 struct Take final : tk::Step {
   explicit Take(const tk::Values&) {}
@@ -150,6 +167,11 @@ void add(tk::Registry& r) {
     if (def.params.empty()) throw std::invalid_argument(def.type + " needs a param");
   };
   r.add(std::move(integrator));
+  r.add(tk::define_block<Jump>("abitest", {.type = "jump",
+                                           .label = "Jump",
+                                           .kind = tk::Kind::Source,
+                                           .outputs = {{"y"}},
+                                           .params = {{.id = "at", .default_value = 0.5}}}));
   r.add(tk::define_block<Take>(
       "abitest",
       {.type = "take", .label = "Take", .inputs = {{"in", "step"}, {"x"}}, .outputs = {{"out", "step"}, {"took"}}}));

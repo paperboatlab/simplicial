@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(paperboat VERSION 0.10.1 LANGUAGES CXX)  # the one version: --version, packages, and the v<version> release tag
+project(paperboat VERSION 0.13.1 LANGUAGES CXX)  # the one version: --version, packages, and the v<version> release tag
 set(PAPERBOAT_PRERELEASE "")  # "" for a stable release; the tag is v<VERSION>[-<PRERELEASE>] (GUIDELINES §9, Versioning)
 set(PAPERBOAT_VERSION "${PROJECT_VERSION}")
 if(PAPERBOAT_PRERELEASE)
@@ -95,17 +95,22 @@ endif()
 
 # Dependencies: use an installed copy if there is one, otherwise fetch a pinned release, checked by its SHA256.
 include(FetchContent)
+include(cmake/pins.cmake)  # what it downloads, and from where (CI: a cache)
 # json's release asset comes from GitHub's asset store, which fails now and then (pb#218): three URLs, tried in turn
 # (they differ, ?try=N, as a URL that failed once is skipped); DOWNLOAD_NAME keeps the file's .tar.xz
-set(PAPERBOAT_JSON_URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz)
+pinned_url(json_url JSON)
+if(json_url STREQUAL PIN_JSON_URL)
+  set(json_url ${json_url}?try=1 ${json_url}?try=2 ${json_url}?try=3)
+endif()
 FetchContent_Declare(nlohmann_json
-  URL ${PAPERBOAT_JSON_URL}?try=1 ${PAPERBOAT_JSON_URL}?try=2 ${PAPERBOAT_JSON_URL}?try=3
+  URL ${json_url}
   DOWNLOAD_NAME json.tar.xz
-  URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+  URL_HASH SHA256=${PIN_JSON_SHA256}
   FIND_PACKAGE_ARGS 3.11)
+pinned_url(toml_url TOML)
 FetchContent_Declare(tomlplusplus
-  URL https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.4.0.tar.gz
-  URL_HASH SHA256=8517f65938a4faae9ccf8ebb36631a38c1cadfb5efa85d9a72e15b9e97d25155
+  URL ${toml_url}
+  URL_HASH SHA256=${PIN_TOML_SHA256}
   FIND_PACKAGE_ARGS 3.4)
 FetchContent_MakeAvailable(nlohmann_json tomlplusplus)
 
@@ -137,9 +142,10 @@ if(NOT PAPERBOAT_CORE_ONLY)
 set(USE_TLS OFF CACHE BOOL "" FORCE)
 set(USE_ZLIB OFF CACHE BOOL "" FORCE)
 set(IXWEBSOCKET_INSTALL ${PAPERBOAT_INSTALL} CACHE BOOL "" FORCE)  # the SDK links it: core uses it privately
+pinned_url(ixwebsocket_url IXWEBSOCKET)
 FetchContent_Declare(ixwebsocket SYSTEM  # SYSTEM goes right after the name: CMake 3.25 reads it at the end as a URL
-  URL https://github.com/machinezone/IXWebSocket/archive/refs/tags/v12.1.0.tar.gz
-  URL_HASH SHA256=55f3a5d3a1a2c5f19d737c24e6aced28d1200f8f5deb45ecd8e5d46f765b5288)
+  URL ${ixwebsocket_url}
+  URL_HASH SHA256=${PIN_IXWEBSOCKET_SHA256})
 FetchContent_MakeAvailable(ixwebsocket)
 endif()
 
@@ -160,9 +166,10 @@ if(PAPERBOAT_WITH_SUNDIALS)
       set(SUNDIALS_ENABLE_${off} OFF)
     endforeach()
     set(SUNDIALS_LOGGING_LEVEL 0)  # failures reach the engine through its error handler, not stderr
+    pinned_url(sundials_url SUNDIALS)
     FetchContent_Declare(SUNDIALS SYSTEM  # its headers: no warnings from them
-      URL https://github.com/LLNL/sundials/releases/download/v7.9.0/sundials-7.9.0.tar.gz
-      URL_HASH SHA256=13f898a27b48fe3449483f9e438a800ed545abf93bc2e2ceec2d1e00ae8db5ef
+      URL ${sundials_url}
+      URL_HASH SHA256=${PIN_SUNDIALS_SHA256}
       FIND_PACKAGE_ARGS 7 CONFIG COMPONENTS cvode ida)
     FetchContent_MakeAvailable(SUNDIALS)
     if(PAPERBOAT_INSTALL)  # its BSD-3 license travels with the binaries; a system package's path isn't portable
@@ -175,9 +182,10 @@ endif()
 # Boost.Math (BSL-1.0): the math package's special functions and distributions. Standalone mode
 # needs no other Boost library, and it is header-only, so the blocks compile it in and the SDK
 # does not have to find it.
+pinned_url(boost_math_url BOOST_MATH)
 FetchContent_Declare(boost_math
-  URL https://github.com/boostorg/math/archive/refs/tags/boost-1.87.0.tar.gz
-  URL_HASH SHA256=33bc8bebff5e0f929397b84b52afbe9d0202d7b4ca68dc6516b08acba5edf023
+  URL ${boost_math_url}
+  URL_HASH SHA256=${PIN_BOOST_MATH_SHA256}
   DOWNLOAD_EXTRACT_TIMESTAMP ON)
 block()  # its own test suite would flood the build
   set(BUILD_TESTING OFF)
@@ -195,9 +203,10 @@ if(Eigen3_FOUND)
   add_library(paperboat_eigen INTERFACE)
   target_link_libraries(paperboat_eigen INTERFACE Eigen3::Eigen)
 else()
+  pinned_url(eigen_url EIGEN)
   FetchContent_Declare(eigen
-    URL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz
-    URL_HASH SHA256=e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec
+    URL ${eigen_url}
+    URL_HASH SHA256=${PIN_EIGEN_SHA256}
     DOWNLOAD_EXTRACT_TIMESTAMP ON
     SOURCE_SUBDIR "cmake/do-not-build")
   FetchContent_MakeAvailable(eigen)
@@ -209,15 +218,18 @@ endif()
 set(pocketfft_include "${CMAKE_BINARY_DIR}/third_party/pocketfft")
 set(pocketfft_header "${pocketfft_include}/pocketfft_hdronly.h")
 if(NOT EXISTS "${pocketfft_header}")
-  file(DOWNLOAD
-    https://raw.githubusercontent.com/mreineck/pocketfft/4d865cba24359b05b37da4e75aee24498c3b78e7/pocketfft_hdronly.h
-    "${pocketfft_header}"
-    EXPECTED_HASH SHA256=518a95c552aeaee352aa30122137cd9e135d23c91e2863d9272aaa758744c86d
-    STATUS pocketfft_status TLS_VERIFY ON)
-  list(GET pocketfft_status 0 pocketfft_code)
-  if(NOT pocketfft_code EQUAL 0)
-    list(GET pocketfft_status 1 pocketfft_message)
-    message(FATAL_ERROR "pocketfft download failed: ${pocketfft_message}")
+  pinned_url(pocketfft_url POCKETFFT)
+  if(IS_ABSOLUTE "${pocketfft_url}")  # the kept copy, its SHA256 checked
+    file(MAKE_DIRECTORY "${pocketfft_include}")
+    file(COPY_FILE "${pocketfft_url}" "${pocketfft_header}")
+  else()
+    file(DOWNLOAD "${pocketfft_url}" "${pocketfft_header}"
+      EXPECTED_HASH SHA256=${PIN_POCKETFFT_SHA256} STATUS pocketfft_status TLS_VERIFY ON)
+    list(GET pocketfft_status 0 pocketfft_code)
+    if(NOT pocketfft_code EQUAL 0)
+      list(GET pocketfft_status 1 pocketfft_message)
+      message(FATAL_ERROR "pocketfft download failed: ${pocketfft_message}")
+    endif()
   endif()
 endif()
 if(PAPERBOAT_INSTALL)
@@ -236,14 +248,21 @@ endif()
 add_subdirectory(toolkit)
 add_subdirectory(core)
 # The .pbr container and its results kind (paperboat::pbr); nothing in the run needs it. paperboat-devel's library,
-# built from paperboat's src/pbr at the commit below (its kinds from paperboat's docs/pbr/kinds, its tests there too);
+# built from paperboat's src/pbr at PAPERBOAT_PBR_COMMIT (cmake/pins.cmake; its kinds from paperboat's docs/pbr/kinds,
+# its tests there too);
 # -DFETCHCONTENT_SOURCE_DIR_PAPERBOAT_SRC=<a paperboat checkout> builds another.
-set(PAPERBOAT_PBR_COMMIT cfb6613d2529ab2468979700134f15249b8b2460)
-set(PAPERBOAT_PBR_SHA256 864ff820d328eb2c30afb958d002f4ed2698e6c2a50faa6721ecd899f9fbd10e)
 if(NOT PAPERBOAT_CORE_ONLY)
+  # miniz, which that commit's src/pbr declares too: declared here first, so that it comes from the kept copy
+  pinned_url(miniz_url MINIZ)
+  FetchContent_Declare(paperboat_miniz
+    URL ${miniz_url}
+    URL_HASH SHA256=${PIN_MINIZ_SHA256}
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+    SOURCE_SUBDIR "cmake/do-not-build")
+  pinned_url(paperboat_url PAPERBOAT)
   FetchContent_Declare(paperboat_src
-    URL https://github.com/paperboatlab/paperboat/archive/${PAPERBOAT_PBR_COMMIT}.tar.gz
-    URL_HASH SHA256=${PAPERBOAT_PBR_SHA256}
+    URL ${paperboat_url}
+    URL_HASH SHA256=${PIN_PAPERBOAT_SHA256}
     DOWNLOAD_EXTRACT_TIMESTAMP ON
     SOURCE_SUBDIR src/pbr)
   FetchContent_MakeAvailable(paperboat_src)
@@ -400,9 +419,10 @@ if(PAPERBOAT_BUILD_TESTS)  # core-only: the run core's tests alone (tests/CMakeL
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")  # WASI has no signals: Catch2 reports a crash without its handler
     set(CATCH_CONFIG_NO_POSIX_SIGNALS ON CACHE BOOL "" FORCE)
   endif()
+  pinned_url(catch2_url CATCH2)
   FetchContent_Declare(Catch2
-    URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz
-    URL_HASH SHA256=d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d
+    URL ${catch2_url}
+    URL_HASH SHA256=${PIN_CATCH2_SHA256}
     FIND_PACKAGE_ARGS 3)
   FetchContent_MakeAvailable(Catch2)
   add_subdirectory(tests)

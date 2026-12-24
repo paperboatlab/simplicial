@@ -14,6 +14,7 @@
 
 #include "paperboat/core/page.hpp"
 #include "paperboat/core/run.hpp"
+#include "paperboat/core/shared_runs.hpp"
 
 namespace paperboat::core {
 
@@ -26,9 +27,11 @@ class Session {
   using Remote = std::function<void(const json& variables, const std::string& source)>;
   // The live variables the server has now: a run and the station's show take them under the flow's own.
   using Live = std::function<json()>;
-  Session(const Station& station, Send send, Remote remote = {}, Live live = {});  // sends the handshake
+  // `member`: the connection's place among those who see each other's runs (shared_runs.hpp).
+  Session(const Station& station, Send send, Remote remote = {}, Live live = {},
+          SharedRuns::Member member = {});  // sends the handshake
   // The same, asking `page` for what it computes (page.hpp): a station host's module, say.
-  Session(std::unique_ptr<Page> page, Send send, Remote remote = {}, Live live = {});
+  Session(std::unique_ptr<Page> page, Send send, Remote remote = {}, Live live = {}, SharedRuns::Member member = {});
   ~Session();
   Session(const Session&) = delete;
   Session& operator=(const Session&) = delete;
@@ -36,8 +39,6 @@ class Session {
   void on_message(const std::string& text);
   /** Send a server message to this connection (the server's shared variables use it). */
   void send_message(const json& message);
-  /** True on this session's own run or toolkit thread: a send there can be what closes the socket. */
-  bool on_own_thread() const;
   /** A toolkit was installed, updated or removed anywhere (paperboat#258; `change` is toolkit_change's): the toolkits
    *  as they are now, with what changed, so the page offers a station restart. */
   void toolkits_changed(const json& change);
@@ -131,6 +132,8 @@ bool restart_process();
 // starts it again, so the rebuilt binary is the one that runs. Launchers set
 // `PAPERBOAT_STATION_SUPERVISED=1` in the station's environment for that.
 inline constexpr int kRestartExit = 75;
+// How a Julia or Python station's start came about, for the engine that loads its code: "asked" or "by-itself".
+inline constexpr const char* kStartEnv = "PAPERBOAT_START";
 inline constexpr const char* kSupervisedEnv = "PAPERBOAT_STATION_SUPERVISED";
 
 // Why a C++ station runs natively, not from its module in Paperboat's station host (StationManager::native_reason):
@@ -150,9 +153,11 @@ int serve(std::function<std::unique_ptr<Page>()> pages, int port);
 // Serves a built web app's folder (index.html, assets/) over HTTP until killed: an installed
 // paperboat's `start` with no checkout (share/paperboat/web). Unknown paths get index.html, as a
 // single-page app wants. `folder`, when given, is the workspace the page starts in (the folder, or the
-// hub that holds it), as `paperboat app open simplicial <folder>` asks. Returns 1 when the port can't be taken.
+// hub that holds it), as `paperboat app open simplicial <folder>` asks. `open`, a file in that folder or hub (a station
+// package named on the command line): the first plain load of the page is sent to it (`/?open=`), so that window opens
+// on that station's page. Returns 1 when the port can't be taken, or `open` is not a file there.
 int serve_files(const std::filesystem::path& dir, int port, const std::string& host,
-                const std::filesystem::path& folder = {});
+                const std::filesystem::path& folder = {}, const std::filesystem::path& open = {});
 
 // The same server, started and stopped by the caller (a host such as the Python
 // bindings, which must keep its own main loop for Ctrl+C).

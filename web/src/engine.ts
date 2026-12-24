@@ -3,6 +3,7 @@ import { heardServer, serverFetch, serverReplaced } from "@paperboatlab/ui/works
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { PAGE_SERVER, GUEST } from "./hubs.ts";
 import { TraceStore } from "./traces.ts";
+import { runRouter } from "./flowRuns.ts";
 import { ReplayStore, runSpan, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
 import type {
   AnalysisDef,
@@ -15,6 +16,7 @@ import type {
   Graph,
   MonitorState,
   ObjectDef,
+  Person,
   RunSettings,
   RunStatus,
   ServerMsg,
@@ -50,7 +52,36 @@ export type RunState = {
   logged?: string;
   /** Where the engine kept its results, every sample (run.finished.results): Save results… writes them from there. */
   results?: Extract<ServerMsg, { type: "run.finished" }>["results"];
+  /** Who started it, on a watched run this connection didn't start: another person, or another window of the same one. */
+  by?: Person;
+  /** Waiting: whose run is right before it. */
+  after?: Person;
+  /** Its starter is gone: it stops at this time (Date.now(), ms) unless their person is back. */
+  stopsAt?: number;
+  /** It stopped because its starter went away. */
+  abandoned?: boolean;
+  /** The station said it ended (run.finished): news even if the page never drew it running (news.ts). */
+  finished?: boolean;
+  /** It had ended before this connection came to its flow (run.finished.past): shown, and no news. */
+  past?: boolean;
+  /** Who stopped it, on a watched run somebody stopped. */
+  stoppedBy?: Person;
 };
+
+/** A watched run of another person's. `person`: who this connection is (hello.person). */
+export const someoneElses = (run: RunState | null | undefined, person: string | undefined): boolean =>
+  !!run?.by && run.by.person !== person;
+/** A person of a shared hub by name. */
+export const nameOf = (p: Person): string => p.name ?? "Somebody";
+
+/** What the Console says of a watched run's end beyond the run's own lines. `why`: what failed it, if it did. */
+function endSaid(run: RunState, person: string | undefined, why: string | undefined): string | undefined {
+  if (someoneElses(run, person)) {
+    if (run.abandoned) return `stopped: ${nameOf(run.by!)} disconnected`;
+    if (run.status === "failed") return `${nameOf(run.by!)}'s run failed${why ? `: ${why}` : ""}`;
+  } else if (run.stoppedBy && run.stoppedBy.person !== person) return `${nameOf(run.stoppedBy)} stopped your run`;
+  return undefined;
+}
 
 /** Each block's resolved sample time in the last run (run.sample_times, #126), by node id. */
 export type SampleTimes = Extract<ServerMsg, { type: "run.sample_times" }>["nodes"];
@@ -147,9 +178,42 @@ export type EngineState = {
   monitorStates: Record<string, Record<string, MonitorReading>>;
   /** The latest live picture each block drew (frame). */
   frames: Record<string, FrameMsg>;
-  /** Console lines; `node` is the block (or station object) that wrote it or failed. */
-  logs: { level: string; text: string; node?: string; msg?: string }[];
+  /** What each To series has kept (series.state): its tile's count and last value. */
+  series: Record<string, SeriesState>;
+  /** Console lines; `node` is the block (or station object) that wrote it or failed, `flow` the flow it is on. */
+  /** `run`: the watched run a line is of, which says all its lines again when it is shown again. */
+  logs: { level: string; text: string; node?: string; flow?: string; msg?: string; run?: string }[];
+  /** Who this connection is among those who watch runs (hello.person); none on a station without watching. */
+  person?: string;
+  /** The flow on the canvas, by its key (flowRuns.ts): the run, its samples, values and marks above are that flow's. */
+  flow: string;
+  /** What each other flow's last run made, by key: theirs until they are on the canvas again. */
+  others: Record<string, FlowRun>;
 };
+
+/** What a flow's run makes, kept by the ids of its blocks: its samples and values, its marks, the run with its results,
+ *  and its replay. */
+const RUN_FIELDS = [
+  "run",
+  "traces",
+  "sceneHistory",
+  "replay",
+  "latest",
+  "vectorComponents",
+  "active",
+  "sampleTimes",
+  "failed",
+  "queued",
+  "cached",
+  "progress",
+  "metrics",
+  "monitorStates",
+  "frames",
+  "series",
+] as const;
+export type FlowRun = Pick<EngineState, (typeof RUN_FIELDS)[number]>;
+/** A flow's own stores, outside React state (FlowRun). */
+export type Stores = Pick<FlowRun, "traces" | "sceneHistory">;
 
 export const initial: EngineState = {
   connection: "connecting",
@@ -191,13 +255,34 @@ export const initial: EngineState = {
   metrics: {},
   monitorStates: {},
   frames: {},
+  series: {},
   logs: [],
+  flow: "",
+  others: {},
 };
+
+const runOf = (s: FlowRun): FlowRun => Object.fromEntries(RUN_FIELDS.map((f) => [f, s[f]])) as FlowRun;
+const noRun = ({ traces, sceneHistory }: Stores): FlowRun => ({ ...runOf(initial), traces, sceneHistory });
+const eachRun = (others: EngineState["others"], to: (r: FlowRun) => FlowRun): EngineState["others"] =>
+  Object.fromEntries(Object.entries(others).map(([flow, r]) => [flow, to(r)]));
+
+/** Every flow's run the page has, the canvas's first. */
+export const everyRun = (s: { run: RunState | null; failed: string[]; others?: EngineState["others"] }) => [
+  s,
+  ...Object.values(s.others ?? {}),
+];
+/** The run the station has going for this page, whichever flow's it is: the run dock shows it, and Stop stops it. */
+export const goingRun = (s: Parameters<typeof everyRun>[0]): RunState | null =>
+  everyRun(s).find((r) => r.run?.status === "running")?.run ?? null;
+/** The Console's lines with `flow` on the canvas: another flow's line doesn't lead to the block of that name here. */
+export const consoleLines = (logs: EngineState["logs"], flow: string): EngineState["logs"] =>
+  logs.map((l) => (l.flow === undefined || l.flow === flow ? l : { ...l, node: undefined }));
 
 export type SignalMsg = Extract<ServerMsg, { type: "signal" }>;
 export type FrameMsg = Extract<ServerMsg, { type: "frame" }>;
 export type MetricSeries = { points: [number, number][]; unit?: string };
 export type MonitorReading = { state: MonitorState; t: number; v?: number };
+export type SeriesState = { name: string; kept: number; t: number; v?: number | null | (number | null)[] };
 
 /** Max points kept per metric series (the oldest go first). */
 export const MAX_METRIC_POINTS = 2000;
@@ -213,15 +298,20 @@ export type ReplayAction =
   | { type: "replay.advance"; dt: number }
   | { type: "replay.load"; record: ReplayRecord };
 
-/** A flow file opened from File › Open, its overrides applied (project.ts): the page's own, not the station's. */
-export type Opened = { flow: Graph; station: Station | null; variables: Variables };
-export type OpenAction = { type: "file.open"; opened: Opened };
+/** A flow file opened from File › Open, its overrides applied (project.ts): the page's own, not the station's. `key`:
+ *  which flow it is (flowRuns.ts). `named`: what the station knows it by (graph.run's flow_file), "" for one that isn't
+ *  saved. */
+export type Opened = { flow: Graph; station: Station | null; variables: Variables; key: string; named?: string };
+export type OpenAction = { type: "file.open"; opened: Opened; stores: Stores };
+type SignalsAction = { type: "signals"; list: SignalMsg[] };
 
 export type Action =
   | ServerMsg
   | ReplayAction
   | OpenAction
-  | { type: "signals"; list: SignalMsg[] }
+  | SignalsAction
+  /** A run's message, for the flow that asked for the run (flowRuns.ts). */
+  | { type: "flow.message"; flow: string; msg: ServerMsg | SignalsAction }
   | { type: "reset" }
   | { type: "connection"; value: EngineState["connection"] }
   /** The page's own edit of what the station keeps without sending back. */
@@ -264,6 +354,9 @@ export function runWord(
 function pushLog(logs: EngineState["logs"], entry: EngineState["logs"][number]): EngineState["logs"] {
   return [...logs.slice(-(MAX_LOGS - 1)), entry];
 }
+/** The Console without the lines of the run `run`. */
+const without = (logs: EngineState["logs"], run: string): EngineState["logs"] =>
+  logs.some((l) => l.run === run) ? logs.filter((l) => l.run !== run) : logs;
 
 const clampTime = (t: number, from: number, to: number) => Math.min(to, Math.max(from, Number.isFinite(t) ? t : from));
 
@@ -277,14 +370,45 @@ function replayAt(s: EngineState, t: number): ReplayState | null {
 /** The replay going on, else one at the run's end: a scrub, Play or a speed starts one. */
 const replayOf = (s: EngineState) => s.replay ?? replayAt(s, runSpan(s.traces, s.sceneHistory)?.[1] ?? 0);
 
+/** `s` with the flow `flow` on the canvas: what the one there had run is kept for it, and `flow`'s comes back (none
+ *  yet: nothing, in `stores`). */
+function onCanvas(s: EngineState, flow: string, stores: Stores): EngineState {
+  if (flow === s.flow) return s;
+  const { [flow]: back, ...others } = s.others;
+  // another connection's run: the station says no more of it once its flow leaves the canvas, and all of it again when
+  // the flow is back
+  let left = runOf(s);
+  if (s.run?.by && s.run.status === "running") {
+    s.traces.clear();
+    left = noRun(s);
+  }
+  return {
+    ...s,
+    ...(back ?? noRun(stores)),
+    flow,
+    others: { ...others, [s.flow]: left },
+    traceVersion: s.traceVersion + 1,
+  };
+}
+
 /** What each message and action does to the state: one handler per type, picked by `reduce`. */
 const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { type: K }>) => EngineState } = {
+  // while another flow is on the canvas, a run's message changes only what is kept for its own: what it says of the
+  // station's scene or of the variables is not the canvas's. The Console takes every line.
+  "flow.message": (s, m) => {
+    const kept = s.others[m.flow];
+    if (!kept) return reduce(s, m.msg); // it is on the canvas
+    const there = reduce({ ...s, ...kept, flow: m.flow }, m.msg);
+    return { ...s, logs: there.logs, others: { ...s.others, [m.flow]: runOf(there) } };
+  },
   reset: (s) => {
     // A new URL may be a different station: drop everything the old one sent, keeping Console logs.
     return {
       ...initial,
       logs: s.logs,
       traces: s.traces,
+      sceneHistory: s.sceneHistory,
+      flow: s.flow, // the canvas is the same flow's
       traceVersion: s.traceVersion + 1,
       pageVariables: s.pageVariables,
       pageSource: s.pageSource,
@@ -295,9 +419,10 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     if (m.value !== "closed") return { ...s, connection: m.value };
     if (s.connection === "open") {
       // Lost an open connection: a run in flight won't report back.
-      const run = s.run?.status === "running" ? { ...s.run, status: "failed" as const } : s.run;
+      const lost = (run: RunState | null) => (run?.status === "running" ? { ...run, status: "failed" as const } : run);
+      const others = eachRun(s.others, (r) => ({ ...r, run: lost(r.run) }));
       const logs = pushLog(s.logs, { level: "warn", text: "connection lost, reconnecting…" });
-      return { ...s, connection: "closed", run, logs };
+      return { ...s, connection: "closed", run: lost(s.run), others, logs };
     }
     if (s.connection === "connecting" && s.logs.at(-1)?.text !== "waiting for station, reconnecting…") {
       return {
@@ -333,6 +458,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
           : undefined,
       ...(s.engine && !same ? { starter: initial.starter } : {}),
       engine: m.engine,
+      person: m.person,
       version: m.version,
       native: m.native,
       stationView: m.station ?? { view: "scene" },
@@ -359,7 +485,13 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   scene: (s, m) => {
     const entities = Object.fromEntries(m.entities.map((e) => [e.id, e]));
     // A run's scene comes after its run.started: its replay starts from it, as its patches say only what changed (#126).
-    if (s.run?.status === "running") s.sceneHistory.reset(entities);
+    // One that comes once the run has moved is the station showing its flow again (back on the canvas while it runs):
+    // the history stays, and the station is where the run has got to.
+    if (s.run?.status === "running") {
+      if (!s.sceneHistory.moved) s.sceneHistory.reset(entities);
+      else
+        for (const [id, at] of Object.entries(s.sceneHistory.entitiesAt(Infinity))) if (entities[id]) entities[id] = at;
+    }
     return { ...s, entities, view: m.view ?? s.view };
   },
   "graph.load": (s, m) => {
@@ -391,7 +523,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   },
   "file.open": (s, m) => {
     return {
-      ...s,
+      ...onCanvas(s, m.opened.key, m.stores),
       loaded: m.opened.flow,
       station: m.opened.station ?? s.station,
       variables: m.opened.variables,
@@ -417,14 +549,40 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
         : s.run;
     return { ...s, entities, run };
   },
-  "run.queued": (s, m) => ({ ...s, run: { id: m.run, progress: 0, status: "running", waiting: true } }),
+  // `by` is there when this connection didn't start the run (useEngine). A watched run is said again from its start
+  // to a connection that comes to it, and to one that fell behind: its Console lines come again with it.
+  "run.queued": (s, m) => ({
+    ...s,
+    logs: without(s.logs, m.run),
+    run: {
+      id: m.run,
+      progress: 0,
+      status: "running",
+      waiting: true,
+      ...(m.by ? { by: m.by } : {}),
+      ...(m.after ? { after: m.after } : {}),
+    },
+  }),
+  "run.starter": (s, m) => {
+    if (s.run?.id !== m.run) return s;
+    const { stopsAt: _was, ...run } = s.run;
+    return { ...s, run: m.stops_in === undefined ? run : { ...run, stopsAt: Date.now() + m.stops_in * 1000 } };
+  },
   "run.started": (s, m) => {
     s.sceneHistory.reset(s.entities);
     return {
       ...s,
+      logs: without(s.logs, m.run),
       sceneHistory: s.sceneHistory,
       replay: null,
-      run: { id: m.run, progress: 0, status: "running", startedAt: Date.now(), simTime: 0 },
+      run: {
+        id: m.run,
+        progress: 0,
+        status: "running",
+        startedAt: Date.now(),
+        simTime: 0,
+        ...(m.by ? { by: m.by } : {}),
+      },
       traceVersion: s.traceVersion + 1,
       latest: {},
       vectorComponents: {},
@@ -436,6 +594,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       metrics: {},
       monitorStates: {},
       frames: {},
+      series: {},
       sampleTimes: {}, // the run's come in run.sample_times; a run with none (a run-once) leaves none
     };
   },
@@ -443,22 +602,24 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     return s.run?.id === m.run ? { ...s, run: { ...s.run, progress: m.fraction } } : s;
   },
   "run.finished": (s, m) => {
+    if (s.run?.id !== m.run) return s;
+    const { stopsAt, ...was } = s.run;
+    const run: RunState = {
+      ...was,
+      waiting: undefined,
+      finished: true,
+      past: m.past,
+      status: m.status,
+      integrated: m.integrated,
+      error: m.error,
+      results: m.results,
+      ...(stopsAt !== undefined && m.status === "cancelled" && !m.stopped_by ? { abandoned: true } : {}),
+      ...(m.stopped_by ? { stoppedBy: m.stopped_by } : {}),
+    };
+    const text = endSaid(run, s.person, run.error ?? (s.failed.length ? `${s.failed[0]} failed` : run.logged));
+    const logs = text ? pushLog(s.logs, { level: "info", text, run: m.run }) : s.logs;
     // What never got its turn (the run failed or was cancelled first) is no longer waiting.
-    return s.run?.id === m.run
-      ? {
-          ...s,
-          run: {
-            ...s.run,
-            waiting: undefined,
-            status: m.status,
-            integrated: m.integrated,
-            error: m.error,
-            results: m.results,
-          },
-          active: [],
-          queued: [],
-        }
-      : s;
+    return { ...s, run, logs, active: [], queued: [] };
   },
   "run.sample_times": (s, m) => {
     return s.run?.id === m.run ? { ...s, sampleTimes: m.nodes } : s;
@@ -506,6 +667,10 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   frame: (s, m) => {
     return { ...s, frames: { ...s.frames, [m.node]: m } };
   },
+  "series.state": (s, m) => {
+    const state: SeriesState = { name: m.name, kept: m.kept, t: m.t, v: m.v };
+    return { ...s, series: { ...s.series, [m.node]: state } };
+  },
   signal: (s, m) => {
     // Its history is in `traces` already (useEngine adds it as it arrives); here only the
     // latest value, for readouts.
@@ -520,7 +685,14 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     return { ...out, traceVersion: s.traceVersion + 1 };
   },
   log: (s, m) => {
-    const logs = pushLog(s.logs, { level: m.level, text: m.text, node: m.node, ...(m.msg ? { msg: m.msg } : {}) });
+    const logs = pushLog(s.logs, {
+      level: m.level,
+      text: m.text,
+      node: m.node,
+      ...(m.node ? { flow: s.flow } : {}),
+      ...(m.msg ? { msg: m.msg } : {}),
+      ...(m.run ? { run: m.run } : {}),
+    });
     // an error that names no block, while a run runs: why the run fails, if it does
     const run = m.level === "error" && !m.node && s.run?.status === "running" ? { ...s.run, logged: m.text } : s.run;
     return { ...s, logs, run };
@@ -622,21 +794,54 @@ const RETRY_MS = 1000;
  * scratchpad, another Paperboat home's) is taken no further. The kit's ServerGone says so (#395).
  */
 export function useEngine(url: string) {
-  // Each engine has its own trace store; the reducer only carries it along.
-  const [state, dispatch] = useReducer(reduce, initial, (i) => ({ ...i, traces: new TraceStore() }));
-  const traces = state.traces;
+  // Each flow's run has its own stores; the reducer only carries them along.
+  const stores = useRef(new Map<string, Stores>());
+  const storesOf = useCallback((flow: string): Stores => {
+    let own = stores.current.get(flow);
+    if (!own) stores.current.set(flow, (own = { traces: new TraceStore(), sceneHistory: new ReplayStore() }));
+    return own;
+  }, []);
+  const [state, dispatch] = useReducer(reduce, initial, (i) => ({ ...i, ...storesOf("") }));
+  // The flow on the canvas, as messages find it (React's state may be a render behind), and whose run each is.
+  const shown = useRef("");
+  const router = useRef(runRouter());
+  const canvas = useRef<Opened | undefined>(undefined); // as `open` last had it
+  const named = useRef(""); // what the station knows the canvas's flow by
+  const me = useRef<string | undefined>(undefined); // who this connection is to those who watch runs
   const socket = useRef<WebSocket | null>(null);
   // The socket whose station said its hello and is the page's own (#395): the page sends on it only, so nothing goes to
   // whoever answers the address before it said who it is.
   const heard = useRef<WebSocket | null>(null);
   // Who else hears every message as it arrives (a web station relays them to its page).
   const listeners = useRef(new Set<(m: ServerMsg) => void>());
+  const say = useCallback((m: ClientMsg) => {
+    if (heard.current?.readyState === WebSocket.OPEN) heard.current.send(JSON.stringify(m));
+  }, []);
+  /** A station that lets its connections watch each other's runs is told which flow is shown, before anything about
+   *  it. `renamed`: the same flow by another name. */
+  const showing = useCallback(
+    (renamed?: boolean) => {
+      router.current.watch(named.current, shown.current);
+      if (me.current !== undefined) say({ type: "flow.watch", flow: named.current, ...(renamed ? { renamed } : {}) });
+    },
+    [say],
+  );
+  /** The station is told a flow's variables, then its objects (the scene is built with the variables). */
+  const tell = useCallback(
+    (o: Opened) => {
+      showing();
+      say({ type: "variables.set", variables: o.variables });
+      if (o.station) say({ type: "station.set", station: o.station });
+    },
+    [say, showing],
+  );
 
   useEffect(() => {
     // Sockets from an earlier URL can still fire events after cleanup; `stopped` mutes them.
     let stopped = false;
     let retry: number | undefined;
     let pending: SignalMsg[] = [];
+    let pendingFlow = "";
     let frame: number | undefined;
     const flush = () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
@@ -644,7 +849,7 @@ export function useEngine(url: string) {
       if (!pending.length) return;
       const list = pending;
       pending = [];
-      dispatch({ type: "signals", list });
+      dispatch({ type: "flow.message", flow: pendingFlow, msg: { type: "signals", list } });
     };
     // Live variables from Julix come on the WebSocket: the station sends them as a client opens and whenever
     // they change (#175).
@@ -653,6 +858,8 @@ export function useEngine(url: string) {
       const ws = new WebSocket(url);
       socket.current = ws;
       heard.current = null;
+      me.current = undefined;
+      router.current = runRouter(); // another connection: its run ids are not the last one's
       dispatch({ type: "connection", value: "connecting" });
       // open once its station said who it is (its hello comes first), not when the socket opens
       ws.onmessage = (e) => {
@@ -667,18 +874,34 @@ export function useEngine(url: string) {
             heard.current = ws;
             dispatch({ type: "connection", value: "open" });
           }
+          if (msg.type === "hello") {
+            me.current = msg.person;
+            router.current.hello(msg.person);
+            if (named.current) showing();
+          }
+          const flow = router.current.flowOf(msg, shown.current);
           if (msg.type === "signal" || msg.type === "signals") {
             // Plots read the store; React hears of a frame's samples once (#37). A station sends
             // samples taken faster than every 30 ms as one `signals` batch.
+            pendingFlow = flow ?? shown.current;
             for (const one of msg.type === "signals" ? msg.list : [msg]) {
-              traces.add(one);
+              storesOf(pendingFlow).traces.add(one);
               pending.push(one);
             }
             frame ??= requestAnimationFrame(flush);
           } else {
             flush();
-            if (msg.type === "run.started") traces.clear();
-            dispatch(msg);
+            if (msg.type === "run.started") storesOf(flow ?? shown.current).traces.clear();
+            // who started a run is only news when this connection didn't
+            const told =
+              (msg.type === "run.queued" || msg.type === "run.started") && !router.current.theirs(msg.run)
+                ? { ...msg, by: undefined }
+                : msg;
+            dispatch(flow === undefined ? told : { type: "flow.message", flow, msg: told });
+            // Another flow's run has ended: the station shows the canvas's flow again, over whatever the run last
+            // showed or set (a run-once flow sends its scene again as it ends).
+            if (msg.type === "run.finished" && flow !== shown.current && router.current.idle() && canvas.current)
+              tell(canvas.current);
           }
           for (const listen of listeners.current) listen(msg);
         } catch (err) {
@@ -711,7 +934,7 @@ export function useEngine(url: string) {
         ws.close();
       }
     };
-  }, [url, traces]);
+  }, [url, storesOf, tell, showing]);
 
   // Julix's variables through the page's server, which Julix shares with as with a station: the page has them with no
   // station, and its station gets them as soon as it connects (a station Julix hasn't found yet, or never will).
@@ -778,7 +1001,10 @@ export function useEngine(url: string) {
   }, [state.replay?.active, state.replay?.playing]);
 
   const send = useCallback((m: ClientMsg) => {
-    if (heard.current?.readyState === WebSocket.OPEN) heard.current.send(JSON.stringify(m));
+    if (heard.current?.readyState === WebSocket.OPEN) {
+      if (m.type === "graph.run") router.current.ask(shown.current); // the run to come is this flow's
+      heard.current.send(JSON.stringify(m));
+    }
     // The station keeps the list it is told and doesn't send it back: the page holds it too.
     if (m.type === "variables.set" && !m.source) dispatch({ type: "edit", variables: m.variables });
     if (m.type === "station.set") dispatch({ type: "edit", station: m.station });
@@ -797,13 +1023,27 @@ export function useEngine(url: string) {
 
   /** Open a flow file: the canvas, the station's objects and the variables become the file's; the station is told, the
    *  variables first (the scene is built with them). */
-  const open = useCallback((o: Opened) => {
-    dispatch({ type: "file.open", opened: o });
-    const tell = (m: ClientMsg) =>
-      heard.current?.readyState === WebSocket.OPEN && heard.current.send(JSON.stringify(m));
-    tell({ type: "variables.set", variables: o.variables });
-    if (o.station) tell({ type: "station.set", station: o.station });
-  }, []);
+  const open = useCallback(
+    (o: Opened) => {
+      shown.current = o.key;
+      canvas.current = o;
+      named.current = o.named ?? "";
+      dispatch({ type: "file.open", opened: o, stores: storesOf(o.key) });
+      tell(o);
+    },
+    [storesOf, tell],
+  );
+
+  /** The canvas's flow is known to the station by `name` from now on (Save, Save as): its runs go with it. */
+  const rename = useCallback(
+    (name: string) => {
+      if (name === named.current) return;
+      named.current = name;
+      if (canvas.current) canvas.current = { ...canvas.current, named: name };
+      showing(true);
+    },
+    [showing],
+  );
 
   /** The replay's controls (#284): the app's own, not sent to the station. */
   const replay = {
@@ -817,7 +1057,7 @@ export function useEngine(url: string) {
     load: (record: ReplayRecord) => dispatch({ type: "replay.load", record }),
   };
 
-  return { state, send, subscribe, log, replay, open };
+  return { state, send, subscribe, log, replay, open, rename };
 }
 
 /** The Station's scene as the kit's stage draws it: at the replay playhead, else live. The page never asks for binary

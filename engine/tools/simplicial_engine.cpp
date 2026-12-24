@@ -10,7 +10,6 @@
 #include <unistd.h>  // execvp, dup2
 #endif
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -134,15 +133,17 @@ Stations:
   stations [--json]          List the stations you can run (built-in, toolkit examples, installed)
   build [path] [--clean]     Compile a C++ station (Python and Julia ones have nothing to compile)
   rebuild [path]             Clean and compile a C++ station (build --clean)
-  open <file.psf> [--run] [--port <N>] [--no-build] [--record <dir>] [--results <file.pbr>] [--verbose]
-                             Open a saved Station's flow (.psf) with its station (--run: headless);
-                             --record keeps each run as <dir>/record.json; with --run, --results
-                             writes the run's results file (.pbr), and the run prints how it ended
-                             and where the file is, not every message (--verbose: all of them)
+  open <file.psf|file.pst|folder> [--port <N>]
+                             Open a window: on a saved flow (.psf), whose station it starts; or as
+                             `simplicial <file.pst>` and `simplicial <folder>` do
+  open <file.psf> --run [--no-build] [--record <dir>] [--results <file.pbr>] [--verbose]
+                             The flow once, headless; --record keeps the run as <dir>/record.json,
+                             --results writes its results file (.pbr), and then the run prints how it
+                             ended and where the file is, not every message (--verbose: all of them)
 
 Paperboat Web UI:
   web start|stop|restart     The same as start, stop and restart without a target
-                             (web start --folder <path>: the page starts in that folder)
+                             (web start --folder <path>: the page starts in that folder; --open <file.pst>: and on that station's page)
   web build                  Run the production frontend build
   (start --daemon and web start --daemon keep it in the background; stop ends it)
 
@@ -249,15 +250,19 @@ int cmd_deps(const std::vector<std::string_view>& args) {
 // and the trace can travel with the result.
 class StdoutCapture {
  public:
-  StdoutCapture() {
-    static std::atomic<int> serial{0};
-    path_ = fs::temp_directory_path() /
-            ("pb_trace_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
-             std::to_string(serial.fetch_add(1)) + ".log");
+  StdoutCapture() : dir_(platform::new_temp_dir("pb_trace-")) {
+    if (!dir_.empty()) path_ = dir_ / "trace.log";
   }
+  ~StdoutCapture() {
+    std::error_code ec;
+    if (!dir_.empty()) fs::remove_all(dir_, ec);
+  }
+  StdoutCapture(const StdoutCapture&) = delete;
+  StdoutCapture& operator=(const StdoutCapture&) = delete;
 
   bool begin() {
     flush();
+    if (dir_.empty()) return false;  // no folder of its own: the solver's lines go where they would
 #ifdef _WIN32
     saved_ = _dup(_fileno(stdout));
     file_ = _open(path_.string().c_str(), _O_CREAT | _O_TRUNC | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
@@ -300,7 +305,7 @@ class StdoutCapture {
     std::fflush(nullptr);
   }
 
-  fs::path path_;
+  fs::path dir_, path_;
   int saved_ = -1;
   int file_ = -1;
 };
@@ -363,10 +368,13 @@ int cmd_optimize(const std::vector<std::string_view>& args) {
     }
   }
 
-  // The readers take a file; hand them the text the app already has.
-  const fs::path temp =
-      fs::temp_directory_path() /
-      ("pb_optimize_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".json");
+  // The readers take a file; hand them the text the app already has, in a new folder of this run's own.
+  const fs::path own = platform::new_temp_dir("pb_optimize-");
+  if (own.empty()) {
+    std::cerr << "error: no temporary folder to solve in\n";
+    return 1;
+  }
+  const fs::path temp = own / "problem.json";
   {
     std::ofstream out(temp);
     out << text;
@@ -395,7 +403,7 @@ int cmd_optimize(const std::vector<std::string_view>& args) {
   }
   const std::string trace = capture.end();
   std::error_code ec;
-  fs::remove(temp, ec);
+  fs::remove_all(own, ec);
 
   std::vector<std::string> lines;
   {
@@ -524,6 +532,7 @@ int cmd_host(const std::vector<std::string_view>& args) {
   argv.push_back(nullptr);
   std::vector<std::string> process = {owned.front(), "host"};
   for (auto a : args) process.emplace_back(a);
+  platform::keep_tools_out_of(fs::absolute(fs::path(args[0])));
   return core::host_remote_station(fs::absolute(fs::path(args[0])), static_cast<int>(owned.size()), argv.data(),
                                    std::move(process));
 }
@@ -551,6 +560,8 @@ int cmd_run(const std::vector<std::string_view>& args) {
       opts.run = true;  // headless: the starter graph once, as `paperboat check` reads it
     } else if (a == "--no-build") {
       opts.build = false;
+    } else if (a == "--by-itself") {
+      opts.by_itself = true;  // the page server's, when a flow was opened and nobody pressed Start
     } else if (a == "--clean") {
       opts.clean = true;
     } else if (a == "--time") {
@@ -592,8 +603,18 @@ int cmd_run(const std::vector<std::string_view>& args) {
   return core::StationManager::run_station(path, opts);
 }
 
+// The hub a file is in: the nearest folder above it with a .paperboat/hub.toml; empty when none.
+fs::path hub_above(const fs::path& file) {
+  std::error_code ec;
+  for (fs::path d = file.parent_path(); !d.empty(); d = d.parent_path()) {
+    if (fs::is_regular_file(d / ".paperboat" / "hub.toml", ec)) return d;
+    if (d == d.parent_path()) break;
+  }
+  return {};
+}
+
 // A format-1 flow's station, as the page finds it (hubs::find): the header's path from the .psf's folder, the hub
-// the .psf is in (the nearest folder above it with a .malachite/), the installed stations, the running ones; then
+// the .psf is in (the nearest folder above it with a .paperboat/hub.toml), the installed stations, the running ones; then
 // by name, as format 0 does. Empty when none is.
 fs::path find_station(const fs::path& psf, const json& head) {
   const fs::path file = fs::absolute(psf).lexically_normal();
@@ -605,14 +626,7 @@ fs::path find_station(const fs::path& psf, const json& head) {
       if (s.name == name) return at;
     }
   }
-  fs::path root;
-  for (fs::path d = file.parent_path(); !d.empty(); d = d.parent_path()) {
-    if (fs::is_directory(d / ".malachite", ec)) {
-      root = d;
-      break;
-    }
-    if (d == d.parent_path()) break;
-  }
+  const fs::path root = hub_above(file);
   const std::string in_hub = root.empty() ? "" : file.lexically_relative(root).generic_string();
   const json r = core::hubs::find(root, in_hub, name, version, core::hubs::elsewhere());
   if (r.contains("found")) {
@@ -621,6 +635,30 @@ fs::path find_station(const fs::path& psf, const json& head) {
     return where == "path" || where == "workspace" ? root / at : at;
   }
   return core::StationManager::resolve_station_dir(name);
+}
+
+int cmd_web(const std::vector<std::string_view>& args);
+
+// `open <folder>` and `open <file.pst>`: `simplicial <folder>` and `simplicial <file.pst>` (bin/simplicial), the same
+// app server. On its own port, or the next free one: what runs on it, another Simplicial and its work, is not stopped.
+int open_app_server(const fs::path& given, int port) {
+  if (port && core::StationManager::is_port_listening(port)) {
+    std::cerr << "error: port " << port << " is in use: choose another with --port\n";
+    return 1;
+  }
+  if (!port) {
+    port = core::StationManager::is_port_listening(30471) ? core::StationManager::find_free_port(30472, 30499) : 30471;
+    if (port <= 0) {
+      std::cerr << "error: no free port from 30471 to 30499: choose one with --port\n";
+      return 1;
+    }
+  }
+  const fs::path at = fs::canonical(given);
+  const bool folder = fs::is_directory(at);
+  std::vector<std::string> web{"start", "--port", std::to_string(port), "--folder",
+                               (folder ? at : at.parent_path()).string()};
+  if (!folder) web.insert(web.end(), {"--open", at.string()});
+  return cmd_web({web.begin(), web.end()});
 }
 
 int cmd_open(const std::vector<std::string_view>& args) {
@@ -662,16 +700,33 @@ int cmd_open(const std::vector<std::string_view>& args) {
     return 2;
   }
 
+  if (!run_headless && (!opts.record.empty() || !opts.build)) {
+    std::cerr << "error: --record and --no-build go with --run: without it the page starts the station\n";
+    return 2;
+  }
+
   if (file_path.empty()) {
-    std::cerr
-        << "usage: simplicial open <file.psf|file.paperboat.json> [--run] [--port <port>] [--no-build] [--record <dir>] "
-           "[--results <file.pbr>]\n";
+    std::cerr << "usage: simplicial open <file.psf|file.pst|folder> [--port <port>]\n"
+                 "       simplicial open <file.psf> --run [--results <file.pbr>] [--record <dir>] [--no-build]\n";
     return 2;
   }
 
   const fs::path p(file_path);
-  if (!fs::is_regular_file(p)) {
+  const bool folder = fs::is_directory(p);
+  if (!folder && !fs::is_regular_file(p)) {
     std::cerr << "error: file not found: " << file_path << '\n';
+    return 1;
+  }
+  if (folder || p.extension() == ".pst") {
+    if (run_headless) {
+      std::cerr << "error: --run takes a flow (.psf); a station is run with `run <folder|file.pst>`\n";
+      return 2;
+    }
+    return open_app_server(p, port);
+  }
+  if (!is_flow_file(file_path)) {
+    std::cerr << "error: open takes a flow (.psf), a station package (.pst) or a folder, not " << p.filename().string()
+              << '\n';
     return 1;
   }
 
@@ -738,9 +793,20 @@ int cmd_open(const std::vector<std::string_view>& args) {
     return core::StationManager::run_station(station_dir, opts);
   }
 
-  core::StationManager::start_app();
-  std::cout << "[ok] opening flow \"" << p.filename().string() << "\" with station " << station_name << '\n';
-  return core::StationManager::run_station(station_dir, opts);
+  // A window on the flow, in the Simplicial of its hub or folder: the page finds the station and starts it, or connects
+  // to it when it runs. This command is a start the person asked for, as `run` is.
+  if (fs::is_directory(station_dir)) core::StationManager::remember_start(station_dir);
+  const fs::path file = fs::canonical(p);
+  const fs::path hub = hub_above(file);
+  std::string error;
+  const std::string url = core::StationManager::open_flow(hub.empty() ? file.parent_path() : hub, file, port, error);
+  if (url.empty()) {
+    std::cerr << "error: " << error << '\n';
+    return 1;
+  }
+  std::cout << "[ok] opening flow \"" << p.filename().string() << "\" with station " << station_name << ": " << url
+            << '\n';
+  return 0;
 }
 
 int cmd_build(const std::vector<std::string_view>& args) {
@@ -1028,13 +1094,15 @@ int cmd_web(const std::vector<std::string_view>& args) {
   int port = 30471;
   std::string host = "127.0.0.1";
   bool daemon = false;
-  fs::path folder;
+  fs::path folder, open;
 
   for (std::size_t i = 1; i < args.size(); ++i) {
     if (args[i] == "--port" && i + 1 < args.size()) {
       if (!take_port(args[++i], port)) return 1;
     } else if (args[i] == "--folder" && i + 1 < args.size()) {
       folder = std::string(args[++i]);
+    } else if (args[i] == "--open" && i + 1 < args.size()) {
+      open = std::string(args[++i]);
     } else if (args[i] == "--host" && i + 1 < args.size()) {
       host = std::string(args[++i]);
     } else if (args[i] == "--daemon") {
@@ -1044,7 +1112,8 @@ int cmd_web(const std::vector<std::string_view>& args) {
 
   if (sub == "start") {
     start_scratchpad();
-    return core::StationManager::start_app(port, host, daemon, folder) ? 0 : 1;
+    if (!open.empty() && folder.empty()) folder = fs::absolute(open).parent_path();  // the file's own folder
+    return core::StationManager::start_app(port, host, daemon, folder, open) ? 0 : 1;
   } else if (sub == "stop") {
     return core::StationManager::stop_app(port) ? 0 : 1;
   } else if (sub == "restart") {
@@ -1588,7 +1657,7 @@ const std::vector<CommandSpec>& command_table() {
        "station"},
       {"open",
        cmd_open,
-       "Open a saved Station's flow (.psf)",
+       "Open a flow, a station package or a folder",
        {},
        {},
        {"--run", "--port", "--no-build", "--record", "--results", "--verbose"},
@@ -1753,7 +1822,7 @@ bool launch_console(const std::vector<std::string>& args) {
   std::error_code ec;
   const fs::path exe = platform::exe_path();
   fs::path script;
-  if (const char* env = std::getenv("PAPERBOAT_CONSOLE"); env && *env) {
+  if (const std::string env = platform::tool_env("PAPERBOAT_CONSOLE"); !env.empty()) {
     script = env;
   } else {
     // engine/build/tools/simplicial-engine in a checkout, else the checkout this is run from.
@@ -1781,7 +1850,8 @@ bool launch_console(const std::vector<std::string>& args) {
   std::vector<const char*> argv;
   for (auto& a : owned) argv.push_back(a.c_str());
   argv.push_back(nullptr);
-  const intptr_t code = _spawnvp(_P_WAIT, "node", argv.data());
+  const std::string node = platform::find_tool("node").string();  // _spawnvp looks in the current folder first
+  const intptr_t code = _spawnvp(_P_WAIT, node.c_str(), argv.data());
   if (code == -1) {
     std::cerr << "note: `node` not found on PATH; using the basic prompt\n";
     return false;
@@ -1792,7 +1862,7 @@ bool launch_console(const std::vector<std::string>& args) {
   std::vector<char*> argv;
   for (auto& a : owned) argv.push_back(a.data());
   argv.push_back(nullptr);
-  execvp("node", argv.data());
+  execvp(platform::find_tool("node").c_str(), argv.data());
   std::cerr << "note: `node` not found on PATH; using the basic prompt\n";
   return false;
 #endif
@@ -1907,6 +1977,9 @@ int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 #endif
   core::StationManager::set_registry_extension(add_optional_packages);
+  // started in a hub (the app's page server is, by the Launcher): no tool comes from it
+  std::error_code cwd_error;
+  platform::keep_tools_out_of_hub_at(fs::current_path(cwd_error));
   if (argc < 2) {
     launch_console({});
     return run_interactive_prompt();

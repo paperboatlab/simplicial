@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -21,6 +22,10 @@ struct RunningStation {
   std::string domain;
   std::filesystem::path cwd;
   std::filesystem::path station_dir;
+  // Started from a .pst: the archive it was unpacked from and that archive's digest (the start record of the process
+  // that started it, list_running_stations). station_dir is one folder for every export of that file name.
+  std::filesystem::path package_path;
+  std::string package_sha256;
   std::string executable;
   std::string ws_url;
   int64_t started_at = 0;
@@ -28,6 +33,10 @@ struct RunningStation {
   // list has it.
   bool page = false;
 };
+
+// Why a start nobody asked for is refused: the station waits for a person (by_itself.cpp). A start record with it
+// says `waits`, so the page shows a station that waits, not one that failed.
+inline constexpr const char* kStationWaits = "This station waits for you to start it.";
 
 // A station on its way up (pb#332), from `paperboat start/run` until it serves: what a wait screen
 // shows instead of scraping logs. The stage words are the contract.
@@ -44,6 +53,25 @@ struct StartingStation {
   std::string error;  // when failed
   std::vector<std::string> missing =
       {};  // failed: the optional toolkits it needs that aren't installed (the page offers them)
+  // From a .pst: its path and digest, as unpacked. Written before the host starts, so a running host is never seen
+  // without them; the host's own record names only the unpacked folder.
+  std::filesystem::path package_path = {};
+  std::string package_sha256 = {};
+};
+
+// A lock on <runtime dir>/<name>, held by one at a time on this computer (#655), gone with the process if it dies:
+// ports.lock while a start takes its port and a package its host, unpack-<name>.lock while a package's folder, which
+// every package of that file name shares, is unpacked and read. Waited for `wait` at most, then gone without: a station
+// that hangs as it loads must not keep every later package of its name from starting. None on Windows.
+class RuntimeLock {
+ public:
+  explicit RuntimeLock(const std::string& name, std::chrono::seconds wait = std::chrono::seconds(120));
+  ~RuntimeLock();
+  RuntimeLock(const RuntimeLock&) = delete;
+  RuntimeLock& operator=(const RuntimeLock&) = delete;
+
+ private:
+  int fd_ = -1;
 };
 
 struct StationRunOptions {
@@ -58,6 +86,7 @@ struct StationRunOptions {
   std::string record = "";  // --record <dir>: keep a run record there (#277)
   std::string results = "";  // --results <file>: a headless run's results file there (simplicial#465)
   std::string command = "";  // the command line, as the record names it
+  bool by_itself = false;  // nobody asked for this start (a flow was opened): see starts_by_itself
 };
 
 enum class StationKind { Cpp, Python, Julia, Unknown };
@@ -164,6 +193,9 @@ class StationManager {
   // whose process is gone, or a failed one older than a minute.
   static std::filesystem::path start_record_path(int pid);
   static void write_start_record(StartingStation& station);  // stamps updated_at_ms
+  // The record of a start just launched as `station.pid`, so its port and package are taken before that process has
+  // written anything: it writes over this one, and one it already wrote stays.
+  static void claim_start_record(StartingStation& station);
   // A Python or Julia host reports its runtime lifecycle through the same status record the page polls.
   static bool update_start_stage(int port, std::string_view stage, int pid);
   static void remove_start_record(int pid);
@@ -254,6 +286,16 @@ class StationManager {
   static std::filesystem::path user_stations_dir();
   static std::filesystem::path resolve_station_dir(const std::filesystem::path& path_or_domain = {});
 
+  // Which stations start with nobody asking (by_itself.cpp): a station folder does only when what decides what it
+  // builds and runs is as it was at the last start a person asked for here, kept by remember_start.
+  static bool starts_by_itself(const std::filesystem::path& dir);
+  static void remember_start(const std::filesystem::path& dir);
+  // The files of `dir` that differ from that start, by their paths in it; none when there was no such start.
+  static std::vector<std::string> changed_since_start(const std::filesystem::path& dir);
+  // A link of `dir` that leads out of it (its path in it), which alone makes its station wait every time; else "".
+  static std::string link_leading_out(const std::filesystem::path& dir);
+  static void drop_python_caches(const std::filesystem::path& dir);  // Python makes them again from the sources
+
   // Lifecycle execution
   static int run_station(const std::filesystem::path& path_or_domain = {}, const StationRunOptions& opts = {});
   static bool stop_station(const std::string& target, bool all = false);
@@ -265,10 +307,15 @@ class StationManager {
 
   // Web application management
   static bool start_app(int port = 30471, const std::string& host = "127.0.0.1", bool daemon = false,
-                        const std::filesystem::path& folder = {});
+                        const std::filesystem::path& folder = {}, const std::filesystem::path& open = {});
   static bool stop_app(int port = 30471);
   static bool restart_app(int port = 30471, const std::string& host = "127.0.0.1");
   static bool build_app();
+  // A window on the flow `file` of the hub or folder `root`, in the Simplicial `paperboat app open` runs there (started
+  // when none does, on `port` when given; none is stopped), at `?open=` the flow, as a file picked in the hub tree
+  // opens. The window's address; empty with why in `error`.
+  static std::string open_flow(const std::filesystem::path& root, const std::filesystem::path& file, int port,
+                               std::string& error);
 
   // Verification & checking
   static StationManifest load_manifest(const std::filesystem::path& station_dir, std::string* error_msg = nullptr);

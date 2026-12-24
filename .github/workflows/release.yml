@@ -37,6 +37,7 @@ jobs:
         with: { node-version: 22 }  # no npm cache: a release builds from the lockfile alone
       - run: npm ci && npm run build
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+      - uses: ./.github/actions/cmake-downloads
       - run: |
           # with Wasmtime's C API (pinned): the engine and the scratchpad load toolkits' WebAssembly plugins (#412)
           cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"
@@ -59,7 +60,7 @@ jobs:
     runs-on: macos-15  # Xcode 16.3+: libc++ with std::jthread
     timeout-minutes: 60  # the engine from nothing, Wasmtime and the page
     env:
-      CMAKE_OSX_DEPLOYMENT_TARGET: "14.0"
+      MACOSX_DEPLOYMENT_TARGET: "14.0"  # the name CMake, the compiler and the linker read (#654)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: python3 scripts/check_version.py --tag "$GITHUB_REF_NAME"
@@ -67,6 +68,7 @@ jobs:
         with: { node-version: 22 }  # no npm cache: a release builds from the lockfile alone
       - run: npm ci && npm run build
       - run: brew install ninja
+      - uses: ./.github/actions/cmake-downloads
       - run: |
           # every dependency from its pinned source, never a Homebrew library the folder would need where it is unpacked
           cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF \
@@ -83,6 +85,12 @@ jobs:
           other=$(for f in $top/bin/simplicial-engine $top/bin/paperboat-scratchpad $top/lib/*.dylib; do otool -L "$f" | tail -n +2; done |
             grep -vE '^\s+(/usr/lib/|/System/Library/|@rpath/|@loader_path/)' || true)
           [ -z "$other" ] || { echo "it links outside itself and the system:"; echo "$other"; exit 1; }
+          # and every binary in it says macOS 14.0: a build without the target takes the runner's own version (#654)
+          find $top -type f | while read -r f; do
+            case $(file -b "$f") in Mach-O*) ;; *) continue ;; esac
+            minos=$(otool -l "$f" | awk '$1 == "minos" { print $2 }')
+            [ "$minos" = 14.0 ] || { echo "$f is built for macOS ${minos:-?}, not 14.0"; exit 1; }
+          done
           $top/bin/simplicial-engine --help > /dev/null
           tar -czf $top-darwin-arm64.tar.gz $top
           echo "TARBALL=$top-darwin-arm64.tar.gz" >> $GITHUB_ENV
@@ -102,13 +110,41 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with: { subject-path: "simplicial-*.tar.gz" }
 
+  # the release's entry for the package index (paperboat's scripts/index_entry.py), from the two archives: attached to
+  # the release, and the index's pull request is its files. A prerelease has none: the index lists releases
+  index-entry:
+    needs: [tarball, macos-arm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { repository: paperboatlab/paperboat, ref: 6c9bad52c0cc560ec21f986190fe027b49caaf55, path: .paperboat, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: { pattern: release*, merge-multiple: true, path: archives }
+      - name: paperboat-cli, which checks the app.toml
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download v0.9.1 -R paperboatlab/paperboat -p 'paperboat-cli_*_amd64.deb' -D "$RUNNER_TEMP/pb"
+          dpkg-deb -x "$RUNNER_TEMP"/pb/paperboat-cli_*_amd64.deb "$RUNNER_TEMP/pb/root"
+      - run: |
+          case $GITHUB_REF_NAME in *-*) exit 0 ;; esac
+          v=${GITHUB_REF_NAME#v}
+          python3 .paperboat/scripts/index_entry.py index-entry \
+            "linux-x86_64=archives/simplicial-$v.tar.gz" "darwin-arm64=archives/simplicial-$v-darwin-arm64.tar.gz" \
+            --repo "https://github.com/$GITHUB_REPOSITORY" --license GPL-3.0-only --requires ">=0.9.0" \
+            --paperboat "$RUNNER_TEMP/pb/root/usr/bin/paperboat"
+          tar -czf "index-entry-simplicial-$v.tar.gz" -C index-entry packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: { name: release-index-entry, path: "index-entry-simplicial-*.tar.gz", if-no-files-found: ignore }
+
   # the release as a user installs it, with the newest paperboat and apps: nothing is published until its journeys
   # pass (paperboat journeys/), so a failure stops the release here
   journeys:
     needs: tarball
     permissions: { contents: read }
-    uses: paperboatlab/paperboat/.github/workflows/journeys.yml@77088adde04899030828e9659fcf62013551a407
-    with: { app: simplicial, artifacts: release, ref: 77088adde04899030828e9659fcf62013551a407 }  # the same pin: the specs that go with the workflow
+    uses: paperboatlab/paperboat/.github/workflows/journeys.yml@e14e383dace8630da3a7879dc355e830eb363a51
+    with: { app: simplicial, artifacts: release, ref: e14e383dace8630da3a7879dc355e830eb363a51 }  # the same pin: the specs that go with the workflow
 
   # the six-platform proof (#257): the parity fixtures' modules bit for bit in paperboat-station on Linux and macOS,
   # x86_64 and arm64 (Windows: paperboat#3); nothing is published unless every platform gives the same bits
@@ -117,7 +153,7 @@ jobs:
     uses: ./.github/workflows/parity.yml
 
   publish:
-    needs: [journeys, provenance, parity]
+    needs: [journeys, provenance, parity, index-entry]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: { contents: write }
@@ -125,7 +161,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { pattern: release*, merge-multiple: true }
       - run: |
-          gh release create "$GITHUB_REF_NAME" simplicial-*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes \
+          gh release create "$GITHUB_REF_NAME" *.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes \
             --notes "Linux x86_64: Ubuntu 24.04, Fedora 40 or newer (glibc 2.39 and the system's libstdc++, GLIBCXX 3.4.33). macOS arm64: macOS 14 or newer." \
             $(case $GITHUB_REF_NAME in *-*) echo --prerelease ;; esac)
         env:

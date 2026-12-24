@@ -35,9 +35,12 @@ toolkit::ObjectDef remote_object_def(const std::string& name, const nlohmann::or
 class RemoteRuntime {
  public:
   // `runtime`: "julia" or "python"; `project`: the station's folder (mounted read-only);
-  // `file`: the domain file, relative to it; `port`: the starting station's status record. Acquires the lease and loads the file (throws
-  // std::runtime_error with why not).
-  RemoteRuntime(std::string runtime, std::filesystem::path project, std::string file, int port);
+  // `file`: the domain file, relative to it. Acquires the lease and loads the file (throws
+  // std::runtime_error with why not). `before_code` is called before anything of the station's can run, at every
+  // such start: before the lease (a project's packages install then) and right before the load; it throws to refuse.
+  // `port`: whose start record says how far this is (0: nobody waits for it).
+  RemoteRuntime(std::string runtime, std::filesystem::path project, std::string file,
+                std::function<void()> before_code = {}, int port = 0);
   ~RemoteRuntime();  // ends the runtime (shutdown) and releases the lease
   RemoteRuntime(const RemoteRuntime&) = delete;
   RemoteRuntime& operator=(const RemoteRuntime&) = delete;

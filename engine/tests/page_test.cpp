@@ -1,6 +1,7 @@
 // A session over a Page that isn't the station's own code (page.hpp, paperboat#301): what Paperboat's station host
 // serves for a station's module. The session keeps the protocol; the page answers everything it computes.
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -17,15 +18,32 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <paperboat/pbr/results.hpp>
+
 #include "paperboat/core/page.hpp"
 #include "paperboat/core/server.hpp"
+#include "paperboat/toolkit/registry.hpp"
+#include "paperboat/toolkit/wasm_plugin.hpp"
 #include "received.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 namespace core = paperboat::core;
+namespace pbr = paperboat::pbr;
+namespace tk = paperboat::toolkit;
 using json = nlohmann::json;
 
 namespace {
+
+// A block and a station object that only take a file.
+struct Nothing final : tk::Block {
+  static constexpr bool values_ports = true;
+  tk::Values step(const tk::Context&, const tk::Values&) override { return {}; }
+};
+struct Thing final : tk::StationObject {
+  tk::Values read() const override { return {}; }
+  void step(const tk::Context&, const tk::Values&) override {}
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
 
 // A page that answers from canned JSON and says what it was asked.
 struct Asked {
@@ -36,6 +54,10 @@ struct Asked {
   bool last_run_paced = true;
   bool hold = false;
   std::vector<std::string> keys_seen;
+  std::vector<core::RunDataSource> run_sources;
+  std::string run_status = "done";
+  bool opens_folder = false;  // PageInfo::opened_folder, as the scratchpad's
+  std::string reads;          // the folder an analysis was let to read
   void add(std::string call) {
     std::lock_guard lock(mutex);
     calls.push_back(std::move(call));
@@ -54,6 +76,7 @@ class CannedPage final : public core::Page {
     info_.engine = "canned";
     info_.domain = "canned";
     info_.run.real_time = false;
+    info_.opened_folder = asked.opens_folder;
     info_.station = {{"objects", json::array({{{"id", "tank"}, {"type", "tank"}}})}};
     info_.variables = json::array({{{"name", "level"}, {"type", "number"}, {"value", 1}}});
   }
@@ -80,6 +103,7 @@ class CannedPage final : public core::Page {
   }
   json analyse(const json& request, const json&, const json&) override {
     asked_.last_analysis = request;
+    if (const auto* opened = paperboat::toolkit::OpenedFolder::current()) asked_.reads = opened->string();
     asked_.add("analyse");
     return {{"type", "analysis.result"}, {"id", request["id"]}, {"result", "canned"}};
   }
@@ -94,22 +118,28 @@ class CannedPage final : public core::Page {
   std::string run(const std::string& id, const json& graph, const json&, const json&, const json& settings,
                   const core::Emit& emit, const core::Records&, const core::LiveRun& live,
                   const std::stop_token&) override {
+    std::vector<core::RunDataSource> sources;
+    std::string status;
     {
       std::lock_guard lock(asked_.mutex);
       asked_.last_graph = graph;
       asked_.last_run_settings = settings;
       asked_.last_run_paced = live.paced;
+      sources = asked_.run_sources;
+      status = asked_.run_status;
       if (live.keys)
         for (const auto& k : live.keys()) asked_.keys_seen.push_back(k);
     }
     asked_.add("run");
     emit({{"type", "run.started"}, {"run", id}});
+    if (live.report_source)
+      for (const auto& source : sources) live.report_source(source);
     {
       std::unique_lock lock(asked_.mutex);
       asked_.changed.wait_for(lock, std::chrono::seconds(10), [&] { return !asked_.hold; });
     }
-    emit({{"type", "run.finished"}, {"run", id}, {"status", "done"}});
-    return "done";
+    emit({{"type", "run.finished"}, {"run", id}, {"status", status}});
+    return status;
   }
 
  private:
@@ -118,6 +148,83 @@ class CannedPage final : public core::Page {
 };
 
 }  // namespace
+
+TEST_CASE("interactive and headless Page runs persist host-reported data sources") {
+  struct ScopedHome {
+    std::filesystem::path path =
+        std::filesystem::temp_directory_path() /
+        ("pb-page-data-source-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const char* previous = std::getenv("PAPERBOAT_HOME");
+    std::string saved = previous ? previous : "";
+    ScopedHome() {
+      std::filesystem::remove_all(path);
+      setenv("PAPERBOAT_HOME", path.c_str(), 1);
+    }
+    ~ScopedHome() {
+      if (previous) setenv("PAPERBOAT_HOME", saved.c_str(), 1);
+      else unsetenv("PAPERBOAT_HOME");
+      std::filesystem::remove_all(path);
+    }
+  } scoped_home;
+  const auto& home = scoped_home.path;
+
+  const auto source = [&](const std::string& name, const std::string& bytes) {
+    return core::RunDataSource{
+        .file = home / name, .bytes = bytes.size(), .sha256 = "sha256:" + pbr::sha256_hex(bytes)};
+  };
+  const auto result_for = [&](const std::string& path) {
+    const auto spool = home / "cache" / "simplicial" / "runs";
+    if (!std::filesystem::is_directory(spool)) return std::filesystem::path();
+    for (const auto& entry : std::filesystem::directory_iterator(spool)) {
+      if (!entry.path().filename().string().ends_with(".pbr")) continue;
+      const auto results = pbr::Results::open(entry.path());
+      if (const auto* sources = results.manifest().find("source"))
+        for (const auto& item : sources->items())
+          if (item.string_or("path") == path && item.string_or("role") == "data") return entry.path();
+    }
+    return std::filesystem::path();
+  };
+
+  const auto hub = home / "hub";
+  std::filesystem::create_directories(hub / ".paperboat");
+  std::ofstream(hub / ".paperboat" / "hub.toml") << "";
+
+  Asked interactive;
+  interactive.run_sources = {source("hub/data/interactive.pbr", "interactive bytes")};
+  std::vector<json> sent;
+  std::mutex mutex;
+  std::condition_variable got;
+  {
+    core::Session session(std::make_unique<CannedPage>(interactive), [&](const std::string& text) {
+      std::lock_guard lock(mutex);
+      receive(sent, text);
+      got.notify_all();
+    });
+    session.on_message(json({{"type", "graph.run"},
+                             {"graph", {{"nodes", json::array()}}},
+                             {"flow_file", (hub / "flows" / "a.psf").string()}})
+                           .dump());
+    std::unique_lock lock(mutex);
+    REQUIRE(got.wait_for(lock, std::chrono::seconds(10), [&] {
+      return std::ranges::any_of(sent, [](const json& message) { return message.value("type", "") == "run.finished"; });
+    }));
+  }
+  const auto interactive_result = result_for("data/interactive.pbr");  // from the saved flow's hub
+  REQUIRE_FALSE(interactive_result.empty());
+  const auto interactive_file = pbr::Results::open(interactive_result);
+  CHECK(interactive_file.manifest().at("results").at("run").at("status").as_string() == "finished");
+
+  Asked headless;
+  headless.run_sources = {source("headless.pbr", "headless bytes")};
+  CannedPage page(headless);
+  std::ostringstream out;
+  CHECK(core::run_starter(page, out) == "done");
+  const auto headless_result = result_for("headless.pbr");
+  REQUIRE_FALSE(headless_result.empty());
+  const auto headless_file = pbr::Results::open(headless_result);
+  CHECK(headless_file.manifest().at("results").at("run").at("status").as_string() == "finished");
+  CHECK_FALSE(headless_file.manifest().at("source").items().empty());
+}
 
 TEST_CASE(
     "a session over another page: the handshake, a station's show, analyses and runs come from the page (paperboat#301)") {
@@ -335,3 +442,260 @@ TEST_CASE("shared station runs wait in order and a cancelled waiter never enters
   CHECK(std::find(events.begin(), events.end(), "arun.finisheddone") <
         std::find(events.begin(), events.end(), "crun.started"));
 }
+
+TEST_CASE("a shared station refuses what is the host's before anything runs, and the desktop's does it") {
+  const auto dir = std::filesystem::temp_directory_path() /
+                   ("pb-page-host-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(dir);
+  // a paperboat that only notes what it was asked
+  std::ofstream(dir / "paperboat") << "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/asked\"\n";
+  std::filesystem::permissions(dir / "paperboat", std::filesystem::perms::owner_all);
+  struct Env {
+    explicit Env(const std::filesystem::path& cli) {
+      if (const char* was = std::getenv("PAPERBOAT_BIN")) bin = was;
+      setenv("PAPERBOAT_BIN", cli.c_str(), 1);
+    }
+    ~Env() {
+      if (bin.empty()) unsetenv("PAPERBOAT_BIN");
+      else setenv("PAPERBOAT_BIN", bin.c_str(), 1);
+      unsetenv("PAPERBOAT_STATION_TOKEN");
+      core::set_restart_handler(nullptr);
+    }
+    std::string bin;
+  } env(dir / "paperboat");
+  const auto machine_asked = [&] {
+    std::ifstream in(dir / "asked");
+    std::stringstream all;
+    all << in.rdbuf();
+    return all.str().find("runtime machine init") != std::string::npos;
+  };
+
+  std::mutex mutex;
+  std::condition_variable got;
+  std::vector<json> sent;
+  int relaunches = 0;
+  std::atomic<int> published{0};
+  core::set_restart_handler([&] {
+    std::lock_guard lock(mutex);
+    ++relaunches;
+    got.notify_all();
+  });
+  const auto await = [&](const auto& seen) {
+    std::unique_lock lock(mutex);
+    return got.wait_for(lock, std::chrono::seconds(10), seen);
+  };
+  // every `log` with an id or a level of error since the last call
+  const auto said = [&] {
+    std::lock_guard lock(mutex);
+    std::vector<std::string> lines;
+    for (const auto& m : sent)
+      if (m.value("type", "") == "log") lines.push_back(m["text"]);
+    sent.clear();
+    return lines;
+  };
+  Asked asked;
+  asked.opens_folder = true;
+  core::Session session(
+      std::make_unique<CannedPage>(asked),
+      [&](const std::string& text) {
+        std::lock_guard lock(mutex);
+        receive(sent, text);
+        got.notify_all();
+      },
+      [&](const json&, const std::string&) { ++published; });
+  const auto send = [&](json message) { session.on_message(message.dump()); };
+  const json live = {{"type", "variables.set"}, {"source", "julix"}, {"variables", json::array()}};
+  const json opened = {{"type", "workspace"}, {"folder", dir.string()}};
+  const json analysis = {{"type", "analysis.request"}, {"id", "a"}, {"graph", json::object()}};
+  said();
+
+  setenv("PAPERBOAT_STATION_TOKEN", "test", 1);  // as `paperboat share` starts a station
+  using Lines = std::vector<std::string>;
+  send({{"type", "station.restart"}});
+  CHECK(said() == Lines{"Only the host can restart the station."});
+  send({{"type", "toolkit.install"}, {"name", ""}});
+  CHECK(said() == Lines{"Only the host can install toolkits."});
+  send({{"type", "toolkit.uninstall"}, {"name", ""}});
+  CHECK(said() == Lines{"Only the host can remove toolkits."});
+  send({{"type", "engine.machine"}});
+  CHECK(said() == Lines{"Only the host can set up Podman."});
+  send(live);
+  CHECK(said() == Lines{"Only the host can share live variables."});
+  CHECK(published == 0);
+  send(opened);  // the page says it by itself: nothing to tell
+  CHECK(said().empty());
+  send(analysis);
+  CHECK(asked.reads.empty());
+
+  unsetenv("PAPERBOAT_STATION_TOKEN");  // the desktop's
+  send({{"type", "toolkit.install"}, {"name", ""}});
+  CHECK(said() == Lines{"toolkit.install: toolkit name is required"});
+  send({{"type", "toolkit.uninstall"}, {"name", ""}});
+  CHECK(said() == Lines{"toolkit.uninstall: toolkit name is required"});
+  CHECK_FALSE(machine_asked());
+  send({{"type", "engine.machine"}});
+  REQUIRE(await([&] {
+    return std::ranges::any_of(sent, [](const json& m) {
+      return m.value("type", "") == "engine.event" && m["event"]["event"] == "machine.done" && m["event"]["ok"] == true;
+    });
+  }));
+  CHECK(machine_asked());
+  send(live);
+  CHECK(published == 1);
+  send(opened);
+  send(analysis);
+  CHECK(asked.reads == dir.string());
+  send({{"type", "station.restart"}});
+  REQUIRE(await([&] { return relaunches == 1; }));  // the shared one's never came: it was refused
+  std::filesystem::remove_all(dir);
+}
+
+// The scratchpad of a shared hub is started in it (`paperboat share`): that is the folder its blocks read.
+TEST_CASE("a shared scratchpad reads the hub it was started in, never a folder a person names") {
+  const auto base = std::filesystem::temp_directory_path() /
+                    ("pb-page-hub-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(base / "hub" / "flows");
+  std::filesystem::create_directories(base / "other");
+  const auto hub = std::filesystem::canonical(base / "hub"), other = std::filesystem::canonical(base / "other");
+  struct Back {
+    std::filesystem::path was = std::filesystem::current_path();
+    ~Back() {
+      std::filesystem::current_path(was);
+      unsetenv("PAPERBOAT_STATION_TOKEN");
+    }
+  } const back;
+  std::filesystem::current_path(hub);
+  const json analysis = {
+      {"type", "analysis.request"}, {"id", "a"}, {"graph", json::object()}, {"flow_file", "flows/swing.psf"}};
+  for (const bool shared : {true, false}) {
+    INFO((shared ? "shared" : "desktop"));
+    if (shared) setenv("PAPERBOAT_STATION_TOKEN", "test-token", 1);
+    else unsetenv("PAPERBOAT_STATION_TOKEN");
+    Asked asked;
+    asked.opens_folder = true;
+    core::Session session(std::make_unique<CannedPage>(asked), [](const std::string&) {});
+    session.on_message(json{{"type", "workspace"}, {"folder", other.string()}}.dump());
+    session.on_message(analysis.dump());
+    CHECK(asked.reads == (shared ? hub : other).string());
+    // a flow's own folder, which the files its blocks name are beside: the hub's person says it from the hub
+    CHECK(asked.last_analysis.at("graph").value("flow_dir", "") == (shared ? (hub / "flows").generic_string() : ""));
+  }
+  std::filesystem::current_path(back.was);
+  std::filesystem::remove_all(base);
+}
+
+#ifndef _WIN32
+// A shared hub's people use the hub's files and nothing else of the host's computer: a file setting, a station
+// object's file and the flow's own folder must lead into the hub, links followed. The desktop takes any file.
+TEST_CASE("a shared scratchpad opens nothing outside its hub") {
+  const auto base = std::filesystem::temp_directory_path() /
+                    ("pb-page-inside-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(base / "hub" / "flows");
+  std::filesystem::create_directories(base / "theirs");
+  const auto hub = std::filesystem::canonical(base / "hub"), theirs = std::filesystem::canonical(base / "theirs");
+  std::ofstream(hub / "data.csv") << "1";
+  std::ofstream(theirs / "data.csv") << "1";
+  std::filesystem::create_symlink(hub / "data.csv", hub / "same.csv");
+  std::filesystem::create_symlink(theirs / "data.csv", hub / "out.csv");
+  std::filesystem::create_symlink(theirs / "later.csv", hub / "later.csv");  // to a file a write would make
+  std::filesystem::create_directory_symlink(theirs, hub / "elsewhere");
+  struct Back {
+    std::filesystem::path was = std::filesystem::current_path();
+    ~Back() {
+      std::filesystem::current_path(was);
+      unsetenv("PAPERBOAT_STATION_TOKEN");
+    }
+  } const back;
+  std::filesystem::current_path(hub);
+
+  std::string opened;  // the file the last block or object was made with
+  tk::Registry registry = tk::builtins();
+  auto reader = tk::define_block<Nothing>(
+      "rig", {.type = "reader", .label = "Reader", .params = {{.id = "path", .type = "file"}}});
+  reader.make = [&](const tk::Values&, const tk::Config& config) {
+    opened = config.at("path");
+    return std::make_unique<Nothing>();
+  };
+  registry.add(std::move(reader));
+  auto object = tk::define_object<Thing>(
+      "rig",
+      {.type = "thing", .label = "Thing", .role = "body", .props = {{.id = "file", .type = "file"}}, .links = {}});
+  object.make = [&](const tk::Values& props) {
+    opened = std::get<std::string>(props.at("file"));
+    return std::make_unique<Thing>();
+  };
+  registry.add(std::move(object));
+  const tk::Catalog catalog = tk::load_descriptor("domain = \"rig\"\nimport = [\"rig\"]\n", registry);
+  const core::Station station{.engine = "scratchpad",
+                              .catalog = &catalog,
+                              .run = {.dt = 0.1, .duration = 0.1, .real_time = false},
+                              .opened_folder = true};
+  for (const bool shared : {true, false}) {
+    INFO((shared ? "shared" : "desktop"));
+    if (shared) setenv("PAPERBOAT_STATION_TOKEN", "test-token", 1);
+    else unsetenv("PAPERBOAT_STATION_TOKEN");
+    std::mutex mutex;
+    std::condition_variable got;
+    std::vector<std::string> ended;
+    core::Session session(station, [&](const std::string& text) {
+      std::vector<json> messages;
+      receive(messages, text);
+      std::lock_guard lock(mutex);
+      for (const auto& m : messages)
+        if (m.value("type", "") == "run.finished") ended.push_back(m.value("status", ""));
+      got.notify_all();
+    });
+    const auto run = [&](const json& msg) {
+      std::size_t had = 0;
+      {
+        std::lock_guard lock(mutex);
+        had = ended.size();
+      }
+      opened.clear();
+      session.on_message(msg.dump());
+      std::unique_lock lock(mutex);
+      return got.wait_for(lock, std::chrono::seconds(20), [&] { return ended.size() > had; }) ? ended.back() : "";
+    };
+    const auto reads = [&](const std::string& path, const std::string& flow_file = "") {
+      const json block = {{"id", "r"}, {"type", "reader"}, {"params", {{"path", path}}}};
+      return run({{"type", "graph.run"},
+                  {"flow_file", flow_file},
+                  {"graph", {{"nodes", {block}}, {"edges", json::array()}}},
+                  {"station", {{"objects", json::array()}}}});
+    };
+    const std::string refused = shared ? "failed" : "done";
+
+    for (const std::string& path :
+         {std::string("data.csv"), std::string("same.csv"), std::string("new.csv"), (hub / "data.csv").string()}) {
+      INFO(path);
+      CHECK(reads(path) == "done");
+      CHECK_FALSE(opened.empty());
+    }
+    CHECK(reads("data.csv", "flows/a.psf") == "done");
+    for (const std::string& path :
+         {std::string("../theirs/data.csv"), (theirs / "data.csv").string(), std::string("out.csv"),
+          std::string("later.csv"), std::string("elsewhere/data.csv")}) {
+      INFO(path);
+      CHECK(reads(path) == refused);
+      CHECK(opened.empty() == shared);
+    }
+    CHECK(reads("data.csv", "../theirs/a.psf") == refused);
+    CHECK(reads("data.csv", (theirs / "a.psf").string()) == refused);
+    // the same through a variable, and through a station object
+    CHECK(run({{"type", "graph.run"},
+               {"variables", {{{"name", "data"}, {"type", "file"}, {"value", (theirs / "data.csv").string()}}}},
+               {"graph",
+                {{"nodes", {{{"id", "r"}, {"type", "reader"}, {"params", {{"path", {{"var", "data"}}}}}}}},
+                 {"edges", json::array()}}}}) == refused);
+    CHECK(opened.empty() == shared);
+    const json part = {{"id", "part"}, {"type", "thing"}, {"props", {{"file", (theirs / "data.csv").string()}}}};
+    CHECK(run({{"type", "graph.run"},
+               {"variables", json::array()},
+               {"graph", {{"nodes", json::array()}, {"edges", json::array()}}},
+               {"station", {{"objects", {part}}}}}) == refused);
+    CHECK(opened.empty() == shared);
+  }
+  std::filesystem::current_path(back.was);
+  std::filesystem::remove_all(base);
+}
+#endif

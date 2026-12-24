@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <condition_variable>
 #include <cstdlib>
 #include <iterator>
 #include <optional>
@@ -14,18 +16,21 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/sample.hpp"
+#include "paperboat/core/server.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/module_cache.hpp"
 #include "paperboat/toolkit/plugin.hpp"
 #include "paperboat/toolkit/plugin_wire.hpp"
 #include "paperboat/toolkit/wasm_plugin.hpp"
+#include "received.hpp"
 #include "stand_in_paperboat.hpp"
 
 #if defined(PAPERBOAT_HAS_WASMTIME)
@@ -95,6 +100,7 @@ struct Run {
   std::vector<std::string> records;  // node, t and value bits
   std::vector<std::string> logs;
   std::string status;
+  double last = 0;  // the last number recorded
 };
 
 std::string bits(double v) {
@@ -103,10 +109,12 @@ std::string bits(double v) {
   return std::to_string(b);
 }
 
-Run run(const tk::Registry& registry, const json& graph, double duration, double dt = 0.01) {
+Run run(const tk::Registry& registry, const json& graph, double duration, double dt = 0.01,
+        const std::string& solver = "rk4") {
   const tk::Catalog catalog = tk::load_descriptor(kDescriptor, registry);
-  const core::Station station{
-      .engine = "abi", .catalog = &catalog, .run = {.dt = dt, .duration = duration, .real_time = false}};
+  const core::Station station{.engine = "abi",
+                              .catalog = &catalog,
+                              .run = {.dt = dt, .duration = duration, .real_time = false, .solver = solver}};
   Run out;
   out.status = core::run(
       "r", graph, nullptr, station,
@@ -118,7 +126,7 @@ Run run(const tk::Registry& registry, const json& graph, double duration, double
       [&](std::span<const core::Sample> samples) {
         for (const auto& s : samples) {
           std::string v;
-          if (const double* d = std::get_if<double>(&s.v)) v = bits(*d);
+          if (const double* d = std::get_if<double>(&s.v)) v = bits(*d), out.last = *d;
           out.records.push_back(std::string(s.node) + " " + bits(s.t) + " " + v);
         }
       });
@@ -175,6 +183,26 @@ TEST_CASE("a flow with a WebAssembly plugin's blocks gives the native plugin's r
   CHECK(native.records.size() > 100);
   CHECK(wasm.records == native.records);
   CHECK(wasm.logs == native.logs);
+}
+
+TEST_CASE("a plugin's block reads its jump from the right side, in WebAssembly as natively", "[wasm-plugin]") {
+  if (!ready()) return;
+  constexpr double kEnd = 1.0;
+  // on the grid of the run's 10 ms steps, and a rounding before and after it
+  const double grid = 0.57;
+  for (const double at : {0.5, std::nextafter(0.5, 0.0), std::nextafter(0.5, 1.0), grid, std::nextafter(grid, 1.0)}) {
+    const json flow = {{"nodes", {node("j", "jump", {{"at", at}}), node("i", "integrator"), node("g", "graph")}},
+                       {"edges", {edge("j", "y", "i", "u"), edge("i", "y", "g", "in")}}};
+    for (const char* solver : {"euler", "rk4"}) {
+      INFO(solver << ", at " << bits(at));
+      const Run native = run(native_registry(), flow, kEnd, 0.01, solver);
+      const Run wasm = run(wasm_registry(), flow, kEnd, 0.01, solver);
+      REQUIRE(native.status == "done");
+      CHECK(wasm.status == "done");
+      CHECK(wasm.records == native.records);
+      CHECK(std::abs(native.last - (kEnd - at)) < 1e-9);  // the integral of the jump, exactly
+    }
+  }
 }
 
 TEST_CASE("a WebAssembly plugin's step runs in a Step flow as the native one", "[wasm-plugin]") {
@@ -383,6 +411,66 @@ TEST_CASE("in the scratchpad, a WebAssembly plugin reads the folder the page has
   CHECK(tk::get_or(from_a->outputs(), "size", -1.0) == 5);  // a block keeps the store it was made in
   from_a.reset();
   fs::remove_all(base);
+}
+
+// A shared hub's scratchpad (`paperboat share` starts it in the hub): a person's run reads the hub's files, those
+// beside their flow too, and a folder they name changes nothing.
+TEST_CASE("in a shared station, a scratchpad block reads a file of the hub, and none a person points it at",
+          "[wasm-plugin]") {
+  if (!ready()) return;
+  const fs::path base = fs::temp_directory_path() / "pb-wasm-shared-hub";
+  fs::remove_all(base);
+  const fs::path hub = base / "hub", theirs = base / "theirs";
+  fs::create_directories(hub / "flows");
+  fs::create_directories(theirs);
+  std::ofstream(hub / "root.txt") << "1";
+  std::ofstream(hub / "flows" / "beside.txt") << "1";
+  std::ofstream(theirs / "theirs.txt") << "1";
+  struct Shared {
+    fs::path was = fs::current_path();
+    explicit Shared(const fs::path& at) {
+      fs::current_path(at);
+      setenv("PAPERBOAT_STATION_TOKEN", "test-token", 1);
+    }
+    ~Shared() {
+      fs::current_path(was);
+      unsetenv("PAPERBOAT_STATION_TOKEN");
+    }
+  } const shared(hub);
+  const tk::Catalog catalog = tk::load_descriptor(kDescriptor, wasm_registry());
+  const core::Station station{.engine = "scratchpad",
+                              .catalog = &catalog,
+                              .run = {.dt = 0.1, .duration = 0.1, .real_time = false},
+                              .opened_folder = true};
+  std::mutex mutex;
+  std::condition_variable got;
+  std::vector<std::string> ended;  // each run's status
+  core::Session session(station, [&](const std::string& text) {
+    std::vector<json> messages;
+    receive(messages, text);
+    std::lock_guard lock(mutex);
+    for (const auto& m : messages)
+      if (m.value("type", "") == "run.finished") ended.push_back(m.value("status", ""));
+    got.notify_all();
+  });
+  const auto run = [&](const std::string& flow_file, const std::string& path) {
+    std::size_t had = 0;
+    {
+      std::lock_guard lock(mutex);
+      had = ended.size();
+    }
+    const json graph = {{"nodes", {node("p", "peek", {{"path", path}})}}, {"edges", json::array()}};
+    session.on_message(json{{"type", "graph.run"}, {"flow_file", flow_file}, {"graph", graph}}.dump());
+    std::unique_lock lock(mutex);
+    return got.wait_for(lock, std::chrono::seconds(20), [&] { return ended.size() > had; }) ? ended.back() : "";
+  };
+  CHECK(run("", "root.txt") == "done");
+  CHECK(run("flows/swing.psf", "beside.txt") == "done");
+  session.on_message(json{{"type", "workspace"}, {"folder", theirs.string()}}.dump());
+  CHECK(run("", "theirs.txt") == "failed");
+  CHECK(run("", (theirs / "theirs.txt").string()) == "failed");
+  CHECK(run("../theirs/swing.psf", "theirs.txt") == "failed");
+  CHECK(run("", "root.txt") == "done");
 }
 
 TEST_CASE("a WebAssembly plugin's pointers, lengths and traps are errors, never the host's crash", "[wasm-plugin]") {

@@ -28,6 +28,14 @@ test("a failed start says which station and why, else points to the log", () => 
   assert.equal(splashWords({ ...waiting, failed: { ...failed, error: undefined } }).detail, "see the log");
 });
 
+test("a station nobody asked to start is not said to have failed", () => {
+  const error = "This station waits for you to start it.";
+  assert.deepEqual(splashWords({ ...waiting, failed: { ...failed, error, waits: true } }), {
+    say: "lab is not started",
+    detail: error,
+  });
+});
+
 test("installing comes first, with its toolkits and its stage", () => {
   assert.deepEqual(splashWords({ ...waiting, failed, installing: ["optics"] }), {
     say: "Installing the optics toolkit",

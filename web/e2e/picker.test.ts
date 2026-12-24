@@ -79,7 +79,7 @@ const hello = (url: string) =>
  *  too (its socket, PAPERBOAT_RUNTIME_DIR, and its state), so a python station's runtime never comes from the developer's;
  *  "broken": one whose only backend fails, as a podman that can't start does; `example`: the page's server on an example
  *  (a station folder: C++, or the remote test station in python), as `paperboat example open` starts it. */
-async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp" | "python" } = {}) {
+async function start(t: string, o: { daemon?: boolean | "broken" | "none"; example?: "cpp" | "python" } = {}) {
   const tmp = tempDir(t);
   const folder = path.join(tmp, "flows");
   fs.mkdirSync(folder);
@@ -109,7 +109,9 @@ async function start(t: string, o: { daemon?: boolean | "broken"; example?: "cpp
   const run = fs.mkdtempSync("/tmp/pbrt-e2e-");
   Object.assign(env, { PAPERBOAT_RUNTIME_DIR: run });
   let daemon: ChildProcess | undefined;
-  if (o.daemon) {
+  // none: not this computer's either, which the engine would start itself
+  if (o.daemon === "none") Object.assign(env, { PAPERBOATD: path.join(tmp, "no-paperboatd") });
+  else if (o.daemon) {
     Object.assign(env, { PAPERBOATD });
     // HOME as the developer's, podman the sandbox's (its images kept between runs); the socket and the state its own
     // broken: podman its only backend, and a podman whose `info` fails (the journeys' once: no pause process)
@@ -461,6 +463,64 @@ test("a python example whose runtime paperboatd can't start says so", {
       `document.body.innerText.includes("didn't start") && (document.body.innerText.includes("no backend can run python") || /python \\S+ can't run here, as /.test(document.body.innerText))`,
       60000,
     );
+  } finally {
+    await stop();
+  }
+});
+
+// Picking a package there asks for its start: a Python one is tried, not left waiting for a person. Without paperboatd,
+// so that CI runs it: the start fails, for that reason alone.
+test("with no file, a Python package picked in Open .pst… is started, not left waiting", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const { page, base, folder, env, stop } = await start("pst-asked", { daemon: "none" });
+  try {
+    const { cmd, run, until, click, key } = page;
+    const pst = path.join(folder, "remote-python-0.1.0.pst");
+    const packed = spawnSync(ENGINE, ["pack", path.join(ROOT, "engine/tests/remote-stations/python")], {
+      cwd: folder,
+      env,
+      encoding: "utf8",
+    });
+    assert.ok(fs.existsSync(pst), `pack: ${packed.stdout}${packed.stderr}`);
+    await cmd("Page.navigate", { url: `${base}/` });
+    await until("Choose a station", picker, 20000);
+    await click(".stations-window .key", "Open .pst");
+    await until("the path to type", `document.querySelector('input[aria-label$="path"]')`);
+    await run(`document.querySelector('input[aria-label$="path"]').select()`);
+    await cmd("Input.insertText", { text: pst });
+    await key("Enter", "Enter", 13);
+    await until("the start's end", `document.body.innerText.includes("didn't start")`, 60000);
+    const said = await run<string>("document.body.innerText");
+    assert.ok(!said.includes("waits for you"), said);
+  } finally {
+    await stop();
+  }
+});
+
+// Opened by its address, nobody asked: a Python package waits, and says so, not that it failed. Without paperboatd, as
+// above: the key asks for the start, which then fails for that reason.
+test("a station package opened by its address that waits says so, with the key that starts it", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const { page, base, folder, env, stop } = await start("pst-waits", { daemon: "none" });
+  try {
+    const { cmd, run, until, click } = page;
+    const packed = spawnSync(ENGINE, ["pack", path.join(ROOT, "engine/tests/remote-stations/python")], {
+      cwd: folder,
+      env,
+      encoding: "utf8",
+    });
+    assert.ok(fs.existsSync(path.join(folder, "remote-python-0.1.0.pst")), `pack: ${packed.stdout}${packed.stderr}`);
+    await cmd("Page.navigate", { url: `${base}/?open=:remote-python-0.1.0.pst` });
+    await until("it says it waits", `document.body.innerText.includes("remote-python-0.1.0 is not started")`, 60000);
+    const said = await run<string>("document.body.innerText");
+    assert.ok(said.includes("This station waits for you to start it."), said);
+    assert.ok(!/didn't start|Retry/.test(said), said);
+    await click(".splash-more .key", "Start station");
+    await until("the start's end", `document.body.innerText.includes("didn't start")`, 60000);
   } finally {
     await stop();
   }

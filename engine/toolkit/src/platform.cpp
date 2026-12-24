@@ -1,8 +1,11 @@
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/self.hpp"  // paperboat_home(): the Windows runtime dir
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <mutex>
+#include <random>
 #include <string_view>
 
 #ifdef _WIN32
@@ -14,6 +17,7 @@
 #else
 #include <sys/stat.h>
 #include <unistd.h>
+extern char** environ;
 #endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>  // _NSGetExecutablePath
@@ -78,6 +82,21 @@ fs::path home_dir() {
   return v && *v ? fs::path(v) : fs::path{};
 }
 
+fs::path new_temp_dir(const std::string& prefix) {
+  std::error_code ec;
+  const fs::path tmp = fs::temp_directory_path(ec);
+  if (ec) return {};
+#ifdef _WIN32  // the temporary folder is the user's own
+  std::random_device random;
+  for (int i = 0; i < 16; ++i)
+    if (const fs::path dir = tmp / (prefix + std::to_string(random())); fs::create_directory(dir, ec)) return dir;
+  return {};
+#else
+  std::string pattern = (tmp / (prefix + "XXXXXX")).string();
+  return ::mkdtemp(pattern.data()) ? fs::path(pattern) : fs::path{};
+#endif
+}
+
 fs::path runtime_dir() {
   const char* own = std::getenv("PAPERBOAT_RUNTIME_DIR");
   if (own && *own) return own;
@@ -111,7 +130,7 @@ std::string cmake_command(const fs::path& build_dir) {
       std::string path = line.substr(key.size());
       while (!path.empty() && (path.back() == '\r' || path.back() == ' ' || path.back() == '\t')) path.pop_back();
       std::error_code ec;
-      if (!path.empty() && fs::is_regular_file(path, ec)) out = std::move(path);
+      if (!path.empty() && fs::is_regular_file(path, ec) && !kept_out(path)) out = std::move(path);
       return !out.empty();
     }
     return false;
@@ -127,5 +146,174 @@ std::string cmake_command(const fs::path& build_dir) {
   }
   return "cmake";
 }
+
+namespace {
+
+#ifdef _WIN32
+constexpr char kListSep = ';';
+#else
+constexpr char kListSep = ':';
+#endif
+
+// A folder tools are kept out of: as it was named, and where its links lead.
+struct KeptOut {
+  fs::path named, real;
+};
+std::mutex kept_mutex;
+std::vector<KeptOut> kept;
+
+KeptOut both_names(const fs::path& p) {
+  std::error_code ec;
+  fs::path named = fs::absolute(p, ec).lexically_normal();
+  if (named.filename().empty() && named.has_relative_path()) named = named.parent_path();  // a trailing separator
+  fs::path real = fs::weakly_canonical(named, ec);
+  return {named, ec ? named : real};
+}
+
+bool under(const fs::path& path, const fs::path& folder) {
+  const fs::path rel = path.lexically_relative(folder);
+  return !rel.empty() && *rel.begin() != "..";
+}
+
+fs::path hub_holding(const fs::path& folder) {
+  std::error_code ec;
+  for (fs::path d = folder; !d.empty(); d = d.parent_path()) {
+    if (fs::is_regular_file(d / ".paperboat" / "hub.toml", ec)) return d;
+    if (d == d.parent_path()) break;
+  }
+  return {};
+}
+
+void keep(const KeptOut& at) {
+  if (at.real.empty() || at.real == at.real.root_path()) return;
+  if (const fs::path home = home_dir(); !home.empty() && under(both_names(home).real, at.real)) return;
+  const std::lock_guard lock(kept_mutex);
+  if (std::ranges::none_of(kept, [&](const KeptOut& k) { return k.named == at.named && k.real == at.real; }))
+    kept.push_back(at);
+}
+
+// Variables that are search paths: each folder of theirs is judged.
+constexpr const char* kSearchPaths[] = {"PATH",       "LD_LIBRARY_PATH",       "DYLD_LIBRARY_PATH", "CMAKE_PREFIX_PATH",
+                                        "PYTHONPATH", "PAPERBOAT_TOOLKIT_PATH"};
+// Variables that name one program (a bare name is found on the PATH) and those that name a file or folder.
+constexpr const char* kPrograms[] = {
+    "PAPERBOAT_PYTHON", "PAPERBOAT_BIN", "PAPERBOAT_STATION", "PAPERBOATD", "CC", "CXX", "CMAKE_MAKE_PROGRAM"};
+constexpr const char* kPlaces[] = {"PAPERBOAT_ROOT", "PAPERBOAT_CONSOLE", "CMAKE_TOOLCHAIN_FILE", "PYTHONUSERBASE",
+                                   "LD_PRELOAD"};
+
+}  // namespace
+
+void keep_tools_out_of(const fs::path& folder) {
+  if (folder.empty()) return;
+  const KeptOut at = both_names(folder);
+  keep(at);
+  keep_tools_out_of_hub_at(folder);
+}
+
+void keep_tools_out_of_hub_at(const fs::path& folder) {
+  if (folder.empty()) return;
+  const KeptOut at = both_names(folder);
+  for (const fs::path& name : {at.named, at.real})
+    if (const fs::path hub = hub_holding(name); !hub.empty()) keep(both_names(hub));
+}
+
+bool kept_out(const fs::path& path) {
+  if (path.empty()) return false;
+  const std::lock_guard lock(kept_mutex);
+  if (kept.empty()) return false;
+  const KeptOut p = both_names(path);
+  return std::ranges::any_of(kept, [&](const KeptOut& k) {
+    return under(p.named, k.named) || under(p.named, k.real) || under(p.real, k.real);
+  });
+}
+
+std::string tool_folders(std::string_view list) {
+  std::string out;
+  for (std::size_t at = 0; at <= list.size();) {
+    const std::size_t end = std::min(list.find(kListSep, at), list.size());
+    const std::string_view dir = list.substr(at, end - at);
+    at = end + 1;
+    if (dir.empty() || !fs::path(dir).is_absolute() || kept_out(dir)) continue;
+    if (!out.empty()) out += kListSep;
+    out += dir;
+  }
+  return out;
+}
+
+std::string tool_env(const char* name) {
+  const char* v = std::getenv(name);
+  if (!v || !*v) return {};
+  std::string value = v;
+  const bool program = std::ranges::any_of(kPrograms, [&](const char* k) { return std::string_view(k) == name; });
+  // CC and CXX may carry arguments ("ccache g++"): the program is their first word
+  const std::string_view n = name;
+  const std::string first = n == "CC" || n == "CXX" ? value.substr(0, value.find(' ')) : value;
+  if (program && !fs::path(first).has_parent_path()) return value;  // a bare name: found on the PATH's tool folders
+  return kept_out(first) ? std::string{} : value;
+}
+
+fs::path find_tool(const std::string& name) {
+  if (name.empty() || fs::path(name).has_parent_path()) return name;
+  const char* path = std::getenv("PATH");
+  const std::string dirs = tool_folders(path ? path : "");
+  for (std::size_t at = 0; at < dirs.size();) {
+    const std::size_t end = std::min(dirs.find(kListSep, at), dirs.size());
+    const fs::path dir = dirs.substr(at, end - at);
+    at = end + 1;
+    std::error_code ec;
+#ifdef _WIN32
+    for (const char* ext : {"", ".exe", ".cmd", ".bat"}) {
+      const fs::path found = dir / (name + ext);
+      if (found.has_extension() && fs::is_regular_file(found, ec) && !kept_out(found)) return found;
+    }
+#else
+    const fs::path found = dir / name;
+    // a link in a good folder that leads into a kept one is that folder's program
+    if (fs::is_regular_file(found, ec) && ::access(found.c_str(), X_OK) == 0 && !kept_out(found)) return found;
+#endif
+  }
+  return {};
+}
+
+std::vector<std::pair<std::string, std::string>> tool_environment_changes() {
+  std::vector<std::pair<std::string, std::string>> out;
+  for (const char* name : kSearchPaths) {
+    const char* v = std::getenv(name);
+    if (!v) continue;
+    std::string folders = tool_folders(v);
+#ifndef _WIN32
+    if (folders.empty() && std::string_view(name) == "PATH") folders = "/usr/bin:/bin";
+#endif
+    if (folders != v) out.emplace_back(name, folders);
+  }
+  for (const auto& names : {std::vector<const char*>(std::begin(kPrograms), std::end(kPrograms)),
+                            std::vector<const char*>(std::begin(kPlaces), std::end(kPlaces))})
+    for (const char* name : names) {
+      const char* v = std::getenv(name);
+      if (v && *v && tool_env(name).empty()) out.emplace_back(name, "");
+    }
+  return out;
+}
+
+#ifndef _WIN32
+std::vector<std::string> tool_environment(const std::vector<std::pair<std::string, std::string>>& own) {
+  std::vector<std::string> out, set;
+  for (const auto& [k, v] : own) {
+    set.push_back(k);
+    out.push_back(k + "=" + v);
+  }
+  for (const auto& [k, v] : tool_environment_changes()) {
+    if (std::ranges::find(set, k) != set.end()) continue;
+    set.push_back(k);
+    if (!v.empty()) out.push_back(k + "=" + v);
+  }
+  for (char** e = environ; e && *e; ++e) {
+    const std::string entry = *e;
+    const auto eq = entry.find('=');
+    if (eq != std::string::npos && std::ranges::find(set, entry.substr(0, eq)) == set.end()) out.push_back(entry);
+  }
+  return out;
+}
+#endif
 
 }  // namespace paperboat::platform

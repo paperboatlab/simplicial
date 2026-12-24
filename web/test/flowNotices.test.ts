@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   cantFindNotice,
+  hostStationNotice,
   notThisNotice,
   openStationNotice,
   otherScratchpadNotice,
@@ -25,6 +26,17 @@ test("E1: Find the station… only in a hub; Open without a station; Cancel last
   assert.match(outside.text[0], /^f\.psf is a flow on cart\. No station called cart/);
 });
 
+test("a shared hub's unpackaged station: the host's to use, with the command that packages it", () => {
+  const n = hostStationNotice({ name: "furuta", version: "0.1.0" }, "paperboat pack stations/furuta", none);
+  assert.equal(n.title, "furuta is an unpackaged station");
+  assert.deepEqual(n.text, ["Only the host can use it. To share it, the host runs:"]);
+  assert.equal(n.command, "paperboat pack stations/furuta");
+  assert.deepEqual(labels(n), ["Open without a station", "Cancel"]);
+  const bare = hostStationNotice({ name: "py" }, undefined, none);
+  assert.deepEqual(bare.text, ["Only the host can use it."]);
+  assert.equal(bare.command, undefined);
+});
+
 test("another Simplicial's scratchpad on the port: it says so and what to do", () => {
   const n = otherScratchpadNotice("f.psf", 51301, none);
   assert.equal(n.title, "Another scratchpad is using port 51301");
@@ -43,7 +55,7 @@ test("E5 and a .pst: Switch, New window, Cancel", () => {
   );
   assert.match(
     openStationNotice({ name: "cart" }, "x.pst", "pendulum", { switch: none, newWindow: none }).text[0],
-    /Switch it to cart \(a new flow on its starter\)/,
+    /Switch it to cart to see its page/,
   );
 });
 

@@ -18,7 +18,7 @@ void StationManager::set_registry_extension(std::function<void(toolkit::Registry
 // is that stub counts as missing when it fails.
 StationManager::PythonSearch StationManager::PythonSearch::here() {
   PythonSearch search;
-  if (const char* path = std::getenv("PATH")) search.path = path;
+  if (const char* path = std::getenv("PATH")) search.path = platform::tool_folders(path);
 #ifdef __APPLE__
   search.apple_stub = "/usr/bin/python3";
 #endif
@@ -53,14 +53,13 @@ std::string StationManager::python_missing(const fs::path& python, const PythonS
     if (!stub_without_tools(found)) return {};
     // the first one on the PATH is the one that runs, and it is the stub
     return "no " + python.string() + " was found (" + where.apple_stub.string() +
-           " here is Apple's stand-in: the command line tools it stands for aren't installed), and this station has no "
-           "environment of its own (no .venv in its folder) to run the protocol tests in. `simplicial check` runs them "
-           "with the Python on this computer: run `xcode-select --install`, or set PAPERBOAT_PYTHON to a Python 3";
+           " here is Apple's stand-in: the command line tools it stands for aren't installed). `simplicial check` runs "
+           "the protocol tests with the Python on this computer: run `xcode-select --install`, or set PAPERBOAT_PYTHON "
+           "to a Python 3";
   }
   return "no " + python.string() +
-         " was found, and this station has no environment of its own (no .venv in its folder) to run the protocol "
-         "tests in. `simplicial check` runs them with the Python on this computer: install Python 3, or set "
-         "PAPERBOAT_PYTHON to one";
+         " was found. `simplicial check` runs the protocol tests with the Python on this computer: install Python 3, or "
+         "set PAPERBOAT_PYTHON to one";
 }
 
 namespace {
@@ -269,8 +268,9 @@ bool count_from_station(StationCheck& c) {
   if (!c.fast && manifest.language == "cpp") {
     if (!StationManager::station_host().empty() && StationManager::native_reason(c.dir, manifest).empty())
       host = StationManager::host_command(c.dir, manifest, true);
-    else if (StationManager::ensure_built(c.dir, false, false, nullptr) && fs::is_regular_file(c.dir / manifest.run))
-      host.command = {(c.dir / manifest.run).string()};
+    else if (StationManager::ensure_built(c.dir, false, false, nullptr) &&
+             fs::is_regular_file(run_path(c.dir, examples::build_dir(c.dir), manifest.run)))
+      host.command = {run_path(c.dir, examples::build_dir(c.dir), manifest.run).string()};
   }
   if (c.fast || (!remote && host.command.empty())) return false;
   std::vector<std::string> command = remote ? remote_command(c.dir) : host.command;
@@ -408,7 +408,7 @@ bool check_smoke(StationCheck& c) {
     std::string build_err;
     if (!StationManager::ensure_built(c.dir, false, false, &build_err))
       return c.fail(step, "build failed: " + build_err);
-    const fs::path bin = c.dir / manifest.run;
+    const fs::path bin = run_path(c.dir, examples::build_dir(c.dir), manifest.run);
     if (!fs::is_regular_file(bin)) return c.fail(step, "executable not found: " + bin.string());
     c.host.command = {bin.string()};
   } else if (manifest.language == "cpp") {
@@ -538,22 +538,8 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
   fs::path target = fix_pkk_typo(path.empty() ? fs::current_path() : path);
   const fs::path from_package = is_package(target) ? fs::absolute(target) : fs::path{};
 
-  // If path is an archive (.pst or .paperboat-pkg or .pkk), unpack to a temporary directory for verification
-  fs::path temp_unpack_dir;
-  if (is_package(target)) {
-    temp_unpack_dir = fs::temp_directory_path() / ("pb_check_" + target.stem().string());
-    std::error_code ec;
-    fs::remove_all(temp_unpack_dir, ec);
-    auto u_res = unpack_station(target, temp_unpack_dir, /*verify=*/true);
-    if (!u_res.ok) {
-      // an FMU's refusal as it is (fmu_refusal), naming the package
-      const bool fmu = u_res.errors.size() == 1 && u_res.errors.front().starts_with("It runs an FMU");
-      res.errors.push_back(fmu ? u_res.errors.front() : "failed to unpack archive for verification");
-      return res;
-    }
-    target = temp_unpack_dir;
-  }
-
+  // If path is an archive (.pst or .paperboat-pkg or .pkk), it is unpacked for verification, into a folder of this
+  // check's own that goes with it, however the check ends
   struct TempCleaner {
     fs::path dir;
     ~TempCleaner() {
@@ -562,13 +548,30 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
         fs::remove_all(dir, ec);
       }
     }
-  } temp_cleaner{temp_unpack_dir};
+  } temp_cleaner;
+  if (is_package(target)) {
+    temp_cleaner.dir = platform::new_temp_dir("pb_check-");
+    if (temp_cleaner.dir.empty()) {
+      res.errors.push_back("no temporary folder to unpack the archive into for verification");
+      return res;
+    }
+    const fs::path unpacked = temp_cleaner.dir / ("pb_check_" + target.stem().string());
+    auto u_res = unpack_station(target, unpacked, /*verify=*/true);
+    if (!u_res.ok) {
+      // an FMU's refusal as it is (fmu_refusal), naming the package
+      const bool fmu = u_res.errors.size() == 1 && u_res.errors.front().starts_with("It runs an FMU");
+      res.errors.push_back(fmu ? u_res.errors.front() : "failed to unpack archive for verification");
+      return res;
+    }
+    target = unpacked;
+  }
 
   const fs::path dir = resolve_station_dir(target);
   if (!fs::is_directory(dir)) {
     res.errors.push_back("station directory not found: " + path.string());
     return res;
   }
+  platform::keep_tools_out_of(dir);
 
   // declared after temp_cleaner: the smoke test's station stops before the unpacked archive goes
   StationCheck check(res, progress);
