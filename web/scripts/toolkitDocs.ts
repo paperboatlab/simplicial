@@ -96,6 +96,9 @@ export type Files = Map<string, string>;
 /** A toolkit's own blocks only: the catalog of a descriptor importing `name` also lists what every flow has (`group`'s
  *  inport and outport), documented with their own toolkit. */
 export const blocksOf = (t: Toolkit) => t.catalog.blocks.filter((b) => (b.group ?? t.name) === t.name);
+/** By the name people read, which isn't always the type: Number is `constant`. */
+const byName = (blocks: CatalogBlock[]) =>
+  blocks.toSorted((a, b) => (a.label.toLowerCase() < b.label.toLowerCase() ? -1 : 1));
 
 // Markdown text from the catalog: nothing in it reads as markup
 const md = (s: unknown) => String(s ?? "").replace(/([\\`*_[\]<>])/g, "\\$1");
@@ -506,7 +509,7 @@ class Pages {
             `${first ? `${this.links(line(first), `${name}/docs/index.md`)} ` : ""}See [[${this.place.index(name)}|${words}]].`,
             table(
               ["Block", "What it does"],
-              blocksOf(t).map((b) => [this.link(b.type)!, this.purpose(t, b)]),
+              byName(blocksOf(t)).map((b) => [this.link(b.type)!, this.purpose(t, b)]),
             ),
           ].join("\n\n");
         })

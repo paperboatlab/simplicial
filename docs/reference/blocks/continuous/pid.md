@@ -78,6 +78,7 @@ How far it goes depends on `anti_windup`:
 
 - Start with `kp` alone and raise it until the loop is fast enough. Add `ki` when an error stays, and `kd` with an `n` when the loop overshoots.
 - Give `kp`, `ki` and `kd` [[guides/write/use-variables|tunable variables]] to change them while the flow runs, and see their effect at once.
+- The analyses of the [control toolkit](https://paperboatlab.org/toolkits/control/) need an `n` above 0 as soon as `kd` isn't 0.
 
 ## See also
 

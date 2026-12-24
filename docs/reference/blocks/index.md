@@ -1,6 +1,25 @@
 # Blocks
 
-Every built-in block, by toolkit, each with a page of its own.
+Every block that comes with Simplicial, each with a page of its own.
+
+A *toolkit* is a set of blocks on one subject. The ones on this page are built in. The scratchpad has all of them, and a station has those its author chose, often with blocks of its own.
+
+## Find and add a block
+
+Double-click an empty spot of the Flow, type the name of a block and press {kbd}`Enter`. When you don't know the name, press **Add block**. The search of the Block library also reads what the blocks do. [[guides/write/add-and-wire-blocks|Add and wire blocks]] shows both.
+
+## Read a block's page
+
+A page says what its block computes and shows an example with the result. After that come the ports, the parameters and a table of characteristics:
+
+| Characteristic | What it says |
+| --- | --- |
+| Flows | Whether the block works in signal flows, in step flows or in both. |
+| Signals | *Element by element* means that a vector can go in, and the block works on each of its numbers. |
+| Continuous states | How many values the solver works out over time for this block. |
+| Direct feedthrough | *Yes* means that the output follows the input at once. A loop needs a block with *No* in it. |
+
+A parameter takes a value, the name of a variable or a formula. When the variable is [[guides/write/use-variables|tunable]], the [[reference/blocks/continuous/pid|PID]], the [[reference/blocks/board/lamp|Lamp]] and all blocks that keep nothing from the past follow it during the run. The others take the new value with the next run, and the Console says so.
 
 ## Built-in toolkits
 
@@ -26,9 +45,7 @@ Values, logic, time and conversions: what nearly every flow needs. See [[referen
 | --- | --- |
 | [[reference/blocks/base/and\|And]] | Test whether all of several conditions hold. |
 | [[reference/blocks/base/boolean\|Boolean]] | Give on or off, as 1 or 0. |
-| [[reference/blocks/base/comment\|Note]] | Write a note on the canvas. |
 | [[reference/blocks/base/compare\|Compare]] | Test how two numbers compare. |
-| [[reference/blocks/base/constant\|Number]] | Give a number you set. |
 | [[reference/blocks/base/delay\|Delay]] | Hold any value back for a fixed time. |
 | [[reference/blocks/base/demux\|Demux]] | Split a vector into numbers. |
 | [[reference/blocks/base/from_series\|From series]] | Play a recorded signal back. |
@@ -39,7 +56,9 @@ Values, logic, time and conversions: what nearly every flow needs. See [[referen
 | [[reference/blocks/base/key_hold\|Key Hold]] | Tell for how long a key has been held down. |
 | [[reference/blocks/base/mux\|Mux]] | Join numbers into one vector. |
 | [[reference/blocks/base/not\|Not]] | Turn a condition round. |
+| [[reference/blocks/base/comment\|Note]] | Write a note on the canvas. |
 | [[reference/blocks/base/now\|Now]] | Give the time of the run, in milliseconds. |
+| [[reference/blocks/base/constant\|Number]] | Give a number you set. |
 | [[reference/blocks/base/or\|Or]] | Test whether at least one of several conditions holds. |
 | [[reference/blocks/base/text\|Text]] | Give a piece of text you set. |
 | [[reference/blocks/base/timeout\|Timeout]] | Tell when a time has passed. |
@@ -76,8 +95,8 @@ Arithmetic, limits, angles, random values, matrices and special functions. See [
 | [[reference/blocks/math/lerp\|Lerp]] | Get a value between two others. |
 | [[reference/blocks/math/map_range\|Map Range]] | Turn a number from one range into another. |
 | [[reference/blocks/math/matrix_constant\|Matrix]] | Give a matrix that you type. |
-| [[reference/blocks/math/min_max\|Min / Max]] | Get the smallest or the largest of several numbers. |
 | [[reference/blocks/math/multiply\|Matrix multiply]] | Multiply two matrices. |
+| [[reference/blocks/math/min_max\|Min / Max]] | Get the smallest or the largest of several numbers. |
 | [[reference/blocks/math/rad_to_deg\|Rad to Deg]] | Turn an angle from radians into degrees. |
 | [[reference/blocks/math/random_boolean\|Random Boolean]] | Give 1 or 0 by chance. |
 | [[reference/blocks/math/random_number\|Random Number]] | Give a random number between two limits. |
@@ -111,14 +130,14 @@ Waves, steps, ramps and pulses, a block for your own formula, and a spectrum. Se
 | Block | What it does |
 | --- | --- |
 | [[reference/blocks/signal/clock\|Clock]] | Give the time of the run. |
-| [[reference/blocks/signal/fft\|FFT]] | Find the frequencies in a signal. |
-| [[reference/blocks/signal/pulse\|Pulse]] | Switch on for a part of each period. |
-| [[reference/blocks/signal/sine\|Sine]] | Make a smooth wave. |
-| [[reference/blocks/signal/step\|Step]] | Jump from 0 to a value at a time. |
-| [[reference/blocks/signal/ramp\|Ramp]] | Rise steadily from a time on. |
-| [[reference/blocks/signal/square\|Square]] | Change back and forth between two values. |
 | [[reference/blocks/signal/ease\|Ease]] | Make a movement start and end gently. |
 | [[reference/blocks/signal/function\|f(t)]] | Compute any formula you type. |
+| [[reference/blocks/signal/fft\|FFT]] | Find the frequencies in a signal. |
+| [[reference/blocks/signal/pulse\|Pulse]] | Switch on for a part of each period. |
+| [[reference/blocks/signal/ramp\|Ramp]] | Rise steadily from a time on. |
+| [[reference/blocks/signal/sine\|Sine]] | Make a smooth wave. |
+| [[reference/blocks/signal/square\|Square]] | Change back and forth between two values. |
+| [[reference/blocks/signal/step\|Step]] | Jump from 0 to a value at a time. |
 
 ### List blocks
 
@@ -156,6 +175,7 @@ See values on the Board while a flow runs, and work the flow by hand. See [[refe
 
 | Block | What it does |
 | --- | --- |
+| [[reference/blocks/board/view3d\|3D view]] | Show the station's scene on the Board. |
 | [[reference/blocks/board/choice\|Choice]] | Pick one of several options by hand during a run. |
 | [[reference/blocks/board/display\|Display]] | Show the latest value of a signal. |
 | [[reference/blocks/board/graph\|Graph]] | Plot a signal over time. |
@@ -163,7 +183,6 @@ See values on the Board while a flow runs, and work the flow by hand. See [[refe
 | [[reference/blocks/board/scope\|Scope]] | Compare signals over time, with axes, zoom and cursors. |
 | [[reference/blocks/board/speaker\|Speaker]] | Play a signal as sound. |
 | [[reference/blocks/board/switch\|Switch]] | Switch something on and off by hand during a run. |
-| [[reference/blocks/board/view3d\|3D view]] | Show the station's scene on the Board. |
 
 ### Step blocks
 
@@ -190,6 +209,24 @@ Give a subsystem or a story its inputs and outputs. See [[reference/blocks/group
 | --- | --- |
 | [[reference/blocks/group/inport\|In]] | Give a subsystem an input. |
 | [[reference/blocks/group/outport\|Out]] | Give a subsystem an output. |
+
+## Optional toolkits
+
+You install these when you need them: [[guides/run/install-toolkits|Install a toolkit]]. Their blocks have pages of their own.
+
+| Toolkit | What it brings |
+| --- | --- |
+| [control](https://paperboatlab.org/toolkits/control/) | Filters, nonlinear blocks, state-space design and estimation, and model predictive control. |
+| [optimization](https://paperboatlab.org/toolkits/optimization/) | Linear, quadratic and nonlinear programs, each solved as one step of a step flow. |
+| [opencv](https://paperboatlab.org/toolkits/opencv/) | Image processing, and an instrument for images on the Board. |
+| [meshop](https://paperboatlab.org/toolkits/meshop/) | Operations on triangle meshes. |
+
+When an optional toolkit has a type of block that is built in, the built-in one stays, and the station's log says that the other was skipped.
+
+## Related information
+
+- **Topics:** [[guides/write/add-and-wire-blocks|Add and wire blocks]], [[guides/write/use-variables|Use variables]], [[guides/stations/index|Write stations]]
+- **Concepts:** [[concepts/blocks-ports-and-values|Blocks, ports and values]], [[concepts/flows-and-stations|Flows and stations]]
 
 ## Contents
 

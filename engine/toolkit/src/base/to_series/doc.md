@@ -37,6 +37,10 @@ After a run of 4 s, the results have a series `speed` with 81 values, 0.05 s apa
 
 - Signals: One series, whatever the size of the input
 
+## Tips
+
+- With a `limit` the values reach the results when the run ends, is stopped or fails, because until then a newer one can take their place.
+
 ## See also
 
 - **Topics:** [[guides/see-results/record-and-play-signals|Record and play back signals]], [[guides/see-results/save-results|Save results]]
