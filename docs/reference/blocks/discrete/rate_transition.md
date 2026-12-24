@@ -45,7 +45,7 @@ With `hold` the output takes the temperature at each sample. With `delay` it is 
 | `mode` | `hold`, `delay` | `hold` |  | Whether the output is the newest sample or the one before. |
 | `initial` | number | `0` |  | The first output with `delay`. `hold` doesn't use it. |
 | `sample_time` | number, `0` or more | `0.1` | s | Time between two samples. `0` is every clock step. |
-| `sample_offset` | number, `0` or more | `0` | s | Time of the first sample. Until then the output is 0. |
+| `sample_offset` | number, `0` or more | `0` | s | Time of the first sample, below `sample_time`. Until then the output is 0. |
 
 ## Block characteristics
 

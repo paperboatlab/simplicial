@@ -50,7 +50,7 @@ The count starts at 1 and grows each second. `before` has the same values one se
 | --- | --- | --- | --- | --- |
 | `initial` | number | `0` |  | The first output, before there is a sample. |
 | `sample_time` | number, `0` or more | `0` | s | Time between two samples. `0` is every clock step. |
-| `sample_offset` | number, `0` or more | `0` | s | Time of the first sample. Until then the output is 0. |
+| `sample_offset` | number, `0` or more | `0` | s | Time of the first sample, below `sample_time`. Until then the output is 0. |
 
 ## Block characteristics
 

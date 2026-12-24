@@ -44,7 +44,7 @@ With a shorter `sample_time` the three come closer to each other.
 - `lower`: Lowest sum, used when it is below `upper`.
 - `upper`: Highest sum. Equal to `lower`, the sum isn't limited.
 - `initial`: The sum at the start and after a reset.
-- `sample_offset` (`0` or more): Time of the first sample. Until then the output is 0.
+- `sample_offset` (`0` or more): Time of the first sample, below `sample_time`. Until then the output is 0.
 
 ## Tips
 

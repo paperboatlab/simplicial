@@ -58,7 +58,7 @@ In the form `columns`, one output for each name in `columns`. With its default:
 | `after` | `hold`, `zero`, `extrapolate`, `repeat` | `hold` |  | What it gives after the last one. |
 | `offset` | number | `0` | s | Time on the run's clock where the recording starts. |
 | `sample_time` | number, `0` or more | `0` | s | Time between two changes of the output. `0` follows the signal. |
-| `sample_offset` | number | `0` | s | Time of the first change, with a `sample_time`. |
+| `sample_offset` | number | `0` | s | Time of the first change, below `sample_time`. |
 | `breakpoints` | on, off | on |  | Makes the solver stop at every recorded value, so it misses none. |
 
 ## Block characteristics
