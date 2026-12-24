@@ -108,10 +108,16 @@ TEST_CASE("the hubs come from paperboat hub list --json; none without it") {
           "\", \"place\": \"local\", \"shown\": \"~/lab\","
           " \"conflicts\": [\"a (conflicted copy).psf\"]},\n"
           " {\"id\": \"h2\", \"name\": \"gone\", \"path\": \"/nowhere/gone\", \"place\": \"dropbox\", \"shown\": \"/nowhere/gone\", \"missing\": true},\n"
+          " {\"id\": \"h3\", \"name\": \"plain\", \"path\": \"" +
+          (dir / "lab").string() +
+          "\", \"missing\": true, \"notHub\": true},\n"
+          " {\"id\": \"h4\", \"name\": \"odd\", \"path\": \"" +
+          (dir / "lab").string() +
+          "\", \"missing\": true, \"problem\": \"hub.toml: line 2 is not valid\"},\n"
           " {\"name\": \"no id\"}]\nEOF\n");
   fs::permissions(cli, fs::perms::owner_all);
   const auto got = hubs::list(cli.string());
-  REQUIRE(got.size() == 2);
+  REQUIRE(got.size() == 4);
   CHECK(got[0] == nlohmann::json{{"id", "h1"},
                                  {"name", "lab"},
                                  {"place", "local"},
@@ -121,6 +127,12 @@ TEST_CASE("the hubs come from paperboat hub list --json; none without it") {
                                  {"conflicts", 1}});
   CHECK(got[1]["missing"] == true);
   CHECK(got[1]["place"] == "dropbox");
+  CHECK_FALSE(got[1].contains("notHub"));
+  // a folder that is there but can't be used says why, as Paperboat does (#659)
+  CHECK(got[2]["missing"] == true);
+  CHECK(got[2]["notHub"] == true);
+  CHECK(got[3]["missing"] == true);
+  CHECK(got[3]["problem"] == "hub.toml: line 2 is not valid");
   CHECK(hubs::list((dir / "no-such-paperboat").string()).empty());  // no Malachite, no hub
   write(cli, "#!/bin/sh\necho 'malachite: not installed' >&2\nexit 1\n");
   CHECK(hubs::list(cli.string()).empty());
