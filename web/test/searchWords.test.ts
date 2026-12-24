@@ -95,6 +95,7 @@ const view: View = {
   running: false,
   whyNot: "",
   resultsWhy: "",
+  restartWhy: "",
   flow: { lock: "", undo: false, redo: false, copy: false, paste: false, arrange: true, picked: false },
   board: false,
   sampleTimes: false,

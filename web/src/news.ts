@@ -9,6 +9,7 @@ import { useEffect, useRef } from "react";
 import type { Toast, ToastNews } from "@paperboatlab/ui";
 import { engineSaid, toast } from "./docs.ts";
 import { everyRun, goingRun, nameOf, someoneElses, type EngineState, type FlowRun } from "./engine.ts";
+import { RESTART_LABEL } from "./menus.ts";
 
 type Seen = Pick<EngineState, "connection" | "engine" | "run" | "failed"> &
   Partial<Pick<EngineState, "toolkits" | "toolkitChange" | "logs" | "others" | "person">>;
@@ -117,6 +118,21 @@ export function news(was: Seen, now: Seen, restarts = true): News[] {
   return out;
 }
 
+/** Notices as they stand while the station can't be restarted (`why`, "" when it can). A key on a toast can't be greyed,
+ *  so Restart station leaves theirs and their words say why, until it can be. */
+export const restartWaits = <T extends Pick<Toast, "actions" | "detail">>(notices: T[], why: string): T[] =>
+  why
+    ? notices.map((n) =>
+        n.actions?.some((a) => a.label === RESTART_LABEL)
+          ? {
+              ...n,
+              detail: [n.detail, why].filter(Boolean).join(" · "),
+              actions: n.actions.filter((a) => a.label !== RESTART_LABEL),
+            }
+          : n,
+      )
+    : notices;
+
 /** Shows the engine's news as toasts; the station's loss and its return are one toast. */
 export function useNews(
   state: EngineState,
@@ -133,7 +149,7 @@ export function useNews(
           ...(offer && restart
             ? {
                 actions: [
-                  { label: "Restart station", primary: true, run: restart },
+                  { label: RESTART_LABEL, primary: true, run: restart },
                   { label: "Later", run: () => {} },
                 ],
               }

@@ -559,6 +559,11 @@
       "title": "another install is running: wait for it, then try again"
     },
     {
+      "id": "simplicial.msg.restart-waits",
+      "kind": "message",
+      "title": "A run is in progress: restart the station when it ends"
+    },
+    {
       "id": "simplicial.msg.no-missing-toolkit",
       "kind": "message",
       "title": "no start on that port is missing a toolkit"

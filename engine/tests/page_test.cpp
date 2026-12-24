@@ -459,6 +459,64 @@ TEST_CASE(
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("a station isn't restarted while a run goes on it, whoever's it is") {
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::vector<std::string> events;
+  int relaunches = 0;
+  core::set_restart_handler([&] {
+    std::lock_guard lock(mutex);
+    ++relaunches;
+    changed.notify_all();
+  });
+  const auto listen = [&](const std::string& who) {
+    return [&, who](const std::string& text) {
+      const auto m = json::parse(text);
+      std::lock_guard lock(mutex);
+      events.push_back(who + m.value("type", "") + m.value("status", "") + m.value("msg", ""));
+      changed.notify_all();
+    };
+  };
+  const auto await = [&](const auto& seen) {
+    std::unique_lock lock(mutex);
+    return changed.wait_for(lock, std::chrono::seconds(10), seen);
+  };
+  const auto heard = [&](const std::string& event) {
+    return await([&] { return std::ranges::find(events, event) != events.end(); });
+  };
+  const std::string run = json{{"type", "graph.run"}, {"graph", {{"nodes", json::array()}}}}.dump(),
+                    restart = json{{"type", "station.restart"}}.dump();
+  Asked one, two;
+  one.hold = true;
+  core::Session a(std::make_unique<CannedPage>(one), listen("a ")), b(std::make_unique<CannedPage>(two), listen("b "));
+  a.on_message(run);
+  REQUIRE(heard("a run.started"));
+  a.on_message(restart);
+  CHECK(heard("a logsimplicial.msg.restart-waits"));
+  b.on_message(restart);
+  CHECK(heard("b logsimplicial.msg.restart-waits"));
+  {
+    std::lock_guard lock(one.mutex);
+    one.hold = false;
+    one.changed.notify_all();
+  }
+  REQUIRE(heard("a run.finisheddone"));
+  {
+    std::lock_guard lock(mutex);
+    CHECK(relaunches == 0);
+  }
+  b.on_message(restart);
+  CHECK(await([&] { return relaunches == 1; }));
+  {  // a window closed during its run takes it along
+    Asked three;
+    core::Session c(std::make_unique<CannedPage>(three), listen("c "));
+    c.on_message(run);
+  }
+  a.on_message(restart);
+  CHECK(await([&] { return relaunches == 2; }));
+  core::set_restart_handler(nullptr);
+}
+
 TEST_CASE("shared station runs wait in order and a cancelled waiter never enters the page") {
   struct Shared {
     Shared() { setenv("PAPERBOAT_STATION_TOKEN", "test", 1); }

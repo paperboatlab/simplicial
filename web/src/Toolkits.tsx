@@ -6,6 +6,7 @@
 import { newerRelease, PackagePanel, PackageWindow } from "@paperboatlab/ui/packages";
 import { useEffect, useState } from "react";
 import { GUEST } from "./hubs.ts";
+import { RESTART_LABEL } from "./menus.ts";
 import type { ClientMsg, ToolkitStatus } from "./protocol.ts";
 import { registryFacts, toolkitsEngine } from "./toolkitFacts.ts";
 
@@ -16,6 +17,8 @@ export function Toolkits({
   station,
   asked: face,
   send,
+  restart,
+  restartWhy,
   onClose,
 }: {
   toolkits: ToolkitStatus[];
@@ -27,6 +30,9 @@ export function Toolkits({
   /** The station's name (hello.engine). */
   station?: string;
   send: (m: ClientMsg) => void;
+  restart: () => void;
+  /** Why the station can't be restarted now; "" when it can. */
+  restartWhy: string;
   onClose: () => void;
 }) {
   // what was asked and not yet answered by a toolkits.status, so the row says so at once
@@ -84,12 +90,12 @@ export function Toolkits({
             update: connected ? install : undefined,
             actions: [
               {
-                label: "Restart station",
-                title: "Its blocks come with a restart, after installing or removing",
-                disabled: !connected,
+                label: RESTART_LABEL,
+                title: restartWhy || "Its blocks come with a restart, after installing or removing",
+                disabled: !!restartWhy,
                 run: () => {
                   onClose();
-                  send({ type: "station.restart" });
+                  restart();
                 },
               },
             ],
