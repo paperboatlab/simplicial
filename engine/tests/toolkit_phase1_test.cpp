@@ -208,19 +208,23 @@ TEST_CASE("Base Toolkit: Time and Events") {
   SECTION("base/delay") {
     const auto* t = reg.find("base/delay");
     REQUIRE(t != nullptr);
-    CHECK(t->def.feedthrough == false);
     CHECK(t->def.view.compact == true);
     CHECK(t->def.view.glyph == "z⁻¹");
 
     auto b = t->make({{"delay", 100.0}}, {}); // 0.1s
-    Context ctx{.t = 0.0, .dt = 0.05};
-    CHECK(get_or(b->step(ctx, {{"in", 10.0}}), "y") == 0.0); // initial
-    ctx.t = 0.05;
-    CHECK(get_or(b->step(ctx, {{"in", 20.0}}), "y") == 0.0);
-    ctx.t = 0.10;
-    CHECK(get_or(b->step(ctx, {{"in", 30.0}}), "y") == 10.0); // matured sample
-    ctx.t = 0.15;
-    CHECK(get_or(b->step(ctx, {}), "y") == 20.0);
+    CHECK_FALSE(b->feedthrough());
+    // As a run calls it: its outputs in the pass, then the step's input
+    const auto pass = [&](double time, const Values& in) {
+      const double y = get_or(b->outputs(), "y");
+      b->step({.t = time, .dt = 0.05}, in);
+      return y;
+    };
+    CHECK(pass(0.0, {{"in", 10.0}}) == 0.0); // initial
+    CHECK(pass(0.05, {{"in", 20.0}}) == 0.0);
+    CHECK(pass(0.10, {{"in", 30.0}}) == 10.0); // matured sample
+    CHECK(pass(0.15, {}) == 20.0);
+
+    CHECK(t->make({{"delay", 0.0}}, {})->feedthrough()); // no delay: straight through
   }
 
   SECTION("base/key_hold") {

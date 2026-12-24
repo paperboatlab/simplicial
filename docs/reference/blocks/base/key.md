@@ -25,7 +25,7 @@ Set `key` to the name of the key. Capitals, spaces, `-` and `_` make no differen
 
 A letter stands for the key at its place on a US keyboard. On a French keyboard `a` is the key marked Q.
 
-The key works in the window that you started the run from. It counts as let go when you change to another window, and it doesn't reach the run while you type in a field or have a dialog or the search open. {kbd}`Esc`, {kbd}`/`, {kbd}`F1`, {kbd}`Ctrl` and {kbd}`Cmd` belong to the window itself. In a run from the command line the output stays at 0.
+The key works for a run that you started, in every window where you have the flow open. It counts as let go when you change to another window, and it doesn't reach the run while you type in a field or have a dialog or the search open. {kbd}`Esc`, {kbd}`/`, {kbd}`F1`, {kbd}`Ctrl` and {kbd}`Cmd` belong to the window itself. In a run from the command line the output stays at 0.
 
 ## Examples
 

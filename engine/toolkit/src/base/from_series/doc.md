@@ -44,7 +44,7 @@ In a run of 7 s the same recording ends after 4 s, at 23.98 rad/s. `after` decid
 - `after`: What it gives after the last one.
 - `offset`: Time on the run's clock where the recording starts.
 - `sample_time` (`0` or more): Time between two changes of the output. `0` follows the signal.
-- `sample_offset`: Time of the first change, with a `sample_time`.
+- `sample_offset`: Time of the first change, below `sample_time`.
 - `breakpoints`: Makes the solver stop at every recorded value, so it misses none.
 
 ## See also

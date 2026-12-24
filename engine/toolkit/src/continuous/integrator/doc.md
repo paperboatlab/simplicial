@@ -14,9 +14,6 @@ With `limit` on, the output stays between `lower` and `upper`. At a limit the bl
 
 When `reset` rises above 0, the output goes back to `initial`. Holding it high does nothing more: the block integrates on until the next rise.
 
-> [!warning] Known fault
-> `solver` has no effect on this block: the run's solver integrates it, whatever is chosen. Choose the solver in the [[reference/run-settings|run settings]] instead.
-
 ## Examples
 
 ### Build a motor from its equation
@@ -61,7 +58,7 @@ With `limit` off the integral grows to 1.5 and first has to come back. A [[satur
 ## Parameters
 
 - `initial`: Output at the start and after a reset, moved inside the limits.
-- `solver`: Has no effect: see the known fault above.
+- `solver`: `auto` is the run's solver. Another one integrates this block alone, at the clock step. `discrete` doesn't integrate: the block then gives its input one clock step later.
 - `limit`: Keeps the output between `lower` and `upper`.
 - `lower`: One of the two limits, used with `limit` on.
 - `upper`: The other limit. The larger of the two is the upper one.

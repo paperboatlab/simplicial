@@ -54,12 +54,12 @@ The measured value goes from 0 to 1 at 0.3 s, and the average follows in four st
 - `realize`: How a system in `s` is computed: integrated, or as a digital filter.
 - `sample_time` (`0` or more): Time between two samples, for `z` and `tustin`. `0` is every clock step.
 - `start`: `zero` starts at rest, `steady` in the steady state of the first input.
-- `solver`: `auto` is the run's solver. Another one integrates this block alone, at the clock step.
+- `solver`: `auto` is the run's solver. Another one integrates this block alone, at the clock step. `discrete` does the same as `domain` at `z`.
 
 ## Block characteristics
 
 - Signals: The run's solver integrates a number. A vector's elements are integrated once each clock step with their input held, which is less exact in a feedback loop.
-- Direct feedthrough: except where a solver integrates it and `den` has the higher degree
+- Direct feedthrough: except where `den` has the higher degree, `start` is `zero`, and neither `tustin` nor a `sample_time` is set
 - Continuous states: As many as the degree of `den`; none in `z` or with `tustin`
 
 ## See also

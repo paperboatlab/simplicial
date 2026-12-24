@@ -36,7 +36,7 @@ The count starts at 1 and grows each second. `before` has the same values one se
 
 - `initial`: The first output, before there is a sample.
 - `sample_time` (`0` or more): Time between two samples. `0` is every clock step.
-- `sample_offset` (`0` or more): Time of the first sample. Until then the output is 0.
+- `sample_offset` (`0` or more): Time of the first sample, below `sample_time`. Until then the output is 0.
 
 ## Tips
 

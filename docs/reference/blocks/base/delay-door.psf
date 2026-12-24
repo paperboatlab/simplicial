@@ -1,0 +1,24 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"is_open","type":"function","params":{"f":"(t >= 1) && (t < 3)"},"pos":[0,-100]},
+      {"id":"open","type":"text","params":{"value":"open"},"pos":[0,0]},
+      {"id":"closed","type":"text","params":{"value":"closed"},"pos":[0,100]},
+      {"id":"door","type":"if","params":{},"pos":[190,0]},
+      {"id":"network","type":"delay","params":{"delay":500},"pos":[340,0]},
+      {"id":"shown","type":"display","params":{},"pos":[490,0]}
+    ],
+    "edges": [
+      {"from":["is_open","y"],"to":["door","cond"]},
+      {"from":["open","y"],"to":["door","a"]},
+      {"from":["closed","y"],"to":["door","b"]},
+      {"from":["door","y"],"to":["network","in"]},
+      {"from":["network","y"],"to":["shown","in"]}
+    ]
+  },
+  "run": {"duration":4}
+}

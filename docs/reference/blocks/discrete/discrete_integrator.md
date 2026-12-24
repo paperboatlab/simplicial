@@ -58,7 +58,7 @@ With a shorter `sample_time` the three come closer to each other.
 | `lower` | number | `0` |  | Lowest sum, used when it is below `upper`. |
 | `upper` | number | `0` |  | Highest sum. Equal to `lower`, the sum isn't limited. |
 | `initial` | number | `0` |  | The sum at the start and after a reset. |
-| `sample_offset` | number, `0` or more | `0` | s | Time of the first sample. Until then the output is 0. |
+| `sample_offset` | number, `0` or more | `0` | s | Time of the first sample, below `sample_time`. Until then the output is 0. |
 
 ## Block characteristics
 

@@ -9,34 +9,29 @@
 namespace paperboat::toolkit::base {
 namespace {
 
+// It gives its state (outputs()), then takes the step's input after the pass (step()), so a loop may pass through it.
+// A delay under the clock step acts as one clock step; a delay of 0 passes its input straight through, with feedthrough.
 class Delay final : public Block {
  public:
-  explicit Delay(double delay_ms) : delay_ms_(delay_ms) {}
+  explicit Delay(double delay_ms) : delay_s_(std::max(0.0, delay_ms / 1000.0)) {}
+  bool feedthrough() const override { return delay_s_ == 0.0; }
+  Values outputs() const override { return {{"y", current_}}; }
 
   Values step(const Context& ctx, const Values& in) override {
-    double delay_s = std::max(0.0, delay_ms_ / 1000.0);
-
-    if (delay_s == 0.0) {
-      current_ = in.contains("in") ? in.at("in") : Value{0.0};
-      return {{"y", current_}};
-    }
-
-    if (in.contains("in")) {
-      buffer_.push_back({ctx.t + delay_s, in.at("in")});
-    }
-
-    while (!buffer_.empty() && buffer_.front().first <= ctx.t + 1e-9) {
+    const auto it = in.find("in");
+    if (delay_s_ == 0.0) return {{"y", it == in.end() ? Value{0.0} : it->second}};
+    if (it != in.end()) buffer_.emplace_back(ctx.t + delay_s_, it->second);
+    while (!buffer_.empty() && buffer_.front().first <= ctx.t + ctx.dt + 1e-9) {  // due at the next step
       current_ = std::move(buffer_.front().second);
       buffer_.pop_front();
     }
-
-    return {{"y", current_}};
+    return outputs();
   }
 
  private:
-  double delay_ms_;
+  double delay_s_;
   Value current_{0.0};
-  std::deque<std::pair<double, Value>> buffer_;
+  std::deque<std::pair<double, Value>> buffer_;  // (when it is due, the value), oldest first
 };
 
 }  // namespace
@@ -48,7 +43,6 @@ void add_delay(Registry& registry) {
   del.def.type = "delay";
   del.def.label = "Delay";
   del.def.kind = Kind::Function;
-  del.def.feedthrough = false;
   del.def.inputs = {{.id = "in", .type = "any"}};
   del.def.outputs = {{.id = "y", .type = "any"}};
   del.def.params = {{.id = "delay", .default_value = 1000.0, .type = "number"}};

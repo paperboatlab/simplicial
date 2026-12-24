@@ -248,7 +248,7 @@ export function RunNotch(p: RunNotchProps) {
     <>
       <span
         ref={stateRef}
-        className={`vh run-state run-status${p.run ? ` status-${p.run.status}` : ""}${ahead ? " after" : ""}`}
+        className={`pb-said run-state run-status${p.run ? ` status-${p.run.status}` : ""}${ahead ? " after" : ""}`}
         data-status={p.run?.status ?? ""}
         aria-live="polite"
         aria-atomic="true"

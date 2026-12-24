@@ -8,14 +8,28 @@ Hold any value back for a fixed time.
 
 ## Description
 
-> [!warning] Known fault
-> The block gives 0 all the time, whatever goes in. Use [[reference/blocks/continuous/transport_delay|Transport delay]] to hold a number back.
+The Delay block gives its input as it was `delay` milliseconds ago. Where [[reference/blocks/continuous/transport_delay|Transport delay]] takes numbers in signal flows, Delay takes a value of any kind, such as a text or an image, in every flow.
 
-The Delay block is meant to give its input as it was `delay` milliseconds ago. Where [[reference/blocks/continuous/transport_delay|Transport delay]] takes numbers in signal flows, Delay takes a value of any kind, such as a text or an image, in every flow.
+A delay shorter than the clock step, other than `0`, acts as one clock step.
 
 ## Examples
 
-The page of [[reference/blocks/continuous/transport_delay|Transport delay]] shows [[reference/blocks/continuous/transport_delay|a controller that sees its measurement late]].
+### Get a message over a slow network
+
+A door says `open` from 1 s to 3 s, and `closed` before and after. The message takes half a second to arrive, so `delay` is 500.
+
+![[reference/blocks/base/delay-door.psf]]
+
+| Time | The door says | The Display shows |
+| --- | --- | --- |
+| 0.2 s | closed | *0* |
+| 0.8 s | closed | *closed* |
+| 1.2 s | open | *closed* |
+| 2 s | open | *open* |
+| 3.2 s | closed | *open* |
+| 4 s | closed | *closed* |
+
+In the first half second nothing has arrived yet, so the block gives 0.
 
 ## Ports
 
@@ -35,14 +49,15 @@ The page of [[reference/blocks/continuous/transport_delay|Transport delay]] show
 
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
-| `delay` | number, `0` or more | `1000` | How long the value is held back, in milliseconds. |
+| `delay` | number, `0` or more | `1000` | How long the value is held back, in milliseconds. `0` passes it on at once. |
 
 ## Block characteristics
 
 | Characteristic | Value |
 | --- | --- |
 | Flows | Signal flows and step flows |
-| Direct feedthrough | No: a feedback loop may pass through the block |
+| Direct feedthrough | Yes, but only with a `delay` of `0` |
+| States | The values of the last `delay` milliseconds |
 
 ## See also
 

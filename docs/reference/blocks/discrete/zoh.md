@@ -43,7 +43,7 @@ The controller works with steps. At 0.3 s it still has the value from 0.2 s, 0.5
 | Parameter | Values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `sample_time` | number, more than `0` | `0.1` | s | Time between two samples. |
-| `sample_offset` | number, `0` or more | `0` | s | Time of the first sample. Until then the output is 0. |
+| `sample_offset` | number, `0` or more | `0` | s | Time of the first sample, below `sample_time`. Until then the output is 0. |
 
 ## Block characteristics
 

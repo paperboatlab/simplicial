@@ -59,7 +59,8 @@ class Model : public StationObject {
   // block's inputs and outputs (LinearModel's order). The default: not linear.
   virtual std::optional<LinearModel> linear() const { return std::nullopt; }
 
-  // Advances the state over the clock step with the solver; the inputs hold through it.
+  // Advances the state over the clock step with the solver; the inputs hold through it, and the solver starts afresh
+  // where they are others than in the step before.
   void step(const Context& ctx, const Values& in) override;
 
   // The state now.
@@ -121,6 +122,7 @@ class Model : public StationObject {
   solve::State x_;
   solve::State d_;
   std::unique_ptr<solve::Solver> solver_;
+  Values last_in_;  // the inputs its last step() held
   bool follows_run_ = false;
 };
 

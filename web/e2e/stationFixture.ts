@@ -28,8 +28,9 @@ export const skip = missing || (!fs.existsSync(HOST) && "no replacement station 
 
 export const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 
-/** Packs the test station as `file` (its own folder made): the package the host runs, as scripts/package_station.py makes it. */
-export function packStation(tmp: string, file: string, env: NodeJS.ProcessEnv, k = 1): string {
+/** Packs the test station as `file` (its own folder made): the package the host runs, as scripts/package_station.py makes it.
+ *  `graph`: it asks for the Graph view, as a station Articula exports does. */
+export function packStation(tmp: string, file: string, env: NodeJS.ProcessEnv, k = 1, graph = false): string {
   const source = fs.mkdtempSync(path.join(tmp, "source-"));
   for (const name of ["main.cpp", "descriptor.toml", "station.toml"])
     fs.copyFileSync(path.join(STATION_SOURCE, name), path.join(source, name));
@@ -50,7 +51,9 @@ export function packStation(tmp: string, file: string, env: NodeJS.ProcessEnv, k
   const descriptor = fs.readFileSync(path.join(source, "descriptor.toml"), "utf8");
   fs.writeFileSync(
     path.join(source, "descriptor.toml"),
-    descriptor.replace("props = { k = 1.0 }", `props = { k = ${k}.0 }`),
+    descriptor
+      .replace("props = { k = 1.0 }", `props = { k = ${k}.0 }`)
+      .replace("[station]\n", graph ? '[station]\nview = "graph"\n' : "[station]\n"),
   );
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const output = execFileSync(

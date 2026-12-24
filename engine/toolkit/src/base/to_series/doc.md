@@ -29,7 +29,7 @@ After a run of 4 s, the results have a series `speed` with 81 values, 0.05 s apa
 - `every` (whole number, `1` or more): Keeps every so many values: `10` keeps one of ten.
 - `limit` (whole number, `0` or more): Keeps only the last so many. `0` keeps all.
 - `sample_time` (`0` or more): Time between two values. `0` is every step of the run.
-- `sample_offset`: Time of the first value, with a `sample_time`.
+- `sample_offset`: Time of the first value, below `sample_time`.
 - `interpolation`: How to read between two values: `linear`, `hold`, or as fits the signal.
 - `file`: A `.pbr` file to save the series in, from the flow's folder.
 

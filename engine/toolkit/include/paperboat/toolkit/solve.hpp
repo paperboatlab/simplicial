@@ -75,9 +75,9 @@ class Solver {
   virtual void step_into(State& x, double t, double dt, const DerivInto& f);
 
   // Forget what it carries between clock steps (rk45's step size, cvode's and ida's history):
-  // call it after the equations change (a parameter tuned, a switch). cvode and ida also start
-  // afresh on their own when a step doesn't begin where the last one ended, from the state it
-  // left (a bounce, a reset, a new run).
+  // call it after the equations change (a parameter tuned, a switch, another value of an input held
+  // through each step). cvode and ida also start afresh on their own when a step doesn't begin where
+  // the last one ended, from the state it left (a bounce, a reset, a new run).
   virtual void restart() {}
 
   // The step an adaptive solver (rk45, cvode, ida) would take next, under its tolerances; 0 for a

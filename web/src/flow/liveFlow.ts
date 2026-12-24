@@ -1,4 +1,5 @@
 import { DocumentSession, type Ask, type LiveOptions } from "@paperboatlab/collab/session";
+import { download } from "@paperboatlab/ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import { askLive, GUEST, stem, type OpenedFile } from "../hubs.ts";
 import { WINDOW_ID } from "../presence.ts";
@@ -529,13 +530,8 @@ export function useLiveFlow(o: Options) {
               actions.push({
                 label: "Download draft",
                 run: () => {
-                  const a = document.createElement("a");
-                  a.href = URL.createObjectURL(
-                    new Blob([JSON.stringify(draft.document, null, 2)], { type: "application/json" }),
-                  );
-                  a.download = `${stem(o.file?.path ?? "flow")}-draft.psf`;
-                  a.click();
-                  window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                  const text = JSON.stringify(draft.document, null, 2);
+                  download(`${stem(o.file?.path ?? "flow")}-draft.psf`, new Blob([text], { type: "application/json" }));
                 },
               });
             project.tell({
