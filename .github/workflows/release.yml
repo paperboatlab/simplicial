@@ -147,7 +147,7 @@ jobs:
             "linux-x86_64=archives/simplicial-$v.tar.gz" "darwin-arm64=archives/simplicial-$v-darwin-arm64.tar.gz" \
             --repo "https://github.com/$GITHUB_REPOSITORY" --license GPL-3.0-only --requires ">=0.9.0" \
             --paperboat "$RUNNER_TEMP/pb/root/usr/bin/paperboat"
-          tar -czf "index-entry-simplicial-$v.tar.gz" -C index-entry packages
+          tar -czf "index-entry-simplicial-$v.tar.gz" -C index-entry "$(ls index-entry)"  # packages, or packages-2 from Paperboat 0.15.0's script
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: { name: release-index-entry, path: "index-entry-simplicial-*.tar.gz", if-no-files-found: ignore }
 
