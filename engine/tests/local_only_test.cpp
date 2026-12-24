@@ -1060,6 +1060,75 @@ TEST_CASE("the page server writes a file only in the folder or hub the window ha
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
 }
+// A hub whose hub.toml can't be read or is empty (paperboat#751), as `paperboat hub list` says with a `problem`: opened by
+// no way in, with the reason, and nothing kept of it; the hub that is open stays open under its name.
+TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open stays (paperboat#751)") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_unread_hub_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  for (const char* dir : {"web/dist", "engine/toolkit", "ws", "home", "furuta/flows"})
+    fs::create_directories(root / dir);
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "furuta" / "flows" / "swing.psf") << "{}";
+  const fs::path cli = root / "paperboat", hub = root / "furuta";
+  std::ofstream(cli) << "#!/bin/sh\n[ \"$1 $2\" = \"hub list\" ] && cat '" << (root / "hubs.json").string() << "'\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  const std::string why = "can't read .paperboat/hub.toml: the file is empty";
+  const auto listed = [&](bool readable) {
+    json h = {{"id", "h1"}, {"name", readable ? "Furuta Lab" : "furuta"}, {"path", hub.string()}};
+    if (!readable) h.update({{"missing", true}, {"problem", why}});
+    std::ofstream(root / "hubs.json") << json::array({h}).dump();
+  };
+  const std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
+                                                                {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+                                                                {"PAPERBOAT_HOME", (root / "home").string()},
+                                                                {"PAPERBOAT_BIN", cli.string()}};
+  const int port = test_port();
+  const auto start = [&](const fs::path& folder) {
+    return std::vector<std::string>{PAPERBOAT_TEST_CLI,   "web",      "start",        "--port",
+                                    std::to_string(port), "--folder", folder.string()};
+  };
+
+  listed(false);
+  // a start on it says why and ends
+  const auto refused = core::ProcessRunner::run_sync(start(hub), root, env, std::chrono::seconds(30));
+  CHECK(refused.exit_code == 1);
+  CHECK(refused.stderr_text.find("error: " + why) != std::string::npos);
+
+  const int pid = core::ProcessRunner::run_detached(start(root / "ws"), root, env, root / "web.log");
+  REQUIRE(pid > 0);
+  for (int i = 0; i < 100 && !connects(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  const std::vector<json> ways = {
+      {{"hub", "h1"}}, {{"folder", hub.string()}}, {{"file", (hub / "flows" / "swing.psf").string()}}};
+  const auto enter = [&](const json& way) { return answer_of(port, "POST", "/__paperboat/workspace", way.dump()); };
+  for (const json& way : ways) {
+    const std::string said = enter(way);
+    INFO(way.dump() << ": " << said);
+    CHECK(said.starts_with("HTTP/1.1 502"));
+    CHECK(said.find("X-Paperboat-Msg: simplicial.msg.paperboat-said") != std::string::npos);
+    CHECK(said.find(why) != std::string::npos);
+  }
+  CHECK(answer_of(port, "GET", "/__paperboat/workspace").find((root / "ws").string()) != std::string::npos);
+  CHECK(answer_of(port, "GET", "/__paperboat/recent").find(hub.string()) == std::string::npos);
+
+  // open, and then its hub.toml can't be read: it stays the hub it is, by every way in
+  listed(true);
+  CHECK(enter(ways[0]).starts_with("HTTP/1.1 200"));
+  listed(false);
+  for (const json& way : ways) {
+    const std::string said = enter(way);
+    INFO(way.dump() << ": " << said);
+    CHECK(said.starts_with("HTTP/1.1 200"));
+    CHECK(said.find(R"("hub":"h1")") != std::string::npos);
+    CHECK(said.find(R"("name":"Furuta Lab")") != std::string::npos);
+    CHECK(said.find("\"problem\"") == std::string::npos);
+  }
+
+  core::ProcessRunner::kill_pid(pid);
+  fs::remove_all(root);
+}
+
 // Save results… (simplicial#554): the page server never writes a results file over another one unasked, nor over a
 // read-only one; a refused or failed save leaves the file as it was and no temporary file, and says nothing of one.
 TEST_CASE("Save results asks before it replaces a file, refuses a read-only one and names no temporary file (#554)") {

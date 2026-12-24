@@ -112,6 +112,7 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
   json out = {{"home", workspace::typed("~").string()}};
   if (post) {
     std::error_code ec;
+    json next;  // the hub or folder to work in, null for none
     if (body.contains("hub")) {
       const std::string id = body.value("hub", "");
       json h;
@@ -120,8 +121,7 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
       }
       const fs::path root = h.is_object() ? fs::path(h.value("path", "")) : fs::path{};
       if (root.empty() || !fs::is_directory(root, ec)) return refuse(404, say("simplicial.msg.hub-gone"));
-      current_workspace = {
-          {"kind", "hub"}, {"root", root.string()}, {"name", h.value("name", root.filename().string())}, {"hub", id}};
+      next = workspace::hub_place(h, root);
     } else if (body.contains("folder") || body.contains("file")) {
       const bool file = body.contains("file");
       const fs::path at = workspace::typed(body.value(file ? "file" : "folder", ""));
@@ -133,14 +133,16 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
         out["workspace"] = current_workspace;
         return respond(200, "application/json", out.dump());
       }
-      current_workspace = workspace::place_of(dir, hubs::known(cli));
+      next = workspace::place_of(dir, hubs::known(cli));
       if (file)
-        out["path"] = fs::weakly_canonical(at, ec)
-                          .lexically_relative(current_workspace["root"].get<std::string>())
-                          .generic_string();
-    } else {
-      current_workspace = nullptr;
+        out["path"] = fs::weakly_canonical(at, ec).lexically_relative(next["root"].get<std::string>()).generic_string();
     }
+    if (next.contains("problem")) {  // its hub.toml can't be read: refused, but the hub that is open stays as it is
+      if (!current_workspace.is_object() || next["hub"] != current_workspace.value("hub", ""))
+        return refuse(502, say("simplicial.msg.paperboat-said", {{"why", next["problem"]}}));
+      next = current_workspace;
+    }
+    current_workspace = next;
     if (current_workspace.is_object()) {
       platform::keep_tools_out_of(current_workspace["root"].get<std::string>());
       workspace::remember(current_workspace["kind"], current_workspace["root"].get<std::string>(),
