@@ -2,7 +2,6 @@
 // a command, one sentence that says what it does. A block's sentence is the engine's (BlockDef.description). The
 // commands the kit makes (File, Focus mode, screenshots) have the kit's words. web/test/searchWords.test.ts holds the
 // words people typed in a study, each with the row it must find.
-import type { Command } from "@paperboatlab/ui";
 
 type Words = { description?: string; alias: string[] };
 const words = (description: string, ...alias: string[]): Words => ({ description, alias });
@@ -264,10 +263,3 @@ export const BLOCK_WORDS: Readonly<Record<string, readonly string[]>> = {
   text_test: ["contains", "starts with", "ends with", "match"],
   trim: ["strip", "spaces", "whitespace", "clean text"],
 };
-
-/** The commands with these words before their own. */
-export const withWords = (commands: Command[]): Command[] =>
-  commands.map((c) => {
-    const more = COMMAND_WORDS[c.id];
-    return more ? { ...c, ...more, alias: [...more.alias, ...(c.alias ?? [])] } : c;
-  });

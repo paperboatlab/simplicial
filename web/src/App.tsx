@@ -26,10 +26,10 @@ import {
   Search,
   Split,
   Toasts,
-  EXAMPLES_TO_INSTALL_LABEL,
   exampleCommands,
   exampleFromUrl,
-  exampleLine,
+  exampleFooter,
+  firstSteps,
   examplePackage,
   typeLine,
   useEngineNotices,
@@ -87,7 +87,7 @@ import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.t
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
 import { BlockDrawing, BlockMark } from "./flow/BlockDrawing.tsx";
-import { addableBlocks, blockItems, firstSteps, pickedOn, searchItems, waitingBlocks } from "./searchItems.ts";
+import { addableBlocks, blockItems, FIRST, pickedOn, searchItems, waitingBlocks } from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
 import {
@@ -1928,14 +1928,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         varValues: state.varValues,
         showVariables: () => fit.toggle("r", false),
       });
-  // Ctrl K's line over the keys for an example of a package you don't have: what Enter does
-  const exampleFooter = (sel: SearchItem | undefined) => {
-    const e =
-      sel?.group === EXAMPLES_TO_INSTALL_LABEL
-        ? examples.find((x) => `example:${x.id}` === sel.id && x.source === "index")
-        : undefined;
-    return e ? exampleLine(e) : undefined;
-  };
 
   // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
   const span =
@@ -2474,10 +2466,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               items={searchList}
               app="simplicial"
               picked={search.at ? undefined : picked}
-              footer={search.at ? undefined : exampleFooter}
+              footer={search.at ? undefined : (sel) => exampleFooter(examples, sel)}
               at={search.at}
               action={search.at ? "add here" : undefined}
-              start={search.at ? undefined : firstSteps(searchList)}
+              start={search.at ? undefined : firstSteps(FIRST, searchList)}
               onClose={() => close("search")}
               placeholder={search.at ? "Add a block here" : undefined}
             />
