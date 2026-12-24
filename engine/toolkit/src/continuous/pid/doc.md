@@ -64,5 +64,5 @@ How far it goes depends on `anti_windup`:
 
 ## See also
 
-- **Topics:** [[tutorials/closed-loop-control|Closed-loop control]], [[guides/see-results/plot-with-the-scope|Plot with the Scope]]
+- **Topics:** [[tutorials/closed-loop-control|Closed-loop control]]
 - **Blocks:** [[transfer_fn]], [[integrator]], [[derivative]], [[saturation]], [[sum]]

@@ -104,13 +104,14 @@ if (o.guide) {
     changed = [...made].filter(
       ([p, text]) => !there.includes(p) || fs.readFileSync(path.join(out, p), "utf8") !== text,
     );
-  if (o.check && old.length + changed.length)
-    throw new Error(
-      `the blocks' pages aren't up to date: run npm run docs:blocks -- --engine <paperboat-catalog> and commit them\n  ${[
-        ...changed.map(([p]) => p),
-        ...old.map((p) => `${p} (goes)`),
-      ].join("\n  ")}`,
+  if (o.check && old.length + changed.length) {
+    const files = [...changed.map(([p]) => p), ...old.map((p) => `${p} (goes)`)];
+    console.error(
+      "The blocks' pages aren't up to date. Remake them, then commit them: " +
+        `npm run docs:blocks -- --engine engine/build/tools/paperboat-catalog\n  ${files.join("\n  ")}`,
     );
+    process.exit(1);
+  }
   if (!o.check) {
     for (const f of old) fs.rmSync(path.join(out, f));
     write(made);
