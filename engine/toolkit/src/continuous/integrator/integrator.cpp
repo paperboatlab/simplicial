@@ -66,6 +66,8 @@ class Integrator : public NumericBlock {  // inputs u, reset; output y
       return;
     }
     const double u = ports.in[0];
+    if (u != held_) solver_->restart();  // what it carries is for the input it had
+    held_ = u;
     solve::State s = {y_};
     solver_->step(s, ctx.t, ctx.dt, [&](double, const solve::State& x) {
       const double saved = y_;
@@ -83,6 +85,7 @@ class Integrator : public NumericBlock {  // inputs u, reset; output y
   double initial_, lower_, upper_, y_;
   std::string solver_name_;
   std::unique_ptr<solve::Solver> solver_;
+  double held_ = 0.0;  // the input its own solver last held
   bool integrated_ = false;  // the run integrates y (integrated())
   bool was_high_ = false;
 };

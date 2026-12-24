@@ -21,6 +21,7 @@
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/station.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
+#include "paperboat/toolkit/solve.hpp"
 
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
@@ -106,7 +107,7 @@ const tk::Catalog& catalog() {
 
 // The settings a block needs for its others to matter in these runs.
 const std::map<std::string, json> needs = {
-    {"derivative", {{"realize", "solver"}, {"tau", 0.1}}},
+    {"derivative", {{"realize", "solver"}}},
     {"fft", {{"size", "64"}}},
     {"from_series", {{"file", "a.pbr"}, {"signal", "u"}, {"form", "columns"}, {"columns", "p"}}},
     {"interval", {{"interval", 100}}},
@@ -331,18 +332,29 @@ TEST_CASE("every text and choice setting of the built-in blocks changes what a r
 
 namespace {
 
-// source → block → kept: the block's output at each step (0.01 s) of a run of `seconds`.
+double first_number(const tk::Value& v) {
+  const auto* vector = std::get_if<tk::Vector>(&v);
+  return vector ? vector->at(0) : std::get<double>(v);
+}
+
+// source → block → kept: the block's output at each step (0.01 s) of a run of `seconds`, a vector's first number; what
+// it was given is kept as "u".
 std::vector<double> through(const json& source, const json& block, const std::string& in, double seconds) {
-  const json graph = {{"nodes", {source, block, {{"id", "to"}, {"type", "keep"}, {"params", {{"port", "y"}}}}}},
+  const std::string gives = source["type"] != "feed" ? "y" : block["type"] == "state_space" ? "vector" : "signal";
+  const auto keep = [](const char* id, const char* port) {
+    return json{{"id", id}, {"type", "keep"}, {"params", {{"port", port}}}};
+  };
+  const json graph = {{"nodes", {source, block, keep("to", "y"), keep("from", "u")}},
                       {"edges",
-                       {{{"from", {source["id"], "y"}}, {"to", {block["id"], in}}},
+                       {{{"from", {source["id"], gives}}, {"to", {block["id"], in}}},
+                        {{"from", {source["id"], gives}}, {"to", {"from", "in"}}},
                         {{"from", {block["id"], "y"}}, {"to", {"to", "in"}}}}}};
   const core::Station station{
       .engine = "test", .catalog = &catalog(), .run = {.duration = seconds, .real_time = false}};
   kept.clear();
   REQUIRE(core::run("r", graph, json{{"objects", json::array()}}, station, [](const json&) {}, nullptr, {}) == "done");
   std::vector<double> out;
-  for (const auto& v : kept.at("y")) out.push_back(std::get<double>(v));
+  for (const auto& v : kept.at("y")) out.push_back(first_number(v));
   REQUIRE(out.size() == static_cast<std::size_t>(std::lround(seconds / 0.01)) + 1);
   return out;
 }
@@ -380,4 +392,40 @@ TEST_CASE("Integrator: with a solver of its own a run doesn't integrate it on th
   CHECK(std::abs(y("auto").back() - std::sin(1.0)) < 1e-9);
   CHECK(std::abs(y("euler").back() - sum) < 1e-9);
   CHECK(std::abs(sum - std::sin(1.0)) > 1e-3);  // the two are apart
+}
+
+TEST_CASE("a block's own cvode or ida goes through the jumps of its input") {
+  // x' = a x + u, y = c x + d u: with u held over a step h, x takes e^(a h) x + (e^(a h) - 1) / a u
+  struct Case {
+    std::string type;
+    json params;
+    double a, c, d;
+  };
+  const std::vector<Case> cases = {
+      {"transfer_fn", {{"num", "1"}, {"den", "1 50"}}, -50, 1, 0},
+      {"zpk", {{"zeros", ""}, {"poles", "-50"}, {"gain", 1}}, -50, 1, 0},
+      {"state_space", {{"A", "-50"}, {"B", "1 0"}, {"C", "1"}, {"D", "0 0"}}, -50, 1, 0},
+      {"derivative", {{"tau", 0.02}, {"realize", "solver"}}, -50, -2500, 50},
+      {"integrator", json::object(), 0, 1, 0},
+  };
+  for (const char* solver : {"cvode", "ida"}) {
+    if (std::ranges::find(tk::solve::names(), solver) == tk::solve::names().end())
+      SKIP("the engine is built without SUNDIALS");
+    for (const auto& c : cases)
+      for (int n = 0; n < 6; ++n) {
+        INFO(c.type << " on " << solver << ", wave " << n);
+        const auto y =
+            through({{"id", "s"}, {"type", "feed"}, {"params", {{"n", n}, {"values", "waves"}}}},
+                    {{"id", "b"}, {"type", c.type}, {"params", with(c.params, {{"solver", solver}})}}, "u", 2);
+        const double e = std::exp(c.a * 0.01), of_u = c.a == 0 ? 0.01 : (e - 1) / c.a;
+        double x = 0, off = 0, size = 0;
+        for (std::size_t k = 0; k < y.size(); ++k) {
+          const double u = first_number(kept.at("u").at(k)), exact = c.c * x + c.d * u;
+          off = std::max(off, std::abs(y[k] - exact));
+          size = std::max(size, std::abs(exact));
+          x = e * x + of_u * u;
+        }
+        CHECK(off < 1e-4 * size);
+      }
+  }
 }
