@@ -189,6 +189,7 @@ export function registry(v: View, a: Do): Command[] {
     label,
     menu: "keys",
     group: "block",
+    on: ["block"],
     shortcut,
     enabled: !v.flow.lock && !!v.flow.can?.[act],
     why: v.flow.lock || (v.flow.copy ? why : NOTHING),
@@ -203,6 +204,7 @@ export function registry(v: View, a: Do): Command[] {
       label: "Copy",
       menu: "edit",
       group: "clip",
+      on: ["block"], // Cut isn't: Ctrl K and Enter with a block picked must not take it away
       shortcut: "Ctrl C",
       enabled: v.flow.copy,
       why: NOTHING,

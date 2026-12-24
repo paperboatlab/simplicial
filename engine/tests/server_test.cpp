@@ -11,12 +11,14 @@
 #include <thread>
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <ixwebsocket/IXNetSystem.h>
+#include <ixwebsocket/IXSocket.h>
 #include <ixwebsocket/IXWebSocket.h>
 #include <nlohmann/json.hpp>
 
@@ -225,4 +227,25 @@ TEST_CASE("a request or message the station can't take is refused, and the stati
   }
   Client after(port);  // still there
   CHECK(raw_get(port, "/variables.remote").starts_with("HTTP/1.1 200"));
+}
+
+// A send that finds its page gone closes the page's connection, on the sending thread, while the page's own may be about
+// to read it by its number. Let go then, the number was the next connection's, and that thread read a new page's request,
+// which never arrived (engine/cmake/patch-ixwebsocket.cmake).
+TEST_CASE("a closed connection's number is no other's while its thread may still use it") {
+  int ends[2];
+  REQUIRE(::socketpair(AF_UNIX, SOCK_STREAM, 0, ends) == 0);
+  const timeval ten{10, 0};
+  ::setsockopt(ends[1], SOL_SOCKET, SO_RCVTIMEO, &ten, sizeof ten);
+  auto page = std::make_unique<ix::Socket>(ends[0]);
+  page->close();
+  char byte = 0;
+  CHECK(::recv(ends[1], &byte, 1, 0) == 0);  // the other end hears of it at once
+  CHECK(page->recv(&byte, 1) < 0);           // and it is read no more
+  const int next = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  CHECK(next != ends[0]);
+  ::close(next);
+  page.reset();
+  CHECK(::fcntl(ends[0], F_GETFD) == -1);
+  ::close(ends[1]);
 }

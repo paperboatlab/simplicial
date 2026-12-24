@@ -7,8 +7,10 @@ import {
   EXAMPLES_TO_INSTALL_LABEL,
   formatNumber,
   isEnabled,
+  type Picked,
   type SearchItem,
 } from "@paperboatlab/ui";
+import { type FlowNode, isBlock } from "./flow/flowModel.ts";
 import { MENUS, MODES, PAGES, type Mode, type Page } from "./menus.ts";
 import type { BlockDef, Variables } from "./protocol.ts";
 import { BLOCK_WORDS } from "./searchWords.ts";
@@ -21,6 +23,15 @@ const FIRST = ["b:sum", "b:scope", "run.run", "help.docs"];
 /** What Ctrl K starts with: of the ways to begin, those that can run now (an empty flow: nothing to run). */
 export const firstSteps = (items: SearchItem[]): string[] =>
   FIRST.filter((id) => items.some((it) => it.id === id && !it.disabled));
+
+/** What is picked on the flow, as Ctrl K's first heading names it ("For Gain", "For 3 blocks"). A station object's own
+ *  block doesn't count: nothing can be done to it here. */
+export const pickedOn = (nodes: FlowNode[]): Picked | undefined => {
+  const on = nodes.filter((n) => n.selected && !(isBlock(n) && n.data.def.linked));
+  if (!on.length) return undefined;
+  const [n] = on;
+  return { kind: "block", name: on.length > 1 ? `${on.length} blocks` : isBlock(n) ? n.data.def.label : n.data.label };
+};
 
 /** The catalog's blocks a person can add (not a station object's), by toolkit. */
 export const addableBlocks = (blocks: BlockDef[]) =>
@@ -88,6 +99,7 @@ export function searchItems(o: {
           disabled: !isEnabled(c),
           why: c.why,
           first: c.first,
+          on: c.on,
           run: c.run,
         }),
       ),

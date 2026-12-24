@@ -116,7 +116,7 @@ export function StationPage(p: StationPageProps) {
             {p.name} {p.version && <Tag>{p.version}</Tag>}
           </h2>
           <p className={`station-where${p.package ? " mono" : ""}`} title={p.line}>
-            <Icon name={p.package ? "file-zip" : "a-station"} size={14} />
+            <Icon name={p.package ? "file-zip" : "a-station"} />
             <span>{p.line}</span>
           </p>
           <div className="station-keys">
@@ -228,7 +228,7 @@ export function StationPage(p: StationPageProps) {
           </div>
           {p.opening?.error && !shown.folders.concat(shown.hubs, shown.files).some((e) => isOpening(p.opening, e)) && (
             <div className="start-opening bad" role="alert">
-              <Icon name="error" size={16} />
+              <Icon name="error" />
               <span>
                 <b>Couldn't open {p.opening.name}</b>
                 <small>{p.opening.error}</small>

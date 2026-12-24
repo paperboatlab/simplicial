@@ -253,10 +253,11 @@ test("Save results: the run's results saved and read back; the Scope's settings,
 });
 
 const DIALOG = `document.querySelector(".save-run")`;
-/** Where focus is, as a word: the dialog's field or key by its name, or "outside" when it is not in a dialog. */
+/** Where focus is, as a word: the dialog's field or key by its name, "a toast" (they stand over a dialog, and Tab goes
+ *  on to their keys after its own), or "outside". */
 const focused = (page: Page) =>
   page.run<string>(
-    `(() => { const a = document.activeElement; return a && a.closest(".dialog") ? (a.getAttribute("aria-label") || (a.querySelector("kbd") ? a.firstChild.textContent : a.textContent).trim() || a.tagName) : "outside"; })()`,
+    `(() => { const a = document.activeElement; return a?.closest(".toasts") ? "a toast" : a && a.closest(".dialog") ? (a.getAttribute("aria-label") || (a.querySelector("kbd") ? a.firstChild.textContent : a.textContent).trim() || a.tagName) : "outside"; })()`,
   );
 
 test("Save results: the kit's parts in light and dark, a modal, and a taken name asks before it is replaced (#554)", {
@@ -321,16 +322,20 @@ test("Save results: the kit's parts in light and dark, a modal, and a taken name
       await until("the monitors gone", `!${DIALOG}.querySelector('[aria-label="Monitors"]')`);
     }
 
-    // focus starts in the name, and Tab goes round inside the dialog, forward and back
+    // focus starts in the name, and Tab goes round the dialog and the toast over it, forward and back, never to the page
     assert.equal(await focused(page), "Name");
-    const seen = new Set<string>();
+    const went: string[] = [];
     for (let i = 0; i < 12; i++) {
       await page.key("Tab", "Tab", 9);
-      const at = await focused(page);
-      assert.notEqual(at, "outside", `Tab stays in the dialog (${[...seen]})`);
-      seen.add(at);
+      went.push(await focused(page));
+      assert.notEqual(went.at(-1), "outside", `Tab never reaches the page behind (${went})`);
     }
-    assert.ok(seen.has("Name") && seen.has("Save") && seen.has("Cancel"), `Tab reaches them all (${[...seen]})`);
+    for (const name of ["Name", "Save", "Cancel"]) assert.ok(went.includes(name), `Tab reaches ${name} (${went})`);
+    if (went.includes("a toast"))
+      assert.ok(
+        went.lastIndexOf("Name") > went.indexOf("a toast"),
+        `past a toast's keys it is in the dialog (${went})`,
+      );
     await run(`${DIALOG}.querySelector('input[aria-label="Name"]').focus()`);
     await page.key("Tab", "Tab", 9, 8); // Shift Tab from the first goes to the last
     assert.notEqual(await focused(page), "outside");
