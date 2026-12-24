@@ -220,7 +220,6 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 /* Choose a station: the stations found, one of the kit's PickRow each, then an address field */
 .stations-window { width: min(520px, 92vw); }
 .stations-list { min-height: 64px; max-height: 320px; overflow: auto; }
-.stations-list .hub-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }  /* inside: the list scrolls */
 .stations-note { padding: 8px 10px; font-size: var(--size-xs); color: var(--text-muted); }
 .stations-addr { display: flex; gap: var(--space-2); }
 .stations-addr .well { flex: 1; }
