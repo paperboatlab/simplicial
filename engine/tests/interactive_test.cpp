@@ -6,9 +6,14 @@
 #include <utility>
 #include <vector>
 
+#include "paperboat/core/run.hpp"
+#include "paperboat/core/station.hpp"
+#include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/registry.hpp"
 
 using namespace paperboat::toolkit;
+namespace core = paperboat::core;
+using core::json;
 
 TEST_CASE("key follows keys_down for its configured key") {
   const Template* t = builtins().find("base/key");
@@ -44,10 +49,10 @@ TEST_CASE("a key is the same however a person writes it, for Key, Key Hold and a
       {"Enter", {"Enter", "return"}},
       {"Escape", {"Escape", "esc"}},
       {"ShiftLeft", {"ShiftLeft", "shift", "left shift"}},
-      {"ControlRight", {"ControlRight", "right ctrl"}},
+      {"AltRight", {"AltRight", "right alt", "AltGr"}},
       {"Minus", {"Minus", "-"}},
       {"Slash", {"Slash", "/"}},
-      {"btn", {"btn"}},  // not a key's name: as written
+      {"MediaPlayPause", {"MediaPlayPause"}},
   };
   // what the block gives with `down` held, `key` written in its setting
   const auto pressed = [](const char* block, const std::string& key, const std::string& down) {
@@ -70,14 +75,46 @@ TEST_CASE("a key is the same however a person writes it, for Key, Key Hold and a
   CHECK_FALSE(pressed("board/switch", "", "Space"));  // no key set
 }
 
+TEST_CASE("a Key, Key Hold or Switch whose key the window keeps, or no key has, stops the run and says so") {
+  static const Catalog catalog = load_descriptor("domain = \"rig\"\nimport = [\"base\", \"board\"]\n", builtins());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.05, .real_time = false, .speed = 1}};
+  // what a run with the block says: its error, "" when it went
+  const auto said = [&](const char* type, const std::string& key) {
+    json error;
+    const auto emit = [&](const json& m) {
+      if (m.at("type") == "log" && m.value("level", "") == "error") error = m;
+    };
+    const json graph = {{"nodes", {{{"id", "drive"}, {"type", type}, {"params", {{"key", key}}}}}},
+                        {"edges", json::array()}};
+    const auto status = core::run("r", graph, json{{"objects", json::array()}}, station, emit, nullptr, {});
+    CHECK((status == "failed") == !error.is_null());
+    if (error.is_null()) return std::string();
+    CHECK(error.value("node", "") == "drive");
+    const auto text = error.at("text").get<std::string>();
+    return text.substr(text.rfind("drive: "));
+  };
+  for (const char* type : {"key", "key_hold", "switch"}) {
+    for (const char* key : {"ctrl", "Control", "ControlLeft", "right ctrl", "cmd", "Command", "MetaRight", "Windows"}) {
+      INFO(type << ": " << key);
+      CHECK(said(type, key) ==
+            "drive: key: \"" + std::string(key) + "\": Ctrl and Cmd are for the window's shortcuts, use another key");
+    }
+    CHECK(said(type, "btn") == "drive: key: \"btn\" is not a key like W, Space, Up or F5");
+    CHECK(said(type, "shift").empty());
+  }
+  CHECK(said("switch", "").empty());  // a Switch works without a key
+  CHECK(said("key", "") == "drive: key: \"\" is not a key like W, Space, Up or F5");
+}
+
 TEST_CASE("board switch supports toggle and momentary modes") {
   const Template* t = builtins().find("board/switch");
   REQUIRE(t != nullptr);
   CHECK(t->def.type == "switch");
   CHECK(t->def.kind == Kind::Monitor);
 
-  // Toggle mode, initial = 1.0, key = "btn"
-  auto toggle_sw = t->make({{"initial", 1.0}}, {{"mode", "toggle"}, {"key", "btn"}});
+  // Toggle mode, initial = 1.0, key = "KeyB"
+  auto toggle_sw = t->make({{"initial", 1.0}}, {{"mode", "toggle"}, {"key", "KeyB"}});
   KeySet keys;
   Context ctx{.t = 0.0, .dt = 0.01, .keys_down = &keys, .node = "sw1"};
 
@@ -85,15 +122,15 @@ TEST_CASE("board switch supports toggle and momentary modes") {
   CHECK(get_or(toggle_sw->step(ctx, {}), "y") == 1.0);
 
   // Press key down -> toggles to off (0.0)
-  keys.insert("btn");
+  keys.insert("KeyB");
   CHECK(get_or(toggle_sw->step(ctx, {}), "y") == 0.0);
 
   // Release key -> remains off (0.0)
-  keys.erase("btn");
+  keys.erase("KeyB");
   CHECK(get_or(toggle_sw->step(ctx, {}), "y") == 0.0);
 
   // Press key down again -> toggles back to on (1.0)
-  keys.insert("btn");
+  keys.insert("KeyB");
   CHECK(get_or(toggle_sw->step(ctx, {}), "y") == 1.0);
 
   // Momentary mode, default node name as key fallback
@@ -115,7 +152,7 @@ TEST_CASE("board switch supports toggle and momentary modes") {
 TEST_CASE("board switch also answers its node id when a key is set") {
   const Template* t = builtins().find("board/switch");
   REQUIRE(t != nullptr);
-  auto sw = t->make({{"initial", 0.0}}, {{"mode", "momentary"}, {"key", "btn"}});
+  auto sw = t->make({{"initial", 0.0}}, {{"mode", "momentary"}, {"key", "KeyB"}});
   KeySet keys{"sw1"};  // what the board control sends
   Context ctx{.t = 0.0, .dt = 0.01, .keys_down = &keys, .node = "sw1"};
   CHECK(get_or(sw->step(ctx, {}), "y") == 0.0);  // first pass only latches
