@@ -25,7 +25,6 @@ export const blockItems = (blocks: BlockDef[], place: (b: BlockDef) => void): Se
     label: b.label,
     detail: `${b.kind} · ${b.group ?? b.type}`,
     group: b.group ?? "Blocks",
-    scope: "Blocks",
     icon: b.kind === "monitor" ? "a-board" : "a-flow",
     run: () => place(b),
   }));
@@ -52,7 +51,6 @@ export function searchItems(o: {
           id: c.id,
           label: c.label,
           group: c.group === EXAMPLES_TO_INSTALL ? EXAMPLES_TO_INSTALL_LABEL : "Commands",
-          scope: "Commands",
           icon: c.id.startsWith("view.") && PAGES.includes(c.id.slice(5) as Page) ? "go" : "command",
           detail: c.id.startsWith("example:") ? c.meta : MENUS.find((m) => m.id === c.menu)?.label,
           shortcut: c.shortcut,
@@ -67,7 +65,6 @@ export function searchItems(o: {
         id: `s:${f.url ?? `package:${f.path}`}`,
         label: `Station: ${f.name}${!f.url && f.version ? ` ${f.version}` : ""}`,
         group: "Stations",
-        scope: "Stations",
         icon: "go",
         detail:
           f.url === o.url
@@ -83,7 +80,6 @@ export function searchItems(o: {
         id: `v:${v.name}`,
         label: v.name,
         group: "Variables",
-        scope: "Variables",
         icon: "a-variables",
         detail: [v.expr ? `ƒ ${v.expr}` : fmt(v.value ?? o.varValues[v.name] ?? ""), v.unit, v.group]
           .filter(Boolean)

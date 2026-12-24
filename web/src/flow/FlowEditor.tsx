@@ -2,6 +2,7 @@
 // levels, the selection dialog, the canvas tools, the minimap (Navigator) and the empty canvas's hint. The canvas
 // state is the app's (App.tsx: it runs it, counts it and undoes it); this fills `controls` with what the menus do.
 import {
+  EmptyCanvas,
   useCanvasHotkeys,
   CanvasTools,
   ConnectionLine,
@@ -535,11 +536,7 @@ export function FlowEditor({
                               />
                             </ReactFlow>
                           </WireDragContext.Provider>
-                          {shown.nodes.length === 0 && (
-                            <p className="canvas-empty">
-                              <kbd className="kbd">/</kbd> or double-click to add a block
-                            </p>
-                          )}
+                          {shown.nodes.length === 0 && <EmptyCanvas />}
                           {hint && <DropHint hint={hint} rel={rel} />}
                         </div>
                       </CommentedOutContext.Provider>

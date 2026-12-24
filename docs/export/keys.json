@@ -182,9 +182,10 @@
       "keys": "Ctrl K",
       "mac": "⌘ K",
       "command": "view.search",
-      "label": "Command search…",
-      "menu": "View",
-      "where": "window"
+      "label": "Search…",
+      "menu": "Help",
+      "where": "window",
+      "from": "kit"
     },
     {
       "keys": "Ctrl R",
