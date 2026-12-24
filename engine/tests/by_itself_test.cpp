@@ -20,6 +20,7 @@
 
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/station_manager.hpp"
+#include "paperboat/toolkit/installer.hpp"
 
 namespace core = paperboat::core;
 namespace fs = std::filesystem;
@@ -336,5 +337,52 @@ TEST_CASE("the page server starts a changed station only when a person asks") {
   fs::create_directories(dir / "domain");
   fs::create_symlink(pc.root / "outside.hpp", dir / "domain" / "model.hpp");
   CHECK(posted(port, route).find("\"out\":\"domain/model.hpp\"") != std::string::npos);
+}
+
+TEST_CASE("the page server says why it won't start a package: another digest, not a digest, or a folder (#657)") {
+  const Computer pc("digest");
+  write(pc.root / "app" / "web" / "dist" / "index.html", "<!doctype html>");
+  write(pc.root / "app" / "commands.toml", "");
+  fs::create_directories(pc.root / "app" / "engine" / "toolkit");
+  // a package is read by the app's own script
+  fs::create_directory_symlink(paperboat::toolkit::find_repo_root() / "scripts", pc.root / "app" / "scripts");
+  const fs::path hub = pc.root / "hub";
+  cpp_station(hub / "stations" / "tank");
+  const auto packed =
+      core::ProcessRunner::run_sync({"python3", "-c",
+                                     "import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], 'w') as z:\n"
+                                     " z.writestr('station.toml', '[station]\\nformat = 0\\nname = \"tank\"\\n')",
+                                     (hub / "tank.pst").string()});
+  REQUIRE(packed.ok());
+
+  const int port = 24900 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 800);
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", hub.string()}, pc.root / "app",
+      {{"PAPERBOAT_ROOT", (pc.root / "app").string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", "false"}},
+      pc.root / "web.log");
+  REQUIRE(pid > 0);
+  struct Stop {
+    int pid;
+    ~Stop() { core::ProcessRunner::kill_pgid(pid); }
+  } const stop{pid};
+  const std::string start = "/__paperboat/station/start?folder=" + hub.string() + "&asked=1&path=";
+  const std::string other(64, '0');  // a well-formed digest no package has
+  std::string answer;
+  for (int i = 0; i < 100 && answer.empty(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    answer = posted(port, start + "tank.pst&sha256=" + other);
+  }
+  INFO(read(pc.root / "web.log"));
+  // the package is not the one the page chose
+  CHECK(answer.starts_with("HTTP/1.1 409"));
+  CHECK(answer.find("The selected package changed while it was opening.") != std::string::npos);
+  answer = posted(port, start + "tank.pst&sha256=not-a-digest");
+  CHECK(answer.starts_with("HTTP/1.1 400"));
+  CHECK(answer.find("a SHA-256 package digest") != std::string::npos);
+  answer = posted(port, start + "stations/tank&sha256=" + other);
+  CHECK(answer.starts_with("HTTP/1.1 400"));
+  CHECK(answer.find("a digest only for a .pst package") != std::string::npos);
+  // none of them started anything
+  CHECK(StationManager::list_starting_stations().empty());
 }
 #endif

@@ -53,6 +53,60 @@ class Once final : public Executor {
   }
 };
 
+// A monitor wired to a step's output, straight or through a subsystem's ports (In, Out): the blocks that carry the
+// value there, in order, and the monitor. A Step run samples its monitors before its paths move, so one that ends in
+// that clock step would leave such a monitor showing what the step had set before it (#408). A block that does more
+// than pass a value on is left as it was: called again, one that keeps state would take another step.
+struct StepReader {
+  std::vector<Node*> carried;
+  Node* monitor;
+};
+
+std::vector<StepReader> step_readers(Graph& g) {
+  const auto passes_on = [](const Node& n) {
+    return n.def.type == "inport" || n.def.type == "outport" || (n.commented && n.comment_mode == "through");
+  };
+  std::vector<StepReader> out;
+  for (const auto& id : g.order) {
+    Node& monitor = g.nodes.at(id);
+    if (monitor.def.kind != toolkit::Kind::Monitor || monitor.block || monitor.object || monitor.commented) continue;
+    StepReader reader{.carried = {}, .monitor = &monitor};
+    bool reads = false;
+    for (const auto& input : monitor.def.inputs) {
+      std::vector<Node*> carried;
+      for (auto wire = g.wires.find({id, input.id}); wire != g.wires.end();) {
+        Node& source = g.nodes.at(wire->second.first);
+        if (source.step) {
+          reader.carried.insert(reader.carried.end(), carried.begin(), carried.end());
+          reads = true;
+          break;
+        }
+        if (!passes_on(source) || source.def.inputs.size() != 1) break;
+        carried.insert(carried.begin(), &source);
+        wire = g.wires.find({source.id, source.def.inputs.front().id});
+      }
+    }
+    if (reads) out.push_back(std::move(reader));
+  }
+  return out;
+}
+
+// The last frame's `samples` (the pass's), with each monitor that reads something else since (`read`: what it did at
+// the pass) sampled again: a Graph or a Scope, whose sample already went, gets one more at the same time.
+Samples as_left(Run& run, const std::vector<StepReader>& readers, const std::vector<toolkit::Values>& read,
+                Samples samples) {
+  for (std::size_t i = 0; i < readers.size(); ++i) {
+    run.pass_over(readers[i].carried);
+    if (same_values(read[i], run.inputs_of(*readers[i].monitor))) continue;
+    for (auto& sample : run.emit_scope_samples(run.pass_over(std::vector<Node*>{readers[i].monitor}))) {
+      const auto old = std::ranges::find(samples, sample.series, &Sample::series);
+      if (old == samples.end()) samples.push_back(std::move(sample));
+      else *old = std::move(sample);
+    }
+  }
+  return samples;
+}
+
 // A Step flow: hats start paths; each path is at one block; a block another path is in
 // makes it wait, unless several may be in it (Join); Stop ends everything.
 class Steps final : public Executor {
@@ -81,6 +135,8 @@ class Steps final : public Executor {
     std::vector<Path> paths;
     std::set<std::string> busy;
     std::optional<std::string> stopped;
+    const auto readers = step_readers(g);
+    std::vector<toolkit::Values> read(readers.size());  // what each reads at the pass
 
     double t = 0, framed = 0;
     bool fixed = true;  // every step so far the clock step: t is k·dt, as it always was
@@ -88,6 +144,7 @@ class Steps final : public Executor {
       if (run.cancelled()) return "cancelled";
       run.at_time(t);
       const Samples& samples = run.pass();  // the run's buffer: good until the next pass
+      for (std::size_t i = 0; i < readers.size(); ++i) read[i] = run.inputs_of(*readers[i].monitor);
 
       // Whether a path other than paths[skip] is in block `at`.
       auto others_in = [&](const std::string& at, std::size_t skip) {
@@ -187,9 +244,12 @@ class Steps final : public Executor {
                                       }));
       // How far through its time limit: the run may end sooner (Stop, every path ended).
       const auto progress = s.duration > 0 ? std::optional(std::min(1.0, t / s.duration)) : std::nullopt;
+      const bool timed_out = s.duration > 0 && t >= s.duration - 1e-9 * std::max(1.0, s.duration);
       // a frame every emit_every clock steps, or that much sim time once events set the steps
       if ((fixed ? k % s.emit_every == 0 : t - framed >= s.emit_every * s.dt - 1e-9) || over) {
-        run.frame(samples, progress);
+        // the last one shows what the paths left, not what was there before they moved (#408)
+        if (over || timed_out) run.frame(as_left(run, readers, read, samples), progress);
+        else run.frame(samples, progress);
         framed = t;
       }
       char at[64];
@@ -207,7 +267,7 @@ class Steps final : public Executor {
         run.log("info", std::string("every path ended") + at);
         break;
       }
-      if (s.duration > 0 && t >= s.duration - 1e-9 * std::max(1.0, s.duration)) {
+      if (timed_out) {
         char limit[64];
         std::snprintf(limit, sizeof limit, "stopped after %s s", toolkit::number_text(s.duration).c_str());
         run.log("info", limit);
