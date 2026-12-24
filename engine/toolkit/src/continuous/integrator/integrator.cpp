@@ -10,6 +10,7 @@
 
 #include "common.hpp"
 #include "continuous/compact.hpp"
+#include "continuous/matrix.hpp"
 #include "paperboat/toolkit/solve.hpp"
 
 namespace paperboat::toolkit::continuous {
@@ -96,8 +97,8 @@ void add_integrator(Registry& registry) {
        {.id = "limit", .default_value = 0, .type = "boolean"},
        {.id = "lower", .default_value = -1.0},
        {.id = "upper", .default_value = 1.0}},
-      [](const Values& p, const Config&) {
-        return std::make_unique<Integrator>(get_or(p, "initial"), get_text(p, "solver", "auto"),
+      [](const Values& p, const Config& c) {
+        return std::make_unique<Integrator>(get_or(p, "initial"), param_text(p, c, "solver", "auto"),
                                             get_or(p, "limit") != 0, get_or(p, "lower", -1.0), get_or(p, "upper", 1.0));
       },
       "Accumulates its input over time: y' = u from its initial value. Limit holds it between lower and upper; "
