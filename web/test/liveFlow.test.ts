@@ -134,6 +134,24 @@ test("parameter identity and wire identity include both ports, bends and linked 
   assert.deepEqual(disconnected.edges, linked.edges.slice(1));
 });
 
+test("blocks with long names, as in subsystems within each other, are edited and deleted together", () => {
+  const long = (id: string) => `${"front_left_suspension/".repeat(7)}${id}`;
+  const nodes = graph.nodes.map((n) => ({ ...n, id: long(n.id) }));
+  const wire: GraphEdge = { from: [long("a"), "y"], to: [long("b"), "u"] };
+  const flow: Graph = { nodes, edges: [wire] };
+  const adapter = flowAdapter(topology, (e) => assert.fail(String(e)));
+  const after = move({ flow }, long("a"), 120);
+  assert.deepEqual(adapter.apply({ flow }, { before: { flow }, after }, "local"), after);
+  const gone = { nodes: [nodes[1]], edges: [] };
+  assert.deepEqual(applyGraphEdit({ before: flow, after: gone }, flow), gone);
+  // a peer's new wire is never removed with the block
+  const more = { ...flow, edges: [wire, { ...wire, to: [long("b"), "v"] } as GraphEdge] };
+  assert.throws(() => applyGraphEdit({ before: flow, after: gone }, more), /changed the same block/);
+  assert.throws(() => topology({ nodes: [...nodes, nodes[0]], edges: [] }), /Duplicate/);
+  assert.throws(() => topology({ nodes: [nodes[0]], edges: [wire] }), /Invalid connection/);
+  assert.throws(() => topology({ nodes: [{ ...nodes[0], id: "" }], edges: [] }), /stable object ID/);
+});
+
 test("stale deletes, conflicting moves and connecting to a deleted block fail atomically", () => {
   const wire: GraphEdge = { from: ["a", "y"], to: ["b", "other"] };
   const connected = { ...graph, edges: [first, wire] };
