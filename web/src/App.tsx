@@ -15,6 +15,7 @@
 // Paperboat window (`shell()`), else a typed path and a download. Recent and the theme are the store every app shares.
 import {
   describe,
+  download,
   AskDialog,
   type Ask,
   ConsoleWindow,
@@ -227,7 +228,7 @@ import {
   startedOtherNotice,
 } from "./flowNotices.ts";
 import { useWorkspace } from "./workspace.ts";
-import { GUEST, APP_BASE, HUB_BASE, hubData } from "./hubs.ts";
+import { GUEST, APP_BASE, hubData, hubPage } from "./hubs.ts";
 import { folderOf } from "@paperboatlab/ui/hub";
 import { useSharedHub, HubPeople } from "@paperboatlab/ui/workspace";
 import { People } from "./People.tsx";
@@ -1193,8 +1194,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       : item,
   );
   /** Save as… in a browser: a download, named after the file; its station by name only (no path). */
-  const download = () => {
-    const a = document.createElement("a");
+  const downloadFlow = () => {
     const { path: _path, ...station } = ref;
     const psf = downloadable(flowFile(station));
     try {
@@ -1202,12 +1202,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     } catch (e) {
       return failed("simplicial.msg.not-saved", e, { name: saveName(file, state.engine) });
     }
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(psf, null, 2)], { type: "application/json" }));
-    a.download = saveName(file, state.engine);
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    keys.current.saved(state.flow, { path: a.download });
-    setFile({ path: a.download });
+    const path = saveName(file, state.engine);
+    download(path, new Blob([JSON.stringify(psf, null, 2)], { type: "application/json" }));
+    keys.current.saved(state.flow, { path });
+    setFile({ path });
     setRef(station);
     savedProject();
   };
@@ -1216,7 +1214,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (example) return refuse();
     if (ws?.kind === "hub") return setFilePick("save");
     const sh = shell();
-    if (!sh) return download();
+    if (!sh) return downloadFlow();
     const p = await sh.pickSave(saveName(file, state.engine), ["psf"], "Save the flow as");
     if (!p) return;
     try {
@@ -1741,14 +1739,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notify: notes.show,
   });
   // A shared hub's sign-out, from the hub window and the command: unsaved work is settled first.
-  const signOut = () =>
-    leaving(() => {
-      const form = document.createElement("form");
-      form.method = "post";
-      form.action = `${HUB_BASE}/auth/sign-out`;
-      document.body.append(form);
-      form.submit();
-    });
+  const signOut = () => leaving(hubPage.signOut);
   const commands = [
     ...files,
     ...registry(
@@ -1846,9 +1837,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       meta: chosenFiles.length ? `${chosenFiles.length} file${chosenFiles.length === 1 ? "" : "s"}` : undefined,
       run: () => makeFrom(chosenFiles),
     },
-    ...(GUEST
-      ? [{ id: "file.signOut", label: "Sign out of shared hub", menu: "file", group: "session", run: signOut }]
-      : []),
+    ...(GUEST ? [{ ...hubPage.signOutCommand, run: signOut }] : []),
     ...shot.commands,
   ];
   // none while Save results is open: the kit's Dialog is modal and the registry waits (Ctrl R started a run behind it, simplicial#554)

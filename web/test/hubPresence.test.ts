@@ -1,17 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPresence, barPresence, presenceDiscs, peopleMenuRows, filePeopleMap } from "../src/presence.ts";
+import { buildPresence, peopleMenuRows, filePeopleMap } from "../src/presence.ts";
 
-test("group windows by identity and show namesakes separately in the bar and Files", () => {
+test("group windows by identity and show namesakes separately in the People menu and Files", () => {
   const a = { actor: "a", name: "Alex", color: 3, documents: ["a.psf"], online: true, lostAt: 0 };
   const b = { ...a, actor: "b", color: 4 };
   const people = buildPresence("me", "a.psf", [a, a, b, { ...a, documents: ["b.psf"] }, { ...a, actor: "me" }]);
   assert.equal(people.length, 3);
   assert.deepEqual(
-    barPresence(presenceDiscs(people)).visible.map((r) => [r.disc.id, r.disc.color, r.disc.state]),
+    peopleMenuRows(people).map((r) => [r.personId, r.disc.color, r.disc.state, r.path]),
     [
-      ["a", 3, "here"],
-      ["b", 4, "here"],
+      ["a", 3, "here", "a.psf"],
+      ["b", 4, "here", "a.psf"],
+      ["a", 3, "away", "b.psf"],
     ],
   );
   const map = filePeopleMap(people);
@@ -28,13 +29,13 @@ test("hidden flows stay anonymous and offline people carry the server's disconne
     lostAt: 123,
   }));
   const people = buildPresence("me", null, peers);
-  const rows = presenceDiscs(people);
+  const rows = peopleMenuRows(people);
   assert.equal(people[0].since, 123);
+  assert.match(rows[0].place, /^Disconnected since \d\d:\d\d · In the hub$/);
   assert.equal(rows[1].place, "In the hub");
-  assert.equal(rows[1].flow, undefined);
+  assert.equal(rows[1].path, undefined);
   assert.equal(Object.keys(filePeopleMap(people)).length, 0);
-  assert.equal(barPresence(rows).visible.length, 4);
-  assert.equal(barPresence(rows).overflow, 2);
+  assert.equal(new Set(rows.map((row) => row.personId)).size, 6, "six people, whatever their name");
 });
 
 test("PeopleMenu rows retain actor identity, location, lost wording and disabled destinations", () => {

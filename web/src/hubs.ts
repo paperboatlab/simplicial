@@ -6,6 +6,7 @@
 import {
   browserSettingsIO,
   serverFetch,
+  sharedHubPage,
   type AppEntry,
   type AppSession,
   type RecentStore,
@@ -13,7 +14,7 @@ import {
   type Workspace,
 } from "@paperboatlab/ui/workspace";
 import type { FileEntry } from "@paperboatlab/ui/files";
-import { PLACE_NAMES, type Hub, type HubData, type HubPlace } from "@paperboatlab/ui/hub";
+import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import type { Example } from "@paperboatlab/ui";
 import type { StationFlow, StationFlow0, SubsystemFile } from "./protocol.ts";
 import { parsePss } from "./flow/pss.ts";
@@ -35,14 +36,10 @@ export const GUEST = docData?.guest === "1";
 export const APP_BASE = (docData?.base ?? "").replace(/\/+$/, "");
 export const HUB_BASE = (docData?.hubBase ?? "").replace(/\/+$/, "");
 export const appUrl = (path: string) => `${APP_BASE}${path}`;
+/** What a guest's page asks of the shared hub itself: what it holds, and to sign out. */
+export const hubPage = sharedHubPage(HUB_BASE);
 /** What a shared hub holds, for the page's own hub window: the route of the Paperboat that shares it. */
-export const hubData = GUEST
-  ? async (): Promise<HubData> => {
-      const r = await fetch(`${HUB_BASE}/api/launcher/overview`);
-      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
-      return r.json();
-    }
-  : undefined;
+export const hubData = GUEST ? hubPage.hubData : undefined;
 
 /** What File › Open shows: flows and stations. Save as writes the first. */
 export const TYPES = ["psf", "pst"] as const;

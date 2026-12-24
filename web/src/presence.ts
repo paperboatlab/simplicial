@@ -3,7 +3,7 @@
 // windows collapses to one entry while different people with the same display name stay distinct.
 import { people as groupPeople, type Participant } from "@paperboatlab/collab/presence";
 import type { FilePerson } from "@paperboatlab/ui/files";
-import type { PeopleMenuRow } from "@paperboatlab/ui";
+import { filePeople, peopleRows, type PeopleMenuRow } from "@paperboatlab/ui";
 import { useEffect, useState } from "react";
 import { postPresence } from "./hubs.ts";
 
@@ -60,64 +60,15 @@ export function buildPresence(
   }));
 }
 
-export function formatPlace(state: "here" | "away" | "lost", flow?: string, since?: number): string {
-  const where = flow ?? "In the hub";
-  if (state !== "lost") return where;
-  const at = since ? ` since ${new Date(since).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
-  return `Disconnected${at} · ${where}`;
-}
+/** The flow a person has open, as the kit's rows have it: the file they are in. */
+const inFiles = (people: readonly HubPresence[]) => people.map(({ flow, ...p }) => ({ ...p, path: flow }));
 
-export type PresenceDisc = {
-  actor: string;
-  flow?: string;
-  place: string;
-  disc: FilePerson & { id: string };
-};
+/** The rows of the People menu: who, where, and since when somebody is gone. */
+export const peopleMenuRows = (people: readonly HubPresence[]): PeopleMenuRow[] => peopleRows(inFiles(people));
 
-export function presenceDiscs(people: readonly HubPresence[]): PresenceDisc[] {
-  const others = people.map((p) => p.name);
-  return people.map(({ actor, name, color, state, flow, since }) => {
-    const place = formatPlace(state, flow, since);
-    return {
-      actor,
-      flow,
-      place,
-      disc: { id: actor, name, color, state, others, label: `${name} · ${place}` },
-    };
-  });
-}
-
-/** Adapt Simplicial transport rows to the kit's common local/shared People presentation. */
-export function peopleMenuRows(people: readonly HubPresence[]): PeopleMenuRow[] {
-  return presenceDiscs(people).map(({ actor, flow, place, disc }) => ({
-    key: JSON.stringify([actor, flow ?? null, place]),
-    personId: actor,
-    disc,
-    place,
-    path: flow,
-  }));
-}
-
-/** Deduplicate top-bar discs by stable actor ID (keeping namesakes distinct), max 4 visible + overflow count. */
-export function barPresence(rows: readonly PresenceDisc[]): { visible: PresenceDisc[]; overflow: number } {
-  const actors = [...new Set(rows.map((r) => r.actor))];
-  const shown = actors.map((actor) => {
-    const matches = rows.filter((r) => r.actor === actor);
-    return matches.find((r) => r.disc.state === "here") ?? matches.find((r) => r.disc.state === "away") ?? matches[0];
-  });
-  return { visible: shown.slice(0, 4), overflow: Math.max(0, shown.length - 4) };
-}
-
-/** Map hub-relative file paths to FilePerson arrays for kit FileTree / HubFiles indicators. */
-export function filePeopleMap(people: readonly HubPresence[]): Readonly<Record<string, readonly FilePerson[]>> {
-  const rows = presenceDiscs(people);
-  const byFile: Record<string, FilePerson[]> = Object.create(null);
-  for (const row of rows) {
-    if (!row.flow) continue;
-    (byFile[row.flow] ??= []).push(row.disc);
-  }
-  return byFile;
-}
+/** Who has each file open, by its path in the hub: the discs in Files. */
+export const filePeopleMap = (people: readonly HubPresence[]): Readonly<Record<string, readonly FilePerson[]>> =>
+  filePeople(inFiles(people));
 
 /** Poll hub-wide presence while a hub workspace is open, and send clean leave on pagehide. */
 export function useHubPresence({
