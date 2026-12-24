@@ -386,7 +386,7 @@ ix::HttpResponsePtr hub_file(const Ask& a) {
           409, say("simplicial.msg.bad-request", {{"why", "This flow changed on disk. Save a copy or reopen it."}}));
     if (auto failure = write_file(*file, body.at("text").get<std::string>())) return failure;
   } else if (create) {
-    if (auto failure = write_file(*file, request->body, [&] { return !taken(); }))
+    if (auto failure = write_file(*file, request->body, [&] { return !taken(); }, true))
       return failure->statusCode == 412 ? exists() : failure;
   } else if (auto failure = write_file(*file, request->body)) return failure;
   if (!shot && !a.gateway.active) workspace::remember("file", *file, hub);
@@ -534,13 +534,15 @@ static bool sync_file(const fs::path& path) {
   return ok;
 }
 
-ix::HttpResponsePtr write_file(const fs::path& file, const std::string& bytes, const std::function<bool()>& unchanged) {
+ix::HttpResponsePtr write_file(const fs::path& file, const std::string& bytes, const std::function<bool()>& unchanged,
+                               bool as_new) {
   std::error_code ec;
   const std::string name = file.filename().string();
   if (read_only(file)) return refuse(403, say("simplicial.msg.file-read-only", {{"name", name}}));
   // to a temp file, then renamed: a sync client never sees half a file
   if (const std::error_code made = make_folders(file.parent_path())) return refuse(500, cant_write(name, made));
-  const fs::path tmp = file.string() + ".saving";
+  // of this server alone: another one on the same hub may be saving the same name
+  const fs::path tmp = file.parent_path() / ("." + std::to_string(platform::current_pid()) + ".saving");
   fs::remove(tmp, ec);  // a link left at the temporary name goes, never written through
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
@@ -563,7 +565,15 @@ ix::HttpResponsePtr write_file(const fs::path& file, const std::string& bytes, c
       return respond(412, "application/json", "{}");
     }
   }
-  fs::rename(tmp, file, ec);
+  // a new file is linked into place, which fails where one is; on a disk without links it is renamed too
+  if (as_new) fs::create_hard_link(tmp, file, ec);
+  if (as_new && (!ec || ec == std::errc::file_exists)) {
+    std::error_code gone;
+    fs::remove(tmp, gone);
+    if (ec) return respond(412, "application/json", "{}");
+  } else {
+    fs::rename(tmp, file, ec);
+  }
   if (ec) {
     const Said why = cant_write(name, ec);
     fs::remove(tmp, ec);
