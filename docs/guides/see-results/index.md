@@ -17,18 +17,25 @@ A run stays in the window until the next one. To keep it, save it to a results f
 
 ### Plots and instruments
 
-```toctree
+```toctree hidden
 [[guides/see-results/plot-with-the-scope]]
 [[guides/see-results/use-the-board]]
 [[guides/see-results/watch-the-station]]
 ```
 
+- [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]]: compare signals, measure with cursors, and find the frequencies in a signal
+- [[guides/see-results/use-the-board|Arrange the Board]]: put plots, numbers, lamps and switches where you want them
+- [[guides/see-results/watch-the-station|Watch the station]]: see the objects move in 3D, and look at any moment from any side
+
 ### Results files
 
-```toctree
+```toctree hidden
 [[guides/see-results/save-results]]
 [[guides/see-results/record-and-play-signals]]
 ```
+
+- [[guides/see-results/save-results|Save results to a file]]: keep a run with everything that led to it, for Julix, for a note or for later
+- [[guides/see-results/record-and-play-signals|Record and play back signals]]: feed a measurement, or the signal of another run, into a flow
 
 ## Blocks
 

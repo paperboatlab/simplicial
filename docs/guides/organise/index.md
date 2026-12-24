@@ -19,18 +19,25 @@ You work in a *folder*, or in a *hub*. A hub is a folder that the Paperboat apps
 
 ### Flows and their stations
 
-```toctree
+```toctree hidden
 [[guides/organise/open-and-save]]
 [[guides/organise/open-a-flow-on-its-station]]
 [[guides/organise/use-the-station-page]]
 ```
 
+- [[guides/organise/open-and-save|Open and save flows]]: keep your flows as files, with what you changed on the station
+- [[guides/organise/open-a-flow-on-its-station|Open a flow on its station]]: what to do when the station has moved, is missing or has a new version
+- [[guides/organise/use-the-station-page|Use the station page]]: see the flows made on a station, and change to another one
+
 ### Folders and hubs
 
-```toctree
+```toctree hidden
 [[guides/organise/work-in-a-hub]]
 [[guides/organise/manage-files]]
 ```
+
+- [[guides/organise/work-in-a-hub|Work in a hub]]: keep flows, stations and results in one project that all apps share
+- [[guides/organise/manage-files|Manage files]]: find, rename, move and delete the files of a project
 
 ## Files
 

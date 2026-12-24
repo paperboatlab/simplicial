@@ -19,7 +19,7 @@ You write the code in Python, Julia or C++, or let Articula write it from a Mode
 
 ### Write a station
 
-```toctree
+```toctree hidden
 [[guides/stations/create-a-station]]
 [[guides/stations/write-a-python-station]]
 [[guides/stations/write-a-julia-station]]
@@ -27,12 +27,21 @@ You write the code in Python, Julia or C++, or let Articula write it from a Mode
 [[guides/stations/make-a-station-from-modelica]]
 ```
 
+- [[guides/stations/create-a-station|Create a station]]: make a station that runs with one command, and see what each of its files does
+- [[guides/stations/write-a-python-station|Write a station in Python]]: a valve and a tank, with NumPy and SciPy at hand
+- [[guides/stations/write-a-julia-station|Write a station in Julia]]: the same plant, for those who work in Julia
+- [[guides/stations/write-a-cpp-station|Write a station in C++]]: the same plant, compiled, for long runs and short steps
+- [[guides/stations/make-a-station-from-modelica|Make a station from a Modelica model]]: the same plant from its equations alone, without code
+
 ### Check it and pass it on
 
-```toctree
+```toctree hidden
 [[guides/stations/check-a-station]]
 [[guides/share/pack-a-station]]
 ```
+
+- [[guides/stations/check-a-station|Check a station]]: find out whether it still works, and whether its results are still right
+- [[guides/share/pack-a-station|Pack a station]]: make one file that others open like a document
 
 ## Commands
 

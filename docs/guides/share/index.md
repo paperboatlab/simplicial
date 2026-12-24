@@ -17,17 +17,23 @@ There are two ways to share. To *work together*, share the hub that the flow is 
 
 ### Work together
 
-```toctree
+```toctree hidden
 [[guides/share/work-in-a-shared-hub]]
 [[guides/share/edit-a-flow-together]]
 ```
 
+- [[guides/share/work-in-a-shared-hub|Work in a shared hub]]: run flows together with people who install nothing
+- [[guides/share/edit-a-flow-together|Edit a flow together]]: build one flow at the same time, or work on it in two windows
+
 ### Pass on what you made
 
-```toctree
+```toctree hidden
 [[guides/share/make-a-package]]
 [[guides/share/take-a-screenshot]]
 ```
+
+- [[guides/share/make-a-package|Make a package]]: turn subsystems into blocks that others can install
+- [[guides/share/take-a-screenshot|Take a screenshot]]: put a flow, the Board or a scene into a report, with numbers on it
 
 ## What to give
 

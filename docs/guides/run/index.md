@@ -4,7 +4,7 @@ Run a flow, play the run back, and choose how it is computed.
 
 A run takes the flow through time. At each step of its clock every block computes its outputs from its inputs, and a *solver* integrates the blocks that have a continuous state, such as a motor or a tank. Ten seconds of a flow are usually computed in a fraction of a second. You then play the run back at any speed and go to any moment in it. When somebody has to work a switch while the flow runs, the run keeps pace with the clock on the wall instead.
 
-The run settings say how long a run lasts, how large its steps are and which solver computes them. The defaults suit most flows: ten seconds, steps of 0.01 s, a fourth-order Runge–Kutta method. The blocks you can use come in *toolkits*. Nine are built in, and more can be installed.
+The run settings say how long a run lasts, how large its steps are and which solver computes them. The defaults suit most flows: ten seconds, steps of 0.01 s, a fourth-order Runge–Kutta method. The blocks you can use come in *toolkits*. Ten are built in, and more can be installed.
 
 > [!note] Picture: simplicial-run-running
 > **Shows:** the run controls, open, while a run goes at the speed of a clock.
@@ -18,17 +18,23 @@ The run settings say how long a run lasts, how large its steps are and which sol
 
 ### Run
 
-```toctree
+```toctree hidden
 [[guides/run/run-and-replay]]
 [[guides/run/change-run-settings]]
 [[guides/run/run-from-the-command-line]]
 ```
 
+- [[guides/run/run-and-replay|Run and replay a flow]]: compute a run, then go to any moment of it and read the signals there
+- [[guides/run/change-run-settings|Change the run settings]]: choose the length of a run, its solver and how exact it is
+- [[guides/run/run-from-the-command-line|Run a flow from the terminal]]: run without a window, to try many values or to test a model
+
 ### Add blocks
 
-```toctree
+```toctree hidden
 [[guides/run/install-toolkits]]
 ```
+
+- [[guides/run/install-toolkits|Install a toolkit]]: get more blocks: for control, optimization, camera pictures and 3D meshes
 
 ## Commands
 

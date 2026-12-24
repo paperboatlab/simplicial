@@ -18,26 +18,37 @@ There are two kinds of flow. In a **signal flow** every block computes at every 
 
 ### Build a flow
 
-```toctree
+```toctree hidden
 [[guides/write/open-an-example]]
 [[guides/write/add-and-wire-blocks]]
 [[guides/write/select-and-arrange]]
 [[guides/write/use-variables]]
 ```
 
+- [[guides/write/open-an-example|Open an example]]: run a finished flow, look inside it, and make a copy you can change
+- [[guides/write/add-and-wire-blocks|Add and wire blocks]]: find a block, set its values and connect it to others
+- [[guides/write/select-and-arrange|Select and arrange blocks]]: move, copy and turn blocks, switch some off for a run, and tidy the canvas up
+- [[guides/write/use-variables|Use variables]]: give a value a name, use it in many blocks, and tune it while the flow runs
+
 ### Structure a flow
 
-```toctree
+```toctree hidden
 [[guides/write/group-blocks]]
 [[guides/write/save-a-subsystem]]
 [[guides/write/write-a-step-flow]]
 ```
 
+- [[guides/write/group-blocks|Group blocks]]: fold the blocks that belong together into one, or draw a frame round them
+- [[guides/write/save-a-subsystem|Reuse a subsystem]]: keep a group as a file and place it in any flow, each time with its own values
+- [[guides/write/write-a-step-flow|Write a step flow]]: do one thing after another, with waits, choices and loops
+
 ### The station of a flow
 
-```toctree
+```toctree hidden
 [[guides/write/edit-station-objects]]
 ```
+
+- [[guides/write/edit-station-objects|Change the station's objects]]: set the masses, sizes and start values of what the station simulates
 
 ## Blocks
 

@@ -10,7 +10,7 @@ A tutorial starts from an empty canvas or an empty folder and ends with the resu
 | --- | --- | --- |
 | Put the gains in variables, limit the voltage, and compare settings on the Board. | Write a water tank with a picture in 3D and a block of its own, and control its level. | Open and close a valve step by step, and repeat it until the tank is full. |
 
-```toctree
+```toctree hidden
 [[tutorials/closed-loop-control]]
 [[tutorials/python-tank-station]]
 [[tutorials/filling-sequence]]
