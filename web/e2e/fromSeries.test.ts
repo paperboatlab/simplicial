@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { ResultsWriter } from "@paperboatlab/ui/results";
+import { ResultsWriter } from "@paperboatlab/ui/pbr/node";
 import { missing, shot, startApp, tempDir, testEnv } from "./harness.ts";
 
 /** A results file with a held command and a position of three labelled elements, 21 samples each. */

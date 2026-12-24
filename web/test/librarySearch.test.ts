@@ -37,8 +37,8 @@ test("names first, then a word of the name, then descriptions and ports", () => 
   const all = [sine, gain, rad, start];
   assert.deepEqual(
     findBlocks(all, "g").map((b) => b.type),
-    ["gain", "rad_to_deg", "sine"],
-  ); // the name, inside a name, the group
+    ["gain"],
+  ); // the start of a word, not a letter inside one
   assert.deepEqual(
     findBlocks(all, "deg").map((b) => b.type),
     ["rad_to_deg"],
@@ -186,8 +186,8 @@ test("a package's subsystems: a card each under the package's name, with its por
   );
   assert.deepEqual(
     findSubsystems(cards, "level from").map((c) => c.id),
-    ["mytools/tank"],
-    "its note too",
+    ["mytools/level-controller", "mytools/tank"],
+    "a name first, then a note; from is a small word, which none has to have",
   );
   assert.deepEqual(
     findSubsystems(cards, "mytools").map((c) => c.id),
