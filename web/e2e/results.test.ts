@@ -60,6 +60,10 @@ function readBack(file: string): Read {
 }
 
 const SCOPE = `document.querySelector(".pg-board figure.scope")`;
+/** The Scope's plot with the run drawn to its end (`end` s): a run says done before the plot is there, and the plot is
+ *  made before the samples are in it. */
+const drawn = (end: number) =>
+  `${SCOPE}?.querySelector(".u-over") && Number(${SCOPE}.querySelector(".pb-results")?.dataset.span?.split(" ")[1]) >= ${end}`;
 const setName = (page: Page, value: string) =>
   page.run(`(() => { const i = document.querySelector('.save-results input[aria-label="Name"]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${JSON.stringify(value)});
@@ -100,6 +104,7 @@ test("Save results: the run's results saved and read back; the Scope's settings,
 
     await page.key("r", "KeyR", 82, CTRL);
     await until("the run's end", `document.querySelector(".run-state")?.dataset.status === "done"`, 60000);
+    await until("the Scope's plot of the run", drawn(FLOW.run.duration));
 
     // the layout's Scope settings, read as they were saved: input b hidden, no grid, a 2 s window
     await until("the Scope's legend", `${SCOPE}.querySelector(".scope-legend .scope-entry")`);
@@ -440,6 +445,7 @@ test("Save results: a range with no sample and a read-only folder are said, and 
     await until("the Scope", SCOPE);
     await page.key("r", "KeyR", 82, CTRL);
     await until("the run's end", `document.querySelector(".run-state")?.dataset.status === "done"`, 60000);
+    await until("the Scope's plot of the run", drawn(flow.run.duration));
 
     // the Scope zoomed in between two samples
     const rangeRow = `[...${DIALOG}.querySelectorAll(".set-row")].find((r) => r.textContent.startsWith("Only the visible range")).querySelector("small")`;

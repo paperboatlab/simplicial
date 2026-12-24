@@ -431,7 +431,7 @@ test("a python example's window opens on its own station, and it runs", {
       /"path":"remote-python"/,
     );
     assert.ok(fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0, "a lease from our paperboatd");
-    await sleep(1500); // the starter settles (projectSession.ts)
+    await until("the starter taken", `document.querySelector(".pg-flow [data-taken]")`);
     await key("r", "KeyR", 82, 2);
     await until(
       "the run to end",
@@ -556,8 +556,11 @@ test("with no file, Open .pst… on a station package opens its station", {
       180000,
     );
     await until("remote-python's hello", `document.body.innerText.includes("remote-python")`, 20000);
-    // its runtime is a lease of our paperboatd's, not of one the developer runs
-    assert.ok(fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0, "a lease from our paperboatd");
+    // its runtime is a lease of our paperboatd's, not of one the developer runs; paperboatd takes it on its own time
+    await waitFor(
+      "a lease from our paperboatd",
+      () => fs.readdirSync(path.join(daemonDir, "state", "leases")).length > 0,
+    );
     // and the picker lists it next time, as a .pst opened lately
     await cmd("Page.navigate", { url: `${base}/` });
     await until("Choose a station again", picker, 20000);
