@@ -4,6 +4,7 @@
 // /__paperboat/hub/files and /hub/file, by `hub=<id>` or `folder=<absolute path>` (engine/core/src/web/hub_routes.cpp). The
 // store every Paperboat app shares (recent.json, settings.json under $PAPERBOAT_HOME) is read and written there too.
 import {
+  browserSettingsIO,
   serverFetch,
   type AppEntry,
   type AppSession,
@@ -448,12 +449,7 @@ export const clearRecent = async (): Promise<RecentStore> =>
 /** settings.json (every app's settings, the kit's schema): read, a patch written by `paperboat settings set` (its lock),
  *  and live: the server holds `?after=<rev>` until the file changes, then answers it. */
 export const settingsIO: SettingsIO = GUEST
-  ? {
-      get: async () => ({}),
-      put: async (patch) => patch,
-      flush: () => {},
-      watch: () => () => {},
-    }
+  ? browserSettingsIO("simplicial.guest.settings") // a guest's own, kept in their browser: the file is the host's
   : {
       get: async () => (await ask("/__paperboat/settings")).json(),
       put: async (patch) => (await ask("/__paperboat/settings", page(patch))).json(),
