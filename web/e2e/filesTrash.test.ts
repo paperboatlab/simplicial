@@ -43,10 +43,15 @@ const picture = async (p: Page, name: string) => {
     await p.screenshot({ path: path.join(SHOTS, `${name}-${scheme}.png`) });
   }
 };
-/** Files, open over the bay with the focus in it. */
+/** Files, open over the bay and at rest there, with the focus in it. While the card slides in, Playwright's click on
+ *  something in it scrolls that into view, and the bay with it; a person's click doesn't. The menu under ⋯ closes when
+ *  the bay moves. */
 async function files(p: Page) {
   if (!(await p.locator(".hub-fly").count())) await p.locator(".ws-well").click();
   await p.waitForFunction(() => document.activeElement?.closest(".hub-fly .files-tree"));
+  await p.locator(".hub-fly").evaluate(async (card) => {
+    await Promise.all(card.getAnimations().map((slide) => slide.finished));
+  });
 }
 /** Files › ⋯ › the item that starts with `label`. */
 async function more(p: Page, label: RegExp) {
@@ -287,7 +292,7 @@ test("A shared flow somebody else deletes: Moved to the trash, nothing written, 
   await files(ada);
   await row(ada, "up.psf").focus();
   await ada.keyboard.press("Delete");
-  await note(ada, "up.psf").waitFor();
+  await note(ada, "Moved up.psf to the trash").waitFor();
   for (const p of [ben, own]) await banner(p).getByText("Moved to the trash", { exact: true }).waitFor();
   assert.equal(await banner(ada).count(), 0, "it closed where it was deleted");
   await openFlow(ben, "up.psf");
