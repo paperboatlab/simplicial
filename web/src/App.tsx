@@ -1550,6 +1550,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setNodes,
     setEdges,
     level,
+    shared: !!liveFlow,
     live,
     screenToFlowPosition,
     pickRoot,

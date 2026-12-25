@@ -217,6 +217,7 @@ bool exact_shared_station(const fs::path& root, const std::string& flow, const j
 }
 
 bool named(const json& id) { return id.is_string() && id != ""; }
+bool point(const json& p) { return p.is_array() && p.size() == 2 && p[0].is_number() && p[1].is_number(); }
 
 // Keep the graph nested: extensions on it must never collide with file fields.
 json shared(const json& doc) {
@@ -445,11 +446,7 @@ bool valid_variables(const json& before, const json& after, const fs::path& root
   const auto& old = before.contains("variables") ? before["variables"] : empty;
   const auto& vars = after.contains("variables") ? after["variables"] : empty;
   if (!old.is_array() || !vars.is_array()) return false;
-  const auto& prev = before.at("flow");
-  const auto& flow = after.at("flow");
-  const bool same_groups = prev.contains("groups") == flow.contains("groups") &&
-                           (!prev.contains("groups") || prev["groups"] == flow["groups"]);
-  if (old == vars) return same_groups;
+  if (old == vars) return true;
   Names removed, names, added;
   for (const auto& v : old) {
     if (!v.contains("name") || !named(v["name"]) || !removed.insert(v["name"].get<std::string>()).second) return false;
@@ -465,7 +462,6 @@ bool valid_variables(const json& before, const json& after, const fs::path& root
     auto expected = before;
     return rename_variable(expected, *removed.begin(), *added.begin(), root, path) && expected == after;
   }
-  if (!same_groups) return false;
   // A station can supply other names absent from the file.
   for (const auto& name : removed) {
     auto check = after;
@@ -474,10 +470,40 @@ bool valid_variables(const json& before, const json& after, const fs::path& root
   return true;
 }
 
+// The subsystems, stories and frames as an edit leaves them: each block in one of them at most, and each of them in one
+// that is there, never in itself.
+bool valid_groups(const json& groups) {
+  std::map<std::string, std::string> parents;
+  Names owned;
+  for (const auto& group : groups) {
+    const auto kind = group.value("kind", json());
+    if (kind != "visual" && kind != "subsystem" && kind != "story") return false;
+    parents.emplace(group["id"].get<std::string>(), group.value("parent", ""));
+    if (group.contains("pos") && !point(group["pos"])) return false;
+    if (group.contains("values") && !group["values"].is_object()) return false;
+    if (group.contains("mask")) {
+      if (!group["mask"].is_array()) return false;
+      for (const auto& param : group["mask"])
+        if (!param.is_object() || !named(param.value("name", json()))) return false;
+    }
+    if (group.contains("source") && (!group["source"].is_object() || !named(group["source"].value("path", json()))))
+      return false;
+    for (const auto& id : group["nodes"])
+      if (!owned.insert(id.get<std::string>()).second) return false;
+  }
+  for (const auto& [id, parent] : parents) {
+    int depth = 0;
+    for (auto up = parent; !up.empty(); up = parents.at(up))
+      if (!parents.contains(up) || ++depth > 64) return false;
+  }
+  return true;
+}
+
 // Port types and exclusivity depend on the station's catalog (checked on
 // the page). Here guard the persistent identities, including linked ports
-// whose blocks are deliberately absent from the collapsed file.
-bool valid(const json& g) {
+// whose blocks are deliberately absent from the collapsed file. `before`:
+// the flow an edit was made on; groups it leaves alone are as the file has them.
+bool valid(const json& g, const json& before) {
   if (!g.is_object() || !g.contains("nodes") || !g["nodes"].is_array() || !g.contains("edges") ||
       !g["edges"].is_array())
     return false;
@@ -486,10 +512,7 @@ bool valid(const json& g) {
     if (!named(n.at("id")) || !ids.insert(n.at("id").get<std::string>()).second || !named(n.at("type")) ||
         (n.contains("params") && !n["params"].is_object()))
       return false;
-    if (n.contains("pos")) {
-      const auto& p = n["pos"];
-      if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) return false;
-    }
+    if (n.contains("pos") && !point(n["pos"])) return false;
   }
   if (g.contains("groups")) {
     if (!g["groups"].is_array()) return false;
@@ -499,6 +522,7 @@ bool valid(const json& g) {
       for (const auto& id : group.at("nodes"))
         if (!ids.contains(id.get<std::string>())) return false;
     }
+    if (g["groups"] != before.value("groups", json()) && !valid_groups(g["groups"])) return false;
   }
   const auto endpoint = [&](const json& pair) {
     if (!pair.is_array() || pair.size() != 2 || !named(pair[0]) || !named(pair[1])) return false;
@@ -515,7 +539,7 @@ bool valid(const json& g) {
     if (edge.contains("points")) {
       if (!edge["points"].is_array()) return false;
       for (const auto& p : edge["points"])
-        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) return false;
+        if (!point(p)) return false;
     }
   }
   return true;
@@ -606,7 +630,7 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
   if (it == rooms.end()) {
     if (route != "join" || request.contains("session")) return reply(412);
     auto doc = json::parse(disk, nullptr, false);
-    if (!doc.is_object() || doc.value("paperboat", 0) != 1 || !valid(doc.at("flow"))) return reply(422);
+    if (!doc.is_object() || doc.value("paperboat", 0) != 1 || !valid(doc.at("flow"), doc.at("flow"))) return reply(422);
     it = rooms.try_emplace(file).first;
     it->second.bytes = disk;
     it->second.document = std::move(doc);
@@ -700,7 +724,8 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
       const auto& after = step.at("after");
       if (step.at("before") != *next || !after.contains("flow")) return reply(422);
       const auto& flow = after.at("flow");
-      if (!valid(flow) || flow.value("flow", json()) != graph.value("flow", json())) return reply(422);
+      if (!valid(flow, next->at("flow")) || flow.value("flow", json()) != graph.value("flow", json()))
+        return reply(422);
       if (!valid_variables(*next, after, root, path))
         return reply(
             422,

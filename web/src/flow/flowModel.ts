@@ -186,7 +186,9 @@ export function connect(wires: Wire[], c: Connection, type: string): Wire[] {
   );
 }
 
-export function freeId(type: string, nodes: FlowNode[]): string {
+/** An id for a new block or group; in a `live` flow one that no other window can take at the same time. */
+export function freeId(type: string, nodes: FlowNode[], live = false): string {
+  if (live) return `${type}-${crypto.randomUUID()}`;
   const taken = new Set(nodes.map((n) => n.id));
   let i = 1;
   while (taken.has(`${type}-${i}`)) i++;

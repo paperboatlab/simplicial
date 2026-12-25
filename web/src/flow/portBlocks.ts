@@ -96,7 +96,7 @@ export function descendants(id: string, nodes: { id: string; parentId?: string }
  * A new In or Out block (`def`, from the catalog) inside `group`: left of its blocks for an In, right of them
  * for an Out, at height `y` or under the last of its kind.
  */
-export function placePortBlock(def: BlockDef, nodes: FlowNode[], group: string, y?: number): BlockNode {
+export function placePortBlock(def: BlockDef, nodes: FlowNode[], group: string, live = false, y?: number): BlockNode {
   const type = def.type;
   const side = type === PORT_IN ? "in" : "out";
   const kids = nodes.filter((n) => n.parentId === group);
@@ -109,7 +109,7 @@ export function placePortBlock(def: BlockDef, nodes: FlowNode[], group: string, 
   const top =
     y ??
     (same.length ? Math.max(...same.map((n) => n.position.y)) + 80 : Math.min(...rest.map((n) => n.position.y), 60));
-  return { ...makeNode(def, freeId(side, nodes), Math.round(x), Math.round(top)), parentId: group };
+  return { ...makeNode(def, freeId(side, nodes, live), Math.round(x), Math.round(top)), parentId: group };
 }
 
 /**
@@ -122,6 +122,7 @@ export function withPortBlocks(
   wires: Wire[],
   group: string,
   defs: { in: BlockDef; out: BlockDef },
+  live = false,
 ): { nodes: FlowNode[]; wires: Wire[] } {
   const inside = new Set(descendants(group, nodes));
   const crossing = wires.filter(
@@ -141,7 +142,7 @@ export function withPortBlocks(
     let id = made.get(key);
     if (!id) {
       const end = ns.find((n) => n.id === (into ? w.target : w.source));
-      const block = placePortBlock(into ? defs.in : defs.out, ns, group, end?.position.y);
+      const block = placePortBlock(into ? defs.in : defs.out, ns, group, live, end?.position.y);
       ns = [...ns, block];
       id = block.id;
       made.set(key, id);

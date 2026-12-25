@@ -183,6 +183,7 @@ export function FlowEditor({
     shownIds,
     setNodes,
     setEdges,
+    live,
   );
   const { lit, follow, unlit } = useLitWires(edges);
   const { screenToFlowPosition, deleteElements, fitView } = useReactFlow();
