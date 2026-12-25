@@ -34,6 +34,7 @@
 #include "rig.hpp"
 
 namespace core = paperboat::core;
+namespace files = paperboat::files;
 namespace fs = std::filesystem;
 using json = nlohmann::json;
 
@@ -487,7 +488,8 @@ TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file o
       << "#!/bin/sh\necho \"$*\" >> " << said.string() << "\ncase \"$1 $2\" in\n"
       << "  \"app list\") echo '[{\"name\":\"malachite\",\"label\":\"Malachite\",\"opens\":[\"md\"],\"installed\":{}}]' ;;\n"
       << "  \"session list\") echo '[{\"id\":\"malachite-1\",\"app\":\"malachite\",\"url\":\"http://127.0.0.1:30474/\",\"project\":\"/w\"}]' ;;\n"
-      << "  \"app open\") echo '{\"url\":\"http://127.0.0.1:30474\"}' ;;\n  *) exit 1 ;;\nesac\n";
+      << "  \"app open\") [ \"$3\" = malachite ] && echo '{\"url\":\"http://127.0.0.1:30474\"}' ;;\n"
+      << "  *) exit 1 ;;\nesac\n";
   fs::permissions(cli, fs::perms::owner_all);
   const int port = test_port();
   const int pid = core::ProcessRunner::run_detached(
@@ -517,17 +519,31 @@ TEST_CASE("the page server lists the CLI's apps and sessions, and opens a file o
   // the refusal's id in the catalogue (web/src/messages.ts) beside its words: the page's toast links its docs
   CHECK(gone.find("X-Paperboat-Msg: simplicial.msg.request") != std::string::npos);
   CHECK(gone.find("an app and a file in the hub or folder") != std::string::npos);
+  // another app on what the window has open, else on its Start page (Ctrl K's row for an app)
+  CHECK(answer_of(port, "POST", "/__paperboat/app/open?app=malachite").find(R"({"url":"http://127.0.0.1:30474/"})") !=
+        std::string::npos);
+  CHECK(answer_of(port, "GET", "/__paperboat/app/open?app=malachite").starts_with("HTTP/1.1 405"));
+  CHECK(answer_of(port, "POST", "/__paperboat/app/open?app=--start").starts_with("HTTP/1.1 400"));
+  CHECK(answer_of(port, "POST", "/__paperboat/app/open?app=julix").starts_with("HTTP/1.1 502"));
+  CHECK(answer_of(port, "POST", "/__paperboat/workspace", "{}").starts_with("HTTP/1.1 200"));
+  CHECK(answer_of(port, "POST", "/__paperboat/app/open?app=malachite").starts_with("HTTP/1.1 200"));
   // the CLI asked once, with --no-open: the page goes there itself (a morph, or a window as the setting says), never a
   // window the CLI opens (QA of Morph mode, B3)
   std::ifstream in(said);
   std::string line;
   int opens = 0, windows = 0;
+  std::vector<std::string> apps;
   while (std::getline(in, line)) {
+    if (line.starts_with("app open") && line.find((root / "ws").string()) == std::string::npos) apps.push_back(line);
     opens += line.starts_with("app open malachite " + (root / "ws").string() + " --no-open");
     windows += line == "app open malachite " + (root / "ws").string();
   }
   CHECK(opens == 1);
   CHECK(windows == 0);
+  const std::string on = fs::canonical(root).string();
+  CHECK(apps == std::vector<std::string>{"app open malachite " + on + " --no-open --json",
+                                         "app open julix " + on + " --no-open --json",
+                                         "app open malachite --start --no-open --json"});
 
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
@@ -1336,15 +1352,23 @@ table = "main"
 TEST_CASE("a write that fails says the folder is read-only, the disk is full, or what the system says") {
   const fs::path dir = fs::temp_directory_path() / ("pb_write_failure_" + std::to_string(::getpid()));
   fs::create_directories(dir);
-  CHECK_FALSE(core::why_not_written(dir, 1));
-  CHECK(core::why_not_written(dir, std::numeric_limits<std::uintmax_t>::max()) == std::errc::no_space_on_device);
-  CHECK(core::why_not_written(dir / "gone", 1) == std::errc::no_such_file_or_directory);
+  const auto asked = [&](const std::string& path, std::uintmax_t bytes) {
+    return core::why_not_written(files::Beneath::under(dir, path), bytes);
+  };
+  CHECK_FALSE(asked("x.pbr", 1));
+  CHECK(asked("x.pbr", std::numeric_limits<std::uintmax_t>::max()) == std::errc::no_space_on_device);
+  CHECK(asked("gone/x.pbr", 1) == std::errc::no_such_file_or_directory);
   if (::geteuid() != 0) {  // root writes anywhere
     fs::permissions(dir, fs::perms::owner_read | fs::perms::owner_exec);
-    CHECK(core::why_not_written(dir, 1) == std::errc::permission_denied);
+    CHECK(asked("x.pbr", 1) == std::errc::permission_denied);
     fs::permissions(dir, fs::perms::owner_all);
   }
   CHECK(fs::is_empty(dir));
+  // it is asked beneath the folder: nothing is made where a link leads
+  fs::create_directories(dir / "elsewhere");
+  fs::create_directory_symlink("elsewhere", dir / "link");
+  CHECK_THROWS_AS(asked("link/x.pbr", 1), files::Refused);
+  CHECK(fs::is_empty(dir / "elsewhere"));
   // a file where a folder should be: "not a directory" on every system, the last folder as one above it
   std::ofstream(dir / "file") << "x";
   CHECK(core::make_folders(dir / "file") == std::errc::not_a_directory);

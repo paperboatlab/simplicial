@@ -201,6 +201,7 @@ struct Session::State {
   SharedRuns::Member member;  // its place among those who see each other's runs
   // Read and written on the socket's thread, as `moved` says to the run's:
   std::optional<std::string> shown;  // the flow the page shows (flow.watch); none from a page that doesn't say
+  RunHold shown_run;  // the run the page shows, when it says one (flow.watch): of this station before it restarted
   std::string run_flow;              // the flow of this connection's last run (graph.run's flow_file)
   std::string run_id;                // and that run
   std::atomic<bool> moved{false};    // the page shows another flow than its run's: that run takes nothing from it
@@ -813,6 +814,7 @@ void Session::State::Messages::graph_run(const json& msg) {
   {
     std::lock_guard lock(s.mutex);
     s.results = run_results;
+    s.shown_run = {};  // the page shows this one now
     if (run_results && !s.keys.empty()) run_results->key_held();  // still down from before
   }
   const json by = s.member.runs ? s.member.runs->who(s.member.connection) : json();
@@ -1018,6 +1020,8 @@ void Session::State::Messages::flow_watch(const json& msg) {
     if (s.member.runs) s.member.runs->rename(s.run_id, flow);
   }
   s.shown = flow;
+  const auto run = kept_run(msg.value("results", ""));
+  s.shown_run = run ? RunHold(*run) : RunHold();
   s.moved = flow != s.run_flow;
   if (s.member.runs) s.member.runs->watch(s.member.connection, flow);
 }
