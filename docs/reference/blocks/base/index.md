@@ -12,6 +12,14 @@ Text and numbers don't mix by themselves: the conversions turn one into the othe
 
 ### Values
 
+```toctree hidden
+[[reference/blocks/base/constant]]
+[[reference/blocks/base/boolean]]
+[[reference/blocks/base/text]]
+[[reference/blocks/base/variable]]
+[[reference/blocks/base/comment]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Number](constant-light.svg) | [[reference/blocks/base/constant\|Number]] | Give a number you set. |
@@ -22,12 +30,27 @@ Text and numbers don't mix by themselves: the conversions turn one into the othe
 
 ### Vectors
 
+```toctree hidden
+[[reference/blocks/base/mux]]
+[[reference/blocks/base/demux]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Mux](mux-light.svg) | [[reference/blocks/base/mux\|Mux]] | Join numbers into one vector. |
 | ![Demux](demux-light.svg) | [[reference/blocks/base/demux\|Demux]] | Split a vector into numbers. |
 
 ### Logic
+
+```toctree hidden
+[[reference/blocks/base/if]]
+[[reference/blocks/base/compare]]
+[[reference/blocks/base/in_range]]
+[[reference/blocks/base/and]]
+[[reference/blocks/base/or]]
+[[reference/blocks/base/not]]
+[[reference/blocks/base/xor]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -41,6 +64,13 @@ Text and numbers don't mix by themselves: the conversions turn one into the othe
 
 ### Time
 
+```toctree hidden
+[[reference/blocks/base/now]]
+[[reference/blocks/base/interval]]
+[[reference/blocks/base/timeout]]
+[[reference/blocks/base/delay]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Now](now-light.svg) | [[reference/blocks/base/now\|Now]] | Give the time of the run, in milliseconds. |
@@ -49,6 +79,13 @@ Text and numbers don't mix by themselves: the conversions turn one into the othe
 | ![Delay](delay-light.svg) | [[reference/blocks/base/delay\|Delay]] | Hold any value back for a fixed time. |
 
 ### Conversions
+
+```toctree hidden
+[[reference/blocks/base/to_number]]
+[[reference/blocks/base/to_text]]
+[[reference/blocks/base/to_boolean]]
+[[reference/blocks/base/type_of]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -59,12 +96,22 @@ Text and numbers don't mix by themselves: the conversions turn one into the othe
 
 ### Recorded signals
 
+```toctree hidden
+[[reference/blocks/base/to_series]]
+[[reference/blocks/base/from_series]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![To series](to_series-light.svg) | [[reference/blocks/base/to_series\|To series]] | Record a signal in the results of the run. |
 | ![From series](from_series-light.svg) | [[reference/blocks/base/from_series\|From series]] | Play a recorded signal back. |
 
 ### Keys
+
+```toctree hidden
+[[reference/blocks/base/key]]
+[[reference/blocks/base/key_hold]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -75,66 +122,3 @@ Text and numbers don't mix by themselves: the conversions turn one into the othe
 
 - **Topics:** [[concepts/blocks-ports-and-values|Blocks, ports and values]], [[guides/write/use-variables|Use variables]], [[guides/write/write-a-step-flow|Write a step flow]]
 - **Blocks:** [[reference/blocks/math/index|Math]], [[reference/blocks/string/index|Text]], [[reference/blocks/step/index|Step flows]]
-
-## Contents
-
-### Values
-
-```toctree
-[[reference/blocks/base/constant]]
-[[reference/blocks/base/boolean]]
-[[reference/blocks/base/text]]
-[[reference/blocks/base/variable]]
-[[reference/blocks/base/comment]]
-```
-
-### Vectors
-
-```toctree
-[[reference/blocks/base/mux]]
-[[reference/blocks/base/demux]]
-```
-
-### Logic
-
-```toctree
-[[reference/blocks/base/if]]
-[[reference/blocks/base/compare]]
-[[reference/blocks/base/in_range]]
-[[reference/blocks/base/and]]
-[[reference/blocks/base/or]]
-[[reference/blocks/base/not]]
-[[reference/blocks/base/xor]]
-```
-
-### Time
-
-```toctree
-[[reference/blocks/base/now]]
-[[reference/blocks/base/interval]]
-[[reference/blocks/base/timeout]]
-[[reference/blocks/base/delay]]
-```
-
-### Conversions
-
-```toctree
-[[reference/blocks/base/to_number]]
-[[reference/blocks/base/to_text]]
-[[reference/blocks/base/to_boolean]]
-[[reference/blocks/base/type_of]]
-```
-
-### Recorded signals
-
-```toctree
-[[reference/blocks/base/to_series]]
-[[reference/blocks/base/from_series]]
-```
-
-### Keys
-
-```toctree
-[[reference/blocks/base/key]]
-[[reference/blocks/base/key_hold]]
-```

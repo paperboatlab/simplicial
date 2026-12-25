@@ -23,6 +23,19 @@ A parameter takes a value, the name of a variable or a formula. When the variabl
 
 ## Built-in toolkits
 
+```toctree hidden
+[[reference/blocks/continuous/index]]
+[[reference/blocks/base/index]]
+[[reference/blocks/math/index]]
+[[reference/blocks/discrete/index]]
+[[reference/blocks/signal/index]]
+[[reference/blocks/list/index]]
+[[reference/blocks/string/index]]
+[[reference/blocks/board/index]]
+[[reference/blocks/step/index]]
+[[reference/blocks/group/index]]
+```
+
 ### Continuous blocks
 
 Systems that change all the time, such as motors, tanks and springs, and the controllers that drive them. See [[reference/blocks/continuous/index|Continuous blocks]].
@@ -227,20 +240,3 @@ When an optional toolkit has a type of block that is built in, the built-in one 
 
 - **Topics:** [[guides/write/add-and-wire-blocks|Add and wire blocks]], [[guides/write/use-variables|Use variables]], [[guides/stations/index|Write stations]]
 - **Concepts:** [[concepts/blocks-ports-and-values|Blocks, ports and values]], [[concepts/flows-and-stations|Flows and stations]]
-
-## Contents
-
-### Built-in toolkits
-
-```toctree
-[[reference/blocks/continuous/index]]
-[[reference/blocks/base/index]]
-[[reference/blocks/math/index]]
-[[reference/blocks/discrete/index]]
-[[reference/blocks/signal/index]]
-[[reference/blocks/list/index]]
-[[reference/blocks/string/index]]
-[[reference/blocks/board/index]]
-[[reference/blocks/step/index]]
-[[reference/blocks/group/index]]
-```

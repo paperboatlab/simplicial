@@ -65,6 +65,7 @@ With another `size`, a wave of 12 Hz without noise gives:
 ## Tips
 
 - A signal that swings around a value far from 0 is strongest at 0 Hz. Take its mean away with a [[reference/blocks/math/sum|Sum]] first.
+- The amplitude of a wave between two steps reads too low: by up to 36 %, or by up to 15 % with `window` at `hann`.
 
 ## See also
 

@@ -14,6 +14,15 @@ A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant
 
 ### Arithmetic
 
+```toctree hidden
+[[reference/blocks/math/sum]]
+[[reference/blocks/math/gain]]
+[[reference/blocks/math/arithmetic]]
+[[reference/blocks/math/absolute]]
+[[reference/blocks/math/round]]
+[[reference/blocks/math/min_max]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Sum](sum-light.svg) | [[reference/blocks/math/sum\|Sum]] | Add signals, or take them away. |
@@ -25,6 +34,14 @@ A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant
 
 ### Limits and switches
 
+```toctree hidden
+[[reference/blocks/math/saturation]]
+[[reference/blocks/math/clamp]]
+[[reference/blocks/math/deadband]]
+[[reference/blocks/math/threshold]]
+[[reference/blocks/math/signal_switch]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Saturation](saturation-light.svg) | [[reference/blocks/math/saturation\|Saturation]] | Keep a signal between a minimum and a maximum. |
@@ -35,12 +52,26 @@ A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant
 
 ### Ranges
 
+```toctree hidden
+[[reference/blocks/math/map_range]]
+[[reference/blocks/math/lerp]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Map Range](map_range-light.svg) | [[reference/blocks/math/map_range\|Map Range]] | Turn a number from one range into another. |
 | ![Lerp](lerp-light.svg) | [[reference/blocks/math/lerp\|Lerp]] | Get a value between two others. |
 
 ### Angles and distances
+
+```toctree hidden
+[[reference/blocks/math/deg_to_rad]]
+[[reference/blocks/math/rad_to_deg]]
+[[reference/blocks/math/wrap_angle]]
+[[reference/blocks/math/angle_diff]]
+[[reference/blocks/math/atan2]]
+[[reference/blocks/math/hypot]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -53,12 +84,29 @@ A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant
 
 ### Random values
 
+```toctree hidden
+[[reference/blocks/math/random_number]]
+[[reference/blocks/math/random_boolean]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Random Number](random_number-light.svg) | [[reference/blocks/math/random_number\|Random Number]] | Give a random number between two limits. |
 | ![Random Boolean](random_boolean-light.svg) | [[reference/blocks/math/random_boolean\|Random Boolean]] | Give 1 or 0 by chance. |
 
 ### Matrices
+
+```toctree hidden
+[[reference/blocks/math/matrix_constant]]
+[[reference/blocks/math/identity]]
+[[reference/blocks/math/multiply]]
+[[reference/blocks/math/scale]]
+[[reference/blocks/math/transpose]]
+[[reference/blocks/math/inverse]]
+[[reference/blocks/math/determinant]]
+[[reference/blocks/math/solve]]
+[[reference/blocks/math/size]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -74,6 +122,13 @@ A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant
 
 ### Special functions
 
+```toctree hidden
+[[reference/blocks/math/erf]]
+[[reference/blocks/math/gamma]]
+[[reference/blocks/math/bessel]]
+[[reference/blocks/math/distribution]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Error Function](erf-light.svg) | [[reference/blocks/math/erf\|Error Function]] | Get the error function of a number. |
@@ -85,74 +140,3 @@ A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant
 
 - **Topics:** [[concepts/blocks-ports-and-values|Blocks, ports and values]], [[tutorials/closed-loop-control|Closed-loop control]]
 - **Blocks:** [[reference/blocks/signal/function|f(t)]], [[reference/blocks/base/index|Basic blocks]], [[reference/blocks/signal/index|Signals]]
-
-## Contents
-
-### Arithmetic
-
-```toctree
-[[reference/blocks/math/sum]]
-[[reference/blocks/math/gain]]
-[[reference/blocks/math/arithmetic]]
-[[reference/blocks/math/absolute]]
-[[reference/blocks/math/round]]
-[[reference/blocks/math/min_max]]
-```
-
-### Limits and switches
-
-```toctree
-[[reference/blocks/math/saturation]]
-[[reference/blocks/math/clamp]]
-[[reference/blocks/math/deadband]]
-[[reference/blocks/math/threshold]]
-[[reference/blocks/math/signal_switch]]
-```
-
-### Ranges
-
-```toctree
-[[reference/blocks/math/map_range]]
-[[reference/blocks/math/lerp]]
-```
-
-### Angles and distances
-
-```toctree
-[[reference/blocks/math/deg_to_rad]]
-[[reference/blocks/math/rad_to_deg]]
-[[reference/blocks/math/wrap_angle]]
-[[reference/blocks/math/angle_diff]]
-[[reference/blocks/math/atan2]]
-[[reference/blocks/math/hypot]]
-```
-
-### Random values
-
-```toctree
-[[reference/blocks/math/random_number]]
-[[reference/blocks/math/random_boolean]]
-```
-
-### Matrices
-
-```toctree
-[[reference/blocks/math/matrix_constant]]
-[[reference/blocks/math/identity]]
-[[reference/blocks/math/multiply]]
-[[reference/blocks/math/scale]]
-[[reference/blocks/math/transpose]]
-[[reference/blocks/math/inverse]]
-[[reference/blocks/math/determinant]]
-[[reference/blocks/math/solve]]
-[[reference/blocks/math/size]]
-```
-
-### Special functions
-
-```toctree
-[[reference/blocks/math/erf]]
-[[reference/blocks/math/gamma]]
-[[reference/blocks/math/bessel]]
-[[reference/blocks/math/distribution]]
-```

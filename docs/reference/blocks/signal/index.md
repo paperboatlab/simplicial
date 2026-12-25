@@ -14,6 +14,15 @@ The time is that of the run, in seconds. When something is connected to `t`, tha
 
 ### Sources
 
+```toctree hidden
+[[reference/blocks/signal/step]]
+[[reference/blocks/signal/sine]]
+[[reference/blocks/signal/ramp]]
+[[reference/blocks/signal/square]]
+[[reference/blocks/signal/pulse]]
+[[reference/blocks/signal/clock]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Step](step-light.svg) | [[reference/blocks/signal/step\|Step]] | Jump from 0 to a value at a time. |
@@ -25,12 +34,21 @@ The time is that of the run, in seconds. When something is connected to `t`, tha
 
 ### Formulas and curves
 
+```toctree hidden
+[[reference/blocks/signal/function]]
+[[reference/blocks/signal/ease]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![f(t)](function-light.svg) | [[reference/blocks/signal/function\|f(t)]] | Compute any formula you type. |
 | ![Ease](ease-light.svg) | [[reference/blocks/signal/ease\|Ease]] | Make a movement start and end gently. |
 
 ### Spectrum
+
+```toctree hidden
+[[reference/blocks/signal/fft]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -40,29 +58,3 @@ The time is that of the run, in seconds. When something is connected to `t`, tha
 
 - **Topics:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[guides/see-results/plot-with-the-scope|Plot with the Scope]], [[guides/write/write-a-step-flow|Write a step flow]]
 - **Blocks:** [[reference/blocks/base/constant|Number]], [[reference/blocks/math/random_number|Random Number]], [[reference/blocks/base/from_series|From series]]
-
-## Contents
-
-### Sources
-
-```toctree
-[[reference/blocks/signal/step]]
-[[reference/blocks/signal/sine]]
-[[reference/blocks/signal/ramp]]
-[[reference/blocks/signal/square]]
-[[reference/blocks/signal/pulse]]
-[[reference/blocks/signal/clock]]
-```
-
-### Formulas and curves
-
-```toctree
-[[reference/blocks/signal/function]]
-[[reference/blocks/signal/ease]]
-```
-
-### Spectrum
-
-```toctree
-[[reference/blocks/signal/fft]]
-```

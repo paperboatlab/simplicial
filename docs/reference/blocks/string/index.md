@@ -12,12 +12,23 @@ Text travels on a wire like a number does. Use it to write a line for the Consol
 
 ### Put together
 
+```toctree hidden
+[[reference/blocks/string/format]]
+[[reference/blocks/string/concat]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Format](format-light.svg) | [[reference/blocks/string/format\|Format]] | Fill values into a sentence. |
 | ![Concat](concat-light.svg) | [[reference/blocks/string/concat\|Concat]] | Join values into one text. |
 
 ### Take apart
+
+```toctree hidden
+[[reference/blocks/string/split]]
+[[reference/blocks/string/substring]]
+[[reference/blocks/string/trim]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -26,6 +37,13 @@ Text travels on a wire like a number does. Use it to write a line for the Consol
 | ![Trim](trim-light.svg) | [[reference/blocks/string/trim\|Trim]] | Take the spaces off the ends of a text. |
 
 ### Search and change
+
+```toctree hidden
+[[reference/blocks/string/text_test]]
+[[reference/blocks/string/replace]]
+[[reference/blocks/string/change_case]]
+[[reference/blocks/string/length]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -38,29 +56,3 @@ Text travels on a wire like a number does. Use it to write a line for the Consol
 
 - **Topics:** [[concepts/blocks-ports-and-values|Blocks, ports and values]], [[guides/write/write-a-step-flow|Write a step flow]]
 - **Blocks:** [[reference/blocks/base/text|Text]], [[reference/blocks/base/to_number|To Number]], [[reference/blocks/base/to_text|To Text]], [[reference/blocks/step/say|Say]]
-
-## Contents
-
-### Put together
-
-```toctree
-[[reference/blocks/string/format]]
-[[reference/blocks/string/concat]]
-```
-
-### Take apart
-
-```toctree
-[[reference/blocks/string/split]]
-[[reference/blocks/string/substring]]
-[[reference/blocks/string/trim]]
-```
-
-### Search and change
-
-```toctree
-[[reference/blocks/string/text_test]]
-[[reference/blocks/string/replace]]
-[[reference/blocks/string/change_case]]
-[[reference/blocks/string/length]]
-```

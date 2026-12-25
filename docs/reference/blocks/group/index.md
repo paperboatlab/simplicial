@@ -12,6 +12,11 @@ These two blocks are part of every station, also of one that has none of the oth
 
 ## Blocks
 
+```toctree hidden
+[[reference/blocks/group/inport]]
+[[reference/blocks/group/outport]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![In](inport-light.svg) | [[reference/blocks/group/inport\|In]] | Give a subsystem an input. |
@@ -21,12 +26,3 @@ These two blocks are part of every station, also of one that has none of the oth
 
 - **Topics:** [[guides/write/group-blocks|Group blocks]], [[guides/write/save-a-subsystem|Reuse a subsystem]], [[guides/write/write-a-step-flow|Write a step flow]]
 - **Blocks:** [[reference/blocks/base/index|Basic blocks]], [[reference/blocks/step/index|Step blocks]]
-
-## Contents
-
-### Blocks
-
-```toctree
-[[reference/blocks/group/inport]]
-[[reference/blocks/group/outport]]
-```
