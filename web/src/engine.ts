@@ -496,7 +496,12 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     };
   },
   "toolkits.status": (s, m) => {
-    return { ...s, toolkits: m.toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
+    // the releases come when they are asked for (toolkit.versions): a status without them leaves those it knows
+    const toolkits = m.toolkits.map((t) => {
+      const had = t.versions ? undefined : s.toolkits.find((x) => x.name === t.name);
+      return had?.versions ? { ...t, versions: had.versions, default: had.default } : t;
+    });
+    return { ...s, toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
   },
   catalog: (s, m) => {
     return {

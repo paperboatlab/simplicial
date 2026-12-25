@@ -249,6 +249,11 @@
       "title": "Toolkit {name} removed"
     },
     {
+      "id": "simplicial.msg.subsystems-changed",
+      "kind": "message",
+      "title": "Subsystems of {packages} {change}"
+    },
+    {
       "id": "simplicial.msg.flow-opened",
       "kind": "message",
       "title": "Opened {name}"

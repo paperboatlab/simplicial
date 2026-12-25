@@ -109,7 +109,7 @@ esac
         type: "toolkits.status",
         toolkits: [{ ...toolkit, version: "1.1.0" }],
         changed: {
-          added: [{ name: "meshop", version: "1.1.0" }],
+          added: [{ kind: "toolkit", name: "meshop", version: "1.1.0" }],
           removed: [],
           package: { name: "meshop", version: "1.1.0", was: "1.0.0" },
           from: "launcher",
