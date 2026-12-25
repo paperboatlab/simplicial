@@ -188,10 +188,10 @@ The compiler wants the fields in this order. Leave out those that you don't need
 | --- | --- | --- |
 | `type` | must be there | The name in `descriptor.toml` and in flow files. |
 | `label` | must be there | The name that people see. |
-| `kind` | `Kind::Function` | What stands at the top right of the card: `Function`, `Source`, `Probe` or `Monitor`. A `Monitor` has an instrument on the Board. |
+| `kind` | `Kind::Function` | What stands at the top right of the card: `Function`, `Source`, `Probe` or `Monitor`. A `Monitor` has an instrument on the Board, which shows what comes in at the input `in`, or the `value` that a [[#Block]] returns. |
 | `inputs`, `outputs` | none | The ports, each a [[#PortDef]]. |
 | `params` | none | The params, each a [[#ParamDef]]. |
-| `instrument` | empty | A monitor's instrument, such as `"graph"` or `"display"`. |
+| `instrument` | empty | A monitor's instrument: `"graph"`, `"display"`, or [[technical/toolkit-plugins#an-instrument-of-its-own\|one that your toolkit brings]]. |
 | `whole_vector`, `sample_per_input` | false | For a monitor: a vector is one sample; each input is a signal of its own. |
 | `ports_from`, `inputs_from`, `outputs_from` | empty | The `id` of a param that makes the ports: signs such as `"+-"` or names for inputs, a formula whose names are the inputs, or names for outputs. |
 | `elementwise` | false | The block takes vectors as well: every element gets an instance of its own. |
@@ -772,7 +772,7 @@ A run follows the clock, is computed once, or goes from step to step. A station 
 `paperboat run` compiles a station in a container, so your computer needs no compiler. The folder of the station is also a CMake project. With CMake and a compiler for C++20 you can compile it yourself, for example to follow the code with a debugger. In the folder of the station:
 
 ```sh
-cmake -B build -DCMAKE_PREFIX_PATH=$HOME/.paperboat/apps/simplicial
+cmake -B build -DCMAKE_PREFIX_PATH=$HOME/.local/share/paperboat/apps/simplicial
 cmake --build build
 build/paperboat-water
 ```

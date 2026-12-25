@@ -54,7 +54,7 @@ To see first whether something is missing, add `--dry-run`:
 ```text
 $ paperboat package install control --dry-run
 control 0.3.0: the plan (a dry run: nothing is installed)
-  toolkit           control           install       → Simplicial toolkits, built on this computer with CMake and a C++ compiler; CMake isn't here
+  toolkit           control           install       → Simplicial toolkits, built on this computer …
 needs package optimization *
 problem: toolkit control is built on this computer, and CMake isn't here: sudo dnf install cmake
 ```
@@ -64,6 +64,16 @@ problem: toolkit control is built on this computer, and CMake isn't here: sudo d
 The Toolkits window can do the same without the Launcher. On the page **Add toolkits**, choose a version and press **Add**; the Console shows how far it is. This way always compiles the toolkit, also when its package has a finished plugin. On the page **Installed**, a toolkit with a newer release has a key that updates it, and ✕ removes it.
 
 Remove a toolkit that came with a package by removing the package, for example with `paperboat package remove optimization`. Otherwise the package counts as installed, and installing it again does nothing.
+
+## Install a toolkit of your own
+
+A toolkit that you write yourself needs no package. Install it from its folder, and run the same command again after each change:
+
+```sh
+paperboat addon add toolkit labblocks
+```
+
+[Write a toolkit](pb:paperboat/develop/toolkits) makes one with a single block, and [[technical/toolkit-plugins#install-a-toolkit-from-its-folder|Toolkit plugins]] has the details.
 
 ## Open a flow that needs a toolkit
 

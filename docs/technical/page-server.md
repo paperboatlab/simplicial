@@ -1,23 +1,162 @@
 # Page server
 
-The window asks the server it was loaded from, for this computer only. This page lists its routes.
+The window of Simplicial is a web page, and a page can't read your files or start a station. It asks a small server on the same computer to do that: the *page server*, which `paperboat open simplicial` starts. The server also delivers the page itself. This page lists what it answers, for people who change the window or the engine.
 
-The page asks the server it was loaded from, for this computer only (a write needs the page's own `X-Paperboat-Page` header). A route that reads or writes files takes the workspace as `hub=<id>` (a Malachite hub) or `folder=<absolute path>` (a folder on this computer), with the same checks: a path stays inside it, never through a dot entry, and only a `.psf` or `.pss` is written.
+## Ask it yourself
 
-- **`GET /__paperboat/workspace`, `POST` `{"folder"}` \| `{"hub"}` \| `{"file"}` \| `{}`**: What the page works in, switched without a restart: `{"workspace": {"kind": "folder" | "hub", "root", "name", "hub"?} | null, "home"}`. A folder inside a hub's is that hub; a file's is its folder's (or hub's), and the answer has its `path` in it; `{}` closes it.
-- **`GET /__paperboat/recent`, `/__paperboat/settings`; `POST` `{"clear": true}`, `{"theme"?, "scale"?}`**: The store every Paperboat app shares in `$PAPERBOAT_HOME` (else `$XDG_DATA_HOME/paperboat`, else `~/.local/share/paperboat`): `recent.json` (`{"version": 1, "recent": [{"kind", "path", "hub"?, "app", "at"}]}`, newest first, one per kind and path, 40 at most; a workspace and every flow read or written are added) and `settings.json` (`{"version": 1, "theme", "scale"}`: `scale` is 0.75, 1 or 1.25), each written whole to a temporary file, then renamed.
-- **`GET /__paperboat/hub/files?hub=` (or `?folder=`)**: A hub's (or folder's) tree. A `.pst` (and a station folder's `station.toml`) carries `station` `{name, version}`; a `.psf` its `station` header, its `parent` (the hub path of the station it resolves to; `null` when it is found nowhere, with `warn`) for the pickers to nest it under.
-- **`GET` and `POST /__paperboat/hub/file?hub=&path=` (or `?folder=`)**: A `.psf` or `.pss` read, or written (to a temporary file, then renamed). A write goes only into the folder or hub this window has open: `folder=` or `hub=` must name that place (a link to it counts as it), never another one, one inside it or one around it, and the path must stay in it (no `..`, no link that leads out); anything else is refused with `simplicial.msg.not-this-folder`. Screenshot and annotate's Save writes `screenshots/<name>.webp`, `.png` or `.scene.toml` the same way.
-- **`GET /__paperboat/hub/apps`, `/__paperboat/hub/sessions`**: The installed apps and the types each opens (`paperboat app list --json`), and what runs now (`paperboat session list --json`), as the CLI lists them; `[]` without it. The hub tree and **Switch app…** read them (paperboat-ui#129).
-- **`POST /__paperboat/hub/open?hub=&path=&app=` (or `?folder=`)**: Another app's page on this hub or folder at that file (`paperboat app open <app> <root> --no-open`): `{"url": "<its page>?open=<path>"}`; a file the hub tree picks that another app opens. From the page only; an app's name and a file in the hub or folder, else `400`.
-- **`POST /__paperboat/package/check`, `POST /__paperboat/package/install?package=&version=`**: What a `.pss` needs (paperboat#259): the body, `[{"kind", "name", "range"}]`, is asked of `paperboat package check --needs <json> --json`, a row per need. The install is `paperboat package install <package>@<version>`, run in the background: `202` with `{"id"}` at once (the same id while that version of that package installs already), then `GET /__paperboat/package/install?id=` says `{"package", "version", "state": "working" | "done" | "failed", "line", "error"}`: `line` the CLI's latest line, `error` its words when it fails (or after 30 minutes, when it is stopped). An unknown id is `404`. From the page only.
-- **`POST /__paperboat/package/make`, `POST /__paperboat/package/install?from=`, `POST /__paperboat/package/pack`**: Make a package from these… (paperboat#259): the body `{"name", "files", "dry"?, "to"?, "license"?}` names files of the workspace (paths in it, each a file there, else `400`) for `paperboat package make <name> <files> --json`: `dry` adds `--dry-run` (each file and what takes it, the add-ons) and the answer's `installed`: the `paperboat package list --json` row of the package so named you have already, else `null` (the CLI's own since paperboat#375; asked of `package list` only for an older CLI); otherwise it goes `--to` the folder given, else into the hub's `packages/` (`--hub`) when the workspace is a hub, with `--license`. The answer is the CLI's JSON; a refusal is `502` with its words. `install?from=<folder>` installs a made package (`package install --from … --json`, `--hub` when it is in the hub's `packages/`) in the background, as above; its state, once done, has `installed`: how many add-ons the answer says went in, which the made toast says. `pack` takes `{"folder", "to"}` (`package pack <folder> --to <to>`). A package name is a-z, 0-9 and `-`; folders are full paths; from the page only. `install?from=` and `pack` take only a folder this server's `make` wrote (by its real path, so a symlink to it counts), else `400`: the page installs or packs nothing but what it made.
-- **`GET /__paperboat/subsystems`**: The block library's Subsystems shelf: `[{"package", "file", "pss"}]`, every `.pss` the packages installed (`$PAPERBOAT_HOME/subsystems/<package>/`), with what it holds.
-- **`GET /__paperboat/station/find?hub=&path=` (`?folder=&path=`, or `?name=&version=`)**: `{"found": {"where": "path" | "workspace" | "installed" | "running", "path", "name", "version", "sha256"?, "port"?}}`, or `{"missing": {"name", "version"?}, "looked": [{"where", "at"?}]}`.
-- **`POST /__paperboat/station/start?hub=&path=` (`?folder=&path=`, or `?name=&version=`, an installed one)**: Starts the `.pst` or station folder (`paperboat start`) on a free port from `51301` and answers `{"port", "url"}`; the page waits on `/__paperboat/status` and reads what the start wrote from `GET /__paperboat/station/log?port=`.
-- **`GET /__paperboat/variables.remote`**: Julix's variables as this server has them: `{"source", "variables"}`, as a station's `/variables.remote`. Julix finds the server by its record in paperboat's runtime dir (`$PAPERBOAT_RUNTIME_DIR`, else `$XDG_RUNTIME_DIR/paperboat`) (`station-<port>.json` with `"page": true`, which no station list shows) and sends it `variables.set` with its `source` on a WebSocket at the record's `ws_url` (`/__paperboat/share`), as it does a station. The server closes a WebSocket at any other path, so a page that takes it for its station (Simplicial started with no file) sees nothing answers and asks for one (#88). The page shows them with no station, and hands them to the station it connects to.
+Every answer is plain HTTP, mostly with JSON, so you can look at it in a terminal while Simplicial is open. The port stands in the address of the window:
+
+```text
+$ curl http://localhost:30471/__paperboat/stations
+[{"domain":"tank","engine":"tank","name":"tank","port":51303,"url":"ws://localhost:51303"}]
+```
+
+A run doesn't go through this server. For that, the page talks to the station directly, over a [[technical/architecture#what-happens-when-you-open-a-flow|WebSocket on the station's own port]].
+
+## Rules for a request
+
+| Rule | Status when it is broken |
+| --- | --- |
+| A request comes from this computer: the headers `Host` and, if there is one, `Origin` say `localhost`, `127.0.0.1` or `[::1]` | 403 |
+| A request that changes something is a `POST` with the header `X-Paperboat-Page`. A form on another web site can't send this header | 405 |
+| A route that works on files says where: `?hub=<id>` for a hub, or `?folder=<path>` with the whole path of a folder | 404 |
+| A path stays inside that place, also when a link in it is followed | 400 or 404 |
+| `hub/file` and `results/save` write only into the hub or the folder that the window has open, and never into an example | 403 |
+
+A refusal has its words in the body and the id of the message in the header `X-Paperboat-Msg`. [[technical/results-and-servers#help-ids-and-messages|Help ids and messages]] explains both, and the section before it the header `X-Paperboat-Server`.
+
+## The routes
+
+All addresses begin with `/__paperboat/`. A route is asked with `GET` unless its row says `POST`. Many of them run the `paperboat` command and pass on its answer.
+
+### Folders and files
+
+| Route | What it does |
+| --- | --- |
+| `workspace` | Says which folder or hub is open. `POST` opens another one: `{"folder": …}`, `{"hub": …}`, `{"file": …}`, or `{}` for none |
+| `hubs` | Lists the hubs of this computer |
+| `hub/files` | Lists the files of a hub or folder. A flow comes with the station that it names and the path where this station was found, a package with the name and version of its station |
+| `hub/file` | Reads a `.psf` or `.pss` file. `POST` writes one, or a screenshot into `screenshots/`. With `create=1` it never replaces a file |
+| `hub/preview` | Gives the bytes of a file for its preview, 20 MiB at most |
+| `results/save` | `POST` makes a results file from a run that is [[technical/results-and-servers#results-files\|still kept]] |
+| `recent`, `settings` | The list of recent files and the settings, which all apps share. `POST` clears the list, or changes the settings that it names |
+| `hub/live`, `hub/presence` | `POST` for windows that [[technical/page-server#edit-a-flow-together\|edit a flow together]] |
+| `hub/apps`, `hub/sessions` | Lists the installed apps with the files that they open, and the apps that are running |
+| `hub/open` | `POST` starts another app, if it isn't running, and answers with its address at a file |
+
+### Stations
+
+| Route | What it does |
+| --- | --- |
+| `station/find` | Says where the station of a flow is |
+| `station/start` | `POST` starts a station in the background and answers with its port |
+| `station/install` | `POST` installs the toolkits that a failed start was missing, and starts the station again |
+| `station/log` | Gives what the start of a station has written so far |
+| `stations`, `status` | Lists the stations that are running. `status` has those that are starting too, with how far they are |
+| `variables.remote` | The variables that Julix shares. Julix sends them to `share`, the only WebSocket of this server |
+
+### Examples, packages and toolkits
+
+| Route | What it does |
+| --- | --- |
+| `examples` | Lists Paperboat's examples for Simplicial |
+| `example/open`, `example/copy` | `POST` opens an example where it is, or copies it to a folder and opens the copy |
+| `list` | Lists what Paperboat has and could install, for the search |
+| `package/check` | `POST` says which toolkits and packages of a list are there |
+| `package/plan` | `POST` says what installing a package would add |
+| `package/install` | `POST` installs a package in the background. `GET` says how far it is |
+| `package/make`, `package/pack` | `POST` makes a package from files of the hub, and packs it into a `.pbpkg` file |
+| `subsystems` | Lists the subsystem files of installed packages, with what they contain |
+| `toolkits` | Lists the [[technical/toolkit-plugins#an-instrument-of-its-own\|web parts of the toolkits]]. The files are at `toolkits/<name>/index.js` and `index.css` |
+| `launcher` | `POST` opens the Launcher on its page Runtimes, or with `page=packages` on Packages |
+
+Any other address gives a file of the page.
+
+## Start a station
+
+Opening a flow takes three of these routes. First the page asks where the station of the flow is:
+
+```text
+$ curl "http://localhost:30471/__paperboat/station/find?hub=h_4f1c&path=flows/fill.psf"
+{"found":{"name":"tank","path":"stations/tank.pst","version":"0.1.0","where":"path", …}}
+```
+
+`where` says how it was found: by the `path` in the flow, by its name in the hub (`workspace`), among the `installed` stations, or because it is `running`. If the station is nowhere, the answer has `missing` with its name, and `looked` with the places.
+
+Then the page starts it with a `POST` to `station/start?hub=h_4f1c&path=stations/tank.pst`:
+
+| Answer | What it means |
+| --- | --- |
+| `{"port": 51303, "url": "ws://localhost:51303"}` | The station is starting on this port. A package that is running already keeps its port |
+| `{"waits": true, "changed": […]}` | The station is code that [[concepts/trust-and-starting-stations\|waits for you]]. `changed` names the files that are different since you last started it. When you press **Start**, the page sends the request again with `asked=1` |
+
+Starting can take a while. The page asks `status` until the state of the station is `running` or `failed`. A failure has its reason in `error`, and the names of toolkits that weren't there in `missing`. For these, `station/install?port=51303` installs them and starts the station again on the same port.
+
+## Install a package
+
+An installation may take minutes, so the `POST` to `package/install?package=control&version=0.3.0` answers at once with the status 202 and an `id`. `GET package/install?id=1` then says how it goes:
+
+```json
+{"package": "control", "version": "0.3.0", "state": "working", "line": "…", "error": ""}
+```
+
+`line` is the latest line of `paperboat package install`, and the state ends as `done` or `failed`. While a package is being installed, asking for it again gives the same `id`. An installation that takes longer than 30 minutes is stopped.
+
+The window can also install or pack a package that it has made. `install?from=<folder>` and `pack` accept only folders that `package/make` of this server has written.
+
+## Edit a flow together
+
+When several windows [[guides/share/edit-a-flow-together|edit a flow together]], only the server writes the file. Each window sends its changes to `hub/live`, with its own id in `window` and one of these words in `route`:
+
+| `route` | What it does |
+| --- | --- |
+| `join` | Opens the flow for this window. The answer has the `session`, the `version` and the text of the flow |
+| `steps` | Sends changes, each with the flow before and after it, and the version that they start from. The server checks them, writes the file and raises the version |
+| `here` | Says that the window is still there. The answer has the version, so that the window sees whether others changed something |
+| `canvas` | Sends where a guest's pointer is and what is selected. The answer has the same of the others |
+| `save` | Answers that the file is up to date, because every step is written at once |
+| `leave` | Takes the window out of the session |
+
+A window whose version is too old gets the status 409 and the steps that it lacks. It applies them and sends its own again. The server keeps the last 64 steps. For a window that lacks more, the answer has the whole flow.
+
+`hub/presence` tells who is in the hub and which flow each person has open. A person who isn't heard of for 15 s counts as away, and is taken off the list after two minutes.
+
+### Guests
+
+`paperboat share` starts a second page server, for the guests of the hub, and a gateway in front of it. The gateway adds a secret and the name of the guest to each request, and this server refuses every request without the secret.
+
+A guest may use only the routes that are marked for guests in the code. With them, guests read and write the files of the hub, copy examples into it and make packages. They see no hidden files, and can't write into the packages of the hub. Every other route answers *not available in a shared hub*, with the status 403.
+
+## Add a route
+
+The routes are a table, `hub_routes()` in `engine/core/src/web/hub_routes.cpp`. A new row has the path, a guard, the function that answers, and whether guests may use it. The guard is checked before your function is called:
+
+| Guard | What it checks |
+| --- | --- |
+| `page` | The headers name this computer |
+| `here` | The request also comes from an address of this computer |
+| `in_root` | It also names a hub or a folder that exists. Your function gets it as `ask.root` |
+
+The rest is up to your function:
+
+- **It changes something:** begin with `if (!posted(ask.request)) return not_from_page();`.
+- **It takes a path:** turn it into a file with `hubs::inside(ask.root, path)`, which answers nothing for a path that leads out. For guests, ask `guest_path_allowed()` too.
+- **It refuses:** name a message of the catalogue, as in `refuse(404, say("simplicial.msg.not-found"))`, so that the window can offer **Learn more**.
+- **It takes longer than a moment:** answer with 202 and let the page ask again. A request that waits holds one of the few threads of the server.
+
+## Where it is in the code
+
+| File in `engine/core/src/web/` | What it holds |
+| --- | --- |
+| `page_server.cpp` | The start of the server, the files of the page, the lists of stations and toolkits |
+| `hub_routes.cpp` | The table of routes, hubs, files, results and examples |
+| `workspace_routes.cpp`, `station_routes.cpp`, `package_routes.cpp` | The open folder and the settings, stations, packages |
+| `live_flow.cpp` | Editing together |
+| `page_state.cpp`, `http.cpp` | The guards, the paths of guests, the checks of the headers |
 
 ## See also
 
-- [[technical/architecture]]
-- [[reference/formats]]
+- **Topics:** [[guides/organise/manage-files|Manage files]], [[guides/share/work-in-a-shared-hub|Work in a shared hub]]
+- **Reference:** [[reference/messages|Messages]], [[reference/commands|Commands]]
+- **For developers:** [[technical/architecture|Architecture]], [[technical/results-and-servers|Results, servers and help ids]]
+- **Paperboat:** [Sessions](pb:paperboat/concepts/sessions), [Commands](pb:paperboat/reference/commands)

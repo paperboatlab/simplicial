@@ -1,50 +1,213 @@
 # Toolkit plugins
 
-How a toolkit's blocks reach the engine, and how their pages are made.
+A [toolkit](pb:paperboat/develop/toolkits) is a set of blocks written in C++. Simplicial itself knows nothing of the toolkits that people install. A station loads their blocks when it starts, each toolkit from one file, its *plugin*. This page explains the kinds of plugin, makes one that runs on every system, and gives a block an instrument of its own on the Board.
 
-## The plugin ABI
+The examples go on with the toolkit `labblocks` from [Write a toolkit](pb:paperboat/develop/toolkits). It has one block, Encoder, which turns the counts of an encoder into the angle of a shaft.
 
-A toolkit's host plugin can be WebAssembly, so that nothing native ships with the toolkit ([simplicial#412](https://github.com/paperboatlab/simplicial/issues/412)). Simplicial loads, installs and checks such plugins. The optimization toolkit ships one (`optimization.plugin.wasm`); control, opencv and meshop keep their native plugins. `<name>.plugin.wasm` is a WASI reactor. It is built from the same `plugin.cpp` as a native plugin (`PAPERBOAT_TOOLKIT_PLUGIN(register_<name>)`), with the toolkit's code, against the WebAssembly SDK. It exports `paperboat/plugin.h` (`PB_PLUGIN_ABI 1`):
+## Three ways into a station
 
-- **The catalog.** `pb_plugin_catalog` returns the templates the toolkit registers, as JSON. Every field of their `BlockDef` is there, plus `extendable`, `abstract`, the config, and whether the template makes a block or a step and has a check (`plugin_wire::template_json`). A template read back shows and checks as the toolkit's own.
-- **The instances.** `pb_plugin_make` makes a block or a step and returns a handle. Its result says which kind: a block, a `NumericBlock` or a step. `pb_plugin_call(handle, op, …)` runs one of their calls (`PB_OP_*`). These are the `Values` calls, a `NumericBlock`'s span calls (its inputs and outputs as flat doubles, its ports named once by `PB_OP_SET_PORTS`) and a step's. `pb_plugin_check` runs an extendable template's check, and `pb_plugin_drop` frees an instance.
-- **The wire.** What crosses is one buffer each way, in `paperboat/toolkit/plugin_wire.hpp`'s format: little-endian numbers, text and lists, and values tagged as a number, vector, table or text. A `Handle` never crosses. A call's `Context` crosses as its `t`, `dt`, node, `minor`, the keys down and a stop already asked for. A block's logs, progress, metrics, monitor states and `set_variable` reach the host through the module's `paperboat_plugin` imports.
-- **What ABI 1 doesn't carry.** It carries no station objects, models, analyses, connectors or handles. A toolkit that registers one of those has no plugin module (its catalog says why) and keeps its native plugin.
-- **Building it.** `paperboat_add_toolkit_plugin(<target> NAME <name> SOURCES … [INCLUDE_DIRS …] [LIBRARIES …])` (`engine/cmake/StationModule.cmake`, in the SDK) links the toolkit with the ABI's module side (`paperboat::toolkit_plugin_module`, `toolkit/src/plugin_module.cpp`) and the run core's WebAssembly flags, as `<name>.plugin.wasm`. `SOURCES` holds the toolkit's `plugin.cpp`, and `LIBRARIES` its static WebAssembly library and its dependencies'. A toolkit builds it in Paperboat's build image, `ghcr.io/paperboatlab/paperboat-runtime-wasm-build:0.4.0-dev-r4` (pin it by digest), whose SDK is Simplicial v0.4.0's: `find_package(Paperboat CONFIG REQUIRED PATHS "${PAPERBOAT_SDK}" NO_DEFAULT_PATH)` with the toolchain `$WASI_SDK_PREFIX/share/cmake/wasi-sdk-p1.cmake`. The image gives the same bytes on amd64 and arm64, and its CI builds a test plugin on both and compares them. simplicial-toolkit-optimization's `wasm/build.sh` is a full example.
-- **Publishing it.** A release attaches `<name>.plugin.wasm`, one file for every platform, and the toolkit's add-on in its package's index entry pins it as `plugin = { url, sha256 }` ([paperboat#483](https://github.com/paperboatlab/paperboat/pull/483); the format is in Paperboat's guide, [The package manifest](pb:paperboat/develop/packages#the-package-manifest)). From Paperboat 0.6.0, `package install` fetches and checks it and passes it in `PAPERBOAT_ADDON_PLUGIN` (below). A `paperboat` older than 0.6.0 skips an entry with `plugin` with a warning, so keep the previous release's entry without it: those users install that one and build its native plugin.
-- **Tests.** `plugin_module_test.cpp` drives the ABI over the test toolkit (`tests/plugins/abi.cpp`) as a host would, natively and under Wasmtime, and compares the answers with the same toolkit's own instances. The WebAssembly build also builds `abitest.plugin.wasm` and has Wasmtime call its ABI and its catalog.
+![[diagrams/toolkit-plugins-1.diagram.svg]]
 
-**Loading them.** `toolkit::load_plugins` finds `<name>.plugin.wasm` beside the native plugins and loads it first (`toolkit/src/wasm_plugin.cpp`). It runs on Wasmtime 48.0.11's C API, with the station host's settings: deterministic, no threads, at most 1 GiB. Each type's template comes from the catalog, and its check and make go to the module. A block, numeric block or step is a proxy whose calls cross the wire. A station's Python and Julia hosts give the module the station folder read-only and `output/` read-write, at their own paths. A module that fails to load falls back to a native plugin of the same name, and the load's message says so.
+*A C++ station has its toolkits inside. The scratchpad and the stations in Python and Julia load them as plugins.*
 
-**The scratchpad's folder.** The scratchpad's plugins read the folder the page has open, read-only, and nothing else. Its hello says `workspace: true`, and the page then sends `workspace` (`folder`: the folder, or null on the Start page) on connect and whenever the folder changes. A run or an analysis makes its blocks inside a `toolkit::OpenedFolder` for that folder. A block of a WebAssembly plugin is made in a store of its plugin for that folder, whose WASI opens only that folder, read-only. Changing the folder makes a new store, and a store lives as long as a block made in it. A file param is taken relative to the folder. A file param outside it is refused before the module sees it ("… is outside the folder you opened, \<folder\> …"), and so is any file param when no folder is open. WASI keeps a symlink from leading out of the folder. A store that can't read the file is not a reason to fall back to the native plugin. The CLI's catalog tools and a station's own process make no such scope, and use the store the plugin was loaded with.
+| Form | File | Compiled |
+| --- | --- | --- |
+| Native plugin | `lib/libpaperboat_plugin_labblocks.so`, on a Mac with the ending `.dylib` | By CMake on each computer, when the toolkit is installed |
+| WebAssembly plugin | `lib/labblocks.plugin.wasm` | Once, by whoever publishes the toolkit |
+| Station module | `station.wasm` | In Paperboat's build image, together with [[technical/station-modules\|the station]] |
 
-- **Installing one.** `toolkit install <name> --plugin <file>` installs a toolkit with its plugin, as `$PAPERBOAT_HOME/toolkits/<name>/lib/<name>.plugin.wasm`. Paperboat passes the plugin it fetched and checked in `PAPERBOAT_ADDON_PLUGIN`, so `addons.toml` is unchanged and an older Paperboat still installs. The install loads the plugin first (`check_wasm_plugin`) and refuses one that doesn't load, or whose blocks aren't all `<name>/…` (another toolkit's plugin), before anything is written. It builds nothing for that toolkit and asks for no compiler, and it doesn't rebuild a WebAssembly toolkit when one it requires changes, because the module carries its own copy. Without a plugin, the toolkit's native plugin is built as before, and no older module is left behind. `toolkit list --json` says `"plugin": "wasm"` or `"native"`, and so does each installed toolkit's `ToolkitStatus` in the protocol's `hello` and `toolkits.status`.
-- **Compiled once.** A module's machine code is kept in Paperboat's precompile cache, by its rules (Paperboat's `docs/runtime.md`): `<PAPERBOAT_HOME>/cache/modules/<wasmtime version>/<cpu>/<sha256>.cwasm`, with its header, files `0600` in folders `0700`. Later loads read it (`toolkit/src/module_cache.cpp`, a port of Paperboat's). paperboat-station and JulixBase share the files, and `paperboat runtime prune` removes the unused ones. A file that isn't whole, or isn't this module's, Wasmtime's or CPU's, is compiled again and replaced. A cache that can't be written only costs the compile (about 0.13 s for optimization's module).
-- **The build.** `-DPAPERBOAT_WASMTIME=<C API dir>` links Wasmtime (`scripts/wasmtime.sh` fetches the pinned one and prints its folder). CI and the release build set it. Without it, the engine loads native plugins only.
-- **The cost.** A call into a module costs about 2.5 µs more than a native one: a flow of 20 numeric blocks takes about 60 µs a step rather than 10.
-- **Tests.** `scripts/test_wasm_plugins.sh` builds `abitest.plugin.wasm` and `paperboat_wasm_plugin_tests`, which runs it against the same toolkit compiled in natively. Its hidden `[.timing]` case prints the cost per call.
+A native plugin fits only the version of Simplicial that it was compiled for. `paperboat app update simplicial` therefore compiles every installed toolkit again. A WebAssembly plugin goes on working after an update, and needs no compiler on the computers of those who install it.
 
-## The toolkits' docs
+The build image holds the toolkits `control`, `optimization` and `opencv`. A C++ station with any other toolkit is compiled on each computer and uses the native plugin there.
 
-The toolkits' docs are a Malachite hub made from their catalogs ([malachite#358](https://github.com/paperboatlab/malachite/issues/358)), so a block's page never drifts from its descriptor:
+### Where a plugin is found
 
-```console
-$ npm run docs:toolkits -- <out> --engine engine/build/tools/paperboat-catalog [<package>...]
-10 toolkits, 115 blocks, to <out>
-$ malachite hub site <out> <site> --check
+An installed toolkit is a folder in `toolkits/` of Paperboat's folder, and its plugin is in the folder `lib/` there. A station looks in these places, in this order, and the first plugin of a name counts:
+
+1. The folders in the environment variable `PAPERBOAT_TOOLKIT_PATH`: whole paths with `:` between them. A folder inside the open hub is left out.
+2. `toolkits/` in Paperboat's folder.
+3. `toolkit/` in the build folder, for a Simplicial that you have compiled yourself.
+4. `lib/paperboat/plugins/` in the folder of Simplicial.
+
+When both kinds lie side by side, the station takes the WebAssembly plugin and falls back on the native one. A plugin that can't be loaded doesn't stop the station. `paperboat run` shows the reason in a line that begins with *toolkit labblocks not loaded*.
+
+## Install a toolkit from its folder
+
+You can install your toolkit straight from the folder that you work in. This needs CMake and a C++ compiler:
+
+```text
+$ paperboat addon add toolkit labblocks
+[info] installing toolkit "labblocks" version local (local) from /home/mei/labblocks…
+[info] building toolkit "labblocks" as a plugin…
+[info] installed toolkit labblocks; restart station to load changes
+added toolkit labblocks → Simplicial toolkits · Restart the station to load its blocks
 ```
 
-Each package's catalog is what `paperboat-catalog` prints for a descriptor importing it (or a file, `--catalog <package>=<file.json>`); with no package named, every package of `engine/toolkit/src` (`--src`). The hub has a note per block, `<package>/blocks/<type>.md`, at the Sphinx site's paths: its description, its ports and its params from the catalog, the prose in its folder's `doc.rst` (or `doc.md`; a block with no folder of its own, `docs/blocks/<type>.rst`), and the block drawn by the kit's `flowPreviewSvg` on a one-block flow with the catalog's ports, as `<type>-light.svg` and `<type>-dark.svg`, which the reader shows as one picture in its theme. A package's `docs/index.rst` (or `.md`) is its page when it has one; the reStructuredText the toolkits keep for Sphinx is converted to Markdown for the hub, keeping all the package page's prose, and a construct the converter lacks fails the command. It fails, writing nothing, when a drawing's ports aren't its catalog's. CI's engine job makes it from every built-in package and checks its export; `web/test/toolkitDocs.test.ts` keeps a fixture toolkit's hub (`web/test/fixtures/toolkit`).
+After {menu}`Run > Restart station` the block is in the search. When you have changed the code, run the same command again. `paperboat addon remove toolkit labblocks` takes the toolkit out.
 
-## The registry
+Simplicial finds `toolkit.toml` at the top of the folder or in `engine/toolkit/labblocks/`, and reads three entries of it:
 
-The Toolkits window's registry is `paperboat toolkit list --json`: the toolkit packages of Paperboat's indexes, with their pinned releases. Simplicial reads no index itself. A command waits for the answer 10 s at most. The station and page servers ask in the background and use the last answer meanwhile. A reply over 8 MB, or a toolkit name that is not a package name, is not used.
+| Entry | What it says |
+| --- | --- |
+| `name` | The name of the toolkit, as in the command. It has small letters, digits and `_`, and begins with a letter |
+| `version` | A version such as `"0.1.0"`. It must be there, though the installed toolkit counts as version *local* |
+| `needs` | The toolkits that this one builds on, such as `["optimization"]`. They are installed first |
 
-## A toolkit's web part
+If the folder has another name than the toolkit, give the name with `--name labblocks`.
 
-A block's `web/index.tsx` exports `register(host)`. Its bundle keeps React and `@paperboatlab/ui` external; the page gives it its own copies of `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, `@paperboatlab/ui` and its `/plot`, `/scope` and `/stage`. A part that imports any other module of the kit does not load.
+## Make a WebAssembly plugin
+
+The same C++ code makes the plugin for all systems. It is compiled in the image that also compiles stations, so you need Podman or Docker and no compiler of your own. Add a folder `wasm/` with two files beside `engine/`. The first names the function that registers the blocks:
+
+```cpp
+// wasm/plugin.cpp
+#include <paperboat/toolkit/labblocks.hpp>
+#include <paperboat/toolkit/plugin.hpp>
+
+PAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::labblocks::register_labblocks)
+```
+
+The second lists the sources. `LIBRARIES` would name libraries that the toolkit needs, compiled for WebAssembly too:
+
+```cmake
+# wasm/CMakeLists.txt
+cmake_minimum_required(VERSION 3.25)
+project(labblocks_plugin LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE BOTH)
+find_package(Paperboat CONFIG REQUIRED PATHS "$ENV{PAPERBOAT_SDK}" NO_DEFAULT_PATH)
+
+set(toolkit "${CMAKE_CURRENT_SOURCE_DIR}/../engine/toolkit/labblocks")
+paperboat_add_toolkit_plugin(labblocks_plugin NAME labblocks
+  SOURCES plugin.cpp "${toolkit}/src/labblocks/encoder/encoder.cpp"
+  INCLUDE_DIRS "${toolkit}/include")
+```
+
+Compile it in the folder of the toolkit. This takes about 15 seconds and leaves `wasm/out/labblocks.plugin.wasm`:
+
+```sh
+image=ghcr.io/paperboatlab/paperboat-runtime-wasm-build@sha256:d5e7406a…
+mkdir -p wasm/out
+podman run --rm --network=none -v "$PWD:/src:ro,z" -v "$PWD/wasm/out:/out:z" "$image" sh -ec '
+  cmake -S /src/wasm -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE="$WASI_SDK_PREFIX/share/cmake/wasi-sdk-p1.cmake"
+  cmake --build /build
+  cp /build/labblocks.plugin.wasm /out/'
+```
+
+The digest names one exact image. That of the image which your Paperboat uses stands as `build_digest` in the [[technical/station-modules#what-is-in-a-module|station.wasm.json]] of any station that it has compiled. On Intel and ARM computers the image gives the same file, byte for byte.
+
+Try the file before you publish it. A flow with a **Constant** of 1024, the Encoder and a **Display** gives a quarter turn, 1.5708 rad:
+
+```sh
+PAPERBOAT_TOOLKIT_PATH="$PWD/wasm/out" paperboat run quarter.psf --results quarter.pbr
+```
+
+To publish it, attach the file to a release and name it in the [package index](pb:paperboat/develop/toolkits#without-a-compiler), with its address and its SHA-256. `paperboat package install` then fetches it, checks it and compiles nothing. Simplicial loads the file once before it writes anything, and refuses one that can't be loaded or whose blocks belong to another toolkit. [simplicial-toolkit-optimization](https://github.com/paperboatlab/simplicial-toolkit-optimization/tree/main/wasm) is a complete example with two solver libraries.
+
+> [!note]
+> **Add toolkits** in the Toolkits window always compiles a toolkit, also when its release has a WebAssembly plugin.
+
+## What a WebAssembly plugin can hold
+
+A WebAssembly plugin runs apart from the station, and each call to a block crosses over with its values. This sets some limits:
+
+| Part of a toolkit | In a WebAssembly plugin |
+| --- | --- |
+| Blocks and [[reference/cpp-api#step\|steps]], with numbers, vectors, tables and texts | Work as in a native plugin |
+| Station objects, models, shared state, analyses, ports for physical connections | Can't be in it. The plugin isn't loaded, and the message names the part |
+| Images and other [[reference/cpp-api#values\|handles]] | Can't cross |
+| The variables of the run | A block can set one. It can't read one |
+| Files | Only those in the open folder on the scratchpad, or in the folder of a Python or Julia station. There it may also write into `output/` |
+| Memory | 1 GiB at most, and one thread |
+
+A toolkit with a part that isn't possible keeps its native plugin. `opencv` does so because of its images. The toolkits that yours builds on are inside its WebAssembly plugin, so it doesn't change when one of them is updated.
+
+A call takes about 2.5 µs longer than in a native plugin: a flow of 20 blocks with numbers needs some 60 µs for a step instead of 10. The first start on a computer translates the file to machine code, 0.13 s for `optimization`. The result is kept in `cache/modules/` of Paperboat's folder and is used from then on; `paperboat runtime prune` clears what no plugin or station needs any more.
+
+## An instrument of its own
+
+A monitor names the instrument that shows it on the Board. Besides Simplicial's own, such as `"graph"` and `"display"`, that can be an instrument from your toolkit. This block has a dial with a hand:
+
+```cpp
+// src/labblocks/dial/dial.cpp
+struct Dial final : NumericBlock {
+  void step_into(const Context&, Ports) override {}
+};
+
+void add_dial(Registry& registry) {
+  registry.add(define_block<Dial>(
+      "labblocks", {.type = "dial",
+                    .label = "Dial",
+                    .kind = Kind::Monitor,
+                    .inputs = {{"in", "signal", "rad"}},
+                    .instrument = "dial",
+                    .description = "Shows an angle as a hand on a dial."}));
+}
+```
+
+A monitor shows what comes in at `in`, so the input must have this name. `register_labblocks` calls `add_dial(registry)`, and `CMakeLists.txt` lists the file.
+
+The dial itself is a React component in the folder `web` of the block. `register` gives it to the page under the name that the block uses:
+
+```tsx
+// src/labblocks/dial/web/index.tsx
+import type { InstrumentProps, ToolkitWebHost } from "@paperboat/host";
+
+function Dial({ name, latest, idle }: InstrumentProps) {
+  const angle = typeof latest === "number" ? latest : 0;
+  return (
+    <svg viewBox="-50 -50 100 100" role="img" aria-label={name} opacity={idle ? 0.4 : 1}>
+      <circle r="44" fill="none" stroke="currentColor" strokeWidth="2" />
+      <line x2={40 * Math.cos(angle)} y2={-40 * Math.sin(angle)}
+        stroke="currentColor" strokeWidth="4" />
+    </svg>
+  );
+}
+
+export function register(host: ToolkitWebHost): void {
+  host.registerInstrument("dial", Dial, { size: "compact", order: 0 });
+}
+```
+
+`latest` is the newest value, and `idle` is true until the first one arrives. The other properties, such as the history of the signal and the size of the place on the Board, are in [host.ts](https://github.com/paperboatlab/simplicial/blob/main/web/src/board/host.ts).
+
+When the toolkit is installed, Simplicial bundles every `web/index.ts` and `web/index.tsx` in it into one file, `web-dist/index.js`. This needs `npx`, which comes with [Node.js](https://nodejs.org). Without it the blocks work and only their instruments are missing.
+
+React isn't in the bundle, and neither are Paperboat's own parts for the window: the page lends its copies of `react`, `react-dom` and `@paperboatlab/ui` with `/plot`, `/scope` and `/stage`. A bundle that imports another part of `@paperboatlab/ui` isn't loaded.
+
+## Where it is in the code
+
+These files are in `engine/toolkit/` of Simplicial's repository:
+
+| Part | What it does | Where |
+| --- | --- | --- |
+| Search and loading | Finds the plugins and registers their blocks | `src/plugin.cpp` |
+| The interface | Names every call of a WebAssembly plugin (`PB_PLUGIN_ABI`, version 1) | `include/paperboat/plugin.h` |
+| The format of a call | Writes values as bytes, in both directions | `src/plugin_wire.cpp` |
+| The plugin's side | Answers the calls inside the `.wasm` file | `src/plugin_module.cpp` |
+| The station's side | Runs the file in Wasmtime, with the limits above | `src/wasm_plugin.cpp` |
+| The cache | Keeps the machine code of a plugin | `src/module_cache.cpp` |
+| Installation | Copies, compiles, bundles and removes toolkits | `src/installer.cpp` |
+
+`addons.toml` tells Paperboat which commands of Simplicial install, list and remove a toolkit. A WebAssembly plugin that Paperboat has fetched and checked is handed over in the environment variable `PAPERBOAT_ADDON_PLUGIN`.
+
+The list of toolkits that people can add comes the other way. Simplicial reads no package index itself and asks `paperboat toolkit list --json`. A command waits up to 10 s for the answer. A station and the page server ask in the background, and use the last answer until the next one is there.
+
+## Troubleshooting
+
+| Message | Cause and fix |
+| --- | --- |
+| *unknown toolkit "labblocks", and … has no toolkit.toml to say what it is* | The folder isn't the toolkit's. Give the one that holds `toolkit.toml` or `engine/toolkit/labblocks/`. |
+| *… names it "encoders": install it under that name* | The folder and `toolkit.toml` disagree. Add `--name encoders`. |
+| *… takes the name of a package built into Simplicial* | `signal`, `math` and the other built-in toolkits keep their names. Choose another one. |
+| *cmake build failed* | The lines below it come from the compiler. Correct the code and install again. |
+| *its web part did not bundle; its blocks work, its instruments will not show* | `npx` is missing or `index.tsx` has a mistake. The rest of the message says which. |
+| *plugin ABI …, this Simplicial reads ABI 1* | The WebAssembly plugin was made for another interface. Compile it with the image of your Paperboat. |
 
 ## See also
 
-- [[guides/run/install-toolkits]]
-- [[technical/station-modules]]
+- **Topics:** [[guides/run/install-toolkits|Install a toolkit]], [[guides/share/make-a-package|Make a package]]
+- **Reference:** [[reference/cpp-api|C++ API]], [[reference/blocks/index|Blocks]]
+- **For developers:** [[technical/station-modules|Station modules]], [[technical/development|Work on the code]]
+- **Paperboat:** [Write a toolkit](pb:paperboat/develop/toolkits), [Package indexes](pb:paperboat/develop/package-index)

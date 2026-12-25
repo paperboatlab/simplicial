@@ -15,7 +15,7 @@ Simplicial has two halves. The *engine*, in C++, loads stations, computes runs a
 
 - [[technical/architecture|Architecture]]: what runs where, and why
 - [[technical/station-modules|Station modules]]: how a C++ station becomes a WebAssembly module
-- [[technical/toolkit-plugins|Toolkit plugins]]: write a toolkit that people can install
+- [[technical/toolkit-plugins|Toolkit plugins]]: how the blocks of a toolkit reach a station, and one plugin for every system
 - [[technical/results-and-servers|Results, servers and help ids]]: how results are written, and how F1 finds a page
 - [[technical/page-server|Page server]]: what the page may ask of its server
 - [[technical/development|Work on the code]]: build, test and send a change

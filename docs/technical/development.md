@@ -1,43 +1,114 @@
 # Work on the code
 
-Tests, the benchmark and the tools of the repository.
+Build Simplicial from its source, try your build, and check a change before you send it. For a station or a toolkit of your own you need none of this: [[guides/stations/index|Make a station]] and [[technical/toolkit-plugins|Toolkit plugins]] work with the installed app.
 
-## The engine benchmark
+## Build it
 
-`engine/bench/` measures the run core. It is where the engine fast path ([simplicial#258](https://github.com/paperboatlab/simplicial/issues/258)) is measured: WebAssembly at most 1.5 times native. `paperboat_bench` runs four fixtures, each a flow on a station:
-
-- `pid-position`: QA's MotorMSDLumped, a generated Modelica model, under a PID.
-- `modelica-pid`: QA's MotorMSDPID, a model holding its own PID.
-- `block-chain`: 22 built-in blocks.
-- `discrete`: discrete blocks at several rates.
-
-The bench runs each fixture through `core::run` with a record sink, as a host runs a flow headless. For each fixture and solver it gives the median of seven runs after a warm-up, the time per major step, and an FNV-1a digest of every record. A NaN is counted as one value in the digest.
+The engine needs CMake 3.25 or newer, Ninja and a C++20 compiler, and the page needs Node.js 22.18 or newer. [Build from source](pb:paperboat/develop/building) in the Paperboat guide says how to install them.
 
 ```sh
-scripts/bench.sh                    # native and Wasmtime, 60 s of each fixture, and the table
-NATIVE_ONLY=1 scripts/bench.sh --fixture block-chain --solver rk4
+git clone https://github.com/paperboatlab/simplicial.git
+cd simplicial
+scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON   # the engine and its tests, into engine/build
+npm ci && npm run build                       # the page, into web/dist
 ```
 
-The digests make a test, `bench_identity`, over 3 s of each fixture. A change that should leave the numbers alone keeps them. A change that alters the numbers on purpose rewrites them with `paperboat_bench engine/bench --write <file>` and says why. The committed digests (`identity.txt`) are WebAssembly's, the same bits on every platform, and the test runs in the `wasm-tests` build, as CI's. Native bits depend on the compiler and the C library until [simplicial#257](https://github.com/paperboatlab/simplicial/issues/257) pins them (CI's Linux x86\_64 and a developer's differ). So natively a change is checked against the digests of the build before it, with `--write` on the base and `--check` after. `engine/bench/README.md` says where each fixture came from.
+The first build downloads the C++ libraries and takes longest. It uses two processor cores, so that you can go on working. `JOBS=8 scripts/build.sh` uses eight.
 
-## The run core's tests
+While you work on the page, `npm run dev` builds it again each time you save a file. Load the window again to see the change.
 
-`paperboat_core_tests` holds the test files that need only the run core: solvers, blocks, steps, the station, events, variables, connections, maths, vectors and lists. Natively, ctest runs them like every other test. CI also builds them for WebAssembly and runs them under the pinned Wasmtime:
+An engine built like this loads only [[technical/toolkit-plugins|toolkit plugins]] that were made for your computer. To load WebAssembly plugins too, build it with Wasmtime, which `scripts/wasmtime.sh` downloads:
 
 ```sh
-PRESET=wasm-tests scripts/build_wasm.sh && scripts/test_wasm.sh
+scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"
 ```
 
-The `wasm-tests` preset makes Wasmtime the cross-compiling emulator, with exceptions on and the test data folder mapped in at its own path. That run is deliberately outside `scripts/test.sh`'s sandbox: the module can reach nothing but the test data, while natively `paperboat_core_tests` runs in the sandbox with the rest. `paperboat_tests` keeps everything that needs the host (the session and server, records, processes, installers, plugins, hubs), and those tests stay native. This build only checks that the module passes the tests; it doesn't compare its bits with native ones. That proof belongs to [simplicial#257](https://github.com/paperboatlab/simplicial/issues/257).
+## Try your build
 
-## Checks
+`bin/simplicial` starts the engine and the page from this folder. The port is free to choose:
 
-- The engine's help, usage lines and messages name `simplicial` (`simplicial new`, `simplicial start <station>`), not `paperboat`: `paperboat` is the platform's CLI and runs only the commands `commands.toml` lists, while `simplicial <command>` reaches every one. So do `--version`, the scratchpad's start line and the web app's.
-- `ARCHITECTURE.md` maps the code: what each folder holds, how data moves, and where to make common changes. `scripts/README.md` lists every script and what CI runs.
-- The repository is formatted and linted with Biome (TypeScript, JavaScript, CSS and JSON) and clang-format (C++). `npm run check` runs the formatters' check, the linter and the type check, as CI's `checks` job does; `npm run format` rewrites what it complains about.
-- Before a release publishes, the parity fixtures' modules are run in `paperboat-station` on Linux and macOS, x86\_64 and arm64, and must give the same bits on every platform (`parity.yml`, [simplicial#257](https://github.com/paperboatlab/simplicial/issues/257)).
-- `engine/tests/release_toolkits_test.sh` checks toolkit stations on a release install, in CI: the cart-pole example starts from its module in Paperboat's station host with the build image's toolkits and runs its starter, and, when the image lacks a toolkit, the wait screen's Install builds it as a plugin and the station starts.
+```text
+$ bin/simplicial ~/flows --port 30480
+Simplicial web app on http://localhost:30480/  (Ctrl+C stops it)
+```
+
+Open that address in a browser. The window works with your own hubs and packages, as the installed Simplicial does.
+
+To let Paperboat open your build in place of the installed one, link the folder:
+
+```sh
+paperboat app install simplicial --from .
+```
+
+## Test a change
+
+| Command | What it checks |
+| --- | --- |
+| `npm run check` | Format, common mistakes and types, in seconds. Run it before every commit |
+| `scripts/test.sh` | The engine |
+| `npm test` | The parts of the page that need no browser |
+| `npm run e2e` | The page in a browser without a window, together with the engine |
+| `PRESET=wasm-tests scripts/build_wasm.sh && scripts/test_wasm.sh` | The [[technical/architecture#the-run-core-and-the-host\|run core]] as WebAssembly |
+| `scripts/test_wasm_plugins.sh` | A toolkit as a WebAssembly plugin: the same results as compiled in, and the time that a call takes |
+
+To run a part of the engine's tests, add words of their names after `-R`. A test file of the page runs alone too:
+
+```sh
+scripts/test.sh -R "PID"
+scripts/sandbox.sh -- node --import ./web/scripts/kit.ts --test web/test/menus.test.ts
+```
+
+The tests put themselves into a sandbox with its own Paperboat, so they don't touch your hubs, packages or containers. `npm run format` corrects what `npm run check` says about the format.
+
+On GitHub, a pull request runs the first three and exports this guide. The slow ones run on `main` after the change is merged, and every night. To have them earlier, start the workflow *ci* on your branch by hand.
+
+## Measure the speed
+
+`engine/bench/` is a benchmark of the run core. It runs nine flows, among them a PID on a Modelica motor, a chain of 22 blocks, and discrete blocks with several sample times. Use it when you change a solver, the sorting of a flow, or how a step is computed.
+
+```sh
+scripts/bench.sh                                                      # everything
+NATIVE_ONLY=1 scripts/bench.sh --fixture block-chain --solver rk4     # one flow
+```
+
+Each flow runs seven times, for 60 simulated seconds, as native code and as WebAssembly. You get a table with the median time of each, their ratio, and whether both gave the same bits. The aim is that WebAssembly takes at most 1.5 times as long.
+
+### Check that the results stayed the same
+
+A faster engine should still compute the same numbers. The benchmark can write a *digest* of each run, a short number made from all its results. Two runs with the same digest gave the same results, to the last bit.
+
+```sh
+engine/build/bench/paperboat_bench engine/bench --write /tmp/before.txt   # before your change
+engine/build/bench/paperboat_bench engine/bench --check /tmp/before.txt   # after it
+```
+
+Compare native builds only on one computer, because their last digits depend on the compiler. The digests of WebAssembly are the same everywhere, so they lie in the repository, in `engine/bench/identity.txt`. The test `bench_identity` compares them.
+
+### When the results change on purpose
+
+Two files in the repository change then, in the same pull request, and its text says why:
+
+- **`engine/bench/identity.txt`:** write it again with `--write`, with the benchmark running under Wasmtime. `scripts/bench.sh` shows how to start it there.
+- **`engine/bench/results/pid-position.pbr`:** the results file of one of these runs, which the tests read. A run on GitHub makes the new one. Take it from the artifact *station-host-results* of the job *Stations in paperboat-station*.
+
+## After you change a text
+
+Some files in the repository are made from others. Make them again after a change, and commit them with it. A pull request fails when one is out of date.
+
+| What you changed | What to run |
+| --- | --- |
+| A key, a menu, a command, a setting, a message or a [[technical/results-and-servers#help-ids-and-messages\|help id]] | `npm run docs:export` |
+| The `doc.md` of a built-in block, its ports or its params | `npm run docs:blocks -- --engine engine/build/tools/paperboat-catalog` |
+| A message of the protocol, in `protocol/schema/` | `python3 protocol/gen_ts.py` |
+
+A new block, or a block with another name, needs the first two. For a toolkit in a repository of its own, `npm run docs:toolkits` makes the same pages, as a hub.
+
+This guide is the hub `docs/` in the repository. [Write docs](pb:paperboat/develop/writing-docs) in the Paperboat guide shows how to correct a page and look at it.
+
+In its own help and messages the engine names `simplicial <command>`, because `paperboat` knows only the commands that `commands.toml` lists.
 
 ## See also
 
-- [[technical/architecture]]
+- **For developers:** [[technical/architecture|Architecture]], [[technical/page-server|Page server]], [[technical/toolkit-plugins|Toolkit plugins]]
+- **In the repository:** [ARCHITECTURE.md](https://github.com/paperboatlab/simplicial/blob/main/ARCHITECTURE.md), the map of the code, and [scripts/README.md](https://github.com/paperboatlab/simplicial/blob/main/scripts/README.md), every script
+- **Paperboat:** [Build from source](pb:paperboat/develop/building), [Write docs](pb:paperboat/develop/writing-docs)
