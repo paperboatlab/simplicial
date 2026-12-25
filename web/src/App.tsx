@@ -106,7 +106,7 @@ import {
   type FlowItem,
 } from "./stationPage.ts";
 import { importedWhere, readPicked, stationInHub, stationWords, type Picked } from "./importFlow.ts";
-import { bindable, liveOf, renamedIn } from "./variableEdits.ts";
+import { bindable, liveOf, renamedIn, renamedObjects, restoredObjects, usedAnew } from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
 import { StationPanel, useStationView } from "./station/StationPanel.tsx";
 import {
@@ -655,6 +655,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     () => original && { ...original, flow: readReplaced(original.flow, state.blocks) },
     [original, state.blocks],
   );
+  /** New variables for the station, with its objects when a rename changed them or they use a name that is new. It
+   *  checks each against the other, so it has both names while the objects change. */
+  const sendVariables = (variables: typeof state.variables, objects = state.station) => {
+    if (!objects || (objects === state.station && !usedAnew(objects, state.variables, variables)))
+      return send({ type: "variables.set", variables });
+    const old = state.variables.filter((v) => !variables.some((x) => x.name === v.name));
+    send({ type: "variables.set", variables: [...variables, ...old] });
+    send({ type: "station.set", station: objects });
+    if (old.length) send({ type: "variables.set", variables });
+  };
   const localProject = useProject(
     state.engine,
     rootOf(file) ?? (wsKnown ? (rootOf(ws) ?? null) : undefined),
@@ -675,11 +685,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     },
     asRead,
     {
-      view: { nodes, edges, variables: state.variables },
+      view: { nodes, edges, variables: state.variables, station: state.station },
       restore: (next) => {
         setNodes(next.nodes);
         setEdges(next.edges);
-        if (next.variables !== state.variables) send({ type: "variables.set", variables: next.variables });
+        if (next.variables !== state.variables)
+          sendVariables(next.variables, restoredObjects(state.station, next.station, state.variables, next.variables));
       },
       locked: !!lock,
       behind: stationInFront({ mode, page: shownPage }),
@@ -2488,25 +2499,33 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   try {
                     renameDefinitions(state.variables, from, to, live);
                     renamedIn(nodes, from, to, live);
+                    if (!liveFlow) renamedObjects(state.station, from, to, live);
                     return "";
                   } catch (e) {
                     return e instanceof Error ? e.message : String(e);
                   }
                 }}
                 onChange={(variables, rename) => {
-                  if (liveFlow && variables.length < state.variables.length) {
+                  if (variables.length < state.variables.length) {
                     try {
                       for (const { name } of state.variables)
                         if (!variables.some((v) => v.name === name)) {
-                          renameDefinitions(variables, name);
-                          renameBindings(project.view.flow, name);
+                          renamedObjects(state.station, name);
+                          if (liveFlow) {
+                            renameDefinitions(variables, name);
+                            renameBindings(project.view.flow, name);
+                          }
                         }
                     } catch (error) {
                       return failed("simplicial.msg.not-saved", error, { name: fileName });
                     }
                   }
                   if (rename) setNodes(renamedIn(nodes, rename.from, rename.to, live));
-                  send({ type: "variables.set", variables });
+                  // a live flow doesn't share the station's objects: each window's stay as they are
+                  sendVariables(
+                    variables,
+                    rename && !liveFlow ? renamedObjects(state.station, rename.from, rename.to, live) : state.station,
+                  );
                 }}
                 starter={state.starter.variables}
                 changed={changedVars}

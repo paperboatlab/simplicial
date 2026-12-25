@@ -3,7 +3,7 @@ import { freeName, refersTo, renameRef } from "@paperboatlab/ui/canvas";
 import { isBlock, type FlowNode } from "./flow/flowModel.ts";
 import { toGraph } from "./flow/flowGraph.ts";
 import { renameBindings, renameDefinitions } from "./flow/variableBindings.ts";
-import type { Variable, Variables } from "./protocol.ts";
+import type { ParamValue, Station, Variable, Variables } from "./protocol.ts";
 
 export { renameRef };
 
@@ -28,6 +28,55 @@ export function renamedIn(nodes: FlowNode[], from: string, to: string, others?: 
     const values = groups.get(n.id) ?? n.data.values;
     return values === n.data.values ? n : { ...n, data: { ...n.data, values } };
   });
+}
+
+/** The station with what `change` makes of each object property's value; the same station when nothing differs. */
+function withProps(station: Station | null, change: (value: ParamValue, id: string, key: string) => ParamValue) {
+  if (!station) return station;
+  const objects = station.objects.map((o) => {
+    const entries = Object.entries(o.props ?? {});
+    const next = entries.map(([key, value]) => [key, change(value, o.id, key)] as const);
+    return next.every(([, value], i) => value === entries[i][1]) ? o : { ...o, props: Object.fromEntries(next) };
+  });
+  return objects.every((o, i) => o === station.objects[i]) ? station : { ...station, objects };
+}
+
+/** renamedIn for the station's objects, whose properties have no scopes. With no `to`, a removal: refused while a
+ *  property uses the variable, in the words a block's param has. */
+export function renamedObjects(station: Station | null, from: string, to?: string, others: Variables = []) {
+  return withProps(station, (value) => {
+    if (to && others.some((v) => v.name === to) && refersTo(value, to))
+      throw new Error(`The flow already uses "${to}". Choose another name.`);
+    if (!refersTo(value, from)) return value;
+    if (!to) throw new Error(`The flow still uses "${from}". Change its bindings first.`);
+    return renameRef(value, from, to);
+  });
+}
+
+/** Undo or Redo takes the variables from `list` to `next`, and `then` are the objects of the step it goes to. Changes on
+ *  the Station page are no steps, so only a rename goes back: a property that differs from the step's by that alone
+ *  takes the step's value. */
+export function restoredObjects(now: Station | null, then: Station | null, list: Variables, next: Variables) {
+  const gone = list.filter((v) => !next.some((x) => x.name === v.name));
+  const come = next.filter((v) => !list.some((x) => x.name === v.name));
+  if (gone.length !== 1 || come.length !== 1) return now;
+  const [from, to] = [gone[0].name, come[0].name];
+  const were = new Map(then?.objects.map((o) => [o.id, o.props]));
+  const same = (a: ParamValue, b: ParamValue) => JSON.stringify(a) === JSON.stringify(b);
+  return withProps(now, (value, id, key) => {
+    const was = were.get(id)?.[key];
+    if (was === undefined || same(was, value)) return value;
+    return same(renameRef(value, from, to), was) || same(renameRef(was, to, from), value) ? was : value;
+  });
+}
+
+/** Whether a property of the station's objects uses a variable that `list` has and `old` didn't, by name and type: the
+ *  station may have refused that property before, and is told its objects again. */
+export function usedAnew(station: Station | null, old: Variables, list: Variables): boolean {
+  const fresh = list.filter((v) => !old.some((x) => x.name === v.name && x.type === v.type));
+  return !!station?.objects.some((o) =>
+    Object.values(o.props ?? {}).some((value) => fresh.some((v) => refersTo(value, v.name))),
+  );
 }
 
 /** A list with one variable changed: a rename also rewrites the formulas that use it. */

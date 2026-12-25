@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeNode, type BlockNode } from "../src/flow/flowModel.ts";
-import type { BlockDef, Variables } from "../src/protocol.ts";
-import { newVariable, renamedIn, renameRef, withVariable } from "../src/variableEdits.ts";
+import type { BlockDef, ParamValue, Station, Variables } from "../src/protocol.ts";
+import { diff } from "../src/project.ts";
+import {
+  newVariable,
+  renamedIn,
+  renamedObjects,
+  renameRef,
+  restoredObjects,
+  usedAnew,
+  withVariable,
+} from "../src/variableEdits.ts";
 
 test("a new variable takes a free name; a rename follows into formulas and bound params", () => {
   const list: Variables = [
@@ -39,4 +48,61 @@ test("a rename rebinds the blocks that use the variable; the others stay the sam
   assert.equal(b, plain);
   assert.deepEqual(c.data.params, { k: { expr: "mass * 2" } });
   assert.deepEqual(bound.data.params, { k: { var: "x" } }); // the old nodes untouched
+});
+
+const bound = (props: Record<string, ParamValue>): Station => ({
+  objects: [
+    { id: "cart", type: "cart", props },
+    { id: "rail", type: "rail", props: { length: 2 } },
+  ],
+});
+const named = (...names: string[]): Variables => names.map((name) => ({ name, type: "number", value: 1 }));
+
+test("a rename follows into the station objects; a variable one uses can't be removed", () => {
+  const station = bound({ mass: { var: "m" }, damping: { expr: "m / 10" }, colour: "red" });
+  const renamed = renamedObjects(station, "m", "weight") as Station;
+  assert.deepEqual(renamed.objects[0].props, {
+    mass: { var: "weight" },
+    damping: { expr: "weight / 10" },
+    colour: "red",
+  });
+  assert.equal(renamed.objects[1], station.objects[1]);
+  assert.equal(renamedObjects(station, "g", "gravity"), station);
+  assert.equal(renamedObjects(station, "g"), station);
+  assert.equal(renamedObjects(null, "m", "weight"), null);
+  assert.throws(() => renamedObjects(station, "m"), /^Error: The flow still uses "m"\. Change its bindings first\.$/);
+  // a live variable's name that a property uses is taken, as for a block's param
+  assert.throws(() => renamedObjects(station, "g", "m", named("m")), /already uses "m"/);
+  // the station binds the property itself: the flow gets an override with the new name
+  const starter = { station, variables: named("m") };
+  assert.deepEqual(diff(starter, { station: renamed, variables: named("weight") }).overrides, {
+    objects: { cart: { props: { mass: { var: "weight" }, damping: { expr: "weight / 10" } } } },
+  });
+});
+
+test("Undo and Redo take a rename back in the station objects, and nothing else there", () => {
+  // `mass` used the new name before the rename, `both` the old one beside it
+  const before = bound({ k: { var: "m" }, mass: { var: "weight" }, both: { expr: "m + weight" }, colour: "red" });
+  const after = renamedObjects(before, "m", "weight") as Station;
+  // then the Station page changed another property and bound one more
+  const later: Station = {
+    objects: [{ ...after.objects[0], props: { ...after.objects[0].props, colour: "blue" } }, after.objects[1]],
+  };
+  const undone = restoredObjects(later, before, named("weight"), named("m")) as Station;
+  assert.deepEqual(undone.objects[0].props, { ...before.objects[0].props, colour: "blue" });
+  const redone = restoredObjects(undone, later, named("m"), named("weight")) as Station;
+  assert.deepEqual(redone.objects[0].props, later.objects[0].props);
+  // a step that is no rename leaves the station as it is
+  assert.equal(restoredObjects(later, before, named("weight", "g"), named("weight")), later);
+  assert.equal(restoredObjects(later, before, named("weight"), named("weight")), later);
+});
+
+test("the station is told its objects again when a name they use is new", () => {
+  const station = bound({ mass: { var: "m" } });
+  assert.equal(usedAnew(station, [], named("m")), true);
+  assert.equal(usedAnew(station, named("x"), named("m")), true);
+  assert.equal(usedAnew(station, [{ name: "m", type: "text", value: "" }], named("m")), true);
+  assert.equal(usedAnew(station, named("m"), [{ name: "m", type: "number", value: 7 }]), false);
+  assert.equal(usedAnew(station, [], named("x")), false);
+  assert.equal(usedAnew(null, [], named("m")), false);
 });

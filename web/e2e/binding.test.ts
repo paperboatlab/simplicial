@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { choose, missing, type Page, startApp, tempDir, testEnv } from "./harness.ts";
-import { HOST, skip as noStation } from "./stationFixture.ts";
+import { HOST, skip as noStation, STATION_SOURCE } from "./stationFixture.ts";
 
 const CTRL = 2;
 const node = (id: string, type: string, x: number, y: number, params = {}) => ({ id, type, params, pos: [x, y] });
@@ -553,6 +553,137 @@ test("on the Station page a variable's name opens the same: Show leads to it, Un
     await mouse(props.key("Unbind"));
     await until("no longer bound", `!${props.name}`);
     assert.equal(await run(props.text), "part.stl", "the variable's value, not the property's default");
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("a rename reaches the station objects, Ctrl Z takes it back, and what one uses stays", {
+  skip: noStation,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("station-rename");
+  const folder = path.join(tmp, "flows");
+  fs.mkdirSync(folder);
+  // a station that binds k to a variable of its own
+  const descriptor = path.join(tmp, "descriptor.toml");
+  const own = '\n[[variables]]\nname = "gain"\ntype = "number"\nvalue = 1.0\n';
+  const source = fs.readFileSync(path.join(STATION_SOURCE, "descriptor.toml"), "utf8");
+  fs.writeFileSync(descriptor, source.replace("props = { k = 1.0 }", 'props = { k = { var = "gain" } }') + own);
+  // and a flow that binds mesh to a name no variable has
+  const file = path.join(folder, "rig.psf");
+  save(file, {
+    station: { name: "tiny" },
+    overrides: { objects: { "tiny-1": { props: { mesh: { var: "part" } } } } },
+    flow: { nodes: [node("tiny-1", "tiny", 0, 0)], edges: [] },
+  });
+  const station = { bin: HOST, args: ["--descriptor", descriptor] };
+  const app = await startApp(tmp, { folder, env: testEnv(tmp), station });
+  const { page } = app;
+  try {
+    const { cmd, run, until, mouse, key, settled, click } = page;
+    // what the station refuses, as it says it
+    await cmd("Page.addScriptToEvaluateOnNewDocument", {
+      source: `window.__refused = []; window.WebSocket = class extends WebSocket {
+        constructor(...a) {
+          super(...a);
+          this.addEventListener("message", (e) => {
+            if (typeof e.data !== "string") return;
+            const m = JSON.parse(e.data);
+            if (m.error || String(m.text ?? "").startsWith("invalid ")) window.__refused.push(m.error ?? m.text);
+          });
+        }
+      };`,
+    });
+    await cmd("Page.navigate", { url: app.url("rig.psf") });
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`, 40_000);
+    await key("1", "Digit1", 49, 1); // Alt 1: the Station
+    await settled();
+    await mouse(
+      `[...document.querySelectorAll(".pg-station .seg button")].find((b) => b.textContent.trim() === "Graph")`,
+    );
+    const object = `document.querySelector('.pg-station .react-flow__node[data-id="tiny-1"]')`;
+    await until("the object's card", object);
+    await key("2", "Digit2", 50, 1); // back to the Flow, where Undo is
+    await settled();
+
+    /** What the object's properties are bound to, and the variables there are. */
+    // a number shows its variable's name in its field, a text on a key beside it
+    const k = `${object}.querySelector('input[aria-label="k"]')?.value`;
+    const mesh = `${object}.querySelector(".param-bound")?.textContent`;
+    const look = `[[${k}, ${mesh}].join(), [...document.querySelectorAll(".var-row-name b")].map((b) => b.textContent).join()]`;
+    const is = async (bound: string, variables: string) => {
+      const want = JSON.stringify([bound, variables]);
+      await until(`${bound} of ${variables}`, `JSON.stringify(${look}) === ${JSON.stringify(want)}`);
+      await settled();
+    };
+    const refused = () => run<string[]>(`window.__refused.splice(0)`);
+    const field = (i: number) => `document.querySelectorAll(".vedit input")[${i}]`;
+    const fill = async (i: number, text: string) => {
+      await mouse(field(i));
+      await run(`${field(i)}.select()`);
+      await cmd("Input.insertText", { text });
+      await key("Enter", "Enter", 13);
+      await settled();
+    };
+    const openRow = async (name: string) => {
+      if (!(await run(`${field(0)}?.value === "${name}"`)))
+        await mouse(
+          `[...document.querySelectorAll(".var-row-head")].find((h) => h.querySelector("b").textContent === "${name}")`,
+        );
+      await until(`${name}'s fields`, `${field(0)}?.value === "${name}"`);
+    };
+    const rename = async (from: string, to: string) => {
+      await openRow(from);
+      await fill(0, to);
+    };
+    const undo = async (redo = false) => {
+      await run(`document.activeElement?.blur()`);
+      await key("z", "KeyZ", 90, redo ? CTRL | 8 : CTRL);
+      await settled();
+    };
+
+    await is("gain,part", "gain"); // mesh is bound to a name that no variable has
+    assert.match((await refused()).join(), /unknown variable "part"/);
+    // a new variable takes the name the property uses: the station, which refused it, takes it now
+    await click(`.panel[aria-label="Variables"] .key`, "Variable");
+    await rename("x", "part");
+    await openRow("part");
+    await choose(page, "Type", "text");
+    await is("gain,part", "gain,part");
+    await openRow("part");
+    await fill(1, "part.stl");
+    await refused(); // what it said while the new variable was still a number
+
+    await rename("part", "piece");
+    await is("gain,piece", "gain,piece");
+    await undo();
+    await is("gain,part", "gain,part");
+    await undo(true);
+    await is("gain,piece", "gain,piece");
+    // the property the station binds itself: the flow gets an override
+    await rename("gain", "stiffness");
+    await is("stiffness,piece", "stiffness,piece");
+    assert.deepEqual(await refused(), [], "the station took each rename and its undo");
+
+    await openRow("piece");
+    await mouse(`document.querySelector('.vedit [aria-label="Remove piece"]')`);
+    await until(
+      "why it stays",
+      `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes('The flow still uses "piece". Change its bindings first.'))`,
+    );
+    await is("stiffness,piece", "stiffness,piece");
+
+    await run(`document.activeElement?.blur()`);
+    await key("s", "KeyS", 83, CTRL);
+    await until("saved", `!document.querySelector(".pg-flow .sum")?.textContent.includes("•")`);
+    for (let i = 0; i < 100 && !fs.readFileSync(file, "utf8").includes("stiffness"); i++)
+      await new Promise((done) => setTimeout(done, 100));
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).overrides.objects["tiny-1"].props, {
+      k: { var: "stiffness" },
+      mesh: { var: "piece" },
+    });
     assert.deepEqual(page.errors, []);
   } finally {
     await app.stop();
