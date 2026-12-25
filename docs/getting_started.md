@@ -1,5 +1,5 @@
 ---
-help: ["simplicial.panel.example-banner#examples", "simplicial.dialog.copy-example#examples", "simplicial.dialog.example-offer#examples", "simplicial.page.start#files", "simplicial.dialog.open#files", "simplicial.dialog.open-file#files", "simplicial.dialog.open-folder#files", "simplicial.dialog.choose-folder#files", "simplicial.dialog.open-from-hub#files", "simplicial.dialog.save-to-hub#files", "simplicial.dialog.unsaved#files", "simplicial.dialog.flow-station#a-flow-and-its-station", "simplicial.dialog.find-station#a-flow-and-its-station", "simplicial.dialog.review#a-flow-and-its-station", "simplicial.dialog.server-gone#when-simplicial-stops"]
+help: ["simplicial.panel.example-banner#examples", "simplicial.dialog.copy-example#examples", "simplicial.dialog.example-offer#examples", "simplicial.page.start#files", "simplicial.dialog.open#files", "simplicial.dialog.open-file#files", "simplicial.dialog.open-folder#files", "simplicial.dialog.choose-folder#files", "simplicial.dialog.open-from-hub#files", "simplicial.dialog.save-to-hub#files", "simplicial.dialog.unsaved#files", "simplicial.dialog.trash#files", "simplicial.dialog.flow-station#a-flow-and-its-station", "simplicial.dialog.find-station#a-flow-and-its-station", "simplicial.dialog.review#a-flow-and-its-station", "simplicial.dialog.server-gone#when-simplicial-stops"]
 ---
 
 # Getting started
@@ -45,6 +45,7 @@ Simplicial works in a **workspace**: a folder on this computer, or a Malachite h
 - **Outside a hub**, Open file… asks: a local file, or Connect to a hub… (without Malachite there are no hubs, and it goes straight to the local file). In a Paperboat window the local file, a folder and Save as… are your system's dialogs; in a browser you type the path, and Save as… downloads.
 - A file opened from **outside the workspace** switches to its folder, or to the hub that holds it.
 - **Closing** a flow with changes not saved asks first: Save, Don't save, or Cancel. From 0.4.1 an empty untitled flow asks nothing ({kbd}`Ctrl W`, then Open folder…), and a flow another app opened here (from Malachite or Julix) isn't marked changed.
+- **Deleting** a file or a folder in Files ({kbd}`Delete`, or **Move to trash** in its menu) moves it to the hub's or folder's trash. Undo brings it back at once; **Trash** lists what is there, to restore or to delete forever.
 - **Saving** writes only into the folder or hub this window has open; a save anywhere else is refused, and says to open that folder or hub first (from 0.4.1; Screenshot and annotate's **Save…** too).
 
 The theme (Light, Dark or System, in {menu}`Settings > General` or {menu}`View > Theme`), the interface scale (Compact, Default or Large, in {menu}`Settings > General`) and Recent are kept in `$PAPERBOAT_HOME` (`recent.json`, `settings.json`) for every Paperboat app: a theme or scale picked here is the one every app starts in.

@@ -1035,7 +1035,7 @@ TEST_CASE(
   std::lock_guard l(m);
   CHECK(told == std::vector<json>{json::object({{"event", "list.changed"}})});
   REQUIRE(got.size() == 1);
-  CHECK(got[0]["added"] == json{{{"name", "mpc"}, {"version", "0.1.2"}}});
+  CHECK(got[0]["added"] == json{{{"kind", "toolkit"}, {"name", "mpc"}, {"version", "0.1.2"}}});
   CHECK(got[0]["from"] == "terminal");
   fs::remove_all(dir);
 }
