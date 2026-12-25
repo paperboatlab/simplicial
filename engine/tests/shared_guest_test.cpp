@@ -672,7 +672,7 @@ TEST_CASE("what a shared hub reads and saves is beneath the hub") {
   const auto before = everything_in(outside);
 
   const std::string q = "?hub=lab&path=rigs%2F";
-  int read = 0, saved = 0;
+  int read = 0, written = 0, saved = 0;
   {
     const ChangePlaces places(shared.hub, "rigs", "away");
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
@@ -683,12 +683,13 @@ TEST_CASE("what a shared hub reads and saves is beneath the hub") {
         REQUIRE(got.body.find("elsewhere") == std::string::npos);
         read += got.status == 200;
       }
-      saved += shared.write("rigs%2Fsaved.psf").status == 200;
+      written += shared.write("rigs%2Fsaved.psf").status == 200;
       if (i % 4 == 0) saved += shared.save("rigs%2Fsaved.pbr", R"(,"replace":true)").status == 200;
     }
     CHECK(places.times > 100);
   }
   CHECK(read > 0);
+  CHECK(written > 0);
   CHECK(saved > 0);
   CHECK(everything_in(outside) == before);
   CHECK(read_all(shared.hub / "rigs" / "arm.psf") == kFlow);
