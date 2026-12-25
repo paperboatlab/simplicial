@@ -582,6 +582,31 @@ test("in Commander, where the Flow is short, both plots are seen whole", {
   }
 });
 
+test("in Commander the legend of the sample times stays on the canvas while Tune is open", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a } = await opened(t, flow(motor({ kp: 0.4, ki: 0.8 }), LOOP));
+  await a.getByText("Commander", { exact: true }).click();
+  await a.locator(".menubar .menu-title").filter({ hasText: "View" }).click();
+  await a.locator(".menu .menu-item").filter({ hasText: "Sample times" }).click();
+  const legend = a.getByRole("note", { name: "Sample times" });
+  await legend.waitFor();
+  // from the canvas's top right corner
+  const corner = () =>
+    legend.evaluate((e) => {
+      const own = e.getBoundingClientRect(),
+        canvas = document.querySelector(".pg-flow .flow-canvas")!.getBoundingClientRect();
+      return [own.top - canvas.top, canvas.right - own.right].map(Math.round);
+    });
+  assert.deepEqual(await corner(), [12, 12]);
+  await fromBar(a);
+  await slider(a, "Speed").waitFor();
+  await a.waitForTimeout(400);
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/legend.png` });
+  assert.deepEqual(await corner(), [12, 12]);
+});
+
 test("after a reload during your own run, Measure says why it can't be pressed", {
   skip: missing,
   timeout: 120_000,

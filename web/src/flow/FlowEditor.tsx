@@ -37,6 +37,7 @@ import {
   useState,
   type Dispatch,
   type MutableRefObject,
+  type ReactNode,
   type SetStateAction,
 } from "react";
 import type { BlockDef, Connectors, ParamValue, ToolkitStatus } from "../protocol.ts";
@@ -143,6 +144,8 @@ type Props = {
   onSubsystem?: (card: SubsystemCard, at: { x: number; y: number }) => void;
   /** Room left round the flow when it is fitted (clear of the canvas tools and the run notch at its foot). */
   fit: FitViewOptions;
+  /** What lies over the canvas and stays on it: the sample times' legend. */
+  children?: ReactNode;
 };
 
 export function FlowEditor({
@@ -168,6 +171,7 @@ export function FlowEditor({
   onLocate = () => {},
   onSubsystem,
   fit,
+  children,
 }: Props) {
   const states = useContext(RunStates);
   const hoverVar = useContext(Vars).hover;
@@ -574,6 +578,7 @@ export function FlowEditor({
                           </WireDragContext.Provider>
                           {shown.nodes.length === 0 && <EmptyCanvas />}
                           {hint && <DropHint hint={hint} rel={rel} />}
+                          {children}
                         </div>
                       </CommentedOutContext.Provider>
                     </IconWires.Provider>

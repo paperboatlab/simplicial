@@ -118,13 +118,12 @@ export function FlowPanel({
               <Latest.Provider value={latest}>
                 <Vars.Provider value={vars}>
                   <Tune.Provider value={tune}>
-                    <FlowEditor {...editor} />
+                    <FlowEditor {...editor}>{sampleTimes && <SampleTimes times={sampleTimes} />}</FlowEditor>
                   </Tune.Provider>
                 </Vars.Provider>
               </Latest.Provider>
             </OnBlocks.Provider>
           </RunStates.Provider>
-          {sampleTimes && <SampleTimes times={sampleTimes} />}
           {over}
         </div>
       </Panel>
