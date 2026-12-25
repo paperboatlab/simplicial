@@ -114,7 +114,7 @@ const std::map<std::string, json> needs = {
     {"lamp", {{"threshold", 0.0}}},
     {"pid", {{"ki", 2.0}, {"u_min", -0.5}, {"u_max", 0.5}}},
     {"replace", {{"find", "cD"}, {"replace", "-"}}},
-    {"state_space", {{"A", "-1"}, {"B", "1 2"}, {"C", "1"}, {"D", "0 0"}}},
+    {"state_space", {{"A", "-1"}, {"B", "1"}, {"C", "1"}, {"D", "0"}}},
     {"switch", {{"key", "KeyA"}}},
     {"timeout", {{"delay", 100}}},
     {"variable", {{"name", "v"}}},
@@ -146,9 +146,9 @@ const std::map<std::string, std::string> another = {
     {"say.text", "bye"},
     {"split.delimiter", "D"},
     {"state_space.A", "-2"},
-    {"state_space.B", "3 1"},
+    {"state_space.B", "3"},
     {"state_space.C", "2"},
-    {"state_space.D", "1 0"},
+    {"state_space.D", "1"},
     {"state_space.x0", "1"},
     {"sum.signs", "+-"},
     {"switch.key", "KeyB"},
@@ -427,5 +427,21 @@ TEST_CASE("a block's own cvode or ida goes through the jumps of its input") {
         }
         CHECK(off < 1e-4 * size);
       }
+  }
+}
+
+TEST_CASE("a built-in block's curve is drawn open: a closed shape has a side to close it, not a line over the plate") {
+  for (const auto& entry : catalog().entries) {
+    const json& icon = entry.def.view.icon;
+    if (!icon.is_object()) continue;
+    for (const auto& shape : icon.at("g")) {
+      if (shape.at("t") != "poly") continue;
+      const auto& p = shape.at("p");
+      const double x0 = p.front()[0], y0 = p.front()[1], x1 = p.back()[0], y1 = p.back()[1];
+      double lowest = 0;
+      for (const auto& point : p) lowest = std::max(lowest, point[1].get<double>());
+      INFO(entry.def.type << ": use \"line\" for a curve; from its last point a \"poly\" goes back to its first");
+      CHECK((x0 == x1 || (y0 == y1 && y0 == lowest)));
+    }
   }
 }
