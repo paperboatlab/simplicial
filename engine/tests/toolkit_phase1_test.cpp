@@ -234,8 +234,7 @@ TEST_CASE("Base Toolkit: Time and Events") {
     const auto* t = reg.find("base/key_hold");
     REQUIRE(t != nullptr);
     CHECK(t->def.view.compact == true);
-    CHECK(t->def.view.glyph == "⌨");
-    CHECK(t->def.view.value == "{key:key}");
+    CHECK(t->def.view.icon.dump().contains("{key:key}")); // its key, on a cap
 
     auto b = t->make({}, {{"key", "KeyA"}});
     KeySet keys{"KeyA"};

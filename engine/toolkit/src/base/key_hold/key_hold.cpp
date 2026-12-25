@@ -39,7 +39,10 @@ void add_key_hold(Registry& registry) {
   hold.def.outputs = {{.id = "held", .type = "signal"}, {.id = "duration", .type = "signal"}};
   hold.def.description = "Outputs 1 while a key is held, plus the duration in seconds.";
   hold.def.params = {{.id = "key", .default_value = 0.0, .type = "key", .default_text = "Space"}};
-  hold.def.view = {.compact = true, .glyph = "⌨", .value = "{key:key}"};
+  hold.def.view = {
+      .compact = true,
+      .icon = nlohmann::json::parse(
+          R"({"w":1,"h":1,"g":[{"t":"rect","x":5,"y":10,"w":90,"h":50,"corner":"sm"},{"t":"line","p":[[10,50],[90,50]],"weight":"thin"},{"t":"text","x":50,"y":30,"s":"{key:key}","size":12,"font":"mono"},{"t":"line","p":[[10,85],[90,85]],"weight":"thin"},{"t":"line","p":[[10,80],[10,90]]},{"t":"line","p":[[90,80],[90,90]]}]})")};  // Key's cap, and how long it is held
   hold.make = [](const Values&, const Config& config) {
     auto it = config.find("key");
     return std::make_unique<KeyHold>(it == config.end() ? "Space" : key_code(it->second));
