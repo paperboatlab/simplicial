@@ -1,8 +1,8 @@
 # The signal package's blocks that are only definitions: each `use`s the C++ parent
 # signal/generator (f(t) as an expression, waves.cpp) and adds its params and its f.
 # t is the block's input `t` when wired (a step's progress, say), else the run clock.
-# break_at (and break_every) say where f jumps or has a corner, over its params: on the run clock a
-# step of the run's solver ends at each, as at a Pulse's edge, so none is stepped over (#126).
+# break_at (and break_every) say where f jumps, over its params, corner_at where it has a corner: on the
+# run clock a step of the run's solver ends at each, as at a Pulse's edge, so none is stepped over (#126).
 # Embedded in the engine at build time; a station's descriptor can define more the same way.
 
 [[blocks]]
@@ -30,7 +30,7 @@ type = "ramp"
 description = "Rises steadily from a start."
 label = "Ramp"
 params = { start = 0, slope = 1 }
-config = { f = "slope * max(0, t - start)", break_at = "start" }
+config = { f = "slope * max(0, t - start)", corner_at = "start" }
 view = { compact = true, value = "slope {slope}", icon = { w = 1, h = 1, g = [{ t = "line", p = [[10, 80], [90, 80]], stroke = "muted", weight = "thin" }, { t = "line", p = [[10, 15], [10, 80]], stroke = "muted", weight = "thin" }, { t = "line", p = [[10, 75], [25, 75], [85, 20]] }] } }
 
 [[blocks]]
