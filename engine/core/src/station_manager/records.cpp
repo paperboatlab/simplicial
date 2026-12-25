@@ -119,6 +119,13 @@ void StationManager::unregister_running_station(int port) {
   fs::remove(p, ec);
 }
 
+void StationManager::unregister_own_station(int port) {
+  std::string text;
+  if (!read_record(runtime_record_path(port), text)) return;
+  const json doc = json::parse(text, nullptr, false);
+  if (doc.is_object() && doc.value("pid", json()) == platform::current_pid()) unregister_running_station(port);
+}
+
 std::vector<RunningStation> StationManager::list_running_stations() {
   std::vector<RunningStation> result;
   std::vector<int> found_ports;
