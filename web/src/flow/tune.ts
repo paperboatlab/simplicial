@@ -267,8 +267,8 @@ export function swingSpan(last: number, was: number): number {
 /** Where a gain is kept: in the PID; a variable of the flow; a parameter of a subsystem round it, for this one of it. */
 export type Kept =
   | { at: "param"; formula?: string }
-  | { at: "variable"; name: string }
-  | { at: "mask"; group: string; label: string; name: string };
+  | { at: "variable"; name: string; formula?: string }
+  | { at: "mask"; group: string; label: string; name: string; formula?: string };
 
 export function keptAt(nodes: FlowNode[], variables: Variables, id: string, gain: Gain): Kept {
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -277,12 +277,11 @@ export function keptAt(nodes: FlowNode[], variables: Variables, id: string, gain
     isRef(v) ? ("var" in v ? v.var : /^[A-Za-z_]\w*$/.test(v.expr.trim()) ? v.expr.trim() : "") : "";
   let value = pid && isBlock(pid) ? pid.data.params[gain] : undefined;
   if (!isRef(value)) return { at: "param" };
-  const formula = "var" in value ? value.var : value.expr;
-  let found: Kept = { at: "param", formula };
+  const written = (v: ParamValue & object) => ("var" in v ? v.var : v.expr);
+  let found: Kept = { at: "param", formula: written(value) };
   // outwards through the groups, as a run looks a name up (resolveMasks); its value there may name one further out
-  for (let p = pid?.parentId, guard = 0; p && guard < 64; p = byId.get(p)?.parentId, guard++) {
+  for (let p = pid?.parentId, guard = 0; p && guard < 64 && nameOf(value); p = byId.get(p)?.parentId, guard++) {
     const name = nameOf(value);
-    if (!name) return found;
     const group = byId.get(p);
     if (!group || !isFrame(group)) continue;
     const own = group.data.mask?.find((m) => m.name === name);
@@ -292,7 +291,10 @@ export function keptAt(nodes: FlowNode[], variables: Variables, id: string, gain
     if (!isRef(value)) return found;
   }
   const name = nameOf(value);
-  return variables.some((v) => v.name === name) ? { at: "variable", name } : found;
+  const variable = name ? variables.find((v) => v.name === name) : undefined;
+  if (variable) return { at: "variable", name, ...(variable.expr === undefined ? {} : { formula: variable.expr }) };
+  // a subsystem's parameter that is a formula itself, or names none of the flow's: Apply writes over that
+  return found.at === "mask" ? { ...found, formula: written(value as ParamValue & object) } : found;
 }
 
 const placeName = (k: Kept) => (k.at === "param" ? "" : k.at === "variable" ? k.name : `${k.group} ${k.name}`);

@@ -266,7 +266,12 @@ test("Measure is there only for a plant that a run can measure", { skip: missing
   const { a } = await opened(t, { ...tank, flow: { ...tank.flow, edges: wires } });
   await fromBar(a);
   await tune(a).getByText("Nothing is wired into the error e").waitFor();
-  assert.equal(await tune(a).getByRole("button", { name: /^Measure/ }).count(), 0);
+  assert.equal(
+    await tune(a)
+      .getByRole("button", { name: /^Measure/ })
+      .count(),
+    0,
+  );
   assert.equal(await slider(a, "Push").count(), 0);
   assert.doesNotMatch(await tune(a).innerText(), /can measure what it drives|then measures/);
 });

@@ -999,6 +999,11 @@
       "title": "Apply changes {what}"
     },
     {
+      "id": "simplicial.msg.tune-variable-formula",
+      "kind": "message",
+      "title": "Apply replaces the formula of {what}"
+    },
+    {
       "id": "simplicial.msg.tune-formula",
       "kind": "message",
       "title": "Apply replaces {formula}, which gives {gain}, with a number"

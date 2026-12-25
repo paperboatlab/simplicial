@@ -256,8 +256,9 @@ test("a gain that is a variable changes the variable, and the PID keeps its name
   assert.deepEqual(a.kept, [{ at: "variable", name: "g" }, { at: "param" }]);
   assert.deepEqual(a.params, { kp: { var: "g" }, ki: 0.202 });
   assert.deepEqual(a.variables, [{ name: "g", type: "number", value: 0.11 }, VARS[1]]);
-  // one that is a formula itself becomes a number, and the window says that everything with it changes
+  // one that is a formula itself becomes a number, and the window says that its formula goes
   const b = apply({ kp: { expr: " twice " }, ki: 0.8 });
+  assert.deepEqual(b.kept[0], { at: "variable", name: "twice", formula: "g * 2" });
   assert.deepEqual(b.variables[1], { name: "twice", type: "number", value: 0.11 });
 });
 
@@ -292,6 +293,9 @@ test("in a subsystem, its parameter gets it for this one of it, or the variable 
   const b = apply({ kp: { var: "kp" }, ki: 0.8 }, at({ kp: { var: "g" } }) as Graph["groups"]);
   assert.deepEqual(b.kept[0], { at: "variable", name: "g" });
   assert.deepEqual([b.values, b.variables[0].value], [[{ kp: { var: "g" } }], 0.11]);
+  // a parameter that is a formula loses it, which is said too
+  const f = apply({ kp: { var: "kp" }, ki: 0.8 }, at({ kp: { expr: "g / 2" } }) as Graph["groups"]);
+  assert.deepEqual(f.kept[0], { at: "mask", group: "ctl", label: "Controller", name: "kp", formula: "g / 2" });
   // the parameter of this name nearest to the PID is the one meant
   const outer = box({ id: "out", label: "Plant", nodes: [], mask: [{ name: "kp", type: "number", value: 9 }] });
   const inner = { ...at({ kp: { expr: "kp" } })[0], parent: "out" };

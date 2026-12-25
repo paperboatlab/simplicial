@@ -636,6 +636,18 @@
       "fix": "To change this PID alone, type a number for the gain on its card first."
     },
     {
+      "id": "simplicial.msg.tune-variable-formula",
+      "level": "info",
+      "from": "page",
+      "title": "Apply replaces the formula of {what}",
+      "detail": "everything that uses it changes too",
+      "params": {
+        "what": "the variable"
+      },
+      "meaning": "The gain comes from a variable, or from a parameter of the subsystem the PID is in, that is a formula. Apply writes a number in its place.",
+      "fix": "To keep the formula, type a number for the gain on the PID's card first. Ctrl Z brings the formula back."
+    },
+    {
       "id": "simplicial.msg.tune-formula",
       "level": "info",
       "from": "page",

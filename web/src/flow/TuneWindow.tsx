@@ -506,8 +506,15 @@ function Notes({
   else if (readOnly && s.answer?.plant) out.push(readOnly);
   else
     for (const { gain, kept } of list) {
-      if (kept.at === "variable") add(say("simplicial.msg.tune-variable", { what: `the variable ${kept.name}` }));
-      else if (kept.at === "mask") add(say("simplicial.msg.tune-variable", { what: `${kept.name} of ${kept.label}` }));
+      const what =
+        kept.at === "variable"
+          ? `the variable ${kept.name}`
+          : kept.at === "mask"
+            ? `${kept.name} of ${kept.label}`
+            : "";
+      // what others use changes with it; a formula of theirs becomes a number
+      if (what && kept.formula !== undefined) add(say("simplicial.msg.tune-variable-formula", { what }));
+      else if (what) add(say("simplicial.msg.tune-variable", { what }));
       else if (kept.formula) add(say("simplicial.msg.tune-formula", { gain, formula: kept.formula }));
     }
   if (!out.length) return null;
