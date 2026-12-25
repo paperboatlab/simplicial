@@ -6,7 +6,7 @@ A run takes the flow through time. At each step of its clock every block compute
 
 The run settings say how long a run lasts, how large its steps are and which solver computes them. The defaults suit most flows: ten seconds, steps of 0.01 s, a fourth-order Runge–Kutta method. The blocks you can use come in *toolkits*. Ten are built in, and more can be installed.
 
-![The run controls with a Stop key, the time 12 s, the speed 1× and the solver RK4.](../../shots/simplicial-run-running-light.webp)
+![The run controls with a Stop key, the time of the run so far, the speed 1× and the solver RK4.](../../shots/simplicial-run-running-light.webp)
 
 *The run controls at the foot of the window: stop the run (1), see its time (2) and speed (3), and open its settings (4).*
 

@@ -2,7 +2,7 @@
 
 One command makes a station that works: a folder with a little code, a block of its own and a flow that uses it. From there you change it, step by step, into the plant or the program you want. This page makes a station in Python, starts it and changes its block.
 
-![A flow with a Sine, a Number and two blocks called Scale, and below it a wave and the number 6.](../../shots/simplicial-create-a-station-first-run-light.webp)
+![A flow with a Sine, a Constant and two blocks called Scale, and below it a wave and the number 6.](../../shots/simplicial-create-a-station-first-run-light.webp)
 
 *The block **Scale** (1) belongs to the station. It doubles what comes in, so 3 becomes 6 (2).*
 
