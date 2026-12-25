@@ -8,6 +8,8 @@ Simplicial works in one folder at a time. Press {kbd}`Ctrl Shift O` and choose t
 
 Opening a file has the same effect: the folder that holds the file becomes the one you work in. A [hub](pb:paperboat/concepts/hubs) is such a folder too, one that the Paperboat apps and other people can share. [[guides/organise/work-in-a-hub|Work in a hub]] shows what it adds.
 
+When the folder is itself a [[guides/stations/create-a-station|station]], with a `station.toml` in it, the window goes to this station too.
+
 ## Make a flow
 
 Press {kbd}`Ctrl N`. The new flow begins with the starting flow of its [[concepts/flows-and-stations|station]]. On the scratchpad that is a **Sine** wired to a **Graph**; on a station such as the cart-pole it is the whole control loop, ready to run.

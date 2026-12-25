@@ -18,8 +18,8 @@ You need only the built-in blocks. If you have never built a flow, begin with [[
 Start with a valve that stays open:
 
 1. Choose {menu}`File > New flow`. Click the canvas, press {kbd}`Ctrl A` and {kbd}`Delete` to empty it.
-2. Add a **Number**, an **Integrator** and a **Scope** from left to right, and wire them in this order.
-3. Double-click the Number and set its `value` to `0.2`. The valve lets 0.2 litres through each second.
+2. Add a **Constant**, an **Integrator** and a **Scope** from left to right, and wire them in this order.
+3. Double-click the Constant and set its `value` to `0.2`. The valve lets 0.2 litres through each second.
 4. Choose **Commander** at the top right and press {kbd}`Ctrl R`.
 
 The Integrator adds up what flows. After ten seconds, two litres have gone into a bottle that holds half a litre.
@@ -29,7 +29,7 @@ The Integrator adds up what flows. After ten seconds, two litres have gone into 
 The valve should open for half a second and close. In a step flow, a *path* goes from block to block, and a block does its work while the path is in it. Signal blocks become such a block when you group them as a *story*.
 
 1. Add a **Start** at the left and a **Stop** at the right.
-2. Hold {kbd}`Ctrl` and drag a box round the Number and the Integrator. In the bar above them, open **Group** and choose **Story**.
+2. Hold {kbd}`Ctrl` and drag a box round the Constant and the Integrator. In the bar above them, open **Group** and choose **Story**.
 3. Set `seconds` of the story to `0.5`.
 4. Wire `next` of the Start to `in` of the story, and `next` of the story to `in` of the Stop.
 5. Press **open** on the story. Click its name at the top left and type `Pour`. Double-click the pill **Out 1** and name it `Volume`. {kbd}`Alt ↑` takes you back.
@@ -68,11 +68,11 @@ Each time the path comes back to Pour, the volume goes on from where it was. Tha
 
 ## Stop at the mark
 
-Now the valve gets clogged. Open Pour, set the Number to `0.15` and run again. The Console still says *The bottle is full*, with only 0.37 litres in it. The machine has to look instead of counting:
+Now the valve gets clogged. Open Pour, set the Constant to `0.15` and run again. The Console still says *The bottle is full*, with only 0.37 litres in it. The machine has to look instead of counting:
 
 1. Click the Repeat and press {kbd}`Delete`.
 2. Add a **Compare**. Double-click it, set `form` to **step** and `op` to **>=**. It asks a question, and the path leaves by `yes` or by `no`.
-3. Add a **Number** with the value `0.49`. This is the mark, a little below half a litre.
+3. Add a **Constant** with the value `0.49`. This is the mark, a little below half a litre.
 4. Wire them:
 
 | From | To | Why |
@@ -80,7 +80,7 @@ Now the valve gets clogged. Open Pour, set the Number to `0.15` and run again. T
 | Start, `next` | Pour, `in` | A new bottle is empty: pour first |
 | Wait, `next` | Compare, `in` | Then look |
 | Pour, `Volume` | Compare, `a` | What is in the bottle |
-| Number | Compare, `b` | The mark |
+| Constant | Compare, `b` | The mark |
 | Compare, `no` | Pour, `in` | Below the mark: another portion |
 | Compare, `yes` | Say, `in` | At the mark: done |
 

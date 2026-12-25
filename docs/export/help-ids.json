@@ -184,11 +184,6 @@
       "title": "And"
     },
     {
-      "id": "simplicial.block.boolean",
-      "kind": "block",
-      "title": "Boolean"
-    },
-    {
       "id": "simplicial.block.comment",
       "kind": "block",
       "title": "Note"
@@ -201,7 +196,7 @@
     {
       "id": "simplicial.block.constant",
       "kind": "block",
-      "title": "Number"
+      "title": "Constant"
     },
     {
       "id": "simplicial.block.delay",
@@ -262,11 +257,6 @@
       "id": "simplicial.block.or",
       "kind": "block",
       "title": "Or"
-    },
-    {
-      "id": "simplicial.block.text",
-      "kind": "block",
-      "title": "Text"
     },
     {
       "id": "simplicial.block.timeout",
@@ -542,11 +532,6 @@
       "id": "simplicial.block.map-range",
       "kind": "block",
       "title": "Map Range"
-    },
-    {
-      "id": "simplicial.block.matrix-constant",
-      "kind": "block",
-      "title": "Matrix"
     },
     {
       "id": "simplicial.block.min-max",

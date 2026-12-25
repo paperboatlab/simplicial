@@ -116,7 +116,7 @@ Most blocks are small plates with a picture. A double-click opens the card of th
 | The note | Opens a field for notes. The key is dark when there is one |
 | The kind | What the block is: *source*, *fn* for a function, *monitor*, *step*, *linked* for the block of a station object. It also says *running*, *missing*, *// commented* or *// bypass* |
 | **unfold**, **fold** | Puts the card on the canvas in place of the plate, and back. Blocks that it would cover move aside |
-| A param | Its name, its value and its unit. Type a number, the name of a variable, or a formula |
+| A param | Its name, its value and its unit. Type a number, the name of a variable, or a formula. A text that makes the ports of the block, such as the signs of a [[reference/blocks/math/sum\|Sum]], counts when you press {kbd}`Enter` or click outside the card |
 | The name of a variable in a param | Click it for two keys: **Show** goes to the variable, and **Unbind** keeps its value and lets it go |
 
 ## Board
@@ -153,13 +153,13 @@ Task: [[guides/write/use-variables|Use variables]].
 
 ## Run controls
 
-They start and stop a run and play it back. They stand at the foot of the window, folded to one line that says how the run is: *Run*, the time it has reached, a tick with its length, or *failed*. Point at them, or press {kbd}`Ctrl .`, and they open.
+They start and stop a run and play it back. They stand at the foot of the window, folded to one line that says how the run is: *Run*, the time it has reached, a tick with the time at which it ended, or *failed*. Point at them, or press {kbd}`Ctrl .`, and they open.
 
 | Part | What it does |
 | --- | --- |
 | **Run**, **Stop** | {kbd}`Ctrl R` runs the flow, {kbd}`Esc` stops it. Point at a grey **Run** to read why it can't run |
 | The play key | Plays the last run back, or pauses |
-| The time and the line | How far the run is. After it, the moment you look at: drag the point to another one |
+| The time and the line | How far the run is, and how long it goes: your own, or the one of somebody else that you watch. After it, the moment you look at: drag the point to another one |
 | The speed | Of the next run, of the one that goes, or of the replay. **max** is as fast as the computer can, **1×** is real time |
 | The solver and the clock step, such as **RK4 · dt 0.01 s** | Opens the [run settings](#run-settings) |
 | {menu}`⋮` | The length after **for**, **∞** for a run until you stop it, **Loop the replay**, **Run settings…** and **Save results…** |
@@ -183,7 +183,9 @@ Click the name of a block at the start of a line to see the block on the Flow. *
 
 ## Show files
 
-The folder or hub as a tree, over the canvas. {kbd}`Ctrl Shift E` opens it. A click opens a flow or a station, and shows a file of another app. {kbd}`Ctrl` and {kbd}`Shift` with a click choose several files, for **Make a package from these…** in the menu of a right click. The menu {menu}`⋮` at the top closes all folders.
+The folder or hub as a tree, over the canvas. {kbd}`Ctrl Shift E` opens it. A click opens a flow or a station, and shows a file of another app. {kbd}`Ctrl` and {kbd}`Shift` with a click choose several files.
+
+A right click on a file has **Open**, **Make a package from these…** and **Move to trash**. The menu {menu}`⋮` at the top closes all folders, takes back what you deleted, and opens the **[[guides/organise/manage-files#get-back-what-you-deleted|Trash]]**.
 
 Task: [[guides/organise/manage-files|Manage files]].
 

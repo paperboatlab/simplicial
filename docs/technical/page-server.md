@@ -37,6 +37,7 @@ All addresses begin with `/__paperboat/`. A route is asked with `GET` unless its
 | `hubs` | Lists the hubs of this computer |
 | `hub/files` | Lists the files of a hub or folder. A flow comes with the station that it names and the path where this station was found, a package with the name and version of its station |
 | `hub/file` | Reads a `.psf` or `.pss` file. `POST` writes one, or a screenshot into `screenshots/`. With `create=1` it never replaces a file, and with `compare=1` never one that [[technical/page-server#save-a-flow\|has changed]] since the window read it |
+| `hub/trash` | Lists what is in [[technical/page-server#delete-a-file\|the trash]]. `POST` moves a file or a folder there. `hub/trash/restore`, `hub/trash/delete` and `hub/trash/empty` do the rest |
 | `hub/preview` | Gives the bytes of a file for its preview, 20 MiB at most |
 | `results/save` | `POST` makes a results file from a run that is [[technical/results-and-servers#results-files\|still kept]] |
 | `recent`, `settings` | The list of recent files and the settings, which all apps share. `POST` clears the list, or changes the settings that it names |
@@ -65,7 +66,7 @@ All addresses begin with `/__paperboat/`. A route is asked with `GET` unless its
 | `package/check` | `POST` says which toolkits and packages of a list are there |
 | `package/plan` | `POST` says what installing a package would add |
 | `package/install` | `POST` installs a package in the background. `GET` says how far it is |
-| `package/make`, `package/pack` | `POST` makes a package from files of the hub, and packs it into a `.pbpkg` file |
+| `package/make`, `package/pack` | `POST` makes a package from files of the hub, and packs it into a `.pbpkg` file. The answer of `package/make` has `needs`, the toolkits that the subsystems among the files name |
 | `subsystems` | Lists the subsystem files of installed packages, with what they contain |
 | `toolkits` | Lists the [[technical/toolkit-plugins#an-instrument-of-its-own\|web parts of the toolkits]]. The files are at `toolkits/<name>/index.js` and `index.css` |
 | `launcher` | `POST` opens the Launcher on its page Runtimes, or with `page=packages` on Packages |
@@ -116,6 +117,29 @@ If the file no longer has what `before` says, nothing is written. The answer is 
 
 A new text never goes into the file piece by piece. The server writes a hidden file beside it and then puts that in the place of the old one, so a program that syncs the folder never sees half a flow. For this last step it *holds* the file: while `.fill.psf.writing` lies beside `fill.psf`, every other program of Paperboat that wants to write the flow waits.
 
+## Delete a file
+
+A file that you delete in **Show files** goes into a trash: `.paperboat/trash` in a hub, which every app uses, and `.simplicial/trash` in any other folder. The server answers for the folder that the window has open, and for no other.
+
+| Request | Body | Answer |
+| --- | --- | --- |
+| `GET hub/trash` | | `list` with the newest first, and `keep`, how many milliseconds a file stays. It is `null` in a hub that keeps everything |
+| `POST hub/trash` | `{"path": "flows/fill.psf"}` | The `id` of the entry, with its `path` and its `kind`, `file` or `folder` |
+| `POST hub/trash/restore` | `{"id": …}`, and `to` for another place | The `path` where it is now. If the old name is taken, this is a new name beside it |
+| `POST hub/trash/delete` | `{"id": …}` | `{}`. The entry is gone for good |
+| `POST hub/trash/empty` | `{}` | `{}` |
+
+A step that can't be done changes nothing. The status says why:
+
+| Status | Cause |
+| --- | --- |
+| 403 | The path leaves the folder, leads through a link or into a hidden folder. For a guest: it belongs to a package of the hub |
+| 404 | No file is at this path |
+| 409 | Something else is in the way |
+| 410 | The entry isn't in the trash any more |
+
+The code for the trash itself comes from Paperboat, so all apps write it in the same form: `<trash>/<id>/<path>`, with a file `trashed.json` beside it that says where the file was, when it was deleted and by whom.
+
 ## Edit a flow together
 
 When several windows [[guides/share/edit-a-flow-together|edit a flow together]], the server writes the file for them. Each window sends its changes to `hub/live`, with its own id in `window` and one of these words in `route`:
@@ -133,13 +157,15 @@ A window whose version is too old gets the status 409 and the steps that it lack
 
 What another program writes into the file meanwhile counts as one more step, and all windows get it. The session ends with the status 412 only if the file isn't a flow any more, or if its station or its run settings are different: each window has those from the time it opened the flow.
 
-`hub/presence` tells who is in the hub and which flow each person has open. A person who isn't heard of for 15 s counts as away, and is taken off the list after two minutes.
+While the file is in the trash, the server answers a step with the status 410 and writes nothing. The windows keep their changes, and send them when the file is back.
+
+`hub/presence` tells who is in the hub and which flow each person has open. A person who isn't heard of for 15 s counts as away, and is taken off the list after two minutes. If the flow of the window that asks has left its place, the answer has `away` too: `{"trash": <id>}` for a flow in the trash, `{"moved": <path>}` for one that came back under another name, and `{"lost": true}` if nobody knows.
 
 ### Guests
 
 `paperboat share` starts a second page server, for the guests of the hub, and a gateway in front of it. The gateway adds a secret and the name of the guest to each request, and this server refuses every request without the secret.
 
-A guest may use only the routes that are marked for guests in the code. With them, guests read and write the files of the hub, copy examples into it and make packages. They see no hidden files, and can't write into the packages of the hub. Every other route answers *not available in a shared hub*, with the status 403.
+A guest may use only the routes that are marked for guests in the code. With them, guests read, write and delete the files of the hub, copy examples into it and make packages. They see no hidden files, and can't change the packages of the hub. Every other route answers *not available in a shared hub*, with the status 403.
 
 ## Add a route
 
@@ -166,6 +192,7 @@ The rest is up to your function:
 | `hub_routes.cpp` | The table of routes, hubs, files, results and examples |
 | `workspace_routes.cpp`, `station_routes.cpp`, `package_routes.cpp` | The open folder and the settings, stations, packages |
 | `live_flow.cpp` | Editing together |
+| `trash_routes.cpp` | The trash |
 | `page_state.cpp`, `http.cpp` | The guards, the paths of guests, the checks of the headers |
 
 ## See also

@@ -32,7 +32,7 @@ The result that the starting flow should have stands in the file `expected.json`
 $ paperboat check tank
 station "tank" (0.1.0, python):
   [ok] manifest: format 0, descriptor.toml, python (0.09s)
-  [ok] catalog: 59 blocks, 1 station objects (4.95s)
+  [ok] catalog: 57 blocks, 1 station objects (4.95s)
   [ok] smoke: protocol smoke test passed on port 18765 (6.24s)
   [ok] golden: expected.json matched (4.57s)
 [ok] station verification passed (all steps)

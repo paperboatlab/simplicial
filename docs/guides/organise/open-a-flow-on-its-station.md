@@ -17,6 +17,8 @@ The examples use a hub, **Furuta Lab**, with two stations and their flows:
 
 **Switch** starts the tank and opens the flow in this window. **New window** leaves the cart-pole as it is and opens the flow beside it.
 
+If both stations have the same name, the question gives their versions too, such as *tank 0.2.0* and *tank 0.1.0*. Two copies of one version are told apart by the places where they lie.
+
 ## The station has moved
 
 Somebody has tidied up, and `cart-pole.pst` now lies in `models`. Simplicial looks in these places, one after the other:
@@ -29,6 +31,8 @@ Somebody has tidied up, and `cart-pole.pst` now lies in `models`. Simplicial loo
 If there are several of that name, it takes the version the flow was made on, or else the newest. So the flow opens, and a notification says what happened: *Found cart-pole at models/cart-pole.pst; the flow pointed to ../stations/cart-pole.pst.* Press **Save** on it, and the flow remembers the new place.
 
 In a terminal, `paperboat run` and `paperboat open` look in the same places. For a flow that lies in no hub, the second place is the folder that the flow is in.
+
+A station that you pack or export again, under the same name and in the same place, is still the station of its flows. They open on the new one without a question.
 
 ## The station can't be found
 
@@ -43,7 +47,7 @@ In a terminal, `paperboat run` and `paperboat open` look in the same places. For
 
 This is what you see when somebody sent you a flow and forgot the station. Ask for the `.pst` file, put it into the folder or hub, and open the flow again. In a hub there is also **Find the station…**, for a station that has got another name since: pick its `.pst`, and confirm with **Use it**.
 
-**Open without a station** shows the flow only to look at. Simplicial doesn't know its blocks then: they are drawn in red and marked *missing*, and nothing runs. The window stays like this for the next flow too. To work again, choose the station with {menu}`Run > Choose a station…`.
+**Open without a station** shows the flow only to look at. Simplicial doesn't know its blocks then: they are drawn in red and marked *missing*, and nothing runs. The next flow that you open goes to its own station again.
 
 ## The station has changed
 
@@ -71,7 +75,7 @@ If you close a notification too early, the bell at the top right still has it, w
 | The station doesn't start | The waiting page says why. **Show log** has the details, and **Retry** starts it again. |
 | *Open balance on 02-cart-pole-cpp?* | The station calls itself something else than its package does. A C++ station has its name in `main.cpp` and in `station.toml`: make them equal. **Open on this station** works meanwhile. |
 | *tank is an unpackaged station* | You are a guest in a shared hub, and the station is a folder there, which only its host can use. [[guides/share/work-in-a-shared-hub\|Work in a shared hub]] says what the host can do. |
-| All blocks are red and marked *missing* | The window has no station. Choose one with {menu}`Run > Choose a station…`. |
+| All blocks are red and marked *missing* | You opened the flow without its station. Open it again when the station is there, or choose one with {menu}`Run > Choose a station…`. |
 
 ## See also
 

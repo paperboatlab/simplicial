@@ -209,10 +209,11 @@ The types are `number`, `boolean`, `text`, `enum`, `file`, `key`, `matrix` and `
 | `glyph` | Up to about three characters | What stands on the plate, such as `"≥1"` |
 | `value` | Text such as `"{min}…{max}"` | What stands beside the name under the plate. A name in braces shows that param |
 | `icon` | A table | A drawing in place of the glyph. [[reference/cpp-api#the-look-of-a-block\|The look of a block]] lists its shapes |
+| `shows` | The name of a param | The plate draws the value of this param in place of the glyph or the icon |
 
 ### Objects with other values: `[[objects]]`
 
-An `[[objects]]` table does the same for an object, one of your code or one that comes with a toolkit. It takes `use`, `type`, `label`, `description`, `defaults`, `units` and `view`.
+An `[[objects]]` table does the same for an object, one of your code or one that comes with a toolkit. It takes `use`, `type`, `label`, `description`, `defaults`, `units` and `view`. The `label` also names the block that stands for the object in a flow.
 
 ### Variables: `[[variables]]`
 

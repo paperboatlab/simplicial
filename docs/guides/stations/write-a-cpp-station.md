@@ -165,7 +165,7 @@ A tank fills slowly, so give the run two minutes. In a C++ station, the run and 
 
 Start the station with `paperboat run tank`. Paperboat compiles it first, which takes about half a minute. Then choose **tank** in the window and press {kbd}`Ctrl R`. The water rises quickly at first, then slower and slower. After two minutes it stands at 0.81 m, where as much runs out as comes in.
 
-Now set the Number to `0.4` and run again. Half the water gives a quarter of the level, 0.20 m, because the outflow grows with the square root of the level:
+Now set the Constant to `0.4` and run again. Half the water gives a quarter of the level, 0.20 m, because the outflow grows with the square root of the level:
 
 ![[guides/stations/fill.csv]]
 

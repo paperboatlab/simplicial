@@ -50,6 +50,9 @@ In the file, a signal has the name of the block that recorded it, and of the inp
 
 The file is a zip with a table of numbers in it, so any program that reads CSV can use it, also without Paperboat.
 
+> [!warning] Keep passwords out of your flows
+> The file holds the whole flow, so whoever gets the file can read every text in it. A key, a token or a password is written as `[removed]` in the list of settings and in the messages, but it still stands in the copy of the flow.
+
 ## Troubleshooting
 
 | Problem | Cause and fix |

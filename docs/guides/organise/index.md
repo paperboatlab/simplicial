@@ -37,7 +37,7 @@ You work in a *folder*, or in a *hub*. A hub is a folder that the Paperboat apps
 ```
 
 - [[guides/organise/work-in-a-hub|Work in a hub]]: keep flows, stations and results in one project that all apps share
-- [[guides/organise/manage-files|Manage files]]: find, rename, move and delete the files of a project
+- [[guides/organise/manage-files|Manage files]]: find, open and delete the files of a project, and get them back
 
 ## Files
 

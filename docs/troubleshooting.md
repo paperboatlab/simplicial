@@ -9,6 +9,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | The first start of a station takes minutes | Paperboat downloads Python or Julia, or the container that compiles C++. This happens once. **Show log** says how far it is. |
 | A station doesn't start | The waiting page says why. Press **Show log** for the details, put the cause right and press **Retry**. **Open without a station** shows the flow meanwhile. |
 | *This station waits for you to start it* | It is code that you haven't started before, or that has changed since. Press **Start station** if you trust it: [[concepts/trust-and-starting-stations\|Trust and starting stations]]. |
+| *nothing draws "dock", take the line out*, or a C++ station that no longer compiles | The station uses something that older versions had. [[release-notes#what-is-gone-in-0150\|What is gone in 0.15.0]] says what to write in its place. |
 | On a Mac, no Python or Julia station starts | Podman needs a virtual machine. Press **Make the machine** on the notification, or run `paperboat runtime machine init` in a terminal, once. |
 | A C++ station can't be built | It needs Podman or Docker, which bring the compiler. When the message says that Paperboat is too old, [update Paperboat](pb:paperboat/guides/install/update). |
 | *It runs an FMU* | Simplicial doesn't run FMUs. Export the model as a station: [[guides/stations/make-a-station-from-modelica\|Make a station from a Modelica model]]. |
@@ -22,7 +23,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | --- | --- |
 | **Run** is grey | Point at it to read why. Often the flow is empty, has no station, or has a block that its station doesn't know. |
 | Nothing can be moved, wired or deleted | A run is going on, or the flow is an example. Stop the run with {kbd}`Esc`, or [[guides/write/open-an-example\|copy the example]]. |
-| Blocks are red and marked *missing* | They come from a toolkit that isn't installed, or the window has no station. [[guides/run/install-toolkits\|Install the toolkit]] and restart the station, or [[guides/organise/open-a-flow-on-its-station\|choose the station]]. |
+| Blocks are red and marked *missing* | They come from a toolkit that isn't installed, or the flow was opened without its station. [[guides/run/install-toolkits\|Install the toolkit]] and restart the station, or [[guides/organise/open-a-flow-on-its-station\|choose the station]]. |
 | A run fails | The Console names the block and the reason. A click on the name shows the block. |
 | *an algebraic loop through continuous blocks* | Each block in the loop waits for the next one. Put a block with a state into it, such as an Integrator or a Unit delay: [[concepts/sample-times-and-solvers#jumps-and-loops\|Jumps and loops]]. |
 | The result looks wild | The clock step may be too large. Run once more with half the step and compare: [[concepts/sample-times-and-solvers\|Sample times and solvers]]. |
@@ -45,6 +46,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | Problem | Cause and fix |
 | --- | --- |
 | Saving downloads a file | You use Simplicial in a browser tab, which can't write into your folders. Open a hub, or use the Paperboat window. |
+| A flow or another file is gone | Look into the trash: open {menu}`⋮` at the top of **Show files** and choose **Trash…**. [[guides/organise/manage-files#get-back-what-you-deleted\|Get back what you deleted]] shows how. |
 | *A file is written only in the folder or hub this window has open* | The window has moved to another folder. Open the folder of the flow with {menu}`File > Open folder…`, then save again. |
 | A block can't find its data file | It reads files only in the folder or hub that is open. Open the folder with the file, and give the path from there. |
 | A toolkit can't be installed: *CMake or a compiler is missing* | This toolkit is built on your computer. Run the command in the message, then `paperboat package doctor --fix`. |

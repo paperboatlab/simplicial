@@ -206,8 +206,8 @@ The scene then shows a box of thin lines in place of the part, and everything el
 $ paperboat check pendulum
 station "pendulum" (0.1.0, python):
   [ok] manifest: format 0, descriptor.toml, python (0.05s)
-  [ok] catalog: 49 blocks, 1 station objects (2.34s)
-  [FAIL] smoke: ok  handshake: pendulum, 49 blocks, 3 entities, starter graph of 2 nodes
+  [ok] catalog: 47 blocks, 1 station objects (2.34s)
+  [FAIL] smoke: ok  handshake: pendulum, 47 blocks, 3 entities, starter graph of 2 nodes
 FAIL: the file of the mesh pendulum/arm, meshes/arm.stl: it isn't in the station's folder
 ```
 
