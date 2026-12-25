@@ -21,7 +21,11 @@ sleep = 6
 [[step]]
 click = { label = "Fit to view" }
 [[step]]
-hover = { label = "Run controls (Ctrl .)" }
+click = { label = "Run controls (Ctrl .)" }
+[[step]]
+sleep = 1
+[[step]]
+hover = { help = "simplicial.panel.run-controls" }
 [[step]]
 sleep = 1.5
 
@@ -29,8 +33,7 @@ sleep = 1.5
 kind = "number"
 n = 1
 on = { text = "File" }
-place = "left"
-dx = -1
+place = "bottom"
 
 [[mark]]
 kind = "number"
