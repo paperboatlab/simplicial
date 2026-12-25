@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <new>
 #include <span>
 #include <stdexcept>
 #include <stop_token>
@@ -163,9 +164,28 @@ struct Area final : tk::Model {
   std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
 };
 
+// A model whose run finds no more memory half way, as a run too long for its station does.
+struct Full final : tk::Model {
+  explicit Full(const tk::Values&) : Model({1.0}) {}
+  tk::solve::State derivatives(double t, const tk::solve::State& x, const tk::Values&) const override {
+    if (t > 0.5) throw std::bad_alloc();
+    return {-x[0]};
+  }
+  tk::Values outputs(double, const tk::solve::State& x, const tk::Values&) const override { return {{"x", x[0]}}; }
+  bool feedthrough() const override { return false; }
+  std::vector<tk::StateDef> states() const override { return {{.id = "x"}}; }
+  tk::Values read() const override { return {{"x", x()[0]}}; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
 const tk::Registry& registry() {
   static const tk::Registry r = [] {
     tk::Registry out = rig::registry();
+    out.add(tk::define_object<Full>(
+        "rig",
+        {.type = "full",
+         .label = "Full",
+         .block = tk::BlockDef{.type = "full", .label = "Full", .kind = tk::Kind::Source, .outputs = {{.id = "x"}}}}));
     out.add(tk::define_object<Area>("rig", {.type = "area",
                                             .label = "Area",
                                             .block = tk::BlockDef{.type = "area",
@@ -600,6 +620,24 @@ TEST_CASE("a flow run gives core::run's records and messages, a step at a time")
     CHECK(got_messages[i] == want_messages[i]);
   }
   CHECK(pb_run_free(r) == PB_OK);
+}
+
+TEST_CASE("a run that finds no more memory says so, and what needs less of it") {
+  Open open;
+  const int32_t r = pb_run_system(system_of("full"), nullptr, 0);
+  REQUIRE(r > 0);
+  int32_t status = PB_OK;
+  while (status == PB_OK) status = pb_run_step(r, nullptr, nullptr);
+  CHECK(status == PB_E_FAILED);
+  CHECK(std::string(pb_error()) ==
+        "out of memory: the run needs more than a station gets; use a larger dt or a shorter duration");
+  // the run's own message names no block: none is at fault
+  std::vector<json> errors;
+  for (auto& m : lines(pb_run_messages(r)))
+    if (m.value("level", "") == "error") errors.push_back(std::move(m));
+  REQUIRE(errors.size() == 1);
+  CHECK(errors[0].value("text", "") == "out of memory");
+  CHECK_FALSE(errors[0].contains("node"));
 }
 
 TEST_CASE("a system run fed a table gives its outputs each step: g at the step's time, state and input") {
