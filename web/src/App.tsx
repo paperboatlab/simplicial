@@ -136,7 +136,17 @@ import { MAKE_LABEL, MAKE_WHY } from "./make.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
-import { fileItems, NO_STATION, PAGES, PANES, registry, RUNNING, type Page, type Pane } from "./menus.ts";
+import {
+  fileItems,
+  NO_STATION,
+  PAGES,
+  PANES,
+  registry,
+  RUNNING,
+  stationInFront,
+  type Page,
+  type Pane,
+} from "./menus.ts";
 import {
   besidePath,
   buildProject,
@@ -346,6 +356,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null); // the group whose parameters (mask) are shown
   const stationView = useStationView(state); // 3D or Graph, and the floor grid
+  const station = state.stationView.visible !== false;
+  const shownPage: Page = !station && page === "station" ? "flow" : page;
   const [runSettings, setRunSettings] = useState<RunSettings>({});
   const [booted, setBooted] = useState(WITHOUT); // the splash has handed over (at once without a station)
   const [retrying, setRetrying] = useState(false); // the first try found no station
@@ -670,6 +682,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         if (next.variables !== state.variables) send({ type: "variables.set", variables: next.variables });
       },
       locked: !!lock,
+      behind: stationInFront({ mode, page: shownPage }),
       live: liveFlow ? sharing.history : null,
     },
     !!copyTaken.current,
@@ -1511,8 +1524,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     document.title = projectName ? `${project.dirty ? "● " : ""}${projectName} · Simplicial` : "Simplicial";
   }, [projectName, project.dirty]);
 
-  const station = state.stationView.visible !== false;
-  const shownPage: Page = !station && page === "station" ? "flow" : page;
   const pages = station ? PAGES : PAGES.filter((p) => p !== "station");
   const hid = (p: Pane) => hidden[mode].includes(p);
   // the panels as laid out: those the window has no room for folded, one opened again lying over the pages; every

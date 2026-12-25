@@ -71,6 +71,20 @@ test("Edit › Undo and Redo are Files' while its card had the focus last, also 
   );
 });
 
+test("Edit › Undo and Redo are greyed with the Station page in front, and say why; Files' stay", () => {
+  const front = { ...view, page: "station" as const, flow: { ...view.flow, redo: true } };
+  const why = "A change on the Station page can't be undone";
+  for (const id of ["edit.undo", "edit.redo"]) {
+    const c = find(registry(front, act), id);
+    assert.deepEqual([on(c), c.why], [false, why]);
+    // beside the Flow (Commander, Lookout) and on the other pages they are the Flow's
+    for (const other of [{ mode: "lookout" }, { mode: "commander" }, { page: "flow" }, { page: "board" }] as const)
+      assert.equal(on(find(registry({ ...front, ...other }, act), id)), true, `${id} ${JSON.stringify(other)}`);
+  }
+  const files = { undo: "Undo move to trash", redo: "" };
+  assert.equal(on(find(registry({ ...front, files }, act), "edit.undo")), true);
+});
+
 test("Save results… (Ctrl Alt S) runs, or says why it can't", () => {
   const c = find(registry(view, act), "run.saveResults");
   assert.equal(c.shortcut, "Ctrl Alt S");

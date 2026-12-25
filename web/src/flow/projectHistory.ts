@@ -13,6 +13,8 @@ export type HistoryOptions = {
   view: View;
   restore: (view: View) => void;
   locked: boolean;
+  /** Another page is in front, whose changes aren't here: the keys do nothing, and the steps are kept. */
+  behind: boolean;
   live: History | null;
 };
 
@@ -20,7 +22,7 @@ export type HistoryOptions = {
 // Take the two together, once per edit (a drag ends on pointer up). Save
 // doesn't start a new history. Opening a document or joining live does.
 export function useProjectHistory(
-  { view, restore, locked, live }: HistoryOptions,
+  { view, restore, locked, behind, live }: HistoryOptions,
   flow: Graph,
   original: Graph | undefined,
   ready: boolean,
@@ -98,11 +100,12 @@ export function useProjectHistory(
       const k = e.key.toLowerCase();
       if (k !== "z" && k !== "y") return;
       e.preventDefault();
+      if (behind) return;
       if (k === "y" || e.shiftKey) history.redo();
       else history.undo();
     }
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [history, locked]);
+  }, [history, locked, behind]);
   return { ...history, source };
 }
