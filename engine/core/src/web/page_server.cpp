@@ -79,6 +79,7 @@ ix::HttpResponsePtr station_status(const Ask& a) {
       if (!s.is_object()) continue;
       json row = {{"name", s.value("name", "")}, {"state", s.value("state", "")}, {"port", s.value("port", 0)}};
       if (s.contains("stage") && s["stage"].is_string()) row["stage"] = s["stage"];
+      if (s.contains("stage_elapsed")) row["stage_elapsed"] = s["stage_elapsed"];
       out["stations"].push_back(std::move(row));
     }
   }
