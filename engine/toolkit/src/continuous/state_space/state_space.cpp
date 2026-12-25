@@ -127,7 +127,7 @@ void add_state_space(Registry& registry) {
       },
       "A state-space model: x' = A x + B u and y = C x + D u for s, or x[k+1] = A x + B u and "
       "y = C x + D u for z. A is n x n, B n x m, C p x n, D p x m, and x0 is the initial state.");
-  state_space.def.inputs = {numbers_port("u")};
+  state_space.def.inputs = {{.id = "u", .type = "signal", .broadcast = true}};  // a list, or a number for one input
   state_space.def.outputs = {numbers_port("y"), numbers_port("x")};
   state_space.def.flows = {"signal"};
   state_space.def.elementwise = false;

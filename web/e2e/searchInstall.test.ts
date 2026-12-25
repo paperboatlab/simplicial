@@ -289,7 +289,9 @@ for (const access of ["edit", "look"] as const)
         await page.locator(".search input").fill(word);
         await page.waitForTimeout(100);
         const rows = await page.locator(".search-row").allTextContents();
-        assert.ok(!rows.some((r) => /^control|package control|Kalman|Articula|thesis/.test(r)), rows.join("\n"));
+        // a page of the guide may name them: it is the rows of the list that aren't there
+        const told = (r: string) => /thesis/.test(r) || LIST.slice(2).some((l) => r.startsWith(l.label));
+        assert.ok(!rows.some(told), rows.join("\n"));
         assert.equal(await page.getByText("Not installed", { exact: true }).count(), 0, word);
       }
       // what is a guest's as well: a setting, a page of the guide

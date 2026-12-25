@@ -16,12 +16,11 @@ namespace {
 
 class Split final : public Block {
  public:
-  Split(std::string delim, double index) : default_delimiter_(std::move(delim)), default_index_(index) {}
+  Split(std::string delim, double index) : default_delimiter_(std::move(delim)), index_(index) {}
 
   Values step(const Context&, const Values& in) override {
     std::string text = in.contains("text") ? value_to_text(in.at("text")) : "";
     std::string delim = in.contains("delimiter") ? value_to_text(in.at("delimiter")) : default_delimiter_;
-    double index = in.contains("index") ? get_or(in, "index") : default_index_;
 
     if (text.empty()) {
       return {{"y", std::string("")}, {"vector", Vector{}}, {"count", 0.0}};
@@ -53,8 +52,8 @@ class Split final : public Block {
     }
 
     std::string out_y;
-    if (index >= 0) {
-      std::size_t idx = static_cast<std::size_t>(index);
+    if (index_ >= 0) {
+      std::size_t idx = static_cast<std::size_t>(index_);
       if (idx < parts.size()) out_y = parts[idx];
     } else {
       for (std::size_t i = 0; i < parts.size(); ++i) {
@@ -68,7 +67,7 @@ class Split final : public Block {
 
  private:
   std::string default_delimiter_;
-  double default_index_;
+  double index_;
 };
 
 }  // namespace

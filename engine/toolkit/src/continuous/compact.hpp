@@ -25,7 +25,7 @@ inline View compact_view(std::string_view type) {
       {"transport_delay", "", "{delay} s",
        R"({"w":1,"h":1,"g":[{"t":"line","p":[[10,75],[90,75]],"stroke":"muted","weight":"thin"},{"t":"line","p":[[10,60],[25,40],[40,60]],"stroke":"muted","dash":"dash"},{"t":"line","p":[[50,60],[65,40],[80,60]]},{"t":"line","p":[[25,25],[55,25]],"weight":"thin"},{"t":"line","p":[[50,20],[55,25],[50,30]],"weight":"thin"}]})"},
       {"pid", "", "{kp} · {ki} · {kd}",
-       R"({"w":1,"h":1,"g":[{"t":"text","x":50,"y":50,"s":"PID","size":15,"font":"mono"}]})"},
+       R"({"w":1,"wide_if":"external_gains","h":1,"g":[{"t":"text","x":50,"y":50,"s":"PID","size":15,"font":"mono"}]})"},
   };
   for (const auto& r : rows) {
     if (r.type != type) continue;

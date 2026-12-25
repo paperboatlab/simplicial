@@ -5,6 +5,7 @@
 
 #include "common.hpp"
 #include "math/arithmetic_shared.hpp"
+#include "math/special.hpp"
 
 namespace paperboat::toolkit::math {
 
@@ -19,10 +20,11 @@ void add_gamma(Registry& registry) {
                         const double u = get_or(in, "u");
                         double y = 0.0;
                         switch (mode) {
-                          case 1: y = boost::math::lgamma(u); break;
-                          case 2: y = boost::math::digamma(u); break;
-                          default: y = boost::math::tgamma(u); break;
+                          case 1: y = boost::math::lgamma(u, Quiet{}); break;
+                          case 2: y = boost::math::digamma(u, Quiet{}); break;
+                          default: y = boost::math::tgamma(u, Quiet{}); break;
                         }
+                        if (no_value(u, y)) throw no_value_at(u, "gamma: it", "nor at any whole number of 0 or less");
                         return Values{{"y", y}};
                       });
                     },

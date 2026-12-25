@@ -10,7 +10,7 @@ namespace {
 class Switch final : public Block {
  public:
   explicit Switch(std::string key, int mode, double initial)
-      : key_(std::move(key)), mode_(mode), initial_(initial > 0.0), state_(initial > 0.0) {}
+      : key_(std::move(key)), mode_(mode), initial_(mode == 0 && initial > 0.0), state_(initial_) {}
 
   Values step(const Context& ctx, const Values&) override {
     // The board control sends the node id; `key` is an extra binding (a keyboard key).
@@ -39,7 +39,7 @@ class Switch final : public Block {
  private:
   std::string key_;
   int mode_;
-  bool initial_;
+  bool initial_;  // a toggle's; a momentary one is on only while held
   bool state_;
   bool first_ = true;
   bool last_down_ = false;
