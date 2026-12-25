@@ -41,7 +41,6 @@ import {
   type Axis,
   axisFor,
   changes,
-  flowChanged,
   keyOf,
   type Kind,
   labelsOf,
@@ -224,7 +223,8 @@ function useTune(p: Props, graph: Graph) {
       // a run that goes has the flow it took, which another person's edit leaves behind: it would measure that one
       const took = p.run.took.current;
       if (p.run.going && !(took && runKey(took, stands, p.id) === plantKey)) {
-        const stale = { type: "tune.measured" as const, id: "", pid: p.id, error: flowChanged() };
+        const { title, detail } = say("simplicial.msg.tune-run-older", {});
+        const stale = { type: "tune.measured" as const, id: "", pid: p.id, error: `${title}. ${detail}` };
         return dispatch({ type: "measured", measured: stale, key: plantKey });
       }
       measuredIn.current = new Set([plantKey]);

@@ -624,6 +624,15 @@
       "fix": "Press Measure."
     },
     {
+      "id": "simplicial.msg.tune-run-older",
+      "level": "warning",
+      "from": "page",
+      "title": "The flow changed since the run started",
+      "detail": "Stop the run, then measure again.",
+      "meaning": "The run that goes has the flow as it was when it started, so a measurement in it would be of that flow, not of the one on the screen.",
+      "fix": "Stop the run, then press Measure."
+    },
+    {
       "id": "simplicial.msg.tune-silent",
       "level": "warning",
       "from": "page",

@@ -123,12 +123,6 @@ export function runKey(took: Took, now: Stands, pid: string): string {
   return keyOf({ ...took, variables, build: now.build }, pid);
 }
 
-/** Why there is no plant when it is, or would be, of another flow than the one here. */
-export function flowChanged(): string {
-  const { title, detail } = say("simplicial.msg.tune-flow-changed", {});
-  return `${title}: ${detail}`;
-}
-
 // ── the two sliders ──
 
 /** What each slider goes from and to: how fast (rad/s) and how calm (degrees of phase margin). */
@@ -277,7 +271,8 @@ export function tune(s: TuneState, a: TuneAction): TuneState {
       if (s.measuring || !(s.plant || s.swing)) return s;
       // a swing that gave no plant goes alone: the answer is the station's word on the flow, not on the swing
       if (!s.plant) return { ...s, swing: null };
-      const said = s.answer ? {} : { why: flowChanged(), whyFor: a.key };
+      const changed = say("simplicial.msg.tune-flow-changed", {});
+      const said = s.answer ? {} : { why: `${changed.title}: ${changed.detail}`, whyFor: a.key };
       return { ...s, ...said, plant: null, swing: null, answer: null, tuned: null, ends: null, moved: false };
     }
   }

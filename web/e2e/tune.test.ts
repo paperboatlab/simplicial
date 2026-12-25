@@ -580,9 +580,7 @@ test("in a shared flow, a run that goes has the flow it took: Measure refuses on
   await outflow("0.5 * sqrt(max(x, 0))");
   await waitFor("the change on A's screen", async () => (await node(a, "outflow").innerText()).includes("0.5"));
   await measure.click();
-  await tune(a)
-    .getByText(/flow changed/)
-    .waitFor();
+  await tune(a).getByText("The flow changed since the run started. Stop the run, then measure again.").waitFor();
   assert.ok(!sent.includes("tune.measure"), sent.join(" "));
   assert.equal(await tune(a).getByRole("button", { name: "Stop", exact: true }).count(), 0);
   assert.equal(await apply(a).count(), 0);
