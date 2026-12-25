@@ -12,7 +12,7 @@ Double-click an empty spot of the Flow, or press {kbd}`/`, and type the name of 
 
 The search knows other words too: `limit` finds the Saturation, which keeps a signal between a minimum and a maximum. Under the list you read what the chosen block does, and you see its ports.
 
-For a value of your own, type `number`, `text`, `matrix` or `boolean`. Each of these rows adds a [[reference/blocks/base/constant|Constant]] of that type. A number that you type has a row too: **Number 6** adds a Constant with the value 6.
+For a value of your own, type `number`, `text`, `matrix` or `boolean`. Each of these rows adds a [[reference/blocks/base/constant|Constant]] of that type. For a number you can type the number itself: after `6` the first row is **Number 6**, and {kbd}`Enter` adds a Constant with this value.
 
 To look through all the blocks, press **Add block** at the top of the Flow. The **Block library** has a card for each one, sorted by *toolkit*, a set of blocks on one subject. Press {kbd}`Enter` to add the chosen block, or drag its card onto the canvas.
 
@@ -24,7 +24,7 @@ The toolkits under *Not installed* are shown with the number of blocks they woul
 
 ## Set its values
 
-Double-click a block to open its card. It lists the ports and, below them, the block's settings, called *params*. Click a value, type the new one and press {kbd}`Enter`. A click beside the card closes it.
+Double-click a block to open its card. It lists the ports and, below them, the block's settings, called *params*. Click a value, type the new one and press {kbd}`Enter`. A click beside the card takes what you typed as well, and closes the card. {kbd}`Esc` closes it too, but leaves the value as it was.
 
 | Block | Param | Value | Why |
 | --- | --- | --- | --- |

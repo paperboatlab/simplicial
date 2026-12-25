@@ -6,8 +6,9 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 
 | Problem | Cause and fix |
 | --- | --- |
-| The first start of a station takes minutes | Paperboat downloads Python or Julia, or the container that compiles C++. This happens once. **Show log** says how far it is. |
+| The first start of a station takes minutes | Paperboat downloads Python or Julia, or the container that compiles C++. This happens once. **Show log** says what the station waits for. |
 | A station doesn't start | The waiting page says why. Press **Show log** for the details, put the cause right and press **Retry**. **Open without a station** shows the flow meanwhile. |
+| *the python runtime didn't start: …*, or the same with *julia* | Paperboat couldn't start Python or Julia, so none of the station's code has run. The reason stands at the end of the message. `paperboat runtime list` in a terminal shows what they run with, which is Podman, Docker or your own installation (*native*), and what is wrong with it. Put that right and press **Retry**. |
 | *This station waits for you to start it* | It is code that you haven't started before, or that has changed since. Press **Start station** if you trust it: [[concepts/trust-and-starting-stations\|Trust and starting stations]]. |
 | *nothing draws "dock", take the line out*, or a C++ station that no longer compiles | The station uses something that older versions had. [[release-notes#what-is-gone-in-0150\|What is gone in 0.15.0]] says what to write in its place. |
 | On a Mac, no Python or Julia station starts | Podman needs a virtual machine. Press **Make the machine** on the notification, or run `paperboat runtime machine init` in a terminal, once. |
@@ -24,10 +25,11 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | **Run** is grey | Point at it to read why. Often the flow is empty, has no station, or has a block that its station doesn't know. |
 | Nothing can be moved, wired or deleted | A run is going on, or the flow is an example. Stop the run with {kbd}`Esc`, or [[guides/write/open-an-example\|copy the example]]. |
 | Blocks are red and marked *missing* | They come from a toolkit that isn't installed, or the flow was opened without its station. [[guides/run/install-toolkits\|Install the toolkit]] and restart the station, or [[guides/organise/open-a-flow-on-its-station\|choose the station]]. |
-| A run fails | The Console names the block and the reason. A click on the name shows the block. |
+| A run fails | The Console names the block and the reason, and for the code of a Python or Julia station the file and the line. A click on the name shows the block. |
 | *an algebraic loop through continuous blocks* | Each block in the loop waits for the next one. Put a block with a state into it, such as an Integrator or a Unit delay: [[concepts/sample-times-and-solvers#jumps-and-loops\|Jumps and loops]]. |
 | The result looks wild | The clock step may be too large. Run once more with half the step and compare: [[concepts/sample-times-and-solvers\|Sample times and solvers]]. |
 | *more than 10 million clock steps* | The run is too long for its step. [[guides/run/change-run-settings\|Change one of the two]]. |
+| *out of memory: the run needs more than a station gets; use a larger dt or a shorter duration* | The same, for a run whose samples don't fit into the memory. Make the clock step larger or the length shorter. |
 | Keys don't reach the flow | The cursor is in a field, or a dialog is open. {kbd}`Esc`, {kbd}`/` and everything with {kbd}`Ctrl` or {kbd}`Alt` always belong to the window. |
 
 ## Results
@@ -39,7 +41,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | **Save results…** is grey | There was no run, a run is going on, or no folder is open. |
 | A signal isn't in the results file | A run records what goes into a monitor block. Wire the signal to a Scope and run again. |
 | *3D view unavailable* | The browser or the graphics driver gives no 3D. Turn on hardware acceleration, or update the driver. The Flow, the Board and the runs work without it. |
-| A box of thin lines stands in place of a part, and *arm.stl can't be opened* in the Console | The station can't read the part's file, such as an STL file. [[guides/stations/draw-a-cad-part#troubleshooting\|Draw a CAD part]] has each message and what to do. |
+| A box of thin lines stands in place of a part | The window can't read the part's file, such as an STL file. The Console names the file and the reason. [[guides/stations/draw-a-cad-part#troubleshooting\|Draw a CAD part]] has each message and what to do. |
 
 ## Files and toolkits
 
@@ -48,6 +50,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | Saving downloads a file | You use Simplicial in a browser tab, which can't write into your folders. Open a hub, or use the Paperboat window. |
 | A flow or another file is gone | Look into the trash: open {menu}`⋮` at the top of **Show files** and choose **Trash…**. [[guides/organise/manage-files#get-back-what-you-deleted\|Get back what you deleted]] shows how. |
 | *A file is written only in the folder or hub this window has open* | The window has moved to another folder. Open the folder of the flow with {menu}`File > Open folder…`, then save again. |
+| *This flow changed on disk. Save a copy or reopen it.* | Another window or program has written the file since you opened it. Keep your version under another name with {kbd}`Ctrl Shift S`, or open the file again to have the other one. |
 | A block can't find its data file | It reads files only in the folder or hub that is open. Open the folder with the file, and give the path from there. |
 | A toolkit can't be installed: *CMake or a compiler is missing* | This toolkit is built on your computer. Run the command in the message, then `paperboat package doctor --fix`. |
 | New blocks aren't there after an installation | The station still has the old ones. Choose {menu}`Run > Restart station`. |

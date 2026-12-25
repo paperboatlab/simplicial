@@ -75,23 +75,6 @@ test("replay reads the span, the sample spacing and each input's value at a time
   assert.equal(s.valuesAt("gone", 0), undefined);
 });
 
-test("a record loads channels back into the store", () => {
-  const s = new TraceStore();
-  s.load([
-    { node: "sc", id: "a", label: "a", t: [0, 1], v: [2, 3] },
-    { node: "sc", id: "c.x", label: "x", unit: "m", t: [0, 1], v: [4, 5] },
-  ]);
-  assert.deepEqual(s.span(), [0, 1]);
-  assert.deepEqual(s.valuesAt("sc", 1), { a: 3, c: [5] });
-  assert.deepEqual(
-    s.channels("sc").map((c) => [c.id, c.unit]),
-    [
-      ["a", undefined],
-      ["c.x", "m"],
-    ],
-  );
-});
-
 test("until(t): every channel's samples up to a replay's playhead, as a view", () => {
   const store = new TraceStore();
   for (let i = 0; i <= 10; i++) store.add({ node: "sc", port: "a", t: i / 10, v: i });

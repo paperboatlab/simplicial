@@ -198,9 +198,9 @@ A CAD program can make far more triangles than anybody sees, for example of a th
 
 ## When a file can't be read
 
-The scene then shows a box of thin lines in place of the part, and everything else as before. The Console names the file and the reason, for example *arm.stl can't be opened: it isn't in the station's folder*.
+The scene then shows a box of thin lines in place of the part, and everything else as before. The Console names the file and the reason, for example *meshes/arm.stl can't be opened: it isn't in the station's folder*.
 
-`paperboat check` finds a missing file without a window. It looks for the file of every part, and fails when one isn't there:
+`paperboat check` finds such a file without a window. It reads the file of every part, and fails when one is missing, damaged or empty:
 
 ```text
 $ paperboat check pendulum
@@ -208,25 +208,25 @@ station "pendulum" (0.1.0, python):
   [ok] manifest: format 0, descriptor.toml, python (0.05s)
   [ok] catalog: 47 blocks, 1 station objects (2.34s)
   [FAIL] smoke: ok  handshake: pendulum, 47 blocks, 3 entities, starter graph of 2 nodes
-FAIL: the file of the mesh pendulum/arm, meshes/arm.stl: it isn't in the station's folder
+FAIL: the file of the mesh pendulum/arm, meshes/arm.stl: it is damaged or cut off
 ```
 
-The check doesn't look into the files, so a damaged one shows only in the window. When all files are there, the check goes on to the results. For these it needs the angle of the pendulum in `expected.json`, which still has the result of the station that `paperboat new` made: [[guides/stations/check-a-station|Check a station]] shows how to write it down.
+When every file can be read, the check goes on to the results. For these it needs the angle of the pendulum in `expected.json`, which still has the result of the station that `paperboat new` made: [[guides/stations/check-a-station|Check a station]] shows how to write it down.
 
 ## Troubleshooting
 
 | Problem | Cause and fix |
 | --- | --- |
-| *arm.stl can't be opened: it isn't in the station's folder* | The path in `src` leads to no file. Compare the spelling, capitals too. |
-| *arm.stl can't be opened: it is a link, …* | Copy the file itself into the station's folder. |
-| *arm.step isn't a 3D file of a kind shown here: STL, OBJ, PLY, GLB or glTF.* | Export the part in one of these formats. |
-| *arm.stl is damaged or cut off.* | Export the part again. |
-| *arm.ply has no triangles to show.* | The file holds only points or lines. Export the surface as a mesh. |
-| *arm.stl is too large to show: …* | Export the part with a coarser tolerance. |
-| *arm.glb is compressed with Draco: save it without compression to show it.* | Turn the compression off in the program that writes the file. |
-| *arm.gltf needs arm.bin, which isn't there.* | Copy the second file too, or export a `.glb`, which has everything in one file. |
+| *meshes/arm.stl can't be opened: it isn't in the station's folder* | The path in `src` leads to no file. Compare the spelling, capitals too. |
+| *meshes/arm.stl can't be opened: it is a link, …* | Copy the file itself into the station's folder. |
+| *meshes/arm.step isn't a 3D file of a kind shown here: STL, OBJ, PLY, GLB or glTF.* | Export the part in one of these formats. |
+| *meshes/arm.stl is damaged or cut off.* | Export the part again. |
+| *meshes/arm.ply has no triangles to show.* | The file holds only points or lines. Export the surface as a mesh. |
+| *meshes/arm.stl is too large to show: …* | Export the part with a coarser tolerance. |
+| *meshes/arm.glb is compressed with Draco: save it without compression to show it.* | Turn the compression off in the program that writes the file. |
+| *meshes/arm.gltf needs arm.bin, which isn't there.* | Copy the second file too, or export a `.glb`, which has everything in one file. |
 | *meshes/arm.obj is shown without meshes/arm.mtl* | The part is grey, because the file with its colours is missing. Copy it into the same folder. |
-| *arm.stl can't be opened: the Paperboat that runs this station is too old to send it*, or in C++ *no member named 'mesh_file'* | [Update Paperboat](pb:paperboat/guides/install/update). |
+| *meshes/arm.stl can't be opened: the Paperboat that runs this station is too old to send it*, or in C++ *no member named 'mesh_file'* | [Update Paperboat](pb:paperboat/guides/install/update). |
 | The part isn't there, and the Console says nothing | It is much too large, much too small or far away. Check `scale` first: without it, a part in millimetres is a thousand times too large. |
 | The part turns about a point beside it | The zero point of the file isn't on the axis. Move the part in the CAD program and export it again. |
 

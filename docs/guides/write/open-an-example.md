@@ -25,7 +25,7 @@ The key on the line above the flow makes the copy. It names the folder you came 
 The copy is a folder with everything the example is made of: the code of its station and a `README.md` that explains the model. It opens in a new window. The station of the copy is a program in your folder now, which Simplicial starts only when you say so:
 
 1. Press **Start station** on the notification *Opened 02-cart-pole-cpp*. A station in C++ is built first.
-2. Press **New blank flow**. It begins with the flow of the example.
+2. Press **New flow**. It begins with the flow of the example.
 
 Now nothing is locked. For example, set `pole_length` to `2` under **Variables** and run the flow: with the longer pole, the cart has to run 0.42 m.
 

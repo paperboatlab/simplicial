@@ -40,7 +40,7 @@ If a toolkit has been removed since, a card above the flow tells you when you pl
 - **As a file.** The notification *lab-blocks 0.1.0 made* has the key **Save as .pbpkg…**. It writes one file, `lab-blocks-0.1.0.pbpkg`, which others [install from their Launcher](pb:paperboat/guides/packages/from-git-or-disk), or in a terminal with `paperboat package install --from lab-blocks-0.1.0.pbpkg`.
 - **In the hub.** A package under `packages` travels with the hub. Paperboat offers it to everybody who opens the hub.
 
-The toolkits that the package needs are installed with it. If one of them can't be had, for example without a connection, nothing is installed, and the message names it.
+The toolkits that the package needs are installed with it. If one of them can't be had, for example without a connection, nothing is installed, and the message names it. A toolkit that is in no package, such as one you wrote yourself, can't come along. Simplicial tells you so when you make the package.
 
 To change the package later, change its files in `packages/lab-blocks` and raise its version. [Make a package](pb:paperboat/guides/packages/make) in the Paperboat guide shows this, and the commands for the terminal.
 
@@ -53,7 +53,7 @@ To change the package later, change its files in `packages/lab-blocks` and raise
 | *A package named lab-blocks is installed* | You have one of that name from somewhere else. Choose another name. |
 | *Only the host can install it.* | You are a guest in a shared hub. The package is made in the hub, and the host installs it. |
 | Somebody has installed the package, and a block *needs control* | The package was made with an older Paperboat, which didn't write down what it needs. [Update Paperboat](pb:paperboat/guides/install/update) and make the package again. |
-| The same, and you wrote the toolkit yourself | A package can bring only a toolkit that comes from a package. Give the others yours too: they [[guides/run/install-toolkits#install-one-from-a-folder-or-a-repository\|install it from its folder]]. |
+| *lab-blocks lacks a toolkit it needs* | The package is made. One of its subsystems uses a toolkit that is in no package, and the message names it. Give the others this toolkit too: they [[guides/run/install-toolkits#install-one-from-a-folder-or-a-repository\|install it from its folder]]. |
 
 ## See also
 

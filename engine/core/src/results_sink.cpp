@@ -207,15 +207,19 @@ std::optional<pbr::Value> toml_value(const json& v) {
 
 // A param's (or prop's) value as the run had it: a {"var"} or {"expr"} reference is its variable's value or the
 // formula's, not the reference. A reference that does not resolve (the run failed on it, and says so) stays as written.
+// A text a variable named like a secret fills it with is not written, whatever it looks like (container.md 5.6).
 json value_the_run_had(const std::optional<toolkit::Variables>& vars, const std::string& key, const json& given) {
   if (!vars || !toolkit::is_reference(given)) return given;
   try {
     toolkit::ParamDef def;  // only its id and type are read: a formula is a number, a variable fits any type
     def.id = key;
     if (given.contains("var") && given["var"].is_string()) {
+      const std::string name = given["var"].get<std::string>();
       const json values = vars->values();
-      const auto it = values.find(given["var"].get<std::string>());
-      return it == values.end() ? given : *it;
+      const auto it = values.find(name);
+      if (it == values.end()) return given;
+      if (it->is_string() && !it->get_ref<const std::string&>().empty() && pbr::names_secret(name)) return "[removed]";
+      return *it;
     }
     return vars->value_for(given, def, "");
   } catch (const std::exception&) {
@@ -226,6 +230,23 @@ json value_the_run_had(const std::optional<toolkit::Variables>& vars, const std:
 std::string opt_text(const json& object, const char* key) {
   const auto it = object.find(key);
   return it != object.end() && it->is_string() ? it->get<std::string>() : std::string();
+}
+
+// Each text of a setting, but not what names a variable or holds a formula
+void remove_texts(json& value) {
+  if (value.is_string()) {
+    if (!value.get_ref<const std::string&>().empty()) value = "[removed]";
+  } else if (value.is_structured() && !toolkit::is_reference(value)) {
+    for (auto& v : value) remove_texts(v);
+  }
+}
+
+// `list` (a graph's nodes, a station's objects), the texts of `settings` removed where the item is named like a secret:
+// parameters.csv has such a row by its path, and the run as given goes by each text's own name (container.md 5.6)
+void remove_named(json& list, const char* settings) {
+  for (auto& item : list)
+    if (item.is_object() && item.contains(settings) && pbr::names_secret(opt_text(item, "id")))
+      remove_texts(item[settings]);
 }
 
 // A path as a [[source]] names it: `file` from `base`, with / (a file on another drive: its name)
@@ -572,6 +593,9 @@ struct RunResults::State {
     }
     json run = {{"graph", start.graph}, {"variables", start.variables}, {"settings", start.settings}};
     if (!start.station.is_null()) run["station"] = start.station;
+    if (run["graph"].is_object() && run["graph"].contains("nodes")) remove_named(run["graph"]["nodes"], "params");
+    if (run.contains("station") && run["station"].is_object() && run["station"].contains("objects"))
+      remove_named(run["station"]["objects"], "props");
     w->add("extensions/simplicial/run.json", run.dump(2) + "\n", "application/json", "extension");
   }
 
@@ -1097,8 +1121,8 @@ RunResults::RunResults(ResultsStart start) : state_(std::make_unique<State>()) {
   s.w = std::make_unique<pbr::ResultsWriter>(s.done_folder, s.manifest());
   s.hold = RunHold(s.folder);
   try {
+    s.parameters();  // first: what its rows name is followed into the sources and run.json
     s.sources();
-    s.parameters();
   } catch (const std::exception& err) {
     s.fail(err);
   }
