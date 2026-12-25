@@ -4,9 +4,11 @@
 #include <boost/math/distributions/exponential.hpp>
 #include <boost/math/distributions/normal.hpp>
 #include <boost/math/distributions/uniform.hpp>
+#include <cmath>
 
 #include "common.hpp"
 #include "math/arithmetic_shared.hpp"
+#include "math/special.hpp"
 
 namespace paperboat::toolkit::math {
 
@@ -33,17 +35,19 @@ void add_distribution(Registry& registry) {
               switch (family) {
                 case 1: {
                   const double lo = std::min(a, b), hi = std::max(a, b);
-                  const boost::math::uniform_distribution<double> d(lo, lo == hi ? lo + 1.0 : hi);
+                  const boost::math::uniform_distribution<double, Quiet> d(lo, lo == hi ? lo + 1.0 : hi);
                   y = function == 0 ? pdf(d, u) : function == 2 ? quantile(d, x) : cdf(d, u);
                   break;
                 }
                 case 2: {
-                  const boost::math::exponential_distribution<double> d(a > 0.0 ? a : 1.0);
-                  y = function == 0 ? pdf(d, u) : function == 2 ? quantile(d, x) : cdf(d, u);
+                  const boost::math::exponential_distribution<double, Quiet> d(a > 0.0 ? a : 1.0);
+                  if (function == 2) y = quantile(d, x);
+                  else if (u >= 0) y = function == 0 ? pdf(d, u) : cdf(d, u);
+                  else y = std::isnan(u) ? u : 0.0;  // nothing is below 0
                   break;
                 }
                 default: {
-                  const boost::math::normal_distribution<double> d(a, b > 0.0 ? b : 1.0);
+                  const boost::math::normal_distribution<double, Quiet> d(a, b > 0.0 ? b : 1.0);
                   y = function == 0 ? pdf(d, u) : function == 2 ? quantile(d, x) : cdf(d, u);
                   break;
                 }
