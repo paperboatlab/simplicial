@@ -32,7 +32,7 @@ import type {
   Variables,
 } from "../protocol.ts";
 import { toGraph } from "./flowGraph.ts";
-import { type FlowNode, isBlock, type Wire } from "./flowModel.ts";
+import type { FlowNode, Wire } from "./flowModel.ts";
 import { levelOf } from "./groups.ts";
 import { resolveMasks } from "./pss.ts";
 import {
@@ -41,19 +41,22 @@ import {
   type Axis,
   axisFor,
   changes,
+  flowChanged,
   keyOf,
   type Kind,
   labelsOf,
-  onlyShows,
   outputsShown,
   padded,
   placeIn,
   plantText,
   rows,
+  runKey,
   type Stands,
   START,
   strengthAt,
   swingSpan,
+  type Took,
+  unseenIn,
   ticksIn,
   tune,
   type TuneState,
@@ -83,8 +86,8 @@ type Props = {
   send: (m: ClientMsg) => void;
   subscribe: (listen: (m: ServerMsg) => void) => () => void;
   /** This person's run of this flow goes: its PID can swing during it. `at`: its time, `until`: its length, s.
-   *  `next`: the length of one started now, 0 without an end. */
-  run: { going: boolean; at?: number; until?: number; next: number };
+   *  `next`: the length of one started now, 0 without an end. `took`: what the window's last run was given. */
+  run: { going: boolean; at?: number; until?: number; next: number; took: { readonly current: Took | undefined } };
   /** Why no run can start; "" when one can. */
   whyNot: string;
   /** Start a run that measures. */
@@ -109,10 +112,7 @@ function useTune(p: Props, graph: Graph) {
   // a station that comes back may run another build: nothing the window holds is said of it
   const [link, setLink] = useState({ up: p.connected, build: 0 });
   if (link.up !== p.connected) setLink({ up: p.connected, build: link.build + (p.connected ? 1 : 0) });
-  const unseen = useMemo(
-    () => new Set(p.nodes.filter((n) => isBlock(n) && onlyShows(n.data.def)).map((n) => n.id)),
-    [p.nodes],
-  );
+  const unseen = useMemo(() => unseenIn(p.nodes), [p.nodes]);
   const stands: Stands = useMemo(
     () => ({ graph, variables: p.variables, julix: p.julix, station: p.station, build: link.build, unseen }),
     [graph, p.variables, p.julix, p.station, link.build, unseen],
@@ -221,6 +221,12 @@ function useTune(p: Props, graph: Graph) {
       for (const flow of flows) measuredIn.current.add(keyOf({ ...stands, ...flow }, p.id));
     },
     measure: () => {
+      // a run that goes has the flow it took, which another person's edit leaves behind: it would measure that one
+      const took = p.run.took.current;
+      if (p.run.going && !(took && runKey(took, stands, p.id) === plantKey)) {
+        const stale = { type: "tune.measured" as const, id: "", pid: p.id, error: flowChanged() };
+        return dispatch({ type: "measured", measured: stale, key: plantKey });
+      }
       measuredIn.current = new Set([plantKey]);
       const id = (measure.current = `measure-${++asks}`);
       dispatch({ type: "measure" });

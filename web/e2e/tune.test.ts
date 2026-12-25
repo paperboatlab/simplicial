@@ -8,7 +8,18 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import type { Page, WebSocketRoute } from "playwright-core";
 import type { StationFlow } from "../src/protocol.ts";
-import { BUILD, missing, port, ROOT, spawnStation, stopAll, waitFor, waitForServer } from "./harness.ts";
+import {
+  BUILD,
+  gateway,
+  GATEWAY_TOKEN,
+  missing,
+  port,
+  ROOT,
+  spawnStation,
+  stopAll,
+  waitFor,
+  waitForServer,
+} from "./harness.ts";
 import { button, left, live, move, node, taken, windows } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
@@ -530,6 +541,59 @@ test("in a shared flow Apply reaches the others, whose own window follows", {
   const now = await gains(a);
   assert.notEqual(now, "kp 0.4\nki 0.8");
   await waitFor("the other window has them", async () => (await gains(b)) === now);
+});
+
+test("in a shared flow, a run that goes has the flow it took: Measure refuses one that another person changed", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  // two people, each behind a gateway that says who they are: a person's own other window is locked as theirs
+  const shared = { PAPERBOAT_STATION_TOKEN: GATEWAY_TOKEN };
+  const { a, b, url, station, errors } = await windows(t, { ...tank, run: { duration: 600, speed: 10 } }, shared);
+  t.after(() => assert.deepEqual(errors, []));
+  const sent: string[] = []; // the types of what A told its station
+  a.on("websocket", (ws) => ws.on("framesent", (f) => sent.push(String(JSON.parse(String(f.payload)).type))));
+  for (const [p, id, name, color] of [
+    [a, "s-ada", "Ada", 1],
+    [b, "s-grace", "Grace", 2],
+  ] as const) {
+    await p.goto(url.replace(`:${station}&`, `:${await gateway(t, station, id, name, color)}&`));
+    await node(p, "controller").waitFor();
+    await taken(p);
+  }
+  for (const p of [a, b]) await button(p, "Edit live").click();
+  await Promise.all([a, b].map((p) => live(p, 2)));
+  await a.keyboard.press(shortcut("r"));
+  await a.locator(".run-status.status-running").waitFor();
+  await fromBar(a);
+  const measure = tune(a).getByRole("button", { name: "Measure", exact: true });
+  await measure.waitFor();
+  const outflow = async (f: string) => {
+    await node(b, "outflow").locator(".plate").first().dblclick();
+    const field = node(b, "outflow").locator('[aria-label="f"]');
+    await field.fill(f);
+    await field.press("Enter");
+    await b.keyboard.press("Escape"); // the block's card lies over it
+    await field.waitFor({ state: "hidden" });
+  };
+  // the other person empties the tank faster: A's screen has that, A's run doesn't
+  await outflow("0.5 * sqrt(max(x, 0))");
+  await waitFor("the change on A's screen", async () => (await node(a, "outflow").innerText()).includes("0.5"));
+  await measure.click();
+  await tune(a)
+    .getByText(/flow changed/)
+    .waitFor();
+  assert.ok(!sent.includes("tune.measure"), sent.join(" "));
+  assert.equal(await tune(a).getByRole("button", { name: "Stop", exact: true }).count(), 0);
+  assert.equal(await apply(a).count(), 0);
+  // back as the run has it, it can be measured in that run
+  await outflow("0.3 * sqrt(max(x, 0))");
+  await waitFor("it is back", async () => (await node(a, "outflow").innerText()).includes("0.3"));
+  await measure.click();
+  await tune(a)
+    .getByText(/measured: it explains/)
+    .waitFor({ timeout: 60_000 });
+  assert.equal(sent.filter((type) => type === "tune.measure").length, 1);
 });
 
 test("an example's PID can be tuned, and there is no Apply", { skip: missing, timeout: 120_000 }, async (t) => {

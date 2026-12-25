@@ -132,7 +132,7 @@ import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { resolveMasks } from "./flow/pss.ts";
-import { isPid } from "./flow/tune.ts";
+import { isPid, type Took, unseenIn } from "./flow/tune.ts";
 import { TuneWindow } from "./flow/TuneWindow.tsx";
 import { MAKE_LABEL, MAKE_WHY } from "./make.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
@@ -405,6 +405,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const starting = running && !someoneElses(going, state.person);
   const [askStop, setAskStop] = useState<{ run: string; ask: Ask } | null>(null);
   const editedHere = useRef(0); // when this window last sent an edit of a live flow
+  const took = useRef<Took>(undefined); // what this window's last run was given
   useEffect(() => setAskStop((asked) => (asked && asked.run === going?.id ? asked : null)), [going?.id]);
   // the workspace (a folder or a hub, the page's server's: hubs.ts), below; an example's (its URL, or its folder as the
   // server knows it: `example`) can't be edited or saved, only run (paperboat#75). Its banner offers Copy: the URL's
@@ -1585,10 +1586,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (whyNot || openingFlowLeases.current > 0) return;
     setStationPageOver(false); // a run is watched on the flow, not behind the station page
     if (mode === "commander" && hid("bd") && !measure) fit.toggle("bd", false); // a run is watched on the Board
+    const graph = resolveMasks(toGraph(nodes, edges, state.loaded?.flow));
+    // the run has this for as long as it goes, whatever is edited here since: Tune measures no other in it
+    took.current = { graph, variables: state.variables, station: state.station, julix: live, unseen: unseenIn(nodes) };
     send({
       type: "graph.run",
       flow_file: !file && launchFlow.current ? undefined : stationPath(file),
-      graph: resolveMasks(toGraph(nodes, edges, state.loaded?.flow)),
+      graph,
       ...(state.station ? { station: state.station } : {}),
       ...(Object.keys(runSettings).length ? { settings: runSettings } : {}),
       variables: state.variables,
@@ -2460,6 +2464,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                                     until: state.run?.duration,
                                   },
                                   next: Number(runSettings.duration ?? state.runDefaults.duration ?? 0),
+                                  took,
                                 }}
                                 whyNot={hears && state.run?.by ? NOT_STARTED_HERE : whyNot}
                                 start={runWith}

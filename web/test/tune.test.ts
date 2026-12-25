@@ -18,6 +18,7 @@ import {
   plantRests,
   plantText,
   rows,
+  runKey,
   type Stands,
   START,
   strengthAt,
@@ -233,6 +234,35 @@ test("what the window holds belongs to a key: of the flow, the station's objects
     key(tuned),
   );
   assert.notEqual(key(tuned, ""), key({}, ""));
+});
+
+test("a run that goes has the key of what it was given, but for the variables that can be moved during it", () => {
+  const graph: Graph = {
+    nodes: [
+      { id: "c", type: "pid", params: { kp: 1, ki: 0, kd: 0 } },
+      { id: "tank", type: "transfer_fn", params: { den: { var: "area" } } },
+    ],
+    edges: [{ from: ["c", "u"], to: ["tank", "u"] }],
+  };
+  const variables: Variables = [
+    { name: "area", type: "number", value: 2 },
+    { name: "leak", type: "number", value: 1, tunable: true },
+  ];
+  const object = { id: "o", type: "tiny", props: { k: 1 } };
+  const took = { graph, variables, julix: [], station: { objects: [object] }, unseen: new Set<string>() };
+  const now = (more: Partial<Stands>): Stands => ({ ...took, build: 0, ...more });
+  const same = (more: Partial<Stands>) => runKey(took, now(more), "c") === keyOf(now(more), "c");
+  assert.ok(same({}));
+  assert.ok(same({ variables: [variables[0], { ...variables[1], value: 5 }] }), "a tunable value reaches the run");
+  const gained = { graph: { ...graph, nodes: [{ ...graph.nodes[0], params: { kp: 3 } }, graph.nodes[1]] } };
+  assert.ok(same(gained), "the PID's gains are no part of its plant");
+  const others: Partial<Stands>[] = [
+    { variables: [{ ...variables[0], value: 3 }, variables[1]] },
+    { variables: [variables[0], { name: "leak", type: "number", value: 5 }] },
+    { graph: { ...graph, nodes: [graph.nodes[0], { ...graph.nodes[1], params: { den: "1 3" } }] } },
+    { station: { objects: [{ ...object, props: { k: 3 } }] } },
+  ];
+  for (const other of others) assert.ok(!same(other), JSON.stringify(other));
 });
 
 test("a plant rests on no note, plot or card, and on no gain of its PID", () => {

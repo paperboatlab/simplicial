@@ -8,6 +8,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import type { TestContext } from "node:test";
 import { findBrowser } from "./browser.ts";
 import { platformModifiers } from "./shortcuts.ts";
 
@@ -330,6 +331,38 @@ export const listingPaperboat = (tmp: string, toolkits: string[]): string => {
   fs.writeFileSync(file, `#!/bin/sh\n[ "$*" = "toolkit list --json" ] || exit 1\necho '${json}'\n`, { mode: 0o755 });
   return file;
 };
+
+/** The token of a shared station (PAPERBOAT_STATION_TOKEN), which a person's gateway carries. */
+export const GATEWAY_TOKEN = "gateway-token";
+
+/** A hub's gateway as one person has it: what paperboat#777's adds to their connections to the station. */
+export async function gateway(t: TestContext, station: number, id: string, name: string, color: number) {
+  const open = new Set<net.Socket>();
+  const server = net.createServer((client) => {
+    const up = net.connect(station, "127.0.0.1");
+    for (const [one, other] of [
+      [client, up],
+      [up, client],
+    ]) {
+      open.add(one);
+      one.on("error", () => other.destroy());
+      one.on("close", () => other.destroy());
+    }
+    client.once("data", (head) => {
+      const who = `X-Paperboat-Station-Token: ${GATEWAY_TOKEN}\r\nX-Paperboat-Session-Id: ${id}\r\nX-Paperboat-Person-Name: ${name}\r\nX-Paperboat-Person-Color: ${color}\r\n`;
+      up.write(head.toString("latin1").replace("\r\n", `\r\n${who}`), "latin1");
+      client.pipe(up);
+    });
+    up.pipe(client);
+  });
+  const at = await port();
+  await new Promise<void>((done) => server.listen(at, "127.0.0.1", done));
+  t.after(() => {
+    server.close();
+    for (const s of open) s.destroy();
+  });
+  return at;
+}
 
 /** A station (the scratchpad unless `bin`) on `port`, in `folder`. */
 export const spawnStation = (

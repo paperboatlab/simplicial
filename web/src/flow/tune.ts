@@ -80,6 +80,13 @@ export type Stands = {
   unseen: Set<string>;
 };
 
+/** The blocks that only show, of those on the canvas. */
+export const unseenIn = (nodes: FlowNode[]) =>
+  new Set(nodes.filter((n) => isBlock(n) && onlyShows(n.data.def)).map((n) => n.id));
+
+/** What a run was given as it started. */
+export type Took = Omit<Stands, "build">;
+
 /** The key that all the window holds belongs to: what plantRests keeps, every variable's value (one that can be moved
  *  during a run too, and one of Julix's that something names), the station's objects and its build. With `pid`, the key
  *  of its measured plant and of why there is none, whatever its gains; without, the key of an answer, which says what
@@ -104,6 +111,22 @@ export function keyOf(at: Stands, pid = ""): string {
       all.map((v) => ({ ...v, tunable: false })),
     ),
   ]);
+}
+
+/** The key (keyOf, with `pid`) of what a run that goes has: what it was given, but for the variables that can be moved
+ *  during a run, whose values reach it. */
+export function runKey(took: Took, now: Stands, pid: string): string {
+  const moved = new Map(now.variables.filter((v) => v.tunable).map((v) => [v.name, v.value]));
+  const variables = took.variables.map((v) =>
+    v.tunable && moved.has(v.name) ? { ...v, value: moved.get(v.name) } : v,
+  );
+  return keyOf({ ...took, variables, build: now.build }, pid);
+}
+
+/** Why there is no plant when it is, or would be, of another flow than the one here. */
+export function flowChanged(): string {
+  const { title, detail } = say("simplicial.msg.tune-flow-changed", {});
+  return `${title}: ${detail}`;
 }
 
 // ── the two sliders ──
@@ -254,8 +277,7 @@ export function tune(s: TuneState, a: TuneAction): TuneState {
       if (s.measuring || !(s.plant || s.swing)) return s;
       // a swing that gave no plant goes alone: the answer is the station's word on the flow, not on the swing
       if (!s.plant) return { ...s, swing: null };
-      const changed = say("simplicial.msg.tune-flow-changed", {});
-      const said = s.answer ? {} : { why: `${changed.title}: ${changed.detail}`, whyFor: a.key };
+      const said = s.answer ? {} : { why: flowChanged(), whyFor: a.key };
       return { ...s, ...said, plant: null, swing: null, answer: null, tuned: null, ends: null, moved: false };
     }
   }
