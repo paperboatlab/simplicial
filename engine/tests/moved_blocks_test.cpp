@@ -259,7 +259,8 @@ TEST_CASE("Transfer function and state space: their ports, feedthrough, and an s
   const auto& state_space = builtins().find("continuous/state_space")->def;
   REQUIRE(state_space.inputs.size() == 1);
   CHECK(state_space.inputs[0].id == "u");
-  CHECK(state_space.inputs[0].type == "numbers");
+  CHECK(state_space.inputs[0].type == "signal");  // a list, or one number
+  CHECK(state_space.inputs[0].broadcast);
   CHECK(state_space.outputs[0].type == "numbers");
   CHECK(builtins().find("continuous/transfer_fn")->def.feedthrough);
   CHECK(state_space.feedthrough);
