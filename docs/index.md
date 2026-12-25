@@ -22,7 +22,7 @@ A *flow* is a block diagram that runs: blocks for signals, controllers, filters 
 
 ## Featured examples
 
-| ![A control loop of nine blocks, and two plots: a motor's speed that reaches 100 without overshoot, and its voltage.](shots/simplicial-closed-loop-control-board-light.webp) | ![A water tank in 3D, a flow with a PID and a block called Tank, and a plot in which the level reaches 0.6.](shots/simplicial-python-tank-station-flow-light.webp) | ![A step flow with the block Pour outlined, and a Board with a button, a lamp and a plot that climbs in steps.](shots/simplicial-filling-sequence-result-light.webp) |
+| ![A control loop of nine blocks, and two plots: a motor's speed that reaches 100 without overshoot, and its voltage.](shots/simplicial-closed-loop-control-board-plain-light.webp) | ![A water tank in 3D, a flow with a PID and a block called Tank, and a plot in which the level reaches 0.6.](shots/simplicial-python-tank-station-flow-plain-light.webp) | ![A step flow with the block Pour outlined, and a Board with a button, a lamp and a plot that climbs in steps.](shots/simplicial-filling-sequence-result-plain-light.webp) |
 | --- | --- | --- |
 | **[[tutorials/closed-loop-control\|Tune a motor controller]]** | **[[tutorials/python-tank-station\|Make a tank station in Python]]** | **[[tutorials/filling-sequence\|Run a filling sequence]]** |
 | Make a motor fast and calm with the voltage its battery has, and let it hold its speed under a load. | Write a water tank of your own, with a picture in 3D, and control its level. | Fill bottles portion by portion, one bottle for each press of a button. |
