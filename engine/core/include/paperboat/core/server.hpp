@@ -138,6 +138,8 @@ bool restart_process();
 inline constexpr int kRestartExit = 75;
 // How a Julia or Python station's start came about, for the engine that loads its code: "asked" or "by-itself".
 inline constexpr const char* kStartEnv = "PAPERBOAT_START";
+// Set by the page server on the starts it makes: a window waits for the station, so a file that hangs is given up.
+inline constexpr const char* kWindowStartEnv = "PAPERBOAT_START_WINDOW";
 inline constexpr const char* kSupervisedEnv = "PAPERBOAT_STATION_SUPERVISED";
 
 // Why a C++ station runs natively, not from its module in Paperboat's station host (StationManager::native_reason):
