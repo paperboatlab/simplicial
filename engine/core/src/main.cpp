@@ -356,6 +356,7 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
       try {
         given.toolkit_root = toolkit::find_repo_root(info.dir);
         given.toolkits = json::parse(toolkit::toolkits_json(toolkit::list_toolkits(given.toolkit_root, info.dir)));
+        given.uses = toolkits_used(toolkit_types(page.hello().catalog), graph, station_objects);
       } catch (...) {
         // the results are still worth keeping without them
       }

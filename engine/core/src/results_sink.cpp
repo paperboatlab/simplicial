@@ -489,7 +489,7 @@ struct RunResults::State {
     return s;
   }
 
-  // [[component]]: the station's module, then each toolkit the station uses, with its version and hash
+  // [[component]]: the station's module, then each toolkit the station or the run uses, with its version and hash
   pbr::Value components() const {
     pbr::Value list = pbr::Value::array();
     std::error_code ec;
@@ -504,9 +504,9 @@ struct RunResults::State {
     for (const auto& t : start.toolkits) {
       if (!t.is_object()) continue;
       const bool builtin = t.value("builtin", false), installed = t.value("installed", false);
-      if (!builtin && !(installed && t.value("required", false))) continue;
       const std::string name = opt_text(t, "name");
       if (name.empty()) continue;
+      if (!builtin && !(installed && (t.value("required", false) || start.uses.contains(name)))) continue;
       pbr::Value c;
       c.set("kind", "toolkit");
       c.set("name", name);
@@ -1071,6 +1071,27 @@ struct RunResults::State {
     if (!start.target.empty()) zip_to(done_folder, start.target);  // --results: the zip form there
   }
 };
+
+ToolkitTypes toolkit_types(const json& catalog) {
+  ToolkitTypes types;
+  for (const char* kind : {"blocks", "objects"})
+    for (const auto& part : catalog.value(kind, json::array()))
+      types[part.value("group", "")].insert(part.value("type", ""));
+  return types;
+}
+
+std::set<std::string> toolkits_used(const ToolkitTypes& types, const json& graph, const json& station) {
+  std::set<std::string> used;
+  const auto use = [&](const json& of, const char* list) {
+    if (!of.is_object()) return;
+    for (const auto& part : of.value(list, json::array()))
+      for (const auto& [toolkit, has] : types)
+        if (part.is_object() && has.contains(opt_text(part, "type"))) used.insert(toolkit);
+  };
+  use(graph, "nodes");
+  use(station, "objects");
+  return used;
+}
 
 RunResults::RunResults(ResultsStart start) : state_(std::make_unique<State>()) {
   auto& s = *state_;

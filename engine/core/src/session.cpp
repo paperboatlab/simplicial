@@ -555,7 +555,7 @@ struct Session::State {
     return {};
   }
   std::filesystem::path repo_root() const { return toolkit::find_repo_root(info.dir); }
-  std::set<std::string> loaded;  // the toolkits this station has: the groups its catalog's blocks and objects are in
+  ToolkitTypes loaded;  // the toolkits this station has: the groups its catalog's blocks and objects are in
   // Whether a shared station's people may hear of a toolkit: one the station has (its blocks are there to use), one of
   // Paperboat's or of the hub's own (GuestList), or one a file of the hub asks for.
   auto guests_toolkits() const {
@@ -612,9 +612,7 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
                 {"run", settings_json(s.info.run)},
                 {"flows", parts.flows},  // the flow types a sheet may be (#9)
                 {"files", true}};  // it answers file.get
-  for (const char* kind : {"blocks", "objects"})
-    if (parts.catalog.contains(kind))
-      for (const auto& part : parts.catalog[kind]) s.loaded.insert(part.value("group", ""));
+  s.loaded = toolkit_types(parts.catalog);
   // without their releases: GitHub is asked for each toolkit's, and the page would wait for all of them. Toolkits… asks
   // when it opens (toolkit.versions)
   const json toolkits = s.current_toolkits();
@@ -826,6 +824,7 @@ void Session::State::Messages::graph_run(const json& msg) {
     }
     try {
       start.toolkits = s.current_toolkits();
+      start.uses = toolkits_used(s.loaded, start.graph, start.station);
     } catch (...) {
       // its results are still worth keeping without the toolkits
     }
