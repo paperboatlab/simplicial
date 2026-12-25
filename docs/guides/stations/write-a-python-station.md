@@ -189,7 +189,7 @@ A package belongs to your computer, not to the station. Whoever gets the station
 
 ## Find a mistake
 
-When the code fails, the run stops. The Console names the block and the reason, for example *valve: KeyError: 'openning'*. The terminal shows the line as well:
+When the code fails, the run stops. The Console names the block and the reason, with the file and the line: *valve: KeyError: 'openning' (station.py, line 13)*. The terminal shows the code of that line too:
 
 ```text
 [tank] [valve] Traceback (most recent call last):
@@ -226,8 +226,7 @@ Correct it, restart the station and run again.
 | *unexpected keyword argument 'maxflow'* | The definition and `__init__` spell a parameter differently. |
 | *outputs must be a dict of port: value* | `step` returned a number. Return `{"flow": …}`. |
 | *type must be array, but is number* | `derivatives` returned a number. Return a list, also for one state. |
-| *valve gives "flwo", an output that its definition doesn't have (flow?)* | `step` returns a name that isn't among the outputs. The word in brackets is the nearest one. |
-| The level stays 0 | `read` returns a name that isn't among the outputs of the tank's block. Compare the spelling. |
+| *valve gives "flwo", an output that its definition doesn't have (flow?)* | `step` returns a name that isn't among the outputs. For an object, such as the tank, it is `read`. The word in brackets is the nearest one. |
 | *Read-only file system* | The code can read the files of the station's folder, and write none. |
 | The text of `print` doesn't appear | It goes to the log of the runtime. Use `pb.log`. |
 

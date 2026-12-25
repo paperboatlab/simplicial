@@ -136,24 +136,6 @@ export class TraceStore {
     return this.byNode.get(node) ?? [];
   }
 
-  /** Replace every channel with a saved record's (a replay of a run that is not this session's). */
-  load(
-    channels: readonly {
-      node: string;
-      id: string;
-      label: string;
-      unit?: string;
-      t: readonly number[];
-      v: readonly number[];
-    }[],
-  ): void {
-    this.clear();
-    for (const c of channels) {
-      const channel = this.channel(c.node, c.id, c.label, c.unit);
-      for (let i = 0; i < c.t.length && i < c.v.length; i++) channel.buf.push(c.t[i], c.v[i]);
-    }
-  }
-
   /**
    * The store as it was at `t` (a replay's playhead): each channel's samples up to it. A view, no copy: each cut
    * buffer is the channel's own with a shorter `n`, so an instrument draws a replay as it draws a live run.

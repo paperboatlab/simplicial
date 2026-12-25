@@ -105,7 +105,7 @@ A new block, or a block with another name, needs the first two. For a toolkit in
 
 This guide is the hub `docs/` in the repository. [Write docs](pb:paperboat/develop/writing-docs) in the Paperboat guide shows how to correct a page and look at it.
 
-In its own help and messages the engine names `simplicial <command>`, because `paperboat` knows only the commands that `commands.toml` lists.
+The engine's own help names `simplicial <command>`, because `paperboat` knows only the commands that `commands.toml` lists. When you write a message that names one of those, say `paperboat <command>`, as in `paperboat build`: that is what people type.
 
 ## See also
 

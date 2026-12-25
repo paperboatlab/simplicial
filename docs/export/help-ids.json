@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-help-ids/1",
   "app": "simplicial",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "ids": [
     {
       "id": "simplicial.page.start",
@@ -1296,7 +1296,7 @@
     {
       "id": "simplicial.msg.flow-live",
       "kind": "message",
-      "title": "This flow is being edited live. Save a copy or join the live flow."
+      "title": "This flow is being edited live. Save a copy, or open it again without saving and choose Edit live."
     },
     {
       "id": "simplicial.msg.file-read-only",

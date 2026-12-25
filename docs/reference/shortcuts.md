@@ -27,6 +27,7 @@ In the view **Commander**, {kbd}`Ctrl J` shows and hides the Board.
 | Comment it out, or bypass it | {kbd}`Ctrl /`, {kbd}`Ctrl Shift Y` | |
 | Delete it | {kbd}`Delete`, {kbd}`Backspace` | |
 | Open the card of a block | | Double-click the block |
+| Write in a [[reference/blocks/base/comment\|Note]] | {kbd}`Enter`, when it is selected. {kbd}`Esc` leaves the text as it was | Double-click it |
 | Open a subsystem | | Double-click it |
 | Go back up from it | {kbd}`Alt ↑`, {kbd}`Esc` | Click *Flow* in the path at the top |
 | Let everything go | {kbd}`Esc` | Click an empty spot |
@@ -108,16 +109,16 @@ When another window comes to the front, the flow lets go of the keys that you st
 | --- | --- | --- |
 | {kbd}`Ctrl /` | On the Flow, with a block selected | Comments the block out, or back in |
 | | Elsewhere | Shows the list of keys |
-| {kbd}`Esc` | With a dialog, a menu or a card open | Closes it |
+| {kbd}`Esc` | With a dialog, a menu or a card open | Closes it. A number that you were typing on the card stays as it was |
 | | With the run controls open | Folds them. A run goes on |
 | | On the Flow, with something selected | Lets it go |
 | | In a subsystem | Goes up one level |
 | | During a run | Stops the run |
 | | During a replay | Leaves the replay |
-| {kbd}`F1` | On the Flow, with one block selected | Opens the page of this block in the [[reference/blocks/index\|block reference]] |
+| {kbd}`F1` | On the Flow, with one block selected or its card open | Opens the page of this block in the [[reference/blocks/index\|block reference]] |
 | | In the block library, and in the small search on the canvas | Opens the page of the chosen block |
 | | In a dialog, or after a click on a key or a field of a panel | Opens its section in [[reference/interface\|Interface]] |
-| | Elsewhere | Opens this guide |
+| | Elsewhere | Opens the first page of this guide |
 
 When several lines fit {kbd}`Esc`, the upper one counts. Press it again for the next: in a subsystem with a block selected, the third {kbd}`Esc` stops the run.
 

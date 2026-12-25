@@ -83,6 +83,7 @@ A flow file holds only what differs from the station:
 | *the run's solver "discrete" doesn't integrate it: choose rk4, rk45, …* | Take one of the solvers it names. The block at the front of the message integrates its input |
 | *more than 10 million clock steps (duration / dt)* | Make the run shorter, or the clock step larger |
 | *more than 10 million output points (duration / output_step)* | Make the output step larger |
+| *out of memory: the run needs more than a station gets; use a larger dt or a shorter duration* | Make the clock step larger, or the run shorter |
 | *rk45 needed more than 100000 sub-steps in one clock step: the system is too stiff, or the tolerance too tight* | Take CVODE, or a larger tolerance |
 | *cvode: … more than max_steps 100000 internal steps in one clock step* | Make the clock step or the tolerance larger |
 | *rk45: the step size fell below min_step 0.5 at t = 1* | Make **Min step** smaller, or 0 |

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, startApp, tempDir, testEnv } from "./harness.ts";
+import { choose, missing, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
 
 test("bind a param to a flow variable and to Julix's from the variable list; save, reopen, run", {
   skip: missing,
@@ -218,6 +218,82 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
     assert.deepEqual(page.errors, []);
   } finally {
     julix?.close();
+    await app.stop();
+  }
+});
+
+// An open row of the Variables card folds on a press elsewhere. Its menus are drawn outside the row, so a press in one
+// is not that.
+test("a variable's type and an enum's value are picked from their menus; a press elsewhere still folds the row", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const tmp = tempDir("vars-menus"),
+    folder = path.join(tmp, "flows"),
+    file = path.join(folder, "menus.psf");
+  fs.mkdirSync(folder);
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      paperboat: 1,
+      station: { name: "scratchpad" },
+      variables: [
+        { name: "k", type: "number", value: 4 },
+        { name: "mode", type: "enum", options: ["slow", "fast"], value: "slow" },
+      ],
+      flow: { nodes: [], edges: [] },
+    }),
+  );
+  const app = await startApp(tmp, { folder, env: testEnv(tmp) });
+  const { page } = app;
+  const { cmd, run, until, mouse, key, errors } = page;
+  const row = (name: string) =>
+    `[...document.querySelectorAll(".var-row")].find((r) => r.querySelector("b").textContent === ${JSON.stringify(name)})`;
+  const menu = (name: string, label: string) => `${row(name)}.querySelector('button.select[aria-label="${label}"]')`;
+  const picked = (name: string, label: string, value: string) =>
+    until(`${name}'s ${label}: ${value}`, `${menu(name, label)}?.dataset.value === "${value}"`, 5000);
+  try {
+    await cmd("Page.navigate", { url: app.url("menus.psf") });
+    await until("the variables", `!!${row("mode")}`, 40_000);
+    await mouse(`${row("k")}.querySelector(".var-row-head")`);
+    await picked("k", "Type", "number");
+
+    // the mouse
+    await choose(page, "Type", "matrix", row("k"));
+    await picked("k", "Type", "matrix");
+
+    // Enter on an entry
+    await mouse(menu("k", "Type"));
+    await until("the types", `document.querySelector(".select-menu")`);
+    await run(
+      `[...document.querySelectorAll(".select-menu .menu-item")].find((i) => i.firstElementChild.textContent.trim() === "text").focus()`,
+    );
+    const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+    await cmd("Input.dispatchKeyEvent", { type: "keyDown", ...enter, text: "\r" }); // as typed: it presses the entry
+    await cmd("Input.dispatchKeyEvent", { type: "keyUp", ...enter });
+    await picked("k", "Type", "text");
+
+    // an enum's value
+    await mouse(`${row("mode")}.querySelector(".var-row-head")`); // k folds, mode opens
+    await until("mode's row", `!!${menu("mode", "mode value")}`);
+    await choose(page, "mode value", "fast", row("mode"));
+    await picked("mode", "mode value", "fast");
+    await key("s", "KeyS", 83, 2);
+    const saved = () =>
+      Object.fromEntries(JSON.parse(fs.readFileSync(file, "utf8")).variables.map((v: { name: string }) => [v.name, v]));
+    await waitFor("the file", () => saved().mode.value === "fast" && saved().k.type === "text");
+
+    // and a press elsewhere folds the row, also right after a menu
+    await mouse(menu("mode", "mode value"));
+    await until("the values", `document.querySelector(".select-menu")`);
+    await mouse(`document.querySelector(".react-flow__pane")`);
+    await until(
+      "the row folded",
+      `!document.querySelector(".var-row.open") && !document.querySelector(".select-menu")`,
+      5000,
+    );
+    assert.deepEqual(errors, []);
+  } finally {
     await app.stop();
   }
 });

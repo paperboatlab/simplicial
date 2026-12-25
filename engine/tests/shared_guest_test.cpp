@@ -1297,7 +1297,8 @@ TEST_CASE("a flow that others edit live is not saved over, and the window is tol
   const Reply reply = ask(shared.port, "POST", shared.at + "file?hub=lab&path=flows/cart.psf", blocks({"b"}).dump(2));
   CHECK(reply.status == 409);
   CHECK(reply.msg == "simplicial.msg.flow-live");
-  CHECK(reply.body == "This flow is being edited live. Save a copy or join the live flow.\n");
+  CHECK(reply.body ==
+        "This flow is being edited live. Save a copy, or open it again without saving and choose Edit live.\n");
   CHECK(blocks_in(json::parse(read_all(shared.hub / "flows" / "cart.psf"))) == std::vector<std::string>{"a"});
 }
 

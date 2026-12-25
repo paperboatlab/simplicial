@@ -346,7 +346,7 @@ Each shape has a kind `t` and these entries. Coordinates are multiples of 5.
 | `rect` | `x`, `y`, `w`, `h`, and `corner`: `"0"`, `"sm"` or `"md"` |
 | `ellipse` | `x`, `y`, `w`, `h` of the box around it |
 | `arc` | The same, and the angles `a0` and `a1` in degrees |
-| `text` | `x`, `y`, the text `s`, `font` `"sans"` or `"mono"`, and `size` 12, 12.5, 13, 15 or 30. A name in braces shows that param |
+| `text` | `x`, `y`, the text `s`, `font` `"sans"` or `"mono"`, and `size` 12, 12.5, 13, 15 or 30. A name in braces shows that param, and `{live}` the latest value of the block in a run |
 
 | For every shape | What it says |
 | --- | --- |

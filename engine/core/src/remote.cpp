@@ -241,11 +241,49 @@ json context_json(const tk::Context& ctx) {
   return c;
 }
 
+// `message` with the station's own line that raised after its first line, " (file, line N)", as Paperboat says it for a
+// fast call: the innermost frame of `traceback` in the station's folder. `folders` is that folder as the traceback may
+// name it. Python's frames are `File "<path>", line N`, the innermost last (of the last traceback, where one was raised
+// while another was handled); Julia's are `@ <module> <path>:N`, the innermost first.
+std::string with_place(std::string message, std::string_view traceback, const std::vector<std::string>& folders) {
+  if (const auto last = traceback.rfind("Traceback (most recent call last):"); last != std::string_view::npos)
+    traceback.remove_prefix(last);
+  std::string file, line;
+  std::istringstream in{std::string(traceback)};
+  for (std::string text; std::getline(in, text);) {
+    const auto first = text.find_first_not_of(' ');
+    if (first == std::string::npos) continue;
+    const bool python = text.compare(first, 6, "File \"") == 0, julia = text.compare(first, 2, "@ ") == 0;
+    if (!python && !julia) continue;
+    for (const auto& folder : folders) {
+      const auto found = text.find(folder + "/");
+      if (found == std::string::npos) continue;
+      const std::size_t from = found + folder.size() + 1;
+      const auto to = python ? text.find("\", line ", from) : text.rfind(':');
+      if (to == std::string::npos || to <= from) continue;
+      file = text.substr(from, to - from);
+      line = text.substr(to + (python ? 8 : 1));
+      line.resize(std::min(line.find_first_not_of("0123456789"), line.size()));
+      break;
+    }
+    if (julia && !line.empty()) break;  // its first frame is the innermost
+  }
+  // Python's SyntaxError says its own place, by the file's name
+  if (line.empty() || message.find(fs::path(file).filename().string() + ", line " + line + ")") != std::string::npos)
+    return message;
+  message.insert(std::min(message.find('\n'), message.size()), " (" + file + ", line " + line + ")");
+  return message;
+}
+
 // An error the runtime answered with.
 struct RemoteError : std::runtime_error {
-  RemoteError(std::string type_, const std::string& message, std::string traceback_)
-      : std::runtime_error(message), type(std::move(type_)), traceback(std::move(traceback_)) {}
-  std::string type, traceback;
+  RemoteError(std::string type_, const std::string& said_, std::string traceback_,
+              const std::vector<std::string>& folders = {})
+      : std::runtime_error(with_place(said_, traceback_, folders)),
+        type(std::move(type_)),
+        said(said_),
+        traceback(std::move(traceback_)) {}
+  std::string type, said, traceback;  // said: the runtime's words, without the place
   void print(std::string_view runtime) const {
     if (!traceback.empty()) std::cerr << "[" << runtime << "] " << traceback << std::endl;
   }
@@ -255,7 +293,7 @@ struct RemoteError : std::runtime_error {
 // that the method failed. Python: AttributeError naming it; Julia: no such function, or none for
 // this type (a station that defines no `read` reaches Base.read).
 bool absent(const RemoteError& e, std::string_view method) {
-  const std::string what = e.what(), m(method);
+  const std::string &what = e.said, m(method);
   if (e.type == "AttributeError") return what.find("'" + m + "'") != std::string::npos;
   if (e.type == "UndefVarError") return what.find(m) != std::string::npos;
   if (e.type == "MethodError") return what.find("no method matching " + m + "(") != std::string::npos;
@@ -759,6 +797,22 @@ struct RemoteRuntime::State {
     return "/work/project/" + rel.generic_string();
   }
 
+  // The station's folder as a traceback of the runtime may name it: a container has it at /work/project; natively it
+  // is this computer's, resolved or not, and Julia writes the home folder "~".
+  std::vector<std::string> folders() const {
+    if (lease.value("backend", "native") != "native") return {"/work/project"};
+    std::error_code ec;
+    const std::string home = platform::home_dir().generic_string();
+    std::vector<std::string> named;
+    for (const fs::path& p : {fs::absolute(project), fs::weakly_canonical(project, ec)}) {
+      std::string folder = p.lexically_normal().generic_string();
+      while (folder.ends_with('/')) folder.pop_back();
+      named.push_back(folder);
+      if (!home.empty() && folder.starts_with(home + "/")) named.push_back("~" + folder.substr(home.size()));
+    }
+    return named;
+  }
+
   void close_all() {
     if (sock >= 0) ::close(sock);
     if (control >= 0) ::close(control);
@@ -913,7 +967,7 @@ struct RemoteRuntime::State {
       const std::string type = e.value("type", ""), message = e.value("message", "failed");
       // Python's message lacks its type (Julia's has it): "ZeroDivisionError: division by zero"
       throw RemoteError(type, type.empty() || message.starts_with(type) ? message : type + ": " + message,
-                        e.value("traceback", ""));
+                        e.value("traceback", ""), folders());
     }
   }
 };
