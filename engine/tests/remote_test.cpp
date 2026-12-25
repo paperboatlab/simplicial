@@ -368,7 +368,9 @@ TEST_CASE("an example's station can't write into the example, even natively by a
   fs::create_directories(mine.parent_path());
   fs::copy(example, mine, fs::copy_options::recursive);
   const auto git = [&](std::vector<std::string> a) {
-    a.insert(a.begin(), {"git", "-C", root.string(), "-c", "user.name=test", "-c", "user.email=test@localhost"});
+    // no upkeep after the commit: it holds a lock file for a moment, which `before` would have and the example not
+    a.insert(a.begin(), {"git", "-C", root.string(), "-c", "user.name=test", "-c", "user.email=test@localhost", "-c",
+                         "maintenance.auto=false"});
     return core::ProcessRunner::run_sync(a);
   };
   const bool tracked = git({"init", "-q"}).ok() && git({"add", "-A"}).ok() && git({"commit", "-qm", "examples"}).ok();
