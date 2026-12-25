@@ -1424,6 +1424,10 @@
           "required": ["spool", "guaranteed", "tables", "signals"],
           "additionalProperties": false
         },
+        "keys": {
+          "type": "boolean",
+          "description": "Whether a block of it looked at the keys held down (a Key, a Switch). false: a key pressed meanwhile had no part in its results. Absent: a run that doesn't say."
+        },
         "stopped_by": {
           "$ref": "#/$defs/Person",
           "description": "Who stopped a run others may watch, when somebody did."

@@ -392,11 +392,27 @@ using MonitorStateFn =
 // Where Context::frame writes: the run sends a `frame` event, at most ~20 a second per block.
 using FrameFn = std::function<void(std::string_view node, const Frame& frame)>;
 
+// The keys held down, as a pointer to them; null when none. The run learns from it whether any of its blocks looked: a
+// key that none did had no part in its results.
+class KeysDown {
+ public:
+  KeysDown(const KeySet* keys = nullptr, bool* looked = nullptr) : keys_(keys), looked_(looked) {}
+  operator const KeySet*() const {
+    if (looked_) *looked_ = true;
+    return keys_;
+  }
+  const KeySet* operator->() const { return *this; }
+
+ private:
+  const KeySet* keys_;
+  bool* looked_;
+};
+
 // What a block sees on each step.
 struct Context {
   double t = 0.0;  // run clock, s (0 in a run that evaluates once)
   double dt = 0.0;  // step size, s
-  const KeySet* keys_down = nullptr;  // from the UI's `input` messages; null when none
+  KeysDown keys_down = {};  // from the UI's `input` messages; null when none
   DomainState* state = nullptr;  // the domain's shared state for this run, if it has one
   std::string_view node = {};  // the id of the block being stepped ("" outside a block)
   const LogFn* log_fn = nullptr;  // set by the run; null in tests that don't collect logs

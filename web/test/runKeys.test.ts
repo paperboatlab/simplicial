@@ -33,7 +33,9 @@ test("typing, the menus' keys, a shortcut and a key the page took are not the ru
   assert.ok(!runKey(press("KeyW", { target: at("DIV", "[data-own-keys]") }), null));
   for (const m of ["ctrlKey", "metaKey", "altKey", "defaultPrevented"] as const)
     assert.ok(!runKey(press("KeyW", { [m]: true }), null), m);
-  assert.ok(runKey(press("ControlLeft", { key: "Control", ctrlKey: true }), null)); // Ctrl by itself is a key too
+  assert.ok(runKey(press("AltLeft", { key: "Alt", altKey: true }), null)); // Alt and Shift by themselves are keys too
+  assert.ok(!runKey(press("ControlLeft", { key: "Control", ctrlKey: true }), null)); // Ctrl and Cmd are the window's
+  assert.ok(!runKey(press("MetaRight", { key: "Meta", metaKey: true }), null));
 });
 
 test("Space presses the button the keyboard is on; the one a click left the focus on lets the run have it", () => {

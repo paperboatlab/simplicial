@@ -283,6 +283,7 @@ class Run {
   SpeedNow speed_now_;
   std::stop_token stop_;
   toolkit::KeySet keys_;
+  bool keys_looked_at_ = false;  // a block looked at them (toolkit::KeysDown): run.finished's `keys`
   std::string failed_;  // the block that threw, if one did
   toolkit::LogFn log_;
   toolkit::ProgressFn progress_;
