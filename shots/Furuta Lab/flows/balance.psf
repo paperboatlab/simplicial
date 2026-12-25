@@ -1,0 +1,197 @@
+{
+  "paperboat": 1,
+  "station": {
+    "name": "cart-pole",
+    "version": "0.2.0",
+    "path": "../stations/cart-pole.pst"
+  },
+  "flow": {
+    "nodes": [
+      {
+        "id": "cart-pole-1",
+        "type": "cart-pole",
+        "params": {},
+        "pos": [
+          0,
+          130
+        ]
+      },
+      {
+        "id": "pid-theta",
+        "type": "pid",
+        "params": {
+          "kp": {
+            "var": "kp_theta"
+          },
+          "ki": 0,
+          "kd": {
+            "var": "kd_theta"
+          },
+          "n": 50,
+          "u_min": 0,
+          "u_max": 0,
+          "anti_windup": "clamp",
+          "kt": 1
+        },
+        "pos": [
+          440,
+          20
+        ]
+      },
+      {
+        "id": "pid-x",
+        "type": "pid",
+        "params": {
+          "kp": {
+            "var": "kp_x"
+          },
+          "ki": 0,
+          "kd": {
+            "var": "kd_x"
+          },
+          "n": 50,
+          "u_min": 0,
+          "u_max": 0,
+          "anti_windup": "clamp",
+          "kt": 1
+        },
+        "pos": [
+          440,
+          250
+        ]
+      },
+      {
+        "id": "sum-1",
+        "type": "sum",
+        "params": {
+          "signs": "++"
+        },
+        "pos": [
+          760,
+          130
+        ]
+      },
+      {
+        "id": "graph-theta",
+        "type": "graph",
+        "params": {},
+        "pos": [
+          440,
+          470
+        ]
+      },
+      {
+        "id": "graph-x",
+        "type": "graph",
+        "params": {},
+        "pos": [
+          760,
+          470
+        ]
+      },
+      {
+        "id": "scope-1",
+        "type": "scope",
+        "params": {
+          "inputs": 2
+        },
+        "pos": [
+          1080,
+          470
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": [
+          "cart-pole-1",
+          "theta"
+        ],
+        "to": [
+          "pid-theta",
+          "e"
+        ]
+      },
+      {
+        "from": [
+          "cart-pole-1",
+          "x"
+        ],
+        "to": [
+          "pid-x",
+          "e"
+        ]
+      },
+      {
+        "from": [
+          "pid-theta",
+          "u"
+        ],
+        "to": [
+          "sum-1",
+          "a"
+        ]
+      },
+      {
+        "from": [
+          "pid-x",
+          "u"
+        ],
+        "to": [
+          "sum-1",
+          "b"
+        ]
+      },
+      {
+        "from": [
+          "sum-1",
+          "y"
+        ],
+        "to": [
+          "cart-pole-1",
+          "force"
+        ]
+      },
+      {
+        "from": [
+          "cart-pole-1",
+          "theta"
+        ],
+        "to": [
+          "graph-theta",
+          "in"
+        ]
+      },
+      {
+        "from": [
+          "cart-pole-1",
+          "x"
+        ],
+        "to": [
+          "graph-x",
+          "in"
+        ]
+      },
+      {
+        "from": [
+          "cart-pole-1",
+          "theta"
+        ],
+        "to": [
+          "scope-1",
+          "a"
+        ]
+      },
+      {
+        "from": [
+          "cart-pole-1",
+          "x"
+        ],
+        "to": [
+          "scope-1",
+          "b"
+        ]
+      }
+    ]
+  }
+}

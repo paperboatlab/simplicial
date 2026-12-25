@@ -12,7 +12,7 @@ Simplicial is visual flow, station and block-diagram simulation: a C++20 engine 
 Python or Julia, and a web page that wires them, runs them and shows the results. It is an app of
 [Paperboat](https://github.com/paperboatlab/paperboat), a separate platform that installs and opens it.
 
-**Docs:** <https://paperboatlab.org/apps/simplicial/> (sources in [`docs/`](docs/), a Malachite hub read in Malachite reader).
+**Docs:** <https://paperboatlab.org/docs/simplicial/> (sources in [`docs/`](docs/), a Malachite hub read in Malachite reader).
 
 ## Install
 
@@ -21,7 +21,9 @@ paperboat app install simplicial
 paperboat app open simplicial ~/flows
 ```
 
-Supported systems and optional toolkits: [Getting started](https://paperboatlab.org/apps/simplicial/getting_started.html).
+First steps: [Getting started](https://paperboatlab.org/docs/simplicial/next/getting-started.html). Optional toolkits:
+[Install a toolkit](https://paperboatlab.org/docs/simplicial/next/guides/run/install-toolkits.html). Supported systems:
+[System requirements](https://paperboatlab.org/docs/paperboat/next/reference/requirements.html).
 
 ## Build
 
@@ -52,8 +54,8 @@ npm run e2e                                   # end to end; needs engine/build a
 ## Next
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the map of the code, and where to make common changes.
-- [Technical Manual](https://paperboatlab.org/apps/simplicial/technical_manual.html): how the engine works.
-- [Writing a station](https://paperboatlab.org/apps/simplicial/stations.html).
+- [Inside Simplicial](https://paperboatlab.org/docs/simplicial/next/technical/index.html): how the engine and the page work.
+- [Write stations](https://paperboatlab.org/docs/simplicial/next/guides/stations/index.html): in C++, Python or Julia, or from a Modelica model.
 
 ## Licence
 

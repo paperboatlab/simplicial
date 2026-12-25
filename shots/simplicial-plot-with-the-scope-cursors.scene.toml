@@ -1,0 +1,77 @@
+version = 1
+app = "simplicial"
+name = "simplicial-plot-with-the-scope-cursors"
+
+[shots]
+query = "?open={folder}/motor-speed.psf"
+
+[shots.crop]
+on = { label = "Scope speed" }
+pad = 8
+
+[open]
+launch = "simplicial"
+folder = "scope"
+wait = { text = "Transfer function" }
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 4
+
+[[step]]
+press = "Alt+3"
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Two cursors and their deltas (C)" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+eval = "(()=>{const o=document.querySelector('figure .u-over'),r=o.getBoundingClientRect();const go=(a,b)=>{const at=(x,t)=>{const c={bubbles:true,cancelable:true,pointerId:1,button:0,buttons:t.endsWith('up')?0:1,clientX:r.left+r.width*x/10,clientY:r.top+4};const e=document.elementFromPoint(c.clientX,c.clientY);e.dispatchEvent(new PointerEvent(t,c));e.dispatchEvent(new MouseEvent(t.replace('pointer','mouse'),c));};at(a,'pointerdown');at((a+b)/2,'pointermove');at(b,'pointermove');at(b,'pointerup');};go(10/3,1.0);go(20/3,1.47);})()"
+
+[[step]]
+sleep = 1.5
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = ".scope-legend button", nth = 2 }
+place = "right"
+dx = 22
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = "figure .u-over" }
+place = "top-left"
+dx = 118
+dy = 70
+
+[[mark]]
+kind = "number"
+n = 3
+on = { css = ".scope-readout span", nth = 6 }
+place = "right"
+dx = 30
+dy = 6
+
+[[mark]]
+kind = "number"
+n = 4
+on = { css = "figure .scope-sep", nth = 2 }
+place = "top"
+dy = -22
+
+[[mark]]
+kind = "number"
+n = 5
+on = { label = "More", in = { label = "Scope speed" } }
+place = "top"
+dx = -6
+dy = -24

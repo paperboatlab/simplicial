@@ -1,8 +1,8 @@
 // Simplicial's help ids and its way into the docs (paperboat-ui docs/export.md): every panel, page and dialog has a
 // stable id; F1 with the focus in one opens its page in the docs' Interface reference, else Simplicial's docs, and a
 // message's Learn more its entry in Messages, both at the docs of the version running (`next` for a build that isn't
-// a release: __DOCS__, web/scripts/build.ts). `npm run docs:export` writes INTERFACE and the catalogue
-// (messages.ts) to docs/export/help-ids.json.
+// a release: __DOCS__, web/scripts/build.ts). `npm run docs:export` writes INTERFACE, the built-in blocks' ids
+// (blockHelp) and the catalogue (messages.ts) to docs/export/help-ids.json.
 import { appDocs, type GuidePage, guideItems } from "@paperboatlab/ui";
 import type { HelpEntry } from "@paperboatlab/ui/export";
 import { MESSAGES } from "./messages.ts";

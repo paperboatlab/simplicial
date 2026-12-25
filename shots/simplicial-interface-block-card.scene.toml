@@ -1,0 +1,68 @@
+version = 1
+app = "simplicial"
+name = "simplicial-interface-block-card"
+
+size = [1440, 1000]
+
+[shots]
+query = "?open={folder}/tune-live.psf"
+
+[shots.crop]
+on = [{ css = ".react-flow__node[data-id=controller]" }, { css = ".block-float" }]
+pad = 44
+
+[open]
+launch = "simplicial"
+folder = "vars"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+dblclick = { css = ".react-flow__node[data-id=controller]" }
+
+[[step]]
+sleep = 1.5
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style');s.textContent='.block-float .block-note{visibility:visible}';document.head.appendChild(s);document.activeElement.blur();})()"
+
+[[step]]
+sleep = 1
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = ".block-float .block-note" }
+place = "top"
+dy = -20
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "fn", in = { css = ".block-float" } }
+place = "top"
+dy = -20
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "unfold", in = { css = ".block-float" } }
+place = "top"
+dx = 6
+dy = -20
+
+[[mark]]
+kind = "number"
+n = 4
+on = { text = "kd", in = { css = ".block-float" } }
+place = "left"
+dx = -26
+
+[[mark]]
+kind = "number"
+n = 5
+on = { text = "kp", in = { css = ".block-float" } }
+place = "left"
+dx = -26

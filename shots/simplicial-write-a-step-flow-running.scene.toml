@@ -1,0 +1,52 @@
+version = 1
+app = "simplicial"
+name = "simplicial-write-a-step-flow-running"
+
+size = [1440, 560]
+
+[shots]
+query = "?open={folder}/crossing.psf"
+
+[shots.crop]
+on = [{ help = "simplicial.panel.flow" }, { help = "simplicial.panel.run-controls" }]
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "step"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+hover = { label = "Run controls (Ctrl .)" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Run" }
+
+[[step]]
+eval = "new Promise((ok)=>{const i=setInterval(()=>{const m=document.body.innerText.match(/([\\d.]+)\\s*\\/\\s*10 s/);if(m&&+m[1]>=2.5){clearInterval(i);ok(1);}},100);})"
+
+[[step]]
+hover = { label = "Run controls" }
+
+[[step]]
+sleep = 0.3
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = '.react-flow__node[data-id=wait]' }
+place = "top"
+dy = -20
+
+[[mark]]
+kind = "number"
+n = 2
+on = { label = "Speed", in = { label = "Run controls" } }
+place = "top"
+dy = -18

@@ -1,0 +1,20 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"voltage","type":"constant","params":{"value":12},"pos":[0,-50]},
+      {"id":"current","type":"constant","params":{"value":1.5},"pos":[0,50]},
+      {"id":"power","type":"arithmetic","params":{"op":"*"},"pos":[150,0]},
+      {"id":"watts","type":"display","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["voltage","y"],"to":["power","a"]},
+      {"from":["current","y"],"to":["power","b"]},
+      {"from":["power","y"],"to":["watts","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

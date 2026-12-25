@@ -2,7 +2,8 @@
 
 // The Paperboat SDK for C++: the one header a station includes, and its whole public
 // surface. Everything here is stable within a protocol version; headers it doesn't include
-// (core/graph.hpp, core/run.hpp internals) may change. Reference: docs/api (C++ API).
+// (core/graph.hpp, core/run.hpp internals) may change. Reference:
+// https://paperboatlab.org/docs/simplicial/next/reference/cpp-api.html
 //
 // A station is a descriptor (descriptor.toml: which packages, starters, how the Station
 // shows) plus code for what only the domain has:

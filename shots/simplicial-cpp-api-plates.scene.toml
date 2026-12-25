@@ -1,0 +1,57 @@
+version = 1
+app = "simplicial"
+name = "simplicial-cpp-api-plates"
+
+[shots]
+query = "?station=ws://localhost:51360&open={folder}/plates.psf"
+
+[open]
+launch = "simplicial"
+folder = "water"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 3
+[[step]]
+click = { label = "Fit to view" }
+[[step]]
+sleep = 2
+[[step]]
+click = { label = "Zoom in" }
+[[step]]
+click = { label = "Zoom in" }
+[[step]]
+click = { label = "Zoom in" }
+[[step]]
+sleep = 1
+[[step]]
+eval = "(()=>{const r=[...document.querySelectorAll('.react-flow__node')].map(n=>n.getBoundingClientRect()); const x0=Math.min(...r.map(a=>a.left)),x1=Math.max(...r.map(a=>a.right)),y0=Math.min(...r.map(a=>a.top)),y1=Math.max(...r.map(a=>a.bottom)); const w=Math.round(x1-x0+110), h=Math.round(w*0.4); const d=document.createElement('div'); d.id='cropbox'; d.style.cssText='position:fixed;pointer-events:none;width:'+w+'px;height:'+h+'px;left:'+((x0+x1)/2-w/2)+'px;top:'+((y0+y1)/2-h/2-4)+'px'; document.body.appendChild(d);})()"
+[[step]]
+hover = { label = "Gestures (?)" }
+[[step]]
+sleep = 1
+
+[shots.crop]
+on = { css = "#cropbox" }
+pad = 0
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = ".react-flow__node[data-id=float_switch-1]" }
+place = "top"
+dy = -6
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "0.3…0.5" }
+place = "right"
+dx = 26
+
+[[mark]]
+kind = "number"
+n = 3
+on = { css = ".react-flow__node[data-id=tanks]" }
+place = "top"
+dy = -6

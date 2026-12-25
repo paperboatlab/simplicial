@@ -1,0 +1,30 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "start", "type": "start", "pos": [0, 0] },
+      { "id": "setpoint", "type": "step_signal", "pos": [220, 0], "params": { "value": 200 } },
+      { "id": "oven", "type": "transfer_fn", "pos": [460, 170], "params": { "num": "1", "den": "2 1" } },
+      { "id": "warm", "type": "threshold", "pos": [640, 170], "params": { "level": 190 } },
+      { "id": "temperature", "type": "scope", "pos": [640, 290] },
+      { "id": "check", "type": "if", "pos": [780, 0], "params": { "form": "step" } },
+      { "id": "wait", "type": "wait", "pos": [780, -170], "params": { "seconds": 0.1 } },
+      { "id": "message", "type": "say", "pos": [1040, 0], "params": { "text": "The oven is warm" } },
+      { "id": "stop", "type": "stop", "pos": [1260, 0] }
+    ],
+    "edges": [
+      { "from": ["start", "next"], "to": ["setpoint", "in"] },
+      { "from": ["setpoint", "next"], "to": ["check", "in"] },
+      { "from": ["check", "yes"], "to": ["message", "in"] },
+      { "from": ["check", "no"], "to": ["wait", "in"] },
+      { "from": ["wait", "next"], "to": ["check", "in"] },
+      { "from": ["message", "next"], "to": ["stop", "in"] },
+      { "from": ["setpoint", "y"], "to": ["oven", "u"] },
+      { "from": ["oven", "y"], "to": ["warm", "u"] },
+      { "from": ["warm", "y"], "to": ["check", "cond"] },
+      { "from": ["oven", "y"], "to": ["temperature", "a"] }
+    ]
+  },
+  "run": { "duration": 20 }
+}

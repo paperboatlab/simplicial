@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 816 236" width="816" height="236">
+<style>
+.s{fill:#ffffff;stroke:#45524d;stroke-width:1.5}
+.label .s{fill:none;stroke:none}
+.w{fill:none;stroke:#5f6d68;stroke-width:1.5}
+.ah{fill:#5f6d68}
+text{fill:#1c2321;font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-anchor:middle}
+.wl{font-size:12px;fill:#4d5a55}
+@media (prefers-color-scheme: dark){.s{fill:#1e2422;stroke:#a3b1ac}.w{stroke:#8e9c97}.ah{fill:#8e9c97}text{fill:#e4ebe8}.wl{fill:#a3b1ac}}
+</style>
+<metadata id="malachite-diagram">
+{"malachite-diagram":1,"shapes":[
+{"id":"F","kind":"box","x":0,"y":80,"w":136,"h":44,"text":"Your C++ files"},
+{"id":"I","kind":"box","x":208,"y":80,"w":136,"h":44,"text":"Build image"},
+{"id":"M","kind":"box","x":416,"y":80,"w":136,"h":44,"text":"station.wasm"},
+{"id":"H1","kind":"box","x":632,"y":0,"w":152,"h":44,"text":"paperboat-station"},
+{"id":"H2","kind":"box","x":632,"y":80,"w":152,"h":44,"text":"JulixBase.jl"},
+{"id":"H3","kind":"box","x":632,"y":160,"w":152,"h":44,"text":"Your program"}
+],"arrows":[
+{"from":"F","to":"I","text":""},
+{"from":"I","to":"M","text":""},
+{"from":"M","to":"H1","text":""},
+{"from":"M","to":"H2","text":""},
+{"from":"M","to":"H3","text":""}
+]}
+</metadata>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 1 9 5 0 9z"/></marker></defs>
+<g><path class="w" d="M136 102H208" marker-end="url(#ah)"/></g>
+<g><path class="w" d="M344 102H416" marker-end="url(#ah)"/></g>
+<g><path class="w" d="M552 102H592V22H632" marker-end="url(#ah)"/></g>
+<g><path class="w" d="M552 102H632" marker-end="url(#ah)"/></g>
+<g><path class="w" d="M552 102H592V182H632" marker-end="url(#ah)"/></g>
+<g class="box"><rect class="s" x="0" y="80" width="136" height="44" rx="6"/><text y="106.5"><tspan x="68">Your C++ files</tspan></text></g>
+<g class="box"><rect class="s" x="208" y="80" width="136" height="44" rx="6"/><text y="106.5"><tspan x="276">Build image</tspan></text></g>
+<g class="box"><rect class="s" x="416" y="80" width="136" height="44" rx="6"/><text y="106.5"><tspan x="484">station.wasm</tspan></text></g>
+<g class="box"><rect class="s" x="632" y="0" width="152" height="44" rx="6"/><text y="26.5"><tspan x="708">paperboat-station</tspan></text></g>
+<g class="box"><rect class="s" x="632" y="80" width="152" height="44" rx="6"/><text y="106.5"><tspan x="708">JulixBase.jl</tspan></text></g>
+<g class="box"><rect class="s" x="632" y="160" width="152" height="44" rx="6"/><text y="186.5"><tspan x="708">Your program</tspan></text></g>
+</svg>

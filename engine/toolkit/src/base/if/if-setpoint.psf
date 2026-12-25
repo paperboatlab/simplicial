@@ -1,0 +1,22 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"day","type":"function","params":{"f":"(t >= 2) && (t < 5)"},"pos":[0,-90]},
+      {"id":"warm","type":"constant","params":{"value":21},"pos":[0,0]},
+      {"id":"cool","type":"constant","params":{"value":16},"pos":[0,90]},
+      {"id":"setpoint","type":"if","params":{},"pos":[150,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["day","y"],"to":["setpoint","cond"]},
+      {"from":["warm","y"],"to":["setpoint","a"]},
+      {"from":["cool","y"],"to":["setpoint","b"]},
+      {"from":["setpoint","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":6}
+}

@@ -45,7 +45,7 @@ void add_timeout(Registry& registry) {
   tout.def.inputs = {{.id = "reset", .type = "signal"}};
   tout.def.outputs = {{.id = "y", .type = "signal"}};
   tout.def.params = {{.id = "delay", .default_value = 1000.0, .type = "number", .unit = "ms"}};
-  tout.def.description = "Outputs 1.0 after a delay in milliseconds has elapsed.";
+  tout.def.description = "1 once delay milliseconds have passed, 0 before; reset begins again.";
   tout.def.view = {.compact = true, .glyph = "timer", .value = "{delay} ms", .icon = timer_icon()};
   tout.make = [](const Values& params, const Config&) {
     return std::make_unique<Timeout>(get_or(params, "delay", 1000.0));

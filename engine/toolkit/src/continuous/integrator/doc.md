@@ -1,0 +1,74 @@
+Add up a signal over time.
+
+## Description
+
+The Integrator block gives the integral of its input, starting from `initial`:
+
+$$
+y(t) = y_0 + \int_0^t u(\tau)\,d\tau
+$$
+
+It turns a rate into an amount: a flow into a level, an acceleration into a speed, a speed into a position. A model written as a differential equation $\dot{y} = f(y, u)$ becomes a flow with one Integrator for each state: the right-hand side goes into `u`, and `y` goes back into the right-hand side.
+
+With `limit` on, the output stays between `lower` and `upper`. At a limit the block stops integrating in that direction, and it leaves the limit as soon as the input points the other way.
+
+When `reset` rises above 0, the output goes back to `initial`. Holding it high does nothing more: the block integrates on until the next rise.
+
+## Examples
+
+### Build a motor from its equation
+
+A small motor turns at 2 rad/s for each volt, with a time constant of 0.5 s. Its speed $\omega$ follows from the voltage $v$:
+
+$$
+\dot{\omega} = \frac{2\,v - \omega}{0.5}
+$$
+
+The Sum block takes the speed from $2\,v$, the Gain after it divides by 0.5 s, and the Integrator makes the speed from the result.
+
+![[integrator-motor.psf]]
+
+At 0.5 s the voltage goes from 0 V to 12 V. The speed is 15.2 rad/s after another 0.5 s and settles at 24 rad/s.
+
+![[integrator-motor.csv]]
+
+[[transfer_fn]] writes the same motor in one block.
+
+### Stop a valve at its ends
+
+A drive opens a valve by a tenth of its travel each second, or closes it as fast. The opening is the integral of that, with `limit` on, `lower` at 0 and `upper` at 1.
+
+![[integrator-valve.psf]]
+
+The valve is open after 10 s and stays there while the drive goes on pushing. The drive turns round at 15 s, and the valve starts to close at once.
+
+![[integrator-valve.csv]]
+
+With `limit` off the integral grows to 1.5 and first has to come back. A [[saturation]] block behind it would keep the valve open until 20 s.
+
+## Inputs
+
+- `u`: The rate, in units of the output for each second. Not connected, it is 0.
+- `reset`: Puts the output back to `initial` when it rises above 0.
+
+## Outputs
+
+- `y`: The integral.
+
+## Parameters
+
+- `initial`: Output at the start and after a reset, moved inside the limits.
+- `solver`: `auto` is the run's solver. Another one integrates this block alone, at the clock step.
+- `limit`: Keeps the output between `lower` and `upper`.
+- `lower`: One of the two limits, used with `limit` on.
+- `upper`: The other limit. The larger of the two is the upper one.
+
+## Block characteristics
+
+- Signals: The run has to know the length of the vector when it starts, as behind a [[mux]].
+- Continuous states: 1
+
+## See also
+
+- **Topics:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[tutorials/closed-loop-control|Tune a motor controller]]
+- **Blocks:** [[transfer_fn]], [[state_space]], [[derivative]], [[discrete_integrator]]

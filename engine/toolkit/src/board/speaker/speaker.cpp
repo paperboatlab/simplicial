@@ -28,7 +28,7 @@ void add_speaker(Registry& registry) {
            .params = {{.id = "rate", .default_value = 44100.0, .unit = "Hz"}, {.id = "volume", .default_value = 0.8}},
            .instrument = "speaker",
            .whole_vector = true,
-           .description = "Plays a control step's PCM vector through the browser's audio output."};
+           .description = "Plays its input as sound: a vector of samples every clock step, rate of them a second."};
   t.def.interactive = true;  // heard as it plays: the page plays the latest chunk, so a run at max drops them
   t.make = [](const Values&, const Config&) { return std::make_unique<Speaker>(); };
   t.def.view = {

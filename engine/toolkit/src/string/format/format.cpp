@@ -75,7 +75,7 @@ void add_format(Registry& registry) {
   fmt.def.kind = Kind::Function;
   fmt.def.outputs = {{.id = "y", .type = "text"}};
   fmt.def.params = {{.id = "template", .type = "text", .default_text = "Hello {name}"}};
-  fmt.def.description = "Fills template string with values from dynamic input sockets.";
+  fmt.def.description = "A text from its template: each {name} in it is an input, whose value goes there.";
   fmt.def.ports_from = "template";
   fmt.def.view = {.compact = true, .glyph = "{…}", .value = "{template}"};
   fmt.make = [](const Values&, const Config& c) {

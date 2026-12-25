@@ -1,0 +1,65 @@
+version = 1
+app = "simplicial"
+name = "simplicial-select-and-arrange-bar"
+
+[shots]
+query = "?open={folder}/motor-speed.psf"
+
+[shots.crop]
+on = [{ label = "Sum" }, { label = "Transfer function" }, { css = ".selection-dialog" }]
+pad = 44
+
+[open]
+launch = "simplicial"
+folder = "flows"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+eval = "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Control',code:'ControlLeft',ctrlKey:true,bubbles:true}))"
+
+[[step]]
+click = { label = "Sum" }
+
+[[step]]
+click = { label = "PID 0.1 · 0.2 · 0" }
+
+[[step]]
+click = { label = "Transfer function" }
+
+[[step]]
+eval = "document.dispatchEvent(new KeyboardEvent('keyup',{key:'Control',code:'ControlLeft',bubbles:true}))"
+
+[[step]]
+sleep = 1.5
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = ".selection-dialog .sel-what" }
+place = "top"
+dy = -16
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "Comment", in = { css = ".selection-dialog" } }
+place = "top"
+dy = -18
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "Group", in = { css = ".selection-dialog" } }
+place = "top"
+dy = -18
+
+[[mark]]
+kind = "number"
+n = 4
+on = { css = ".selection-dialog kbd" }
+place = "top"
+dx = -24
+dy = -18

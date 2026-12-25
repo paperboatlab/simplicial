@@ -1,0 +1,20 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [
+    {"name":"volts","type":"number","value":6,"unit":"V"}
+  ],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"voltage","type":"variable","params":{"name":"volts"},"pos":[0,0]},
+      {"id":"motor","type":"gain","params":{"k":2},"pos":[150,0]},
+      {"id":"speed","type":"display","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["voltage","y"],"to":["motor","u"]},
+      {"from":["motor","y"],"to":["speed","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

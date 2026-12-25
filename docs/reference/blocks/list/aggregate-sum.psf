@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"numbers","type":"series","params":{"start":1,"step":1,"count":100},"pos":[0,0]},
+      {"id":"total","type":"aggregate","params":{"op":"sum"},"pos":[150,0]},
+      {"id":"shown","type":"display","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["numbers","y"],"to":["total","list"]},
+      {"from":["total","y"],"to":["shown","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

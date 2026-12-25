@@ -1,0 +1,19 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"measured","type":"step","params":{"at":0.3,"value":1},"pos":[0,0]},
+      {"id":"average","type":"transfer_fn","params":{"num":"0.25 0.25 0.25 0.25","den":"1 0 0 0","domain":"z","sample_time":0.1},"pos":[200,100]},
+      {"id":"scope","type":"scope","params":{},"pos":[430,0]}
+    ],
+    "edges": [
+      {"from":["measured","y"],"to":["scope","a"]},
+      {"from":["measured","y"],"to":["average","u"]},
+      {"from":["average","y"],"to":["scope","b"]}
+    ]
+  },
+  "run": {"duration":1}
+}

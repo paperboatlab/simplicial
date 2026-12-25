@@ -688,7 +688,7 @@ bool StationManager::restart_station(const std::string& target, const StationRun
 
 namespace {
 
-// What a station.toml has (docs/stations.md), each entry with the kind of its value.
+// What a station.toml has (docs/reference/station-files.md), each entry with the kind of its value.
 using Entries = std::map<std::string, std::string_view, std::less<>>;
 const std::map<std::string, Entries, std::less<>> kManifest = {
     {"station",
