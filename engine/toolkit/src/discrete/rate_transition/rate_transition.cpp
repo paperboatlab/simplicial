@@ -46,7 +46,11 @@ void add_rate_transition(Registry& registry) {
       "Between rates: takes its input at its own hits and holds it, or (delay) gives the one from its previous hit. "
       "initial is what it gives before its first: with hold only when sample_offset is above 0.");
   t.def.elementwise = true;
-  t.def.view = {.compact = true, .glyph = "RT", .value = "{sample_time} s"};
+  t.def.view = {
+      .compact = true,
+      .value = "{sample_time} s",
+      .icon = nlohmann::json::parse(
+          R"({"g":[{"t":"line","p":[[10,85],[90,85]],"stroke":"muted"},{"t":"line","p":[[10,75],[20,75],[20,65],[30,65],[30,55],[40,55],[40,45],[50,45]]},{"t":"line","p":[[50,45],[50,30],[70,30],[70,15],[90,15]],"weight":"wire"}]})")};
   registry.add(std::move(t));
 }
 
