@@ -1897,16 +1897,15 @@ ToolkitResult install_toolkit_from(std::string_view address, const fs::path& rep
                                    const ToolkitLog& log, const fs::path& plugin_file) {
   const std::string given(address);
   const bool git = is_git_address(address);
-  const fs::path folder =
-      git ? fs::temp_directory_path() / ("simplicial-toolkit-" + std::to_string(platform::current_pid()))
-          : fs::path(given);
+  // fetched into a new folder that only this user can open: what is there is built and run
+  const fs::path folder = git ? platform::new_temp_dir("simplicial-toolkit-") : fs::path(given);
   std::error_code ec;
   const auto done = [&](ToolkitResult result) {
     if (git) fs::remove_all(folder, ec);
     return result;
   };
   if (git) {
-    fs::remove_all(folder, ec);
+    if (folder.empty()) return {false, "no temporary folder to fetch " + given + " into"};
     if (log) log("info", "fetching the toolkit at " + given + "…");
     // quiet: git's own first line names the folder it is fetched to; what goes wrong it still says
     if (run_cmd({"git", "clone", "--quiet", "--depth", "1", "--", given, folder.string()}, {}, log) != 0)
