@@ -468,6 +468,10 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   const char* argv[] = {"station", "--run", "--var", "level=5"};
   const auto o = core::parse_options(4, const_cast<char**>(argv), 51301);
   CHECK(o.vars == std::vector<std::pair<std::string, std::string>>{{"level", "5"}});
+  for (const char* length : {"0", "-1", "nan"}) {  // no length: a run until stopped is not asked for with one
+    const char* asks[] = {"station", "--run", "--duration", length};
+    CHECK_THROWS_WITH(core::parse_options(4, const_cast<char**>(asks), 51301), ContainsSubstring("a length above 0 s"));
+  }
 }
 
 TEST_CASE("a format 1 flow file's overrides make the headless starter, as the page applies them (#253)") {

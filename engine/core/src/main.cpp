@@ -247,6 +247,7 @@ Options parse_options(int argc, char** argv, int default_port) {
       options.vars.emplace_back(setting.substr(0, eq), setting.substr(eq + 1));
     } else if (arg == "--duration" && i + 1 < argc) {
       options.duration = std::stod(argv[++i]);
+      if (!(*options.duration > 0)) throw std::invalid_argument("--duration takes a length above 0 s");
     } else if (arg == "--psf" && i + 1 < argc) {
       options.psf = argv[++i];
     } else {
