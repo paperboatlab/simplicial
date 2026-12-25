@@ -487,27 +487,6 @@ export type NodeState = "queued" | "running" | "done" | "cached" | "failed";
 /** What a monitor says about what it watches (a Lamp): ok, warn (near its limit) or trip (past it). */
 export type MonitorState = "ok" | "warn" | "trip";
 
-/** One shape of a frame, in the frame's coordinates (y up). line: open, through p; poly: closed, through p; circle: at p[0], radius r; text: s at p[0]. Styles are view.icon tokens (stroke ink by default, fill none), never colours. */
-export type FrameShape = {
-  t: "line" | "poly" | "circle" | "text";
-  p: [number, number][];
-  /** A circle's radius. */
-  r?: number;
-  /** A text's text. */
-  s?: string;
-  stroke?: "ink" | "muted" | "signal" | "danger";
-  fill?: "none" | "ink" | "raised" | "sunken" | "signal";
-};
-
-/** A small field image: w × h values row by row from the top (null: no value, such as a wall), drawn over the frame's view on a sequential scale from min to max (absent: the values' own range). At most 65536 cells. */
-export type FrameField = {
-  w: number;
-  h: number;
-  v: (number | null)[];
-  min?: number;
-  max?: number;
-};
-
 /** How the Station page shows the station: the built-in scene, a graph of station objects, or the station's own page (web; page is its path on the station's port). */
 export type StationView = {
   view: "scene" | "graph" | "web";
@@ -1043,13 +1022,6 @@ export type ServerMsg =
     run?: string;
   }
   | {
-    type: "node.progress";
-    node: string;
-    fraction: number;
-    /** The run it is of, on a run that others may watch (flow.watch). */
-    run?: string;
-  }
-  | {
     type: "metric";
     node: string;
     /** The series' name, one of the block's own. */
@@ -1072,18 +1044,6 @@ export type ServerMsg =
     v?: number;
     /** The input it is about, for a monitor of several. Absent: in. */
     port?: string;
-    /** The run it is of, on a run that others may watch (flow.watch). */
-    run?: string;
-  }
-  | {
-    type: "frame";
-    node: string;
-    /** The run clock when it was drawn. */
-    t: number;
-    /** The area shown, [xmin, ymin, xmax, ymax], y up. Absent: what fits the shapes. */
-    view?: [number, number, number, number];
-    shapes?: FrameShape[];
-    field?: FrameField;
     /** The run it is of, on a run that others may watch (flow.watch). */
     run?: string;
   }

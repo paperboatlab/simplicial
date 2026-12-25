@@ -15,7 +15,7 @@
  *   and UTF-8, lists as a u32 count and their items, values (a Value: number, vector, table or text; a Handle never
  *   crosses) tagged. The catalog alone is JSON.
  * - One thread. Handles are the module's own; any number may be open at once.
- * - Nothing is written to stdout. A block's logs, progress, metrics and monitor states reach the host through the
+ * - Nothing is written to stdout. A block's logs, metrics and monitor states reach the host through the
  *   module's imports (below), during the call that makes them.
  * - Doubles cross as their bits. Under WebAssembly a NaN's sign and payload differ by CPU: a host compares two NaNs as
  *   equal and never compares their bits.
@@ -24,12 +24,12 @@
  * check included). Not station objects, models, domain states, executors, analyses or connectors: a toolkit that
  * registers one has no plugin module (pb_plugin_catalog fails naming it) and keeps its native plugin. Within a call,
  * a block's Context has t, dt, its node, minor, keys and a stop already asked for; not the run's variables (variable()
- * is null), a domain state or frames (dropped), and a stop asked for during the call is seen by the next one.
+ * is null) or a domain state, and a stop asked for during the call is seen by the next one.
  *
  * In WebAssembly every pointer and size_t is an i32 offset into the module's exported memory, int32_t and uint32_t are
  * i32, double is f64. The module imports, from "paperboat_plugin" (pb_plugin_host natively, below):
  *   log: (i32 level, i32 level_size, i32 text, i32 text_size)
- *   progress: (f64 fraction)
+ *   progress: (f64 fraction)        the host takes it and does nothing: a plugin released with it must keep loading
  *   metric: (i32 series, i32 series_size, i32 has_x, f64 x, f64 y, i32 unit, i32 unit_size)
  *   monitor_state: (i32 state, f64 value, i32 port, i32 port_size)        state: 0 ok, 1 warn, 2 trip
  *   set_variable: (i32 name, i32 name_size, i32 value, i32 value_size) -> i32   value: one wire value; 1 when set
