@@ -14,7 +14,7 @@ This page uses the example 02 Cart-Pole. [[guides/write/open-an-example|Open an 
 2. Press {kbd}`Ctrl R`. The run is computed at once, and the scene shows its end: the pole stands upright.
 3. Press the play key in the run controls at the foot of the window.
 
-The pole leans to the right at first. The cart runs after it, brings it upright and rolls back. Drag the line of the replay to 1.6 s to stop the cart where it is farthest from the middle, 0.34 m to the right.
+The pole leans to the right at first. The cart runs after it, brings it upright and rolls back. Drag the line of the replay (5) to 1.6 s to stop the cart where it is farthest from the middle, 0.34 m to the right.
 
 To see the scene and the plots together, choose the view **Lookout** at the top right of the window. The scene then stands beside the Board, and both follow the same replay. In **Commander** you have the flow as well.
 
@@ -25,10 +25,10 @@ To see the scene and the plots together, choose the view **Lookout** at the top 
 | Turn the scene | Drag it |
 | Move it | Drag it with the right mouse button |
 | Come closer | Turn the mouse wheel |
-| Look straight from one side | Click a face, an edge or a corner of the cube at the top right |
-| Go back to the first view | Press the house under the cube |
+| Look straight from one side | Click a face, an edge or a corner of the cube (3) at the top right |
+| Go back to the first view | Press the house (4) under the cube |
 
-**Grid** shows or hides the floor, whose squares are one metre wide. A click on an object opens its properties, which [[guides/write/edit-station-objects|Change the station's objects]] explains.
+**Grid** (2) shows or hides the floor, whose squares are one metre wide. A click on an object opens its properties, and **Graph** (1) shows the objects as cards: [[guides/write/edit-station-objects|Change the station's objects]] explains both.
 
 ## Put the scene on the Board
 

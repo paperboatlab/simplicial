@@ -8,15 +8,15 @@ A run computes what a flow does over time, as fast as your computer can. Afterwa
 
 ## Run a flow
 
-Press {kbd}`Ctrl R`. You can also point at the run controls at the foot of the window, which open, and press **Run**.
+Press {kbd}`Ctrl R`. You can also point at the run controls at the foot of the window, which open, and press **Run** (1).
 
 The ten seconds of the motor take a small fraction of a second to compute. The controls then show a tick and the length of the run, and the Scope on the Board ({kbd}`Alt 3`) shows the whole curve. {kbd}`Esc` or **Stop** ends a run early; what was computed until then stays.
 
 ## Play the run back
 
-Press the play key beside **Run** to see the run at the speed of a real motor. The curves on the Board are drawn as they arose, and numbers, lamps and the 3D scene move with them. The list beside the line sets the speed of the replay, from a tenth of real time to ten times as fast. **Custom…** takes any speed up to 100×.
+Press the play key (2) beside **Run** to see the run at the speed of a real motor. The curves on the Board are drawn as they arose, and numbers, lamps and the 3D scene move with them. The list (4) beside the line sets the speed of the replay, from a tenth of real time to ten times as fast. **Custom…** takes any speed up to 100×.
 
-To go to one moment, drag the point on the line. At 1.8 s, for example, the motor is at its highest speed, 101.7 rad/s. After a click on the line, these keys work too:
+To go to one moment, drag the point on the line (3). At 1.8 s, for example, the motor is at its highest speed, 101.7 rad/s. After a click on the line, these keys work too:
 
 | Key | What it does |
 | --- | --- |
@@ -41,7 +41,7 @@ The [Console](pb:paperboat/reference/interface) then says why, for example *runn
 
 ## Set how long it runs
 
-Open {menu}`⋮` in the run controls and type the seconds after **for**. The key **∞** beside it makes a run that goes on until you stop it. The flow keeps the length in its file, together with the other [[guides/run/change-run-settings|run settings]].
+Open {menu}`⋮` (6) in the run controls and type the seconds after **for**. The key **∞** beside it makes a run that goes on until you stop it. The flow keeps the length in its file, together with the other [[guides/run/change-run-settings|run settings]], which open when you press the solver (5).
 
 ## Troubleshooting
 

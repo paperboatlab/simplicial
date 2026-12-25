@@ -26,12 +26,12 @@ To keep the file of a long run small, `every` at `10` takes one sample of ten, a
 In the second flow, a [[reference/blocks/base/from_series|From series]] block reads the file.
 
 1. Add the block and double-click it.
-2. Type `speed.pbr` into **file**. The card lists the signals of the file.
-3. Click the signal `speed`.
+2. Type `speed.pbr` into **file** (1). The card lists the signals of the file (2).
+3. Click the signal `speed`. The card draws it (3).
 
 ![The card of a From series block with a list of signals and a small curve.](../../shots/simplicial-record-and-play-signals-card-light.webp)
 
-*The card shows what is in the file, so you can check that you have the right signal.*
+*The curve on the card lets you check that you have the right signal.*
 
 The Transfer function below it is the simple model: one block that stands for the whole control loop, with 40 above the line and s² + 10 s + 40 below. Both signals go to a Scope. Run the flow, and you see one curve, because the second lies exactly on the first: for this step, the motor and its controller behave like this one block.
 
@@ -49,7 +49,7 @@ A recording is seldom as long as the run. These parameters on the card of From s
 | --- | --- |
 | `offset` | The time in the run at which the recording begins |
 | `before`, `after` | Outside the recording: its nearest value (`hold`), `zero`, or, after its end, the recording again (`repeat`) |
-| `interpolation` | Between two samples: a straight line (`linear`) or the last value (`hold`) |
+| `interpolation` | Between two samples: a straight line (`linear`), the last value (`hold`), or what the recording itself says (`series`) |
 
 ## Play a measurement
 

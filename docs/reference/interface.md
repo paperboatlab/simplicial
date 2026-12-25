@@ -10,7 +10,9 @@ Much of the window is the same in every Paperboat app. The [Paperboat guide](pb:
 
 ![The Simplicial window with a cart-pole in 3D, its flow beside it, two plots below, and numbers at the parts.](../shots/simplicial-interface-window-light.webp)
 
-*The parts of the window in the view **Commander**. The sections below describe each of them.*
+*The window in the view **Commander**.*
+
+At the top lies [the bar](#the-bar) with the parts 1 to 6. Below it are the [Station](#station) (7), the [Flow](#flow) (8) and the [Board](#board) (9), at the right the [Variables](#variables) (10), and at the foot the [run controls](#run-controls) (11).
 
 ## The bar
 
@@ -18,14 +20,14 @@ The strip at the top of the window.
 
 | Part | What it does |
 | --- | --- |
-| **File**, **Edit**, **View**, **Run**, **Help** | The menus. [[reference/commands\|Commands]] lists every entry. A grey one says why you can't use it now |
+| **File**, **Edit**, **View**, **Run**, **Help** (1) | The menus. [[reference/commands\|Commands]] lists every entry. A grey one says why you can't use it now |
 | The sign of the folder or hub | For a folder, a menu to open another one or to close it. For a hub, the list of your hubs |
-| The name of the folder or hub | Shows its [files](#show-files), as {kbd}`Ctrl Shift E` does |
-| **Navigator**, **Commander**, **Lookout** | The three [views](#views) |
+| The name of the folder or hub (2) | Shows its [files](#show-files), as {kbd}`Ctrl Shift E` does |
+| **Navigator**, **Commander**, **Lookout** (3) | The three [views](#views) |
 | Discs with letters | In a [[guides/share/work-in-a-shared-hub\|shared hub]], the people who are in it. A click lists them with the flow that each has open, and says since when somebody is disconnected. Click one to open the same flow |
-| **Console** | Shows and hides the [Console](#console). A red number counts its errors |
-| **Notifications** | What happened, the newest first, with the keys that each message had. A red dot means that something failed |
-| **Panels** | Shows and hides the panels of the view |
+| **Console** (4) | Shows and hides the [Console](#console). A red number counts its errors |
+| **Notifications** (5) | What happened, the newest first, with the keys that each message had. A red dot means that something failed |
+| **Panels** (6) | Shows and hides the panels of the view |
 
 A window that is too narrow for all of this folds the menus into one key and shows the views as pictures.
 
@@ -57,15 +59,15 @@ The page you see while no flow is open. It describes the [[concepts/flows-and-st
 
 | Part | What it does |
 | --- | --- |
-| The name at the top | The station, its version, and the package it came from |
-| **Choose a station…** | Goes to another station: [Choose a station](#choose-a-station) |
+| The name at the top (1) | The station, its version, and the package it came from |
+| **Choose a station…** (2) | Goes to another station: [Choose a station](#choose-a-station) |
 | **Open .pst…** | Opens a station from its file |
-| **New blank flow** ({kbd}`Ctrl N`) | Makes a flow from the starting flow of the station |
-| **Blocks**, **Signals** | What the station adds to the built-in blocks. The scratchpad shows its **Toolkits** |
+| **New blank flow** (3), {kbd}`Ctrl N` | Makes a flow from the starting flow of the station |
+| **Blocks**, **Signals** (4) | What the station adds to the built-in blocks. The scratchpad shows its **Toolkits** |
 | **Open folder…**, **Open file…**, **Connect to a hub…** | Opens another place to work in |
-| **Flows on** the station | The flows of the folder or hub that were made on it, the newest first. **Open** marks the one that this window has open |
+| **Flows on** the station (5) | The flows of the folder or hub that were made on it, the newest first. **Open** marks the one that this window has open |
 | **Import a flow…** | Copies a flow from your computer into the hub. The key is there in a hub |
-| **Folders**, **Hubs**, **Files** | What you opened last, in any Paperboat app |
+| **Folders**, **Hubs**, **Files** (6) | What you opened last, in any Paperboat app |
 
 Task: [[guides/organise/use-the-station-page|Use the station page]].
 
@@ -75,13 +77,13 @@ The machine that the flow works on, in 3D or as a graph of its objects.
 
 ![A cart with a pole on a rail in a 3D scene, and the run controls with the replay at 1.6 s.](../shots/simplicial-watch-the-station-3d-light.webp)
 
-*The cart at 1.6 s of the run, farthest from the middle of its rail.*
+*The cart at 1.6 s of the run (5), farthest from the middle of its rail.*
 
 | Part | What it does |
 | --- | --- |
-| **3D**, **Graph** | The scene, or a card for each object with wires between the ones that are joined |
-| **Grid** | Shows and hides the grid on the floor |
-| The scene | Drag to turn it, turn the wheel to come closer. The cube in the corner looks at it from one side, and the key beside the cube goes back to the first view. A box of thin lines stands for a part whose file can't be read |
+| **3D**, **Graph** (1) | The scene, or a card for each object with wires between the ones that are joined |
+| **Grid** (2) | Shows and hides the grid on the floor |
+| The scene | Drag to turn it, turn the wheel to come closer. The cube in the corner (3) looks at it from one side, and the house under the cube (4) goes back to the first view. A box of thin lines stands for a part whose file can't be read |
 | An object, after a click | Shows its properties. A dot marks a value that the flow has changed; click the dot to take the station's value again |
 | **Show**, under the properties | Goes to the block of the object on the Flow |
 
@@ -113,11 +115,11 @@ Most blocks are small plates with a picture. A double-click opens the card of th
 
 | Part | What it does |
 | --- | --- |
-| The note | Opens a field for notes. The key is dark when there is one |
-| The kind | What the block is: *source*, *fn* for a function, *monitor*, *step*, *linked* for the block of a station object. It also says *running*, *missing*, *// commented* or *// bypass* |
-| **unfold**, **fold** | Puts the card on the canvas in place of the plate, and back. Blocks that it would cover move aside |
-| A param | Its name, its value and its unit. Type a number, the name of a variable, or a formula. A text that makes the ports of the block, such as the signs of a [[reference/blocks/math/sum\|Sum]], counts when you press {kbd}`Enter` or click outside the card |
-| The name of a variable in a param | Click it for two keys: **Show** goes to the variable, and **Unbind** keeps its value and lets it go |
+| The note (1) | Opens a field for notes. The key is dark when there is one |
+| The kind (2) | What the block is: *source*, *fn* for a function, *monitor*, *step*, *linked* for the block of a station object. It also says *running*, *missing*, *// commented* or *// bypass* |
+| **unfold**, **fold** (3) | Puts the card on the canvas in place of the plate, and back. Blocks that it would cover move aside |
+| A param (4) | Its name, its value and its unit. Type a number, the name of a variable, or a formula. A text that makes the ports of the block, such as the signs of a [[reference/blocks/math/sum\|Sum]], counts when you press {kbd}`Enter` or click outside the card |
+| The name of a variable in a param (5) | Click it for two keys: **Show** goes to the variable, and **Unbind** keeps its value and lets it go |
 
 ## Board
 
@@ -129,7 +131,7 @@ The instruments of the flow: its plots, numbers, lamps and switches. A block suc
 
 | Part | What it does |
 | --- | --- |
-| **Arrange**, **Done** | Lets you move and size the instruments, and add frames, texts and tabs |
+| **Arrange**, **Done** (4) | Lets you move the instruments, choose their sizes (1), drag the corner of a plot (2), and add frames, texts and tabs from the bar (3) |
 | The tabs | The pages of a Board that has several |
 | The keys under a plot | Move, zoom, measure, grid, and a menu {menu}`⋯` with the rest. [[reference/shortcuts#scope\|Keyboard shortcuts]] lists their keys |
 
@@ -141,18 +143,18 @@ The named values of the flow, at the right of the window. {kbd}`Ctrl Alt B` show
 
 ![The Variables card with kp and ki, and a PID whose params show their names.](../shots/simplicial-use-variables-card-light.webp)
 
-*Two params of the PID take their values from variables. `ki` is a formula, so it follows `kp`.*
+*Two params of the PID take their values from variables (4). `ki` is a formula, so it follows `kp`.*
 
 | Part | What it does |
 | --- | --- |
 | **Variable** | Adds one, called *x* until you name it |
 | A row | The name, the type and the value. Point at it, and the blocks that use it get a ring. Click it for its fields |
-| **name** | What params and formulas call it |
+| **name** (1) | What params and formulas call it |
 | **type** | **number**, **boolean**, **text**, **enum** or **matrix** |
-| **value**, **ƒ formula** | A fixed value, or one computed from other variables, such as `kp / 0.5` |
+| **value**, **ƒ formula** (2) | A fixed value, or one computed from other variables, such as `kp / 0.5` |
 | **unit** | Shown behind the value of a number |
 | **options** | The words of an **enum** |
-| **tunable** | Lets you change the value during a run |
+| **tunable** (3) | Lets you change the value during a run |
 | **Remove** | Deletes the variable |
 | **Reset to the station's** | For a variable that the station brings: takes back what the flow changed |
 | **From Julix** | The variables of the [[with-other-apps\|session in Julix]]. You can use them, and not change them here |
@@ -169,12 +171,12 @@ They start and stop a run and play it back. They stand at the foot of the window
 
 | Part | What it does |
 | --- | --- |
-| **Run**, **Stop** | {kbd}`Ctrl R` runs the flow, {kbd}`Esc` stops it. Point at a grey **Run** to read why it can't run |
-| The play key | Plays the last run back, or pauses |
-| The time and the line | How far the run is, and how long it goes: your own, or the one of somebody else that you watch. After it, the moment you look at: drag the point to another one |
-| The speed | Of the next run, of the one that goes, or of the replay. **max** is as fast as the computer can, **1×** is real time |
-| The solver and the clock step, such as **RK4 · dt 0.01 s** | Opens the [run settings](#run-settings) |
-| {menu}`⋮` | The length after **for**, **∞** for a run until you stop it, **Loop the replay**, **Run settings…** and **Save results…** |
+| **Run**, **Stop** (1) | {kbd}`Ctrl R` runs the flow, {kbd}`Esc` stops it. Point at a grey **Run** to read why it can't run |
+| The play key (2) | Plays the last run back, or pauses |
+| The time and the line (3) | How far the run is, and how long it goes: your own, or the one of somebody else that you watch. After it, the moment you look at: drag the point to another one |
+| The speed (4) | Of the next run, of the one that goes, or of the replay. **max** is as fast as the computer can, **1×** is real time |
+| The solver and the clock step (5), such as **RK4 · dt 0.01 s** | Opens the [run settings](#run-settings) |
+| {menu}`⋮` (6) | The length after **for**, **∞** for a run until you stop it, **Loop the replay**, **Run settings…** and **Save results…** |
 
 Sometimes there is more to see:
 
@@ -195,13 +197,13 @@ Click the name of a block at the start of a line to see the block on the Flow. *
 
 ## Show files
 
-The folder or hub as a tree, over the canvas. {kbd}`Ctrl Shift E` opens it. A click opens a flow or a station, and shows a file of another app. {kbd}`Ctrl` and {kbd}`Shift` with a click choose several files.
+The folder or hub as a tree, over the canvas. {kbd}`Ctrl Shift E` opens it, and so does its name in the bar (1). A click unfolds a folder (2), opens a flow or a station, and shows a file of another app. {kbd}`Ctrl` and {kbd}`Shift` with a click choose several files.
 
 ![A tree of files over the canvas, with four flows in the folder flows.](../shots/simplicial-manage-files-tree-light.webp)
 
 ***Show files** lists what is in the folder or hub. The open flow is marked (3).*
 
-A right click on a file has **Open**, **Make a package from these…** and **Move to trash**. The menu {menu}`⋮` at the top closes all folders, takes back what you deleted, and opens the **[[guides/organise/manage-files#get-back-what-you-deleted|Trash]]**.
+A right click on a file has **Open**, **Make a package from these…** and **Move to trash**. The menu {menu}`⋮` at the top (4) closes all folders, takes back what you deleted, and opens the **[[guides/organise/manage-files#get-back-what-you-deleted|Trash]]**.
 
 Task: [[guides/organise/manage-files|Manage files]].
 
@@ -231,13 +233,13 @@ Every block that the station offers, each as a card with its name, what it does,
 
 ![The Block library with a list of toolkits, a search field and the cards of the blocks found.](../shots/simplicial-add-and-wire-blocks-library-light.webp)
 
-*The Block library: the toolkits (1), the search (2) and a card with what the block does and its ports (3).*
+*The Block library, with what a search for `minimum` finds.*
 
 | Part | What it does |
 | --- | --- |
-| The list at the left | **All**, or one toolkit: **Built in**, the ones of the station, the ones you installed, and the subsystems that came with packages |
-| The field | Searches names, descriptions, ports and params |
-| A card | Click it, or press {kbd}`Enter`, to add the block. Or drag it onto the canvas: into a wire, to a port, or beside another block |
+| The list at the left (1) | **All**, or one toolkit: **Built in**, the ones of the station, the ones you installed, and the subsystems that came with packages |
+| The field (2) | Searches names, descriptions, ports and params |
+| A card (3) | Click it, or press {kbd}`Enter`, to add the block. Or drag it onto the canvas: into a wire, to a port, or beside another block |
 | *1 on the Flow* | How many of them the flow has already |
 | **Not installed** | Toolkits you can get, with the blocks they would bring. **Toolkits…** installs them |
 
@@ -276,7 +278,7 @@ A card over the Flow after you placed a subsystem whose toolkits you don't have,
 
 ## Run settings
 
-How long the next run takes, how often the blocks run, and which solver computes them. {menu}`Run > Run settings…` opens the dialog, and so does the solver in the run controls. Every setting stands in [[reference/run-settings|Run settings]]. Task: [[guides/run/change-run-settings|Change the run settings]].
+How long the next run takes and how often the blocks run (1), how finely the plots are drawn (2), and which solver computes the run (3). {menu}`Run > Run settings…` opens the dialog, and so does the solver in the run controls. **Reset to the station's** (4) takes back what the flow has changed. Every setting stands in [[reference/run-settings|Run settings]]. Task: [[guides/run/change-run-settings|Change the run settings]].
 
 ![The Run settings with the sections Time, Output and Solver.](../shots/simplicial-change-run-settings-dialog-light.webp)
 
@@ -284,7 +286,7 @@ How long the next run takes, how often the blocks run, and which solver computes
 
 ## Save results
 
-The dialog writes the last run into a results file, `.pbr`. {kbd}`Ctrl Alt S` opens it, and [[guides/see-results/save-results|Save results to a file]] explains its rows.
+The dialog writes the last run into a results file, `.pbr`. {kbd}`Ctrl Alt S` opens it. You give the file a name (1), and choose whether it gets the signals of every monitor (2) and the parameters (3). The last row says what every file carries (4). Task: [[guides/see-results/save-results|Save results to a file]].
 
 ![A dialog with the name of a file, switches for what it holds, and the key Save.](../shots/simplicial-save-results-light.webp)
 
@@ -296,13 +298,13 @@ This window gets you more blocks, and removes them. {menu}`Run > Toolkits…` op
 
 ![The Toolkits window with the toolkit optimization and the key Restart station.](../shots/simplicial-install-toolkits-window-light.webp)
 
-*Installed toolkits have their version beside them, and a key that updates them when a newer one is out.*
+*The page **Installed**, with one toolkit.*
 
 | Part | What it does |
 | --- | --- |
-| The list of installed toolkits | Each with its version, a key to remove it, and one to update it when there is a newer one. A toolkit that the station needs can't be removed |
-| The list to choose from | The toolkits that Paperboat knows, with what they are for and their versions |
-| **Restart station** | Loads the new blocks. During a run it is grey |
+| **Installed**, **Add toolkits** (1) | The two pages: the toolkits you have, and those that Paperboat knows, with what they are for and their versions |
+| An installed toolkit (2) | Has its version beside it, a key to remove it, and one to update it when there is a newer one. A toolkit that the station needs can't be removed |
+| **Restart station** (3) | Loads the new blocks. During a run it is grey |
 
 In a shared hub only the host can do this. Task: [[guides/run/install-toolkits|Install a toolkit]].
 

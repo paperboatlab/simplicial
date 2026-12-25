@@ -37,14 +37,14 @@ Press **Arrange** at the top right of the Board, or choose {menu}`View > Arrange
 *While you arrange, each instrument shows its sizes.*
 
 - To move an instrument, drag it to another cell, or click it and press the arrow keys.
-- To change its size, choose **S** for one cell, **M** for two side by side, **L** for a square of four or **XL** for a square of nine.
-- To give a plot any other size, drag its lower right corner.
+- To change its size (1), choose **S** for one cell, **M** for two side by side, **L** for a square of four or **XL** for a square of nine.
+- To give a plot any other size, drag its lower right corner (2).
 
-Press **Done** when you are finished. This flow comes with its Board arranged. To start from the automatic order instead, press **Reset layout**.
+Press **Done** (4) when you are finished. This flow comes with its Board arranged. To start from the automatic order instead, press **Reset layout**.
 
 ## Add frames, headings and notes
 
-The bar over the cells adds things that don't come from a block:
+The bar over the cells (3) adds things that don't come from a block:
 
 | Key | What it adds |
 | --- | --- |

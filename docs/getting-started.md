@@ -13,7 +13,7 @@ On this page you run a first flow, build a speed controller for a motor, make it
 The numbers are those in the picture.
 
 1. **Menu bar.** Every command, with its key.
-2. **Folder.** The folder or [hub](pb:paperboat/concepts/hubs) you work in. Click it to open another one.
+2. **Folder.** The folder or [hub](pb:paperboat/concepts/hubs) you work in. Click its name to see its files, and the sign before the name to open another one.
 3. **Views.** **Navigator** shows one page at a time. **Commander** shows them together, as in the picture. **Lookout** gives the whole window to the Board.
 4. **Flow.** The canvas with your blocks and wires.
 5. **Board.** The plots and instruments of the flow.

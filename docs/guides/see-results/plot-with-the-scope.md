@@ -10,12 +10,12 @@ A Scope draws signals over the time of a run and helps you study them. You can l
 
 Add a [[reference/blocks/board/scope|Scope]] block to the flow and wire signals into it. It has two inputs, and its parameter `inputs` gives it up to 26. A wire with a vector draws one curve for each element, under the names it got in its [[reference/blocks/base/mux|Mux]].
 
-Run the flow and go to the Board ({kbd}`Alt 3`), where the Scope has its screen. The names of the curves stand along the top, each with its last value. A click on a name hides that curve, and another click shows it again. Signals in different units are drawn one above the other, each with a scale of its own.
+Run the flow and go to the Board ({kbd}`Alt 3`), where the Scope has its screen. The names of the curves stand along the top (1), each with its last value. A click on a name hides that curve, and another click shows it again. Signals in different units are drawn one above the other, each with a scale of its own.
 
-You can also add a signal from the Board. Choose **+ tap** in the bar under the screen and pick the output of a block: Simplicial wires it to the Scope, and the next run draws it.
+You can also add a signal from the Board. Choose **+ tap** in the bar under the screen (4) and pick the output of a block: Simplicial wires it to the Scope, and the next run draws it.
 
 > [!tip]
-> On a narrow Scope, the words of the bar move into its menu {menu}`⋯`. To make it larger, see [[guides/see-results/use-the-board|Arrange the Board]].
+> On a narrow Scope, the words of the bar move into its menu {menu}`⋯` (5). To make it larger, see [[guides/see-results/use-the-board|Arrange the Board]].
 
 ## Look at a detail
 
@@ -30,9 +30,9 @@ The motor goes a little too fast before it settles, which is hard to read in a p
 
 ## Measure with two cursors
 
-Press {kbd}`C`. Two lines appear, which you drag by their numbers. To find out how long the motor takes to reach 90 rad/s, put the first at the step, at 1 s. Then drag the second along the curve until the value beside the motor's name passes 90: with two cursors, the names show the values at the second one.
+Press {kbd}`C`. Two lines appear (2), which you drag with the mouse. To find out how long the motor takes to reach 90 rad/s, put the first at the step, at 1 s. Then drag the second along the curve until the value beside the motor's name passes 90: with two cursors, the names show the values at the second one.
 
-Under the plot stand the two times, the time between them, 0.470 s, and how much each signal changed in it. **Copy cursor values**, in the menu {menu}`⋯`, puts these numbers on the clipboard.
+Under the plot (3) stand the two times, the time between them, 0.470 s, and how much each signal changed in it. **Copy cursor values**, in the menu {menu}`⋯`, puts these numbers on the clipboard.
 
 ## Follow a signal while it runs
 
