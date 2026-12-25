@@ -49,10 +49,10 @@ RK45's few steps are exact, but a curve through 87 points has corners. **Refine*
 
 | Problem | Cause and fix |
 | --- | --- |
-| *More than 10 million clock steps*, or *output points* | The length is too large for the step. Shorten the run or enlarge the step |
-| *The system is too stiff, or the tolerance too tight* | RK45 needs too many steps. Take CVODE, or a larger tolerance |
-| The solver and its options are grey | In the last run no block changed between two ticks, so the solver had nothing to do. Only the clock step counts |
-| **Max step** has no effect | Some block computes at every tick, and the solver stops there anyway. Give a value below the clock step |
+| *More than 10 million clock steps*, or *output points* | The length is too large for the step. Shorten the run or enlarge the step. |
+| *The system is too stiff, or the tolerance too tight* | RK45 needs too many steps. Take CVODE, or a larger tolerance. |
+| The solver and its options are grey | In the last run no block changed between two ticks, so the solver had nothing to do. Only the clock step counts. |
+| **Max step** has no effect | Some block computes at every tick, and the solver stops there anyway. Give a value below the clock step. |
 
 ## See also
 

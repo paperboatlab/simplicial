@@ -51,10 +51,10 @@ To change the package later, change its files in `packages/lab-blocks` and raise
 
 | Problem | Cause and fix |
 | --- | --- |
-| **Make a package from these…** is grey | No file is chosen. Click the files in **Show files** with {kbd}`Ctrl` or {kbd}`Shift` held |
-| *lab-blocks can't be made* · *… already has lab-blocks* | The hub has a package of this name. Choose another name, or change the files of the one that is there |
-| *A package named lab-blocks is installed* | You have one of that name from somewhere else. Choose another name |
-| *Only the host can install it.* | You are a guest in a shared hub. The package is made in the hub, and the host installs it |
+| **Make a package from these…** is grey | No file is chosen. Click the files in **Show files** with {kbd}`Ctrl` or {kbd}`Shift` held. |
+| *lab-blocks can't be made* · *… already has lab-blocks* | The hub has a package of this name. Choose another name, or change the files of the one that is there. |
+| *A package named lab-blocks is installed* | You have one of that name from somewhere else. Choose another name. |
+| *Only the host can install it.* | You are a guest in a shared hub. The package is made in the hub, and the host installs it. |
 
 ## See also
 

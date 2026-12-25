@@ -26,7 +26,7 @@ Open **⋯** at the top right of a [[guides/see-results/plot-with-the-scope|Scop
 
 | Problem | Cause and fix |
 | --- | --- |
-| **Save…** is grey | No folder or hub is open, or the flow is an example. **Copy** works in both cases |
+| **Save…** is grey | No folder or hub is open, or the flow is an example. **Copy** works in both cases. |
 
 ## See also
 

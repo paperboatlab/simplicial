@@ -52,11 +52,11 @@ Open {menu}`⋮` in the run controls and type the seconds after **for**. The key
 
 | Problem | Cause and fix |
 | --- | --- |
-| **Run** is grey | Point at it to read why. Often the flow is empty, has no station, or has a block that its station doesn't know |
-| The run controls say that a block failed | Open the Console. It names the block and the reason; a click on the name shows the block on the canvas. The replay goes up to the moment of the failure |
-| There is no replay key | The run recorded nothing. Wire the signal to a [[reference/blocks/board/scope\|Scope]] and run again |
-| The 3D scene moves in jumps in the replay of a long run | The replay keeps 20 000 pictures of the scene at most, spread over the whole run. Run a shorter time |
-| The controls say **Queued** | In a shared hub, somebody else's run comes first. Yours starts after it, or press **Cancel** |
+| **Run** is grey | Point at it to read why. Often the flow is empty, has no station, or has a block that its station doesn't know. |
+| The run controls say that a block failed | Open the Console. It names the block and the reason; a click on the name shows the block on the canvas. The replay goes up to the moment of the failure. |
+| There is no replay key | The run recorded nothing. Wire the signal to a [[reference/blocks/board/scope\|Scope]] and run again. |
+| The 3D scene moves in jumps in the replay of a long run | The replay keeps 20 000 pictures of the scene at most, spread over the whole run. Run a shorter time. |
+| The controls say **Queued** | In a shared hub, somebody else's run comes first. Yours starts after it, or press **Cancel**. |
 
 ## See also
 

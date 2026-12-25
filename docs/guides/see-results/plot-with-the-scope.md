@@ -90,9 +90,9 @@ The menu {menu}`⋯` has these entries under **Export**:
 
 | Problem | Cause and fix |
 | --- | --- |
-| The Scope says *waits for a run* | Press {kbd}`Ctrl R` |
-| A curve is missing | Its name is struck through: click it. A signal that is a text can't be drawn, so show it on a [[reference/blocks/board/display\|Display]] |
-| The curve has corners | The samples are far apart. Choose a smaller clock step, or a higher **Refine** with RK45, in the [[guides/run/change-run-settings\|run settings]] |
+| The Scope says *waits for a run* | Press {kbd}`Ctrl R`. |
+| A curve is missing | Its name is struck through: click it. A signal that is a text can't be drawn, so show it on a [[reference/blocks/board/display\|Display]]. |
+| The curve has corners | The samples are far apart. Choose a smaller clock step, or a higher **Refine** with RK45, in the [[guides/run/change-run-settings\|run settings]]. |
 
 ## See also
 

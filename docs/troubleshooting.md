@@ -1,118 +1,63 @@
 # Troubleshooting
 
-Find the symptom. Every message Simplicial shows is in [[reference/messages|Messages]].
+What goes wrong most often in Simplicial, and what to do. When Simplicial shows a message, press **Learn more** on it, or look for its words in [[reference/messages|Messages]].
 
-## Simplicial stopped
+## Stations
 
-**Cause:** The window's server or its station's server is gone, or another session took its place.
+| Problem | Cause and fix |
+| --- | --- |
+| The first start of a station takes minutes | Paperboat downloads Python or Julia, or the container that compiles C++. This happens once. **Show log** says how far it is. |
+| A station doesn't start | The waiting page says why. Press **Show log** for the details, put the cause right and press **Retry**. **Open without a station** shows the flow meanwhile. |
+| *This station waits for you to start it* | It is code that you haven't started before, or that has changed since. Press **Start station** if you trust it: [[concepts/trust-and-starting-stations\|Trust and starting stations]]. |
+| On a Mac, no Python or Julia station starts | Podman needs a virtual machine. Press **Make the machine** on the notification, or run `paperboat runtime machine init` in a terminal, once. |
+| A C++ station can't be built | It needs Podman or Docker, which bring the compiler. When the message says that Paperboat is too old, [update Paperboat](pb:paperboat/guides/install/update). |
+| *It runs an FMU* | Simplicial doesn't run FMUs. Export the model as a station: [[guides/stations/make-a-station-from-modelica\|Make a station from a Modelica model]]. |
+| *Another scratchpad is using port 51301* | Another Simplicial, or a scratchpad that you started in a terminal, has the address. End it, and open Simplicial again. |
+| *Can't find …* in place of the station | The station was moved, or isn't on this computer: [[guides/organise/open-a-flow-on-its-station\|Open a flow on its station]]. |
+| Your changed code has no effect | A Python or Julia station takes it with {menu}`Run > Restart station`. A C++ station has to be compiled: type `paperboat run` and its folder again. |
 
-**Fix:** The window never carries on with another session's station. Press **Reload**. If the port is taken by another station, choose your station again.
+## Flows and runs
 
-## The station does not start
+| Problem | Cause and fix |
+| --- | --- |
+| **Run** is grey | Point at it to read why. Often the flow is empty, has no station, or has a block that its station doesn't know. |
+| Nothing can be moved, wired or deleted | A run is going on, or the flow is an example. Stop the run with {kbd}`Esc`, or [[guides/write/open-an-example\|copy the example]]. |
+| Blocks are red and marked *missing* | They come from a toolkit that isn't installed, or the window has no station. [[guides/run/install-toolkits\|Install the toolkit]] and restart the station, or [[guides/organise/open-a-flow-on-its-station\|choose the station]]. |
+| A run fails | The Console names the block and the reason. A click on the name shows the block. |
+| *an algebraic loop through continuous blocks* | Each block in the loop waits for the next one. Put a block with a state into it, such as an Integrator or a Unit delay: [[concepts/sample-times-and-solvers#jumps-and-loops\|Jumps and loops]]. |
+| The result looks wild | The clock step may be too large. Run once more with half the step and compare: [[concepts/sample-times-and-solvers\|Sample times and solvers]]. |
+| *more than 10 million clock steps* | The run is too long for its step. [[guides/run/change-run-settings\|Change one of the two]]. |
+| Keys don't reach the flow | The cursor is in a field, or a dialog is open. {kbd}`Esc`, {kbd}`/` and everything with {kbd}`Ctrl` or {kbd}`Alt` always belong to the window. |
+| `paperboat run` doesn't know a flow's subsystem | A subsystem that is linked to a file, or has parameters, runs in the window only: [[guides/run/run-from-the-command-line\|Run a flow from the terminal]]. |
 
-**Cause:** Its build or its start failed.
+## Results
 
-**Fix:** Press **Show log** on the wait screen, fix the cause and press **Retry**, or **Open without a station**.
+| Problem | Cause and fix |
+| --- | --- |
+| The Scope is empty | The run stopped early, or nothing is wired to the Scope. Look at the Console and at the wire. |
+| The curve has corners | The samples are far apart. Take a smaller clock step, or a higher **Refine** with RK45. |
+| **Save results…** is grey | There was no run, a run is going on, or no folder is open. |
+| A signal isn't in the results file | A run records what goes into a monitor block. Wire the signal to a Scope and run again. |
+| *3D view unavailable* | The browser or the graphics driver gives no 3D. Turn on hardware acceleration, or update the driver. The Flow, the Board and the runs work without it. |
 
-## This station waits for you to start it
+## Files and toolkits
 
-**Cause:** A source station changed since you last started it, or runs natively.
+| Problem | Cause and fix |
+| --- | --- |
+| Saving downloads a file | You use Simplicial in a browser tab, which can't write into your folders. Open a hub, or use the Paperboat window. |
+| *A file is written only in the folder or hub this window has open* | The window has moved to another folder. Open the folder of the flow with {menu}`File > Open folder…`, then save again. |
+| A block can't find its data file | It reads files only in the folder or hub that is open. Open the folder with the file, and give the path from there. |
+| A toolkit can't be installed: *CMake or a compiler is missing* | This toolkit is built on your computer. Run the command in the message, then `paperboat package doctor --fix`. |
+| New blocks aren't there after an installation | The station still has the old ones. Choose {menu}`Run > Restart station`. |
+| In a shared hub, a station says *Can't start* | Only C++ stations start for guests. The host runs the flows of a Python or Julia station: [[guides/share/work-in-a-shared-hub\|Work in a shared hub]]. |
 
-**Fix:** Press **Start station**, or {kbd}`Ctrl R`. See [[concepts/trust-and-starting-stations]].
+## If nothing helps
 
-## Python or Julia station does not start on a Mac
-
-**Cause:** No container machine is running.
-
-**Fix:** Start Podman or Colima, or run `paperboat runtime machine init`.
-
-## A C++ station will not build
-
-**Cause:** Podman or Docker is missing, or Paperboat is too old for this Simplicial.
-
-**Fix:** Install and start Podman or Docker, or update Paperboat.
-
-## A C++ station made with 0.x will not build
-
-**Symptom:** `cmake configure failed:` or `cmake build failed:`, then this:
-
-```text
-CMake Error at CMakeLists.txt:13 (find_package):
-  Could not find a configuration file for package "Paperboat" that is
-  compatible with requested version "0.1".
-```
-
-**Cause:** The station's `CMakeLists.txt` asks for a 0.x engine SDK, and a 1.x SDK does not answer to that. The line number is your file's.
-
-**Fix:** Change its line to `find_package(Paperboat 1.0 CONFIG REQUIRED)`, or export the station again from Articula. Then run `paperboat build <station> --clean`: the old build folder keeps the failed answer.
-
-## A station with an FMU does not start
-
-**Cause:** An FMU is native code, which a station's module cannot load.
-
-**Fix:** Export it again: `articula export --from-pst <file>.pst`.
-
-## A block is missing or shown as lost
-
-**Cause:** The toolkit that has it is not installed, or too old.
-
-**Fix:** [[guides/run/install-toolkits|Install the toolkit]] and restart the station.
-
-## A toolkit fails to install
-
-**Cause:** CMake or a C++ compiler is missing.
-
-**Fix:** Run the command the message gives, then install again.
-
-## A file setting is refused in the scratchpad
-
-**Cause:** A WebAssembly toolkit's block reads only the open folder.
-
-**Fix:** Open the folder that holds the file.
-
-## A run is refused
-
-**Cause:** A run setting is out of range, or the run has more than 10 million steps or output points.
-
-**Fix:** Check [[reference/run-settings]].
-
-## A run fails naming a loop
-
-**Cause:** A loop of continuous blocks has no state in it.
-
-**Fix:** Put a block with a state in the loop, such as an Integrator or a Unit delay.
-
-## The Scope is empty
-
-**Cause:** The run did not reach it, or nothing is wired.
-
-**Fix:** Check the wire and run again.
-
-## Save results is greyed
-
-**Cause:** A run is going, nothing was run, or no folder is open.
-
-**Fix:** Wait, run the flow, or open a folder.
-
-## Save is refused
-
-**Cause:** The file lies outside the open folder or hub.
-
-**Fix:** Open that folder or hub first.
-
-## The 3D view is blank
-
-**Cause:** The browser or computer gives no hardware acceleration.
-
-**Fix:** Turn on hardware acceleration or update the graphics driver. The Flow, the Board and runs still work.
-
-## Make a package is greyed
-
-**Cause:** No file is chosen in Show files.
-
-**Fix:** Choose `.pss` files with {kbd}`Ctrl` or {kbd}`Shift` click.
+1. Restart the station with {menu}`Run > Restart station`. When the window itself doesn't react, or says *Simplicial stopped*, press **Reload**, or start Simplicial again from the Launcher. What you have saved stays as it is.
+2. Look at what Simplicial wrote while it ran. In a terminal, `paperboat session list` names the sessions, and `paperboat session logs simplicial-30471` shows the log of the one with that name, until you press {kbd}`Ctrl C`.
+3. For a report, choose {menu}`Help > About Simplicial` and press **Copy version info**. The link **report an issue** in the same window leads to the place where we read it.
 
 ## See also
 
-- [[reference/messages]]
-- [Messages of the Launcher](pb:paperboat/reference/messages/launcher)
+- **Topics:** [[guides/run/run-and-replay|Run and replay a flow]], [[guides/stations/check-a-station|Check a station]]
+- **Reference:** [[reference/messages|Messages]], [System requirements](pb:paperboat/reference/requirements), [Troubleshooting for all of Paperboat](pb:paperboat/troubleshooting)

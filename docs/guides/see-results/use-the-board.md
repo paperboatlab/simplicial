@@ -86,9 +86,9 @@ To put an instrument on another tab, drag it. The bar then shows a target for ea
 
 | Problem | Cause and fix |
 | --- | --- |
-| *The Board is narrower than its layout: widen it to arrange.* | The panel has no room for all the cells of a row. Fold the card **Variables** away, or choose the view **Lookout** |
-| A switch doesn't move | It works during a run only |
-| *… face isn't installed* | The instrument comes from a [[guides/run/install-toolkits\|toolkit]] that this computer doesn't have. Press **Install…** |
+| *The Board is narrower than its layout: widen it to arrange.* | The panel has no room for all the cells of a row. Fold the card **Variables** away, or choose the view **Lookout**. |
+| A switch doesn't move | It works during a run only. |
+| *… face isn't installed* | The instrument comes from a [[guides/run/install-toolkits\|toolkit]] that this computer doesn't have. Press **Install…**. |
 
 ## See also
 

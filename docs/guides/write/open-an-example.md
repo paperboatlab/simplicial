@@ -44,10 +44,10 @@ paperboat open ~/flows/02-cart-pole-cpp/long-pole.psf
 
 | Problem | Cause and fix |
 | --- | --- |
-| The window says *Taking longer than usual* | The station is being built, or its runtime downloaded. **Show log** says how far it is |
-| The window of the copy offers only **scratchpad** | The station of the copy doesn't run. Start it with `paperboat run` and the copy's folder, then press **Look again** |
-| The example loses its station when you start the copy's | Both use the same address, so the copy's station takes the place of the example's. Close the example's window |
-| *… is read-only: it is an example; copy it to change it* in the Console | The code of the station writes a file. Run a copy |
+| The window says *Taking longer than usual* | The station is being built, or its runtime downloaded. **Show log** says how far it is. |
+| The window of the copy offers only **scratchpad** | The station of the copy doesn't run. Start it with `paperboat run` and the copy's folder, then press **Look again**. |
+| The example loses its station when you start the copy's | Both use the same address, so the copy's station takes the place of the example's. Close the example's window. |
+| *… is read-only: it is an example; copy it to change it* in the Console | The code of the station writes a file. Run a copy. |
 
 ## See also
 

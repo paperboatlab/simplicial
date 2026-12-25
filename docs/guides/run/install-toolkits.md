@@ -73,12 +73,12 @@ Whoever opens your flow needs its toolkits too. A block whose toolkit is missing
 
 | Problem | Cause and fix |
 | --- | --- |
-| *CMake or a compiler is missing* | Run the command that stands in the message, then `paperboat package doctor --fix` |
-| The new blocks aren't in the search, or are greyed there | The station still runs with the old ones. Choose {menu}`Run > Restart station` |
-| *This station needs it: it can't be removed* | The code of the open station uses the toolkit |
-| A block of a toolkit can't find a file | It reads files only in the folder or hub that is open. Give the file's path relative to that folder |
-| *Only the host can install or remove toolkits* | You are a guest in a shared hub. Ask the person who shares it |
-| *No toolkit list* | Paperboat couldn't read its package index. `paperboat toolkit list` says why |
+| *CMake or a compiler is missing* | Run the command that stands in the message, then `paperboat package doctor --fix`. |
+| The new blocks aren't in the search, or are greyed there | The station still runs with the old ones. Choose {menu}`Run > Restart station`. |
+| *This station needs it: it can't be removed* | The code of the open station uses the toolkit. |
+| A block of a toolkit can't find a file | It reads files only in the folder or hub that is open. Give the file's path relative to that folder. |
+| *Only the host can install or remove toolkits* | You are a guest in a shared hub. Ask the person who shares it. |
+| *No toolkit list* | Paperboat couldn't read its package index. `paperboat toolkit list` says why. |
 
 ## See also
 

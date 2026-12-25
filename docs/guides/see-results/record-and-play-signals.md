@@ -69,10 +69,10 @@ In the card of From series, each column of the table is then a signal, under the
 
 | Problem | Cause and fix |
 | --- | --- |
-| *No signal … in this file: pick one.* | The file has other signals. Click one in the list |
-| *Save the flow to see its file here* | The block looks for the file from the folder of the flow, so the flow needs one |
-| *Outside this hub or folder: the run reads it, the page does not* | The file is somewhere else on your computer. Type the name of the signal into **signal**, or move the file beside the flow |
-| *larger than 20 MiB, too large to show here* | The run can still use the file. Type the name of the signal into **signal** |
+| *No signal … in this file: pick one.* | The file has other signals. Click one in the list. |
+| *Save the flow to see its file here* | The block looks for the file from the folder of the flow, so the flow needs one. |
+| *Outside this hub or folder: the run reads it, the page does not* | The file is somewhere else on your computer. Type the name of the signal into **signal**, or move the file beside the flow. |
+| *larger than 20 MiB, too large to show here* | The run can still use the file. Type the name of the signal into **signal**. |
 
 ## See also
 

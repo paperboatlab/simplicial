@@ -47,8 +47,8 @@ The *scratchpad*, the station that every new flow starts on, simulates nothing, 
 
 | Problem | Cause and fix |
 | --- | --- |
-| Nothing moves | The flow doesn't drive the objects. Check that wires go into the blocks that stand for them |
-| *3D view unavailable* | The browser or the graphics driver gives no 3D. Turn on hardware acceleration, or update the driver. The flow, the Board and the runs work without it |
+| Nothing moves | The flow doesn't drive the objects. Check that wires go into the blocks that stand for them. |
+| *3D view unavailable* | The browser or the graphics driver gives no 3D. Turn on hardware acceleration, or update the driver. The flow, the Board and the runs work without it. |
 
 ## See also
 

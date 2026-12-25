@@ -57,10 +57,10 @@ What a guest chooses in **Settings** counts in that guest's browser alone.
 
 | Problem | Cause and fix |
 | --- | --- |
-| *Can't start tank* · *422* | The station is written in Python or Julia. Run its flows on the host's computer |
-| *cart-pole is an unpackaged station* | The station is a folder. The host packs it with the command in the message, `paperboat pack stations/cart-pole` |
-| *Only the host can install or remove toolkits* | The host installs the toolkit, and restarts the station if it is running |
-| The host reads *Can't save motor-speed.psf* | A guest has changed the flow. Open the shared address, as described above |
+| *Can't start tank* · *422* | The station is written in Python or Julia. Run its flows on the host's computer. |
+| *cart-pole is an unpackaged station* | The station is a folder. The host packs it with the command in the message, `paperboat pack stations/cart-pole`. |
+| *Only the host can install or remove toolkits* | The host installs the toolkit, and restarts the station if it is running. |
+| The host reads *Can't save motor-speed.psf* | A guest has changed the flow. Open the shared address, as described above. |
 
 ## See also
 

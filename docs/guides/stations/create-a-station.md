@@ -99,10 +99,10 @@ It uses the station that runs in your terminal. If none does, it starts one.
 
 | Problem | Cause and fix |
 | --- | --- |
-| *… is not empty: … never overwrites files* | There is a folder of that name already. Choose another name |
-| The first start takes some minutes | Paperboat downloads Python or Julia, or the container that compiles C++. This happens once |
-| The station isn't in the list | It has stopped, and its terminal says why. Start it and press **Look again** |
-| *Simplicial stopped … another server answers at its address now* | You ended the station in the terminal and started it again. Press **Reload** and open your flow again |
+| *… is not empty: … never overwrites files* | There is a folder of that name already. Choose another name. |
+| The first start takes some minutes | Paperboat downloads Python or Julia, or the container that compiles C++. This happens once. |
+| The station isn't in the list | It has stopped, and its terminal says why. Start it and press **Look again**. |
+| *Simplicial stopped … another server answers at its address now* | You ended the station in the terminal and started it again. Press **Reload** and open your flow again. |
 
 ## See also
 

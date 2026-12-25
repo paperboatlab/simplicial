@@ -75,10 +75,10 @@ The check can't know which of the two is right. If the new level is what you wan
 
 | Problem | Cause and fix |
 | --- | --- |
-| *no signal from result* | `expected.json` names a Graph or Display that the starting flow doesn't have. The file of a new station expects one called `result` |
-| *smoke* fails, though each line after it says *ok* | The starting flow takes longer than 20 s. Under `[run]` in `station.toml`, give it a shorter `duration`, or take out a `speed` that slows it down |
-| *no python3 was found* | The last two stages need Python 3 on your computer. Install it |
-| *station failed to start* | Start the station with `paperboat run tank`. The terminal says more |
+| *no signal from result* | `expected.json` names a Graph or Display that the starting flow doesn't have. The file of a new station expects one called `result`. |
+| *smoke* fails, though each line after it says *ok* | The starting flow takes longer than 20 s. Under `[run]` in `station.toml`, give it a shorter `duration`, or take out a `speed` that slows it down. |
+| *no python3 was found* | The last two stages need Python 3 on your computer. Install it. |
+| *station failed to start* | Start the station with `paperboat run tank`. The terminal says more. |
 
 ## See also
 

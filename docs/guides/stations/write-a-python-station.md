@@ -216,14 +216,14 @@ Correct it, restart the station and run again.
 
 | Problem | Cause and fix |
 | --- | --- |
-| *no block type "valv" in this catalog* | `descriptor.toml` uses a type that `station.py` doesn't register, or a toolkit is missing from `import` |
-| *tank (tank) has no input "infow"* | A wire in `descriptor.toml` names a port that the definition doesn't have |
-| *unexpected keyword argument 'maxflow'* | The definition and `__init__` spell a parameter differently |
-| *outputs must be a dict of port: value* | `step` returned a number. Return `{"flow": …}` |
-| *type must be array, but is number* | `derivatives` returned a number. Return a list, also for one state |
-| An output stays 0 | The method returns a name that isn't among the outputs. Compare the spelling |
-| *Read-only file system* | The code can read the files of the station's folder, and write none |
-| The text of `print` doesn't appear | It goes to the log of the runtime. Use `pb.log` |
+| *no block type "valv" in this catalog* | `descriptor.toml` uses a type that `station.py` doesn't register, or a toolkit is missing from `import`. |
+| *tank (tank) has no input "infow"* | A wire in `descriptor.toml` names a port that the definition doesn't have. |
+| *unexpected keyword argument 'maxflow'* | The definition and `__init__` spell a parameter differently. |
+| *outputs must be a dict of port: value* | `step` returned a number. Return `{"flow": …}`. |
+| *type must be array, but is number* | `derivatives` returned a number. Return a list, also for one state. |
+| An output stays 0 | The method returns a name that isn't among the outputs. Compare the spelling. |
+| *Read-only file system* | The code can read the files of the station's folder, and write none. |
+| The text of `print` doesn't appear | It goes to the log of the runtime. Use `pb.log`. |
 
 ## See also
 

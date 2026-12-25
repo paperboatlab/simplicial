@@ -61,10 +61,10 @@ From then on the station is installed on their computer. The Launcher lists it o
 
 | Problem | Cause and fix |
 | --- | --- |
-| *cannot pack: station verification failed* | The line below it says why, such as a file that is missing |
-| Packing a C++ station stops | Paperboat needs Podman or Docker to compile it. The terminal says what is missing |
-| On the other computer: *No module named 'numpy'* | The package isn't there. Add it with `paperboat addon add python-package numpy` |
-| Your own flow runs with old code | You opened your package once, and its installed copy comes before your folder. Uninstall it in the Launcher |
+| *cannot pack: station verification failed* | The line below it says why, such as a file that is missing. |
+| Packing a C++ station stops | Paperboat needs Podman or Docker to compile it. The terminal says what is missing. |
+| On the other computer: *No module named 'numpy'* | The package isn't there. Add it with `paperboat addon add python-package numpy`. |
+| Your own flow runs with old code | You opened your package once, and its installed copy comes before your folder. Uninstall it in the Launcher. |
 
 ## See also
 

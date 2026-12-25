@@ -294,7 +294,7 @@ Every setting stands in [[reference/settings|Settings]].
 
 ## About Simplicial
 
-{menu}`Help > About Simplicial` shows the version of Simplicial and of the engine that the station runs on. It looks for updates, and lists the libraries in Simplicial with their licences. **Copy version info** is what a report of a fault needs.
+{menu}`Help > About Simplicial` shows the version of Simplicial and of the engine that the station runs on. **Check for updates** opens the list of releases, and below it stand the libraries in Simplicial with their licences. **Copy version info** is what a report of a fault needs.
 
 ## Example banner
 

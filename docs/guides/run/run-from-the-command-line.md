@@ -86,9 +86,9 @@ With `--verbose` you see every message of the run, also the samples.
 
 | Problem | Cause and fix |
 | --- | --- |
-| The command never ends | The length of the flow is 0, so it runs until you stop it with {kbd}`Ctrl C`. Set a length in the [[guides/run/change-run-settings\|run settings]] |
-| *edge refers to an unknown node*, or *unknown variable* for a param of a subsystem | A subsystem that is linked to a file, or has params of its own, runs in the window only. **Unlink** it, or run the flow in the window |
-| *station "…" not found* | The flow belongs to a station that isn't on this computer. [[guides/organise/open-a-flow-on-its-station\|Open a flow on its station]] says where Simplicial looks |
+| The command never ends | The length of the flow is 0, so it runs until you stop it with {kbd}`Ctrl C`. Set a length in the [[guides/run/change-run-settings\|run settings]]. |
+| *edge refers to an unknown node*, or *unknown variable* for a param of a subsystem | A subsystem that is linked to a file, or has params of its own, runs in the window only. **Unlink** it, or run the flow in the window. |
+| *station "…" not found* | The flow belongs to a station that isn't on this computer. [[guides/organise/open-a-flow-on-its-station\|Open a flow on its station]] says where Simplicial looks. |
 
 ## See also
 

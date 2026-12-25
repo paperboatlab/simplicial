@@ -207,16 +207,16 @@ When the code fails, the run stops. The Console names the block and the reason, 
 
 | Problem | Cause and fix |
 | --- | --- |
-| *no block type "valv" in this catalog* | `descriptor.toml` uses a type that `station.jl` doesn't register, or a toolkit is missing from `import` |
-| *tank (tank) has no input "infow"* | A wire in `descriptor.toml` names a port that the definition doesn't have |
-| *no method matching … Valve(; maxflow)* | The definition and the struct spell a parameter differently |
-| *outputs must be a dict of port: value* | `step` returned a number. Return `Dict("flow" => …)` |
-| *type must be array, but is number* | `derivatives` returned a number. Return a vector, also for one state |
-| An output stays 0 | The function returns a name that isn't among the outputs. Compare the spelling |
-| *Package … not found in current path* | Add the package with `paperboat addon add`. `Pkg.add` doesn't reach the station |
-| *`include` not defined* | Use the line with `Base.include` from the tips |
-| *Read-only file system* | The code can read the files of the station's folder, and write none |
-| The text of `println` doesn't appear | It goes to the log of the runtime. Use `PaperboatRuntime.log` |
+| *no block type "valv" in this catalog* | `descriptor.toml` uses a type that `station.jl` doesn't register, or a toolkit is missing from `import`. |
+| *tank (tank) has no input "infow"* | A wire in `descriptor.toml` names a port that the definition doesn't have. |
+| *no method matching … Valve(; maxflow)* | The definition and the struct spell a parameter differently. |
+| *outputs must be a dict of port: value* | `step` returned a number. Return `Dict("flow" => …)`. |
+| *type must be array, but is number* | `derivatives` returned a number. Return a vector, also for one state. |
+| An output stays 0 | The function returns a name that isn't among the outputs. Compare the spelling. |
+| *Package … not found in current path* | Add the package with `paperboat addon add`. `Pkg.add` doesn't reach the station. |
+| *`include` not defined* | Use the line with `Base.include` from the tips. |
+| *Read-only file system* | The code can read the files of the station's folder, and write none. |
+| The text of `println` doesn't appear | It goes to the log of the runtime. Use `PaperboatRuntime.log`. |
 
 ## See also
 

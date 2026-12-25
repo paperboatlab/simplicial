@@ -223,11 +223,11 @@ When the code throws an exception, the run stops, and the Console names the bloc
 
 | Problem | Cause and fix |
 | --- | --- |
-| *no block type "valv" in this catalog* | `descriptor.toml` uses a type that isn't registered, or a toolkit is missing from `import` |
-| *tank (tank) has no input "infow"* | A wire in `descriptor.toml` names a port that the definition doesn't have |
-| An output stays 0 | `get_or` gives 0 for a name that isn't among the parameters. Compare the spelling |
-| A change in the code has no effect | {menu}`Run > Restart station` starts the compiled station again. Type `paperboat run tank` to compile the change |
-| The station isn't compiled | Paperboat needs Podman or Docker for it. The terminal says what is missing |
+| *no block type "valv" in this catalog* | `descriptor.toml` uses a type that isn't registered, or a toolkit is missing from `import`. |
+| *tank (tank) has no input "infow"* | A wire in `descriptor.toml` names a port that the definition doesn't have. |
+| An output stays 0 | `get_or` gives 0 for a name that isn't among the parameters. Compare the spelling. |
+| A change in the code has no effect | {menu}`Run > Restart station` starts the compiled station again. Type `paperboat run tank` to compile the change. |
+| The station isn't compiled | Paperboat needs Podman or Docker for it. The terminal says what is missing. |
 
 ## See also
 

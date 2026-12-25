@@ -35,10 +35,10 @@ Make such changes before you share the flow, or use **Save as…** and make them
 
 | What you read | Cause and fix |
 | --- | --- |
-| **Live conflict** | You changed a group, two of you changed the same value at the same moment, or a window that isn't live wrote the file. Press the words, and choose **Download draft** to keep your version. Then open the flow again |
-| **Not saved · retrying** | The connection is gone. Go on working, and leave the tab open. Your changes are sent when it is back |
-| **Recover live draft** in place of **Edit live** | The page was loaded again before your last changes were saved. Press the key to get them back |
-| *Save this flow and stop any run before joining.* | **Edit live** needs a saved flow and no run going on |
+| **Live conflict** | You changed a group, two of you changed the same value at the same moment, or a window that isn't live wrote the file. Press the words, and choose **Download draft** to keep your version. Then open the flow again. |
+| **Not saved · retrying** | The connection is gone. Go on working, and leave the tab open. Your changes are sent when it is back. |
+| **Recover live draft** in place of **Edit live** | The page was loaded again before your last changes were saved. Press the key to get them back. |
+| *Save this flow and stop any run before joining.* | **Edit live** needs a saved flow and no run going on. |
 
 ## See also
 
