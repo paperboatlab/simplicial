@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iomanip>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <iostream>
 #include <map>
@@ -37,6 +38,7 @@
 #include "paperboat/toolkit/update.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/plugin.hpp"
+#include "paperboat/toolkit/variables.hpp"
 #ifdef PAPERBOAT_HAS_OPENCV
 #include "paperboat/toolkit/opencv.hpp"
 #endif
@@ -539,6 +541,7 @@ int cmd_host(const std::vector<std::string_view>& args) {
 }
 
 int cmd_open(const std::vector<std::string_view>& args);
+bool known_options(std::string_view command, const std::vector<std::string_view>& args, std::string_view typed);
 
 // A flow file, which `run` runs headless (as `open <flow> --run`)
 bool is_flow_file(std::string_view path) { return path.ends_with(".psf") || path.ends_with(".paperboat.json"); }
@@ -561,7 +564,7 @@ int cmd_run(const std::vector<std::string_view>& args) {
     if (!a.starts_with("-") && is_flow_file(a)) {  // `run <flow.psf> [--results <file>]`: the flow once, headless
       std::vector<std::string_view> open = args;
       if (std::ranges::find(open, std::string_view("--run")) == open.end()) open.emplace_back("--run");
-      return cmd_open(open);
+      return known_options("open", open, "run <flow.psf>") ? cmd_open(open) : 2;
     }
 
   for (std::size_t i = 0; i < args.size(); ++i) {
@@ -580,17 +583,9 @@ int cmd_run(const std::vector<std::string_view>& args) {
       opts.time_metrics = true;
     } else if (a == "--verbose") {
       opts.verbose = true;
-    } else if (a == "--record") {
-      if (i + 1 >= args.size()) {
-        std::cerr << "error: --record takes a directory\n";
-        return 2;
-      }
+    } else if (a == "--record" && i + 1 < args.size()) {
       opts.record = std::string(args[++i]);
-    } else if (a == "--results") {
-      if (i + 1 >= args.size()) {
-        std::cerr << "error: --results takes a file (runs/x.pbr)\n";
-        return 2;
-      }
+    } else if (a == "--results" && i + 1 < args.size()) {
       opts.results = std::string(args[++i]);
     } else if (a == "--var" && i + 1 < args.size()) {
       if (!take_var(args[++i], opts)) return 2;
@@ -689,17 +684,9 @@ int cmd_open(const std::vector<std::string_view>& args) {
       opts.build = false;
     } else if (a == "--verbose") {
       opts.verbose = true;  // with --results: every message of the run is printed too
-    } else if (a == "--record") {
-      if (i + 1 >= args.size()) {
-        std::cerr << "error: --record takes a directory\n";
-        return 2;
-      }
+    } else if (a == "--record" && i + 1 < args.size()) {
       opts.record = std::string(args[++i]);
-    } else if (a == "--results") {
-      if (i + 1 >= args.size()) {
-        std::cerr << "error: --results takes a file (runs/x.pbr)\n";
-        return 2;
-      }
+    } else if (a == "--results" && i + 1 < args.size()) {
       opts.results = std::string(args[++i]);
     } else if (a == "--var" && i + 1 < args.size()) {
       if (!take_var(args[++i], opts)) return 2;
@@ -1048,10 +1035,10 @@ int cmd_status(const std::vector<std::string_view>& args) {
 
 int cmd_web(const std::vector<std::string_view>& args);
 void start_scratchpad();
-Command find_command(std::string_view name);
 
 // `start`, `stop` and `restart` with no target are for Paperboat itself (`web` UI + scratchpad); `web <verb>` is the same.
 int main_web(std::string_view verb, const std::vector<std::string_view>& args) {
+  if (!known_options("web", args, std::string(verb) + " without a station")) return 2;  // some are only a station's
   std::vector<std::string_view> forwarded = {verb};
   forwarded.insert(forwarded.end(), args.begin(), args.end());
   return cmd_web(forwarded);
@@ -1060,7 +1047,9 @@ int main_web(std::string_view verb, const std::vector<std::string_view>& args) {
 // The first argument that is not a flag or a flag's value: what `start`/`stop`/`restart` act on.
 std::string target_of(const std::vector<std::string_view>& args) {
   for (std::size_t i = 0; i < args.size(); ++i) {
-    if (args[i] == "--port" || args[i] == "--host" || args[i] == "--var" || args[i] == "--version") ++i;
+    if (args[i] == "--port" || args[i] == "--host" || args[i] == "--var" || args[i] == "--record" ||
+        args[i] == "--results")
+      ++i;
     else if (!args[i].starts_with("-")) return std::string(args[i]);
   }
   return {};
@@ -1642,6 +1631,8 @@ struct CommandSpec {
   std::vector<std::string_view> subcommands = {};
   std::vector<std::string_view> flags = {};
   std::string_view arg = {};
+  std::vector<std::string_view> quiet = {};  // options it takes too, not offered: another program's words for it
+  bool passes_on = false;                    // its options are the program's that it opens
 };
 
 // The subcommands the command line, the basic prompt and Paperboat CLI share (`commands --json`).
@@ -1652,8 +1643,10 @@ const std::vector<CommandSpec>& command_table() {
        "Start Paperboat, or a station (start [station])",
        {},
        {},
-       {"--port", "--host", "--daemon", "--no-build", "--clean", "--time", "--verbose", "--var", "--version"},
-       "station"},
+       {"--port", "--host", "--daemon", "--no-build", "--clean", "--time", "--verbose", "--var", "--record",
+        "--results"},
+       "station",
+       {"--run", "--by-itself"}},
       {"stop", cmd_stop, "Stop Paperboat or a station (stop [station])", {}, {}, {"--all", "--port"}, "station"},
       {"restart", cmd_restart, "Restart Paperboat or a station", {}, {}, {"--port"}, "station"},
       {"run",
@@ -1662,14 +1655,16 @@ const std::vector<CommandSpec>& command_table() {
        {},
        {},
        {"--port", "--run", "--no-build", "--clean", "--time", "--verbose", "--var", "--record", "--results"},
-       "station"},
+       "station",
+       {"--by-itself"}},
       {"host",
        cmd_host,
        "Serve a Julia or Python station from its runtime (what run starts)",
        {},
        {},
        {"--port", "--run", "--catalog", "--psf", "--var"},
-       "station"},
+       "station",
+       {"--duration"}},
       {"open",
        cmd_open,
        "Open a flow, a station package or a folder",
@@ -1682,7 +1677,7 @@ const std::vector<CommandSpec>& command_table() {
        "Scaffold a new station that passes check (C++, Python or Julia)",
        {},
        {},
-       {"--cpp", "--python", "--dir"}},
+       {"--cpp", "--python", "--julia", "--dir"}},
       {"deps",
        cmd_deps,
        "Where a Python or Julia station's packages go (paperboat package add)",
@@ -1700,7 +1695,7 @@ const std::vector<CommandSpec>& command_table() {
        "problem"},
 #endif
       {"build", cmd_build, "Compile a C++ station", {}, {}, {"--clean"}, "station"},
-      {"rebuild", cmd_rebuild, "Clean and compile a C++ station", {}, {}, {}, "station"},
+      {"rebuild", cmd_rebuild, "Clean and compile a C++ station", {}, {}, {}, "station", {"--clean"}},
       {"stations", cmd_stations, "List the stations you can run", {}, {}, {"--json"}},
       {"list", cmd_list, "List what is running (stations, paperboat)", {"ps"}, {}, {"--json"}},
       {"status",
@@ -1715,14 +1710,17 @@ const std::vector<CommandSpec>& command_table() {
        "Paperboat web UI: start, stop, restart, build",
        {},
        {"start", "stop", "restart", "build"},
-       {"--port", "--host", "--daemon"}},
+       {"--port", "--host", "--daemon"},
+       {},
+       {"--folder", "--open"}},
       {"toolkit",
        cmd_toolkit,
        "Manage optional toolkits",
        {},
        {"list", "install", "update", "uninstall", "versions"},
        {"--json", "--all", "--no-build", "--version"},
-       "toolkit"},
+       "toolkit",
+       {"-v", "--repo", "--path", "--plugin"}},
       {"library",
        cmd_library,
        "A package's subsystems (.pss) on the library shelf",
@@ -1740,18 +1738,71 @@ const std::vector<CommandSpec>& command_table() {
       {"pack", cmd_pack, "Package a station as .pst", {}, {}, {"--out", "--bundle-deps", "--json-stream"}, "station"},
       {"unpack", cmd_unpack, "Unpack and verify a .pst", {}, {}, {"--dir", "--json-stream"}, "pst"},
       {"update", cmd_update, "Pull this repository and its toolkits, rebuild", {}, {}, {"--check", "--no-build"}},
-      {"launcher", cmd_launcher, "Open the Paperboat Launcher desktop app", {"gui"}},
+      {"launcher", cmd_launcher, "Open the Paperboat Launcher desktop app", {"gui"}, {}, {}, {}, {}, true},
       {"top", cmd_top, "Process overview (Paperboat CLI)"},
       {"commands", cmd_commands, "The command table", {}, {}, {"--json"}},
   };
   return table;
 }
 
-Command find_command(std::string_view name) {
+const CommandSpec* find_command(std::string_view name) {
   for (const auto& c : command_table()) {
-    if (c.name == name || std::ranges::find(c.aliases, name) != c.aliases.end()) return c.run;
+    if (c.name == name || std::ranges::find(c.aliases, name) != c.aliases.end()) return &c;
   }
   return nullptr;
+}
+
+// The one of `options` that `typed` was probably meant to be, or "": compared without the dashes they all begin with.
+std::string near_option(std::string_view typed, const std::vector<std::string>& options) {
+  const auto bare = [](std::string_view option) {
+    return std::string(option.substr(std::min(option.find_first_not_of('-'), option.size())));
+  };
+  std::vector<std::string> names;
+  for (const auto& option : options) names.push_back(bare(option));
+  const auto at = std::ranges::find(names, tk::nearest_name(bare(typed), names));
+  return at == names.end() ? std::string() : options[static_cast<std::size_t>(at - names.begin())];
+}
+
+// Whether `command` takes every option in `args`, each with its value; else a word on stderr. An option passed over
+// would do nothing, and what runs would look like what was asked for. `typed` is what the user wrote before them.
+bool known_options(std::string_view command, const std::vector<std::string_view>& args, std::string_view typed) {
+  static const std::set<std::string_view> with_value = {
+      "--port", "--host", "--var",     "--record", "--results", "--psf",    "--dir",  "--duration", "--grid",
+      "--path", "--out",  "--version", "-v",       "--repo",    "--plugin", "--open", "--folder"};
+  const CommandSpec* spec = find_command(command);
+  if (!spec || spec->passes_on) return true;
+  std::string offered;
+  for (const auto flag : spec->flags) offered += (offered.empty() ? "" : ", ") + std::string(flag);
+  std::vector<std::string> takes(spec->flags.begin(), spec->flags.end());
+  takes.insert(takes.end(), spec->quiet.begin(), spec->quiet.end());
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    if (!args[i].starts_with("-")) continue;
+    if (std::ranges::find(takes, args[i]) == takes.end()) {
+      const std::string near = near_option(args[i], takes);
+      std::cerr << "error: " << typed << " has no option " << args[i]
+                << (!near.empty()      ? " (" + near + "?)"
+                    : !offered.empty() ? " (it takes " + offered + ")"
+                                       : "")
+                << '\n';
+      return false;
+    }
+    if (with_value.contains(args[i]) && ++i == args.size()) {
+      std::cerr << "error: " << typed << " " << args[i - 1] << " needs a value\n";
+      return false;
+    }
+  }
+  return true;
+}
+
+// `name` with its arguments: its exit code; empty when there is no such command.
+std::optional<int> run_command(std::string_view name, const std::vector<std::string_view>& args) {
+  const CommandSpec* spec = find_command(name);
+  if (!spec) return std::nullopt;
+  if (!spec->passes_on && std::ranges::any_of(args, [](auto a) { return a == "--help" || a == "-h"; })) {
+    print_help();
+    return 0;
+  }
+  return known_options(name, args, name) ? spec->run(args) : 2;
 }
 
 int cmd_commands(const std::vector<std::string_view>& args) {
@@ -1973,8 +2024,7 @@ int run_interactive_prompt() {
     for (const auto& t : tokens) sv_tokens.emplace_back(t);
 
     std::vector<std::string_view> rest(sv_tokens.begin() + 1, sv_tokens.end());
-    if (const Command command = find_command(cmd)) command(rest);
-    else {
+    if (!run_command(cmd, rest)) {
       std::cerr << "unknown command: " << cmd << ". Type 'help' for available commands.\n";
     }
   }
@@ -2016,7 +2066,7 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  if (const Command command = find_command(cmd)) return command(rest);
+  if (const auto code = run_command(cmd, rest)) return *code;
 
   std::cerr << "simplicial: unknown command \"" << cmd << "\"\n";
   std::cerr << "Run 'simplicial help' for usage.\n";

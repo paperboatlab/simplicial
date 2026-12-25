@@ -3039,6 +3039,35 @@ TEST_CASE("the version and the usage paperboat shows name simplicial and every o
   CHECK(seen == 2);
 }
 
+TEST_CASE("an option that a command doesn't have is refused, not passed over") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const fs::path flow = fs::temp_directory_path() / "pb_test_options.psf";
+  std::ofstream(flow) << "{}";
+  const auto said = [&](std::vector<std::string> args) {
+    args.insert(args.begin(), cli.string());
+    const auto r = core::ProcessRunner::run_sync(args, {}, {}, std::chrono::seconds(30));
+    CHECK(r.exit_code == 2);
+    return r.stderr_text;
+  };
+  CHECK(said({"run", flow.string(), "--resutls", "x.pbr"}) == "error: run has no option --resutls (--results?)\n");
+  CHECK(said({"open", flow.string(), "--run", "--duration", "3"})
+            .starts_with("error: open has no option --duration (it takes --run, --port, "));
+  CHECK(said({"check", "--fsat"}) == "error: check has no option --fsat (--fast?)\n");
+  CHECK(said({"pack", "--out"}) == "error: pack --out needs a value\n");
+  // one that only a station's start takes, or a command's other form
+  CHECK(said({"run", flow.string(), "--clean"}).starts_with("error: run <flow.psf> has no option --clean ("));
+  CHECK(said({"start", "--clean"}) ==
+        "error: start without a station has no option --clean (it takes --port, --host, --daemon)\n");
+  fs::remove(flow);
+  // a value is not an option, whatever it begins with; and help is every command's
+  CHECK(said({"check", "--fast", "--json", "-x"}).starts_with("error: check has no option -x"));
+  CHECK(said({"pack", "--out", "-x", "--what"}).starts_with("error: pack has no option --what"));
+  const auto help = core::ProcessRunner::run_sync({cli.string(), "check", "--help"});
+  CHECK(help.exit_code == 0);
+  CHECK(help.stdout_text.starts_with("simplicial - "));
+}
+
 TEST_CASE("start, stop and restart are one command each, and run no longer aliases start") {
   const fs::path cli = find_cli();
   REQUIRE(fs::is_regular_file(cli));
