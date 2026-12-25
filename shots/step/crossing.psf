@@ -1,0 +1,105 @@
+{
+  "paperboat": 1,
+  "station": {
+    "name": "scratchpad"
+  },
+  "flow": {
+    "nodes": [
+      {
+        "id": "start",
+        "type": "start",
+        "pos": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "walk",
+        "type": "say",
+        "pos": [
+          220,
+          0
+        ],
+        "params": {
+          "text": "Walk"
+        }
+      },
+      {
+        "id": "wait",
+        "type": "wait",
+        "pos": [
+          440,
+          0
+        ],
+        "params": {
+          "seconds": 5
+        }
+      },
+      {
+        "id": "dont-walk",
+        "type": "say",
+        "pos": [
+          660,
+          0
+        ],
+        "params": {
+          "text": "Don't walk"
+        }
+      },
+      {
+        "id": "stop",
+        "type": "stop",
+        "pos": [
+          880,
+          0
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": [
+          "start",
+          "next"
+        ],
+        "to": [
+          "walk",
+          "in"
+        ]
+      },
+      {
+        "from": [
+          "walk",
+          "next"
+        ],
+        "to": [
+          "wait",
+          "in"
+        ]
+      },
+      {
+        "from": [
+          "wait",
+          "next"
+        ],
+        "to": [
+          "dont-walk",
+          "in"
+        ]
+      },
+      {
+        "from": [
+          "dont-walk",
+          "next"
+        ],
+        "to": [
+          "stop",
+          "in"
+        ]
+      }
+    ]
+  },
+  "run": {
+    "duration": 10,
+    "speed": 1
+  }
+}

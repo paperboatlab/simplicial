@@ -2,30 +2,44 @@
 
 One output per valve named.
 
-`valves` · rig
+![The Valves block](valves-light.svg)
 
-![The Valves block, as Simplicial draws it](valves-light.svg)
+**Toolkit:** [[rig/index|rig]] · **Type:** `valves`
 
-Its `form` param picks its form, and the ports with it: `signal`, `step`. Drawn in its first.
+## Description
 
-## Inputs
+An output for each of `names`, open while `u` is above `0`.
 
-| Port | Type | Unit | Components |
-| --- | --- | --- | --- |
-| `u` | signal | — | — |
+## Ports
 
-## Outputs
+### Inputs
 
-Its `names` param sets them; by default:
+| Port | Form | Type |
+| --- | --- | --- |
+| `u` | `signal`, `step` | signal |
+| `in` | `step` | step |
 
-| Port | Type | Unit | Components |
-| --- | --- | --- | --- |
-| `a` | signal | — | — |
-| `b` | signal | — | — |
+### Outputs
+
+One output for each name in `names`. With its default:
+
+| Port | Form | Type |
+| --- | --- | --- |
+| `a` | `signal` | signal |
+| `b` | `signal` | signal |
+| `a` | `step` | step |
+| `b` | `step` | step |
 
 ## Parameters
 
-| Param | Type | Default | Options or unit |
-| --- | --- | --- | --- |
-| `form` | enum | `"signal"` | `signal`, `step` |
-| `names` | text | `"a b"` | — |
+| Parameter | Values | Default |
+| --- | --- | --- |
+| `form` | `signal`, `step` | `signal` |
+| `names` | text | `a b` |
+
+## Block characteristics
+
+| Characteristic | Value |
+| --- | --- |
+| Flows | Signal flows and step flows |
+| Direct feedthrough | Yes |

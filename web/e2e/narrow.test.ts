@@ -3,7 +3,8 @@
 // panel covers another. Opened again they lie over the flow without squeezing it, and a click in the flow folds them
 // again. Lookout's drawers fold the same way round the Board. Below 860 px the page rail is a tab bar at the bottom
 // of the window, under the pages, as Malachite's (malachite#261); above it, a column at the left. Wide again, the
-// layout is the one the user had. 560 px is the least width (the owner, 2026-12-08: useBarFit keeps it). SIMPLICIAL_SHOTS=<dir> saves the screenshots.
+// layout is the one the user had. 560 px is the least width (the owner, 2026-12-08: useBarFit keeps it). At every width
+// nothing scrolls the bay to the pages out of view. SIMPLICIAL_SHOTS=<dir> saves the screenshots.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -106,6 +107,17 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
         assert.ok(Math.abs(h.dx) <= 4 && Math.abs(h.dy) <= 2, `at ${width} it is in the middle (${JSON.stringify(h)})`);
       });
 
+    // The Board lies under the Flow, outside the bay: a script that scrolls the bay, or brings the Board into view (as a
+    // focus does), moves nothing. A menu that opens over the bay closes when its key moves.
+    const holds = (width: number) =>
+      run<number[]>(`(() => {
+        const y = () => document.querySelector(".pg-flow").getBoundingClientRect().y, was = y();
+        document.querySelector(".pages.bay").scrollTop = 40;
+        const scrolled = y() - was;
+        document.querySelector(".pg-board .panel-head").scrollIntoView();
+        return [scrolled, y() - was];
+      })()`).then((moved) => assert.deepEqual(moved, [0, 0], `at ${width} the Flow stays where it is`));
+
     // Navigator, the Variables open
     for (const width of [1280, 879, 720, 560]) {
       await size(width);
@@ -122,6 +134,7 @@ test("a narrow window: the flow keeps its width, and the page rail goes under th
       assert.ok(vars!.x + vars!.w <= width + 0.5, `at ${width} the Variables end inside the window`);
       await rail(width, "Navigator");
       await hint(width);
+      await holds(width);
     }
 
     // 560: the Variables opened again lie over the flow, which keeps its width; a click in the flow folds them

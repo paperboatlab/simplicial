@@ -1,0 +1,15 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"pump","type":"pump","params":{"max":2},"pos":[0,0]},
+      {"id":"level","type":"tank_level","params":{},"pos":[150,0]}
+    ],
+    "edges": [
+      {"from":["pump","flow"],"to":["level","in"]}
+    ]
+  },
+  "run": {"duration":2}
+}

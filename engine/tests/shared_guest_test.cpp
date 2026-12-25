@@ -126,7 +126,7 @@ constexpr const char* kPackageCli = R"SH(  "package make "*)
     else
       mkdir -p "$dir/subsystem-library" && cp $files "$dir/subsystem-library/"
       printf '[package]\nname = "%s"\nversion = "0.1.0"\n' "$name" > "$dir/paperboat-package.toml"
-      echo "{\"name\":\"$name\",\"version\":\"0.1.0\",\"folder\":\"$dir\"}"
+      echo "{\"name\":\"$name\",\"version\":\"0.1.0\",\"folder\":\"$dir\"$more}"
     fi ;;
   "package pack "*) name=${3##*/}; : > "$5/$name-0.1.0.pbpkg" && echo "{\"file\":\"$5/$name-0.1.0.pbpkg\"}" ;;
 )SH";
@@ -1063,8 +1063,13 @@ TEST_CASE("a guest's package needs the toolkits its files name, and Paperboat is
   CHECK(dry.body.find("mine") == std::string::npos);  // a package of the host's
   CHECK(dry.body.find(shared.root.string()) == std::string::npos);
 
-  CHECK(make(json::object()).status == 200);
+  // the package made says it too: who installs it has to have that toolkit
+  const Reply made = make(json::object());
+  REQUIRE(made.status == 200);
   CHECK(told() == asked);
+  CHECK(json::parse(made.body, nullptr, false).value("unpackaged", json()) == said["unpackaged"]);
+  CHECK(made.body.find("mine") == std::string::npos);
+  CHECK(made.body.find(shared.root.string()) == std::string::npos);
 }
 
 TEST_CASE("a guest with permission to run code packages any file, and a failure names no path") {
@@ -1204,7 +1209,7 @@ TEST_CASE("a save changes nothing in a flow that another program wrote while it 
   }
   const Reply reply = save.get();
   CHECK(reply.status == 409);
-  CHECK(reply.msg == (asked.is_new ? "simplicial.msg.flow-exists" : "simplicial.msg.bad-request"));
+  CHECK(reply.msg == (asked.is_new ? "simplicial.msg.flow-exists" : "simplicial.msg.flow-changed"));
   CHECK(read_all(folder / "cart.psf") == theirs);
   CHECK(names_in(folder) == std::vector<std::string>{"cart.psf"});
 }
@@ -1283,6 +1288,17 @@ TEST_CASE("a window's save, a live window's steps and another program write one 
   one.get();
   other.get();
   CHECK(blocks_in(json::parse(read_all(file))) == all);
+}
+
+TEST_CASE("a flow that others edit live is not saved over, and the window is told so in words of its own") {
+  SharedHub shared;
+  shared.flow("flows/cart.psf", blocks({"a"}).dump(2));
+  Window window(shared, "flows/cart.psf", "one");
+  const Reply reply = ask(shared.port, "POST", shared.at + "file?hub=lab&path=flows/cart.psf", blocks({"b"}).dump(2));
+  CHECK(reply.status == 409);
+  CHECK(reply.msg == "simplicial.msg.flow-live");
+  CHECK(reply.body == "This flow is being edited live. Save a copy or join the live flow.\n");
+  CHECK(blocks_in(json::parse(read_all(shared.hub / "flows" / "cart.psf"))) == std::vector<std::string>{"a"});
 }
 
 TEST_CASE("the file beside a flow that is held is in no list, and is no flow to open or to edit live") {

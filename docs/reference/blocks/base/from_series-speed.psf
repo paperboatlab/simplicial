@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"recorded","type":"from_series","params":{"file":"motor.pbr","signal":"speed"},"pos":[0,0]},
+      {"id":"angle","type":"integrator","params":{},"pos":[150,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["recorded","y"],"to":["angle","u"]},
+      {"from":["angle","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":4}
+}

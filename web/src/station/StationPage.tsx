@@ -3,7 +3,7 @@
 // and joints as the kit's cards with their link slots as ports, a wire from an object's body fills a slot. Props, links
 // and places are edited here and sent to the station (`station.set`). A linked object's block is on the Flow.
 import { Key, RemoveKey, Select, valueText } from "@paperboatlab/ui";
-import { BlockCard, ParamRow, PortHandle } from "@paperboatlab/ui/canvas";
+import { BlockCard, PortHandle } from "@paperboatlab/ui/canvas";
 import { SceneView, type Entity, type MeshFiles, type View } from "@paperboatlab/ui/stage";
 import {
   Background,
@@ -22,6 +22,7 @@ import {
 } from "@xyflow/react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Vars } from "../flow/flowContexts.ts";
+import { ParamRow } from "../flow/ParamRow.tsx";
 import type { ObjectDef, Overrides, ParamValue, Station, StationObject } from "../protocol.ts";
 import {
   entitiesOf,
@@ -114,7 +115,11 @@ export function StationPage({
           />
         </ReactFlowProvider>
       ) : (
-        <p className="page-later">No station objects: this station draws its scene from code</p>
+        <p className="page-later">
+          {Object.keys(scene).length
+            ? "No station objects: this station draws its scene from code"
+            : "This station has no objects"}
+        </p>
       )}
     </div>
   );

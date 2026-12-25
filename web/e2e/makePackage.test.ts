@@ -46,6 +46,8 @@ const fs = require("node:fs");
 const a = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(said)}, a.join(" ") + "\\n");
 const w = a.slice(0, 2).join(" ");
+const why = (n) => n + " needs toolkit lab-blocks, which is in no package: who installs " + n + " has to add it";
+const unpackaged = a.includes("--needs") && a[a.indexOf("--needs") + 1].includes("lab-blocks") ? [{ kind: "toolkit", name: "lab-blocks", why: why(a[2]) }] : [];
 if (w === "app list") console.log('[{"name":"simplicial","label":"Simplicial","installed":{},"opens":["psf","pst"]}]');
 else if (w === "session list") console.log("[]");
 else if (w === "package make") {
@@ -55,8 +57,8 @@ else if (w === "package make") {
   if (a.includes("--dry-run")) console.log(JSON.stringify({ name: a[2], folder: a[a.indexOf("--to") + 1] + "/" + a[2], there: a[2] === "old-tools",
     files: a.slice(3).filter((x) => x.startsWith("/")).map((f) => ({ file: f, ...takes(f) })),
     addons: files.length ? [{ kind: "subsystem-library", name: a[2], files }] : [],
-    installed: a[2] === "control" ? { name: "control", version: "1.2.0", source: "index:paperboat-index", hub: null } : null }));
-  else console.log(JSON.stringify({ name: a[2], version: "0.2.0", folder: ${JSON.stringify(path.join(out, "mytools"))}, files: files.length, hub: null }));
+    unpackaged, installed: a[2] === "control" ? { name: "control", version: "1.2.0", source: "index:paperboat-index", hub: null } : null }));
+  else console.log(JSON.stringify({ name: a[2], version: "0.2.0", folder: ${JSON.stringify(path.join(out, "mytools"))}, files: files.length, hub: null, unpackaged }));
 } else if (w === "package install") {   // its --json answer, pretty-printed: what it put in, which the toast says
   console.error("installing mytools 0.2.0");
   console.log(JSON.stringify({ name: "mytools", version: "0.2.0", installed: [{ kind: "subsystem-library", name: "mytools" }, { kind: "subsystem-library", name: "mytools-2" }], pending: [], skipped: [] }, null, 2));
@@ -190,6 +192,16 @@ else process.exit(1);
       20000,
     );
     assert.ok(await run<boolean>(`!document.querySelector(".make-package")`), "the dialog closed");
+    // one of the toolkits is in no package: said once, for the package that was made
+    const lacks = `[...document.querySelectorAll(".toast")].map((t) => t.textContent).filter((t) => t.includes("lab-blocks"))`;
+    const told = await run<string[]>(lacks);
+    assert.equal(told.length, 1);
+    assert.match(told[0], /mytools lacks a toolkit it needs/);
+    assert.match(
+      told[0],
+      /mytools needs toolkit lab-blocks, which is in no package: who installs mytools has to add it/,
+    );
+    await app.shot("made-lacks");
     const asked = fs
       .readFileSync(said, "utf8")
       .split("\n")

@@ -3,13 +3,14 @@
 // four names (searchItems.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { indexRows, searchRows } from "@paperboatlab/ui";
 import { fromGraph, toFlow, withBlock } from "../src/flow/flowGraph.ts";
 import { isBlock, resolveBlocks } from "../src/flow/flowModel.ts";
 import { hasOwnParams, toForm } from "../src/flow/forms.ts";
 import { applyEdit, ordinaryDocument, type LiveDocument } from "../src/flow/liveGraph.ts";
 import { readReplaced } from "../src/flow/replaced.ts";
 import type { BlockDef, Graph, ParamDef, ParamValue, StationFlow, Variables } from "../src/protocol.ts";
-import { blockItems, numberItem, searchItems } from "../src/searchItems.ts";
+import { blockItems, searchItems, withNumber } from "../src/searchItems.ts";
 
 const y = [{ id: "y", type: "signal" }];
 const form = (name: string, value: ParamDef) => ({ name, inputs: [], outputs: y, params: [value] });
@@ -195,7 +196,9 @@ test("quick add has a row for each kind of Constant, and one for a number typed"
   });
   assert.equal(all[1].detail, "Constant");
   for (const r of rows.slice(0, 4)) r.run?.();
-  const typed = ["5", " -0.5 ", "−2", "1e3", ".5", "9.80665"].flatMap((q) => numberItem(q, blocks, o));
+  const quick = blockItems(blocks, o);
+  const [number] = quick;
+  const typed = ["5", " -0.5 ", "−2", "1e3", ".5", "9.80665"].map((q) => withNumber(quick, q, blocks, o)[0]);
   assert.deepEqual(
     typed.map((r) => r.label),
     ["Number 5", "Number −0.5", "Number −2", "Number 1e3", "Number .5", "Number 9.80665"],
@@ -205,8 +208,29 @@ test("quick add has a row for each kind of Constant, and one for a number typed"
     ...["number", "matrix", "text", "boolean"].map((f) => ["constant", { form: f }]),
     ...[5, -0.5, -2, 1000, 0.5, 9.80665].map((value) => ["constant", { form: "number", value }]),
   ]);
-  for (const q of ["", "sum", "5 a", "1/s", "1e999", "-"]) assert.deepEqual(numberItem(q, blocks, o), [], q);
-  assert.deepEqual(numberItem("5", [plain("display")], o), []); // a station without base
+  for (const q of ["", "sum", "5 a", "1/s", "1e999", "-"]) assert.equal(withNumber(quick, q, blocks, o)[0], number, q);
+  const without = blockItems([plain("display")], o); // a station without base
+  assert.equal(withNumber(without, "5", [plain("display")], o), without);
   const [[n]] = [withBlock([], constant, { x: 0, y: 0 }, null, false, { form: "text" })];
   assert.deepEqual(isBlock(n[0]) && n[0].data.params, { form: "text", value: "hello" });
+});
+
+test("a number typed in quick add comes first, before the blocks whose names have its digits", () => {
+  const named = (type: string, label: string, description = "") => ({ ...plain(type), label, description });
+  const all = [
+    constant,
+    named("view3d", "3D view"),
+    named("atan2", "Atan2"),
+    named("mean", "Mean of 5", "The mean of the last 12 samples: 0.2 s of them at 60 Hz."),
+  ];
+  const o = { place: () => {} };
+  const first = (q: string) => {
+    const items = withNumber(blockItems(all, o), q, all, o);
+    const rows = items.map((it) => ({ id: it.id, name: it.label, alias: it.alias, description: it.description }));
+    return searchRows(indexRows(rows), q)[0]?.row.name;
+  };
+  for (const q of ["3", "3.5", "2", "0.2", "5", "12", "-2", "1e3", "3.14159265358979323846264338"])
+    assert.equal(first(q), `Number ${q.replace("-", "−")}`);
+  assert.equal(first("3d"), "3D view");
+  assert.equal(first("atan2"), "Atan2");
 });

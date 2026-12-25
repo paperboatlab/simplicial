@@ -39,7 +39,18 @@
         { "id": "names", "type": "text", "default": "a b" }
       ],
       "outputs_from": "names",
-      "forms": [{ "name": "signal" }, { "name": "step" }]
+      "forms": [
+        {
+          "name": "signal",
+          "inputs": [{ "id": "u", "type": "signal" }],
+          "outputs": [{ "id": "a", "type": "signal" }, { "id": "b", "type": "signal" }]
+        },
+        {
+          "name": "step",
+          "inputs": [{ "id": "in", "type": "step" }, { "id": "u", "type": "signal" }],
+          "outputs": [{ "id": "a", "type": "step" }, { "id": "b", "type": "step" }]
+        }
+      ]
     },
     {
       "type": "start",
@@ -47,7 +58,8 @@
       "kind": "source",
       "group": "rig",
       "description": "Where a run begins.",
-      "outputs": [{ "id": "next", "type": "step" }]
+      "outputs": [{ "id": "next", "type": "step" }],
+      "flows": ["step"]
     },
     {
       "type": "inport",

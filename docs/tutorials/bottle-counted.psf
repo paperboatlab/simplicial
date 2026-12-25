@@ -1,0 +1,39 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "start", "type": "start", "pos": [0, 0] },
+      { "id": "count", "type": "repeat", "pos": [250, 0], "params": { "times": 5 } },
+      { "id": "valve", "type": "constant", "pos": [500, 0], "params": { "value": 0.2 } },
+      { "id": "volume", "type": "integrator", "pos": [640, 0] },
+      { "id": "volume_out", "type": "outport", "pos": [810, 0], "params": { "name": "Volume" } },
+      { "id": "settle", "type": "wait", "pos": [870, 0], "params": { "seconds": 0.5 } },
+      { "id": "full", "type": "say", "pos": [500, 230], "params": { "text": "The bottle is full" } },
+      { "id": "stop", "type": "stop", "pos": [870, 230] },
+      { "id": "level", "type": "scope", "pos": [1130, 60] }
+    ],
+    "edges": [
+      { "from": ["start", "next"], "to": ["count", "in"] },
+      { "from": ["count", "loop"], "to": ["pour", "in"] },
+      { "from": ["valve", "y"], "to": ["volume", "u"] },
+      { "from": ["volume", "y"], "to": ["volume_out", "u"] },
+      { "from": ["pour", "next"], "to": ["settle", "in"] },
+      { "from": ["settle", "next"], "to": ["count", "in"] },
+      { "from": ["count", "done"], "to": ["full", "in"] },
+      { "from": ["full", "next"], "to": ["stop", "in"] },
+      { "from": ["volume_out", "outer"], "to": ["level", "a"] }
+    ],
+    "groups": [
+      {
+        "id": "pour",
+        "kind": "story",
+        "label": "Pour",
+        "nodes": ["valve", "volume", "volume_out"],
+        "pos": [500, 0],
+        "params": { "seconds": 0.5, "reset": false }
+      }
+    ]
+  },
+  "run": { "duration": 10 }
+}

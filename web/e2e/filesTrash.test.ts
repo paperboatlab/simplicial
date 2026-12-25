@@ -43,15 +43,10 @@ const picture = async (p: Page, name: string) => {
     await p.screenshot({ path: path.join(SHOTS, `${name}-${scheme}.png`) });
   }
 };
-/** Files, open over the bay and at rest there, with the focus in it. While the card slides in, Playwright's click on
- *  something in it scrolls that into view, and the bay with it; a person's click doesn't. The menu under ⋯ closes when
- *  the bay moves. */
+/** Files, open over the bay with the focus in it. */
 async function files(p: Page) {
   if (!(await p.locator(".hub-fly").count())) await p.locator(".ws-well").click();
   await p.waitForFunction(() => document.activeElement?.closest(".hub-fly .files-tree"));
-  await p.locator(".hub-fly").evaluate(async (card) => {
-    await Promise.all(card.getAnimations().map((slide) => slide.finished));
-  });
 }
 /** Files › ⋯ › the item that starts with `label`. */
 async function more(p: Page, label: RegExp) {

@@ -9,6 +9,7 @@ import { MakePackage as KitMakePackage, type MakeCalls } from "@paperboatlab/ui/
 import type { useToasts } from "@paperboatlab/ui";
 import { GUEST, installMade, listHub, makePackage, openPackages, packPackage, readPss, type Root } from "./hubs.ts";
 import { MAKE_LEAD, makeLicenceHint, makeNeeds } from "./make.ts";
+import { toast } from "./docs.ts";
 import { say } from "./messages.ts";
 
 type Show = ReturnType<typeof useToasts>["show"];
@@ -54,7 +55,13 @@ export function MakePackage({
     ).then((pss) => setNeeds(makeNeeds(pss)));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [calls] = useState<MakeCalls>(() => ({
-    make: makePackage,
+    make: async (body) => {
+      const made = await makePackage(body);
+      const lacks = body.dry ? [] : (made.unpackaged ?? []);
+      if (lacks.length)
+        show(toast("simplicial.msg.package-lacks", { name: body.name, why: lacks.map((l) => l.why).join(". ") }));
+      return made;
+    },
     install: installMade,
     pack: packPackage,
     ...(GUEST ? {} : { openPackages }), // a guest has no Launcher to show it in

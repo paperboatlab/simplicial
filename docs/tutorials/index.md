@@ -1,0 +1,44 @@
+# Tutorials and examples
+
+Worked tutorials to build along with, and finished examples to open, run and change.
+
+A tutorial builds one thing from start to end, and its picture shows the result. Each takes 20 to 30 minutes. Do [[getting-started|Getting started with Simplicial]] first: they build on what you learn there.
+
+## Tutorials
+
+| ![A control loop of nine blocks, and two plots: a motor's speed that reaches 100 without overshoot, and its voltage.](../shots/simplicial-closed-loop-control-board-plain-light.webp) | ![A water tank in 3D, a flow with a PID and a block called Tank, and a plot in which the level reaches 0.6.](../shots/simplicial-python-tank-station-flow-plain-light.webp) | ![A step flow with the block Pour outlined, and a Board with a button, a lamp and a plot that climbs in steps.](../shots/simplicial-filling-sequence-result-plain-light.webp) |
+| --- | --- | --- |
+| **[[tutorials/closed-loop-control\|Tune a motor controller]]** | **[[tutorials/python-tank-station\|Make a tank station in Python]]** | **[[tutorials/filling-sequence\|Run a filling sequence]]** |
+| Limit the voltage, compare three gains, and keep the speed steady when a load comes. | Write a water tank with a picture in 3D and a block of its own, and control its level. | Fill a bottle portion by portion until it is full, and begin the next one with a button. |
+
+```toctree hidden
+[[tutorials/closed-loop-control]]
+[[tutorials/python-tank-station]]
+[[tutorials/filling-sequence]]
+```
+
+## Examples
+
+Ten stations come with Paperboat, from a room with a heater to a train's pantograph. Press {kbd}`Ctrl K`, type the name of one and press {kbd}`Enter` to open it, then {kbd}`Ctrl R` to run it. An example is read-only. Its **Copy to a folder…** key makes a copy you can change. [[guides/write/open-an-example|Open an example]] says more.
+
+| ![A living room in 3D with a glowing heater, beside a flow of six blocks.](../shots/simplicial-examples-smart-thermostat-light.webp) | ![A cart with a leaning pole on a rail, in 3D.](../shots/simplicial-examples-cart-pole-light.webp) | ![A small island with palm trees in the sea.](../shots/simplicial-examples-low-poly-island-light.webp) |
+| --- | --- | --- |
+| **01 Smart Thermostat** | **02 Cart-Pole** | **03 Low Poly Island** |
+| A heater switches on and off to keep a room at 21 °C. A first signal flow, with a Scope and variables. | Two PID blocks move a cart so that its pole stays upright. Variables with formulas, and equations the solver integrates. | A flow that computes once and builds an island from noise. Wires that carry lists and tables. |
+| ![A bar machine in 3D with six bottles above a glass and a tray; one valve is open and lit green.](../shots/simplicial-examples-cocktail-barista-light.webp) | ![A small lander with a burning engine above the ground of the moon.](../shots/simplicial-examples-rover-lander-light.webp) | ![An orange robot arm in 3D that carries a box from a conveyor to a pallet.](../shots/simplicial-examples-robot-light.webp) |
+| **04 Cocktail Barista** | **05 Rover Lander** | **06 Robot Pick-and-Place** |
+| A step flow pours a drink you choose on the Board. Groups, a subsystem, and a key that stops everything. | Let the autopilot land, or press {kbd}`P` and land by hand with {kbd}`W`, {kbd}`A` and {kbd}`D`. Keys that work as blocks. | A robot takes parts from a conveyor and stacks them on a pallet. Steps in a loop, and steps side by side. |
+| ![The outline of a tilted airfoil, with lines that show how the air flows round it.](../shots/simplicial-examples-airfoil-light.webp) | ![An air hockey table in 3D and three pictures of the puck found by the flow.](../shots/simplicial-examples-air-hockey-light.webp) | ![A Board with a Scope that draws six waves, and a loudspeaker.](../shots/simplicial-examples-synth-light.webp) |
+| **07 Airfoil CFD** | **08 Air Hockey Tracker** | **09 Modular Synth** |
+| Air flows round a wing at an angle you choose, with its lift and drag. Variables you change during a run. | A flow finds a puck in camera pictures and follows it. Wires that carry images, with the optional toolkit `opencv`. | Six voices you can see and hear. Wires that carry vectors, and the Speaker block. |
+| ![A train roof with a pantograph in 3D, and the plot of the contact force.](../shots/simplicial-examples-pantograph-light.webp) |  |  |
+| **10 Train Pantograph** | | |
+| A controller holds a train's pantograph against its wire with an even force. Recorded signals played back. | | |
+
+The examples in C++ are 02, 08, 09 and 10; the others are in Python. A C++ example is built on your computer when you first start it.
+
+## Related information
+
+- [[guides/write/open-an-example|Open an example]]: where examples come from, and how to copy one
+- [[guides/stations/index|Write stations]]: how the code of a station works
+- [Tutorials and examples](pb:paperboat/tutorials/index) in the Paperboat guide: work that crosses the apps

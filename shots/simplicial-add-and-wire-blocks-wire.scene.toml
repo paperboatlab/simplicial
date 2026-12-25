@@ -1,0 +1,58 @@
+version = 1
+app = "simplicial"
+name = "simplicial-add-and-wire-blocks-wire"
+
+[shots]
+query = "?open={folder}/motor-open-loop.psf"
+
+[shots.crop]
+on = [{ css = ".react-flow__node[data-id=motor]" }, { css = ".react-flow__node[data-id=plot]" }]
+pad = 40
+
+[open]
+launch = "simplicial"
+folder = "wire"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+eval = "(()=>{const s=document.querySelector('.react-flow__node[data-id=motor] .react-flow__handle.source'),r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,buttons:1,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));})()"
+
+[[step]]
+hover = { css = ".react-flow__node[data-id=plot] .react-flow__handle[data-handleid=b]" }
+
+[[step]]
+sleep = 1.5
+
+[[step]]
+sleep = 0.5
+
+[[step]]
+eval = "(()=>{const t=document.querySelector('.react-flow__node[data-id=plot] .react-flow__handle[data-handleid=b]'),r=t.getBoundingClientRect(),o={bubbles:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,buttons:1};t.dispatchEvent(new PointerEvent('pointermove',o));t.dispatchEvent(new MouseEvent('mousemove',o));})()"
+
+[[step]]
+sleep = 0.5
+
+[[step]]
+eval = "(()=>{for(const t of ['mousemove','pointermove','mouseleave','mouseup','pointerup'])window.addEventListener(t,e=>e.stopImmediatePropagation(),true);})()"
+
+[[step]]
+sleep = 0.5
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = '.react-flow__node[data-id=motor] .react-flow__handle.source' }
+place = "bottom"
+dx = 8
+dy = 22
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = '.react-flow__node[data-id=plot] .react-flow__handle[data-handleid=b]' }
+place = "bottom"
+dx = -26
+dy = 24

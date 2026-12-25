@@ -1,0 +1,20 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "step",
+    "nodes": [
+      {"id":"temperature","type":"sine","params":{"amplitude":5,"frequency":0.25,"offset":28},"pos":[0,0]},
+      {"id":"hot","type":"threshold","params":{"level":30},"pos":[150,0]},
+      {"id":"alarm","type":"when","params":{},"pos":[300,0]},
+      {"id":"warn","type":"say","params":{"text":"too hot"},"pos":[540,0]}
+    ],
+    "edges": [
+      {"from":["temperature","y"],"to":["hot","u"]},
+      {"from":["hot","y"],"to":["alarm","cond"]},
+      {"from":["alarm","next"],"to":["warn","in"]}
+    ]
+  },
+  "run": {"duration":10}
+}

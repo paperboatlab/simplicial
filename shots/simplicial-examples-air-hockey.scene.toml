@@ -1,0 +1,69 @@
+version = 1
+app = "simplicial"
+name = "simplicial-examples-air-hockey"
+
+[shots]
+query = "?station=ws://localhost:51308&example=simplicial/08-air-hockey-tracker-cpp&name=08%20Air%20Hockey%20Tracker&to={folder}"
+
+[shots.crop]
+on = { css = "#cropbox" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "hockey/flows"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { label = "Station and Flow side by side, the Board under them" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const f=document.querySelector('[data-help$=flow]'); f.style.display='none'; let n=f.parentElement; if(n&&n!==document.body&&!n.querySelector('[data-help$=station]')) n.style.display='none'; const s=document.querySelector('[data-help$=station]'); s.style.width='1084px'; s.style.maxWidth='none'; s.style.flex='1 0 1084px'; let p=s.parentElement; p.style.width='1084px'; p.style.flex='1 0 1084px'; p.style.maxWidth='none'; window.dispatchEvent(new Event('resize'));})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 25
+
+[[step]]
+eval = "(()=>{const c=[...document.querySelectorAll('[data-help=\"simplicial.panel.station\"] canvas')].sort((a,b)=>b.clientWidth-a.clientWidth)[0],r=c.getBoundingClientRect();for(let i=0;i<3;i++)c.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-120,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));})()"
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Run controls (Ctrl .)" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+hover = { help = "simplicial.panel.run-controls" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+eval = "(()=>{const e=document.querySelector('[aria-label=\"Replay position, s\"]'),r=e.getBoundingClientRect(),o={bubbles:true,pointerId:1,button:0,clientX:r.left+r.width*0.25,clientY:r.top+r.height/2};const t=document.elementFromPoint(o.clientX,o.clientY);t.dispatchEvent(new PointerEvent('pointerdown',{...o,buttons:1}));t.dispatchEvent(new PointerEvent('pointerup',o));document.activeElement&&document.activeElement.blur();})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='[data-help=\"simplicial.panel.run-controls\"]{display:none !important}'; document.head.appendChild(s);})()"
+
+[[step]]
+eval = "(()=>{const d=document.createElement('div');d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:30px;top:215px;width:800px;height:500px';document.body.appendChild(d);})()"
+
+[[step]]
+sleep = 1

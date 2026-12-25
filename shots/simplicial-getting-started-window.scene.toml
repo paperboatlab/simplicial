@@ -1,0 +1,79 @@
+version = 1
+app = "simplicial"
+name = "simplicial-getting-started-window"
+
+[shots]
+query = "?open={folder}/motor-speed.psf"
+
+[open]
+launch = "simplicial"
+folder = "motor"
+wait = { text = "Transfer function" }
+
+[[step]]
+click = { label = "Station and Flow side by side, the Board under them" }
+[[step]]
+sleep = 1
+[[step]]
+press = "Control+r"
+[[step]]
+sleep = 6
+[[step]]
+click = { label = "Fit to view" }
+[[step]]
+click = { label = "Run controls (Ctrl .)" }
+[[step]]
+sleep = 1
+[[step]]
+hover = { help = "simplicial.panel.run-controls" }
+[[step]]
+sleep = 1.5
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "File" }
+place = "bottom"
+
+[[mark]]
+kind = "number"
+n = 2
+on = { label = "Folder: motor · switch or close" }
+place = "right"
+dx = 130
+
+[[mark]]
+kind = "number"
+n = 3
+on = { label = "View mode" }
+place = "left"
+dx = -6
+
+[[mark]]
+kind = "number"
+n = 4
+on = { label = "motor · motor-speed.psf" }
+place = "right"
+dx = 26
+
+[[mark]]
+kind = "number"
+n = 5
+on = { text = "Board", in = { help = "simplicial.panel.board" } }
+place = "right"
+dx = 26
+
+[[mark]]
+kind = "number"
+n = 6
+on = { help = "simplicial.panel.variables" }
+place = "top-left"
+dx = 130
+dy = 20
+
+[[mark]]
+kind = "number"
+n = 7
+on = { help = "simplicial.panel.run-controls" }
+place = "left"
+dx = 180

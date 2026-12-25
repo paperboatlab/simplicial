@@ -1,5 +1,5 @@
 // The station page (owner's choice, 21 December 2026, mockups b2-*): what the window shows while it has a station and no
-// flow is in front. It names the station, offers Choose a station… and Open .pst…, New blank flow, what the station
+// flow is in front. It names the station, offers Choose a station… and Open .pst…, New flow, what the station
 // provides, and the flows of the open folder or hub that are on it, newest first; then the keys of the file
 // workflow (Open folder…, Open file…, Connect to a hub…) and the recent lists. With a hub open it also imports a flow from
 // outside. App.tsx supplies what it reads and does what it asks: this is the drawing, on the kit's Start classes.
@@ -130,7 +130,7 @@ export function StationPage(p: StationPageProps) {
           </div>
           <div className="start-acts">
             <Key kind="primary" icon="new-file" shortcut="Ctrl N" onClick={p.onNew} disabled={busy}>
-              New blank flow
+              New flow
             </Key>
           </div>
           {p.provides.map((g, i) => (

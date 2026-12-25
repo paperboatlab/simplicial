@@ -149,8 +149,8 @@ test("kalman offers the control package, installs it and adds the block", {
     await type("keep running");
     assert.match((await js<string[]>(ROWS)).join("\n"), /General/);
     await shut();
-    await type("user manual");
-    assert.match((await js<string[]>(ROWS)).join("\n"), /User Manual/);
+    await type("getting started");
+    assert.match((await js<string[]>(ROWS)).join("\n"), /Getting started with Simplicial/);
     await shut();
     assert.equal(lists(), 1, "asked once: not on a key, nor each time the search opens");
 
@@ -301,15 +301,16 @@ for (const access of ["edit", "look"] as const)
       for (const word of ["kalman", "control", "articula", "thesis", "install"]) {
         await page.locator(".search input").fill(word);
         await page.waitForTimeout(100);
-        const rows = await page.locator(".search-row").allTextContents();
-        // a page of the guide may name them: it is the rows of the list that aren't there
+        // a page of the guide may name them, and one of its headings is "Articula": it is the rows of the list that
+        // aren't there
+        const rows = await page.locator('.search-row:not([id*="guide:"])').allTextContents();
         const told = (r: string) => /thesis/.test(r) || LIST.slice(2).some((l) => r.startsWith(l.label));
         assert.ok(!rows.some(told), rows.join("\n"));
         assert.equal(await page.getByText("Not installed", { exact: true }).count(), 0, word);
       }
       // what is a guest's as well: a setting, a page of the guide
-      await page.locator(".search input").fill("user manual");
-      await page.locator(".search-row").filter({ hasText: "User Manual" }).waitFor();
+      await page.locator(".search input").fill("getting started");
+      await page.locator(".search-row").filter({ hasText: "Getting started with Simplicial" }).first().waitFor();
       await page.locator(".search input").fill("minimap");
       await page.locator(".search-row").filter({ hasText: "Simplicial" }).first().waitFor();
       assert.ok(!s.asked().includes("list --json"), "the host's own list is never asked for a guest");

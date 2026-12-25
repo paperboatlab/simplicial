@@ -92,16 +92,7 @@ import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
 import { BlockDrawing, BlockMark, ChosenPage } from "./flow/BlockDrawing.tsx";
 import { blockPages } from "./flow/blockPages.ts";
-import {
-  addableBlocks,
-  blockItems,
-  FIRST,
-  numberItem,
-  pickedOn,
-  type Placing,
-  searchItems,
-  waitingBlocks,
-} from "./searchItems.ts";
+import { addableBlocks, blockItems, FIRST, pickedOn, type Placing, searchItems, waitingBlocks } from "./searchItems.ts";
 import { useBlockAfterInstall } from "./blockAfterInstall.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
@@ -228,6 +219,7 @@ import { drawersOf } from "./state/layout.ts";
 import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
 import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
+import { QuickAdd } from "./QuickAdd.tsx";
 import { ProjectNotice } from "./ProjectNotice.tsx";
 import { StationSplash } from "./StationSplash.tsx";
 import { WorkflowDialogs } from "./WorkflowDialogs.tsx";
@@ -443,6 +435,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // The workspace's file open in it, and the store every app shares.
   // A flow is a child of its station (format 1, project.ts): it opens on it, found by its path, else by name (E1–E9 below).
   const [original, setOriginal] = useState<StationFlow | null>(null);
+  /** The open file as it was read, for a flow that has no `original`: one of format 0, or in a window without a station. */
+  const read = useRef<StationFlow | StationFlow0>(undefined);
   const [file, setFile] = useState<OpenedFile | null>(null);
   const launchFlow = useRef(false);
   // New flow: the canvas, with no file yet. A window opened on a running station by its address (?station=) starts on its
@@ -595,6 +589,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     launchFlow.current = false;
     setFile(at);
     setOriginal(null);
+    read.current = undefined;
     if (board.unreadable)
       notes.show(toast("simplicial.msg.board-unreadable", { name: at ? baseName(at.path) : "the flow" }));
     return { misfits, browserBoard: board.fromBrowser };
@@ -845,6 +840,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (root) doc = { ...doc, flow: await openLinks(doc.flow, root, at.path) };
     if (WITHOUT) {
       load(doc, at);
+      if (root) read.current = disk;
       const station = made.name;
       if (!WAITS) return void notes.show(toast("simplicial.msg.flow-without-station", { name }));
       return void notes.show({
@@ -966,6 +962,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const replace = (a: string | undefined) => {
       drop(a);
       const { misfits, browserBoard } = load(doc, at, place ? named(place) : state.engine);
+      if (root) read.current = disk;
       if (disk.paperboat === 1 && root && !WITHOUT) setOriginal(disk);
       if (GUEST && made.name === state.engine && !made.path && !made.version && !made.sha256) setRef(made);
       const inThis = place && root && (place.where === "path" || place.where === "workspace");
@@ -1355,20 +1352,17 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const ticket = project.beginSave();
     let uncertain = false;
     try {
+      const sameFile = root.hub === file?.hub && root.folder === file?.folder && path === file?.path;
       let place: Place | null = null;
       if (GUEST && !WITHOUT) place = await sharedPlaceIn(root);
       else if (PORT) {
-        const sameFile = root.hub === file?.hub && root.folder === file?.folder && path === file?.path;
         // none found: by name
         place = await stationIn(root, sameFile ? { path } : { name: state.engine, version: ref.version }, PORT).catch(
           () => null,
         );
       }
       if (!ticket.current()) return false;
-      const before =
-        original && root.hub === file?.hub && root.folder === file?.folder && path === file?.path
-          ? original
-          : undefined;
+      const before = sameFile && original ? original : undefined;
       const unchanged =
         before && !project.changed && place && sameStationReference(before.station, place, path)
           ? before.station
@@ -1408,7 +1402,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       }
       if (project.copyOnly && listedAt(root, path))
         throw new Error("This draft may be missing file details. Save a copy under a new name.");
-      await writeFlow(root, path, outgoing, anew ? undefined : before, project.copyOnly || !replace);
+      const opened = sameFile && !anew ? (before ?? read.current) : undefined;
+      await writeFlow(root, path, outgoing, opened, project.copyOnly || !replace);
       if (!ticket.current()) return false;
       if (anew) liveFlow?.discard(); // what it couldn't send is in the new file
       setOriginal(outgoing);
@@ -2637,18 +2632,24 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         {trashDialog}
         {search && (
           <HelpScope id={chosenPage ?? HELP.search}>
-            <Search
-              items={searchList}
-              app="simplicial"
-              picked={search.at ? undefined : picked}
-              footer={search.at ? undefined : (sel) => exampleFooter(examples, sel)}
-              at={search.at}
-              action={search.at ? "add here" : undefined}
-              start={search.at ? undefined : firstSteps(FIRST, searchList)}
-              onClose={() => close("search")}
-              placeholder={search.at ? "Add a block here" : undefined}
-              extra={search.at ? (q) => numberItem(q, blocks, placing) : undefined}
-            />
+            {search.at ? (
+              <QuickAdd
+                at={search.at}
+                items={searchList}
+                blocks={blocks}
+                placing={placing}
+                onClose={() => close("search")}
+              />
+            ) : (
+              <Search
+                items={searchList}
+                app="simplicial"
+                picked={picked}
+                footer={(sel) => exampleFooter(examples, sel)}
+                start={firstSteps(FIRST, searchList)}
+                onClose={() => close("search")}
+              />
+            )}
           </HelpScope>
         )}
         {subsystemPicker}

@@ -1,0 +1,39 @@
+version = 1
+app = "simplicial"
+name = "simplicial-use-the-board-run"
+
+[shots]
+query = "?open={folder}/heater.psf"
+
+[shots.crop]
+on = [{ text = "Board", in = { help = "simplicial.panel.board" } }, { label = "Move and size the instruments, add decorations and tabs" }, { css = "figure.graph" }]
+pad = 24
+
+[open]
+launch = "simplicial"
+folder = "heater"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+press = "Alt+3"
+
+[[step]]
+sleep = 1
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+eval = "new Promise((ok)=>{const i=setInterval(()=>{const m=document.body.innerText.match(/([\\d.]+)\\s*\\/\\s*60 s/);if(m&&+m[1]>=3){clearInterval(i);ok(1);}},100);})"
+
+[[step]]
+click = { css = ".switch-instrument button" }
+
+[[step]]
+eval = "new Promise((ok)=>{const i=setInterval(()=>{const m=document.body.innerText.match(/([\\d.]+)\\s*\\/\\s*60 s/);if(m&&+m[1]>=12){clearInterval(i);ok(1);}},100);})"
+
+[[step]]
+click = { css = ".switch-instrument button" }
+
+[[step]]
+eval = "new Promise((ok)=>{const i=setInterval(()=>{const m=document.body.innerText.match(/([\\d.]+)\\s*\\/\\s*60 s/);if(m&&+m[1]>=20){clearInterval(i);ok(1);}},100);})"

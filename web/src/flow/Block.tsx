@@ -8,7 +8,6 @@ import {
   CompactBlock,
   Glyph,
   MatrixCells,
-  ParamRow,
   PortHandle,
   captionValue,
   iconValid,
@@ -28,7 +27,7 @@ import { ConnectorsContext, IconWires, Lock, OnBlocks, RunStates, SavedAt, Vars 
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
-import { PortsRow } from "./PortsRow.tsx";
+import { ParamRow, PortsRow } from "./ParamRow.tsx";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
 import { SeriesParams } from "./SeriesParams.tsx";
 

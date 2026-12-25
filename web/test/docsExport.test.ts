@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { MESSAGES, say } from "../src/messages.ts";
-import { DOCS_HOME, INTERFACE, docsUrl, failed, toast } from "../src/docs.ts";
+import { blockHelp, DOCS_HOME, INTERFACE, docsUrl, failed, toast } from "../src/docs.ts";
 
 const root = path.join(import.meta.dirname, "../..");
 const read = (dir: string, ext: RegExp) =>
@@ -135,6 +135,25 @@ test("no inline words left where the messages come from: toasts, failures, the e
   }
 });
 
+test("every built-in block's help id is exported under the block's name, and is on the block's page in the docs", () => {
+  const src = path.join(root, "engine/toolkit/src"),
+    blocks = fs
+      .readdirSync(src, { recursive: true, encoding: "utf8" })
+      .map((f) => f.split(path.sep))
+      .filter((f) => f.length === 3 && f[2] === "doc.md");
+  assert.ok(blocks.length > 100, "the blocks' texts beside their code");
+  const { ids } = JSON.parse(fs.readFileSync(path.join(root, "docs/export/help-ids.json"), "utf8"));
+  const names = new Map<string, string>();
+  for (const e of ids) if (e.kind === "block") names.set(e.id, e.title);
+  assert.deepEqual([...names.keys()].sort(), blocks.map(([, type]) => blockHelp(type)).sort());
+  for (const [toolkit, type] of blocks) {
+    const id = blockHelp(type),
+      page = fs.readFileSync(path.join(root, "docs/reference/blocks", toolkit, `${type}.md`), "utf8");
+    assert.ok(page.startsWith(`---\nhelp: ["${id}"]\n---\n\n# ${names.get(id)}\n`), `${toolkit}/${type}.md: ${id}`);
+  }
+  assert.equal(blockHelp("state_space"), "simplicial.block.state-space", "an id has no underscore");
+});
+
 test("docs/export and the engine's header are as the code makes them, hold every id, and --check fails when stale", () => {
   const run = (...a: string[]) =>
     execFileSync(process.execPath, [path.join(root, "web/scripts/docs-export.ts"), ...a], { cwd: root, stdio: "pipe" });
@@ -163,7 +182,7 @@ test("docs/export and the engine's header are as the code makes them, hold every
   assert.equal(f1?.command, "help.docs");
   assert.match(
     f1?.does ?? "",
-    /On a panel or dialog: its page in the Interface reference\. Elsewhere: Simplicial's docs/,
+    /^On a block: the block's page\. On a panel or dialog: its page in the Interface reference\. Elsewhere: Simplicial's docs$/,
   );
   const commands = JSON.parse(fs.readFileSync(path.join(dir, "commands.json"), "utf8")).commands as { id: string }[];
   assert.ok(commands.some((c) => c.id === "run.station") && commands.some((c) => c.id === "file.save"));

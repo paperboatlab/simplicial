@@ -1,0 +1,19 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"stick","type":"sine","params":{"amplitude":1,"frequency":0.5},"pos":[0,0]},
+      {"id":"command","type":"deadband","params":{"width":0.2},"pos":[180,100]},
+      {"id":"scope","type":"scope","params":{},"pos":[320,0]}
+    ],
+    "edges": [
+      {"from":["stick","y"],"to":["scope","a"]},
+      {"from":["stick","y"],"to":["command","u"]},
+      {"from":["command","y"],"to":["scope","b"]}
+    ]
+  },
+  "run": {"duration":4}
+}

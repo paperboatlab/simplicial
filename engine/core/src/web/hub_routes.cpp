@@ -389,9 +389,7 @@ ix::HttpResponsePtr hub_file(const Ask& a) {
   if (examples::inside(*file))  // read-only (paperboat#75): the banner's Copy makes one to change
     return refuse(403, say("simplicial.msg.example-read-only", {{"name", file->filename().string()}}));
   std::lock_guard writer(file_writer);
-  if (editing_live(*file))
-    return refuse(409, say("simplicial.msg.bad-request",
-                           {{"why", "This flow is being edited live. Save a copy or join the live flow."}}));
+  if (editing_live(*file)) return refuse(409, say("simplicial.msg.flow-live"));
   // create=1: only as a new file. An imported flow never takes the place of one that came in since the page listed the
   // hub, nor a .pss saved from a flow that of one that is there, unless Replace was chosen; and a legacy linked draft,
   // which may have only the visible fields, can be rescued under a new name but must never replace a complete file.
@@ -406,23 +404,24 @@ ix::HttpResponsePtr hub_file(const Ask& a) {
   const auto now = [&]() -> std::optional<std::string> {
     try {
       return beneath(root, *file).whole();
-    } catch (const std::runtime_error&) {  // none there: no flow, so not the one before
+    } catch (const std::runtime_error&) {  // none there
       return std::nullopt;
     }
   };
-  const auto changed = [&] {
-    return refuse(409,
-                  say("simplicial.msg.bad-request", {{"why", "This flow changed on disk. Save a copy or reopen it."}}));
-  };
+  const auto changed = [] { return refuse(409, say("simplicial.msg.flow-changed")); };
   // What is saved takes the place of the file as this request found it, and of nothing that another program wrote since:
   // a shared hub's page server writes what its guests change.
   const std::optional<std::string> there = shot || create ? std::nullopt : now();
   std::optional<std::string> text;
-  // A window that opened the file before a live session must not
-  // overwrite that session's work even after its last editor leaves.
-  if (!hub.empty() && file->extension() == ".psf" && query(request->uri, "compare") == "1") {
+  // compare=1: over the flow as the window opened it (`before`), and over no other. What another program wrote since, or
+  // a live session whose last editor has left, stays as it is, in a hub, in a folder and for a file opened alone. One that
+  // is gone is written anew: nobody's work is there to lose.
+  if (file->extension() == ".psf" && query(request->uri, "compare") == "1") {
     const auto body = json::parse(request->body);
-    if (json::parse(there.value_or(""), nullptr, false) != body.at("before")) return changed();
+    if (there) {
+      const auto disk = json::parse(*there, nullptr, false);
+      if (disk.is_discarded() || disk != body.at("before")) return changed();  // a discarded one is != to nothing
+    }
     text = body.at("text").get<std::string>();
   }
   const auto unchanged = [&] { return shot || (create ? !taken() : now() == there); };

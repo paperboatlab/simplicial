@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"door_open","type":"function","params":{"f":"(t > 1) && (t < 2.5)"},"pos":[0,0]},
+      {"id":"heater","type":"not","params":{},"pos":[210,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[360,0]}
+    ],
+    "edges": [
+      {"from":["door_open","y"],"to":["heater","u"]},
+      {"from":["heater","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":4}
+}

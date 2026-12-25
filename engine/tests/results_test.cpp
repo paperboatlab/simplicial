@@ -371,6 +371,49 @@ TEST_CASE("a run spools its results: every sample in a table per time base, and 
   fs::remove_all(flow.parent_path());
 }
 
+TEST_CASE("a password in a flow stands in no part of its results file") {
+  const fs::path root = fresh_dir("paperboat_results_secret");
+  // Composed here, so that this file holds none itself
+  const std::string secret = std::string("abc") + "4711xyz";
+  json graph = json::parse(rig::catalog().graph);
+  graph["nodes"].push_back(
+      {{"id", "login"}, {"type", "constant"}, {"params", {{"form", "text"}, {"value", "password=" + secret}}}});
+  graph["nodes"].push_back({{"id", "shown"}, {"type", "display"}, {"params", json::object()}});
+  graph["edges"].push_back({{"from", {"login", "y"}}, {"to", {"shown", "in"}}});
+  const fs::path flow = root / "login.psf";
+  write(flow, json{{"paperboat", 1}, {"graph", graph}}.dump(2) + "\n");
+  const fs::path target = root / "login.pbr";
+  const json variables = json::array({{{"name", "gain"}, {"type", "number"}, {"value", 2.5}},
+                                      {{"name", "api_token"}, {"type", "text"}, {"value", secret}}});
+  const Ran ran = run_into(root / "spool", graph, {}, flow, target, variables);
+  REQUIRE(ran.status == "done");
+
+  const auto r = pbr::Results::open(target);
+  for (const auto& [path, part] : r.container.parts) {
+    INFO(path);
+    CHECK_THAT(r.container.read(path), !ContainsSubstring(secret));
+  }
+  CHECK_THAT(pbr::dump_manifest(r.manifest()), !ContainsSubstring(secret));
+  // what stands in its place: the text says that a value was there
+  const auto run = json::parse(r.container.read("extensions/simplicial/run.json"));
+  std::map<std::string, json> values;
+  for (const auto& n : run.at("graph").at("nodes")) values[n.at("id")] = n.at("params");
+  CHECK(values.at("login").at("value") == "password=[removed]");
+  CHECK(run.at("variables").at(0).at("value") == 2.5);
+  CHECK(run.at("variables").at(1).at("value") == "[removed]");
+  const auto shown = r.series("shown");
+  REQUIRE_FALSE(shown.value.empty());
+  CHECK(std::get<std::string>(shown.value.front().at(0)) == "password=[removed]");
+  // the flow is named by its hash, and not copied
+  const auto* source = r.primary_source();
+  REQUIRE(source != nullptr);
+  CHECK(source->string_or("path") == "login.psf");
+  CHECK(source->string_or("sha256") ==
+        "sha256:" + pbr::sha256_hex(json{{"paperboat", 1}, {"graph", graph}}.dump(2) + "\n"));
+  CHECK(source->find("copied") == nullptr);
+  fs::remove_all(root);
+}
+
 TEST_CASE("parameters.csv records the value a variable or a formula gave, not the reference") {
   const fs::path spool = fresh_dir("paperboat_results_references");
   json graph = json::parse(rig::catalog().graph);

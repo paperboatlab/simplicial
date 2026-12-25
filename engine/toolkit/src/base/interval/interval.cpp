@@ -68,7 +68,7 @@ void add_interval(Registry& registry) {
   intv.def.inputs = {{.id = "start", .type = "signal"}, {.id = "stop", .type = "signal"}};
   intv.def.outputs = {{.id = "y", .type = "signal"}};
   intv.def.params = {{.id = "interval", .default_value = 1000.0, .type = "number", .unit = "ms"}};
-  intv.def.description = "Pulses 1.0 periodically every interval milliseconds.";
+  intv.def.description = "1 for one clock step every interval milliseconds, else 0.";
   intv.def.view = {.compact = true, .glyph = "pulse", .value = "{interval} ms", .icon = pulse_icon()};
   intv.make = [](const Values& params, const Config&) {
     return std::make_unique<Interval>(get_or(params, "interval", 1000.0));

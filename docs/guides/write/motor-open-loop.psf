@@ -1,0 +1,19 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "voltage", "type": "step", "pos": [0, -70], "params": { "value": 10, "at": 1 } },
+      { "id": "battery", "type": "saturation", "pos": [220, 40], "params": { "min": -6, "max": 6 } },
+      { "id": "motor", "type": "transfer_fn", "pos": [440, 40], "params": { "num": "400", "den": "1 12 20" } },
+      { "id": "plot", "type": "scope", "pos": [700, -62] }
+    ],
+    "edges": [
+      { "from": ["voltage", "y"], "to": ["battery", "u"] },
+      { "from": ["battery", "y"], "to": ["motor", "u"] },
+      { "from": ["voltage", "y"], "to": ["plot", "a"] },
+      { "from": ["motor", "y"], "to": ["plot", "b"] }
+    ]
+  },
+  "run": { "duration": 5 }
+}
