@@ -1204,7 +1204,7 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
   if (sub == "update" && all) {
     int failed = 0;
     for (const auto& t : tk::list_toolkits()) {
-      if (!t.installed || t.builtin) continue;
+      if (!t.installed || t.builtin || t.own) continue;
       std::vector<std::string_view> one = {"update", t.name};
       if (!rebuild) one.emplace_back("--no-build");
       failed += cmd_toolkit(one) != 0;
