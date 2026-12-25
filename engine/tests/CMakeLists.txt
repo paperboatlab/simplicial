@@ -8,6 +8,7 @@ add_compile_definitions(PAPERBOAT_ALLOW_VALUES_BLOCKS)
 if(NOT WIN32)  # Windows builds its own few below
 add_executable(paperboat_core_tests
   solve_test.cpp
+  limited_integrator_test.cpp
   interactive_test.cpp
   own_solver_test.cpp
   sample_once_test.cpp
