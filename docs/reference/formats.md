@@ -264,7 +264,9 @@ A `.pbr` file is a zip archive of plain text:
 | `extensions/simplicial/run.json` | The flow, the objects and the settings as they were, for a replay |
 | `manifest.toml` | What made the run: Simplicial, the station and its toolkits with their versions, the computer, the solver, and the seeds of random blocks. It also lists all other parts |
 
-What looks like a key, a token or a password is written as `[removed]` in `parameters.csv` and `log.csv`, and the last line of `log.csv` says how many there were. The flow in `run.json` keeps its texts as they are.
+What looks like a key, a token or a password is written as `[removed]` in all of these parts, and the last line of `log.csv` says how many there were. Simplicial goes by the form of a text, such as a private key, a GitHub token or what stands after `password=`. It also goes by the name of a variable or a param, when that ends in `password`, `secret`, `token` or `api_key`. Such a value isn't recognised where it stands without its name: in a block that reads the variable, or in a signal.
+
+A flow file or a file of the station with a secret in it isn't copied to `sources/`. The manifest names it with its SHA-256, and `log.csv` says that it was left out.
 
 The table of the motor begins to move after the first second:
 

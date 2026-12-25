@@ -46,8 +46,7 @@ In the file, a signal has the name of the block that recorded it, and of the inp
 
 The file is a zip with a table of numbers in it, so any program that reads CSV can use it, also without Paperboat.
 
-> [!warning] Keep passwords out of your flows
-> The file holds the whole flow, so whoever gets the file can read every text in it. A key, a token or a password is written as `[removed]` in the list of settings and in the messages, but it still stands in the copy of the flow.
+What looks like a key, a token or a password is written as `[removed]` everywhere in the file, for example the text after `password=`. A password that stands alone in a text isn't recognised, and a file that an earlier version of Simplicial saved may hold any of them. When your flow has a password in it, look through the file before you share it.
 
 ## Troubleshooting
 
