@@ -15,7 +15,7 @@ void add_size(Registry& registry) {
   t.def.inputs = {matrix_port("a")};
   t.def.outputs = {{"rows"}, {"cols"}};
   t.def.description = "The shape of a matrix: how many rows and columns it has.";
-  t.def.view = {.compact = true, .glyph = "size", .value = "{rows}×{cols}"};
+  t.def.view = {.compact = true, .glyph = "size"};
   t.make = [](const Values&, const Config&) {
     return std::make_unique<Stateless>([](const Context&, const Values& in) {
       const Table matrix = matrix_at(in, "a");

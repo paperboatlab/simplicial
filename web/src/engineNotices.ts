@@ -15,6 +15,20 @@ export const engineListen =
       if (m.type === "engine.event") on({ type: "runtime", event: m.event });
     });
 
+/** The same for Paperboat's list (Ctrl K). It may have changed while the page had no station, so each hello but the first
+ *  says so. */
+export const listListen =
+  (subscribe: Subscribe) =>
+  (on: (msg: unknown) => void): (() => void) => {
+    let met = false;
+    return subscribe((m) => {
+      if (m.type === "engine.event") on({ type: "runtime", event: m.event });
+      if (m.type !== "hello") return;
+      if (met) on({ type: "runtime", event: { event: "list.changed" } });
+      met = true;
+    });
+  };
+
 /** Makes Podman's machine: asks the station, which runs `paperboat runtime machine init`; ends with its `machine.done`
  *  (its lines before come to the hook as `machine.progress`). Rejects with the command's words when it failed. */
 export function makeMachine(subscribe: Subscribe, send: (m: ClientMsg) => void): Promise<void> {

@@ -176,13 +176,13 @@ bool visible_flow(const fs::path& root, const std::string& rel, bool viewer_is_g
   return at && fs::is_regular_file(*at, ec) && !examples::inside(*at);
 }
 
-std::string read_flow(const fs::path& file) {
-  std::error_code ec;
-  if (!fs::is_regular_file(file, ec)) return {};
-  std::ifstream input(file, std::ios::binary);
-  std::ostringstream bytes;
-  bytes << input.rdbuf();
-  return input.bad() ? "" : bytes.str();
+// `file` as hubs::inside gave it for `root`; "" when it can't be read
+std::string read_flow(const fs::path& root, const fs::path& file) {
+  try {
+    return beneath(root, file).whole();
+  } catch (const std::runtime_error&) {
+    return {};
+  }
 }
 
 bool exact_shared_station(const fs::path& root, const std::string& flow, const json& reference) {
@@ -329,7 +329,7 @@ bool graph_inputs(json& flow, const fs::path& root, const fs::path& path, Names&
         const auto rel = (path.parent_path() / g.at("source").at("path").get<std::string>()).lexically_normal();
         const auto file = hubs::inside(root, rel.generic_string());
         if (!file || file->extension() != ".pss") return false;
-        auto linked = json::parse(read_flow(*file), nullptr, false);
+        auto linked = json::parse(read_flow(root, *file), nullptr, false);
         if (!linked.is_object() || !graph_inputs(linked.at("flow"), root, rel, uses[id], depth + 1)) return false;
         mask = linked.value("params", json::array());
       }
@@ -596,7 +596,7 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
     }
     return reply(200, {{"peers", peers}});
   }
-  const auto disk = read_flow(file);
+  const auto disk = read_flow(root, file);
   if (disk.empty()) return reply(404);
   auto it = rooms.find(file);
   if (it != rooms.end() && it->second.bytes != disk) {
@@ -663,8 +663,8 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
     }
     if (updated != room.document) {
       auto bytes = updated.dump(2);
-      if (auto failure =
-              write_file(file, bytes, [&] { return hubs::inside(root, path) == at && read_flow(file) == disk; }))
+      if (auto failure = write_file(root, file, bytes,
+                                    [&] { return hubs::inside(root, path) == at && read_flow(root, file) == disk; }))
         return failure;
       room.document = std::move(updated);
       room.bytes = std::move(bytes);
@@ -714,7 +714,8 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
   auto document = room.document;
   apply_shared(document, *next);
   auto bytes = document.dump(2);
-  if (auto failure = write_file(file, bytes, [&] { return hubs::inside(root, path) == at && read_flow(file) == disk; }))
+  if (auto failure = write_file(root, file, bytes,
+                                [&] { return hubs::inside(root, path) == at && read_flow(root, file) == disk; }))
     return failure;
 
   room.document = std::move(document);

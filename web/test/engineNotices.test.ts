@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createEngineNotices } from "@paperboatlab/ui";
-import { engineListen, forGuest, makeMachine } from "../src/engineNotices.ts";
+import { engineListen, forGuest, listListen, makeMachine } from "../src/engineNotices.ts";
 import type { ClientMsg, ServerMsg } from "../src/protocol.ts";
 
 // a station's messages to the page, by hand
@@ -21,6 +21,22 @@ test("the station's engine events reach the kit's hook as a server's runtime eve
   s.say({ type: "engine.event", event: { event: "engine.starting" } });
   s.say({ type: "log", level: "info", text: "x" });
   assert.deepEqual(heard, [{ type: "runtime", event: { event: "engine.starting" } }]);
+  stop();
+  assert.equal(s.size(), 0);
+});
+
+test("Paperboat's list may have changed while the page had no station: each hello but the first says so", () => {
+  const s = station();
+  const heard: unknown[] = [];
+  const stop = listListen(s.subscribe)((m) => heard.push(m));
+  const hello = { type: "hello" } as ServerMsg;
+  s.say(hello);
+  assert.deepEqual(heard, []);
+  const changed = { type: "runtime", event: { event: "list.changed" } };
+  s.say({ type: "engine.event", event: { event: "list.changed" } });
+  assert.deepEqual(heard, [changed]);
+  s.say(hello);
+  assert.deepEqual(heard, [changed, changed]);
   stop();
   assert.equal(s.size(), 0);
 });
