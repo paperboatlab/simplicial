@@ -3,10 +3,12 @@
 
 #pragma once
 
+#include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -36,8 +38,8 @@ bool local_host(const ix::WebSocketHttpHeaders& headers);
 bool local_origin(const ix::WebSocketHttpHeaders& headers);
 bool this_computer(const ix::WebSocketHttpHeaders& headers);
 // What a program of another user of this computer is answered; empty for one of the user this server runs as, whose
-// connection to it at 127.0.0.1:`port` is `conn`.
-std::string not_ours(ix::ConnectionState& conn, int port);
+// connection to it at 127.0.0.1:`port` is `conn`, or of the user `also`, by number.
+std::string not_ours(ix::ConnectionState& conn, int port, std::optional<std::uint32_t> also = std::nullopt);
 bool from_page(const ix::HttpRequestPtr& request);
 
 // Trusted loopback gateway context (paperboat#724): populated only when the remote peer is loopback and

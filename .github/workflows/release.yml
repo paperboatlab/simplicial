@@ -107,6 +107,11 @@ jobs:
           $top/bin/simplicial-engine --help > /dev/null
           tar -czf $top-darwin-arm64.tar.gz $top
           echo "TARBALL=$top-darwin-arm64.tar.gz" >> $GITHUB_ENV
+      # what only a Mac answers: whose a connection is (a second user is made with sudo, which GitHub's Macs let)
+      - run: |
+          cmake -S engine -B engine/build -DPAPERBOAT_BUILD_TESTS=ON
+          cmake --build engine/build --target paperboat_user_tests
+          scripts/test.sh --no-tests=error -L second-user
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: { name: release-darwin-arm64, path: "${{ env.TARBALL }}", if-no-files-found: error }
 

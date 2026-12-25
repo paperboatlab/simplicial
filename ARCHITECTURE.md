@@ -100,8 +100,8 @@ wrote meanwhile is written over. In a live flow it is one more step of the sessi
 and the Trash in `web/trash_routes.cpp`.
 
 `paperboat::local` (host), from the same commit's `src/local`, says whose program a connection within this computer is: the
-page server and a station's server answer only the user they run as (`web::not_ours`). Started with another `--host`, the
-page server answers whoever reaches it.
+page server and a station's server answer only the user they run as (`web::not_ours`). A station started with `sudo` also
+answers the user who called it. Started with another `--host`, the page server answers whoever reaches it.
 
 A station's **module**, `station.wasm`, is its own code built with the run core for WebAssembly
 (`core/src/station_module.cpp` is its entry; `engine/cmake/StationModule.cmake` and `engine/cmake/station_module/`
