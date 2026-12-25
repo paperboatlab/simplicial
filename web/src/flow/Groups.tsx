@@ -2,13 +2,12 @@
 // one card (the kit's, with the second edge behind it), its ports movable like a block's; a frame is a dashed
 // box round its blocks, or one card when collapsed; In and Out are where wires from outside a level come and go.
 import { Icon, Key, NumberField, Switch } from "@paperboatlab/ui";
-import { BlockCard, PortHandle, usePortLayout, WireDragContext } from "@paperboatlab/ui/canvas";
+import { BlockCard, ParamRow, PortHandle, usePortLayout, WireDragContext } from "@paperboatlab/ui/canvas";
 import { NodeResizer, Position, type NodeProps } from "@xyflow/react";
 import { useContext } from "react";
 import { Fragment } from "react";
 import { GroupActions, Lock, Vars } from "./flowContexts.ts";
 import { outOfRange, paramDefOf } from "./pss.ts";
-import { ParamRow } from "./ParamRow.tsx";
 import { GHOST_IN, GHOST_OUT, SEP, STORY_DEF, type BoundaryNode, type GroupNode } from "./groups.ts";
 
 export function GroupBox(props: NodeProps<GroupNode>) {

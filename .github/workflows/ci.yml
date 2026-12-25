@@ -476,26 +476,22 @@ jobs:
       - run: node --import ./web/scripts/kit.ts web/scripts/results-read.ts engine/bench/results/pid-position.pbr
       - run: npm run build
 
-  # the docs (docs/, a Malachite hub read in Malachite reader): exported with Malachite's hub-site action at its
-  # release, failing on what `--check` finds (a broken link, a help id with no anchor), then the export a release
-  # ships for F1 read with no connection (scripts/docs-offline.ts)
+  # the docs (docs/, a Malachite hub read in Malachite reader): the build exports them beside the page, where F1 reads
+  # them (the kit's docsSite, web/scripts/build.ts), failing on what `--check` finds (a broken link, a help id with no
+  # anchor); then that export read with no connection (scripts/docs-offline.ts)
   docs:
     name: Docs (hub export, offline)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - id: hub
-        uses: paperboatlab/malachite/.github/actions/hub-site@0addec200964d6847e15ea7a861c71c67ae047f8  # v0.16.0
-        with:
-          malachite: v0.16.0  # with the action's tag above: a bump changes both
-          hub: docs
-          check: true
-          artifact: docs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: node scripts/docs-offline.ts "${{ steps.hub.outputs.folder }}"
+      - run: npm run build
+      - run: node scripts/docs-offline.ts "$PWD/web/dist/docs"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: { name: docs, path: web/dist/docs, if-no-files-found: error, include-hidden-files: true }
 
   # the one check a pull request and the merge queue require: every quick job passed. A new quick job goes in `needs`
   ready:

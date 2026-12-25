@@ -87,7 +87,7 @@ import { consoleLines, goingRun, nameOf, someoneElses, useEngine } from "./engin
 import { flowKeys } from "./flowRuns.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { restartWaits, useNews } from "./news.ts";
-import { APP, GUIDE_ITEMS, HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
+import { APP, GUIDE_ITEMS, HELP, docsAt, docsWindow, failed as failure, news, openDocs, toast } from "./docs.ts";
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
 import { BlockDrawing, BlockMark, ChosenPage } from "./flow/BlockDrawing.tsx";
@@ -246,6 +246,7 @@ import { useWorkspace } from "./workspace.ts";
 import { GUEST, APP_BASE, hubData, hubPage } from "./hubs.ts";
 import { folderOf } from "@paperboatlab/ui/hub";
 import { useSharedHub, HubPeople } from "@paperboatlab/ui/workspace";
+import { DocsWindow } from "@paperboatlab/ui/reader";
 import { People } from "./People.tsx";
 import { useHubPresence, filePeopleMap } from "./presence.ts";
 import { useHubFiles } from "./hubFiles.tsx";
@@ -2719,6 +2720,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           />
         )}
         {shot.element}
+        <DocsWindow docs={docsWindow} shortcuts={() => dispatch({ type: "dialogs/settings", page: "shortcuts" })} />
         <Toasts toasts={notices.toasts} onDismiss={notes.dismiss} />
       </div>
     </DocsScope>

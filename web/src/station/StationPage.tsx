@@ -3,7 +3,7 @@
 // and joints as the kit's cards with their link slots as ports, a wire from an object's body fills a slot. Props, links
 // and places are edited here and sent to the station (`station.set`). A linked object's block is on the Flow.
 import { Key, RemoveKey, Select, valueText } from "@paperboatlab/ui";
-import { BlockCard, PortHandle } from "@paperboatlab/ui/canvas";
+import { BlockCard, ParamRow, PortHandle } from "@paperboatlab/ui/canvas";
 import { SceneView, type Entity, type MeshFiles, type View } from "@paperboatlab/ui/stage";
 import {
   Background,
@@ -23,7 +23,6 @@ import {
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useBinding } from "../flow/Binding.tsx";
 import { Vars } from "../flow/flowContexts.ts";
-import { ParamRow } from "../flow/ParamRow.tsx";
 import type { ObjectDef, Overrides, ParamValue, Station, StationObject } from "../protocol.ts";
 import {
   entitiesOf,
@@ -44,6 +43,8 @@ type Props = {
   view: View;
   grid: boolean;
   mode: "3d" | "graph";
+  /** The 3D view takes the arrow keys, + and - while it has the focus: not while a run goes, whose Key blocks have them. */
+  keys: boolean;
   /** A run is going: what it shows can't be edited. */
   locked: boolean;
   onChange: (next: Station) => void;
@@ -64,6 +65,7 @@ export function StationPage({
   view,
   grid,
   mode,
+  keys,
   locked,
   onChange,
   onBlock,
@@ -86,6 +88,7 @@ export function StationPage({
             grid={grid}
             entities={scene}
             meshes={meshes}
+            keys={keys}
             onPick={(e) => setPicked(objectOfEntity(e, station))}
             selected={entitiesOf(picked, ids)}
           />

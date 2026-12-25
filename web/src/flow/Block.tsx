@@ -9,6 +9,7 @@ import {
   CompactBlock,
   type IconDef,
   MatrixCells,
+  ParamRow,
   PortHandle,
   iconValid,
   rotateIcon,
@@ -29,7 +30,7 @@ import { hasStepPorts, inForm, type BlockNode, type FlowNode, type Wire } from "
 import { isFrame } from "./groups.ts";
 import { isNote, Note } from "./Note.tsx";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
-import { ParamRow, PortsRow } from "./ParamRow.tsx";
+import { PortsRow } from "./PortsRow.tsx";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
 import { SeriesParams } from "./SeriesParams.tsx";
 
