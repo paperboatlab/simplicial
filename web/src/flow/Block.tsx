@@ -23,7 +23,7 @@ import { Fragment, useContext, useLayoutEffect, useRef, useState } from "react";
 import { runWord } from "../engine.ts";
 import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
-import { hasOwnParams, toForm } from "./forms.ts";
+import { hasOwnParams, raggedRow, toForm } from "./forms.ts";
 import { ConnectorsContext, IconWires, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
@@ -177,6 +177,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
     // the value its plate shows: a text on as many lines as it needs, a matrix with its cells under its rows
     const shown = def.view?.shows === p.id;
     const note = !def.inputs.length && !def.outputs.length; // words to read, whole
+    const ragged = p.type === "matrix" ? raggedRow(params[p.id]) : "";
     return (
       <Fragment key={p.id}>
         <Row
@@ -199,6 +200,11 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
             disabled={missing || !!lock}
             onChange={(v) => setParam(p.id, v)}
           />
+        )}
+        {ragged && (
+          <p className="param-range" role="alert">
+            {p.id}: {ragged}
+          </p>
         )}
       </Fragment>
     );

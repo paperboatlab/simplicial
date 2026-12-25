@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromGraph, toFlow, withBlock } from "../src/flow/flowGraph.ts";
 import { isBlock, resolveBlocks } from "../src/flow/flowModel.ts";
-import { hasOwnParams, toForm } from "../src/flow/forms.ts";
+import { hasOwnParams, raggedRow, toForm } from "../src/flow/forms.ts";
 import { applyEdit, ordinaryDocument, type LiveDocument } from "../src/flow/liveGraph.ts";
 import { readReplaced } from "../src/flow/replaced.ts";
 import type { BlockDef, Graph, ParamDef, ParamValue, StationFlow, Variables } from "../src/protocol.ts";
@@ -209,4 +209,12 @@ test("quick add has a row for each kind of Constant, and one for a number typed"
   assert.deepEqual(numberItem("5", [plain("display")], o), []); // a station without base
   const [[n]] = [withBlock([], constant, { x: 0, y: 0 }, null, false, { form: "text" })];
   assert.deepEqual(isBlock(n[0]) && n[0].data.params, { form: "text", value: "hello" });
+});
+
+test("a matrix with a row of another length is said on its card, the rows counted from 1", () => {
+  assert.equal(raggedRow("1 2; 3"), "row 2 has 1 column, expected 2");
+  assert.equal(raggedRow("[[1, 0], [0, 1], [1, 2, 3]]"), "row 3 has 3 columns, expected 2");
+  assert.equal(raggedRow("1 0; 0 1"), "");
+  assert.equal(raggedRow("1 x"), ""); // another fault: the run says it
+  assert.equal(raggedRow({ var: "M" }), "");
 });

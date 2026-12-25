@@ -246,5 +246,23 @@ test("quick add's four names and a number typed; the Type changed on the card, i
     await cmd("Page.navigate", { url: app.url("new.psf") });
     await until("the flow again", `(${says}).startsWith("new.psf")`, 40_000);
     await until("its values", `${plate(text)} === "“hello”" && ${plate("c")} === "5"`);
+
+    // a row of another length: its line under the field, the rows counted from 1; gone once it reads again
+    await mouse(`${node(matrix)}.querySelector(".plate")`, 2);
+    const its = (what: string) => `${node(matrix)}.querySelector('${what}')`;
+    await until("the matrix's card", its('[aria-label="value"]'));
+    const typed = async (rows: string) => {
+      await run(`${its('[aria-label="value"]')}.focus(), ${its('[aria-label="value"]')}.select()`);
+      await cmd("Input.insertText", { text: rows });
+      await key("Enter", "Enter", 13);
+    };
+    await typed("1 2; 3");
+    await until(
+      "what is wrong with it",
+      `${its('[role="alert"]')}?.textContent === "value: row 2 has 1 column, expected 2"`,
+    );
+    await app.shot("constant-ragged");
+    await typed("1 2; 3 4");
+    await until("no line", `!${its('[role="alert"]')}`);
   });
 });

@@ -878,7 +878,9 @@ int cmd_stations(const std::vector<std::string_view>& args) {
     order.push_back(name);
     found[name] = {
         {"name", name},
-        {"language", kind == core::StationKind::Cpp ? "cpp" : "python"},
+        {"language", kind == core::StationKind::Python  ? "python"
+                     : kind == core::StationKind::Julia ? "julia"
+                                                        : "cpp"},
         {"port", manifest.has_manifest && manifest.port > 0 ? manifest.port : fallback_port},
         {"dir", dir.string()},
         {"description", name == "scratchpad" ? "Standard toolkits with no domain (Flow & Board)" : describe(dir)},
