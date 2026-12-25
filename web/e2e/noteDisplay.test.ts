@@ -123,3 +123,46 @@ test("a Note is its text and is written in place; a Display says its last value,
     await app.stop();
   }
 });
+
+test("a Note opens for writing where it stands: its box and its first line stay put", {
+  skip: missing,
+  timeout: 120_000,
+}, async () => {
+  const tmp = tempDir("note-place"),
+    folder = path.join(tmp, "flows"),
+    notes = [
+      n("one", "comment", 0, 0, { text: "The pole starts upright." }),
+      n("three", "comment", 0, 120, { text: "The pole starts upright.\nPush the cart once.\nRead the angle." }),
+    ];
+  fs.mkdirSync(folder);
+  fs.writeFileSync(
+    path.join(folder, "note.psf"),
+    JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: notes, edges: [] } }),
+  );
+  const app = await startApp(tmp, { folder, env: testEnv(tmp) });
+  const { cmd, run, until, key, mouse, settled, errors } = app.page;
+  try {
+    await cmd("Page.navigate", { url: app.url("note.psf") });
+    await until("the flow", `!!${node("three")}`, 40_000);
+    await key("2", "Digit2", 50, 1); // Alt 2: the Flow
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`);
+    await settled();
+    for (const { id } of notes) {
+      // the box, and what holds the first line: the text, or the field once it is written in (none of it scrolled off)
+      const place = `(() => { const box = ${node(id)}.querySelector(".flow-note");
+        const words = box.querySelector("textarea") ?? box.firstElementChild;
+        return [box.offsetWidth, box.offsetHeight, words.offsetLeft - box.offsetLeft, words.offsetTop - box.offsetTop,
+          words.scrollHeight - words.clientHeight]; })()`;
+      const before = await run(place);
+      await mouse(`${node(id)}.querySelector(".flow-note")`, 2);
+      await until("the field", `document.activeElement === ${node(id)}.querySelector("textarea")`);
+      assert.deepEqual(await run(place), before, `the Note "${id}" while written`);
+      await app.shot(`note-written-${id}`);
+      await key("Escape", "Escape", 27);
+      await until("the field gone", `!${node(id)}.querySelector("textarea")`);
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await app.stop();
+  }
+});
