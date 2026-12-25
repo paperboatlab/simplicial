@@ -4,7 +4,7 @@
 // and places are edited here and sent to the station (`station.set`). A linked object's block is on the Flow.
 import { Key, RemoveKey, Select, valueText } from "@paperboatlab/ui";
 import { BlockCard, ParamRow, PortHandle } from "@paperboatlab/ui/canvas";
-import { SceneView, type Entity, type View } from "@paperboatlab/ui/stage";
+import { SceneView, type Entity, type MeshFiles, type View } from "@paperboatlab/ui/stage";
 import {
   Background,
   Position,
@@ -38,6 +38,7 @@ type Props = {
   station: Station | null;
   defs: ObjectDef[];
   scene: Record<string, Entity>;
+  meshes?: MeshFiles;
   view: View;
   grid: boolean;
   mode: "3d" | "graph";
@@ -57,6 +58,7 @@ export function StationPage({
   station,
   defs,
   scene,
+  meshes,
   view,
   grid,
   mode,
@@ -81,6 +83,7 @@ export function StationPage({
             view={view}
             grid={grid}
             entities={scene}
+            meshes={meshes}
             onPick={(e) => setPicked(objectOfEntity(e, station))}
             selected={entitiesOf(picked, ids)}
           />
