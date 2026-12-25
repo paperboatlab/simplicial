@@ -253,7 +253,7 @@ An object has these entries:
 | --- | --- |
 | `nodes` | The blocks. Each has an `id`, a `type`, the `params` that differ, its place `pos`, and with `ports` the side on which a port stands |
 | `edges` | The wires, each `from` an output `to` an input: `["valve", "flow"]` is the port `flow` of the block `valve` |
-| `groups` | Subsystems, stories and frames, as in a [[reference/formats\|flow file]] |
+| `groups` | Subsystems, stories and frames, [[reference/formats#groups\|as in a flow file]] |
 | `flow` | `"signal"` or `"step"`. Left out, the blocks decide |
 
 `pos` counts to the right and down. A small plate is 64 wide and 56 high.
@@ -276,7 +276,7 @@ An instrument has these entries:
 | `at` | `[column, row]` | Its cell at the top left. Both count from 0 |
 | `span` | `[columns, rows]` | Another size in cells, for a Scope or a Graph |
 | `tab` | A name from `tabs` | The tab that it is on. Left out, it is the first one |
-| `settings` | A table | What was chosen in the menu of the instrument. [[reference/formats\|File formats]] lists the names |
+| `settings` | A table | What was chosen in the menu of the instrument: [[reference/formats#the-board\|the settings of a Scope]] |
 
 A decoration has a `kind` and a place `at`, and can have a `tab`:
 
