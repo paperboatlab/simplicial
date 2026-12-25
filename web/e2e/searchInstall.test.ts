@@ -82,6 +82,15 @@ function stage(tag: string, cases: string) {
   return { tmp, folder, run, cli, asked: () => fs.readFileSync(said, "utf8").trim().split("\n") };
 }
 const ROWS = `[...document.querySelectorAll(".search-row")].map((r) => r.textContent)`;
+/** A picture in light and in dark, with SIMPLICIAL_E2E_SHOTS set. */
+async function inBoth(app: Awaited<ReturnType<typeof startApp>>, name: string) {
+  if (!process.env.SIMPLICIAL_E2E_SHOTS) return;
+  for (const theme of ["dark", "light"]) {
+    await app.page.run(`document.documentElement.dataset.theme = "${theme}"`);
+    await new Promise((r) => setTimeout(r, 500)); // the colours fade
+    await app.shot(`${name}-${theme}`);
+  }
+}
 const NODES = `[...document.querySelectorAll(".react-flow__node")].map((n) => n.dataset.id).sort()`;
 
 test("kalman offers the control package, installs it and adds the block", {
@@ -152,10 +161,10 @@ test("kalman offers the control package, installs it and adds the block", {
       "what a click does",
       `document.querySelector(".search-help")?.textContent.includes("Installs the package control, then adds the block")`,
     );
-    await app.shot("search-kalman");
+    await inBoth(app, "search-kalman");
     await key("Enter", "Enter", 13);
     await until("the offer", `document.querySelector(".offer-adds")?.textContent.includes("control")`);
-    await app.shot("search-kalman-offer");
+    await inBoth(app, "search-kalman-offer");
     assert.match(await js<string>(`document.querySelector(".dialog p").textContent`), /control 0\.3\.1/);
     const [before] = told;
     await js(`document.querySelector(".dialog-actions button").click()`);
@@ -164,7 +173,7 @@ test("kalman offers the control package, installs it and adds the block", {
     assert.equal((await js<string[]>(NODES)).length, 3, "one of it, and the flow's own blocks");
     await until("the window closed", `!document.querySelector(".dialog")`);
     assert.ok(!told.has(before), "the station started again");
-    await app.shot("search-kalman-added");
+    await inBoth(app, "search-kalman-added");
 
     // as this page installed, and as its station came back: what was said meanwhile it did not hear
     await waitFor("the list asked for again", () => lists() === 3);
@@ -210,6 +219,10 @@ test("with a Paperboat that has no list, the search is what it was", { skip: mis
       "nothing is said of it",
     );
     assert.ok(!(await js<string[]>(ROWS)).some((r) => r.includes("install")));
+    await js(`document.querySelector(".search input").select()`);
+    await cmd("Input.insertText", { text: "kalman" });
+    await until("nothing by that name", `!document.querySelector(".search-row")`);
+    await inBoth(app, "search-kalman-older");
     assert.deepEqual(app.page.errors, []);
   } finally {
     await app.stop();
