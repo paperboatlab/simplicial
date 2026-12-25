@@ -73,7 +73,7 @@ export function SettingsWindow({
       id: "general",
       label: "General",
       icon: "settings-gear",
-      body: <GeneralSettings settings={settings} set={set} preview />,
+      body: <GeneralSettings settings={settings} set={set} />,
     },
     {
       id: "simplicial",
