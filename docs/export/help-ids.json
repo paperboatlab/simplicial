@@ -264,6 +264,11 @@
       "title": "Opened {name}"
     },
     {
+      "id": "simplicial.msg.folder-station-waits",
+      "kind": "message",
+      "title": "Opened {name}"
+    },
+    {
       "id": "simplicial.msg.station-changed",
       "kind": "message",
       "title": "Opened {name}"

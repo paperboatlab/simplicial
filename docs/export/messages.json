@@ -232,6 +232,20 @@
       "fix": "Press Start station to start it, or Run to start it and run the flow."
     },
     {
+      "id": "simplicial.msg.folder-station-waits",
+      "level": "info",
+      "from": "page",
+      "title": "Opened {name}",
+      "detail": "{station} waits for you to start it{why}",
+      "params": {
+        "name": "the folder or hub",
+        "station": "the station",
+        "why": ", and what changed since you last did"
+      },
+      "meaning": "The folder is itself a station. One written in code starts by itself only when it is unchanged since you last started it on this computer.",
+      "fix": "Press Start station to start it and work on it here."
+    },
+    {
       "id": "simplicial.msg.station-changed",
       "level": "info",
       "from": "page",

@@ -191,6 +191,7 @@ import {
   sameStationReference,
   sharedStation,
   sharedPackage,
+  stationWhere,
   packCommand,
   unpackagedStation,
   named,
@@ -463,7 +464,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         // opens on it, as a window on a .psf opens on the flow's: its station running already, else started
         const at = r.workspace?.kind === "folder" && r.workspace.example ? r.workspace.root : "";
         if (BARE && at) void openExampleStation(at).then((ok) => ok || setPending(false));
-        else if (BARE) setPending(false);
+        else if (BARE) void stationOfFolder(r.workspace).then((at) => at === "goes" || setPending(false));
       },
       () => {
         setWs((w) => w ?? null); // no answer: as with none open
@@ -672,7 +673,26 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes.show(failure(id, err, params));
   };
   // the window on another station, or on its flow without one (stationSwitch.ts)
-  const { switchTo, openExampleStation, without, afresh } = stationSwitch(failed, beginOpeningFlow);
+  const { switchTo, openExampleStation, openFolderStation, without, afresh } = stationSwitch(failed, beginOpeningFlow);
+  /** The folder or hub just opened, when it is itself a station: the window goes to it, or says that it waits. */
+  const stationOfFolder = async (opened: Workspace | null): Promise<"goes" | "waits" | undefined> => {
+    const root = rootOf(opened);
+    if (GUEST || !opened || !root) return;
+    let waits = false;
+    const goes = await openFolderStation(root, PORT, (station, { changed, out }, start) => {
+      waits = true;
+      const why = out
+        ? `. ${out} is a link that leads out of its folder`
+        : changed.length
+          ? `. Station changed: ${changedFiles(changed)}`
+          : "";
+      notes.show({
+        ...toast("simplicial.msg.folder-station-waits", { name: opened.name, station, why }),
+        actions: [{ label: "Start station", primary: true, run: start }],
+      });
+    });
+    return goes ? "goes" : waits ? "waits" : undefined;
+  };
   // the examples, and opening one: one of a package you don't have offered first, with the package to install
   const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, exampleOfferAdapter, offerKey } =
     useExampleOffer(example ? opened?.to : ws?.root, notes, failed);
@@ -1057,7 +1077,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           drop(asked);
           fresh(false);
           setUntitled(false);
-          if (said) notes.show(toast("simplicial.msg.workspace-changed", { name: said(r.workspace) }));
+          // a station's folder says it is open in the station's own note
+          void stationOfFolder(r.workspace).then((at) => {
+            if (said && !at) notes.show(toast("simplicial.msg.workspace-changed", { name: said(r.workspace) }));
+          });
         });
       void (what ? opener.open(what, work) : work()).catch((e) => failed("simplicial.msg.workspace-not-changed", e));
     }, closingWs);
@@ -2145,9 +2168,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                       scratchpad
                         ? SCRATCHPAD_LINE
                         : packaged
-                          ? home.at?.folder
-                            ? tilde(`${home.at.folder}/${home.path}`, userHome)
-                            : home.path
+                          ? tilde(
+                              stationWhere(home, (id) => hubOf(id).name),
+                              userHome,
+                            )
                           : URL_.replace(/^wss?:\/\//, "")
                     }
                     package={!scratchpad && packaged && home.path.endsWith(".pst")}

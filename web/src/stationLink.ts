@@ -2,7 +2,7 @@
 // station (E2, E3, E4, E8, the places E1 looked), and the page's address across a station switch (`?open=`). Pure, so
 // it is tested; App.tsx does the asking, opening and saving.
 import { say, type Said } from "./messages.ts";
-import { besidePath, type Misfit } from "./project.ts";
+import { besidePath, relPath, type Misfit } from "./project.ts";
 import type { Row, Finding, Place, Root, Which } from "./hubs.ts";
 import type { StationRef } from "./protocol.ts";
 
@@ -25,7 +25,7 @@ export function sameStationReference(ref: StationRef, at: Place, psfPath: string
     made.version === at.version &&
     (made.sha256 === undefined ? at.sha256 === undefined : made.sha256.toLowerCase() === at.sha256?.toLowerCase()) &&
     made.path !== undefined &&
-    besidePath(psfPath, made.path) === at.path
+    (at.path === "." ? made.path === relPath(psfPath, ".") : besidePath(psfPath, made.path) === at.path)
   );
 }
 
@@ -56,10 +56,21 @@ export function lookedList(f: Extract<Finding, { missing: unknown }>, hub?: stri
   );
 }
 
+/** Where the window's station is, for its page: its path on this computer, or in its hub; one that is the hub itself
+ *  has the hub's name (`hubName`). */
+export const stationWhere = (home: Place & { at?: Root }, hubName: (id: string) => string): string =>
+  home.path !== "."
+    ? home.at?.folder
+      ? `${home.at.folder}/${home.path}`
+      : home.path
+    : (home.at?.folder ?? (home.at?.hub ? hubName(home.at.hub) : home.path));
+
 /** Where a found station is, in words: its hub path, or the kind of place. */
 const whereText = (p: Place) =>
   p.where === "path" || p.where === "workspace"
-    ? p.path
+    ? p.path === "."
+      ? "the top of its folder"
+      : p.path
     : p.where === "installed"
       ? "the installed stations"
       : "a running station";
