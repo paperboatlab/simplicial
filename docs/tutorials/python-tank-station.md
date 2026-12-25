@@ -106,7 +106,7 @@ Start the station:
 paperboat run tank
 ```
 
-Open Simplicial, choose **tank** in the list and **Commander** at the top right, and press {kbd}`Ctrl R`. In one minute the level climbs to 0.45 m, where it hardly rises any more. The equation agrees. The level rests when as much water runs out as comes in, which is at a height of $q^2 / (2\,g\,a^2)$. For the 0.03 m³/s of the Number that is 0.459 m.
+Open Simplicial, choose **tank** in the list and **Commander** at the top right, and press {kbd}`Ctrl R`. In one minute the level climbs to 0.45 m, where it hardly rises any more. The equation agrees. The level rests when as much water runs out as comes in, which is at a height of $q^2 / (2\,g\,a^2)$. For the 0.03 m³/s of the Constant that is 0.459 m.
 
 ## Draw the tank
 
@@ -148,17 +148,17 @@ Until now you set the inflow, and the level followed from it. Now you ask for a 
 
 1. Press {kbd}`Alt 2`. The Flow gets the whole window.
 2. Press **Add block**, type `pid`, and drag the card of the [[reference/blocks/continuous/pid|PID]] onto the wire, close to the tank.
-3. In the same way, drag a [[reference/blocks/math/sum|Sum]] onto the wire between the Number and the PID.
+3. In the same way, drag a [[reference/blocks/math/sum|Sum]] onto the wire between the Constant and the PID.
 4. Double-click the blocks to open their settings, and type these values:
 
    | Block | Setting | Value | What it means |
    | --- | --- | --- | --- |
-   | Number | `value` | `0.6` | The level you ask for, in metres |
+   | Constant | `value` | `0.6` | The level you ask for, in metres |
    | Sum | `signs` | `+-` | The setpoint minus the level |
    | PID | `kp` | `0.2` | 0.2 m³/s of water for each metre that is missing |
    | PID | `u_max` | `0.05` | The valve lets in no more than this. `u_min` stays at 0, because it can't take water out |
 
-5. Draw a wire from `level` of the tank to the lower input of the Sum, and another from the Number to the lower input of the Scope.
+5. Draw a wire from `level` of the tank to the lower input of the Sum, and another from the Constant to the lower input of the Scope.
 
 Run the flow. The level rises faster than before, but it stops at 0.45 m, 15 cm too low. This controller gives an inflow only as long as something is missing, and at this level the missing 15 cm make just the 0.03 m³/s that run out.
 
@@ -196,7 +196,7 @@ The level should end at 0.452 m, give or take 1 mm. Now let Paperboat compare:
 $ paperboat check tank
 station "tank" (0.1.0, python):
   [ok] manifest: format 0, descriptor.toml, python (0.03s)
-  [ok] catalog: 92 blocks, 1 station objects (0.72s)
+  [ok] catalog: 89 blocks, 1 station objects (0.72s)
   [ok] smoke: protocol smoke test passed on port 18765 (1.40s)
   [ok] golden: expected.json matched (1.10s)
 [ok] station verification passed (all steps)

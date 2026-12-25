@@ -26,13 +26,12 @@ The program behind a flow is called its [[concepts/flows-and-stations|station]],
 
 The key on the line above the flow makes the copy. It names the folder you came from, as in **Copy to ~/flows**, or it says **Copy to a folder…** and asks for one.
 
-The copy is a folder with everything the example is made of: the code of its station and a `README.md` that explains the model. It opens in a new window, which asks for a station, because the station of the copy doesn't run yet. Start it in a terminal:
+The copy is a folder with everything the example is made of: the code of its station and a `README.md` that explains the model. It opens in a new window. The station of the copy is a program in your folder now, which Simplicial starts only when you say so:
 
-```sh
-paperboat run ~/flows/02-cart-pole-cpp
-```
+1. Press **Start station** on the notification *Opened 02-cart-pole-cpp*. A station in C++ is built first.
+2. Press **New blank flow**. It begins with the flow of the example.
 
-In the window press **Look again** and choose **02-cart-pole-cpp**. Now nothing is locked. For example, set `pole_length` to `2` under **Variables** and run the flow: with the longer pole, the cart has to run 0.42 m.
+Now nothing is locked. For example, set `pole_length` to `2` under **Variables** and run the flow: with the longer pole, the cart has to run 0.42 m.
 
 Press {kbd}`Ctrl S` and save the flow in the folder of the copy, for example as `long-pole.psf`. From then on you open this file, and its station starts by itself:
 
@@ -45,8 +44,8 @@ paperboat open ~/flows/02-cart-pole-cpp/long-pole.psf
 | Problem | Cause and fix |
 | --- | --- |
 | The window says *Taking longer than usual* | The station is being built, or its runtime downloaded. **Show log** says how far it is. |
-| The window of the copy offers only **scratchpad** | The station of the copy doesn't run. Start it with `paperboat run` and the copy's folder, then press **Look again**. |
-| The example loses its station when you start the copy's | Both use the same address, so the copy's station takes the place of the example's. Close the example's window. |
+| The notification with **Start station** is gone | The bell at the top right still has it. |
+| *01-smart-thermostat-python didn't start* · *nothing draws "dock", take the line out* | The copy is older than your Simplicial. Delete the line that the message names in its `descriptor.toml`, or make a new copy. |
 | *… is read-only: it is an example; copy it to change it* in the Console | The code of the station writes a file. Run a copy. |
 
 ## See also

@@ -55,15 +55,18 @@ void list_templates() {
   for (const auto* t : registry().all()) {
     std::cout << t->name << "  (" << tk::to_string(t->def.kind) << ")\n"
               << "    in: " << ports(t->def.inputs) << "   out: " << ports(t->def.outputs) << '\n';
-    if (!t->def.params.empty()) {
-      std::cout << "    params:";
-      for (const auto& p : t->def.params) {
+    const auto params = [](const std::string& of, const std::vector<tk::ParamDef>& list) {
+      if (list.empty()) return;
+      std::cout << "    params" << of << ':';
+      for (const auto& p : list) {
         std::cout << ' ' << p.id << '=';
         if (p.type == "number") std::cout << p.default_value;
         else std::cout << '"' << p.default_text << "\" (" << p.type << ')';
       }
       std::cout << '\n';
-    }
+    };
+    params("", t->def.params);
+    for (const auto& f : t->def.forms) params(" as " + f.name, f.params);
     if (!t->config.empty()) {
       std::cout << "    config:";
       for (const auto& [k, v] : t->config) std::cout << ' ' << k << "=\"" << v << '"';

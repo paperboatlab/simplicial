@@ -69,7 +69,6 @@ wire::Writer with_context(double t, std::string_view node = "n1", bool minor = f
 
 struct Heard {
   std::vector<std::string> logs;
-  std::vector<double> progress;
   std::vector<std::string> metrics;
   std::vector<int> states;
   std::vector<std::string> variables;
@@ -81,7 +80,6 @@ void listen(Heard& heard) {
   host.log = [](void* u, const char* level, size_t ls, const char* text, size_t ts) {
     static_cast<Heard*>(u)->logs.push_back(std::string(level, ls) + ": " + std::string(text, ts));
   };
-  host.progress = [](void* u, double f) { static_cast<Heard*>(u)->progress.push_back(f); };
   host.metric = [](void* u, const char* s, size_t ss, int32_t has_x, double x, double y, const char* unit, size_t us) {
     static_cast<Heard*>(u)->metrics.push_back(std::string(s, ss) + " " + (has_x ? std::to_string(x) : "-") + " " +
                                               std::to_string(y) + " " + std::string(unit, us));
@@ -278,7 +276,6 @@ TEST_CASE("plugin module: a Values block gives what the same block gives nativel
   CHECK(out.at("keys") == 2.0);
   CHECK(out.at("stopped") == 0.0);
   CHECK(heard.logs == std::vector<std::string>{"debug: at int-1"});
-  CHECK(heard.progress == std::vector<double>{0.2});
   CHECK(heard.metrics == std::vector<std::string>{"y 2.000000 1.500000 m"});
   CHECK(heard.states == std::vector<int>{2});
   CHECK(heard.variables == std::vector<std::string>{"last=1.5"});

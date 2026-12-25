@@ -29,7 +29,7 @@ The Type Of block names the kind of its input. Use it to find out what a wire ca
 
 ![[reference/blocks/base/type_of-points.psf]]
 
-The Matrix block gives a matrix, and the Display shows *table*.
+The [[reference/blocks/base/constant|Constant]] holds a matrix, and the Display shows *table*.
 
 ## Ports
 

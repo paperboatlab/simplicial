@@ -36,4 +36,4 @@ The word `off` gives 0. Other inputs give:
 
 ## See also
 
-- **Blocks:** [[boolean]], [[to_number]], [[text_test]], [[threshold]]
+- **Blocks:** [[constant]], [[to_number]], [[text_test]], [[threshold]]

@@ -555,7 +555,7 @@ std::optional<json> toolkit_change(const json& event, const std::vector<std::str
     if (event.contains(key) && event[key].is_array())
       for (const auto& a : event[key])
         if (a.is_object() && a.contains("kind") && ours(a["kind"]))
-          out.push_back({{"name", a.value("name", "")}, {"version", a.value("version", "")}});
+          out.push_back({{"kind", a["kind"]}, {"name", a.value("name", "")}, {"version", a.value("version", "")}});
     return out;
   };
   json change = {

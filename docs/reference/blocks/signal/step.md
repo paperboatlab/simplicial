@@ -59,9 +59,9 @@ The motor turns at 15.2 rad/s half a second later and comes close to 24 rad/s:
 
 ## Tips
 
-- To jump from one value to another, add a [[reference/blocks/base/constant|Number]] with a [[reference/blocks/math/sum|Sum]].
+- To jump from one value to another, add a [[reference/blocks/base/constant|Constant]] with a [[reference/blocks/math/sum|Sum]].
 
 ## See also
 
 - **Topics:** [[tutorials/closed-loop-control|Tune a motor controller]]
-- **Blocks:** [[reference/blocks/signal/ramp|Ramp]], [[reference/blocks/signal/pulse|Pulse]], [[reference/blocks/base/constant|Number]], [[reference/blocks/continuous/transfer_fn|Transfer function]]
+- **Blocks:** [[reference/blocks/signal/ramp|Ramp]], [[reference/blocks/signal/pulse|Pulse]], [[reference/blocks/base/constant|Constant]], [[reference/blocks/continuous/transfer_fn|Transfer function]]

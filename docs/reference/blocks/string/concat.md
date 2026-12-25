@@ -58,4 +58,4 @@ The parameter `inputs` sets how many there are. With its default:
 
 ## See also
 
-- **Blocks:** [[reference/blocks/string/format|Format]], [[reference/blocks/string/split|Split]], [[reference/blocks/base/to_text|To Text]], [[reference/blocks/base/text|Text]]
+- **Blocks:** [[reference/blocks/string/format|Format]], [[reference/blocks/string/split|Split]], [[reference/blocks/base/to_text|To Text]], [[reference/blocks/base/constant|Constant]]

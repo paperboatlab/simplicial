@@ -5,8 +5,8 @@
   "flow": {
     "flow": "signal",
     "nodes": [
-      {"id":"turn","type":"matrix_constant","params":{"values":"0 -1; 1 0"},"pos":[0,-50]},
-      {"id":"point","type":"matrix_constant","params":{"values":"2; 1"},"pos":[0,50]},
+      {"id":"turn","type":"constant","params":{"form":"matrix","value":"0 -1; 1 0"},"pos":[0,-50]},
+      {"id":"point","type":"constant","params":{"form":"matrix","value":"2; 1"},"pos":[0,50]},
       {"id":"turned","type":"multiply","params":{},"pos":[150,0]},
       {"id":"shown","type":"display","params":{},"pos":[300,0]}
     ],

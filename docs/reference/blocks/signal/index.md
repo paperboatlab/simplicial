@@ -57,4 +57,4 @@ The time is that of the run, in seconds. When something is connected to `t`, tha
 ## Related information
 
 - **Topics:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[guides/see-results/plot-with-the-scope|Plot with the Scope]], [[guides/write/write-a-step-flow|Write a step flow]]
-- **Blocks:** [[reference/blocks/base/constant|Number]], [[reference/blocks/math/random_number|Random Number]], [[reference/blocks/base/from_series|From series]]
+- **Blocks:** [[reference/blocks/base/constant|Constant]], [[reference/blocks/math/random_number|Random Number]], [[reference/blocks/base/from_series|From series]]

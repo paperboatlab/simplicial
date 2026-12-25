@@ -29,7 +29,7 @@ Double-click the subsystem to go inside.
 
 The path at the top left says where you are, *Flow › Subsystem*. Click the last word of it to give the subsystem a name, for example *Speed controller*.
 
-The pills **In 1**, **In 2** and **Out 1** are its ports. Double-click a pill to name it: *Wanted*, *Measured*, *Voltage*. The names appear on the block outside. The ports stand there in the same order as the pills stand inside, from top to bottom. If one pill lies on top of another, drag it down.
+The pills **In 1**, **In 2** and **Out 1** are its ports. Double-click a pill to name it: *Wanted*, *Measured*, *Voltage*. The names appear on the block outside. The ports stand there in the same order as the pills stand inside, from top to bottom.
 
 {kbd}`Alt ↑`, {kbd}`Esc` or a click on *Flow* takes you back up. You can put a subsystem inside another one and go as deep as you like.
 

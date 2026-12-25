@@ -5,7 +5,7 @@
   "flow": {
     "flow": "signal",
     "nodes": [
-      {"id":"matrix","type":"matrix_constant","params":{"values":"1 2; 3 4"},"pos":[0,0]},
+      {"id":"matrix","type":"constant","params":{"form":"matrix","value":"1 2; 3 4"},"pos":[0,0]},
       {"id":"what","type":"type_of","params":{},"pos":[150,0]},
       {"id":"shown","type":"display","params":{},"pos":[300,0]}
     ],

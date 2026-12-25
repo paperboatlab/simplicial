@@ -288,6 +288,75 @@ test("the package opened again shows its page over the open flow, which is first
   }
 });
 
+test("the window's own package exported again opens without a question; another copy of it is told apart", {
+  skip,
+  timeout: 300_000,
+}, async () => {
+  const tmp = tempDir("page-exported");
+  const sv = new Services();
+  const { hub } = makeHub(tmp, sv.env(tmp));
+  const env = sv.env(tmp, hubCli(tmp, [{ id: hubId, name: HUB, path: hub }]));
+  const pack = (file: string, k: number) => packStation(tmp, path.join(hub, file), sv.env(tmp), k);
+  let web = 0;
+  try {
+    const scratch = await sv.scratchpad(hub, env);
+    web = await sv.server(hub, env);
+    const page = await (await sv.open(tmp)).newPage();
+    const starts = startRequests(page);
+    await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
+    await switchToPackageFromFiles(page);
+    const region = station(page, "tiny");
+    await region.getByRole("heading", { name: /^tiny/ }).waitFor();
+    const portNow = () => /:(\d+)/.exec(new URL(page.url()).searchParams.get("station") ?? "")?.[1];
+    const question = page.getByRole("dialog", { name: "Another station" });
+    /** Pick a file in the hub's picker. */
+    const pick = async (file: string) => {
+      await page.keyboard.press(shortcut("o"));
+      const picker = page.getByRole("dialog", { name: /^Open a flow or a station/ });
+      await picker.locator(`[data-path="${file}"]`).click();
+      await picker.getByRole("button", { name: "Open", exact: true }).click();
+    };
+    const moved = async (from: string | undefined) => {
+      await waitFor(
+        "the new export's host, or the question",
+        async () => (await question.count()) > 0 || (!!portNow() && portNow() !== from),
+        60_000,
+      );
+      assert.equal(await question.count(), 0, "no question: it is the station the window works on");
+    };
+    // the package again, exported anew: its page, on a host of the new file
+    const first = portNow();
+    pack("stations/tiny.pst", 2);
+    await pick("stations/tiny.pst");
+    await moved(first);
+    await region.getByRole("heading", { name: /^tiny/ }).waitFor();
+    assert.equal(starts.length, 2, "the new file starts");
+    // and a flow on it, after one more export
+    const second = portNow();
+    pack("stations/tiny.pst", 3);
+    await pick("flows/speed-loop.psf");
+    await moved(second);
+    await page.locator(".pg-flow .sum", { hasText: "speed-loop.psf" }).waitFor();
+    // the block of the station's object can't be deleted, nor its object on the Station: Delete says only that
+    await page.locator(".react-flow__node", { hasText: "tiny-1" }).first().click();
+    const why = page.locator(".selection-dialog span", { has: page.getByRole("button", { name: "Delete" }) }).last();
+    assert.equal(await why.getAttribute("title"), "Linked blocks come from the station and stay with its objects");
+    // another copy of the same version is another station: the question says which is which
+    pack("bench/tiny.pst", 4);
+    await page.keyboard.press("Escape");
+    await pick("bench/tiny.pst");
+    await question.waitFor();
+    assert.match(
+      await question.innerText(),
+      /works on tiny 0\.1\.0 \(stations\/tiny\.pst\)\. Switch it to tiny 0\.1\.0 \(bench\/tiny\.pst\) to see its page/,
+    );
+    await question.getByRole("button", { name: "Cancel" }).click();
+  } finally {
+    await sv.end(`http://127.0.0.1:${web}`, env, tmp);
+    removeTemp(tmp);
+  }
+});
+
 test("a new flow saved in a hub with two packages of its station's name says which one it is on (#657)", {
   skip,
   timeout: 240_000,

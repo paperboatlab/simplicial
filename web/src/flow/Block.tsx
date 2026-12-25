@@ -7,6 +7,7 @@ import {
   BlockCard,
   CompactBlock,
   Glyph,
+  MatrixCells,
   ParamRow,
   PortHandle,
   captionValue,
@@ -18,14 +19,16 @@ import {
   usePortsMeasured,
 } from "@paperboatlab/ui/canvas";
 import { Position, useReactFlow, useStore, type NodeProps } from "@xyflow/react";
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useContext, useLayoutEffect, useRef, useState } from "react";
 import { runWord } from "../engine.ts";
 import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
+import { hasOwnParams, toForm } from "./forms.ts";
 import { ConnectorsContext, IconWires, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
+import { PortsRow } from "./PortsRow.tsx";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
 import { SeriesParams } from "./SeriesParams.tsx";
 
@@ -165,19 +168,41 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
     </>
   );
 
-  const row = (p: ParamDef) => (
-    <ParamRow
-      key={p.id}
-      def={p}
-      value={params[p.id]}
-      disabled={missing || !!lock}
-      computed={valueOf(params[p.id])}
-      vars={vars.hints}
-      lines={!def.inputs.length && !def.outputs.length} // a Note: words to read, whole
-      onChange={(v) => setParam(p.id, v)}
-      onBound={() => setBound((b) => (b === p.id ? null : p.id))}
-    />
-  );
+  // The kind of value a block holds (Constant's): the other rows are that kind's own, so they change with it.
+  const typed = hasOwnParams(data.def);
+  const portTexts = [def.ports_from, def.inputs_from, def.outputs_from, def.series_from];
+  const row = (p: ParamDef) => {
+    const Row = p.type === "text" && portTexts.includes(p.id) ? PortsRow : ParamRow;
+    const kind = typed && p.id === "form";
+    // the value its plate shows: a text on as many lines as it needs, a matrix with its cells under its rows
+    const shown = def.view?.shows === p.id;
+    const note = !def.inputs.length && !def.outputs.length; // words to read, whole
+    return (
+      <Fragment key={p.id}>
+        <Row
+          def={p}
+          label={kind ? "type" : undefined}
+          value={params[p.id]}
+          disabled={missing || !!lock}
+          computed={valueOf(params[p.id])}
+          vars={vars.hints}
+          lines={shown || note}
+          onChange={(v) =>
+            kind ? updateNodeData(id, { params: toForm(data.def, params, String(v), vars.list) }) : setParam(p.id, v)
+          }
+          onBound={() => setBound((b) => (b === p.id ? null : p.id))}
+        />
+        {shown && p.type === "matrix" && (
+          <MatrixCells
+            label={p.id}
+            value={params[p.id]}
+            disabled={missing || !!lock}
+            onChange={(v) => setParam(p.id, v)}
+          />
+        )}
+      </Fragment>
+    );
+  };
 
   const card = (
     <BlockCard
@@ -198,7 +223,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
         gone
           ? `This station has no "${def.type}" block: its params and wires are kept. Replace or delete it.`
           : def.linked
-            ? `Linked to station object ${id}: set its properties, or remove it, on the Station`
+            ? `Linked to station object ${id}: set its properties on the Station`
             : undefined
       }
       glyph={def.view?.glyph && !def.view.icon ? <Glyph name={captionValue(def.view.glyph, params)} /> : undefined}

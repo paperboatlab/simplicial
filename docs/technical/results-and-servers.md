@@ -40,6 +40,7 @@ The page tells its station which run it shows, in `results` of the message `flow
 
 - **Every sample is written as it was computed.** Nothing is left out or rounded. The tables reach the disk at least every 100 ms while samples come in, so a crash costs no more than that.
 - **A number is written in one way only,** the shortest one that reads back as the same number. The same run therefore gives the same bytes, also when Julix has run the flow and `save_results` has written the file.
+- **Secrets are taken out where the library writes.** What looks like a key, a token or a password becomes `[removed]` in `parameters.csv`, `log.csv` and the settings of the solver, and a last line in the log counts them. A source file with a private key or a token of a known service in it is listed with its hash and not copied. The tables and `run.json` have every text as it was in the run.
 - **`guaranteed = true` in the manifest is a promise** that the run gives the same numbers on every computer. It stands there when a [[technical/station-modules|station module]] computed the run and nothing reached it from outside while it ran: no variable from Julix, no changed value, and no key that a block listens to.
 
 The engine writes with `paperboat::pbr`, the C++ library for results files. Its code lives in Paperboat's repository in `src/pbr`. The build fetches it at the commit `PAPERBOAT_PBR_COMMIT`, which stands in `engine/cmake/pins.cmake`. The Paperboat guide shows how to [read and write such files in C++](pb:paperboat/develop/results#read-and-write-in-c).

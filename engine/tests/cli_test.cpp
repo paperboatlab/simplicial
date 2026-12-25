@@ -31,6 +31,7 @@
 #include "../tools/paperboat_tui.hpp"
 #include "stand_in_paperboat.hpp"
 #include <nlohmann/json.hpp>
+#include <toml++/toml.hpp>
 
 using Catch::Matchers::ContainsSubstring;
 namespace core = paperboat::core;
@@ -758,6 +759,58 @@ TEST_CASE("StationManager check_station handles toolkit = ['__all__'] importing 
   CHECK(res.block_count > 20);  // Imports all built-in packages
 
   fs::remove_all(tmp_dir, ec);
+}
+
+// Several unpacked stations of one name: the highest version, of one version the one unpacked last, and a line says it.
+TEST_CASE("a station's name means its highest unpacked version, then the last unpacked, and says which (#858)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_names_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path cli = tk::find_repo_root() / "bin" / "simplicial",
+                 stations = root / "home" / ".paperboat" / "stations";
+  const auto unpacked = [&](const std::string& folder, const std::string& version, int ago) {
+    fs::create_directories(stations / folder);
+    std::ofstream(stations / folder / "station.toml") << "[station]\nformat = 0\nname = \"tank\"\nversion = \""
+                                                      << version << "\"\nlanguage = \"python\"\nrun = \"station.py\"\n";
+    std::ofstream(stations / folder / "station.py") << "";
+    std::ofstream(stations / folder / ".pst-stamp.json") << "{}";
+    fs::last_write_time(stations / folder / ".pst-stamp.json",
+                        fs::file_time_type::clock::now() - std::chrono::hours(ago));
+  };
+  const auto ask = [&](std::vector<std::string> words) {
+    words.insert(words.begin(), {"sh", cli.string()});
+    return core::ProcessRunner::run_sync(words, root,
+                                         {{"HOME", (root / "home").string()},
+                                          {"PAPERBOAT_HOME", (root / "home" / "paperboat").string()},
+                                          {"PAPERBOAT_BIN", "false"}});
+  };
+  // tank.pst's folder has the very name, and the older version
+  unpacked("tank", "0.1.0", 0);
+  unpacked("tank-0.2.0", "0.2.0", 3);
+  auto r = ask({"build", "tank"});
+  CHECK_THAT(r.stdout_text, ContainsSubstring("tank-0.2.0 is a Python station"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("tank 0.2.0; 0.1.0 is here too"));
+  // the same version twice: the one unpacked last
+  unpacked("tank-again", "0.2.0", 1);
+  r = ask({"build", "tank"});
+  CHECK_THAT(r.stdout_text, ContainsSubstring("tank-again is a Python station"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("tank 0.2.0; an earlier 0.2.0 and 0.1.0 are here too"));
+  // a folder's own name still means that folder
+  r = ask({"build", "tank-0.2.0"});
+  CHECK_THAT(r.stdout_text, ContainsSubstring("tank-0.2.0 is a Python station"));
+  CHECK(r.stderr_text.find("here too") == std::string::npos);
+  // the list shows the one the name means
+  const auto list = nlohmann::json::parse(ask({"station", "list", "--json"}).stdout_text);
+  const auto tank = std::ranges::find_if(list, [](const auto& s) { return s["name"] == "tank"; });
+  REQUIRE(tank != list.end());
+  CHECK(fs::path((*tank)["dir"].template get<std::string>()).filename() == "tank-again");
+  // one whose station.toml is refused has no name to be found by: its folder still is, so that the refusal gets said
+  fs::create_directories(stations / "vat-0.1.0");
+  std::ofstream(stations / "vat-0.1.0" / "station.toml") << "[station]\nname = \"vat\"\nlanguage = \"python\"\n";
+  std::ofstream(stations / "vat-0.1.0" / "station.py") << "";
+  r = ask({"build", "vat"});
+  CHECK_THAT(r.stdout_text, ContainsSubstring("vat-0.1.0 is a Python station"));
+  fs::remove_all(root, ec);
 }
 
 TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes build junk") {
@@ -1871,7 +1924,7 @@ TEST_CASE(
   const fs::path bin = fake_paperboat(root / "bin", "build");
   ::setenv("PAPERBOAT_BIN", bin.c_str(), 1);
   std::vector<std::string> lines;
-  const auto packed = core::StationManager::pack_station(src, pkg, /*fast=*/true, {}, false,
+  const auto packed = core::StationManager::pack_station(src, pkg, /*fast=*/true, {},
                                                          [&](const std::string& line) { lines.push_back(line); });
   ::unsetenv("PAPERBOAT_BIN");
   for (const auto& e : packed.errors) UNSCOPED_INFO(e);
@@ -3104,6 +3157,35 @@ TEST_CASE("every command in the table is in the help menu and the prompt's help"
   }
 }
 
+// `paperboat <name>` runs the words of commands.toml through bin/simplicial as they are typed.
+TEST_CASE("every command commands.toml gives paperboat is one the program knows, and run's --time takes no value") {
+  const fs::path cli = find_cli(), root = tk::find_repo_root();
+  REQUIRE(fs::is_regular_file(cli));
+  std::map<std::string, std::vector<std::string>> known;  // a command, its subcommands
+  for (const auto& c :
+       nlohmann::json::parse(core::ProcessRunner::run_sync({cli.string(), "commands", "--json"}).stdout_text))
+    known[c["name"]] = c.value("subcommands", std::vector<std::string>{});
+  const toml::table file = toml::parse_file((root / "commands.toml").string());
+  const toml::array* commands = file["command"].as_array();
+  REQUIRE(commands);
+  int seen = 0;
+  for (const auto& entry : *commands) {
+    const auto& c = *entry.as_table();
+    const std::string name = c["name"].value_or(""), args = c["args"].value_or("");
+    INFO("command: " << name);
+    ++seen;
+    if (name == "run") CHECK(args.find("--time <") == std::string::npos);
+    // these two bin/simplicial spells itself, as the engine's `stations` and `toolkit list`
+    if (name == "station list" || name == "toolkit blocks") continue;
+    const auto space = name.find(' ');
+    const auto found = known.find(name.substr(0, space));
+    REQUIRE(found != known.end());
+    if (space != std::string::npos)
+      CHECK(std::ranges::find(found->second, name.substr(space + 1)) != found->second.end());
+  }
+  CHECK(seen > 10);
+}
+
 TEST_CASE("the version and the usage paperboat shows name simplicial and every option of a headless run") {
   const fs::path cli = find_cli();
   REQUIRE(fs::is_regular_file(cli));
@@ -3366,6 +3448,24 @@ TEST_CASE("Installed package discovers sibling scratchpad binary when engine/scr
   CHECK((*it)["dir"] == fs::weakly_canonical(installed_wb).string());
 
   fs::remove_all(prefix, ec);
+}
+
+TEST_CASE("the station list keeps a gap after a long name") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const fs::path home = fs::temp_directory_path() / ("pb_long_name_" + std::to_string(getpid()));
+  fs::remove_all(home);
+  const std::string name = "two-tank-level-control-rig";  // longer than the column used to be
+  const fs::path dir = home / ".paperboat" / "stations" / name;
+  fs::create_directories(dir);
+  std::ofstream(dir / "station.toml") << "[station]\nformat = 0\nname = \"" + name +
+                                             "\"\nversion = \"0.1.0\"\nlanguage = \"python\"\nrun = \"station.py\"\n";
+  std::ofstream(dir / "station.py") << "import paperboat_runtime as pb\n";
+
+  const auto listed = core::ProcessRunner::run_sync({cli.string(), "stations"}, home, {{"HOME", home.string()}});
+  REQUIRE(listed.ok());
+  CHECK(listed.stdout_text.find(name + "  python") != std::string::npos);
+  fs::remove_all(home);
 }
 
 TEST_CASE("a detached run's log is its own: never written through a planted link, nor readable by others (#176)") {

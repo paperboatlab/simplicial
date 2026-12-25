@@ -19,11 +19,12 @@ Names in braces, such as `{name}`, stand for what the message fills in. These ar
 
 | About | Messages |
 | --- | --- |
-| The station | [It can't start](messages.md#simplicial.msg.station-not-started), [it starts with your first run](messages.md#simplicial.msg.station-waits), [its files have changed](messages.md#simplicial.msg.station-changed), [it is lost](messages.md#simplicial.msg.station-lost), [another scratchpad uses its port](messages.md#simplicial.msg.other-scratchpad) |
+| The station | [It can't start](messages.md#simplicial.msg.station-not-started), [it starts with your first run](messages.md#simplicial.msg.station-waits), [the station of a folder waits](messages.md#simplicial.msg.folder-station-waits), [its files have changed](messages.md#simplicial.msg.station-changed), [it is lost](messages.md#simplicial.msg.station-lost), [another scratchpad uses its port](messages.md#simplicial.msg.other-scratchpad) |
 | Opening a flow | [Its station has another version](messages.md#simplicial.msg.flow-other-version), [some of its changes don't fit](messages.md#simplicial.msg.flow-misfits), [it opened without a station](messages.md#simplicial.msg.flow-without-station) |
 | Runs | [The run failed](messages.md#simplicial.msg.run-failed), [a toolkit is missing](messages.md#simplicial.msg.missing-toolkits), [the results aren't kept any more](messages.md#simplicial.msg.results-gone) |
 | Subsystems | [The file isn't found](messages.md#simplicial.msg.subsystem-missing), [it was moved](messages.md#simplicial.msg.subsystem-moved), [it has changed](messages.md#simplicial.msg.subsystem-changed) |
 | Saving | [The file can't be saved](messages.md#simplicial.msg.not-saved), [the flow is in an example](messages.md#simplicial.msg.example-read-only), [the folder isn't open](messages.md#simplicial.msg.not-this-folder) |
+| Deleting and the trash | [The file can't go there](messages.md#simplicial.msg.file-refused), [it isn't there any more](messages.md#simplicial.msg.file-gone), [it has left the trash](messages.md#simplicial.msg.not-in-trash) |
 | Shared hubs | [Only the host can do that](messages.md#simplicial.msg.host-only), [somebody stopped your run](messages.md#simplicial.msg.your-run-stopped), [your change counts for the next run](messages.md#simplicial.msg.next-run) |
 
 ## All messages

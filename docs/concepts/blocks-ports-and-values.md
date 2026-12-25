@@ -14,8 +14,8 @@ An input without a wire reads 0. A Sum with one of its two wires missing passes 
 | --- | --- | --- |
 | Number | A speed, a voltage. On and off are 1 and 0 | Most blocks |
 | Vector | Several numbers in a fixed order: the speeds of two wheels | [[reference/blocks/base/mux\|Mux]] |
-| Matrix or table | Rows of numbers: the points of an outline | [[reference/blocks/math/matrix_constant\|Matrix]], [[reference/blocks/list/points\|Points]] |
-| Text | The name of a recipe | [[reference/blocks/base/text\|Text]], [[reference/blocks/string/format\|Format]] |
+| Matrix or table | Rows of numbers: the points of an outline | [[reference/blocks/base/constant\|Constant]], [[reference/blocks/list/points\|Points]] |
+| Text | The name of a recipe | [[reference/blocks/base/constant\|Constant]], [[reference/blocks/string/format\|Format]] |
 | Something only its toolkit understands | A camera picture | Blocks of that toolkit |
 
 The ports of a [[guides/write/write-a-step-flow|step flow]] are different: a wire between them carries no value, but says which block has its turn next.

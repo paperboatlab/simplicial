@@ -142,7 +142,7 @@ camera = { eye = [1.6, 1.3, 2.2], target = [0, 0.45, 0] }
 
 Start the station with `paperboat run tank`, choose **tank** in the window and press {kbd}`Ctrl R`. The water rises quickly at first, then slower and slower. After two minutes it stands at 0.81 m, where as much runs out as comes in.
 
-Now set the Number to `0.4` and run again. Half the water gives a quarter of the level, 0.20 m, because the outflow grows with the square root of the level:
+Now set the Constant to `0.4` and run again. Half the water gives a quarter of the level, 0.20 m, because the outflow grows with the square root of the level:
 
 ![[guides/stations/fill.csv]]
 
@@ -176,7 +176,7 @@ A package belongs to your computer, not to the station. Whoever gets the station
 
 ## Find a mistake
 
-When the code fails, the run stops. The Console names the block and the reason, for example *valve: KeyError: key "openning" not found*. A mistake in the writing of the file ends the station as it starts, and the terminal shows the place:
+When the code fails, the run stops. The Console names the block and the reason, for example *valve: KeyError: key "openning" not found*, and the terminal the file and the line, such as `station.jl:41`. When a bracket or an `end` is missing, the station doesn't start, and the terminal shows the place:
 
 ```text
 [tank] error: ParseError:
@@ -201,7 +201,7 @@ When the code fails, the run stops. The Console names the block and the reason, 
 
 - A block that remembers something from one step to the next, such as the last input, is a `mutable struct`. Every run starts with new blocks.
 - `step` and `read` are the station's own functions in this file. To read a text file, write `Base.read`.
-- A long station can be several files. `Base.include(@__MODULE__, joinpath(@__DIR__, "pumps.jl"))` reads `pumps.jl` from the station's folder.
+- A long station can be several files. `include("pumps.jl")` reads the file `pumps.jl` that lies beside the one with this line. All of them have to be in the station's folder.
 - In place of a box, the scene can draw a real part from an STL file or another CAD export: [[guides/stations/draw-a-cad-part|Draw a CAD part]].
 
 ## Troubleshooting
@@ -216,7 +216,7 @@ When the code fails, the run stops. The Console names the block and the reason, 
 | *valve gives "flwo", an output that its definition doesn't have (flow?)* | `step` returns a name that isn't among the outputs. The word in brackets is the nearest one. |
 | The level stays 0 | `read` returns a name that isn't among the outputs of the tank's block. Compare the spelling. |
 | *Package … not found in current path* | Add the package with `paperboat addon add`. `Pkg.add` doesn't reach the station. |
-| *`include` not defined* | Use the line with `Base.include` from the tips. |
+| *`include` not defined* | Your Paperboat is older than your Simplicial. [Update it](pb:paperboat/guides/install/update). |
 | *Read-only file system* | The code can read the files of the station's folder, and write none. |
 | The text of `println` doesn't appear | It goes to the log of the runtime. Use `PaperboatRuntime.log`. |
 

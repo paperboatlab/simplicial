@@ -12,6 +12,8 @@ Double-click an empty spot of the Flow, or press {kbd}`/`, and type the name of 
 
 The search knows other words too: `limit` finds the Saturation, which keeps a signal between a minimum and a maximum. Under the list you read what the chosen block does, and you see its ports.
 
+For a value of your own, type `number`, `text`, `matrix` or `boolean`. Each of these rows adds a [[reference/blocks/base/constant|Constant]] of that type. A number that you type has a row too: **Number 6** adds a Constant with the value 6.
+
 To look through all the blocks, press **Add block** at the top of the Flow. The **Block library** has a card for each one, sorted by *toolkit*, a set of blocks on one subject. Press {kbd}`Enter` to add the chosen block, or drag its card onto the canvas.
 
 > [!note] Picture: simplicial-add-and-wire-blocks-library
@@ -81,6 +83,7 @@ A card that you drop near a free port is wired to that port in the same way.
 | Problem | Cause and fix |
 | --- | --- |
 | The wire doesn't join the port | The two ports carry different things. Hold the wire over the port and read why, for example *joins a step port to a signal port*. [[concepts/blocks-ports-and-values\|Blocks, ports and values]] says which kinds go together. |
+| *joins a text port to a signal port* | The wire carries a text, and the input takes a number. Put a [[reference/blocks/base/to_number\|To Number]] between them. A flow with such a wire doesn't run until you do. |
 | *Nothing matches* in the search | Try a shorter word, or look through the Block library. The block may belong to a toolkit that isn't installed: [[guides/run/install-toolkits\|Install a toolkit]]. |
 
 ## See also

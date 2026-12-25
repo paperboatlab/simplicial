@@ -264,6 +264,8 @@ A `.pbr` file is a zip archive of plain text:
 | `extensions/simplicial/run.json` | The flow, the objects and the settings as they were, for a replay |
 | `manifest.toml` | What made the run: Simplicial, the station and its toolkits with their versions, the computer, the solver, and the seeds of random blocks. It also lists all other parts |
 
+What looks like a key, a token or a password is written as `[removed]` in `parameters.csv` and `log.csv`, and the last line of `log.csv` says how many there were. The flow in `run.json` keeps its texts as they are.
+
 The table of the motor begins to move after the first second:
 
 ```text

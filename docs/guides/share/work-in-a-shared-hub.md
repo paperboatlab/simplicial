@@ -17,7 +17,7 @@ The host shares the hub with one command and leaves it running:
 ```text
 $ paperboat share ~/Documents/paperboat/"Furuta Lab"
 Shared hub http://127.0.0.1:30470/h/h_my0nhgz65d3f7adb/
-Developer code <five groups of five letters>
+Developer code <five groups of five letters and digits>
 ```
 
 Each guest opens the address, types the code and a name, and clicks a flow. A guest at another computer reaches the address through an SSH tunnel. The Paperboat guide goes through both sides, step by step: [Share a hub](pb:paperboat/guides/hubs/share).
@@ -57,7 +57,7 @@ What a guest chooses in **Settings** counts in that guest's browser alone.
 
 | Problem | Cause and fix |
 | --- | --- |
-| *Can't start tank* · *422* | The station is written in Python or Julia. Run its flows on the host's computer. |
+| *Can't start tank* · *Guests can start only a C++ station packed with WebAssembly…* | The station is written in Python or Julia. The host can run its flows, on the host's own computer. |
 | *cart-pole is an unpackaged station* | The station is a folder. The host packs it with the command in the message, `paperboat pack stations/cart-pole`. |
 | *Only the host can install or remove toolkits* | The host installs the toolkit, and restarts the station if it is running. |
 | The host reads *Can't save motor-speed.psf* | A guest has changed the flow. Open it again and press **Edit live**, or work at the shared address, as described above. |

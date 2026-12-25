@@ -416,7 +416,7 @@ TEST_CASE("a shared station's people hear of Paperboat's toolkits, the hub's own
   daemon.say(changed("added", {"thesis", "control"}));
   const auto news = ada.next({"toolkits.status"}, 15s);
   REQUIRE(news);
-  const json control = {{"name", "control"}, {"version", "1.2.3"}};
+  const json control = {{"kind", "toolkit"}, {"name", "control"}, {"version", "1.2.3"}};
   CHECK(
       news->at("changed") ==
       json{{"added", json::array({control})}, {"removed", json::array()}, {"package", nullptr}, {"from", "launcher"}});

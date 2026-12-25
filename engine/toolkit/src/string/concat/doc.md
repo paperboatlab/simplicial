@@ -31,4 +31,4 @@ The display shows *motor-7*.
 
 ## See also
 
-- **Blocks:** [[format]], [[split]], [[to_text]], [[text]]
+- **Blocks:** [[format]], [[split]], [[to_text]], [[constant]]

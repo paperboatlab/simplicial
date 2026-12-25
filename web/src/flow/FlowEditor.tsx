@@ -39,7 +39,7 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from "react";
-import type { BlockDef, Connectors, ToolkitStatus } from "../protocol.ts";
+import type { BlockDef, Connectors, ParamValue, ToolkitStatus } from "../protocol.ts";
 import { FlowPeers, type Room } from "./FlowPeers.tsx";
 import { Block } from "./Block.tsx";
 import { flipBlock, rotateBlock } from "./blockEdits.ts";
@@ -101,7 +101,7 @@ export type FlowControls = {
   /** Arrange this level and its contents; false when locked or already arranged. */
   arrange: () => boolean;
   /** A new block at a point on the screen (quick add's spot), on the open level. */
-  place: (def: BlockDef, at: { x: number; y: number }) => void;
+  place: (def: BlockDef, at: { x: number; y: number }, params?: Record<string, ParamValue>) => void;
   fit: () => void;
   /** What can be done to the picked blocks, and doing it (Ctrl K). */
   can: Record<BlockAct, boolean>;
@@ -188,6 +188,7 @@ export function FlowEditor({
     shownIds,
     setNodes,
     setEdges,
+    live,
   );
   const { lit, follow, unlit } = useLitWires(edges);
   const { screenToFlowPosition, deleteElements, fitView } = useReactFlow();
@@ -328,8 +329,9 @@ export function FlowEditor({
   };
   const [help, setHelp] = useState(false);
   // Esc is the canvas's while it has something for it: its help, a wire being drawn, a selection, or a level to leave.
-  // Else it is the page's: a run's Stop (pageKeys.ts).
+  // Else it is the page's: a run's Stop (pageKeys.ts). A menu of the selection's own keys closes first, and takes this one.
   const escape = () => {
+    if (document.querySelector(".sel-pop")) return false;
     const { connection, connectionClickStartHandle } = store.getState();
     if (help) setHelp(false);
     else if (connection.inProgress || connectionClickStartHandle) store.setState({ connectionClickStartHandle: null });
@@ -359,10 +361,10 @@ export function FlowEditor({
     active,
   );
 
-  const place = (def: BlockDef, screen: { x: number; y: number }) => {
+  const place = (def: BlockDef, screen: { x: number; y: number }, params?: Record<string, ParamValue>) => {
     if (lock) return;
     const at = screenToFlowPosition(screen);
-    setNodes((ns) => withBlock(ns, def, { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 }, level, live)[0]);
+    setNodes((ns) => withBlock(ns, def, { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 }, level, live, params)[0]);
   };
   controls.current = {
     copy: () => void copySelected(false),
@@ -645,9 +647,11 @@ function DropHint({ hint, rel }: { hint: Hint; rel: (x: number, y: number) => { 
             </svg>
           );
         })()}
-      <span className="drop-label" style={{ left: at.x + 14, top: at.y + 18 }}>
-        {hint.label}
-      </span>
+      {/* beside the pointer, or as near as the canvas has room for all of it */}
+      <div className="drop-says" style={{ top: `min(${at.y + 18}px, 100% - 24px)` }}>
+        <i style={{ flexBasis: at.x + 14 }} />
+        <span className="drop-label">{hint.label}</span>
+      </div>
     </div>
   );
 }

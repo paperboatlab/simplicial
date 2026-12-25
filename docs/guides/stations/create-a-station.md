@@ -90,6 +90,8 @@ paperboat open demo/loud.psf
 
 It uses the station that runs in your terminal. If none does, it starts one.
 
+You can also do without the terminal. Press {kbd}`Ctrl Shift O` and choose the folder `demo`: the window goes to its station. After you changed the code, a notification asks for it with **Start station**, because Simplicial never runs new code by itself. If the code has a mistake, the window gives the reason, and **Show log** has the rest.
+
 ## Tips
 
 - Every new station gets the port 51312, and a station that starts there stops the one before. To run two at the same time, give one of them another `port` in `station.toml`, from 51302 to 51311.

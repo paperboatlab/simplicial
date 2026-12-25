@@ -28,4 +28,4 @@ The display shows 6: the field has an area of 6 m².
 
 ## See also
 
-- **Blocks:** [[matrix_constant]], [[inverse]], [[solve]], [[size]]
+- **Blocks:** [[constant]], [[inverse]], [[solve]], [[size]]

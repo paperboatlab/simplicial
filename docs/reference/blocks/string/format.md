@@ -63,4 +63,4 @@ One input for each placeholder in `template`. With its default:
 
 ## See also
 
-- **Blocks:** [[reference/blocks/string/concat|Concat]], [[reference/blocks/base/text|Text]], [[reference/blocks/base/to_text|To Text]], [[reference/blocks/step/say|Say]]
+- **Blocks:** [[reference/blocks/string/concat|Concat]], [[reference/blocks/base/constant|Constant]], [[reference/blocks/base/to_text|To Text]], [[reference/blocks/step/say|Say]]

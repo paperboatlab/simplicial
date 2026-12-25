@@ -2,7 +2,7 @@
 
 Put texts together, cut them, search them and change their letters.
 
-Text travels on a wire like a number does. Use it to write a line for the Console or a report, to read a line that a device or a file sends, and to choose a branch by a word.
+Text travels on a wire like a number does. Use it to write a line for the Console or a report, to read a line that a device or a file sends, and to choose a branch by a word. A [[reference/blocks/base/constant|Constant]] with the type **text** holds one that you type.
 
 [[reference/blocks/string/format|Format]] fills values into a sentence, and [[reference/blocks/string/concat|Concat]] joins values one after the other. Both take numbers too, and turn them into text. [[reference/blocks/string/split|Split]] takes a line apart, and gives the numbers in it as a vector.
 
@@ -55,4 +55,4 @@ Text travels on a wire like a number does. Use it to write a line for the Consol
 ## Related information
 
 - **Topics:** [[concepts/blocks-ports-and-values|Blocks, ports and values]], [[guides/write/write-a-step-flow|Write a step flow]]
-- **Blocks:** [[reference/blocks/base/text|Text]], [[reference/blocks/base/to_number|To Number]], [[reference/blocks/base/to_text|To Text]], [[reference/blocks/step/say|Say]]
+- **Blocks:** [[reference/blocks/base/constant|Constant]], [[reference/blocks/base/to_number|To Number]], [[reference/blocks/base/to_text|To Text]], [[reference/blocks/step/say|Say]]

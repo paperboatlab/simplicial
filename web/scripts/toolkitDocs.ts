@@ -56,7 +56,8 @@ export type CatalogBlock = {
   feedthrough?: boolean;
   elementwise?: boolean;
   flows?: string[];
-  forms?: { name: string; inputs: CatalogPort[]; outputs: CatalogPort[] }[];
+  /** `params`, `view`: what a form has beside the block's own (Constant's `value`, in each type it holds). */
+  forms?: { name: string; inputs: CatalogPort[]; outputs: CatalogPort[]; params?: CatalogParam[]; view?: unknown }[];
   view?: unknown;
 };
 export type Catalog = { blocks: CatalogBlock[] };
@@ -105,7 +106,7 @@ export type Files = Map<string, string>;
 /** A toolkit's own blocks only: the catalog of a descriptor importing `name` also lists what every flow has (`group`'s
  *  inport and outport), documented with their own toolkit. */
 export const blocksOf = (t: Toolkit) => t.catalog.blocks.filter((b) => (b.group ?? t.name) === t.name);
-/** By the name people read, which isn't always the type: Number is `constant`. */
+/** By the name people read, which isn't always the type: Zero-pole-gain is `zpk`. */
 const byName = (blocks: CatalogBlock[]) =>
   blocks.toSorted((a, b) => (title(a).toLowerCase() < title(b).toLowerCase() ? -1 : 1));
 
@@ -156,6 +157,9 @@ export type Options = {
   /** The built-in toolkit of a block that isn't among those the pages are made for: linked to its page in the guide. */
   elsewhere?: (type: string) => string | undefined;
 };
+
+/** A port or a param, and the form of the block it is in, if only that one has it so. */
+type Named = { id: string; form?: string };
 
 /** Makes the pages of `toolkits` for one place, collecting what is wrong with their texts. */
 class Pages {
@@ -251,17 +255,26 @@ class Pages {
       .join("");
   }
 
-  /** The lines of a list by the names they are about, each name of `names` once. */
-  private lines(list: Line[], names: string[], what: string, file: string): Map<string, Line> {
+  /** What a list says of a name in a form of the block: the line for that form, else the one for every form. `there`:
+   *  the names the block has, each in the form it is in; each has one line. */
+  private lines(list: Line[], there: Named[], what: string, file: string): (n: Named) => Line | undefined {
     const by = new Map<string, Line>();
+    const words = ({ id, form }: Named) => code(id) + (form === undefined ? "" : ` in ${code(form)}`);
     for (const l of list)
-      for (const name of l.names) {
-        if (!names.includes(name)) this.problems.push(`${file}: ${what} \`${name}\` isn't one of the block's`);
-        else if (by.has(name)) this.problems.push(`${file}: ${what} \`${name}\` twice`);
-        by.set(name, l);
-      }
-    for (const name of names) if (!by.has(name)) this.missing(file, `${what} \`${name}\` has no text`);
-    return by;
+      for (const id of l.names)
+        for (const form of l.forms ?? [undefined]) {
+          const said = words({ id, form });
+          if (!there.some((n) => n.id === id && (form === undefined || n.form === form)))
+            this.problems.push(`${file}: ${what} ${said} isn't one of the block's`);
+          else if (by.has(said)) this.problems.push(`${file}: ${what} ${said} twice`);
+          by.set(said, l);
+        }
+    const of = (n: Named) => by.get(words(n)) ?? by.get(code(n.id));
+    const any = ({ id }: Named) => list.some((l) => l.names.includes(id));
+    // one that no line is about is missing once, not again in each form
+    for (const n of new Set(there.filter((n) => !of(n)).map((n) => (any(n) ? words(n) : code(n.id)))))
+      this.missing(file, `${what} ${n} has no text`);
+    return of;
   }
 
   private ports(b: CatalogBlock, side: "inputs" | "outputs", text: BlockText, file: string): string[] {
@@ -270,17 +283,19 @@ class Pages {
     // the ports of every form at the default params, each once with the forms that have it; one that a switch shows too
     const shown = [b, ...(b.forms ?? [])].flatMap((f) => [...(f.inputs ?? []), ...(f.outputs ?? [])]);
     const on = Object.fromEntries(shown.flatMap((p) => (p.if ? [[p.if, true]] : [])));
-    const rows: { port: CatalogPort; forms: string[] }[] = [];
-    for (const form of forms) {
+    const all = forms.flatMap((form) => {
       const at = inForm(def, { ...defaults(def), ...on, ...(form === undefined ? {} : { form }) });
-      for (const port of at[side] as CatalogPort[]) {
-        const same = rows.find((r) => r.port.id === port.id && r.port.type === port.type);
-        if (same) same.forms.push(form ?? "");
-        else rows.push({ port, forms: [form ?? ""] });
-      }
-    }
+      return (at[side] as CatalogPort[]).map((port) => ({ id: port.id, port, form }));
+    });
     const what = side === "inputs" ? "input" : "output";
-    const texts = this.lines(text[side], [...new Set(rows.map((r) => r.port.id))], what, file);
+    const texts = this.lines(text[side], all, what, file);
+    const rows: { port: CatalogPort; forms: string[]; line?: Line }[] = [];
+    for (const { id, port, form = "" } of all) {
+      const l = texts({ id, form });
+      const same = rows.find((r) => r.port.id === id && r.port.type === port.type && r.line === l);
+      if (same) same.forms.push(form);
+      else rows.push({ port, forms: [form], line: l });
+    }
     const from =
       side === "inputs"
         ? (b.inputs_from ?? b.ports_from)
@@ -291,11 +306,10 @@ class Pages {
     const size = (p: CatalogPort) =>
       from && p.dimension ? `one for each of ${code("names")}` : String(p.dimension ?? p.components?.length ?? "");
     const alike = (p: CatalogPort, f: string[]) => [p.type, p.unit, size(p), p.if, f.join()].join("|");
-    for (const r of rows) {
-      const l = texts.get(r.port.id);
-      const g = l && groups.find((x) => x.line === l && alike(x.port, x.forms) === alike(r.port, r.forms));
-      if (g) g.ids.push(r.port.id);
-      else groups.push({ ids: [r.port.id], port: r.port, forms: r.forms, line: l });
+    for (const { line: l, port, forms } of rows) {
+      const g = l && groups.find((x) => x.line === l && alike(x.port, x.forms) === alike(port, forms));
+      if (g) g.ids.push(port.id);
+      else groups.push({ ids: [port.id], port, forms, line: l });
     }
     const vector = (p: CatalogPort) => {
       const named = (p.components ?? []).map((c) => c.id + (c.unit ? ` (${c.unit})` : ""));
@@ -342,16 +356,22 @@ class Pages {
   }
 
   private params(b: CatalogBlock, text: BlockText, file: string): string[] {
-    const params = b.params ?? [];
-    const texts = this.lines(
-      text.parameters,
-      params.map((p) => p.id),
-      "parameter",
-      file,
-    );
-    if (!params.length) return [];
-    const values = (p: CatalogParam) => {
-      const note = this.links(texts.get(p.id)?.note ?? "", file);
+    // the block's own, then those of its forms: alike in several forms, they share a row
+    const all: (Named & { param: CatalogParam })[] = [
+      ...(b.params ?? []).map((param) => ({ id: param.id, param })),
+      ...(b.forms ?? []).flatMap((f) => (f.params ?? []).map((param) => ({ id: param.id, param, form: f.name }))),
+    ];
+    const texts = this.lines(text.parameters, all, "parameter", file);
+    if (!all.length) return [];
+    const rows: { param: CatalogParam; forms: string[]; line?: Line }[] = [];
+    for (const { id, param, form } of all) {
+      const l = texts({ id, form });
+      const same = rows.find((r) => r.line === l && JSON.stringify(r.param) === JSON.stringify(param));
+      if (same && form !== undefined) same.forms.push(form);
+      else rows.push({ param, forms: form === undefined ? [] : [form], line: l });
+    }
+    const values = ({ param: p, line: l }: (typeof rows)[number]) => {
+      const note = this.links(l?.note ?? "", file);
       const kind =
         p.type === "enum"
           ? (p.options ?? []).map(code).join(", ")
@@ -370,20 +390,21 @@ class Pages {
         : p.default === undefined || p.default === ""
           ? "empty"
           : code(String(p.default));
-    const columns: [string, (p: CatalogParam) => string][] = [
-      ["Parameter", (p) => code(p.id)],
-      ["Only with", (p) => (p.if ? `${code(p.if)} on` : "")],
+    const columns: [string, (r: (typeof rows)[number]) => string][] = [
+      ["Parameter", (r) => code(r.param.id)],
+      ["Form", (r) => r.forms.map(code).join(", ")],
+      ["Only with", (r) => (r.param.if ? `${code(r.param.if)} on` : "")],
       ["Values", values],
-      ["Default", byDefault],
-      ["Unit", (p) => md(p.unit ?? "")],
-      ["Description", (p) => this.links(texts.get(p.id)?.text ?? "", file)],
+      ["Default", (r) => byDefault(r.param)],
+      ["Unit", (r) => md(r.param.unit ?? "")],
+      ["Description", (r) => this.links(r.line?.text ?? "", file)],
     ];
-    const used = columns.filter(([, of]) => params.some((p) => of(p)));
+    const used = columns.filter(([, of]) => rows.some((r) => of(r)));
     return [
       "## Parameters",
       table(
         used.map((c) => c[0]),
-        params.map((p) => used.map((c) => c[1](p))),
+        rows.map((r) => used.map((c) => c[1](r))),
       ),
     ];
   }

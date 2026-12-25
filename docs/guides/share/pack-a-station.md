@@ -13,7 +13,7 @@ name = "tank"
 version = "0.1.0"
 ```
 
-Raise the version when you pass on a new state of the station. A flow remembers the version it was made with, and the versions of a station can lie side by side on one computer.
+Raise the version when you pass on a new state of the station. A flow remembers the version it was made with, and the versions of a station can lie side by side on one computer. In a terminal, the name alone means the newest: `paperboat run tank` says *tank 0.2.0; 0.1.0 is here too*.
 
 ## Pack it
 
@@ -64,7 +64,7 @@ From then on the station is installed on their computer. The Launcher lists it o
 | *cannot pack: station verification failed* | The line below it says why, such as a file that is missing. |
 | Packing a C++ station stops | Paperboat needs Podman or Docker to compile it. The terminal says what is missing. |
 | On the other computer: *No module named 'numpy'* | The package isn't there. Add it with `paperboat addon add python-package numpy`. |
-| Your own flow runs with old code | You opened your package once, and its installed copy comes before your folder. Uninstall it in the Launcher. |
+| `paperboat run tank` runs old code | From another folder, the name means the package that you opened once. Type the path of your folder, or uninstall the package in the Launcher. |
 
 ## See also
 

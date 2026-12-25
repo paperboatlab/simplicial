@@ -31,4 +31,4 @@ The display shows a matrix of two rows, 2 and 1: a coffee costs 2 € and a tea 
 
 ## See also
 
-- **Blocks:** [[inverse]], [[matrix_constant]], [[multiply]], [[determinant]]
+- **Blocks:** [[inverse]], [[constant]], [[multiply]], [[determinant]]

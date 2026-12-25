@@ -43,7 +43,7 @@ These commands are in Simplicial's menus too, and they do the same in every app.
 | **File › Close file** | {kbd}`Ctrl W` | Closes the flow and shows the station's page |
 | **File › Close folder**, **Close hub** | | Leaves the folder or the hub. Its files stay |
 | **File › Settings…** | {kbd}`Ctrl ,` | Opens the [[reference/settings\|settings]] |
-| **View › Show files** | {kbd}`Ctrl Shift E` | Shows the files of the folder or hub |
+| **View › Show files** | {kbd}`Ctrl Shift E` | Shows the files of the folder or hub, where you also [[guides/organise/manage-files\|delete them and get them back]] |
 | **View › Switch app…** | {kbd}`Alt A` | Goes to another app on the same folder |
 | **View › Screenshot and annotate…** | | Takes a picture of the window to draw on |
 | **View › Screenshot the window to the clipboard** | | Copies a picture of the window |
@@ -65,14 +65,14 @@ These commands are in Simplicial's menus too, and they do the same in every app.
 
 ## In a terminal
 
-The command `paperboat` runs flows and stations without a window. A *station* is the folder of its code, its `.pst` file, or the name of an installed one.
+The command `paperboat` runs flows and stations without a window. A *station* is the folder of its code, its `.pst` file, or the name of an installed one. A name means the newest version that is installed, and the command says which it took: *tank 0.2.0; 0.1.0 is here too*.
 
 ### Run and open
 
 | Command | What it does |
 | --- | --- |
 | `paperboat run <flow.psf>` | Runs the flow once and ends: [[guides/run/run-from-the-command-line\|Run a flow from the terminal]] |
-| `paperboat run <station>` | Builds the station if it has to, and starts it. It runs until {kbd}`Ctrl C` |
+| `paperboat run <station>` | Builds the station if it has to, and starts it, in place of a station that runs on the same port. It runs until {kbd}`Ctrl C` |
 | `paperboat run <station> --run` | Runs the starting flow of the station once and ends |
 | `paperboat open <flow.psf>` | Opens the flow in a window, on its station |
 | `paperboat open <file.pst or folder>` | Serves the window for a station or a folder, and prints its address |

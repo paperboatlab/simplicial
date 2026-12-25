@@ -625,27 +625,8 @@
           "description": "A monitor's instrument on the Board: graph (default), display (the latest value) or image."
         },
         "view": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "How the UI draws the block: a hint, so a UI without it (or a block without it) draws the normal card.",
-          "properties": {
-            "compact": {
-              "type": "boolean",
-              "description": "Draw a small plate: a glyph, bare port dots (names on hover), the name and main value in a caption below."
-            },
-            "glyph": {
-              "type": "string",
-              "description": "The plate's glyph: a curve name (gain, plus, step, clamp, const) or a few characters drawn as text (&, \u22651, \u00ac)."
-            },
-            "value": {
-              "type": "string",
-              "description": "The caption's value, an expression of the block's params: {k}, {min}\u2026{max}."
-            },
-            "icon": {
-              "$ref": "#/$defs/IconDef",
-              "description": "Additive icon definition (\u00a73); absent means plain plate."
-            }
-          }
+          "$ref": "#/$defs/BlockView",
+          "description": "How the UI draws the block: a hint, so a UI without it (or a block without it) draws the normal card."
         },
         "forms": {
           "type": "array",
@@ -653,6 +634,13 @@
             "$ref": "#/$defs/Form"
           },
           "description": "A magic block's forms; its inputs and outputs are the first's, and its form param (an enum) picks one."
+        },
+        "replaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Replaced"
+          },
+          "description": "The blocks that became a form of this one. Constant's: Boolean, Text and Matrix."
         },
         "ports_from": {
           "type": "string",
@@ -967,12 +955,16 @@
     },
     "ToolkitChange": {
       "type": "object",
-      "description": "A toolkit a package change installed, updated or removed (paperboat#258).",
+      "description": "A toolkit, or a package's subsystems, that a package change installed, updated or removed (paperboat#258).",
       "properties": {
+        "kind": {
+          "type": "string",
+          "description": "The add-on's kind: toolkit, or subsystem-library (.pss files for the block library)."
+        },
         "name": { "type": "string" },
         "version": { "type": "string" }
       },
-      "required": ["name", "version"],
+      "required": ["kind", "name", "version"],
       "additionalProperties": false
     },
     "ToolkitStatus": {
@@ -1354,6 +1346,10 @@
         "run": {
           "type": "string"
         },
+        "duration": {
+          "type": "number",
+          "description": "How long it goes, in seconds of its clock; 0: until cancelled. Absent: a run-once, with no clock."
+        },
         "flow": {
           "type": "string",
           "description": "The flow it is a run of, when others may watch it: as flow.watch named it."
@@ -1628,12 +1624,12 @@
           "properties": {
             "added": {
               "type": "array",
-              "description": "The toolkits installed or updated, each at its new version.",
+              "description": "The toolkits, and the packages' subsystems, installed or updated, each at its new version.",
               "items": { "$ref": "#/$defs/ToolkitChange" }
             },
             "removed": {
               "type": "array",
-              "description": "The toolkits removed.",
+              "description": "The toolkits, and the packages' subsystems, removed.",
               "items": { "$ref": "#/$defs/ToolkitChange" }
             },
             "package": {
@@ -2053,6 +2049,17 @@
       "required": ["type"],
       "additionalProperties": false
     },
+    "toolkits.list": {
+      "type": "object",
+      "description": "Ask how the optional toolkits are now: a toolkits.status answers, without their releases.",
+      "properties": {
+        "type": {
+          "const": "toolkits.list"
+        }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
     "toolkit.versions": {
       "type": "object",
       "description": "Fetch available release versions for an optional toolkit.",
@@ -2126,10 +2133,8 @@
             "signal",
             "signals",
             "node.state",
-            "node.progress",
             "metric",
             "monitor.state",
-            "frame",
             "log",
             "toolkits.status",
             "analysis.result",
@@ -2431,18 +2436,6 @@
           "if": {
             "properties": {
               "type": {
-                "const": "node.progress"
-              }
-            }
-          },
-          "then": {
-            "$ref": "#/$defs/node.progress"
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
                 "const": "metric"
               }
             }
@@ -2461,18 +2454,6 @@
           },
           "then": {
             "$ref": "#/$defs/monitor.state"
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "frame"
-              }
-            }
-          },
-          "then": {
-            "$ref": "#/$defs/frame"
           }
         },
         {
@@ -2555,6 +2536,7 @@
             "file.get",
             "station.restart",
             "toolkit.install",
+            "toolkits.list",
             "toolkit.versions",
             "toolkit.update",
             "toolkit.uninstall",
@@ -2683,6 +2665,18 @@
           },
           "then": {
             "$ref": "#/$defs/toolkit.install"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "toolkits.list"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/toolkits.list"
           }
         },
         {
@@ -2922,14 +2916,14 @@
         },
         "decorations": {
           "type": "array",
-          "description": "Things that are not instruments. section: a titled frame round a group of cells (takes no cells; `at` and `span` [w, h]). hline / vline: a separator on a grid line, in the gap, along `span` columns (hline, from the top of `at`'s row) or rows (vline, down the left of `at`'s column); takes no cells. label: text that takes cells like an instrument (`span` [w, h], default [2, 1]); a section's title and a label's text may hold `{block}` or `{block:.2f}`, which show that monitor's latest value (`{{` and `}}` are braces). console: the Console's lines, in a frame that takes cells (`span` [w, h], default [4, 3]); it has no text. station: a read-only view of the Station (the 3D scene), in a frame that takes cells (`span` [w, h], default [4, 3]); it has no text and no editing.",
+          "description": "Things that are not instruments. section: a titled frame round a group of cells (takes no cells; `at` and `span` [w, h]). hline / vline: a separator on a grid line, in the gap, along `span` columns (hline, from the top of `at`'s row) or rows (vline, down the left of `at`'s column); takes no cells. label: text that takes cells like an instrument (`span` [w, h], default [2, 1]); a section's title and a label's text may hold `{block}` or `{block:.2f}`, which show that monitor's latest value (`{{` and `}}` are braces). console: the Console's lines, in a frame that takes cells (`span` [w, h], default [4, 3]); it has no text.",
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": ["kind", "at"],
             "properties": {
               "kind": {
-                "enum": ["section", "hline", "vline", "label", "console", "station", "controls"]
+                "enum": ["section", "hline", "vline", "label", "console"]
               },
               "text": {
                 "type": "string",
@@ -3134,73 +3128,6 @@
       "description": "What a monitor says about what it watches (a Lamp): ok, warn (near its limit) or trip (past it).",
       "enum": ["ok", "warn", "trip"]
     },
-    "FrameShape": {
-      "description": "One shape of a frame, in the frame's coordinates (y up). line: open, through p; poly: closed, through p; circle: at p[0], radius r; text: s at p[0]. Styles are view.icon tokens (stroke ink by default, fill none), never colours.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["t", "p"],
-      "properties": {
-        "t": {
-          "enum": ["line", "poly", "circle", "text"]
-        },
-        "p": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "array",
-            "minItems": 2,
-            "maxItems": 2,
-            "items": {
-              "type": "number"
-            }
-          }
-        },
-        "r": {
-          "type": "number",
-          "minimum": 0,
-          "description": "A circle's radius."
-        },
-        "s": {
-          "type": "string",
-          "description": "A text's text."
-        },
-        "stroke": {
-          "enum": ["ink", "muted", "signal", "danger"]
-        },
-        "fill": {
-          "enum": ["none", "ink", "raised", "sunken", "signal"]
-        }
-      }
-    },
-    "FrameField": {
-      "description": "A small field image: w \u00d7 h values row by row from the top (null: no value, such as a wall), drawn over the frame's view on a sequential scale from min to max (absent: the values' own range). At most 65536 cells.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["w", "h", "v"],
-      "properties": {
-        "w": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "h": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "v": {
-          "type": "array",
-          "maxItems": 65536,
-          "items": {
-            "type": ["number", "null"]
-          }
-        },
-        "min": {
-          "type": "number"
-        },
-        "max": {
-          "type": "number"
-        }
-      }
-    },
     "StationView": {
       "description": "How the Station page shows the station: the built-in scene, a graph of station objects, or the station's own page (web; page is its path on the station's port).",
       "type": "object",
@@ -3299,8 +3226,58 @@
         }
       }
     },
+    "BlockView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the UI draws a block, or a form of it.",
+      "properties": {
+        "compact": {
+          "type": "boolean",
+          "description": "Draw a small plate: a glyph, bare port dots (names on hover), the name and main value in a caption below."
+        },
+        "glyph": {
+          "type": "string",
+          "description": "The plate's glyph: a curve name (gain, plus, step, clamp, const) or a few characters drawn as text (&, ≥1, ¬)."
+        },
+        "value": {
+          "type": "string",
+          "description": "The caption's value, an expression of the block's params: {k}, {min}…{max}."
+        },
+        "icon": {
+          "$ref": "#/$defs/IconDef",
+          "description": "Additive icon definition (§3); absent means plain plate."
+        },
+        "shows": {
+          "type": "string",
+          "description": "The id of a param whose value the plate draws itself, in place of a glyph or the icon (which then stands for the block where a value can't be read: a search row). The caption says the value only where the plate had to shorten it. Constant's value."
+        }
+      }
+    },
+    "Replaced": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "form"],
+      "description": "A block that became a form of another: a flow, a subsystem or a descriptor saved with it is read as that one.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The type it had."
+        },
+        "form": {
+          "type": "string",
+          "description": "The form it is now."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Its settings that have another id now, by the old one."
+        }
+      }
+    },
     "Form": {
-      "description": "One form of a magic block: the ports it has in that form (signal: computes; step: branches on a Step flow's path). The block's form param picks one.",
+      "description": "One form of a magic block: the ports it has in that form (signal: computes; step: branches on a Step flow's path). The block's form param picks one; none picked is the first.",
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "inputs", "outputs"],
@@ -3319,6 +3296,17 @@
           "items": {
             "$ref": "#/$defs/PortDef"
           }
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ParamDef"
+          },
+          "description": "Settings of this form alone, after the block's own."
+        },
+        "view": {
+          "$ref": "#/$defs/BlockView",
+          "description": "The look of this form: its keys over the block's."
         }
       }
     },
@@ -3409,29 +3397,6 @@
       },
       "additionalProperties": false
     },
-    "node.progress": {
-      "description": "How far a block's long step has got (Context::progress), at most ~20 a second per block.",
-      "type": "object",
-      "properties": {
-        "type": {
-          "const": "node.progress"
-        },
-        "node": {
-          "type": "string"
-        },
-        "fraction": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "run": {
-          "type": "string",
-          "description": "The run it is of, on a run that others may watch (flow.watch)."
-        }
-      },
-      "required": ["type", "node", "fraction"],
-      "additionalProperties": false
-    },
     "metric": {
       "description": "A point of a series a block reports off the run clock (Context::metric): a solver's residual against its iteration, a sweep's cost against its case. One point per message.",
       "type": "object",
@@ -3498,47 +3463,6 @@
       "required": ["type", "node", "state", "t"],
       "additionalProperties": false
     },
-    "frame": {
-      "description": "A live picture a block draws (Context::frame): 2D shapes and/or a small field image, at most ~20 a second per block, and its latest at the end of a block in a run-once and of the run.",
-      "type": "object",
-      "properties": {
-        "type": {
-          "const": "frame"
-        },
-        "node": {
-          "type": "string"
-        },
-        "t": {
-          "type": "number",
-          "description": "The run clock when it was drawn."
-        },
-        "view": {
-          "type": "array",
-          "minItems": 4,
-          "maxItems": 4,
-          "items": {
-            "type": "number"
-          },
-          "description": "The area shown, [xmin, ymin, xmax, ymax], y up. Absent: what fits the shapes."
-        },
-        "shapes": {
-          "type": "array",
-          "maxItems": 2000,
-          "items": {
-            "$ref": "#/$defs/FrameShape"
-          }
-        },
-        "field": {
-          "$ref": "#/$defs/FrameField"
-        },
-        "run": {
-          "type": "string",
-          "description": "The run it is of, on a run that others may watch (flow.watch)."
-        }
-      },
-      "required": ["type", "node", "t"],
-      "additionalProperties": false
-    },
     "Variable": {
       "type": "object",
       "additionalProperties": false,
@@ -3596,14 +3520,6 @@
         "group": {
           "type": "string",
           "description": "Where it's listed (Cart-pole, Controller\u2026)."
-        },
-        "exposed": {
-          "type": "boolean",
-          "description": "Also a control on the Board (a Controls tile), for operators."
-        },
-        "dock": {
-          "type": "boolean",
-          "description": "Also a control in the run dock."
         },
         "tunable": {
           "type": "boolean",

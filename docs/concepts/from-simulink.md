@@ -31,7 +31,7 @@ Most blocks have the name you know. These are called something else:
 | --- | --- |
 | Transfer Fcn, Zero-Pole, State-Space | [[reference/blocks/continuous/transfer_fn\|Transfer function]], [[reference/blocks/continuous/zpk\|Zero-pole-gain]], [[reference/blocks/continuous/state_space\|State space]] |
 | PID Controller | [[reference/blocks/continuous/pid\|PID]] |
-| Constant | [[reference/blocks/base/constant\|Number]] |
+| Constant, String Constant | [[reference/blocks/base/constant\|Constant]]. Its type says whether it holds a number, a matrix, a text or a boolean |
 | Product, Divide | [[reference/blocks/math/arithmetic\|Arithmetic]] |
 | Dead Zone | [[reference/blocks/math/deadband\|Deadband]] |
 | Switch | [[reference/blocks/math/signal_switch\|Signal switch]]. The block [[reference/blocks/board/switch\|Switch]] is one you click on the Board |

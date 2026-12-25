@@ -8,7 +8,7 @@ Most of these blocks take one or two numbers and give the result at the same mom
 
 [[reference/blocks/math/saturation|Saturation]] keeps a signal between fixed limits, as a real actuator does. [[reference/blocks/math/clamp|Clamp]] takes its limits from signals. [[reference/blocks/math/signal_switch|Signal switch]] passes one of two signals on.
 
-A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant|Matrix]] makes one, and the other matrix blocks work with it.
+A matrix travels on a wire as one value. A [[reference/blocks/base/constant|Constant]] with the type **matrix** holds one that you type, and the matrix blocks work with it.
 
 ## Blocks
 
@@ -97,7 +97,6 @@ A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant
 ### Matrices
 
 ```toctree hidden
-[[reference/blocks/math/matrix_constant]]
 [[reference/blocks/math/identity]]
 [[reference/blocks/math/multiply]]
 [[reference/blocks/math/scale]]
@@ -110,7 +109,6 @@ A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant
 
 |  | Block | What it does |
 | :---: | --- | --- |
-| ![Matrix](matrix_constant-light.svg) | [[reference/blocks/math/matrix_constant\|Matrix]] | Give a matrix that you type. |
 | ![Identity](identity-light.svg) | [[reference/blocks/math/identity\|Identity]] | Make an identity matrix. |
 | ![Matrix multiply](multiply-light.svg) | [[reference/blocks/math/multiply\|Matrix multiply]] | Multiply two matrices. |
 | ![Scale matrix](scale-light.svg) | [[reference/blocks/math/scale\|Scale matrix]] | Multiply a matrix by a number. |
@@ -139,4 +137,4 @@ A matrix travels on a wire as one value. [[reference/blocks/math/matrix_constant
 ## Related information
 
 - **Topics:** [[concepts/blocks-ports-and-values|Blocks, ports and values]], [[tutorials/closed-loop-control|Closed-loop control]]
-- **Blocks:** [[reference/blocks/signal/function|f(t)]], [[reference/blocks/base/index|Basic blocks]], [[reference/blocks/signal/index|Signals]]
+- **Blocks:** [[reference/blocks/base/constant|Constant]], [[reference/blocks/signal/function|f(t)]], [[reference/blocks/base/index|Basic blocks]], [[reference/blocks/signal/index|Signals]]

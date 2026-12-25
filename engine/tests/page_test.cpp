@@ -158,7 +158,8 @@ class TalkingPage final : public CannedPage {
   std::string run(const std::string& id, const json&, const json&, const json&, const json&, const core::Emit& emit,
                   const core::Records&, const core::LiveRun&, const std::stop_token& stop) override {
     for (int i = 0; i < lines_ && !stop.stop_requested(); ++i) {
-      emit({{"type", "log"}, {"level", "info"}, {"text", std::to_string(i) + " " + std::string(bytes_, 'x')}});
+      // Dots: the results file looks for keys in a log line, which takes long where every letter may begin one.
+      emit({{"type", "log"}, {"level", "info"}, {"text", std::to_string(i) + " " + std::string(bytes_, '.')}});
       ++said_;
     }
     emit({{"type", "run.finished"}, {"run", id}, {"status", "done"}});

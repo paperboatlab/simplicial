@@ -55,9 +55,10 @@ export function StationPage(p: StationPageProps) {
   const picker = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLElement>(null);
   // Coming up, over a flow or in its place, it takes the focus and so is read out (what had it is hidden behind the
-  // page); a dialog that is open keeps it.
+  // page); a dialog that is open keeps it, and so does Files, where the open flow was moved to the trash.
   useEffect(() => {
-    if (!document.activeElement?.closest("[role=dialog], dialog")) card.current?.focus({ preventScroll: true });
+    if (!document.activeElement?.closest("[role=dialog], dialog, .hub-fly"))
+      card.current?.focus({ preventScroll: true });
   }, []);
   const now = p.now ?? Date.now() / 1000;
   const busy = !!p.opening && !p.opening.error;

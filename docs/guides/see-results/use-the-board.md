@@ -23,7 +23,7 @@ These blocks have an instrument on the Board. It appears when you put the block 
 | [[reference/blocks/board/speaker\|Speaker]] | A signal as sound |
 | [[reference/blocks/board/view3d\|3D view]] | The scene of the Station page |
 
-The flow of this page heats a room by hand. A Switch turns the heater on, a Transfer function says how much warmer that makes the room, and the Number adds the 10 °C it has without a heater:
+The flow of this page heats a room by hand. A Switch turns the heater on, a Transfer function says how much warmer that makes the room, and a Constant adds the 10 °C it has without a heater:
 
 ![[guides/see-results/heater.psf]]
 

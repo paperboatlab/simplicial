@@ -57,4 +57,4 @@ The level rises from 0 to 1 l while the valve is open:
 ## See also
 
 - **Topics:** [[guides/see-results/use-the-board|Arrange the Board]], [[guides/run/run-and-replay|Run and replay a flow]]
-- **Blocks:** [[reference/blocks/board/choice|Choice]], [[reference/blocks/base/key|Key]], [[reference/blocks/base/boolean|Boolean]], [[reference/blocks/math/signal_switch|Signal switch]], [[reference/blocks/board/lamp|Lamp]]
+- **Blocks:** [[reference/blocks/board/choice|Choice]], [[reference/blocks/base/key|Key]], [[reference/blocks/base/constant|Constant]], [[reference/blocks/math/signal_switch|Signal switch]], [[reference/blocks/board/lamp|Lamp]]

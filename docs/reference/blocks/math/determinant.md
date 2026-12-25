@@ -51,4 +51,4 @@ The display shows 6: the field has an area of 6 m².
 
 ## See also
 
-- **Blocks:** [[reference/blocks/math/matrix_constant|Matrix]], [[reference/blocks/math/inverse|Inverse]], [[reference/blocks/math/solve|Solve]], [[reference/blocks/math/size|Size]]
+- **Blocks:** [[reference/blocks/base/constant|Constant]], [[reference/blocks/math/inverse|Inverse]], [[reference/blocks/math/solve|Solve]], [[reference/blocks/math/size|Size]]

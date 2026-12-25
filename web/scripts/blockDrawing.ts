@@ -1,8 +1,8 @@
-// A block as Simplicial draws it on a flow, as an SVG for a page of the docs: the plate with its icon or glyph and its
-// caption, or, for a block without a plate, its card. The kit decides what is drawn (the icon's shapes, the ports'
-// places, the caption's words, the colours), so a drawing can't drift from the app's. One thing is the page's own: a
-// picture has no hover, so each port's name stands beside its dot. A file for each theme, as an <img> can't read the
-// page's stylesheet.
+// A block as Simplicial draws it on a flow, as an SVG for a page of the docs: the plate with its icon, its glyph or
+// the value it holds, and its caption, or, for a block without a plate, its card. The kit decides what is drawn (the
+// icon's shapes, the ports' places, the caption's words, the colours), so a drawing can't drift from the app's. One
+// thing is the page's own: a picture has no hover, so each port's name stands beside its dot. A file for each theme, as
+// an <img> can't read the page's stylesheet.
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import {
@@ -15,11 +15,15 @@ import {
   type ParamValue,
   placePorts,
   plateSize,
+  PlateValue,
+  plateValue,
   type PortDef,
   portOffset,
   sideLength,
   signOf,
 } from "@paperboatlab/ui/canvas";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { CatalogBlock } from "./toolkitDocs.ts";
 
 /** A theme's colours: `value` is a style value with its tokens (`var(--line)`) replaced by what they are in it. */
@@ -112,6 +116,12 @@ function port(d: Draw, p: PortDef, x: number, y: number, side: "left" | "right")
   return `${dot}<path d="M${n(at)},${n(y - 3)}l4,3l-4,3z" fill="${ink}"/>`;
 }
 
+/** A value as the kit draws it on the plate that holds it, its styles as values. */
+const valueArt = (d: Draw, value: ReturnType<typeof plateValue>) =>
+  renderToStaticMarkup(createElement(PlateValue, { value }))
+    .replace(/ (?:class|aria-hidden)="[^"]*"/g, "")
+    .replace(/="([^"]*var\([^"]*)"/g, (_, v: string) => `="${esc(d.value(v))}"`);
+
 type Box = { x: number; y: number; w: number; h: number; body: string };
 
 // Room left of a plate, for a port name of three letters: in a column of drawings the plates stand under each other.
@@ -127,8 +137,17 @@ function plate(d: Draw, def: BlockDef, params: Record<string, ParamValue>): Box 
   const out = [
     `<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="${parseFloat(d.value("var(--radius-md)"))}" fill="${d.value("var(--surface-raised)")}" stroke="${d.value("var(--line-strong)")}"/>`,
   ];
-  if (icon) {
-    const top = (h - least.h) / 2;
+  // the value the plate holds (Constant's): drawn in the icon's place, and in the caption only what the plate cuts
+  const held = def.params.find((p) => p.id === def.view?.shows);
+  const face =
+    held &&
+    plateValue(held, params[held.id], [
+      ...(left.length ? (["left"] as const) : []),
+      ...(right.length ? (["right"] as const) : []),
+    ]);
+  const top = (h - least.h) / 2;
+  if (face) out.push(`<g transform="translate(${n((w - 64) / 2)} ${n(top)})">${valueArt(d, face)}</g>`);
+  else if (icon) {
     const art = iconNodes(icon, def.type, (s) => captionValue(s, params))!.map(({ tag, attrs, text }) => {
       const a = Object.entries(attrs)
         .filter(([k, v]) => !(k === "stroke-dasharray" && v === "none"))
@@ -156,7 +175,7 @@ function plate(d: Draw, def: BlockDef, params: Record<string, ParamValue>): Box 
       const o = { fill: "var(--text-muted)", anchor: side === "left" ? "end" : "start" };
       out.push(d.text(side === "left" ? -14 : w + 14, y + 4, e.port.id, o));
     });
-  const value = captionValue(def.view?.value, params);
+  const value = face ? (face.short ? face.text : "") : captionValue(def.view?.value, params);
   const cap = wide(def.label, SMALL) + (value ? 5 + wide(value, SMALL) : 0);
   const sans = esc(d.value("var(--font-sans)")),
     mono = esc(d.value("var(--font-mono)"));

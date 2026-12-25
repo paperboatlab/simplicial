@@ -8,7 +8,7 @@ Open a saved flow of a [[guides/share/work-in-a-shared-hub|shared hub]]. It is l
 
 You see the pointers of the others on the canvas, with their names, and a coloured outline round the blocks they have selected. When Mei types 0.3 into the **kp** of the PID and presses {kbd}`Enter`, the number under the block changes in the window of Tomas too.
 
-You don't have to take turns. If Mei sets **kp** while Tomas sets **ki** of the same PID, or moves it, all the changes stay.
+You don't have to take turns. If Mei sets **kp** while Tomas sets **ki** of the same PID, or moves it, all the changes stay. [[guides/write/group-blocks|Groups and subsystems]] go to the others like blocks: you can make one, take it apart, or type a value on its card.
 
 ## In two windows of your own
 
@@ -27,17 +27,12 @@ A live flow also takes what another program writes into its file. When a script 
 - **Undo.** {kbd}`Ctrl Z` takes back your own changes and leaves those of the others.
 - **The run settings.** The length of a run, its speed and its solver count for the runs you start, and don't go into the shared file. If you change them, a dot beside the flow's name says that something isn't saved. **Save as…** keeps them, in a copy.
 
-## Leave the groups as they are
-
-You can change the blocks inside a [[guides/write/group-blocks|subsystem]] of a live flow. The subsystem itself has to stay as it is. When you make or take apart a group, move it, or type a value on its card, your window stops with **Live conflict**.
-
-Make such changes before you share the flow, or use **Save as…** and make them in the copy.
-
 ## Troubleshooting
 
 | What you read | Cause and fix |
 | --- | --- |
-| **Live conflict** | You changed a group, two of you changed the same value at the same moment, or another program changed the station or the run settings in the file. Press the words, and choose **Download draft** to keep your version. Then open the flow again. |
+| **Live conflict** | Two of you changed the same value at the same moment, or another program changed the station or the run settings in the file. Press the words, and choose **Download draft** to keep your version. Then open the flow again. |
+| *Moved to the trash* above the flow | Somebody has deleted its file. **Restore** brings it back for everybody: [[guides/organise/manage-files#delete-a-file-that-somebody-else-has-open\|Delete a file that somebody else has open]]. |
 | **Not saved · retrying** | The connection is gone. Go on working, and leave the tab open. Your changes are sent when it is back. |
 | **Recover live draft** in place of **Edit live** | The page was loaded again before your last changes were saved. Press the key to get them back. |
 | *Save this flow and stop any run before joining.* | **Edit live** needs a saved flow and no run going on. |

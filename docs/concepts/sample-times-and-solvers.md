@@ -35,7 +35,7 @@ The *sample time* of a block says when it computes. Simplicial works it out for 
 | Continuous | Blocks with a continuous state (Integrator, Transfer function, PID), station objects with equations, sources that follow time (Sine, Step), and what is computed from them | At every step of the solver, also between ticks |
 | Discrete | Blocks that remember something from tick to tick, that read keys or make random numbers | At every tick |
 | Discrete, at its own rate | A block whose `sample_time` is more than 0 | Every `sample_time` seconds, starting at `sample_offset` |
-| Constant | A Number, and what is computed from constants only | Once |
+| Constant | The block Constant, and what is computed from constants only | Once |
 
 A block without a state or a clock of its own, such as a Sum or a Gain, takes the sample time of its inputs.
 

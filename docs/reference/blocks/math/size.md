@@ -46,4 +46,4 @@ The matrix `1 2 3; 4 5 6` has 2 rows and 3 columns.
 
 ## See also
 
-- **Blocks:** [[reference/blocks/math/matrix_constant|Matrix]], [[reference/blocks/math/transpose|Transpose]], [[reference/blocks/math/multiply|Matrix multiply]], [[reference/blocks/string/length|Length]]
+- **Blocks:** [[reference/blocks/base/constant|Constant]], [[reference/blocks/math/transpose|Transpose]], [[reference/blocks/math/multiply|Matrix multiply]], [[reference/blocks/string/length|Length]]

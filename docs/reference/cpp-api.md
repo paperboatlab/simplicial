@@ -130,6 +130,7 @@ inline void add_blocks(paperboat::Registry& r) {
       .inputs = {paperboat::vector_port("levels")},
       .outputs = {{"level", "signal", "m"}, {"where", "text"}},
   }));
+  r.add(paperboat::define_block<Gauge>("water", gauge_def()));
   r.add(paperboat::define_block<Rain>("water", paperboat::generator_def("rain", "Rain", {
       {.id = "peak", .default_value = 0.02, .unit = "m³/s"},
       {.id = "period", .default_value = 30.0, .unit = "s"},
@@ -241,6 +242,53 @@ paperboat::toolkit::matrix_port("gain")
 
 A number, and a boolean as 1 or 0, arrives in the constructor under its name in `params`. All other types arrive in a second argument, `const paperboat::Config& text`, when the constructor takes one: `text.at("mode")` reads such a param. A `"file"` arrives with its whole path. A `"matrix"` arrives as text such as `1 0; 0 1`, and `paperboat::toolkit::parse_matrix_rows(text)` makes a table of it.
 
+### A block in several forms
+
+One block can have several forms with ports of their own. [[reference/blocks/base/if|If]] has one for a signal flow and one for a step flow, and [[reference/blocks/base/constant|Constant]] has one for each type of value. This gauge gives a level as a percentage, or in words:
+
+```cpp
+struct Gauge final : paperboat::Block {
+  static constexpr bool values_ports = true;
+
+  Gauge(const paperboat::Values& params, const paperboat::Config& text)
+      : words(text.at("form") == "words"),
+        limit(paperboat::get_or(params, words ? "low" : "full")) {}
+
+  paperboat::Values step(const paperboat::Context&, const paperboat::Values& in) override {
+    const double level = paperboat::get_or(in, "level");
+    if (words) return {{"reading", level < limit ? "low" : "fine"}};
+    return {{"reading", 100 * level / limit}};
+  }
+
+  bool words;
+  double limit;
+};
+```
+
+`paperboat::toolkit::magic_def(type, label, forms, params = {})` writes the definition. It adds an enum param `form` with the names of the forms, and the first is the one that a new block has:
+
+```cpp
+inline paperboat::BlockDef gauge_def() {
+  return paperboat::toolkit::magic_def("gauge", "Gauge", {
+      {.name = "percent",
+       .inputs = {{"level", "signal", "m"}},
+       .outputs = {{"reading", "signal", "%"}},
+       .params = {{.id = "full", .default_value = 0.6, .unit = "m"}}},
+      {.name = "words",
+       .inputs = {{"level", "signal", "m"}},
+       .outputs = {{"reading", "text"}},
+       .params = {{.id = "low", .default_value = 0.1, .unit = "m"}}},
+  });
+}
+```
+
+| Field of a form | Default | What it says |
+| --- | --- | --- |
+| `name` | must be there | The choice in the list `form`. The constructor reads it with `text.at("form")`. |
+| `inputs`, `outputs` | none | The ports in this form. |
+| `params` | none | Params that the block has only in this form. They come after its other ones. |
+| `view` | that of the block | What looks different in this form. |
+
 ### ObjectDef
 
 | Field | Default | What it says |
@@ -268,6 +316,7 @@ Without a `view`, a block is a card with all its params. `view` makes a small pl
 | `glyph` | What stands on the plate: up to about three characters |
 | `value` | What stands beside the name under the plate. A name in braces shows that param |
 | `icon` | A drawing in place of the glyph, as JSON |
+| `shows` | The id of a param. The plate draws the value of this param in place of the glyph or the icon, as that of a [[reference/blocks/base/constant\|Constant]] does |
 
 An `icon` is a drawing in a square from 0 to 100, with 0 at the top left. This one stands in the `block` of the two tanks, and is a tank with a wave in it:
 
@@ -523,7 +572,7 @@ struct Lift final : paperboat::Timed {
 
 ### StationObject
 
-A thing of the station with a state of its own. The block of its definition stands for it in the flow. This water meter adds up what flows through it:
+A thing of the station with a state of its own. The block of its definition stands for it in the flow. Without that block the object runs all the same, and its inputs read 0. This water meter adds up what flows through it:
 
 ```cpp
 struct Meter final : paperboat::StationObject {
@@ -707,7 +756,7 @@ Each `id` stands for one shape of the scene. Begin it with the name of the objec
 | `stop_requested()` | True when somebody has cancelled the run. A block that computes for a long time asks now and then, and returns |
 | `minor` | True while the solver tries a point between two clock steps |
 
-`progress(fraction)`, `metric(series, x, y, unit)`, `monitor_state(state, value)` and `frame(picture)` send how far a long computation is, a point of a curve, the state of a lamp, and a small drawing along with the run. They reach a run on the command line and the instruments of a toolkit. The window has no place of its own for them.
+`metric(series, x, y, unit)` and `monitor_state(state, value)` send a point of a curve and the state of a lamp along with the run. They reach a run on the command line and the instruments of a toolkit. The window has no place of its own for them.
 
 An exception stops the run, and its text goes to the Console with the name of the block.
 

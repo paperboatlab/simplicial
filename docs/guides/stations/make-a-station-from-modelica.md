@@ -49,7 +49,7 @@ A property that you change in Simplicial counts for one flow. When the plant its
 
 ## Tips
 
-- A station from Articula offers the blocks of signal, math, board, continuous and discrete. A Number isn't among them. A Step that starts **at** 0 does the same.
+- A station from Articula offers the blocks of signal, math, board, continuous and discrete, and the [[reference/blocks/base/constant|Constant]].
 - To try a controller on the model that you designed it for, export a **Linear station** from the same dialog. It is the model close to one operating point.
 - The package holds the Modelica text. If you have lost the model, `articula export --from-pst tank.pst` makes the station again from it.
 

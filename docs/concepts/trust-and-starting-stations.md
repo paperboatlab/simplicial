@@ -4,7 +4,7 @@ A station is a program, and a program can do anything your account can do. This 
 
 ## Why a station waits
 
-You open a flow to look at it. If its station started at once, looking at a flow from somebody else would already run their code on your computer. So a flow opens, and its blocks show, but a station that Simplicial doesn't know yet stays off. The window says so and has the key **Start station**. {kbd}`Ctrl R` starts the station too, and then runs the flow.
+You open a flow to look at it. If its station started at once, looking at a flow from somebody else would already run their code on your computer. So a flow opens, and its blocks show, but a station that Simplicial doesn't know yet stays off. The window says so and has the key **Start station**. {kbd}`Ctrl R` starts the station too, and then runs the flow. When you open the folder of such a station, a notification says that it waits, and has the same key.
 
 > [!note] Picture: simplicial-trust-and-starting-stations-wait
 > **Shows:** the window of a station that waits.

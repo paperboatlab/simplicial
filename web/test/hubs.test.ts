@@ -1,7 +1,7 @@
 // File › Open and Save as through the hubs: what the page's server says, as the kit's picker takes it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listExamples, openExample, parseFlow, stationIn, stem, toEntries, toHub } from "../src/hubs.ts";
+import { listExamples, openExample, parseFlow, stationIn, stem, toEntries, toHub, trashIn } from "../src/hubs.ts";
 import { hubTrouble, MISSING_FOLDER, NOT_A_HUB } from "@paperboatlab/ui/hub";
 
 test("a served hub row becomes the kit's; a gone one says so", () => {
@@ -89,6 +89,48 @@ test("Open example: the server's list (none when it fails), and open posts the i
       throw new Error("no server");
     }) as typeof fetch;
     assert.deepEqual(await listExamples(), []);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("Files' Delete and the Trash ask the open hub's or folder's own routes, and a refusal says what it is", async () => {
+  const real = globalThis.fetch;
+  const asked: [string, string, unknown][] = [];
+  let answer = () => Response.json({ id: "t1", path: "a.psf" });
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    asked.push([init?.method ?? "GET", url, init?.body && JSON.parse(String(init.body))]);
+    return answer();
+  }) as typeof fetch;
+  try {
+    const hub = trashIn({ hub: "furuta" }),
+      folder = trashIn({ folder: "/lab" });
+    await hub.list();
+    await folder.put("a.psf", { size: 3 });
+    await hub.restore("t1");
+    await hub.purge("t1");
+    await hub.empty();
+    assert.deepEqual(asked, [
+      ["GET", "/__paperboat/hub/trash?hub=furuta", undefined],
+      ["POST", "/__paperboat/hub/trash?folder=%2Flab", { path: "a.psf", expect: { size: 3 } }],
+      ["POST", "/__paperboat/hub/trash/restore?hub=furuta", { id: "t1" }],
+      ["POST", "/__paperboat/hub/trash/delete?hub=furuta", { id: "t1" }],
+      ["POST", "/__paperboat/hub/trash/empty?hub=furuta", {}],
+    ]);
+    for (const [status, reason] of [
+      [403, "refused"],
+      [404, "missing"],
+      [409, "taken"],
+      [410, "trash-gone"],
+      [500, undefined],
+    ] as const) {
+      answer = () =>
+        new Response("a.psf isn't there\n", { status, headers: { "X-Paperboat-Msg": "simplicial.msg.file-gone" } });
+      await assert.rejects(hub.put("a.psf"), (e: Error & { reason?: string; msg?: string }) => {
+        assert.deepEqual([e.message, e.reason, e.msg], ["a.psf isn't there", reason, "simplicial.msg.file-gone"]);
+        return true;
+      });
+    }
   } finally {
     globalThis.fetch = real;
   }

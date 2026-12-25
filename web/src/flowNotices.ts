@@ -51,16 +51,16 @@ export const otherScratchpadNotice = (file: string, port: number, without: () =>
 /** The title of both dialogs that offer to switch the window's station: what is at hand, never a question. */
 const OTHER_STATION = "Another station";
 
-/** E5: the flow `file`'s station (`to`) isn't this window's (`engine`). */
+/** E5: the flow `file`'s station (`to`) isn't this window's (`mine`), both as stationLink's toldApart says them. */
 export const otherStationNotice = (
   file: string,
-  engine: string,
+  mine: string,
   to: string,
   act: { switch: () => void; newWindow: () => void },
 ): Notice => ({
   title: OTHER_STATION,
   text: [
-    `${file} is a flow on ${to}, and this window works on ${engine}. Switch it to ${to}, or open ${file} in a new window and keep ${engine} here.`,
+    `${file} is a flow on ${to}, and this window works on ${mine}. Switch it to ${to}, or open ${file} in a new window and keep ${mine} here.`,
   ],
   actions: [
     { label: "Switch", primary: true, run: act.switch },
@@ -87,17 +87,14 @@ export const notThisNotice = (
   actions: [{ label: "Use it", primary: true, run: use }, { label: "Cancel" }],
 });
 
-/** A .pst picked (`st`, as the listing has it, else its file `name`) while the window works on another station. */
+/** A .pst picked (its station `to`) while the window works on another (`mine`), both as toldApart says them. */
 export const openStationNotice = (
-  st: { name: string } | undefined,
-  name: string,
-  engine: string,
+  mine: string,
+  to: string,
   act: { switch: () => void; newWindow: () => void },
 ): Notice => ({
   title: OTHER_STATION,
-  text: [
-    `This window works on ${engine}. Switch it to ${st?.name ?? name} to see its page, or open it in a new window.`,
-  ],
+  text: [`This window works on ${mine}. Switch it to ${to} to see its page, or open it in a new window.`],
   actions: [
     { label: "Switch", primary: true, run: act.switch },
     { label: "New window", run: act.newWindow },

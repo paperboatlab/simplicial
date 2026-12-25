@@ -595,3 +595,22 @@ TEST_CASE("a station in a folder is running only when one runs from that folder,
   CHECK(f["found"]["port"] == 51303);  // the same folder, however it is spelled
   fs::remove_all(dir);
 }
+
+TEST_CASE("of two unpacked stations of one version, a flow finds the one unpacked last (#858)") {
+  const fs::path root = fs::temp_directory_path() / "pb_hubs_unpacked";
+  fs::remove_all(root);
+  const auto unpacked = [&](const std::string& folder, const std::string& version, int ago) {
+    write(root / folder / ".pst-stamp.json");
+    fs::last_write_time(root / folder / ".pst-stamp.json", fs::file_time_type::clock::now() - std::chrono::hours(ago));
+    return hubs::StationInfo{root / folder, "furuta", version, "", 0, {}};
+  };
+  const auto first = unpacked("furuta", "0.2.0", 2), last = unpacked("furuta-new", "0.2.0", 1),
+             older = unpacked("furuta-0.1.0", "0.1.0", 0);
+  for (const auto& list : {std::vector{first, last, older}, std::vector{older, last, first}}) {
+    const hubs::Elsewhere outside{list, {}};
+    CHECK(hubs::find({}, "", "furuta", "", outside)["found"]["path"] == (root / "furuta-new").string());
+    CHECK(hubs::find({}, "", "furuta", "0.2.0", outside)["found"]["path"] == (root / "furuta-new").string());
+    CHECK(hubs::find({}, "", "furuta", "0.1.0", outside)["found"]["path"] == (root / "furuta-0.1.0").string());
+  }
+  fs::remove_all(root);
+}

@@ -1,6 +1,6 @@
 # Install a toolkit
 
-The 117 blocks that come with Simplicial cover signals, dynamic systems, maths, logic, step flows and the Board. For more there are *toolkits*: sets of blocks on one subject that you install when you need them.
+The 114 blocks that come with Simplicial cover signals, dynamic systems, maths, logic, step flows and the Board. For more there are *toolkits*: sets of blocks on one subject that you install when you need them.
 
 | Toolkit | Blocks for |
 | --- | --- |
@@ -71,7 +71,7 @@ problem: toolkit control is built on this computer, and CMake isn't here: sudo d
 
 ## Add, update and remove in Simplicial
 
-The Toolkits window can do the same without the Launcher. On the page **Add toolkits**, choose a version and press **Add**; the Console shows how far it is. This way always compiles the toolkit, also when its package has a finished plugin. On the page **Installed**, a toolkit with a newer release has a key that updates it, and ✕ removes it.
+The Toolkits window can do the same without the Launcher. On the page **Add toolkits**, choose a version and press **Add**; the Console shows how far it is. This way always compiles the toolkit, also when its package has a finished plugin. On the page **Installed**, a toolkit with a newer release has a key that updates it, and ✕ removes it. A toolkit that you install in a terminal meanwhile is there as soon as you come back to the window.
 
 Remove a toolkit that came with a package by removing the package, for example with `paperboat package remove optimization`. Otherwise the package counts as installed, and installing it again does nothing.
 

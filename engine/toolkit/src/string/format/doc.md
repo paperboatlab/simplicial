@@ -36,4 +36,4 @@ The display shows *Tank north: 2.5 m*.
 
 ## See also
 
-- **Blocks:** [[concat]], [[text]], [[to_text]], [[say]]
+- **Blocks:** [[concat]], [[constant]], [[to_text]], [[say]]

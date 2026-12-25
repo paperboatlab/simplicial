@@ -174,7 +174,7 @@ bool check_manifest(StationCheck& c) {
   }
 
   // Dependencies: a Julia or Python station's packages are the user's, in every folder, in its runtime's user volume
-  // (`paperboat package add <runtime> <package>`), not beside it.
+  // (`paperboat addon add <runtime>-package <package>`), not beside it.
   // Check build / entry point files
   if (manifest.language == "cpp") {
     if (!fs::is_regular_file(c.dir / "CMakeLists.txt")) {

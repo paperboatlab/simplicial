@@ -150,7 +150,7 @@ camera = { eye = [1.6, 1.3, 2.2], target = [0, 0.45, 0] }
 
 Start the station with `paperboat run tank`, choose **tank** in the window and press {kbd}`Ctrl R`. The water rises quickly at first, then slower and slower. After two minutes it stands at 0.81 m, where as much runs out as comes in.
 
-Now set the Number to `0.4` and run again. Half the water gives a quarter of the level, 0.20 m, because the outflow grows with the square root of the level:
+Now set the Constant to `0.4` and run again. Half the water gives a quarter of the level, 0.20 m, because the outflow grows with the square root of the level:
 
 ![[guides/stations/fill.csv]]
 

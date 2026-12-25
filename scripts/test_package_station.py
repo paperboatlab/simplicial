@@ -77,6 +77,13 @@ class StationPackTest(unittest.TestCase):
         self.assertEqual(self.archive.read_bytes(), self.original)
         self.assertEqual(list(self.archive.parent.iterdir()), [self.archive])
 
+    def test_pack_bundles_no_environment(self):
+        # nothing installs a bundled wheels/ or .julia/: a station's packages are the user's (paperboat addon add)
+        argv = ["package_station.py", "pack", "--dir", str(self.station), "--bundle-deps"]
+        with patch("sys.argv", argv), self.assertRaises(SystemExit) as refused:
+            package_station.main()
+        self.assertEqual(refused.exception.code, 2)
+
     def test_partial_write_preserves_archive(self):
         self.check_failed_repack("write", "injected partial write")
 

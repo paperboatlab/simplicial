@@ -112,7 +112,21 @@ TEST_CASE("units from a descriptor go out in the catalog; bad ones are refused")
   };
   CHECK_THAT(bad("math/gain\"\nunits = { nope = \"N\" }\n"), ContainsSubstring("has no port or param \"nope\""));
   CHECK_THAT(bad("math/gain\"\nunits = { u = 3 }\n"), ContainsSubstring("units.u is text"));
-  CHECK_THAT(bad("base/text\"\nunits = { value = \"m\" }\n"), ContainsSubstring("only numbers have units"));
+  CHECK_THAT(bad("base/constant\"\ndefaults = { form = \"text\" }\nunits = { value = \"m\" }\n"),
+             ContainsSubstring("only numbers have units"));
+}
+
+TEST_CASE("the units of a block's form: its own number and the ports that carry one") {
+  const auto catalog = tk::load_descriptor(
+      "domain = \"c\"\nimport = [\"base\"]\n[[blocks]]\nuse = \"base/constant\"\ntype = \"setpoint\"\n"
+      "units = { value = \"N\", y = \"N\" }\n");
+  const tk::BlockDef& def = catalog.find("setpoint")->def;
+  const tk::BlockDef number = tk::in_form(def, "number");
+  CHECK(number.params.back().unit == "N");
+  CHECK(number.outputs[0].unit == "N");
+  CHECK(def.outputs[0].unit == "N");
+  CHECK(tk::in_form(def, "text").outputs[0].unit.empty());
+  CHECK(tk::in_form(def, "matrix").params.back().unit.empty());
 }
 
 TEST_CASE("a variable bound to a param with a unit must be in that unit (#36)") {

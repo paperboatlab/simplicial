@@ -28,4 +28,4 @@ The matrix `1.5 2; 0.8 3` becomes 150, 200 in the first row and 80, 300 in the s
 
 ## See also
 
-- **Blocks:** [[gain]], [[multiply]], [[matrix_constant]], [[identity]]
+- **Blocks:** [[gain]], [[multiply]], [[constant]], [[identity]]
