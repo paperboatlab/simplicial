@@ -48,7 +48,7 @@ test("a block item places its block; a monitor shows as the Board's", () => {
 
 test("commands first (quiet ones left out, what can't run last), then blocks, stations and variables", () => {
   const opened: string[] = [];
-  let shown = 0;
+  const shown: string[] = [];
   const items = searchItems({
     commands: [
       cmd("off", { enabled: false, why: "no" }),
@@ -68,7 +68,7 @@ test("commands first (quiet ones left out, what can't run last), then blocks, st
       { name: "f", expr: "k*2" },
     ] as never,
     varValues: {},
-    showVariables: () => shown++,
+    showVariables: (name) => shown.push(name),
   });
   assert.deepEqual(
     items.map((i) => i.id),
@@ -85,8 +85,8 @@ test("commands first (quiet ones left out, what can't run last), then blocks, st
   assert.deepEqual(opened, ["ws://localhost:2"]);
   assert.equal(byId["v:k"].detail, "2 · m");
   assert.equal(byId["v:f"].detail, "ƒ k*2");
-  byId["v:k"].run?.();
-  assert.equal(shown, 1);
+  byId["v:f"].run?.();
+  assert.deepEqual(shown, ["f"], "to that variable, not only to the card");
 });
 
 test("what is picked is named for the first heading: a block, a group, how many; a station object's own doesn't count", () => {

@@ -1,0 +1,79 @@
+// A click on a variable's name in a param: what the param is bound to, under the head of its block's card or its station
+// object's. Show leads to the variable, or to the subsystem whose parameter it is; Unbind keeps the value it has now.
+import { formatNumber, Key } from "@paperboatlab/ui";
+import { isRef } from "@paperboatlab/ui/canvas";
+import { useContext, useState } from "react";
+import type { ParamDef, ParamValue } from "../protocol.ts";
+import { boundTo, heldBy, type Round } from "./boundTo.ts";
+import { Vars } from "./flowContexts.ts";
+
+/** `parent`, `round`: the group its block is in, and any group by its id. `lock`: it can't change now (the reason, when
+ *  there is one to say). */
+export function useBinding({
+  defs,
+  valueOf,
+  set,
+  lock,
+  parent,
+  round,
+}: {
+  defs: ParamDef[];
+  valueOf: (param: string) => ParamValue | undefined;
+  set: (param: string, value: ParamValue) => void;
+  lock: string | boolean;
+  parent?: string;
+  round?: (group: string) => Round | undefined;
+}) {
+  const vars = useContext(Vars);
+  const [open, setOpen] = useState<string | null>(null); // the param whose binding is shown
+  const now = (v: ParamValue) => boundTo(v, vars, parent, round);
+  const def = defs.find((p) => p.id === open);
+  const ref = def && valueOf(def.id);
+  let binding = null;
+  if (def && isRef(ref)) {
+    const { value, name, group } = now(ref);
+    const kept = heldBy(def, value);
+    const gone = !!name && !vars.list.some((v) => v.name === name) && `There's no variable ${name}`;
+    const why =
+      kept === undefined && (gone || (name ? `${name} doesn't fit here` : "A formula's value isn't known here"));
+    binding = (
+      <div className="binding">
+        <span>
+          {def.id} = {"var" in ref ? <b>{ref.var}</b> : <b>ƒ {ref.expr}</b>}
+          {gone && " (none now)"}
+        </span>
+        {"var" in ref && (
+          <span title={(!group && gone) || undefined}>
+            <Key size="sm" kind="quiet" disabled={!group && !!gone} onClick={() => vars.show(ref.var, group)}>
+              Show
+            </Key>
+          </span>
+        )}
+        <span title={(typeof lock === "string" && lock) || why || "Keep its value here, not the variable's"}>
+          <Key
+            size="sm"
+            kind="quiet"
+            disabled={!!lock || kept === undefined}
+            onClick={() => {
+              if (kept !== undefined) set(def.id, kept);
+              setOpen(null);
+            }}
+          >
+            Unbind
+          </Key>
+        </span>
+      </div>
+    );
+  }
+  return {
+    /** The line itself; null while none is open. */
+    binding,
+    /** The name in `param` was clicked: its binding opens, or closes. */
+    onBound: (param: string) => setOpen((was) => (was === param ? null : param)),
+    /** What a bound value comes to, as its row shows it. */
+    comesTo: (v: ParamValue | undefined) => {
+      const value = isRef(v) ? now(v).value : undefined;
+      return typeof value === "number" ? formatNumber(value) : value === undefined ? undefined : String(value);
+    },
+  };
+}
