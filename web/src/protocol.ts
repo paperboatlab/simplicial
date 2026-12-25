@@ -807,6 +807,31 @@ export type TunedLoop = {
   u: number[];
 };
 
+/** Which PID's plant to measure, and how gently. */
+export type Measure = {
+  /** The caller's id, echoed in the answers. */
+  id: string;
+  /** The PID's node id. */
+  pid: string;
+  /** Times the push the station chooses: a tenth of the PID's limits, or what its output and its gains suggest. Absent: 1. */
+  strength?: number;
+  /** How far the measured value may go to each side of where it stands, in its own units. Absent: a quarter of it, or of its set point. */
+  band?: number;
+};
+
+/** num/den in descending powers of s, den's first 1, and a dead time in s: from the PID's output to what its error falls by. */
+export type LoopPlant = {
+  num: number[];
+  den: number[];
+  delay: number;
+  /** A measured plant's: how fast the swing was that it was measured with, rad/s. */
+  speed?: number;
+  /** Where what is measured stood then, in its own units: the answers start there. Absent: 0. */
+  around?: number;
+  /** What the PID gave there: its limits are as far away as they were from it. Absent: 0. */
+  held?: number;
+};
+
 /** Draw this primitive only while the block's latest value is on (a number above 0.5, or true), or only while it is not (off, and before any value). Absent: always. */
 export type When = "on" | "off";
 
@@ -1155,12 +1180,7 @@ export type ServerMsg =
     type: "tune.result";
     id: string;
     pid: string;
-    /** num/den in descending powers of s, den's first 1, and a dead time in s: from the PID's output to what its error falls by. */
-    plant?: {
-      num: number[];
-      den: number[];
-      delay: number;
-    };
+    plant?: LoopPlant;
     /** [node, port]: the output that is compared with the set point. */
     measured?: [string, string];
     kind?: "PI" | "PID" | "PD";
@@ -1176,6 +1196,61 @@ export type ServerMsg =
     now?: TunedLoop;
     new?: TunedLoop;
     /** Why there are no new gains, for the person who asked. */
+    error?: string;
+    /** The block that is the reason. */
+    block?: string;
+  }
+  | {
+    type: "tune.measuring";
+    id: string;
+    pid: string;
+    /** [node, port]: the output that is compared with the set point. */
+    measured: [string, string];
+    /** Where the measured value stood, in its own units; so are band and swing. */
+    around: number;
+    /** The PID's output there. */
+    held: number;
+    /** How far the PID's output goes to each side of that. */
+    push: number;
+    /** How far the measured value may go to each side: the swing ends there. */
+    band: number;
+    /** How far it went to each side, in the last whole period. */
+    swing?: number;
+    /** How long that was, s. */
+    period?: number;
+    /** Periods that are over, */
+    done: number;
+    /** of so many. */
+    of: number;
+    /** The run's times, s, with at each */
+    t: number[];
+    /** what is measured */
+    y: number[];
+    /** and what the PID gave. */
+    u: number[];
+  }
+  | {
+    type: "tune.measured";
+    id: string;
+    pid: string;
+    /** [node, port]: the output that is compared with the set point. */
+    measured?: [string, string];
+    plant?: LoopPlant;
+    /** How much of the measured value's movement the plant gives back, %. */
+    fit?: number;
+    /** Where the measured value stood, in its own units; so are band and swing. */
+    around?: number;
+    /** The PID's output there. */
+    held?: number;
+    /** How far the PID's output goes to each side of that. */
+    push?: number;
+    /** How far the measured value may go to each side: the swing ends there. */
+    band?: number;
+    /** How far it went to each side, in the last whole period. */
+    swing?: number;
+    /** How long that was, s. */
+    period?: number;
+    /** Why there is no plant, for the person who asked. */
     error?: string;
     /** The block that is the reason. */
     block?: string;
@@ -1216,6 +1291,8 @@ export type ClientMsg =
     settings?: RunSettings;
     /** The variables the graph's and station's references use; absent: the last ones set. */
     variables?: Variables;
+    /** Measure a PID's plant with this run: as tune.measure, from where the run would have ended (its duration; at once without one). The run goes on until that is over, and ends. */
+    measure?: Measure;
   }
   | {
     type: "station.set";
@@ -1320,8 +1397,24 @@ export type ClientMsg =
     crossover?: number;
     /** How calm, degrees. Absent: 60. One that the PID can't reach at this crossover gives the nearest it can. */
     phase_margin?: number;
+    /** The plant as it was measured (tune.measured). Absent: as the wires have it. */
+    plant?: LoopPlant;
     /** The variables its params use; absent: the last ones set. */
     variables?: Variables;
+  }
+  | {
+    type: "tune.measure";
+    /** The caller's id, echoed in the answers. */
+    id: string;
+    /** The PID's node id. */
+    pid: string;
+    /** Times the push the station chooses: a tenth of the PID's limits, or what its output and its gains suggest. Absent: 1. */
+    strength?: number;
+    /** How far the measured value may go to each side of where it stands, in its own units. Absent: a quarter of it, or of its set point. */
+    band?: number;
+  }
+  | {
+    type: "tune.stop";
   }
   | {
     type: "workspace";

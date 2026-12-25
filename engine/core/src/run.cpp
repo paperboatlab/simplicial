@@ -2,6 +2,8 @@
 
 #include "paperboat/core/executor.hpp"
 
+#include "measuring.hpp"
+
 #include <paperboat/toolkit/model.hpp>
 #include <paperboat/toolkit/number.hpp>
 #include <paperboat/toolkit/series_data.hpp>
@@ -438,6 +440,11 @@ void Run::fail(const std::string& node, const std::string& text) {
 
 std::string Run::finish(const std::string& as) {
   std::string status = as;
+  if (measuring_) {
+    if (const auto news = measuring_->news()) emit_(*news);
+    if (const auto last = measuring_->end("The run ended before the plant was measured")) emit_(*last);
+    measuring_.reset();
+  }
   end_recordings();  // and the samples a To series with a limit kept, done or not
   if (status == "done" && cache_ && evaluated_) {  // what the graph no longer has needn't be kept
     std::set<std::string, std::less<>> ids;
@@ -521,8 +528,47 @@ void Run::at_time(double t) {
   ++step_;
   if (keys_now_) keys_ = keys_now_();
   if (tune_now_)
-    if (const auto list = tune_now_()) tune(*list);
+    if (const auto given = tune_now_()) given->is_object() ? measure_asked(*given) : tune(*given);
+  if (!measuring_) return;
+  // a run that is for a measuring alone has no end of its own: that comes where the run would have ended
+  if (only_measures_ && settings_.duration > 0 && t >= settings_.duration - 1e-9 * std::max(1.0, settings_.duration))
+    settings_.duration = 0;
+  if (measuring_->move()) {
+    ++params_epoch_;
+    if (solver_) solver_->restart();
+  }
 }
+
+void Run::measure_asked(const json& ask) {
+  if (measuring_)
+    if (const auto last = measuring_->end("Stopped")) emit_(*last);
+  measuring_.reset();
+  const json& what = ask.at("measure");
+  if (what.is_null()) return;
+  try {
+    const bool alone = what.value("alone", false);
+    measuring_ = std::make_shared<Measuring>(g_, what, alone ? settings_.duration : ctx_.t);
+    only_measures_ =
+        alone || (only_measures_ && settings_.duration <= 0);  // one that has gone past its end has no other
+  } catch (const std::exception& err) {
+    json no = {
+        {"type", "tune.measured"}, {"id", what.value("id", "")}, {"pid", what.value("pid", "")}, {"error", err.what()}};
+    if (const auto* at = dynamic_cast<const toolkit::LoopError*>(&err)) no["block"] = at->block;
+    emit_(no);
+  }
+}
+
+void Run::measure() {
+  if (!measuring_) return;
+  measuring_->sample(ctx_.t, [this](const PortRef& from) {
+    const auto& out = outputs_of(g_.nodes.at(from.first));
+    const auto value = out.find(from.second);
+    const double* number = value == out.end() ? nullptr : std::get_if<double>(&value->second);
+    return number ? *number : std::numeric_limits<double>::quiet_NaN();
+  });
+}
+
+bool Run::measured() const { return only_measures_ && settings_.duration <= 0 && (!measuring_ || measuring_->over()); }
 
 void Run::live() {
   if (settings_.speed > 0 || !settings_.real_time) return;
@@ -922,6 +968,8 @@ double Run::next_step(double t, double left) {
     }
     if (left > 0 && h > left) h = left;
   }
+  if (measuring_ && !measuring_->over())
+    h = std::min(h, settings_.dt);  // no solver's long step: its PID moves between two steps
   return to_breakpoint(t, h);
 }
 
@@ -2536,6 +2584,8 @@ void Run::end_recordings() {
 
 void Run::frame(const Samples& samples, std::optional<double> progress) {
   emit_samples(samples);
+  if (measuring_)
+    while (const auto news = measuring_->news()) emit_(*news);
   for (const auto& [node, list] : story_samples_) emit_samples(list);
   story_samples_.clear();
   // what the objects, the domain and the blocks draw, as JSON only when there is any (#258): most flows draw nothing

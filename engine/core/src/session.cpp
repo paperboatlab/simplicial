@@ -84,6 +84,11 @@ struct Claimed {
   ~Claimed() { runs.release(run); }
 };
 
+// The answer to a tune.measure that no run gives.
+json not_measured(const json& asked, const std::string& why) {
+  return {{"type", "tune.measured"}, {"id", asked.value("id", "")}, {"pid", asked.value("pid", "")}, {"error", why}};
+}
+
 // set_schema_keys's: read on every emit, so a flag first and the map only when one was given
 std::atomic<bool> g_schema_keys_set{false};
 std::mutex g_schema_keys_mutex;
@@ -239,6 +244,8 @@ struct Session::State {
   std::filesystem::path folder = hub;  // the folder the page has open (`workspace`), "" for none: read by opened()
   std::optional<json> tuned;  // the list the UI sent during a run (#75), until the run takes it
   std::optional<double> speed;  // the speed the UI asked for during a run (run.speed, #219), until the run takes it
+  std::optional<json> measure;  // a tune.measure, or null for tune.stop, until the run takes it
+  json measuring = json::object();  // the tune.measure that the run has no answer to yet: its id and pid
   std::shared_ptr<RunResults> results;  // the run's results (simplicial#465), told when something live feeds it
   int runs = 0;
   std::string next_run_id() { return member.runs ? member.runs->next_run() : "run-" + std::to_string(runs + 1); }
@@ -686,6 +693,7 @@ struct Session::State::Messages {
   void workspace(const json& msg);
   void run_cancel(const json& msg);
   void run_speed(const json& msg);
+  void tune_measure(const json& msg);
   void input(const json& msg);
   void station_restart(const json& msg);
   void toolkit_change(const json& msg);
@@ -724,6 +732,7 @@ void Session::State::Messages::graph_run(const json& msg) {
     s.pressed.clear();  // presses from before this run don't count
     s.tuned.reset();  // nor changes to the variables from before it
     s.speed.reset();  // nor a speed asked of an earlier run
+    s.measure.reset();
   }
   run_variables = s.with_live(run_variables);  // the run takes Julix's values as they are now
   const std::string id = s.next_run_id();
@@ -732,6 +741,7 @@ void Session::State::Messages::graph_run(const json& msg) {
     std::optional<json> tuned;
     {
       std::lock_guard lock(s.mutex);
+      if (const auto ask = std::exchange(s.measure, std::nullopt)) return json{{"measure", *ask}};
       tuned = std::exchange(s.tuned, std::nullopt);
     }
     if (tuned) tuned = s.with_live(*tuned);
@@ -841,6 +851,12 @@ void Session::State::Messages::graph_run(const json& msg) {
     s.results = run_results;
     s.shown_run = {};  // the page shows this one now
     if (run_results && !s.keys.empty()) run_results->key_held();  // still down from before
+    if (msg.contains("measure")) {  // a run to measure a PID's plant: the swing comes where it would have ended
+      s.measuring = msg.at("measure");
+      s.measure = s.measuring;
+      (*s.measure)["alone"] = true;
+      if (run_results) run_results->live_input();  // and it isn't the flow's own
+    }
   }
   const json by = s.member.runs ? s.member.runs->who(s.member.connection) : json();
   auto turn = shared ? std::make_unique<SharedTurn>(by) : nullptr;
@@ -860,6 +876,14 @@ void Session::State::Messages::graph_run(const json& msg) {
     State::on_run = &stop;
     // A finished run as it is said: who stopped it, when someone did; then the flow is free.
     auto finish = [&s, &others, &claimed](json said) {
+      json unanswered;
+      {
+        std::lock_guard lock(s.mutex);
+        unanswered = std::exchange(s.measuring, json::object());
+        s.measure.reset();
+      }
+      if (unanswered.contains("id"))  // asked as the run ended, or its station's module is from before 0.16.0
+        s.emit(not_measured(unanswered, "The run ended before the plant was measured"));
       if (claimed) {
         if (const json who = s.member.runs->stopper(others); !who.is_null()) said["stopped_by"] = who;
       }
@@ -902,6 +926,13 @@ void Session::State::Messages::graph_run(const json& msg) {
           results_said = true;
           s.log("warn", "this run's results are not kept: " + results->error());
         }
+      }
+      if (m.value("type", "").starts_with("tune.")) {  // nobody else's who watches the run
+        if (m.value("type", "") == "tune.measured") {
+          std::lock_guard lock(s.mutex);
+          if (s.measuring.value("id", "") == m.value("id", "")) s.measuring = json::object();
+        }
+        return s.emit(m);
       }
       if (m.value("type", "") == "run.finished") {  // before the UI hears it: its next edit is not a tuning
         s.live_run.end(number);
@@ -1002,6 +1033,22 @@ void Session::State::Messages::variables_set(const json& msg) {
   } catch (const std::exception& err) {
     s.log(say("simplicial.msg.invalid-variables", {{"why", err.what()}}));
   }
+}
+
+// tune.measure and tune.stop: this connection's run takes them between two steps, as it takes a changed variable.
+void Session::State::Messages::tune_measure(const json& msg) {
+  auto& s = state;
+  const bool stops = msg.value("type", "") == "tune.stop";
+  std::unique_lock lock(s.mutex);
+  if (s.live_run == 0 || s.moved) {
+    lock.unlock();
+    if (!stops) s.emit(not_measured(msg, "Nothing runs that this PID is in: start the run first"));
+    return;
+  }
+  s.measure = stops ? json() : msg;
+  if (stops) return;
+  s.measuring = msg;
+  if (s.results) s.results->live_input();  // its PID was moved during the run: its results aren't guaranteed
 }
 
 void Session::State::Messages::analysis_request(const json& msg) {
@@ -1232,6 +1279,8 @@ void Session::on_message(const std::string& text) try {
       {"variables.set", {&State::Messages::variables_set, true}},  // with a `source` it is the host's
       {"analysis.request", {&State::Messages::analysis_request, true}},
       {"tune.request", {&State::Messages::analysis_request, true}},
+      {"tune.measure", {&State::Messages::tune_measure, true}},
+      {"tune.stop", {&State::Messages::tune_measure, true}},
       {"workspace", {&State::Messages::workspace}},  // names a folder of the host's computer for a run to read
       {"run.cancel", {&State::Messages::run_cancel, true}},
       {"run.speed", {&State::Messages::run_speed, true}},
