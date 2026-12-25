@@ -935,6 +935,8 @@ export type ServerMsg =
   | {
     type: "run.started";
     run: string;
+    /** How long it goes, in seconds of its clock; 0: until cancelled. Absent: a run-once, with no clock. */
+    duration?: number;
     /** The flow it is a run of, when others may watch it: as flow.watch named it. */
     flow?: string;
     /** Who started it. */

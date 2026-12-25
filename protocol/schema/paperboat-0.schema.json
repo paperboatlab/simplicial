@@ -1354,6 +1354,10 @@
         "run": {
           "type": "string"
         },
+        "duration": {
+          "type": "number",
+          "description": "How long it goes, in seconds of its clock; 0: until cancelled. Absent: a run-once, with no clock."
+        },
         "flow": {
           "type": "string",
           "description": "The flow it is a run of, when others may watch it: as flow.watch named it."
