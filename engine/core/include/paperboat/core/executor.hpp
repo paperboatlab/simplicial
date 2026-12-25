@@ -223,15 +223,10 @@ class Run {
   // The end of a pass: applies what blocks set, and tells the UI (variables.patch).
   void commit_variables();
   bool change_param(Node& node, const toolkit::ParamDef& def, double value);
-  // Context::metric, monitor_state and frame (#17): checked, then sent (a frame at most ~20 a
-  // second per block; the rest waits in `frames_` for flush_frames).
+  // Context::metric and monitor_state (#17): checked, then sent.
   void metric(std::string_view node, std::string_view series, std::optional<double> x, double y, std::string_view unit);
   void monitor_state(std::string_view node, toolkit::MonitorState state, double value, std::string_view port);
-  void frame_of(std::string_view node, const toolkit::Frame& frame);
-  // Sends the latest frame of each block that has one waiting: those whose last was ~50 ms ago
-  // (a clock frame's end), or `all` (the end of a block in a run-once, of the run).
-  void flush_frames(bool all);
-  // Sends a metric, monitor.state or frame message; a block evaluate() records keeps it.
+  // Sends a metric or monitor.state message; a block evaluate() records keeps it.
   void send_event(json message);
   // Warns once per `key` in the Console, tagged with the block.
   void warn_once(std::string_view node, const std::string& key, const std::string& text);
@@ -286,16 +281,12 @@ class Run {
   bool keys_looked_at_ = false;  // a block looked at them (toolkit::KeysDown): run.finished's `keys`
   std::string failed_;  // the block that threw, if one did
   toolkit::LogFn log_;
-  toolkit::ProgressFn progress_;
   toolkit::SetVariableFn set_variable_;
   toolkit::VariableReadFn variable_read_;
   toolkit::MetricFn metric_;
   toolkit::MonitorStateFn monitor_state_;
-  toolkit::FrameFn frame_;
   std::map<std::string, int, std::less<>> metric_next_;           // "node\nseries" → its next index
   std::map<std::string, std::string, std::less<>> monitor_said_;  // "node\nport" → its last monitor.state
-  std::map<std::string, json, std::less<>> frames_;               // node → its latest frame, not yet sent
-  std::map<std::string, std::chrono::steady_clock::time_point, std::less<>> frame_sent_;  // node → last frame
   RunCache* cache_ = nullptr;
   SeriesReader read_;  // reads()
   // Gives each receiver that names a file, and none of `given`, what read_ reads from it. Throws GraphError.
@@ -304,8 +295,6 @@ class Run {
   int reused_ = 0;
   bool evaluated_ = false;  // evaluate() ran: a run that ends done drops other nodes' entries
   json pending_;  // the variables list with this pass's set_variable writes; null when none
-  std::map<std::string, std::chrono::steady_clock::time_point, std::less<>>
-      progress_sent_;  // node → last node.progress
   double progress_framed_ = -1;
   // pass()'s samples, the Scopes' when a pass has others too, and log_between()'s: kept from pass to pass (#258)
   Samples pass_samples_, scope_samples_, between_samples_;  // the fraction of the last run.progress frame() sent

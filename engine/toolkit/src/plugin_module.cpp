@@ -27,7 +27,6 @@ __attribute__((import_module("paperboat_plugin"), import_name("log"))) void pb_h
                                                                                         size_t level_size,
                                                                                         const char* text,
                                                                                         size_t text_size);
-__attribute__((import_module("paperboat_plugin"), import_name("progress"))) void pb_host_progress(double fraction);
 __attribute__((import_module("paperboat_plugin"), import_name("metric"))) void pb_host_metric(
     const char* series, size_t series_size, int32_t has_x, double x, double y, const char* unit, size_t unit_size);
 __attribute__((import_module("paperboat_plugin"), import_name("monitor_state"))) void pb_host_monitor_state(
@@ -40,9 +39,6 @@ namespace {
 pb_plugin_host g_host{};
 void pb_host_log(const char* level, size_t level_size, const char* text, size_t text_size) {
   if (g_host.log) g_host.log(g_host.user, level, level_size, text, text_size);
-}
-void pb_host_progress(double fraction) {
-  if (g_host.progress) g_host.progress(g_host.user, fraction);
 }
 void pb_host_metric(const char* series, size_t series_size, int32_t has_x, double x, double y, const char* unit,
                     size_t unit_size) {
@@ -97,7 +93,6 @@ struct Ctx {
     ctx.keys_down = &data.keys;
     ctx.stop = stop.get_token();
     ctx.log_fn = &log;
-    ctx.progress_fn = &progress;
     ctx.metric_fn = &metric;
     ctx.monitor_state_fn = &monitor;
     ctx.set_variable_fn = &set_variable;
@@ -111,7 +106,6 @@ struct Ctx {
   tk::LogFn log = [](std::string_view, std::string_view level, std::string_view text) {
     pb_host_log(level.data(), level.size(), text.data(), text.size());
   };
-  tk::ProgressFn progress = [](std::string_view, double fraction) { pb_host_progress(fraction); };
   tk::MetricFn metric = [](std::string_view, std::string_view series, std::optional<double> x, double y,
                            std::string_view unit) {
     pb_host_metric(series.data(), series.size(), x ? 1 : 0, x.value_or(0.0), y, unit.data(), unit.size());
