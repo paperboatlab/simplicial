@@ -429,3 +429,19 @@ TEST_CASE("a block's own cvode or ida goes through the jumps of its input") {
       }
   }
 }
+
+TEST_CASE("a built-in block's curve is drawn open: a closed shape has a side to close it, not a line across the plate") {
+  for (const auto& entry : catalog().entries) {
+    const json& icon = entry.def.view.icon;
+    if (!icon.is_object()) continue;
+    for (const auto& shape : icon.at("g")) {
+      if (shape.at("t") != "poly") continue;
+      const auto& p = shape.at("p");
+      const double x0 = p.front()[0], y0 = p.front()[1], x1 = p.back()[0], y1 = p.back()[1];
+      double lowest = 0;
+      for (const auto& point : p) lowest = std::max(lowest, point[1].get<double>());
+      INFO(entry.def.type << ": use \"line\" for a curve; from its last point a \"poly\" goes back to its first");
+      CHECK((x0 == x1 || (y0 == y1 && y0 == lowest)));
+    }
+  }
+}
