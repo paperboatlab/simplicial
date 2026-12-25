@@ -38,7 +38,7 @@ void refused(const flow_run::Result& run, const std::string& why) {
 const json kMatrix = node("m", "constant", {{"form", "matrix"}, {"value", "1 2; 3 4"}});
 
 // `nodes` and `edges` with the Variable `t`, which holds this text.
-flow_run::Result with_text(const std::string& text, std::vector<json> nodes, const json& edges,
+flow_run::Result with_text(const std::string& text, std::vector<json> nodes, const std::vector<json>& edges,
                            const std::string& flow = "signal") {
   nodes.push_back(node("t", "variable", {{"name", "say"}}));
   const json say = {{"name", "say"}, {"type", "text"}, {"value", text}};
