@@ -1,0 +1,79 @@
+version = 1
+app = "simplicial"
+name = "simplicial-examples-smart-thermostat"
+size = [900, 705]
+
+[shots]
+query = "?station=ws://localhost:51350&example=simplicial/01-smart-thermostat-python&name=01%20Smart%20Thermostat&to={folder}"
+
+[shots.crop]
+on = [{ help = "simplicial.panel.station" }, { help = "simplicial.panel.flow" }]
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "py/flows"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { label = "Station and Flow side by side, the Board under them" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+Alt+b"
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 20
+
+[[step]]
+click = { label = "Run controls (Ctrl .)" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+hover = { help = "simplicial.panel.run-controls" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+eval = "(()=>{const e=document.querySelector('[aria-label=\"Replay position, s\"]'),r=e.getBoundingClientRect(),o={bubbles:true,pointerId:1,button:0,clientX:r.left+r.width*0.05,clientY:r.top+r.height/2};const t=document.elementFromPoint(o.clientX,o.clientY);t.dispatchEvent(new PointerEvent('pointerdown',{...o,buttons:1}));t.dispatchEvent(new PointerEvent('pointerup',o));document.activeElement&&document.activeElement.blur();})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='[data-help=\"simplicial.panel.run-controls\"]{display:none !important}'; document.head.appendChild(s);})()"
+
+[[step]]
+click = { label = "Hide Board" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const c=[...document.querySelectorAll('[data-help=\"simplicial.panel.station\"] canvas')].sort((a,b)=>b.clientWidth-a.clientWidth)[0],r=c.getBoundingClientRect();for(let i=0;i<4;i++)c.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:120,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));})()"
+
+[[step]]
+sleep = 1
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Fit to view" }
+
+[[step]]
+sleep = 2

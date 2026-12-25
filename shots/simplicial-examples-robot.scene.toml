@@ -1,0 +1,75 @@
+version = 1
+app = "simplicial"
+name = "simplicial-examples-robot"
+
+[shots]
+query = "?station=ws://localhost:51350&example=simplicial/06-robot-pick-place-python&name=06%20Robot%20Pick-and-Place&to={folder}"
+
+[shots.crop]
+on = { css = "#cropbox" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "py/flows"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { label = "One page at a time" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Station", in = { label = "Pages" } }
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 30
+
+[[step]]
+eval = "(()=>{const c = [...document.querySelectorAll('canvas')].filter(n => n.getBoundingClientRect().width > 400)[0]; const o = (x, b) => ({ bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: 300, button: 0, buttons: b }); c.dispatchEvent(new PointerEvent('pointerdown', o(400, 1))); for (let i = 1; i <= 10; i++) c.dispatchEvent(new PointerEvent('pointermove', o(400 - 22 * i, 1))); c.dispatchEvent(new PointerEvent('pointerup', o(180, 0)))})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const c = [...document.querySelectorAll('canvas')].filter(n => n.getBoundingClientRect().width > 400)[0]; const r = c.getBoundingClientRect(); for (let i = 0; i < 4; i++) c.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -120, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+click = { label = "Run controls (Ctrl .)" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+hover = { help = "simplicial.panel.run-controls" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+eval = "(()=>{const e=document.querySelector('[aria-label=\"Replay position, s\"]'),r=e.getBoundingClientRect(),o={bubbles:true,pointerId:1,button:0,clientX:r.left+r.width*0.32,clientY:r.top+r.height/2};const t=document.elementFromPoint(o.clientX,o.clientY);t.dispatchEvent(new PointerEvent('pointerdown',{...o,buttons:1}));t.dispatchEvent(new PointerEvent('pointerup',o));document.activeElement&&document.activeElement.blur();})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='[data-help=\"simplicial.panel.run-controls\"]{display:none !important}'; document.head.appendChild(s);})()"
+
+[[step]]
+eval = "(()=>{const d=document.createElement('div');d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:210px;top:290px;width:800px;height:500px';document.body.appendChild(d);})()"
+
+[[step]]
+sleep = 1
