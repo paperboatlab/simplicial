@@ -118,9 +118,8 @@ TEST_CASE("State space in z updates x[k+1] = A x[k] + B u[k]") {
 }
 
 TEST_CASE("State space takes a 2x2 model and a zero D") {
-  auto model = make(
-      "continuous/state_space",
-      {{"A", "[[0, 1], [0, 0]]"}, {"B", "[[0], [1]]"}, {"C", "1 0"}, {"D", "0"}, {"domain", "s"}, {"solver", "rk4"}});
+  auto model = make("continuous/state_space",
+                    {{"A", "[[0, 1], [0, 0]]"}, {"B", "[[0], [1]]"}, {"C", "1 0"}, {"D", "0"}, {"domain", "s"}});
   model->step(Context{.t = 0.0, .dt = 0.1}, {{"u", Vector{1.0}}});
   const Values values = model->outputs();  // after the step
   const Vector* y = get_vector(values, "y");
@@ -136,13 +135,8 @@ TEST_CASE("State space takes a 2x2 model and a zero D") {
 
 TEST_CASE("State space starts from x0") {
   // Mass-spring-damper free decay from x0 = [1; 0]: x1' = x2, x2' = -4 x1 - 0.6 x2, against its closed form
-  auto ss = make("continuous/state_space", {{"A", "0 1; -4 -0.6"},
-                                            {"B", "0; 1"},
-                                            {"C", "1 0"},
-                                            {"D", "0"},
-                                            {"x0", "1; 0"},
-                                            {"domain", "s"},
-                                            {"solver", "rk4"}});
+  auto ss = make("continuous/state_space",
+                 {{"A", "0 1; -4 -0.6"}, {"B", "0; 1"}, {"C", "1 0"}, {"D", "0"}, {"x0", "1; 0"}, {"domain", "s"}});
   const double dt = 0.02;
   for (int k = 0; k < 50; ++k) ss->step(Context{.t = k * dt, .dt = dt}, {});
   const Values last = ss->outputs();
@@ -157,9 +151,9 @@ TEST_CASE("State space starts from x0") {
 
 TEST_CASE("Zero-pole-gain builds k (s - z) / (s - p) from real and complex roots, and refuses an unpaired one") {
   const auto unit_step = [](double, int) { return u_is(1.0); };
-  auto real = make("continuous/zpk", {{"poles", "-1 -2"}, {"gain", 2.0}, {"solver", "rk4"}});
+  auto real = make("continuous/zpk", {{"poles", "-1 -2"}, {"gain", 2.0}});
   CHECK_THAT(run(*real, 3000, 0.01, unit_step).back(), WithinAbs(1.0, 1e-6));
-  auto pair = make("continuous/zpk", {{"poles", "[-1+2j, -1-2j]"}, {"gain", 5.0}, {"solver", "rk4"}});
+  auto pair = make("continuous/zpk", {{"poles", "[-1+2j, -1-2j]"}, {"gain", 5.0}});
   CHECK_THAT(run(*pair, 3000, 0.01, unit_step).back(), WithinAbs(1.0, 1e-6));
   CHECK_THROWS(make("continuous/zpk", {{"poles", "-1+2j"}}));
   CHECK_THROWS(make("continuous/zpk", {{"poles", "-1+x"}}));
@@ -251,7 +245,7 @@ TEST_CASE("Integrator: no feedthrough, outputs() before step(), and on a solver 
   CHECK_FALSE(builtins().find("continuous/integrator")->def.feedthrough);
   CHECK(builtins().find("continuous/pid")->def.feedthrough);
 
-  auto integ_rk4 = make("continuous/integrator", {{"initial", 0.0}, {"solver", "rk4"}});
+  auto integ_rk4 = make("continuous/integrator", {{"initial", 0.0}});
   for (int k = 0; k < 100; ++k) integ_rk4->step({.t = k * 0.01, .dt = 0.01}, {{"u", 5.0}});
   CHECK_THAT(get_or(integ_rk4->outputs(), "y"), WithinAbs(5.0, 1e-9));
 }
@@ -272,15 +266,14 @@ TEST_CASE("Transfer function and state space: their ports, feedthrough, and an s
   CHECK(builtins().find("continuous/transfer_fn")->def.feedthrough);
   CHECK(state_space.feedthrough);
 
-  auto transfer = make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 1"}, {"domain", "s"}, {"solver", "rk4"}});
+  auto transfer = make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 1"}, {"domain", "s"}});
   double y = 0.0;
   for (int k = 0; k < 1000; ++k) y = out(*transfer, k * 0.01, {{"u", 1.0}}, "y", 0.01);
   CHECK_THAT(y, WithinAbs(1.0, 1e-3));
   auto gain = make("continuous/transfer_fn", {{"num", "[5]"}, {"den", "1"}, {"domain", "s"}});
   CHECK_THAT(out(*gain, 0.0, {{"u", 2.0}}), WithinAbs(10.0, 1e-12));
 
-  auto model = make("continuous/state_space",
-                    {{"A", "0"}, {"B", "1"}, {"C", "1"}, {"D", "0"}, {"domain", "s"}, {"solver", "rk4"}});
+  auto model = make("continuous/state_space", {{"A", "0"}, {"B", "1"}, {"C", "1"}, {"D", "0"}, {"domain", "s"}});
   for (int k = 0; k < 100; ++k) model->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", Vector{1.0}}});
   const Values last = model->outputs();
   REQUIRE(get_vector(last, "y") != nullptr);
@@ -394,7 +387,6 @@ double closed_loop(const std::string& solver, double rtol) {
 TEST_CASE("PID, Integrator and a transfer function in continuous form follow the solver's tolerance") {
   std::unique_ptr<Block> integ = make("continuous/integrator", {});
   CHECK(integ->states() == 1);
-  CHECK(make("continuous/integrator", {{"solver", "rk4"}})->states() == 0);  // its own solver: discrete
   CHECK(make("continuous/pid", {{"kd", 1}, {"n", 0}})->states() == 0);  // an unfiltered derivative: discrete
   integ->integrated();
   integ->set_state({2.5});

@@ -117,8 +117,10 @@ void define_blocks(Registry& registry, const std::string& package, std::string_v
 std::string descriptor_domain(std::string_view toml_text);
 
 // A saved graph (the protocol's JSON) with each block that became a form of another one (BlockDef::replaces) as
-// that one: its type, its form, and its settings by their ids of now. One that the catalog still has stays.
-nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog);
+// that one: its type, its form, and its settings by their ids of now. One that the catalog still has stays. And each
+// block without the settings it has no more (BlockDef::gone_params). `dropped`, when given, takes one line for each
+// of those that chose something: "<node>.<param>: ...".
+nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog, std::vector<std::string>* dropped = nullptr);
 
 // A sheet's flow type (#9) against its blocks: the graph's `flow` ("signal", "step"…) must be
 // one the catalog offers, and each block, one that works in its sheet: the graph's type, or a

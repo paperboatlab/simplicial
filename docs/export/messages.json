@@ -222,6 +222,32 @@
       "fix": "Save it when you are ready."
     },
     {
+      "id": "simplicial.msg.solver-dropped",
+      "level": "warning",
+      "from": "page",
+      "title": "{block} had a solver of its own ({solver})",
+      "detail": "It uses the run's now.",
+      "params": {
+        "block": "the block",
+        "solver": "what it had"
+      },
+      "meaning": "The flow was saved when a continuous block had a solver setting. Run settings alone choose the solver now.",
+      "fix": "Check the solver in Run settings, then save the flow."
+    },
+    {
+      "id": "simplicial.msg.solvers-dropped",
+      "level": "warning",
+      "from": "page",
+      "title": "{count} blocks had a solver of their own",
+      "detail": "{blocks}. They use the run's now.",
+      "params": {
+        "count": "how many",
+        "blocks": "each block and what it had"
+      },
+      "meaning": "The flow was saved when a continuous block had a solver setting. Run settings alone choose the solver now.",
+      "fix": "Check the solver in Run settings, then save the flow."
+    },
+    {
       "id": "simplicial.msg.board-unreadable",
       "level": "warning",
       "from": "page",

@@ -190,7 +190,6 @@ inline double warp(double w, double T, std::string_view param = "cutoff") {
 }
 
 struct LtiOptions {
-  std::string solver = "auto";
   double sample_time = 0.0;   // z: update every sample_time s, hold between; 0 every step
   bool steady_start = false;  // start at the steady state for the first input, not at rest
 };
@@ -218,7 +217,7 @@ class Lti : public NumericBlock {
         for (std::size_t i = 0; i < order_; ++i) C_[i] = num_[i + 1] - D_ * den_[i + 1];
       }
       x_.assign(order_, 0.0);
-      solver_ = solve::make(options_.solver);
+      solver_ = solve::make();
     } else {
       s_.assign(order_, 0.0);
     }
@@ -272,11 +271,9 @@ class Lti : public NumericBlock {
     return true;
   }
 
-  // Continuous form (simplicial#108): an s block on the run's solver lets the run integrate x with
-  // the Models, evaluating u at its minor steps; step() then gives y = C x + D u only.
-  std::size_t states() const override {
-    return s_domain_ && (options_.solver == "auto" || options_.solver.empty()) ? order_ : 0;
-  }
+  // Continuous form (simplicial#108): the run integrates an s block's x with the Models, evaluating u
+  // at its minor steps; step() then gives y = C x + D u only.
+  std::size_t states() const override { return s_domain_ ? order_ : 0; }
   std::vector<double> state() const override { return x_; }
   void set_state(const std::vector<double>& x) override { x_.assign(x.begin(), x.end()); }
   void state_into(std::span<double> x) const override { std::ranges::copy(x_, x.begin()); }
@@ -327,6 +324,8 @@ class Lti : public NumericBlock {
     }
   }
 
+  // Where nothing integrates it (a vector whose length only the run knows, or a host that steps it itself): the
+  // run's solver, over the step, its input held.
   double step_solver(const Context& ctx, double u) {
     double y = D_ * u;  // from this step's input and the state before it is advanced
     for (std::size_t i = 0; i < order_; ++i) y += C_[i] * x_[i];
@@ -365,7 +364,7 @@ class Lti : public NumericBlock {
   double D_ = 0.0;
   solve::State x_;
   std::unique_ptr<solve::Solver> solver_;
-  double held_ = 0.0;  // the input its own solver last held
+  double held_ = 0.0;  // the input it last held
   solve::State s_;
   bool started_ = false;
   Sampler sampler_;
@@ -452,21 +451,19 @@ class Designed : public NumericBlock {
 };
 
 // The params every designed block shares; `realize` defaults to what suits the block, and a
-// block that only ever designs z coefficients passes "" and gets no realize or solver.
+// block that only ever designs z coefficients passes "" and gets no realize.
 inline std::vector<ParamDef> lti_params(std::string realize_default) {
   std::vector<ParamDef> out;
   if (!realize_default.empty())
     out.push_back({.id = "realize", .type = "enum", .default_text = realize_default, .options = {"solver", "tustin"}});
   out.push_back({.id = "sample_time", .default_value = 0.0, .unit = "s"});
   out.push_back({.id = "start", .type = "enum", .default_text = "zero", .options = {"zero", "steady"}});
-  if (!realize_default.empty()) out.push_back(solve::param());
   return out;
 }
 
 inline std::unique_ptr<Block> make_designed(const Values& p, const Config& c, std::string realize_default,
                                             DesignFn design) {
   LtiOptions o;
-  o.solver = param_text(p, c, "solver", "auto");
   o.sample_time = get_or(p, "sample_time", 0.0);
   o.steady_start = enum_text(p, c, "start", {"zero", "steady"}, "zero") == "steady";
   if (o.sample_time < 0) throw std::invalid_argument("sample_time: expected 0 or more");
@@ -490,6 +487,7 @@ inline void add_designed(Registry& registry, std::string type, std::string label
   t.def.flows = {"signal"};
   t.def.feedthrough = true;
   t.def.elementwise = true;
+  t.def.gone_params = {"solver"};  // up to 0.15, a solver of its own
   apply_compact_view(t);
   registry.add(std::move(t));
 }
