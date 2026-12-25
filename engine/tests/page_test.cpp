@@ -214,25 +214,28 @@ bool soon(const std::function<bool()>& holds) {
   return holds();
 }
 
+// A PAPERBOAT_HOME of the test's own, as long as it lives: its runs' results are apart from the other tests'
+struct ScopedHome {
+  std::filesystem::path path =
+      std::filesystem::temp_directory_path() /
+      ("pb-page-home-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  const char* previous = std::getenv("PAPERBOAT_HOME");
+  std::string saved = previous ? previous : "";
+  ScopedHome() {
+    std::filesystem::remove_all(path);
+    setenv("PAPERBOAT_HOME", path.c_str(), 1);
+  }
+  ~ScopedHome() {
+    if (previous) setenv("PAPERBOAT_HOME", saved.c_str(), 1);
+    else unsetenv("PAPERBOAT_HOME");
+    std::filesystem::remove_all(path);
+  }
+};
+
 }  // namespace
 
 TEST_CASE("interactive and headless Page runs persist host-reported data sources") {
-  struct ScopedHome {
-    std::filesystem::path path =
-        std::filesystem::temp_directory_path() /
-        ("pb-page-data-source-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    const char* previous = std::getenv("PAPERBOAT_HOME");
-    std::string saved = previous ? previous : "";
-    ScopedHome() {
-      std::filesystem::remove_all(path);
-      setenv("PAPERBOAT_HOME", path.c_str(), 1);
-    }
-    ~ScopedHome() {
-      if (previous) setenv("PAPERBOAT_HOME", saved.c_str(), 1);
-      else unsetenv("PAPERBOAT_HOME");
-      std::filesystem::remove_all(path);
-    }
-  } scoped_home;
+  const ScopedHome scoped_home;
   const auto& home = scoped_home.path;
 
   const auto source = [&](const std::string& name, const std::string& bytes) {
@@ -949,6 +952,7 @@ struct Any final : tk::Block {
 }  // namespace
 
 TEST_CASE("a key takes the guaranteed mark from a run only when one of its blocks looks at the keys") {
+  const ScopedHome home;  // every run's results are read: other tests' runs would clear them
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
     r.add(tk::define_block<Any>("rig", {.type = "any_key", .label = "Any key", .outputs = {{"y"}}}));

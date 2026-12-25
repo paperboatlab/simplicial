@@ -19,10 +19,10 @@ set(PIN_EIGEN_URL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.
 set(PIN_EIGEN_SHA256 e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec)
 set(PIN_POCKETFFT_URL https://raw.githubusercontent.com/mreineck/pocketfft/4d865cba24359b05b37da4e75aee24498c3b78e7/pocketfft_hdronly.h)
 set(PIN_POCKETFFT_SHA256 518a95c552aeaee352aa30122137cd9e135d23c91e2863d9272aaa758744c86d)
-# paperboat at the commit the engine builds the .pbr library from (its src/pbr)
-set(PAPERBOAT_PBR_COMMIT 5cec4fea6bf82e7cba653362a7430ec1d2782370)
+# paperboat at the commit the engine builds the .pbr library and the trash from (its src/pbr and src/trash)
+set(PAPERBOAT_PBR_COMMIT 61b8f80213cb54ce835c44fee9b066929984ca2a)
 set(PIN_PAPERBOAT_URL https://github.com/paperboatlab/paperboat/archive/${PAPERBOAT_PBR_COMMIT}.tar.gz)
-set(PIN_PAPERBOAT_SHA256 2feef327fb857ca8bed80508533c3388b0207a5ab06f2984002b2e01234b754c)
+set(PIN_PAPERBOAT_SHA256 8f0a9b4de460aca1df3288028508839154556be328de08d3fa2ac1107d724597)
 # miniz, as that commit's src/pbr pins it
 set(PIN_MINIZ_URL https://github.com/richgel999/miniz/releases/download/3.1.1/miniz-3.1.1.zip)
 set(PIN_MINIZ_SHA256 cb28402bb2af93bdc331b60d16807e89727d1712a2d0a7ba0cac79a3e406fe40)
@@ -40,18 +40,23 @@ set(PIN_OPENCV_SHA256 44c106d5bb47efec04e531fd93008b3fcd1d27138985c5baf4eafac0e1
 set(PIN_NLOPT_URL https://github.com/stevengj/nlopt/archive/refs/tags/v2.11.0.tar.gz)
 set(PIN_NLOPT_SHA256 53e552d83e9294d67db37f0f4a23f15933a9ef698485301a18b98b40004cf0de)
 
-# pinned_url(<var> <name>): what the build takes the archive <name> from. Its URL; or, with $PAPERBOAT_DOWNLOADS set
-# (CI), the copy kept in that folder, which is downloaded there first when it is missing or its SHA256 is another: up
-# to 5 tries with growing pauses, as CMake's own downloads don't try again after an HTTP error (a 504).
-# PIN_DOWNLOADED counts the downloads. FetchContent checks URL_HASH of either.
+# pinned_url(<var> <name> [<folder>]): what the build takes the archive <name> from. Its URL; or, with
+# $PAPERBOAT_DOWNLOADS set (CI) or a <folder> given, the copy kept in that folder ($PAPERBOAT_DOWNLOADS first), which is
+# downloaded there when it is missing or its SHA256 is another: up to 5 tries with growing pauses, as CMake's own
+# downloads don't try again after an HTTP error (a 504). PIN_DOWNLOADED counts the downloads. FetchContent checks
+# URL_HASH of either.
 function(pinned_url var name)
   set(url "${PIN_${name}_URL}")
   set(sha "${PIN_${name}_SHA256}")
-  if("$ENV{PAPERBOAT_DOWNLOADS}" STREQUAL "")
+  set(dir "$ENV{PAPERBOAT_DOWNLOADS}")
+  if(dir STREQUAL "")
+    set(dir "${ARGN}")
+  endif()
+  if(dir STREQUAL "")
     set(${var} "${url}" PARENT_SCOPE)
     return()
   endif()
-  get_filename_component(dir "$ENV{PAPERBOAT_DOWNLOADS}" ABSOLUTE)
+  get_filename_component(dir "${dir}" ABSOLUTE)
   get_filename_component(base "${url}" NAME)
   set(file "${dir}/${sha}-${base}")
   set(${var} "${file}" PARENT_SCOPE)

@@ -422,7 +422,10 @@ class Run {
   // their dt is the time since their last hit. rates_: every such rate, fastest first.
   // (Node::rate_period, Node::on_clock: discrete blocks at the clock's rate run at its hits only.)
   std::vector<Rate> rates_;
-  static bool hit(const Rate& r, double t);
+  std::optional<std::string> step_station();
+  double station_t_ = 0;  // where what steps itself is (advance_station): ahead of the run when an event ended a step
+  bool station_ahead() const;
+  std::uint64_t step_ = 0;  // the major step the run is at (at_time): two of them can be at one hit (pass_over_into)
   double base_step(double t, double left);
   double to_breakpoint(double t, double h) const;
   // How the run's solver took part (run.finished.integrated): "none", "clock" or "solver"; "" before it is known.

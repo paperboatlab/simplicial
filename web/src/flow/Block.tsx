@@ -173,6 +173,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
       disabled={missing || !!lock}
       computed={valueOf(params[p.id])}
       vars={vars.hints}
+      lines={!def.inputs.length && !def.outputs.length} // a Note: words to read, whole
       onChange={(v) => setParam(p.id, v)}
       onBound={() => setBound((b) => (b === p.id ? null : p.id))}
     />
