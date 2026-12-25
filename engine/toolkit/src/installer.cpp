@@ -231,16 +231,18 @@ std::string link_out(const fs::path& root) {
   return {};
 }
 
+// The toolkit's folder in a source: the source itself, or engine/toolkit/<name> in a repository; empty without one.
+fs::path toolkit_folder(const fs::path& source, std::string_view name) {
+  std::error_code ec;
+  for (const fs::path& dir : {source, source / "engine" / "toolkit" / name})
+    if (fs::is_regular_file(dir / "toolkit.toml", ec)) return dir;
+  return {};
+}
+
 // Extract the toolkit folder from a cloned repository into `target_dir`.
 ToolkitResult materialize_toolkit(const fs::path& clone_dir, std::string_view name, const fs::path& target_dir) {
-  fs::path src_dir;
-  if (fs::is_regular_file(clone_dir / "toolkit.toml")) {
-    src_dir = clone_dir;
-  } else if (fs::is_regular_file(clone_dir / "engine" / "toolkit" / name / "toolkit.toml")) {
-    src_dir = clone_dir / "engine" / "toolkit" / name;
-  } else {
-    return {false, "repository does not contain toolkit.toml"};
-  }
+  const fs::path src_dir = toolkit_folder(clone_dir, name);
+  if (src_dir.empty()) return {false, "repository does not contain toolkit.toml"};
 
   std::error_code ec;
   fs::remove_all(target_dir, ec);
@@ -952,8 +954,62 @@ static std::vector<ToolkitEntry> registry_entries(std::string* why = nullptr, bo
   return from_cli.value_or(std::vector<ToolkitEntry>{});
 }
 
-// The list, plus the toolkits installed here that it doesn't name (no list, or no package index fetched yet): they
-// are listed, needed by a station and removed all the same.
+// What a toolkit's own manifest says it requires, `needs = ["optimization"]`; nullopt when that isn't a list of names.
+static std::optional<std::vector<std::string>> needs_of(const toml::table& manifest) {
+  std::vector<std::string> needs;
+  const toml::node* node = manifest.get("needs");
+  if (!node) return needs;
+  const auto* list = node->as_array();
+  if (!list) return std::nullopt;
+  for (const auto& item : *list) {
+    const auto name = item.value<std::string>();
+    if (!name || !valid_toolkit_name(*name)) return std::nullopt;
+    needs.push_back(*name);
+  }
+  return needs;
+}
+
+// A toolkit of your own: one paperboat's list doesn't name, installed from a folder whose toolkit.toml says what it is
+// (#809). Checked as the list's are, and never under a built-in package's name; `why` says what is wrong.
+static std::optional<ToolkitEntry> folder_entry(std::string_view name, const fs::path& source, std::string& why) {
+  const std::string quoted = "\"" + std::string(name) + "\"";
+  const fs::path dir = toolkit_folder(source, name);
+  if (dir.empty()) {
+    why = "unknown toolkit " + quoted + ", and " + source.string() + " has no toolkit.toml to say what it is";
+    return std::nullopt;
+  }
+  const fs::path file = dir / "toolkit.toml";
+  const auto refuse = [&](const std::string& what) -> std::optional<ToolkitEntry> {
+    why = "toolkit " + quoted + " was not installed: " + file.string() + " " + what;
+    return std::nullopt;
+  };
+  toml::table manifest;
+  try {
+    manifest = toml::parse_file(file.string());
+  } catch (const toml::parse_error& e) {
+    return refuse("can't be read: " + std::string(e.description()));
+  }
+  const std::string named = manifest["name"].value_or(std::string{});
+  if (named.empty()) return refuse("has no name");
+  if (named != name) return refuse("names it \"" + named + "\": install it under that name");
+  static const std::regex identifier(R"([a-z][a-z0-9_]{0,63})");  // it names the toolkit's C++ namespace
+  if (!std::regex_match(named, identifier)) return refuse("needs a name of a-z, 0-9 and _, a letter first");
+  const auto packages = builtins().packages();
+  if (std::ranges::find(packages, named) != packages.end())
+    return refuse("takes the name of a package built into Simplicial: give yours another");
+  if (!parse_version(manifest["version"].value_or(std::string{})))
+    return refuse("needs a version, like version = \"0.1.0\"");
+  auto needs = needs_of(manifest);
+  if (!needs || std::ranges::find(*needs, named) != needs->end())
+    return refuse("has a `needs` that isn't a list of other toolkits");
+  ToolkitEntry e;
+  e.name = named;
+  e.needs = std::move(*needs);
+  return e;
+}
+
+// The list, plus the toolkits installed here that it doesn't name (your own, no list, or no package index fetched
+// yet): they are listed, needed by a station and removed all the same.
 static std::vector<ToolkitEntry> with_installed(std::vector<ToolkitEntry> entries, const fs::path& root) {
   std::vector<std::string> names;
   std::error_code ec;
@@ -962,7 +1018,18 @@ static std::vector<ToolkitEntry> with_installed(std::vector<ToolkitEntry> entrie
         valid_toolkit_name(name) && ready(d.path()) && !find_entry(entries, name))
       names.push_back(name);
   std::ranges::sort(names);
-  for (auto& name : names) entries.emplace_back().name = std::move(name);
+  for (auto& name : names) {
+    ToolkitEntry& e = entries.emplace_back();
+    e.name = std::move(name);
+    const fs::path dir = toolkit_dir(root, e.name);
+    try {
+      e.needs = needs_of(toml::parse_file((dir / "toolkit.toml").string())).value_or(std::vector<std::string>{});
+      std::ifstream marker(dir / ".paperboat-toolkit.json");
+      e.own = json::parse(marker).value("ref", "") == "local";
+    } catch (...) {
+      // no marker, or one that can't be read: a toolkit like any other
+    }
+  }
   return entries;
 }
 
@@ -1509,8 +1576,9 @@ ToolkitResult build_plugin(const ToolkitEntry& entry, const std::vector<ToolkitE
   if (sdk.empty()) return {false, "no paperboat SDK next to this binary (lib/cmake/Paperboat): reinstall paperboat"};
   // The toolkit and everything it requires, requirements first.
   std::vector<std::string> chain;
+  std::set<std::string> visited;
   std::function<void(const std::string&)> add = [&](const std::string& n) {
-    if (std::ranges::find(chain, n) != chain.end()) return;
+    if (!visited.insert(n).second) return;
     if (const ToolkitEntry* e = find_entry(entries, n))
       for (const auto& req : e->needs) add(req);
     chain.push_back(n);
@@ -1651,9 +1719,21 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
   const InstallFileLock across(toolkits_dir(root), log);
   if (across.timed_out()) return {false, kInstallBusy};
   std::string why;
-  const auto entries = registry_entries(&why, true);
+  const auto listed = registry_entries(&why, true);
+  auto entries = with_installed(listed, root);  // your own too, with what they require
+  if (!find_entry(listed, name)) {
+    // Your own, from a folder (--path). Only with the index's list in hand, so no known name is taken: with no index
+    // read, paperboat lists only what is installed, none with a repository.
+    const bool indexed = std::ranges::any_of(listed, [](const ToolkitEntry& e) { return !e.repo.empty(); });
+    std::error_code ec;
+    if (!indexed || !fs::is_directory(fs::path(source), ec))
+      return {false, why.empty() ? "unknown toolkit \"" + std::string(name) + "\"" : why};
+    auto own = folder_entry(name, fs::path(source), why);
+    if (!own) return {false, why};
+    std::erase_if(entries, [&](const ToolkitEntry& e) { return e.name == name; });  // as its folder says it now
+    entries.push_back(std::move(*own));
+  }
   const ToolkitEntry* entry = find_entry(entries, name);
-  if (!entry) return {false, why.empty() ? "unknown toolkit \"" + std::string(name) + "\"" : why};
   if (entry->builtin) return {false, "cannot install built-in toolkit"};
   // A checkout compiles toolkits into its engine; an installed paperboat builds each as a plugin (pb#354).
   const bool checkout = toolkits_dir(root) == root / "engine" / "toolkit";
@@ -1809,6 +1889,12 @@ ToolkitResult uninstall_toolkit(std::string_view name, const fs::path& repo_root
   std::string why;
   const auto entries = with_installed(registry_entries(&why, true), root);
   const ToolkitEntry* entry = find_entry(entries, name);
+  // what an install that failed left of a toolkit of your own is taken out too (pb#444)
+  ToolkitEntry left;
+  if (std::error_code ec; !entry && valid_toolkit_name(name) && fs::exists(toolkit_dir(root, name) / kInstalling, ec)) {
+    left.name = name;
+    entry = &left;
+  }
   if (!entry) return {false, why.empty() ? "unknown toolkit \"" + std::string(name) + "\"" : why};
   if (entry->builtin) return {false, "cannot uninstall built-in toolkit"};
 
