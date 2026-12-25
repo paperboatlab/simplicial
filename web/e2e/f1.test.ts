@@ -179,6 +179,9 @@ test("F1 on a block: its page, when the docs of this version have one", {
     const node = (id: string) => `document.querySelector('.pg-flow .react-flow__node[data-id="${id}"]')`;
     const focusIn = (id: string) => `${node(id)}.contains(document.activeElement)`;
     const flowPanel = `${DOCS}help/simplicial.panel.flow.html`;
+    // the flow is taken before React Flow has drawn its blocks
+    await until("the blocks drawn", `${node("u")} && ${node("r")} && ${node("p")}`);
+    await settled();
 
     await mouse(`${node("u")}.querySelector(".plate")`);
     await until("the Unit delay focused", focusIn("u"));
