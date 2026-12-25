@@ -3,12 +3,12 @@
 // (`paperboat package make --dry-run`), a name you have a package of already warned of (the dry run's `installed`), Add
 // files… (the folder's other files something takes, unticked), the make into the hub's packages/ or a folder, Install it
 // for me now, and one toast with Show in Packages and Save as .pbpkg…. Simplicial gives its words (the lead, the
-// licence's hint), Needs (the .pss files' own toolkits) and its page server's calls.
-import { useEffect, useState } from "react";
+// licence's hint) and its page server's calls, whose dry run says what the .pss files need.
+import { useState } from "react";
 import { MakePackage as KitMakePackage, type MakeCalls } from "@paperboatlab/ui/packages";
 import type { useToasts } from "@paperboatlab/ui";
-import { GUEST, installMade, listHub, makePackage, openPackages, packPackage, readPss, type Root } from "./hubs.ts";
-import { MAKE_LEAD, makeLicenceHint, makeNeeds } from "./make.ts";
+import { GUEST, installMade, listHub, makePackage, openPackages, packPackage, type Root } from "./hubs.ts";
+import { MAKE_LEAD, makeLicenceHint } from "./make.ts";
 import { toast } from "./docs.ts";
 import { say } from "./messages.ts";
 
@@ -41,19 +41,6 @@ export function MakePackage({
   pickFolder: (title: string) => Promise<string | null>;
   onClose: () => void;
 }) {
-  const [needs, setNeeds] = useState<{ what: string; from: string }[]>([]);
-  useEffect(() => {
-    void Promise.all(
-      paths
-        .filter((p) => p.toLowerCase().endsWith(".pss"))
-        .map((p) =>
-          readPss(root, p).then(
-            (f) => ({ path: p, toolkits: f.toolkits }),
-            () => ({ path: p }),
-          ),
-        ),
-    ).then((pss) => setNeeds(makeNeeds(pss)));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [calls] = useState<MakeCalls>(() => ({
     make: async (body) => {
       const made = await makePackage(body);
@@ -76,7 +63,6 @@ export function MakePackage({
       apps={apps}
       lead={MAKE_LEAD}
       licenceHint={makeLicenceHint}
-      needs={needs}
       calls={calls}
       show={show}
       // a shared hub's guest: what is the host's is greyed with why, and a .pbpkg goes to the hub's top

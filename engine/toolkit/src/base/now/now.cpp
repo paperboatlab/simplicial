@@ -25,7 +25,10 @@ void add_now(Registry& registry) {
   now_t.def.kind = Kind::Source;
   now_t.def.outputs = {{.id = "y", .type = "signal"}};
   now_t.def.description = "The run's time, in milliseconds.";
-  now_t.def.view = {.compact = true, .glyph = "now"};
+  now_t.def.view = {
+      .compact = true,
+      .icon = nlohmann::json::parse(
+          R"({"g":[{"t":"ellipse","x":30,"y":5,"w":40,"h":50},{"t":"line","p":[[50,30],[50,15]]},{"t":"line","p":[[50,30],[60,35]]},{"t":"text","x":50,"y":80,"s":"ms","size":12,"font":"mono"}]})")};
   now_t.make = [](const Values&, const Config&) { return std::make_unique<Now>(); };
   now_t.def.cacheable = false;  // reads the clock
   now_t.def.sample_time = "continuous";

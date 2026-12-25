@@ -16,7 +16,7 @@ void add_inverse(Registry& registry) {
   t.def.inputs = {matrix_port("a")};
   t.def.outputs = {matrix_port("y")};
   t.def.description = "The inverse of a square, non-singular matrix (A⁻¹).";
-  t.def.view = {.compact = true, .glyph = "A⁻¹"};
+  t.def.view = {.compact = true, .icon = power_icon("A")};
   t.make = [](const Values&, const Config&) {
     return std::make_unique<Stateless>([](const Context&, const Values& in) {
       const Table matrix = matrix_at(in, "a");

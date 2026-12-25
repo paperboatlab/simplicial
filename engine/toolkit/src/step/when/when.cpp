@@ -46,7 +46,8 @@ void add_when(Registry& registry) {
       [](const Values& p, const Config&) {
         return std::make_unique<When>(get_or(p, "on") == 1, get_or(p, "running") == 1);  // by index in options
       },
-      "Starts a path each time its condition rises (or falls): a key, a threshold."));
+      "Starts a path each time its condition rises (or falls): a key, a threshold.",
+      R"({"g":[{"t":"line","p":[[10,85],[50,85],[50,15],[90,15]]},{"t":"line","p":[[35,60],[50,40],[65,60]]}]})"));  // the moment a condition turns true
 }
 
 }  // namespace paperboat::toolkit::step

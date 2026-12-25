@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { indexRows, searchRows } from "@paperboatlab/ui";
 import { fromGraph, toFlow, withBlock } from "../src/flow/flowGraph.ts";
 import { isBlock, resolveBlocks } from "../src/flow/flowModel.ts";
-import { hasOwnParams, toForm } from "../src/flow/forms.ts";
+import { hasOwnParams, raggedRow, toForm } from "../src/flow/forms.ts";
 import { applyEdit, ordinaryDocument, type LiveDocument } from "../src/flow/liveGraph.ts";
 import { readReplaced } from "../src/flow/replaced.ts";
 import type { BlockDef, Graph, ParamDef, ParamValue, StationFlow, Variables } from "../src/protocol.ts";
@@ -233,4 +233,12 @@ test("a number typed in quick add comes first, before the blocks whose names hav
     assert.equal(first(q), `Number ${q.replace("-", "−")}`);
   assert.equal(first("3d"), "3D view");
   assert.equal(first("atan2"), "Atan2");
+});
+
+test("a matrix with a row of another length is said on its card, the rows counted from 1", () => {
+  assert.equal(raggedRow("1 2; 3"), "row 2 has 1 column, expected 2");
+  assert.equal(raggedRow("[[1, 0], [0, 1], [1, 2, 3]]"), "row 3 has 3 columns, expected 2");
+  assert.equal(raggedRow("1 0; 0 1"), "");
+  assert.equal(raggedRow("1 x"), ""); // another fault: the run says it
+  assert.equal(raggedRow({ var: "M" }), "");
 });

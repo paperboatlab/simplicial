@@ -230,6 +230,16 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .port-pill-name, .boundary-name { font: var(--size-2xs) var(--font-mono); color: var(--text); }
 input.port-pill-name { width: auto; height: 20px; padding: 0 4px; border: 0; background: var(--surface-well); box-shadow: var(--well-shadow); border-radius: var(--radius-sm); }
 input.port-pill-name:focus { outline: 2px solid var(--focus); }
+/* a Note: its text on paper; the field to write in lies over the text, which gives both their size */
+.flow-note { display: grid; box-sizing: border-box; width: max-content; min-width: 64px; max-width: 190px; padding: 8px 10px; background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-md); color: var(--text); font: var(--size-sm) / 1.45 var(--font-sans); }
+.flow-note > * { grid-area: 1 / 1; margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-note i { font-style: normal; color: var(--text-muted); }
+.flow-note textarea { all: unset; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.flow-note:has(textarea) > div { visibility: hidden; }
+.flow-note:hover { border-color: var(--line-ink); }
+.flow-note.commented { opacity: 0.45; border-style: dashed; }
+.flow-note.selected { outline: var(--select-outline); outline-offset: var(--select-offset); }
+.flow-note:focus-visible, .flow-note:has(textarea) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .port-pill .react-flow__handle.outer { opacity: 0; pointer-events: none; }
 /* the breadcrumb when a subsystem or story is open: Flow › its name (editable), its kind */
 .react-flow__panel.crumbs { display: flex; align-items: center; gap: 4px; margin: 12px; padding: 3px 10px 3px 6px; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-1); font-size: var(--size-sm); }
@@ -279,6 +289,7 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .fprops .fh b { font: 600 var(--size-sm) var(--font-sans); }
 .fprops .fid { font: var(--size-3xs) var(--font-mono); color: var(--text-muted); }
 .fprops .block-tag { margin-left: auto; }
+.fprops .block-under { padding: 6px 12px; }
 .fprops .block-params { padding: 8px 12px 10px; }
 .fprops .flink { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; color: var(--text-muted); }
 .fprops .flink .well { height: 24px; min-width: 0; }

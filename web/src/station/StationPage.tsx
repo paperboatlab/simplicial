@@ -3,7 +3,7 @@
 // and joints as the kit's cards with their link slots as ports, a wire from an object's body fills a slot. Props, links
 // and places are edited here and sent to the station (`station.set`). A linked object's block is on the Flow.
 import { Key, RemoveKey, Select, valueText } from "@paperboatlab/ui";
-import { BlockCard, PortHandle } from "@paperboatlab/ui/canvas";
+import { BlockCard, ParamRow, PortHandle } from "@paperboatlab/ui/canvas";
 import { SceneView, type Entity, type MeshFiles, type View } from "@paperboatlab/ui/stage";
 import {
   Background,
@@ -21,8 +21,8 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useBinding } from "../flow/Binding.tsx";
 import { Vars } from "../flow/flowContexts.ts";
-import { ParamRow } from "../flow/ParamRow.tsx";
 import type { ObjectDef, Overrides, ParamValue, Station, StationObject } from "../protocol.ts";
 import {
   entitiesOf,
@@ -43,6 +43,8 @@ type Props = {
   view: View;
   grid: boolean;
   mode: "3d" | "graph";
+  /** The 3D view takes the arrow keys, + and - while it has the focus: not while a run goes, whose Key blocks have them. */
+  keys: boolean;
   /** A run is going: what it shows can't be edited. */
   locked: boolean;
   onChange: (next: Station) => void;
@@ -63,6 +65,7 @@ export function StationPage({
   view,
   grid,
   mode,
+  keys,
   locked,
   onChange,
   onBlock,
@@ -85,11 +88,13 @@ export function StationPage({
             grid={grid}
             entities={scene}
             meshes={meshes}
+            keys={keys}
             onPick={(e) => setPicked(objectOfEntity(e, station))}
             selected={entitiesOf(picked, ids)}
           />
           {object && station && (
             <Properties
+              key={object.id}
               object={object}
               def={defOf(object)}
               station={station}
@@ -150,6 +155,13 @@ function Properties({
   name: string;
 }) {
   const { hints } = useContext(Vars);
+  const set = (prop: string, v: ParamValue) => onChange(setProp(station, object.id, prop, v));
+  const { binding, onBound } = useBinding({
+    defs: def?.props ?? [],
+    valueOf: (prop) => propValue(object, def, prop),
+    set,
+    lock: locked,
+  });
   const theirs = starter?.objects.find((o) => o.id === object.id);
   return (
     <div className="fprops" role="dialog" aria-label={`${def?.label ?? object.type} ${object.id}`}>
@@ -159,6 +171,7 @@ function Properties({
         <span className="block-tag">{def?.role === "joint" ? "joint" : def ? "object" : "missing"}</span>
         <RemoveKey label="Close (click the empty scene)" onClick={onClose} />
       </div>
+      {binding && <div className="block-under">{binding}</div>}
       <div className="block-params">
         {(def?.props ?? []).map((p) => {
           const was = theirs ? propValue(theirs, def, p.id) : undefined;
@@ -170,7 +183,8 @@ function Properties({
                 value={propValue(object, def, p.id)}
                 disabled={locked}
                 vars={hints}
-                onChange={(v) => onChange(setProp(station, object.id, p.id, v))}
+                onChange={(v) => set(p.id, v)}
+                onBound={() => onBound(p.id)}
               />
               {changed?.[p.id] !== undefined ? (
                 <button
@@ -230,6 +244,12 @@ type ObjectNode = Node<ObjectData, "object">;
 function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
   const { object, def, locked, onProp } = data;
   const { hints } = useContext(Vars);
+  const { binding, onBound } = useBinding({
+    defs: def?.props ?? [],
+    valueOf: (prop) => propValue(object, def, prop),
+    set: onProp,
+    lock: locked,
+  });
   const slots = def?.links ?? [];
   const rows = Math.max(slots.length, 1);
   return (
@@ -240,6 +260,7 @@ function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
       kind={object.type}
       object={def?.role === "joint" ? "joint" : "object"}
       state={def ? undefined : "missing"}
+      under={binding}
       ports={{
         rows: Array.from({ length: rows }, (_, i) => (
           <div key={i} className="port-row">
@@ -272,6 +293,7 @@ function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
                 disabled={locked}
                 vars={hints}
                 onChange={(v) => onProp(p.id, v)}
+                onBound={() => onBound(p.id)}
               />
             ))
           : undefined

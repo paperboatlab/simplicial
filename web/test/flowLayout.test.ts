@@ -72,6 +72,21 @@ test("a chain reads left to right without changing its wires or block data", () 
   assert.deepEqual(nodes, before.nodes, "the input was not mutated");
 });
 
+test("a control loop is read from its error: the wire that goes back in the drawing is its way back", () => {
+  const drawn = [
+    block("speed", undefined, { x: 0, y: 40 }),
+    block("sum", undefined, { x: 260, y: 0 }),
+    block("pid", undefined, { x: 430, y: 60 }),
+    block("motor", undefined, { x: 700, y: 20 }),
+  ];
+  const wires = [wire("speed", "sum"), wire("sum", "pid"), wire("pid", "motor"), wire("motor", "sum")];
+  const out = arrangeFlowNodes(drawn, wires);
+  const at = positions(out);
+  const order = drawn.map((n) => n.id).sort((a, b) => at[a]!.x - at[b]!.x);
+  assert.deepEqual(order, ["speed", "sum", "pid", "motor"]);
+  assert.deepEqual(positions(arrangeFlowNodes(out, wires)), at, "arranged again, nothing moves");
+});
+
 test("open frames are laid out inside, refitted, then placed as one parent-level unit", () => {
   const frame = group("frame", "visual");
   const nodes = [frame, block("a", "frame"), block("b", "frame"), block("outside")];

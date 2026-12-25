@@ -10,12 +10,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "paperboat/toolkit/registry.hpp"
 #include "paperboat/toolkit/solve.hpp"
 
 using namespace paperboat::toolkit;
 using Catch::Matchers::WithinAbs;
+using Catch::Matchers::ContainsSubstring;
 
 namespace {
 
@@ -198,6 +200,11 @@ TEST_CASE("Transfer function and state space name the parameter their bad text i
         }).find("D") != std::string::npos);
   CHECK(error_of([] { make("continuous/state_space", {{"A", "1 2 3; 4 5 6"}, {"B", "1"}, {"C", "1"}}); }).find("A") !=
         std::string::npos);
+  // a row is counted as a person counts it
+  CHECK_THAT(error_of([] { make("continuous/state_space", {{"A", "1 0; 1"}}); }),
+             ContainsSubstring("row 2 has 1 column, expected 2"));
+  CHECK_THAT(error_of([] { make("continuous/state_space", {{"A", "[[1, 0], [1]]"}}); }),
+             ContainsSubstring("row 2 has 1 column, expected 2"));
 }
 
 TEST_CASE("PID: proportional, integral e·dt, a derivative that starts at zero, and instances apart") {

@@ -6,7 +6,7 @@ import type { ComponentProps, ContextType, MutableRefObject, ReactNode, RefObjec
 import { HELP } from "../docs.ts";
 import type { EngineState } from "../engine.ts";
 import { FlowEditor } from "./FlowEditor.tsx";
-import { OnBlocks, RunStates, Tune, Vars } from "./flowContexts.ts";
+import { Latest, OnBlocks, RunStates, Tune, Vars } from "./flowContexts.ts";
 import { canArrangeFlow } from "./flowLayout.ts";
 import { isBlock } from "./flowModel.ts";
 import { isPortType } from "./portBlocks.ts";
@@ -16,8 +16,8 @@ import { SampleTimes } from "./SampleTimes.tsx";
  *  side panel (Lookout); `file`: the file's name, and `where` it is; `taken`: the page has taken the flow as it opened,
  *  so `dirty` counts from there (on nobody's screen: the tests wait for it); `dirty`: it has changes not saved;
  *  `locked`: why it can't be edited ("" while it can); `onLibrary`: Add block; `body`, `mouse`: the canvas's box and the
- *  pointer over it (quick add's place); `runStates`, `onBlocks`, `vars`, `tune`: what it reads; `sampleTimes`: View ›
- *  Sample times, if on; `over`: a window over the canvas (Tune). */
+ *  pointer over it (quick add's place); `runStates`, `onBlocks`, `latest`, `vars`, `tune`: what it reads; `sampleTimes`:
+ *  View › Sample times, if on; `over`: a window over the canvas (Tune). */
 export function FlowPanel({
   inert,
   focus,
@@ -33,6 +33,7 @@ export function FlowPanel({
   mouse,
   runStates,
   onBlocks,
+  latest,
   vars,
   tune,
   sampleTimes,
@@ -53,6 +54,7 @@ export function FlowPanel({
   mouse: MutableRefObject<{ x: number; y: number } | null>;
   runStates: ContextType<typeof RunStates>;
   onBlocks: ContextType<typeof OnBlocks>;
+  latest: ContextType<typeof Latest>;
   vars: ContextType<typeof Vars>;
   tune: ContextType<typeof Tune>;
   sampleTimes: EngineState["sampleTimes"] | undefined;
@@ -113,11 +115,13 @@ export function FlowPanel({
         >
           <RunStates.Provider value={runStates}>
             <OnBlocks.Provider value={onBlocks}>
-              <Vars.Provider value={vars}>
-                <Tune.Provider value={tune}>
-                  <FlowEditor {...editor} />
-                </Tune.Provider>
-              </Vars.Provider>
+              <Latest.Provider value={latest}>
+                <Vars.Provider value={vars}>
+                  <Tune.Provider value={tune}>
+                    <FlowEditor {...editor} />
+                  </Tune.Provider>
+                </Vars.Provider>
+              </Latest.Provider>
             </OnBlocks.Provider>
           </RunStates.Provider>
           {sampleTimes && <SampleTimes times={sampleTimes} />}

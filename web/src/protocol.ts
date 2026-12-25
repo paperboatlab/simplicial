@@ -131,7 +131,7 @@ export type Prim = {
   t: "text";
   x: number;
   y: number;
-  /** May hold {param}, filled like the caption value. */
+  /** May hold {param}, filled like the caption value, and {live}: the block's latest value in a run. */
   s: string;
   font?: "sans" | "mono";
   size?: 12 | 12.5 | 13 | 15 | 30;

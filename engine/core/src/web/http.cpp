@@ -22,6 +22,8 @@ std::string content_type(const fs::path& file) {
                                                            {".gif", "image/gif"},
                                                            {".webp", "image/webp"},
                                                            {".woff2", "font/woff2"},
+                                                           {".woff", "font/woff"},
+                                                           {".ttf", "font/ttf"},
                                                            {".wasm", "application/wasm"},
                                                            {".txt", "text/plain; charset=utf-8"}};
   auto it = types.find(file.extension().string());

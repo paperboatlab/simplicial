@@ -33,6 +33,8 @@ export const IconWires = createContext<{
 export const HotWire = createContext<string | null>(null);
 /** The blocks whose latest value in the run is on (above 0.5, or true): a compact plate's live icon (a lit Lamp). */
 export const OnBlocks = createContext<ReadonlySet<string>>(new Set());
+/** A block's latest value in the run, or the one at a replay's playhead: what a Display's plate says. */
+export const Latest = createContext<(block: string) => unknown>(() => undefined);
 /** The wires to follow (#55): those of the hovered wire, port or block. null: nothing is hovered. */
 export const Lit = createContext<ReadonlySet<string> | null>(null);
 /** Whole-canvas routed wire geometries computed in one pass. */
@@ -52,13 +54,14 @@ export const SavedAt = createContext<FlowPlace | null>(null);
 /** Why the flow can't be edited now (a run is in progress); "" while it can. */
 export const Lock = createContext("");
 /**
- * The station's variables and what they come to: a bound param's chip says its value; Show opens the Variables card;
+ * The station's variables and what they come to: a bound param's chip says its value; `show` leads to one in the
+ * Variables card, or to the subsystem (`group`) whose parameter it is;
  * `hints` are what a typed param suggests; `hover` is the variable the pointer is on in the card (its blocks are marked).
  */
 export const Vars = createContext<{
   list: Variables;
   values: Readonly<Record<string, unknown>>;
-  show: (name: string) => void;
+  show: (name: string, group?: string) => void;
   hints: readonly VarHint[];
   hover: string | null;
 }>({ list: [], values: {}, show: () => {}, hints: [], hover: null });

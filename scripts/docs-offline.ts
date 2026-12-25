@@ -1,7 +1,7 @@
-// node scripts/docs-offline.ts <export>: the docs export Simplicial ships reads with no connection. A release exports
-// its docs hub (`malachite hub site docs <export> --check`, with no --site, --guides or --version) and F1 opens it in
-// Malachite reader, offline: nothing it loads may come from another host. (Malachite's and Julix's
-// scripts/docs-offline.ts, the same check: keep them alike.)
+// node scripts/docs-offline.ts <export>: the docs export Simplicial ships reads with no connection. The build exports
+// its docs hub beside the page (the kit's docsSite: `--check`, with no --site or --guides) and F1 opens it in the
+// docs window, offline: nothing it loads may come from another host. (Malachite's and Julix's scripts/docs-offline.ts,
+// the same check: keep them alike.)
 //
 // 1. The files: no page, stylesheet or script loads from another host (a script, a stylesheet, a font, a picture, a
 //    frame, a redirect); help/<id>.html goes on to a page of the export. A link (<a href>) to the web is allowed: the
@@ -31,12 +31,14 @@ const ABSOLUTE = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i; // http://, https://, //host
 // what Malachite 0.7.0's export still sends to paperboatlab.org (a gap, listed for malachite; not a regression):
 // the kit's messages (kit.msg.*) are the platform guide's, and their help/<id>.html go on to it
 const KNOWN_REDIRECT = /^help\/kit\.msg\.[^/]+\.html$/;
-// absolute addresses reader.js holds that it never loads: SVG and XML namespaces, React's error text, and the base of
-// a pb: link into another guide (a link, opened in the browser; also in a message's example)
+// absolute addresses reader.js holds that it never loads: SVG and XML namespaces, React's error text, the base of
+// a pb: link into another guide (a link, opened in the browser; also in a message's example), and the base an app's
+// mark in the search is found from (a guide's search has no apps)
 const SCRIPT_TEXT = [
   /^http:\/\/www\.w3\.org\//,
   /^https:\/\/react\.dev\/errors\//,
   /^https:\/\/paperboatlab\.org\/docs\//,
+  /^http:\/\/127\.0\.0\.1\/$/,
 ];
 
 // --- 1. the files ---------------------------------------------------------------------------------------------------

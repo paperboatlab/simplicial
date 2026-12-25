@@ -515,7 +515,8 @@ stations run them like any other. The UI draws each as a port of the group's blo
 ## Conformance
 
 `protocol/smoke_test.py --port <port>` checks any station against this spec without
-knowing its domain, every message against the schema included. `protocol/golden.py`
+knowing its domain, every message against the schema included; a mesh's file is asked for and read
+(`protocol/mesh_check.py`), and one the page couldn't show fails the test. `protocol/golden.py`
 runs each example's starter headless (`--run`) and compares the results with its
 `expected.json`. Every station in `paperboat-examples/simplicial/` passes both.
 
