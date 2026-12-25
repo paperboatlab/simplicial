@@ -235,7 +235,7 @@ TEST_CASE("Base Toolkit: Time and Events") {
     REQUIRE(t != nullptr);
     CHECK(t->def.view.compact == true);
     CHECK(t->def.view.glyph == "⌨");
-    CHECK(t->def.view.value == "{key}");
+    CHECK(t->def.view.value == "{key:key}");
 
     auto b = t->make({}, {{"key", "KeyA"}});
     KeySet keys{"KeyA"};

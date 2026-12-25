@@ -39,7 +39,7 @@ void add_key_hold(Registry& registry) {
   hold.def.outputs = {{.id = "held", .type = "signal"}, {.id = "duration", .type = "signal"}};
   hold.def.description = "Outputs 1 while a key is held, plus the duration in seconds.";
   hold.def.params = {{.id = "key", .default_value = 0.0, .type = "key", .default_text = "Space"}};
-  hold.def.view = {.compact = true, .glyph = "⌨", .value = "{key}"};
+  hold.def.view = {.compact = true, .glyph = "⌨", .value = "{key:key}"};
   hold.make = [](const Values&, const Config& config) {
     auto it = config.find("key");
     return std::make_unique<KeyHold>(it == config.end() ? "Space" : key_code(it->second));
