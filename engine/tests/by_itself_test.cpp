@@ -12,14 +12,17 @@
 #include <thread>
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
 #include "paperboat/core/process.hpp"
+#include "paperboat/core/server.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "page_post.hpp"
@@ -261,6 +264,32 @@ TEST_CASE("cli: a station nobody asked to start loads nothing that has changed")
   CHECK((got.stdout_text + got.stderr_text).find("waits for you to start it") != std::string::npos);
 }
 
+// Restart station starts the station's own process again in its place, with the environment it had.
+TEST_CASE("cli: Restart station loads the code as it is now, also when opening a flow started the station") {
+  const Computer pc("restart");
+  const fs::path dir = python_station(pc.root / "hub" / "tank"), said = pc.root / "said.txt";
+  write(dir / "descriptor.toml", "domain = \"tank\"\n");
+  StationManager::remember_start(dir);
+  write(dir / "server.py", "print('edited since')\n");
+  CHECK_FALSE(StationManager::starts_by_itself(dir));
+  core::remember_args({PAPERBOAT_TEST_CLI, "host", dir.string(), "--port", "23979"});
+  setenv("PAPERBOAT_START", "by-itself", 1);
+  const pid_t station = ::fork();
+  REQUIRE(station >= 0);
+  if (station == 0) {
+    const int out = ::open(said.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    ::dup2(out, STDOUT_FILENO);
+    ::dup2(out, STDERR_FILENO);
+    core::restart_process();
+    ::_exit(127);
+  }
+  ::waitpid(station, nullptr, 0);
+  core::remember_args(std::vector<std::string>{});
+  INFO(read(said));
+  CHECK(read(said).find("waits for you to start it") == std::string::npos);
+  CHECK(StationManager::starts_by_itself(dir));  // what it loaded is what a person last started here
+}
+
 TEST_CASE("the scratchpad a page server started goes with the last page server, one a person started stays (#616)") {
   constexpr int kScratchpad = 51301;
   if (StationManager::is_port_listening(kScratchpad)) SKIP("something on this computer has port 51301");
@@ -389,6 +418,31 @@ TEST_CASE("the page server starts a changed station only when a person asks") {
   fs::create_directories(dir / "domain");
   fs::create_symlink(pc.root / "outside.hpp", dir / "domain" / "model.hpp");
   CHECK(posted(port, route).find("\"out\":\"domain/model.hpp\"") != std::string::npos);
+
+  // the list the page chooses a station from: each with its own version, from its station.toml
+  const fs::path crane = python_station(hub / "stations" / "crane");
+  write(crane / "station.toml",
+        "[station]\nformat = 0\nname = \"crane\"\nversion = \"2.1.0\"\nlanguage = \"python\"\nrun = \"server.py\"\n");
+  const int listener = ::socket(AF_INET, SOCK_STREAM, 0);  // stands in for the running station
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  socklen_t size = sizeof addr;
+  REQUIRE(::bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+  REQUIRE(::listen(listener, 8) == 0);
+  REQUIRE(::getsockname(listener, reinterpret_cast<sockaddr*>(&addr), &size) == 0);
+  core::RunningStation running;
+  running.port = ntohs(addr.sin_port);
+  running.pid = ::getpid();
+  running.engine = running.domain = "crane";
+  running.station_dir = crane;
+  StationManager::register_running_station(running);
+  const std::string list = posted(port, "/__paperboat/stations");
+  StationManager::unregister_running_station(running.port);
+  ::close(listener);
+  INFO(list);
+  CHECK(list.find("\"engine\":\"crane\"") != std::string::npos);
+  CHECK(list.find("\"version\":\"2.1.0\"") != std::string::npos);
 }
 
 TEST_CASE("the page server says why it won't start a package: another digest, not a digest, or a folder (#657)") {

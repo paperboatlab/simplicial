@@ -2,6 +2,7 @@
 // engine's, and, where paperboatd is installed, each test station run headless through it.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -89,6 +90,24 @@ TEST_CASE("a runtime's definition reads into the engine's in each shorthand") {
                     ContainsSubstring("bad: inputs"));
   CHECK_THROWS_WITH(core::remote_block_def("bad", nlohmann::ordered_json::parse(R"({"params": [3]})")),
                     ContainsSubstring("bad: params"));
+}
+
+TEST_CASE("an output that a Python or Julia block's definition doesn't have is refused by name") {
+  const auto def = core::remote_block_def(
+      "heater", nlohmann::ordered_json::parse(R"({"inputs": ["u"], "outputs": ["power", {"id": "limits"}]})"));
+  const auto out = core::remote_outputs(def, {{"power", 2.5}, {"limits", {0, 1}}});
+  CHECK(paperboat::toolkit::get_or(out, "power") == 2.5);
+  CHECK(out.size() == 2);
+  CHECK(core::remote_outputs(def, {{"power", 1}}).size() == 1);  // one it leaves out reads as it did
+  CHECK(core::remote_outputs(def, json()).empty());
+  CHECK_THROWS_WITH(core::remote_outputs(def, {{"powr", 1}}),
+                    "heater gives \"powr\", an output that its definition doesn't have (power?)");
+  CHECK_THROWS_WITH(core::remote_outputs(def, {{"power", 1}, {"temperature", 1}}),
+                    "heater gives \"temperature\", an output that its definition doesn't have");
+  // a monitor gives what it shows
+  const auto shows = core::remote_block_def("shows", nlohmann::ordered_json::parse(R"({"kind": "monitor"})"));
+  CHECK(core::remote_outputs(shows, {{"value", 1}}).size() == 1);
+  CHECK_THROWS_WITH(core::remote_outputs(shows, {{"text", 1}}), ContainsSubstring("shows gives \"text\""));
 }
 
 namespace {
@@ -349,7 +368,9 @@ TEST_CASE("an example's station can't write into the example, even natively by a
   fs::create_directories(mine.parent_path());
   fs::copy(example, mine, fs::copy_options::recursive);
   const auto git = [&](std::vector<std::string> a) {
-    a.insert(a.begin(), {"git", "-C", root.string(), "-c", "user.name=test", "-c", "user.email=test@localhost"});
+    // no upkeep after the commit: it holds a lock file for a moment, which `before` would have and the example not
+    a.insert(a.begin(), {"git", "-C", root.string(), "-c", "user.name=test", "-c", "user.email=test@localhost", "-c",
+                         "maintenance.auto=false"});
     return core::ProcessRunner::run_sync(a);
   };
   const bool tracked = git({"init", "-q"}).ok() && git({"add", "-A"}).ok() && git({"commit", "-qm", "examples"}).ok();
@@ -1201,6 +1222,109 @@ TEST_CASE("a station's start says that its file is loading, and for how long (#6
   CHECK(status["stations"][0]["stage_elapsed"].get<double>() < 3);
   CHECK_THROWS_WITH(starting.get(), ContainsSubstring("station.py was still running after 3 s"));
   core::StationManager::remove_start_record(start.pid);
+}
+
+// A paperboatd and a runtime of the test's own, which says it runs in a container: a block and a station object with a
+// "file" param each. What is asked to be made is kept.
+struct ContainerRuntime {
+  fs::path dir;
+  std::string before;
+  int control = -1, runtime = -1;
+  std::atomic<int> daemon{-1}, station{-1};
+  std::mutex mutex;
+  json made = json::array();
+  std::jthread leases, code;
+
+  explicit ContainerRuntime(const std::string& backend)
+      : dir(fs::canonical(fs::temp_directory_path()) / ("simplicial-in-" + backend + std::to_string(::getpid()))) {
+    fs::create_directories(dir / "station" / "data");
+    if (const char* had = std::getenv("PAPERBOAT_RUNTIME_DIR")) before = had;
+    ::setenv("PAPERBOAT_RUNTIME_DIR", dir.c_str(), 1);
+    control = SilentRuntime::listen_at(dir / "control.sock");
+    runtime = SilentRuntime::listen_at(dir / "runtime.sock");
+    leases = std::jthread([this, backend] {
+      daemon = ::accept(control, nullptr, nullptr);
+      char in[4096];
+      for (ssize_t n = 0; (n = ::recv(daemon, in, sizeof in, 0)) > 0;) {  // a request a time: acquire, release
+        const json asked = json::parse(in, in + n, nullptr, false);
+        const json lease = {{"ipc", dir.string()}, {"id", "l1"}, {"backend", backend}};
+        const std::string line = json{{"id", asked.value("id", 0)}, {"ok", true}, {"result", lease}}.dump() + "\n";
+        (void)::send(daemon, line.data(), line.size(), 0);
+      }
+    });
+    code = std::jthread([this] {
+      station = ::accept(runtime, nullptr, nullptr);
+      frame({{"type", "hello"}, {"runtime", {{"version", "0"}}}});
+      const json file =
+          json::array({{{"id", "file"}, {"type", "file"}, {"default", ""}}, {{"id", "gain"}, {"default", 1}}});
+      const json types = json::array({{{"name", "table"}, {"definition", {{"params", file}, {"outputs", {"y"}}}}},
+                                      {{"name", "arm"}, {"definition", {{"base", "object"}, {"props", file}}}}});
+      unsigned char len[4];
+      while (::recv(station, len, 4, MSG_WAITALL) == 4) {
+        std::string text(std::size_t{len[0]} | std::size_t{len[1]} << 8 | std::size_t{len[2]} << 16, '\0');
+        if (::recv(station, text.data(), text.size(), MSG_WAITALL) != static_cast<ssize_t>(text.size())) return;
+        const json asked = json::parse(text);
+        json result = json::object();
+        if (asked["op"] == "load") result["types"] = types;
+        if (asked["op"] == "new") {
+          const std::lock_guard lock(mutex);
+          made.push_back(asked["args"]);
+          result["instance"] = made.size();
+        }
+        frame({{"id", asked["id"]}, {"ok", true}, {"result", result}});
+      }
+    });
+  }
+  ContainerRuntime(const ContainerRuntime&) = delete;
+  ContainerRuntime& operator=(const ContainerRuntime&) = delete;
+  ~ContainerRuntime() {
+    for (const int fd : {control, runtime, daemon.load(), station.load()}) ::shutdown(fd, SHUT_RDWR);  // no more waits
+    leases.join(), code.join();
+    for (const int fd : {control, runtime, daemon.load(), station.load()}) ::close(fd);
+    if (before.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");  // as it was, for the tests after this one
+    else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+  }
+  void frame(const json& message) const {
+    const std::string text = message.dump();
+    const char length[] = {static_cast<char>(text.size()), static_cast<char>(text.size() >> 8), 0, 0};
+    (void)::send(station, length, sizeof length, 0);
+    (void)::send(station, text.data(), text.size(), 0);
+  }
+  json last() {
+    const std::lock_guard lock(mutex);
+    return made.empty() ? json() : made.back();
+  }
+};
+
+TEST_CASE("a file param reaches a Python station's code as the path its container has", "[remote]") {
+  const auto [backend, there] =
+      GENERATE(table<std::string, std::string>({{"podman", "/work/project"}, {"native", ""}}));
+  ContainerRuntime fake(backend);
+  const fs::path project = fake.dir / "station";
+  const std::string log = (project / "data" / "log.csv").string();
+  const std::string expected = there.empty() ? log : there + "/data/log.csv";
+  core::RemoteRuntime python("python", project, "station.py");
+  paperboat::toolkit::Registry registry;
+  python.register_types(registry, "furuta");
+
+  const auto block = registry.find("furuta/table")->make({{"gain", 2.0}}, {{"file", log}});
+  CHECK(fake.last() == json{{"type", "table"}, {"params", {{"file", expected}, {"gain", 2.0}}}});
+  const auto object = registry.find_object("furuta/arm")->make({{"file", log}, {"gain", 3.0}});
+  CHECK(fake.last() == json{{"type", "arm"}, {"params", {{"file", expected}, {"gain", 3.0}}}});
+  const auto none = registry.find("furuta/table")->make({{"gain", 2.0}}, {{"file", ""}});
+  CHECK(fake.last()["params"]["file"] == "");
+
+  // the container has nothing else of this computer: said, where the code would find no such file
+  const std::string outside = (fake.dir / "other.csv").string();
+  const auto elsewhere = [&] { return registry.find("furuta/table")->make({{"gain", 2.0}}, {{"file", outside}}); };
+  if (backend == "native") {
+    CHECK(elsewhere() != nullptr);
+    CHECK(fake.last()["params"]["file"] == outside);
+  } else {
+    CHECK_THROWS_WITH(elsewhere(), ContainsSubstring("other.csv is outside the station's folder"));
+  }
 }
 
 #ifdef PAPERBOAT_TEST_CLI

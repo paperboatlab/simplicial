@@ -1201,6 +1201,15 @@ bool Run::change_param(Node& node, const toolkit::ParamDef& def, double value) {
   return false;
 }
 
+// The input a monitor shows: `in`, or its first when none is called that.
+static std::size_t shown_input(const toolkit::BlockDef& def) {
+  const auto in = std::ranges::find(def.inputs, "in", &toolkit::PortDef::id);
+  return in == def.inputs.end() ? 0 : static_cast<std::size_t>(in - def.inputs.begin());
+}
+
+// Where a number comes from that a monitor computed (its step's `value`): not its input's source, whose unit it hasn't.
+static const toolkit::PortDef kOwnValue{.id = "value", .components = {{"value", ""}}};
+
 // Every node's outputs, wiring and loop as pointers, and g_.order as nodes: what a pass reads every step.
 void Run::plan() {
   for (auto& [id, n] : g_.nodes) n.out = &outputs_[id];
@@ -1311,10 +1320,10 @@ void Run::plan_slots() {
       w.source = &from;
       w.source_slot = from.out_slot + static_cast<std::uint32_t>(port - outs.begin());
     }
-    // a monitor that shows its `in` as it comes (no conversion, one sample per pass): sampled from the slot
+    // a monitor that shows its input as it comes (no conversion, one sample per pass): sampled from the slot
     if (!n.block && !n.object && !n.monitor && !n.def.sample_per_input && !n.commented)
       for (const auto& w : n.wired)
-        if (w.port->id == "in" && w.source_slot) n.sample_wire = &w;
+        if (w.index == shown_input(n.def) && w.source_slot) n.sample_wire = &w;
     if (!all || !numeric(n)) continue;
     n.in_slotted = true;
     n.in_slots.assign(n.def.inputs.size(), 0);
@@ -1653,8 +1662,8 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
   samples.clear();
   memo_valid_ = false;  // the blocks evaluated again, at the pass's time
   // What an instrument shows, `shown` (null: nothing, read as 0), as `signal` samples. `port` is the output it came
-  // from, for a vector's component names. `input` names the monitor's input it came in by, for one with several
-  // (`sample_per_input`); "" is `in`. `series` is the sample's (Node::series). No string is copied (#258).
+  // from, for a vector's component names, or kOwnValue. `input` names the monitor's input it came in by, for one with
+  // several (`sample_per_input`), else "". `series` is the sample's (Node::series). No string is copied (#258).
   const auto sample = [&](const Node& node, const toolkit::Value* shown, const toolkit::PortDef* port,
                           std::string_view input, std::uint32_t series) {
     const double t = sample_time(ctx_.t);
@@ -1698,7 +1707,12 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
       }
     } else {
       const double* number = shown ? std::get_if<double>(shown) : nullptr;  // anything else reads 0, as get_or
-      samples.push_back({.node = id, .port = input, .t = t, .v = number ? *number : 0.0, .series = series});
+      samples.push_back({.node = id,
+                         .port = input,
+                         .t = t,
+                         .v = number ? *number : 0.0,
+                         .components = port == &kOwnValue ? port : nullptr,
+                         .series = series});
     }
   };
   // The output port wired into `node`'s input `i` (plan()), for a vector's component names.
@@ -1792,13 +1806,17 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
             sample(node, &v->second, source_port(node, i), inputs[i].id, node.series + static_cast<std::uint32_t>(i));
         continue;
       }
-      const auto it = in.find("in");
+      const std::size_t shows = shown_input(node.def);
+      const auto it = shows < inputs.size() ? in.find(inputs[shows].id) : in.end();
       const toolkit::Value* shown = it == in.end() ? nullptr : &it->second;
+      const toolkit::PortDef* port = source_port(node, shows);
       toolkit::Values converted;
       if (node.monitor)
-        if (converted = node.monitor->step(ctx_, in); converted.contains("value")) shown = &converted.at("value");
-      const auto in_port = std::ranges::find(inputs, "in", &toolkit::PortDef::id);
-      sample(node, shown, source_port(node, static_cast<std::size_t>(in_port - inputs.begin())), {}, node.series);
+        if (converted = node.monitor->step(ctx_, in); converted.contains("value")) {
+          shown = &converted.at("value");
+          if (std::holds_alternative<double>(*shown)) port = &kOwnValue;
+        }
+      sample(node, shown, port, {}, node.series);
       continue;
     }
     // A block with an instrument and outputs (a Switch) shows its first output.

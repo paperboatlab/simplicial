@@ -89,7 +89,8 @@ import { restartWaits, useNews } from "./news.ts";
 import { APP, GUIDE_ITEMS, HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
-import { BlockDrawing, BlockMark } from "./flow/BlockDrawing.tsx";
+import { BlockDrawing, BlockMark, ChosenPage } from "./flow/BlockDrawing.tsx";
+import { blockPages } from "./flow/blockPages.ts";
 import { addableBlocks, blockItems, FIRST, pickedOn, searchItems, waitingBlocks } from "./searchItems.ts";
 import { useBlockAfterInstall } from "./blockAfterInstall.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
@@ -1873,6 +1874,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
   const blocks = useMemo(() => addableBlocks(state.blocks), [state.blocks]);
+  // F1 in quick add: the chosen block's page
+  const pageOf = useMemo(() => blockPages(state.toolkits), [state.toolkits]);
+  const [chosenPage, setChosenPage] = useState<string>();
   /** A block in the middle of the Flow in view. */
   const addInMiddle = (b: BlockDef) => {
     const r = flowBody.current?.getBoundingClientRect();
@@ -1888,7 +1892,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     // quick add: at its point; Ctrl K: in the middle
     place: (b) => (search?.at ? flow.current?.place(b, search.at) : addBlock(b)),
     lock,
-    drawn: (b) => ({ glyph: <BlockMark def={b} />, drawing: () => <BlockDrawing def={shownPorts(b, {})} /> }),
+    drawn: (b) => ({
+      glyph: <BlockMark def={b} />,
+      drawing: () => (
+        <>
+          <BlockDrawing def={shownPorts(b, {})} />
+          {search?.at && <ChosenPage id={pageOf(b)} onChosen={setChosenPage} />}
+        </>
+      ),
+    }),
   });
   // Ctrl K lists stations from this station's local catalogue or the shared hub's running stations and visible packages.
   const chooseStation = (station: Found) =>
@@ -2268,6 +2280,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           vars={vars}
                           sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
                           blocks={state.blocks}
+                          toolkits={state.toolkits}
                           connectors={state.connectors}
                           nodes={nodes}
                           edges={edges}
@@ -2500,7 +2513,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         )}
         {switcherDialog}
         {search && (
-          <HelpScope id={HELP.search}>
+          <HelpScope id={chosenPage ?? HELP.search}>
             <Search
               items={searchList}
               app="simplicial"

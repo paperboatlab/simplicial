@@ -110,6 +110,7 @@ struct StationManifest {
   // station gets it as PAPERBOAT_RUN and announces it in hello.run.
   std::string run_settings;
   bool has_manifest = false;
+  bool unknown_entry = false;  // an entry that station.toml doesn't have, or of another kind: the error names it
 };
 
 struct CheckStep {

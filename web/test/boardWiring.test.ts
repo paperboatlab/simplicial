@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { arrange } from "@paperboatlab/ui/board";
-import { monitorIdsOf, monitorsOf, readoutsOf, tapsOf } from "../src/board/boardWiring.ts";
+import { monitorIdsOf, monitorsOf, readoutsOf, sourcesOf, tapsOf } from "../src/board/boardWiring.ts";
 import { registerInstrument } from "../src/board/host.ts";
 import { makeNode, makeWire } from "../src/flow/flowModel.ts";
 import type { BlockDef } from "../src/protocol.ts";
@@ -121,6 +121,25 @@ test("the hidden Board's readouts: the latest number of each one-input monitor, 
     ["d", 6, undefined],
   ]);
   assert.deepEqual(readoutsOf(monitors, {}), []);
+  // a number that the monitor computed has not the unit of what goes in
+  assert.deepEqual(readoutsOf(monitors, latest, { a: [{ id: "value" }] })[0], ["a", 1.5, undefined]);
+});
+
+test("a monitor's unit is its source's, but its own when it declares an output or computed the number", () => {
+  const percent: BlockDef = { ...display, type: "percent", outputs: [{ id: "value", type: "signal", unit: "%" }] };
+  const wires = ["shown", "filled"].map((to) =>
+    makeWire({ source: "cart", sourceHandle: "theta", target: to, targetHandle: "in" }, "signal"),
+  );
+  const { shown, filled } = monitorsOf(
+    [makeNode(plant, "cart", 0, 0), makeNode(display, "shown", 100, 0), makeNode(percent, "filled", 200, 0)],
+    wires,
+  );
+  assert.equal(shown.sources?.in.unit, "rad");
+  assert.equal(filled.sources?.in.unit, "%");
+  assert.equal(sourcesOf(shown, 2).in.unit, "rad");
+  assert.equal(sourcesOf(shown, 200, [{ id: "value" }]).in.unit, undefined);
+  assert.equal(sourcesOf(shown, 200, [{ id: "value" }]).in.label, "cart.theta");
+  assert.equal(sourcesOf(shown, [1, 2], [{ id: "x" }, { id: "v" }]).in.unit, "rad", "a vector's labels are its own");
 });
 
 test("a saved flow's monitors are the blocks whose type is one, before its canvas exists", () => {

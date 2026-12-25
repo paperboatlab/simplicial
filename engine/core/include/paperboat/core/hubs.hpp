@@ -54,6 +54,10 @@ nlohmann::json files(const std::filesystem::path& root);
 // link out) or goes through a dot entry (`.paperboat/`).
 std::optional<std::filesystem::path> inside(const std::filesystem::path& root, const std::string& rel);
 
+// The hub `folder` is in: the nearest one with a `.paperboat/hub.toml` (not a bare `.paperboat/`, which
+// `$HOME/.paperboat/stations` also uses), else `folder` itself.
+std::filesystem::path hub_or_folder(const std::filesystem::path& folder);
+
 // The hub-relative path (`/`) of `file` when it is a regular file in the hub or folder `root`, by the rules of inside()
 // (never through a dot entry, or a link that leaves it); nothing otherwise: what a file named on the command line is,
 // to the page that works in `root`.

@@ -17,6 +17,7 @@
 #include <unordered_map>
 
 #include "paperboat/core/guest_list.hpp"
+#include "paperboat/core/module_sources.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
@@ -555,7 +556,7 @@ struct Session::State {
     return {};
   }
   std::filesystem::path repo_root() const { return toolkit::find_repo_root(info.dir); }
-  std::set<std::string> loaded;  // the toolkits this station has: the groups its catalog's blocks and objects are in
+  ToolkitTypes loaded;  // the toolkits this station has: the groups its catalog's blocks and objects are in
   // Whether a shared station's people may hear of a toolkit: one the station has (its blocks are there to use), one of
   // Paperboat's or of the hub's own (GuestList), or one a file of the hub asks for.
   auto guests_toolkits() const {
@@ -612,9 +613,7 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
                 {"run", settings_json(s.info.run)},
                 {"flows", parts.flows},  // the flow types a sheet may be (#9)
                 {"files", true}};  // it answers file.get
-  for (const char* kind : {"blocks", "objects"})
-    if (parts.catalog.contains(kind))
-      for (const auto& part : parts.catalog[kind]) s.loaded.insert(part.value("group", ""));
+  s.loaded = toolkit_types(parts.catalog);
   // without their releases: GitHub is asked for each toolkit's, and the page would wait for all of them. Toolkits… asks
   // when it opens (toolkit.versions)
   const json toolkits = s.current_toolkits();
@@ -826,6 +825,7 @@ void Session::State::Messages::graph_run(const json& msg) {
     }
     try {
       start.toolkits = s.current_toolkits();
+      start.uses = toolkits_used(s.loaded, start.graph, start.station);
     } catch (...) {
       // its results are still worth keeping without the toolkits
     }
@@ -1101,6 +1101,8 @@ void Session::State::Messages::station_restart(const json& /*msg*/) {
   if (RunNumber::any()) return s.log(say("simplicial.msg.restart-waits"));  // it would end it, whoever's it is
   s.log("info", "restarting station…");
   const auto dir = s.info.rebuilds ? s.info.dir : std::filesystem::path();  // a station host's page only relaunches
+  if (const auto module = station_module_path(); !s.info.rebuilds && module_is_behind(module, s.info.dir))
+    s.log(say("simplicial.msg.module-behind", {{"command", module_build_command(module, s.info.dir)}}));
   std::thread([dir] {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     if (!dir.empty() && std::filesystem::is_regular_file(dir / "CMakeLists.txt")) {

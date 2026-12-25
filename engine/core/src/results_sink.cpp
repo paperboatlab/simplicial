@@ -1,6 +1,7 @@
 // A run's results (results.hpp, simplicial#465): its samples, messages and what made it, written as they come into a
 // results file (paperboat::pbr) in the folder form in the engine's cache, and zipped where --results asks.
 #include "paperboat/core/examples.hpp"
+#include "paperboat/core/hubs.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/write_failure.hpp"
 #include "paperboat/core/run.hpp"
@@ -255,16 +256,6 @@ std::string copy_path(const std::string& path) {
   return out;
 }
 
-// `.paperboat/hub.toml` marks a hub (not bare `.paperboat/`, which `$HOME/.paperboat/stations` also uses): the nearest above `from`, else `from` itself
-fs::path hub_or_folder(const fs::path& from) {
-  std::error_code ec;
-  for (fs::path d = from; !d.empty(); d = d.parent_path()) {
-    if (fs::is_regular_file(d / ".paperboat" / "hub.toml", ec)) return d;
-    if (d == d.parent_path()) break;
-  }
-  return from;
-}
-
 // A station's text files, as a .pst carries them: not its build folders, hidden files, nor a binary one
 bool skipped_name(const std::string& name) {
   return name.empty() || name.starts_with(".") || name.starts_with("build") || name == "node_modules" ||
@@ -489,7 +480,7 @@ struct RunResults::State {
     return s;
   }
 
-  // [[component]]: the station's module, then each toolkit the station uses, with its version and hash
+  // [[component]]: the station's module, then each toolkit the station or the run uses, with its version and hash
   pbr::Value components() const {
     pbr::Value list = pbr::Value::array();
     std::error_code ec;
@@ -504,9 +495,9 @@ struct RunResults::State {
     for (const auto& t : start.toolkits) {
       if (!t.is_object()) continue;
       const bool builtin = t.value("builtin", false), installed = t.value("installed", false);
-      if (!builtin && !(installed && t.value("required", false))) continue;
       const std::string name = opt_text(t, "name");
       if (name.empty()) continue;
+      if (!builtin && !(installed && (t.value("required", false) || start.uses.contains(name)))) continue;
       pbr::Value c;
       c.set("kind", "toolkit");
       c.set("name", name);
@@ -524,13 +515,13 @@ struct RunResults::State {
   // What the sources' paths are relative to: the folder the results go to, else the flow's hub or folder
   fs::path source_base() const {
     if (!start.target.empty()) return start.target.parent_path();
-    return start.flow.empty() ? fs::path() : hub_or_folder(fs::absolute(start.flow).parent_path());
+    return start.flow.empty() ? fs::path() : hubs::hub_or_folder(fs::absolute(start.flow).parent_path());
   }
 
   // A data source's: a run from the page has no flow file among its sources, only the saved flow's folder
   fs::path data_base() const {
     const fs::path base = source_base();
-    return base.empty() && !start.flow_dir.empty() ? hub_or_folder(start.flow_dir) : base;
+    return base.empty() && !start.flow_dir.empty() ? hubs::hub_or_folder(start.flow_dir) : base;
   }
 
   // sources/: the flow file, the station's text files (its module by its hash only); the run as given in
@@ -894,7 +885,7 @@ struct RunResults::State {
     if (flows.empty()) throw std::runtime_error("the flow is not saved, so it has no folder");
     const fs::path target = (flows / given).lexically_normal();  // an absolute `file` replaces the folder
     const bool shared = std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr;
-    fs::path root = hub_or_folder(flows);
+    fs::path root = hubs::hub_or_folder(flows);
     if (shared) {
       const std::string told = env("PAPERBOAT_STATION_ROOT");
       root = told.empty() ? fs::current_path() : fs::path(told);
@@ -1071,6 +1062,27 @@ struct RunResults::State {
     if (!start.target.empty()) zip_to(done_folder, start.target);  // --results: the zip form there
   }
 };
+
+ToolkitTypes toolkit_types(const json& catalog) {
+  ToolkitTypes types;
+  for (const char* kind : {"blocks", "objects"})
+    for (const auto& part : catalog.value(kind, json::array()))
+      types[part.value("group", "")].insert(part.value("type", ""));
+  return types;
+}
+
+std::set<std::string> toolkits_used(const ToolkitTypes& types, const json& graph, const json& station) {
+  std::set<std::string> used;
+  const auto use = [&](const json& of, const char* list) {
+    if (!of.is_object()) return;
+    for (const auto& part : of.value(list, json::array()))
+      for (const auto& [toolkit, has] : types)
+        if (part.is_object() && has.contains(opt_text(part, "type"))) used.insert(toolkit);
+  };
+  use(graph, "nodes");
+  use(station, "objects");
+  return used;
+}
 
 RunResults::RunResults(ResultsStart start) : state_(std::make_unique<State>()) {
   auto& s = *state_;

@@ -11,7 +11,9 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <string_view>
@@ -29,6 +31,10 @@ namespace paperboat::core {
 // Throws std::invalid_argument naming the type and the field at fault.
 toolkit::BlockDef remote_block_def(const std::string& name, const nlohmann::ordered_json& definition);
 toolkit::ObjectDef remote_object_def(const std::string& name, const nlohmann::ordered_json& definition);
+
+// What a block's step gave, {port: value}, as its outputs. Throws std::runtime_error naming one that its definition
+// doesn't have: nothing could be wired to it.
+toolkit::Values remote_outputs(const toolkit::BlockDef& def, const nlohmann::json& given);
 
 // A lease on a runtime in station mode with the domain file loaded: what the Remote adapters call.
 // Thread-safe (one request at a time). A runtime that dies fails the call in flight; the next
@@ -58,6 +64,7 @@ class RemoteRuntime {
     int id = 0;
     int generation = 0;  // which connection made it
   };
+  // `params`: its "file" ones as this computer names them; the runtime gets the path in its container.
   Instance make(const std::string& type, const nlohmann::json& params);
   // method(instance, args...) in the runtime. Runtime notifications meanwhile (log, stream) go to
   // `ctx`'s Console, else stderr. Throws std::runtime_error with the runtime's error.
@@ -71,6 +78,7 @@ class RemoteRuntime {
   struct State;
   State* state_;
   nlohmann::ordered_json types_;
+  std::map<std::string, std::set<std::string>> files_;  // a type's params and props that name a file
 };
 
 // How long a station's file may take to load before its start is given up (#607): `check` (which has to end) and a
