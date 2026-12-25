@@ -18,6 +18,7 @@
 #include <Eigen/Core>
 #include <Eigen/LU>
 
+#include "exponential.hpp"
 #include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit {
@@ -171,30 +172,38 @@ bool stable(const LoopPlant& loop) {
   const std::size_t shift = sum.size() - loop.num.size();
   for (std::size_t i = 0; i < loop.num.size(); ++i) sum[shift + i] += loop.num[i];
   if (sum.back() == 0.0 || sum[0] == 0.0) return false;  // a root at 0, or one that ran off to infinity
-  const auto at = [&](double w) {
-    const Complex s(0, w);
-    return evaluate(loop.den, s) + evaluate(loop.num, s) * std::exp(-s * loop.delay);
+  struct At {
+    double w;
+    Complex den, sum;
+    bool above;  // the loop's gain is 1 or more
   };
-  // each step is cut in half until the angle turns by less than a radian in it
-  const auto turned = [&](auto&& self, double a, Complex fa, double b, Complex fb, int deep) -> double {
-    const double turn = std::arg(fb / fa);
-    if (std::abs(turn) < 1.0 || deep == 0) return turn;
-    const double m = std::sqrt(a * b);
-    const Complex fm = at(m);
-    return self(self, a, fa, m, fm, deep - 1) + self(self, m, fm, b, fb, deep - 1);
+  const auto at = [&](double w) {
+    const Complex s(0, w), den = evaluate(loop.den, s), num = evaluate(loop.num, s);
+    return At{w, den, den + num * std::exp(-s * loop.delay), std::abs(num) >= std::abs(den)};
+  };
+  // Each step is cut in half until the angle turns by less than a radian in it. Below 1 the loop only sways the angle of
+  // den, by less than a quarter turn, however fast its dead time turns it. Above, it goes round with the dead time.
+  const auto turned = [&](auto&& self, const At& a, const At& b, int deep) -> double {
+    const bool below = !a.above && !b.above;
+    const double turn = std::arg(below ? b.den / a.den : b.sum / a.sum);
+    if (deep == 0 || (std::abs(turn) < 1.0 && (below || loop.delay * (b.w - a.w) < 1.0)))
+      return below ? turn + std::arg(b.sum / b.den) - std::arg(a.sum / a.den) : turn;
+    const At m = at(std::sqrt(a.w * b.w));
+    return self(self, a, m, deep - 1) + self(self, m, b, deep - 1);
   };
   const auto [low, high] = corners(loop);
   const auto [low2, high2] = corners(sum);
   const double from = std::min(low, low2) * 1e-3, to = std::max(high, high2) * 1e3;
   const double ratio = std::pow(10.0, 1.0 / 60.0);
-  double w = from;
-  Complex f = at(w);
-  double angle = std::arg(f / Complex(sum.back(), 0.0));
-  while (w < to) {
-    const double next = w * ratio;
-    const Complex g = at(next);
-    angle += turned(turned, w, f, next, g, 30);
-    w = next, f = g;
+  // so far back that no root of num or den, each half a turn at the most, brings it up again
+  const double lost = -std::numbers::pi * static_cast<double>(loop.num.size() + loop.den.size());
+  At f = at(from);
+  double angle = std::arg(f.sum / Complex(sum.back(), 0.0));
+  while (f.w < to) {
+    const At g = at(f.above && loop.delay > 0 ? std::min(f.w * ratio, f.w + 1.0 / loop.delay) : f.w * ratio);
+    angle += turned(turned, f, g, 30);
+    if (angle < lost) return false;
+    f = g;
   }
   const double want = static_cast<double>(loop.den.size() - 1) * std::numbers::pi / 2.0;
   // a root on the right takes π off; an echo sways it by less than π/2
@@ -246,45 +255,6 @@ Margins margins(const LoopPlant& loop) {
     if (std::abs(gain) < std::abs(out.gain)) out.gain = gain;
   }
   return out;
-}
-
-// M's rows and columns scaled against each other by powers of 2, so one of a fast and a slow part keeps its digits:
-// M becomes T⁻¹ M T, and T's diagonal is returned.
-Eigen::VectorXd balance(Eigen::MatrixXd& m) {
-  Eigen::VectorXd t = Eigen::VectorXd::Ones(m.rows());
-  bool again = true;
-  for (int pass = 0; again && pass < 100; ++pass) {
-    again = false;
-    for (Eigen::Index i = 0; i < m.rows(); ++i) {
-      const double diagonal = std::abs(m(i, i));
-      const double column = m.col(i).cwiseAbs().sum() - diagonal, row = m.row(i).cwiseAbs().sum() - diagonal;
-      if (column == 0.0 && row == 0.0) continue;
-      // one that nothing drives, or that drives nothing, can have any unit: the other side becomes 1
-      const double by = std::exp2(std::round(column == 0.0 ? std::log2(row)
-                                             : row == 0.0  ? -std::log2(column)
-                                                           : 0.5 * std::log2(row / column)));
-      if (by == 1.0) continue;
-      m.col(i) *= by, m.row(i) /= by, t(i) *= by, again = true;
-    }
-  }
-  return t;
-}
-
-// e^M by scaling and a Padé approximant.
-Eigen::MatrixXd exponential(Eigen::MatrixXd m) {
-  const Eigen::VectorXd t = balance(m);
-  const double norm = m.cwiseAbs().colwise().sum().maxCoeff();
-  const int squarings = norm > 0.5 ? static_cast<int>(std::ceil(std::log2(norm / 0.5))) : 0;
-  const Eigen::MatrixXd x = m * std::exp2(-squarings), one = Eigen::MatrixXd::Identity(m.rows(), m.cols());
-  const double c[] = {1.0, 0.5, 5.0 / 44, 1.0 / 66, 1.0 / 792, 1.0 / 15840, 1.0 / 665280};
-  Eigen::MatrixXd power = one, num = one, den = one;
-  for (int k = 1; k <= 6; ++k) {
-    power = power * x;
-    num += c[k] * power, den += (k % 2 ? -c[k] : c[k]) * power;
-  }
-  Eigen::MatrixXd out = den.partialPivLu().solve(num);
-  for (int i = 0; i < squarings; ++i) out = out * out;
-  return t.asDiagonal() * out * t.cwiseInverse().asDiagonal();
 }
 
 // ---- the loop in time ----
@@ -575,7 +545,7 @@ bool good(const LoopPlant& plant, double n, const PidGains& g, double w) {
 
 // The crossover when none is asked for: where the plant's phase has fallen to −135° for a PID, to 20° short of the margin
 // for a PI and 30° past it for a PD; for a plant that never gets there (one lag), three times that lag's corner, −72°
-// (not for a PD); for one without a speed of its own (an integrator), the loop's now. Then lower, 5 % at a time, until the
+// (not for a PD); for one without a speed of its own (an integrator), the loop's now, or the one it is given. Then lower, 5 % at a time, until the
 // loop is good.
 std::optional<double> own_crossover(const LoopPlant& plant, const PidAsk& ask, double n, double share, double now) {
   const double margin = ask.phase_margin - 180.0;
@@ -583,6 +553,7 @@ std::optional<double> own_crossover(const LoopPlant& plant, const PidAsk& ask, d
   std::optional<double> w = phase_falls_to(plant, falls);
   if (!w && ask.kind != PidKind::PD) w = phase_falls_to(plant, -degrees(std::atan(3.0)));
   if (!w && now > 0 && now < kNone) w = now;
+  if (!w) w = ask.otherwise;
   if (!w) return std::nullopt;
   for (int i = 0; i < 150; ++i, *w *= 0.95)
     if (good(plant, n, gains_at(plant, ask, n, share, *w), *w)) return w;
@@ -592,6 +563,19 @@ std::optional<double> own_crossover(const LoopPlant& plant, const PidAsk& ask, d
 const char* name_of(PidKind kind) { return kind == PidKind::PI ? "PI" : kind == PidKind::PD ? "PD" : "PID"; }
 
 }  // namespace
+
+LoopPlant made_plant(std::vector<double> num, std::vector<double> den, double delay) {
+  const auto numbers = [](const Coefficients& p) {
+    return std::ranges::all_of(p, [](double c) { return std::isfinite(c); }) &&
+           std::ranges::any_of(p, [](double c) { return c != 0.0; });
+  };
+  if (!numbers(num) || !numbers(den) || !(delay >= 0 && std::isfinite(delay)))
+    throw std::invalid_argument("a plant needs num and den, not all 0, and a dead time of 0 or more");
+  LoopPlant out = fraction(std::move(num), std::move(den), delay);
+  if (out.num.size() > out.den.size())
+    throw std::invalid_argument("a plant's num can't have a higher degree than its den");
+  return out;
+}
 
 LoopPlant loop_plant(const std::vector<LoopBlock>& blocks, const std::map<PortRef, PortRef>& wires,
                      const std::vector<PortRef>& driven, const PortRef& error) {
@@ -711,15 +695,16 @@ PidTuning tune_pid(const LoopPlant& plant, const std::optional<PidGains>& now, c
     tuned = gains_near(plant, ask, pid.n, share, *w);
   }
 
-  // The jump asked for, else half of what the limits can hold; the load a tenth of the limits' range, and never more than
-  // half of what they leave, else half of what the PID gives to hold the jump. All from the plant and the limits, so the
-  // picture keeps its scale while the gains change.
+  // The jump asked for, else about as far as asked, else half of what the limits can hold. The load: a tenth of the
+  // limits' range, and never more than half of what they leave, else half of what the PID gives to hold the jump. All
+  // from the plant and the limits, so the picture keeps its scale while the gains change.
   const bool holds = plant.den.back() != 0.0 && plant.num.back() != 0.0;  // a jump takes a steady output
   const double gain = holds ? plant.num.back() / plant.den.back() : 0.0, sign = sign_of(plant);
   out.step = ask.step.value_or(0.0);
   if (out.step == 0.0 || !std::isfinite(out.step)) {
     const double most = !pid.limited() || !holds ? 0.0 : gain * (gain > 0 ? pid.u_max : pid.u_min) / 2.0;
-    out.step = most > 0 ? round_number(most) : 1.0;
+    const double far = ask.about <= 0 ? most : most > 0 ? std::clamp(ask.about, most / 50.0, most) : ask.about;
+    out.step = far > 0 ? round_number(far) : 1.0;
   }
   const double up = out.step < 0 ? -sign : sign;  // which way the PID goes to answer the jump, and the load
   const double held = holds ? out.step / gain : 0.0;

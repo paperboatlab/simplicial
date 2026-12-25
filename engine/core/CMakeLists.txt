@@ -13,6 +13,7 @@ add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
   src/executors.cpp
   src/analysis.cpp
   src/tuning.cpp
+  src/measuring.cpp
   src/sample.cpp
   src/system.cpp
   src/flow_file.cpp

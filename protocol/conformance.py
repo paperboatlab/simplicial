@@ -241,6 +241,12 @@ def _self_check() -> None:
     assert to_station.is_valid({"type": "tune.request", "graph": graph, "id": "a", "pid": "pid", "crossover": 2.5})
     assert not to_station.is_valid({"type": "tune.request", "graph": graph, "id": "a", "pid": "pid", "phase_margin": 180})
     assert to_ui.is_valid({"type": "tune.result", "id": "a", "pid": "pid", "error": "no", "block": "x"})
+    plant = {"num": [2], "den": [1, 3], "delay": 0.5, "speed": 1.5, "around": 1.5, "held": 0.6}
+    assert to_station.is_valid({"type": "tune.request", "graph": graph, "id": "a", "pid": "pid", "plant": plant})
+    assert to_station.is_valid({"type": "tune.measure", "id": "a", "pid": "pid", "strength": 0.5})
+    assert not to_station.is_valid({"type": "tune.measure", "id": "a", "pid": "pid", "band": 0})
+    assert to_station.is_valid({"type": "graph.run", "graph": graph, "measure": {"id": "a", "pid": "pid"}})
+    assert to_ui.is_valid({"type": "tune.measured", "id": "a", "pid": "pid", "plant": plant, "fit": 99.5})
     assert not to_station.is_valid({"type": "graph.run", "graph": graph, "flow_file": 1})
     assert not to_station.is_valid({"type": "no.such.message"})
     assert not to_ui.is_valid({"type": "run.finished"})  # no status

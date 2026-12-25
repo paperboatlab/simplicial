@@ -1,6 +1,7 @@
 // tune.request: finds the loop around a PID in the flow, takes each of its blocks' linear model, and answers with the
 // gains toolkit/pid_tuning.hpp finds for the plant and how the loop answers a step.
 
+#include "pid_loop.hpp"
 #include "paperboat/core/graph.hpp"
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/station.hpp"
@@ -21,13 +22,18 @@
 
 namespace paperboat::core {
 
-namespace {
-
 using toolkit::LinearModel;
 using toolkit::LoopError;
 using Wires = std::map<PortRef, PortRef>;  // an input → the output feeding it
 
-// The blocks reached from `from`, along the wires or `back` against them, without going through `pid`.
+namespace {
+std::string template_of(const Node& node) { return node.entry && node.entry->from ? node.entry->from->name : ""; }
+}  // namespace
+
+std::string name_of(const Node& node) { return node.def.label + " \"" + node.id + "\""; }
+
+bool is_pid(const Node& node) { return template_of(node) == "continuous/pid"; }
+
 std::set<std::string> reached(const Wires& wires, const std::vector<std::string>& from, const std::string& pid,
                               bool back) {
   std::set<std::string> seen;
@@ -45,16 +51,14 @@ std::set<std::string> reached(const Wires& wires, const std::vector<std::string>
   return seen;
 }
 
+namespace {
+
 std::vector<std::string> driven_by(const Wires& wires, const std::string& pid) {
   std::vector<std::string> out;
   for (const auto& [to, from] : wires)
     if (from.first == pid) out.push_back(to.first);
   return out;
 }
-
-std::string name_of(const Node& node) { return node.def.label + " \"" + node.id + "\""; }
-
-std::string template_of(const Node& node) { return node.entry && node.entry->from ? node.entry->from->name : ""; }
 
 // A block that gives its input back inside its limits: the loop is tuned as if it never got to them, as it is for the
 // PID's own.
@@ -153,83 +157,28 @@ toolkit::LoopBlock block_of(const Node& node, const std::vector<std::string>& in
 // What a PID's loop is made of.
 struct LoopFound {
   std::vector<toolkit::LoopBlock> blocks;
-  Wires wires;                                         // among them
-  std::vector<PortRef> driven;                         // their inputs that the PID feeds
-  PortRef error;                                       // the output that goes into its e
-  PortRef measured;                                    // the output compared with the set point
-  double scale = 1.0;                                  // e's units in one of what is measured
-  std::vector<std::pair<PortRef, double>>
-      set_points;  // the comparison's inputs from outside the loop, by their gains on e
-  bool nested = false;                                 // its set point comes from a loop outside it
+  Wires wires;                  // among them
+  std::vector<PortRef> driven;  // their inputs that the PID feeds
 };
 
-// `wired`: every input with a wire, those from outside `g` too.
-LoopFound loop_around(const Graph& g, const std::set<PortRef>& wired, const Node& pid) {
-  Wires wires = g.wires;
-  if (!wired.contains({pid.id, "e"})) throw LoopError(pid.id, "Nothing is wired into the error e of " + name_of(pid));
+std::vector<std::string> inputs_of(const Node& node, const std::set<PortRef>& wired) {
+  std::vector<std::string> ports;
+  for (const auto& port : node.def.inputs)
+    if (wired.contains({node.id, port.id})) ports.push_back(port.id);
+  return ports;
+}
+
+LoopError doesnt_close(const Node& pid) {
+  return LoopError(pid.id, "What " + name_of(pid) + " drives doesn't come back to its error e");
+}
+
+LoopFound loop_around(const Graph& g, const std::set<PortRef>& wired, const Node& pid, const Comparison& compared) {
   LoopFound out;
-  const auto open = [&] {
-    return LoopError(pid.id, "What " + name_of(pid) + " drives doesn't come back to its error e");
-  };
-  const auto into = wires.find({pid.id, "e"});
-  if (into == wires.end()) throw open();
-  out.error = out.measured = into->second;
-  auto after = reached(wires, driven_by(wires, pid.id), pid.id, false);
-  if (!after.contains(out.error.first)) throw open();
-  const auto inputs_of = [&](const std::string& id) {
-    std::vector<std::string> ports;
-    for (const auto& port : g.nodes.at(id).def.inputs)
-      if (wired.contains({id, port.id})) ports.push_back(port.id);
-    return ports;
-  };
-
-  // The comparison: the first block before e, going back, with more than one input. Of its inputs that the PID's output
-  // comes back to, those it adds are the set point an outer loop gives, and are cut; those it takes away are measured.
-  PortRef at = out.error;
-  double so_far = 1.0;  // the gain from there to e
-  for (std::set<std::string> been; been.insert(at.first).second;) {
-    const Node& node = g.nodes.at(at.first);
-    std::vector<std::string> ports = inputs_of(node.id);
-    if (only_limits(node)) std::erase_if(ports, [](const std::string& p) { return p != "u"; });
-    if (ports.empty() || node.id == pid.id) break;
-    std::vector<std::string> back;
-    for (const auto& port : ports)
-      if (const auto wire = wires.find({node.id, port}); wire != wires.end() && after.contains(wire->second.first))
-        back.push_back(port);
-    if (back.empty()) break;
-    const bool compares = ports.size() > 1;
-    if (compares || (node.block && node.block->stateless())) {
-      const LinearModel m = block_of(node, ports).model;
-      const auto row = std::ranges::find(m.outputs, at.second) - m.outputs.begin();
-      const auto gain = [&](const std::string& port) {
-        const auto col = std::ranges::find(m.inputs, port) - m.inputs.begin();
-        const auto k = static_cast<std::size_t>(row) * m.inputs.size() + static_cast<std::size_t>(col);
-        return static_cast<std::size_t>(col) < m.inputs.size() && k < m.D.size() ? so_far * m.D[k] : 0.0;
-      };
-      if (compares) {
-        const auto measured = std::ranges::find_if(back, [&](const auto& p) { return gain(p) < 0; });
-        if (back.size() > 1 && measured == back.end())
-          throw LoopError(node.id, name_of(node) +
-                                       " takes nothing away, so it doesn't say which of its inputs is measured "
-                                       "and which is the set point: give the measured one the sign −");
-        const std::string& from = measured == back.end() ? back.front() : *measured;
-        out.measured = wires.at({node.id, from});
-        if (gain(from) != 0.0) out.scale = std::abs(gain(from));
-        for (const auto& port : ports)
-          if (std::ranges::find(back, port) == back.end()) out.set_points.push_back({{node.id, port}, gain(port)});
-        if (back.size() > 1)
-          for (const auto& port : back)
-            if (gain(port) > 0) wires.erase({node.id, port}), out.nested = true;
-        break;
-      }
-      if (gain(ports.front()) != 0.0) so_far = gain(ports.front());
-    }
-    at = wires.at({node.id, ports.front()});
-  }
-
-  after = reached(wires, driven_by(wires, pid.id), pid.id, false);
-  const auto before = reached(wires, {out.error.first}, pid.id, true);
-  if (!after.contains(out.error.first)) throw open();
+  Wires wires = g.wires;
+  for (const auto& input : compared.outer) wires.erase(input);  // an outer loop is open
+  const auto after = reached(wires, driven_by(wires, pid.id), pid.id, false);
+  const auto before = reached(wires, {compared.error.first}, pid.id, true);
+  if (!after.contains(compared.error.first)) throw doesnt_close(pid);
   const auto inside = [&](const std::string& id) { return after.contains(id) && before.contains(id); };
   for (const auto& [to, from] : wires) {
     if (!inside(to.first)) continue;
@@ -240,9 +189,87 @@ LoopFound loop_around(const Graph& g, const std::set<PortRef>& wired, const Node
   for (const bool stateless : {false, true})
     for (const auto& [id, node] : g.nodes)
       if (inside(id) && (node.block && node.block->stateless()) == stateless)
-        out.blocks.push_back(block_of(node, inputs_of(id)));
+        out.blocks.push_back(block_of(node, inputs_of(node, wired)));
   return out;
 }
+
+}  // namespace
+
+// The comparison is the first block before e, going back, with more than one input. Of its inputs that the PID's output
+// comes back to, those it adds are the set point an outer loop gives; those it takes away are measured.
+Comparison comparison_of(const Graph& g, const std::set<PortRef>& wired, const Node& pid, bool closed) {
+  const auto into = g.wires.find({pid.id, "e"});
+  if (into == g.wires.end()) {
+    if (wired.contains({pid.id, "e"})) throw doesnt_close(pid);
+    throw LoopError(pid.id, "Nothing is wired into the error e of " + name_of(pid));
+  }
+  Comparison out{.error = into->second, .measured = into->second};
+  const auto after = reached(g.wires, driven_by(g.wires, pid.id), pid.id, false);
+  if (closed && !after.contains(out.error.first)) throw doesnt_close(pid);
+  PortRef at = out.error;
+  double so_far = 1.0;  // the gain from there to e
+  for (std::set<std::string> been; been.insert(at.first).second;) {
+    const Node& node = g.nodes.at(at.first);
+    std::vector<std::string> ports = inputs_of(node, wired);
+    if (only_limits(node)) std::erase_if(ports, [](const std::string& p) { return p != "u"; });
+    if (ports.empty() || node.id == pid.id) break;
+    std::vector<std::string> back;
+    for (const auto& port : ports)
+      if (const auto wire = g.wires.find({node.id, port}); wire != g.wires.end() && after.contains(wire->second.first))
+        back.push_back(port);
+    if (closed && back.empty()) break;
+    const bool compares = ports.size() > 1;
+    if (compares || (node.block && node.block->stateless())) {
+      LinearModel m;
+      try {
+        m = block_of(node, ports).model;
+      } catch (const LoopError&) {
+        if (closed) throw;
+        break;
+      }
+      const auto row = std::ranges::find(m.outputs, at.second) - m.outputs.begin();
+      const auto gain = [&](const std::string& port) {
+        const auto col = std::ranges::find(m.inputs, port) - m.inputs.begin();
+        const auto k = static_cast<std::size_t>(row) * m.inputs.size() + static_cast<std::size_t>(col);
+        return static_cast<std::size_t>(col) < m.inputs.size() && k < m.D.size() ? so_far * m.D[k] : 0.0;
+      };
+      const auto takes_away = [&](const std::string& port) { return gain(port) < 0; };
+      if (compares) {
+        // over a station's hardware no wire comes back: what is taken away is measured there
+        const auto& among = back.empty() ? ports : back;
+        const auto measured = std::ranges::find_if(among, takes_away);
+        if (measured == among.end() && among.size() > 1) {
+          if (!closed) break;
+          throw LoopError(node.id, name_of(node) +
+                                       " takes nothing away, so it doesn't say which of its inputs is measured "
+                                       "and which is the set point: give the measured one the sign −");
+        }
+        const std::string from = measured == among.end() ? among.front() : *measured;
+        const auto wire = g.wires.find({node.id, from});
+        if (wire == g.wires.end()) break;
+        out.measured = wire->second;
+        if (gain(from) != 0.0) out.scale = std::abs(gain(from));
+        for (const auto& port : ports) {
+          const bool comes_back = std::ranges::find(back, port) != back.end();
+          // whatever else is taken away over the hardware is part of what the PID sees of its plant
+          if (port == from || (comes_back && !(gain(port) > 0)) ||
+              (!closed && !comes_back && takes_away(port) && takes_away(from)))
+            continue;
+          out.set_points.push_back({{node.id, port}, gain(port)});
+          if (comes_back) out.outer.push_back({node.id, port});
+        }
+        break;
+      }
+      if (gain(ports.front()) != 0.0) so_far = gain(ports.front());
+    }
+    const auto wire = g.wires.find({node.id, ports.front()});
+    if (wire == g.wires.end()) break;
+    at = wire->second;
+  }
+  return out;
+}
+
+namespace {
 
 // The wires of a flow as it is saved.
 Wires wires_of(const json& graph) {
@@ -301,25 +328,22 @@ std::optional<Comes> comes_to(const json& graph, const Wires& wires, const PortR
   }
 }
 
-json numbers(const std::vector<double>& list, double scale = 1.0) {
-  json out = json::array();
-  for (double v : list) out.push_back(std::isfinite(v) ? json(v / scale) : json(nullptr));
-  return out;
-}
-
-// A curve, to a millionth of its highest point: a picture needs no more, and the message is a third as long.
-json curve(const std::vector<double>& list, double scale = 1.0) {
+// A curve that starts at `from`, to a millionth of how far it goes: a picture needs no more, and the message is a third as
+// long.
+json curve(const std::vector<double>& list, double scale = 1.0, double from = 0.0) {
   double most = 0.0;
   for (double v : list) most = std::max(most, std::abs(v / scale));
-  if (most == 0.0) return numbers(list);
-  const double digits = std::floor(std::log10(most)) - 6.0, by = std::pow(10.0, std::abs(digits));
+  const double digits = most > 0 ? std::floor(std::log10(most)) - 6.0 : 0.0, by = std::pow(10.0, std::abs(digits));
   json out = json::array();
-  for (double v : list) out.push_back(digits < 0 ? std::round(v / scale * by) / by : std::round(v / scale / by) * by);
+  for (double v : list) {
+    const double at = v / scale + from;
+    out.push_back(most == 0 ? at : digits < 0 ? std::round(at * by) / by : std::round(at / by) * by);
+  }
   return out;
 }
 
-// `scale`: the PID's error for one of what is measured.
-json loop_json(const toolkit::PidLoop& loop, double scale) {
+// `scale`: the PID's error for one of what is measured. `rest`: what is measured, and what the PID gives, as it starts.
+json loop_json(const toolkit::PidLoop& loop, double scale, const std::pair<double, double>& rest) {
   const auto number = [](double v) { return std::isfinite(v) ? json(v) : json(nullptr); };
   const toolkit::LoopNumbers& n = loop.numbers;
   return {{"gains", {{"kp", loop.gains.kp}, {"ki", loop.gains.ki}, {"kd", loop.gains.kd}}},
@@ -331,8 +355,8 @@ json loop_json(const toolkit::PidLoop& loop, double scale) {
           {"overshoot", number(n.overshoot)},
           {"settling_time", number(n.settling_time)},
           {"drop", number(n.drop / scale)},
-          {"y", curve(loop.y, scale)},
-          {"u", curve(loop.u)}};
+          {"y", curve(loop.y, scale, rest.first)},
+          {"u", curve(loop.u, 1.0, rest.second)}};
 }
 
 }  // namespace
@@ -355,7 +379,9 @@ json tune(const json& msg, const Station& cfg, const json& station, const json& 
       return prepare_graph(toolkit::resolve_graph(part, catalog, vars), catalog, objects);
     };
 
-    // only the blocks a loop around the PID can be in are made
+    // Its plant as it was measured (tune.measured), or as the wires have it: then only the blocks a loop around the PID
+    // can be in are made. The way back of a measured one may be the station's hardware.
+    const bool given = msg.contains("plant");
     const Wires wires = wires_of(graph);
     std::vector<std::string> into;
     std::set<PortRef> wired;
@@ -363,28 +389,36 @@ json tune(const json& msg, const Station& cfg, const json& station, const json& 
       wired.insert(to);
       if (to.first == id) into.push_back(from.first);
     }
-    std::set<std::string> kept;
-    std::ranges::set_intersection(reached(wires, driven_by(wires, id), id, false), reached(wires, into, id, true),
-                                  std::inserter(kept, kept.end()));
+    std::set<std::string> kept = reached(wires, into, id, true);
+    if (!given)
+      std::erase_if(kept, [after = reached(wires, driven_by(wires, id), id, false)](const std::string& node) {
+        return !after.contains(node);
+      });
     kept.insert(id);
     const Graph g = prepare(part_of(graph, kept));
     const auto found = g.nodes.find(id);
-    if (found == g.nodes.end() || template_of(found->second) != "continuous/pid")
+    if (found == g.nodes.end() || !is_pid(found->second))
       throw LoopError(id, "There is no PID \"" + id + "\" in this flow");
     const Node& pid = found->second;
     if (pid.commented) throw LoopError(id, name_of(pid) + " is commented out");
     if (pid.lanes) throw LoopError(id, name_of(pid) + " works on several errors at once, and a PID is tuned on one");
 
-    const LoopFound loop = loop_around(g, wired, pid);
-    const toolkit::LoopPlant plant = [&] {
+    const Comparison compared = comparison_of(g, wired, pid, !given);
+    const toolkit::LoopPlant plant = [&]() -> toolkit::LoopPlant {
+      if (given) {
+        const json& p = msg.at("plant");
+        return toolkit::made_plant(p.at("num").get<std::vector<double>>(), p.at("den").get<std::vector<double>>(),
+                                   p.value("delay", 0.0));
+      }
+      const LoopFound loop = loop_around(g, wired, pid, compared);
       try {
-        return toolkit::loop_plant(loop.blocks, loop.wires, loop.driven, loop.error);
+        return toolkit::loop_plant(loop.blocks, loop.wires, loop.driven, compared.error);
       } catch (const LoopError& err) {
         throw LoopError(err.block, name_of(g.nodes.at(err.block)) + ": " + err.what());
       }
     }();
     out["plant"] = {{"num", plant.num}, {"den", plant.den}, {"delay", plant.delay}};
-    out["measured"] = {loop.measured.first, loop.measured.second};
+    out["measured"] = {compared.measured.first, compared.measured.second};
 
     // the gains it has: its settings, or what a wire brings with external_gains, when that is one number
     std::optional<toolkit::PidGains> now = toolkit::PidGains{};
@@ -401,15 +435,23 @@ json tune(const json& msg, const Station& cfg, const json& station, const json& 
     const auto set = [&](const char* name) { return toolkit::get_or(pid.params, name); };
     toolkit::PidSettings settings{.n = set("n"), .u_min = set("u_min"), .u_max = set("u_max"), .kt = set("kt")};
     if (const auto it = pid.text.find("anti_windup"); it != pid.text.end()) settings.anti_windup = it->second;
+    // a measured plant's answers start from where it stood, so the limits are as far away as they were there
+    std::pair<double, double> rest{0.0, 0.0};
+    if (given) rest = {msg.at("plant").value("around", 0.0), msg.at("plant").value("held", 0.0)};
+    settings.u_min -= rest.second, settings.u_max -= rest.second;
 
     toolkit::PidAsk ask{.phase_margin = msg.value("phase_margin", 60.0)};
     const bool has_ki = !now || now->ki != 0, has_kd = now ? now->kd != 0 : wired.contains({id, "kd"});
     const std::string kind = msg.value("kind", !has_kd ? "PI" : has_ki ? "PID" : "PD");
     ask.kind = kind == "PID" ? toolkit::PidKind::PID : kind == "PD" ? toolkit::PidKind::PD : toolkit::PidKind::PI;
     if (msg.contains("crossover")) ask.crossover = msg.at("crossover").get<double>();
-    if (!loop.nested && !loop.set_points.empty()) {
+    if (given && msg.at("plant").contains("speed")) ask.otherwise = msg.at("plant").at("speed").get<double>();
+    // The flow's own jump, from rest. Where a measured plant stood, that jump is over: a quarter of the way it had come,
+    // as its model is known only near there.
+    const bool from_rest = !given || !msg.at("plant").contains("held");
+    if (from_rest && compared.outer.empty() && !compared.set_points.empty()) {
       ask.step = 0.0;
-      for (const auto& [input, gain] : loop.set_points) {
+      for (const auto& [input, gain] : compared.set_points) {
         const auto comes = comes_to(graph, wires, input, prepare);
         if (!comes) {
           ask.step.reset();
@@ -418,12 +460,13 @@ json tune(const json& msg, const Station& cfg, const json& station, const json& 
         *ask.step += gain * comes->jump;
       }
     }
+    if (!from_rest) ask.about = std::abs(rest.first * compared.scale) / 4.0;
     out["kind"] = kind;
     const toolkit::PidTuning tuning = toolkit::tune_pid(plant, now, settings, ask);
-    out["step"] = tuning.step / loop.scale, out["load"] = tuning.load, out["load_at"] = tuning.load_at;
+    out["step"] = tuning.step / compared.scale, out["load"] = tuning.load, out["load_at"] = tuning.load_at;
     out["t"] = curve(tuning.t);
-    if (tuning.now) out["now"] = loop_json(*tuning.now, loop.scale);
-    if (tuning.tuned) out["new"] = loop_json(*tuning.tuned, loop.scale);
+    if (tuning.now) out["now"] = loop_json(*tuning.now, compared.scale, rest);
+    if (tuning.tuned) out["new"] = loop_json(*tuning.tuned, compared.scale, rest);
     else out["error"] = tuning.why;
   } catch (const LoopError& err) {
     out["error"] = err.what();
