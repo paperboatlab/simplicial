@@ -1,0 +1,75 @@
+version = 1
+app = "simplicial"
+name = "simplicial-make-a-package-dialog"
+
+[shots]
+query = "?open={folder}/flows/motor-speed.psf"
+
+[open]
+launch = "simplicial"
+folder = "pkg/Furuta Lab"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+press = "Control+Shift+E"
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const e=[...document.querySelectorAll('aside *')].filter(n=>n.textContent.trim()==='speed-controller.pss').pop(); const r=e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true,clientX:r.left+40,clientY:r.top+6}));})()"
+
+[[step]]
+sleep = 0.5
+
+[[step]]
+eval = "(()=>{const e=[...document.querySelectorAll('aside *')].filter(n=>n.textContent.trim()==='lead-filter.pss').pop(); const r=e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true,clientX:r.left+40,clientY:r.top+6}));})()"
+
+[[step]]
+sleep = 0.5
+
+[[step]]
+eval = "(()=>{const e=[...document.querySelectorAll('aside *')].filter(n=>n.textContent.trim()==='lead-filter.pss').pop(); const r=e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.left+40,clientY:r.top+6}));})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+click = { text = "Make a package from these…" }
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { label = "Name" }
+[[step]]
+press = "Control+a"
+[[step]]
+type = "lab-blocks"
+[[step]]
+sleep = 3
+
+[shots.crop]
+on = { help = "simplicial.dialog.make-package" }
+pad = 0
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "It becomes" }
+place = "right"
+dx = -6
+
+[[mark]]
+kind = "number"
+n = 2
+on = { label = "control" }
+place = "left"
+dx = -6
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "Where" }
+place = "right"
+dx = -6
