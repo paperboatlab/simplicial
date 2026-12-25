@@ -30,10 +30,16 @@ fs::path hub_root(const std::string& cli, const std::string& id);
 fs::path root_of(const std::string& cli, const std::string& uri);
 fs::path canonical_or_normal(const fs::path& p);
 fs::path opened_root();
+// Whether a guest may read `rel`, a path in the hub at `root`, or write it: that not in a package of the hub's own, nor in a
+// hub inside it.
 bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write);
-// Whether a guest may take `rel` away, with all that is in it: where they may write, and no folder that holds a package.
+// Whether the file or folder `at` is a hub or holds one, or a folder that can't be looked into. A link holds nothing.
+bool holds_hub(const fs::path& at);
+// Whether a guest may take `rel` away, with all that is in it: where they may write, and no folder that holds a package or
+// a hub.
 bool guest_move_allowed(const fs::path& root, const std::string& rel);
 // The folders of `root` that a guest changes nothing in, hub-relative; none: they aren't known, so a guest writes nowhere.
+// A hub made inside it counts within three seconds.
 std::optional<std::vector<std::string>> guest_readonly(const fs::path& root);
 // `file`, as hubs::inside gave it for `root`, to read or to write: opened beneath `root`, name by name and through no link,
 // so what was checked is what is opened. Using it throws a std::runtime_error when it can't be.

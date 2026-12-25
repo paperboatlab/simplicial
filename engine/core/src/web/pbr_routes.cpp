@@ -26,20 +26,22 @@ namespace {
 namespace pbr = paperboat::pbr;
 
 // The folder or hub that is open, and what is never written in it: an example, and for a guest what hub.toml says is
-// a package (guest_readonly). A hidden folder, as .paperboat, is no .pbr's place: the service refuses it.
-std::optional<pbr::Relay::Open> opened(const std::string& guest_of) {
+// a package, and a hub inside the hub (guest_readonly). A hidden folder, as .paperboat, is no .pbr's place: the service
+// refuses it. To `read` no right to write is asked for, and what a guest may not write isn't looked up.
+std::optional<pbr::Relay::Open> opened(const std::string& guest_of, bool read) {
   GatewayContext gateway;
   gateway.hub_id = guest_of;
   const fs::path root = guest_of.empty() ? opened_root() : shared_root(gateway);
   if (root.empty()) return std::nullopt;
-  pbr::Relay::Open open{root, !examples::inside(root)};
+  pbr::Relay::Open open{root, !read && !examples::inside(root)};
+  if (!open.write) return open;
   for (const fs::path& examples : examples::roots()) {
     const std::string in = canonical_or_normal(examples).lexically_relative(root).generic_string();
     if (!in.empty() && in != "." && !in.starts_with("..")) open.readonly_paths.push_back(in);
   }
   if (!guest_of.empty()) {
-    if (const auto packages = guest_readonly(root))
-      open.readonly_paths.insert(open.readonly_paths.end(), packages->begin(), packages->end());
+    if (const auto hosts = guest_readonly(root))
+      open.readonly_paths.insert(open.readonly_paths.end(), hosts->begin(), hosts->end());
     else open.write = false;
   }
   return open;
@@ -48,30 +50,30 @@ std::optional<pbr::Relay::Open> opened(const std::string& guest_of) {
 // What a relay may do: beside the folder that is open, Save results… reads a run that Simplicial keeps. A guest saves only
 // runs of the share, by the name run.finished gave them; with no folder of its own a share's runs are the host's too,
 // and they reach none.
-pbr::Relay::Options options_of(const std::string& guest_of) {
+pbr::Relay::Options options_of(const std::string& guest_of, bool read) {
   pbr::Relay::Options options;
-  options.open = [guest_of] { return opened(guest_of); };
+  options.open = [guest_of, read] { return opened(guest_of, read); };
   if (guest_of.empty() || !share_home().empty()) options.spool = results_spool();
   options.runs_by_name = !guest_of.empty();
   return options;
 }
 
-// The relay of this computer's page, and one for the guests of each hub: another right on the same folder is another
-// root of the service's.
+// The relays of this computer's page, and those for the guests of each hub, one to read and one to write: another right on
+// the same folder is another root of the service's.
 class Relays {
  public:
-  pbr::Relay& of(const std::string& guest_of) {
+  pbr::Relay& of(const std::string& guest_of, bool read) {
     const std::lock_guard lock(mutex_);
-    auto& relay = relays_[guest_of];
+    auto& relay = relays_[{guest_of, read}];
     if (!relay)
       relay = std::make_unique<pbr::Relay>(pbr::Client(platform::runtime_dir() / "pbr.sock", start_paperboatd),
-                                           options_of(guest_of));
+                                           options_of(guest_of, read));
     return *relay;
   }
 
  private:
   std::mutex mutex_;
-  std::map<std::string, std::unique_ptr<pbr::Relay>> relays_;
+  std::map<std::pair<std::string, bool>, std::unique_ptr<pbr::Relay>> relays_;
 };
 
 }  // namespace
@@ -89,8 +91,9 @@ Route pbr_route(int port) {
       request.headers[low] = value;
     }
     if (a.gateway.active) request.person = a.gateway.person_name;
-    const auto answer =
-        std::make_shared<pbr::ServiceAnswer>(relays->of(a.gateway.active ? a.gateway.hub_id : "").answer(request));
+    const bool read = request.method == "GET" || request.method == "HEAD";
+    const auto answer = std::make_shared<pbr::ServiceAnswer>(
+        relays->of(a.gateway.active ? a.gateway.hub_id : "", read).answer(request));
     auto out = respond(answer->status, "", "");
     out->headers.clear();
     for (const auto& [name, value] : answer->headers)
