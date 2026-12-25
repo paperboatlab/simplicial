@@ -1,10 +1,11 @@
-import type { Entity as StageEntity } from "@paperboatlab/ui/stage";
+import type { Entity as StageEntity, MeshFiles } from "@paperboatlab/ui/stage";
 import { heardServer, serverFetch, serverReplaced } from "@paperboatlab/ui/workspace";
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { PAGE_SERVER, GUEST } from "./hubs.ts";
 import { TraceStore } from "./traces.ts";
 import { runRouter } from "./flowRuns.ts";
 import { ReplayStore, runSpan, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
+import { type FilePiece, filePiece, type StationFiles, stationFiles, stationMeshes } from "./stationFiles.ts";
 import type {
   AnalysisDef,
   BlockDef,
@@ -117,6 +118,8 @@ export type EngineState = {
   /** What the imported toolkits can analyse outside the flows (catalog, pb#370). */
   analyses: AnalysisDef[];
   entities: Record<string, Entity>;
+  /** What reads the files its meshes are in, for whoever draws the scene; another one for each connection. */
+  meshes?: MeshFiles;
   view: View;
   /** Last graph the station asked the UI to load, or the flow file opened. */
   loaded: Graph | null;
@@ -333,6 +336,7 @@ export type Action =
   | { type: "flow.message"; flow: string; msg: ServerMsg | SignalsAction }
   | { type: "reset" }
   | { type: "connection"; value: EngineState["connection"] }
+  | { type: "meshes"; meshes: MeshFiles }
   /** The page's own edit of what the station keeps without sending back. */
   | { type: "edit"; station?: Station; variables?: Variables }
   /** Julix's variables as the page's server has them. */
@@ -452,6 +456,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     }
     return { ...s, connection: "closed" };
   },
+  meshes: (s, m) => ({ ...s, meshes: m.meshes }),
   hello: (s, m) => {
     const text = `connected to ${m.engine}`;
     let logs = s.logs.at(-1)?.text === text ? s.logs : pushLog(s.logs, { level: "info", text });
@@ -882,6 +887,8 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
       if (ours && !greeted && !(await ours())) return again();
       if (stopped) return;
       const ws = new WebSocket(url);
+      ws.binaryType = "arraybuffer";
+      let files: StationFiles | undefined;
       socket.current = ws;
       heard.current = null;
       me.current = undefined;
@@ -891,7 +898,9 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
       ws.onmessage = (e) => {
         if (stopped) return;
         try {
-          const msg = JSON.parse(e.data) as ServerMsg;
+          const msg: ServerMsg | FilePiece =
+            typeof e.data === "string" ? (JSON.parse(e.data) as ServerMsg) : filePiece(e.data as ArrayBuffer);
+          if (msg.type === "file") return files?.heard(msg);
           if (serverReplaced(url) || (msg.type === "hello" && msg.server && !heardServer(url, msg.server))) {
             ws.close(); // another station: nothing of it reaches the page, nothing of the page reaches it
             return;
@@ -905,6 +914,9 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
             me.current = msg.person;
             router.current.hello(msg.person);
             if (named.current || kept.current.has(shown.current)) showing();
+            files = stationFiles((m) => ws.send(JSON.stringify(m)), !!msg.files);
+            const meshes = stationMeshes(files, (level, text) => !stopped && dispatch({ type: "log", level, text }));
+            dispatch({ type: "meshes", meshes });
           }
           const flow = router.current.flowOf(msg, shown.current);
           if (msg.type === "signal" || msg.type === "signals") {
@@ -945,6 +957,7 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
       };
       ws.onclose = () => {
         if (heard.current === ws) heard.current = null;
+        files?.close();
         again();
       };
     };

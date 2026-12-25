@@ -44,6 +44,11 @@ Entity rod(std::string id, Vec a, Vec b, double thickness, std::string color = "
 // `range` (both 0: the field's own min and max).
 Entity mesh(std::string id, std::vector<double> vertices, std::vector<double> indices, std::string color = "#888888",
             Vec pos = {}, std::vector<double> values = {}, std::array<double, 2> range = {});
+// The mesh in a file of the station's folder, `file` its path from there ("meshes/arm.stl"): STL, OBJ with its materials,
+// PLY, GLB or glTF. The file's origin comes at `pos`, turned by `rot`, and its numbers are multiplied by `scale` (0.001
+// for a file in millimetres). In the file's own colours, or all in `color`.
+Entity mesh_file(std::string id, std::string file, Vec pos = {}, double scale = 1, Vec rot = {},
+                 std::string color = "");
 // A coil spring from `a` to `b`: a zigzag of lines `width` across, ids `id/0`, `id/1`…
 // The same number of lines whatever its length, so a patch updates them all.
 std::vector<Entity> spring(const std::string& id, Vec a, Vec b, int coils = 8, double width = 0.2,

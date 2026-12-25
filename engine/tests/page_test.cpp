@@ -462,6 +462,75 @@ TEST_CASE(
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("a restart of a C++ station whose code has changed since its module was built says so, with the command") {
+  const auto dir = std::filesystem::temp_directory_path() /
+                   ("pb-page-behind-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  const auto write = [&dir](const std::string& file, const std::string& text) {
+    std::filesystem::create_directories((dir / file).parent_path());
+    std::ofstream(dir / file, std::ios::binary) << text;
+  };
+  write("main.cpp", "int main() {}\n");
+  write("domain/plant/cart.hpp", "double k = 1;\n");
+  write("domain/a.cpp", "double k = 2;\n");
+  // as the build writes it; the hash is scripts/package_station.py's module_sources of these files and toolkits
+  const std::string about = json{{"abi", 2},
+                                 {"build_image", "test"},
+                                 {"sources", "d26fae327cf0d5ae3123561feef6c7499bc8fb45b270e06923d4ac3253de2ea7"},
+                                 {"toolkits",
+                                  {{{"name", "optimization"}, {"version", "0.4.0"}, {"sources", "bb"}},
+                                   {{"name", "control"}, {"version", "0.4.2"}, {"sources", "aa"}}}}}
+                                .dump();
+
+  std::mutex mutex;
+  std::condition_variable changed;
+  int restarts = 0;
+  std::vector<std::string> behind;  // what the session said of it
+  core::set_restart_handler([&] {
+    std::lock_guard lock(mutex);
+    ++restarts;
+    changed.notify_all();
+  });
+  Asked asked;
+  core::Session session(std::make_unique<CannedPage>(asked, dir), [&](const std::string& text) {
+    const auto m = json::parse(text);
+    std::lock_guard lock(mutex);
+    if (m.value("msg", "") == "simplicial.msg.module-behind") behind.push_back(m.at("text"));
+  });
+  // restarts the station that runs the module in `folder`, and gives what was said
+  const auto restart = [&](const std::filesystem::path& folder) {
+    core::remember_args({"paperboat-station", "--module", (folder / "station.wasm").string()});
+    std::unique_lock lock(mutex);
+    behind.clear();
+    const int before = restarts;
+    lock.unlock();
+    session.on_message(json({{"type", "station.restart"}}).dump());
+    lock.lock();
+    REQUIRE(changed.wait_for(lock, std::chrono::seconds(10), [&] { return restarts > before; }));
+    return behind;
+  };
+
+  CHECK(restart(dir / "build-wasm").empty());  // no word of what it was built from: nothing to say
+  write("build-wasm/station.wasm.json", about);
+  CHECK(restart(dir / "build-wasm").empty());  // built from this code
+  write("domain/a.cpp", "double k = 3;\n");
+  auto said = restart(dir / "build-wasm");
+  REQUIRE(said.size() == 1);  // and the station restarts all the same
+  CHECK_THAT(said[0], ContainsSubstring("paperboat module build " + dir.string() + ", then restart"));
+  // a module kept elsewhere (a .pst's own, an example's) is built where it is
+  write("station.wasm.json", about);
+  said = restart(dir);
+  REQUIRE(said.size() == 1);
+  CHECK_THAT(said[0], ContainsSubstring("paperboat module build " + dir.string() + " --to " + dir.string() + ", then"));
+  write("domain/a.cpp", "double k = 2;\n");
+  CHECK(restart(dir).empty());
+  write("domain/new.cpp", "");  // a file more is other code too
+  CHECK(restart(dir).size() == 1);
+
+  core::set_restart_handler(nullptr);
+  core::remember_args(std::vector<std::string>{});
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("a station isn't restarted while a run goes on it, whoever's it is") {
   std::mutex mutex;
   std::condition_variable changed;

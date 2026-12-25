@@ -11,6 +11,10 @@ import { hasStepPorts } from "./flowModel.ts";
 const ORDER = ["base", "signal", "continuous", "discrete", "math", "board", "step", "string", "group", "list"];
 
 export const groupOf = (b: BlockDef) => b.group ?? "other";
+/** The groups that are built-in packages: those the station names, or, from a station before #195, the preferred
+ *  order's. */
+export const builtInGroups = (toolkits: ToolkitStatus[]) =>
+  new Set(toolkits.find((t) => t.builtin && t.packages)?.packages ?? ORDER);
 /** Which entry of the library's list a card is under (LibraryToolkit.key). */
 export const shelfOf = (x: BlockDef | SubsystemCard) => ("package" in x ? `subsystems:${x.package}` : groupOf(x));
 
@@ -77,9 +81,7 @@ export function libraryToolkits(
   subsystems: SubsystemCard[] = [],
 ): LibraryToolkit[] {
   const optional = new Map(toolkits.filter((t) => !t.builtin).map((t) => [t.name, t]));
-  const sent = toolkits.find((t) => t.builtin && t.packages)?.packages;
-  // a station from before #195 names none: the preferred order's packages, as before
-  const builtIn = new Set(sent ?? ORDER);
+  const builtIn = builtInGroups(toolkits);
   const known = (v?: string) => (v && v !== "unknown" ? v : undefined);
   const offered = groupsOf(blocks).map((g): LibraryToolkit => {
     const count = blocks.filter((b) => groupOf(b) === g).length;

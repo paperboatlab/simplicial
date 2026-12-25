@@ -2,6 +2,7 @@
 // its length, speed and clock step, the solver every block and station object whose own is auto integrates with, and
 // that solver's options. A change applies as made, to the next run (speed: to this one too, as the run notch's); the
 // flow keeps only what differs from the station's defaults (runSettings.ts), in its file.
+import { useState } from "react";
 import { Dialog, formatNumber, Key, NumberField, Select, SettingRow, SettingsSection } from "@paperboatlab/ui";
 import type { RunSettings } from "./protocol.ts";
 import {
@@ -16,6 +17,8 @@ import {
   type SolverOption,
 } from "./runSettings.ts";
 import { HELP } from "./docs.ts";
+import { LENGTH_ASKED } from "./runLength.ts";
+import { RunLengthField } from "./RunLengthField.tsx";
 
 /** A run's pacing, times real time: 0 is as fast as it can (the default: then replay it on the timeline), 1 real time. */
 export const SPEEDS = [0, 0.1, 0.5, 1, 2, 10];
@@ -41,6 +44,7 @@ export function RunSettingsDialog({
   integrated?: "none" | "clock" | "solver";
 }) {
   const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));
+  const [refused, setRefused] = useState(false); // the length typed is none
   const solver = solverOf(value, defaults);
   const clock = defaults.mode !== "once";
   const duration = value.duration ?? defaults.duration ?? 10,
@@ -77,15 +81,27 @@ export function RunSettingsDialog({
       <p className="settings-note">For the next run; the flow keeps what differs from its station in its file.</p>
       {clock && (
         <SettingsSection title="Time">
-          <SettingRow label="Length" hint={hint("0 runs until cancelled", value.duration, defaults.duration, " s")}>
-            <NumberField
+          <SettingRow
+            label="Length"
+            hint={
+              refused ? (
+                <span className="field-error" role="alert">
+                  {LENGTH_ASKED}
+                </span>
+              ) : (
+                hint("∞ runs until cancelled", value.duration, defaults.duration, " s", (d) =>
+                  d === 0 ? "∞" : `${formatNumber(d)} s`,
+                )
+              )
+            }
+          >
+            <RunLengthField
               className="well"
-              aria-label="Run length, s"
-              value={duration}
-              valid={(v) => v >= 0}
-              onChange={(v) => set({ duration: v })}
+              duration={duration}
+              whenFinite={defaults.duration}
+              onChange={(duration) => set({ duration })}
+              onRefused={setRefused}
             />
-            <small className="unit">s</small>
           </SettingRow>
           <SettingRow
             label="Speed"

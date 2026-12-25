@@ -44,7 +44,7 @@ json made_flows() {
         node("pid", "pid", {{"kp", 2.0}, {"ki", 1.0}}), node("g", "gain", {{"k", 0.5}}), node("u", "graph")}},
       {"edges",
        {wire("r.y", "e.a"), wire("g.y", "e.b"), wire("e.y", "pid.e"), wire("pid.u", "g.u"), wire("pid.u", "u.in")}}};
-  // one PID per element of a vector
+  // one PID per element of a vector: the run integrates each as it does a PID on a number
   all["a vector error"] = {
       {"nodes",
        {node("r", "pulse", {{"period", 4.0}}), node("one", "constant", {{"value", 0.25}}),

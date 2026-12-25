@@ -25,6 +25,7 @@
 
 namespace paperboat::core {
 
+class MeshFiles;
 class Session;
 
 // Who a connection is: the session the gateway says it is of (paperboat#777). A station that isn't shared has one
@@ -53,11 +54,13 @@ class SharedRuns {
     std::function<void(const std::string& key, bool down)> input;
   };
 
-  // A connection's place among those who see each other's runs; `runs` null: nobody else sees its.
+  // A connection's place among those who see each other's runs; `runs` null: nobody else sees its. `meshes`: what the
+  // station's pages read its meshes from, the same for all of them; null: the connection has its own.
   struct Member {
     SharedRuns* runs = nullptr;
     std::string connection;
     Person person;
+    std::shared_ptr<MeshFiles> meshes = nullptr;
   };
 
   // `grace`: how long a run goes on after the connection that started it has gone, unless its person comes back.

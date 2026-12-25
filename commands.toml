@@ -10,14 +10,14 @@ cli = "bin/simplicial"
 id = "station.list"
 name = "station list"
 alias = ["stations"]
-args = "[--source all|toolkit|installed|built-in]"
+args = "[--json]"
 desc = "Station projects you can run"
 group = "Stations"
 
 [[command]]
 id = "station.run"
 name = "run"
-args = "<station> [--port <n>] [--no-build] [--clean] [--time] [--var <k>=<v>] | <flow.psf> [--results <file.pbr>] [--verbose]"
+args = "<station> [--port <n>] [--no-build] [--clean] [--time] [--var <k>=<v>] | <flow.psf> [--var <k>=<v>] [--results <file.pbr>] [--verbose]"
 desc = "Build if needed and start, in place of a station already on the port; a flow runs once, headless, --results writing its results"
 group = "Stations"
 
@@ -67,7 +67,7 @@ group = "Stations"
 [[command]]
 id = "toolkit.blocks"
 name = "toolkit blocks"
-args = "<toolkit> [--kind flow|station|board|analysis]"
+args = "<toolkit>"
 desc = "The blocks a toolkit adds"
 group = "Toolkits"
 

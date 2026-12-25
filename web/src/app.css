@@ -111,7 +111,7 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .run-more-pop .run-options input { width: 64px; text-align: right; }
 .run-more-pop .run-options .select-wrap { width: 78px; }
 /* ∞: runs until cancelled; a kit key, pressed while chosen */
-.run-more-pop .run-forever { min-width: 24px; padding: 0 6px; justify-content: center; font: var(--size-md) var(--font-mono); }
+.run-forever { min-width: 24px; padding: 0 6px; justify-content: center; font: var(--size-md) var(--font-mono); }
 /* the run's one line (ReplayBar.tsx): its progress while it runs, the replay's timeline after */
 /* 140 px, never growing (the notch sizes itself to its content); in a narrow room it gives up to 76 px before the
    notch drops a part (#299): the content is held to its room, and a shrinking line keeps it from overflowing */
@@ -319,6 +319,7 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 
 /* Run settings…: the controls in one column, a unit after each number */
 .dialog.run-settings .set-row .well { width: 150px; flex: none; }
+.dialog.run-settings .run-forever { order: -1; }  /* the wells stay in one column */
 .dialog.run-settings .unit { width: 1.5em; color: var(--text-muted); font: var(--size-2xs) var(--font-mono); }
 
 /* A group's parameters (its mask, #235): the dialog, and the headings and limits on the group's card */

@@ -403,23 +403,31 @@ ix::HttpResponsePtr hub_file(const Ask& a) {
   };
   const auto exists = [&] { return refuse(409, say("simplicial.msg.flow-exists", {{"name", rel}})); };
   if (create && taken()) return exists();
+  const auto now = [&]() -> std::optional<std::string> {
+    try {
+      return beneath(root, *file).whole();
+    } catch (const std::runtime_error&) {  // none there: no flow, so not the one before
+      return std::nullopt;
+    }
+  };
+  const auto changed = [&] {
+    return refuse(409,
+                  say("simplicial.msg.bad-request", {{"why", "This flow changed on disk. Save a copy or reopen it."}}));
+  };
+  // What is saved takes the place of the file as this request found it, and of nothing that another program wrote since:
+  // a shared hub's page server writes what its guests change.
+  const std::optional<std::string> there = shot || create ? std::nullopt : now();
+  std::optional<std::string> text;
   // A window that opened the file before a live session must not
   // overwrite that session's work even after its last editor leaves.
   if (!hub.empty() && file->extension() == ".psf" && query(request->uri, "compare") == "1") {
     const auto body = json::parse(request->body);
-    std::string there;
-    try {
-      there = beneath(root, *file).whole();
-    } catch (const std::runtime_error&) {  // none there: no flow, so not the one before
-    }
-    if (json::parse(there, nullptr, false) != body.at("before"))
-      return refuse(
-          409, say("simplicial.msg.bad-request", {{"why", "This flow changed on disk. Save a copy or reopen it."}}));
-    if (auto failure = write_file(root, *file, body.at("text").get<std::string>())) return failure;
-  } else if (create) {
-    if (auto failure = write_file(root, *file, request->body, [&] { return !taken(); }, true))
-      return failure->statusCode == 412 ? exists() : failure;
-  } else if (auto failure = write_file(root, *file, request->body)) return failure;
+    if (json::parse(there.value_or(""), nullptr, false) != body.at("before")) return changed();
+    text = body.at("text").get<std::string>();
+  }
+  const auto unchanged = [&] { return shot || (create ? !taken() : now() == there); };
+  if (auto failure = write_file(root, *file, text ? *text : request->body, unchanged, create))
+    return failure->statusCode != 412 ? failure : create ? exists() : changed();
   if (!shot && !a.gateway.active) workspace::remember("file", *file, hub);
   return respond(200, "application/json", "{}");
 }
@@ -575,9 +583,11 @@ ix::HttpResponsePtr write_file(const fs::path& root, const fs::path& file, const
   try {
     const files::Beneath at = beneath(root, file);
     at.make_parents();
-    // through a hidden file beside it: a sync client never sees half a file
-    const bool put =
-        at.put(bytes, {.only_new = as_new, .still = [&] { return !unchanged || (unchanged() && !read_only(file)); }});
+    // through a hidden file beside it: a sync client never sees half a file. Held for that step, so that no other
+    // program writes between `unchanged` and it
+    const bool put = at.put(
+        bytes,
+        {.only_new = as_new, .still = [&] { return !unchanged || (unchanged() && !read_only(file)); }, .hold = true});
     return put ? nullptr : respond(412, "application/json", "{}");
   } catch (const files::Refused&) {
     return refuse(403, say("simplicial.msg.not-this-folder"));

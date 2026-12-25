@@ -61,6 +61,16 @@ Entity mesh(std::string id, std::vector<double> vertices, std::vector<double> in
           .range = range};
 }
 
+Entity mesh_file(std::string id, std::string file, Vec pos, double scale, Vec rot, std::string color) {
+  return {.id = std::move(id),
+          .shape = "mesh",
+          .pos = pos,
+          .rot = rot,
+          .color = std::move(color),
+          .scale = {scale, scale, scale},
+          .src = std::move(file)};
+}
+
 std::vector<Entity> spring(const std::string& id, Vec a, Vec b, int coils, double width, const std::string& color) {
   coils = std::max(1, coils);
   const Vec d = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};

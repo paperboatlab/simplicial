@@ -54,6 +54,10 @@ nlohmann::json files(const std::filesystem::path& root);
 // link out) or goes through a dot entry (`.paperboat/`).
 std::optional<std::filesystem::path> inside(const std::filesystem::path& root, const std::string& rel);
 
+// The hub `folder` is in: the nearest one with a `.paperboat/hub.toml` (not a bare `.paperboat/`, which
+// `$HOME/.paperboat/stations` also uses), else `folder` itself.
+std::filesystem::path hub_or_folder(const std::filesystem::path& folder);
+
 // The hub-relative path (`/`) of `file` when it is a regular file in the hub or folder `root`, by the rules of inside()
 // (never through a dot entry, or a link that leaves it); nothing otherwise: what a file named on the command line is,
 // to the page that works in `root`.
@@ -81,6 +85,10 @@ struct StationInfo {
 // The stations at these paths (.pst files, station folders): the .pst read in one call of the packer
 // (scripts/package_station.py info); one that can't be read is left out.
 std::vector<StationInfo> stations(const std::vector<std::filesystem::path>& at);
+// The station `name` lying in `folder` itself, a .pst or a station's folder, as find() picks one in a hub: this
+// version, else the newest. Empty when none does.
+std::filesystem::path in_folder(const std::filesystem::path& folder, const std::string& name,
+                                const std::string& version);
 
 // The user's installed stations (the folders a .pst was unpacked into) called `name` by their station.toml, the one a
 // name means first: the highest version, of one version the one unpacked last.
