@@ -58,6 +58,7 @@ To change the package later, change its files in `packages/lab-blocks` and raise
 | *A package named lab-blocks is installed* | You have one of that name from somewhere else. Choose another name. |
 | *Only the host can install it.* | You are a guest in a shared hub. The package is made in the hub, and the host installs it. |
 | Somebody has installed the package, and a block *needs control* | The package was made with an older Paperboat, which didn't write down what it needs. [Update Paperboat](pb:paperboat/guides/install/update) and make the package again. |
+| The same, and you wrote the toolkit yourself | A package can bring only a toolkit that comes from a package. Give the others yours too: they [[guides/run/install-toolkits#install-one-from-a-folder-or-a-repository\|install it from its folder]]. |
 
 ## See also
 
