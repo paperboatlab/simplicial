@@ -18,6 +18,7 @@
 #include <Eigen/Core>
 #include <Eigen/LU>
 
+#include "exponential.hpp"
 #include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit {
@@ -246,45 +247,6 @@ Margins margins(const LoopPlant& loop) {
     if (std::abs(gain) < std::abs(out.gain)) out.gain = gain;
   }
   return out;
-}
-
-// M's rows and columns scaled against each other by powers of 2, so one of a fast and a slow part keeps its digits:
-// M becomes T⁻¹ M T, and T's diagonal is returned.
-Eigen::VectorXd balance(Eigen::MatrixXd& m) {
-  Eigen::VectorXd t = Eigen::VectorXd::Ones(m.rows());
-  bool again = true;
-  for (int pass = 0; again && pass < 100; ++pass) {
-    again = false;
-    for (Eigen::Index i = 0; i < m.rows(); ++i) {
-      const double diagonal = std::abs(m(i, i));
-      const double column = m.col(i).cwiseAbs().sum() - diagonal, row = m.row(i).cwiseAbs().sum() - diagonal;
-      if (column == 0.0 && row == 0.0) continue;
-      // one that nothing drives, or that drives nothing, can have any unit: the other side becomes 1
-      const double by = std::exp2(std::round(column == 0.0 ? std::log2(row)
-                                             : row == 0.0  ? -std::log2(column)
-                                                           : 0.5 * std::log2(row / column)));
-      if (by == 1.0) continue;
-      m.col(i) *= by, m.row(i) /= by, t(i) *= by, again = true;
-    }
-  }
-  return t;
-}
-
-// e^M by scaling and a Padé approximant.
-Eigen::MatrixXd exponential(Eigen::MatrixXd m) {
-  const Eigen::VectorXd t = balance(m);
-  const double norm = m.cwiseAbs().colwise().sum().maxCoeff();
-  const int squarings = norm > 0.5 ? static_cast<int>(std::ceil(std::log2(norm / 0.5))) : 0;
-  const Eigen::MatrixXd x = m * std::exp2(-squarings), one = Eigen::MatrixXd::Identity(m.rows(), m.cols());
-  const double c[] = {1.0, 0.5, 5.0 / 44, 1.0 / 66, 1.0 / 792, 1.0 / 15840, 1.0 / 665280};
-  Eigen::MatrixXd power = one, num = one, den = one;
-  for (int k = 1; k <= 6; ++k) {
-    power = power * x;
-    num += c[k] * power, den += (k % 2 ? -c[k] : c[k]) * power;
-  }
-  Eigen::MatrixXd out = den.partialPivLu().solve(num);
-  for (int i = 0; i < squarings; ++i) out = out * out;
-  return t.asDiagonal() * out * t.cwiseInverse().asDiagonal();
 }
 
 // ---- the loop in time ----
@@ -575,7 +537,7 @@ bool good(const LoopPlant& plant, double n, const PidGains& g, double w) {
 
 // The crossover when none is asked for: where the plant's phase has fallen to −135° for a PID, to 20° short of the margin
 // for a PI and 30° past it for a PD; for a plant that never gets there (one lag), three times that lag's corner, −72°
-// (not for a PD); for one without a speed of its own (an integrator), the loop's now. Then lower, 5 % at a time, until the
+// (not for a PD); for one without a speed of its own (an integrator), the loop's now, or the one it is given. Then lower, 5 % at a time, until the
 // loop is good.
 std::optional<double> own_crossover(const LoopPlant& plant, const PidAsk& ask, double n, double share, double now) {
   const double margin = ask.phase_margin - 180.0;
@@ -583,6 +545,7 @@ std::optional<double> own_crossover(const LoopPlant& plant, const PidAsk& ask, d
   std::optional<double> w = phase_falls_to(plant, falls);
   if (!w && ask.kind != PidKind::PD) w = phase_falls_to(plant, -degrees(std::atan(3.0)));
   if (!w && now > 0 && now < kNone) w = now;
+  if (!w) w = ask.otherwise;
   if (!w) return std::nullopt;
   for (int i = 0; i < 150; ++i, *w *= 0.95)
     if (good(plant, n, gains_at(plant, ask, n, share, *w), *w)) return w;
@@ -592,6 +555,19 @@ std::optional<double> own_crossover(const LoopPlant& plant, const PidAsk& ask, d
 const char* name_of(PidKind kind) { return kind == PidKind::PI ? "PI" : kind == PidKind::PD ? "PD" : "PID"; }
 
 }  // namespace
+
+LoopPlant made_plant(std::vector<double> num, std::vector<double> den, double delay) {
+  const auto numbers = [](const Coefficients& p) {
+    return std::ranges::all_of(p, [](double c) { return std::isfinite(c); }) &&
+           std::ranges::any_of(p, [](double c) { return c != 0.0; });
+  };
+  if (!numbers(num) || !numbers(den) || !(delay >= 0 && std::isfinite(delay)))
+    throw std::invalid_argument("a plant needs num and den, not all 0, and a dead time of 0 or more");
+  LoopPlant out = fraction(std::move(num), std::move(den), delay);
+  if (out.num.size() > out.den.size())
+    throw std::invalid_argument("a plant's num can't have a higher degree than its den");
+  return out;
+}
 
 LoopPlant loop_plant(const std::vector<LoopBlock>& blocks, const std::map<PortRef, PortRef>& wires,
                      const std::vector<PortRef>& driven, const PortRef& error) {

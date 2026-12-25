@@ -34,6 +34,9 @@ struct LoopPlant {
   double delay = 0.0;
 };
 
+// The same for any num and den. Throws std::invalid_argument for what isn't one.
+LoopPlant made_plant(std::vector<double> num, std::vector<double> den, double delay);
+
 // The plant between the inputs `driven`, all fed by the PID, and the output `error`, wired into the PID's e. `wires`: an
 // input → the output feeding it, both among `blocks`. Throws LoopError: an algebraic loop; a dead time that is not on
 // every way from the PID back to its error, once.
@@ -59,6 +62,8 @@ struct PidSettings {
 struct PidAsk {
   PidKind kind = PidKind::PI;
   std::optional<double> crossover = {};  // rad/s
+  std::optional<double> otherwise =
+      {};  // rad/s, for a plant without a speed of its own (an integrator) in a loop without
   double phase_margin = 60.0;            // degrees
   std::optional<double> step = {};       // the jump of the set point; none, or 0: one the PID's limits have room for
 };
