@@ -203,8 +203,16 @@ bool check_manifest(StationCheck& c) {
   const bool from_image =
       manifest.language == "cpp" && !c.required_toolkits.empty() && fs::is_regular_file(c.dir / "main.cpp") &&
       (c.fast || !StationManager::station_host().empty()) && StationManager::native_reason(c.dir, manifest).empty();
+  const bool listed = std::ranges::any_of(known, [](const auto& k) { return k.listed; });
   for (const auto& tk : c.required_toolkits) {
-    if (from_image) break;
+    // one station.toml names that is neither in Paperboat's list nor installed: the image can't carry it either, and
+    // Paperboat refuses it at the start
+    const bool nobodys = listed && std::ranges::none_of(known, [&](const auto& k) { return k.name == tk; });
+    if (nobodys) {
+      return c.fail(
+          step, "station.toml or toolkit_requirements.toml names the toolkit " + tk + ", which Paperboat doesn't know");
+    }
+    if (from_image) continue;
     const fs::path tk_dir = toolkit::toolkit_dir(c.repo_root, tk);
     if (!fs::is_regular_file(tk_dir / "toolkit.toml")) {
       res.missing_toolkits.push_back(tk);
