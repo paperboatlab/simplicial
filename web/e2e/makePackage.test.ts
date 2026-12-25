@@ -1,7 +1,7 @@
 // End to end (paperboat#259, P7, #282): Make a package from these…. In Show files, Ctrl click two .pss files, then the
 // menu on one of them offers Make a package from these… with "2 files"; the kit's dialog shows each file and what takes
 // it (`package make --dry-run`), what it becomes (mytools/level-controller, mytools/tank) and what it needs (the files'
-// own toolkits). A name you have a package of already is warned of (the dry run's `installed`), and Add files… lists the folder's
+// own toolkits, which the package says as well: `--needs`). A name you have a package of already is warned of (the dry run's `installed`), and Add files… lists the folder's
 // other files something takes, unticked. A folder of that name in the place chosen is warned of too, said from ~, and
 // Make is off. Make package runs `package make`, then `package install --from` it, and one toast says how it went. The
 // real engine and page in a headless Chromium over CDP; a stand-in CLI. `npm run e2e` (SIMPLICIAL_BUILD=<engine build>).
@@ -34,7 +34,7 @@ test("Make a package from these…: two .pss chosen in Show files, made into a f
     path.join(folder, "lib", "level-controller.pss"),
     pss("level-controller", [{ name: "control", version: "^0.3.1" }]),
   );
-  fs.writeFileSync(path.join(folder, "lib", "tank.pss"), pss("tank", []));
+  fs.writeFileSync(path.join(folder, "lib", "tank.pss"), pss("tank", [{ name: "lab-blocks", version: "^0.1.0" }]));
   fs.mkdirSync(path.join(folder, "src"));
   fs.writeFileSync(path.join(folder, "src", "fit.jl"), "module Fit end\n");
   fs.writeFileSync(path.join(folder, "notes.txt"), "notes\n");
@@ -179,6 +179,7 @@ else process.exit(1);
     assert.match(text, /Subsystems · Simplicial/);
     assert.match(text, /control \^0\.3\.1/);
     assert.match(text, /from level-controller\.pss/);
+    assert.match(text, /lab-blocks \^0\.1\.0/);
     assert.match(text, /CC-BY-4\.0/);
     await mouse(make);
 
@@ -194,7 +195,14 @@ else process.exit(1);
       .split("\n")
       .filter((l) => l.startsWith("package make mytools") || l.startsWith("package install"));
     const files = `${path.join(folder, "lib", "level-controller.pss")} ${path.join(folder, "lib", "tank.pss")}`;
-    assert.ok(asked.includes(`package make mytools ${files} --to ${out} --license CC-BY-4.0 --json`), asked.join("\n"));
+    const needs = JSON.stringify([
+      { kind: "toolkit", name: "control", range: "^0.3.1" },
+      { kind: "toolkit", name: "lab-blocks", range: "^0.1.0" },
+    ]);
+    assert.ok(
+      asked.includes(`package make mytools ${files} --to ${out} --license CC-BY-4.0 --json --needs ${needs}`),
+      asked.join("\n"),
+    );
     assert.ok(asked.includes(`package install --from ${path.join(out, "mytools")} --json`), asked.join("\n"));
     assert.deepEqual(page.errors, []);
   } finally {

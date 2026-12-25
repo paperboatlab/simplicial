@@ -87,13 +87,16 @@ bool connects(int port) {
 }
 
 // The stand-in's `package make` and `package pack`: what they write and answer, as the CLI does, paths of this computer
-// included. A package named "broken" fails in words that name one.
+// included. A package named "broken" fails in words that name one. What it was told of needs is in <root>/told.
 constexpr const char* kPackageCli = R"SH(  "package make "*)
-    name=$3; shift 3; files=; hub=; dry=
+    name=$3; shift 3; files=; hub=; dry=; more=
     while [ $# -gt 0 ]; do
       case $1 in
         --hub) hub=$2; shift 2 ;;
         --license) shift 2 ;;
+        --needs) printf %s "$2" > "${hub%/*}/told"; shift 2
+          more=',"unpackaged":[{"kind":"toolkit","name":"lab-blocks","why":"in no package"}],"dependencies":{"mine":"^1.0.0"}' ;;
+        --guest) printf ' %s' "$2" >> "${hub%/*}/told"; shift 2 ;;
         --dry-run) dry=1; shift ;;
         --json) shift ;;
         *) files="$files $1"; shift ;;
@@ -107,7 +110,7 @@ constexpr const char* kPackageCli = R"SH(  "package make "*)
         rows="$rows$sep{\"file\":\"$f\",\"kind\":\"subsystem-library\",\"label\":\"Subsystems\"}"
         all="$all$sep\"$f\""; sep=,
       done
-      echo "{\"name\":\"$name\",\"folder\":\"$dir\",\"files\":[$rows],\"addons\":[{\"kind\":\"subsystem-library\",\"files\":[$all]}],\"installed\":{\"source\":\"/secret/mine\"}}"
+      echo "{\"name\":\"$name\",\"folder\":\"$dir\",\"files\":[$rows],\"addons\":[{\"kind\":\"subsystem-library\",\"files\":[$all]}],\"installed\":{\"source\":\"/secret/mine\"}$more}"
     else
       mkdir -p "$dir/subsystem-library" && cp $files "$dir/subsystem-library/"
       printf '[package]\nname = "%s"\nversion = "0.1.0"\n' "$name" > "$dir/paperboat-package.toml"
@@ -932,6 +935,37 @@ TEST_CASE("a guest without permission to run code makes and packs packages of .p
   CHECK(post("pack", {{"folder", "packages/tools"}, {"to", "/tmp"}}).status == 403);
   CHECK(post("make", {{"name", "other"}, {"files", {"subs/tank.pss"}}, {"to", "/tmp"}}).status == 403);
   CHECK(ask(shared.port, "POST", "/__paperboat/package/install?from=packages/tools").status == 403);
+}
+
+TEST_CASE("a guest's package needs the toolkits its files name, and Paperboat is told that a guest makes it") {
+  SharedHub shared;
+  shared.flow("subs/tank.pss", R"({"toolkits":[{"name":"lab-blocks","version":"^0.1.0"}]})");
+  const auto make = [&](const json& more) {
+    json body = {{"name", "tools"}, {"files", {"subs/tank.pss"}}};
+    body.update(more);
+    return ask(shared.port, "POST", "/__paperboat/package/make", body.dump());
+  };
+  const auto told = [&] {
+    std::string line;
+    std::getline(std::ifstream(shared.root / "told"), line);
+    fs::remove(shared.root / "told");
+    return line;
+  };
+  const std::string asked = R"([{"kind":"toolkit","name":"lab-blocks","range":"^0.1.0"}] )" + shared.hub.string();
+
+  const Reply dry = make({{"dry", true}});
+  REQUIRE(dry.status == 200);
+  CHECK(told() == asked);
+  const json said = json::parse(dry.body, nullptr, false);
+  CHECK(said["needs"] ==
+        json::array(
+            {{{"kind", "toolkit"}, {"name", "lab-blocks"}, {"range", "^0.1.0"}, {"files", {"Lab/subs/tank.pss"}}}}));
+  CHECK(said["unpackaged"] == json::array({{{"kind", "toolkit"}, {"name", "lab-blocks"}, {"why", "in no package"}}}));
+  CHECK(dry.body.find("mine") == std::string::npos);  // a package of the host's
+  CHECK(dry.body.find(shared.root.string()) == std::string::npos);
+
+  CHECK(make(json::object()).status == 200);
+  CHECK(told() == asked);
 }
 
 TEST_CASE("a guest with permission to run code packages any file, and a failure names no path") {

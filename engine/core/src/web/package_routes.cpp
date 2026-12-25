@@ -162,6 +162,49 @@ int start_package_install(const std::string& cli, const std::string& name, const
   return id;
 }
 
+// What the .pss files among these need: each toolkit they name, at the range they were saved with, once, with the files
+// that name it.
+json needs_of(const std::vector<std::string>& files) {
+  json out = json::array();
+  for (const std::string& file : files) {
+    if (!file.ends_with(".pss")) continue;
+    std::ifstream in(file, std::ios::binary);
+    const json doc = json::parse(in, nullptr, /*allow_exceptions=*/false);
+    if (!doc.is_object() || !doc.contains("toolkits") || !doc["toolkits"].is_array()) continue;
+    for (const json& toolkit : doc["toolkits"]) {
+      if (!toolkit.is_object() || !toolkit.contains("name") || !toolkit["name"].is_string()) continue;
+      json need = {{"kind", "toolkit"}, {"name", toolkit["name"]}, {"range", ""}, {"files", json::array()}};
+      if (toolkit.contains("version") && toolkit["version"].is_string()) need["range"] = toolkit["version"];
+      const auto same = std::find_if(out.begin(), out.end(), [&](const json& n) {
+        return n["name"] == need["name"] && n["range"] == need["range"];
+      });
+      json& row = same == out.end() ? out.emplace_back(std::move(need)) : *same;
+      if (row["files"].empty() || row["files"].back() != file) row["files"].push_back(file);
+    }
+  }
+  return out;
+}
+
+// `paperboat package make …`, told what the files need, which it writes into the package. `guest_of`: the shared hub's
+// folder when a guest makes it, so that no package only the host has is named. A Paperboat before 0.17.0 doesn't take
+// this, and makes the package without.
+ProcessResult make_package(const std::vector<std::string>& argv, const json& needs, const std::string& guest_of = "") {
+  const auto run = [](const std::vector<std::string>& args) {
+    return ProcessRunner::run_sync(args, {}, {}, std::chrono::seconds(60));
+  };
+  if (needs.empty()) return run(argv);
+  json asked = json::array();
+  for (const json& n : needs) asked.push_back({{"kind", n["kind"]}, {"name", n["name"]}, {"range", n["range"]}});
+  std::vector<std::string> told = argv;
+  told.insert(told.end(), {"--needs", asked.dump()});
+  if (!guest_of.empty()) told.insert(told.end(), {"--guest", guest_of});
+  const ProcessResult r = run(told);
+  if (r.ok()) return r;
+  const json said = json::parse(r.stdout_text, nullptr, /*allow_exceptions=*/false);
+  const bool older = said.is_object() && said.contains("msg") && said["msg"] == "paperboat.msg.unknown-flag";
+  return older ? run(argv) : r;
+}
+
 // Whether the host lets guests run code (`paperboat share --run-code`), as the share tells this server. Told nothing, by
 // an older Paperboat, they may not.
 bool guests_may_run_code() {
@@ -299,11 +342,14 @@ ix::HttpResponsePtr shared_package_route(const Ask& a) {
                  {"installed", nullptr},  // what the host has installed is the host's
                  {"files", json::array()}, {"addons", json::array()}};
   if (!sent.empty()) {
+    std::vector<std::string> chosen;
+    for (const auto& [at, rel] : sent) chosen.push_back(at);
+    json needs = needs_of(chosen);
     argv.insert(argv.end(), {"--hub", root.string()});
     if (dry) argv.push_back("--dry-run");
     else if (!license.empty()) argv.insert(argv.end(), {"--license", license});
     argv.push_back("--json");
-    const auto r = ProcessRunner::run_sync(argv, {}, {}, std::chrono::seconds(60));
+    const auto r = make_package(argv, needs, root.string());
     const json out = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
     if (!out.is_object()) return failed("make", r);
     if (!dry) {
@@ -330,6 +376,10 @@ ix::HttpResponsePtr shared_package_route(const Ask& a) {
       row["files"] = std::move(shown_files);
       answer["addons"].push_back(std::move(row));
     }
+    for (json& need : needs)
+      for (json& file : need["files"]) file = as_shown(file);
+    answer["needs"] = std::move(needs);
+    answer["unpackaged"] = out.value("unpackaged", json::array());
   }
   for (const std::string& rel : held)
     answer["files"].push_back({{"file", shown(rel)},
@@ -379,7 +429,8 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
   };
   if (path == "/__paperboat/package/make") {
     // {name, files: [paths in the folder or hub], dry?, to? (the folder it goes in; none in a hub: its packages/), license?}
-    // A dry run also says `installed`: the package named so that you have already (`package list`'s row), or null.
+    // A dry run also says `installed`: the package named so that you have already (`package list`'s row), or null. Both
+    // say `needs`, the toolkits its .pss files name: [{kind, name, range, files}].
     const json b = json::parse(request->body, nullptr, false);
     if (!b.is_object()) return refuse(400, say("simplicial.msg.request", {{"why", "a JSON object"}}));
     const std::string name = b.value("name", ""), license = b.value("license", ""), to = b.value("to", "");
@@ -391,13 +442,14 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
     const json files = b.value("files", json::array());
     if (root.empty() || !files.is_array() || files.empty() || files.size() > 500)
       return refuse(400, say("simplicial.msg.request", {{"why", "which files of the folder?"}}));
-    std::vector<std::string> argv = {cli, "package", "make", name};
+    std::vector<std::string> argv = {cli, "package", "make", name}, chosen;
     for (const auto& f : files) {
       const auto at = f.is_string() ? hubs::inside(root, f.get<std::string>()) : std::nullopt;
       if (!at || !fs::is_regular_file(*at, ec))
         return refuse(400,
                       say("simplicial.msg.not-in-folder", {{"path", f.is_string() ? f.get<std::string>() : f.dump()}}));
       argv.push_back(at->string());
+      chosen.push_back(at->string());
     }
     if (dry) argv.push_back("--dry-run");
     if (!to.empty()) {
@@ -411,9 +463,11 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
     }
     if (!dry && !license.empty()) argv.insert(argv.end(), {"--license", license});
     argv.push_back("--json");
-    const auto r = ProcessRunner::run_sync(argv, {}, {}, std::chrono::seconds(60));
+    json needs = needs_of(chosen);
+    const auto r = make_package(argv, needs);
     json out = r.ok() ? json::parse(r.stdout_text, nullptr, false) : json();
     if (!out.is_object()) return cli_said(r);
+    out["needs"] = std::move(needs);
     if (out.contains("folder") &&
         out["folder"].is_string()) {  // as the user would type it: no `./`, no trailing slash (#356)
       fs::path at = fs::path(out["folder"].get<std::string>()).lexically_normal();
