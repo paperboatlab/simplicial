@@ -40,18 +40,23 @@ set(PIN_OPENCV_SHA256 44c106d5bb47efec04e531fd93008b3fcd1d27138985c5baf4eafac0e1
 set(PIN_NLOPT_URL https://github.com/stevengj/nlopt/archive/refs/tags/v2.11.0.tar.gz)
 set(PIN_NLOPT_SHA256 53e552d83e9294d67db37f0f4a23f15933a9ef698485301a18b98b40004cf0de)
 
-# pinned_url(<var> <name>): what the build takes the archive <name> from. Its URL; or, with $PAPERBOAT_DOWNLOADS set
-# (CI), the copy kept in that folder, which is downloaded there first when it is missing or its SHA256 is another: up
-# to 5 tries with growing pauses, as CMake's own downloads don't try again after an HTTP error (a 504).
-# PIN_DOWNLOADED counts the downloads. FetchContent checks URL_HASH of either.
+# pinned_url(<var> <name> [<folder>]): what the build takes the archive <name> from. Its URL; or, with
+# $PAPERBOAT_DOWNLOADS set (CI) or a <folder> given, the copy kept in that folder ($PAPERBOAT_DOWNLOADS first), which is
+# downloaded there when it is missing or its SHA256 is another: up to 5 tries with growing pauses, as CMake's own
+# downloads don't try again after an HTTP error (a 504). PIN_DOWNLOADED counts the downloads. FetchContent checks
+# URL_HASH of either.
 function(pinned_url var name)
   set(url "${PIN_${name}_URL}")
   set(sha "${PIN_${name}_SHA256}")
-  if("$ENV{PAPERBOAT_DOWNLOADS}" STREQUAL "")
+  set(dir "$ENV{PAPERBOAT_DOWNLOADS}")
+  if(dir STREQUAL "")
+    set(dir "${ARGN}")
+  endif()
+  if(dir STREQUAL "")
     set(${var} "${url}" PARENT_SCOPE)
     return()
   endif()
-  get_filename_component(dir "$ENV{PAPERBOAT_DOWNLOADS}" ABSOLUTE)
+  get_filename_component(dir "${dir}" ABSOLUTE)
   get_filename_component(base "${url}" NAME)
   set(file "${dir}/${sha}-${base}")
   set(${var} "${file}" PARENT_SCOPE)

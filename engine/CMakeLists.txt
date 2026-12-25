@@ -225,19 +225,11 @@ endif()
 set(pocketfft_include "${CMAKE_BINARY_DIR}/third_party/pocketfft")
 set(pocketfft_header "${pocketfft_include}/pocketfft_hdronly.h")
 if(NOT EXISTS "${pocketfft_header}")
-  pinned_url(pocketfft_url POCKETFFT)
-  if(IS_ABSOLUTE "${pocketfft_url}")  # the kept copy, its SHA256 checked
-    file(MAKE_DIRECTORY "${pocketfft_include}")
-    file(COPY_FILE "${pocketfft_url}" "${pocketfft_header}")
-  else()
-    file(DOWNLOAD "${pocketfft_url}" "${pocketfft_header}"
-      EXPECTED_HASH SHA256=${PIN_POCKETFFT_SHA256} STATUS pocketfft_status TLS_VERIFY ON)
-    list(GET pocketfft_status 0 pocketfft_code)
-    if(NOT pocketfft_code EQUAL 0)
-      list(GET pocketfft_status 1 pocketfft_message)
-      message(FATAL_ERROR "pocketfft download failed: ${pocketfft_message}")
-    endif()
-  endif()
+  # a lone file, so always from a kept copy, in the build folder unless $PAPERBOAT_DOWNLOADS names one: pinned_url
+  # tries again and checks its SHA256
+  pinned_url(pocketfft_file POCKETFFT "${CMAKE_BINARY_DIR}/downloads")
+  file(MAKE_DIRECTORY "${pocketfft_include}")
+  file(COPY_FILE "${pocketfft_file}" "${pocketfft_header}")
 endif()
 if(PAPERBOAT_INSTALL)
   install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/cmake/pocketfft/LICENSE.md"
