@@ -4,7 +4,7 @@ help: ["simplicial.page.start#start", "simplicial.panel.pages#pages", "simplicia
 
 # Interface
 
-The window of Simplicial, part by part, and then its dialogs. {kbd}`F1` opens the section for the panel or the dialog you are in, and with a block selected the page of that block.
+The window of Simplicial, part by part, and then its dialogs. {kbd}`F1` opens the section for the dialog you are in, or for the panel where you last clicked a key or a field. With a block selected it opens the page of that block.
 
 Much of the window is the same in every Paperboat app. The [Paperboat guide](pb:paperboat/reference/interface) describes those parts in full. Here they are short, with what Simplicial adds.
 

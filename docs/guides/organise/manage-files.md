@@ -45,7 +45,7 @@ To delete several files at once, choose them with {kbd}`Ctrl` or {kbd}`Shift` an
 
 ## Get back what you deleted
 
-Open the menu **⋮** at the top of the list (4) and choose **Trash (5)…**, where the number says how many things are in it. Each row has a file or a folder, with the place it was in, the time, and who moved it there.
+Open the menu **⋮** at the top of the list (4) and choose **Trash (5)…**, where the number says how many things are in it. Each row has a file or a folder, with the place it was in, the time, and who moved it there: an app, or a guest by name.
 
 - **Restore** puts it back where it was. If another file has taken its name, it comes back beside it, with *(restored)* in its name.
 - The cross on a row is **Delete forever**. **Empty trash…** does the same for all rows. Both ask first, because this can't be taken back.
