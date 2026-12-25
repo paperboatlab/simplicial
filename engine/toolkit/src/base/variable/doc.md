@@ -29,4 +29,4 @@ The Display shows 12 rad/s. Set `volts` to 12 in the Variables card, and the nex
 ## See also
 
 - **Topics:** [[guides/write/use-variables|Use variables]]
-- **Blocks:** [[constant]], [[boolean]], [[text]]
+- **Blocks:** [[constant]]

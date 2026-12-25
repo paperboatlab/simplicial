@@ -49,4 +49,4 @@ $$
 
 ## See also
 
-- **Blocks:** [[reference/blocks/math/matrix_constant|Matrix]], [[reference/blocks/math/multiply|Matrix multiply]], [[reference/blocks/math/inverse|Inverse]], [[reference/blocks/math/size|Size]]
+- **Blocks:** [[reference/blocks/base/constant|Constant]], [[reference/blocks/math/multiply|Matrix multiply]], [[reference/blocks/math/inverse|Inverse]], [[reference/blocks/math/size|Size]]

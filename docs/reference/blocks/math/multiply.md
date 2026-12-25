@@ -54,4 +54,4 @@ The display shows a matrix of two rows, 14 and 12. The first order costs 14 €,
 
 ## See also
 
-- **Blocks:** [[reference/blocks/math/matrix_constant|Matrix]], [[reference/blocks/math/scale|Scale matrix]], [[reference/blocks/math/transpose|Transpose]], [[reference/blocks/math/solve|Solve]]
+- **Blocks:** [[reference/blocks/base/constant|Constant]], [[reference/blocks/math/scale|Scale matrix]], [[reference/blocks/math/transpose|Transpose]], [[reference/blocks/math/solve|Solve]]

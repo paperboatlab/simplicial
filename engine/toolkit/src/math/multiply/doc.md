@@ -31,4 +31,4 @@ The display shows a matrix of two rows, 14 and 12. The first order costs 14 €,
 
 ## See also
 
-- **Blocks:** [[matrix_constant]], [[scale]], [[transpose]], [[solve]]
+- **Blocks:** [[constant]], [[scale]], [[transpose]], [[solve]]

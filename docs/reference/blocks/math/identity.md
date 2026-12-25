@@ -50,4 +50,4 @@ $$
 
 ## See also
 
-- **Blocks:** [[reference/blocks/math/matrix_constant|Matrix]], [[reference/blocks/math/scale|Scale matrix]], [[reference/blocks/math/multiply|Matrix multiply]], [[reference/blocks/math/inverse|Inverse]]
+- **Blocks:** [[reference/blocks/base/constant|Constant]], [[reference/blocks/math/scale|Scale matrix]], [[reference/blocks/math/multiply|Matrix multiply]], [[reference/blocks/math/inverse|Inverse]]

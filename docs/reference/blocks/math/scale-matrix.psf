@@ -5,7 +5,7 @@
   "flow": {
     "flow": "signal",
     "nodes": [
-      {"id":"euros","type":"matrix_constant","params":{"values":"1.5 2; 0.8 3"},"pos":[0,0]},
+      {"id":"euros","type":"constant","params":{"form":"matrix","value":"1.5 2; 0.8 3"},"pos":[0,0]},
       {"id":"cents","type":"scale","params":{"k":100},"pos":[150,0]},
       {"id":"shown","type":"display","params":{},"pos":[300,0]}
     ],

@@ -23,4 +23,4 @@ The matrix `1 2 3; 4 5 6` has 2 rows and 3 columns.
 
 ## See also
 
-- **Blocks:** [[matrix_constant]], [[transpose]], [[multiply]], [[length]]
+- **Blocks:** [[constant]], [[transpose]], [[multiply]], [[length]]

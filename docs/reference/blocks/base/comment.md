@@ -39,4 +39,3 @@ The Display shows 12 rad/s, with the note or without it.
 ## See also
 
 - **Topics:** [[guides/write/group-blocks|Group blocks]], [[guides/write/select-and-arrange|Select and arrange blocks]]
-- **Blocks:** [[reference/blocks/base/text|Text]]

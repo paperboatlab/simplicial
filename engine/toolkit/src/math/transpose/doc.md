@@ -26,4 +26,4 @@ $$
 
 ## See also
 
-- **Blocks:** [[matrix_constant]], [[multiply]], [[inverse]], [[size]]
+- **Blocks:** [[constant]], [[multiply]], [[inverse]], [[size]]

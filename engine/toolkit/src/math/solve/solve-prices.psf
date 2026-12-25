@@ -5,8 +5,8 @@
   "flow": {
     "flow": "signal",
     "nodes": [
-      {"id":"A","type":"matrix_constant","params":{"values":"2 1; 1 -1"},"pos":[0,-50]},
-      {"id":"b","type":"matrix_constant","params":{"values":"5; 1"},"pos":[0,50]},
+      {"id":"A","type":"constant","params":{"form":"matrix","value":"2 1; 1 -1"},"pos":[0,-50]},
+      {"id":"b","type":"constant","params":{"form":"matrix","value":"5; 1"},"pos":[0,50]},
       {"id":"x","type":"solve","params":{},"pos":[150,0]},
       {"id":"shown","type":"display","params":{},"pos":[300,0]}
     ],

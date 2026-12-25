@@ -8,7 +8,7 @@ Most of these blocks take one or two numbers and give the result at the same mom
 
 [[saturation]] keeps a signal between fixed limits, as a real actuator does. [[clamp]] takes its limits from signals. [[signal_switch]] passes one of two signals on.
 
-A matrix travels on a wire as one value. [[matrix_constant]] makes one, and the other matrix blocks work with it.
+A matrix travels on a wire as one value. A [[constant]] with the type **matrix** holds one that you type, and the matrix blocks work with it.
 
 ## Blocks
 
@@ -34,7 +34,7 @@ A matrix travels on a wire as one value. [[matrix_constant]] makes one, and the 
 
 ### Matrices
 
-- `matrix_constant`, `identity`, `multiply`, `scale`, `transpose`, `inverse`, `determinant`, `solve`, `size`
+- `identity`, `multiply`, `scale`, `transpose`, `inverse`, `determinant`, `solve`, `size`
 
 ### Special functions
 
@@ -43,4 +43,4 @@ A matrix travels on a wire as one value. [[matrix_constant]] makes one, and the 
 ## Related information
 
 - **Topics:** [[concepts/blocks-ports-and-values|Blocks, ports and values]], [[tutorials/closed-loop-control|Closed-loop control]]
-- **Blocks:** [[function]], [[toolkit:base|Basic blocks]], [[toolkit:signal|Signals]]
+- **Blocks:** [[constant]], [[function]], [[toolkit:base|Basic blocks]], [[toolkit:signal|Signals]]

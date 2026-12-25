@@ -53,4 +53,4 @@ The matrix `1.5 2; 0.8 3` becomes 150, 200 in the first row and 80, 300 in the s
 
 ## See also
 
-- **Blocks:** [[reference/blocks/math/gain|Gain]], [[reference/blocks/math/multiply|Matrix multiply]], [[reference/blocks/math/matrix_constant|Matrix]], [[reference/blocks/math/identity|Identity]]
+- **Blocks:** [[reference/blocks/math/gain|Gain]], [[reference/blocks/math/multiply|Matrix multiply]], [[reference/blocks/base/constant|Constant]], [[reference/blocks/math/identity|Identity]]

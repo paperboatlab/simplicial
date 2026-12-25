@@ -6,8 +6,8 @@
     "flow": "signal",
     "nodes": [
       {"id":"is_open","type":"function","params":{"f":"(t >= 1) && (t < 3)"},"pos":[0,-100]},
-      {"id":"open","type":"text","params":{"value":"open"},"pos":[0,0]},
-      {"id":"closed","type":"text","params":{"value":"closed"},"pos":[0,100]},
+      {"id":"open","type":"constant","params":{"form":"text","value":"open"},"pos":[0,0]},
+      {"id":"closed","type":"constant","params":{"form":"text","value":"closed"},"pos":[0,100]},
       {"id":"door","type":"if","params":{},"pos":[190,0]},
       {"id":"network","type":"delay","params":{"delay":500},"pos":[340,0]},
       {"id":"shown","type":"display","params":{},"pos":[490,0]}

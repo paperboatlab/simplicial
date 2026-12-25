@@ -8,6 +8,8 @@ A *toolkit* is a set of blocks on one subject. The ones on this page are built i
 
 Double-click an empty spot of the Flow, type the name of a block and press {kbd}`Enter`. When you don't know the name, press **Add block**. The search of the Block library also reads what the blocks do. [[guides/write/add-and-wire-blocks|Add and wire blocks]] shows both.
 
+Number, Matrix, Text and Boolean are the four types of one block, the [[reference/blocks/base/constant|Constant]].
+
 ## Read a block's page
 
 A page says what its block computes and shows an example with the result. After that come the ports, the parameters and a table of characteristics:
@@ -57,8 +59,8 @@ Values, logic, time and conversions: what nearly every flow needs. See [[referen
 | Block | What it does |
 | --- | --- |
 | [[reference/blocks/base/and\|And]] | Test whether all of several conditions hold. |
-| [[reference/blocks/base/boolean\|Boolean]] | Give on or off, as 1 or 0. |
 | [[reference/blocks/base/compare\|Compare]] | Test how two numbers compare. |
+| [[reference/blocks/base/constant\|Constant]] | Give a value you set: a number, a matrix, a text or a boolean. |
 | [[reference/blocks/base/delay\|Delay]] | Hold any value back for a fixed time. |
 | [[reference/blocks/base/demux\|Demux]] | Split a vector into numbers. |
 | [[reference/blocks/base/from_series\|From series]] | Play a recorded signal back. |
@@ -71,9 +73,7 @@ Values, logic, time and conversions: what nearly every flow needs. See [[referen
 | [[reference/blocks/base/not\|Not]] | Turn a condition round. |
 | [[reference/blocks/base/comment\|Note]] | Write a note on the canvas. |
 | [[reference/blocks/base/now\|Now]] | Give the time of the run, in milliseconds. |
-| [[reference/blocks/base/constant\|Number]] | Give a number you set. |
 | [[reference/blocks/base/or\|Or]] | Test whether at least one of several conditions holds. |
-| [[reference/blocks/base/text\|Text]] | Give a piece of text you set. |
 | [[reference/blocks/base/timeout\|Timeout]] | Tell when a time has passed. |
 | [[reference/blocks/base/to_boolean\|To Boolean]] | Read any value as yes or no. |
 | [[reference/blocks/base/to_number\|To Number]] | Read a number out of a text. |
@@ -107,7 +107,6 @@ Arithmetic, limits, angles, random values, matrices and special functions. See [
 | [[reference/blocks/math/inverse\|Inverse]] | Get the inverse of a square matrix. |
 | [[reference/blocks/math/lerp\|Lerp]] | Get a value between two others. |
 | [[reference/blocks/math/map_range\|Map Range]] | Turn a number from one range into another. |
-| [[reference/blocks/math/matrix_constant\|Matrix]] | Give a matrix that you type. |
 | [[reference/blocks/math/multiply\|Matrix multiply]] | Multiply two matrices. |
 | [[reference/blocks/math/min_max\|Min / Max]] | Get the smallest or the largest of several numbers. |
 | [[reference/blocks/math/rad_to_deg\|Rad to Deg]] | Turn an angle from radians into degrees. |

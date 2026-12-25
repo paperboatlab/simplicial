@@ -28,4 +28,4 @@ $$
 
 ## See also
 
-- **Blocks:** [[matrix_constant]], [[scale]], [[multiply]], [[inverse]]
+- **Blocks:** [[constant]], [[scale]], [[multiply]], [[inverse]]

@@ -2,7 +2,7 @@
 
 Values, logic, time and conversions: what nearly every flow needs.
 
-These blocks go into signal flows and step flows alike. Values such as [[reference/blocks/base/constant|Number]] and [[reference/blocks/base/boolean|Boolean]] feed the other blocks. [[reference/blocks/base/mux|Mux]] and [[reference/blocks/base/demux|Demux]] put several numbers on one wire and take them off again.
+These blocks go into signal flows and step flows alike. A [[reference/blocks/base/constant|Constant]] holds a number, a matrix, a text or a boolean and feeds it to the other blocks. [[reference/blocks/base/mux|Mux]] and [[reference/blocks/base/demux|Demux]] put several numbers on one wire and take them off again.
 
 The logic blocks work with conditions. A condition is a number, and it holds while it is above 0. In a signal flow a logic block gives 1 or 0. In a step flow the same block, with `form` at `step`, sends the path out by `yes` or by `no`.
 
@@ -14,17 +14,13 @@ Text and numbers don't mix by themselves: the conversions turn one into the othe
 
 ```toctree hidden
 [[reference/blocks/base/constant]]
-[[reference/blocks/base/boolean]]
-[[reference/blocks/base/text]]
 [[reference/blocks/base/variable]]
 [[reference/blocks/base/comment]]
 ```
 
 |  | Block | What it does |
 | :---: | --- | --- |
-| ![Number](constant-light.svg) | [[reference/blocks/base/constant\|Number]] | Give a number you set. |
-| ![Boolean](boolean-light.svg) | [[reference/blocks/base/boolean\|Boolean]] | Give on or off, as 1 or 0. |
-| ![Text](text-light.svg) | [[reference/blocks/base/text\|Text]] | Give a piece of text you set. |
+| ![Constant](constant-light.svg) | [[reference/blocks/base/constant\|Constant]] | Give a value you set: a number, a matrix, a text or a boolean. |
 | ![Variable](variable-light.svg) | [[reference/blocks/base/variable\|Variable]] | Give the value of a variable. |
 | ![Note](comment-light.svg) | [[reference/blocks/base/comment\|Note]] | Write a note on the canvas. |
 

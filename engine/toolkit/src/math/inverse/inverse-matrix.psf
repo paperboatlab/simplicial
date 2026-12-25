@@ -5,7 +5,7 @@
   "flow": {
     "flow": "signal",
     "nodes": [
-      {"id":"A","type":"matrix_constant","params":{"values":"2 1; 1 1"},"pos":[0,0]},
+      {"id":"A","type":"constant","params":{"form":"matrix","value":"2 1; 1 1"},"pos":[0,0]},
       {"id":"inverse","type":"inverse","params":{},"pos":[150,50]},
       {"id":"product","type":"multiply","params":{},"pos":[300,0]},
       {"id":"undone","type":"display","params":{},"pos":[450,0]},

@@ -59,4 +59,4 @@ The word `off` gives 0. Other inputs give:
 
 ## See also
 
-- **Blocks:** [[reference/blocks/base/boolean|Boolean]], [[reference/blocks/base/to_number|To Number]], [[reference/blocks/string/text_test|Text Test]], [[reference/blocks/math/threshold|Threshold]]
+- **Blocks:** [[reference/blocks/base/constant|Constant]], [[reference/blocks/base/to_number|To Number]], [[reference/blocks/string/text_test|Text Test]], [[reference/blocks/math/threshold|Threshold]]

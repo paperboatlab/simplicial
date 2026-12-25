@@ -5,8 +5,8 @@
   "flow": {
     "flow": "signal",
     "nodes": [
-      {"id":"orders","type":"matrix_constant","params":{"values":"2 1; 0 3"},"pos":[0,-50]},
-      {"id":"prices","type":"matrix_constant","params":{"values":"5; 4"},"pos":[0,50]},
+      {"id":"orders","type":"constant","params":{"form":"matrix","value":"2 1; 0 3"},"pos":[0,-50]},
+      {"id":"prices","type":"constant","params":{"form":"matrix","value":"5; 4"},"pos":[0,50]},
       {"id":"totals","type":"multiply","params":{},"pos":[150,0]},
       {"id":"shown","type":"display","params":{},"pos":[300,0]}
     ],

@@ -8,6 +8,8 @@ A *toolkit* is a set of blocks on one subject. The ones on this page are built i
 
 Double-click an empty spot of the Flow, type the name of a block and press {kbd}`Enter`. When you don't know the name, press **Add block**. The search of the Block library also reads what the blocks do. [[guides/write/add-and-wire-blocks|Add and wire blocks]] shows both.
 
+Number, Matrix, Text and Boolean are the four types of one block, the [[constant]].
+
 ## Read a block's page
 
 A page says what its block computes and shows an example with the result. After that come the ports, the parameters and a table of characteristics:
