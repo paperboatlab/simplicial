@@ -69,7 +69,7 @@ export type TuneAction =
   | { type: "measure" }
   | { type: "swing"; swing: Swinging }
   | { type: "measured"; measured: Measured }
-  /** The flow round the PID changed: a measured plant is of the one before. */
+  /** The flow round the PID changed: the measured plant, and its swing, are of the one before. */
   | { type: "flow" };
 
 const kindOf = (g: Gains): Kind => (!g.kd ? "PI" : g.ki ? "PID" : "PD");
@@ -153,7 +153,7 @@ export function tune(s: TuneState, a: TuneAction): TuneState {
       };
     }
     case "flow":
-      return s.plant ? { ...s, plant: null, answer: null, tuned: null, ends: null, moved: false } : s;
+      return s.plant ? { ...s, plant: null, swing: null, answer: null, tuned: null, ends: null, moved: false } : s;
   }
 }
 

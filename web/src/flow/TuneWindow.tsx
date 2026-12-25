@@ -83,6 +83,12 @@ type Props = {
 const SILENT_MS = 6000; // a station from before 0.16.0 says nothing
 let asks = 0; // ids of requests, one after the other over every window opened
 
+/** The flow round a PID: what it rests on whatever gains the PID's own parameters have. */
+function roundOf(graph: Graph, id: string, variables: Variables) {
+  const nodes = graph.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, kp: 0, ki: 0, kd: 0 } } : n));
+  return runTakes({ ...graph, nodes }, variables);
+}
+
 /** Asks the station about the loop, one request at a time: an answer that is late asks again for what is wanted by then. */
 function useTune(p: Props, graph: Graph, takes: string) {
   const [state, dispatch] = useReducer(tune, START);
@@ -158,31 +164,24 @@ function useTune(p: Props, graph: Graph, takes: string) {
     [],
   );
 
-  // A measured plant is of the flow it was measured in, whatever gains the PID gets: Apply's own change, and taking it
-  // back, leave it (its variable may be used elsewhere too, which the person was told).
-  const around = useMemo(() => {
-    const nodes = graph.nodes.map((n) => (n.id === p.id ? { ...n, params: { ...n.params, kp: 0, ki: 0, kd: 0 } } : n));
-    return runTakes({ ...graph, nodes }, p.variables);
-  }, [graph, p.id, p.variables]);
-  const measuredIn = useRef<{ flows: Set<string>; applying: boolean }>({ flows: new Set(), applying: false });
-  const last = useRef(around);
+  // A measured plant is of the flow it was measured in, and of what Apply makes of that one, with its undo: any other
+  // change drops it (a variable of Apply's may be used elsewhere too, which the person was told).
+  const around = useMemo(() => roundOf(graph, p.id, p.variables), [graph, p.id, p.variables]);
+  const measuredIn = useRef(new Set<string>());
   useEffect(() => {
-    if (state.plant) measuredIn.current = { flows: new Set([last.current]), applying: false };
-  }, [state.plant]);
-  useEffect(() => {
-    last.current = around;
-    const m = measuredIn.current;
-    if (m.applying) m.flows.add(around);
-    m.applying = false;
-    if (now.current.plant && !m.flows.has(around)) dispatch({ type: "flow" });
-  }, [around]);
+    if (state.plant && !measuredIn.current.has(around)) dispatch({ type: "flow" });
+  }, [around, state.plant]);
 
   return {
     state,
     dispatch,
     silent,
-    applying: () => void (measuredIn.current.applying = true),
+    /** Apply makes these of the flow round the PID. */
+    applies: (flows: string[]) => {
+      for (const flow of flows) measuredIn.current.add(flow);
+    },
     measure: () => {
+      measuredIn.current = new Set([around]);
       const id = (measure.current = `measure-${++asks}`);
       dispatch({ type: "measure" });
       const m = { id, pid: p.id, strength: strengthAt(state.push) };
@@ -197,7 +196,7 @@ export function TuneWindow(p: Props) {
   const { id, nodes, edges, variables } = p;
   const graph = useMemo(() => resolveMasks(toGraph(nodes, edges, p.flow)), [nodes, edges, p.flow]);
   const takes = useMemo(() => runTakes(graph, variables), [graph, variables]);
-  const { state: s, dispatch, silent, applying, measure, stop } = useTune(p, graph, takes);
+  const { state: s, dispatch, silent, applies, measure, stop } = useTune(p, graph, takes);
 
   const box = useRef<HTMLElement>(null);
   const has = useKeptFocus(box);
@@ -232,7 +231,9 @@ export function TuneWindow(p: Props) {
       "";
   const apply = () => {
     const next = written(nodes, variables, id, list);
-    applying();
+    const after = next.nodes === nodes ? graph : resolveMasks(toGraph(next.nodes, edges, p.flow));
+    // one of the two can be there without the other for a moment, or after an undo
+    applies([graph, after].flatMap((g) => [variables, next.variables].map((v) => roundOf(g, id, v))));
     if (next.nodes !== nodes) p.setNodes((ns) => written(ns, variables, id, list).nodes);
     if (next.variables !== variables) p.send({ type: "variables.set", variables: next.variables });
   };

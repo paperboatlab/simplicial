@@ -142,7 +142,8 @@ test("a plant that can't be read is measured, and its answers are a new start wi
   });
   assert.deepEqual([got.measuring, got.answer, got.ends], [false, null, null]);
   assert.deepEqual(asked(got), { plant: measured });
-  assert.equal(tune(got, { type: "flow" }).plant, null, "another flow round the PID: it is measured again");
+  const other = tune(got, { type: "flow" });
+  assert.deepEqual([other.plant, other.swing], [null, null], "another flow round the PID: it is measured again");
   assert.equal(tune(no, { type: "flow" }), no);
   // stopped, or out of its band: why, and what was seen stays
   const why = tune(s, { type: "measured", measured: { type: "tune.measured", id: "m", pid: "c", error: "Stopped" } });

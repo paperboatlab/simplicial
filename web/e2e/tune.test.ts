@@ -193,6 +193,30 @@ test("a plant that isn't linear is measured in a run, which can be stopped, and 
   assert.equal(fs.readFileSync(file, "utf8"), before);
 });
 
+test("a measured plant goes with a change to the flow that isn't Apply's own", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { a } = await opened(t, tank);
+  await fromBar(a);
+  await tune(a).getByRole("button", { name: "Measure", exact: true }).click();
+  await slider(a, "Speed").waitFor();
+  await slider(a, "Speed").focus();
+  await a.keyboard.press("Home");
+  await waitFor("other gains", async () => (await gains(a)).includes("→"));
+  await apply(a).click();
+  await waitFor("they are the PID's", async () => !(await gains(a)).includes("→"));
+  assert.match(await tune(a).innerText(), /measured: it explains/);
+  // another tank
+  await node(a, "outflow").locator(".plate").first().dblclick();
+  const f = node(a, "outflow").locator('[aria-label="f"]');
+  await f.selectText();
+  await f.pressSequentially("0.9 * sqrt(max(x, 0))");
+  await f.press("Enter");
+  await tune(a).getByRole("button", { name: "Measure", exact: true }).waitFor();
+  assert.doesNotMatch(await tune(a).innerText(), /measured: it explains/);
+});
+
 test("Stop, and closing the window, end the swing", { skip: missing, timeout: 180_000 }, async (t) => {
   // as slow as the clock: there is time to press Stop
   const { a } = await opened(t, { ...tank, run: { duration: 2, speed: 1 } });
