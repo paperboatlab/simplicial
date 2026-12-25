@@ -55,6 +55,12 @@ paperboat run motor-gains.psf --var kp=0.4 --results runs/strong.pbr
 
 `ki` changes with it, because its formula is computed from `kp`. Write `--var` once for each variable you set. A variable of the flow's station can be set in the same way.
 
+In place of a flow you can name a station and add `--run`. The command then runs the starting flow of the station once, and takes `--var` and `--results` too. This doubles the length of the pole in a copy of the example [[guides/write/open-an-example|02 Cart-Pole]]:
+
+```sh
+paperboat run 02-cart-pole-cpp --run --var pole_length=2 --results runs/long-pole.pbr
+```
+
 ## Try many values in a script
 
 With `--var`, a script can run the same flow again and again. This one tries three gains and prints the highest speed of each run:
@@ -100,6 +106,7 @@ With `--verbose` you see every message of the run, also the samples.
 | The command never ends | The length of the flow is **∞**, so it runs until you stop it with {kbd}`Ctrl C`. Set a length in the [[guides/run/change-run-settings\|run settings]]. |
 | *run has no option --result (--results?)* | The option doesn't exist. The word in brackets is the one that comes closest. |
 | *--var kd: no such variable (kp?)* | Neither the flow nor its station has a variable with this name. |
+| `--var` changes nothing | You started a station without `--run`. It keeps its own values then, and the command doesn't say so. Add `--run`, or start the station and change the value under **Variables** in the window. |
 | *flow file: motor (transfer_fn) has no parameter "nun" (num?)* | The block **motor** in the file has a param that its type doesn't know. In the window such a flow opens and runs without it. |
 | *… isn't in this hub or folder* | The `.pss` file of a subsystem was moved away or deleted. Put it back beside the flow, or open the flow and locate it. |
 | *station "…" not found* | The flow belongs to a station that isn't on this computer. [[guides/organise/open-a-flow-on-its-station\|Open a flow on its station]] says where Simplicial looks. |

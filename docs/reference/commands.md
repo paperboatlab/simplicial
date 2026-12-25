@@ -55,7 +55,7 @@ These commands are in Simplicial's menus too, and they do the same in every app.
 | You type | What {kbd}`Enter` does |
 | --- | --- |
 | The name of a block | Adds the block to the flow |
-| The name of a variable | Shows it in the **Variables** card |
+| The name of a variable | Opens the **Variables** card. The row in the list shows the value already |
 | The name of a station | Goes to that station |
 | `example` | Opens one of the [[guides/write/open-an-example\|examples]] |
 | The name of a block, a package or an app you don't have | Offers to install it. Such rows stand under *Not installed* |
@@ -83,7 +83,7 @@ These options go with `run`:
 | --- | --- | --- |
 | `--results <file.pbr>` | A flow, or `--run` | Saves the signals of the run |
 | `--verbose` | A flow, or `--run` | Prints every message of the run |
-| `--var <name>=<value>` | All | Gives a variable of the flow or of the station another value. Write it once for each variable |
+| `--var <name>=<value>` | A flow, or `--run` | Gives a variable of the flow or of the station another value. Write it once for each variable. A station that you start without `--run` keeps its own values, and the command doesn't say so |
 | `--port <number>` | All | Listens on this port |
 | `--no-build` | A C++ station | Takes the program as it was built last |
 | `--clean` | A C++ station | Builds everything anew |

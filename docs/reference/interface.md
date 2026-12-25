@@ -109,7 +109,7 @@ The plate above two or more selected things has **Comment**, **Group** and **Del
 
 Most blocks are small plates with a picture. A double-click opens the card of the block over the plate, and {kbd}`Esc` closes it.
 
-![The card of a PID with its params, one of them with the name of a variable.](../shots/simplicial-interface-block-card-light.webp)
+![The card of a PID with its params, two of them with the name of a variable.](../shots/simplicial-interface-block-card-light.webp)
 
 *The card of a PID. Its `kp` takes the value of a variable (5).*
 
@@ -119,7 +119,7 @@ Most blocks are small plates with a picture. A double-click opens the card of th
 | The kind (2) | What the block is: *source*, *fn* for a function, *monitor*, *step*, *linked* for the block of a station object. It also says *running*, *missing*, *// commented* or *// bypass* |
 | **unfold**, **fold** (3) | Puts the card on the canvas in place of the plate, and back. Blocks that it would cover move aside |
 | A param (4) | Its name, its value and its unit. Type a number, the name of a variable, or a formula. A text that makes the ports of the block, such as the signs of a [[reference/blocks/math/sum\|Sum]], counts when you press {kbd}`Enter` or click outside the card |
-| The name of a variable in a param (5) | Click it for two keys: **Show** goes to the variable, and **Unbind** keeps its value and lets it go |
+| The name of a variable in a param (5) | An outline marks it, and the value of the variable stands beside it. In a number or a matrix, type a value over the name. In a text, a switch or a choice, click the name for two keys: **Show** opens the **Variables** card if it is hidden, and **Unbind** takes the variable out and sets the param to its default |
 
 ## Board
 

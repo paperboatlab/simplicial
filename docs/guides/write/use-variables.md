@@ -55,7 +55,7 @@ A flow with a tunable variable always runs in real time, unless you choose anoth
 | **text** | Words | |
 | **matrix** | Rows of numbers | Written `1 0; 0 1` |
 
-To bring a variable onto a wire, use the [[reference/blocks/base/variable|Variable]] block. It gives out the value it has at that moment.
+On a card you type the name of a variable in place of a number or a matrix. To bring a variable of any type onto a wire, use the [[reference/blocks/base/variable|Variable]] block. It gives out the value that the variable has at that moment.
 
 ## Variables that come from elsewhere
 

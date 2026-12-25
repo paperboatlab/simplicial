@@ -32,13 +32,13 @@ Double-click a block to open its card. It lists the ports and, below them, the b
 | Transfer function | **num** | `400` | The motor turns at 20 rad/s for each volt |
 | | **den** | `1 12 20` | It gets there in about two seconds |
 
-A param also takes the name of a [[guides/write/use-variables|variable]], or a formula such as `kp / 5`. To see the params of a block all the time, press **unfold** on its card: the block stays open on the canvas until you press **fold**.
+In place of a number you can type the name of a [[guides/write/use-variables|variable]], or a formula such as `kp / 5`. To see the params of a block all the time, press **unfold** on its card: the block stays open on the canvas until you press **fold**.
 
 ## Draw a wire
 
 Drag from an output, the circle at the right edge of a block, to an input at the left edge of another. The input you are about to join grows and shows its name, and the inputs that can't take the wire turn pale. Let go near it, and the wire snaps to it. Wire the Step to the Transfer function, and the Transfer function to the lower input of the Scope.
 
-![Two blocks with a dashed wire from the one to the other, and the second input of the Scope enlarged.](../../shots/simplicial-add-and-wire-blocks-wire-light.webp)
+![Two blocks with a wire from the one to the other, and the second input of the Scope enlarged.](../../shots/simplicial-add-and-wire-blocks-wire-light.webp)
 
 *Drag from an output (1) to an input (2). The input grows when the wire will join it.*
 
