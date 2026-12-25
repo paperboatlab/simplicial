@@ -1,0 +1,73 @@
+version = 1
+app = "simplicial"
+name = "simplicial-examples-cocktail-barista"
+size = [1200, 800]
+
+[shots]
+query = "?station=ws://localhost:51350&example=simplicial/04-cocktail-barista-python&name=04%20Cocktail%20Barista&to={folder}"
+
+[shots.crop]
+on = { css = "#cropbox" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "py/flows"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { label = "Station and Flow side by side, the Board under them" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+."
+
+[[step]]
+sleep = 1
+
+[[step]]
+hover = { help = "simplicial.panel.run-controls" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Speed" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { text = "0.1×" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { label = "Hide Board" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const p=document.querySelector('.react-flow__pane');for(let i=0;i<5;i++)p.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-120,clientX:600,clientY:450}));})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const d=document.createElement('div');d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:34px;top:163px;width:844px;height:528px';document.body.appendChild(d);})()"
+
+[[step]]
+sleep = 1
