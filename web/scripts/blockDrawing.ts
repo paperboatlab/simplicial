@@ -9,11 +9,13 @@ import {
   blockTag,
   type BlockDef,
   captionValue,
+  type IconDef,
   iconNodes,
   iconValid,
   inForm,
   type ParamValue,
   placePorts,
+  plateCaption,
   plateSize,
   PlateValue,
   plateValue,
@@ -122,6 +124,17 @@ const valueArt = (d: Draw, value: ReturnType<typeof plateValue>) =>
     .replace(/ (?:class|aria-hidden)="[^"]*"/g, "")
     .replace(/="([^"]*var\([^"]*)"/g, (_, v: string) => `="${esc(d.value(v))}"`);
 
+/** The shapes of a block's icon, their colours as values. */
+const iconArt = (d: Draw, icon: IconDef, def: BlockDef, params: Record<string, ParamValue>) =>
+  iconNodes(icon, def.type, (s) => captionValue(s, params))!
+    .map(({ tag, attrs, text }) => {
+      const a = Object.entries(attrs)
+        .filter(([k, v]) => !(k === "stroke-dasharray" && v === "none"))
+        .map(([k, v]) => ` ${k}="${esc(d.value(String(v)))}"`);
+      return text === undefined ? `<${tag}${a.join("")}/>` : `<${tag}${a.join("")}>${esc(text)}</${tag}>`;
+    })
+    .join("");
+
 type Box = { x: number; y: number; w: number; h: number; body: string };
 
 // Room left of a plate, for a port name of three letters: in a column of drawings the plates stand under each other.
@@ -148,13 +161,8 @@ function plate(d: Draw, def: BlockDef, params: Record<string, ParamValue>): Box 
   const top = (h - least.h) / 2;
   if (face) out.push(`<g transform="translate(${n((w - 64) / 2)} ${n(top)})">${valueArt(d, face)}</g>`);
   else if (icon) {
-    const art = iconNodes(icon, def.type, (s) => captionValue(s, params))!.map(({ tag, attrs, text }) => {
-      const a = Object.entries(attrs)
-        .filter(([k, v]) => !(k === "stroke-dasharray" && v === "none"))
-        .map(([k, v]) => ` ${k}="${esc(d.value(String(v)))}"`);
-      return text === undefined ? `<${tag}${a.join("")}/>` : `<${tag}${a.join("")}>${esc(text)}</${tag}>`;
-    });
-    out.push(top ? `<g transform="translate(0 ${n(top)})">${art.join("")}</g>` : art.join(""));
+    const art = iconArt(d, icon, def, params);
+    out.push(top ? `<g transform="translate(0 ${n(top)})">${art}</g>` : art);
   } else {
     const glyph = def.view?.glyph ? captionValue(def.view.glyph, params) : "const";
     const size = Math.min(GLYPH, (w - 12) / wide(glyph, 1));
@@ -175,7 +183,7 @@ function plate(d: Draw, def: BlockDef, params: Record<string, ParamValue>): Box 
       const o = { fill: "var(--text-muted)", anchor: side === "left" ? "end" : "start" };
       out.push(d.text(side === "left" ? -14 : w + 14, y + 4, e.port.id, o));
     });
-  const value = face ? (face.short ? face.text : "") : captionValue(def.view?.value, params);
+  const value = face ? (face.short ? face.text : "") : plateCaption(def, params);
   const cap = wide(def.label, SMALL) + (value ? 5 + wide(value, SMALL) : 0);
   const sans = esc(d.value("var(--font-sans)")),
     mono = esc(d.value("var(--font-mono)"));
@@ -188,9 +196,11 @@ function plate(d: Draw, def: BlockDef, params: Record<string, ParamValue>): Box 
 
 const HEAD = 28,
   ROW = 16,
-  WELL = 72;
+  WELL = 72,
+  SIGN = 38; // the height of its faint sign
 
-/** The card: the head with the name and what kind of block it is, a row for each port, a well for each param. */
+/** The card: the head with the name and what kind of block it is, a row for each port with the block's sign faint
+ *  between them, a well for each param. */
 function card(d: Draw, def: BlockDef, params: Record<string, ParamValue>): Box {
   const step = [...def.inputs, ...def.outputs].some((p) => p.type === "step");
   const tag = blockTag({ kind: def.kind, step });
@@ -222,6 +232,16 @@ function card(d: Draw, def: BlockDef, params: Record<string, ParamValue>): Box {
     d.text(10, 19, def.label, { size: NAME, sans: true, bold: 600 }),
     d.text(w - 9, 18.5, tag, { fill: "var(--text-muted)", anchor: "end" }),
   ];
+  const icon = iconValid(def.view?.icon) ? def.view.icon : undefined;
+  if (icon) {
+    const names = (ports: PortDef[]) => 10 + Math.max(0, ...ports.map((p) => wide(p.id, SMALL)));
+    const middle = (names(def.inputs) + w - names(def.outputs)) / 2;
+    const size = plateSize(icon);
+    const scale = SIGN / size.h;
+    out.push(
+      `<g opacity="0.3" transform="translate(${n(middle - (size.w * scale) / 2)} ${n(HEAD + (body - SIGN) / 2)}) scale(${n(scale)})">${iconArt(d, icon, def, params)}</g>`,
+    );
+  }
   for (const [side, ports] of [
     ["left", def.inputs],
     ["right", def.outputs],

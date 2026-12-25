@@ -5,11 +5,10 @@
 import { formatNumber, Key } from "@paperboatlab/ui";
 import {
   BlockCard,
+  CardSign,
   CompactBlock,
-  Glyph,
   MatrixCells,
   PortHandle,
-  captionValue,
   iconValid,
   isRef,
   rotateIcon,
@@ -203,6 +202,11 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
     );
   };
 
+  // the block as it is drawn: a From series' icon is its signal's shape, and a turned block's is turned with it
+  const icon = shape ?? def.view?.icon;
+  const placed =
+    (data.rotation || data.mirror) && icon ? rotateIcon(icon, { rotation: data.rotation, mirror: data.mirror }) : icon;
+  const drawn = placed ? { ...def, view: { ...def.view, icon: placed } } : def;
   const card = (
     <BlockCard
       name={missing ? def.type : def.label}
@@ -225,7 +229,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
             ? `Linked to station object ${id}: set its properties on the Station`
             : undefined
       }
-      glyph={def.view?.glyph && !def.view.icon ? <Glyph name={captionValue(def.view.glyph, params)} /> : undefined}
+      glyph={<CardSign def={drawn} params={params} live={on} />}
       ports={ports}
       params={
         def.params.length > 0 &&
@@ -246,13 +250,10 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
     />
   );
   if (!plate) return card;
-  const icon = shape ?? def.view?.icon;
-  const placedIcon =
-    (data.rotation || data.mirror) && icon ? rotateIcon(icon, { rotation: data.rotation, mirror: data.mirror }) : icon;
   return (
     <CompactBlock
       id={id}
-      def={placedIcon ? { ...def, view: { ...def.view, icon: placedIcon } } : def}
+      def={drawn}
       sides={data.ports}
       params={params}
       selected={!!selected}
