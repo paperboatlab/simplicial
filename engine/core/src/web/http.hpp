@@ -55,6 +55,8 @@ struct GatewayContext {
   int person_color = 1;
   std::string base_path;
   std::string hub_base;
+  // what the share says this person may do, "edit" or "run" (code); empty from a Paperboat before 0.18.0
+  std::string may;
 };
 
 GatewayContext gateway_context(const ix::HttpRequestPtr& request, const std::string& remote);

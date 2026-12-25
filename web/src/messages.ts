@@ -974,21 +974,19 @@ export const MESSAGES = msg([
     id: "simplicial.msg.make-needs-permission",
     level: "error",
     from: "server",
-    title: "Packaging {file} needs host permission.",
-    params: { file: "a file" },
+    title: "The host hasn't let you run code in this hub",
     meaning:
-      "The host didn't let people in this hub run code, so a package holds .pss files only: anything else is something the host's install would run or load.",
-    fix: "Choose .pss files, or ask the host to share the hub with --run-code.",
+      "The host didn't let you run code in this hub, so a package you make holds .pss files only: anything else is something the host's install would run or load.",
+    fix: "Ask the host to allow it.",
   },
   {
     id: "simplicial.msg.pack-needs-permission",
     level: "error",
     from: "server",
-    title: "Packing {name} needs host permission.",
-    params: { name: "a package" },
+    title: "The host hasn't let you run code in this hub",
     meaning:
-      "The host didn't let people in this hub run code, and the package holds more than .pss files and its manifest.",
-    fix: "Ask the host to pack it, or to share the hub with --run-code.",
+      "The host didn't let you run code in this hub, and the package holds more than .pss files and its manifest.",
+    fix: "Ask the host to allow it.",
   },
   {
     id: "simplicial.msg.needs-permission",
@@ -996,7 +994,7 @@ export const MESSAGES = msg([
     from: "server",
     title: "needs host permission",
     meaning: "Why a file is greyed in Make a package: packaging it takes the host's permission to run code.",
-    fix: "Choose .pss files, or ask the host to share the hub with --run-code.",
+    fix: "Ask the host to allow it.",
   },
   {
     id: "simplicial.msg.named-twice",

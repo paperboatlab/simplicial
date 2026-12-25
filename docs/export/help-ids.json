@@ -1226,12 +1226,12 @@
     {
       "id": "simplicial.msg.make-needs-permission",
       "kind": "message",
-      "title": "Packaging {file} needs host permission."
+      "title": "The host hasn't let you run code in this hub"
     },
     {
       "id": "simplicial.msg.pack-needs-permission",
       "kind": "message",
-      "title": "Packing {name} needs host permission."
+      "title": "The host hasn't let you run code in this hub"
     },
     {
       "id": "simplicial.msg.needs-permission",
