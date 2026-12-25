@@ -1,0 +1,115 @@
+version = 1
+app = "simplicial"
+name = "simplicial-interface-window"
+
+[shots]
+query = "?open={folder}/flows/balance.psf"
+
+[open]
+launch = "simplicial"
+folder = "Furuta Lab"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+click = { label = "Station and Flow side by side, the Board under them" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 14
+
+[[step]]
+click = { label = "Run controls (Ctrl .)" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+hover = { help = "simplicial.panel.run-controls" }
+
+[[step]]
+sleep = 2
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "File" }
+place = "bottom"
+
+[[mark]]
+kind = "number"
+n = 2
+on = { label = "Files" }
+place = "right"
+dx = 8
+
+[[mark]]
+kind = "number"
+n = 3
+on = { label = "View mode" }
+place = "left"
+dx = -6
+
+[[mark]]
+kind = "number"
+n = 4
+on = { label = "Console (Ctrl `)" }
+place = "bottom"
+dy = 11
+
+[[mark]]
+kind = "number"
+n = 5
+on = { css = '[aria-label^="Notifications"]' }
+place = "bottom"
+dy = 11
+
+[[mark]]
+kind = "number"
+n = 6
+on = { label = "Panels: show or hide" }
+place = "bottom"
+dy = 11
+
+[[mark]]
+kind = "number"
+n = 7
+on = { help = "simplicial.panel.station" }
+place = "top-left"
+dx = 238
+dy = 26
+
+[[mark]]
+kind = "number"
+n = 8
+on = { help = "simplicial.panel.flow" }
+place = "top-left"
+dx = 290
+dy = 26
+
+[[mark]]
+kind = "number"
+n = 9
+on = { help = "simplicial.panel.board" }
+place = "top-left"
+dx = 76
+dy = 26
+
+[[mark]]
+kind = "number"
+n = 10
+on = { help = "simplicial.panel.variables" }
+place = "top-left"
+dx = 110
+dy = 26
+
+[[mark]]
+kind = "number"
+n = 11
+on = { help = "simplicial.panel.run-controls" }
+place = "left"
+dx = 188
