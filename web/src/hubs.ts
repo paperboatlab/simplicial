@@ -14,6 +14,7 @@ import {
   type Workspace,
 } from "@paperboatlab/ui/workspace";
 import type { FileEntry, FileOpReason, Stamp, TrashItem } from "@paperboatlab/ui/files";
+import { pbrClient } from "@paperboatlab/ui/pbr";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import { offeredVersion, type Example } from "@paperboatlab/ui";
 import type { StationFlow, StationFlow0, SubsystemFile } from "./protocol.ts";
@@ -61,6 +62,7 @@ export const rootOf = (
           ? { folder: w.root }
           : undefined;
 const key = (r: Root) => r.hub ?? `folder:${r.folder}`;
+export const sameRoot = (a: Root | undefined, b: Root | undefined) => !!a && !!b && key(a) === key(b);
 
 /** One hub as the page's server lists it. */
 export type ServedHub = {
@@ -126,6 +128,9 @@ export const stem = (path: string) => path.slice(path.lastIndexOf("/") + 1).repl
 export const PAGE_SERVER = GUEST ? `hub:${APP_BASE}` : "/";
 const served = (url: string, init?: RequestInit) =>
   serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER);
+
+/** Paperboat's results service, on the hub or folder that is open: every .pbr the page reads or writes. */
+export const resultsService = pbrClient({ base: "/__paperboat/pbr", fetch: (url, init) => served(String(url), init) });
 
 /** A refusal of the engine's as an Error: its words, and its message's id (X-Paperboat-Msg, web/http.cpp's refuse) with
  *  Learn more on its page, which the toast that says it (docs.ts failed) takes. */
