@@ -65,7 +65,7 @@ Paperboat's station host can be newer than the Simplicial it works for. It then 
 
 ## Help ids and messages
 
-Each panel, dialog, block and message has a *help id*. {kbd}`F1` in a panel or on a block, and **Learn more** on a message, open the page of the guide that has the id:
+Each panel, dialog, block and message has a *help id*. {kbd}`F1` with the focus in a panel or on a block, and **Learn more** on a message, open the page of the guide that has the id:
 
 ```text
 https://paperboatlab.org/docs/simplicial/next/help/simplicial.panel.flow.html

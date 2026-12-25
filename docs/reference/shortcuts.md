@@ -116,7 +116,7 @@ When another window comes to the front, the flow lets go of the keys that you st
 | | During a replay | Leaves the replay |
 | {kbd}`F1` | On the Flow, with one block selected | Opens the page of this block in the [[reference/blocks/index\|block reference]] |
 | | In the block library, and in the small search on the canvas | Opens the page of the chosen block |
-| | In a panel or a dialog | Opens its section in [[reference/interface\|Interface]] |
+| | In a dialog, or after a click on a key or a field of a panel | Opens its section in [[reference/interface\|Interface]] |
 | | Elsewhere | Opens this guide |
 
 When several lines fit {kbd}`Esc`, the upper one counts. Press it again for the next: in a subsystem with a block selected, the third {kbd}`Esc` stops the run.
