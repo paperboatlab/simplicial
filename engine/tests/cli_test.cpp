@@ -31,6 +31,7 @@
 #include "../tools/paperboat_tui.hpp"
 #include "stand_in_paperboat.hpp"
 #include <nlohmann/json.hpp>
+#include <toml++/toml.hpp>
 
 using Catch::Matchers::ContainsSubstring;
 namespace core = paperboat::core;
@@ -2984,6 +2985,35 @@ TEST_CASE("every command in the table is in the help menu and the prompt's help"
     INFO("command: " << name);
     CHECK(help.find("  " + name) != std::string::npos);  // a line of the manual starts with it
   }
+}
+
+// `paperboat <name>` runs the words of commands.toml through bin/simplicial as they are typed.
+TEST_CASE("every command commands.toml gives paperboat is one the program knows, and run's --time takes no value") {
+  const fs::path cli = find_cli(), root = tk::find_repo_root();
+  REQUIRE(fs::is_regular_file(cli));
+  std::map<std::string, std::vector<std::string>> known;  // a command, its subcommands
+  for (const auto& c :
+       nlohmann::json::parse(core::ProcessRunner::run_sync({cli.string(), "commands", "--json"}).stdout_text))
+    known[c["name"]] = c.value("subcommands", std::vector<std::string>{});
+  const toml::table file = toml::parse_file((root / "commands.toml").string());
+  const toml::array* commands = file["command"].as_array();
+  REQUIRE(commands);
+  int seen = 0;
+  for (const auto& entry : *commands) {
+    const auto& c = *entry.as_table();
+    const std::string name = c["name"].value_or(""), args = c["args"].value_or("");
+    INFO("command: " << name);
+    ++seen;
+    if (name == "run") CHECK(args.find("--time <") == std::string::npos);
+    // these two bin/simplicial spells itself, as the engine's `stations` and `toolkit list`
+    if (name == "station list" || name == "toolkit blocks") continue;
+    const auto space = name.find(' ');
+    const auto found = known.find(name.substr(0, space));
+    REQUIRE(found != known.end());
+    if (space != std::string::npos)
+      CHECK(std::ranges::find(found->second, name.substr(space + 1)) != found->second.end());
+  }
+  CHECK(seen > 10);
 }
 
 TEST_CASE("the version and the usage paperboat shows name simplicial and every option of a headless run") {

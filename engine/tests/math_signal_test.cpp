@@ -11,6 +11,7 @@
 #include "paperboat/toolkit/registry.hpp"
 
 using namespace paperboat::toolkit;
+using Catch::Matchers::EndsWith;
 using Catch::Matchers::StartsWith;
 using Catch::Matchers::WithinAbs;
 
@@ -85,6 +86,8 @@ TEST_CASE("Boost.Math blocks at the end of their range: an infinity, 0, or a rea
     for (const double u : {0.0, -1.0, -2.0}) {
       INFO("mode " << mode << " at " << u);
       CHECK_THROWS_WITH(y(*make("math/gamma", {{"mode", mode}}), u), StartsWith("gamma: it has no value at u = "));
+      CHECK_THROWS_WITH(y(*make("math/gamma", {{"mode", mode}}), u),
+                        EndsWith(": it needs u that isn't a whole number of 0 or less"));
     }
   CHECK(y(*make("math/gamma", {{"mode", 0.0}}), 200.0) == inf);
 

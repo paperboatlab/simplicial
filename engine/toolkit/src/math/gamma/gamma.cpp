@@ -24,7 +24,7 @@ void add_gamma(Registry& registry) {
                           case 2: y = boost::math::digamma(u, Quiet{}); break;
                           default: y = boost::math::tgamma(u, Quiet{}); break;
                         }
-                        if (no_value(u, y)) throw no_value_at(u, "gamma: it", "nor at any whole number of 0 or less");
+                        if (no_value(u, y)) throw no_value_at(u, "gamma: it", "it needs u that isn't a whole number of 0 or less");
                         return Values{{"y", y}};
                       });
                     },
