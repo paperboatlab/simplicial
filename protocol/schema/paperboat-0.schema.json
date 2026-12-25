@@ -1756,7 +1756,7 @@
         },
         "error": {
           "type": "string",
-          "description": "Why the page can't have the file."
+          "description": "Why the page can't have the file, as a sentence about it (\"it isn't in the station's folder\")."
         }
       },
       "required": ["type", "name"],

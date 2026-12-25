@@ -185,11 +185,11 @@ MeshFiles::Piece MeshFiles::read(const std::string& asked, std::uint64_t at) {
   const std::string name = in_order(asked);
   if (!named(name)) {
     std::lock_guard lock(mutex_);
-    throw std::runtime_error(meshes_.contains(name) ? asked + " is no mesh file: STL, OBJ, PLY, GLB or glTF"
-                                                    : "no mesh of this station is in " + asked);
+    throw std::runtime_error(meshes_.contains(name) ? "it is no mesh file (STL, OBJ, PLY, GLB or glTF)"
+                                                    : "no mesh of this station is in it");
   }
   if (fs::path(name).is_absolute() || name.starts_with(".."))
-    throw std::runtime_error(asked + " is outside the station's folder: a mesh's file has its place in it");
+    throw std::runtime_error("it is outside the station's folder, where a mesh's file has to be");
   try {
     std::ifstream in = files::Beneath::under(dir_, name).read();
     in.seekg(0, std::ios::end);
@@ -204,11 +204,10 @@ MeshFiles::Piece MeshFiles::read(const std::string& asked, std::uint64_t at) {
     }
     return piece;
   } catch (const files::Refused& refused) {
-    throw std::runtime_error(asked + (refused.reason == "link"
-                                          ? " is a link, or in a linked folder: the station's folder must hold the file"
-                                          : " can't be read"));
+    throw std::runtime_error(refused.reason == "link" ? "it is a link, and the station's folder has to hold the file"
+                                                      : "it can't be read");
   } catch (const std::exception&) {
-    throw std::runtime_error(asked + " isn't in the station's folder");
+    throw std::runtime_error("it isn't in the station's folder");
   }
 }
 

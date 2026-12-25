@@ -1153,7 +1153,7 @@ export type ServerMsg =
     at?: number;
     /** The whole file's bytes. Another one than the piece before said: the file was written meanwhile. */
     size?: number;
-    /** Why the page can't have the file. */
+    /** Why the page can't have the file, as a sentence about it ("it isn't in the station's folder"). */
     error?: string;
   };
 

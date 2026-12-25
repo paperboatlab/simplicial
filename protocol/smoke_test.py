@@ -143,7 +143,7 @@ async def mesh_files(ws: ClientConnection, hello: dict, messages: list[dict]) ->
             await send(ws, {"type": "file.get", "name": name, "at": at})
             while (msg := await recv(ws))["type"] != "file":
                 pass
-            check("error" not in msg, f"the mesh {mesh}: {msg.get('error')}")
+            check("error" not in msg, f"the file of the mesh {mesh}, {name}: {msg.get('error')}")
             check(msg["name"] == name and msg["at"] == at and msg["bytes"] > 0, f"the mesh {mesh}: a wrong piece of {name}: {msg}")
             at, size = at + msg["bytes"], msg["size"]
     if named:

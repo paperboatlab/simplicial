@@ -175,7 +175,7 @@ TEST_CASE("a page gets no other file of the station, and none outside its folder
   CHECK(page.file("meshes/arm.stl") == "solid arm");  // the starter's, with no word from the page
 
   for (const char* name : {"station.toml", "meshes/other.stl", "meshes", "", "../outside.stl", "meshes/arm.stl/.."})
-    CHECK_THAT(page.file(name), ContainsSubstring("no mesh of this station is in"));
+    CHECK_THAT(page.file(name), ContainsSubstring("no mesh of this station is in it"));
 
   // named by a mesh: another file of the folder comes, for every page
   Page other(served.port);
@@ -183,16 +183,16 @@ TEST_CASE("a page gets no other file of the station, and none outside its folder
   CHECK(other.file("meshes/other.stl") == "solid other");
 
   page.part_is("station.toml");
-  CHECK_THAT(page.file("station.toml"), ContainsSubstring("is no mesh file"));
+  CHECK_THAT(page.file("station.toml"), ContainsSubstring("it is no mesh file"));
   for (const std::string& name : {std::string("../outside.stl"), (served.dir / "outside.stl").string()}) {
     page.part_is(name);
-    CHECK_THAT(page.file(name), ContainsSubstring("is outside the station's folder"));
+    CHECK_THAT(page.file(name), ContainsSubstring("it is outside the station's folder"));
   }
   page.part_is("meshes/gone.stl");
-  CHECK_THAT(page.file("meshes/gone.stl"), EndsWith("isn't in the station's folder"));
+  CHECK_THAT(page.file("meshes/gone.stl"), EndsWith("it isn't in the station's folder"));
   fs::create_symlink(served.dir / "outside.stl", served.catalog.dir / "meshes/link.stl");
   page.part_is("meshes/link.stl");
-  CHECK_THAT(page.file("meshes/link.stl"), ContainsSubstring("is a link"));
+  CHECK_THAT(page.file("meshes/link.stl"), ContainsSubstring("it is a link"));
 }
 
 TEST_CASE("a page gets the files a mesh file names beside itself") {
