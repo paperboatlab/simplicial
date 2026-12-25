@@ -21,6 +21,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "paperboat/core/sample.hpp"
@@ -29,13 +31,33 @@ namespace paperboat::core {
 
 struct RunDataSource;
 
-inline constexpr std::size_t kKeptRuns = 3;  // the runs a cache keeps: older ones go as a new one starts
+inline constexpr std::size_t kKeptRuns = 3;  // the runs a cache keeps: older ones go as a new one starts (RunHold)
 
 // A shared hub's own folder in Paperboat's cache (PAPERBOAT_SHARE_HOME, from paperboat share); empty outside one.
 std::filesystem::path share_home();
 // Where runs spool: <PAPERBOAT_HOME>/cache/simplicial/runs, and in a shared hub the same under its own folder, so its
 // runs are apart from the host's and counted apart.
 std::filesystem::path results_spool_dir();
+// The folder there of the run whose results have this name (run.finished's results.spool); none for what is no name.
+std::optional<std::filesystem::path> kept_run(std::string_view name);
+
+// A run's folder, held: no program clears it while this lives. Whoever writes, shows or reads the run holds it, any
+// number at once, in any program; a program that ends or crashes lets go. Its folder may be renamed meanwhile.
+class RunHold {
+ public:
+  RunHold() = default;  // holds none
+  explicit RunHold(const std::filesystem::path& folder);
+  RunHold(RunHold&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
+  RunHold& operator=(RunHold&& other) noexcept {
+    std::swap(fd_, other.fd_);
+    return *this;
+  }
+  ~RunHold();
+
+ private:
+  int fd_ = -1;
+};
+
 // PAPERBOAT_RESULTS, the file `--results` asks for (absolute), when the CLI gave one.
 std::optional<std::filesystem::path> results_target_from_env();
 // The station's module, as a run reports it in [[component]]: the --module this process was started with (Paperboat's
