@@ -14,6 +14,8 @@ Write a note on the canvas.
 
 The Note block holds a text for whoever reads the flow: what a part is for, where a value comes from, what still has to be done. It has no ports, and a run passes over it.
 
+On the canvas the block is its text, on as many lines as it needs. Double-click it, or select it and press {kbd}`Enter`, and write. {kbd}`Esc` leaves the text as it was.
+
 ## Examples
 
 ### Say what a flow shows

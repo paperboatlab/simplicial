@@ -4,7 +4,7 @@ import { Icon } from "@paperboatlab/ui";
 import { BlockIcon, Glyph, captionValue, inForm, PlateValue, plateValue } from "@paperboatlab/ui/canvas";
 import { useEffect } from "react";
 import type { BlockDef, ParamValue, PortDef } from "../protocol.ts";
-import { SAMPLE_VALUE } from "./drawn.ts";
+import { NOTE, SAMPLE_VALUE } from "./drawn.ts";
 
 const PLATE = { w: 64, h: 56 };
 /** A sign's own box in the plate, as the canvas has it; a kind's icon stands in one too. */
@@ -65,6 +65,7 @@ export function ChosenPage({ id, onChosen }: { id?: string; onChosen: (id?: stri
 /** The block with its ports by name, as it lands on the canvas. */
 export function BlockDrawing({ def: given, params }: Drawn) {
   const def = inForm(given, params ?? {});
+  if (def.type === NOTE) return <span className="flow-note">{String(valuesOf(def, params).text)}</span>;
   const w = PLATE.w * (def.view?.icon?.w ?? 1);
   // an icon is as large as the plate, a sign has a box of its own in it
   const box = def.view?.icon ? { w, h: PLATE.h } : SIGN;

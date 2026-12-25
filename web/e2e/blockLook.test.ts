@@ -284,10 +284,11 @@ function faint(keys: string[], theme: string): string[] {
 
 /** Run in the page: what is cut or misplaced in quick add's drawing of the picked block, in words. */
 function cutDrawing(key: string): string[] {
+  if (key === "base/comment")
+    return document.querySelector(".search-help .flow-note")?.textContent ? [] : [`${key}, in quick add: no text`];
   const drawing = document.querySelector<SVGSVGElement>(".search-help .block-drawing");
   if (!drawing) return [`${key}: no drawing in quick add`];
-  // a Note is its text alone; any other block has a sign, not its kind's
-  if (drawing.querySelector(".pb-icon") && key !== "base/comment") return [`${key}, in quick add: no sign of its own`];
+  if (drawing.querySelector(".pb-icon")) return [`${key}, in quick add: no sign of its own`];
   const [all, plate] = [drawing, drawing.querySelector(":scope > rect")!].map((e) => e.getBoundingClientRect());
   const out: string[] = [];
   const past = (r: DOMRect, b: DOMRect) =>

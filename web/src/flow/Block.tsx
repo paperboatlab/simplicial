@@ -1,7 +1,8 @@
 // A block on the Flow canvas, drawn with the kit's faces (@paperboatlab/ui/canvas): everything it shows comes
 // from the station's BlockDef. A block with a plate (`view.compact` or an icon) draws as the plate; double-click
 // floats its card over it, and the card's unfold key puts the card on the canvas instead (`unfolded`, saved),
-// making room for it. Other blocks are always their card. In and Out blocks are the pills of a group's ports.
+// making room for it. Other blocks are always their card. In and Out blocks are the pills of a group's ports, and a
+// Note is its text (Note.tsx).
 import { formatNumber, Key } from "@paperboatlab/ui";
 import {
   BlockCard,
@@ -26,6 +27,7 @@ import { hasOwnParams, toForm } from "./forms.ts";
 import { ConnectorsContext, IconWires, Latest, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
+import { isNote, Note } from "./Note.tsx";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
 import { ParamRow, PortsRow } from "./ParamRow.tsx";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
@@ -43,6 +45,7 @@ const saysLatest = (icon: IconDef | undefined) =>
 export function Block(props: NodeProps<BlockNode>) {
   const { data } = props;
   if (isPortType(data.def.type)) return <PortPill {...props} />;
+  if (isNote(data)) return <Note {...props} />;
   return saysLatest(data.def.view?.icon) ? <LiveFace {...props} /> : <BlockFace {...props} />;
 }
 
