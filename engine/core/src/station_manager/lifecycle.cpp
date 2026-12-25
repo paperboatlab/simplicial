@@ -115,6 +115,16 @@ fs::path StationManager::resolve_station_dir(const fs::path& path_or_domain) {
   for (const fs::path& c : {ub_dir / name, fs::current_path().parent_path() / name}) {
     if (is_valid_station_dir(c)) return c;
   }
+  // One whose station.toml is refused has no name to be found by: a folder <name>-<version> still is, so that what
+  // runs it says why.
+  std::error_code ec;
+  for (const auto& entry : fs::directory_iterator(ub_dir, ec)) {
+    const std::string folder = entry.path().filename().string();
+    if (folder.starts_with(name + "-") && folder.size() > name.size() + 1 &&
+        folder.find_first_not_of("0123456789.", name.size() + 1) == std::string::npos &&
+        is_valid_station_dir(entry.path()))
+      return entry.path();
+  }
 
   // An installed toolkit's examples (toolkit_examples): `ocv-01`, `ocv-1` and the full name find the same folder.
   std::string prefix = name;

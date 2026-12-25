@@ -771,7 +771,7 @@ TEST_CASE("a station's name means its highest unpacked version, then the last un
   const auto unpacked = [&](const std::string& folder, const std::string& version, int ago) {
     fs::create_directories(stations / folder);
     std::ofstream(stations / folder / "station.toml")
-        << "[station]\nname = \"tank\"\nversion = \"" << version << "\"\nlanguage = \"python\"\n";
+        << "[station]\nformat = 0\nname = \"tank\"\nversion = \"" << version << "\"\nlanguage = \"python\"\n";
     std::ofstream(stations / folder / "station.py") << "";
     std::ofstream(stations / folder / ".pst-stamp.json") << "{}";
     fs::last_write_time(stations / folder / ".pst-stamp.json",
@@ -804,6 +804,12 @@ TEST_CASE("a station's name means its highest unpacked version, then the last un
   const auto tank = std::ranges::find_if(list, [](const auto& s) { return s["name"] == "tank"; });
   REQUIRE(tank != list.end());
   CHECK(fs::path((*tank)["dir"].template get<std::string>()).filename() == "tank-again");
+  // one whose station.toml is refused has no name to be found by: its folder still is, so that the refusal gets said
+  fs::create_directories(stations / "vat-0.1.0");
+  std::ofstream(stations / "vat-0.1.0" / "station.toml") << "[station]\nname = \"vat\"\nlanguage = \"python\"\n";
+  std::ofstream(stations / "vat-0.1.0" / "station.py") << "";
+  r = ask({"build", "vat"});
+  CHECK_THAT(r.stdout_text, ContainsSubstring("vat-0.1.0 is a Python station"));
   fs::remove_all(root, ec);
 }
 
