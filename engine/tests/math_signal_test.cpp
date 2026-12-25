@@ -74,3 +74,22 @@ TEST_CASE("signal/fft names the strongest frequency") {
   CHECK_THAT((*magnitude)[bin], WithinAbs(1.0, 1e-9));
   CHECK_THAT((*magnitude)[bin + 1], WithinAbs(0.0, 1e-9));
 }
+
+TEST_CASE("signal/fft names a wave's frequency over a mean stronger than it, with every window") {
+  constexpr double kRate = 64.0;
+  for (const double window : {0.0, 1.0, 2.0}) {
+    INFO("window " << window);
+    const auto peak = [&](double mean, double amplitude) {
+      auto b = make("signal/fft", {{"size", 2.0}, {"window", window}, {"rate", kRate}});
+      Values out;
+      for (int i = 0; i < 300; ++i)
+        out = b->step(Context{}, {{"u", mean + amplitude * std::sin(2.0 * std::numbers::pi * 5.0 * i / kRate)}});
+      CHECK_THAT((*get_vector(out, "magnitude"))[0], WithinAbs(std::abs(mean), 1e-3));  // it stays there, at 0 Hz
+      return get_or(out, "peak_hz");
+    };
+    CHECK(peak(10.0, 1.0) == 5.0);
+    CHECK(peak(-3.0, 0.1) == 5.0);
+    CHECK(peak(0.1, 0.0) == 0.0);  // a constant has none
+    CHECK(peak(0.0, 0.0) == 0.0);
+  }
+}
