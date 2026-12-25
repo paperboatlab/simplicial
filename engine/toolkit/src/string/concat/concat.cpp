@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common.hpp"
@@ -19,11 +20,12 @@ class Concat final : public Block {
 
   Values step(const Context&, const Values& in) override {
     std::string out;
+    bool first = true;
     for (int i = 0; i < count_; ++i) {
       std::string id(1, static_cast<char>('a' + i));
       auto it = in.find(id);
       if (it != in.end()) {
-        if (i > 0 && !separator_.empty()) out += separator_;
+        if (!std::exchange(first, false)) out += separator_;  // between two that are wired
         out += value_to_text(it->second);
       }
     }

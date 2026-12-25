@@ -2,7 +2,7 @@
 // other, groups included, and new blocks placed on the level that is open.
 
 import { absolute, frameAround, isFrame, ordered, STORY_DEF, toGroups } from "./groups.ts";
-import type { BlockDef, FlowType, Graph } from "../protocol.ts";
+import type { BlockDef, FlowType, Graph, ParamValue } from "../protocol.ts";
 import type { LinkedGroup } from "./pssLinks.ts";
 import {
   freeId,
@@ -14,6 +14,7 @@ import {
   portType,
   viewFromGraph,
   viewToGraph,
+  type BlockNode,
   type FlowNode,
   type Wire,
 } from "./flowModel.ts";
@@ -80,6 +81,13 @@ export function fromGraph(graph: Graph, blocks: BlockDef[]): { nodes: FlowNode[]
   return { nodes: ordered(all), edges };
 }
 
+/** A block's params as the graph has them: a switch that adds ports (`if`), off as by default, isn't written, so a flow that doesn't use it stays as it was. */
+function written({ def, params }: BlockNode["data"]): Record<string, ParamValue> {
+  const byDefault = (id: string) => def.params.find((p) => p.id === id)?.default;
+  const off = [...def.inputs, ...def.outputs].flatMap((p) => (p.if && !params[p.if] && !byDefault(p.if) ? [p.if] : []));
+  return off.length > 0 ? Object.fromEntries(Object.entries(params).filter(([id]) => !off.includes(id))) : params;
+}
+
 /** The canvas as the wire graph; `flow`: the sheet's flow type, if one was chosen (#9). */
 export function toGraph(nodes: FlowNode[], edges: Wire[], flow?: FlowType | null): Graph {
   const groups = toGroups(nodes);
@@ -88,7 +96,7 @@ export function toGraph(nodes: FlowNode[], edges: Wire[], flow?: FlowType | null
     nodes: nodes.filter(isBlock).map((n) => ({
       id: n.id,
       type: n.data.def.type,
-      params: n.data.params,
+      params: written(n.data),
       ...viewToGraph(n.data),
     })),
     edges: edges.map((e) => ({ from: [e.source, e.sourceHandle ?? ""], to: [e.target, e.targetHandle ?? ""] })),

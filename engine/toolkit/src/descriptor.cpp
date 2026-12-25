@@ -986,6 +986,7 @@ std::string catalog_message(const Catalog& catalog, int indent) {
       if (!p.unit.empty()) port["unit"] = p.unit;
       if (p.dimension) port["dimension"] = *p.dimension;
       if (p.broadcast) port["broadcast"] = true;
+      if (!p.if_param.empty()) port["if"] = p.if_param;
       if (!p.components.empty()) {
         json components = json::array();
         for (const auto& component : p.components) {

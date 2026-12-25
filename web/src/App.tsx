@@ -56,6 +56,7 @@ import { canonical } from "./flow/liveGraph.ts";
 import { useLiveFlow } from "./flow/liveFlow.ts";
 import { engineListen, forGuest, makeMachine } from "./engineNotices.ts";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
+import { shown as shownPorts } from "@paperboatlab/ui/canvas";
 import {
   Morph,
   ServerGone,
@@ -1879,7 +1880,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       window.setTimeout(() => addInMiddle(b), 520);
     },
     lock,
-    drawn: (b) => ({ glyph: <BlockMark def={b} />, drawing: () => <BlockDrawing def={b} /> }),
+    drawn: (b) => ({ glyph: <BlockMark def={b} />, drawing: () => <BlockDrawing def={shownPorts(b, {})} /> }),
   });
   // Ctrl K lists stations from this station's local catalogue or the shared hub's running stations and visible packages.
   const chooseStation = (station: Found) =>

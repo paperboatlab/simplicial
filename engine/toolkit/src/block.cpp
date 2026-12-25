@@ -279,6 +279,13 @@ BlockDef with_dynamic_ports(const BlockDef& def, const Values& params, const Con
   if (def.ports_from == "names") name_ports(def, text, def.ports_from, out.inputs, out.outputs);
   else if (!def.ports_from.empty()) out = with_ports_from(out, params, text);
   if (!def.series_from.empty()) series_ports(def, text, out);
+  const auto off = [&](const PortDef& port) {
+    if (port.if_param.empty()) return false;
+    const auto param = std::ranges::find(def.params, port.if_param, &ParamDef::id);
+    return get_or(params, port.if_param, param == def.params.end() ? 0.0 : param->default_value) == 0;
+  };
+  std::erase_if(out.inputs, off);
+  std::erase_if(out.outputs, off);
   return out;
 }
 
