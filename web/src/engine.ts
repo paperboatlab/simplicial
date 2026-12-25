@@ -4,7 +4,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { PAGE_SERVER, GUEST } from "./hubs.ts";
 import { TraceStore } from "./traces.ts";
 import { runRouter } from "./flowRuns.ts";
-import { ReplayStore, runSpan, type Playback, type ReplayRecord, type ReplayState } from "./replay.ts";
+import { ReplayStore, runSpan, type Playback, type ReplayState } from "./replay.ts";
 import { type FilePiece, filePiece, type StationFiles, stationFiles, stationMeshes } from "./stationFiles.ts";
 import type {
   AnalysisDef,
@@ -310,8 +310,7 @@ export type ReplayAction =
   | { type: "replay.play"; playing: boolean }
   | { type: "replay.speed"; speed: number }
   | { type: "replay.loop"; loop: boolean }
-  | { type: "replay.advance"; dt: number }
-  | { type: "replay.load"; record: ReplayRecord };
+  | { type: "replay.advance"; dt: number };
 
 /** A flow file opened from File › Open, its overrides applied (project.ts): the page's own, not the station's. `key`:
  *  which flow it is (flowRuns.ts). `named`: what the station knows it by (graph.run's flow_file), "" for one that isn't
@@ -749,37 +748,6 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     const time = clampTime(ahead, from, to);
     return { ...s, replay: { ...s.replay, time, playing: time < to } };
   },
-  "replay.load": (s, m) => {
-    // A saved run takes the place of this session's history, and opens at its end.
-    // A record with no signals (a flow with no Scope, #289) leaves no samples of the last run behind.
-    if (m.record.channels?.length) s.traces.load(m.record.channels);
-    else {
-      s.traces.clear();
-      for (const one of m.record.signals ?? []) s.traces.add(one);
-    }
-    s.sceneHistory.reset(m.record.scene?.base ?? {});
-    for (const frame of m.record.scene?.frames ?? []) s.sceneHistory.add(frame.t, frame.entities);
-    // a record that thinned says so (#289): the notch's ⋯ tells it as it would have for the run
-    s.sceneHistory.thinned = Math.max(s.sceneHistory.thinned, m.record.scene?.thinned ?? 1);
-    const span = runSpan(s.traces, s.sceneHistory);
-    if (!span) return s;
-    const [from, to] = span;
-    const said = m.record.run?.status;
-    const status: RunState["status"] = said === "failed" || said === "cancelled" ? said : "done";
-    const run: RunState = {
-      id: m.record.run?.id ?? "record",
-      progress: 1,
-      status,
-      startedAt: m.record.run?.started,
-      simTime: to,
-    };
-    return {
-      ...s,
-      run,
-      replay: { active: true, playing: false, time: to, from, to },
-      traceVersion: s.traceVersion + 1,
-    };
-  },
 };
 
 export function reduce(s: EngineState, m: Action): EngineState {
@@ -1091,7 +1059,6 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
     play: (playing: boolean) => dispatch({ type: "replay.play", playing }),
     speed: (speed: number) => dispatch({ type: "replay.speed", speed }),
     loop: (loop: boolean) => dispatch({ type: "replay.loop", loop }),
-    load: (record: ReplayRecord) => dispatch({ type: "replay.load", record }),
   };
 
   return { state, send, subscribe, log, replay, open, rename };
