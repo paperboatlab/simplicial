@@ -8,6 +8,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | --- | --- |
 | The first start of a station takes minutes | Paperboat downloads Python or Julia, or the container that compiles C++. This happens once. **Show log** says what the station waits for. |
 | A station doesn't start | The waiting page says why. Press **Show log** for the details, put the cause right and press **Retry**. **Open without a station** shows the flow meanwhile. |
+| *the python runtime didn't start: …*, or the same with *julia* | Paperboat couldn't start Python or Julia, so none of the station's code has run. The reason stands at the end of the message. `paperboat runtime list` in a terminal shows what they run with, which is Podman, Docker or your own installation (*native*), and what is wrong with it. Put that right and press **Retry**. |
 | *This station waits for you to start it* | It is code that you haven't started before, or that has changed since. Press **Start station** if you trust it: [[concepts/trust-and-starting-stations\|Trust and starting stations]]. |
 | *nothing draws "dock", take the line out*, or a C++ station that no longer compiles | The station uses something that older versions had. [[release-notes#what-is-gone-in-0150\|What is gone in 0.15.0]] says what to write in its place. |
 | On a Mac, no Python or Julia station starts | Podman needs a virtual machine. Press **Make the machine** on the notification, or run `paperboat runtime machine init` in a terminal, once. |

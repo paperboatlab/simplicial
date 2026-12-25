@@ -121,7 +121,7 @@ Two blocks say more on the canvas itself. A [[reference/blocks/board/display|Dis
 | The kind (2) | What the block is: *source*, *fn* for a function, *monitor*, *step*, *linked* for the block of a station object. It also says *running*, *missing*, *// commented* or *// bypass* |
 | **unfold**, **fold** (3) | Puts the card on the canvas in place of the plate, and back. Blocks that it would cover move aside |
 | A param (4) | Its name, its value and its unit. Type a number, the name of a variable, or a formula. It counts when you press {kbd}`Enter` or click outside the card, and {kbd}`Esc` leaves the value as it was. The same goes for a matrix, and for a text that makes the ports of the block, such as the signs of a [[reference/blocks/math/sum\|Sum]]. Any other text counts with each letter you type |
-| The name of a variable in a param (5) | An outline marks it, and the value of the variable stands beside it. In a number or a matrix, type a value over the name. In a text, a switch or a choice, click the name for two keys: **Show** leads to the variable in the **Variables** card, or to the subsystem whose parameter it is. **Unbind** takes the name out and keeps the value that it has now |
+| The name of a variable in a param (5) | An outline marks it, and the value of the variable stands beside it. In a number or a matrix, type a value over the name. In a text, a switch or a choice, click the name for two keys: **Show** leads to the variable in the **Variables** card, or to the subsystem whose parameter it is. **Unbind** takes the name out and keeps the value that it has now. It is grey when there is no value that fits |
 
 ## Board
 

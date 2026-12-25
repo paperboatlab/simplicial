@@ -22,7 +22,7 @@ The pole in the view leans further at once. Run the flow with {kbd}`Ctrl R`: to 
 
 With `theta0` at `0.6` the rail is too short: after 0.8 s the cart hits its end, and the pole falls over.
 
-A dot beside a property says that your flow changed it. Point at the dot to read the station's own value, and press it to go back to that value.
+A dot beside a property says that your flow changed it. Point at the dot to read the station's own value, and press it to go back to that value. To go back to any other value, or to the name of a variable, type it again. {kbd}`Ctrl Z` can't take back a change on this page. If you press it here, it takes back your last change on the Flow, and you don't see that.
 
 The field of `pole_length` shows a name, because the property takes its value from a [[guides/write/use-variables|variable]]. Change it under **Variables**, where the blocks of the flow can use it too. You can give a property a variable yourself, in the same way as a param of a block: type the name of the variable in place of the number. In a property with a text or a choice, a click on the name offers **Show**, which leads to the variable, and **Unbind**, which puts its value in place of the name.
 

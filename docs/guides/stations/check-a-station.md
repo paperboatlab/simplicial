@@ -80,6 +80,7 @@ The check can't know which of the two is right. If the new level is what you wan
 | *the station said nothing for 20 s* | The code of a block doesn't come back, for example from an endless loop or from a file that it waits for. |
 | *the file of the mesh pendulum/arm, meshes/arm.stl: it isn't in the station's folder*, or *it is damaged or cut off* | The station draws a part from a file that isn't there or can't be read. [[guides/stations/draw-a-cad-part#keep-the-files-in-the-station\|Draw a CAD part]] says where it has to lie. Export a damaged one again. |
 | *waiting for the python runtime: Paperboat is downloading its image* | The station needs a Python or Julia that isn't on this computer yet. The check goes on when it is there. |
+| *the python runtime didn't start: …* | Paperboat couldn't start Python or Julia, so none of your code has run. [[troubleshooting#stations\|Troubleshooting]] says what to look at. |
 | *no python3 was found* | The last two stages need Python 3 on your computer. Install it. |
 | *station failed to start* | Start the station with `paperboat run tank`. The terminal says more. |
 

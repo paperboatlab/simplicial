@@ -70,7 +70,8 @@ While Julix, our Julia workspace, runs on the same computer, its variables appea
 | Problem | Cause and fix |
 | --- | --- |
 | **Variable** is grey | The flow runs: *Wait for the run to end*. |
-| The run fails with *unknown variable "kp"* | A param or a formula uses a name that no variable has. Add the variable, or type a number. |
+| The run fails with *unknown variable "kp"* | A param or a formula uses a name that no variable has. In a number or a formula, type a value over the name. After that you can add the variable again and type its name: a new variable can't take a name while something still uses it. For a text, a switch or a choice, see the next row. |
+| **Unbind** is grey | Point at it to read why. With *… doesn't fit here*, press **Show** and give the variable a value that the param takes. With *There's no variable …*, {kbd}`Ctrl Z` brings back a variable that you have just removed. In any other case, put a new block in place of this one. |
 | The run fails with *variables loop: a → b → a* | Two formulas use each other. Give one of them a value. |
 
 ## See also
