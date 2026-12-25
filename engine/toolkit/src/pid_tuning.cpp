@@ -687,15 +687,16 @@ PidTuning tune_pid(const LoopPlant& plant, const std::optional<PidGains>& now, c
     tuned = gains_near(plant, ask, pid.n, share, *w);
   }
 
-  // The jump asked for, else half of what the limits can hold; the load a tenth of the limits' range, and never more than
-  // half of what they leave, else half of what the PID gives to hold the jump. All from the plant and the limits, so the
-  // picture keeps its scale while the gains change.
+  // The jump asked for, else about as far as asked, else half of what the limits can hold. The load: a tenth of the
+  // limits' range, and never more than half of what they leave, else half of what the PID gives to hold the jump. All
+  // from the plant and the limits, so the picture keeps its scale while the gains change.
   const bool holds = plant.den.back() != 0.0 && plant.num.back() != 0.0;  // a jump takes a steady output
   const double gain = holds ? plant.num.back() / plant.den.back() : 0.0, sign = sign_of(plant);
   out.step = ask.step.value_or(0.0);
   if (out.step == 0.0 || !std::isfinite(out.step)) {
     const double most = !pid.limited() || !holds ? 0.0 : gain * (gain > 0 ? pid.u_max : pid.u_min) / 2.0;
-    out.step = most > 0 ? round_number(most) : 1.0;
+    const double far = ask.about <= 0 ? most : most > 0 ? std::clamp(ask.about, most / 50.0, most) : ask.about;
+    out.step = far > 0 ? round_number(far) : 1.0;
   }
   const double up = out.step < 0 ? -sign : sign;  // which way the PID goes to answer the jump, and the load
   const double held = holds ? out.step / gain : 0.0;

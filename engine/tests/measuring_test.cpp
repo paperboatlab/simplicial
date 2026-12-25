@@ -361,9 +361,9 @@ TEST_CASE("a measured plant's answers start where it stood, its PID's limits as 
                        {"plant", plant}},
                       station(), nullptr, nullptr);
   };
-  // it stands where the flow's jump of 50 brought it: half of what is left to its limit, not 50 more
-  const json there = asked(0, 100, 50, {{"around", 50.0}, {"held", 60.0}}), rest = asked(-60, 40, 20, json::object());
-  CHECK(there["step"] == 20);
+  // it stands where the flow's jump of 50 brought it: about a quarter of that again, not 50 more
+  const json there = asked(0, 100, 50, {{"around", 50.0}, {"held", 60.0}}), rest = asked(-60, 40, 10, json::object());
+  CHECK(there["step"] == 10);
   CHECK(there["now"]["gains"] == rest["now"]["gains"]);
   CHECK(there["now"]["rise_time"] == rest["now"]["rise_time"]);
   CHECK(there["step"] == rest["step"]);
@@ -542,7 +542,7 @@ TEST_CASE(
   const json tuned = core::tune(request, rig, nullptr, nullptr);
   INFO(tuned.dump().substr(0, 600));
   CHECK(tuned["new"]["stable"] == true);
-  CHECK(tuned["step"] == 3.0);  // half of what its 0…10 leave above the 2 it gives (the plant's gain is 1)
+  CHECK_THAT(tuned["step"].get<double>(), WithinAbs(0.45, 0.06));  // about a quarter of the 2 it stands at
   // a plant that isn't one is refused in words
   request["plant"] = {{"num", {0}}, {"den", {1, 1}}, {"delay", 0}};
   CHECK_THAT(core::tune(request, rig, nullptr, nullptr).value("error", ""),

@@ -446,7 +446,8 @@ json tune(const json& msg, const Station& cfg, const json& station, const json& 
     ask.kind = kind == "PID" ? toolkit::PidKind::PID : kind == "PD" ? toolkit::PidKind::PD : toolkit::PidKind::PI;
     if (msg.contains("crossover")) ask.crossover = msg.at("crossover").get<double>();
     if (given && msg.at("plant").contains("speed")) ask.otherwise = msg.at("plant").at("speed").get<double>();
-    // The flow's own jump, from rest. Where a measured plant stood, that jump is over: one the PID's limits have room for.
+    // The flow's own jump, from rest. Where a measured plant stood, that jump is over: a quarter of the way it had come,
+    // as its model is known only near there.
     const bool from_rest = !given || !msg.at("plant").contains("held");
     if (from_rest && compared.outer.empty() && !compared.set_points.empty()) {
       ask.step = 0.0;
@@ -459,6 +460,7 @@ json tune(const json& msg, const Station& cfg, const json& station, const json& 
         *ask.step += gain * comes->jump;
       }
     }
+    if (!from_rest) ask.about = std::abs(rest.first * compared.scale) / 4.0;
     out["kind"] = kind;
     const toolkit::PidTuning tuning = toolkit::tune_pid(plant, now, settings, ask);
     out["step"] = tuning.step / compared.scale, out["load"] = tuning.load, out["load_at"] = tuning.load_at;

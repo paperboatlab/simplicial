@@ -66,6 +66,7 @@ struct PidAsk {
       {};  // rad/s, for a plant without a speed of its own (an integrator) in a loop without
   double phase_margin = 60.0;            // degrees
   std::optional<double> step = {};       // the jump of the set point; none, or 0: one the PID's limits have room for
+  double about = 0.0;  // about how far, for a jump that is picked; 0: half of what the limits can hold
 };
 
 // How good a loop is. A number it doesn't have (no −180° to have a gain margin at, never at 90 %, a loop that isn't
