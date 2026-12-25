@@ -2643,7 +2643,7 @@ TEST_CASE("paperboat open validates project file and station") {
   // what only a headless run does is refused without --run, not dropped
   const auto unrun = core::ProcessRunner::run_sync({cli.string(), "open", "x.psf", "--record", "runs"});
   CHECK(unrun.exit_code == 2);
-  CHECK(unrun.stderr_text.starts_with("error: --record and --no-build go with --run"));
+  CHECK(unrun.stderr_text.starts_with("error: --record, --no-build and --var go with --run"));
   // the usage names what open takes
   const auto usage = core::ProcessRunner::run_sync({cli.string(), "open"});
   CHECK(usage.exit_code == 2);
@@ -2690,6 +2690,27 @@ TEST_CASE("paperboat open validates project file and station") {
   std::getline(seen, record_seen);
   CHECK(record_seen == fs::absolute(record_dir).lexically_normal().string());
   CHECK(fs::is_directory(record_dir));
+
+  // --var is the station's to set over the flow's variables, and to refuse; one that is no name=value is refused here
+  script("for a; do printf '%s ' \"$a\"; done > seen.txt\necho '--var gian: no such variable (gain?)' >&2\nexit 2");
+  for (const std::vector<std::string>& verb : {std::vector<std::string>{"run"}, {"open", "--run"}}) {
+    std::vector<std::string> args{cli.string()};
+    args.insert(args.end(), verb.begin(), verb.end());
+    args.insert(args.end(), {valid_proj.string(), "--no-build", "--var", "gian=3", "--port",
+                             std::to_string(core::StationManager::find_free_port(23000, 23999))});
+    const auto with_var = core::ProcessRunner::run_sync(args);
+    INFO(with_var.stdout_text << with_var.stderr_text);
+    CHECK(with_var.exit_code == 2);
+    CHECK(with_var.stderr_text.find("--var gian: no such variable (gain?)") != std::string::npos);
+    std::ifstream given(station_dir / "seen.txt");
+    std::string line;
+    std::getline(given, line);
+    CHECK(line.find("--var gian=3") != std::string::npos);
+  }
+  const auto no_value =
+      core::ProcessRunner::run_sync({cli.string(), "run", valid_proj.string(), "--no-build", "--var", "gain"});
+  CHECK(no_value.exit_code == 2);
+  CHECK(no_value.stderr_text == "error: --var takes name=value, not gain\n");
 
   // --results is handed to the station as PAPERBOAT_RESULTS (simplicial#465), and `run <flow.psf>` runs it headless;
   // a run that never ends can't write one
