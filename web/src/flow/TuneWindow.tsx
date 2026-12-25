@@ -35,6 +35,7 @@ import {
   changes,
   type Kind,
   labelsOf,
+  outputsShown,
   padded,
   placeIn,
   plantText,
@@ -717,7 +718,7 @@ function Loops({ s, id, limits }: { s: TuneState; id: string; limits: number[] }
     most = Math.max(around, target) + 1.5 * Math.abs(step);
   const y = axisFor([around, target, ...loops.flatMap((l) => near(l.y, least, most))], 4, kept.current.y, 0.2);
   // a limit shows once the PID gives more than half of the way to it
-  const us = loops.flatMap((l) => l.u);
+  const us = outputsShown(loops, held);
   const reached = limits.filter((l) => us.some((u) => (u - held) / (l - held) > 0.5));
   const own = axisFor([held, ...us, ...reached], 2, kept.current.u);
   kept.current = { y, u: own };

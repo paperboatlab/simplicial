@@ -9,6 +9,7 @@ import {
   changes,
   isPid,
   keptAt,
+  outputsShown,
   ownSpeed,
   padded,
   placeIn,
@@ -207,6 +208,15 @@ test("an axis has round ticks and stands still while its data stay in it", () =>
   assert.equal(swingSpan(1, 0), 2);
   assert.equal(swingSpan(1.9, 2), 2);
   assert.equal(swingSpan(2.1, 2), 4);
+});
+
+test("a loop that runs away doesn't flatten the other one's output", () => {
+  const calm = loop(gains(1), { stable: true, u: [0, 4, 2] });
+  const runs = loop(gains(9), { stable: false, u: [0, 900, -1e6] });
+  const shown = outputsShown([runs, calm], 0);
+  assert.ok(Math.max(...shown) <= 8 && Math.min(...shown) >= -4, String(shown));
+  assert.deepEqual(outputsShown([calm], 0), [0, 4, 2]);
+  assert.deepEqual(outputsShown([runs], 0), runs.u, "nothing calm to keep in sight");
 });
 
 // ── what Apply writes ──

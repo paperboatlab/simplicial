@@ -228,6 +228,17 @@ export function changes(now: Gains | undefined, tuned: Gains | undefined) {
 // ── its plots ──
 
 export type Axis = { lim: [number, number]; ticks: number[] };
+/** The PID's outputs that the lower plot makes room for: the stable loops', and of one that runs away no more than half
+ *  their span beyond them, so that it doesn't leave them flat. */
+export function outputsShown(loops: TunedLoop[], held: number): number[] {
+  const all = loops.flatMap((l) => l.u);
+  const calm = loops.filter((l) => l.stable).flatMap((l) => l.u);
+  if (!calm.length) return all;
+  const lo = Math.min(held, ...calm),
+    hi = Math.max(held, ...calm),
+    room = 0.5 * (hi - lo || Math.abs(hi) || 1);
+  return all.map((u) => Math.min(hi + room, Math.max(lo - room, u)));
+}
 /** Round numbers from `lo` to `hi`, about `count` of them. */
 export function ticksIn(lo: number, hi: number, count: number): number[] {
   const raw = (hi - lo) / count,
