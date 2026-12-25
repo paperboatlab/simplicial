@@ -325,8 +325,10 @@ export type Station = {
   objects: StationObject[];
 };
 
-/** A toolkit a package change installed, updated or removed (paperboat#258). */
+/** A toolkit, or a package's subsystems, that a package change installed, updated or removed (paperboat#258). */
 export type ToolkitChange = {
+  /** The add-on's kind: toolkit, or subsystem-library (.pss files for the block library). */
+  kind: string;
   name: string;
   version: string;
 };
@@ -1106,9 +1108,9 @@ export type ServerMsg =
     toolkits: ToolkitStatus[];
     /** What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart. Absent: an install or removal this station ran. */
     changed?: {
-      /** The toolkits installed or updated, each at its new version. */
+      /** The toolkits, and the packages' subsystems, installed or updated, each at its new version. */
       added: ToolkitChange[];
-      /** The toolkits removed. */
+      /** The toolkits, and the packages' subsystems, removed. */
       removed: ToolkitChange[];
       /** The Paperboat package that brought the change: name, version (empty when removed), was (empty when newly installed). */
       package: {

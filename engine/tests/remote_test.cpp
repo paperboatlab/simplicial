@@ -432,11 +432,17 @@ TEST_CASE("a package change: the toolkits it changed, by whom; any other change 
       {"packages", {{{"name", "control"}, {"version", "0.3.1"}, {"was", "0.3.0"}}}}};
   const auto c = toolkit_change(changed, {"toolkit"});
   REQUIRE(c);
-  CHECK(*c == json{{"added", {{{"name", "control"}, {"version", "0.3.1"}}}},
+  CHECK(*c == json{{"added", {{{"kind", "toolkit"}, {"name", "control"}, {"version", "0.3.1"}}}},
                    {"removed", json::array()},
                    {"package", {{"name", "control"}, {"version", "0.3.1"}, {"was", "0.3.0"}}},
                    {"from", "launcher"}});
   CHECK_FALSE(toolkit_change(changed, {"modelica-library"}));  // no kind of ours
+  // a package's subsystems are no toolkit: the page tells the two apart by their kind
+  json subsystems = changed;
+  subsystems["added"][1]["kind"] = "subsystem-library";
+  const auto s = toolkit_change(subsystems, {"toolkit", "subsystem-library"});
+  REQUIRE(s);
+  CHECK((*s)["added"] == json::array({{{"kind", "subsystem-library"}, {"name", "control"}, {"version", "0.3.1"}}}));
   json julia_only = changed;
   julia_only["added"].erase(1);
   CHECK_FALSE(toolkit_change(julia_only, {"toolkit"}));  // its kinds name toolkit, but none came or went

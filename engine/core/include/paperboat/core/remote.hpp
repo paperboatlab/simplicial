@@ -83,8 +83,8 @@ int host_remote_station(const std::filesystem::path& dir, int argc, char** argv,
 // wherever it was made. The kinds Simplicial uses: PAPERBOAT_USES (`paperboat app open` sets it from apps.toml and
 // addons.toml), else "toolkit".
 std::vector<std::string> used_kinds();
-// What a `packages.changed` changed of `kinds` (paperboat's eventForApp rule), else nothing: {added: [{name,
-// version}], removed: [...], package: {name, version, was} or null, from}. A refusal (packages.failed) changed nothing.
+// What a `packages.changed` changed of `kinds` (paperboat's eventForApp rule), else nothing: {added: [{kind,
+// name, version}], removed: [...], package: {name, version, was} or null, from}. A refusal (packages.failed) changed nothing.
 std::optional<nlohmann::json> toolkit_change(const nlohmann::json& event, const std::vector<std::string>& kinds);
 
 // An event of the engine the page says in words (Podman starting, failed, its machine missing or made, a failed pull, a

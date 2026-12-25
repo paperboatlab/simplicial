@@ -946,12 +946,16 @@
     },
     "ToolkitChange": {
       "type": "object",
-      "description": "A toolkit a package change installed, updated or removed (paperboat#258).",
+      "description": "A toolkit, or a package's subsystems, that a package change installed, updated or removed (paperboat#258).",
       "properties": {
+        "kind": {
+          "type": "string",
+          "description": "The add-on's kind: toolkit, or subsystem-library (.pss files for the block library)."
+        },
         "name": { "type": "string" },
         "version": { "type": "string" }
       },
-      "required": ["name", "version"],
+      "required": ["kind", "name", "version"],
       "additionalProperties": false
     },
     "ToolkitStatus": {
@@ -1603,12 +1607,12 @@
           "properties": {
             "added": {
               "type": "array",
-              "description": "The toolkits installed or updated, each at its new version.",
+              "description": "The toolkits, and the packages' subsystems, installed or updated, each at its new version.",
               "items": { "$ref": "#/$defs/ToolkitChange" }
             },
             "removed": {
               "type": "array",
-              "description": "The toolkits removed.",
+              "description": "The toolkits, and the packages' subsystems, removed.",
               "items": { "$ref": "#/$defs/ToolkitChange" }
             },
             "package": {
