@@ -91,6 +91,24 @@ TEST_CASE("a runtime's definition reads into the engine's in each shorthand") {
                     ContainsSubstring("bad: params"));
 }
 
+TEST_CASE("an output that a Python or Julia block's definition doesn't have is refused by name") {
+  const auto def = core::remote_block_def(
+      "heater", nlohmann::ordered_json::parse(R"({"inputs": ["u"], "outputs": ["power", {"id": "limits"}]})"));
+  const auto out = core::remote_outputs(def, {{"power", 2.5}, {"limits", {0, 1}}});
+  CHECK(paperboat::toolkit::get_or(out, "power") == 2.5);
+  CHECK(out.size() == 2);
+  CHECK(core::remote_outputs(def, {{"power", 1}}).size() == 1);  // one it leaves out reads as it did
+  CHECK(core::remote_outputs(def, json()).empty());
+  CHECK_THROWS_WITH(core::remote_outputs(def, {{"powr", 1}}),
+                    "heater gives \"powr\", an output that its definition doesn't have (power?)");
+  CHECK_THROWS_WITH(core::remote_outputs(def, {{"power", 1}, {"temperature", 1}}),
+                    "heater gives \"temperature\", an output that its definition doesn't have");
+  // a monitor gives what it shows
+  const auto shows = core::remote_block_def("shows", nlohmann::ordered_json::parse(R"({"kind": "monitor"})"));
+  CHECK(core::remote_outputs(shows, {{"value", 1}}).size() == 1);
+  CHECK_THROWS_WITH(core::remote_outputs(shows, {{"text", 1}}), ContainsSubstring("shows gives \"text\""));
+}
+
 namespace {
 
 #ifndef MSG_NOSIGNAL

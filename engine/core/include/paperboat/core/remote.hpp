@@ -30,6 +30,10 @@ namespace paperboat::core {
 toolkit::BlockDef remote_block_def(const std::string& name, const nlohmann::ordered_json& definition);
 toolkit::ObjectDef remote_object_def(const std::string& name, const nlohmann::ordered_json& definition);
 
+// What a block's step gave, {port: value}, as its outputs. Throws std::runtime_error naming one that its definition
+// doesn't have: nothing could be wired to it.
+toolkit::Values remote_outputs(const toolkit::BlockDef& def, const nlohmann::json& given);
+
 // A lease on a runtime in station mode with the domain file loaded: what the Remote adapters call.
 // Thread-safe (one request at a time). A runtime that dies fails the call in flight; the next
 // instance made starts it again.

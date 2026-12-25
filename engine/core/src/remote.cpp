@@ -32,6 +32,7 @@
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/plugin.hpp"
 #include "paperboat/toolkit/station.hpp"
+#include "paperboat/toolkit/variables.hpp"
 
 #ifndef _WIN32
 #include <fcntl.h>
@@ -263,6 +264,20 @@ bool absent(const RemoteError& e, std::string_view method) {
 }  // namespace
 
 tk::BlockDef remote_block_def(const std::string& name, const Def& definition) { return block_def(name, definition); }
+
+tk::Values remote_outputs(const tk::BlockDef& def, const json& given) {
+  tk::Values out = values_from_json(given);
+  for (const auto& [id, value] : out) {
+    if (std::ranges::find(def.outputs, id, &tk::PortDef::id) != def.outputs.end()) continue;
+    if (def.kind == tk::Kind::Monitor && id == "value") continue;  // what it shows
+    std::vector<std::string> has;
+    for (const auto& p : def.outputs) has.push_back(p.id);
+    const std::string near = tk::nearest_name(id, has);
+    throw std::runtime_error(def.type + " gives \"" + id + "\", an output that its definition doesn't have" +
+                             (near.empty() ? "" : " (" + near + "?)"));
+  }
+  return out;
+}
 
 tk::ObjectDef remote_object_def(const std::string& name, const Def& d) {
   if (!d.is_object()) throw std::invalid_argument(name + ": a definition is an object");
@@ -958,31 +973,31 @@ class Remote {
 // A signal block: step(ctx, inputs) -> {port: value}; current() without feedthrough; entities().
 class RemoteBlock final : public tk::Block {
  public:
-  RemoteBlock(RemoteRuntime& runtime, RemoteRuntime::Instance instance, std::string name, bool feedthrough)
-      : remote_(runtime, instance, std::move(name)), feedthrough_(feedthrough) {}
+  RemoteBlock(RemoteRuntime& runtime, RemoteRuntime::Instance instance, tk::BlockDef def)
+      : remote_(runtime, instance, def.type), def_(std::move(def)) {}
   tk::Values step(const tk::Context& ctx, const tk::Values& in) override {
-    return values_from_json(remote_.call("step", json::array({context_json(ctx), values_json(in)}), &ctx));
+    return remote_outputs(def_, remote_.call("step", json::array({context_json(ctx), values_json(in)}), &ctx));
   }
   tk::Values outputs() const override {
-    return feedthrough_ ? tk::Values{} : values_from_json(remote_.call("current", json::array()));
+    return feedthrough() ? tk::Values{} : remote_outputs(def_, remote_.call("current", json::array()));
   }
-  bool feedthrough() const override { return feedthrough_; }
+  bool feedthrough() const override { return def_.feedthrough; }
   std::vector<tk::Entity> entities() const override {
     return entities_from_json(remote_.maybe("entities", json::array()).value_or(json()));
   }
 
  private:
   Remote remote_;
-  bool feedthrough_;
+  tk::BlockDef def_;
 };
 
 // A block on a Step flow's path: enter(ctx, inputs), tick(ctx, inputs) -> the port to leave by ("" stays).
 class RemoteStep final : public tk::Step {
  public:
-  RemoteStep(RemoteRuntime& runtime, RemoteRuntime::Instance instance, std::string name)
-      : remote_(runtime, instance, std::move(name)) {}
+  RemoteStep(RemoteRuntime& runtime, RemoteRuntime::Instance instance, tk::BlockDef def)
+      : remote_(runtime, instance, def.type), def_(std::move(def)) {}
   tk::Values outputs() const override {
-    return values_from_json(remote_.maybe("outputs", json::array()).value_or(json()));
+    return remote_outputs(def_, remote_.maybe("outputs", json::array()).value_or(json()));
   }
   void enter(const tk::Context& ctx, const tk::Values& in) override {
     remote_.maybe("enter", json::array({context_json(ctx), values_json(in)}), &ctx);
@@ -1002,6 +1017,7 @@ class RemoteStep final : public tk::Step {
     return v.is_boolean() ? v.get<bool>() : v.is_number() && v.get<double>() != 0.0;
   }
   Remote remote_;
+  tk::BlockDef def_;
 };
 
 // A station object: read() -> its linked block's outputs, step(ctx, inputs), entities(id, z), link(slot, other id).
@@ -1084,18 +1100,15 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
     tk::Template t;
     t.def = remote_block_def(name, definition);
     t.name = package + "/" + name;
-    const auto params = t.def.params;
     if (base == "step") {
-      t.make_step = [this, name, params](const tk::Values& values,
-                                         const tk::Config& config) -> std::unique_ptr<tk::Step> {
-        return std::make_unique<RemoteStep>(*this, make(name, instance_params(params, values, config)), name);
+      t.make_step = [this, name, def = t.def](const tk::Values& values,
+                                              const tk::Config& config) -> std::unique_ptr<tk::Step> {
+        return std::make_unique<RemoteStep>(*this, make(name, instance_params(def.params, values, config)), def);
       };
     } else {
-      const bool feedthrough = t.def.feedthrough;
-      t.make = [this, name, params, feedthrough](const tk::Values& values,
-                                                 const tk::Config& config) -> std::unique_ptr<tk::Block> {
-        return std::make_unique<RemoteBlock>(*this, make(name, instance_params(params, values, config)), name,
-                                             feedthrough);
+      t.make = [this, name, def = t.def](const tk::Values& values,
+                                         const tk::Config& config) -> std::unique_ptr<tk::Block> {
+        return std::make_unique<RemoteBlock>(*this, make(name, instance_params(def.params, values, config)), def);
       };
     }
     registry.add(std::move(t));
