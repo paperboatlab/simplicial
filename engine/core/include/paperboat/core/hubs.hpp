@@ -81,6 +81,10 @@ struct StationInfo {
 // The stations at these paths (.pst files, station folders): the .pst read in one call of the packer
 // (scripts/package_station.py info); one that can't be read is left out.
 std::vector<StationInfo> stations(const std::vector<std::filesystem::path>& at);
+// The station `name` lying in `folder` itself, a .pst or a station's folder, as find() picks one in a hub: this
+// version, else the newest. Empty when none does.
+std::filesystem::path in_folder(const std::filesystem::path& folder, const std::string& name,
+                                const std::string& version);
 
 // Where a flow's station may be outside its hub: the installed ones (the user's stations) and the
 // running ones (their `hello` name and port).

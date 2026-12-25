@@ -312,6 +312,19 @@ json entries(const fs::path& root, const Elsewhere& outside) {
   return tree;
 }
 
+fs::path in_folder(const fs::path& folder, const std::string& name, const std::string& version) {
+  std::vector<fs::path> at;
+  std::error_code ec;
+  for (const auto& e : fs::directory_iterator(folder, fs::directory_options::skip_permission_denied, ec)) {
+    std::error_code gone;
+    if (e.path().extension() == ".pst" || fs::is_regular_file(e.path() / "station.toml", gone)) at.push_back(e.path());
+  }
+  std::ranges::sort(at);
+  const auto there = stations(at);
+  const auto* s = pick(there, name, version);
+  return s ? s->at : fs::path();
+}
+
 json find(const fs::path& root, const std::string& psf, const std::string& name, const std::string& version,
           const Elsewhere& outside) {
   std::string n = name, v = version, path;
