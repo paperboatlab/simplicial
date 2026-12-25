@@ -219,6 +219,14 @@ test("a loop that runs away doesn't flatten the other one's output", () => {
   assert.deepEqual(outputsShown([runs], 0), runs.u, "nothing calm to keep in sight");
 });
 
+test("PD stays among the terms once it was the loop's", () => {
+  const pd = after(answers(answer({ now: loop(gains(1, 0, 0.2)) })));
+  assert.equal(pd.kind, "PD");
+  const pi = tune(pd, { type: "kind", kind: "PI" });
+  assert.deepEqual([pi.kind, pi.pd], ["PI", true]);
+  assert.equal(after(answers(answer({ now: loop(gains(1, 1)) }))).pd, false);
+});
+
 // ── what Apply writes ──
 
 const flow = (params: Graph["nodes"][number]["params"], groups: Graph["groups"] = []): Graph => ({

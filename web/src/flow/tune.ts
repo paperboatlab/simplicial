@@ -31,6 +31,8 @@ export type TuneState = {
   /** The tuned loop as it shows: the present one until a slider moves, when that one is stable. */
   tuned: TunedLoop | null;
   kind: Kind;
+  /** It was the loop's before another kind was picked: PD stays among the terms. */
+  pd: boolean;
   speed: number;
   damping: number;
   ends: Ends | null;
@@ -50,6 +52,7 @@ export const START: TuneState = {
   answer: null,
   tuned: null,
   kind: "PI",
+  pd: false,
   speed: 1,
   damping: 60,
   ends: null,
@@ -127,7 +130,7 @@ export function tune(s: TuneState, a: TuneAction): TuneState {
     case "damping":
       return { ...s, [a.type]: a.value, moved: true };
     case "kind":
-      return a.kind === s.kind ? s : { ...s, kind: a.kind, moved: true };
+      return a.kind === s.kind ? s : { ...s, kind: a.kind, pd: s.pd || s.kind === "PD", moved: true };
     case "push":
       return { ...s, push: a.value };
     case "measure":

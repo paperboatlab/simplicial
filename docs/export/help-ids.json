@@ -991,7 +991,12 @@
     {
       "id": "simplicial.msg.tune-silent",
       "kind": "message",
-      "title": "The station doesn't answer Tune"
+      "title": "The station is too old for Tune"
+    },
+    {
+      "id": "simplicial.msg.tune-waiting",
+      "kind": "message",
+      "title": "The station hasn't answered yet"
     },
     {
       "id": "simplicial.msg.tune-variable",

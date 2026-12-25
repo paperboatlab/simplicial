@@ -219,7 +219,7 @@ import type { Measure, RunSettings, StationFlow, StationFlow0, StationRef } from
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
-import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
+import { editLock, linkedLock, NOT_STARTED_HERE, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
 import { QuickAdd } from "./QuickAdd.tsx";
 import { ProjectNotice } from "./ProjectNotice.tsx";
@@ -2452,10 +2452,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                                 send={send}
                                 subscribe={subscribe}
                                 run={{
-                                  ...{ going: hears, at: state.run?.simTime, until: state.run?.duration },
+                                  // your run, started by this window: one from before a reload takes no Measure
+                                  ...{
+                                    going: hears && !state.run?.by,
+                                    at: state.run?.simTime,
+                                    until: state.run?.duration,
+                                  },
                                   next: Number(runSettings.duration ?? state.runDefaults.duration ?? 0),
                                 }}
-                                whyNot={whyNot}
+                                whyNot={hears && state.run?.by ? NOT_STARTED_HERE : whyNot}
                                 start={runWith}
                                 lock={lock}
                                 variableLock={(v) => variableLock(v, varsLocked, varsReadOnly)}

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test, type TestContext } from "node:test";
-import type { Page } from "playwright-core";
+import type { Page, WebSocketRoute } from "playwright-core";
 import type { StationFlow } from "../src/protocol.ts";
 import { missing, waitFor } from "./harness.ts";
 import { button, live, node, taken, windows } from "./liveFixture.ts";
@@ -428,4 +428,96 @@ test("in a narrow window it fits the Flow, with a plant of many terms", {
     await tune(a).waitFor({ state: "detached" });
     await a.keyboard.press("Escape");
   }
+});
+
+test("after a reload during your own run, Measure says why it can't be pressed", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a, url } = await opened(t, { ...tank, run: { duration: 600, speed: 1 } });
+  const running = a.locator(".run-status.status-running");
+  await a.keyboard.press(shortcut("r"));
+  await running.waitFor();
+  await a.goto(url); // the window again, on the same flow, while the run goes on
+  await node(a, "controller").waitFor();
+  await running.waitFor();
+  await fromBar(a);
+  const measure = tune(a).getByRole("button", { name: "Measure", exact: true });
+  await measure.waitFor();
+  assert.ok(await measure.isDisabled());
+  assert.match((await measure.getAttribute("title")) ?? "", /didn't start the run/);
+  assert.doesNotMatch(await tune(a).innerText(), /then measures/);
+});
+
+test("with no gains found, the greyed Apply says so", { skip: missing, timeout: 120_000 }, async (t) => {
+  // unstable as it is, and no PI with 60° of phase margin keeps its resonance below 1
+  const nodes: Nodes = [
+    ...motor({ kp: 5, ki: 1 }, "1", "1 1.02 1.02 1"),
+    { id: "pipe", type: "transport_delay", params: { delay: 0.2 }, pos: [636, 200] },
+  ];
+  const wires: [string, string][] = [
+    ...LOOP.filter(([, to]) => to !== "error.b"),
+    ["motor.y", "pipe.u"],
+    ["pipe.y", "error.b"],
+  ];
+  const { a } = await opened(t, flow(nodes, wires));
+  await fromBar(a);
+  await tune(a)
+    .getByText(/No PI was found/)
+    .waitFor();
+  assert.ok(await apply(a).isDisabled());
+  assert.equal(await apply(a).getAttribute("title"), "No gains were found");
+});
+
+/** A window whose station's messages pass through `back`, and the page's through `on`. */
+async function between(
+  t: TestContext,
+  on: (message: string, page: WebSocketRoute) => boolean,
+  back: (message: string, page: WebSocketRoute) => void,
+) {
+  const w = await windows(t, flow(motor({ kp: 0.4, ki: 0.8 }), LOOP));
+  await w.a.routeWebSocket(/\/\/localhost:\d+/, (page) => {
+    const station = page.connectToServer();
+    page.onMessage((m) => {
+      if (typeof m !== "string" || on(m, page)) station.send(m);
+    });
+    station.onMessage((m) => (typeof m === "string" ? back(m, page) : page.send(m)));
+  });
+  await w.a.goto(w.url);
+  await node(w.a, "controller").waitFor();
+  await taken(w.a);
+  return w;
+}
+
+test("a station that is slow to answer is waited for", { skip: missing, timeout: 120_000 }, async (t) => {
+  const { a } = await between(
+    t,
+    () => true,
+    (m, page) => void (m.includes('"tune.result"') ? setTimeout(() => page.send(m), 8000) : page.send(m)),
+  );
+  await fromBar(a);
+  await tune(a)
+    .getByText(/hasn't answered yet/)
+    .waitFor();
+  assert.doesNotMatch(await tune(a).innerText(), /too old|before Simplicial/);
+  await slider(a, "Speed").waitFor();
+  assert.doesNotMatch(await tune(a).innerText(), /hasn't answered yet/);
+});
+
+test("a station from before Tune is called too old", { skip: missing, timeout: 120_000 }, async (t) => {
+  const { a } = await between(
+    t,
+    (m, page) => {
+      if (!m.includes('"tune.request"')) return true;
+      // what a station that doesn't know a message says
+      page.send(JSON.stringify({ type: "log", level: "warn", text: "unknown message: tune.request" }));
+      return false;
+    },
+    (m, page) => page.send(m),
+  );
+  await fromBar(a);
+  await tune(a)
+    .getByText(/too old for Tune/)
+    .waitFor();
+  assert.equal(await slider(a, "Speed").count(), 0);
 });

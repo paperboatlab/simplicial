@@ -86,7 +86,7 @@ type Props = {
   onClose: () => void;
 };
 
-const SILENT_MS = 6000; // a station from before 0.16.0 says nothing
+const SLOW_MS = 6000; // then the window says that there is no answer yet, and goes on waiting
 let asks = 0; // ids of requests, one after the other over every window opened
 
 /** What an answer rests on: all a run takes, and every variable's value, one that can be moved during a run too, and
@@ -113,7 +113,8 @@ function roundOf(graph: Graph, id: string, variables: Variables, julix: Variable
 /** Asks the station about the loop, one request at a time: an answer that is late asks again for what is wanted by then. */
 function useTune(p: Props, graph: Graph, takes: string) {
   const [state, dispatch] = useReducer(tune, START);
-  const [silent, setSilent] = useState(false);
+  // "old": a station from before 0.16.0, which says that it doesn't know the question
+  const [wait, setWait] = useState<"" | "slow" | "old">("");
   const flight = useRef<{ id: string; moved: boolean; timer: number } | null>(null);
   const measure = useRef(""); // the id of the measuring that goes on
   const late = useRef(false);
@@ -127,10 +128,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
     if (flight.current) return void (late.current = true);
     late.current = false;
     const id = `tune-${++asks}`;
-    const timer = window.setTimeout(() => {
-      flight.current = null;
-      setSilent(true);
-    }, SILENT_MS);
+    const timer = window.setTimeout(() => setWait((w) => w || "slow"), SLOW_MS);
     flight.current = { id, moved: at.moved, timer };
     at.send({
       type: "tune.request",
@@ -149,6 +147,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
     if (!p.connected) {
       window.clearTimeout(flight.current?.timer);
       flight.current = null;
+      setWait("");
       if (measure.current) {
         measure.current = "";
         const error = say("simplicial.msg.station-lost", { station: null }).title;
@@ -166,9 +165,13 @@ function useTune(p: Props, graph: Graph, takes: string) {
           window.clearTimeout(flight.current.timer);
           const { moved } = flight.current;
           flight.current = null;
-          setSilent(false);
+          setWait("");
           dispatch({ type: "answer", answer: m, moved });
           if (late.current) ask();
+        } else if (m.type === "log" && m.text === "unknown message: tune.request") {
+          window.clearTimeout(flight.current?.timer);
+          flight.current = null;
+          setWait("old");
         } else if (m.type === "tune.measuring" && m.id === measure.current) dispatch({ type: "swing", swing: m });
         else if (m.type === "tune.measured" && m.id === measure.current) {
           measure.current = "";
@@ -196,7 +199,8 @@ function useTune(p: Props, graph: Graph, takes: string) {
   return {
     state,
     dispatch,
-    silent,
+    silent: wait === "old",
+    slow: wait === "slow",
     /** Apply makes these of the flow round the PID. */
     applies: (flows: string[]) => {
       for (const flow of flows) measuredIn.current.add(flow);
@@ -217,7 +221,7 @@ export function TuneWindow(p: Props) {
   const { id, nodes, edges, variables } = p;
   const graph = useMemo(() => resolveMasks(toGraph(nodes, edges, p.flow)), [nodes, edges, p.flow]);
   const takes = useMemo(() => takenBy(graph, variables, p.julix), [graph, variables, p.julix]);
-  const { state: s, dispatch, silent, applies, measure, stop } = useTune(p, graph, takes);
+  const { state: s, dispatch, silent, slow, applies, measure, stop } = useTune(p, graph, takes);
 
   const box = useRef<HTMLElement>(null);
   const has = useKeptFocus(box);
@@ -246,8 +250,11 @@ export function TuneWindow(p: Props) {
   const held = list.flatMap(({ kept }) =>
     kept.at === "variable" ? variables.filter((v) => v.name === kept.name).map(p.variableLock) : [],
   );
+  const none = !!s.answer?.error && !s.answer.new;
   const whyNot = !list.length
-    ? "These are the gains it has"
+    ? none
+      ? "No gains were found"
+      : "These are the gains it has"
     : (editsFlow &&
         (p.lock ||
           linkedTo(
@@ -308,7 +315,7 @@ export function TuneWindow(p: Props) {
                   <>
                     <Segmented<Kind>
                       label="Its terms"
-                      options={KINDS.filter((k) => k.value !== "PD" || s.kind === "PD")}
+                      options={KINDS.filter((k) => k.value !== "PD" || s.kind === "PD" || s.pd)}
                       value={s.kind}
                       onChange={(kind) => dispatch({ type: "kind", kind })}
                     />
@@ -333,7 +340,7 @@ export function TuneWindow(p: Props) {
             </div>
           </div>
         )}
-        <Notes s={s} givers={givers} list={swinging || cannot ? [] : list} readOnly={p.readOnly} />
+        <Notes s={s} slow={slow} givers={givers} list={swinging || cannot ? [] : list} readOnly={p.readOnly} />
         <footer className="tune-foot">
           {measuring ? (
             <>
@@ -342,7 +349,7 @@ export function TuneWindow(p: Props) {
             </>
           ) : swinging || cannot || silent ? (
             <>
-              <span className="tune-gains">{!silent && offered && !p.run.going && startText(p.run)}</span>
+              <span className="tune-gains">{!silent && offered && !p.run.going && !p.whyNot && startText(p.run)}</span>
               {!silent && offered && (
                 <Key
                   kind="primary"
@@ -491,17 +498,20 @@ function Plant({ s, silent, again, measure }: { s: TuneState; silent: boolean; a
 /** What Apply will do beyond writing three numbers into the PID, and why there is none. */
 function Notes({
   s,
+  slow,
   givers,
   list,
   readOnly,
 }: {
   s: TuneState;
+  slow: boolean;
   givers: string;
   list: ReturnType<typeof writes>;
   readOnly: string;
 }) {
   const out: string[] = [];
   const add = (m: { title: string; detail?: string }) => out.push(`${m.title}${m.detail ? `: ${m.detail}` : ""}`);
+  if (slow) add(say("simplicial.msg.tune-waiting", {}));
   if (s.answer?.plant && s.answer.error) out.push(s.answer.error);
   if (givers) add(say("simplicial.msg.tune-gains-wired", { where: givers }));
   else if (readOnly && s.answer?.plant) out.push(readOnly);
