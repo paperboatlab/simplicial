@@ -21,12 +21,11 @@ import { Fragment, useContext, useLayoutEffect, useRef, useState } from "react";
 import { runWord } from "../engine.ts";
 import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
-import { useBinding } from "./Binding.tsx";
+import { useBinding, useRound } from "./Binding.tsx";
 import { hasOwnParams, raggedRow, toForm } from "./forms.ts";
 import { ConnectorsContext, IconWires, Latest, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
-import { hasStepPorts, inForm, type BlockNode, type FlowNode, type Wire } from "./flowModel.ts";
-import { isFrame } from "./groups.ts";
+import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isNote, Note } from "./Note.tsx";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
 import { ParamRow, PortsRow } from "./ParamRow.tsx";
@@ -135,10 +134,7 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
     set: setParam,
     lock,
     parent: parentId,
-    round: (group) => {
-      const n = getNode(group) as FlowNode | undefined;
-      return n && isFrame(n) ? { ...n.data, parent: n.parentId } : undefined;
-    },
+    round: useRound(),
   });
   // From series: its file, read for its card and for the shape on its plate
   const place = useContext(SavedAt);
