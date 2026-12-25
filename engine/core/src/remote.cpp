@@ -692,6 +692,17 @@ struct RemoteRuntime::State {
     }
   }
 
+  // A file of this computer as the runtime names it. Natively that is the same path; a container has the project at
+  // /work/project (paperboat's docs/control.md, [mounts]) and nothing else of this computer.
+  std::string path_there(const std::string& here) const {
+    if (here.empty() || lease.value("backend", "native") == "native") return here;
+    const fs::path rel = fs::weakly_canonical(here).lexically_relative(fs::weakly_canonical(project));
+    if (rel.empty() || *rel.begin() == "..")
+      throw std::runtime_error(here + " is outside the station's folder, and the container that runs its " + runtime +
+                               " code has only that folder");
+    return "/work/project/" + rel.generic_string();
+  }
+
   void close_all() {
     if (sock >= 0) ::close(sock);
     if (control >= 0) ::close(control);
@@ -875,18 +886,24 @@ void RemoteRuntime::end() noexcept {
 
 RemoteRuntime::Instance RemoteRuntime::make(const std::string& type, const json& params) {
   std::lock_guard lock(state_->mutex);
-  const json args = {{"type", type}, {"params", params}};
+  const auto args = [&] {  // for the runtime that is up now: another start may run it in another way
+    json there = params;
+    if (const auto files = files_.find(type); files != files_.end())
+      for (const auto& id : files->second)
+        if (there.contains(id) && there[id].is_string()) there[id] = state_->path_there(there[id]);
+    return json{{"type", type}, {"params", std::move(there)}};
+  };
   if (state_->sock < 0) state_->start();  // it stopped: start it again for this run
   json made;
   try {
-    made = state_->request("new", args, nullptr);
+    made = state_->request("new", args(), nullptr);
   } catch (const RemoteError&) {
     throw;
   } catch (const std::runtime_error&) {
     if (state_->sock >= 0) throw;
     std::cerr << "the " << state_->runtime << " runtime had stopped: starting it again" << std::endl;
     state_->start();  // it died since the last run (a crash, an OOM kill)
-    made = state_->request("new", args, nullptr);
+    made = state_->request("new", args(), nullptr);
   }
   return {made.value("instance", 0), state_->generation};
 }
@@ -1070,6 +1087,10 @@ std::string read_text(const fs::path& path) {
 }  // namespace
 
 void RemoteRuntime::register_types(tk::Registry& registry, const std::string& package) {
+  const auto note_files = [this](const std::string& type, const std::vector<tk::ParamDef>& defs) {
+    for (const auto& p : defs)
+      if (p.type == "file") files_[type].insert(p.id);
+  };
   for (const auto& item : types_) {
     const std::string name = item.value("name", "");
     const Def definition = item.value("definition", Def::object());
@@ -1079,6 +1100,7 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
       t.def = remote_object_def(name, definition);
       t.name = package + "/" + name;
       const auto props = t.def.props;
+      note_files(name, props);
       if (base == "model") {
         const std::string fallback = definition.value("solver", "auto");
         t.make = [this, name, props, fallback](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
@@ -1099,6 +1121,7 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
       throw std::invalid_argument(name + ": base is block, step, object or model, not " + base);
     tk::Template t;
     t.def = remote_block_def(name, definition);
+    note_files(name, t.def.params);
     t.name = package + "/" + name;
     if (base == "step") {
       t.make_step = [this, name, def = t.def](const tk::Values& values,

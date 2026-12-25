@@ -11,7 +11,9 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <string_view>
@@ -62,6 +64,7 @@ class RemoteRuntime {
     int id = 0;
     int generation = 0;  // which connection made it
   };
+  // `params`: its "file" ones as this computer names them; the runtime gets the path in its container.
   Instance make(const std::string& type, const nlohmann::json& params);
   // method(instance, args...) in the runtime. Runtime notifications meanwhile (log, stream) go to
   // `ctx`'s Console, else stderr. Throws std::runtime_error with the runtime's error.
@@ -75,6 +78,7 @@ class RemoteRuntime {
   struct State;
   State* state_;
   nlohmann::ordered_json types_;
+  std::map<std::string, std::set<std::string>> files_;  // a type's params and props that name a file
 };
 
 // How long a station's file may take to load before its start is given up (#607): `check` (which has to end) and a
