@@ -8,11 +8,11 @@
 
 | Setting | Values | At first | Name in a file |
 | --- | --- | --- | --- |
-| **Length** | Seconds. 0 runs until you stop it | 10 | `duration` |
+| **Length** | Seconds, more than 0. The key **∞** beside it: the run goes on until you stop it | 10 | `duration`, with 0 for **∞** |
 | **Speed** | max, 0.1×, 0.5×, 1× (real time), 2×, 10× | max | `speed`, with 0 for max |
 | **Clock step** | Seconds, more than 0 | 0.01 | `dt` |
 
-With **max** the run goes as fast as the computer can, and you replay it afterwards. Four things need real time and make a run at **max** go at 1×: a length of 0, a [[reference/blocks/base/key|Key]] or another block that you press, a [[reference/blocks/board/speaker|Speaker]], and a variable that is **tunable**.
+With **max** the run goes as fast as the computer can, and you replay it afterwards. Four things need real time and make a run at **max** go at 1×: the length **∞**, a [[reference/blocks/base/key|Key]] or another block that you press, a [[reference/blocks/board/speaker|Speaker]], and a variable that is **tunable**.
 
 The clock step says how often the blocks compute and the Scope takes a sample.
 
@@ -39,7 +39,9 @@ The solver computes the blocks and station objects that change all the time, als
 | **CVODE** | The solver of SUNDIALS for stiff systems, with steps and order of its own choice | `cvode` |
 | **IDA** | The solver of SUNDIALS for equations of the form $0 = x' - f(x)$ | `ida` |
 
-**Discrete** is for a model in code that gives its next state, as a difference equation does. It takes what the model returns as the new value. An Integrator, a PID or a motor returns a rate of change, and **Discrete** takes that for the value too, so their results are wrong.
+**Discrete** is for a flow in which nothing changes between two ticks. It is also the solver for a model in code that gives its next state, as a difference equation does: it takes what the model returns as the new value.
+
+A flow with an Integrator, a PID or a motor needs one of the other solvers, and is refused with **Discrete**. With the object of a station Simplicial can't tell: an object that returns a rate of change runs, and its results are wrong.
 
 ## Options of the solver
 
@@ -77,6 +79,8 @@ A flow file holds only what differs from the station:
 
 | Message | What to do |
 | --- | --- |
+| *Give a length above 0 s, or ∞ to run until cancelled* | Type a number above 0, or press **∞** |
+| *the run's solver "discrete" doesn't integrate it: choose rk4, rk45, …* | Take one of the solvers it names. The block at the front of the message integrates its input |
 | *more than 10 million clock steps (duration / dt)* | Make the run shorter, or the clock step larger |
 | *more than 10 million output points (duration / output_step)* | Make the output step larger |
 | *rk45 needed more than 100000 sub-steps in one clock step: the system is too stiff, or the tolerance too tight* | Take CVODE, or a larger tolerance |

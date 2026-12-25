@@ -44,7 +44,7 @@ Each line is a stage. The first one that fails ends the check and says why.
 | --- | --- |
 | manifest | `station.toml` is complete, and the files that it names are there |
 | catalog | `descriptor.toml` uses only blocks and objects that exist |
-| smoke | The station starts, runs its flow, refuses a wrong one, and stops when it is told to |
+| smoke | The station starts, has the files of the [[guides/stations/draw-a-cad-part\|parts that it draws]], runs its flow, refuses a wrong one, and stops when it is told to |
 | golden | The starting flow runs again and ends as `expected.json` says |
 
 A C++ station is compiled first, if its code has changed.

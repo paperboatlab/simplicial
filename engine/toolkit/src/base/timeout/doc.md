@@ -28,7 +28,7 @@ The pump runs from 1 s to 2 s, which is short enough, and again from 3 s on. The
 
 ## Parameters
 
-- `delay` (`0` or more): The time, in milliseconds. With `0` the output is 1 from the start.
+- `delay` (`0` or more): The time that has to pass. With `0` the output is 1 from the start.
 
 ## See also
 

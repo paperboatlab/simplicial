@@ -44,11 +44,15 @@ With a shorter `sample_time` the three come closer to each other.
 - `lower`: Lowest sum, used when it is below `upper`.
 - `upper`: Highest sum. Equal to `lower`, the sum isn't limited.
 - `initial`: The sum at the start and after a reset.
-- `sample_offset` (`0` or more): Time of the first sample, below `sample_time`. Until then the output is 0.
+- `sample_offset` (`0` or more): Time of the first sample. Until then the output is `initial`.
+
+## Block characteristics
+
+- Direct feedthrough: except with `method` at `forward`, where only `reset` acts at once
 
 ## Tips
 
-- In a feedback loop put a [[unit_delay]] behind this block, with `forward` too. Without it the run stops with an error about an *algebraic loop*. A loop through a motor or another [[transfer_fn]] doesn't need one.
+- A feedback loop can go through this block. With `forward`, each output follows from the samples before. With the other two it needs the input of the same moment, and the run finds the value that fits both.
 
 ## See also
 

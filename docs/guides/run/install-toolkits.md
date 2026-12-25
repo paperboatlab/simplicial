@@ -9,11 +9,21 @@ The 117 blocks that come with Simplicial cover signals, dynamic systems, maths, 
 | `opencv` | Images and video |
 | `meshop` | Triangle meshes: load them, check them for printing, save them |
 
-This page installs `optimization` and finds its block Solve QP.
+This page installs `optimization` for its block Solve QP.
+
+## Install a toolkit from the search
+
+The search also finds blocks that you don't have yet:
+
+1. Press {kbd}`Ctrl K` and type what you need, here `qp`. The block stands under *Not installed*, with the package it is in.
+2. Press {kbd}`Enter`. Simplicial says what the package adds.
+3. Press **Install and add**. The package is installed, the station starts again, and the block lands in the middle of your flow.
+
+A name such as `kalman` finds a block of `control` in the same way. On a station of your own, and while a run is going, the search installs the package and adds no block.
 
 ## Install the package
 
-A toolkit comes in a Paperboat package. Install the package in the Launcher, on the page **Packages**, or in a terminal:
+A toolkit comes in a Paperboat package. You can also install the package in the Launcher, on the page **Packages**, or in a terminal:
 
 ```sh
 paperboat package install optimization
@@ -65,13 +75,21 @@ The Toolkits window can do the same without the Launcher. On the page **Add tool
 
 Remove a toolkit that came with a package by removing the package, for example with `paperboat package remove optimization`. Otherwise the package counts as installed, and installing it again does nothing.
 
-## Install a toolkit of your own
+## Install one from a folder or a repository
 
 A toolkit that you write yourself needs no package. Install it from its folder, and run the same command again after each change:
 
 ```sh
-paperboat addon add toolkit labblocks
+paperboat toolkit install ./labblocks
 ```
+
+The `./` tells the folder from a name. A toolkit in a Git repository installs by its address:
+
+```sh
+paperboat toolkit install https://github.com/mei/labblocks.git
+```
+
+Both compile the toolkit on your computer. Its code runs there as your own does, so install only what you trust. A toolkit that has the name of one in Paperboat's list is refused.
 
 [Write a toolkit](pb:paperboat/develop/toolkits) makes one with a single block, and [[technical/toolkit-plugins#install-a-toolkit-from-its-folder|Toolkit plugins]] has the details.
 

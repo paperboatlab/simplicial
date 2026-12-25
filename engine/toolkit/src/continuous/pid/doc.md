@@ -64,8 +64,8 @@ With the gain by speed both turns are the same. With `kp` fixed at 1, which is r
 
 ## Block characteristics
 
-- Signals: A vector is computed at the clock step.
-- Continuous states: 2; none for a vector, or when `kd` is used with `n` at `0`: the block then runs at the clock step
+- Signals: A list whose length only shows during the run is computed at the clock step.
+- Continuous states: 2; none when `kd` is used with `n` at `0`: the block then runs at the clock step
 
 ## Tips
 

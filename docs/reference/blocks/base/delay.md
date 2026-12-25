@@ -51,9 +51,9 @@ In the first half second nothing has arrived yet, so the block gives 0.
 
 ## Parameters
 
-| Parameter | Values | Default | Description |
-| --- | --- | --- | --- |
-| `delay` | number, `0` or more | `1000` | How long the value is held back, in milliseconds. `0` passes it on at once. |
+| Parameter | Values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `delay` | number, `0` or more | `1000` | ms | How long the value is held back. `0` passes it on at once. |
 
 ## Block characteristics
 

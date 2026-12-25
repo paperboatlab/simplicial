@@ -101,7 +101,7 @@ So far, one run fills one bottle. A real machine waits for the next one:
 3. Drag a second wire from the Switch over Pour. A dashed **+** appears at its left edge: drop the wire there, and Pour has an input **In 1**.
 4. Press **open** on Pour, and wire **In 1** to `reset` of the Integrator, its lower input. A press then sets the volume back to 0 for the new bottle.
 5. Go back, add a **Lamp** with `threshold` `0.49` and `label` `Full`, and wire `Volume` to it.
-6. Choose {menu}`Run > Run settings…` and set **Length** to `0`. The run goes on until you stop it.
+6. Choose {menu}`Run > Run settings…` and press **∞** beside **Length**. The run goes on until you stop it.
 
 ![[bottle.psf]]
 

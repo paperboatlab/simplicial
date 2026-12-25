@@ -73,7 +73,6 @@ To use a subsystem in other hubs, or to give it to others, put its file in a pac
 | --- | --- |
 | *Can't save: it uses what comes from outside it* | A block inside uses a variable of the flow, or is linked to an object of the station. The file has to work in any flow. For each case listed, press **Expose** to make it a parameter, or **Use its value**. |
 | The block says its file is missing | The file was moved or renamed. Press **locate** and pick it, or **unlink** to go on without it. |
-| `paperboat run` fails with *unknown node* or *unknown variable* | A subsystem with parameters or a linked file runs in the window only. For the terminal, use a flow without them. |
 
 ## See also
 

@@ -33,7 +33,7 @@ The buoy is highest after 1 s, at 2.5 m, and lowest after 3 s, at 1.5 m:
 ## Parameters
 
 - `amplitude`: How far the wave swings to each side.
-- `frequency`: How many times a second it swings, in Hz.
+- `frequency`: How many times a second it swings.
 - `phase`: How far into the wave it starts, in radians. `1.5708` starts at the top.
 - `offset`: The middle of the wave.
 

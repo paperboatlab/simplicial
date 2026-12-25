@@ -85,9 +85,9 @@ With the gain by speed both turns are the same. With `kp` fixed at 1, which is r
 | Characteristic | Value |
 | --- | --- |
 | Flows | Signal flows |
-| Signals | Element by element: a vector in gives a vector out. A vector is computed at the clock step. |
+| Signals | Element by element: a vector in gives a vector out. A list whose length only shows during the run is computed at the clock step. |
 | Direct feedthrough | Yes |
-| Continuous states | 2; none for a vector, or when `kd` is used with `n` at `0`: the block then runs at the clock step |
+| Continuous states | 2; none when `kd` is used with `n` at `0`: the block then runs at the clock step |
 
 ## Tips
 

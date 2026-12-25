@@ -67,7 +67,7 @@ The voltage goes from 0 V to 12 V at 0.5 s. The speed settles at 24 rad/s. The a
 | `D` | matrix | `0` | How the inputs reach the outputs directly: $p \times m$. `0` is all zeros. |
 | `x0` | matrix | empty | The states at the start. Empty or `0` is all zeros. |
 | `domain` | `s`, `z` | `s` | `s` for a continuous system, `z` for one step each clock step. |
-| `solver` | `auto`, `rk4`, `rk45`, `rk2`, `euler`, `discrete`, `cvode`, `ida` | `auto` | `auto` is the run's solver. Another one integrates this block alone, at the clock step. `discrete` does the same as `domain` at `z`. |
+| `solver` | `auto`, `rk4`, `rk45`, `rk2`, `euler`, `cvode`, `ida` | `auto` | `auto` is the run's solver. Another one integrates this block alone, at the clock step. |
 
 ## Block characteristics
 

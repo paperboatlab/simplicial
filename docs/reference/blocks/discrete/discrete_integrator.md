@@ -62,7 +62,7 @@ With a shorter `sample_time` the three come closer to each other.
 | `lower` | number | `0` |  | Lowest sum, used when it is below `upper`. |
 | `upper` | number | `0` |  | Highest sum. Equal to `lower`, the sum isn't limited. |
 | `initial` | number | `0` |  | The sum at the start and after a reset. |
-| `sample_offset` | number, `0` or more | `0` | s | Time of the first sample, below `sample_time`. Until then the output is 0. |
+| `sample_offset` | number, `0` or more | `0` | s | Time of the first sample. Until then the output is `initial`. |
 
 ## Block characteristics
 
@@ -70,11 +70,11 @@ With a shorter `sample_time` the three come closer to each other.
 | --- | --- |
 | Flows | Signal flows |
 | Signals | Element by element: a vector in gives a vector out |
-| Direct feedthrough | Yes |
+| Direct feedthrough | Yes, except with `method` at `forward`, where only `reset` acts at once |
 
 ## Tips
 
-- In a feedback loop put a [[reference/blocks/discrete/unit_delay|Unit delay]] behind this block, with `forward` too. Without it the run stops with an error about an *algebraic loop*. A loop through a motor or another [[reference/blocks/continuous/transfer_fn|Transfer function]] doesn't need one.
+- A feedback loop can go through this block. With `forward`, each output follows from the samples before. With the other two it needs the input of the same moment, and the run finds the value that fits both.
 
 ## See also
 

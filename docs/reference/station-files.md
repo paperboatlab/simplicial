@@ -13,6 +13,7 @@ A station is a folder. Its code computes, and two files describe it: `station.to
 | `station.py` or `station.jl` | The code of a station in Python or Julia. More files of code can lie beside it |
 | `main.cpp` and `domain/` | The code of a station in C++. Every `.cpp` and `.c` file in `domain/` is compiled |
 | `CMakeLists.txt` | How `paperboat build` compiles a C++ station with the tools of your own computer |
+| `meshes/` | Parts that the scene draws from files, such as an STL file: [[guides/stations/draw-a-cad-part\|Draw a CAD part]]. The folder can have another name |
 | `expected.json` | The result that [[guides/stations/check-a-station\|a check]] compares a run with |
 | `.paperboatignore` | What stays out of [[guides/share/pack-a-station\|a package]] |
 | `output/` | Where a C++ station writes its files |
@@ -42,7 +43,7 @@ camera = { eye = [1.6, 1.3, 2.2], target = [0, 0.45, 0] }
 golden = "expected.json"
 ```
 
-An entry with a typing mistake in its name is passed over without a message. When a setting seems to do nothing, compare its name with the tables below.
+An entry that doesn't exist stops the station, and so does a value of the wrong kind. The message has the line and the name that comes nearest: *station.toml, line 10: [run] has no "duraton" (duration?)*.
 
 ### Name and start: `[station]`
 
@@ -64,7 +65,7 @@ These are the station's own values for the [[reference/run-settings|run settings
 
 | Entry | Values | Default | What it says |
 | --- | --- | --- | --- |
-| `duration` | Seconds. 0 runs until somebody stops it | 10 | The length of a run |
+| `duration` | Seconds. 0 stands for **∞**: a run goes on until somebody stops it | 10 | The length of a run |
 | `dt` | Seconds | 0.01 | The clock step |
 | `speed` | 1 is real time, 0 as fast as possible | 0 | The speed of a run |
 | `emit_every` | A whole number, 1 or more | 4 | How many clock steps go by before the window gets the next picture of the scene and the next signals |
@@ -72,11 +73,11 @@ These are the station's own values for the [[reference/run-settings|run settings
 | `solver` | A name such as `"rk45"` | `"rk4"` | The [[reference/run-settings#solver\|solver]] |
 | `solver_options` | A table such as `{ rtol = 1e-8 }` | The solver's own | The [[reference/run-settings#options-of-the-solver\|options of the solver]] |
 
-`solver` and `solver_options` count in every language. The others count in Python and Julia only. A C++ station sets them in `main.cpp`, as the [[reference/cpp-api|C++ API]] shows.
+`solver` and `solver_options` are for every language, the others for Python and Julia only. A C++ station sets those in `main.cpp`, as the [[reference/cpp-api|C++ API]] shows, and doesn't start when they stand here.
 
 ### The camera: `[view]`
 
-This table says how the Station page looks at the scene when it opens. It counts in Python and Julia, and only in this file. A C++ station has the same entries in `main.cpp`.
+This table says how the Station page looks at the scene when it opens. It is for Python and Julia. A C++ station has the same entries in `main.cpp`, and doesn't start when they stand here.
 
 | Entry | Values | Default | What it says |
 | --- | --- | --- | --- |
@@ -174,7 +175,7 @@ A `[[blocks]]` table offers a block of a toolkit with other values, or a source 
 
 | Entry | Values | What it says |
 | --- | --- | --- |
-| `use` | `"<toolkit>/<type>"` | Must be there. The block that it is made from |
+| `use` | `"<toolkit>/<type>"` | Must be there. The block that it is made from. For a block of your code, the `domain` takes the place of the toolkit: `"tank/valve"` |
 | `type` | A name | The type in flow files. Left out, it stays that of the block, which this one then replaces |
 | `label`, `description` | Text | Its name in the block library, and the line below it |
 | `defaults` | A table | Other values that its params start with |
@@ -211,7 +212,7 @@ The types are `number`, `boolean`, `text`, `enum`, `file`, `key`, `matrix` and `
 
 ### Objects with other values: `[[objects]]`
 
-An `[[objects]]` table does the same for an object that comes with a toolkit. It takes `use`, `type`, `label`, `description`, `defaults`, `units` and `view`.
+An `[[objects]]` table does the same for an object, one of your code or one that comes with a toolkit. It takes `use`, `type`, `label`, `description`, `defaults`, `units` and `view`.
 
 ### Variables: `[[variables]]`
 

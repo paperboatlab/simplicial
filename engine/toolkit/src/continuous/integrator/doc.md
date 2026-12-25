@@ -58,14 +58,14 @@ With `limit` off the integral grows to 1.5 and first has to come back. A [[satur
 ## Parameters
 
 - `initial`: Output at the start and after a reset, moved inside the limits.
-- `solver`: `auto` is the run's solver. Another one integrates this block alone, at the clock step. `discrete` doesn't integrate: the block then gives its input one clock step later.
+- `solver`: `auto` is the run's solver. Another one integrates this block alone, at the clock step.
 - `limit`: Keeps the output between `lower` and `upper`.
 - `lower`: One of the two limits, used with `limit` on.
 - `upper`: The other limit. The larger of the two is the upper one.
 
 ## Block characteristics
 
-- Signals: The run's solver integrates a number. A vector's elements are integrated once each clock step with their input held, which is less exact in a feedback loop.
+- Signals: The run has to know the length of the vector when it starts, as behind a [[mux]].
 - Continuous states: 1
 
 ## See also

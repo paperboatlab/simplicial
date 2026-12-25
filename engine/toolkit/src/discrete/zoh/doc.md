@@ -29,7 +29,7 @@ The controller works with steps. At 0.3 s it still has the value from 0.2 s, 0.5
 ## Parameters
 
 - `sample_time` (more than `0`): Time between two samples.
-- `sample_offset` (`0` or more): Time of the first sample, below `sample_time`. Until then the output is 0.
+- `sample_offset` (`0` or more): Time of the first sample. Until then the output is 0.
 
 ## See also
 

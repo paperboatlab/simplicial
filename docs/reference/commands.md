@@ -5,8 +5,6 @@ This page lists every command of Simplicial: first the ones in the window, menu 
 ```reference commands
 ```
 
-**Find…** and **Export station…** are always grey. To get a station as one file, [[guides/share/pack-a-station|pack it]] in a terminal.
-
 ## What they do
 
 Most names say it. These need a few words more:
@@ -24,7 +22,7 @@ Most names say it. These need a few words more:
 | **Arrange the Board** | Lets you move and size its instruments, as **Arrange** on the Board does |
 | **Run controls** | Opens the controls at the foot of the window and puts the keyboard there |
 | **Toolkits…** | Installs and removes [[guides/run/install-toolkits\|toolkits]] |
-| **Restart station** | Starts the station again. It loads the toolkits as they are now, and the changed code of a Python or Julia station |
+| **Restart station** | Starts the station again. It loads the toolkits as they are now, and the changed code of a Python or Julia station. When the code of a C++ station has changed since it was compiled, it says so, with the command that compiles it |
 | **Manage runtimes…** | Opens the page of the Launcher with the Python and the Julia that run stations |
 
 **Comment out**, **Bypass**, **Subsystem** and **Frame** have no menu. You find them in the search and on the plate above the selection.
@@ -60,6 +58,10 @@ These commands are in Simplicial's menus too, and they do the same in every app.
 | The name of a variable | Shows it in the **Variables** card |
 | The name of a station | Goes to that station |
 | `example` | Opens one of the [[guides/write/open-an-example\|examples]] |
+| The name of a block, a package or an app you don't have | Offers to install it. Such rows stand under *Not installed* |
+| The name of another app | Opens it on the same folder |
+| A setting | Opens the settings on its page |
+| A word from this guide | Opens the page |
 
 ## In a terminal
 
@@ -81,13 +83,15 @@ These options go with `run`:
 | --- | --- | --- |
 | `--results <file.pbr>` | A flow, or `--run` | Saves the signals of the run |
 | `--verbose` | A flow, or `--run` | Prints every message of the run |
-| `--var <name>=<value>` | A station | Gives a variable of the station another value |
+| `--var <name>=<value>` | All | Gives a variable of the flow or of the station another value. Write it once for each variable |
 | `--port <number>` | All | Listens on this port |
 | `--no-build` | A C++ station | Takes the program as it was built last |
 | `--clean` | A C++ station | Builds everything anew |
 | `--time` | A station | Prints how long the build and the start took |
 
-`paperboat run` ends with 0 when the run went to its end, with 1 when it failed or a file isn't there, and with 2 when the command was wrong. A flow whose length is 0 runs until you press {kbd}`Ctrl C`.
+`paperboat run` ends with 0 when the run went to its end, with 1 when it failed or a file isn't there, and with 2 when the command was wrong. A flow whose length is **∞** runs until you press {kbd}`Ctrl C`.
+
+An option that a command doesn't have is refused, and the message names the one that comes closest: *run has no option --prot (--port?)*.
 
 ### Make and share stations
 
@@ -98,7 +102,7 @@ These options go with `run`:
 | `paperboat pack <station>` | [[guides/share/pack-a-station\|Packs a station]] into one file. `--out <file>` for another name |
 | `paperboat build <station>` | Compiles a C++ station with the CMake of this computer. `run` doesn't need it |
 | `paperboat deps install <station>` | Says how to add the packages that the code of a Python or Julia station needs |
-| `paperboat station list` | Lists the stations you can run by name. `--source installed` for your own, `built-in` or `toolkit` for the others |
+| `paperboat station list` | Lists the stations you can run by name: your own, and those that toolkits brought. `--json` for a script |
 
 ### Toolkits and subsystems
 
@@ -106,8 +110,9 @@ These options go with `run`:
 | --- | --- |
 | `paperboat toolkit list` | Lists the toolkits, with the ones you don't have |
 | `paperboat toolkit info <toolkit>` | Shows its version, its licence and its blocks |
-| `paperboat toolkit blocks <toolkit>` | Lists the blocks of a toolkit that is installed. `--kind flow`, `station`, `board` or `analysis` for some of them |
-| `paperboat toolkit install <toolkit>` | Installs one. `control@0.1.0` for one version, or the address of a Git repository, or a folder |
+| `paperboat toolkit blocks <toolkit>` | Lists the blocks of a toolkit that is installed |
+| `paperboat toolkit install <toolkit>` | Installs one. `control@0.1.0` for one version |
+| `paperboat toolkit install <folder or address>` | Installs a toolkit from its folder, or from the address of its Git repository: [[guides/run/install-toolkits#install-one-from-a-folder-or-a-repository\|Install a toolkit]] |
 | `paperboat toolkit update <toolkit>` | Installs its newest version. `--all` for every toolkit |
 | `paperboat toolkit uninstall <toolkit>` | Removes it |
 | `paperboat library list` | Lists the subsystems that packages brought |

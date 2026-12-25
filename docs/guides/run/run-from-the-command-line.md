@@ -26,6 +26,8 @@ results: /home/mei/flows/runs/motor.pbr
 
 The flow runs on its own station, with the [[guides/run/change-run-settings|run settings]] it was saved with. The folder `runs` is made if it isn't there. Without `--results` the run is only checked: you learn whether it ended well.
 
+A subsystem that is linked to a [[guides/write/save-a-subsystem|`.pss` file]] is read from that file, as in the window.
+
 ## Look at the results
 
 The results file holds every sample. Simplicial opens it with a [[guides/see-results/record-and-play-signals|From series]] block, and Julia code reads it in [Julix](pb:julix/index) or in a [Malachite](pb:malachite/index) note. It is a zip archive with plain tables in it, so any program can get at the numbers:
@@ -43,20 +45,27 @@ t,speed.a,speed.b
 
 There is one column for each input of the Scope, which has the name `speed` in this flow: `speed.a` is the wanted speed and `speed.b` the speed of the motor. A Scope that you added in the window is called `scope-1`.
 
+## Give a variable another value
+
+`--var` sets a variable for this run. The file stays as it is:
+
+```sh
+paperboat run motor-gains.psf --var kp=0.4 --results runs/strong.pbr
+```
+
+`ki` changes with it, because its formula is computed from `kp`. Write `--var` once for each variable you set. A variable of the flow's station can be set in the same way.
+
 ## Try many values in a script
 
-A flow file is text in the JSON format, so a script can put another value into it and run it again. This one tries three gains and prints the highest speed of each run:
+With `--var`, a script can run the same flow again and again. This one tries three gains and prints the highest speed of each run:
 
 ```python
-import csv, io, json, subprocess, zipfile
+import csv, io, subprocess, zipfile
 
-flow = json.load(open("motor-gains.psf"))
 for kp in (0.1, 0.2, 0.4):
-    flow["variables"][0]["value"] = kp
-    with open("try.psf", "w") as file:
-        json.dump(flow, file)
     results = f"runs/kp-{kp}.pbr"
-    command = ["paperboat", "run", "try.psf", "--results", results]
+    command = ["paperboat", "run", "motor-gains.psf",
+               "--var", f"kp={kp}", "--results", results]
     subprocess.run(command, check=True, capture_output=True)
     with zipfile.ZipFile(results) as z:
         rows = csv.DictReader(io.StringIO(z.read("tables/main.csv").decode()))
@@ -71,9 +80,11 @@ for kp in (0.1, 0.2, 0.4):
 
 The stronger the controller, the further the motor shoots over 100 rad/s. The three runs together take two or three seconds.
 
+A value that isn't in a variable is changed in the file: a flow is text in the JSON format, so the script can read it, change it, and write it under another name.
+
 ## Check a run in a test
 
-The command ends with the exit code 0 when the run went to its end, and with 1 when it failed. A failed run prints the reason, and its results file holds the log and the samples up to that point:
+The command ends with the exit code 0 when the run went to its end, with 1 when it failed, and with 2 when you mistyped an option. A failed run prints the reason, and its results file holds the log and the samples up to that point:
 
 ```text
 [scratchpad] {"level":"error","node":"controller","text":"controller: invalid variables: controller.ki: unknown variable \"ki\" (kp?)","type":"log"}
@@ -86,8 +97,11 @@ With `--verbose` you see every message of the run, also the samples.
 
 | Problem | Cause and fix |
 | --- | --- |
-| The command never ends | The length of the flow is 0, so it runs until you stop it with {kbd}`Ctrl C`. Set a length in the [[guides/run/change-run-settings\|run settings]]. |
-| *edge refers to an unknown node*, or *unknown variable* for a param of a subsystem | A subsystem that is linked to a file, or has params of its own, runs in the window only. **Unlink** it, or run the flow in the window. |
+| The command never ends | The length of the flow is **∞**, so it runs until you stop it with {kbd}`Ctrl C`. Set a length in the [[guides/run/change-run-settings\|run settings]]. |
+| *run <flow.psf> has no option --result (--results?)* | The option doesn't exist. The word in brackets is the one that comes closest. |
+| *--var kd: no such variable (kp?)* | Neither the flow nor its station has a variable with this name. |
+| *plant (transfer_function) has no parameter "nun" (num?)* | A block in the file has a param that its type doesn't know. In the window such a flow opens and runs without it. |
+| *… isn't in this hub or folder* | The `.pss` file of a subsystem was moved away or deleted. Put it back beside the flow, or open the flow and locate it. |
 | *station "…" not found* | The flow belongs to a station that isn't on this computer. [[guides/organise/open-a-flow-on-its-station\|Open a flow on its station]] says where Simplicial looks. |
 
 ## See also

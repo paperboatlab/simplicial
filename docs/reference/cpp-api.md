@@ -77,7 +77,7 @@ The first argument of `main` describes the station:
 | --- | --- | --- |
 | `mode` | `Mode::Clock` | With `paperboat::RunSettings::Mode::Once` the flow is computed a single time, without a clock. |
 | `dt` | 0.01 | The clock step in seconds. |
-| `duration` | 10 | The length of a run in seconds. 0 runs until somebody stops it. |
+| `duration` | 10 | The length of a run in seconds. 0 stands for **∞**: a run goes on until somebody stops it. |
 | `emit_every` | 4 | How many clock steps go by before the window gets the next picture of the scene and the next signals. |
 | `speed` | 0 | 1 is real time, 0 as fast as possible. |
 | `solver` | `"rk4"` | The [[reference/run-settings#solver\|solver]]. |

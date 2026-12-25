@@ -13,7 +13,11 @@ A results file, `.pbr`, holds [[guides/see-results/save-results|the results of a
   .20261014-092010-377-48211-000002-run-3.pbr.writing
 ```
 
-The name begins with the date and time of the start, in UTC, so the runs sort by age. Until the run has finished, the name begins with a dot and ends with `.writing`. Three runs are kept, and the oldest one goes when the next one starts. A shared hub has a folder of its own for its runs.
+The name begins with the date and time of the start, in UTC, so the runs sort by age. Until the run has finished, the name begins with a dot and ends with `.writing`. A shared hub has a folder of its own for its runs.
+
+Old runs are cleared when a new one starts. A run that somebody writes, shows or saves is held by a shared lock on its folder (`flock`, in `core::RunHold`) and stays; the lock ends with the program that has it. Of the others the last three stay. On Windows, and on a network drive without such locks, only the last three stay.
+
+The page tells its station which run it shows, in `results` of the message `flow.watch`, so that a station that has started again holds the run too.
 
 **Save results…** makes a file from this folder. `paperboat run … --results run.pbr` zips the finished folder to `run.pbr`: the command hands the name to the station in the environment variable `PAPERBOAT_RESULTS`.
 
@@ -60,7 +64,7 @@ Paperboat's station host can be newer than the Simplicial it works for. It then 
 
 ## Help ids and messages
 
-Each panel, dialog, block and message has a *help id*. {kbd}`F1` in a panel, and **Learn more** on a message, open the page of the guide that has the id:
+Each panel, dialog, block and message has a *help id*. {kbd}`F1` in a panel or on a block, and **Learn more** on a message, open the page of the guide that has the id:
 
 ```text
 https://paperboatlab.org/docs/simplicial/next/help/simplicial.panel.flow.html
@@ -71,7 +75,7 @@ In place of `next` a release has its own version, so its window opens the guide 
 | Kind | Example | Declared in | Its place in the guide |
 | --- | --- | --- | --- |
 | Panel, page, dialog | `simplicial.panel.flow` | `INTERFACE` in `web/src/docs.ts` | A section of [[reference/interface\|Interface]], named in the front matter of the page |
-| Built-in block | `simplicial.block.state-space` | `blockHelp` in `web/src/docs.ts`: the type, with a hyphen for each underscore | [[reference/blocks/continuous/state_space\|The page of the block]] |
+| Built-in block | `simplicial.block.state-space` | `blockHelp` in `web/src/docs.ts`: the type, with a hyphen for each underscore. `web/src/flow/blockPages.ts` says which blocks have one: those of the built-in toolkits | [[reference/blocks/continuous/state_space\|The page of the block]] |
 | Message | `simplicial.msg.run-failed` | `web/src/messages.ts` | An entry in [[reference/messages\|Messages]] |
 
 `web/src/messages.ts` is the only place for the words of a message, also when the engine says it. Each entry has a title, what the message means and what helps. In C++ you name the message and fill in its values:

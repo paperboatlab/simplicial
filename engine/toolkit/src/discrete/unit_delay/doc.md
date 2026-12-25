@@ -10,7 +10,7 @@ $$
 
 It takes a sample every `sample_time` seconds. With `sample_time` at 0 it takes one at every clock step. The first output is `initial`. Any value goes through: a number, a vector, a text.
 
-The output doesn't depend on the input of the same moment. A loop of blocks that work in samples needs such a block, because a value that depends on itself can't be computed.
+The output doesn't depend on the input of the same moment, so it can close a loop of blocks. Without such a block a value would depend on itself.
 
 ## Examples
 
@@ -36,7 +36,7 @@ The count starts at 1 and grows each second. `before` has the same values one se
 
 - `initial`: The first output, before there is a sample.
 - `sample_time` (`0` or more): Time between two samples. `0` is every clock step.
-- `sample_offset` (`0` or more): Time of the first sample, below `sample_time`. Until then the output is 0.
+- `sample_offset` (`0` or more): Time of the first sample. The output is `initial` until the one after it.
 
 ## Tips
 

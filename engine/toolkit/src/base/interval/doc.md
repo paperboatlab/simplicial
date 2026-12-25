@@ -31,7 +31,7 @@ The count goes up at 0.5, 1, 1.5 and 2 s, and stays at 4.
 
 ## Parameters
 
-- `interval` (`1` or more): Time between two pulses, in milliseconds.
+- `interval` (`1` or more): Time between two pulses.
 
 ## See also
 

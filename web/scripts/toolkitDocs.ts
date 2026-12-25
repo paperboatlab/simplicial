@@ -31,7 +31,15 @@ export type CatalogPort = {
   /** The parameter that shows the port while it is on. */
   if?: string;
 };
-export type CatalogParam = { id: string; type?: string; default?: unknown; options?: string[]; unit?: string };
+export type CatalogParam = {
+  id: string;
+  type?: string;
+  default?: unknown;
+  options?: string[];
+  unit?: string;
+  /** The parameter that shows this one while it is on. */
+  if?: string;
+};
 export type CatalogBlock = {
   type: string;
   label?: string;
@@ -364,6 +372,7 @@ class Pages {
           : code(String(p.default));
     const columns: [string, (p: CatalogParam) => string][] = [
       ["Parameter", (p) => code(p.id)],
+      ["Only with", (p) => (p.if ? `${code(p.if)} on` : "")],
       ["Values", values],
       ["Default", byDefault],
       ["Unit", (p) => md(p.unit ?? "")],

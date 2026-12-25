@@ -29,9 +29,9 @@ With `hold` the output takes the temperature at each sample. With `delay` it is 
 ## Parameters
 
 - `mode`: Whether the output is the newest sample or the one before.
-- `initial`: The first output with `delay`. `hold` doesn't use it.
+- `initial`: The output until there is a sample to give: with `delay` until the second one, with `hold` until the first.
 - `sample_time` (`0` or more): Time between two samples. `0` is every clock step.
-- `sample_offset` (`0` or more): Time of the first sample, below `sample_time`. Until then the output is 0.
+- `sample_offset` (`0` or more): Time of the first sample. Until then the output is `initial`.
 
 ## Block characteristics
 
