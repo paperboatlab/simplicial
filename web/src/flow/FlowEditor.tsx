@@ -449,10 +449,19 @@ export function FlowEditor({
                           onMouseOver={follow}
                           onMouseLeave={unlit}
                           onDoubleClick={(e) => {
-                            // Empty canvas only: not a block, a wire, a port or a control.
+                            // Empty canvas only: not a block, a wire, a port or a control, nor under the sample times'
+                            // legend, which lets clicks through.
                             const t = e.target as Element;
+                            const legend = wrap.current?.querySelector(".sample-legend")?.getBoundingClientRect();
+                            const underIt =
+                              !!legend &&
+                              e.clientX >= legend.left &&
+                              e.clientX <= legend.right &&
+                              e.clientY >= legend.top &&
+                              e.clientY <= legend.bottom;
                             if (
                               !lock &&
+                              !underIt &&
                               !t.closest(
                                 ".react-flow__node, .react-flow__edge, .react-flow__handle, .react-flow__panel, .react-flow__minimap, button, input, select, textarea",
                               )

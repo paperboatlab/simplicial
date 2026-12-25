@@ -638,6 +638,15 @@ test("in Commander the legend of the sample times stays on the canvas while Tune
   await a.waitForTimeout(400);
   if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/legend.png` });
   assert.deepEqual(await corner(), [12, 12]);
+  // it lets clicks through to what lies under it, and a double click there is none on the empty canvas
+  const quick = a.getByPlaceholder("Add a block here");
+  const box = (await legend.boundingBox())!;
+  await a.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await a.waitForTimeout(300);
+  assert.equal(await quick.count(), 0);
+  // (the empty canvas's is)
+  await a.locator(".pg-flow .react-flow__pane").dblclick({ position: { x: 20, y: 20 } });
+  await quick.waitFor();
 });
 
 test("after a reload during your own run, Measure says why it can't be pressed", {
