@@ -12,14 +12,17 @@
 #include <thread>
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
 #include "paperboat/core/process.hpp"
+#include "paperboat/core/server.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "page_post.hpp"
@@ -259,6 +262,32 @@ TEST_CASE("cli: a station nobody asked to start loads nothing that has changed")
       core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "host", dir.string(), "--port", "23978"}, pc.root);
   CHECK(got.exit_code != 0);
   CHECK((got.stdout_text + got.stderr_text).find("waits for you to start it") != std::string::npos);
+}
+
+// Restart station starts the station's own process again in its place, with the environment it had.
+TEST_CASE("cli: Restart station loads the code as it is now, also when opening a flow started the station") {
+  const Computer pc("restart");
+  const fs::path dir = python_station(pc.root / "hub" / "tank"), said = pc.root / "said.txt";
+  write(dir / "descriptor.toml", "domain = \"tank\"\n");
+  StationManager::remember_start(dir);
+  write(dir / "server.py", "print('edited since')\n");
+  CHECK_FALSE(StationManager::starts_by_itself(dir));
+  core::remember_args({PAPERBOAT_TEST_CLI, "host", dir.string(), "--port", "23979"});
+  setenv("PAPERBOAT_START", "by-itself", 1);
+  const pid_t station = ::fork();
+  REQUIRE(station >= 0);
+  if (station == 0) {
+    const int out = ::open(said.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    ::dup2(out, STDOUT_FILENO);
+    ::dup2(out, STDERR_FILENO);
+    core::restart_process();
+    ::_exit(127);
+  }
+  ::waitpid(station, nullptr, 0);
+  core::remember_args(std::vector<std::string>{});
+  INFO(read(said));
+  CHECK(read(said).find("waits for you to start it") == std::string::npos);
+  CHECK(StationManager::starts_by_itself(dir));  // what it loaded is what a person last started here
 }
 
 TEST_CASE("the scratchpad a page server started goes with the last page server, one a person started stays (#616)") {

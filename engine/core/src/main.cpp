@@ -167,11 +167,15 @@ void exec_remembered_args() {
     args = g_restart_args;
   }
   if (args.empty()) return;
-  // the same server, started again: it keeps its id (server_id), so its pages carry on with it
+  // The same server, started again: it keeps its id (server_id), so its pages carry on with it. A restart is a person's
+  // own, also of a station that a flow's opening started: its code runs as it is now (kStartEnv).
+  const bool loads_code = std::getenv(kStartEnv) != nullptr;
 #if defined(_WIN32)
   _putenv_s(kServerIdEnv, server_id().c_str());
+  if (loads_code) _putenv_s(kStartEnv, "asked");
 #else
   setenv(kServerIdEnv, server_id().c_str(), 1);
+  if (loads_code) setenv(kStartEnv, "asked", 1);
 #endif
 #if defined(_WIN32)
   // The CLI keeps its station in a kill-on-close job: a process started here would die with the
