@@ -1,0 +1,40 @@
+version = 1
+size = [1440, 778]
+app = "simplicial"
+name = "simplicial-closed-loop-control-board-plain"
+
+[shots]
+query = "?open={folder}/motor-tuned.psf"
+
+[shots.crop]
+on = [{ help = "simplicial.panel.flow" }, { help = "simplicial.panel.board" }]
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "tuned"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+click = { label = "Station and Flow side by side, the Board under them" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 8
+
+[[step]]
+click = { label = "Fit to view" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='[data-help$=run-controls],.react-flow__minimap{display:none !important}'; document.head.appendChild(s);})()"
+
+[[step]]
+sleep = 1

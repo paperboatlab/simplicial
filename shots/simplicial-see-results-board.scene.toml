@@ -1,6 +1,7 @@
 version = 1
 app = "simplicial"
 name = "simplicial-see-results-board"
+size = [1900, 1000]
 
 [shots]
 query = "?station=ws://localhost:51310&example=simplicial/10-train-pantograph-cpp&name=10%20Train%20Pantograph&to={folder}"
