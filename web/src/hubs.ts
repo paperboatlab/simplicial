@@ -540,7 +540,14 @@ export const startStation = async (
         : `/__paperboat/station/start?${new URLSearchParams({ folder: root.folder, path: pst, sha256: digest })}`;
   }
   if (asked && !GUEST) url += "&asked=1";
-  const started = (await (await ask(url, page())).json()) as unknown;
+  const answer = await served(url, page());
+  // a guest's start goes to the share, which runs a station as WebAssembly only and answers any other with a bare 422
+  if (GUEST && answer.status === 422)
+    throw new Error(
+      "Guests can start only a C++ station packed with WebAssembly. Only the host can run this one, on their computer.",
+    );
+  if (!answer.ok) throw await refusal(answer);
+  const started = (await answer.json()) as unknown;
   return parseStartedStation(started, GUEST);
 };
 /** What the start of the station on `port` wrote (its build). */
