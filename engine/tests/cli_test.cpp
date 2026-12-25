@@ -762,7 +762,8 @@ TEST_CASE("a station's name means its highest unpacked version, then the last un
   const fs::path root = fs::temp_directory_path() / ("pb_names_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
-  const fs::path cli = tk::find_repo_root() / "bin" / "simplicial", stations = root / "home" / ".paperboat" / "stations";
+  const fs::path cli = tk::find_repo_root() / "bin" / "simplicial",
+                 stations = root / "home" / ".paperboat" / "stations";
   const auto unpacked = [&](const std::string& folder, const std::string& version, int ago) {
     fs::create_directories(stations / folder);
     std::ofstream(stations / folder / "station.toml")

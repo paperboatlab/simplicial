@@ -927,8 +927,8 @@ int cmd_stations(const std::vector<std::string_view>& args) {
             << "DESCRIPTION\n";
   for (const auto& name : order) {
     const auto& b = found[name];
-    std::cout << std::left << std::setw(column) << name << std::setw(9) << b["language"].get<std::string>() << std::setw(7)
-              << b["port"].get<int>() << b["description"].get<std::string>() << '\n';
+    std::cout << std::left << std::setw(column) << name << std::setw(9) << b["language"].get<std::string>()
+              << std::setw(7) << b["port"].get<int>() << b["description"].get<std::string>() << '\n';
   }
   return 0;
 }

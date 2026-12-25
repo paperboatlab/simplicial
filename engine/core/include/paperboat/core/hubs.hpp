@@ -120,8 +120,9 @@ nlohmann::json entries(const std::filesystem::path& root, const Elsewhere& outsi
 
 // Finding a flow's station (plans/2026-11-26_12-55_psf_pst_rework.md): the flow's `path` (relative to `psf`, in
 // the hub `root`), the hub, the installed stations, the running ones, by name (the exact version first, then the
-// newest; of one version the one unpacked last). `root` may be empty (no hub), and `psf` too (by name only). {found: {where: "path" | "workspace" |
-// "installed" | "running", path, name, version, sha256?, port?}} or {missing: {name, version?}, looked: [...]}.
+// newest; of one version the one unpacked last). `root` may be empty (no hub), and `psf` too (by name only).
+// {found: {where: "path" | "workspace" | "installed" | "running", path, name, version, sha256?, port?}} or
+// {missing: {name, version?}, looked: [...]}.
 nlohmann::json find(const std::filesystem::path& root, const std::string& psf, const std::string& name,
                     const std::string& version, const Elsewhere& outside);
 
