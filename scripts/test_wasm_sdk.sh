@@ -3,7 +3,7 @@
 # test station's module (engine/tests/module-station) against it, as paperboat's build image does (paperboat#300):
 # no engine sources and no network, from the SDK's own station_module project. Then moves the SDK and the station elsewhere and builds again: the same bytes,
 # with no path of this machine in them (offline where unshare -rn works), and the same as the in-tree build's
-# (scripts/test_station_module.sh's, when it ran first). Drives the module through the station ABI (engine/tests/module-host), and
+# (scripts/test_station_module.sh's, when it ran first; INTREE_IN_CI_JOB: another job of CI compares the two). Drives the module through the station ABI (engine/tests/module-host), and
 # checks station.wasm.json names the build image it is given (PAPERBOAT_BUILD_IMAGE). Builds under engine/build/sdk-test.
 # Niced, two jobs (JOBS).
 set -euo pipefail
@@ -41,13 +41,16 @@ again=$(PAPERBOAT_SDK="$top/moved/sdk-elsewhere" "${offline[@]}" scripts/build_s
 one=$(sha256sum "$module" | cut -d' ' -f1) two=$(sha256sum "$again" | cut -d' ' -f1)
 echo "station.wasm from the SDK: $one, $two moved${offline:+ and offline}"
 [ "$one" = "$two" ] || { echo "FAIL: station.wasm differs when the SDK and the station move" >&2; exit 1; }
-# the same bytes as the build from the engine's sources (scripts/test_station_module.sh, run before this in CI): what
-# lets a module built in-tree (Articula's bridge) and one built in paperboat's image give a .pst the same sha256
+# the same bytes as the build from the engine's sources (scripts/test_station_module.sh): what lets a module built
+# in-tree (Articula's bridge) and one built in paperboat's image give a .pst the same sha256. CI builds the two on two
+# machines and compares them in a job of its own (ci.yml, INTREE_IN_CI_JOB)
 intree=engine/build/station-module/station.wasm
 if [ -f "$intree" ]; then
   three=$(sha256sum "$intree" | cut -d' ' -f1)
   echo "station.wasm from the engine's sources: $three"
   [ "$one" = "$three" ] || { echo "FAIL: station.wasm from the SDK differs from the one built from the engine's sources" >&2; exit 1; }
+elif [ -n "${INTREE_IN_CI_JOB:-}" ]; then
+  echo "note: station.wasm from the SDK and from the engine's sources are compared by another job"
 elif [ -n "${CI:-}" ]; then
   echo "FAIL: no $intree to compare with: run scripts/test_station_module.sh first" >&2; exit 1
 else

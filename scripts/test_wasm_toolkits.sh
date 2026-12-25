@@ -8,7 +8,8 @@
 # starter to the end in a native host on Wasmtime's C API (engine/tests/module-host --starter): its last values are its
 # expected.json's (the native run's golden ones, within their tolerances). Checks station.wasm.json
 # names the toolkits, that pack's hash (package_station.py) is the build's, that no machine path is in a module, and
-# that the cart-pole's is the same bytes with the SDK and the station moved. Builds under engine/build/toolkits-test.
+# that the cart-pole's is the same bytes with the SDK and the station moved. Builds under engine/build/toolkits-test,
+# the SDK itself in engine/build/wasm-sdk.
 # Downloads the toolkits from GitHub: CI runs it as a step of its own. Niced, two jobs (JOBS).
 set -euo pipefail
 [ $# -eq 1 ] || [ $# -eq 2 ] || { sed -n '2,12p' "$0" >&2; exit 2; }
@@ -35,7 +36,8 @@ else
 fi
 rm -rf "$top/sdk" "$top/src" "$top/stations" "$top/moved"
 mkdir -p "$top/src" "$top/stations"
-BUILD_DIR="$top/sdk-build" scripts/build_wasm_sdk.sh "$sdk"
+# in build_wasm_sdk.sh's own build folder, as test_wasm_sdk.sh does: after that script nothing is compiled again
+scripts/build_wasm_sdk.sh "$sdk"
 [ -f "$sdk/lib/cmake/Paperboat/toolkit_module/CMakeLists.txt" ] || fail "no toolkit_module in the SDK"
 OFFLINE="${offline[*]}" BUILD_DIR="$top/deps" scripts/build_wasm_deps.sh "$sdk" osqp opencv nlopt
 
