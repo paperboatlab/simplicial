@@ -743,8 +743,11 @@ struct RemoteRuntime::State {
     std::cerr << runtime << " " << hello["runtime"].value("version", "") << " on " << lease.value("backend", "") << " ("
               << lease.value("instance", "") << ")" << std::endl;
     if (before_code) before_code();
+    // the window says the station's file is loading, and for how long once it takes long (#607)
+    if (start_pid > 0) StationManager::update_start_stage(port, "loading:" + file, start_pid);
     const auto loaded_by = load_within.count() > 0 ? std::optional(Clock::now() + load_within) : std::nullopt;
     request("load", {{"path", file}}, nullptr, loaded_by);
+    if (start_pid > 0) StationManager::update_start_stage(port, "connecting", start_pid);
     return Def::parse(body).value("result", Def::object());  // its definitions in the file's order
   }
 
@@ -772,9 +775,13 @@ struct RemoteRuntime::State {
       if (!read_frame(m, give_up) || (m.contains("type") && give_up())) {
         if (late) release();
         close_all();
-        if (late)
-          throw std::runtime_error(file + " did not finish loading in " + std::to_string(load_within.count()) +
-                                   " s: a station's file must not wait or exit as it loads");
+        if (late) {
+          const auto s = load_within.count();
+          const std::string limit =
+              s >= 120 && s % 60 == 0 ? std::to_string(s / 60) + " minutes" : std::to_string(s) + " s";
+          throw std::runtime_error(file + " did not finish loading in " + limit +
+                                   ": a station's file must not wait or exit as it loads");
+        }
         throw std::runtime_error(cancelled ? "cancelled while " + runtime + " was still in " + op
                                            : "the " + runtime + " runtime has stopped");
       }
@@ -1086,6 +1093,14 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
   }
 }
 
+std::chrono::seconds load_limit(std::string_view language, bool check, bool headless) {
+  // `check` asks for the catalog, and has to end: its smoke test gives a whole start 2 minutes. Julia may compile the
+  // station's packages first.
+  if (check) return language == "julia" ? 10min : 2min;
+  // A window gives up on a file that hangs, well past the minutes a large package takes to compile or load.
+  return headless ? 0min : 10min;
+}
+
 int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<std::string> process) {
   remember_args(std::move(process));
   static std::atomic<RemoteRuntime*> running{nullptr};
@@ -1130,9 +1145,7 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
       if (start == "asked" && !started) StationManager::remember_start(dir);
     };
     const Options asked = parse_options(argc, argv, manifest.port);
-    // `check` asks for the catalog, and has to end (#607): its smoke test gives a whole start 2 minutes. Julia may
-    // compile the station's packages first.
-    const auto load_within = !asked.catalog ? 0min : manifest.language == "julia" ? 10min : 2min;
+    const auto load_within = load_limit(manifest.language, asked.catalog, asked.run);
     // a page waits for a station that serves: not for a headless run, nor for a listing of the blocks
     RemoteRuntime runtime(manifest.language, dir, manifest.run, before_code, load_within,
                           asked.run || asked.catalog ? 0 : asked.port);

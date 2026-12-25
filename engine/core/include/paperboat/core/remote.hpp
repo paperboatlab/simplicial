@@ -73,6 +73,10 @@ class RemoteRuntime {
   nlohmann::ordered_json types_;
 };
 
+// How long a station's file may take to load before its start is given up (#607), by who waits: `check` (which has to
+// end), a window, or a headless run (0: as long as it takes).
+std::chrono::seconds load_limit(std::string_view language, bool check, bool headless);
+
 // `simplicial-engine host <dir> [--port N] [--run] [--catalog] [--psf P] [--var k=v]`: serves the
 // Julia or Python station in `dir` (its station.toml: `language`, `run` = the domain file) as a C++
 // station serves itself (core::main). `argv` holds the options after the folder; `process` the

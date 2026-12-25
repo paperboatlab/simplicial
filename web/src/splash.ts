@@ -6,6 +6,13 @@ import type { Status } from "./hubs.ts";
 export const words = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
+/** The line under "Loading station.py": the station's address, then once its file has run for a while, for how long. */
+export function loadingDetail(seconds: number, url: string) {
+  if (seconds < 15) return url;
+  const time = `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+  return `Its file has been running for ${time}. A station's file must not wait as it loads`;
+}
+
 /** The splash's line and the detail under it. `installing`: the toolkits being installed; `stage`: the install's;
  *  `failed`: the station's start, failed; `retrying`: the first try found no station; `url`: the station's. */
 export function splashWords(at: {
@@ -28,6 +35,7 @@ export function splashWords(at: {
     };
   if (at.stage === "podman") return { say: "Starting Podman", detail: at.url };
   if (at.stage === "connecting" || at.stage === "waiting") return { say: "Connecting to the station", detail: at.url };
+  if (at.stage?.startsWith("loading:")) return { say: `Loading ${at.stage.slice("loading:".length)}`, detail: at.url };
   if (at.stage?.startsWith("runtime:")) {
     const id = at.stage.slice("runtime:".length);
     const [runtime, version] = id.split("@", 2);

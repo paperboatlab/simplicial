@@ -1137,6 +1137,41 @@ TEST_CASE("a station's file that prints all the time as it waits is given up in 
   printing.check_stopped();
 }
 
+TEST_CASE("a window gives up a station's file that hangs, later than check does (#607)", "[remote]") {
+  using namespace std::chrono_literals;
+  CHECK(core::load_limit("python", true, false) == 2min);
+  CHECK(core::load_limit("julia", true, false) == 10min);
+  CHECK(core::load_limit("python", false, false) == 10min);
+  CHECK(core::load_limit("julia", false, false) == 10min);
+  CHECK(core::load_limit("python", false, true) == 0s);  // a headless run waits as long as it takes
+}
+
+TEST_CASE("a station's start says that its file is loading, and for how long (#607)", "[remote]") {
+  SilentRuntime silent("loading");
+  core::StartingStation start{.name = "lab",
+                              .dir = silent.dir,
+                              .port = 51397,
+                              .pid = paperboat::platform::current_pid(),
+                              .state = "starting",
+                              .stage = "connecting",
+                              .started_at_ms = 0,
+                              .updated_at_ms = 0,
+                              .error = {}};
+  core::StationManager::write_start_record(start);
+  auto starting = std::async(std::launch::async, [&] {
+    core::RemoteRuntime r("python", silent.dir, "station.py", {}, std::chrono::seconds(3), 51397);
+  });
+  REQUIRE(silent.loading.wait_for(std::chrono::seconds(30)) == std::future_status::ready);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const json status = json::parse(core::StationManager::status_json("51397"));
+  REQUIRE(status["stations"].size() == 1);
+  CHECK(status["stations"][0]["stage"] == "loading:station.py");
+  CHECK(status["stations"][0]["stage_elapsed"].get<double>() >= 0.2);
+  CHECK(status["stations"][0]["stage_elapsed"].get<double>() < 3);
+  CHECK_THROWS_WITH(starting.get(), ContainsSubstring("station.py did not finish loading in 3 s"));
+  core::StationManager::remove_start_record(start.pid);
+}
+
 #ifdef PAPERBOAT_TEST_CLI
 TEST_CASE("stopping a check stops the station it started, still loading, and its runtime (#607)", "[remote]") {
   SilentRuntime silent("stopped");

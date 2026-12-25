@@ -530,6 +530,25 @@ test("a python example whose runtime paperboatd can't start says so", {
   }
 });
 
+// A station's file that waits as it loads (#607): the window names the file and, once that takes long, says for how long,
+// with the kit's way to the log beside it (which a line that changes each second mustn't keep from coming).
+test("a python station whose file hangs as it loads: the window says which file and for how long", {
+  skip: needsDaemon,
+  timeout: 240_000,
+}, async () => {
+  const { page, base, example, stop } = await start("example-hang", { daemon: true, example: "python" });
+  try {
+    const { cmd, until } = page;
+    fs.appendFileSync(path.join(example, "station.py"), "\nimport time\n\ntime.sleep(10**6)\n");
+    await cmd("Page.navigate", { url: `${base}/?example=simplicial/remote-python&name=Remote` });
+    await until("the file named", `document.body.innerText.includes("Loading station.py")`, 180000);
+    await until("how long", `/Its file has been running for 0:\\d\\d/.test(document.body.innerText)`, 30000);
+    await until("the log", `document.body.innerText.includes("Show log")`, 20000);
+  } finally {
+    await stop();
+  }
+});
+
 // Picking a package there asks for its start: a Python one is tried, not left waiting for a person. Without paperboatd,
 // so that CI runs it: the start fails, for that reason alone.
 test("with no file, a Python package picked in Open .pst… is started, not left waiting", {
