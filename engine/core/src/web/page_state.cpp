@@ -218,6 +218,11 @@ bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write
   return true;
 }
 
+files::Beneath beneath(const fs::path& root, const fs::path& file) {
+  const fs::path base = canonical_or_normal(root);
+  return files::Beneath::under(base, file.lexically_relative(base).generic_string());
+}
+
 fs::path shared_root(const GatewayContext& gateway) {
   std::lock_guard lock(workspace_lock);
   if (!current_workspace.is_object() || current_workspace.value("hub", "") != gateway.hub_id) return {};

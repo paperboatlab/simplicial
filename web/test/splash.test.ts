@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Status } from "../src/hubs.ts";
-import { splashWords, words } from "../src/splash.ts";
+import { loadingDetail, splashWords, words } from "../src/splash.ts";
 
 const url = "ws://localhost:51301";
 const failed: Status = { name: "lab", state: "failed", port: 51301, error: "exit 1" };
@@ -68,6 +68,20 @@ test("startup phases replace retrying while the station's runtime starts", () =>
     say: "Connecting to the station",
     detail: url,
   });
+});
+
+test("a station's file that loads is named, and after a while how long it has run is said", () => {
+  assert.deepEqual(splashWords({ ...waiting, retrying: true, stage: "loading:station.py" }), {
+    say: "Loading station.py",
+    detail: url,
+  });
+  assert.equal(loadingDetail(0, url), url);
+  assert.equal(loadingDetail(14.9, url), url);
+  assert.equal(
+    loadingDetail(15, url),
+    "It has been running for 0:15. The station starts once the file has run to its end",
+  );
+  assert.match(loadingDetail(605.4, url), / for 10:05\. /);
 });
 
 test("a failed start wins over a stale startup phase, and idle still says retrying", () => {

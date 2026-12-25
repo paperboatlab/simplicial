@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include <paperboat/files/files.hpp>
 
 #include "http.hpp"
 
@@ -28,6 +29,9 @@ fs::path root_of(const std::string& cli, const std::string& uri);
 fs::path canonical_or_normal(const fs::path& p);
 fs::path opened_root();
 bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write);
+// `file`, as hubs::inside gave it for `root`, to read or to write: opened beneath `root`, name by name and through no link,
+// so what was checked is what is opened. Using it throws a std::runtime_error when it can't be.
+files::Beneath beneath(const fs::path& root, const fs::path& file);
 // The shared hub's folder, for a guest of it; empty when the page doesn't work in that hub.
 fs::path shared_root(const GatewayContext& gateway);
 // Where a shared hub's guest would make a package, packages/<name>.
