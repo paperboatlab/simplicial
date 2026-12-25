@@ -1,6 +1,7 @@
 // A run's results (results.hpp, simplicial#465): its samples, messages and what made it, written as they come into a
 // results file (paperboat::pbr) in the folder form in the engine's cache, and zipped where --results asks.
 #include "paperboat/core/examples.hpp"
+#include "paperboat/core/hubs.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/write_failure.hpp"
 #include "paperboat/core/run.hpp"
@@ -253,16 +254,6 @@ std::string copy_path(const std::string& path) {
     at = end + 1;
   }
   return out;
-}
-
-// `.paperboat/hub.toml` marks a hub (not bare `.paperboat/`, which `$HOME/.paperboat/stations` also uses): the nearest above `from`, else `from` itself
-fs::path hub_or_folder(const fs::path& from) {
-  std::error_code ec;
-  for (fs::path d = from; !d.empty(); d = d.parent_path()) {
-    if (fs::is_regular_file(d / ".paperboat" / "hub.toml", ec)) return d;
-    if (d == d.parent_path()) break;
-  }
-  return from;
 }
 
 // A station's text files, as a .pst carries them: not its build folders, hidden files, nor a binary one
@@ -524,13 +515,13 @@ struct RunResults::State {
   // What the sources' paths are relative to: the folder the results go to, else the flow's hub or folder
   fs::path source_base() const {
     if (!start.target.empty()) return start.target.parent_path();
-    return start.flow.empty() ? fs::path() : hub_or_folder(fs::absolute(start.flow).parent_path());
+    return start.flow.empty() ? fs::path() : hubs::hub_or_folder(fs::absolute(start.flow).parent_path());
   }
 
   // A data source's: a run from the page has no flow file among its sources, only the saved flow's folder
   fs::path data_base() const {
     const fs::path base = source_base();
-    return base.empty() && !start.flow_dir.empty() ? hub_or_folder(start.flow_dir) : base;
+    return base.empty() && !start.flow_dir.empty() ? hubs::hub_or_folder(start.flow_dir) : base;
   }
 
   // sources/: the flow file, the station's text files (its module by its hash only); the run as given in
@@ -894,7 +885,7 @@ struct RunResults::State {
     if (flows.empty()) throw std::runtime_error("the flow is not saved, so it has no folder");
     const fs::path target = (flows / given).lexically_normal();  // an absolute `file` replaces the folder
     const bool shared = std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr;
-    fs::path root = hub_or_folder(flows);
+    fs::path root = hubs::hub_or_folder(flows);
     if (shared) {
       const std::string told = env("PAPERBOAT_STATION_ROOT");
       root = told.empty() ? fs::current_path() : fs::path(told);

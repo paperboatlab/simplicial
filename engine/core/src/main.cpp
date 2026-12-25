@@ -24,6 +24,7 @@
 #endif
 
 #include "paperboat/core/server.hpp"
+#include "paperboat/core/flow_subsystems.hpp"
 #include "paperboat/core/record.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/series_file.hpp"
@@ -306,8 +307,10 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
     out.flush();
     return "failed";
   }
-  // The flow file's starter (#253), with --var over its variables.
-  FlowStart start = page.flow_start(info.initial_psf);
+  // The flow file's starter (#253), its subsystems read in, with --var over its variables.
+  std::vector<std::string> left_out;
+  FlowStart start = page.flow_start(with_subsystems(info.initial_psf, page.initial_flow, left_out));
+  start.misfits.insert(start.misfits.end(), left_out.begin(), left_out.end());
   json graph = std::move(start.graph);
   json station_objects = std::move(start.station);
   json variables = set_variables(std::move(start.variables), vars);

@@ -61,6 +61,7 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/web/write_failure.cpp
   src/guest_list.cpp
   src/hubs.cpp
+  src/flow_subsystems.cpp
   src/workspace.cpp
   src/examples.cpp
   src/subsystems.cpp
