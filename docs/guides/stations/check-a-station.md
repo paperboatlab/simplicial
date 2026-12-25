@@ -44,7 +44,7 @@ Each line is a stage. The first one that fails ends the check and says why.
 | --- | --- |
 | manifest | `station.toml` is complete, and the files that it names are there |
 | catalog | `descriptor.toml` uses only blocks and objects that exist |
-| smoke | The station starts, has the files of the [[guides/stations/draw-a-cad-part\|parts that it draws]], runs its flow, refuses a wrong one, and stops when it is told to |
+| smoke | The station starts, runs its flow, refuses a wrong one, and stops when it is told to. The file of every [[guides/stations/draw-a-cad-part\|part that it draws]] can be read |
 | golden | The starting flow runs again and ends as `expected.json` says |
 
 A C++ station is compiled first, if its code has changed.
@@ -78,7 +78,8 @@ The check can't know which of the two is right. If the new level is what you wan
 | *no signal from result* | `expected.json` names a Graph or Display that the starting flow doesn't have. The file of a new station expects one called `result`. |
 | *a run at full speed didn't end in 60 s: it was at 40% of its length. …* | The starting flow has too much to compute for a test. Under `[run]` in `station.toml`, give it a shorter `duration` or a larger `dt`. |
 | *the station said nothing for 20 s* | The code of a block doesn't come back, for example from an endless loop or from a file that it waits for. |
-| *the file of the mesh pendulum/arm, meshes/arm.stl: it isn't in the station's folder* | The station draws a part from a file that isn't there. [[guides/stations/draw-a-cad-part#when-a-file-cant-be-read\|Draw a CAD part]] says where it has to lie. |
+| *the file of the mesh pendulum/arm, meshes/arm.stl: it isn't in the station's folder*, or *it is damaged or cut off* | The station draws a part from a file that isn't there or can't be read. [[guides/stations/draw-a-cad-part#keep-the-files-in-the-station\|Draw a CAD part]] says where it has to lie. Export a damaged one again. |
+| *waiting for the python runtime: Paperboat is downloading its image* | The station needs a Python or Julia that isn't on this computer yet. The check goes on when it is there. |
 | *no python3 was found* | The last two stages need Python 3 on your computer. Install it. |
 | *station failed to start* | Start the station with `paperboat run tank`. The terminal says more. |
 

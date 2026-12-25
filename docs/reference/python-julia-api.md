@@ -389,6 +389,8 @@ An object is a thing of the station with a state of its own. Its `block` stands 
 | `entities(id, z)` | For each picture of the scene | A list of [[#Shapes\|shapes]]. `id` is the name of the object, and `z` a depth of its own, so that objects don't stand inside each other |
 | `link(slot)` | Before the run, for each object that is linked to this one | Nothing. `slot` is one of the names under `links`. The other object itself can't be reached |
 
+As with `step` of a block, a name from `read` that isn't among the outputs stops the run.
+
 This water meter adds up what flows through it. Its hand turns once for every cubic metre.
 
 ```python

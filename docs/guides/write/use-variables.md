@@ -22,6 +22,8 @@ The param now shows the name in an outline (4), and the block's caption on the c
 
 Point at a variable in the card to see where it is used: its blocks get a ring. When you rename it, the blocks and the formulas follow.
 
+To give a param a value of its own again, type a number over the name. A text, a switch or a choice shows the name as a key. Click it, and press **Unbind**: the param keeps the value that the variable has now. **Show** beside it leads to the variable in the card.
+
 ## Let one value follow another
 
 This controller works best when its integral gain is the proportional gain divided by the motor's slow time constant, 0.5 s. A formula keeps the two together. Add a second variable `ki`, switch it from **value** to **ƒ formula** (2) and type `kp / 0.5`. The card shows the result, 0.2, and computes it again whenever `kp` changes.

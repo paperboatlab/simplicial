@@ -84,7 +84,7 @@ These options go with `run`:
 | --- | --- | --- |
 | `--results <file.pbr>` | A flow, or `--run` | Saves the signals of the run |
 | `--verbose` | A flow, or `--run` | Prints every message of the run |
-| `--var <name>=<value>` | A flow, or `--run` | Gives a variable of the flow or of the station another value. Write it once for each variable. A station that you start without `--run` keeps its own values, and the command doesn't say so |
+| `--var <name>=<value>` | A flow, or `--run` | Gives a variable of the flow or of the station another value. Write it once for each variable. A station that you start to stay refuses it: change the value under **Variables** in its window |
 | `--port <number>` | All | Listens on this port |
 | `--no-build` | A C++ station | Takes the program as it was built last |
 | `--clean` | A C++ station | Builds everything anew |
@@ -114,7 +114,7 @@ An option that a command doesn't have is refused, and the message names the one 
 | `paperboat toolkit blocks <toolkit>` | Lists the blocks of a toolkit that is installed |
 | `paperboat toolkit install <toolkit>` | Installs one. `control@0.1.0` for one version |
 | `paperboat toolkit install <folder or address>` | Installs a toolkit from its folder, or from the address of its Git repository: [[guides/run/install-toolkits#install-one-from-a-folder-or-a-repository\|Install a toolkit]] |
-| `paperboat toolkit update <toolkit>` | Installs its newest version. `--all` for every toolkit |
+| `paperboat toolkit update <toolkit>` | Installs its newest version. `--all` for every toolkit. One that you installed from a folder is installed from there again, with `paperboat toolkit install <folder>` |
 | `paperboat toolkit uninstall <toolkit>` | Removes it |
 | `paperboat library list` | Lists the subsystems that packages brought |
 | `paperboat library install <name> --path <folder>` | Puts the `.pss` files of a folder into the Block library |

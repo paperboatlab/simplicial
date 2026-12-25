@@ -27,6 +27,7 @@ In the view **Commander**, {kbd}`Ctrl J` shows and hides the Board.
 | Comment it out, or bypass it | {kbd}`Ctrl /`, {kbd}`Ctrl Shift Y` | |
 | Delete it | {kbd}`Delete`, {kbd}`Backspace` | |
 | Open the card of a block | | Double-click the block |
+| Write in a [[reference/blocks/base/comment\|Note]] | {kbd}`Enter`, when it is selected. {kbd}`Esc` leaves the text as it was | Double-click it |
 | Open a subsystem | | Double-click it |
 | Go back up from it | {kbd}`Alt ↑`, {kbd}`Esc` | Click *Flow* in the path at the top |
 | Let everything go | {kbd}`Esc` | Click an empty spot |

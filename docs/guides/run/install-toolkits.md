@@ -72,19 +72,19 @@ Remove a toolkit that came with a package by removing the package, for example w
 
 ## Install one from a folder or a repository
 
-A toolkit that you write yourself needs no package. Go to the folder that has its `toolkit.toml`, and install what is there with a dot for *this folder*:
+A toolkit that you write yourself needs no package. Go to its folder, and install what is there with a dot for *this folder*:
 
 ```text
-$ cd ~/labblocks/engine/toolkit/labblocks
+$ cd ~/labblocks
 $ paperboat toolkit install .
 [info] installing toolkit "labblocks" version local (local) from .…
 [info] building toolkit "labblocks" as a plugin…
 [info] installed toolkit labblocks; restart station to load changes
 ```
 
-After a change to the code, run the same command again. From another folder, give the path with a slash in it, such as `./labblocks`: a word without one is the name of a toolkit in Paperboat's list.
+Simplicial looks for `toolkit.toml` at the top of the folder and in `engine/toolkit/labblocks`, where a toolkit that is made to be shared has it. After a change to the code, run the same command again. From another folder, give the path with a slash in it, such as `./labblocks`: a word without one is the name of a toolkit in Paperboat's list.
 
-A toolkit in a Git repository installs by its address, if `toolkit.toml` is at the top of the repository:
+A toolkit in a Git repository installs by its address:
 
 ```sh
 paperboat toolkit install https://github.com/mei/labblocks.git
@@ -108,7 +108,9 @@ Whoever opens your flow needs its toolkits too. A block whose toolkit is missing
 | A block of a toolkit can't find a file | It reads files only in the folder or hub that is open. Give the file's path relative to that folder. |
 | *Only the host can install or remove toolkits* | You are a guest in a shared hub. Ask the person who shares it. |
 | *No toolkit list* | Paperboat couldn't read its package index. `paperboat toolkit list` says why. |
-| *… has no toolkit.toml with a name: it can't be installed* | The folder or the repository has it further down, for example in `engine/toolkit/labblocks`. Give that folder. |
+| *… has no toolkit.toml with a name: it can't be installed* | The folder or the repository has it in another place. Give the folder that has `toolkit.toml` in it, and see that the file has a line with the `name`. |
+| *… has several toolkits in engine/toolkit (…)* | Say which one: `paperboat toolkit install <name> --path <folder>`. A repository has to be cloned first. |
+| *"labblocks" is built from its own folder, so there is no newer one to fetch* | `toolkit update` is for the toolkits in Paperboat's list. Install yours from its folder again. |
 | *… is called "control", which Paperboat knows* | A toolkit of your own can't have the name of one in Paperboat's list. Give it another name. |
 
 ## See also

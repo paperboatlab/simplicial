@@ -74,7 +74,7 @@ A station reads its code when it starts. Save the file and choose {menu}`Run > R
 
 That is how you work on a station: change the code, restart the station, run the flow. After a change in one of the `.toml` files it is the same. Only C++ code asks for more: it has to be compiled first, and `paperboat run demo` does that when you type it again.
 
-A mistake in the code stops the station, and the terminal names the line. Correct it, start the station with `paperboat run demo` again, and open your flow again.
+A mistake that Python finds when it reads the file stops the station, and the terminal names the line. Correct it, start the station with `paperboat run demo` again, and open your flow again. A mistake that shows only when the block computes ends the run. The Console then names the block and the reason, with the file and the line.
 
 ## Keep your flows beside it
 
@@ -98,7 +98,7 @@ You can also do without the terminal. Press {kbd}`Ctrl Shift O` and choose the f
 | Problem | Cause and fix |
 | --- | --- |
 | *… is not empty: … never overwrites files* | There is a folder of that name already. Choose another name. |
-| The first start takes some minutes | Paperboat downloads Python or Julia, or the container that compiles C++. This happens once. |
+| The first start takes some minutes | Paperboat downloads Python or Julia, or the container that compiles C++. This happens once. The terminal says what it waits for. |
 | The station isn't in the list | It has stopped, and its terminal says why. Start it and press **Look again**. |
 | *Simplicial stopped … another server answers at its address now* | You ended the station in the terminal and started it again. Press **Reload** and open your flow again. |
 

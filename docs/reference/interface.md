@@ -84,7 +84,7 @@ The machine that the flow works on, in 3D or as a graph of its objects.
 | **3D**, **Graph** (1) | The scene, or a card for each object with wires between the ones that are joined |
 | **Grid** (2) | Shows and hides the grid on the floor |
 | The scene | Drag to turn it, turn the wheel to come closer. The cube in the corner (3) looks at it from one side, and the house under the cube (4) goes back to the first view. A box of thin lines stands for a part whose file can't be read |
-| An object, after a click | Shows its properties. A dot marks a value that the flow has changed; click the dot to take the station's value again |
+| An object, after a click | Shows its properties. A dot marks a value that the flow has changed; click the dot to take the station's value again. The name of a variable in a property works as on [the card of a block](#the-card-of-a-block) |
 | **Show**, under the properties | Goes to the block of the object on the Flow |
 
 A station can also draw its scene in its own code, without objects. The Graph then says *No station objects: this station draws its scene from code*. When there is no scene either, it says *This station has no objects*. Tasks: [[guides/see-results/watch-the-station|Watch the station]], [[guides/write/edit-station-objects|Change the station's objects]], [[guides/stations/draw-a-cad-part|Draw a CAD part]].
@@ -109,6 +109,8 @@ The plate above two or more selected things has **Comment**, **Group** and **Del
 
 Most blocks are small plates with a picture. A double-click opens the card of the block over the plate. {kbd}`Esc` closes it, and so does a click beside it.
 
+Two blocks say more on the canvas itself. A [[reference/blocks/board/display|Display]] shows its last value on the plate, or the value of the moment that you replay. A [[reference/blocks/base/comment|Note]] is its text and has no card: double-click it to write.
+
 ![The card of a PID with its params, two of them with the name of a variable.](../shots/simplicial-interface-block-card-light.webp)
 
 *The card of a PID. Its `kp` takes the value of a variable (5).*
@@ -119,7 +121,7 @@ Most blocks are small plates with a picture. A double-click opens the card of th
 | The kind (2) | What the block is: *source*, *fn* for a function, *monitor*, *step*, *linked* for the block of a station object. It also says *running*, *missing*, *// commented* or *// bypass* |
 | **unfold**, **fold** (3) | Puts the card on the canvas in place of the plate, and back. Blocks that it would cover move aside |
 | A param (4) | Its name, its value and its unit. Type a number, the name of a variable, or a formula. It counts when you press {kbd}`Enter` or click outside the card, and {kbd}`Esc` leaves the value as it was. The same goes for a matrix, and for a text that makes the ports of the block, such as the signs of a [[reference/blocks/math/sum\|Sum]]. Any other text counts with each letter you type |
-| The name of a variable in a param (5) | An outline marks it, and the value of the variable stands beside it. In a number or a matrix, type a value over the name. In a text, a switch or a choice, click the name for two keys: **Show** opens the **Variables** card if it is hidden, and **Unbind** takes the variable out and sets the param to its default |
+| The name of a variable in a param (5) | An outline marks it, and the value of the variable stands beside it. In a number or a matrix, type a value over the name. In a text, a switch or a choice, click the name for two keys: **Show** leads to the variable in the **Variables** card, or to the subsystem whose parameter it is. **Unbind** takes the name out and keeps the value that it has now |
 
 ## Board
 
@@ -221,7 +223,7 @@ The window shows the sign of Simplicial, and under it what it waits for: the sta
 
 ## Search (Ctrl K)
 
-One field for everything Simplicial can do. {kbd}`Ctrl K` opens it. Type what you want in your own words: it finds commands, settings, blocks, variables, stations, examples and the pages of this guide, and forgives a typo.
+One field for everything Simplicial can do. {kbd}`Ctrl K` opens it. Type what you want in your own words: it finds commands, settings, blocks, variables, stations, examples and the pages of this guide, and forgives a typo. A variable that you choose is marked in the **Variables** card.
 
 {kbd}`↑` {kbd}`↓` choose a row and {kbd}`Enter` runs it, or adds the block. A grey row says why it can't run, and sometimes what has to come first, such as **First: Restart station** for the blocks of a toolkit that you have only just installed. [Search](pb:paperboat/reference/interface#search) in the Paperboat guide has the rest.
 

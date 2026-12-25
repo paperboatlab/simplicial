@@ -264,7 +264,13 @@ A `.pbr` file is a zip archive of plain text:
 | `extensions/simplicial/run.json` | The flow, the objects and the settings as they were, for a replay |
 | `manifest.toml` | What made the run: Simplicial, the station and its toolkits with their versions, the computer, the solver, and the seeds of random blocks. It also lists all other parts |
 
-What looks like a key, a token or a password is written as `[removed]` in all of these parts, and the last line of `log.csv` says how many there were. Simplicial goes by the form of a text, such as a private key, a GitHub token or what stands after `password=`. It also goes by the name of a variable or a param, when that ends in `password`, `secret`, `token` or `api_key`. Such a value isn't recognised where it stands without its name: in a block that reads the variable, or in a signal.
+What looks like a key, a token or a password is written as `[removed]` in all of these parts, and the last line of `log.csv` says how many there were. These are taken out:
+
+- what has a known form: a private key, a token of a service such as GitHub, the password in a web address, and what stands after `password=`, `token=` and the like;
+- a text whose name ends in `password`, `secret`, `token` or `api_key`: a variable, a param, a property, and every text of a block or an object with such an `id`. A param that takes its value from such a variable counts too;
+- the same text wherever else it stands, also in a signal, in a message or in the middle of a longer text, if it has at least 8 characters with a letter and a digit among them.
+
+Anything else stays, also a password with no such form or name. Numbers, names, paths, units and times are never changed.
 
 A flow file or a file of the station with a secret in it isn't copied to `sources/`. The manifest names it with its SHA-256, and `log.csv` says that it was left out.
 

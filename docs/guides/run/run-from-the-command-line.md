@@ -106,7 +106,7 @@ With `--verbose` you see every message of the run, also the samples.
 | The command never ends | The length of the flow is **∞**, so it runs until you stop it with {kbd}`Ctrl C`. Set a length in the [[guides/run/change-run-settings\|run settings]]. |
 | *run has no option --result (--results?)* | The option doesn't exist. The word in brackets is the one that comes closest. |
 | *--var kd: no such variable (kp?)* | Neither the flow nor its station has a variable with this name. |
-| `--var` changes nothing | You started a station without `--run`. It keeps its own values then, and the command doesn't say so. Add `--run`, or start the station and change the value under **Variables** in the window. |
+| *--var needs a run that ends: …* | You named a station without `--run`, so it would stay open. Add `--run`, or start the station without `--var` and change the value under **Variables** in its window. |
 | *flow file: motor (transfer_fn) has no parameter "nun" (num?)* | The block **motor** in the file has a param that its type doesn't know. In the window such a flow opens and runs without it. |
 | *… isn't in this hub or folder* | The `.pss` file of a subsystem was moved away or deleted. Put it back beside the flow, or open the flow and locate it. |
 | *station "…" not found* | The flow belongs to a station that isn't on this computer. [[guides/organise/open-a-flow-on-its-station\|Open a flow on its station]] says where Simplicial looks. |

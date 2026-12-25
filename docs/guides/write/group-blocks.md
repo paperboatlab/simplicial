@@ -37,7 +37,7 @@ You can also add an [[reference/blocks/group/inport|In]] or [[reference/blocks/g
 
 ## Draw a frame
 
-A frame keeps the blocks where they are and draws a dashed box with a title round them. It is the right choice to mark a part of a flow, such as *Plant* or *Sensors*, that you want to go on seeing.
+A frame keeps the blocks where they are and draws a dashed box with a title round them. It is the right choice to mark a part of a flow, such as *Plant* or *Sensors*, that you want to go on seeing. When you want to say more than a title does, put a [[reference/blocks/base/comment|Note]] beside the blocks.
 
 Select the blocks and choose **Group**, then **Frame**. Type its title into the head of the box, and drag its edges to resize it. The arrow in the head folds the frame into one block, and **open** unfolds it.
 
