@@ -28,7 +28,7 @@ import type { BlockDef } from "../protocol.ts";
 import { toGraph } from "./flowGraph.ts";
 import { resolveMasks } from "./pss.ts";
 
-/** `shownIds`: the nodes on the open level, as the canvas shows them. */
+/** `shownIds`: the nodes on the open level, as the canvas shows them; `live`: other windows edit the flow too. */
 export function useFlowGroups(
   nodes: FlowNode[],
   edges: Wire[],
@@ -36,6 +36,7 @@ export function useFlowGroups(
   shownIds: Set<string>,
   setNodes: Dispatch<SetStateAction<FlowNode[]>>,
   setEdges: Dispatch<SetStateAction<Wire[]>>,
+  live = false,
 ) {
   // Grouping: a subsystem, story or frame round the selected blocks and groups of this
   // level, which must sit in the same place (not some in a frame and some out). A story
@@ -75,7 +76,7 @@ export function useFlowGroups(
       addPort: (c: Connection, type: string) => {
         const into = c.targetHandle === GHOST_IN;
         if (!portDefs) return;
-        const block = placePortBlock(into ? portDefs.in : portDefs.out, nodes, into ? c.target : c.source);
+        const block = placePortBlock(into ? portDefs.in : portDefs.out, nodes, into ? c.target : c.source, live);
         setNodes([...nodes, block]);
         setEdges((ws) =>
           connect(
@@ -86,7 +87,7 @@ export function useFlowGroups(
         );
       },
     }),
-    [nodes, edges, portDefs, setNodes, setEdges],
+    [nodes, edges, portDefs, live, setNodes, setEdges],
   );
   // A group is as busy as its busiest block: failed, else running.
   const inside = useMemo(() => {
@@ -114,13 +115,13 @@ export function useFlowGroups(
     if (chosen.length === 0) return;
     const host = chosen[0].parentId ? nodes.find((n) => n.id === chosen[0].parentId) : undefined;
     const inFrame = !!host && isFrame(host) && host.data.kind === "visual";
-    const { frame, children } = frameAround(freeId(kind === "visual" ? "frame" : kind, nodes), kind, chosen, {
+    const { frame, children } = frameAround(freeId(kind === "visual" ? "frame" : kind, nodes, live), kind, chosen, {
       inFrame,
     });
     const moved = new Map(children.map((c) => [c.id, c]));
     const next = ordered([...nodes.map((n) => moved.get(n.id) ?? n), { ...frame, selected: kind !== "visual" }]);
     if (kind === "visual" || !portDefs) return setNodes(next);
-    const r = withPortBlocks(next, edges, frame.id, portDefs);
+    const r = withPortBlocks(next, edges, frame.id, portDefs, live);
     setNodes(r.nodes);
     setEdges(r.wires);
   };

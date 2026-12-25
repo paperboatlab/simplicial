@@ -1,7 +1,7 @@
 import { DocumentSession, type Ask, type LiveOptions } from "@paperboatlab/collab/session";
 import { download } from "@paperboatlab/ui";
 import { useLayoutEffect, useRef, useState } from "react";
-import { askLive, GUEST, stem, type OpenedFile } from "../hubs.ts";
+import { askLive, GUEST, pssFiles, stem, type OpenedFile } from "../hubs.ts";
 import { WINDOW_ID } from "../presence.ts";
 import { readLayout } from "../board/boardLayout.ts";
 import { applyOverrides, diff } from "../project.ts";
@@ -16,12 +16,15 @@ import {
   type Edit,
   flowAdapter,
   FlowHistory,
+  insidesOf,
+  learnInsides,
   type LiveDocument,
   recoveryEdits,
   same,
   topology,
+  unknownLinks,
 } from "./liveGraph.ts";
-import { collapseLinks } from "./pssLinks.ts";
+import { collapseLinks, resolveLinks, under } from "./pssLinks.ts";
 import { wireRules } from "./wireRules.ts";
 
 type View = { board?: StationFlow["board"]; nodes: FlowNode[]; edges: Wire[]; variables: Variables };
@@ -119,6 +122,8 @@ class GraphSession extends DocumentSession<LiveDocument, Edit> {
 function start(o: Options, original: StationFlow, key: string, render: () => void) {
   const { hub, path } = o.file!;
   const initial = asGraph(o);
+  // what the linked subsystems hold, from their files: a step has only the group, wherever it was placed
+  const known = insidesOf(initial, original.flow);
   let baseline = original;
   const opened = shared(baseline);
   const windowId = WINDOW_ID;
@@ -147,7 +152,19 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
   const resume = () => {
     for (const done of afterDrag.splice(0)) done();
   };
-  const expanded = (g: Graph) => fromGraph(expandGraph(baseline.flow, g, initial), o.blocks);
+  const expanded = (g: Graph) => fromGraph(expandGraph(baseline.flow, g, initial, known), o.blocks, true);
+  /** Reads the subsystem files that `g` links to and this window hasn't had yet: another one placed them. */
+  async function readLinks(g: Graph) {
+    for (const link of unknownLinks(g, known)) {
+      const { parent: _parent, ...group } = link;
+      const own = under(link.id, "");
+      const edges = g.edges.filter((e) => e.from[0].startsWith(own) || e.to[0].startsWith(own));
+      const { graph } = await resolveLinks({ nodes: [], edges, groups: [group] }, path, pssFiles({ hub: hub! }));
+      // known by the link in the flow, also when the file has changed or moved since
+      const groups = graph.groups?.map((x) => (x.id === link.id ? { ...x, source: link.source } : x));
+      learnInsides(known, { ...graph, groups });
+    }
+  }
   const check = (g: Graph) => {
     topology(g);
     const { nodes, edges } = expanded(g);
@@ -211,6 +228,10 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
       if (alive && dragging() && (route === "join" || route === "steps"))
         await new Promise<void>((done) => afterDrag.push(done));
       const b = answer.body;
+      if (alive && route === "join" && answer.status === 200)
+        await readLinks((JSON.parse(b.text) as LiveDocument).flow);
+      if (alive && answer.status === 409)
+        for (const { step } of (b?.steps ?? []) as { step: Edit }[]) await readLinks(step.after.flow);
       if (!alive) return { status: 412, body: null };
       if (answer.status === 200) {
         if (route === "steps") why = "";
@@ -273,7 +294,7 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
     },
     check,
     reject,
-    initial,
+    known,
   );
   const { history } = session;
 
@@ -327,7 +348,7 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
   // Poll the cursor only. DocumentSession rejoins for changed versions,
   // reconciles missing batches and handles its own outstanding receipt.
   const timer = window.setInterval(async () => {
-    if (requests || dragging()) return;
+    if (!begun || requests || dragging()) return;
     if (!joined || session.status().away) return session.again();
     try {
       const answer = await ask("here", { window: windowId });
@@ -337,7 +358,8 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
     }
   }, 650);
 
-  try {
+  let begun = false;
+  async function begin() {
     check(baseline.flow);
     const stored = sessionStorage.getItem(key);
     if (stored) {
@@ -345,19 +367,21 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
       pending = true;
       const target = shared(draft.document);
       session.recovery = target;
+      if (unknownLinks(target.flow, known).length) await readLinks(target.flow);
       paint(target);
       // Earlier tabs kept just the graph as the base, with fixed variables.
       const base = "nodes" in draft.base ? { ...target, flow: draft.base } : draft.base;
       if (!same(header(draft.document), header(baseline)) || (!same(target, opened) && !same(base, opened)))
         throw new Error(changedDraft);
       if (!same(target, opened)) {
-        for (const edit of recoveryEdits(opened, target, initial)) session.edit(edit);
+        for (const edit of recoveryEdits(opened, target, known)) session.edit(edit);
       }
     }
+    if (!alive) return;
+    begun = true;
     session.start();
-  } catch (e) {
-    reject(e);
   }
+  begin().catch(reject);
 
   return {
     file: o.file,
@@ -410,19 +434,20 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
       view = next;
       if (!alive || session.recovery || dragging()) return;
       resume();
-      const current = asView(asGraph(next), next.variables, next.board);
+      const graph = asGraph(next);
+      if (unknownLinks(graph, known).length) learnInsides(known, graph); // placed or replaced here
+      const current = asView(graph, next.variables, next.board);
       if (same(previous, current)) return;
       try {
         const before = session.state;
-        const after = applyEdit({ before: previous, after: current }, before, false, initial);
+        const after = applyEdit({ before: previous, after: current }, before, false, known);
         previous = current;
         if (same(before, after)) return;
         history.add({ before, after });
         send({ before, after });
         o.edited?.();
       } catch (e) {
-        // A gesture outside the pilot (such as grouping) can fail
-        // before there is an encodable step. Keep that canvas too.
+        // A gesture can fail before there is an encodable step. Keep that canvas too.
         if (!same(previous, current)) {
           try {
             keep(current);

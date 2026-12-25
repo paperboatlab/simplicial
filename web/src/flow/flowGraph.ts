@@ -19,8 +19,9 @@ import {
   type Wire,
 } from "./flowModel.ts";
 
-/** Wire graph → editor state. A node whose type isn't in the catalog stays, as a missing block. */
-export function fromGraph(graph: Graph, blocks: BlockDef[]): { nodes: FlowNode[]; edges: Wire[] } {
+/** Wire graph → editor state. A node whose type isn't in the catalog stays, as a missing block; with `emptied`, so does a
+ *  group with nothing in it (somebody may be in it, or fill it again). */
+export function fromGraph(graph: Graph, blocks: BlockDef[], emptied = false): { nodes: FlowNode[]; edges: Wire[] } {
   const defs = new Map(blocks.map((b) => [b.type, b]));
   const wires = graph.edges.map(({ from: [s, sp], to: [t, tp] }) => ({
     source: s,
@@ -49,7 +50,8 @@ export function fromGraph(graph: Graph, blocks: BlockDef[]): { nodes: FlowNode[]
     const inside = all.filter(
       (n) => !n.parentId && (isBlock(n) ? g.nodes.includes(n.id) : parentOf.get(n.id) === g.id),
     );
-    if (inside.length === 0 && !g.source) continue; // a linked group whose file is missing stays, to be found
+    // a linked group whose file is missing stays, to be found
+    if (inside.length === 0 && !g.source && !(emptied && g.pos)) continue;
     const { frame, children } = frameAround(g.id, g.kind, inside, {
       label: g.label,
       collapsed: g.collapsed,
@@ -129,7 +131,7 @@ export function withBlock(
   level: string | null = null,
   live = false,
 ): [FlowNode[], string] {
-  const id = live ? `${def.type}-${crypto.randomUUID()}` : freeId(def.type, nodes);
+  const id = freeId(def.type, nodes, live);
   const node = { ...inLevel(makeNode(def, id, Math.round(at.x), Math.round(at.y)), level, nodes), selected: true };
   return [[...nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node], id];
 }

@@ -125,7 +125,7 @@ export function useCardDrop(
     if ("package" in def) return onSubsystem?.(def, { x: e.clientX, y: e.clientY });
     const pl = plan(def, e.clientX, e.clientY);
     const at = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    const id = live ? `${def.type}-${crypto.randomUUID()}` : freeId(def.type, nodes);
+    const id = freeId(def.type, nodes, live);
     const node = {
       ...inLevel(makeNode(def, id, Math.round(at.x - BLOCK_SIZE.w / 2), Math.round(at.y - 16)), level, nodes),
       selected: true,

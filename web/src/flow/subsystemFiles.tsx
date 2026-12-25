@@ -20,7 +20,7 @@ import { buildPss, neededToolkits, outsideRefs, parsePss, pssFrom } from "./pss.
 import { expandLink, linkGroup, relinked, resolveLinks, sha256, type LinkNote } from "./pssLinks.ts";
 
 /** `file`: the open flow (a .pss is written and found beside it); `nodes`, `edges` and their setters: the canvas;
- *  `level`: the group open on it; `live`: Julix's live variables; `screenToFlowPosition`: a point of the screen on the canvas;
+ *  `level`: the group open on it; `shared`: other windows edit the flow too; `live`: Julix's live variables; `screenToFlowPosition`: a point of the screen on the canvas;
  *  `pickRoot`: where the picker looks (the flow's hub, or its folder as one); `checkFile`: ask what a file needs;
  *  `notes`: the window's toasts; `failed`: say an error there. */
 export function useSubsystemFiles({
@@ -31,6 +31,7 @@ export function useSubsystemFiles({
   setNodes,
   setEdges,
   level,
+  shared,
   live,
   screenToFlowPosition,
   pickRoot,
@@ -45,6 +46,7 @@ export function useSubsystemFiles({
   setNodes: Dispatch<SetStateAction<FlowNode[]>>;
   setEdges: Dispatch<SetStateAction<Wire[]>>;
   level: string | null;
+  shared: boolean;
   live: Variable[];
   screenToFlowPosition: (p: { x: number; y: number }) => { x: number; y: number };
   pickRoot: { root: Root; hub: Hub } | undefined;
@@ -161,7 +163,7 @@ export function useSubsystemFiles({
       }
       const text = await pssFiles(root).read(path);
       const f = parsePss(text);
-      const gid = freeId(f.kind, nodes);
+      const gid = freeId(f.kind, nodes, shared);
       const at = screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
       const placed: Graph = {
         ...g,
@@ -193,7 +195,7 @@ export function useSubsystemFiles({
   /** A .pss placed as a copy, its inside in a new group (nothing to link it to): in the middle of the view, or under
    *  the pointer where its card was dropped (`drop`, on the screen), as a block's is. */
   const placeCopy = (f: SubsystemFile, name: string, why: string, drop?: { x: number; y: number }) => {
-    const gid = freeId(f.kind, nodes);
+    const gid = freeId(f.kind, nodes, shared);
     const at = screenToFlowPosition(drop ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
     if (drop) at.x -= BLOCK_SIZE.w / 2;
     if (drop) at.y -= 16;
