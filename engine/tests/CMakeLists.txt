@@ -289,6 +289,17 @@ add_dependencies(paperboat_tests toolkit_signal_probe)
 include(Catch)
 catch_discover_tests(paperboat_tests)
 
+# Whose connection a server here has: the two programs of the engine's that serve, asked by a second user.
+if(TARGET simplicial-engine AND TARGET paperboat-scratchpad)
+  add_executable(paperboat_user_tests sandbox_guard.cpp own_user_test.cpp)
+  target_link_libraries(paperboat_user_tests PRIVATE Catch2::Catch2WithMain paperboat_warnings)
+  target_compile_definitions(paperboat_user_tests
+    PRIVATE SIMPLICIAL_SANDBOX="${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/sandbox.sh"
+            PAPERBOAT_TEST_CLI="$<TARGET_FILE:simplicial-engine>" PAPERBOAT_TEST_STATION="$<TARGET_FILE:paperboat-scratchpad>")
+  add_dependencies(paperboat_user_tests simplicial-engine paperboat-scratchpad)
+  catch_discover_tests(paperboat_user_tests PROPERTIES LABELS second-user)
+endif()
+
 # WebAssembly toolkit plugins loaded and run by the engine (simplicial#412): the test toolkit as abitest.plugin.wasm
 # (the WebAssembly build's, in PAPERBOAT_TEST_WASM_PLUGINS), against the same toolkit compiled in natively under another
 # name. Its cases skip without Wasmtime (PAPERBOAT_WASMTIME) or without the module (scripts/test_wasm_plugins.sh has both).

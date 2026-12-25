@@ -7,6 +7,8 @@
 #include <map>
 #include <sstream>
 
+#include "paperboat/local/local.hpp"
+
 namespace paperboat::core::web {
 
 std::string content_type(const fs::path& file) {
@@ -138,6 +140,11 @@ bool local_origin(const ix::WebSocketHttpHeaders& headers) {
 // not from another site's page (#136, #173, #175). A server here is for this computer only: a station listens on
 // 127.0.0.1, the page server there by default.
 bool this_computer(const ix::WebSocketHttpHeaders& headers) { return local_host(headers) && local_origin(headers); }
+
+std::string not_ours(ix::ConnectionState& conn, int port, std::optional<std::uint32_t> also) {
+  return local::refusal("Simplicial", conn.getRemoteIp(), static_cast<std::uint16_t>(conn.getRemotePort()), "127.0.0.1",
+                        static_cast<std::uint16_t>(port), also);
+}
 
 bool from_page(const ix::HttpRequestPtr& request) {
   return request->headers.find("X-Paperboat-Page") != request->headers.end();
