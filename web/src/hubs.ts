@@ -579,6 +579,8 @@ export type Status = {
   name: string;
   state: "building" | "starting" | "installing" | "failed" | "running";
   stage?: string;
+  /** "starting" only: the seconds it has been at this stage. */
+  stage_elapsed?: number;
   port: number;
   error?: string;
   /** "failed" only because nobody asked for the start: the station waits for a person. */
