@@ -64,15 +64,15 @@ kind = "number"
 n = 2
 on = { css = "figure.graph" }
 place = "bottom-right"
-dx = -70
-dy = -16
+dx = -24
+dy = 20
 
 [[mark]]
 kind = "number"
 n = 3
-on = { text = "Console", in = { help = "simplicial.panel.board" } }
-place = "right"
-dx = 24
+on = { text = "Section" }
+place = "top"
+dy = -16
 
 [[mark]]
 kind = "number"

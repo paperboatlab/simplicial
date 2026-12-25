@@ -58,7 +58,7 @@ dx = 26
 [[mark]]
 kind = "number"
 n = 4
-on = { css = '.react-flow__node[data-id=controller]' }
+on = { text = "kp", in = { css = ".react-flow__node[data-id=controller]" } }
 place = "left"
-dx = -18
-dy = 10
+dx = -30
+dy = 14

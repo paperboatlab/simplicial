@@ -64,7 +64,7 @@ kind = "number"
 n = 1
 on = { help = "simplicial.panel.station" }
 place = "top-left"
-dx = 978
+dx = 940
 dy = 54
 
 [[mark]]
@@ -72,8 +72,8 @@ kind = "number"
 n = 2
 on = { help = "simplicial.panel.station" }
 place = "top-left"
-dx = 902
-dy = 54
+dx = 865
+dy = 19
 
 [[mark]]
 kind = "number"

@@ -60,7 +60,8 @@ kind = "number"
 n = 1
 on = { label = "Station view" }
 place = "bottom"
-dy = 4
+dx = -44
+dy = 20
 
 [[mark]]
 kind = "number"
@@ -74,7 +75,7 @@ kind = "number"
 n = 3
 on = { text = "theta0" }
 place = "right"
-dx = 2
+dx = 205
 
 [[mark]]
 kind = "number"
