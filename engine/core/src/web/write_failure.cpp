@@ -30,25 +30,6 @@ void keep_mode(const fs::path& file, const fs::path& made) {
   if (fs::is_regular_file(status)) fs::permissions(made, status.permissions(), ec);
 }
 
-std::error_code why_not_written(const files::Beneath& file, std::uintmax_t bytes) {
-  const files::Beneath probe = file.beside(".simplicial.probe");
-  std::error_code why;
-  try {
-    probe.remove();  // one a crash left
-    probe.put(std::string(4096, '\0'));
-  } catch (const fs::filesystem_error& e) {
-    why = e.code();
-  }
-  try {
-    probe.remove();
-  } catch (const std::runtime_error&) {  // the first answer is the one to give
-  }
-  if (why) return why;
-  std::error_code ec;
-  const fs::space_info space = fs::space(file.at().parent_path(), ec);
-  return !ec && space.available < bytes ? std::make_error_code(std::errc::no_space_on_device) : std::error_code();
-}
-
 std::error_code make_folders(const fs::path& folder) {
   std::error_code ec;
   fs::create_directories(folder, ec);

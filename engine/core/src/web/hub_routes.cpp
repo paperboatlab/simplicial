@@ -9,17 +9,11 @@
 #include <filesystem>
 #include <iostream>
 #include <functional>
-#include <iomanip>
 #include <map>
-#include <mutex>
 #include <set>
-#include <sstream>
 #include <string>
 #include <thread>
-#include <variant>
 #include <vector>
-
-#include <paperboat/pbr/results.hpp>
 
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
@@ -27,7 +21,6 @@
 #include "paperboat/core/guest_list.hpp"
 #include "paperboat/core/hubs.hpp"
 #include "paperboat/core/process.hpp"
-#include "paperboat/core/results.hpp"
 #include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/station_manager.hpp"
@@ -432,146 +425,6 @@ ix::HttpResponsePtr hub_file(const Ask& a) {
   return respond(200, "application/json", "{}");
 }
 
-/** The bytes of the files in `folder`. */
-std::uintmax_t size_of(const fs::path& folder) {
-  std::error_code ec;
-  std::uintmax_t bytes = 0;
-  for (const auto& e : fs::recursive_directory_iterator(folder, ec))
-    if (e.is_regular_file(ec)) bytes += e.file_size(ec);
-  return bytes;
-}
-
-/** Whether a results file holds a sample: a value beside the time in a row of any table. A row alone is none: a table
- *  that another monitor, left out, was on keeps that one's rows, this one's cells in them empty. */
-bool has_samples(const fs::path& results) {
-  const auto r = paperboat::pbr::Results::open(results);
-  return std::ranges::any_of(r.tables, [&](const auto* table) {
-    auto rows = r.rows(table->string_or("id"));
-    std::vector<paperboat::pbr::Datum> row;
-    while (rows.next(row))
-      for (std::size_t i = 0; i < row.size(); ++i)
-        if (rows.ids()[i] != "t" && !std::holds_alternative<std::monostate>(row[i])) return true;
-    return false;
-  });
-}
-
-/** A time as the dialog writes it: 3, 0.8. */
-std::string number(double x) {
-  std::ostringstream out;
-  out << std::setprecision(12) << x;
-  return out.str();
-}
-
-// POST /__paperboat/results/save?hub=|folder=&path=<a .pbr in it>: Save results… (the results format's stage 11): a run's
-// results as the engine kept them (results_spool_dir(), the last few runs), every sample, nothing thinned. The body:
-// {run (the spool's name: run.finished's results.spool), monitors (the monitors kept, by node; absent: every one),
-// range ([from, to] in s; absent: the whole run), parameters (false: the flow's variables and the station's props left
-// out of parameters.csv), replace (true: a file already there is written over; absent or false: 409, the file as it
-// was)}. A range with no sample in it is refused (400). Only into the folder or hub this window has open, never an example's, never a read-only file (403, even told
-// to replace); written beside the file, then renamed onto it, so a sync client never sees half of it. In a shared hub,
-// only where a guest saves a flow (guest_path_allowed), and refused in the same words.
-ix::HttpResponsePtr results_save(const Ask& a) {
-  if (!posted(a.request)) return not_from_page();
-  // a guest saves only runs of this share: with no folder of its own for them, the runs here are the host's too
-  if (a.gateway.active && share_home().empty()) return refuse(403, say("simplicial.msg.not-shared"));
-  const std::string rel = query(a.request->uri, "path");
-  if (a.gateway.active && !guest_path_allowed(a.root, rel, true))
-    return refuse(403, say("simplicial.msg.not-this-folder"));
-  const auto file = hubs::inside(a.root, rel);
-  if (!file || file->extension() != ".pbr" || file->filename().string().starts_with("."))
-    return refuse(400, say("simplicial.msg.not-a-results-file"));
-  if (const fs::path open = opened_root(); open.empty() || canonical_or_normal(a.root) != open)
-    return refuse(403, say("simplicial.msg.not-this-folder"));
-  if (examples::inside(*file))
-    return refuse(403, say("simplicial.msg.example-read-only", {{"name", file->filename().string()}}));
-  const json body = json::parse(a.request->body, nullptr, false);
-  const json run = body.is_object() ? body.value("run", json()) : json();
-  const std::string spool_name = run.is_string() ? run.get<std::string>() : "";
-  const auto run_folder = kept_run(spool_name);
-  if (!run_folder)
-    return refuse(400, say("simplicial.msg.bad-request", {{"why", "Save results names a run's results by its name"}}));
-  std::error_code ec;
-  const fs::path& spool = *run_folder;
-  const RunHold hold(spool);
-  if (!fs::is_directory(spool, ec)) return refuse(404, say("simplicial.msg.results-gone"));
-  // a file already there: never a read-only one, and one that is writable only when the page says to replace it. Asked
-  // again just before the rename, as the file can appear while the results are written.
-  const bool replace = body.value("replace", json(false)) == json(true);
-  // one save at a time: in a shared hub two people can save one name at once, into the one temporary file, and the
-  // second is to be asked whether to replace the first's
-  static std::mutex saving;
-  const std::lock_guard one(saving);
-  const auto taken = [&]() -> ix::HttpResponsePtr {
-    std::error_code why;
-    if (!fs::exists(fs::symlink_status(*file, why))) return nullptr;
-    if (read_only(*file)) return refuse(403, say("simplicial.msg.file-read-only", {{"name", rel}}));
-    if (!replace) return refuse(409, say("simplicial.msg.results-exists", {{"name", rel}}));
-    return nullptr;
-  };
-  if (const auto refusal = taken()) return refusal;
-  paperboat::pbr::ResultsSubset subset;
-  std::optional<files::Beneath> writing;
-  try {
-    const files::Beneath target = beneath(a.root, *file);
-    // a short name beside the file, not its own name with more: a file of 247 to 255 bytes could not be written (#574)
-    writing = target.beside("." + std::to_string(std::hash<std::string>{}(file->filename().string())) + ".zipping");
-    if (const json monitors = body.value("monitors", json()); monitors.is_array()) {
-      std::vector<std::string> kept;
-      for (const auto* s : paperboat::pbr::Results::open(spool).signals) {
-        const std::string id = s->string_or("id");
-        for (const auto& m : monitors)
-          if (m.is_string() && (id == m.get<std::string>() || id.starts_with(m.get<std::string>() + "."))) {
-            kept.push_back(id);
-            break;
-          }
-      }
-      subset.signals = std::move(kept);
-    }
-    if (const json range = body.value("range", json());
-        range.is_array() && range.size() == 2 && range[0].is_number() && range[1].is_number())
-      subset.range = std::pair{range[0].get<double>(), range[1].get<double>()};
-    if (body.value("parameters", json(true)) == json(false)) subset.drop_parameters = {"variable", "prop"};
-    target.make_parents();
-    writing->remove();  // a link or a half file left at the temporary name goes
-    // the .pbr library writes it beneath the folder or hub that is open, through no link (files::no_links_in)
-    if (!subset.signals && !subset.range && subset.drop_parameters.empty())  // all of it: the spool zipped as it is
-      paperboat::pbr::zip_folder(spool, writing->at());
-    else paperboat::pbr::subset_results(spool, writing->at(), subset);
-    auto refusal = taken();
-    if (!refusal && subset.range && !has_samples(writing->at()))
-      refusal = refuse(400, say("simplicial.msg.results-no-samples",
-                                {{"from", number(subset.range->first)}, {"to", number(subset.range->second)}}));
-    if (!refusal) {
-      writing->mode_of(target);
-      if (replace) writing->rename(target);
-      else if (!writing->rename_new(target)) refusal = taken();
-    }
-    if (refusal) {
-      writing->remove();
-      return refusal;
-    }
-  } catch (const std::exception& e) {
-    const auto refusal = [&] {
-      try {
-        // never the library's words: they name the temporary file, which is no place of the user's
-        const auto* told = dynamic_cast<const fs::filesystem_error*>(&e);
-        return refuse(500,
-                      cant_write(rel, told ? told->code() : why_not_written(beneath(a.root, *file), size_of(spool))));
-      } catch (const files::Refused&) {  // a link stands in its place
-        return refuse(403, say("simplicial.msg.not-this-folder"));
-      } catch (const fs::filesystem_error& gone) {
-        return refuse(500, cant_write(rel, gone.code()));
-      }
-    }();
-    try {
-      if (writing) writing->remove();
-    } catch (const std::runtime_error&) {  // its folder is no longer the one it was written in
-    }
-    return refusal;
-  }
-  return respond(200, "application/json", json{{"path", rel}}.dump());
-}
-
 ix::HttpResponsePtr not_found(const Ask&) { return refuse(404, say("simplicial.msg.not-found")); }
 
 }  // namespace
@@ -631,7 +484,6 @@ std::vector<Route> hub_routes() {
       {"/__paperboat/hub/presence", exact, in_root, hub_presence, true},
       {"/__paperboat/hub/live", exact, in_root, live_flow, true},
       {"/__paperboat/hub/file", exact, in_root, hub_file, true},
-      {"/__paperboat/results/save", exact, in_root, results_save, true},
       {"/__paperboat/hub/trash", prefix, in_root, hub_trash, true},
       {"/__paperboat/hub", prefix, in_root, not_found, false},
   };
