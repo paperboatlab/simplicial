@@ -219,6 +219,8 @@ export type BlockDef = {
   forms?: Form[];
   /** The blocks that became a form of this one. Constant's: Boolean, Text and Matrix. */
   replaces?: Replaced[];
+  /** Settings the block had once and has no more. A flow saved with one is read without it. */
+  gone_params?: string[];
   /** The id of a text param that decides the inputs: one per sign character in it (+ adds, - or − subtracts; at most 26; none reads as ++), ids a, b, c… of the first input's type. Sum's signs. A param called names gives one input per name instead (Mux), see outputs_from. */
   ports_from?: string;
   /** The id of a text param whose expression's free names are the inputs: one per identifier in it (other than pi, e and built-in functions, in order of first appearance), of the first input's type. f(t)'s f. */
@@ -585,7 +587,7 @@ export type RunSettings = {
   refine?: number;
   /** With more than 0, a Scope or Graph logs a run on a clock at the multiples of this step only, s (#126, Simulink's 'produce specified output only'), the continuous signals evaluated there; refine is then unused. 0: at the major steps. */
   output_step?: number;
-  /** The run's solver: what a block or station object whose own solver is auto integrates with. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS. */
+  /** The run's solver: what the run integrates blocks and Models with, and what a toolkit's block or a station object whose own solver is auto uses. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS. */
   solver?: "rk4" | "rk45" | "rk2" | "euler" | "discrete" | "cvode" | "ida";
   /** The solvers this engine has (solve::names()), the default first. In hello.run only: the UI offers these and hides the rest. */
   solvers?: string[];

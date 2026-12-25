@@ -642,6 +642,13 @@
           },
           "description": "The blocks that became a form of this one. Constant's: Boolean, Text and Matrix."
         },
+        "gone_params": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Settings the block had once and has no more. A flow saved with one is read without it."
+        },
         "ports_from": {
           "type": "string",
           "description": "The id of a text param that decides the inputs: one per sign character in it (+ adds, - or \u2212 subtracts; at most 26; none reads as ++), ids a, b, c\u2026 of the first input's type. Sum's signs. A param called names gives one input per name instead (Mux), see outputs_from."
@@ -3429,7 +3436,7 @@
         "solver": {
           "type": "string",
           "enum": ["rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida"],
-          "description": "The run's solver: what a block or station object whose own solver is auto integrates with. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS."
+          "description": "The run's solver: what the run integrates blocks and Models with, and what a toolkit's block or a station object whose own solver is auto uses. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS."
         },
         "solvers": {
           "type": "array",

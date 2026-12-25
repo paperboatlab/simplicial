@@ -327,14 +327,23 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
   const auto is_model = [](const StationItem& item) {
     return dynamic_cast<const toolkit::Model*>(item.instance.get()) != nullptr;
   };
-  // The solver advances Models and blocks whose `solver` is auto (a Lag, an Integrator): a station
-  // whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
+  // The solver advances Models, blocks with a state (an Integrator) and a toolkit's blocks whose `solver` is auto
+  // (a Lag): a station whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
   // picked in Run settings. Say so rather than change nothing silently.
-  const bool auto_block = std::ranges::any_of(g_.nodes, [](const auto& entry) {
+  // An element-wise block fed a vector whose length only the run knows steps itself, on the run's solver.
+  const auto by_lane = [](const Node& n) {
+    if (n.lanes != std::size_t{0}) return false;
+    try {
+      return n.entry->make(n.params, n.text)->states() > 0;
+    } catch (const std::exception&) {
+      return false;  // the block says it at its first step
+    }
+  };
+  const bool auto_block = std::ranges::any_of(g_.nodes, [&](const auto& entry) {
     const Node& n = entry.second;
     const auto text = n.text.find("solver");
     return !n.commented &&
-           ((n.block && n.block->states() > 0) ||
+           ((n.block && (n.block->states() > 0 || by_lane(n))) ||
             (std::ranges::any_of(n.def.params, [](const toolkit::ParamDef& p) { return p.id == "solver"; }) &&
              (text == n.text.end() || text->second.empty() || text->second == "auto")));
   });
@@ -858,11 +867,8 @@ void Run::sample_times() {
   if (settings_.solver == "discrete") {  // a Model may be a difference equation; a block with states integrates
     for (const auto& c : continuous_) {
       if (!c.block) continue;
-      const bool own =
-          std::ranges::find(c.block->def.params, "solver", &toolkit::ParamDef::id) != c.block->def.params.end();
       throw GraphError(c.block->id, "the run's solver \"discrete\" doesn't integrate it: choose " +
-                                        toolkit::solve::integrating_text() + " in the run settings" +
-                                        (own ? ", or a solver of its own for the block" : ""));
+                                        toolkit::solve::integrating_text() + " in the run settings");
     }
   }
   if (!continuous_.empty()) solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);

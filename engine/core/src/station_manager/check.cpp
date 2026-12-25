@@ -366,8 +366,9 @@ bool count_from_station(StationCheck& c, std::string& why) {
   }
 }
 
-// Whether the station uses the built-in solvers: it names one, a block or station object of its catalog has a solver
-// (an integrator, a lag, a `solver` parameter), or its code calls the solver API.
+// Whether the station uses the built-in solvers: it names one, its catalog has a block the run integrates (an
+// integrator, a transfer function, a lag) or a block or station object with a `solver` parameter, or its code calls
+// the solver API.
 bool uses_solvers(const StationCheck& c) {
   if (!c.manifest.solver.empty()) return true;
   try {
@@ -375,7 +376,8 @@ bool uses_solvers(const StationCheck& c) {
     desc_opts.optional_imports = c.available_toolkits;
     const auto cat = toolkit::load_descriptor_file(c.descriptor, c.registry, desc_opts);
     for (const auto& entry : cat.entries) {
-      if (entry.def.type == "integrator" || entry.def.type == "lag") return true;
+      for (const std::string_view type : {"integrator", "transfer_fn", "zpk", "derivative", "state_space", "lag"})
+        if (entry.def.type == type) return true;
       for (const auto& p : entry.def.params)
         if (p.id == "solver") return true;
     }
