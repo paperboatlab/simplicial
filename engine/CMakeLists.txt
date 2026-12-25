@@ -254,9 +254,9 @@ else()
 endif()
 add_subdirectory(toolkit)
 add_subdirectory(core)
-# The .pbr container and its results kind (paperboat::pbr), and the trash; nothing in the run needs them. paperboat-devel's library,
-# built from paperboat's src/pbr at PAPERBOAT_PBR_COMMIT (cmake/pins.cmake; its kinds from paperboat's docs/pbr/kinds,
-# its tests there too);
+# The .pbr container and its results kind (paperboat::pbr), and the trash (paperboat::trash); nothing in the run needs
+# them. paperboat-devel's libraries, built from paperboat's src/pbr and src/trash at PAPERBOAT_PBR_COMMIT
+# (cmake/pins.cmake; the kinds from paperboat's docs/pbr/kinds, their tests there too);
 # -DFETCHCONTENT_SOURCE_DIR_PAPERBOAT_SRC=<a paperboat checkout> builds another.
 if(NOT PAPERBOAT_CORE_ONLY)
   # miniz, which that commit's src/pbr declares too: declared here first, so that it comes from the kept copy
@@ -273,7 +273,6 @@ if(NOT PAPERBOAT_CORE_ONLY)
     DOWNLOAD_EXTRACT_TIMESTAMP ON
     SOURCE_SUBDIR src/pbr)
   FetchContent_MakeAvailable(paperboat_src)
-  # the trash every Paperboat app writes (paperboat::trash), of the same commit
   add_subdirectory(${paperboat_src_SOURCE_DIR}/src/trash ${paperboat_src_BINARY_DIR}-trash)
 endif()
 
