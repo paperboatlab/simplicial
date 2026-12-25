@@ -1,6 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <string>
@@ -8,6 +11,7 @@
 #include "paperboat/toolkit/registry.hpp"
 
 using namespace paperboat::toolkit;
+using Catch::Matchers::StartsWith;
 using Catch::Matchers::WithinAbs;
 
 namespace {
@@ -51,6 +55,44 @@ TEST_CASE("Boost.Math blocks") {
     CHECK_THAT(y(*make("math/distribution", {{"family", 0.0}, {"function", 2.0}, {"a", 0.0}, {"b", 1.0}}), 0.975),
                WithinAbs(1.959963984540054, 1e-9));  // quantile
   }
+}
+
+TEST_CASE("Boost.Math blocks at the end of their range: an infinity, 0, or a reason in words") {
+  constexpr double inf = std::numeric_limits<double>::infinity();
+  const auto bessel = [](double kind, double order, double u) {
+    return y(*make("math/bessel", {{"order", order}, {"kind", kind}}), u);
+  };
+  for (const double order : {0.0, 0.5, 1.0, 2.0}) {
+    CHECK(bessel(1.0, order, 0.0) == -inf);  // Y
+    CHECK(bessel(3.0, order, 0.0) == inf);  // K
+  }
+  CHECK(bessel(2.0, 0.0, 1000.0) == inf);  // I, past the largest number
+  CHECK_THROWS_WITH(bessel(1.0, 0.0, -1.0), "bessel: Y of order 0 has no value at u = -1: it needs u of 0 or more");
+  CHECK_THROWS_WITH(bessel(3.0, 1.0, -2.0), "bessel: K of order 1 has no value at u = -2: it needs u of 0 or more");
+  CHECK_THROWS_WITH(bessel(0.0, 0.5, -1.0),
+                    "bessel: J of order 0.5 has no value at u = -1: below 0 it needs a whole order");
+
+  for (const double mode : {0.0, 1.0, 2.0})
+    for (const double u : {0.0, -1.0, -2.0}) {
+      INFO("mode " << mode << " at " << u);
+      CHECK_THROWS_WITH(y(*make("math/gamma", {{"mode", mode}}), u), StartsWith("gamma: it has no value at u = "));
+    }
+  CHECK(y(*make("math/gamma", {{"mode", 0.0}}), 200.0) == inf);
+
+  const auto distribution = [](double family, double function, double u) {
+    return y(*make("math/distribution", {{"family", family}, {"function", function}, {"a", 1.0}, {"b", 2.0}}), u);
+  };
+  CHECK(distribution(0.0, 2.0, 0.0) == -inf);  // a normal quantile
+  CHECK(distribution(0.0, 2.0, 1.0) == inf);
+  CHECK(distribution(2.0, 2.0, 1.0) == inf);  // an exponential one
+  CHECK(distribution(2.0, 0.0, -1.0) == 0.0);  // nothing is below 0: its pdf and cdf
+  CHECK(distribution(2.0, 1.0, -1.0) == 0.0);
+  // a NaN that comes in goes on, as in every math block
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  CHECK(std::isnan(bessel(1.0, 0.0, nan)));
+  CHECK(std::isnan(y(*make("math/gamma", {}), nan)));
+  for (const double family : {0.0, 1.0, 2.0})
+    for (const double function : {0.0, 1.0, 2.0}) CHECK(std::isnan(distribution(family, function, nan)));
 }
 
 TEST_CASE("signal/fft names the strongest frequency") {
