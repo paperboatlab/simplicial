@@ -38,6 +38,8 @@ export type RunState = {
   waiting?: boolean;
   startedAt?: number;
   simTime?: number;
+  /** How long it goes, s (0: until cancelled): the run's own, whatever this window's next run has. */
+  duration?: number;
   /** The speed the run took during it (run.speed, #219); absent: the one it started with. */
   speed?: number;
   /** Where the run was (wall clock, ms, and its own clock) when it took that speed: pacing goes on from there. */
@@ -600,6 +602,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
         status: "running",
         startedAt: Date.now(),
         simTime: 0,
+        duration: m.duration,
         ...(m.by ? { by: m.by } : {}),
       },
       traceVersion: s.traceVersion + 1,

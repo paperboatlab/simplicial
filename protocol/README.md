@@ -29,7 +29,7 @@ Default address: `ws://localhost:51301`.
 | `variables.patch` | `values: { name: value }` | during a run, when a block set tunable variables (`Context::set_variable`, #166): what changed, formulas that follow included. The UI keeps the non-formula ones in the project; the station already keeps them for the next run |
 | `scene.patch`  | `entities: ({id} & Partial<Entity>)[]`      | during a run                 |
 | `run.queued`   | `run: string`, `after?: Person` (whose run is right before it), `flow?`, `by?` as `run.started` | in a shared hub, when a run waits its turn |
-| `run.started`  | `run: string`, `flow?: string`, `by?: Person` (on a run others may watch: its flow and who started it) | when a run starts |
+| `run.started`  | `run: string`, `duration?: number` (s of its clock, 0 until cancelled; a run-once has none), `flow?: string`, `by?: Person` (on a run others may watch: its flow and who started it) | when a run starts |
 | `run.starter`  | `run: string`, `stops_in?: number` (s)      | to those who watch a run: its starter's connection is gone and it stops in `stops_in`; without it, they are back |
 | `run.progress` | `run: string`, `fraction: number` (0–1)     | during a run: when it moved by a thousandth at least, at its end, and every frame of a run in real time |
 | `run.speed`    | `run: string`, `speed: number`              | during a run, when it took a `run.speed` from the UI (#219): it goes on at this speed from now. The UI shows it as the run's speed |

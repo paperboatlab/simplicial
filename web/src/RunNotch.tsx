@@ -166,12 +166,14 @@ export function RunNotch(p: RunNotchProps) {
   const duration = Number(p.value.duration ?? p.defaults.duration ?? 0);
   const timeline = !p.running && !!p.span && p.span[1] > p.span[0];
   const playing = !!p.replay?.playing;
-  const [from, to] = p.replay ? [p.replay.from, p.replay.to] : timeline ? p.span! : [0, duration];
+  // the run's own length: another person's isn't this window's next one
+  const length = p.run?.duration ?? duration;
+  const [from, to] = p.replay ? [p.replay.from, p.replay.to] : timeline ? p.span! : [0, p.running ? length : duration];
   const time = timeline
     ? (p.replay?.time ?? to)
     : p.running
-      ? duration > 0
-        ? p.run!.progress * duration
+      ? length > 0
+        ? p.run!.progress * length
         : (p.run?.simTime ?? 0)
       : 0;
   const digits = timeline ? digitsOf(from, to) : 1;
@@ -184,7 +186,7 @@ export function RunNotch(p: RunNotchProps) {
     const timer = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(timer);
   }, [stopsAt]);
-  const peek = peekOf(p.run, duration, p.replay, p.person, now);
+  const peek = peekOf(p.run, length, p.replay, p.person, now, timeline ? to : undefined);
   const owner = ownerOf(p.run, p.person);
   const ahead = aheadOf(p.run, p.person);
   const left = stopsIn(p.run, now);
@@ -323,7 +325,7 @@ export function RunNotch(p: RunNotchProps) {
                 <NotchTime
                   className="run-time"
                   value={time.toFixed(digits)}
-                  unit={`/ ${duration > 0 || timeline ? `${+to.toFixed(digits)} s` : "∞"}`}
+                  unit={`/ ${to > 0 || timeline ? `${+to.toFixed(digits)} s` : "∞"}`}
                 />
               ) : (
                 <NotchTime className="run-lost" value={`stops in ${left}`} unit="s" />

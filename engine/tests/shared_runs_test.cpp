@@ -158,6 +158,7 @@ TEST_CASE("everyone who shows a flow sees the one run of it") {
   REQUIRE(started);
   const std::string run = started->at("run");
   CHECK(started->at("flow") == "swing.psf");
+  CHECK(started->at("duration") == station().run.duration);
   CHECK(started->at("by") == json{{"person", a.wait("hello")->at("person")}, {"name", "Ada"}, {"color", 1}});
   REQUIRE(b.wait("signal"));
   CHECK(b.wait("signal")->at("run") == run);

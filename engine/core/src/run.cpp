@@ -295,7 +295,9 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
   pace_t_ = 0;
   paced_ = true;
   last_lag_warn_ = pace_wall_ - std::chrono::seconds(2);  // the first lag warns at once
-  emit_({{"type", "run.started"}, {"run", id_}});
+  json started = {{"type", "run.started"}, {"run", id_}};
+  if (settings_.mode == RunSettings::Mode::Clock) started["duration"] = settings_.duration;
+  emit_(started);
   json graph_json, station_json;
   try {  // variables first (#36): blocks and objects get the values they stand for
     vars_ = toolkit::Variables(variables);
