@@ -412,7 +412,9 @@ test("opening another flow while it measures ends the swing", { skip: missing, t
   await tune(a).waitFor({ state: "detached" });
   // the station hears of the other flow first: the Stop still counts
   await waitFor("the Stop", () => said.includes("tune.stop"));
-  assert.ok(said.lastIndexOf("flow.watch") < said.indexOf("tune.stop"), said.join(" "));
+  // the page tells of the canvas's flow once more when that run has ended, so the first after the run counts
+  const other = said.indexOf("flow.watch", said.indexOf("graph.run"));
+  assert.ok(other >= 0 && other < said.indexOf("tune.stop"), said.join(" "));
   await waitFor("the run's end", () => heard.includes("run.finished"));
 });
 
