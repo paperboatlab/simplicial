@@ -73,7 +73,8 @@ Template switch_template() {
   t.make = [](const Values& p, const Config& config) {
     const int mode = config.contains("mode") && config.at("mode") == "momentary" ? 1 : 0;
     double initial = get_or(p, "initial", 1.0);
-    std::string key = config.contains("key") ? key_code(config.at("key")) : "";
+    std::string key = config.contains("key") ? config.at("key") : "";
+    if (!key.empty()) key = key_code(key);
     return std::make_unique<Switch>(std::move(key), mode, initial);
   };
   return t;

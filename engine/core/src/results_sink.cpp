@@ -316,7 +316,7 @@ struct RunResults::State {
   fs::path folder, done_folder;
   std::string error;
   bool finished = false;
-  std::atomic<bool> live{false};
+  std::atomic<bool> live{false}, keyed{false};
   std::mutex mutex;  // records and add come from the run's thread; live_input from the socket's
 
   std::chrono::system_clock::time_point started = std::chrono::system_clock::now();
@@ -976,6 +976,7 @@ struct RunResults::State {
   }
 
   void finish(const json& m) {
+    if (keyed && m.value("keys", true)) live = true;  // a module that doesn't say: it may have
     const std::string status = opt_text(m, "status");
     events.push_back({.t = last_t, .kind = "stop", .name = start.run, .value = status});
     commit();
@@ -1081,6 +1082,7 @@ void RunResults::add_source(const RunDataSource& source) {
 }
 
 void RunResults::live_input() { state_->live = true; }
+void RunResults::key_held() { state_->keyed = true; }
 
 bool RunResults::finished() const { return state_->finished; }
 

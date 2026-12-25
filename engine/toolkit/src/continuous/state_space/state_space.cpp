@@ -39,27 +39,18 @@ class StateSpaceBlock : public Block {
 
   Values step(const Context& ctx, const Values& in) override {
     const Vector u = input(in);
-    if (integrated_) return {{"y", output(x_, u)}, {"x", x_}};
+    Values out = {{"y", output(x_, u)}, {"x", x_}};  // at this step's time, before x is advanced
+    if (integrated_ || model_.n == 0) return out;
     if (domain_ == "z") {
-      Vector y = output(x_, u);
-      Vector x = x_;
-      Vector next(model_.n, 0.0);
-      for (std::size_t r = 0; r < model_.n; ++r) {
-        for (std::size_t c = 0; c < model_.n; ++c) next[r] += model_.A(r, c) * x_[c];
-        for (std::size_t c = 0; c < model_.m; ++c) next[r] += model_.B(r, c) * u[c];
-      }
-      x_ = std::move(next);
-      return {{"y", std::move(y)}, {"x", std::move(x)}};
-    }
-
-    if (model_.n > 0) {
+      x_ = rate(x_, u);
+    } else {
       if (u != held_) solver_->restart();  // what it carries is for the input it had
       held_ = u;
       solve::State state = x_;
       solver_->step(state, ctx.t, ctx.dt, [&](double, const solve::State& x) { return rate(x, u); });
       x_ = std::move(state);
     }
-    return {{"y", output(x_, u)}, {"x", x_}};
+    return out;
   }
 
   // Vector ports as channels: u#0…, y#0… then x#0… (x as itself).
@@ -88,7 +79,7 @@ class StateSpaceBlock : public Block {
     return u;
   }
 
-  solve::State rate(const solve::State& x, const Vector& u) const {  // A x + B u
+  solve::State rate(const solve::State& x, const Vector& u) const {  // A x + B u: x' in s, the next x in z
     solve::State dx(model_.n, 0.0);
     for (std::size_t r = 0; r < model_.n; ++r) {
       for (std::size_t c = 0; c < model_.n; ++c) dx[r] += model_.A(r, c) * x[c];
