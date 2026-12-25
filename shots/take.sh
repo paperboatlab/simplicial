@@ -12,8 +12,6 @@ for n in "${names[@]}"; do
   SECONDS=0
   if shots run "$here/$n.scene.toml" > /dev/null; then
     mv "$here/$n-light.webp" "$here/$n-dark.webp" "$here/../docs/shots/"
-    # a scene with a line "# dark-for-both": the light theme hides the thing shown, so both themes get the dark picture
-    ! grep -qx '# dark-for-both' "$here/$n.scene.toml" || cp "$here/../docs/shots/$n-dark.webp" "$here/../docs/shots/$n-light.webp"
     # a scene with a line "# chop-bottom 2" loses those pixel rows: what lies behind the window shows there
     r=$(sed -n 's/^# chop-bottom \([0-9]*\)$/\1/p' "$here/$n.scene.toml")
     [ -z "$r" ] || for f in "$here/../docs/shots/$n"-{light,dark}.webp; do
