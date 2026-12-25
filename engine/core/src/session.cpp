@@ -225,6 +225,7 @@ struct Session::State {
   }
   std::mutex mutex;  // guards keys, station and variables: the socket thread writes, the run thread reads
   toolkit::KeySet keys;
+  toolkit::KeySet elsewhere;  // those of `keys` that another window of the starter's holds: let go as the run ends
   toolkit::KeySet pressed;  // pressed since the run last read the keys: a short tap still shows for one pass
   json station;
   json variables;  // the list (#36): the station's defaults until the UI sets its own
@@ -242,7 +243,7 @@ struct Session::State {
   // A key or switch of the run's, held or let go.
   void press(const std::string& key, bool down) {
     std::lock_guard lock(mutex);
-    if (results && live_run != 0) results->live_input();  // a key fed the run: its results aren't guaranteed
+    if (results && live_run != 0) results->key_held();
     if (down) {
       keys.insert(key);
       pressed.insert(key);
@@ -729,6 +730,10 @@ void Session::State::Messages::graph_run(const json& msg) {
     s.run.request_stop();
     s.run.join();
   }
+  {  // the other windows' word went to the previous run alone, and so would their letting go
+    std::lock_guard lock(s.mutex);
+    for (const auto& key : std::exchange(s.elsewhere, {})) s.keys.erase(key);
+  }
   // What stops the run: its thread's own stop, or anyone who may (SharedRuns::stop).
   std::stop_source stopper;
   std::unique_ptr<Claimed> claimed;
@@ -738,7 +743,13 @@ void Session::State::Messages::graph_run(const json& msg) {
                                         std::lock_guard lock(s.mutex);
                                         s.speed = asked;
                                       },
-                                  .input = [&s](const std::string& key, bool down) { s.press(key, down); }};
+                                  .input =
+                                      [&s](const std::string& key, bool down) {
+                                        s.press(key, down);
+                                        std::lock_guard lock(s.mutex);
+                                        if (down) s.elsewhere.insert(key);
+                                        else s.elsewhere.erase(key);
+                                      }};
     if (!s.member.runs->claim(flow, id, s.member.connection, stopper, std::move(controls))) {
       s.live_run.set(0);  // somebody else's got there first: this connection has no run
       return;
@@ -802,6 +813,7 @@ void Session::State::Messages::graph_run(const json& msg) {
   {
     std::lock_guard lock(s.mutex);
     s.results = run_results;
+    if (run_results && !s.keys.empty()) run_results->key_held();  // still down from before
   }
   const json by = s.member.runs ? s.member.runs->who(s.member.connection) : json();
   auto turn = shared ? std::make_unique<SharedTurn>(by) : nullptr;

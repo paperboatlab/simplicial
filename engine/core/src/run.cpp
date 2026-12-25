@@ -249,7 +249,7 @@ Run::Run(std::string id, const Station& spec, RunSettings settings, Emit emit, K
       cache_(cache) {
   ctx_.dt = settings_.dt;
   ctx_.stop = stop_;
-  ctx_.keys_down = &keys_;
+  ctx_.keys_down = {&keys_, &keys_looked_at_};
   ctx_.variables = &live_variables_;
   log_ = [this](std::string_view node, std::string_view level, std::string_view text) {
     if (recording_ && node == recording_->node) recording_->logs.emplace_back(level, text);
@@ -514,7 +514,7 @@ std::string Run::finish(const std::string& status) {
         emit_(log_msg("info", item.id + ": " + values));
     if (settings_.duration > 0) emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", 1.0}});
   }
-  json done = {{"type", "run.finished"}, {"run", id_}, {"status", status}};
+  json done = {{"type", "run.finished"}, {"run", id_}, {"status", status}, {"keys", keys_looked_at_}};
   if (!integrated_.empty()) done["integrated"] = integrated_;
   emit_(done);
   return status;

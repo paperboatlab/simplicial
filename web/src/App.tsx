@@ -1859,7 +1859,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     { booted, running, replay: !!state.replay, search: !!search },
     { cancel, "leave-replay": () => replay.exit(), "quick-add": () => quickAdd() },
   );
-  useRunKeys(state.run, send); // the other keys are the run's
+  // the other keys are the run's
+  const hears = state.run?.status === "running" && !state.run.waiting && !someoneElses(state.run, state.person);
+  useRunKeys(hears, send);
 
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
   const blocks = useMemo(() => addableBlocks(state.blocks), [state.blocks]);

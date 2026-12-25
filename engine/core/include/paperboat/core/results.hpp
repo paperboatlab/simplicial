@@ -74,7 +74,8 @@ class RunResults {
   Records records();  // the run's samples
   void add(const json& message);  // a message of the run's; run.finished ends the results
   void add_source(const RunDataSource& source);  // the file, byte count and hash of the bytes the host consumed
-  void live_input();  // something live fed the run (a key, a tuned or live variable): not guaranteed
+  void live_input();  // something live fed the run (a tuned or live variable): not guaranteed
+  void key_held();    // as it went: not guaranteed either, unless run.finished says that no block looked at the keys
 
   bool finished() const;
   // Once finished: each To series `file` that was not written, with its block and why. The results are kept.

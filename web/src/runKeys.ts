@@ -1,9 +1,8 @@
-// The run's own keys: while a run of this window's goes, a key pressed in the page goes to it as a Switch's click does
+// The run's own keys: while a run of this person's goes, a key pressed in the page goes to it as a Switch's click does
 // (`input`, a KeyboardEvent.code), for Key and Key Hold and a Switch's `key`. Not one the page has a use for: typing, a
 // dialog or the search, a shortcut, a page key (pageKeys.ts).
 import { dialogOpen, ownKeys, typing } from "@paperboatlab/ui";
 import { useEffect, useRef } from "react";
-import type { RunState } from "./engine.ts";
 import type { ClientMsg } from "./protocol.ts";
 
 type Pressed = Pick<
@@ -11,13 +10,15 @@ type Pressed = Pick<
   "key" | "code" | "repeat" | "isComposing" | "defaultPrevented" | "target" | "ctrlKey" | "metaKey" | "altKey"
 >;
 
-const MODIFIERS = ["Control", "Meta", "Alt", "Shift"];
+const WINDOWS = ["Control", "Meta"]; // Ctrl and Cmd: its shortcuts, and picking several blocks
+const MODIFIERS = ["Alt", "Shift"];
 /** They press the button that has the focus. */
 const presses = (e: Pick<KeyboardEvent, "key">) => e.key === " " || e.key === "Enter";
 
 /** Whether the key going down is the run's. `clicked`: what a click of the mouse left the focus on. */
 export function runKey(e: Pressed, clicked: EventTarget | null): boolean {
   if (!e.code || e.repeat || e.isComposing || e.defaultPrevented || typing(e.target)) return false;
+  if (WINDOWS.includes(e.key)) return false;
   if ((e.ctrlKey || e.metaKey || e.altKey) && !MODIFIERS.includes(e.key)) return false;
   const at = e.target as Element | null;
   if (ownKeys(at) && !at?.closest(".run-player")) return false;
@@ -25,10 +26,11 @@ export function runKey(e: Pressed, clicked: EventTarget | null): boolean {
   return !presses(e) || !at || at === clicked || at.tagName === "BODY";
 }
 
-/** Send the run its keys, and let go of those still held once the window loses the focus. */
-export function useRunKeys(run: RunState | null, send: (m: ClientMsg) => void) {
-  const now = useRef({ going: false, send });
-  now.current = { going: run?.status === "running" && !run.waiting && !run.by, send };
+/** Send the run its keys, and let go of those still held once the window loses the focus. `going`: a run of this
+ *  person's goes, from this window or another. */
+export function useRunKeys(going: boolean, send: (m: ClientMsg) => void) {
+  const now = useRef({ going, send });
+  now.current = { going, send };
   useEffect(() => {
     const held = new Set<string>();
     let clicked: Element | null = null;

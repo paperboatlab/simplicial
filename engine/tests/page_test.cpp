@@ -907,3 +907,102 @@ TEST_CASE("a run waits for a client only once 64 MiB are unsent, and stopping it
   CHECK(stopped);
   REQUIRE(client.finishes());
 }
+
+namespace {
+
+// A station's own page as Paperboat's station host has a module's: it never rebuilds.
+class HostedPage final : public core::Page {
+ public:
+  explicit HostedPage(const core::Station& station) : page_(core::native_page(station)), info_(page_->info()) {
+    info_.rebuilds = false;
+  }
+  const core::PageInfo& info() const override { return info_; }
+  core::PageHello hello() override { return page_->hello(); }
+  std::vector<json> show(const json& station, const json& variables, bool report) override {
+    return page_->show(station, variables, report);
+  }
+  json values(const json& variables) override { return page_->values(variables); }
+  json analyse(const json& request, const json& station, const json& variables) override {
+    return page_->analyse(request, station, variables);
+  }
+  core::FlowStart flow_start(const json& psf) override { return page_->flow_start(psf); }
+  std::string run(const std::string& id, const json& graph, const json& station, const json& variables,
+                  const json& settings, const core::Emit& emit, const core::Records& records, const core::LiveRun& live,
+                  const std::stop_token& stop) override {
+    return page_->run(id, graph, station, variables, settings, emit, records, live, stop);
+  }
+
+ private:
+  std::unique_ptr<core::Page> page_;
+  core::PageInfo info_;
+};
+
+// A station's own block that looks at the keys and doesn't say it is interactive.
+struct Any final : tk::Block {
+  static constexpr bool values_ports = true;
+  tk::Values step(const tk::Context& ctx, const tk::Values&) override {
+    return {{"y", ctx.keys_down && !ctx.keys_down->empty() ? 1.0 : 0.0}};
+  }
+};
+
+}  // namespace
+
+TEST_CASE("a key takes the guaranteed mark from a run only when one of its blocks looks at the keys") {
+  static const tk::Registry registry = [] {
+    tk::Registry r = tk::builtins();
+    r.add(tk::define_block<Any>("rig", {.type = "any_key", .label = "Any key", .outputs = {{"y"}}}));
+    return r;
+  }();
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"math\", \"board\", \"rig\"]\n", registry);
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.3, .real_time = true, .speed = 1}};
+  std::mutex mutex;
+  std::condition_variable got;
+  std::vector<json> heard;
+  core::Session session(std::make_unique<HostedPage>(station), [&](const std::string& text) {
+    std::lock_guard lock(mutex);
+    receive(heard, text);
+    got.notify_all();
+  });
+  const auto await = [&](const std::string& type) {
+    std::unique_lock lock(mutex);
+    json found;
+    REQUIRE(got.wait_for(lock, std::chrono::seconds(20), [&] {
+      const auto it = std::ranges::find_if(heard, [&](const json& m) { return m.value("type", "") == type; });
+      if (it != heard.end()) found = *it;
+      return it != heard.end();
+    }));
+    return found;
+  };
+  const auto arrow = [&](bool down) {
+    session.on_message(json{{"type", "input"}, {"key", "ArrowUp"}, {"down", down}}.dump());
+  };
+  // a run of `source` on a Display, with an arrow key held as it goes when `pressed`: whether it is guaranteed
+  const auto guaranteed = [&](const json& source, bool pressed) {
+    {
+      std::lock_guard lock(mutex);
+      heard.clear();
+    }
+    const json graph = {
+        {"nodes", {source, {{"id", "see"}, {"type", "display"}}}},
+        {"edges", {{{"from", {source["id"], source["id"] == "w" ? "pressed" : "y"}}, {"to", {"see", "in"}}}}}};
+    session.on_message(json{{"type", "graph.run"}, {"graph", graph}}.dump());
+    await("signal");
+    if (pressed) arrow(true);
+    const json finished = await("run.finished");
+    CHECK(finished.at("status") == "done");
+    return finished.at("results").at("guaranteed").get<bool>();
+  };
+  const json one = {{"id", "one"}, {"type", "constant"}, {"params", {{"value", 1}}}};
+  const json w = {{"id", "w"}, {"type", "key"}, {"params", {{"key", "KeyW"}}}};
+  CHECK(guaranteed(one, false));
+  CHECK(guaranteed(w, false));
+  CHECK(guaranteed(one, true));  // nothing there hears a key
+  CHECK_FALSE(guaranteed(w, false));  // the arrow is still down: the Key could have heard it
+  arrow(false);
+  CHECK_FALSE(guaranteed(w, true));
+  arrow(false);
+  CHECK(guaranteed({{"id", "any"}, {"type", "any_key"}}, false));
+  CHECK_FALSE(guaranteed({{"id", "any"}, {"type", "any_key"}}, true));
+}

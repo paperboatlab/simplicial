@@ -1017,10 +1017,14 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
     return () => cancelAnimationFrame(frame);
   }, [state.replay?.active, state.replay?.playing]);
 
+  const run = useRef(state.run);
+  run.current = state.run;
   const send = useCallback((m: ClientMsg) => {
     if (heard.current?.readyState === WebSocket.OPEN) {
       if (m.type === "graph.run") router.current.ask(shown.current); // the run to come is this flow's
-      heard.current.send(JSON.stringify(m));
+      // a key or a Switch of a run another window started, or this one before a reload: by the run's name
+      const by = m.type === "input" && run.current?.status === "running" && run.current.by;
+      heard.current.send(JSON.stringify(by ? { ...m, run: run.current!.id } : m));
     }
     // The station keeps the list it is told and doesn't send it back: the page holds it too.
     if (m.type === "variables.set" && !m.source) dispatch({ type: "edit", variables: m.variables });

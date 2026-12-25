@@ -119,7 +119,8 @@ TEST_CASE("State space takes a 2x2 model and a zero D") {
   auto model = make(
       "continuous/state_space",
       {{"A", "[[0, 1], [0, 0]]"}, {"B", "[[0], [1]]"}, {"C", "1 0"}, {"D", "0"}, {"domain", "s"}, {"solver", "rk4"}});
-  const Values values = model->step(Context{.t = 0.0, .dt = 0.1}, {{"u", Vector{1.0}}});
+  model->step(Context{.t = 0.0, .dt = 0.1}, {{"u", Vector{1.0}}});
+  const Values values = model->outputs();  // after the step
   const Vector* y = get_vector(values, "y");
   const Vector* x = get_vector(values, "x");
   REQUIRE(y != nullptr);
@@ -141,8 +142,8 @@ TEST_CASE("State space starts from x0") {
                                             {"domain", "s"},
                                             {"solver", "rk4"}});
   const double dt = 0.02;
-  Values last;
-  for (int k = 0; k < 50; ++k) last = ss->step(Context{.t = k * dt, .dt = dt}, {});
+  for (int k = 0; k < 50; ++k) ss->step(Context{.t = k * dt, .dt = dt}, {});
+  const Values last = ss->outputs();
   const Vector* x = get_vector(last, "x");
   REQUIRE(x != nullptr);
   REQUIRE(x->size() == 2);
@@ -210,7 +211,7 @@ TEST_CASE("PID: proportional, integral e·dt, a derivative that starts at zero, 
     auto i = make("continuous/pid", {{"kp", 0}, {"ki", 1}, {"kd", 0}});
     u(*i, 0.0, 1);
     u(*i, 0.1, 1);
-    CHECK_THAT(u(*i, 0.2, 1), WithinAbs(0.3, 1e-12));
+    CHECK_THAT(u(*i, 0.2, 1), WithinAbs(0.2, 1e-12));  // t = 0.2: this step's error counts from the next one
   }
   SECTION("derivative is zero on the first step, then a backward difference") {
     auto d = make("continuous/pid", {{"kp", 0}, {"ki", 0}, {"kd", 1}});
@@ -221,7 +222,8 @@ TEST_CASE("PID: proportional, integral e·dt, a derivative that starts at zero, 
     auto a = make("continuous/pid", {{"kp", 0}, {"ki", 1}, {"kd", 0}});
     auto b = make("continuous/pid", {{"kp", 0}, {"ki", 1}, {"kd", 0}});
     u(*a, 0, 10);
-    CHECK_THAT(u(*b, 0, 1), WithinAbs(0.1, 1e-12));
+    CHECK(u(*b, 0, 1) == 0.0);
+    CHECK_THAT(u(*b, 0.1, 1), WithinAbs(0.1, 1e-12));
   }
 }
 
@@ -271,8 +273,8 @@ TEST_CASE("Transfer function and state space: their ports, feedthrough, and an s
 
   auto model = make("continuous/state_space",
                     {{"A", "0"}, {"B", "1"}, {"C", "1"}, {"D", "0"}, {"domain", "s"}, {"solver", "rk4"}});
-  Values last;
-  for (int k = 0; k < 100; ++k) last = model->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", Vector{1.0}}});
+  for (int k = 0; k < 100; ++k) model->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", Vector{1.0}}});
+  const Values last = model->outputs();
   REQUIRE(get_vector(last, "y") != nullptr);
   REQUIRE(get_vector(last, "x") != nullptr);
   CHECK_THAT((*get_vector(last, "y"))[0], WithinAbs(1.0, 1e-3));

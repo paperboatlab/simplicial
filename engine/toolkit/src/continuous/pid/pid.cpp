@@ -42,13 +42,8 @@ class Pid : public NumericBlock {  // input e, output u
   void set_state_from(std::span<const double> x) override { i_ = x[0], w_ = x[1]; }
   void derivatives_into(const Context&, std::span<const double> in, std::span<double> dx) const override {
     const double e = in[0];
-    const double raw = continuous_raw(e), u = limited(raw);
-    double di = ki_ * e;
-    if (u != raw) {
-      if (clamp_ && (raw - u) * ki_ * e > 0) di = 0;  // e drives it further in
-      else if (back_calc_) di += o_.kt * (u - raw);
-    }
-    dx[0] = di;
+    const double raw = continuous_raw(e);
+    dx[0] = integral_rate(e, raw, limited(raw));
     dx[1] = o_.n > 0 ? o_.n * (e - w_) : 0.0;
   }
   void integrated() override { integrated_ = true; }
@@ -61,21 +56,14 @@ class Pid : public NumericBlock {  // input e, output u
       prev_ = e;
       return limited(continuous_raw(e));
     }
-    const double i_before = i_;
-    i_ += ki_ * e * ctx.dt;  // forward Euler
     // No previous error on the first step, so no derivative kick.
     if (prev_ && ctx.dt > 0) {
       const double tf = o_.n > 0 ? 1.0 / o_.n : 0.0;  // backward Euler of kd s / (tf s + 1)
       d_ = (tf * d_ + kd_ * (e - *prev_)) / (tf + ctx.dt);
     }
     prev_ = e;
-    const double raw = kp_ * e + i_ + d_;
-    if (o_.u_min >= o_.u_max) return raw;  // no limits
-    const double u = std::clamp(raw, o_.u_min, o_.u_max);
-    if (u != raw) {
-      if (clamp_ && (raw - u) * ki_ * e > 0) i_ = i_before;  // e drives it further in
-      else if (back_calc_) i_ += o_.kt * (u - raw) * ctx.dt;
-    }
+    const double raw = kp_ * e + i_ + d_, u = limited(raw);
+    i_ += integral_rate(e, raw, u) * ctx.dt;  // forward Euler: this step's error counts from the next one
     return u;
   }
 
@@ -110,6 +98,12 @@ class Pid : public NumericBlock {  // input e, output u
   double kp_, ki_, kd_;
   double continuous_raw(double e) const { return kp_ * e + i_ + (o_.n > 0 ? kd_ * o_.n * (e - w_) : 0.0); }
   double limited(double raw) const { return o_.u_min >= o_.u_max ? raw : std::clamp(raw, o_.u_min, o_.u_max); }
+  // I' = ki e, less what the anti-windup takes while the limits hold u at other than raw.
+  double integral_rate(double e, double raw, double u) const {
+    if (u == raw) return ki_ * e;
+    if (clamp_ && (raw - u) * ki_ * e > 0) return 0;  // e drives it further in
+    return back_calc_ ? ki_ * e + o_.kt * (u - raw) : ki_ * e;
+  }
 
   Options o_;
   bool clamp_, back_calc_;  // its anti_windup, read once
