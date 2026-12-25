@@ -1,0 +1,61 @@
+version = 1
+app = "simplicial"
+name = "simplicial-use-variables-card"
+
+size = [1440, 620]
+
+[shots]
+query = "?open={folder}/tune-live.psf"
+
+[shots.crop]
+on = [{ css = ".react-flow__node[data-id=controller]" }, { help = "simplicial.panel.variables" }]
+pad = 20
+
+[open]
+launch = "simplicial"
+folder = "varsu"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+click = { text = "kp", in = { help = "simplicial.panel.variables" } }
+
+[[step]]
+sleep = 1
+
+[[step]]
+hover = { text = "kp", in = { help = "simplicial.panel.variables" } }
+
+[[step]]
+sleep = 1.5
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "name", in = { help = "simplicial.panel.variables" } }
+place = "left"
+dx = -26
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "value", nth = 1, in = { help = "simplicial.panel.variables" } }
+place = "left"
+dx = -26
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "tunable", in = { help = "simplicial.panel.variables" } }
+place = "right"
+dx = 26
+
+[[mark]]
+kind = "number"
+n = 4
+on = { css = '.react-flow__node[data-id=controller]' }
+place = "left"
+dx = -6
+dy = 10

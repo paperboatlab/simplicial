@@ -1,0 +1,52 @@
+version = 1
+app = "simplicial"
+name = "simplicial-save-a-subsystem-parameters"
+
+[shots]
+query = "?open={folder}/motor-subsystem.psf"
+
+[shots.crop]
+on = { css = "[role=dialog]" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "params"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+click = { css = ".react-flow__node[data-id=speed-controller]" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Its parameters (mask), and Save as .pss" }
+
+[[step]]
+sleep = 2
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "PID controller" }
+place = "top-left"
+dx = 112
+dy = 8
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "Max", in = { css = "[role=dialog]" } }
+place = "top"
+dy = -18
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "Save as .pss" }
+place = "top"
+dy = -20
