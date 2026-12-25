@@ -430,6 +430,36 @@ test("in a narrow window it fits the Flow, with a plant of many terms", {
   }
 });
 
+test("in Commander, where the Flow is short, both plots are seen whole", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a } = await opened(t, flow(motor({ kp: 0.4, ki: 0.8 }), LOOP));
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 800],
+  ] as const) {
+    await a.setViewportSize({ width, height });
+    await a.getByText("Commander", { exact: true }).click();
+    await fromBar(a);
+    await slider(a, "Speed").waitFor();
+    await a.waitForTimeout(400);
+    const seen = await tune(a).evaluate((e) => {
+      const body = e.querySelector(".tune-body")!.getBoundingClientRect();
+      return [...e.querySelectorAll(".tune-plot")].map((x) => {
+        const at = x.getBoundingClientRect();
+        // a few pixels of the lower one's blank foot may be under the fold
+        return at.top >= body.top && at.bottom <= body.bottom + 12 && at.height > 100;
+      });
+    });
+    if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/commander-${width}.png` });
+    assert.deepEqual([width, ...seen], [width, true, true]);
+    await a.keyboard.press("Escape");
+    await tune(a).waitFor({ state: "detached" });
+    await a.keyboard.press("Escape");
+  }
+});
+
 test("after a reload during your own run, Measure says why it can't be pressed", {
   skip: missing,
   timeout: 120_000,
