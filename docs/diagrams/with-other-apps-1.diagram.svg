@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 664 284" width="664" height="284">
+<style>
+.s{fill:#ffffff;stroke:#45524d;stroke-width:1.5}
+.label .s{fill:none;stroke:none}
+.w{fill:none;stroke:#5f6d68;stroke-width:1.5}
+.ah{fill:#5f6d68}
+text{fill:#1c2321;font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-anchor:middle}
+.wl{font-size:12px;fill:#4d5a55}
+@media (prefers-color-scheme: dark){.s{fill:#1e2422;stroke:#a3b1ac}.w{stroke:#8e9c97}.ah{fill:#8e9c97}text{fill:#e4ebe8}.wl{fill:#a3b1ac}}
+</style>
+<metadata id="malachite-diagram">
+{"malachite-diagram":1,"shapes":[
+{"id":"A","kind":"box","x":264,"y":8,"w":120,"h":44,"text":"Articula"},
+{"id":"J","kind":"box","x":8,"y":112,"w":120,"h":44,"text":"Julix"},
+{"id":"S","kind":"box","x":264,"y":112,"w":120,"h":44,"text":"Simplicial"},
+{"id":"K","kind":"box","x":520,"y":112,"w":120,"h":44,"text":"Julix"},
+{"id":"M","kind":"box","x":264,"y":216,"w":120,"h":44,"text":"Malachite"},
+{"id":"L1","kind":"label","x":336,"y":68,"w":72,"h":28,"text":"station"},
+{"id":"L2","kind":"label","x":336,"y":172,"w":56,"h":28,"text":"flows"}
+],"arrows":[
+{"from":"A","to":"S","text":""},
+{"from":"J","to":"S","text":"variables"},
+{"from":"S","to":"K","text":"results"},
+{"from":"S","to":"M","text":""}
+]}
+</metadata>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 1 9 5 0 9z"/></marker></defs>
+<g><path class="w" d="M324 52V112" marker-end="url(#ah)"/></g>
+<g><path class="w" d="M128 134H264" marker-end="url(#ah)"/><text class="wl" x="196" y="128">variables</text></g>
+<g><path class="w" d="M384 134H520" marker-end="url(#ah)"/><text class="wl" x="452" y="128">results</text></g>
+<g><path class="w" d="M324 156V216" marker-end="url(#ah)"/></g>
+<g class="box"><rect class="s" x="264" y="8" width="120" height="44" rx="6"/><text y="34.5"><tspan x="324">Articula</tspan></text></g>
+<g class="box"><rect class="s" x="8" y="112" width="120" height="44" rx="6"/><text y="138.5"><tspan x="68">Julix</tspan></text></g>
+<g class="box"><rect class="s" x="264" y="112" width="120" height="44" rx="6"/><text y="138.5"><tspan x="324">Simplicial</tspan></text></g>
+<g class="box"><rect class="s" x="520" y="112" width="120" height="44" rx="6"/><text y="138.5"><tspan x="580">Julix</tspan></text></g>
+<g class="box"><rect class="s" x="264" y="216" width="120" height="44" rx="6"/><text y="242.5"><tspan x="324">Malachite</tspan></text></g>
+<g class="label"><rect class="s" x="336" y="68" width="72" height="28" rx="3"/><text y="86.5"><tspan x="372">station</tspan></text></g>
+<g class="label"><rect class="s" x="336" y="172" width="56" height="28" rx="3"/><text y="190.5"><tspan x="364">flows</tspan></text></g>
+</svg>
