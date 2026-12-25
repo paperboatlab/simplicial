@@ -17,6 +17,7 @@
 #include <unordered_map>
 
 #include "paperboat/core/guest_list.hpp"
+#include "paperboat/core/module_sources.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
@@ -1100,6 +1101,8 @@ void Session::State::Messages::station_restart(const json& /*msg*/) {
   if (RunNumber::any()) return s.log(say("simplicial.msg.restart-waits"));  // it would end it, whoever's it is
   s.log("info", "restarting station…");
   const auto dir = s.info.rebuilds ? s.info.dir : std::filesystem::path();  // a station host's page only relaunches
+  if (const auto module = station_module_path(); !s.info.rebuilds && module_is_behind(module, s.info.dir))
+    s.log(say("simplicial.msg.module-behind", {{"command", module_build_command(module, s.info.dir)}}));
   std::thread([dir] {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     if (!dir.empty() && std::filesystem::is_regular_file(dir / "CMakeLists.txt")) {
