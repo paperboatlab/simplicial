@@ -22,7 +22,8 @@ export function useRound() {
 
 /** `parent`, `round`: the group its block is in, and any group by its id. `lock`: it can't change now (the reason, when
  *  there is one to say). `label`: what a param's row calls it, its id by default. `formulaOf`: the formula that is a
- *  param's default, where it is one (a subsystem's parameter). */
+ *  param's default, where it is one (a subsystem's parameter). `final`: a change here can't be undone (the Station
+ *  page), so a formula whose value isn't known stays. */
 export function useBinding({
   defs,
   valueOf,
@@ -32,6 +33,7 @@ export function useBinding({
   round,
   label = (param) => param,
   formulaOf,
+  final,
 }: {
   defs: ParamDef[];
   valueOf: (param: string) => ParamValue | undefined;
@@ -41,6 +43,7 @@ export function useBinding({
   round?: (group: string) => Round | undefined;
   label?: (param: string) => string;
   formulaOf?: (param: string) => string | undefined;
+  final?: boolean;
 }) {
   const vars = useContext(Vars);
   const [open, setOpen] = useState<string | null>(null); // the param whose binding is shown
@@ -54,7 +57,12 @@ export function useBinding({
     const gone = !!name && !vars.list.some((v) => v.name === name) && `There's no variable ${name}`;
     const expr = formulaOf?.(def.id);
     const standard = expr !== undefined ? `ƒ ${expr}` : def.default === "" ? "empty" : valueText(def.default);
-    const does = kept !== undefined ? "Keep its value here, not the variable's" : `Puts the default: ${standard}`;
+    const lost = !!final && "expr" in ref && kept === undefined;
+    const does = lost
+      ? "Its formula would be lost: a change on the Station page can't be undone"
+      : kept !== undefined
+        ? "Keep its value here, not the variable's"
+        : `Puts the default: ${standard}`;
     binding = (
       <div className="binding">
         <span>
@@ -72,7 +80,7 @@ export function useBinding({
           <Key
             size="sm"
             kind="quiet"
-            disabled={!!lock}
+            disabled={!!lock || lost}
             onClick={() => {
               set(def.id, kept ?? (expr !== undefined ? { expr } : def.default));
               setOpen(null);

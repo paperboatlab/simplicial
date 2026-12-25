@@ -559,6 +559,47 @@ test("on the Station page a variable's name opens the same: Show leads to it, Un
   }
 });
 
+test("on the Station page Unbind leaves a formula that it can't keep the value of, and says why", {
+  skip: noStation,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("station-formula");
+  const folder = path.join(tmp, "flows");
+  fs.mkdirSync(folder);
+  save(path.join(folder, "rig.psf"), {
+    station: { name: "tiny" },
+    overrides: { objects: { "tiny-1": { props: { held: { expr: "kq > 2" } } } } },
+    variables: [{ name: "kq", type: "number", value: 5 }],
+    flow: { nodes: [node("tiny-1", "tiny", 0, 0)], edges: [] },
+  });
+  const app = await startApp(tmp, { folder, env: testEnv(tmp), station: { bin: HOST } });
+  const { page } = app;
+  try {
+    const { cmd, run, until, mouse, key, settled } = page;
+    await cmd("Page.navigate", { url: app.url("rig.psf") });
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`, 40_000);
+    await key("1", "Digit1", 49, 1); // Alt 1: the Station
+    await settled();
+    await mouse(
+      `[...document.querySelectorAll(".pg-station .seg button")].find((b) => b.textContent.trim() === "Graph")`,
+    );
+    const at = `.pg-station .react-flow__node[data-id="tiny-1"]`;
+    const bound = `document.querySelector('${at} .param-bound')`;
+    await until("the formula on the object", bound);
+    await settled();
+    await mouse(bound);
+    const unbind = `[...document.querySelectorAll('${at} .binding button')].find((b) => b.textContent.trim() === "Unbind")`;
+    await until("its line", unbind);
+    assert.deepEqual(
+      await run(`[${unbind}.disabled || ${unbind}.ariaDisabled === "true", ${unbind}.parentElement.title]`),
+      [true, "Its formula would be lost: a change on the Station page can't be undone"],
+    );
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await app.stop();
+  }
+});
+
 test("a rename reaches the station objects, Ctrl Z takes it back, and what one uses stays", {
   skip: noStation,
   timeout: 240_000,
