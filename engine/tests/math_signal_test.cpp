@@ -22,6 +22,15 @@ double y(Block& b, double u) { return get_or(b.step(Context{}, {{"u", u}}), "y")
 
 }  // namespace
 
+TEST_CASE("signal/ramp starts at exactly 0") {
+  for (const double start : {0.0, 0.25}) {
+    auto b = make("signal/ramp", {{"start", start}, {"slope", 1000.0}});
+    CHECK(get_or(b->step(Context{.t = start, .dt = 0.01}, {}), "y") == 0.0);
+    CHECK_THAT(get_or(b->step(Context{.t = start + 0.01, .dt = 0.01}, {}), "y"), WithinAbs(10.0, 1e-9));
+    CHECK(b->next_breakpoint(start - 0.1) == start);  // a step of the run's solver still ends at its corner
+  }
+}
+
 TEST_CASE("Boost.Math blocks") {
   SECTION("math/erf") {
     auto b = make("math/erf", {});
