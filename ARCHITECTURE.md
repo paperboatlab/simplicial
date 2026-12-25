@@ -43,7 +43,7 @@ as `simplicial <command>` through `bin/simplicial`; its help and messages say so
 | `bin/simplicial` | The app's entry point: `paperboat app open` runs it, and it hands every command to the engine |
 | `commands.toml`, `addons.toml` | The commands and package kinds Simplicial adds to the `paperboat` command |
 | `scripts/` | Everything CI runs, runnable locally ([scripts/README.md](scripts/README.md)) |
-| `docs/` | The user docs and the Technical Manual: a Malachite hub (Markdown notes), exported by `malachite hub site` for the paperboatlab.org site and read in Malachite reader; `docs/export/` is generated from the code |
+| `docs/` | The user docs and the Technical Manual: a Malachite hub (Markdown notes), exported by `malachite hub site` for the paperboatlab.org site and beside the app's page, and read in Malachite reader; `docs/export/` is generated from the code |
 
 ## Data flow
 
@@ -201,4 +201,4 @@ on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` 
 | A CI step | the script in `scripts/` and `.github/workflows/ci.yml` |
 | The version | `package.json` and `engine/CMakeLists.txt` together (`scripts/check_version.py` checks them) |
 | A release | push a tag `v<version>`: [release.yml](.github/workflows/release.yml) packs it with `scripts/pack.sh` |
-| The docs | `docs/`, a Malachite hub (Markdown notes; `toctree` blocks for the contents, `help:` front matter for the help ids, `reference` blocks drawn from `docs/export/`), exported by `malachite hub site` (CI's `docs` job, then `scripts/docs-offline.ts`); a fix to the released version's docs goes on the `release` branch, as the [site's routine](https://github.com/paperboatlab/paperboatlab.github.io#release-branches-docs-fixes-after-a-release) says |
+| The docs | `docs/`, a Malachite hub (Markdown notes; `toctree` blocks for the contents, `help:` front matter for the help ids, `reference` blocks drawn from `docs/export/`), exported by `malachite hub site`: the page's build does it into `web/dist/docs`, which F1 reads (`web/scripts/docs-site.ts`, the Malachite that `malachite.json` names), and CI's `docs` job reads that offline (`scripts/docs-offline.ts`); a fix to the released version's docs goes on the `release` branch, as the [site's routine](https://github.com/paperboatlab/paperboatlab.github.io#release-branches-docs-fixes-after-a-release) says |

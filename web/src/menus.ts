@@ -414,7 +414,7 @@ export function registry(v: View, a: Do): Command[] {
     },
     later("run.export", "Export station…", "run", "station"),
 
-    // F1 is the window's own key (docs.ts f1Key): the page of the panel or dialog with the focus, else the docs
+    // F1 is the window's own key (docs.ts f1Key): the page of the panel or dialog with the focus, else the docs window
     { id: "help.docs", label: "Docs", menu: "help", group: "docs", shortcut: "F1", keyDoes: F1_DOES, run: a.docs },
     {
       id: "help.keys",

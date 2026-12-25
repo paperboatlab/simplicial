@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { MESSAGES, say } from "../src/messages.ts";
-import { DOCS_HOME, INTERFACE, docsUrl, failed, toast } from "../src/docs.ts";
+import { INTERFACE, docsUrl, failed, toast } from "../src/docs.ts";
 
 const root = path.join(import.meta.dirname, "../..");
 const read = (dir: string, ext: RegExp) =>
@@ -116,7 +116,6 @@ test("a toast of the catalogue links its message's page; a failure the engine re
     failed("simplicial.msg.workspace-not-changed", refused).help,
     "https://paperboatlab.org/docs/simplicial/next/help/simplicial.msg.no-folder.html",
   );
-  assert.equal(DOCS_HOME, "https://paperboatlab.org/docs/simplicial/next/");
 });
 
 test("no inline words left where the messages come from: toasts, failures, the engine's refusals and error lines", () => {

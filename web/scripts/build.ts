@@ -1,5 +1,5 @@
 // Builds the page into web/dist/: the bundle (esbuild), its fonts, the app mark's frames (AppMark and the
-// splash load them beside the bundle) and index.html. `--watch` rebuilds on change.
+// splash load them beside the bundle), index.html and the docs (docs-site.ts). `--watch` rebuilds the page on change.
 import * as esbuild from "esbuild";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sharedModules } from "@paperboatlab/ui/webparts/build";
 import { docsVersion } from "@paperboatlab/ui/export/files";
+import { docsSite } from "./docs-site.ts";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(web, "dist");
@@ -66,7 +67,8 @@ try {
 } catch {
   /* not a checkout */
 }
-// the docs F1 and Learn more open (src/docs.ts): this release's, when the commit is its tag, else next (the kit's docsVersion)
+// the version of the docs built beside the page and named in a message's link (src/docs.ts): this release's, when the
+// commit is its tag, else next (the kit's docsVersion)
 const docs = docsVersion(web, version);
 const options: esbuild.BuildOptions = {
   entryPoints: { main: path.join(web, "src/main.tsx"), ...shared.entryPoints },
@@ -90,3 +92,4 @@ if (process.argv.includes("--watch")) {
   await (await esbuild.context(options)).watch();
   console.log("watching web/src/ → web/dist/");
 } else await esbuild.build(options);
+await docsSite(path.join(web, "../docs"), path.join(dist, "docs"), docs);

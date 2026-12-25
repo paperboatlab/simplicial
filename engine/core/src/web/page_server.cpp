@@ -251,7 +251,11 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     fs::path file = fs::weakly_canonical(root / (path.size() > 1 ? path.substr(1) : "index.html"), e);
     const auto inside = file.lexically_relative(root);
     if (e || inside.empty() || *inside.begin() == "..") return refuse(404, say("simplicial.msg.not-found"));
-    if (!fs::is_regular_file(file)) file = root / "index.html";  // the app's own routes
+    if (!fs::is_regular_file(file)) {
+      // the docs beside the page (web/dist/docs) are files: a missing one is missing, not a route of the app's
+      if (*inside.begin() == "docs") return refuse(404, say("simplicial.msg.not-found"));
+      file = root / "index.html";  // the app's own routes
+    }
     std::ifstream in(file, std::ios::binary);
     if (!in) return refuse(404, say("simplicial.msg.not-found"));
     std::stringstream body;

@@ -276,6 +276,34 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
   fs::remove_all(root);
 }
 
+TEST_CASE("the docs beside the page are files: a missing one is a 404, not the app's page") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_docs_files_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist" / "docs" / "reader");
+  fs::create_directories(root / "engine" / "toolkit");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "web" / "dist" / "docs" / "reader" / "contents.json") << "{}";
+  const int port = test_port();
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", root.string()}, root,
+      {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", "false"}},
+      root / "web.log");
+  REQUIRE(pid > 0);
+  const std::string here = "127.0.0.1:" + std::to_string(port);
+  for (int i = 0; i < 100 && status_of(port, "/", here).empty(); ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+  CHECK(status_of(port, "/docs/reader/contents.json", here).starts_with("HTTP/1.1 200"));
+  CHECK(status_of(port, "/docs/reader/help.json", here).starts_with("HTTP/1.1 404"));
+  CHECK(status_of(port, "/docs/", here).starts_with("HTTP/1.1 404"));
+  CHECK(status_of(port, "/a/route/of/the/app", here).starts_with("HTTP/1.1 200"));
+
+  core::ProcessRunner::kill_pid(pid);
+  fs::remove_all(root);
+}
+
 // `simplicial <path>.pst` (web start --open): the first load of the page by a browser is sent to the package's page, once.
 // What the server is asked before that is not the window: paperboat's `app open` waits by connecting to the port, a
 // script by a GET of `/` that says no Accept or `*/*`, and none of them spends the one redirect.
