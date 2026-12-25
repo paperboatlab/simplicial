@@ -481,3 +481,27 @@ test("the instruments follow a run live", { skip: missing, timeout: 180_000 }, (
     await until("the Graph's trace", `${card("trace")}.querySelector("svg :is(polyline, path)")`);
   }),
 );
+
+test("a Choice marks the option a run starts with, before the run too", { skip: missing, timeout: 180_000 }, () =>
+  onBoard(
+    "board-choice",
+    {
+      paperboat: 1,
+      station: { name: "scratchpad" },
+      flow: {
+        nodes: [{ id: "mode", type: "choice", params: { options: "Off, Slow, Fast", initial: 2 }, pos: [0, 0] }],
+        edges: [],
+      },
+    },
+    async (page) => {
+      const marked = `[...${card("mode")}.querySelectorAll('[aria-checked="true"]')].map((o) => o.textContent).join()`;
+      await page.until("the Choice", card("mode"));
+      assert.equal(await page.run<string>(marked), "Fast");
+      await page.key("r", "KeyR", 82, CTRL);
+      await page.until("the run", `!${card("mode")}.querySelector(".instrument").classList.contains("idle")`, 30000);
+      assert.equal(await page.run<string>(marked), "Fast");
+      await page.mouse(`[...${card("mode")}.querySelectorAll("[aria-checked]")].find((o) => o.textContent === "Slow")`);
+      await page.until("the picked option", `${marked} === "Slow"`);
+    },
+  ),
+);
