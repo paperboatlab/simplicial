@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -268,10 +270,17 @@ TEST_CASE("Math Toolkit: Additions") {
     auto add_b = t->make({{"op", 0.0}}, {});
     CHECK(get_or(add_b->step(ctx, {{"a", 3.0}, {"b", 4.0}}), "y") == 7.0);
 
-    // Div with safe 0
+    // Div, by 0 as the function block's and as every calculator's: never a 0 that looks like a result
     auto div_b = t->make({{"op", 3.0}}, {});
     CHECK(get_or(div_b->step(ctx, {{"a", 6.0}, {"b", 2.0}}), "y") == 3.0);
-    CHECK(get_or(div_b->step(ctx, {{"a", 6.0}, {"b", 0.0}}), "y") == 0.0);
+    CHECK(get_or(div_b->step(ctx, {{"a", 6.0}, {"b", 0.0}}), "y") == std::numeric_limits<double>::infinity());
+    CHECK(get_or(div_b->step(ctx, {{"a", -6.0}, {"b", 0.0}}), "y") == -std::numeric_limits<double>::infinity());
+    CHECK(std::isnan(get_or(div_b->step(ctx, {{"a", 0.0}, {"b", 0.0}}), "y")));
+
+    // The rest of a division
+    auto mod_b = t->make({{"op", 4.0}}, {});
+    CHECK(get_or(mod_b->step(ctx, {{"a", 7.0}, {"b", 4.0}}), "y") == 3.0);
+    CHECK(std::isnan(get_or(mod_b->step(ctx, {{"a", 7.0}, {"b", 0.0}}), "y")));
 
     // Pow
     auto pow_b = t->make({{"op", 5.0}}, {});
