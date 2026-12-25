@@ -399,6 +399,52 @@ TEST_CASE("StationManifest load_manifest validates schema and required fields") 
   fs::remove_all(tmp_dir, ec);
 }
 
+namespace {
+fs::path find_cli();  // below: the CLI built with these tests
+}  // namespace
+
+TEST_CASE("an entry that station.toml doesn't have is refused with its line, not passed over") {
+  const fs::path dir = fs::temp_directory_path() / "pb_test_manifest_entries";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const auto said = [&](const std::string& rest, const std::string& language = "python") {
+    std::ofstream(dir / "station.toml") << "[station]\nformat = 0\nname = \"tank\"\nlanguage = \"" << language
+                                        << "\"\nrun = \"station.py\"\n"
+                                        << rest;
+    std::string err;
+    const auto m = core::StationManager::load_manifest(dir, &err);
+    CHECK(m.has_manifest == err.empty());
+    CHECK(m.name == "tank");  // a hub still lists it by its name
+    return err;
+  };
+  const std::string all =
+      "port = 9000\ntoolkits = [\"control\"]\nsolver = \"rk4\"\n"
+      "[run]\nduration = 5\ndt = 0.01\nspeed = 2.0\nemit_every = 2\nmode = \"once\"\n"
+      "solver_options = { rtol = 1e-6 }\n[test]\ngolden = \"expected.json\"\n"
+      "[view]\nmode = \"2d\"\ncenter = [0, 1]\nheight = 3\n";
+  CHECK(said(all).empty());
+  CHECK(said("prot = 9000\n") == "station.toml, line 6: [station] has no \"prot\" (port?)");
+  CHECK(said("[run]\nduraton = 5\n") == "station.toml, line 7: [run] has no \"duraton\" (duration?)");
+  CHECK(said("[run]\nwhatever = 5\n") == "station.toml, line 7: [run] has no \"whatever\"");
+  CHECK(said("[rnu]\nduration = 5\n") == "station.toml, line 6: unknown table [rnu] (run?)");
+  CHECK(said("port = \"9000\"\n") == "station.toml, line 6: [station] port is a whole number");
+  CHECK(said("[run]\ndt = \"0.1\"\nduraton = 5\n") == "station.toml, line 7: [run] dt is a number");
+  CHECK_THAT(said("[run]\nmode = \"onec\"\n"), ContainsSubstring("mode is \"clock\" or \"once\", not \"onec\""));
+  // a C++ station's code sets these
+  CHECK(said("[run]\nsolver = \"rk4\"\n", "cpp").empty());
+  CHECK_THAT(said("[run]\nduration = 5\n", "cpp"), ContainsSubstring("line 7: [run] duration is a Python or Julia"));
+
+  // and its start says so
+  said("prot = 9000\n");
+  std::ofstream(dir / "station.py") << "";
+  std::ofstream(dir / "descriptor.toml") << "domain = \"tank\"\n";
+  const auto start = core::ProcessRunner::run_sync({find_cli().string(), "run", dir.string(), "--run"}, {}, {},
+                                                   std::chrono::seconds(30));
+  CHECK(start.exit_code == 1);
+  CHECK_THAT(start.stderr_text, ContainsSubstring("error: station.toml, line 6: [station] has no \"prot\" (port?)"));
+  fs::remove_all(dir);
+}
+
 TEST_CASE("StationManifest load_manifest validates solver setting in station.toml") {
   const fs::path tmp_dir = fs::temp_directory_path() / "pb_test_manifest_solver";
   std::error_code ec;
