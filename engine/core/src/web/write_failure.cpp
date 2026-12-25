@@ -1,8 +1,7 @@
 #include "paperboat/core/write_failure.hpp"
 
-#include <array>
 #include <cerrno>
-#include <cstdio>
+#include <stdexcept>
 
 #ifndef _WIN32
 #include <unistd.h>
@@ -31,20 +30,22 @@ void keep_mode(const fs::path& file, const fs::path& made) {
   if (fs::is_regular_file(status)) fs::permissions(made, status.permissions(), ec);
 }
 
-std::error_code why_not_written(const fs::path& folder, std::uintmax_t bytes) {
-  const auto said = [] { return std::error_code(errno, std::generic_category()); };
-  const fs::path probe = folder / ".simplicial.probe";
-  std::error_code ec;
-  fs::remove(probe, ec);  // one a crash left
-  std::FILE* f = std::fopen(probe.string().c_str(), "wbx");
-  if (!f) return said();
-  const std::array<char, 4096> block{};
+std::error_code why_not_written(const files::Beneath& file, std::uintmax_t bytes) {
+  const files::Beneath probe = file.beside(".simplicial.probe");
   std::error_code why;
-  if (std::fwrite(block.data(), 1, block.size(), f) != block.size() || std::fflush(f) != 0) why = said();
-  if (std::fclose(f) != 0 && !why) why = said();
-  fs::remove(probe, ec);
+  try {
+    probe.remove();  // one a crash left
+    probe.put(std::string(4096, '\0'));
+  } catch (const fs::filesystem_error& e) {
+    why = e.code();
+  }
+  try {
+    probe.remove();
+  } catch (const std::runtime_error&) {  // the first answer is the one to give
+  }
   if (why) return why;
-  const fs::space_info space = fs::space(folder, ec);
+  std::error_code ec;
+  const fs::space_info space = fs::space(file.at().parent_path(), ec);
   return !ec && space.available < bytes ? std::make_error_code(std::errc::no_space_on_device) : std::error_code();
 }
 

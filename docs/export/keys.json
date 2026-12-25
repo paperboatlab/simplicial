@@ -115,14 +115,6 @@
       "where": "window"
     },
     {
-      "keys": "Ctrl F",
-      "mac": "⌘ F",
-      "command": "edit.find",
-      "label": "Find…",
-      "menu": "Edit",
-      "where": "window"
-    },
-    {
       "keys": "Ctrl /",
       "mac": "⌘ /",
       "command": "block.comment",

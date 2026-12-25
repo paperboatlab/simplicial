@@ -362,7 +362,3 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 .series-note { margin: 0; font: var(--size-2xs) var(--font-sans); color: var(--text-muted); }
 .series-note.warn { color: var(--text); }
 .series-signal { margin: 0; font: var(--size-2xs) var(--font-mono); }
-/* the file's row has the card's width: its label, then a field that takes the rest, so a path reads */
-.series-row { display: contents; }
-.series-row > .param-field { justify-self: stretch; }
-.series-row .param-well.text { flex: 1; width: auto; min-width: 0; }

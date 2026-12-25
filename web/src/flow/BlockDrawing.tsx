@@ -1,10 +1,14 @@
 // A block drawn on its own, as on the canvas: `Plate` is its icon alone (the block library, a search row), and
 // `BlockDrawing` the plate with its ports by name (the line of help in Ctrl K and quick add).
 import { Icon } from "@paperboatlab/ui";
-import { BlockIcon, Glyph, captionValue } from "@paperboatlab/ui/canvas";
+import { BlockIcon, Glyph, captionValue, inForm } from "@paperboatlab/ui/canvas";
 import type { BlockDef, ParamValue, PortDef } from "../protocol.ts";
 
 const PLATE = { w: 64, h: 56 };
+/** A sign's own box in the plate, as the canvas has it; a kind's icon stands in one too. */
+const SIGN = { w: 54, h: 30 };
+/** A letter of a port's name, in px, a little more than the widest names need. */
+const LETTER = 6.4;
 
 /** The block's plate as the canvas draws it: its icon, else its glyph; a card-only block, its kind's icon. */
 export function Plate({ def }: { def: BlockDef }) {
@@ -28,8 +32,19 @@ export function BlockMark({ def }: { def: BlockDef }) {
   );
 }
 
+/** The plate's own part of the drawing: an icon as large as the plate, or a sign in its box. */
+function Middle({ def, w }: { def: BlockDef; w: number }) {
+  const box = def.view?.icon ? { w, h: PLATE.h } : SIGN;
+  return (
+    <svg x={(w - box.w) / 2} y={(PLATE.h - box.h) / 2} width={box.w} height={box.h}>
+      <Plate def={def} />
+    </svg>
+  );
+}
+
 /** The block with its ports by name, as it lands on the canvas. */
-export function BlockDrawing({ def }: { def: BlockDef }) {
+export function BlockDrawing({ def: given }: { def: BlockDef }) {
+  const def = inForm(given, {});
   const w = PLATE.w * (def.view?.icon?.w ?? 1);
   const port = (p: PortDef, i: number, all: number, out: boolean) => {
     const y = (PLATE.h * (i + 1)) / (all + 1);
@@ -43,12 +58,13 @@ export function BlockDrawing({ def }: { def: BlockDef }) {
       </g>
     );
   };
+  // as wide as its ports' names on each side, so none is cut
+  const side = (ports: PortDef[]) => 26 + Math.ceil(LETTER * Math.max(0, ...ports.map((p) => p.id.length)));
+  const [left, right] = [side(def.inputs), side(def.outputs)];
   return (
-    <svg className="block-drawing" width={w + 100} height="58" viewBox={`-50 -1 ${w + 100} 58`}>
+    <svg className="block-drawing" width={left + w + right} height="58" viewBox={`${-left} -1 ${left + w + right} 58`}>
       <rect width={w} height={PLATE.h} rx="8" />
-      <svg width={w} height={PLATE.h}>
-        <Plate def={def} />
-      </svg>
+      <Middle def={def} w={w} />
       {def.inputs.map((p, i) => port(p, i, def.inputs.length, false))}
       {def.outputs.map((p, i) => port(p, i, def.outputs.length, true))}
     </svg>
