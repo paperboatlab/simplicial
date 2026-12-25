@@ -1399,6 +1399,146 @@ fs::path python_only_path(const fs::path& dir) {
 }
 }  // namespace
 
+// Older versions that a start unpacked go once a newer one is unpacked, and nothing else in the stations folder does.
+TEST_CASE("a newer .pst removes the older versions that a start unpacked and nothing uses (#858)") {
+  const fs::path root = fs::weakly_canonical(fs::temp_directory_path()) / ("pb_older_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "furuta", stations = root / "home" / ".paperboat" / "stations";
+  fs::create_directories(src);
+  std::ofstream(src / "descriptor.toml") << "domain = \"furuta\"\nimport = [\"math\"]\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "CMakeLists.txt") << "project(furuta CXX)\n";
+  const fs::path host = fake_station_host(root / "host");
+  const std::vector<std::pair<std::string, std::string>> env = {
+      {"HOME", (root / "home").string()},
+      {"PAPERBOAT_HOME", (root / "home" / "paperboat").string()},
+      {"PAPERBOAT_RUNTIME_DIR", (root / "run").string()},
+      {"PAPERBOAT_BIN", fake_paperboat(root / "bin", "build").string()},
+      {"PAPERBOAT_STATION", host.string()}};
+  std::map<std::string, std::optional<std::string>> before;
+  for (const auto& [name, value] : env) {
+    if (const char* v = std::getenv(name.c_str())) before[name] = v;
+    else before[name] = std::nullopt;
+    ::setenv(name.c_str(), value.c_str(), 1);
+  }
+  const auto pack = [&](const std::string& version) {
+    std::ofstream(src / "station.toml") << "[station]\nformat = 0\nname = \"furuta\"\nversion = \"" << version
+                                        << "\"\nlanguage = \"cpp\"\nrun = \"build/furuta\"\n"
+                                           "descriptor = \"descriptor.toml\"\n";
+    const fs::path pst = root / ("furuta-" + version + ".pst");
+    const auto packed = core::StationManager::pack_station(src, pst, /*fast=*/true);
+    for (const auto& error : packed.errors) UNSCOPED_INFO(error);
+    REQUIRE(packed.ok);
+    return pst;
+  };
+  const auto start = [](const fs::path& pst) {
+    core::StationRunOptions opts;
+    opts.port = 18734;
+    return core::StationManager::run_station(pst, opts);
+  };
+
+  const fs::path first = pack("0.1.0");
+  REQUIRE(start(first) == 0);
+  // the same version under other names, each in a folder of its own, then each used in some way
+  for (const char* name : {"unused", "saved", "edited", "locked", "worked", "named", "served", "starting"}) {
+    fs::copy_file(first, root / (std::string(name) + ".pst"));
+    REQUIRE(start(root / (std::string(name) + ".pst")) == 0);
+  }
+  const fs::path cache = paperboat::core::examples::build_dir(stations / "furuta-0.1.0");  // a native build's
+  fs::create_directories(cache);
+  // what running a station makes in its folder doesn't keep it
+  fs::create_directories(stations / "unused" / "__pycache__");
+  std::ofstream(stations / "unused" / "__pycache__" / "station.pyc") << "cache";
+  fs::create_directories(stations / "unused" / "build-wasm");
+  std::ofstream(stations / "unused" / "build-wasm" / "station.wasm") << "module";
+  // a person's: a flow saved in it, a changed source, a file made read-only, a copy of an unpacked folder, a package
+  // unpacked there by the command, a station written there
+  std::ofstream(stations / "saved" / "mine.psf") << "{}";
+  std::ofstream(stations / "edited" / "main.cpp", std::ios::app) << "// mine\n";
+  fs::permissions(stations / "locked" / "main.cpp", fs::perms::owner_read);
+  fs::copy(stations / "unused", stations / "copied", fs::copy_options::recursive);
+  REQUIRE(core::StationManager::unpack_station(first, stations / "by-command", /*verify=*/true).ok);
+  fs::create_directories(stations / "written");
+  std::ofstream(stations / "written" / "station.toml")
+      << "[station]\nformat = 0\nname = \"furuta\"\nversion = \"0.0.1\"\nlanguage = \"cpp\"\n";
+  // in use: a process works in one, another names a file of one, a station is recorded as running from one, and a
+  // start as on its way from one
+  const int works = core::ProcessRunner::run_detached({"sleep", "60"}, stations / "worked");
+  const int names = core::ProcessRunner::run_detached(
+      {"sh", "-c", "sleep 60; true", "station", (stations / "named" / "main.cpp").string()});
+  REQUIRE(works > 0);
+  REQUIRE(names > 0);
+  const int listener = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  REQUIRE(::bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
+  REQUIRE(::listen(listener, 16) == 0);
+  socklen_t len = sizeof(addr);
+  REQUIRE(::getsockname(listener, reinterpret_cast<sockaddr*>(&addr), &len) == 0);
+  core::RunningStation running;
+  running.port = ntohs(addr.sin_port);
+  running.pid = ::getpid();
+  running.station_dir = stations / "served";
+  core::StationManager::register_running_station(running);
+  core::StartingStation starting{.name = "starting",
+                                 .dir = stations / "starting",
+                                 .port = 0,
+                                 .pid = ::getpid(),
+                                 .state = "starting",
+                                 .stage = "waiting",
+                                 .started_at_ms = 0,
+                                 .updated_at_ms = 0,
+                                 .error = {}};
+  core::StationManager::write_start_record(starting);
+
+  const fs::path second = pack("0.2.0");
+  REQUIRE(start(second) == 0);
+  for (const char* gone : {"furuta-0.1.0", "unused"}) CHECK_FALSE(fs::exists(stations / gone));
+  CHECK_FALSE(fs::exists(cache));
+  for (const char* kept : {"saved", "edited", "locked", "worked", "named", "served", "starting", "copied", "by-command",
+                           "written", "furuta-0.2.0"})
+    CHECK(fs::is_regular_file(stations / kept / "station.toml"));
+  CHECK(fs::is_regular_file(stations / "saved" / "mine.psf"));
+
+  // what was in use goes at a later start, when it no longer is
+  core::ProcessRunner::kill_pgid(works);
+  core::ProcessRunner::kill_pgid(names);
+  core::ProcessRunner::reap_detached();
+  ::close(listener);
+  core::StationManager::unregister_running_station(running.port);
+  core::StationManager::remove_start_record(starting.pid);
+  REQUIRE(start(second) == 0);
+  for (const char* gone : {"worked", "named", "served", "starting"}) CHECK_FALSE(fs::exists(stations / gone));
+  for (const char* kept : {"saved", "edited", "locked", "copied", "by-command", "written", "furuta-0.2.0"})
+    CHECK(fs::is_directory(stations / kept));
+
+  // an older one opened by its own .pst runs as that version, the newer one stays, and its name still means the newer
+  fs::remove(host.parent_path() / "args.txt", ec);
+  REQUIRE(start(first) == 0);
+  const auto args = lines_of(host.parent_path() / "args.txt");
+  REQUIRE(args.size() > 1);
+  CHECK(fs::path(args[1]).parent_path() == stations / "furuta-0.1.0");
+  CHECK(fs::is_directory(stations / "furuta-0.2.0"));
+  CHECK(core::StationManager::resolve_station_dir("furuta") == stations / "furuta-0.2.0");
+
+  // a folder that no unpack made isn't replaced by a .pst of its name
+  fs::create_directories(stations / "own");
+  std::ofstream(stations / "own" / "notes.txt") << "mine\n";
+  fs::copy_file(second, root / "own.pst");
+  CHECK(start(root / "own.pst") != 0);
+  CHECK(fs::is_regular_file(stations / "own" / "notes.txt"));
+  CHECK_FALSE(fs::exists(stations / "own" / "station.toml"));
+
+  fs::permissions(stations / "locked" / "main.cpp", fs::perms::owner_all, ec);
+  for (const auto& [name, value] : before) {
+    if (value) ::setenv(name.c_str(), value->c_str(), 1);
+    else ::unsetenv(name.c_str());
+  }
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE(
     "a C++ station starts in paperboat-station from its module: a current one with no podman or docker (paperboat#301)") {
   const fs::path root = fs::temp_directory_path() / ("pb_start_in_host_" + std::to_string(::getpid()));

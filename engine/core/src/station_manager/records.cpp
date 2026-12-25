@@ -261,12 +261,13 @@ RuntimeLock::RuntimeLock(const std::string& name, std::chrono::seconds wait) {
 #ifndef _WIN32
   fd_ = ::open((made_runtime_dir() / name).c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
   const auto until = std::chrono::steady_clock::now() + wait;
-  while (fd_ >= 0 && ::flock(fd_, LOCK_EX | LOCK_NB) != 0 && (errno == EWOULDBLOCK || errno == EINTR) &&
+  while (fd_ >= 0 && !(held_ = ::flock(fd_, LOCK_EX | LOCK_NB) == 0) && (errno == EWOULDBLOCK || errno == EINTR) &&
          std::chrono::steady_clock::now() < until)
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
 #else
   (void)name;
   (void)wait;
+  held_ = true;  // no lock here: nothing to wait for
 #endif
 }
 
