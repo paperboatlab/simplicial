@@ -4,6 +4,7 @@
 // file alone and can be stopped. The window fits a narrow Flow, with a plant of many terms too.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { test, type TestContext } from "node:test";
 import type { Page, WebSocketRoute } from "playwright-core";
 import type { StationFlow } from "../src/protocol.ts";
@@ -381,6 +382,33 @@ test("Stop, and closing the window, end the swing", { skip: missing, timeout: 18
   await a.keyboard.press("Escape");
   await tune(a).waitFor({ state: "detached" });
   await a.locator(".run-status.status-running").waitFor({ state: "detached" });
+});
+
+test("opening another flow while it measures ends the swing", { skip: missing, timeout: 120_000 }, async (t) => {
+  // as slow as the clock, and ten minutes to go before it swings: the run ends because it is told to
+  const { a, url, folder, errors } = await windows(t, { ...tank, run: { duration: 600, speed: 1 } });
+  fs.writeFileSync(path.join(folder, "other.psf"), JSON.stringify(flow(motor({ kp: 0.4 }), LOOP)));
+  const said: string[] = []; // the types of what the page told its station, and was told
+  const heard: string[] = [];
+  const type = (payload: string | Buffer) => String(JSON.parse(String(payload)).type);
+  a.on("websocket", (ws) => {
+    ws.on("framesent", (f) => said.push(type(f.payload)));
+    ws.on("framereceived", (f) => typeof f.payload === "string" && heard.push(type(f.payload)));
+  });
+  await a.goto(url);
+  await node(a, "controller").waitFor();
+  await taken(a);
+  t.after(() => assert.deepEqual(errors, []));
+  await fromBar(a);
+  await tune(a).getByRole("button", { name: "Measure", exact: true }).click();
+  await tune(a).getByRole("button", { name: "Stop", exact: true }).waitFor();
+  await a.locator(".ws-well").click(); // the folder's name shows the files
+  await a.locator(".hub-fly .file-row").filter({ hasText: "other.psf" }).click();
+  await tune(a).waitFor({ state: "detached" });
+  // the station hears of the other flow first: the Stop still counts
+  await waitFor("the Stop", () => said.includes("tune.stop"));
+  assert.ok(said.lastIndexOf("flow.watch") < said.indexOf("tune.stop"), said.join(" "));
+  await waitFor("the run's end", () => heard.includes("run.finished"));
 });
 
 test("Measure is there only for a plant that a run can measure", { skip: missing, timeout: 120_000 }, async (t) => {

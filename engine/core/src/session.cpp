@@ -1036,11 +1036,12 @@ void Session::State::Messages::variables_set(const json& msg) {
 }
 
 // tune.measure and tune.stop: this connection's run takes them between two steps, as it takes a changed variable.
+// A tune.stop when the page shows another flow too: its window goes with its flow, and says Stop after the other's name.
 void Session::State::Messages::tune_measure(const json& msg) {
   auto& s = state;
   const bool stops = msg.value("type", "") == "tune.stop";
   std::unique_lock lock(s.mutex);
-  if (s.live_run == 0 || s.moved) {
+  if (s.live_run == 0 || (s.moved && !stops)) {
     lock.unlock();
     if (!stops) s.emit(not_measured(msg, "Nothing runs that this PID is in: start the run first"));
     return;

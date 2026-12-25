@@ -663,3 +663,33 @@ TEST_CASE("a session measures with a run of its own or during one, and always an
   CHECK(answer("tune.measured").contains("error"));  // whether the run had taken it or not
   CHECK(answer("run.finished")["status"] == "cancelled");
 }
+
+TEST_CASE("a Stop counts when the page shows another flow by then") {
+  static const core::Station paced = [] {
+    core::Station out = station();
+    out.run.real_time = true;
+    return out;
+  }();
+  std::vector<json> sent;
+  std::mutex mutex;
+  std::condition_variable changed;
+  core::Session session(paced, [&](const std::string& text) {
+    std::lock_guard lock(mutex);
+    receive(sent, text);
+    changed.notify_all();
+  });
+  // as slow as the clock, with ten minutes to go before it swings
+  const json start = {{"type", "graph.run"},
+                      {"graph", tank()},
+                      {"settings", {{"duration", 600}, {"dt", 0.05}, {"speed", 1}}},
+                      {"measure", measure()}};
+  session.on_message(start.dump());
+  // a window that goes with its flow says Stop after the page has said which flow it shows now
+  session.on_message(R"({"type": "flow.watch", "flow": "other.psf"})");
+  session.on_message(R"({"type": "tune.stop"})");
+  std::unique_lock lock(mutex);
+  CHECK(changed.wait_for(lock, std::chrono::seconds(20), [&] {
+    return std::ranges::any_of(
+        sent, [](const json& m) { return m.value("type", "") == "run.finished" && m.value("status", "") == "done"; });
+  }));
+}
