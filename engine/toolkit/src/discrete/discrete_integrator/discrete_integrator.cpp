@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -24,6 +25,9 @@ class DiscreteIntegrator final : public NumericBlock {  // inputs u, reset; outp
         initial_(initial),
         y_(initial),
         out_(initial) {}
+  void outputs_into(std::span<double> out) const override {  // before its first hit
+    out[0] = lower_ < upper_ ? std::clamp(out_, lower_, upper_) : out_;
+  }
   void step_into(const Context& ctx, Ports ports) override { ports.out[0] = step_u(ctx, ports.in[0], ports.in[1]); }
 
  private:

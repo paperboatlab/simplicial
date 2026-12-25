@@ -259,6 +259,7 @@ class Run {
   void keep_story(Samples samples);
   // A signal block's (or linked block's) outputs for this pass, into outputs_.
   void give_outputs(Node& node);
+  void give_initial(Node& node);
   // An algebraic loop's torn outputs, solved by Newton's method (Graph::loops), into outputs_;
   // pass_over does it as it reaches the loop. Its blocks are called many times: a stateless one
   // by step(), one with state by Block::outputs_for. Throws GraphError when it can't.
