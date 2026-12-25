@@ -232,7 +232,12 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
                                                   const ix::HttpRequestPtr& request,
                                                   const std::shared_ptr<ix::ConnectionState>& conn) {
     const GatewayContext gateway = gateway_context(request, conn->getRemoteIp());
-    if (gateway.rejected) return refuse(403, say("simplicial.msg.not-here"));
+    if (gateway.rejected) {
+      auto no = refuse(403, say("simplicial.msg.not-here"));
+      // this server goes by each person's right: the share that reads it here never starts it again for a change
+      no->headers["X-Paperboat-Rights"] = "1";
+      return no;
+    }
     std::string path = decode(request->uri.substr(0, request->uri.find('?')));
     // Loopback revocation endpoint for Paperboat's shared-hub gateway (paperboat#724).
     if (path == "/_paperboat/revoke") {

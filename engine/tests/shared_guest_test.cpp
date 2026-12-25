@@ -46,6 +46,7 @@ struct Reply {
   int status = 0;
   std::string body;
   std::string msg;  // the refusal's message id
+  std::string head;  // the status line and headers
 };
 
 // Who asks: the headers Paperboat's gateway adds for that guest; "" for the host's own page, which has none.
@@ -57,6 +58,10 @@ std::string headers_of(const std::string& person) {
          id + "\r\nX-Paperboat-Person-Id: p" + id + "\r\nX-Paperboat-Person-Name: " + person + "\r\n";
 }
 const std::string kGuest = headers_of("Ada");
+// From Paperboat 0.18.0 on the share says what each person may do too.
+std::string may(const std::string& person, const std::string& right) {
+  return headers_of(person) + "X-Paperboat-Person-May: " + right + "\r\n";
+}
 
 // One request to the page server on 127.0.0.1:`port`, from the page of `who`.
 Reply ask(int port, const std::string& method, const std::string& target, const std::string& body = "",
@@ -80,7 +85,10 @@ Reply ask(int port, const std::string& method, const std::string& target, const 
   ::close(fd);
   Reply reply;
   if (out.starts_with("HTTP/1.1 ")) reply.status = std::atoi(out.c_str() + 9);
-  if (const auto at = out.find("\r\n\r\n"); at != std::string::npos) reply.body = out.substr(at + 4);
+  if (const auto at = out.find("\r\n\r\n"); at != std::string::npos) {
+    reply.head = out.substr(0, at + 2);
+    reply.body = out.substr(at + 4);
+  }
   const std::string header = "X-Paperboat-Msg: ";
   if (const auto at = out.find(header); at != std::string::npos)
     reply.msg = out.substr(at + header.size(), out.find('\r', at) - at - header.size());
@@ -1084,6 +1092,47 @@ TEST_CASE("a guest with permission to run code packages any file, and a failure 
   CHECK(broken.status == 502);
   CHECK(broken.msg == "simplicial.msg.package-failed");
   CHECK(broken.body.find("secret") == std::string::npos);
+}
+
+TEST_CASE("who may run code is said for each person, and PAPERBOAT_SHARE_RUN_CODE counts only when it isn't") {
+  for (const bool run_code : {false, true}) {  // PAPERBOAT_SHARE_RUN_CODE, as the share started this server
+    CAPTURE(run_code);
+    SharedHub shared(true, run_code);
+    shared.flow("subs/model.runtime.toml");
+    const auto make = [&](const std::string& name, const std::string& who) {
+      return ask(shared.port, "POST", "/__paperboat/package/make",
+                 json{{"name", name}, {"files", {"subs/model.runtime.toml"}}}.dump(), who);
+    };
+    const auto pack = [&](const std::string& who) {
+      return ask(shared.port, "POST", "/__paperboat/package/pack",
+                 json{{"folder", "packages/adas"}, {"to", "."}}.dump(), who);
+    };
+
+    // one who may and one who may only edit, on the same hub
+    CHECK(make("adas", may("Ada", "run")).status == 200);
+    const Reply bos = make("bos", may("Bo", "edit"));
+    CHECK(bos.status == 403);
+    CHECK(bos.msg == "simplicial.msg.make-needs-permission");
+    CHECK(pack(may("Bo", "edit")).msg == "simplicial.msg.pack-needs-permission");
+    CHECK(pack(may("Ada", "run")).status == 200);
+    // the host took Ada's right away while she was in: her next request says so
+    CHECK(make("later", may("Ada", "edit")).status == 403);
+    // a share that says none has the one word it started the server with
+    CHECK(make("older", headers_of("Bo")).status == (run_code ? 200 : 403));
+
+    // a browser that says it itself is not the share: it is answered nothing, and told that this server knows rights
+    const std::string says = "X-Paperboat-Person-May: run\r\n";
+    for (const std::string& browser : {says, "X-Paperboat-Gateway: a-guess\r\n" + says, std::string()}) {
+      const Reply nobody = make("nobodys", browser);
+      CHECK(nobody.status == 403);
+      CHECK(nobody.msg == "simplicial.msg.not-here");
+      CHECK(nobody.head.find("X-Paperboat-Rights: 1\r\n") != std::string::npos);
+    }
+    const Reply probe = ask(shared.port, "GET", "/", "", "");  // what the share asks as it starts the server
+    CHECK(probe.status == 403);
+    CHECK(probe.head.find("X-Paperboat-Rights: 1\r\n") != std::string::npos);
+    CHECK_FALSE(fs::exists(shared.hub / "packages" / "nobodys"));
+  }
 }
 
 TEST_CASE("a guest makes no package over what hub.toml names, or from a file a guest can't read") {

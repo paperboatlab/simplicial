@@ -232,6 +232,7 @@ GatewayContext gateway_context(const ix::HttpRequestPtr& request, const std::str
   ctx.person_color = parse_person_color(header_value(request->headers, "X-Paperboat-Person-Color"));
   ctx.base_path = safe_base_path(header_value(request->headers, "X-Paperboat-Base"));
   ctx.hub_base = safe_base_path(header_value(request->headers, "X-Paperboat-Hub-Base"));
+  ctx.may = header_value(request->headers, "X-Paperboat-Person-May");
   return ctx;
 }
 
