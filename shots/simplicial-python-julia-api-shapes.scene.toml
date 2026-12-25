@@ -1,0 +1,72 @@
+version = 1
+app = "simplicial"
+name = "simplicial-python-julia-api-shapes"
+
+[shots]
+query = "?station=ws://localhost:51350"
+
+[shots.crop]
+on = { css = "#cropbox" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "shapes"
+wait = { css = "header" }
+
+[[step]]
+sleep = 6
+
+[[step]]
+click = { label = "One page at a time" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Station", in = { label = "Pages" } }
+
+[[step]]
+sleep = 5
+
+[[step]]
+eval = "(()=>{const d=document.createElement('div');d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:160px;top:312px;width:896px;height:336px';document.body.appendChild(d);})()"
+
+[[step]]
+eval = "(()=>{const P=[[289,412],[433,412],[579,412],[699,412],[797,412],[923,412]];for(const [i,[x,y]] of P.entries()){const d=document.createElement('div');d.id='m'+(i+1);d.style.cssText=`position:fixed;pointer-events:none;left:${x}px;top:${y}px;width:2px;height:2px`;document.body.appendChild(d);}})()"
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = "#m1" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = "#m2" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 3
+on = { css = "#m3" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 4
+on = { css = "#m4" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 5
+on = { css = "#m5" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 6
+on = { css = "#m6" }
+place = "top"

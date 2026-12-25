@@ -390,7 +390,7 @@ above: `flow` (a `Graph`, every node with its `pos`), `station`, `variables`, `b
 `run` (only what differs from the station's defaults), plus `paperboat` (the format version, `0`;
 a newer file is refused) and `station` (the `engine` it was made on; opening it elsewhere warns,
 and blocks the other station lacks stay as lost blocks). The shape is `Project` in the schema.
-See `docs/api/project.rst`.
+See [Flow files](../docs/reference/formats.md#flow-files).
 
 **Board layout.** The Board is a grid of equal cells with one instrument per monitor
 block on the Flow canvas (the canvas decides which exist). A catalog may carry a default
@@ -509,7 +509,8 @@ stations run them like any other. The UI draws each as a port of the group's blo
 ## Conformance
 
 `protocol/smoke_test.py --port <port>` checks any station against this spec without
-knowing its domain, every message against the schema included. `protocol/golden.py`
+knowing its domain, every message against the schema included; a mesh's file is asked for and read
+(`protocol/mesh_check.py`), and one the page couldn't show fails the test. `protocol/golden.py`
 runs each example's starter headless (`--run`) and compares the results with its
 `expected.json`. Every station in `paperboat-examples/simplicial/` passes both.
 

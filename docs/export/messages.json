@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-messages/1",
   "app": "simplicial",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "messages": [
     {
       "id": "simplicial.msg.station-lost",
@@ -97,7 +97,7 @@
         "error": "why"
       },
       "meaning": "The station didn't start.",
-      "fix": "Read the reason; build it again (simplicial build) if it is yours."
+      "fix": "Read the reason; build it again (paperboat build) if it is yours."
     },
     {
       "id": "simplicial.msg.station-unreadable",
@@ -955,7 +955,7 @@
         "name": "the station"
       },
       "meaning": "The station's program didn't start.",
-      "fix": "Build it again (simplicial build), or check its log."
+      "fix": "Build it again (paperboat build), or check its log."
     },
     {
       "id": "simplicial.msg.install-busy",
@@ -1072,6 +1072,19 @@
       "title": "Paperboat couldn't copy it: the host's log says why",
       "meaning": "The host's Paperboat refused or failed to copy an example into the shared hub.",
       "fix": "Ask the host: the reason is where the shared hub runs."
+    },
+    {
+      "id": "simplicial.msg.package-lacks",
+      "level": "warning",
+      "from": "page",
+      "title": "{name} lacks a toolkit it needs",
+      "detail": "{why}",
+      "params": {
+        "name": "the package",
+        "why": "which one, in Paperboat's words"
+      },
+      "meaning": "The package is made, and a subsystem in it uses a toolkit that is in no package. So Paperboat can't install that toolkit with it, and its blocks can't run for whoever doesn't have it.",
+      "fix": "Tell the people you share it with, or make a package of the toolkit too."
     },
     {
       "id": "simplicial.msg.make-needs-permission",
@@ -1225,6 +1238,22 @@
       },
       "meaning": "A flow that came in under this name since the list was read is never written over unasked: nothing was written.",
       "fix": "Import or save it again: the list has the new flow now, and Replace writes over it. Or give another name."
+    },
+    {
+      "id": "simplicial.msg.flow-changed",
+      "level": "error",
+      "from": "server",
+      "title": "This flow changed on disk. Save a copy or reopen it.",
+      "meaning": "Another program or person wrote the file after this window opened it. Save writes over the flow it opened and over no other: nothing was written.",
+      "fix": "Save as… keeps your work under another name. Or open the flow again, which shows what is in the file now."
+    },
+    {
+      "id": "simplicial.msg.flow-live",
+      "level": "error",
+      "from": "server",
+      "title": "This flow is being edited live. Save a copy, or open it again without saving and choose Edit live.",
+      "meaning": "Others have this flow open for live editing, and each change of theirs is saved: nothing was written.",
+      "fix": "To join them, open the flow again, choose Don't save, then Edit live: your unsaved changes are dropped. Save as… keeps them under another name."
     },
     {
       "id": "simplicial.msg.file-read-only",

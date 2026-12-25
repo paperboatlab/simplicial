@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-help-ids/1",
   "app": "simplicial",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "ids": [
     {
       "id": "simplicial.page.start",
@@ -177,6 +177,576 @@
       "id": "simplicial.dialog.server-gone",
       "kind": "dialog",
       "title": "Simplicial stopped"
+    },
+    {
+      "id": "simplicial.block.and",
+      "kind": "block",
+      "title": "And"
+    },
+    {
+      "id": "simplicial.block.comment",
+      "kind": "block",
+      "title": "Note"
+    },
+    {
+      "id": "simplicial.block.compare",
+      "kind": "block",
+      "title": "Compare"
+    },
+    {
+      "id": "simplicial.block.constant",
+      "kind": "block",
+      "title": "Constant"
+    },
+    {
+      "id": "simplicial.block.delay",
+      "kind": "block",
+      "title": "Delay"
+    },
+    {
+      "id": "simplicial.block.demux",
+      "kind": "block",
+      "title": "Demux"
+    },
+    {
+      "id": "simplicial.block.from-series",
+      "kind": "block",
+      "title": "From series"
+    },
+    {
+      "id": "simplicial.block.if",
+      "kind": "block",
+      "title": "If"
+    },
+    {
+      "id": "simplicial.block.in-range",
+      "kind": "block",
+      "title": "In Range"
+    },
+    {
+      "id": "simplicial.block.interval",
+      "kind": "block",
+      "title": "Interval"
+    },
+    {
+      "id": "simplicial.block.key",
+      "kind": "block",
+      "title": "Key"
+    },
+    {
+      "id": "simplicial.block.key-hold",
+      "kind": "block",
+      "title": "Key Hold"
+    },
+    {
+      "id": "simplicial.block.mux",
+      "kind": "block",
+      "title": "Mux"
+    },
+    {
+      "id": "simplicial.block.not",
+      "kind": "block",
+      "title": "Not"
+    },
+    {
+      "id": "simplicial.block.now",
+      "kind": "block",
+      "title": "Now"
+    },
+    {
+      "id": "simplicial.block.or",
+      "kind": "block",
+      "title": "Or"
+    },
+    {
+      "id": "simplicial.block.timeout",
+      "kind": "block",
+      "title": "Timeout"
+    },
+    {
+      "id": "simplicial.block.to-boolean",
+      "kind": "block",
+      "title": "To Boolean"
+    },
+    {
+      "id": "simplicial.block.to-number",
+      "kind": "block",
+      "title": "To Number"
+    },
+    {
+      "id": "simplicial.block.to-series",
+      "kind": "block",
+      "title": "To series"
+    },
+    {
+      "id": "simplicial.block.to-text",
+      "kind": "block",
+      "title": "To Text"
+    },
+    {
+      "id": "simplicial.block.type-of",
+      "kind": "block",
+      "title": "Type Of"
+    },
+    {
+      "id": "simplicial.block.variable",
+      "kind": "block",
+      "title": "Variable"
+    },
+    {
+      "id": "simplicial.block.xor",
+      "kind": "block",
+      "title": "Xor"
+    },
+    {
+      "id": "simplicial.block.choice",
+      "kind": "block",
+      "title": "Choice"
+    },
+    {
+      "id": "simplicial.block.display",
+      "kind": "block",
+      "title": "Display"
+    },
+    {
+      "id": "simplicial.block.graph",
+      "kind": "block",
+      "title": "Graph"
+    },
+    {
+      "id": "simplicial.block.lamp",
+      "kind": "block",
+      "title": "Lamp"
+    },
+    {
+      "id": "simplicial.block.scope",
+      "kind": "block",
+      "title": "Scope"
+    },
+    {
+      "id": "simplicial.block.speaker",
+      "kind": "block",
+      "title": "Speaker"
+    },
+    {
+      "id": "simplicial.block.switch",
+      "kind": "block",
+      "title": "Switch"
+    },
+    {
+      "id": "simplicial.block.view3d",
+      "kind": "block",
+      "title": "3D view"
+    },
+    {
+      "id": "simplicial.block.derivative",
+      "kind": "block",
+      "title": "Derivative"
+    },
+    {
+      "id": "simplicial.block.integrator",
+      "kind": "block",
+      "title": "Integrator"
+    },
+    {
+      "id": "simplicial.block.pid",
+      "kind": "block",
+      "title": "PID"
+    },
+    {
+      "id": "simplicial.block.state-space",
+      "kind": "block",
+      "title": "State space"
+    },
+    {
+      "id": "simplicial.block.transfer-fn",
+      "kind": "block",
+      "title": "Transfer function"
+    },
+    {
+      "id": "simplicial.block.transport-delay",
+      "kind": "block",
+      "title": "Transport delay"
+    },
+    {
+      "id": "simplicial.block.zpk",
+      "kind": "block",
+      "title": "Zero-pole-gain"
+    },
+    {
+      "id": "simplicial.block.discrete-integrator",
+      "kind": "block",
+      "title": "Discrete integrator"
+    },
+    {
+      "id": "simplicial.block.rate-transition",
+      "kind": "block",
+      "title": "Rate transition"
+    },
+    {
+      "id": "simplicial.block.relay",
+      "kind": "block",
+      "title": "Relay"
+    },
+    {
+      "id": "simplicial.block.unit-delay",
+      "kind": "block",
+      "title": "Unit delay"
+    },
+    {
+      "id": "simplicial.block.zoh",
+      "kind": "block",
+      "title": "Zero-order hold"
+    },
+    {
+      "id": "simplicial.block.inport",
+      "kind": "block",
+      "title": "In"
+    },
+    {
+      "id": "simplicial.block.outport",
+      "kind": "block",
+      "title": "Out"
+    },
+    {
+      "id": "simplicial.block.aggregate",
+      "kind": "block",
+      "title": "Aggregate"
+    },
+    {
+      "id": "simplicial.block.coordinates",
+      "kind": "block",
+      "title": "Coordinates"
+    },
+    {
+      "id": "simplicial.block.item",
+      "kind": "block",
+      "title": "Item"
+    },
+    {
+      "id": "simplicial.block.list-length",
+      "kind": "block",
+      "title": "List Length"
+    },
+    {
+      "id": "simplicial.block.points",
+      "kind": "block",
+      "title": "Points"
+    },
+    {
+      "id": "simplicial.block.range",
+      "kind": "block",
+      "title": "Range"
+    },
+    {
+      "id": "simplicial.block.series",
+      "kind": "block",
+      "title": "Series"
+    },
+    {
+      "id": "simplicial.block.absolute",
+      "kind": "block",
+      "title": "Absolute"
+    },
+    {
+      "id": "simplicial.block.angle-diff",
+      "kind": "block",
+      "title": "Angle Diff"
+    },
+    {
+      "id": "simplicial.block.arithmetic",
+      "kind": "block",
+      "title": "Arithmetic"
+    },
+    {
+      "id": "simplicial.block.atan2",
+      "kind": "block",
+      "title": "Atan2"
+    },
+    {
+      "id": "simplicial.block.bessel",
+      "kind": "block",
+      "title": "Bessel"
+    },
+    {
+      "id": "simplicial.block.clamp",
+      "kind": "block",
+      "title": "Clamp"
+    },
+    {
+      "id": "simplicial.block.deadband",
+      "kind": "block",
+      "title": "Deadband"
+    },
+    {
+      "id": "simplicial.block.deg-to-rad",
+      "kind": "block",
+      "title": "Deg to Rad"
+    },
+    {
+      "id": "simplicial.block.determinant",
+      "kind": "block",
+      "title": "Determinant"
+    },
+    {
+      "id": "simplicial.block.distribution",
+      "kind": "block",
+      "title": "Distribution"
+    },
+    {
+      "id": "simplicial.block.erf",
+      "kind": "block",
+      "title": "Error Function"
+    },
+    {
+      "id": "simplicial.block.gain",
+      "kind": "block",
+      "title": "Gain"
+    },
+    {
+      "id": "simplicial.block.gamma",
+      "kind": "block",
+      "title": "Gamma"
+    },
+    {
+      "id": "simplicial.block.hypot",
+      "kind": "block",
+      "title": "Hypot"
+    },
+    {
+      "id": "simplicial.block.identity",
+      "kind": "block",
+      "title": "Identity"
+    },
+    {
+      "id": "simplicial.block.inverse",
+      "kind": "block",
+      "title": "Inverse"
+    },
+    {
+      "id": "simplicial.block.lerp",
+      "kind": "block",
+      "title": "Lerp"
+    },
+    {
+      "id": "simplicial.block.map-range",
+      "kind": "block",
+      "title": "Map Range"
+    },
+    {
+      "id": "simplicial.block.min-max",
+      "kind": "block",
+      "title": "Min / Max"
+    },
+    {
+      "id": "simplicial.block.multiply",
+      "kind": "block",
+      "title": "Matrix multiply"
+    },
+    {
+      "id": "simplicial.block.rad-to-deg",
+      "kind": "block",
+      "title": "Rad to Deg"
+    },
+    {
+      "id": "simplicial.block.random-boolean",
+      "kind": "block",
+      "title": "Random Boolean"
+    },
+    {
+      "id": "simplicial.block.random-number",
+      "kind": "block",
+      "title": "Random Number"
+    },
+    {
+      "id": "simplicial.block.round",
+      "kind": "block",
+      "title": "Round"
+    },
+    {
+      "id": "simplicial.block.saturation",
+      "kind": "block",
+      "title": "Saturation"
+    },
+    {
+      "id": "simplicial.block.scale",
+      "kind": "block",
+      "title": "Scale matrix"
+    },
+    {
+      "id": "simplicial.block.signal-switch",
+      "kind": "block",
+      "title": "Signal switch"
+    },
+    {
+      "id": "simplicial.block.size",
+      "kind": "block",
+      "title": "Size"
+    },
+    {
+      "id": "simplicial.block.solve",
+      "kind": "block",
+      "title": "Solve"
+    },
+    {
+      "id": "simplicial.block.sum",
+      "kind": "block",
+      "title": "Sum"
+    },
+    {
+      "id": "simplicial.block.threshold",
+      "kind": "block",
+      "title": "Threshold"
+    },
+    {
+      "id": "simplicial.block.transpose",
+      "kind": "block",
+      "title": "Transpose"
+    },
+    {
+      "id": "simplicial.block.wrap-angle",
+      "kind": "block",
+      "title": "Wrap Angle"
+    },
+    {
+      "id": "simplicial.block.clock",
+      "kind": "block",
+      "title": "Clock"
+    },
+    {
+      "id": "simplicial.block.ease",
+      "kind": "block",
+      "title": "Ease"
+    },
+    {
+      "id": "simplicial.block.fft",
+      "kind": "block",
+      "title": "FFT"
+    },
+    {
+      "id": "simplicial.block.function",
+      "kind": "block",
+      "title": "f(t)"
+    },
+    {
+      "id": "simplicial.block.pulse",
+      "kind": "block",
+      "title": "Pulse"
+    },
+    {
+      "id": "simplicial.block.ramp",
+      "kind": "block",
+      "title": "Ramp"
+    },
+    {
+      "id": "simplicial.block.sine",
+      "kind": "block",
+      "title": "Sine"
+    },
+    {
+      "id": "simplicial.block.square",
+      "kind": "block",
+      "title": "Square"
+    },
+    {
+      "id": "simplicial.block.step",
+      "kind": "block",
+      "title": "Step"
+    },
+    {
+      "id": "simplicial.block.join",
+      "kind": "block",
+      "title": "Join"
+    },
+    {
+      "id": "simplicial.block.repeat",
+      "kind": "block",
+      "title": "Repeat"
+    },
+    {
+      "id": "simplicial.block.say",
+      "kind": "block",
+      "title": "Say"
+    },
+    {
+      "id": "simplicial.block.signal-step",
+      "kind": "block",
+      "title": "Signal → Step"
+    },
+    {
+      "id": "simplicial.block.start",
+      "kind": "block",
+      "title": "Start"
+    },
+    {
+      "id": "simplicial.block.step-signal",
+      "kind": "block",
+      "title": "Step → Signal"
+    },
+    {
+      "id": "simplicial.block.stop",
+      "kind": "block",
+      "title": "Stop"
+    },
+    {
+      "id": "simplicial.block.wait",
+      "kind": "block",
+      "title": "Wait"
+    },
+    {
+      "id": "simplicial.block.when",
+      "kind": "block",
+      "title": "When"
+    },
+    {
+      "id": "simplicial.block.while",
+      "kind": "block",
+      "title": "While"
+    },
+    {
+      "id": "simplicial.block.change-case",
+      "kind": "block",
+      "title": "Change Case"
+    },
+    {
+      "id": "simplicial.block.concat",
+      "kind": "block",
+      "title": "Concat"
+    },
+    {
+      "id": "simplicial.block.format",
+      "kind": "block",
+      "title": "Format"
+    },
+    {
+      "id": "simplicial.block.length",
+      "kind": "block",
+      "title": "Length"
+    },
+    {
+      "id": "simplicial.block.replace",
+      "kind": "block",
+      "title": "Replace"
+    },
+    {
+      "id": "simplicial.block.split",
+      "kind": "block",
+      "title": "Split"
+    },
+    {
+      "id": "simplicial.block.substring",
+      "kind": "block",
+      "title": "Substring"
+    },
+    {
+      "id": "simplicial.block.text-test",
+      "kind": "block",
+      "title": "Text Test"
+    },
+    {
+      "id": "simplicial.block.trim",
+      "kind": "block",
+      "title": "Trim"
     },
     {
       "id": "simplicial.msg.station-lost",
@@ -639,6 +1209,11 @@
       "title": "Paperboat couldn't copy it: the host's log says why"
     },
     {
+      "id": "simplicial.msg.package-lacks",
+      "kind": "message",
+      "title": "{name} lacks a toolkit it needs"
+    },
+    {
       "id": "simplicial.msg.make-needs-permission",
       "kind": "message",
       "title": "Packaging {file} needs host permission."
@@ -712,6 +1287,16 @@
       "id": "simplicial.msg.flow-exists",
       "kind": "message",
       "title": "{name} already exists"
+    },
+    {
+      "id": "simplicial.msg.flow-changed",
+      "kind": "message",
+      "title": "This flow changed on disk. Save a copy or reopen it."
+    },
+    {
+      "id": "simplicial.msg.flow-live",
+      "kind": "message",
+      "title": "This flow is being edited live. Save a copy, or open it again without saving and choose Edit live."
     },
     {
       "id": "simplicial.msg.file-read-only",

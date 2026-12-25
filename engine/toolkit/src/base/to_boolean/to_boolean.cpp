@@ -54,7 +54,8 @@ void add_to_boolean(Registry& registry) {
   to_bool.def.kind = Kind::Function;
   to_bool.def.inputs = {{.id = "in", .type = "any"}};
   to_bool.def.outputs = {{.id = "y", .type = "signal"}};
-  to_bool.def.description = "Truthiness coercion: non-zero numbers and non-empty values become 1, else 0.";
+  to_bool.def.description =
+      "1 for a number other than 0 or a value that isn't empty, else 0; the texts 0, false, no and off give 0.";
   to_bool.def.view = {.compact = true, .glyph = "?0/1"};
   to_bool.make = [](const Values&, const Config&) { return std::make_unique<ToBoolean>(); };
   to_bool.def.cacheable = true;  // a pure function of its params and inputs (a run-once reuses it)

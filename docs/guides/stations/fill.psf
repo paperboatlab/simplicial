@@ -1,0 +1,84 @@
+{
+  "paperboat": 1,
+  "station": {
+    "name": "tank",
+    "version": "0.1.0",
+    "path": "."
+  },
+  "flow": {
+    "nodes": [
+      {
+        "id": "opening",
+        "type": "constant",
+        "params": {
+          "value": 0.8
+        },
+        "pos": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "valve",
+        "type": "valve",
+        "params": {
+          "max_flow": 0.05
+        },
+        "pos": [
+          200,
+          0
+        ]
+      },
+      {
+        "id": "tank",
+        "type": "tank",
+        "params": {},
+        "pos": [
+          440,
+          0
+        ]
+      },
+      {
+        "id": "level",
+        "type": "graph",
+        "params": {},
+        "pos": [
+          680,
+          0
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": [
+          "opening",
+          "y"
+        ],
+        "to": [
+          "valve",
+          "opening"
+        ]
+      },
+      {
+        "from": [
+          "valve",
+          "flow"
+        ],
+        "to": [
+          "tank",
+          "inflow"
+        ]
+      },
+      {
+        "from": [
+          "tank",
+          "level"
+        ],
+        "to": [
+          "level",
+          "in"
+        ]
+      }
+    ]
+  }
+}

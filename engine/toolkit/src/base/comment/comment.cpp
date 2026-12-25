@@ -16,7 +16,7 @@ void add_comment(Registry& registry) {
               .inputs = {},
               .outputs = {},
               .params = {{.id = "text", .type = "text", .default_text = "Note..."}},
-              .description = "A canvas note or annotation card."};
+              .description = "A note on the canvas."};
   note.make = [](const Values&, const Config&) {
     return std::make_unique<Stateless>([](const Context&, const Values&) { return Values{}; });
   };

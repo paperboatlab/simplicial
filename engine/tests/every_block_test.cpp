@@ -429,3 +429,13 @@ TEST_CASE("a built-in block's curve is drawn open: a closed shape has a side to 
     }
   }
 }
+
+TEST_CASE("every built-in block has a sign of its own, or its value as one; a Note is its text") {
+  for (const auto& entry : catalog().entries) {
+    const auto& type = entry.def.type;
+    const auto& view = entry.def.view;
+    if (type == "feed" || type == "keep" || type == "comment") continue;
+    INFO(type);
+    CHECK((view.icon.is_object() || !view.glyph.empty() || !view.value.empty()));
+  }
+}

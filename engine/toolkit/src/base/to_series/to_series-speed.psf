@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"voltage","type":"step","params":{"at":0.5,"value":12},"pos":[0,0]},
+      {"id":"motor","type":"transfer_fn","params":{"num":"2","den":"0.5 1"},"pos":[150,0]},
+      {"id":"recorded","type":"to_series","params":{"name":"speed","unit":"rad/s","every":5},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["voltage","y"],"to":["motor","u"]},
+      {"from":["motor","y"],"to":["recorded","u"]}
+    ]
+  },
+  "run": {"duration":4}
+}

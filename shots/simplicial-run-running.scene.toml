@@ -1,0 +1,64 @@
+version = 1
+app = "simplicial"
+name = "simplicial-run-running"
+
+[shots]
+query = "?open={folder}/motor-speed.psf"
+
+[shots.crop]
+on = [{ label = "Stop" }, { label = "More: the run's length, loop, run settings, save results" }]
+pad = 56
+
+[open]
+launch = "simplicial"
+folder = "long"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+click = { label = "Run controls (Ctrl .)" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+eval = "new Promise((ok)=>{const i=setInterval(()=>{const m=document.body.innerText.match(/([\\d.]+)\\s*\\/\\s*60 s/);if(m&&+m[1]>=12){clearInterval(i);ok(1);}},100);})"
+
+[[step]]
+hover = { label = "Run controls" }
+
+[[step]]
+sleep = 0.3
+
+[[mark]]
+kind = "number"
+n = 1
+on = { label = "Stop" }
+place = "top"
+dy = -14
+
+[[mark]]
+kind = "number"
+n = 2
+on = { label = "Run progress" }
+place = "top"
+dy = -20
+
+[[mark]]
+kind = "number"
+n = 3
+on = { label = "Speed", in = { label = "Run controls" } }
+place = "top"
+dy = -14
+
+[[mark]]
+kind = "number"
+n = 4
+on = { label = "Run settings: the solver and the clock step" }
+place = "top"
+dy = -17

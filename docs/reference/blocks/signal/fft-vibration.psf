@@ -1,0 +1,22 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"shaking","type":"sine","params":{"amplitude":0.4,"frequency":12},"pos":[0,-50]},
+      {"id":"noise","type":"random_number","params":{"min":-0.3,"max":0.3,"seed":4},"pos":[0,50]},
+      {"id":"measured","type":"sum","params":{},"pos":[200,0]},
+      {"id":"spectrum","type":"fft","params":{},"pos":[350,0]},
+      {"id":"hertz","type":"display","params":{},"pos":[500,0]}
+    ],
+    "edges": [
+      {"from":["shaking","y"],"to":["measured","a"]},
+      {"from":["noise","y"],"to":["measured","b"]},
+      {"from":["measured","y"],"to":["spectrum","u"]},
+      {"from":["spectrum","peak_hz"],"to":["hertz","in"]}
+    ]
+  },
+  "run": {"duration":3}
+}

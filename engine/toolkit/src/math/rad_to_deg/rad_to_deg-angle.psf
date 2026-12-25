@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"angle","type":"ramp","params":{"slope":0.5},"pos":[0,0]},
+      {"id":"degrees","type":"rad_to_deg","params":{},"pos":[150,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["angle","y"],"to":["degrees","u"]},
+      {"from":["degrees","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":3}
+}

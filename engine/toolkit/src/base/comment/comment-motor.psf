@@ -1,0 +1,19 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"note","type":"comment","params":{"text":"A motor at 6 V turns at 12 rad/s."},"pos":[0,-140]},
+      {"id":"voltage","type":"constant","params":{"value":6},"pos":[0,0]},
+      {"id":"motor","type":"gain","params":{"k":2},"pos":[220,0]},
+      {"id":"speed","type":"display","params":{},"pos":[370,0]}
+    ],
+    "edges": [
+      {"from":["voltage","y"],"to":["motor","u"]},
+      {"from":["motor","y"],"to":["speed","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

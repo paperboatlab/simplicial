@@ -27,7 +27,7 @@
 namespace paperboat::core {
 
 // The runtime's types as the engine's definitions: a registered type's `definition`
-// ({base, label, kind, inputs, outputs, params, ...}, docs/stations.md) with `name` as its type.
+// ({base, label, kind, inputs, outputs, params, ...}, docs/reference/python-julia-api.md) with `name` as its type.
 // Throws std::invalid_argument naming the type and the field at fault.
 toolkit::BlockDef remote_block_def(const std::string& name, const nlohmann::ordered_json& definition);
 toolkit::ObjectDef remote_object_def(const std::string& name, const nlohmann::ordered_json& definition);
@@ -85,7 +85,7 @@ class RemoteRuntime {
 // window's start have a limit; any other, from a terminal or a service, waits as long as it takes (0).
 std::chrono::seconds load_limit(std::string_view language, bool check, bool window);
 
-// `simplicial-engine host <dir> [--port N] [--run] [--catalog] [--psf P] [--var k=v]`: serves the
+// `simplicial-engine host <dir> [--port N] [--catalog] [--psf P] [--run [--var k=v]]`: serves the
 // Julia or Python station in `dir` (its station.toml: `language`, `run` = the domain file) as a C++
 // station serves itself (core::main). `argv` holds the options after the folder; `process` the
 // whole command line, which `station.restart` runs again.

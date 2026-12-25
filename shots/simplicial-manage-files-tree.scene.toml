@@ -1,0 +1,48 @@
+version = 1
+app = "simplicial"
+name = "simplicial-manage-files-tree"
+
+[shots]
+query = "?open={folder}/flows/balance.psf"
+
+[shots.crop]
+on = [{ help = "simplicial.panel.pages" }, { label = "Files" }, { label = "Files: Furuta Lab", nth = 1 }]
+pad = 4
+
+[open]
+launch = "simplicial"
+folder = "Furuta Lab"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+press = "Control+Shift+E"
+
+[[step]]
+sleep = 3
+
+[[mark]]
+kind = "number"
+n = 1
+on = { label = "Files" }
+place = "bottom"
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "runs", in = { label = "Files: Furuta Lab", nth = 1 } }
+place = "right"
+dx = 30
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "balance.psf", in = { label = "Files: Furuta Lab", nth = 1 } }
+place = "right"
+dx = 30
+
+[[mark]]
+kind = "number"
+n = 4
+on = { label = "More in Files" }
+place = "left"
+dx = -18

@@ -1,7 +1,7 @@
 {
   "schema": "paperboat-keys/1",
   "app": "simplicial",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "keys": [
     {
       "keys": "Ctrl N",
@@ -232,7 +232,7 @@
       "mac": "F1",
       "command": "help.docs",
       "label": "Docs",
-      "does": "On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs",
+      "does": "On a block: the block's page. On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs",
       "menu": "Help",
       "where": "window"
     },

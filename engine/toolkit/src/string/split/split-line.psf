@@ -1,0 +1,22 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"line","type":"format","params":{"template":"3.2;4.1;5.9"},"pos":[0,0]},
+      {"id":"parts","type":"split","params":{"delimiter":";","index":1},"pos":[150,0]},
+      {"id":"second","type":"display","params":{},"pos":[300,-100]},
+      {"id":"numbers","type":"display","params":{},"pos":[300,0]},
+      {"id":"how_many","type":"display","params":{},"pos":[300,100]}
+    ],
+    "edges": [
+      {"from":["line","y"],"to":["parts","text"]},
+      {"from":["parts","y"],"to":["second","in"]},
+      {"from":["parts","vector"],"to":["numbers","in"]},
+      {"from":["parts","count"],"to":["how_many","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

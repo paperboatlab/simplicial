@@ -1,8 +1,9 @@
 # Architecture
 
 A map of the code for contributors: what each folder holds, how data moves, and where to make common changes.
-How a part works in depth is in the [Technical Manual](docs/technical_manual.md); how Simplicial is used is in the
-user docs at <https://paperboatlab.org/apps/simplicial/> (sources in [`docs/`](docs/), a Malachite hub).
+How a part works in depth is in the guide's technical pages, [Inside Simplicial](docs/technical/index.md); how
+Simplicial is used is in the rest of the guide, at <https://paperboatlab.org/docs/simplicial/> (sources in
+[`docs/`](docs/), a Malachite hub).
 
 ## Simplicial and Paperboat
 
@@ -43,7 +44,7 @@ as `simplicial <command>` through `bin/simplicial`; its help and messages say so
 | `bin/simplicial` | The app's entry point: `paperboat app open` runs it, and it hands every command to the engine |
 | `commands.toml`, `addons.toml` | The commands and package kinds Simplicial adds to the `paperboat` command |
 | `scripts/` | Everything CI runs, runnable locally ([scripts/README.md](scripts/README.md)) |
-| `docs/` | The user docs and the Technical Manual: a Malachite hub (Markdown notes), exported by `malachite hub site` for the paperboatlab.org site and read in Malachite reader; `docs/export/` is generated from the code |
+| `docs/` | The guide, its technical pages in `docs/technical/`: a Malachite hub (Markdown notes), exported by `malachite hub site` for the paperboatlab.org site and read in Malachite reader; `docs/export/` is generated from the code, `docs/reference/blocks/` from the blocks' catalogs and texts |
 
 ## Data flow
 
@@ -70,14 +71,15 @@ as `simplicial <command>` through `bin/simplicial`; its help and messages say so
 4. The page server answers plain HTTP on the same port for what is not a run: the workspace, files in hubs,
    examples, packages and toolkits. For most of these it asks the `paperboat` command.
 
-The protocol messages are listed in [protocol/README.md](protocol/README.md); the page server's routes are in the
-[Technical Manual](docs/technical_manual.md), "The page server's routes".
+The protocol messages are listed in [protocol/README.md](protocol/README.md); the page server's routes are in
+[Page server](docs/technical/page-server.md#the-routes).
 
 ## The engine
 
 The engine has two halves. The **run core** computes every number of a run and builds natively and for WebAssembly.
 The **host** does everything that touches the computer and is native only. A test fails when a run core file
-includes a host header. The Technical Manual's "The run core and the host" has the target table.
+includes a host header. The guide says more:
+[The run core and the host](docs/technical/architecture.md#the-run-core-and-the-host).
 
 | Target | Folder | Owns |
 | --- | --- | --- |
@@ -105,11 +107,12 @@ answers the user who called it. Started with another `--host`, the page server a
 
 A station's **module**, `station.wasm`, is its own code built with the run core for WebAssembly
 (`core/src/station_module.cpp` is its entry; `engine/cmake/StationModule.cmake` and `engine/cmake/station_module/`
-build it). The Technical Manual covers the station ABI, the module and how a `.pst` carries it.
+build it). [Station modules](docs/technical/station-modules.md) covers the station ABI, the module and how a `.pst`
+carries it.
 
 Each built-in toolkit is one folder, `engine/toolkit/src/<package>/`: a `toolkit.toml`, its docs in `docs/`, and one
-folder per block with its C++ and, for a monitor, a `web/` part that draws its instrument on the Board
-([engine/toolkit/README.md](engine/toolkit/README.md)).
+folder per block with its C++, its page's text (`doc.md`) and, for a monitor, a `web/` part that draws its instrument on
+the Board ([engine/toolkit/README.md](engine/toolkit/README.md)).
 
 ## The page
 
@@ -155,7 +158,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `fileNeeds.tsx` | `useFileNeeds`: what a subsystem file on the canvas needs and you haven't, as the kit's NeedsNotice at the top of the bay (rows from `needs.ts`), its installs, and the station restarted after them |
 | `AboutWindow.tsx` | Help › About Simplicial: this build, the station it works on, and the engine's libraries it credits |
 | `SettingsWindow.tsx`, `Toolkits.tsx`, `StationPicker.tsx`, `stations.ts` | Settings, the Toolkits window, choosing a station |
-| `StationPage.tsx`, `stationPage.ts`, `importFlow.ts` | The station page, the window's start area once a station runs: the station, Choose a station…, Open .pst…, New blank flow, what it provides, the flows of the open folder or hub on it newest first (`stationPage.ts`), Start's keys and recent lists, and Import a flow… (`importFlow.ts`: what the picked file is, whether its station is in the hub; pure, tested) |
+| `StationPage.tsx`, `stationPage.ts`, `importFlow.ts` | The station page, the window's start area once a station runs: the station, Choose a station…, Open .pst…, New flow, what it provides, the flows of the open folder or hub on it newest first (`stationPage.ts`), Start's keys and recent lists, and Import a flow… (`importFlow.ts`: what the picked file is, whether its station is in the hub; pure, tested) |
 | `docs.ts`, `messages.ts`, `news.ts` | Help ids for F1, the message catalogue (the page's toasts and the engine's errors), toasts |
 
 The logic that needs no React lives in its own `.ts` files and is tested in `web/test/` (`npm test`). The end-to-end
@@ -196,20 +199,20 @@ on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` 
 
 | To change | Look in |
 | --- | --- |
-| A built-in block | `engine/toolkit/src/<package>/<block>/` (its C++, and `web/` for an instrument); the package's docs in `engine/toolkit/src/<package>/docs/` |
+| A built-in block | `engine/toolkit/src/<package>/<block>/` (its C++, `doc.md`, and `web/` for an instrument); the package's docs in `engine/toolkit/src/<package>/docs/` |
 | A protocol message | `protocol/schema/paperboat-0.schema.json`, then `python3 protocol/gen_ts.py` regenerates `web/src/protocol.ts`; the engine side in `session.cpp`, the page side in `engine.ts` |
 | How a graph is sorted or run | `engine/core/src/graph.cpp`, `run.cpp`, `executors.cpp`; check `scripts/bench.sh` before and after |
 | A solver | `engine/toolkit/src/solve.cpp`, `implicit.cpp` |
 | The toolkit plugin ABI | `engine/toolkit/include/paperboat/plugin.h`, `src/plugin_wire.cpp`, `src/plugin_module.cpp`; `paperboat_add_toolkit_plugin` in `engine/cmake/StationModule.cmake`; the host's loader in `src/wasm_plugin.cpp`; tests in `engine/tests/plugin_module_test.cpp` and `wasm_plugin_test.cpp` |
-| The descriptor format | `engine/toolkit/src/descriptor.cpp`, and [Stations](docs/stations.md) |
+| The descriptor format | `engine/toolkit/src/descriptor.cpp`, and [Station files](docs/reference/station-files.md#descriptortoml) |
 | A page server route | its line in the route table (`hub_routes()` in `engine/core/src/web/hub_routes.cpp`, or `serve_files` in `page_server.cpp`: path, exact or prefix, guard, handler), the handler in the subject's `*_routes.cpp`, `hubs.cpp`, `workspace.cpp`; the page's client in `web/src/hubs.ts` |
 | Julia and Python stations | `engine/core/src/remote.cpp`; tests in `engine/tests/remote_test.cpp` and `engine/tests/remote-stations/` |
 | A `simplicial` command | `commands.toml` (what users see), `bin/simplicial`, `engine/tools/simplicial_engine.cpp` |
 | A menu item or shortcut | `web/src/menus.ts`, then `npm run docs:export` (the docs list the keys) |
 | A message the user sees | `web/src/messages.ts`, then `npm run docs:export`, which also writes the engine's `said.hpp` |
-| A block's docs page | its catalog (description, ports, params) and its folder's `doc.rst`; `web/scripts/toolkitDocs.ts` makes the toolkits' docs hub from them (`npm run docs:toolkits`) |
+| A block's docs page | its catalog (ports, params, defaults) and its folder's `doc.md` (the text, with a line for each port and param, and its example's `.psf` and `.csv`), then `npm run docs:blocks -- --engine engine/build/tools/paperboat-catalog`, which writes `docs/reference/blocks` (`web/scripts/toolkitDocs.ts`, the format in `blockText.ts`); for a new block, or one with another name, then `npm run docs:export`, which lists the pages' help ids (`blockHelp` in `web/src/docs.ts`); `npm run docs:toolkits` makes the toolkits' docs hub from the same |
 | The Flow canvas, Board or Station page | `web/src/flow/`, `web/src/board/`, `web/src/station/` |
-| The flow file format | `web/src/project.ts` and `engine/core/src/flow_file.cpp` together, and [Flow files](docs/flow_files.md) |
+| The flow file format | `web/src/project.ts` and `engine/core/src/flow_file.cpp` together, and [Flow files](docs/reference/formats.md#flow-files) |
 | A CI step | the script in `scripts/` and `.github/workflows/ci.yml` |
 | The version | `package.json` and `engine/CMakeLists.txt` together (`scripts/check_version.py` checks them) |
 | A release | push a tag `v<version>`: [release.yml](.github/workflows/release.yml) packs it with `scripts/pack.sh` |

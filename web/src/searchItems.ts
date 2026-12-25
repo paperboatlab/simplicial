@@ -74,23 +74,23 @@ export const blockItems = (blocks: BlockDef[], o: Placing): SearchItem[] =>
     }));
   });
 
-/** The row for a number typed in quick add: a Constant that holds it. */
-export function numberItem(typed: string, blocks: BlockDef[], o: Placing): SearchItem[] {
+/** Quick add's rows while `typed` is typed. For a number, Constant's Number holds it, and has it as a word of its own:
+ *  so it comes before the blocks whose names only have those digits (3D view, Atan2). */
+export function withNumber(items: SearchItem[], typed: string, blocks: BlockDef[], o: Placing): SearchItem[] {
   const text = typed.trim().replace(/^−/, "-");
   const b = blocks.find((x) => x.type === "constant" && x.forms?.some((f) => f.name === "number"));
-  if (!b || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text) || !Number.isFinite(Number(text))) return [];
+  if (!b || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text) || !Number.isFinite(Number(text))) return items;
   const params = { form: "number", value: Number(text) };
   const [row] = blockItems([{ ...b, forms: b.forms!.filter((f) => f.name === "number") }], o);
-  return [
-    {
-      ...row,
-      ...o.drawn?.(b, params),
-      id: `${row.id}=${text}`,
-      label: `${row.label} ${minus(text)}`,
-      description: "A constant with this value.",
-      run: () => o.place(b, params),
-    },
-  ];
+  const number: SearchItem = {
+    ...row,
+    ...o.drawn?.(b, params),
+    label: `${row.label} ${minus(text)}`,
+    alias: [typed.trim()],
+    description: "A constant with this value.",
+    run: () => o.place(b, params),
+  };
+  return items.map((it) => (it.id === number.id ? number : it));
 }
 
 /** The blocks of installed toolkits that the station doesn't have yet, by Paperboat's list: a toolkit's are loaded when
@@ -136,7 +136,8 @@ export function searchItems(o: {
   openStation: (station: Found) => void;
   variables: Variables;
   varValues: Record<string, unknown>;
-  showVariables: () => void;
+  /** Leads to a variable in its card. */
+  showVariables: (name: string) => void;
 }): SearchItem[] {
   return [
     ...commandItems(
@@ -177,7 +178,7 @@ export function searchItems(o: {
         detail: [v.expr ? `ƒ ${v.expr}` : fmt(v.value ?? o.varValues[v.name] ?? ""), v.unit, v.group]
           .filter(Boolean)
           .join(" · "),
-        run: o.showVariables,
+        run: () => o.showVariables(v.name),
       }),
     ),
   ];

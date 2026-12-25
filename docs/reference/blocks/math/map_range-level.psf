@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"current","type":"constant","params":{"value":12},"pos":[0,0]},
+      {"id":"level","type":"map_range","params":{"in_min":4,"in_max":20,"out_min":0,"out_max":5},"pos":[150,0]},
+      {"id":"metres","type":"display","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["current","y"],"to":["level","u"]},
+      {"from":["level","y"],"to":["metres","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

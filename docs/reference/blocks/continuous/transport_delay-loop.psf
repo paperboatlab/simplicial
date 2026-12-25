@@ -1,0 +1,25 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"target","type":"step","params":{"at":0.5,"value":10},"pos":[0,0]},
+      {"id":"error","type":"sum","params":{"signs":"+-"},"pos":[150,0]},
+      {"id":"pid","type":"pid","params":{"kp":1},"pos":[300,0]},
+      {"id":"motor","type":"transfer_fn","params":{"num":"4","den":"1 2 0"},"pos":[450,0]},
+      {"id":"network","type":"transport_delay","params":{"delay":0.2},"pos":[600,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[750,0]}
+    ],
+    "edges": [
+      {"from":["target","y"],"to":["error","a"]},
+      {"from":["error","y"],"to":["pid","e"]},
+      {"from":["pid","u"],"to":["motor","u"]},
+      {"from":["motor","y"],"to":["network","u"]},
+      {"from":["network","y"],"to":["error","b"]},
+      {"from":["motor","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":12}
+}

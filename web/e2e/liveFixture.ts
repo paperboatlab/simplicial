@@ -133,7 +133,10 @@ echo '${JSON.stringify([
 `,
     { mode: 0o755 },
   );
-  const env = testEnv(tmp, { PAPERBOAT_BIN: cli });
+  // Station records of its own. sandbox.sh gives a whole run one folder for them, where a window that opens a flow
+  // without a station may go to another test file's scratchpad
+  const records = { PAPERBOAT_BIN: cli, PAPERBOAT_RUNTIME_DIR: path.join(tmp, "run") };
+  const env = testEnv(tmp, records);
   const web = await port(),
     station = await port(),
     second = await port();
@@ -144,10 +147,12 @@ echo '${JSON.stringify([
   const kids = [
     server,
     spawnStation(station, folder, env),
-    spawnServer(second, other, testEnv(path.join(tmp, "separate"), { PAPERBOAT_BIN: cli })),
+    spawnServer(second, other, testEnv(path.join(tmp, "separate"), records)),
   ];
   t.after(() => stopAll(kids).then(() => removeTemp(tmp)));
-  await Promise.all([waitForServer(web), waitForServer(second)]);
+  // a station is found by its record, which it writes once it listens
+  const record = path.join(records.PAPERBOAT_RUNTIME_DIR, `station-${station}.json`);
+  await Promise.all([waitForServer(web), waitForServer(second), waitFor("the station", () => fs.existsSync(record))]);
   return { file, disk, at, url, web, station, second, base, headers, server, kids, folder, other, env };
 }
 

@@ -1,0 +1,84 @@
+version = 1
+app = "simplicial"
+name = "simplicial-run-and-replay-controls"
+
+[shots]
+query = "?open={folder}/motor-speed.psf"
+
+[shots.crop]
+on = [{ label = "Run" }, { label = "More: the run's length, loop, run settings, save results" }]
+pad = 56
+
+[open]
+launch = "simplicial"
+folder = "flows"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 4
+
+[[step]]
+hover = { label = "Run controls (Ctrl .)" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+eval = "(()=>{const e=document.querySelector('[aria-label=\"Replay position, s\"]'),r=e.getBoundingClientRect(),o={bubbles:true,pointerId:1,button:0,clientX:r.left+r.width*0.18,clientY:r.top+r.height/2};const t=document.elementFromPoint(o.clientX,o.clientY);t.dispatchEvent(new PointerEvent('pointerdown',{...o,buttons:1}));t.dispatchEvent(new PointerEvent('pointerup',o));})()"
+
+[[step]]
+eval = "document.activeElement.blur()"
+
+[[step]]
+hover = { label = "Run controls" }
+
+[[step]]
+sleep = 1.5
+
+[[mark]]
+kind = "number"
+n = 1
+on = { label = "Run" }
+place = "top"
+dy = -14
+
+[[mark]]
+kind = "number"
+n = 2
+on = { label = "Replay the run" }
+place = "top"
+dy = -14
+
+[[mark]]
+kind = "number"
+n = 3
+on = { label = "Replay position, s" }
+place = "top"
+dy = -20
+
+[[mark]]
+kind = "number"
+n = 4
+on = { label = "Replay speed" }
+place = "top"
+dy = -14
+
+[[mark]]
+kind = "number"
+n = 5
+on = { label = "Run settings: the solver and the clock step" }
+place = "top"
+dy = -17
+
+[[mark]]
+kind = "number"
+n = 6
+on = { label = "More: the run's length, loop, run settings, save results" }
+place = "top"
+dy = -14

@@ -357,9 +357,13 @@ ix::HttpResponsePtr shared_package_route(const Ask& a) {
         std::lock_guard lock(made_folders_lock);
         made_folders.insert(canonical_or_normal(root / folder));
       }
-      return respond(
-          200, "application/json",
-          json{{"name", name}, {"version", out.value("version", "")}, {"folder", folder}, {"hub", hub_name}}.dump());
+      return respond(200, "application/json",
+                     json{{"name", name},
+                          {"version", out.value("version", "")},
+                          {"folder", folder},
+                          {"hub", hub_name},
+                          {"unpackaged", out.value("unpackaged", json::array())}}
+                         .dump());
     }
     // the CLI's rows, their files as the page knows them
     const auto as_shown = [&](const json& file) {

@@ -2,12 +2,28 @@
 
 Where a run begins.
 
-`start` · rig
+![The Start block](start-light.svg)
 
-![The Start block, as Simplicial draws it](start-light.svg)
+**Toolkit:** [[rig/index|rig]] · **Type:** `start`
 
-## Outputs
+## Description
 
-| Port | Type | Unit | Components |
-| --- | --- | --- | --- |
-| `next` | step | — | — |
+A run has one `start`.
+
+### Kind
+
+It has no input: see [Flows](https://example.org/flow).
+
+## Ports
+
+### Outputs
+
+| Port | Type |
+| --- | --- |
+| `next` | step |
+
+## Block characteristics
+
+| Characteristic | Value |
+| --- | --- |
+| Flows | Step flows |

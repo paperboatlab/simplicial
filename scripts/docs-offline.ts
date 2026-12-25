@@ -173,10 +173,10 @@ try {
   });
   await step("a contents row moves to its page", async () => {
     await page.locator(".pb-reader-toc .nm", { hasText: "Getting started" }).click();
-    await at("getting_started.html");
-    await doc.getByRole("heading", { name: "Getting started", level: 1 }).waitFor();
+    await at("getting-started.html");
+    await doc.getByRole("heading", { name: /^Getting started/, level: 1 }).waitFor();
   });
-  // the page that shows a light and dark pair, if any: Simplicial's docs have none yet
+  // the first page that shows a light and dark pair, if any: a block's, with its icon
   const pairPage = files.find(
     (f) =>
       f.endsWith(".html") &&
@@ -187,8 +187,10 @@ try {
   else
     for (const scheme of ["light", "dark"] as const)
       await step(`a light and dark pair shows its ${scheme} picture in the ${scheme} theme`, async () => {
-        await page.goto(base + pairPage);
+        // the theme before the page: the reader reads it as it draws and listens for a change only when it has drawn, so
+        // one set in between is lost
         await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(base + pairPage);
         const shown = doc.locator(`img.pair-${scheme}`).first(),
           other = doc.locator(`img.pair-${scheme === "light" ? "dark" : "light"}`).first();
         await shown.scrollIntoViewIfNeeded();
@@ -203,18 +205,23 @@ try {
     await page.getByRole("combobox").fill("subsystem files");
     await page.getByRole("option").first().waitFor();
     await page.keyboard.press("Enter");
-    await at("flow_files.html", "pathname");
+    await at("reference/formats.html", "pathname");
   });
   await step("a link to a heading lands on it", async () => {
-    await page.goto(`${base}technical_manual.html`);
-    await doc.getByRole("link", { name: "Results files" }).first().click();
-    await at("technical_manual.html#results-files");
-    await landed("#results-files");
+    await page.goto(`${base}guides/write/open-an-example.html`);
+    await doc.locator('a[href$="tutorials/index.html#examples"]').first().click();
+    await at("tutorials/index.html#examples");
+    await landed("#examples");
   });
   await step("a help id's page goes on to its page and lands on the heading", async () => {
     await page.goto(`${base}help/simplicial.panel.flow.html`);
-    await at("user_manual.html#flow");
+    await at("reference/interface.html#flow");
     await landed("#flow");
+  });
+  await step("a block's help id opens the block's page", async () => {
+    await page.goto(`${base}help/simplicial.block.state-space.html`);
+    await at("reference/blocks/continuous/state_space.html");
+    await doc.getByRole("heading", { name: "State space", level: 1 }).waitFor();
   });
   await step("a message's help id lands on its section of Messages", async () => {
     const help: Record<string, string> = JSON.parse(fs.readFileSync(path.join(root, "reader/help.json"), "utf8")).help;

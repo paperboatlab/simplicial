@@ -1,0 +1,57 @@
+version = 1
+app = "simplicial"
+name = "simplicial-group-blocks-open"
+
+size = [1440, 640]
+
+[shots]
+query = "?open={folder}/motor-subsystem.psf"
+
+[shots.crop]
+on = { help = "simplicial.panel.flow" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "subsystem"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+dblclick = { label = "Double-click to open" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+click = { label = "Fit to view" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+eval = "(()=>{const e=document.querySelector('[data-help=\"simplicial.panel.run-controls\"]'); if(e) e.style.display='none';})()"
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "subsystem", nth = 2 }
+place = "right"
+dx = 26
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "Wanted" }
+place = "top"
+dx = -10
+dy = -20
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "Voltage" }
+place = "top"
+dy = -20

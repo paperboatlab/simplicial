@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"temperature","type":"sine","params":{"amplitude":5,"frequency":0.25,"offset":28},"pos":[0,0]},
+      {"id":"now","type":"lamp","params":{"threshold":30},"pos":[150,0]},
+      {"id":"ever","type":"lamp","params":{"threshold":30,"latch":true,"color":"danger"},"pos":[150,100]}
+    ],
+    "edges": [
+      {"from":["temperature","y"],"to":["now","in"]},
+      {"from":["temperature","y"],"to":["ever","in"]}
+    ]
+  },
+  "run": {"duration":4}
+}

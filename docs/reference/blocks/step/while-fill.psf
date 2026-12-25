@@ -1,0 +1,27 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "step",
+    "nodes": [
+      {"id":"begin","type":"start","params":{},"pos":[0,0]},
+      {"id":"filling","type":"while","params":{},"pos":[240,0]},
+      {"id":"full","type":"say","params":{"text":"full"},"pos":[480,0]},
+      {"id":"look","type":"wait","params":{"seconds":0.5},"pos":[0,140]},
+      {"id":"level","type":"ramp","params":{"slope":1},"pos":[-150,280]},
+      {"id":"limit","type":"constant","params":{"value":2.2},"pos":[-150,420]},
+      {"id":"low","type":"compare","params":{"op":"<"},"pos":[0,280]}
+    ],
+    "edges": [
+      {"from":["begin","next"],"to":["filling","in"]},
+      {"from":["level","y"],"to":["low","a"]},
+      {"from":["limit","y"],"to":["low","b"]},
+      {"from":["low","y"],"to":["filling","cond"]},
+      {"from":["filling","loop"],"to":["look","in"]},
+      {"from":["look","next"],"to":["filling","in"]},
+      {"from":["filling","done"],"to":["full","in"]}
+    ]
+  },
+  "run": {"duration":10}
+}

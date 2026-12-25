@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "recording", "type": "from_series", "pos": [240, -70], "params": { "file": "speed.pbr", "signal": "speed" } },
+      { "id": "target", "type": "step", "pos": [0, 60], "params": { "value": 100, "at": 1 } },
+      { "id": "model", "type": "transfer_fn", "pos": [240, 60], "params": { "num": "40", "den": "1 10 40" } },
+      { "id": "speed", "type": "scope", "pos": [500, -10] }
+    ],
+    "edges": [
+      { "from": ["target", "y"], "to": ["model", "u"] },
+      { "from": ["recording", "y"], "to": ["speed", "a"] },
+      { "from": ["model", "y"], "to": ["speed", "b"] }
+    ]
+  },
+  "run": { "duration": 5 }
+}

@@ -1,0 +1,48 @@
+version = 1
+app = "simplicial"
+name = "simplicial-create-a-station-first-run"
+
+[shots]
+query = "?station=ws://localhost:51350"
+
+[shots.crop]
+on = { css = "#cropbox" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "demow"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { label = "Station and Flow side by side, the Board under them" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 20
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style');s.textContent='[data-help=\"simplicial.panel.run-controls\"]{display:none !important}';document.head.appendChild(s);const q=h=>document.querySelector(`[data-help=\"simplicial.panel.${h}\"]`).getBoundingClientRect();const f=q('flow'),b=q('board');const d=document.createElement('div');d.id='cropbox';const bottom=b.top+190;d.style.cssText=`position:fixed;pointer-events:none;left:${f.left-4}px;top:${f.top-4}px;width:${f.width+8}px;height:${bottom-f.top+8}px`;document.body.appendChild(d);})()"
+
+[[step]]
+eval = "(()=>{const n=document.querySelector('.react-flow__node[data-id=\"doubled\"]').getBoundingClientRect();const c=[...document.querySelectorAll('[data-help=\"simplicial.panel.board\"] *')].find(e=>!e.children.length&&e.textContent.trim()==='6').getBoundingClientRect();for(const [i,[x,y]] of [[n.left+n.width/2,n.top-12],[c.left+c.width/2-42,c.top+c.height/2+1]].entries()){const d=document.createElement('div');d.id='m'+(i+1);d.style.cssText=`position:fixed;pointer-events:none;left:${x}px;top:${y}px;width:2px;height:2px`;document.body.appendChild(d);}})()"
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = "#m1" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = "#m2" }
+place = "top"

@@ -34,7 +34,8 @@ void add_start(Registry& registry) {
   registry.add(make_step_template(
       "start", "Start", {}, {step_port("next")}, {},
       [](const Values&, const Config&) { return std::make_unique<Start>(); },
-      "Starts a path once, when the run begins."));
+      "Starts a path once, when the run begins.",
+      R"({"g":[{"t":"poly","p":[[35,15],[80,50],[35,85]],"fill":"ink"}]})"));  // a run key: a path begins here
 }
 
 }  // namespace paperboat::toolkit::step

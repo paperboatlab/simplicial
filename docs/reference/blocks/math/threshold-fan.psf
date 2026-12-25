@@ -1,0 +1,18 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"temperature","type":"sine","params":{"amplitude":5,"frequency":0.1,"offset":28},"pos":[0,0]},
+      {"id":"fan","type":"threshold","params":{"level":30},"pos":[150,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[300,0]}
+    ],
+    "edges": [
+      {"from":["temperature","y"],"to":["fan","u"]},
+      {"from":["fan","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":10}
+}

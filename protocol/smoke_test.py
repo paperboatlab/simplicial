@@ -17,10 +17,12 @@ import asyncio
 import contextlib
 import io
 import json
+import struct
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # beside us, even under -I or PYTHONSAFEPATH
+import mesh_check
 from conformance import Validator, WebSocket as ClientConnection, connect
 
 SCHEMA = json.loads((Path(__file__).parent / "schema" / "paperboat-0.schema.json").read_text())
@@ -51,7 +53,7 @@ async def recv(ws: ClientConnection) -> dict:
         msg = json.loads(data[4:head])
         check(msg.get("type") == "file" and "error" not in msg, f"a binary message that is no piece of a file: {msg}")
         conforms(TO_UI, msg, "station sent")
-        return {**msg, "bytes": len(data) - head}
+        return {**msg, "bytes": len(data) - head, "piece": data[head:]}
     msg = json.loads(data)
     conforms(TO_UI, msg, "station sent")
     return msg
@@ -144,22 +146,42 @@ async def run_until_finished(ws: ClientConnection, graph: dict, cancel_after: fl
     return msgs
 
 
-async def mesh_files(ws: ClientConnection, hello: dict, messages: list[dict]) -> None:
-    """The file of every mesh in these scenes is in the station's folder, and comes whole."""
+async def station_file(ws: ClientConnection, name: str) -> tuple[bytes, str | None]:
+    """The file `name` of the station's folder, whole, or why the station doesn't send it."""
+    whole, size = bytearray(), 1
+    while len(whole) < size:
+        at = len(whole)
+        await send(ws, {"type": "file.get", "name": name, "at": at})
+        while (msg := await recv(ws))["type"] != "file":
+            pass
+        if "error" in msg:
+            return b"", msg["error"]
+        piece, size = msg.get("piece", b""), msg["size"]
+        check(msg["name"] == name and msg["at"] == at and bool(piece or not size), f"a wrong piece of {name}, at byte {at}")
+        whole += piece
+    return bytes(whole), None
+
+
+async def mesh_files(ws: ClientConnection, hello: dict, messages: list[dict], read: set[str]) -> None:
+    """The file of every mesh in these scenes is in the station's folder, comes whole, and can be read. `read`: the
+    files that already have been."""
     named = {e["src"]: e["id"] for m in messages if m["type"] in ("scene", "scene.patch")
              for e in m["entities"] if "src" in e and e.get("shape", "mesh") == "mesh"}
-    named = {name: mesh for name, mesh in named.items() if not name.startswith(("data:", "http:", "https:"))}
+    named = {name: mesh for name, mesh in named.items()
+             if name not in read and not name.startswith(("data:", "http:", "https:"))}
     check(not named or hello.get("files", False),
           f"the meshes of this station are in files ({', '.join(named)}), and what runs it can't send them: update Paperboat")
     for name, mesh in named.items():
-        at, size = 0, 1
-        while at < size:
-            await send(ws, {"type": "file.get", "name": name, "at": at})
-            while (msg := await recv(ws))["type"] != "file":
-                pass
-            check("error" not in msg, f"the file of the mesh {mesh}, {name}: {msg.get('error')}")
-            check(msg["name"] == name and msg["at"] == at and msg["bytes"] > 0, f"the mesh {mesh}: a wrong piece of {name}: {msg}")
-            at, size = at + msg["bytes"], msg["size"]
+        data, why = await station_file(ws, name)
+        check(why is None, f"the file of the mesh {mesh}, {name}: {why}")
+        beside = {}
+        for side in mesh_check.needed(name, data):
+            piece, why = await station_file(ws, side)
+            if why is None:
+                beside[side] = piece
+        why = mesh_check.fault(name, data, beside)
+        check(why is None, f"the file of the mesh {mesh}, {name}: {why}")
+        read.add(name)
     if named:
         print(f"ok  mesh files: {', '.join(named)}")
 
@@ -194,7 +216,8 @@ async def main() -> None:
         print(f"ok  handshake: {hello['engine']}, {len(blocks)} blocks, {len(scene['entities'])} entities, "
               f"starter graph of {len(starter['nodes'])} nodes")
 
-        await mesh_files(ws, hello, [scene])
+        meshes: set[str] = set()
+        await mesh_files(ws, hello, [scene], meshes)
 
         if catalog.get("objects"):
             station = first.get("station.load", {"type": "missing"})
@@ -208,7 +231,7 @@ async def main() -> None:
             print("--  starter graph is empty: starter run and cancel skipped")
         else:
             msgs = await starter_and_cancel(ws, starter, monitors, hello["run"].get("duration", 10.0))
-            await mesh_files(ws, hello, msgs)
+            await mesh_files(ws, hello, msgs, meshes)
 
         # An algebraic loop is solved, or (a block with state in it, no single solution)
         # fails naming one of its blocks; either way the run ends.
@@ -272,8 +295,9 @@ class FakeStation:
     run before it would end it; the run before that one takes `cancelled_run` s; the first one `paced` s, until it is
     asked for full speed (`stuck`: even then); the rest end at once."""
 
-    def __init__(self, cancelled_run: float, paced: float = 0, stuck: bool = False):
+    def __init__(self, cancelled_run: float, paced: float = 0, stuck: bool = False, files: dict[str, bytes] | None = None):
         self.cancelled_run, self.paced, self.stuck, self.runs, self.cancels = cancelled_run, paced, stuck, 0, 0
+        self.files = files or {}  # its folder's, sent 64 bytes a piece
         self.sent: asyncio.Queue[str] = asyncio.Queue()
         self.stop: asyncio.Event | None = None  # the run under way's
         self.running: asyncio.Task | None = None
@@ -283,7 +307,15 @@ class FakeStation:
 
     async def send(self, text: str) -> None:
         msg = json.loads(text)
-        if msg["type"] == "graph.run":
+        if msg["type"] == "file.get":
+            head, data = {"type": "file", "name": msg["name"]}, self.files.get(msg["name"])
+            if data is None:
+                self.sent.put_nowait(json.dumps({**head, "error": "it isn't in the station's folder"}))
+            else:
+                at = msg.get("at", 0)
+                body = json.dumps({**head, "at": at, "size": len(data)}).encode()
+                self.sent.put_nowait(len(body).to_bytes(4, "little") + body + data[at:at + 64])
+        elif msg["type"] == "graph.run":
             self.runs += 1
             settings = msg.get("settings", {})
             seconds = (self.paced if self.runs == 1 else self.cancelled_run if self.runs == 2
@@ -324,6 +356,54 @@ async def handshake_failure(log: str) -> str:
     return said.getvalue().strip()
 
 
+def mesh_cases() -> list[tuple[str, dict[str, bytes], str | None]]:
+    """Mesh files as a station may have them: the name, the folder's files, and why the window couldn't show it."""
+    damaged, empty = mesh_check.DAMAGED, mesh_check.EMPTY
+    corners = (0, 0, 0, 1, 0, 0, 0, 1, 0)
+    stl = bytes(80) + struct.pack("<I", 1) + struct.pack("<12x9f2x", *corners)
+    facet = b"facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\n"
+    text = b"solid s\n" + facet + b"endsolid s\n"
+    obj = b"mtllib gone.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
+    header = (b"ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
+              b"element face 1\nproperty list uchar int vertex_indices\nend_header\n")
+    ply = header + b"0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n"
+    points = struct.pack("<9f", *corners)
+    doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+           "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+           "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}],
+           "bufferViews": [{"buffer": 0, "byteLength": 36}], "buffers": [{"byteLength": 36, "uri": "my%20points.bin"}]}
+    gltf = json.dumps(doc).encode()
+    del doc["buffers"][0]["uri"]
+    body = json.dumps(doc).encode().ljust((len(json.dumps(doc)) + 3) // 4 * 4)
+    glb = (struct.pack("<4sII I4s", b"glTF", 2, 28 + len(body) + 36, len(body), b"JSON") + body
+           + struct.pack("<I4s", 36, b"BIN\0") + points)
+    one = lambda name, data, why=None, **beside: (f"meshes/{name}", {f"meshes/{name}": data, **{
+        f"meshes/{n.replace('_', ' ')}.bin": b for n, b in beside.items()}}, why)
+    return [
+        one("a.stl", stl), one("a.stl", text), one("a.stl", stl[:-7], damaged), one("a.stl", text[:60], damaged),
+        one("a.stl", text.replace(b"vertex 1 0 0", b"vertex 1 0 x"), damaged), one("a.stl", b"nothing", damaged),
+        one("a.stl", bytes(84), empty), one("a.stl", b"", "it is empty"),
+        one("a.obj", obj), one("a.obj", obj.replace(b"v 0 1 0\n", b""), damaged), one("a.obj", obj[:-9], empty),
+        one("a.obj", obj.replace(b"f 1 2 3", b"f -3//1 -2//1 -1//1")),
+        one("a.ply", ply), one("a.ply", ply[:-12], damaged), one("a.ply", header[:40], damaged),
+        one("a.ply", ply.replace(b"3 0 1 2", b"3 0 1 7"), damaged),
+        one("a.gltf", gltf, my_points=points), one("a.gltf", gltf, "it needs my points.bin, which isn't there"),
+        one("a.gltf", gltf, damaged, my_points=points[:-4]), one("a.gltf", gltf[:-40], damaged),
+        one("a.glb", glb), one("a.glb", glb[:-8], damaged),
+    ]
+
+
+async def mesh_self_test() -> None:
+    hello = {"files": True}
+    for name, files, why in mesh_cases():
+        scene = {"type": "scene", "entities": [{"id": "arm", "shape": "mesh", "src": name}]}
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), contextlib.suppress(SystemExit):
+            await mesh_files(FakeStation(0, files=files), hello, [scene], set())
+        expected = f"ok  mesh files: {name}" if why is None else f"FAIL: the file of the mesh arm, {name}: {why}"
+        check(said.getvalue().strip() == expected, f"a mesh file should say {expected!r}, not {said.getvalue()!r}")
+
+
 async def self_test() -> None:
     starter = {"nodes": [{"id": "scope", "type": "scope", "params": {}}], "edges": []}
     # a run over before its cancel: none is sent, so the next run ends on its own (#598)
@@ -354,6 +434,7 @@ async def self_test() -> None:
                                    "    0: 0x1f2 - main\n\nCaused by:\n    Exited with i32 exit status 3")
     check(said == "FAIL: the station's module stopped as it opened: Exited with i32 exit status 3",
           f"a station whose main exited: {said}")
+    await mesh_self_test()
     print("self-test: ok")
 
 

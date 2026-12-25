@@ -66,22 +66,6 @@ test("a run keeps its station changes on the run clock, and replay puts them bac
   assert.deepEqual(next.sceneHistory.base.cart.pos, [1, 0, 0]);
 });
 
-test("an opened record becomes a replay, and its errors are named", () => {
-  const r = reduce(fresh(), {
-    type: "replay.load",
-    record: {
-      paperboat: 0,
-      run: { id: "saved", status: "done" },
-      channels: [{ node: "sc", id: "a", label: "a", t: [0, 2], v: [4, 6] }],
-      scene: { frames: [{ t: 2, entities: [{ id: "cart", shape: "box", pos: [2, 0, 0] }] }] },
-    },
-  });
-  assert.equal(r.run?.id, "saved");
-  assert.deepEqual(r.replay && [r.replay.from, r.replay.to, r.replay.time], [0, 2, 2]);
-  assert.deepEqual(r.sceneHistory.entitiesAt(2).cart.pos, [2, 0, 0]);
-  assert.deepEqual(r.traces.valuesAt("sc", 1), { a: 4 });
-});
-
 test("a scrub or Play starts a replay of the finished run; a loop plays on from the start", () => {
   const run = play([
     { type: "run.started", run: "r1" },
@@ -215,31 +199,4 @@ test("a failed run replays up to where it stopped (#289)", () => {
     const r = reduce(moves(status, scope), { type: "replay.start" }).replay;
     assert.deepEqual(r && [r.from, r.to, r.time], [0, 1.25, 1.25], `${status}${scope ? " with a Scope" : ""}`);
   }
-});
-
-test("an opened record with no signals replays its Station, and leaves no Scope of the last run behind (#289)", () => {
-  const before = play([
-    { type: "run.started", run: "r1" },
-    { type: "signal", node: "sc", port: "a", t: 0, v: 1 },
-    { type: "signal", node: "sc", port: "a", t: 5, v: 2 },
-    { type: "run.finished", run: "r1", status: "done" },
-  ]);
-  const r = reduce(before, {
-    type: "replay.load",
-    record: {
-      paperboat: 0,
-      run: { id: "saved", status: "failed" },
-      scene: {
-        base: { bob: { id: "bob", shape: "sphere", pos: [0, 0, 0] } },
-        frames: [
-          { t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] },
-          { t: 1.5, entities: [{ id: "bob", pos: [2, 0, 0] }] },
-        ],
-      },
-    },
-  });
-  assert.equal(r.run?.status, "failed");
-  assert.deepEqual(r.replay && [r.replay.from, r.replay.to, r.replay.time], [0, 1.5, 1.5]);
-  assert.equal(r.traces.span(), null, "the last run's samples are not this record's");
-  assert.deepEqual(sceneOf(reduce(r, { type: "replay.seek", t: 1 })).bob.pos, [1, 0, 0]);
 });

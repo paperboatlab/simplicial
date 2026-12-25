@@ -1,0 +1,16 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"posts","type":"series","params":{"start":0,"step":2.5,"count":5},"pos":[0,0]},
+      {"id":"shown","type":"display","params":{},"pos":[150,0]}
+    ],
+    "edges": [
+      {"from":["posts","y"],"to":["shown","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

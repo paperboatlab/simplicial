@@ -1,0 +1,30 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"course","type":"function","params":{"f":"t < 1 ? 0 : (t < 10 ? 30 : 60)"},"pos":[0,0]},
+      {"id":"error","type":"sum","params":{"signs":"+-"},"pos":[160,0]},
+      {"id":"speed","type":"function","params":{"f":"t < 8 ? 2 : 10"},"pos":[100,240]},
+      {"id":"gain","type":"function","params":{"f":"2 / speed"},"pos":[215,150]},
+      {"id":"rudder","type":"pid","params":{"external_gains":true},"pos":[320,0]},
+      {"id":"push","type":"arithmetic","params":{"op":"*"},"pos":[680,0]},
+      {"id":"boat","type":"transfer_fn","params":{"num":"0.25","den":"0.5 1 0"},"pos":[820,0]},
+      {"id":"heading","type":"graph","params":{},"pos":[960,0]}
+    ],
+    "edges": [
+      {"from":["course","y"],"to":["error","a"]},
+      {"from":["error","y"],"to":["rudder","e"]},
+      {"from":["speed","y"],"to":["gain","speed"]},
+      {"from":["gain","y"],"to":["rudder","kp"]},
+      {"from":["rudder","u"],"to":["push","a"]},
+      {"from":["speed","y"],"to":["push","b"]},
+      {"from":["push","y"],"to":["boat","u"]},
+      {"from":["boat","y"],"to":["error","b"]},
+      {"from":["boat","y"],"to":["heading","in"]}
+    ]
+  },
+  "run": {"duration":18}
+}

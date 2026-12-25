@@ -398,7 +398,7 @@
             },
             "s": {
               "type": "string",
-              "description": "May hold {param}, filled like the caption value."
+              "description": "May hold {param}, filled like the caption value, and {live}: the block's latest value in a run."
             },
             "font": {
               "enum": ["sans", "mono"]

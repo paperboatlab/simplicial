@@ -68,6 +68,8 @@ inline constexpr Message all[] = {
     {"simplicial.msg.results-gone", "this run's results aren't kept any more"},
     {"simplicial.msg.results-exists", "{name} already exists"},
     {"simplicial.msg.flow-exists", "{name} already exists"},
+    {"simplicial.msg.flow-changed", "This flow changed on disk. Save a copy or reopen it."},
+    {"simplicial.msg.flow-live", "This flow is being edited live. Save a copy, or open it again without saving and choose Edit live."},
     {"simplicial.msg.file-read-only", "{name} is read-only: pick another name, or make it writable first"},
     {"simplicial.msg.results-no-samples", "No samples between {from} and {to} s"},
     {"simplicial.msg.cant-write", "Couldn't save {name}: {why}"},

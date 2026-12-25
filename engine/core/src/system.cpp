@@ -67,17 +67,25 @@ const Station& opened() {
   return *station();
 }
 
-// Runs `f`, turning what it throws into a status and pb_error's message.
+// What a station's run that filled its memory says: what a run keeps grows with its length and with a smaller step.
+constexpr const char* kStationFull =
+    "out of memory: the run needs more than a station gets; use a larger dt or a shorter duration";
+
+// Why a run failed, as the station says it.
+std::string why(const std::string& error) { return error == kOutOfMemory ? kStationFull : error; }
+
+// Runs `f`, turning what it throws into a status and pb_error's message; `full` is what running out of memory says.
 template <class F>
-int32_t guarded(F&& f) {
+int32_t guarded(const char* full, F&& f) {
   try {
     last_error().clear();
+    last_error().reserve(128);  // saying why must not need memory when there is none
     return f();
   } catch (const Refused& r) {
     last_error() = r.what;
     return r.status;
   } catch (const std::bad_alloc&) {
-    last_error() = "out of memory";
+    last_error() = full;
     return PB_E_FAILED;
   } catch (const std::exception& e) {
     last_error() = e.what();
@@ -86,6 +94,11 @@ int32_t guarded(F&& f) {
     last_error() = "an exception that is not a std::exception";
     return PB_E_FAILED;
   }
+}
+
+template <class F>
+int32_t guarded(F&& f) {
+  return guarded("out of memory", std::forward<F>(f));
 }
 
 // The same for a call that returns text: null when it was refused.
@@ -808,7 +821,7 @@ int32_t pb_run_data(int32_t run, const char* node, size_t node_size, const doubl
     RunState& r = run_of(run);
     if (r.system != 0 || !r.run) throw Refused{PB_E_ARGUMENT, "only a pb_run_flow run takes block data"};
     if (r.stepped) throw Refused{PB_E_STATE, "give a flow its data before its first step"};
-    if (!r.run->status().empty()) throw Refused{PB_E_FAILED, r.error};
+    if (!r.run->status().empty()) throw Refused{PB_E_FAILED, why(r.error)};
     std::string id;
     tk::SeriesData data = copy_series_data(node, node_size, times, values, rows, columns, interpolation, id);
     try {
@@ -851,7 +864,7 @@ int32_t pb_run_callback(int32_t run, int32_t input) {
 }
 
 int32_t pb_run_step(int32_t run, double* y, double* t) {
-  return guarded([&] {
+  return guarded(kStationFull, [&] {
     RunState& r = run_of(run);
     if (!r.run) {
       build_system_run(r);
@@ -869,12 +882,12 @@ int32_t pb_run_step(int32_t run, double* y, double* t) {
       throw Refused{PB_E_STATE, "the run has finished (" + r.run->status() + ")"};
     if (!r.run->status().empty()) {  // failed as it started: a bad graph, station or settings
       r.stepped = true;
-      throw Refused{PB_E_FAILED, r.error};
+      throw Refused{PB_E_FAILED, why(r.error)};
     }
     r.stepped = true;
     const double at = r.run->t();
     const bool more = r.run->step();
-    if (r.run->status() == "failed") throw Refused{PB_E_FAILED, r.error};
+    if (r.run->status() == "failed") throw Refused{PB_E_FAILED, why(r.error)};
     if (t) *t = at;
     if (r.system != 0 && y) std::ranges::copy(r.y, y);
     return more ? PB_OK : PB_DONE;
@@ -1076,7 +1089,7 @@ int32_t pb_page_data_discard(int32_t page) {
 int32_t pb_page_run(int32_t page, const char* id, size_t id_size, const char* graph, size_t graph_size,
                     const char* station, size_t station_size, const char* variables, size_t variables_size,
                     const char* settings, size_t settings_size, int32_t paced) {
-  return guarded([&] {
+  return guarded(kStationFull, [&] {
     PageState& p = page_of(page);
     std::vector<SeriesInput> series = std::exchange(p.series, {});
     if (id_size > 0) require(id, "id");
@@ -1115,7 +1128,7 @@ int32_t pb_page_run(int32_t page, const char* id, size_t id_size, const char* gr
         p.page->run_with_data(run_id, g, st, vars, set, emit, records, live, stop.get_token(), std::move(series));
     if (status == "done") return PB_OK;
     if (status == "cancelled") return PB_CANCELLED;
-    throw Refused{PB_E_FAILED, r.error.empty() ? "the run " + status : r.error};
+    throw Refused{PB_E_FAILED, r.error.empty() ? "the run " + status : why(r.error)};
   });
 }
 

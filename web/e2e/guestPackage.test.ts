@@ -28,7 +28,13 @@ test("in a shared hub a package of .pss files is made into it and packed, and th
   fs.mkdirSync(path.join(folder, "lib"), { recursive: true });
   fs.mkdirSync(path.join(folder, ".paperboat"));
   fs.writeFileSync(path.join(folder, ".paperboat", "hub.toml"), 'schema = 3\nid = "one"\n');
-  const pss = JSON.stringify({ paperboat: 1, kind: "subsystem", name: "tank", flow: { nodes: [], edges: [] } });
+  const pss = JSON.stringify({
+    paperboat: 1,
+    kind: "subsystem",
+    name: "tank",
+    flow: { nodes: [], edges: [] },
+    toolkits: [{ name: "lab-blocks", version: "^0.1.0" }],
+  });
   fs.writeFileSync(path.join(folder, "lib", "tank.pss"), pss);
   fs.writeFileSync(path.join(folder, "lib", "tank.runtime.toml"), "[runtime]\n");
   const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
@@ -43,15 +49,16 @@ else if (all === "settings --json") console.log("{}");
 else if (all === "app list") console.log("[]");
 else if (all.startsWith("package make ")) {
   const name = a[2], at = a.indexOf("--hub"), files = a.slice(3, at), dir = path.join(a[at + 1], "packages", name);
+  const unpackaged = [{ kind: "toolkit", name: "lab-blocks", why: name + " needs toolkit lab-blocks, which is in no package" }];
   if (a.includes("--dry-run"))
     console.log(JSON.stringify({ name, folder: dir,
       files: files.map((file) => ({ file, kind: "subsystem-library", label: "Subsystems", by: "app simplicial" })),
-      addons: [{ kind: "subsystem-library", name, files }] }));
+      addons: [{ kind: "subsystem-library", name, files }], unpackaged }));
   else {
     fs.mkdirSync(path.join(dir, "subsystem-library"), { recursive: true });
     for (const f of files) fs.copyFileSync(f, path.join(dir, "subsystem-library", path.basename(f)));
     fs.writeFileSync(path.join(dir, "paperboat-package.toml"), '[package]\\nname = "' + name + '"\\nversion = "0.1.0"\\n');
-    console.log(JSON.stringify({ name, version: "0.1.0", folder: dir }));
+    console.log(JSON.stringify({ name, version: "0.1.0", folder: dir, unpackaged }));
   }
 } else if (all.startsWith("package pack ")) {
   fs.writeFileSync(path.join(a[4], path.basename(a[2]) + "-0.1.0.pbpkg"), "");
@@ -122,6 +129,9 @@ else if (all.startsWith("package make ")) {
     await dialog.getByRole("button", { name: "Make package" }).click();
     const made = page.locator(".toast").filter({ hasText: "Shared hub/packages/tools" });
     await made.waitFor();
+    // what it needs that is in no package, told where it was made
+    const lacks = page.locator(".toast").filter({ hasText: "tools lacks a toolkit it needs" });
+    await lacks.getByText("tools needs toolkit lab-blocks, which is in no package").waitFor();
     assert.ok(fs.existsSync(path.join(folder, "packages", "tools", "subsystem-library", "tank.pss")));
     assert.ok(!fs.existsSync(path.join(folder, "packages", "tools", "subsystem-library", "tank.runtime.toml")));
     assert.equal(await made.getByRole("button", { name: "Show in Packages" }).count(), 0);

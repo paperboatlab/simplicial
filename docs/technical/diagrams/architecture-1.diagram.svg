@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -14 800 234" width="800" height="234">
+<style>
+.s{fill:#ffffff;stroke:#45524d;stroke-width:1.5}
+.label .s{fill:none;stroke:none}
+.w{fill:none;stroke:#5f6d68;stroke-width:1.5}
+.ah{fill:#5f6d68}
+text{fill:#1c2321;font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-anchor:middle}
+.wl{font-size:12px;fill:#4d5a55}
+@media (prefers-color-scheme: dark){.s{fill:#1e2422;stroke:#a3b1ac}.w{stroke:#8e9c97}.ah{fill:#8e9c97}text{fill:#e4ebe8}.wl{fill:#a3b1ac}}
+</style>
+<metadata id="malachite-diagram">
+{"malachite-diagram":1,"shapes":[
+{"id":"W","kind":"box","x":0,"y":80,"w":120,"h":44,"text":"Window"},
+{"id":"P","kind":"box","x":328,"y":8,"w":136,"h":44,"text":"Page server"},
+{"id":"S","kind":"box","x":328,"y":152,"w":136,"h":44,"text":"Station"},
+{"id":"R","kind":"box","x":624,"y":152,"w":144,"h":44,"text":"Python or Julia"},
+{"id":"C","kind":"box","x":624,"y":8,"w":144,"h":44,"text":"paperboat"},
+{"id":"L1","kind":"label","x":408,"y":90,"w":64,"h":28,"text":"starts"},
+{"id":"L2","kind":"label","x":216,"y":2,"w":112,"h":28,"text":"files, hubs"},
+{"id":"L3","kind":"label","x":216,"y":176,"w":112,"h":28,"text":"flows, samples"}
+],"arrows":[
+{"from":"W","to":"P","text":""},
+{"from":"W","to":"S","text":""},
+{"from":"P","to":"S","text":""},
+{"from":"P","to":"C","text":"asks"},
+{"from":"S","to":"R","text":"calls your code"}
+]}
+</metadata>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 1 9 5 0 9z"/></marker></defs>
+<g><path class="w" d="M120 102H224V30H328" marker-end="url(#ah)"/></g>
+<g><path class="w" d="M120 102H224V174H328" marker-end="url(#ah)"/></g>
+<g><path class="w" d="M396 52V152" marker-end="url(#ah)"/></g>
+<g><path class="w" d="M464 30H624" marker-end="url(#ah)"/><text class="wl" x="544" y="24">asks</text></g>
+<g><path class="w" d="M464 174H624" marker-end="url(#ah)"/><text class="wl" x="544" y="168">calls your code</text></g>
+<g class="box"><rect class="s" x="0" y="80" width="120" height="44" rx="6"/><text y="106.5"><tspan x="60">Window</tspan></text></g>
+<g class="box"><rect class="s" x="328" y="8" width="136" height="44" rx="6"/><text y="34.5"><tspan x="396">Page server</tspan></text></g>
+<g class="box"><rect class="s" x="328" y="152" width="136" height="44" rx="6"/><text y="178.5"><tspan x="396">Station</tspan></text></g>
+<g class="box"><rect class="s" x="624" y="152" width="144" height="44" rx="6"/><text y="178.5"><tspan x="696">Python or Julia</tspan></text></g>
+<g class="box"><rect class="s" x="624" y="8" width="144" height="44" rx="6"/><text y="34.5"><tspan x="696">paperboat</tspan></text></g>
+<g class="label"><rect class="s" x="408" y="90" width="64" height="28" rx="3"/><text y="108.5"><tspan x="440">starts</tspan></text></g>
+<g class="label"><rect class="s" x="216" y="2" width="112" height="28" rx="3"/><text y="20.5"><tspan x="272">files, hubs</tspan></text></g>
+<g class="label"><rect class="s" x="216" y="176" width="112" height="28" rx="3"/><text y="194.5"><tspan x="272">flows, samples</tspan></text></g>
+</svg>

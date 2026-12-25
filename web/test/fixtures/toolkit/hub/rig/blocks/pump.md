@@ -1,29 +1,64 @@
 # Pump
 
-Moves water at a rate, in litres a second.
+Moves water into the tank at the rate you ask for.
 
-`pump` · rig · no feedthrough: a feedback loop may pass through it · element by element: vectors in, vectors out
+![The Pump block](pump-light.svg)
 
-![The Pump block, as Simplicial draws it](pump-light.svg)
+**Toolkit:** [[rig/index|rig]] · **Type:** `pump`
 
-The pump never runs faster than its `max`; `pulse` runs it in bursts.
+## Description
 
-## Inputs
+The pump never runs faster than its `max`; the mode `pulse` runs it in bursts. The level that makes is what
+[[rig/blocks/tank_level|the gauge]] shows.
 
-| Port | Type | Unit | Components |
+$$ flow = \min(rate,\ max) $$
+
+## Examples
+
+### Fill the tank
+
+![[rig/blocks/fill.psf]]
+
+The tank fills at the pump's `max`.
+
+![[rig/blocks/fill.csv]]
+
+## Ports
+
+### Inputs
+
+| Port | Type | Unit | Description |
 | --- | --- | --- | --- |
-| `rate` | signal | L/s | — |
-| `on` | signal | — | — |
+| `rate` | signal | L/s | the rate you ask for. |
+| `on` | signal |  | the pump runs while this is above `0`. |
 
-## Outputs
+### Outputs
 
-| Port | Type | Unit | Components |
+| Port | Type | Unit | Description |
 | --- | --- | --- | --- |
-| `flow` | signal | L/s | — |
+| `flow` | signal | L/s | the water it moves. |
 
 ## Parameters
 
-| Param | Type | Default | Options or unit |
-| --- | --- | --- | --- |
-| `max` | number | `2.5` | L/s |
-| `mode` | enum | `"smooth"` | `smooth`, `pulse` |
+| Parameter | Values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `max` | number, above `0` | `2.5` | L/s | the fastest rate. |
+| `mode` | `smooth`, `pulse` | `smooth` |  | `smooth` for an even flow, `pulse` for bursts. |
+
+## Block characteristics
+
+| Characteristic | Value |
+| --- | --- |
+| Flows | Signal flows and step flows |
+| Signals | Element by element: a vector in gives a vector out |
+| Direct feedthrough | No: a feedback loop may pass through the block. The rate acts from the next clock step on. |
+| States | none |
+
+## Tips
+
+- Two pumps in one pipe: add their flows.
+
+## See also
+
+- **Topics:** [Run a flow](pb:simplicial/guides/run/run-a-flow)
+- **Blocks:** [[rig/blocks/valves|Valves]], [PID](pb:simplicial/reference/blocks/continuous/pid)

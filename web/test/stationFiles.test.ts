@@ -89,7 +89,7 @@ test("the Console has each file that can't be shown, once", async () => {
   await Promise.all(["meshes/lost.stl", "meshes/lost.stl", "meshes/arm.dxf"].map((name) => meshes.hold(name).ready));
   await new Promise((done) => setTimeout(done));
   assert.deepEqual(said.sort(), [
-    "error: arm.dxf isn't a 3D file of a kind shown here: STL, OBJ, PLY, GLB or glTF.",
-    "error: lost.stl can't be opened: it isn't in the station's folder",
+    "error: meshes/arm.dxf isn't a 3D file of a kind shown here: STL, OBJ, PLY, GLB or glTF.",
+    "error: meshes/lost.stl can't be opened: it isn't in the station's folder",
   ]);
 });

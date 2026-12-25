@@ -1,0 +1,51 @@
+version = 1
+app = "simplicial"
+name = "simplicial-organise-open"
+# corners 14
+
+[shots]
+query = "?open={folder}/flows/motor-speed.psf"
+
+[shots.crop]
+on = { help = "simplicial.dialog.open-from-hub" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "Furuta Lab"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+press = "Control+O"
+
+[[step]]
+wait = { label = "flows/fill.psf" }
+
+[[step]]
+hover = { label = "flows/balance.psf" }
+
+[[step]]
+click = { label = "flows/balance.psf" }
+
+[[step]]
+sleep = 1
+
+[[mark]]
+kind = "number"
+n = 1
+on = { label = "stations/cart-pole.pst" }
+place = "left"
+dx = 180
+
+[[mark]]
+kind = "number"
+n = 2
+on = { label = "flows/balance.psf" }
+place = "left"
+dx = 180
+
+[[mark]]
+kind = "number"
+n = 3
+on = { label = "Show" }
+place = "left"

@@ -80,13 +80,13 @@ TEST_CASE("matrix ports travel on signal wires; values must be rectangular table
   CHECK(wire_mismatch(matrix, {.id = "u"}).value() == "joins a matrix to a number's input");
   CHECK(wire_mismatch(matrix, points_port("p")).value() == "joins a signal port to a points port");
   CHECK_FALSE(vector_value_mismatch(matrix, Value{Table{{1, 2}, {3, 4}}}));
-  CHECK(vector_value_mismatch(matrix, Value{Table{{1, 2}, {3}}}).value() == "has row 1 of 1 columns, expected 2");
+  CHECK(vector_value_mismatch(matrix, Value{Table{{1, 2}, {3}}}).value() == "has row 2 of 1 column, expected 2");
   CHECK(vector_value_mismatch(matrix, Value{Vector{1, 2}}).value() == "expects a matrix (rows of numbers)");
 }
 
 TEST_CASE("matrix block errors name what is wrong") {
   CHECK_THROWS_WITH(make("base/constant", {}, {{"form", "matrix"}, {"value", "1 2; 3"}}),
-                    ContainsSubstring("row 1 has 1 columns, expected 2"));
+                    ContainsSubstring("row 2 has 1 column, expected 2"));
   CHECK_THROWS_WITH(make("base/constant", {}, {{"form", "matrix"}, {"value", "1 x"}}),
                     ContainsSubstring("\"x\" is not a finite number"));
   CHECK_THROWS_WITH(make("math/inverse")->step(Context{}, {{"a", matrix("1 2; 3 4; 5 6")}}),

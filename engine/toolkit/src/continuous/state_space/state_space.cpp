@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "continuous/compact.hpp"
 #include "continuous/matrix.hpp"
 #include "paperboat/toolkit/solve.hpp"
 #include "paperboat/toolkit/number.hpp"
@@ -132,6 +133,7 @@ void add_state_space(Registry& registry) {
   state_space.def.flows = {"signal"};
   state_space.def.elementwise = false;
   state_space.def.feedthrough = true;
+  apply_compact_view(state_space);
   registry.add(std::move(state_space));
 }
 

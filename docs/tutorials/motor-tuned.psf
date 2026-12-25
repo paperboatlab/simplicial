@@ -1,0 +1,45 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [
+    { "name": "kp", "type": "number", "value": 0.4 },
+    { "name": "ki", "type": "number", "expr": "kp / 0.5" },
+    { "name": "u_max", "type": "number", "value": 24, "unit": "V" }
+  ],
+  "flow": {
+    "nodes": [
+      { "id": "target", "type": "step", "pos": [0, -70], "params": { "value": 100, "at": 1 } },
+      { "id": "smooth", "type": "transfer_fn", "pos": [200, 40], "params": { "num": "1", "den": "0.2 1" } },
+      { "id": "error", "type": "sum", "pos": [440, 40], "params": { "signs": "+-" } },
+      {
+        "id": "controller",
+        "type": "pid",
+        "pos": [640, 40],
+        "params": {
+          "kp": { "var": "kp" },
+          "ki": { "var": "ki" },
+          "u_min": { "expr": "-u_max" },
+          "u_max": { "var": "u_max" }
+        }
+      },
+      { "id": "load", "type": "step", "pos": [640, 220], "params": { "value": 4, "at": 5 } },
+      { "id": "net", "type": "sum", "pos": [840, 50], "params": { "signs": "+-" } },
+      { "id": "motor", "type": "transfer_fn", "pos": [1040, 40], "params": { "num": "400", "den": "1 12 20" } },
+      { "id": "speed", "type": "scope", "pos": [1300, -62] },
+      { "id": "voltage", "type": "scope", "pos": [1300, 200] }
+    ],
+    "edges": [
+      { "from": ["target", "y"], "to": ["smooth", "u"] },
+      { "from": ["smooth", "y"], "to": ["error", "a"] },
+      { "from": ["error", "y"], "to": ["controller", "e"] },
+      { "from": ["controller", "u"], "to": ["net", "a"] },
+      { "from": ["load", "y"], "to": ["net", "b"] },
+      { "from": ["net", "y"], "to": ["motor", "u"] },
+      { "from": ["motor", "y"], "to": ["error", "b"] },
+      { "from": ["target", "y"], "to": ["speed", "a"] },
+      { "from": ["motor", "y"], "to": ["speed", "b"] },
+      { "from": ["controller", "u"], "to": ["voltage", "a"] }
+    ]
+  },
+  "run": { "duration": 10 }
+}

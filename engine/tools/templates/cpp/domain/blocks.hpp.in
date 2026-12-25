@@ -1,5 +1,6 @@
 // The domain's own blocks. Add a block: a class (what runs) and its definition (what the
-// palette shows), then use its type in descriptor.toml. Reference: docs/api (C++ API).
+// palette shows), then use its type in descriptor.toml. Reference:
+// https://paperboatlab.org/docs/simplicial/next/reference/cpp-api.html
 #pragma once
 
 #include <paperboat/sdk.hpp>

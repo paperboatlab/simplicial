@@ -17,7 +17,7 @@ import {
 } from "@paperboatlab/ui/board";
 import { ImageInstrument, Instrument as Frame } from "@paperboatlab/ui/plot";
 import { Component, useEffect, useMemo } from "react";
-import { consoleLines, sceneOf, type EngineState } from "../engine.ts";
+import { consoleLines, latestOf, sceneOf, type EngineState } from "../engine.ts";
 import { GUEST } from "../hubs.ts";
 import type { ClientMsg, ParamValue, Variables } from "../protocol.ts";
 import type { BoardLayout, Monitor } from "./boardLayout.ts";
@@ -35,14 +35,6 @@ const WORDS: Partial<BoardWords> = {
 };
 const EMPTY =
   "Add a monitor block (a Graph, a Display, a Scope) on the Flow: its instrument shows here, and a run fills it.";
-
-/** A monitor's value at the replay playhead, else the latest one the run sent. */
-function latestOf(state: EngineState, name: string): unknown {
-  if (!state.replay?.active) return state.latest[name];
-  const values = state.traces.valuesAt(name, state.replay.time);
-  const list = values ? Object.values(values) : [];
-  return list.length ? list[list.length - 1] : state.latest[name];
-}
 
 /** A kind nothing registered (a toolkit whose web part isn't loaded): a picture in the kit's Image face, else its kind
  *  and raw latest value (fallback.ts). */

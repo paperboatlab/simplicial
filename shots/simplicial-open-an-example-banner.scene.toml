@@ -1,0 +1,56 @@
+version = 1
+app = "simplicial"
+name = "simplicial-open-an-example-banner"
+
+[shots]
+query = "?station=ws://localhost:51302&example=simplicial/02-cart-pole-cpp&name=02%20Cart-Pole&to={folder}"
+
+[shots.crop]
+on = [{ label = "02 Cart-Pole: an example" }, { help = "simplicial.panel.flow" }]
+pad = 4
+
+[open]
+launch = "simplicial"
+folder = "cart/flows"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { label = "One page at a time" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Flow", in = { label = "Pages" } }
+
+[[step]]
+sleep = 1
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 14
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap,[data-help=\"simplicial.panel.run-controls\"]{display:none !important}'; document.head.appendChild(s);})()"
+
+[[step]]
+sleep = 1
+
+[[mark]]
+kind = "number"
+n = 1
+on = { label = "02 Cart-Pole: an example" }
+place = "top-left"
+dx = 430
+dy = 21
+
+[[mark]]
+kind = "number"
+n = 2
+on = { label = "Copy 02 Cart-Pole to ~/flows and open the copy" }
+place = "left"

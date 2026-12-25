@@ -17,7 +17,7 @@ group = "Stations"
 [[command]]
 id = "station.run"
 name = "run"
-args = "<station> [--port <n>] [--no-build] [--clean] [--time] [--var <k>=<v>] | <flow.psf> [--var <k>=<v>] [--results <file.pbr>] [--verbose]"
+args = "<station> [--port <n>] [--no-build] [--clean] [--time] [--run [--var <k>=<v>]] | <flow.psf> [--var <k>=<v>] [--results <file.pbr>] [--verbose]"
 desc = "Build if needed and start, in place of a station already on the port; a flow runs once, headless, --results writing its results"
 group = "Stations"
 

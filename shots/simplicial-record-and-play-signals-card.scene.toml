@@ -1,0 +1,45 @@
+version = 1
+app = "simplicial"
+name = "simplicial-record-and-play-signals-card"
+
+size = [1440, 1150]
+
+[shots]
+query = "?open={folder}/play-speed.psf"
+
+[shots.crop]
+on = { css = ".block-float" }
+pad = 22
+
+[open]
+launch = "simplicial"
+folder = "play"
+wait = { text = "Transfer function" }
+
+[[step]]
+dblclick = { text = "From series" }
+
+[[step]]
+sleep = 2
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "file", in = { css = ".block-float" } }
+place = "left"
+dx = -18
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "speed", in = { css = ".block-float" } }
+place = "left"
+dx = -18
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "interpolation" }
+place = "left"
+dx = -18
+dy = -70

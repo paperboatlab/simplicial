@@ -1,0 +1,83 @@
+version = 1
+size = [1440, 778]
+app = "simplicial"
+name = "simplicial-filling-sequence-result"
+
+[shots]
+query = "?open={folder}/bottle.psf"
+
+[shots.crop]
+on = [{ help = "simplicial.panel.flow" }, { help = "simplicial.panel.board" }]
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "bottle"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+click = { label = "Station and Flow side by side, the Board under them" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+click = { label = "Fit to view" }
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 3
+
+[[step]]
+click = { label = "Hold to switch on" }
+
+[[step]]
+eval = "new Promise((ok)=>{const t=setInterval(()=>{const b=document.querySelector('[data-help$=board]'); if(/\\bON\\b/.test(b.innerText)){clearInterval(t);ok(1);}},100);})"
+
+[[step]]
+sleep = 0.5
+
+[[step]]
+click = { label = "Hold to switch on" }
+
+[[step]]
+hover = { label = "Fit to view" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='[data-help$=run-controls],.react-flow__minimap{display:none !important}'; document.head.appendChild(s);})()"
+
+[[step]]
+sleep = 0.5
+
+[[step]]
+eval = "new Promise((ok)=>{const n=()=>/running/.test(document.querySelector('.react-flow__node[data-id=settle]').innerText); let was=n(); const t=setInterval(()=>{const now=n(); if(now&&!was){clearInterval(t); const b=[...document.querySelectorAll('button')].find(e=>/^Pause/.test(e.getAttribute('aria-label')||e.innerText.trim())); if(b){b.click();ok(1);} else ok('no pause: '+[...document.querySelectorAll('[data-help$=run-controls] button')].map(e=>e.getAttribute('aria-label')||e.innerText).join('|'));} was=now;},20);})"
+
+[[step]]
+sleep = 1
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "button", in = { help = "simplicial.panel.board" } }
+place = "bottom"
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = ".react-flow__node[data-id=pour]" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "live", in = { help = "simplicial.panel.board" } }
+place = "right"
+dx = 20
+
+[[mark]]
+kind = "number"
+n = 4
+on = { text = "Full", in = { help = "simplicial.panel.board" } }
+place = "bottom"
