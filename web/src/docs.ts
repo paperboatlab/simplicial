@@ -54,6 +54,10 @@ export const INTERFACE = [
   { id: "simplicial.dialog.server-gone", kind: "dialog", title: "Simplicial stopped" },
 ] as const satisfies readonly HelpEntry[];
 
+/** A built-in block's help id, by its type: on its page in the docs (`npm run docs:blocks` writes it there). A help id
+ *  has no `_` (the kit's HELP_ID, Malachite's too): `state_space` is `simplicial.block.state-space`. */
+export const blockHelp = (type: string) => `${APP}.block.${type.replaceAll("_", "-")}`;
+
 /** What F1 does, for its entry in Settings › Shortcuts and keys.json. */
 export const F1_DOES = "On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs";
 

@@ -574,6 +574,11 @@
       "title": "A run is in progress: restart the station when it ends"
     },
     {
+      "id": "simplicial.msg.module-behind",
+      "kind": "message",
+      "title": "The station still runs its old code: its code has changed since its module was built. Build it with {command}, then restart the station"
+    },
+    {
       "id": "simplicial.msg.no-missing-toolkit",
       "kind": "message",
       "title": "no start on that port is missing a toolkit"

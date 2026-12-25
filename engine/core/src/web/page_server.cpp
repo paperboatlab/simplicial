@@ -59,11 +59,16 @@ bool asks_for_html(const ix::HttpRequestPtr& request) {
 ix::HttpResponsePtr station_list(const Ask&) {
   nlohmann::json out = nlohmann::json::array();
   for (const auto& b : StationManager::list_running_stations()) {
-    out.push_back({{"name", b.domain.empty() ? b.engine : b.domain},
-                   {"engine", b.engine},
-                   {"domain", b.domain},
-                   {"port", b.port},
-                   {"url", b.ws_url.empty() ? "ws://localhost:" + std::to_string(b.port) : b.ws_url}});
+    json row = {{"name", b.domain.empty() ? b.engine : b.domain},
+                {"engine", b.engine},
+                {"domain", b.domain},
+                {"port", b.port},
+                {"url", b.ws_url.empty() ? "ws://localhost:" + std::to_string(b.port) : b.ws_url}};
+    // the station's own, from its station.toml: its hello says the version of the Simplicial that serves it
+    if (const fs::path dir = b.station_dir.empty() ? b.cwd : b.station_dir; b.domain != "scratchpad" && !dir.empty())
+      if (const auto manifest = StationManager::load_manifest(dir); manifest.has_manifest && !manifest.name.empty())
+        row["version"] = manifest.version;
+    out.push_back(std::move(row));
   }
   return respond(200, "application/json", out.dump());
 }

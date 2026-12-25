@@ -30,6 +30,7 @@
 #include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/station_manager.hpp"
+#include "mesh_files.hpp"
 #include "web/http.hpp"
 #include "web/live_lists.hpp"
 
@@ -93,6 +94,7 @@ struct Server::State {
   std::mutex mutex;  // never held while sending or waiting
   std::map<std::string, std::shared_ptr<Session>> sessions;  // by connection id; null while one is being made
   LiveLists live;  // Julix's variables, shared by every session
+  std::shared_ptr<MeshFiles> meshes = std::make_shared<MeshFiles>(station.dir);
   SharedRuns shared;  // the runs its connections watch: before nothing that a session needs as it ends
   std::unique_ptr<PackageWatch> packages;  // toolkits installed anywhere while it serves (paperboat#258)
   std::mutex ending_mutex;
@@ -218,16 +220,22 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
         std::lock_guard lock(s.mutex);
         s.sessions[id] = nullptr;  // its place, which a close takes away even while it is being made
       }
-      // sendText is thread-safe in IXWebSocket, so runs can send from their own thread.
+      // sending is thread-safe in IXWebSocket, so runs can send from their own thread.
       std::shared_ptr<Session> session(
           new Session(
-              s.pages(), [socket](const std::string& text) { socket->sendText(text); },
+              s.pages(),
+              [socket](const Session::Frame& frame) {
+                frame.binary ? socket->sendBinary(frame.bytes) : socket->sendText(frame.bytes);
+              },
               [&s, id](const json& variables, const std::string& label) { s.publish_remote(id, variables, label); },
               [&s] {
                 std::lock_guard lock(s.mutex);
                 return s.live.merged;
               },
-              {.runs = &s.shared, .connection = id, .person = person_of(msg->openInfo.headers, id)}),
+              {.runs = &s.shared,
+               .connection = id,
+               .person = person_of(msg->openInfo.headers, id),
+               .meshes = s.meshes}),
           [&s, id](Session* gone) { s.end(gone, id); });
       json remote_snapshot;
       std::string remote_label;

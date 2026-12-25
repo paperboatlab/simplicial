@@ -103,6 +103,11 @@ TEST_CASE("list ports: numbers join numbers and vectors, points join points, nei
   CHECK(why(numbers, {.id = "u", .broadcast = true}) == "ok");  // into an elementwise block: a map
   CHECK(why(numbers, {.id = "u", .type = "any"}) == "ok");
   CHECK(why(numbers, {.id = "in", .type = "step"}) == "joins a numbers port to a step port");
+  const auto matrix = tk::matrix_port("y");
+  CHECK(why(matrix, tk::matrix_port("a")) == "ok");
+  CHECK(why(matrix, {.id = "u", .type = "any"}) == "ok");
+  CHECK(why(matrix, {.id = "u"}) == "joins a matrix to a number's input");
+  CHECK(why(matrix, {.id = "u", .broadcast = true}) == "joins a matrix to a number's input");
   // A list's unit is every item's.
   CHECK(why(tk::numbers_port("y", "m"), tk::numbers_port("u", "m")) == "ok");
   CHECK(why(tk::numbers_port("y", "m"), tk::numbers_port("u", "rad")) == "carries m into a port in rad");

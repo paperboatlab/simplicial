@@ -816,6 +816,17 @@ export const MESSAGES = msg([
     fix: "Wait for the run to end or stop it, then choose Restart station again.",
   },
   {
+    id: "simplicial.msg.module-behind",
+    level: "error",
+    from: "server",
+    title:
+      "The station still runs its old code: its code has changed since its module was built. Build it with {command}, then restart the station",
+    params: { command: "paperboat module build" },
+    meaning:
+      "A C++ station runs from its module, station.wasm. main.cpp or a file under domain/ is another than the one the module was built from, and a restart starts the module that is there: it doesn't build one.",
+    fix: "Run the command in a terminal, then choose Restart station again. Closing the station and opening it again builds it too.",
+  },
+  {
     id: "simplicial.msg.no-missing-toolkit",
     level: "error",
     from: "server",

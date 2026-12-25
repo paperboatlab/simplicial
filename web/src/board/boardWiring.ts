@@ -4,7 +4,7 @@ import { useMemo, type Dispatch, type SetStateAction } from "react";
 import { absolute } from "../flow/groups.ts";
 import { isBlock, makeWire, portsOf, type BlockNode, type FlowNode, type Wire } from "../flow/flowModel.ts";
 import type { Monitor } from "./boardLayout.ts";
-import type { BlockDef, Graph } from "../protocol.ts";
+import type { BlockDef, Graph, VectorComponent } from "../protocol.ts";
 import { instrumentMeta, type Sources, type TapPort } from "./host.ts";
 
 /** Every monitor block on the canvas, by id: its instrument kind, the size and order its toolkit asks for, where it sits, what feeds it. */
@@ -12,14 +12,13 @@ export function monitorsOf(nodes: FlowNode[], edges: Wire[]): Record<string, Mon
   const blocks = nodes.filter(isBlock);
   const sources = (n: BlockNode): Sources => {
     const out: Sources = {};
+    const shows = portsOf(n).outputs.at(0); // an instrument with outputs shows its first
     for (const e of edges) {
       if (e.target !== n.id || !e.targetHandle) continue;
       const src = blocks.find((m) => m.id === e.source);
       const port = src && portsOf(src).outputs.find((p) => p.id === e.sourceHandle);
-      out[e.targetHandle] = {
-        label: `${e.source}.${e.sourceHandle}`,
-        ...(port && port.unit ? { unit: port.unit } : {}),
-      };
+      const unit = (shows ?? port)?.unit;
+      out[e.targetHandle] = { label: `${e.source}.${e.sourceHandle}`, ...(unit ? { unit } : {}) };
     }
     return out;
   };
@@ -99,16 +98,28 @@ export function useBoardWiring(
   return { monitors, taps, tap };
 }
 
+/** What is wired into a monitor as its instrument takes it. A number that the monitor computed (its sample brings
+ *  `components`) has the unit named there, or none: not its source's. */
+export const sourcesOf = (m: Monitor, value: unknown, components?: VectorComponent[]): Sources =>
+  typeof value === "number" && components
+    ? Object.fromEntries(
+        Object.entries(m.sources ?? {}).map(([input, s]) => [input, { ...s, unit: components[0]?.unit }]),
+      )
+    : (m.sources ?? {});
+
 /** What the Board's head shows while its drawer is hidden (Commander): the latest number of the first four monitors
  *  with one input, each with its unit, if its source has one. */
 export const readoutsOf = (
   monitors: Record<string, Monitor>,
   latest: Record<string, number | string | number[]>,
+  components: Record<string, VectorComponent[]> = {},
 ): (readonly [string, number, string | undefined])[] =>
   Object.keys(monitors)
     .flatMap((k) => {
       const v = latest[k],
         m = monitors[k];
-      return typeof v === "number" && m.inputs?.length === 1 ? [[k, v, m.sources?.[m.inputs[0]]?.unit] as const] : []; // one input: one reading
+      return typeof v === "number" && m.inputs?.length === 1
+        ? [[k, v, sourcesOf(m, v, components[k])[m.inputs[0]]?.unit] as const]
+        : []; // one input: one reading
     })
     .slice(0, 4);

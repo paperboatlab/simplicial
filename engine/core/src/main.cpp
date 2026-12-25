@@ -24,6 +24,7 @@
 #endif
 
 #include "paperboat/core/server.hpp"
+#include "paperboat/core/flow_subsystems.hpp"
 #include "paperboat/core/record.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/series_file.hpp"
@@ -167,11 +168,15 @@ void exec_remembered_args() {
     args = g_restart_args;
   }
   if (args.empty()) return;
-  // the same server, started again: it keeps its id (server_id), so its pages carry on with it
+  // The same server, started again: it keeps its id (server_id), so its pages carry on with it. A restart is a person's
+  // own, also of a station that a flow's opening started: its code runs as it is now (kStartEnv).
+  const bool loads_code = std::getenv(kStartEnv) != nullptr;
 #if defined(_WIN32)
   _putenv_s(kServerIdEnv, server_id().c_str());
+  if (loads_code) _putenv_s(kStartEnv, "asked");
 #else
   setenv(kServerIdEnv, server_id().c_str(), 1);
+  if (loads_code) setenv(kStartEnv, "asked", 1);
 #endif
 #if defined(_WIN32)
   // The CLI keeps its station in a kill-on-close job: a process started here would die with the
@@ -242,6 +247,7 @@ Options parse_options(int argc, char** argv, int default_port) {
       options.vars.emplace_back(setting.substr(0, eq), setting.substr(eq + 1));
     } else if (arg == "--duration" && i + 1 < argc) {
       options.duration = std::stod(argv[++i]);
+      if (!(*options.duration > 0)) throw std::invalid_argument("--duration takes a length above 0 s");
     } else if (arg == "--psf" && i + 1 < argc) {
       options.psf = argv[++i];
     } else {
@@ -302,8 +308,10 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
     out.flush();
     return "failed";
   }
-  // The flow file's starter (#253), with --var over its variables.
-  FlowStart start = page.flow_start(info.initial_psf);
+  // The flow file's starter (#253), its subsystems read in, with --var over its variables.
+  std::vector<std::string> left_out;
+  FlowStart start = page.flow_start(with_subsystems(info.initial_psf, page.initial_flow, left_out));
+  start.misfits.insert(start.misfits.end(), left_out.begin(), left_out.end());
   json graph = std::move(start.graph);
   json station_objects = std::move(start.station);
   json variables = set_variables(std::move(start.variables), vars);
@@ -352,6 +360,7 @@ std::string run_starter(Page& page, std::ostream& out, const std::vector<std::pa
       try {
         given.toolkit_root = toolkit::find_repo_root(info.dir);
         given.toolkits = json::parse(toolkit::toolkits_json(toolkit::list_toolkits(given.toolkit_root, info.dir)));
+        given.uses = toolkits_used(toolkit_types(page.hello().catalog), graph, station_objects);
       } catch (...) {
         // the results are still worth keeping without them
       }
