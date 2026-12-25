@@ -1,0 +1,59 @@
+version = 1
+app = "simplicial"
+name = "simplicial-save-results"
+
+[shots]
+query = "?open={folder}/motor-speed.psf"
+
+[shots.crop]
+on = { label = "Save results" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "flows"
+wait = { text = "Transfer function" }
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 4
+
+[[step]]
+press = "Control+Alt+s"
+
+[[step]]
+sleep = 2
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "Name", in = { label = "Save results" } }
+place = "top-left"
+dx = 62
+dy = 8
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "Every monitor", in = { label = "Save results" } }
+place = "top-left"
+dx = 108
+dy = 8
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "Parameters", in = { label = "Save results" } }
+place = "top-left"
+dx = 98
+dy = 8
+
+[[mark]]
+kind = "number"
+n = 4
+on = { text = "Carries", in = { label = "Save results" } }
+place = "top-left"
+dx = 72
+dy = 8

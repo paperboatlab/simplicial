@@ -1,0 +1,71 @@
+version = 1
+app = "simplicial"
+name = "simplicial-change-run-settings-dialog"
+size = [1440, 1300]
+
+[shots]
+query = "?open={folder}/motor-speed.psf"
+
+[shots.crop]
+on = { css = "[role=dialog]" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "flows"
+wait = { text = "Transfer function" }
+
+[[step]]
+hover = { label = "Run controls (Ctrl .)" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Run settings: the solver and the clock step" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Solver" }
+
+[[step]]
+sleep = 0.5
+
+[[step]]
+click = { text = "RK45" }
+
+[[step]]
+sleep = 1.5
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "Time" }
+place = "top-left"
+dx = 52
+dy = 8
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "Output" }
+place = "top-left"
+dx = 64
+dy = 8
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "Solver", nth = 1 }
+place = "top-left"
+dx = 64
+dy = 8
+
+[[mark]]
+kind = "number"
+n = 4
+on = { text = "Reset to the station's" }
+place = "right"
+dx = 18
