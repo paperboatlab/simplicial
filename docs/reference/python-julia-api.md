@@ -644,7 +644,7 @@ pb.register("shapes", Shapes, definition={"base": "object", "label": "Shapes"})
 
 ![A blue box, an orange sphere, a green cylinder, a red cone, a grey line and a pyramid whose colour goes from blue at the foot to yellow at the tip](../shots/simplicial-python-julia-api-shapes-light.webp)
 
-*One of each shape. The colours of the pyramid follow from its `values`.*
+*A box (1), a sphere (2), a cylinder (3), a cone (4), a line (5) and a mesh (6). The colours of the mesh follow from its `values`.*
 
 ## Files, packages and lifetime
 

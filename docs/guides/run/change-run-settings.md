@@ -8,17 +8,17 @@ Choose {menu}`Run > Run settings…`, or press the solver's name in the run cont
 
 *The solver decides which rows stand below it: RK45 takes tolerances, RK4 a number of sub-steps.*
 
-A change counts from the next run on; only the speed also changes a run that is going on. The flow keeps your settings in its file. **Reset to the station's** takes all of them back.
+A change counts from the next run on; only the speed also changes a run that is going on. The flow keeps your settings in its file. **Reset to the station's** (4) takes all of them back.
 
 ## Set the length and the clock step
 
-**Length** is the time a run covers. The key **∞** beside it makes a run that goes on until you stop it.
+**Length**, under **Time** (1), is the time a run covers. The key **∞** beside it makes a run that goes on until you stop it.
 
 **Clock step** is the time between two ticks of the run's clock. At each tick the blocks compute and the Scope takes a sample, so ten seconds at 0.01 s give 1001 points. A larger step is faster and gives a coarser curve. A controller or a filter that works with samples also behaves differently when the step changes, so give it the step it will have in reality.
 
 ## Choose a solver
 
-Between two ticks the solver follows the blocks that change all the time. How exactly it does so depends on the method:
+Between two ticks the solver follows the blocks that change all the time. How exactly it does so depends on the method that you choose under **Solver** (3):
 
 | Solver | When to take it |
 | --- | --- |
@@ -34,7 +34,7 @@ For RK45, CVODE and IDA, **Relative tolerance** and **Absolute tolerance** set t
 
 ## Draw a smoother curve
 
-RK45's few steps are exact, but a curve through 87 points has corners. **Refine** computes more points inside each step: with `4`, the Scope gets 345 of them. **Output step** gives points at even times instead, for example every 0.1 s, which is handy when the numbers go to a table. Both change what is drawn and saved, and neither changes what is computed.
+RK45's few steps are exact, but a curve through 87 points has corners. **Refine**, under **Output** (2), computes more points inside each step: with `4`, the Scope gets 345 of them. **Output step** gives points at even times instead, for example every 0.1 s, which is handy when the numbers go to a table. Both change what is drawn and saved, and neither changes what is computed.
 
 ![[guides/run/smoother.csv]]
 

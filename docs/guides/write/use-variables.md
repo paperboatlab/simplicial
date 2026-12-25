@@ -11,10 +11,10 @@ A *variable* is a named value that belongs to the flow. Give one to every number
 The PID of this loop has two gains. On the start page both were typed into the block. Here they become variables:
 
 1. In the **Variables** card at the right, press **Variable**. A new one appears, called *x*. ({kbd}`Ctrl Alt B` shows and hides the card.)
-2. Click the field **name**, type `kp` in place of *x* and press {kbd}`Enter`. Then click **value** and type `0.1`.
+2. Click the field **name** (1), type `kp` in place of *x* and press {kbd}`Enter`. Then click **value** and type `0.1`.
 3. Double-click the PID, click the value of **kp**, type `kp` and press {kbd}`Enter`.
 
-The param now shows the name in an outline, and the block's caption on the canvas says *kp* too. While you type, a list offers the variables that match. {kbd}`↓` in an empty field lists them all.
+The param now shows the name in an outline (4), and the block's caption on the canvas says *kp* too. While you type, a list offers the variables that match. {kbd}`↓` in an empty field lists them all.
 
 ![The Variables card with kp and ki, and a PID whose params show their names.](../../shots/simplicial-use-variables-card-light.webp)
 
@@ -24,7 +24,7 @@ Point at a variable in the card to see where it is used: its blocks get a ring. 
 
 ## Let one value follow another
 
-This controller works best when its integral gain is the proportional gain divided by the motor's slow time constant, 0.5 s. A formula keeps the two together. Add a second variable `ki`, switch it from **value** to **ƒ formula** and type `kp / 0.5`. The card shows the result, 0.2, and computes it again whenever `kp` changes.
+This controller works best when its integral gain is the proportional gain divided by the motor's slow time constant, 0.5 s. A formula keeps the two together. Add a second variable `ki`, switch it from **value** to **ƒ formula** (2) and type `kp / 0.5`. The card shows the result, 0.2, and computes it again whenever `kp` changes.
 
 A param takes a formula as well: `-u_max` as the lower limit of a PID saves you a variable for it.
 
@@ -39,7 +39,7 @@ Angles are in radians.
 
 ## Tune while it runs
 
-Open `kp` in the card and switch **tunable** on. Then press {kbd}`Ctrl R`. The flow runs in real time and without an end, so that you have time to turn the knob: the speed swings between 50 and −50 rad/s, and hardly overshoots.
+Open `kp` in the card and switch **tunable** (3) on. Then press {kbd}`Ctrl R`. The flow runs in real time and without an end, so that you have time to turn the knob: the speed swings between 50 and −50 rad/s, and hardly overshoots.
 
 Set `kp` to `0.4` while it runs. At the next jump the motor is faster and swings past its goal by a quarter of the jump. `ki` follows, because its formula uses `kp`. Try other values until you like what you see, and press {kbd}`Esc` to stop. The flow keeps the last value.
 

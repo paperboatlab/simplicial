@@ -8,7 +8,7 @@ You work in a *folder*, or in a *hub*. A hub is a folder that the Paperboat apps
 
 ![A list with two stations, their flows below them, and a flow with no station.](../../shots/simplicial-organise-open-light.webp)
 
-*In a hub, **Open file…** lists each station (1) with the flows made on it (2). **Folders** (3) shows the files where they lie.*
+*In a hub, **Open file…** lists each station (1) with the flows made on it (2). The switch (3) changes to **Folders**, which shows the files where they lie.*
 
 ## Topics
 

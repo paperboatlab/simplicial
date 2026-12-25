@@ -40,7 +40,7 @@ A station loads its blocks when it starts, so it has to start again:
 
 ![The Toolkits window with the toolkit optimization and the key Restart station.](../../shots/simplicial-install-toolkits-window-light.webp)
 
-*Installed toolkits have their version beside them, and a key that updates them when a newer one is out.*
+*An installed toolkit (2) has its version beside it, and a key that updates it when a newer one is out.*
 
 ## Toolkits that are built on your computer
 
@@ -66,7 +66,7 @@ problem: toolkit control is built on this computer, and CMake isn't here: sudo d
 
 ## Add, update and remove in Simplicial
 
-The Toolkits window can do the same without the Launcher. On the page **Add toolkits**, choose a version and press **Add**; the Console shows how far it is. This way always compiles the toolkit, also when its package has a finished plugin. On the page **Installed**, a toolkit with a newer release has a key that updates it, and ✕ removes it. A toolkit that you install in a terminal meanwhile is there as soon as you come back to the window.
+The Toolkits window can do the same without the Launcher, on its two pages (1). On **Add toolkits**, choose a version and press **Add**; the Console shows how far it is. This way always compiles the toolkit, also when its package has a finished plugin. On **Installed**, a toolkit with a newer release has a key that updates it, and ✕ removes it. Afterwards press **Restart station** (3), so that the station loads the change. A toolkit that you install in a terminal meanwhile is there as soon as you come back to the window.
 
 Remove a toolkit that came with a package by removing the package, for example with `paperboat package remove optimization`. If you have removed the toolkit alone, `paperboat package doctor --fix` puts it back.
 

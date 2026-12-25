@@ -6,7 +6,7 @@ This page uses a copy of the example 02 Cart-Pole. [[guides/write/open-an-exampl
 
 ![A cart with a leaning pole on a rail in 3D, and a card with six properties of the cart-pole, one marked with a dot.](../../shots/simplicial-edit-station-objects-properties-light.webp)
 
-*A click on the cart opens its properties (2). The dot (3) marks what your flow changed.*
+*A click on the cart opens its properties (2). The dot in the row of `theta0` (3) marks what your flow changed.*
 
 ## Change a property
 
@@ -26,11 +26,11 @@ A dot beside a property says that your flow changed it. Point at the dot to read
 
 The field of `pole_length` shows a name, because the property takes its value from a [[guides/write/use-variables|variable]]. Change it under **Variables**, where the blocks of the flow can use it too. You can give any property a variable in the same way as a param of a block.
 
-At the foot of the card is the block that stands for the object on the Flow. Its ports are how the wires reach the object: here `force` goes in, and the position and angle come out. **Show** takes you to it. A click on the empty scene closes the card.
+At the foot of the card is the block that stands for the object on the Flow. Its ports are how the wires reach the object: here `force` goes in, and the position and angle come out. **Show** (4) takes you to it. A click on the empty scene closes the card.
 
 ## Edit objects as cards
 
-Press **Graph** at the top right of the page to see the objects as cards instead of a scene. The properties are on the cards, and you edit them there. This helps when an object is small or hidden in 3D, and it works on a computer that can't draw 3D.
+Press **Graph** (1) at the top right of the page to see the objects as cards instead of a scene. The properties are on the cards, and you edit them there. This helps when an object is small or hidden in 3D, and it works on a computer that can't draw 3D.
 
 ## Join objects
 

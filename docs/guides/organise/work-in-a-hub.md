@@ -34,7 +34,7 @@ Press {kbd}`Ctrl O`. In a hub, each station stands in the list with the flows ma
 
 ![A list with two stations, their flows below them, and a flow with no station.](../../shots/simplicial-organise-open-light.webp)
 
-*In a hub, **Open file…** lists each station (1) with the flows made on it (2). **Folders** (3) shows the files where they lie.*
+*In a hub, **Open file…** lists each station (1) with the flows made on it (2). The switch (3) changes to **Folders**, which shows the files where they lie.*
 
 Flows of the scratchpad come first: they need no package. A flow whose station isn't in the hub stands at the end, under **No station**. **Folders** shows the files as they lie on the disk, and **Find…** searches both lists by name.
 

@@ -8,13 +8,13 @@ A results file keeps the signals of a run, and with them everything that led to 
 
 ## Save a run
 
-After a run, choose {menu}`Run > Save results…` or press {kbd}`Ctrl Alt S`. The dialog has a name for the file, inside the folder or hub of your window, and these rows:
+After a run, choose {menu}`Run > Save results…` or press {kbd}`Ctrl Alt S`. The dialog has a name for the file (1), inside the folder or hub of your window, and these rows:
 
 | Row | What it does |
 | --- | --- |
-| **Every monitor** | Saves the signals of all Scopes, Graphs, Displays and To series blocks. Switch it off to choose some of them |
-| **Parameters** | Adds the variables of the flow and the properties of the station's objects |
-| **Carries** | Says what every file holds: the flow as it ran, the run settings, the version of Simplicial and the time of the run |
+| **Every monitor** (2) | Saves the signals of all Scopes, Graphs, Displays and To series blocks. Switch it off to choose some of them |
+| **Parameters** (3) | Adds the variables of the flow and the properties of the station's objects |
+| **Carries** (4) | Says what every file holds: the flow as it ran, the run settings, the version of Simplicial and the time of the run |
 
 Press **Save**. Simplicial makes the folder `runs` if it isn't there, and asks before it replaces a file.
 

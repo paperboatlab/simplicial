@@ -30,8 +30,8 @@ A notification tells you when the station of the flow isn't in the hub. The flow
 
 | To go to | Press | Then |
 | --- | --- | --- |
-| A station that runs, or a package you had open lately | **Choose a station…** | Pick it in the list |
-| A station in a `.pst` file | **Open .pst…** | Pick the file |
+| A station that runs, or a package you had open lately | **Choose a station…** (2) | Pick it in the list |
+| A station in a `.pst` file | **Open .pst…**, beside it | Pick the file |
 | A station that is a folder of code | **Open folder…** | Pick the folder with its `station.toml` |
 
 The window asks about unsaved changes, then changes to that station. A package or a folder opens with its station page. A station that was running already opens with its starting flow.
