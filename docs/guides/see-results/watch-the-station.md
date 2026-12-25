@@ -8,6 +8,7 @@ This page uses the example 02 Cart-Pole. [[guides/write/open-an-example|Open an 
 > **Shows:** the Station page in 3D during a replay.
 > **State:** the example 02 Cart-Pole, run once; Navigator on the Station page, **3D** and **Grid** on; the replay paused at 1.6 s of 10 s; the scene zoomed in so that the rail fills about half of the width; the pointer on the run controls, so that they are open.
 > **Labels:** 1 3D and Graph, 2 Grid, 3 the cube, 4 the key that goes back to the first view, 5 the line of the replay
+> **Place:** here. Also in reference/interface.md, section *Station*, with the same caption.
 > **Crop:** the Station panel with the run controls.
 > **Alt:** A cart with a pole on a rail in a 3D scene, and the run controls with the replay at 1.6 s.
 > **Caption:** The cart at 1.6 s of the run, farthest from the middle of its rail.

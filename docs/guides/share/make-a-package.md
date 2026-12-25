@@ -16,6 +16,7 @@ The example makes the package `lab-blocks` from two files. `speed-controller.pss
 > **Shows:** the dialog that makes a package of two subsystems.
 > **State:** the hub **Furuta Lab** with `flows/speed-controller.pss` (beside the page *Reuse a subsystem*) and `flows/lead-filter.pss` (beside this page); both chosen in Show files; **Make a package from these…** chosen; the name `lab-blocks` typed; nothing else changed.
 > **Labels:** 1 what the files become, 2 what they need, 3 where the package goes
+> **Place:** here. Also in reference/interface.md, section *Make a package*, with the same caption.
 > **Crop:** the dialog.
 > **Alt:** The dialog Make a package with the name lab-blocks, two subsystem files, what they become, the toolkit control, a licence and a place.
 > **Caption:** Two files become two subsystems (1). One of them needs the toolkit `control` (2). The package goes into the hub (3).

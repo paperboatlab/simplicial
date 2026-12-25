@@ -1,257 +1,370 @@
 ---
-help: ["simplicial.page.start#station-page-at-start", "simplicial.panel.pages#page-rail", "simplicial.panel.station#station-panel", "simplicial.panel.flow#flow-panel", "simplicial.panel.board#board-panel", "simplicial.panel.variables#variables-card", "simplicial.panel.run-controls#run-controls", "simplicial.panel.example-banner#example-banner", "simplicial.panel.needs#subsystem-toolkit-notice", "simplicial.dialog.search#command-search", "simplicial.dialog.settings#settings-window", "simplicial.dialog.about#about-window", "simplicial.dialog.console#console", "simplicial.dialog.choose-station#choose-a-station", "simplicial.dialog.toolkits#toolkits-window", "simplicial.dialog.run-settings#run-settings-dialog", "simplicial.dialog.block-library#block-library", "simplicial.dialog.mask#subsystem-parameters", "simplicial.dialog.open#open-a-flow-or-a-station", "simplicial.dialog.open-from-hub#open-from-the-hub", "simplicial.dialog.save-to-hub#save-in-the-hub", "simplicial.dialog.open-subsystem#place-or-find-a-subsystem-file", "simplicial.dialog.find-station#find-the-station", "simplicial.dialog.open-folder#open-folder", "simplicial.dialog.open-file#open-a-local-file", "simplicial.dialog.choose-folder#choose-a-folder", "simplicial.dialog.copy-example#copy-the-example", "simplicial.dialog.example-offer#install-an-example-s-package", "simplicial.dialog.make-package#make-a-package", "simplicial.dialog.app-switcher#app-switcher", "simplicial.dialog.unsaved#save-changes", "simplicial.dialog.flow-station#flow-and-station-notice", "simplicial.dialog.review#review-changes-that-do-not-fit", "simplicial.dialog.server-gone#simplicial-stopped"]
+help: ["simplicial.page.start#start", "simplicial.panel.pages#pages", "simplicial.panel.station#station", "simplicial.panel.flow#flow", "simplicial.panel.board#board", "simplicial.panel.variables#variables", "simplicial.panel.run-controls#run-controls", "simplicial.panel.example-banner#example-banner", "simplicial.panel.needs#what-a-subsystem-needs", "simplicial.dialog.search#search-ctrl-k", "simplicial.dialog.settings#settings", "simplicial.dialog.about#about-simplicial", "simplicial.dialog.console#console", "simplicial.dialog.choose-station#choose-a-station", "simplicial.dialog.toolkits#toolkits", "simplicial.dialog.run-settings#run-settings", "simplicial.dialog.block-library#block-library", "simplicial.dialog.mask#parameters-of-a-subsystem", "simplicial.dialog.open#open-a-flow-or-a-station", "simplicial.dialog.open-from-hub#open-from-a-hub", "simplicial.dialog.save-to-hub#save-in-a-hub", "simplicial.dialog.open-subsystem#place-a-subsystem-file", "simplicial.dialog.find-station#find-the-station", "simplicial.dialog.open-folder#type-a-path", "simplicial.dialog.open-file#type-a-path", "simplicial.dialog.choose-folder#type-a-path", "simplicial.dialog.copy-example#copy-an-example", "simplicial.dialog.example-offer#install-an-example", "simplicial.dialog.make-package#make-a-package", "simplicial.dialog.app-switcher#switch-app", "simplicial.dialog.unsaved#save-changes", "simplicial.dialog.flow-station#a-flow-and-its-station", "simplicial.dialog.review#changes-that-dont-fit", "simplicial.dialog.server-gone#simplicial-stopped"]
 ---
 
 # Interface
 
-Every panel, page and dialog, in the order you meet them. {kbd}`F1` in Simplicial opens the section of the one that has the focus.
+The window of Simplicial, part by part, and then its dialogs. {kbd}`F1` opens the section for the panel or the dialog you are in.
 
-> [!note] Picture: simplicial-interface-block-card
-> **Shows:** the card of a block, floating beside its plate.
-> **State:** `motor-speed.psf`; the PID double clicked, so that its card floats; the pointer nowhere.
-> **Labels:** 1 what the block is for, 2 a setting with its unit, 3 unfold, 4 the note
-> **Crop:** the PID and its card.
-> **Alt:** A small PID block and beside it a card with its settings.
-> **Caption:** A double click opens the card of a block.
+Much of the window is the same in every Paperboat app. The [Paperboat guide](pb:paperboat/reference/interface) describes those parts in full. Here they are short, with what Simplicial adds.
 
-## Station page at start
+> [!note] Picture: simplicial-interface-window
+> **Shows:** the whole window with all its parts.
+> **State:** the hub **Furuta Lab** with `stations/cart-pole.pst` and `flows/balance.psf` as on the page *Use the station page*; `balance.psf` open; the view **Commander**; run once; the run controls open; nothing selected.
+> **Labels:** 1 the menus, 2 the folder or hub, 3 the views, 4 the Console key, 5 the notifications, 6 the panels key, 7 the Station, 8 the Flow, 9 the Board, 10 the Variables, 11 the run controls
+> **Crop:** the whole window.
+> **Alt:** The Simplicial window with a cart-pole in 3D, its flow beside it, two plots below, and numbers at the parts.
+> **Caption:** The parts of the window in the view **Commander**. The sections below describe each of them.
 
-The page you see with no flow open. It names the station, or the **Scratchpad** when no station is used, and lists its flows.
+## The bar
 
-Where to find it: it opens with Simplicial, and {menu}`File > Close file` returns to it.
+The strip at the top of the window.
 
 | Part | What it does |
 | --- | --- |
-| Name, version and path | which station this window is on, and where its package is |
-| **Choose a station…** | switches station |
-| **Open .pst…** | opens a station package |
-| **New blank flow** ({kbd}`Ctrl N`) | starts a flow from the station's starting flow |
-| Blocks and signals | what the station provides |
-| **Flows on** the station | saved flows that use it, newest first; **Open** marks the one open elsewhere |
-| **Import a flow…** | in a hub: brings in a `.psf` file from your computer |
-| **Open folder…**, **Open file…**, **Connect to a hub…** | open somewhere to work |
-| **Folders**, **Hubs**, **Files** | what you opened last; with nothing yet, *Nothing opened yet: what you open shows here.* |
+| **File**, **Edit**, **View**, **Run**, **Help** | The menus. [[reference/commands\|Commands]] lists every entry. A grey one says why you can't use it now |
+| The sign of the folder or hub | For a folder, a menu to open another one or to close it. For a hub, the list of your hubs |
+| The name of the folder or hub | Shows its [files](#show-files), as {kbd}`Ctrl Shift E` does |
+| **Navigator**, **Commander**, **Lookout** | The three [views](#views) |
+| Discs with letters | In a [[guides/share/work-in-a-shared-hub\|shared hub]], the people who are in it. A click lists them with the flow that each has open, and says since when somebody is disconnected. Click one to open the same flow |
+| **Console** | Shows and hides the [Console](#console). A red number counts its errors |
+| **Notifications** | What happened, the newest first, with the keys that each message had. A red dot means that something failed |
+| **Panels** | Shows and hides the panels of the view |
 
-## Page rail
+A window that is too narrow for all of this folds the menus into one key and shows the views as pictures.
 
-The rail at the left with the three pages: **Station** ({kbd}`Alt 1`), **Flow** ({kbd}`Alt 2`) and **Board** ({kbd}`Alt 3`). The Board shows *live* while a run is going. Station is greyed when the window has no station. In a narrow window the rail is a bar at the bottom.
+## Views
 
-## Station panel
+A view says which panels you see. Choose one in the bar or in the **View** menu, or press {kbd}`Alt M` for the next one.
 
-The station's objects, in 3D or as a graph.
-
-| Control | What it does |
+| View | What you see |
 | --- | --- |
-| **3D** / **Graph** | how the objects are shown |
-| **Grid** | shows or hides the floor grid, in 3D |
-| Object properties | click an object; a dot marks a value the flow changed, and pressing it puts the station's back |
+| **Navigator** | One page at a time: the Station, the Flow or the Board |
+| **Commander** | The Station and the Flow side by side, with the Board under them. {kbd}`Ctrl J` hides and shows the Board |
+| **Lookout** | The Board in the middle, with the Station and the Flow at its sides |
 
-A station with no objects shows *No station objects: this station draws its scene from code*. See [[guides/write/edit-station-objects|Edit station objects]].
+A station without a Station page, such as the scratchpad, leaves its place to the others. {kbd}`Ctrl Shift F` is the *focus mode*: it hides all panels at the sides and brings them back.
 
-## Flow panel
+In a small window, panels at the sides fold to bars, the one you opened last stays longest, and in Navigator the pages move to the foot.
 
-The canvas with the blocks and wires.
+## Pages
 
-| Control | What it does |
+The three keys at the left edge in **Navigator**: **Station** ({kbd}`Alt 1`), **Flow** ({kbd}`Alt 2`) and **Board** ({kbd}`Alt 3`). A dot on **Board** says that a flow runs. **Station** is grey when the station has no page of its own.
+
+## Start
+
+The page you see while no flow is open. It describes the [[concepts/flows-and-stations|station]] of the window and lists what you can open. {menu}`File > Close file` brings you here.
+
+| Part | What it does |
 | --- | --- |
-| **Add block** | opens the Block library |
-| **Arrange** | lays the blocks out from left to right along their wires |
-| **Edit live** | opens the flow for editing with others; see [[guides/share/edit-a-flow-together\|Edit a flow together]] |
-| Canvas tools | **Gestures** (`?`), zoom out, zoom in, fit to view |
-| Minimap | a small map of the whole flow; on or off in [[reference/settings\|Settings]] |
+| The name at the top | The station, its version, and the package it came from |
+| **Choose a station…** | Goes to another station: [Choose a station](#choose-a-station) |
+| **Open .pst…** | Opens a station from its file |
+| **New blank flow** ({kbd}`Ctrl N`) | Makes a flow from the starting flow of the station |
+| **Blocks**, **Signals** | What the station adds to the built-in blocks. The scratchpad shows its **Toolkits** |
+| **Open folder…**, **Open file…**, **Connect to a hub…** | Opens another place to work in |
+| **Flows on** the station | The flows of the folder or hub that were made on it, the newest first. **Open** marks the one that this window has open |
+| **Import a flow…** | Copies a flow from your computer into the hub. The key is there in a hub |
+| **Folders**, **Hubs**, **Files** | What you opened last, in any Paperboat app |
 
-The panel's head names the flow file. A dot after the name means there are changes not saved.
+Task: [[guides/organise/use-the-station-page|Use the station page]].
 
-## Board panel
+## Station
 
-Instruments and controls of a run. A monitor block on the Flow puts its instrument here, and a run fills it. See [[guides/see-results/use-the-board|Use the Board]].
+The machine that the flow works on, in 3D or as a graph of its objects.
 
-## Variables card
+| Part | What it does |
+| --- | --- |
+| **3D**, **Graph** | The scene, or a card for each object with wires between the ones that are joined |
+| **Grid** | Shows and hides the grid on the floor |
+| The scene | Drag to turn it, turn the wheel to come closer. The cube in the corner looks at it from one side, and the key beside the cube goes back to the first view |
+| An object, after a click | Shows its properties. A dot marks a value that the flow has changed; click the dot to take the station's value again |
+| **Show**, under the properties | Goes to the block of the object on the Flow |
 
-The values that blocks and objects share. The same card serves the Station and the Flow.
+A station can also draw its scene in its own code, without objects. The Graph then says *No station objects: this station draws its scene from code*. Tasks: [[guides/see-results/watch-the-station|Watch the station]], [[guides/write/edit-station-objects|Change the station's objects]].
 
-Where to find it: {kbd}`Ctrl Alt B`. See [[guides/write/use-variables|Use variables]].
+## Flow
 
-| Field | Values | Meaning |
-| --- | --- | --- |
-| name | a name not yet used | what settings refer to |
-| type | number, boolean, matrix, enum and others | the kind of value |
-| Value or formula | a value, or a formula such as `kp / 5` | number and boolean only for formulas |
-| options | a list | the choices of an enum |
-| unit | text such as `m` | number only |
-| tunable | on or off | it can change during a run |
+The canvas with the blocks and wires. Its head has the name of the file, with a dot while something isn't saved, and the number of blocks and wires.
 
-**From Julix** lists the variables of a running Julix session, read-only.
+| Part | What it does |
+| --- | --- |
+| **Edit live** | Opens the flow for [[guides/share/edit-a-flow-together\|editing together]]. Then the key says how it goes, for example **Live · saved** |
+| **Arrange** | Lines the blocks up along their wires, from left to right |
+| **Add block** | Opens the [Block library](#block-library) |
+| **Flow › …** at the top left | Inside a [[guides/write/group-blocks\|subsystem or a story]]: the way back out. Click a name to go there; the last one is a field that renames the group |
+| **?** at the bottom left | Lists what the mouse and the keys do on the canvas |
+| **−**, **+**, fit | Zoom out, zoom in, show the whole flow |
+| The small map | The whole flow in the corner, in Navigator. Drag in it to move the view. The [[reference/settings\|Settings]] can hide it |
+
+The plate above two or more selected things has **Comment**, **Group** and **Delete**: [[guides/write/select-and-arrange|Select and arrange blocks]].
+
+### The card of a block
+
+Most blocks are small plates with a picture. A double-click opens the card of the block over the plate, and {kbd}`Esc` closes it.
+
+> [!note] Picture: simplicial-interface-block-card
+> **Shows:** the card of a block, open over its plate.
+> **State:** `tune-live.psf` (beside [[guides/write/use-variables]]) open; `kp` of the PID bound to the variable `kp`; the PID double-clicked, so that its card stands open; the name `kp` in the param clicked, so that the line with **Show** and **Unbind** is there.
+> **Labels:** 1 the note, 2 the kind of the block, 3 unfold, 4 a param, 5 a param that takes a variable
+> **Crop:** the PID and its card.
+> **Alt:** The card of a PID with its params, one of them with the name of a variable.
+> **Caption:** The card of a PID. Its `kp` takes the value of a variable (5).
+
+| Part | What it does |
+| --- | --- |
+| The note | Opens a field for notes. The key is dark when there is one |
+| The kind | What the block is: *source*, *fn* for a function, *monitor*, *step*, *linked* for the block of a station object. It also says *running*, *missing*, *// commented* or *// bypass* |
+| **unfold**, **fold** | Puts the card on the canvas in place of the plate, and back. Blocks that it would cover move aside |
+| A param | Its name, its value and its unit. Type a number, the name of a variable, or a formula |
+| The name of a variable in a param | Click it for two keys: **Show** goes to the variable, and **Unbind** keeps its value and lets it go |
+
+## Board
+
+The instruments of the flow: its plots, numbers, lamps and switches. A block such as a [[reference/blocks/board/scope|Scope]] puts its instrument here.
+
+| Part | What it does |
+| --- | --- |
+| **Arrange**, **Done** | Lets you move and size the instruments, and add frames, texts and tabs |
+| The tabs | The pages of a Board that has several |
+| The keys under a plot | Move, zoom, measure, grid, and a menu {menu}`⋯` with the rest. [[reference/shortcuts#scope\|Keyboard shortcuts]] lists their keys |
+
+Tasks: [[guides/see-results/use-the-board|Arrange the Board]], [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]].
+
+## Variables
+
+The named values of the flow, at the right of the window. {kbd}`Ctrl Alt B` shows and hides the card. The Station and the Flow share it.
+
+| Part | What it does |
+| --- | --- |
+| **Variable** | Adds one, called *x* until you name it |
+| A row | The name, the type and the value. Point at it, and the blocks that use it get a ring. Click it for its fields |
+| **name** | What params and formulas call it |
+| **type** | **number**, **boolean**, **text**, **enum** or **matrix** |
+| **value**, **ƒ formula** | A fixed value, or one computed from other variables, such as `kp / 0.5` |
+| **unit** | Shown behind the value of a number |
+| **options** | The words of an **enum** |
+| **tunable** | Lets you change the value during a run |
+| **Remove** | Deletes the variable |
+| **Reset to the station's** | For a variable that the station brings: takes back what the flow changed |
+| **From Julix** | The variables of the [[with-other-apps\|session in Julix]]. You can use them, and not change them here |
+
+Task: [[guides/write/use-variables|Use variables]].
 
 ## Run controls
 
-The control at the top of the window that starts, stops and replays runs.
-
-Where to find it: always in the window; {kbd}`Ctrl .` opens it.
+They start and stop a run and play it back. They stand at the foot of the window, folded to one line that says how the run is: *Run*, the time it has reached, a tick with its length, or *failed*. Point at them, or press {kbd}`Ctrl .`, and they open.
 
 | Part | What it does |
 | --- | --- |
-| **Run** / stop | {kbd}`Ctrl R` runs, {kbd}`Esc` cancels |
-| Run line | progress; after a run, the replay slider |
-| Speed | the speed of a run, or of the replay |
-| Solver and clock step | opens Run settings |
-| **Start station** | shown while a station waits for you to start it |
-| **More** | run length, **Run until cancelled**, speed, loop the replay, Run settings…, Save results… |
+| **Run**, **Stop** | {kbd}`Ctrl R` runs the flow, {kbd}`Esc` stops it. Point at a grey **Run** to read why it can't run |
+| The play key | Plays the last run back, or pauses |
+| The time and the line | How far the run is. After it, the moment you look at: drag the point to another one |
+| The speed | Of the next run, of the one that goes, or of the replay. **max** is as fast as the computer can, **1×** is real time |
+| The solver and the clock step, such as **RK4 · dt 0.01 s** | Opens the [run settings](#run-settings) |
+| {menu}`⋮` | The length after **for**, **∞** for a run until you stop it, **Loop the replay**, **Run settings…** and **Save results…** |
 
-See [[guides/run/run-and-replay|Run and replay]].
+Sometimes there is more to see:
 
-## Example banner
+| What you see | What it means |
+| --- | --- |
+| *starts with your first run* | The station waits for you. Click it to start the station without a run |
+| *native* | The station runs outside a WebAssembly module. The menu {menu}`⋮` says why |
+| A disc on the line | Somebody else in the shared hub started this run |
+| *after*, and **Queued · Cancel** | Your run waits until theirs has ended |
 
-The line at the top of a window that shows an example. An example is read-only. Run it as it is, or press **copy it to** *folder* to make a copy that is yours. See [[guides/write/open-an-example|Open an example]].
-
-## Subsystem toolkit notice
-
-A notice for a subsystem file that needs toolkits you do not have, or other versions of them. It lists each toolkit, with a key to install the one asked for. **Details** puts what the install said in the Console. See [[guides/write/save-a-subsystem|Save and reuse a subsystem]].
-
-## Command search
-
-Finds commands, blocks, variables, stations and examples by name.
-
-Where to find it: {kbd}`Ctrl K`, or {menu}`View > Command search…`.
-
-## Settings window
-
-Where to find it: {menu}`File > Settings…` ({kbd}`Ctrl ,`). Pages: **General**, **Simplicial**, **Hub** (in a hub) and **Shortcuts**. A change applies at once. See [[reference/settings|Settings]].
-
-## About window
-
-Where to find it: {menu}`Help > About Simplicial`. It shows the version and the versions under it, **Copy version info**, **Check for updates**, the source and every library used, with its licence.
+Task: [[guides/run/run-and-replay|Run and replay a flow]].
 
 ## Console
 
-What the station and the app logged: what each block runs at, warnings and errors. Clicking a line that names a block shows that block.
+What the station and the window report: which clock each block runs on, why a run is live, and warnings and errors. {kbd}`` Ctrl ` `` opens it, and {kbd}`Esc` closes it.
 
-Where to find it: {kbd}`` Ctrl ` ``, or {menu}`View > Console`.
+Click the name of a block at the start of a line to see the block on the Flow. **Copy all** at the top copies every line, and a key at each line copies that one.
 
-## Choose a station
+## Show files
 
-Picks the station this window works on.
+The folder or hub as a tree, over the canvas. {kbd}`Ctrl Shift E` opens it. A click opens a flow or a station, and shows a file of another app. {kbd}`Ctrl` and {kbd}`Shift` with a click choose several files, for **Make a package from these…** in the menu of a right click. The menu {menu}`⋮` at the top closes all folders.
 
-Where to find it: {menu}`Run > Choose a station…`, or **Choose a station…** on the start page.
+Task: [[guides/organise/manage-files|Manage files]].
 
-The list holds the stations of this hub, or the stations on this machine and the ones you used. **Station address** takes a port, `host:port` or a `ws://` address. **Open .pst…** opens a station package.
+## While a station starts
 
-## Toolkits window
+The window shows the sign of Simplicial, and under it what it waits for: the station itself, Podman or Docker, or the download of Python or Julia. After a while it says *Taking longer than usual*.
 
-Installs and removes optional toolkits in the engine that serves the station.
+| Key | What it does |
+| --- | --- |
+| **Show log** | Opens the Console with what the start has printed |
+| **Start station** | For a station that [[concepts/trust-and-starting-stations\|waits for you]]: starts it |
+| **Retry** | Tries again after a start that failed |
+| **Install** and the name of a toolkit | Installs what the station needs, and starts it |
+| **Open without a station** | Shows the flow to look at. It can't run then |
 
-Where to find it: {menu}`Run > Toolkits…`, or **Toolkits…** in Settings. See [[guides/run/install-toolkits|Install a toolkit]].
+## Search (Ctrl K)
 
-Installed toolkits have an update key when a newer release is out, and a remove key, unless the station needs the toolkit. The registry lists the toolkits you can add. **Restart station** loads the new blocks.
+One field for everything Simplicial can do. {kbd}`Ctrl K` opens it. Type what you want in your own words: it finds commands, blocks, variables, stations, files and examples, and forgives a typo.
 
-## Run settings dialog
-
-How the next run goes: time, output and solver.
-
-Where to find it: {menu}`Run > Run settings…`, or the solver chip in the run controls. Every option is in [[reference/run-settings|Run settings]].
+{kbd}`↑` {kbd}`↓` choose a row and {kbd}`Enter` runs it, or adds the block. A grey row says why it can't run, and sometimes what has to come first, such as **First: Restart station** for the blocks of a toolkit that you have only just installed. [Search](pb:paperboat/reference/interface#search) in the Paperboat guide has the rest.
 
 ## Block library
 
-Every block the station offers, as cards under its toolkit.
-
-Where to find it: **Add block** on the Flow. `/` or a double click on the canvas opens a short search instead.
+Every block that the station offers, each as a card with its name, what it does, and its inputs and outputs. **Add block** on the Flow opens it.
 
 | Part | What it does |
 | --- | --- |
-| Toolkit list | **All**, **Built in**, the station's own blocks, then installed toolkits |
-| Search | looks in names, descriptions, ports and settings |
-| Card | name, kind, what it does, inputs → outputs |
-| **Subsystems** | subsystem files that packages hold |
-| **Not installed** | toolkits you can add, with their blocks |
+| The list at the left | **All**, or one toolkit: **Built in**, the ones of the station, the ones you installed, and the subsystems that came with packages |
+| The field | Searches names, descriptions, ports and params |
+| A card | Click it, or press {kbd}`Enter`, to add the block. Or drag it onto the canvas: into a wire, to a port, or beside another block |
+| *1 on the Flow* | How many of them the flow has already |
+| **Not installed** | Toolkits you can get, with the blocks they would bring. **Toolkits…** installs them |
 
-Arrows choose a card. {kbd}`Enter` or a click adds it. You can drag a card onto the canvas: on a wire it fits, it goes into the wire. {kbd}`Esc` closes.
+{kbd}`/`, or a double-click on the canvas, opens a small search in the same place, which is quicker when you know the name. Task: [[guides/write/add-and-wire-blocks|Add and wire blocks]].
 
-## Subsystem parameters
+## Parameters of a subsystem
 
-The parameters of a subsystem, its mask.
+Here you decide which params of the blocks inside a subsystem or a story appear on its card. **params** on the card opens the dialog.
 
-Where to find it: select a group, then the key for its parameters. A table holds **Name**, **Label**, **Default**, **Unit**, **Min**, **Max** and **Heading**. **Save as .pss** writes the subsystem as a file. See [[guides/write/save-a-subsystem|Save and reuse a subsystem]].
+| Part | What it does |
+| --- | --- |
+| The list at the left | The params of the blocks inside. Tick one to make it a parameter of the group |
+| **Name** | What the blocks inside call it |
+| **Label** | What stands on the card in place of the name |
+| **Default**, **Unit**, **Min**, **Max** | Its value until you give another, its unit and its limits |
+| **Heading** | Puts the parameters with the same heading under it on the card |
+| **Save as .pss** | Writes the subsystem into a file beside the flow |
+| **Expose**, **Use its value** | After a **Save as .pss** that wasn't possible: makes a variable from outside a parameter, or writes its value into the block |
+
+Task: [[guides/write/save-a-subsystem|Reuse a subsystem]].
+
+## What a subsystem needs
+
+A card over the Flow after you placed a subsystem whose toolkits you don't have, or have in another version. It lists them with the blocks that need them.
+
+| Key | What it does |
+| --- | --- |
+| **Install**, **Install all** | Gets the toolkits and restarts the station, after the run if one goes |
+| **Details** | Shows in the Console what the install said |
+| **Find in Packages…** | Opens the Launcher, where you can look for it yourself |
+| The cross | Hides the card until you open the flow again |
+
+## Run settings
+
+How long the next run takes, how often the blocks run, and which solver computes them. {menu}`Run > Run settings…` opens the dialog, and so does the solver in the run controls. Every setting stands in [[reference/run-settings|Run settings]]. Task: [[guides/run/change-run-settings|Change the run settings]].
+
+## Save results
+
+The dialog writes the last run into a results file, `.pbr`. {kbd}`Ctrl Alt S` opens it, and [[guides/see-results/save-results|Save results to a file]] explains its rows.
+
+## Toolkits
+
+This window gets you more blocks, and removes them. {menu}`Run > Toolkits…` opens it.
+
+| Part | What it does |
+| --- | --- |
+| The list of installed toolkits | Each with its version, a key to remove it, and one to update it when there is a newer one. A toolkit that the station needs can't be removed |
+| The list to choose from | The toolkits that Paperboat knows, with what they are for and their versions |
+| **Restart station** | Loads the new blocks. During a run it is grey |
+
+In a shared hub only the host can do this. Task: [[guides/run/install-toolkits|Install a toolkit]].
+
+## Choose a station
+
+Here you pick the station that the window works on. {menu}`Run > Choose a station…` opens the dialog, and it comes by itself when no station answers.
+
+| Part | What it does |
+| --- | --- |
+| The list | The stations that run on this computer, the ones you used, and the packages you opened lately. Click one to go to it |
+| The address | For any other: a port such as `51302`, `host:51302`, or `ws://host:51302`. **Open** goes there |
+| **Look again** | Searches once more, after you started a station |
+| **Open .pst…** | Opens a station from its file |
+
+In a shared hub the list has the stations of the hub, and no address.
+
+## Settings
+
+{menu}`File > Settings…` or {kbd}`Ctrl ,` opens them. A change counts at once.
+
+| Page | What is on it |
+| --- | --- |
+| **General** | Theme, text size and what else is the same in every app |
+| **Simplicial** | The station, its toolkits, the defaults of a run, and the small map |
+| **Hub** | In a hub: which one it is and where it lies |
+| **Shortcuts** | All keys |
+
+Every setting stands in [[reference/settings|Settings]].
+
+## About Simplicial
+
+{menu}`Help > About Simplicial` shows the version of Simplicial and of the engine that the station runs on. It looks for updates, and lists the libraries in Simplicial with their licences. **Copy version info** is what a report of a fault needs.
+
+## Example banner
+
+The line above the flow of an [[guides/write/open-an-example|example]]: *This example is read-only. Copy it to make changes.* Its key makes the copy.
+
+### Copy an example
+
+**Copy to** and the name of your folder makes the copy there. When the window came from no folder, the key says **Copy to a folder…** and asks for one. The copy opens in a new window.
+
+### Install an example
+
+Some examples in the search belong to packages that you don't have. When you choose one, the dialog says which package it is and what else it brings. **Install and open** gets it and opens the example.
 
 ## Open a flow or a station
 
-Asks what to open outside a hub: a local file, or a hub to connect to. Where to find it: {menu}`File > Open file…` ({kbd}`Ctrl O`).
+{kbd}`Ctrl O` outside a hub asks where the file is: **Open a local file…** shows the dialog of your system, and **Connect to a hub…** the list of your hubs.
 
-## Open from the hub
+### Open from a hub
 
-The file picker of a hub. **By station** shows each station package with its flows under it, and **No station** holds the rest. **Folders** shows the hub's tree. Where to find it: {menu}`File > Open file…` in a hub.
+In a hub, {kbd}`Ctrl O` lists what the hub has.
 
-## Save in the hub
+| Part | What it does |
+| --- | --- |
+| **Find…** | Shows only the files whose name fits |
+| **By station** | Each station with the flows that were made on it, and **No station** for the rest |
+| **Folders** | The folders of the hub |
+| The right side | A preview of the chosen flow, with its station |
 
-Asks where in the hub to write a flow. It also serves **Import a flow…**. Where to find it: {menu}`File > Save as…` ({kbd}`Ctrl Shift S`) in a hub.
+### Save in a hub
 
-## Place or find a subsystem file
+{kbd}`Ctrl Shift S` in a hub: choose a folder, type a name, and press **Save**. The key says **Replace** when there is such a file. **Import a flow…** uses the same dialog.
 
-Picks a `.pss` file, to place it on the Flow or to find one a flow links to. Where to find it: {menu}`Edit > Place a subsystem file…`.
+### Place a subsystem file
 
-## Find the station
+{menu}`Edit > Place a subsystem file…` picks a `.pss` file and puts it on the canvas. The same dialog comes when the file of a linked subsystem has moved: **Locate** on its card opens it.
 
-Picks the `.pst` of a flow whose station was not found. A package with another name asks before it is used. See [[guides/organise/open-a-flow-on-its-station|Open a flow on its station]].
+### Find the station
 
-## Open folder
+**Find the station…** in the question about [a flow and its station](#a-flow-and-its-station) opens this list, in a hub. Pick the `.pst` file of the flow's station. **All files** shows the other files too.
 
-Takes the path of a folder to work in, in a browser. A Paperboat window uses your system's dialog. Where to find it: {menu}`File > Open folder…` ({kbd}`Ctrl Shift O`).
+### Type a path
 
-## Open a local file
-
-Takes the path of a flow or station on this computer, in a browser. A Paperboat window uses your system's dialog.
-
-## Choose a folder
-
-Takes the path of a folder that a command needs, for example where to make a package.
-
-## Copy the example
-
-Takes the folder to copy an example into. It opens when the window has no folder of its own. The copy opens in a new window.
-
-## Install an example's package
-
-Opens for an example whose package is not installed. It says what the package adds. **Install and open** installs it and opens the example.
+In a browser tab, a page can't open the dialog of your system. **Open folder…**, **Open file…** and everything else that asks for a place show a field instead. Type the whole path, from `/` or `~`.
 
 ## Make a package
 
-Builds a package from subsystem files you chose in **Show files**. See [[guides/share/make-a-package|Make a package]].
+The dialog makes one file of several, for others to install. Choose the files in [Show files](#show-files), then **Make a package from these…** in the menu of the right click. Task: [[guides/share/make-a-package|Make a package]].
 
-## App switcher
+## Switch app
 
-The apps running on this folder or hub, and recent files. Where to find it: {kbd}`Alt A`.
+{kbd}`Alt A` lists the other apps that run on this folder or hub, and the files opened last in it. [Switch app](pb:paperboat/reference/interface#switch-app) in the Paperboat guide describes it, and [[with-other-apps|Work with other apps]] says what they are good for.
 
-## Save changes
+## Save changes?
 
-Asks before a flow with changes not saved is closed or replaced: **Save**, **Don't save** or **Cancel**. An empty untitled flow asks nothing.
+This question comes before a changed flow is closed or replaced. **Save** writes it first, **Don't save** drops the changes, and **Cancel** goes back to the flow.
 
-## Flow and station notice
+## A flow and its station
 
-Shown when a flow and a station do not match as expected, for example another station name or a moved file. Its keys offer the ways on. See [[guides/organise/open-a-flow-on-its-station|Open a flow on its station]].
+This question comes when you open a flow and its station is another one than the window's, can't be found, or isn't what the flow expects. It says what the matter is, and its keys are the ways on. [[guides/organise/open-a-flow-on-its-station|Open a flow on its station]] goes through them.
 
-## Review changes that do not fit
+## Changes that don't fit
 
-Lists the changes a flow holds that no longer fit its station, such as a variable that is gone. Each can be kept in the file, unused, or removed. Keys: **Keep**, **Remove**, **Cancel**.
+The dialog lists what the flow has changed on its station and the station no longer has, for example a property with a new name. **Keep** leaves the change in the file, where it does nothing until a version has a place for it again. **Remove** takes it out. **Apply** does what you chose.
 
 ## Simplicial stopped
 
-The window says **Simplicial stopped** when its server or its station's server is gone, or another session took its place. Keys: **Reload** and **Close window**. See [[troubleshooting|Troubleshooting]].
-
-## View modes
-
-| Mode | What shows |
-| --- | --- |
-| **Navigator** | one page at a time |
-| **Commander** | Station and Flow side by side, the Board under them; {kbd}`Ctrl J` shows or hides the Board |
-| **Lookout** | the Board fills the window, with Station and Flow at its sides |
-
-Where to find it: the view switch, the **View** menu, or {kbd}`Alt M` for the next mode. **Focus mode** ({kbd}`Ctrl Shift F`) folds every drawer, and the same key opens them again.
-
-## Narrow windows
-
-The pages keep at least 360 px: side panels that would squeeze them fold to slim bars, the last opened kept longest. Below 860 px the page rail moves to the bottom. The top bar folds step by step. The least width is 560 px.
+This message comes when the program behind the window has ended, or another one has taken its address. The window can't go on alone. **Reload** connects it again, and **Close window** closes it. Changes that you hadn't saved are offered when you open the folder again: [[guides/organise/open-and-save|Open and save flows]].
 
 ## See also
 
-- [[reference/shortcuts|Keyboard shortcuts]]
-- [[reference/commands|Commands]]
-- [[getting-started|Getting started]]
+- **Topics:** [[getting-started|Getting started]], [[guides/write/add-and-wire-blocks|Add and wire blocks]]
+- **Reference:** [[reference/commands|Commands]], [[reference/shortcuts|Keyboard shortcuts]], [[reference/settings|Settings]]
+- **Paperboat:** [Interface of every app](pb:paperboat/reference/interface)

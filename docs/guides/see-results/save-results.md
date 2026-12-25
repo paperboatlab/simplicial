@@ -6,6 +6,7 @@ A results file keeps the signals of a run, and with them everything that led to 
 > **Shows:** the Save results dialog with every monitor chosen.
 > **State:** `motor-speed.psf` (beside [[getting-started]]) in a folder called `flows`, run once; {menu}`Run > Save results…` open; the name `runs/motor-speed.pbr` as it is offered.
 > **Labels:** 1 the name of the file, 2 the signals it holds, 3 the variables, 4 what every file carries
+> **Place:** here. Also in reference/interface.md, section *Save results*, with the same caption.
 > **Crop:** the dialog.
 > **Alt:** A dialog with the name of a file, switches for what it holds, and the key Save.
 > **Caption:** Simplicial suggests the folder `runs` and the name of the flow.

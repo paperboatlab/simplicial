@@ -18,6 +18,7 @@ To look through all the blocks, press **Add block** at the top of the Flow. The 
 > **Shows:** the Block library with a search for a word that stands in the descriptions.
 > **State:** `motor-open-loop.psf` (beside this page) open; **Add block** pressed; `minimum` typed in the search field; **All** chosen at the left; the Saturation chosen.
 > **Labels:** 1 the toolkits, 2 the search, 3 a block with its ports
+> **Place:** here. Also in reference/interface.md, section *Block library*, with the same caption.
 > **Crop:** the dialog.
 > **Alt:** The Block library with a list of toolkits, a search field and the cards of the blocks found.
 > **Caption:** The Block library: the toolkits (1), the search (2) and a card with what the block does and its ports (3).

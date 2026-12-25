@@ -8,6 +8,7 @@ Choose {menu}`Run > Run settings…`, or press the solver's name in the run cont
 > **Shows:** the Run settings with the solver RK45 chosen, so that its tolerances show.
 > **State:** `motor-speed.psf` (beside [[getting-started]]); {menu}`Run > Run settings…` open; the solver RK45 chosen; nothing else changed.
 > **Labels:** 1 Time, 2 Output, 3 Solver, 4 Reset to the station's
+> **Place:** here. Also in reference/interface.md, section *Run settings*, with the same caption.
 > **Crop:** the dialog.
 > **Alt:** The Run settings with the sections Time, Output and Solver.
 > **Caption:** The solver decides which rows stand below it: RK45 takes tolerances, RK4 a number of sub-steps.

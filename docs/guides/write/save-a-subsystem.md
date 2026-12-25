@@ -24,6 +24,7 @@ A subsystem hides the params of its blocks. Decide which of them its user should
 > **Shows:** the dialog with the parameters of a subsystem.
 > **State:** `motor-subsystem.psf` (beside this page); the parameters of Speed controller open; `kp`, `ki` and `u_max` ticked at the left; labels *Proportional gain*, *Integral gain*, *Largest voltage*, default of `u_max` 24, unit V, Min 0 for all three; the path `speed-controller.pss` at the bottom.
 > **Labels:** 1 the params inside, 2 the subsystem's parameters, 3 the file
+> **Place:** here. Also in reference/interface.md, section *Parameters of a subsystem*, with the same caption.
 > **Crop:** the dialog.
 > **Alt:** A dialog with a list of params at the left and a table of three parameters at the right.
 > **Caption:** Tick a param inside the subsystem (1) to make it one of its parameters (2), then save the subsystem to a file (3).

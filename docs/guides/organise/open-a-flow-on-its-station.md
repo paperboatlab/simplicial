@@ -34,6 +34,7 @@ If there are several of that name, it takes the version the flow was made on, or
 > **Shows:** the question that comes when the station of a flow can't be found.
 > **State:** the hub **Furuta Lab** (stations and flows as in the table at the top of this page); `cart-pole.pst` moved out of the hub, no copy of it installed or running; `motor-speed.psf`, a flow on the scratchpad, open; then `swing-up.psf` opened with Ctrl O.
 > **Labels:** 1 the places Simplicial looked in, 2 Find the station…, 3 Open without a station
+> **Place:** here. Also in reference/interface.md, section *A flow and its station*, with the same caption.
 > **Crop:** the dialog.
 > **Alt:** A dialog that says Can't find cart-pole 0.2.0, with a list of four places and three buttons.
 > **Caption:** Simplicial says where it looked (1). Point to the station yourself (2), or look at the flow without it (3).

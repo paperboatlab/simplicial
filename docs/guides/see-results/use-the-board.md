@@ -39,6 +39,7 @@ Press **Arrange** at the top right of the Board, or choose {menu}`View > Arrange
 > **Shows:** the Board while you arrange it.
 > **State:** `heater.psf` after a run of about 15 s in which the switch was on for some seconds; **Arrange** pressed.
 > **Labels:** 1 the sizes of an instrument, 2 the corner you drag, 3 what you can add, 4 Done
+> **Place:** here. Also in reference/interface.md, section *Board*, with the same caption.
 > **Crop:** the Board panel down to the second row of empty cells.
 > **Alt:** The Board with a grid behind its instruments, a bar of things to add, and the key Done.
 > **Caption:** While you arrange, each instrument shows its sizes.
