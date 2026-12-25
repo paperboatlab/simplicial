@@ -171,11 +171,7 @@ export function Variables({
                     why={readOnly || (fixed(v) ? "Not tunable: it changes after the run" : v.note)}
                     error={error?.at === v.name ? error.text : undefined}
                     onOpen={() => setOpen(open === v.name ? null : v.name)}
-                    // The kit's row takes a press in a Select's menu, drawn in document.body, for one elsewhere, and folds
-                    // before the menu gets it. The kit is to repair that: this line goes with the next kit pin.
-                    onDismiss={() => {
-                      if (!document.querySelector(".select-float")) setOpen(null);
-                    }}
+                    onDismiss={() => setOpen(null)}
                     onHover={(on) => onHover(on ? v.name : null)}
                   >
                     <Editor
