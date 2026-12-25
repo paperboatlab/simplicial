@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <memory>
 #include <string>
@@ -375,6 +376,15 @@ TEST_CASE("Math Toolkit: Additions") {
     double v1 = get_or(n1->step(ctx, {}), "y");
     double v2 = get_or(n2->step(ctx, {}), "y");
     CHECK(v1 == v2);
+
+    // whole numbers only: a range without one says so, it doesn't give its lower end
+    const auto whole = [&](double lo, double hi) {
+      return get_or(num_t->make({{"min", lo}, {"max", hi}, {"integer", 1.0}, {"seed", 1.0}}, {})->step(ctx, {}), "y");
+    };
+    CHECK(whole(0.2, 1.8) == 1.0);
+    CHECK(whole(2.0, 2.0) == 2.0);
+    CHECK_THROWS_WITH(whole(0.2, 0.8), "random_number: integer is on, and no whole number lies between 0.2 and 0.8");
+    CHECK_THROWS_WITH(whole(0.5, 0.5), "random_number: integer is on, and no whole number lies between 0.5 and 0.5");
 
     const auto* bool_t = reg.find("math/random_boolean");
     REQUIRE(bool_t != nullptr);
