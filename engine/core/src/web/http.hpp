@@ -77,6 +77,16 @@ auto guarded_http(F f) {
       // a connection gets one answer, and the answer says so: a client that keeps connections would else send its next
       // request on one that is closing (#712)
       response->headers["Connection"] = "close";
+      // a body sent as it comes is made after this returns: an error there ends the answer before its end
+      if (response->stream)
+        response->stream = [stream = std::move(response->stream)](const auto& send) {
+          try {
+            return stream(send);
+          } catch (const std::exception& err) {
+            std::cerr << "an answer ended before its end: " << err.what() << std::endl;
+            return false;
+          }
+        };
     }
     return response;
   };

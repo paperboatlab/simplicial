@@ -85,8 +85,7 @@ export function SelectionDialog(p: Props) {
     ],
   };
   const nothing = p.kept === p.pickedNodes.length && p.pickedWires.length === 0;
-  const deleteWhy =
-    p.lock || (nothing ? "Linked blocks come from the station: remove their object on the Station" : "");
+  const deleteWhy = p.lock || (nothing ? "Linked blocks come from the station and stay with its objects" : "");
   const unfold = (m: "comment" | "group", label: string) => (
     <MenuKey size="sm" kind="quiet" menu={label} items={menus[m]} menuClassName="sel-pop">
       {label}

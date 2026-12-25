@@ -29,6 +29,7 @@
 #include "paperboat/toolkit/module_cache.hpp"  // sha256_hex
 #include "paperboat/core/executor.hpp"
 #include "paperboat/core/process.hpp"
+#include "paperboat/toolkit/installer.hpp"
 #include "rig.hpp"
 #include "received.hpp"
 #include "stand_in_paperboat.hpp"
@@ -732,6 +733,27 @@ edges = [{ from = ["c", "y"], to = ["k", "u"] }, { from = ["k", "y"], to = ["sho
   CHECK_NOTHROW(core::flow_start(catalog, psf));
 }
 
+TEST_CASE("a flow file with the blocks Constant took over is read with Constant in their place") {
+  static const auto catalog = tk::load_descriptor("domain = \"v\"\nimport = [\"base\", \"math\"]\n", tk::builtins());
+  const auto read = [](json nodes) {
+    return core::flow_start(catalog,
+                            {{"paperboat", 1}, {"flow", {{"nodes", std::move(nodes)}, {"edges", json::array()}}}})
+        .graph["nodes"];
+  };
+  const auto node = [](const char* id, const char* type, json params) {
+    return json{{"id", id}, {"type", type}, {"params", std::move(params)}};
+  };
+  const json now = {node("n", "constant", {{"value", 5}}),
+                    node("m", "constant", {{"form", "matrix"}, {"value", "1 2; 3 4"}}),
+                    node("t", "constant", {{"form", "text"}, {"value", "hi"}}),
+                    node("b", "constant", {{"form", "boolean"}, {"value", false}})};
+  CHECK(read({node("n", "constant", {{"value", 5}}), node("m", "matrix_constant", {{"values", "1 2; 3 4"}}),
+              node("t", "text", {{"value", "hi"}}), node("b", "boolean", {{"value", false}})}) == now);
+  CHECK(read(now) == now);
+  CHECK_THROWS_WITH(read(json::array({node("m", "matrix_constant", {{"rows", "1 2"}})})),
+                    ContainsSubstring("flow file: m (constant) has no parameter \"rows\""));
+}
+
 TEST_CASE("a flow whose node id isn't a string fails with a message, never an abort (#297)") {
   static const auto catalog = tk::load_descriptor(R"(domain = "v"
 import = ["base", "board"]
@@ -991,7 +1013,6 @@ struct Lengths final : tk::Block {
     const auto& words = static_cast<Words*>(ctx.state)->words;
     for (const auto& w : words) {
       out.push_back(static_cast<double>(w.size()));
-      ctx.progress(static_cast<double>(out.size()) / static_cast<double>(words.size()));
     }
     ctx.log("measured " + std::to_string(out.size()) + " words");
     return {{"y", out}};
@@ -1081,18 +1102,12 @@ edges = [{ from = ["l", "y"], to = ["t", "u"] }, { from = ["l", "y"], to = ["g",
   for (const auto& m : out.messages)
     if (m["type"] == "signal") plotted.push_back(m["v"]);
   CHECK(plotted == std::vector<double>{4, 6, 5});  // the list, by index
-  // Every block queued, then block by block, each running then done; a block's progress, throttled but always ending at 1.
+  // Every block queued, then block by block, each running then done.
   std::vector<std::string> states;
-  std::vector<double> progress;
-  for (const auto& m : out.messages) {
+  for (const auto& m : out.messages)
     if (m["type"] == "node.state") states.push_back(m["node"].get<std::string>() + ":" + m["state"].get<std::string>());
-    if (m["type"] == "node.progress" && m["node"] == "l") progress.push_back(m["fraction"]);
-  }
   CHECK(states == std::vector<std::string>{"l:queued", "t:queued", "g:queued", "l:running", "l:done", "t:running",
                                            "t:done", "g:running", "g:done"});
-  REQUIRE(progress.size() >= 2);
-  CHECK_THAT(progress.front(), WithinAbs(1.0 / 3, 1e-9));
-  CHECK(progress.back() == 1.0);
   const auto text = logs(out);
   CHECK(std::ranges::find(text, "total 15") != text.end());
   // What a block logs reaches the Console tagged with its id.
@@ -1709,7 +1724,7 @@ TEST_CASE("a delay gives its input from n clock steps ago, any value") {
 
 // It asked GitHub for each toolkit's releases first, one after another: with a slow connection the page stayed at
 // "Connecting to the station".
-TEST_CASE("a page's hello asks no repository for a toolkit's releases; toolkit.versions does") {
+TEST_CASE("a page's hello asks no repository for a toolkit's releases; toolkit.versions does, toolkits.list doesn't") {
   namespace fs = std::filesystem;
   const fs::path root = fs::temp_directory_path() / ("paperboat_hello_versions_" + std::to_string(::getpid()));
   std::error_code ec;
@@ -1761,6 +1776,25 @@ TEST_CASE("a page's hello asks no repository for a toolkit's releases; toolkit.v
   REQUIRE(status.is_object());
   CHECK(status["versions"] == json{"0.1.0"});
   CHECK(status["default"] == "0.1.0");
+
+  // installed in a terminal meanwhile, with no paperboatd to tell the station: `toolkits.list` finds it
+  sent.clear();
+  {
+    core::Session session(station, [&](const std::string& text) {
+      std::lock_guard lock(mutex);
+      receive(sent, text);
+    });
+    CHECK(abc("hello")["installed"] == false);
+    const fs::path here = tk::toolkit_dir(root, "abc");
+    fs::create_directories(here);
+    std::ofstream(here / "toolkit.toml") << "name = \"abc\"\nversion = \"0.1.0\"\n";
+    session.on_message(R"({"type": "toolkits.list"})");
+  }
+  const json now = abc("toolkits.status");
+  REQUIRE(now.is_object());
+  CHECK(now["installed"] == true);
+  CHECK(now["version"] == "0.1.0");
+  CHECK_FALSE(now.contains("versions"));
   fs::remove_all(root, ec);
 }
 
@@ -1845,7 +1879,7 @@ value = "5 6; 7 8"
 [graph]
 nodes = [
   { id = "read", type = "variable", params = { name = "M" } },
-  { id = "bound", type = "matrix_constant", params = { values = { var = "M" } } },
+  { id = "bound", type = "constant", params = { form = "matrix", value = { var = "M" } } },
   { id = "julix", type = "variable", params = { name = "A" } },
   { id = "det-read", type = "determinant" }, { id = "det-julix", type = "determinant" },
   { id = "see-read", type = "display" }, { id = "see-bound", type = "display" }, { id = "see-julix", type = "display" },
@@ -3007,7 +3041,7 @@ TEST_CASE("sample times propagate: inherited from the inputs, constants, discret
     REQUIRE(std::abs(g[i].second - (std::sin(2 * std::numbers::pi * g[i].first) + 6)) < 1e-9);
   }
   CHECK(run.logged(
-      "sample times: continuous, at rk45's steps: Sine, Sum; discrete, every 0.01 s (rk45's steps stop at each): Interval, Absolute; constant: Number, Gain"));
+      "sample times: continuous, at rk45's steps: Sine, Sum; discrete, every 0.01 s (rk45's steps stop at each): Interval, Absolute; constant: Constant, Gain"));
   // No continuous state, and the Interval's hits hold every step to the clock: no solver setting changes
   // anything (rk45 and Euler draw the same), so the run says so, as before (#116; #142 review).
   const auto finished = std::ranges::find_if(run.messages, [](const json& m) { return m["type"] == "run.finished"; });
@@ -3060,7 +3094,7 @@ TEST_CASE("a Step flow's signal blocks get sample times too, at the Step flow's 
                         {{"from", {"sine", "y"}}, {"to", {"g", "in"}}}}}};
   const auto run = sample_run(graph, {{"solver", "rk45"}});
   CHECK(run.times == json{{"sine", {{"kind", "continuous"}}}, {"k", {{"kind", "constant"}}}});
-  CHECK(run.logged("sample times, at the Step flow's clock (every 0.01 s): continuous: Sine; constant: Number"));
+  CHECK(run.logged("sample times, at the Step flow's clock (every 0.01 s): continuous: Sine; constant: Constant"));
   for (const auto& [t, v] : run.by_node.at("g"))
     REQUIRE(std::abs(t * 100 - std::round(t * 100)) < 1e-6);  // on the clock
 }
@@ -3396,7 +3430,7 @@ TEST_CASE("a discrete flow of its own rates steps from hit to hit (#126)") {
   CHECK(g.size() == 41);  // 0, 0.25, …, 10
   for (std::size_t i = 0; i < g.size(); ++i) REQUIRE(std::abs(g[i].first - 0.25 * static_cast<double>(i)) < 1e-9);
   CHECK(run.logged(
-      "sample times: discrete; discrete, every 0.25 s: Discrete PD; constant: Number (the run steps from hit to hit)"));
+      "sample times: discrete; discrete, every 0.25 s: Discrete PD; constant: Constant (the run steps from hit to hit)"));
 }
 
 TEST_CASE("a discrete block on the clock runs at the clock's hits only, beside another rate's (#155 review)") {

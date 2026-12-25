@@ -13,7 +13,7 @@ import {
   type SettingsIO,
   type Workspace,
 } from "@paperboatlab/ui/workspace";
-import type { FileEntry } from "@paperboatlab/ui/files";
+import type { FileEntry, FileOpReason, Stamp, TrashItem } from "@paperboatlab/ui/files";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import { offeredVersion, type Example } from "@paperboatlab/ui";
 import type { StationFlow, StationFlow0, SubsystemFile } from "./protocol.ts";
@@ -245,6 +245,25 @@ export async function writeFlow(r: Root, path: string, flow: StationFlow, before
     throw new UnconfirmedWrite(`The server did not confirm the save (HTTP ${response.status}).`);
   }
 }
+/** Why Files' Delete or a Restore was refused, as the kit's undo reads it: not allowed, gone, in the way, not in the trash. */
+const REASONS: Record<number, FileOpReason> = { 403: "refused", 404: "missing", 409: "taken", 410: "trash-gone" };
+async function askTrash(r: Root, step: string, body?: object) {
+  const answer = await served(`/__paperboat/hub/trash${step}${q(r)}`, body && page(body));
+  if (!answer.ok) throw Object.assign(await refusal(answer), { reason: REASONS[answer.status] });
+  return answer.json();
+}
+/** What is in the trash, newest first, and how long it keeps things in ms (null: until it is emptied). */
+export type TrashList = { list: TrashItem[]; keep: number | null };
+/** Files' Delete and the Trash (simplicial#604, engine/core/src/web/trash_routes.cpp), in the open hub or folder. */
+export const trashIn = (r: Root) => ({
+  list: (): Promise<TrashList> => askTrash(r, ""),
+  put: (path: string, expect?: Stamp): Promise<{ id: string; path: string; changed: boolean }> =>
+    askTrash(r, "", { path, expect }),
+  /** Back to `to`, else where it was; beside a file that took its name. */
+  restore: (id: string, to?: string): Promise<{ path: string; expect: Stamp }> => askTrash(r, "/restore", { id, to }),
+  purge: (id: string): Promise<unknown> => askTrash(r, "/delete", { id }),
+  empty: (): Promise<unknown> => askTrash(r, "/empty", {}),
+});
 /** Screenshot and annotate's Save (the kit's): an image or the scene into screenshots/, by the route a flow is
  *  written by (hub_routes.cpp takes only screenshots/<name>.webp, .png or .scene.toml there). */
 export const writeShot = async (r: Root, path: string, data: Blob) =>
@@ -329,7 +348,8 @@ async function waitInstall(id: number, name: string, onLine?: (line: string) => 
 }
 /** Make a package from these… (paperboat#259, #282): `paperboat package make` on files of the folder or hub the page
  *  works in (paths in it). A dry run says what it would do; the make goes into the hub's packages/ when the page works in
- *  a hub, else into `to`. A refusal throws the CLI's words. */
+ *  a hub, else into `to`. The server reads the toolkits its .pss files name and has the package say it needs them; the
+ *  answer's `needs` are those. A refusal throws the CLI's words. */
 export async function makePackage(body: {
   name: string;
   files: string[];
@@ -540,7 +560,14 @@ export const startStation = async (
         : `/__paperboat/station/start?${new URLSearchParams({ folder: root.folder, path: pst, sha256: digest })}`;
   }
   if (asked && !GUEST) url += "&asked=1";
-  const started = (await (await ask(url, page())).json()) as unknown;
+  const answer = await served(url, page());
+  // a guest's start goes to the share, which runs a station as WebAssembly only and answers any other with a bare 422
+  if (GUEST && answer.status === 422)
+    throw new Error(
+      "Guests can start only a C++ station packed with WebAssembly. Only the host can run this one, on their computer.",
+    );
+  if (!answer.ok) throw await refusal(answer);
+  const started = (await answer.json()) as unknown;
   return parseStartedStation(started, GUEST);
 };
 /** What the start of the station on `port` wrote (its build). */

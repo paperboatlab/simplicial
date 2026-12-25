@@ -1,9 +1,9 @@
 // The window's dialogs and which of them is open: About, Run settings, Choose a station, the block library, E4's review,
-// the Console window, Settings (on a page), the command search (or quick add at a point), and Toolkits (with the
+// the Trash, the Console window, Settings (on a page), the command search (or quick add at a point), and Toolkits (with the
 // toolkit the Board's Install… asked about). Pure; web/test/dialogsState.test.ts runs it.
 
 /** A dialog that is only open or shut. */
-export type Dialog = "about" | "runSettings" | "picker" | "library" | "review" | "console";
+export type Dialog = "about" | "runSettings" | "picker" | "library" | "review" | "trash" | "console";
 
 export type DialogsView = Record<Dialog, boolean> & {
   /** The page Settings is open on; null: shut. */
@@ -29,6 +29,7 @@ export const NO_DIALOGS: DialogsView = {
   picker: false,
   library: false,
   review: false,
+  trash: false,
   console: false,
   settings: null,
   search: null,

@@ -16,6 +16,7 @@
 
 #include "paperboat/core/examples.hpp"
 #include "paperboat/core/hubs.hpp"
+#include "paperboat/core/record.hpp"
 #include "paperboat/core/server.hpp"
 #include "paperboat/toolkit/variables.hpp"
 
@@ -63,6 +64,13 @@ struct PresenceWindow {
   std::int64_t lost_at_ms = 0;
   json canvas;
   Clock::time_point painted;
+  // The file it has open, as it was last seen there and when (its stamp keeps in the trash), and where that went
+  // (whereabouts): the trash entry that has it, and its new path when it came back from there under another name.
+  std::string had, seen;
+  json stamp;
+  std::string trash, moved;
+  int missed = 0;
+  Clock::time_point sought;
 };
 
 struct FlowRoom {
@@ -72,6 +80,7 @@ struct FlowRoom {
   int version = 0;
   std::deque<json> log;
   std::map<std::string, Clock::time_point> windows;
+  bool away = false;  // its file left its place: only the same one, back there, is this flow again
 };
 std::map<fs::path, FlowRoom> rooms;
 std::map<fs::path, std::map<std::string, PresenceWindow>> hub_windows;
@@ -164,6 +173,46 @@ bool touch_presence(const fs::path& root, const std::string& window, const Actor
   return true;
 }
 
+// `rel` is `path`, or in the folder `path`.
+bool in_path(const std::string& rel, const std::string& path) { return rel == path || rel.starts_with(path + "/"); }
+
+// Where the file a window has open went: {"trash": <the entry that has it>}, whichever app put it there, {"moved": <its
+// path now>} or {"lost": true}; null while that isn't known. Under workspace_lock.
+json whereabouts(PresenceWindow& w) {
+  if (!w.moved.empty()) return {{"moved", w.moved}};
+  const auto bin = trash_of(current_workspace, "");
+  std::error_code ec;
+  if (!w.trash.empty() && fs::exists(bin.dir() / w.trash / "trashed.json", ec)) return {{"trash", w.trash}};
+  const auto now = Clock::now();
+  // another program that saves by taking the file away and making it again leaves the place empty for a moment
+  if (++w.missed > 2 && now - w.sought < std::chrono::seconds(5)) return {{"lost", true}};
+  w.sought = now;
+  w.trash.clear();
+  for (const auto& entry : bin.list()) {  // the newest first
+    const std::string path = entry["path"], id = entry["id"];
+    if (!in_path(w.had, path)) continue;
+    json stamp;
+    try {
+      const fs::path held = bin.held(id);  // the file, or the folder it was in
+      stamp = paperboat::trash::stamp_of(w.had == path ? held : held / w.had.substr(path.size() + 1));
+    } catch (const std::exception&) {  // it has just left the trash, or can't be read
+    }
+    if (stamp.is_null()) continue;
+    // as it was seen; else the first that went after that: it was changed in between (a Save just before the Delete)
+    if (stamp == w.stamp || entry["time"].get<std::string>() >= w.seen) w.trash = id;
+    if (stamp == w.stamp) break;
+  }
+  if (!w.trash.empty()) return {{"trash", w.trash}};
+  return w.missed > 2 ? json{{"lost", true}} : json();
+}
+
+// A flow was written here: its windows' stamps are of the file as it is now.
+void written(const fs::path& root, const std::string& rel, const fs::path& file) {
+  if (const auto windows = hub_windows.find(root); windows != hub_windows.end())
+    for (auto& [id, w] : windows->second)
+      if (w.had == rel) w.stamp = paperboat::trash::stamp_of(file);
+}
+
 bool visible_flow(const fs::path& root, const std::string& rel, bool viewer_is_guest) {
   if (!rel.ends_with(".psf")) return false;
   std::error_code ec;
@@ -217,6 +266,7 @@ bool exact_shared_station(const fs::path& root, const std::string& flow, const j
 }
 
 bool named(const json& id) { return id.is_string() && id != ""; }
+bool point(const json& p) { return p.is_array() && p.size() == 2 && p[0].is_number() && p[1].is_number(); }
 
 // Keep the graph nested: extensions on it must never collide with file fields.
 json shared(const json& doc) {
@@ -455,11 +505,7 @@ bool valid_variables(const json& before, const json& after, const fs::path& root
   const auto& old = before.contains("variables") ? before["variables"] : empty;
   const auto& vars = after.contains("variables") ? after["variables"] : empty;
   if (!old.is_array() || !vars.is_array()) return false;
-  const auto& prev = before.at("flow");
-  const auto& flow = after.at("flow");
-  const bool same_groups = prev.contains("groups") == flow.contains("groups") &&
-                           (!prev.contains("groups") || prev["groups"] == flow["groups"]);
-  if (old == vars) return same_groups;
+  if (old == vars) return true;
   Names removed, names, added;
   for (const auto& v : old) {
     if (!v.contains("name") || !named(v["name"]) || !removed.insert(v["name"].get<std::string>()).second) return false;
@@ -475,7 +521,6 @@ bool valid_variables(const json& before, const json& after, const fs::path& root
     auto expected = before;
     return rename_variable(expected, *removed.begin(), *added.begin(), root, path) && expected == after;
   }
-  if (!same_groups) return false;
   // A station can supply other names absent from the file.
   for (const auto& name : removed) {
     auto check = after;
@@ -484,10 +529,40 @@ bool valid_variables(const json& before, const json& after, const fs::path& root
   return true;
 }
 
+// The subsystems, stories and frames as an edit leaves them: each block in one of them at most, and each of them in one
+// that is there, never in itself.
+bool valid_groups(const json& groups) {
+  std::map<std::string, std::string> parents;
+  Names owned;
+  for (const auto& group : groups) {
+    const auto kind = group.value("kind", json());
+    if (kind != "visual" && kind != "subsystem" && kind != "story") return false;
+    parents.emplace(group["id"].get<std::string>(), group.value("parent", ""));
+    if (group.contains("pos") && !point(group["pos"])) return false;
+    if (group.contains("values") && !group["values"].is_object()) return false;
+    if (group.contains("mask")) {
+      if (!group["mask"].is_array()) return false;
+      for (const auto& param : group["mask"])
+        if (!param.is_object() || !named(param.value("name", json()))) return false;
+    }
+    if (group.contains("source") && (!group["source"].is_object() || !named(group["source"].value("path", json()))))
+      return false;
+    for (const auto& id : group["nodes"])
+      if (!owned.insert(id.get<std::string>()).second) return false;
+  }
+  for (const auto& [id, parent] : parents) {
+    int depth = 0;
+    for (auto up = parent; !up.empty(); up = parents.at(up))
+      if (!parents.contains(up) || ++depth > 64) return false;
+  }
+  return true;
+}
+
 // Port types and exclusivity depend on the station's catalog (checked on
 // the page). Here guard the persistent identities, including linked ports
-// whose blocks are deliberately absent from the collapsed file.
-bool valid(const json& g) {
+// whose blocks are deliberately absent from the collapsed file. `before`:
+// the flow an edit was made on; groups it leaves alone are as the file has them.
+bool valid(const json& g, const json& before) {
   if (!g.is_object() || !g.contains("nodes") || !g["nodes"].is_array() || !g.contains("edges") ||
       !g["edges"].is_array())
     return false;
@@ -496,10 +571,7 @@ bool valid(const json& g) {
     if (!named(n.at("id")) || !ids.insert(n.at("id").get<std::string>()).second || !named(n.at("type")) ||
         (n.contains("params") && !n["params"].is_object()))
       return false;
-    if (n.contains("pos")) {
-      const auto& p = n["pos"];
-      if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) return false;
-    }
+    if (n.contains("pos") && !point(n["pos"])) return false;
   }
   if (g.contains("groups")) {
     if (!g["groups"].is_array()) return false;
@@ -509,6 +581,7 @@ bool valid(const json& g) {
       for (const auto& id : group.at("nodes"))
         if (!ids.contains(id.get<std::string>())) return false;
     }
+    if (g["groups"] != before.value("groups", json()) && !valid_groups(g["groups"])) return false;
   }
   const auto endpoint = [&](const json& pair) {
     if (!pair.is_array() || pair.size() != 2 || !named(pair[0]) || !named(pair[1])) return false;
@@ -525,7 +598,7 @@ bool valid(const json& g) {
     if (edge.contains("points")) {
       if (!edge["points"].is_array()) return false;
       for (const auto& p : edge["points"])
-        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) return false;
+        if (!point(p)) return false;
     }
   }
   return true;
@@ -545,7 +618,8 @@ void log_step(FlowRoom& room, json entry) {
 // window's is. False when it can't be one: it is no flow, or changes what each window has as it opened it.
 bool take_in(FlowRoom& room, const std::string& disk) try {
   json doc = json::parse(disk);
-  if (room.version == std::numeric_limits<int>::max() || doc.value("paperboat", 0) != 1 || !valid(doc.at("flow")) ||
+  if (room.version == std::numeric_limits<int>::max() || doc.value("paperboat", 0) != 1 ||
+      !valid(doc.at("flow"), room.document.at("flow")) ||
       doc["flow"].value("flow", json()) != room.document["flow"].value("flow", json()) ||
       header(doc) != header(room.document))
     return false;
@@ -566,7 +640,23 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
 
 bool editing_live(const fs::path& file) {
   expire();
-  return rooms.contains(file);
+  std::error_code ec;
+  return rooms.contains(file) && fs::exists(file, ec);  // one whose file went to the trash leaves its name free
+}
+
+void went_to_trash(const fs::path& root, const std::string& path, const std::string& id) {
+  for (auto& [file, room] : rooms)
+    if (in_path(file.lexically_relative(root).generic_string(), path)) room.away = true;
+  if (const auto windows = hub_windows.find(root); windows != hub_windows.end())
+    for (auto& [window, w] : windows->second)
+      if (in_path(w.had, path)) w.trash = id;
+}
+
+void came_back(const fs::path& root, const std::string& id, const std::string& from, const std::string& to) {
+  if (from == to) return;  // where it was: its windows find it there
+  if (const auto windows = hub_windows.find(root); windows != hub_windows.end())
+    for (auto& [window, w] : windows->second)
+      if (w.trash == id && in_path(w.had, from)) w.moved = to + w.had.substr(from.size());
 }
 
 ix::HttpResponsePtr live_flow(const Ask& a) {
@@ -657,16 +747,27 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
     return failure;
   };
   const auto disk = read_flow(root, file);
-  if (disk.empty()) return reply(404);
   auto it = rooms.find(file);
-  if (it != rooms.end() && it->second.bytes != disk && !take_in(it->second, disk)) {
+  std::error_code ec;
+  if (it != rooms.end() && fs::symlink_status(file, ec).type() == fs::file_type::not_found) {
+    // Its file is gone from its place (Delete in Files, here or in another app): nothing is written, and what its windows
+    // haven't sent waits in them. They keep the room, and go on in it when the file is back as it was.
+    it->second.away = true;
+    if (request.value("session", "") != it->second.session) return reply(404);
+    if (route == "leave") it->second.windows.erase(window);
+    else it->second.windows[window] = Clock::now();
+    return route == "leave" ? reply(200, {{"saved", true}}) : reply(410);
+  }
+  if (disk.empty()) return reply(404);
+  if (it != rooms.end() && it->second.bytes != disk && (it->second.away || !take_in(it->second, disk))) {
     rooms.erase(it);
     it = rooms.end();
   }
+  if (it != rooms.end()) it->second.away = false;
   if (it == rooms.end()) {
     if (route != "join" || request.contains("session")) return reply(412);
     auto doc = json::parse(disk, nullptr, false);
-    if (!doc.is_object() || doc.value("paperboat", 0) != 1 || !valid(doc.at("flow"))) return reply(422);
+    if (!doc.is_object() || doc.value("paperboat", 0) != 1 || !valid(doc.at("flow"), doc.at("flow"))) return reply(422);
     it = rooms.try_emplace(file).first;
     it->second.bytes = disk;
     it->second.document = std::move(doc);
@@ -718,6 +819,7 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
       if (auto failure = put(bytes, disk)) return failure;
       room.document = std::move(updated);
       room.bytes = std::move(bytes);
+      written(root, path, file);
     }
     return reply(200, {{"saved", true}});
   }
@@ -750,7 +852,8 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
       const auto& after = step.at("after");
       if (step.at("before") != *next || !after.contains("flow")) return reply(422);
       const auto& flow = after.at("flow");
-      if (!valid(flow) || flow.value("flow", json()) != graph.value("flow", json())) return reply(422);
+      if (!valid(flow, next->at("flow")) || flow.value("flow", json()) != graph.value("flow", json()))
+        return reply(422);
       if (!valid_variables(*next, after, root, path))
         return reply(
             422,
@@ -768,6 +871,7 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
 
   room.document = std::move(document);
   room.bytes = std::move(bytes);
+  written(root, path, file);
   for (const auto& step : steps) log_step(room, {{"step", step}, {"by", window}, {"batch", batch}});
   return reply(200, {{"version", room.version}});
 }
@@ -824,18 +928,33 @@ ix::HttpResponsePtr hub_presence(const Ask& a) {
     return reply(200, {{"ok", true}});
   }
 
-  std::string flow;
+  std::string flow, candidate;
+  json stamp;
   if (request.contains("flow") && request["flow"].is_string()) {
-    const std::string candidate = request["flow"].get<std::string>();
+    candidate = request["flow"].get<std::string>();
     if (!candidate.empty()) {
       std::error_code ec;
       const auto at = hubs::inside(root, candidate);
       if (at && fs::is_regular_file(*at, ec) && (!who.is_guest || guest_path_allowed(root, candidate, false))) {
         flow = at->lexically_relative(root).generic_string();
+        stamp = paperboat::trash::stamp_of(*at);
       }
     }
   }
   if (!touch_presence(root, window, who, flow)) return reply(403);
+  json away;
+  auto& own = hub_windows[root][window];
+  if (!flow.empty() || candidate != own.had) {
+    own.had = flow.empty() ? "" : candidate;
+    own.stamp = stamp;
+    own.seen = now_iso8601();
+    own.seen.pop_back();  // no Z: before any time of this second, which the trash writes to the millisecond
+    own.trash.clear();
+    own.moved.clear();
+    own.missed = 0;
+  } else if (!candidate.empty()) {
+    away = whereabouts(own);
+  }
 
   json participants = json::array();
   if (const auto wit = hub_windows.find(root); wit != hub_windows.end()) {
@@ -853,8 +972,10 @@ ix::HttpResponsePtr hub_presence(const Ask& a) {
                               {"lostAt", w.online ? 0 : w.lost_at_ms}});
     }
   }
-  return reply(200, {{"self", {{"actor", who.actor}, {"name", who.name}, {"color", who.color}}},
-                     {"participants", std::move(participants)}});
+  json out = {{"self", {{"actor", who.actor}, {"name", who.name}, {"color", who.color}}},
+              {"participants", std::move(participants)}};
+  if (!away.is_null()) out["away"] = std::move(away);
+  return reply(200, out);
 }
 
 ix::HttpResponsePtr revoke_live(const std::string& body) {

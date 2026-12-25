@@ -22,9 +22,14 @@ export type ServerParticipant = {
   lostAt: number;
 };
 
+/** Where the flow this window has open went, when it isn't in its place any more: the trash entry that has it, its new
+ *  path (it came back from there under another name), or nowhere the server knows. */
+export type Away = { trash?: string; moved?: string; lost?: true };
+
 export type PresenceResponse = {
   self: { actor: string; name: string; color: number };
   participants: ServerParticipant[];
+  away?: Away;
 };
 
 export type HubPresence = {
@@ -70,7 +75,8 @@ export const peopleMenuRows = (people: readonly HubPresence[]): PeopleMenuRow[] 
 export const filePeopleMap = (people: readonly HubPresence[]): Readonly<Record<string, readonly FilePerson[]>> =>
   filePeople(inFiles(people));
 
-/** Poll hub-wide presence while a hub workspace is open, and send clean leave on pagehide. */
+/** Poll hub-wide presence while a hub workspace is open, and send clean leave on pagehide: who is here, and where the
+ *  open flow went when it isn't in its place. */
 export function useHubPresence({
   hub,
   flow,
@@ -79,8 +85,8 @@ export function useHubPresence({
   hub: string | undefined;
   flow: string | null;
   intervalMs?: number;
-}) {
-  const [snapshot, setSnapshot] = useState<{ hub: string; data: PresenceResponse }>();
+}): { people: HubPresence[]; away: Away | undefined } {
+  const [snapshot, setSnapshot] = useState<{ hub: string; flow: string | null; data: PresenceResponse }>();
   useEffect(() => {
     if (!hub) return;
     let alive = true;
@@ -88,7 +94,7 @@ export function useHubPresence({
     const run = async () => {
       try {
         const data = await postPresence(hub, { window: WINDOW_ID, flow, action: "heartbeat" });
-        if (alive) setSnapshot(data ? { hub, data } : undefined);
+        if (alive) setSnapshot(data ? { hub, flow, data } : undefined);
       } catch {
         if (alive) setSnapshot(undefined);
       } finally {
@@ -109,7 +115,10 @@ export function useHubPresence({
     window.addEventListener("pagehide", onHide);
     return () => window.removeEventListener("pagehide", onHide);
   }, [hub]);
-  return snapshot && snapshot.hub === hub
-    ? buildPresence(snapshot.data.self.actor, flow, snapshot.data.participants)
-    : [];
+  if (!snapshot || snapshot.hub !== hub) return { people: [], away: undefined };
+  const { self, participants, away } = snapshot.data;
+  return {
+    people: buildPresence(self.actor, flow, participants),
+    away: snapshot.flow === flow ? away : undefined,
+  };
 }

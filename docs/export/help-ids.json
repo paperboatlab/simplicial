@@ -149,6 +149,11 @@
       "title": "Make a package"
     },
     {
+      "id": "simplicial.dialog.trash",
+      "kind": "dialog",
+      "title": "Trash"
+    },
+    {
       "id": "simplicial.dialog.app-switcher",
       "kind": "dialog",
       "title": "Switch app"
@@ -829,6 +834,11 @@
       "title": "Toolkit {name} removed"
     },
     {
+      "id": "simplicial.msg.subsystems-changed",
+      "kind": "message",
+      "title": "Subsystems of {packages} {change}"
+    },
+    {
       "id": "simplicial.msg.flow-opened",
       "kind": "message",
       "title": "Opened {name}"
@@ -845,6 +855,11 @@
     },
     {
       "id": "simplicial.msg.station-waits",
+      "kind": "message",
+      "title": "Opened {name}"
+    },
+    {
+      "id": "simplicial.msg.folder-station-waits",
       "kind": "message",
       "title": "Opened {name}"
     },
@@ -957,6 +972,11 @@
       "id": "simplicial.msg.not-saved",
       "kind": "message",
       "title": "Can't save {name}"
+    },
+    {
+      "id": "simplicial.msg.trash-step-failed",
+      "kind": "message",
+      "title": "Can't {what}"
     },
     {
       "id": "simplicial.msg.no-app-opens",
@@ -1237,6 +1257,26 @@
       "id": "simplicial.msg.example-read-only",
       "kind": "message",
       "title": "{name} is in an example, which is read-only: copy the example to change it"
+    },
+    {
+      "id": "simplicial.msg.file-refused",
+      "kind": "message",
+      "title": "{error}"
+    },
+    {
+      "id": "simplicial.msg.file-gone",
+      "kind": "message",
+      "title": "{error}"
+    },
+    {
+      "id": "simplicial.msg.not-in-trash",
+      "kind": "message",
+      "title": "{error}"
+    },
+    {
+      "id": "simplicial.msg.trash-failed",
+      "kind": "message",
+      "title": "{error}"
     },
     {
       "id": "simplicial.msg.not-a-results-file",

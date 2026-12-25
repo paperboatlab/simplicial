@@ -10,7 +10,10 @@ import {
   FlowHistory,
   type LiveDocument,
   flowAdapter,
+  insidesOf,
+  learnInsides,
   topology,
+  unknownLinks,
   wireId,
 } from "../src/flow/liveGraph.ts";
 import { resolveMasks } from "../src/flow/pss.ts";
@@ -309,7 +312,7 @@ test("nested masks shadow globals except in their own instance binding, includin
   assert.deepEqual(expandGraph(after.flow, before.flow, painted), expanded);
 });
 
-test("capture, active mask defaults, partial renames and unrelated group edits are refused", () => {
+test("capture, active mask defaults, and a rename that is partial or has other group edits in it are refused", () => {
   const before = scoped("hold");
   const adapter = flowAdapter(topology, () => {});
   const invalid = (change: (groups: GraphGroup[], nodes: Graph["nodes"]) => void) => {
@@ -326,9 +329,6 @@ test("capture, active mask defaults, partial renames and unrelated group edits a
   invalid((_, n) => Object.assign(n[1].params ?? {}, { y: { var: "changed" } }));
   invalid((g) => Object.assign(g[4].values ?? {}, { x: { var: "other" } }));
   invalid((_, n) => Object.assign(n[2], { params: { x: { expr: "changed + threshold + changed_2" } } }));
-  const misuse = scoped("hold");
-  misuse.flow.groups[4].values = { x: { var: "other" } };
-  assert.throws(() => applyEdit({ before, after: misuse }, before));
   for (const id of [2, 3, 4]) {
     const capture = scoped("hold");
     const g = capture.flow.groups[id];
@@ -363,6 +363,171 @@ test("a peer binding invalidates rename history across both undo and redo, but a
   const undone = move(before, "y", 32);
   assert.deepEqual(history.step(moved, false)?.after, undone);
   assert.deepEqual(history.step(undone, true)?.after, moved);
+});
+
+/** Two blocks in a subsystem, one outside it, and a frame: what two people edit at the same time. */
+function held(): LiveDocument & { flow: Graph & { groups: GraphGroup[] } } {
+  return {
+    flow: {
+      nodes: ["a", "b", "c"].map((id, i) => ({ id, type: "gain", params: { k: i }, pos: [i * 200, 0] })),
+      edges: [{ from: ["a", "y"], to: ["c", "u"] }],
+      groups: [
+        { id: "ctl", kind: "subsystem", label: "Control", nodes: ["a", "b"], pos: [-20, -40], values: { p: 1, q: 1 } },
+        { id: "note", kind: "visual", label: "Plant", nodes: ["c"], pos: [380, -40], collapsed: false },
+      ],
+    },
+  };
+}
+const change = (edit: (doc: ReturnType<typeof held>) => void) => {
+  const doc = held();
+  edit(doc);
+  return doc;
+};
+
+test("edits in and of a subsystem merge with another person's, in either order, and undo takes back only its own", () => {
+  const before = held();
+  // the subsystem moved with its blocks, and one more in it
+  const mine = change(({ flow }) => {
+    flow.groups[0].pos = [80, 10];
+    for (const n of flow.nodes.slice(0, 2)) n.pos = [n.pos![0] + 100, 50];
+    flow.nodes.push({ id: "d", type: "gain", pos: [0, 200] });
+    flow.groups[0].nodes.push("d");
+    flow.groups[0].values = { p: 5, q: 1 };
+  });
+  // its name, another value and a block in it that goes, with its wire
+  const theirs = change(({ flow }) => {
+    flow.nodes.shift();
+    flow.edges = [];
+    Object.assign(flow.groups[0], { label: "Speed control", nodes: ["b"], values: { p: 1, q: 7 } });
+  });
+  const adapter = flowAdapter(topology, (e) => assert.fail(String(e)));
+  // a block that goes in one window and moves in the other is a conflict, in a subsystem or not
+  assert.throws(() => applyEdit({ before, after: mine }, theirs));
+  const still = change(({ flow }) => {
+    Object.assign(flow, structuredClone(mine.flow));
+    flow.nodes[0].pos = [0, 0];
+  });
+  const [ours, peer] = adapter.rebase({ before, after: still }, { before, after: theirs });
+  const both = adapter.apply(still, peer, "peer");
+  assert.deepEqual(both, adapter.apply(theirs, ours, "local"));
+  assert.deepEqual(both.flow.groups?.[0], {
+    id: "ctl",
+    kind: "subsystem",
+    label: "Speed control",
+    nodes: ["b", "d"],
+    pos: [80, 10],
+    values: { p: 5, q: 7 },
+  });
+  assert.deepEqual(
+    both.flow.nodes.map((n) => n.id),
+    ["b", "c", "d"],
+  );
+  const history = new FlowHistory(topology);
+  history.add({ before, after: still });
+  history.peer(both);
+  assert.deepEqual(history.step(both, false)?.after, theirs);
+  assert.deepEqual(history.step(theirs, true)?.after, both);
+});
+
+test("a group made, renamed or taken apart is one step, and never holds a block twice or one that is gone", () => {
+  const before = held();
+  const grouped = change(({ flow }) => {
+    flow.nodes.push({ id: "e", type: "gain" });
+    flow.groups[1].nodes = [];
+    flow.groups.push({ id: "part", kind: "subsystem", parent: "note", nodes: ["c", "e"] });
+  });
+  assert.deepEqual(applyEdit({ before, after: grouped }, before), grouped);
+  assert.deepEqual(applyEdit({ before: grouped, after: before }, grouped), before);
+  const renamedGroup = change(({ flow }) => void (flow.groups[0].label = "Speed"));
+  assert.deepEqual(applyEdit({ before, after: grouped }, renamedGroup).flow.groups?.[0].label, "Speed");
+  // the block the other window took away isn't in the new group either
+  const gone = change(({ flow }) => {
+    flow.nodes.pop();
+    flow.edges = [];
+    flow.groups[1].nodes = [];
+  });
+  assert.deepEqual(applyEdit({ before, after: grouped }, gone).flow.groups?.[2].nodes, ["e"]);
+  // both windows put the same block in a group of their own, or one in itself
+  const other = change(({ flow }) => {
+    flow.groups[1].nodes = [];
+    flow.groups.push({ id: "mine", kind: "subsystem", nodes: ["c"] });
+  });
+  assert.throws(() => applyEdit({ before, after: grouped }, other));
+  const looped = change(({ flow }) => void (flow.groups[0].parent = "ctl"));
+  assert.throws(() => applyEdit({ before, after: looped }, before));
+  // a subsystem taken apart in one window while the other changes it
+  const apart = change(({ flow }) => void flow.groups.shift());
+  assert.deepEqual(applyEdit({ before, after: apart }, before), apart);
+  assert.throws(() => applyEdit({ before, after: apart }, renamedGroup));
+  // a story's own wires go with it
+  const story = change(({ flow }) => {
+    flow.groups[0].kind = "story";
+    flow.edges.push({ from: ["c", "path"], to: ["ctl", "in"] });
+  });
+  const cut = structuredClone(story);
+  cut.flow.groups.shift();
+  cut.flow.edges.pop();
+  assert.deepEqual(applyEdit({ before: story, after: cut }, story), cut);
+});
+
+test("a linked subsystem another window moves, places or takes away has its file's inside where it is now", () => {
+  const source = { path: "part.pss", name: "part", sha256: "1" };
+  const link = (id: string, x: number): GraphGroup => ({ id, kind: "subsystem", nodes: [], pos: [x, 0], source });
+  const file = change(({ flow }) => flow.groups.push(link("one", 100))).flow;
+  const shown: Graph = {
+    ...file,
+    nodes: [
+      ...file.nodes,
+      { id: "one/g", type: "gain", pos: [130, 30] },
+      { id: "one/h", type: "gain", pos: [160, 90] },
+    ],
+    edges: [...file.edges, { from: ["one/g", "y"], to: ["one/h", "u"], points: [[140, 40]] }],
+    groups: [
+      ...file.groups!.slice(0, 2),
+      // its file has changed since the flow was saved: opened, the link names it as it is now
+      {
+        ...link("one", 100),
+        source: { ...source, version: "1.1", sha256: "2" },
+        nodes: ["one/g"],
+        mask: [{ name: "k", type: "number", value: 2 }],
+      },
+      { id: "one/in", kind: "visual", parent: "one", nodes: ["one/h"], pos: [150, 80] },
+    ],
+  };
+  const known = insidesOf(shown, file);
+  assert.deepEqual(unknownLinks(file, known), []);
+  const movedLink = { ...file, groups: [...file.groups!.slice(0, 2), link("one", 150)] };
+  const at = (g: Graph, id: string) => [...g.nodes, ...g.groups!].find((x) => x.id === id)?.pos;
+  const after = expandGraph(file, movedLink, shown, known);
+  assert.deepEqual(
+    ["one", "one/g", "one/h", "one/in"].map((id) => at(after, id)),
+    [
+      [150, 0],
+      [180, 30],
+      [210, 90],
+      [200, 80],
+    ],
+  );
+  assert.deepEqual(after.edges.at(-1)?.points, [[190, 40]]);
+  assert.deepEqual(after.groups?.[2].mask, shown.groups?.[2].mask);
+  assert.deepEqual(expandGraph(movedLink, file, after, known), shown);
+  // one placed in another window: its file is read first
+  const placed = { ...file, groups: [...file.groups!, link("two", 500)] };
+  assert.deepEqual(
+    unknownLinks(placed, known).map((g) => g.id),
+    ["two"],
+  );
+  assert.throws(() => expandGraph(file, placed, shown, known), /couldn't be read/);
+  learnInsides(known, {
+    nodes: [{ id: "two/g", type: "gain", pos: [430, 30] }],
+    edges: [],
+    groups: [{ ...link("two", 400), nodes: ["two/g"] }],
+  });
+  assert.deepEqual(at(expandGraph(file, placed, shown, known), "two/g"), [530, 30]);
+  assert.deepEqual(unknownLinks(placed, known), []);
+  const without = { ...file, groups: file.groups!.slice(0, 2) };
+  const { groups: _g, ...rest } = expandGraph(file, without, shown, known);
+  assert.deepEqual(rest, { nodes: file.nodes, edges: file.edges });
 });
 
 test("mask substitution can leave a global dependency through siblings", () => {

@@ -23,6 +23,9 @@
 
 namespace paperboat::toolkit {
 
+using Config =
+    std::map<std::string, std::string, std::less<>>;  // text by id: set once in a descriptor, or a text param
+
 // A vector component's optional label and unit. Components are ordered; labels are for
 // people, and units are checked by position.
 struct VectorComponent {
@@ -108,19 +111,6 @@ struct ParamDef {
   }
 };
 
-// One form of a magic block: the ports it has in that form, such as "signal" (values in
-// and out) and "step" (a step on a Step flow's path). A block's `form` param picks one.
-struct Form {
-  std::string name = {};
-  std::vector<PortDef> inputs = {};
-  std::vector<PortDef> outputs = {};
-};
-
-// Matches the protocol's BlockDef.kind.
-enum class Kind { Source, Probe, Function, Monitor };
-
-std::string_view to_string(Kind kind);
-
 // How a block is drawn: a hint, so a UI without it draws the normal card. Each key is
 // optional (unset = not said): a definition inherits its parent's view and overrides single
 // keys, as it does params and config.
@@ -135,18 +125,50 @@ struct View {
   std::string value = {};
   // Additive custom icon definition (§3, opaque JSON object: {w?, h?, g, ports?}); null when absent.
   nlohmann::json icon = nullptr;
+  // The id of a param whose value the plate draws itself ("value"), in place of the glyph or the
+  // icon, which then stand for the block where a value can't be read: a search row.
+  std::string shows = {};
 
-  bool empty() const { return !compact && glyph.empty() && value.empty() && icon.is_null(); }
-  // This view with `over`'s keys on top.
+  bool empty() const { return !compact && glyph.empty() && value.empty() && icon.is_null() && shows.empty(); }
+  // This view with `over`'s keys on top. A glyph or an icon that comes without `shows` is drawn
+  // in place of the value.
   View overridden_by(const View& over) const {
     View out = *this;
     if (over.compact) out.compact = over.compact;
     if (!over.glyph.empty()) out.glyph = over.glyph;
     if (!over.value.empty()) out.value = over.value;
     if (!over.icon.is_null()) out.icon = over.icon;
+    if (!over.shows.empty()) out.shows = over.shows;
+    else if (!over.glyph.empty() || !over.icon.is_null()) out.shows.clear();
     return out;
   }
 };
+
+// One form of a magic block: the ports it has in that form, such as "signal" (values in
+// and out) and "step" (a step on a Step flow's path). A block's `form` param picks one.
+struct Form {
+  std::string name = {};
+  std::vector<PortDef> inputs = {};
+  std::vector<PortDef> outputs = {};
+  std::vector<ParamDef> params = {};  // settings of this form alone, after the block's own
+  View view = {};                     // its look: its keys over the block's
+};
+
+// A block that became a form of another one: what is saved with it (a flow, a subsystem, a
+// descriptor's starter or `use`) is read as that one, see with_replaced.
+struct Replaced {
+  std::string name = {};  // the template it was, "math/matrix_constant"
+  std::string form = {};
+  std::map<std::string, std::string> params = {};  // its settings that have another id now, by the old one
+
+  // Its type in a flow: the part after the package.
+  std::string type() const { return name.substr(name.find('/') + 1); }
+};
+
+// Matches the protocol's BlockDef.kind.
+enum class Kind { Source, Probe, Function, Monitor };
+
+std::string_view to_string(Kind kind);
 
 struct BlockDef {
   std::string type = {};  // unique within a catalog, e.g. "pid" or "pid-theta"
@@ -167,6 +189,8 @@ struct BlockDef {
   bool sample_per_input = false;
   // A magic block's forms (its inputs and outputs are the first's); its `form` param picks one.
   std::vector<Form> forms = {};
+  // The blocks that became a form of this one (Constant's: Boolean, Text and Matrix).
+  std::vector<Replaced> replaces = {};
   // The id of a text param that decides the inputs: one per sign character in it ("+-+": a, b,
   // c), see parse_signs. Empty: the inputs are the definition's. Sum's `signs`.
   std::string ports_from = {};
@@ -218,9 +242,13 @@ struct BlockDef {
   std::string sample_time = {};
 };
 
-// The definition in form `form` (that form's ports); `def` itself if it has no forms, or
-// no form of that name.
+// The definition in form `form`, or in its first if it has none of that name: that form's
+// ports, settings and look, and no forms any more. `def` itself if it has no forms.
 BlockDef in_form(const BlockDef& def, std::string_view form);
+// In the form that the text params `text` pick.
+BlockDef in_form(const BlockDef& def, const Config& text);
+// The form that a graph node's `params` (the protocol's JSON) pick; "" for a block without forms.
+std::string form_of(const BlockDef& def, const nlohmann::json& params);
 
 // The signs in `text`, one per input: '+' is +1, '-' (or '−') is −1; anything else (spaces)
 // is skipped. At most 26 (inputs a–z); none at all reads as "++".
@@ -319,7 +347,6 @@ struct Value : std::variant<double, Vector, Table, std::string, Handle> {
   }
 };
 using Values = std::map<std::string, Value, std::less<>>;        // port or param id → value
-using Config = std::map<std::string, std::string, std::less<>>;  // set once in a descriptor
 using KeySet = std::set<std::string, std::less<>>;               // KeyboardEvent.code values
 
 // The ports its params give a block (see ports_from, outputs_from): a count of inputs
@@ -345,8 +372,6 @@ struct Entity;
 
 // Where Context::log writes: the run sends it to the Console as a `log` event.
 using LogFn = std::function<void(std::string_view node, std::string_view level, std::string_view text)>;
-// Where Context::progress writes: the run sends it as a `node.progress` event.
-using ProgressFn = std::function<void(std::string_view node, double fraction)>;
 // Where Context::set_variable writes (#166): the run checks the write and applies it at the
 // end of the pass. False when it refuses (unknown, not tunable, a formula, out of range).
 using SetVariableFn = std::function<bool(std::string_view name, const Value& value)>;
@@ -359,43 +384,12 @@ using VariableReadFn = std::function<void(std::string_view name, const Value* va
 enum class MonitorState { Ok, Warn, Trip };
 std::string_view monitor_state_name(MonitorState state);  // "ok", "warn", "trip"
 
-// A live picture a block draws (#17), the protocol's `frame`: a few 2D shapes and/or a small
-// field image, in the block's own coordinates (y up), shown as a live view. Styles are the
-// view.icon tokens, never colours.
-struct FrameShape {
-  std::string t = "line";  // line (open), poly (closed), circle (at p[0], radius r), text (at p[0])
-  std::vector<std::array<double, 2>> p = {};  // points [x, y]
-  double r = 0;  // a circle's radius
-  std::string s = {};  // a text's text
-  std::string stroke = {};  // ink (default), muted, signal or danger
-  std::string fill = {};  // none (default), ink, raised, sunken or signal
-};
-// w × h values row by row from the top, drawn over the view on a sequential scale from `min`
-// to `max` (absent: the values' own range). A NaN is a cell with no value (a wall, outside).
-struct FrameField {
-  int w = 0;
-  int h = 0;
-  std::vector<double> v = {};
-  std::optional<double> min = {};
-  std::optional<double> max = {};
-};
-struct Frame {
-  std::optional<std::array<double, 4>> view = {};  // [xmin, ymin, xmax, ymax]; absent: fit the shapes
-  std::vector<FrameShape> shapes = {};
-  std::optional<FrameField> field = {};
-};
-// At most this many field cells (256 × 256) and shapes in one frame: a live view, not a result.
-inline constexpr int kFrameMaxCells = 65536;
-inline constexpr int kFrameMaxShapes = 2000;
-
 // Where Context::metric writes: the run sends a `metric` event. `x` absent: the series' next index.
 using MetricFn = std::function<void(std::string_view node, std::string_view series, std::optional<double> x, double y,
                                     std::string_view unit)>;
 // Where Context::monitor_state writes: the run sends `monitor.state` when it changes.
 using MonitorStateFn =
     std::function<void(std::string_view node, MonitorState state, double value, std::string_view port)>;
-// Where Context::frame writes: the run sends a `frame` event, at most ~20 a second per block.
-using FrameFn = std::function<void(std::string_view node, const Frame& frame)>;
 
 // The keys held down, as a pointer to them; null when none. The run learns from it whether any of its blocks looked: a
 // key that none did had no part in its results.
@@ -421,7 +415,6 @@ struct Context {
   DomainState* state = nullptr;  // the domain's shared state for this run, if it has one
   std::string_view node = {};  // the id of the block being stepped ("" outside a block)
   const LogFn* log_fn = nullptr;  // set by the run; null in tests that don't collect logs
-  const ProgressFn* progress_fn = nullptr;  // set by the run; null in tests
   // The run's variables (#36) by name, as the Variable block reads them: a number, a
   // boolean as 1 / 0, a matrix as a Table, text for the rest. Set by the run; null in tests. A tunable variable
   // (#75) may change between steps.
@@ -430,7 +423,6 @@ struct Context {
   const VariableReadFn* variable_read_fn = nullptr;  // set by the run; null in tests
   const MetricFn* metric_fn = nullptr;  // set by the run; null in tests
   const MonitorStateFn* monitor_state_fn = nullptr;  // set by the run; null in tests
-  const FrameFn* frame_fn = nullptr;  // set by the run; null in tests
 
   // The variable called `name` now, or null.
   const Value* variable(std::string_view name) const {
@@ -454,11 +446,6 @@ struct Context {
   void log(std::string_view text, std::string_view level = "info") const {
     if (log_fn) (*log_fn)(node, level, text);
   }
-  // How far a long step has got, 0 to 1 (a filter over a big image, a solve): the UI shows
-  // it on the block. Optional; call it as often as is useful, the run sends at most ~20 a second.
-  void progress(double fraction) const {
-    if (progress_fn) (*progress_fn)(node, fraction);
-  }
   // The run's cancellation token. A long block checks it between iterations/evaluations and
   // returns early; the run then finishes as "cancelled".
   std::stop_token stop = {};
@@ -477,12 +464,6 @@ struct Context {
   // `port`, for a monitor of several inputs; "" is `in`). Every monitor starts a run at ok.
   void monitor_state(MonitorState now, double value, std::string_view port = {}) const {
     if (monitor_state_fn) (*monitor_state_fn)(node, now, value, port);
-  }
-  // A live picture (see Frame). Call it as often as is useful: the run sends at most ~20 a
-  // second per block, and always the latest at the end of a frame and of the run. A frame it
-  // can't send (too big, an unknown token, a point that isn't finite) warns once, and is dropped.
-  void frame(const Frame& picture) const {
-    if (frame_fn) (*frame_fn)(node, picture);
   }
   // (Last, so code that lists the fields in order still builds.) The solver is trying a point inside a step (a minor step, a zero crossing being located, a logged point):
   // a block with modes (a Relay's on or off) keeps them, changing them only at a major step (#126).

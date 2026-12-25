@@ -12,16 +12,15 @@ export const litKey = (latest: EngineState["latest"]): string =>
 
 /** The run's marks for the canvas: its blocks' states (`runStates`), and the blocks drawn lit (`on`, a lit Lamp). */
 export function useRunMarks(state: EngineState) {
-  const { active, failed, queued, cached, progress } = state;
+  const { active, failed, queued, cached } = state;
   const runStates = useMemo(
     () => ({
       active: new Set(active),
       failed: new Set(failed),
       queued: new Set(queued),
       cached: new Set(cached),
-      progress,
     }),
-    [active, failed, queued, cached, progress],
+    [active, failed, queued, cached],
   );
   const key = litKey(state.latest);
   const on = useMemo(() => new Set(key ? key.split("\n") : []), [key]);

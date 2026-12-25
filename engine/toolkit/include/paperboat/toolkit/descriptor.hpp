@@ -116,6 +116,10 @@ void define_blocks(Registry& registry, const std::string& package, std::string_v
 // domain's own templates needs the package name first).
 std::string descriptor_domain(std::string_view toml_text);
 
+// A saved graph (the protocol's JSON) with each block that became a form of another one (BlockDef::replaces) as
+// that one: its type, its form, and its settings by their ids of now. One that the catalog still has stays.
+nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog);
+
 // A sheet's flow type (#9) against its blocks: the graph's `flow` ("signal", "step"…) must be
 // one the catalog offers, and each block, one that works in its sheet: the graph's type, or a
 // Signal flow inside a story (a story runs its blocks as a Signal flow). A graph without `flow`
