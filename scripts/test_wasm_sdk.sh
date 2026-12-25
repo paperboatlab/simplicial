@@ -4,7 +4,8 @@
 # no engine sources and no network, from the SDK's own station_module project. Then moves the SDK and the station elsewhere and builds again: the same bytes,
 # with no path of this machine in them (offline where unshare -rn works), and the same as the in-tree build's
 # (scripts/test_station_module.sh's, when it ran first; INTREE_IN_CI_JOB: another job of CI compares the two). Drives the module through the station ABI (engine/tests/module-host), and
-# checks station.wasm.json names the build image it is given (PAPERBOAT_BUILD_IMAGE). Builds under engine/build/sdk-test.
+# checks station.wasm.json names the build image it is given (PAPERBOAT_BUILD_IMAGE). With paperboat/sdk.hpp
+# precompiled (station_module/make_pch.sh) the module is the same bytes too. Builds under engine/build/sdk-test.
 # Niced, two jobs (JOBS).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,7 +16,7 @@ fi
 top=$PWD/engine/build/sdk-test
 rm -rf "$top/sdk" "$top/one" "$top/moved"
 scripts/build_wasm_sdk.sh "$top/sdk"
-for f in PaperboatConfig.cmake StationModule.cmake station_module/CMakeLists.txt; do
+for f in PaperboatConfig.cmake StationModule.cmake station_module/CMakeLists.txt station_module/make_pch.sh station_module/with_pch.sh; do
   [ -f "$top/sdk/lib/cmake/Paperboat/$f" ] || { echo "FAIL: no $f in the SDK's lib/cmake/Paperboat" >&2; exit 1; }
 done
 if find "$top/sdk" -name '*.cpp' | grep -q .; then echo "FAIL: the SDK carries the engine's sources" >&2; exit 1; fi
@@ -59,6 +60,23 @@ fi
 for path in "$PWD" "$top" "$WASI_SDK_PREFIX"; do
   if grep -qaF "$path" "$module" "$again"; then echo "FAIL: station.wasm holds the path $path" >&2; exit 1; fi
 done
+
+# with paperboat/sdk.hpp precompiled, as paperboat's build image has it: the station's files read it, the same bytes
+sdk=$top/moved/sdk-elsewhere
+nice -n 15 sh "$sdk/lib/cmake/Paperboat/station_module/make_pch.sh" "$sdk"
+quick=$(PAPERBOAT_SDK="$sdk" scripts/build_station_module.sh "$top/moved/station" "$top/moved/pch-build")
+ninja -C "$top/moved/pch-build" -t deps | grep '/pch/sdk\.hpp$' >/dev/null ||  # all of it read: pipefail
+  { echo "FAIL: no file of the station read the precompiled sdk.hpp" >&2; exit 1; }
+[ "$(sha256sum "$quick" | cut -d' ' -f1)" = "$one" ] || { echo "FAIL: station.wasm differs with the precompiled sdk.hpp" >&2; exit 1; }
+# a header that doesn't fit (here: none at all) is passed over without a word
+echo stale >"$sdk/pch/sdk.hpp.pch"
+slow=$(PAPERBOAT_SDK="$sdk" scripts/build_station_module.sh "$top/moved/station" "$top/moved/stale-build" 2>"$top/moved/stale.log") ||
+  { cat "$top/moved/stale.log" >&2; echo "FAIL: a precompiled header that doesn't fit stopped the build" >&2; exit 1; }
+if grep -qE 'error:|sdk\.hpp\.pch' "$top/moved/stale.log"; then
+  cat "$top/moved/stale.log" >&2; echo "FAIL: a precompiled header that doesn't fit was spoken of" >&2; exit 1
+fi
+[ "$(sha256sum "$slow" | cut -d' ' -f1)" = "$one" ] || { echo "FAIL: station.wasm differs beside a header that doesn't fit" >&2; exit 1; }
+echo "station.wasm is the same bytes with the precompiled sdk.hpp, and beside one that doesn't fit"
 
 export CMAKE_GENERATOR=${CMAKE_GENERATOR:-Ninja} CMAKE_BUILD_PARALLEL_LEVEL=${JOBS:-2}
 nice -n 15 cmake -S engine/tests/module-host -B "$top/module-host" -DCMAKE_BUILD_TYPE=Release \
