@@ -221,16 +221,26 @@ jobs:
           key: ccache-engine-e2e-${{ matrix.shard }}-${{ github.sha }}
 
   # the run core for WebAssembly (#255): run, toolkit, solvers and SUNDIALS for wasm32-wasip1 with the pinned
-  # wasi-sdk (scripts/wasm_toolchain.sh), and its tests under Wasmtime; the host stays native. A slow job. Every build,
-  # the nested ones too, goes through ccache.
+  # wasi-sdk (scripts/wasm_toolchain.sh), its tests under Wasmtime, and what is built on it; the host stays native. A
+  # slow job, in three parts side by side, each on one machine what shares a build: the run core's tests and the toolkit
+  # plugins (the plugin is the tests' build's); the station's module; the SDK and the toolkits built on it. Each part has
+  # a ccache of its own. Every build, the nested ones too, goes through ccache.
   wasm:
-    name: Run core for WebAssembly
+    name: WebAssembly (${{ matrix.name }})
     if: ${{ startsWith(github.head_ref, 'together/') || (github.event_name != 'pull_request' && github.event_name != 'merge_group') }}
+    strategy:
+      fail-fast: false  # every part runs, whatever another found
+      matrix:
+        include:
+          - { part: core, name: run core and plugins, timeout: 60 }
+          - { part: module, name: station module, timeout: 45, station: engine/build/station-module/station.wasm, from: engine }
+          - { part: sdk, name: SDK and toolkits, timeout: 45, station: engine/build/sdk-test/one/station.wasm, from: sdk }
     runs-on: ubuntu-latest
-    timeout-minutes: 100  # 20 to 50 without a cache
+    timeout-minutes: ${{ matrix.timeout }}  # about twice the longest run without a cache
     env:
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CMAKE_C_COMPILER_LAUNCHER: ccache
+      CCACHE_MAXSIZE: 200M  # one run of a part writes under 100 MB; 1 GB each would crowd the repository's 10 GB
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install build tools
@@ -248,13 +258,13 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-wasm-${{ github.sha }}
-          restore-keys: ccache-wasm-
+          key: ccache-wasm-${{ matrix.part }}-${{ github.sha }}
+          restore-keys: ccache-wasm-${{ matrix.part }}-
       - id: toolchain
         name: Toolchain (wasi-sdk 34, Wasmtime 48.0.11 and its C API, pinned)
         run: WITH_C_API=1 scripts/wasm_toolchain.sh "$HOME/.cache/simplicial-wasm" >> "$GITHUB_ENV"
-      # saved here, on main only, with the C API: station-host, which needs less of it, only restores it
-      - if: ${{ github.ref == 'refs/heads/main' && steps.toolchain-cache.outputs.cache-hit != 'true' }}
+      # saved here, on main only and by one part, with the C API: station-host, which needs less of it, only restores it
+      - if: ${{ matrix.part == 'core' && github.ref == 'refs/heads/main' && steps.toolchain-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/simplicial-wasm
@@ -262,22 +272,30 @@ jobs:
       - uses: ./.github/actions/cmake-downloads
       # the run core and its tests as WebAssembly (the wasm-tests preset builds the same libraries as wasm), run
       # under the pinned Wasmtime (paperboat_core_tests)
-      - run: PRESET=wasm-tests scripts/build_wasm.sh
-      - run: scripts/test_wasm.sh
-      # a station's module (station.wasm, #256), built from the test station as it is and driven through the station
-      # ABI by a native host on Wasmtime's C API
-      - run: scripts/test_station_module.sh
+      - if: ${{ matrix.part == 'core' }}
+        run: PRESET=wasm-tests scripts/build_wasm.sh
+      - if: ${{ matrix.part == 'core' }}
+        run: scripts/test_wasm.sh
       # a toolkit's WebAssembly plugin (abitest.plugin.wasm) loaded and run by a native build with Wasmtime, with the
       # records of the same toolkit compiled in natively; then the cost per call into a plugin (#412)
-      - run: scripts/test_wasm_plugins.sh
+      - if: ${{ matrix.part == 'core' }}
+        run: scripts/test_wasm_plugins.sh
+      # a station's module (station.wasm, #256), built from the test station as it is and driven through the station
+      # ABI by a native host on Wasmtime's C API
+      - if: ${{ matrix.part == 'module' }}
+        run: scripts/test_station_module.sh
       # the SDK's second build and the toolkits' builds after their pinned downloads run with no network (unshare -rn):
       # Ubuntu's AppArmor allows the user namespace only when told to
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # the same station against the installed WebAssembly SDK, as paperboat's build image builds it (paperboat#300)
-      - run: scripts/test_wasm_sdk.sh
+      - if: ${{ matrix.part == 'sdk' }}
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # the same station against the installed WebAssembly SDK, as paperboat's build image builds it (paperboat#300);
+      # its module is compared with the engine's own by the job below
+      - if: ${{ matrix.part == 'sdk' }}
+        run: INTREE_IN_CI_JOB=1 scripts/test_wasm_sdk.sh
       # the optional toolkits in a station's module (paperboat#392): OSQP and OpenCV's subset, the three toolkits at
       # their releases, then the cart-pole's (control, optimization) and the opencv parts counter's modules, each run
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - if: ${{ matrix.part == 'sdk' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: paperboatlab/paperboat-examples
           ref: 45c6fb92b07c12c88bafd79f5e8beb62be27e7fd  # dev with the cart-pole's expected.json, as paperboat's images.yml
@@ -286,14 +304,44 @@ jobs:
             simplicial/02-cart-pole-cpp
             simplicial/08-air-hockey-tracker-cpp
       - name: Toolkits in a station's module
+        if: ${{ matrix.part == 'sdk' }}
         run: scripts/test_wasm_toolkits.sh examples/simplicial/02-cart-pole-cpp examples/simplicial/08-air-hockey-tracker-cpp
+      - if: ${{ matrix.station }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: station-wasm-${{ matrix.from }}
+          path: ${{ matrix.station }}
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true  # a job run again
       - if: ${{ !cancelled() }}
         run: ccache -s
-      - if: ${{ always() && github.ref == 'refs/heads/main' && steps.ccache.outcome == 'success' }}
+      # main's is what every other run starts from; a joined run's (together/…) is for that pull request's next runs
+      # only, since GitHub lets no other run read a pull request's caches
+      - if: ${{ always() && (github.ref == 'refs/heads/main' || startsWith(github.head_ref, 'together/')) && steps.ccache.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-wasm-${{ github.sha }}
+          key: ccache-wasm-${{ matrix.part }}-${{ github.sha }}
+
+  # the test station's module is the same bytes built from the engine's sources and against the installed SDK, so that a
+  # module built in-tree (Articula's bridge) and one built in paperboat's image give a .pst the same sha256. The parts
+  # above build the two on two machines.
+  wasm-module:
+    name: WebAssembly (the SDK's module is the engine's)
+    needs: wasm
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: station-wasm-*
+          path: modules
+      - name: The same bytes
+        run: |
+          sha256sum modules/station-wasm-engine/station.wasm modules/station-wasm-sdk/station.wasm
+          cmp modules/station-wasm-engine/station.wasm modules/station-wasm-sdk/station.wasm ||
+            { echo "FAIL: station.wasm from the SDK differs from the one built from the engine's sources" >&2; exit 1; }
 
   # QA's stations (engine/bench/stations) in Paperboat's station host (paperboat#301), started by simplicial-engine run
   # as a user starts them, headless and live, with the module's own results (identity.txt) bit for bit: this engine as
