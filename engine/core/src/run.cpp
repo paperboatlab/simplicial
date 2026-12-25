@@ -360,6 +360,7 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
             auto& node = g_.nodes.at(id);
             const auto call = calling(id);
             if (node.block) node.block = make_block(node);
+            node.last_hit = node.last_hit_index = std::nullopt;  // the fresh block took no sample yet
             if (node.block && std::ranges::any_of(continuous_, [&](const Continuous& c) { return c.block == &node; })) {
               node.block->integrated();  // its fresh state is the run's from here (#126)
               if (solver_) solver_->restart();
@@ -610,6 +611,7 @@ void Run::flush_frames(bool all) {
 
 void Run::at_time(double t) {
   ctx_.t = t;
+  ++step_;
   if (keys_now_) keys_ = keys_now_();
   if (tune_now_)
     if (const auto list = tune_now_()) tune(*list);
@@ -736,6 +738,8 @@ void Run::sample_times() {
       if (continuous.contains(id)) {
         evaluated.push_back(id);
         add(fast, id);
+      } else {
+        n.steps_itself = !n.commented;
       }
       continue;
     }
@@ -964,17 +968,18 @@ void Run::derivatives_into(double t, std::span<const double> x, std::span<double
   ctx_.node = {};
 }
 
-// The next hit of rate `r` after `t`.
-static double next_hit(const Rate& r, double t) {
-  const double eps = 1e-9 * std::max(1.0, std::abs(t) / r.period);
-  if (t < r.offset - eps * r.period) return r.offset;
-  const double k = std::floor((t - r.offset) / r.period + eps) + 1;
-  return r.offset + k * r.period;
+// Which hit of rate `r` (0, 1, …) `t` is at, within the times' rounding; none between two.
+static std::optional<double> hit(const Rate& r, double t) {
+  const double k = (t - r.offset) / r.period, nearest = std::round(k);
+  if (nearest >= 0 && std::abs(k - nearest) < 1e-9 * std::max(1.0, k)) return nearest;
+  return std::nullopt;
 }
 
-bool Run::hit(const Rate& r, double t) {
-  const double k = (t - r.offset) / r.period;
-  return k > -1e-9 && std::abs(k - std::round(k)) < 1e-9 * std::max(1.0, k);
+// The next hit of rate `r` after `t`; the one `t` is at is taken.
+static double next_hit(const Rate& r, double t) {
+  const auto at = hit(r, t);
+  const double k = at ? *at + 1 : std::max(0.0, std::floor((t - r.offset) / r.period) + 1);
+  return r.offset + k * r.period;
 }
 
 double Run::next_step(double t, double left) {
@@ -1664,11 +1669,18 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
   // A block with a rate of its own runs only at its hits, its dt the time since its last one (#126).
   // A discrete block on the clock likewise, at the clock's hits only: another rate's hit, or an event, between
   // them is not its (#155 review); there it holds, and its dt is the clock step.
-  const bool clock_hit = hit({.period = settings_.dt, .offset = 0}, ctx_.t);
+  // A hit is taken once. Two steps can be at the same one: an event may end a step just before or after it, within the
+  // times' rounding, and the first of them takes it. The linked block of an object that steps itself holds while the
+  // object is ahead of the run (advance_station).
+  const auto clock_hit = hit({.period = settings_.dt, .offset = 0}, ctx_.t);
+  const auto hit_of = [&](const Node& n) {
+    return n.on_clock ? clock_hit : hit({.period = n.rate_period, .offset = n.rate_offset}, ctx_.t);
+  };
   const auto off_hit = [&](const Node& n) {
     if (again_) return false;
-    if (!clock_hit && n.on_clock) return true;
-    return n.rate_period > 0 && !hit({.period = n.rate_period, .offset = n.rate_offset}, ctx_.t);
+    if (!n.on_clock && n.rate_period <= 0) return n.steps_itself && station_ahead();
+    const auto at = hit_of(n);
+    return !at || (at == n.last_hit_index && n.last_hit_step != step_);
   };
   struct OwnDt {  // its dt while it is called, then the pass's again
     toolkit::Context& ctx;
@@ -1689,7 +1701,8 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
     auto& node = *at;
     const auto& id = node.id;
     if (node.loop) solve_loop(*node.loop);
-    if (off_hit(node)) {
+    node.holds = off_hit(node);
+    if (node.holds) {
       // it holds; what it would have read is kept, for a Step run that ends here (pass_again())
       if (!g_.has_steps) continue;
       if (reads_numbers(node)) numbers_in(node);
@@ -1760,7 +1773,7 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
   // inside a step: there they only give their outputs).
   for (Node* at : logging_ ? std::vector<Node*>{} : order) {
     auto& node = *at;
-    if (!node.block || node.def.feedthrough || node.commented || off_hit(node)) continue;
+    if (!node.block || node.def.feedthrough || node.commented || node.holds) continue;
     ctx_.node = node.id;
     const OwnDt dt(ctx_, own_dt(node));
     if (auto* numeric = numeric_of(node)) {
@@ -1771,9 +1784,13 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
     }
   }
   ctx_.node = {};
-  if (!logging_)
-    for (Node* at : order)
-      if (at->rate_period > 0 && !off_hit(*at)) at->last_hit = ctx_.t;
+  if (logging_) return;
+  for (Node* at : order) {
+    if ((!at->on_clock && at->rate_period <= 0) || at->holds) continue;
+    at->last_hit = ctx_.t;
+    at->last_hit_index = hit_of(*at);
+    at->last_hit_step = step_;
+  }
 }
 
 void Run::give_outputs(Node& node) {
@@ -2047,7 +2064,25 @@ std::optional<std::string> Run::advance() {
   return ended;
 }
 
+bool Run::station_ahead() const { return station_t_ > ctx_.t + 1e-9 * std::max(1.0, std::abs(ctx_.t)); }
+
 std::optional<std::string> Run::advance_station() {
+  // They step over the whole step, before advance_states finds an event in it that ends the run's sooner. Then they are
+  // ahead of the run, and go on from where they are once it is past them.
+  const double t = ctx_.t, dt = ctx_.dt;
+  if (station_ahead()) {
+    if (t + dt <= station_t_ + 1e-9 * std::max(1.0, std::abs(t))) return std::nullopt;
+    ctx_.t = station_t_;
+    ctx_.dt = t + dt - station_t_;
+  }
+  station_t_ = t + dt;
+  const auto ended = step_station();
+  ctx_.t = t;
+  ctx_.dt = dt;
+  return ended;
+}
+
+std::optional<std::string> Run::step_station() {
   for (auto& item : objects_) {
     if (std::ranges::any_of(continuous_, [&](const Continuous& c) { return c.model == item.instance.get(); })) continue;
     ctx_.node = item.id;  // the call (#258: no guard per call)

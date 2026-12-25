@@ -56,6 +56,7 @@ import { canonical } from "./flow/liveGraph.ts";
 import { useLiveFlow } from "./flow/liveFlow.ts";
 import { engineListen, forGuest, makeMachine } from "./engineNotices.ts";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
+import { shown as shownPorts } from "@paperboatlab/ui/canvas";
 import {
   Morph,
   ServerGone,
@@ -1887,7 +1888,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       glyph: <BlockMark def={b} />,
       drawing: () => (
         <>
-          <BlockDrawing def={b} />
+          <BlockDrawing def={shownPorts(b, {})} />
           {search?.at && <ChosenPage id={pageOf(b)} onChosen={setChosenPage} />}
         </>
       ),
