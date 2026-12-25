@@ -4,6 +4,7 @@
 // results where they may save a flow.
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -24,6 +25,7 @@
 #include <nlohmann/json.hpp>
 
 #include "paperboat/core/process.hpp"
+#include "paperboat/files/files.hpp"
 
 #ifdef PAPERBOAT_TEST_CLI
 
@@ -238,6 +240,26 @@ struct SharedHub {
   Reply live(const std::string& route, const std::string& rel) {
     return ask(port, "POST", at + "live?hub=lab&path=" + rel,
                json{{"route", route}, {"window", "w" + std::to_string(windows++)}}.dump());
+  }
+};
+
+// Two names of `folder` that change places for as long as this lives.
+struct ChangePlaces {
+  std::atomic<bool> over = false;
+  std::atomic<int> times = 0;
+  std::thread thread;
+  ChangePlaces(const fs::path& folder, const std::string& one, const std::string& other) {
+    const auto at = paperboat::files::Beneath::under(folder, one);
+    const auto with = paperboat::files::Beneath::under(folder, other);
+    if (!at.exchange(with) || !at.exchange(with)) SKIP("this disk swaps no names");
+    thread = std::thread([this, at, with] {
+      // at rest where it began
+      while (!over) times += at.exchange(with) && at.exchange(with) ? 2 : 0;
+    });
+  }
+  ~ChangePlaces() {
+    over = true;
+    if (thread.joinable()) thread.join();
   }
 };
 
@@ -631,6 +653,45 @@ TEST_CASE("a guest saves results only where they may save a flow, and is refused
   CHECK(shared.save("new.pbr", R"(,"replace":true)").status == 200);
   CHECK(fs::is_regular_file(fs::symlink_status(shared.hub / "new.pbr")));
   CHECK_FALSE(fs::exists(outside / "new.pbr"));
+}
+
+TEST_CASE("what a shared hub reads and saves is beneath the hub") {
+  SharedHub shared;
+  shared.run();
+  const fs::path outside = shared.root / "outside";
+  const std::string other = json{{"paperboat", 1},
+                                 {"station", {{"name", "elsewhere"}}},
+                                 {"flow", {{"nodes", json::array()}, {"edges", json::array()}}}}
+                                .dump();
+  shared.flow("rigs/arm.psf");
+  fs::create_directories(outside);
+  std::ofstream(outside / "arm.psf") << other;
+  std::ofstream(outside / "saved.psf") << other;
+  std::ofstream(outside / "saved.pbr") << "elsewhere";
+  fs::create_directory_symlink(outside, shared.hub / "away");
+  const auto before = everything_in(outside);
+
+  const std::string q = "?hub=lab&path=rigs%2F";
+  int read = 0, saved = 0;
+  {
+    const ChangePlaces places(shared.hub, "rigs", "away");
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    for (int i = 0; i < 400 && std::chrono::steady_clock::now() < until; ++i) {
+      for (const Reply& got :
+           {ask(shared.port, "GET", shared.at + "file" + q + "arm.psf"),
+            ask(shared.port, "GET", shared.at + "preview" + q + "arm.psf"), shared.live("join", "rigs%2Farm.psf")}) {
+        REQUIRE(got.body.find("elsewhere") == std::string::npos);
+        read += got.status == 200;
+      }
+      saved += shared.write("rigs%2Fsaved.psf").status == 200;
+      if (i % 4 == 0) saved += shared.save("rigs%2Fsaved.pbr", R"(,"replace":true)").status == 200;
+    }
+    CHECK(places.times > 100);
+  }
+  CHECK(read > 0);
+  CHECK(saved > 0);
+  CHECK(everything_in(outside) == before);
+  CHECK(read_all(shared.hub / "rigs" / "arm.psf") == kFlow);
 }
 
 TEST_CASE("of guests saving one name at once, one writes their own run there and the others are asked") {
