@@ -106,7 +106,7 @@ export function Variables({
   const groups = new Map<string, List>();
   for (const v of list) groups.set(v.group ?? "", [...(groups.get(v.group ?? "") ?? []), v]);
   const add = () => {
-    const v = newVariable(list);
+    const v = newVariable(list, live);
     onChange([...list, v]);
     setOpen(v.name);
   };

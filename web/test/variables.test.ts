@@ -20,6 +20,8 @@ test("a new variable takes a free name; a rename follows into formulas and bound
     { name: "k", type: "number", expr: "x * 2" },
   ];
   assert.equal(newVariable(list).name, "x_2");
+  // another app's live variables keep their names too
+  assert.equal(newVariable(list, [{ name: "x_2", type: "number", value: 4 }]).name, "x_3");
   assert.deepEqual(newVariable([]), { name: "x", type: "number", value: 0 });
   const renamed = withVariable(list, "x", { name: "mass", type: "number", value: 1 });
   assert.deepEqual(

@@ -85,8 +85,12 @@ export function withVariable(list: Variables, name: string, next: Variable): Var
   return list.map((v) => (v.name === name ? next : v));
 }
 
-/** A new number variable, named so no other one has its name. */
-export const newVariable = (list: Variables): Variable => ({ name: freeName("x", list), type: "number", value: 0 });
+/** A new number variable, with a name that neither the flow's variables nor another app's live ones have. */
+export const newVariable = (list: Variables, live: Variables = []): Variable => ({
+  name: freeName("x", [...list, ...live]),
+  type: "number",
+  value: 0,
+});
 
 /** Another app's live variables (Julix's session) under the flow's own, as Simulink takes the base workspace under the
  *  model's: a name the flow has is the flow's, so the live one is `shadowed` (greyed in the card, never used). */
