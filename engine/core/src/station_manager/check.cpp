@@ -438,6 +438,19 @@ bool check_catalog(StationCheck& c) {
   return true;
 }
 
+// How long protocol/smoke_test.py and golden.py may take. Each run of the smoke test has a limit of its own, below this
+// one, and says which run it was.
+constexpr std::chrono::seconds kTestLimit{120};
+
+// Why one of them failed: what it wrote, and that it was stopped when its time was up.
+std::string why_failed(const ProcessResult& res, const std::string& test) {
+  const std::string& said = output_of(res);
+  if (res.timed_out)
+    return "the " + test + " didn't end in " + std::to_string(kTestLimit.count()) + " s" +
+           (said.empty() ? "" : "; so far: " + said);
+  return said.empty() ? test + " failed (exit code " + std::to_string(res.exit_code) + ")" : said;
+}
+
 // Stage 3: the station started (from its module in the station host, natively, or in a runtime) answers the protocol
 // smoke test. It keeps running for the golden stage, and stops when the check ends.
 bool check_smoke(StationCheck& c) {
@@ -523,16 +536,12 @@ bool check_smoke(StationCheck& c) {
 
   fs::path smoke_script = c.repo_root / "protocol" / "smoke_test.py";
   auto smoke_res = ProcessRunner::run_sync(
-      {c.python.python_bin.string(), smoke_script.string(), "--port", std::to_string(smoke_port)}, c.repo_root,
-      c.python.env, std::chrono::milliseconds(20000));
+      {c.python.python_bin.string(), "-u", smoke_script.string(), "--port", std::to_string(smoke_port)}, c.repo_root,
+      c.python.env, kTestLimit);
 
   step.duration_seconds = seconds_since(t_start);
 
-  if (!smoke_res.ok()) {
-    std::string failure_msg = output_of(smoke_res);
-    if (failure_msg.empty()) failure_msg = "smoke test failed (exit code " + std::to_string(smoke_res.exit_code) + ")";
-    return c.fail(step, failure_msg);
-  }
+  if (!smoke_res.ok()) return c.fail(step, why_failed(smoke_res, "smoke test"));
 
   step.ok = true;
   step.message = "protocol smoke test passed on port " + std::to_string(smoke_port);
@@ -560,20 +569,15 @@ bool check_golden(StationCheck& c) {
   if (const std::string why = StationManager::python_missing(c.python.python_bin); !why.empty())
     return c.fail(step, why);
   fs::path golden_script = c.repo_root / "protocol" / "golden.py";
-  std::vector<std::string> golden_cmd = {c.python.python_bin.string(), golden_script.string(), c.dir.string()};
+  std::vector<std::string> golden_cmd = {c.python.python_bin.string(), "-u", golden_script.string(), c.dir.string()};
   // what the smoke test ran: a C++ station's module in the station host, or its native build
   if (manifest.language == "cpp")
     golden_cmd.insert(golden_cmd.end(), {"--command", nlohmann::json(c.host.command).dump()});
-  auto golden_res = ProcessRunner::run_sync(golden_cmd, c.repo_root, c.python.env, std::chrono::milliseconds(30000));
+  auto golden_res = ProcessRunner::run_sync(golden_cmd, c.repo_root, c.python.env, kTestLimit);
 
   step.duration_seconds = seconds_since(t_start);
 
-  if (!golden_res.ok()) {
-    std::string failure_msg = output_of(golden_res);
-    if (failure_msg.empty())
-      failure_msg = "golden test failed (exit code " + std::to_string(golden_res.exit_code) + ")";
-    return c.fail(step, failure_msg);
-  }
+  if (!golden_res.ok()) return c.fail(step, why_failed(golden_res, "golden test"));
 
   step.ok = true;
   step.message = manifest.golden + " matched";
