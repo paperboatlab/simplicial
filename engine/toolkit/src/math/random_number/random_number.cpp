@@ -4,9 +4,11 @@
 #include <cmath>
 #include <numbers>
 #include <random>
+#include <stdexcept>
 
 #include "common.hpp"
 #include "math/arithmetic_shared.hpp"
+#include "paperboat/toolkit/number.hpp"
 
 namespace paperboat::toolkit::math {
 namespace {
@@ -27,12 +29,14 @@ class RandomNumber final : public Block {
     double lo = in.contains("min") ? get_or(in, "min") : default_min_;
     double hi = in.contains("max") ? get_or(in, "max") : default_max_;
     if (lo > hi) std::swap(lo, hi);
-    if (lo == hi) return {{"y", lo}};
+    if (lo == hi && (!integer_ || lo == std::floor(lo))) return {{"y", lo}};
 
     if (integer_) {
       long long i_lo = static_cast<long long>(std::ceil(lo));
       long long i_hi = static_cast<long long>(std::floor(hi));
-      if (i_lo > i_hi) return {{"y", lo}};
+      if (i_lo > i_hi)
+        throw std::invalid_argument("random_number: integer is on, and no whole number lies between " +
+                                    number_text(lo) + " and " + number_text(hi));
       std::uniform_int_distribution<long long> dist(i_lo, i_hi);
       return {{"y", static_cast<double>(dist(rng_))}};
     } else {

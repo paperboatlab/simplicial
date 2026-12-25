@@ -10,7 +10,7 @@ inline nlohmann::json staircase_icon() {
           {"h", 1},
           {"g",
            {{{"t", "line"}, {"p", {{10, 50}, {90, 50}}}, {"stroke", "muted"}},
-            {{"t", "poly"},
+            {{"t", "line"},
              {"p", {{15, 80}, {35, 80}, {35, 55}, {65, 55}, {65, 30}, {85, 30}}},
              {"stroke", "ink"},
              {"weight", "normal"}}}}};

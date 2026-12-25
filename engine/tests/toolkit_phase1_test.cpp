@@ -1,5 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -209,7 +212,7 @@ TEST_CASE("Base Toolkit: Time and Events") {
     const auto* t = reg.find("base/delay");
     REQUIRE(t != nullptr);
     CHECK(t->def.view.compact == true);
-    CHECK(t->def.view.glyph == "z⁻¹");
+    CHECK(t->def.view.glyph == "Δt");  // a time, not Unit delay's one step
 
     auto b = t->make({{"delay", 100.0}}, {}); // 0.1s
     CHECK_FALSE(b->feedthrough());
@@ -231,8 +234,7 @@ TEST_CASE("Base Toolkit: Time and Events") {
     const auto* t = reg.find("base/key_hold");
     REQUIRE(t != nullptr);
     CHECK(t->def.view.compact == true);
-    CHECK(t->def.view.glyph == "⌨");
-    CHECK(t->def.view.value == "{key}");
+    CHECK(t->def.view.icon.dump().contains("{key:key}")); // its key, on a cap
 
     auto b = t->make({}, {{"key", "KeyA"}});
     KeySet keys{"KeyA"};
@@ -268,10 +270,17 @@ TEST_CASE("Math Toolkit: Additions") {
     auto add_b = t->make({{"op", 0.0}}, {});
     CHECK(get_or(add_b->step(ctx, {{"a", 3.0}, {"b", 4.0}}), "y") == 7.0);
 
-    // Div with safe 0
+    // Div, by 0 as the function block's and as every calculator's: never a 0 that looks like a result
     auto div_b = t->make({{"op", 3.0}}, {});
     CHECK(get_or(div_b->step(ctx, {{"a", 6.0}, {"b", 2.0}}), "y") == 3.0);
-    CHECK(get_or(div_b->step(ctx, {{"a", 6.0}, {"b", 0.0}}), "y") == 0.0);
+    CHECK(get_or(div_b->step(ctx, {{"a", 6.0}, {"b", 0.0}}), "y") == std::numeric_limits<double>::infinity());
+    CHECK(get_or(div_b->step(ctx, {{"a", -6.0}, {"b", 0.0}}), "y") == -std::numeric_limits<double>::infinity());
+    CHECK(std::isnan(get_or(div_b->step(ctx, {{"a", 0.0}, {"b", 0.0}}), "y")));
+
+    // The rest of a division
+    auto mod_b = t->make({{"op", 4.0}}, {});
+    CHECK(get_or(mod_b->step(ctx, {{"a", 7.0}, {"b", 4.0}}), "y") == 3.0);
+    CHECK(std::isnan(get_or(mod_b->step(ctx, {{"a", 7.0}, {"b", 0.0}}), "y")));
 
     // Pow
     auto pow_b = t->make({{"op", 5.0}}, {});
@@ -376,6 +385,15 @@ TEST_CASE("Math Toolkit: Additions") {
     double v2 = get_or(n2->step(ctx, {}), "y");
     CHECK(v1 == v2);
 
+    // whole numbers only: a range without one says so, it doesn't give its lower end
+    const auto whole = [&](double lo, double hi) {
+      return get_or(num_t->make({{"min", lo}, {"max", hi}, {"integer", 1.0}, {"seed", 1.0}}, {})->step(ctx, {}), "y");
+    };
+    CHECK(whole(0.2, 1.8) == 1.0);
+    CHECK(whole(2.0, 2.0) == 2.0);
+    CHECK_THROWS_WITH(whole(0.2, 0.8), "random_number: integer is on, and no whole number lies between 0.2 and 0.8");
+    CHECK_THROWS_WITH(whole(0.5, 0.5), "random_number: integer is on, and no whole number lies between 0.5 and 0.5");
+
     const auto* bool_t = reg.find("math/random_boolean");
     REQUIRE(bool_t != nullptr);
     auto b1 = bool_t->make({{"seed", 999.0}, {"p", 0.5}}, {});
@@ -447,6 +465,10 @@ TEST_CASE("String Toolkit: All Blocks") {
     Context ctx;
     CHECK(get_text(b->step(ctx, {{"a", std::string("apple")}, {"b", std::string("banana")}, {"c", 42.0}}), "y") ==
           "apple, banana, 42");
+    // the separator goes between the inputs that are wired, not before the first of them
+    CHECK(get_text(b->step(ctx, {{"b", std::string("banana")}, {"c", 42.0}}), "y") == "banana, 42");
+    CHECK(get_text(b->step(ctx, {{"a", std::string("apple")}, {"c", 42.0}}), "y") == "apple, 42");
+    CHECK(get_text(b->step(ctx, {{"a", std::string("")}, {"b", std::string("banana")}}), "y") == ", banana");
   }
 
   SECTION("string/format") {

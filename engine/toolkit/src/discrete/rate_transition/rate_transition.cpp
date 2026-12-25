@@ -43,7 +43,8 @@ void add_rate_transition(Registry& registry) {
         return std::make_unique<RateTransition>(
             continuous::enum_text(p, c, "mode", {"hold", "delay"}, "hold") == "delay", get_or(p, "initial"));
       },
-      "Between rates: takes its input at its own hits and holds it, or (delay) gives the one from its previous hit.");
+      "Between rates: takes its input at its own hits and holds it, or (delay) gives the one from its previous hit. "
+      "initial is what it gives before its first: with hold only when sample_offset is above 0.");
   t.def.elementwise = true;
   t.def.view = {.compact = true, .glyph = "RT", .value = "{sample_time} s"};
   registry.add(std::move(t));
