@@ -418,6 +418,31 @@ TEST_CASE("the page server starts a changed station only when a person asks") {
   fs::create_directories(dir / "domain");
   fs::create_symlink(pc.root / "outside.hpp", dir / "domain" / "model.hpp");
   CHECK(posted(port, route).find("\"out\":\"domain/model.hpp\"") != std::string::npos);
+
+  // the list the page chooses a station from: each with its own version, from its station.toml
+  const fs::path crane = python_station(hub / "stations" / "crane");
+  write(crane / "station.toml",
+        "[station]\nformat = 0\nname = \"crane\"\nversion = \"2.1.0\"\nlanguage = \"python\"\nrun = \"server.py\"\n");
+  const int listener = ::socket(AF_INET, SOCK_STREAM, 0);  // stands in for the running station
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  socklen_t size = sizeof addr;
+  REQUIRE(::bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+  REQUIRE(::listen(listener, 8) == 0);
+  REQUIRE(::getsockname(listener, reinterpret_cast<sockaddr*>(&addr), &size) == 0);
+  core::RunningStation running;
+  running.port = ntohs(addr.sin_port);
+  running.pid = ::getpid();
+  running.engine = running.domain = "crane";
+  running.station_dir = crane;
+  StationManager::register_running_station(running);
+  const std::string list = posted(port, "/__paperboat/stations");
+  StationManager::unregister_running_station(running.port);
+  ::close(listener);
+  INFO(list);
+  CHECK(list.find("\"engine\":\"crane\"") != std::string::npos);
+  CHECK(list.find("\"version\":\"2.1.0\"") != std::string::npos);
 }
 
 TEST_CASE("the page server says why it won't start a package: another digest, not a digest, or a folder (#657)") {

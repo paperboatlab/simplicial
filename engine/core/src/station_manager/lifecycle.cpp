@@ -66,6 +66,16 @@ fs::path StationManager::user_stations_dir() {
   return fs::temp_directory_path() / "paperboat" / "stations";
 }
 
+namespace {
+// `path` whole and ending in the folder's name, which is what the station is called while it starts: `lab/` and `lab/.`
+// (a flow's station beside it) end in none, and `..` says another.
+fs::path ending_in_its_name(const fs::path& path) {
+  fs::path at = fs::absolute(path);
+  while ((at.filename().empty() || at.filename() == ".") && at.has_relative_path()) at = at.parent_path();
+  return at.filename() == ".." ? fs::weakly_canonical(at) : at;
+}
+}  // namespace
+
 fs::path StationManager::resolve_station_dir(const fs::path& path_or_domain) {
   auto is_valid_station_dir = [](const fs::path& p) {
     return fs::is_directory(p) &&
@@ -81,7 +91,7 @@ fs::path StationManager::resolve_station_dir(const fs::path& path_or_domain) {
 
   // Absolute: callers run tools from other folders (the packer runs in the repo root).
   if (fs::exists(p_check)) {
-    if (is_valid_station_dir(p_check) || fs::is_regular_file(p_check)) return fs::absolute(p_check);
+    if (is_valid_station_dir(p_check) || fs::is_regular_file(p_check)) return ending_in_its_name(p_check);
   }
 
   // The user's installed stations, a sibling folder, an installed toolkit's examples. Paperboat's examples are

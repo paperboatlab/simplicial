@@ -2191,6 +2191,11 @@ TEST_CASE("resolve_station_dir makes a relative station path absolute") {
   const auto dir = core::StationManager::resolve_station_dir(rel);
   CHECK(dir.is_absolute());
   CHECK(fs::equivalent(dir, rel));
+  // the folder's name is what the station is called while it starts, also when the path doesn't end in it (a flow in the
+  // station's own folder has it as ".")
+  fs::create_directories(rel / "flows");
+  for (const fs::path& at : {rel / "", rel / ".", rel / "." / "", rel / "flows" / ".."})
+    CHECK(core::StationManager::resolve_station_dir(at).filename() == "pb_rel_station");
   fs::remove_all(rel);
 }
 
