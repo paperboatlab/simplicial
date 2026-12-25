@@ -714,6 +714,16 @@
       "title": "{name} already exists"
     },
     {
+      "id": "simplicial.msg.flow-changed",
+      "kind": "message",
+      "title": "This flow changed on disk. Save a copy or reopen it."
+    },
+    {
+      "id": "simplicial.msg.flow-live",
+      "kind": "message",
+      "title": "This flow is being edited live. Save a copy or join the live flow."
+    },
+    {
       "id": "simplicial.msg.file-read-only",
       "kind": "message",
       "title": "{name} is read-only: pick another name, or make it writable first"

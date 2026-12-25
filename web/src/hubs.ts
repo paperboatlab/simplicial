@@ -232,11 +232,18 @@ export async function postPresence(
 // refusal from the writer lets us keep trusting the previous baseline.
 export class UnconfirmedWrite extends Error {}
 
-export async function writeFlow(r: Root, path: string, flow: StationFlow, before?: StationFlow, createOnly = false) {
+/** Writes `flow` to `path`. `before`: that file as this window has it, and only over that. What another program wrote
+ *  there since stays, and Save is refused (simplicial.msg.flow-changed). */
+export async function writeFlow(
+  r: Root,
+  path: string,
+  flow: StationFlow,
+  before?: StationFlow | StationFlow0,
+  createOnly = false,
+) {
   const text = JSON.stringify(flow, null, 2);
   const url = `/__paperboat/hub/file${q(r, path)}${createOnly ? "&create=1" : ""}`;
-  const request =
-    r.hub && before ? served(`${url}&compare=1`, page({ before, text })) : served(url, { ...page(), body: text });
+  const request = before ? served(`${url}&compare=1`, page({ before, text })) : served(url, { ...page(), body: text });
   const response = await request.catch(() => {
     throw new UnconfirmedWrite("The server did not confirm the save. Check the file before retrying.");
   });

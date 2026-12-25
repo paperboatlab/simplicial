@@ -1300,6 +1300,31 @@ TEST_CASE("Save results asks before it replaces a file, refuses a read-only one 
     CHECK(post("new%2F" + name, "replaced").starts_with("HTTP/1.1 200"));
     CHECK(text(at) == "replaced");
   }
+  // compare=1, a window's Save: over the flow as the window opened it, and over no other, whose words say so. Written in
+  // another way it is the same flow. Gone, it is written anew
+  {
+    const fs::path at = root / "ws" / "opened.psf";
+    const json opened = {{"paperboat", 1}, {"flow", {{"nodes", json::array()}}}};
+    const auto write = [&](const std::string& body) { std::ofstream(at, std::ios::trunc) << body; };
+    const auto over = [&](const json& before, const std::string& body) {
+      return post("opened.psf&compare=1", json{{"before", before}, {"text", body}}.dump());
+    };
+    write(opened.dump(2));
+    CHECK(over(opened, R"({"paperboat": 1})").starts_with("HTTP/1.1 200"));
+    CHECK(text(at) == R"({"paperboat": 1})");
+    write("another program's");
+    const std::string refused = over({{"paperboat", 1}}, "mine");
+    CHECK(said(refused, 409, "simplicial.msg.flow-changed"));
+    CHECK(refused.ends_with("\r\n\r\nThis flow changed on disk. Save a copy or reopen it.\n"));
+    CHECK(text(at) == "another program's");
+    write(R"({"paperboat": 1, "flow": {}})");
+    CHECK(said(over({{"paperboat", 1}}, "mine"), 409, "simplicial.msg.flow-changed"));
+    CHECK(text(at) == R"({"paperboat": 1, "flow": {}})");
+    fs::remove(at);
+    CHECK(over({{"paperboat", 1}}, "mine").starts_with("HTTP/1.1 200"));
+    CHECK(text(at) == "mine");
+    CHECK_FALSE(left_over(at.parent_path()));
+  }
   // two servers on one hub asked for the same new name at once: one says it is saved, and the file is that one's
   const int second = port + 1000;
   const int other = serve(second);

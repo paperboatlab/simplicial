@@ -1227,6 +1227,22 @@
       "fix": "Import or save it again: the list has the new flow now, and Replace writes over it. Or give another name."
     },
     {
+      "id": "simplicial.msg.flow-changed",
+      "level": "error",
+      "from": "server",
+      "title": "This flow changed on disk. Save a copy or reopen it.",
+      "meaning": "Another program or person wrote the file after this window opened it. Save writes over the flow it opened and over no other: nothing was written.",
+      "fix": "Save as… keeps your work under another name. Or open the flow again, which shows what is in the file now."
+    },
+    {
+      "id": "simplicial.msg.flow-live",
+      "level": "error",
+      "from": "server",
+      "title": "This flow is being edited live. Save a copy or join the live flow.",
+      "meaning": "Others have this flow open for live editing, and each change of theirs is saved: nothing was written.",
+      "fix": "Edit live joins them. Save as… keeps your work under another name."
+    },
+    {
       "id": "simplicial.msg.file-read-only",
       "level": "error",
       "from": "server",

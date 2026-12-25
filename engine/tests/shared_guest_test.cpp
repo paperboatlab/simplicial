@@ -1204,7 +1204,7 @@ TEST_CASE("a save changes nothing in a flow that another program wrote while it 
   }
   const Reply reply = save.get();
   CHECK(reply.status == 409);
-  CHECK(reply.msg == (asked.is_new ? "simplicial.msg.flow-exists" : "simplicial.msg.bad-request"));
+  CHECK(reply.msg == (asked.is_new ? "simplicial.msg.flow-exists" : "simplicial.msg.flow-changed"));
   CHECK(read_all(folder / "cart.psf") == theirs);
   CHECK(names_in(folder) == std::vector<std::string>{"cart.psf"});
 }
@@ -1283,6 +1283,17 @@ TEST_CASE("a window's save, a live window's steps and another program write one 
   one.get();
   other.get();
   CHECK(blocks_in(json::parse(read_all(file))) == all);
+}
+
+TEST_CASE("a flow that others edit live is not saved over, and the window is told so in words of its own") {
+  SharedHub shared;
+  shared.flow("flows/cart.psf", blocks({"a"}).dump(2));
+  Window window(shared, "flows/cart.psf", "one");
+  const Reply reply = ask(shared.port, "POST", shared.at + "file?hub=lab&path=flows/cart.psf", blocks({"b"}).dump(2));
+  CHECK(reply.status == 409);
+  CHECK(reply.msg == "simplicial.msg.flow-live");
+  CHECK(reply.body == "This flow is being edited live. Save a copy or join the live flow.\n");
+  CHECK(blocks_in(json::parse(read_all(shared.hub / "flows" / "cart.psf"))) == std::vector<std::string>{"a"});
 }
 
 TEST_CASE("the file beside a flow that is held is in no list, and is no flow to open or to edit live") {
