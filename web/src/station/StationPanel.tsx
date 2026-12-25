@@ -94,6 +94,7 @@ export function StationPanel({
             view={state.view}
             grid={view.grid}
             mode={view.mode}
+            keys={state.run?.status !== "running"}
             locked={locked}
             onChange={(station) => send({ type: "station.set", station })}
             onBlock={onBlock}

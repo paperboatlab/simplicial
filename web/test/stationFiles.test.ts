@@ -72,7 +72,9 @@ test("why the page can't have a file", async () => {
   await assert.rejects(old.bring("arm.stl"), { message: "the Paperboat that runs this station is too old to send it" });
 
   const large = stationFiles(() => large.heard({ type: "file", name: "a.stl", at: 0, size: 201e6 }), true);
-  await assert.rejects(large.bring("a.stl"), { message: "it is 201 MB, and the limit is 200 MB" });
+  await assert.rejects(large.bring("a.stl"), {
+    message: "a.stl is too large to show: 201 MB, and the limit is 200 MB.",
+  });
 });
 
 test("a connection that ends leaves nobody waiting", async () => {
