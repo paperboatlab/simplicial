@@ -44,7 +44,8 @@ void add_join(Registry& registry) {
   registry.add(make_step_template(
       "join", "Join", {step_port("in")}, {step_port("next")}, {{"paths", 2.0}},
       [](const Values& p, const Config&) { return std::make_unique<Join>(get_or(p, "paths")); },
-      "Waits for paths to arrive, then goes on as one."));
+      "Waits for paths to arrive, then goes on as one.",
+      R"({"g":[{"t":"line","p":[[10,20],[35,20],[60,50],[90,50]]},{"t":"line","p":[[10,80],[35,80],[60,50]]},{"t":"ellipse","x":55,"y":45,"w":10,"h":10,"fill":"ink"}]})"));  // several paths become one
 }
 
 }  // namespace paperboat::toolkit::step
