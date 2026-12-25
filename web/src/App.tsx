@@ -92,16 +92,7 @@ import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
 import { BlockDrawing, BlockMark, ChosenPage } from "./flow/BlockDrawing.tsx";
 import { blockPages } from "./flow/blockPages.ts";
-import {
-  addableBlocks,
-  blockItems,
-  FIRST,
-  numberItem,
-  pickedOn,
-  type Placing,
-  searchItems,
-  waitingBlocks,
-} from "./searchItems.ts";
+import { addableBlocks, blockItems, FIRST, pickedOn, type Placing, searchItems, waitingBlocks } from "./searchItems.ts";
 import { useBlockAfterInstall } from "./blockAfterInstall.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
@@ -228,6 +219,7 @@ import { drawersOf } from "./state/layout.ts";
 import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
 import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
+import { QuickAdd } from "./QuickAdd.tsx";
 import { ProjectNotice } from "./ProjectNotice.tsx";
 import { StationSplash } from "./StationSplash.tsx";
 import { WorkflowDialogs } from "./WorkflowDialogs.tsx";
@@ -2640,18 +2632,24 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         {trashDialog}
         {search && (
           <HelpScope id={chosenPage ?? HELP.search}>
-            <Search
-              items={searchList}
-              app="simplicial"
-              picked={search.at ? undefined : picked}
-              footer={search.at ? undefined : (sel) => exampleFooter(examples, sel)}
-              at={search.at}
-              action={search.at ? "add here" : undefined}
-              start={search.at ? undefined : firstSteps(FIRST, searchList)}
-              onClose={() => close("search")}
-              placeholder={search.at ? "Add a block here" : undefined}
-              extra={search.at ? (q) => numberItem(q, blocks, placing) : undefined}
-            />
+            {search.at ? (
+              <QuickAdd
+                at={search.at}
+                items={searchList}
+                blocks={blocks}
+                placing={placing}
+                onClose={() => close("search")}
+              />
+            ) : (
+              <Search
+                items={searchList}
+                app="simplicial"
+                picked={picked}
+                footer={(sel) => exampleFooter(examples, sel)}
+                start={firstSteps(FIRST, searchList)}
+                onClose={() => close("search")}
+              />
+            )}
           </HelpScope>
         )}
         {subsystemPicker}
