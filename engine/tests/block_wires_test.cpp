@@ -3,10 +3,12 @@
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "flow_run.hpp"
 
 namespace tk = paperboat::toolkit;
+using Catch::Matchers::ContainsSubstring;
 using flow_run::json;
 using flow_run::node;
 using flow_run::run;
@@ -47,9 +49,9 @@ TEST_CASE("a param that sets the number of inputs leaves the one a path comes in
   CHECK(ports("string/concat", "") == "a:any b:any c:any ");
 }
 
-TEST_CASE("a text goes from Text, Variable and Choice into every text block") {
+TEST_CASE("a text goes from Constant, Variable and Choice into every text block") {
   const json title = json::array({{{"name", "title"}, {"type", "text"}, {"value", " Red wine "}}});
-  const std::pair<json, std::string> sources[] = {{node("t", "text", {{"value", " Red wine "}}), "t.y"},
+  const std::pair<json, std::string> sources[] = {{node("t", "constant", {{"form", "text"}, {"value", " Red wine "}}), "t.y"},
                                                   {node("t", "variable", {{"name", "title"}}), "t.y"}};
   for (const auto& [source, y] : sources) {
     INFO(source.dump());
@@ -58,7 +60,7 @@ TEST_CASE("a text goes from Text, Variable and Choice into every text block") {
              node("other", "replace", {{"find", "Red"}, {"replace", "White"}}),
              node("part", "split", {{"delimiter", "d"}, {"index", 1}}),
              node("cut", "substring", {{"start", 1}, {"length", 3}}), node("has", "text_test", {{"mode", "contains"}}),
-             node("wine", "text", {{"value", "wine"}}), node("trim", "trim"), node("s1", "display"),
+             node("wine", "constant", {{"form", "text"}, {"value", "wine"}}), node("trim", "trim"), node("s1", "display"),
              node("s2", "display"), node("s3", "display"), node("s4", "display"), node("s5", "display"),
              node("s6", "display"), node("s7", "display")},
             {wire(y, "upper.text"), wire(y, "count.text"), wire(y, "other.text"), wire(y, "part.text"),
@@ -86,22 +88,26 @@ TEST_CASE("a text goes from Text, Variable and Choice into every text block") {
   CHECK(out.shown("s2") == "Green");
 }
 
-TEST_CASE("a flow saved with Text, Variable or Choice on a number input runs as before") {
+TEST_CASE("a flow saved with a Variable or a Choice on a number input runs as before; a text there is refused") {
   const json speed = json::array({{{"name", "speed"}, {"type", "number"}, {"value", 3}}});
   const auto out =
-      run({node("t", "text", {{"value", "7"}}), node("v", "variable", {{"name", "speed"}}),
-           node("c", "choice", {{"options", "red, green"}, {"initial", 1}}), node("gt", "gain", {{"k", 2}}),
+      run({node("v", "variable", {{"name", "speed"}}), node("c", "choice", {{"options", "red, green"}, {"initial", 1}}),
            node("gv", "gain", {{"k", 2}}), node("gc", "gain", {{"k", 2}}), node("gn", "gain", {{"k", 2}}),
-           node("st", "display"), node("sv", "display"), node("sc", "display"), node("sn", "display"),
+           node("sv", "display"), node("sc", "display"), node("sn", "display"), node("t", "text", {{"value", "7"}}),
            node("raw", "display")},
-          {wire("t.y", "gt.u"), wire("v.y", "gv.u"), wire("c.y", "gc.u"), wire("c.name", "gn.u"), wire("gt.y", "st.in"),
-           wire("gv.y", "sv.in"), wire("gc.y", "sc.in"), wire("gn.y", "sn.in"), wire("t.y", "raw.in")},
+          {wire("v.y", "gv.u"), wire("c.y", "gc.u"), wire("c.name", "gn.u"), wire("gv.y", "sv.in"),
+           wire("gc.y", "sc.in"), wire("gn.y", "sn.in"), wire("t.y", "raw.in")},
           "signal", speed);
   INFO(out.said("error"));
   REQUIRE(out.status == "done");
   CHECK(out.shown("sv") == 6);
   CHECK(out.shown("sc") == 2);
-  CHECK(out.shown("st") == 0);  // a text is no number
-  CHECK(out.shown("sn") == 0);
+  CHECK(out.shown("sn") == 0);  // a text is no number
   CHECK(out.shown("raw") == "7");
+
+  // Text, a block of its own then, gave its 7 to a number as 0
+  const auto text = run({node("t", "text", {{"value", "7"}}), node("g", "gain"), node("s", "display")},
+                        {wire("t.y", "g.u"), wire("g.y", "s.in")});
+  CHECK(text.status == "failed");
+  CHECK_THAT(text.said("error"), ContainsSubstring("wire t.y -> g.u joins a text port to a signal port"));
 }

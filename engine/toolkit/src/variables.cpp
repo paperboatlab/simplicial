@@ -274,17 +274,18 @@ json Variables::value_for(const json& given, const ParamDef& def, std::string_vi
 }
 
 json resolve_graph(const json& graph, const Catalog& catalog, const Variables& vars) {
-  json out = graph;
+  json out = with_replaced(graph, catalog);
   if (!out.is_object() || !out.contains("nodes")) return out;
   for (auto& n : out["nodes"]) {
     if (!n.contains("params") || !n["params"].is_object()) continue;
     const auto* entry = n.contains("type") ? catalog.find(n["type"].get<std::string>()) : nullptr;
     if (!entry) continue;  // an unknown type: the graph's own check reports it
     const auto id = n.value("id", std::string{});
+    const auto params = in_form(entry->def, form_of(entry->def, n["params"])).params;
     for (auto& [param, value] : n["params"].items()) {
       if (!is_reference(value)) continue;
-      auto def = std::ranges::find(entry->def.params, param, &ParamDef::id);
-      if (def == entry->def.params.end())
+      auto def = std::ranges::find(params, param, &ParamDef::id);
+      if (def == params.end())
         throw VariableError(id, id + " (" + entry->def.type + ") has no param \"" + param + "\"");
       value = vars.value_for(value, *def, id);
     }

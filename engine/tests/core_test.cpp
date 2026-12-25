@@ -1747,7 +1747,7 @@ value = "5 6; 7 8"
 [graph]
 nodes = [
   { id = "read", type = "variable", params = { name = "M" } },
-  { id = "bound", type = "matrix_constant", params = { values = { var = "M" } } },
+  { id = "bound", type = "constant", params = { form = "matrix", value = { var = "M" } } },
   { id = "julix", type = "variable", params = { name = "A" } },
   { id = "det-read", type = "determinant" }, { id = "det-julix", type = "determinant" },
   { id = "see-read", type = "display" }, { id = "see-bound", type = "display" }, { id = "see-julix", type = "display" },
@@ -2909,7 +2909,7 @@ TEST_CASE("sample times propagate: inherited from the inputs, constants, discret
     REQUIRE(std::abs(g[i].second - (std::sin(2 * std::numbers::pi * g[i].first) + 6)) < 1e-9);
   }
   CHECK(run.logged(
-      "sample times: continuous, at rk45's steps: Sine, Sum; discrete, every 0.01 s (rk45's steps stop at each): Interval, Absolute; constant: Number, Gain"));
+      "sample times: continuous, at rk45's steps: Sine, Sum; discrete, every 0.01 s (rk45's steps stop at each): Interval, Absolute; constant: Constant, Gain"));
   // No continuous state, and the Interval's hits hold every step to the clock: no solver setting changes
   // anything (rk45 and Euler draw the same), so the run says so, as before (#116; #142 review).
   const auto finished = std::ranges::find_if(run.messages, [](const json& m) { return m["type"] == "run.finished"; });
@@ -2962,7 +2962,7 @@ TEST_CASE("a Step flow's signal blocks get sample times too, at the Step flow's 
                         {{"from", {"sine", "y"}}, {"to", {"g", "in"}}}}}};
   const auto run = sample_run(graph, {{"solver", "rk45"}});
   CHECK(run.times == json{{"sine", {{"kind", "continuous"}}}, {"k", {{"kind", "constant"}}}});
-  CHECK(run.logged("sample times, at the Step flow's clock (every 0.01 s): continuous: Sine; constant: Number"));
+  CHECK(run.logged("sample times, at the Step flow's clock (every 0.01 s): continuous: Sine; constant: Constant"));
   for (const auto& [t, v] : run.by_node.at("g"))
     REQUIRE(std::abs(t * 100 - std::round(t * 100)) < 1e-6);  // on the clock
 }
@@ -3298,7 +3298,7 @@ TEST_CASE("a discrete flow of its own rates steps from hit to hit (#126)") {
   CHECK(g.size() == 41);  // 0, 0.25, …, 10
   for (std::size_t i = 0; i < g.size(); ++i) REQUIRE(std::abs(g[i].first - 0.25 * static_cast<double>(i)) < 1e-9);
   CHECK(run.logged(
-      "sample times: discrete; discrete, every 0.25 s: Discrete PD; constant: Number (the run steps from hit to hit)"));
+      "sample times: discrete; discrete, every 0.25 s: Discrete PD; constant: Constant (the run steps from hit to hit)"));
 }
 
 TEST_CASE("a discrete block on the clock runs at the clock's hits only, beside another rate's (#155 review)") {

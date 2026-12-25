@@ -37,14 +37,25 @@ std::string_view monitor_state_name(MonitorState state) {
 }
 
 BlockDef in_form(const BlockDef& def, std::string_view form) {
-  for (const auto& f : def.forms) {
-    if (f.name != form) continue;
-    BlockDef out = def;
-    out.inputs = f.inputs;
-    out.outputs = f.outputs;
-    return out;
-  }
-  return def;
+  if (def.forms.empty()) return def;
+  const auto named = std::ranges::find(def.forms, form, &Form::name);
+  const Form& f = named == def.forms.end() ? def.forms.front() : *named;
+  BlockDef out = def;
+  out.inputs = f.inputs;
+  out.outputs = f.outputs;
+  out.params.insert(out.params.end(), f.params.begin(), f.params.end());
+  out.view = def.view.overridden_by(f.view);
+  out.forms.clear();
+  return out;
+}
+
+BlockDef in_form(const BlockDef& def, const Config& text) {
+  const auto form = text.find("form");
+  return in_form(def, form == text.end() ? std::string_view{} : std::string_view{form->second});
+}
+
+std::string form_of(const BlockDef& def, const nlohmann::json& params) {
+  return def.forms.empty() ? std::string{} : params.value("form", std::string{});
 }
 
 std::vector<int> parse_signs(std::string_view text) {
@@ -832,7 +843,7 @@ std::vector<double> NumericBlock::zero_crossings(const Context& ctx, const Value
 void set_instance_ports(Block& block, const BlockDef& def, const Values& params, const Config& text) {
   auto* numeric = dynamic_cast<NumericBlock*>(&block);
   if (!numeric) return;
-  BlockDef ports = in_form(def, text.contains("form") ? text.at("form") : "");
+  BlockDef ports = in_form(def, text);
   ports = with_dynamic_ports(ports, params, text);
   ports =
       with_inputs(ports, def.inputs_from.empty() || !text.contains(def.inputs_from) ? "" : text.at(def.inputs_from));

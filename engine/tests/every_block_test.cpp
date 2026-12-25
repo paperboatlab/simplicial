@@ -120,10 +120,12 @@ const std::map<std::string, json> needs = {
     {"variable", {{"name", "v"}}},
 };
 
-// Another value for each text setting (a choice takes each of its options).
+// Another value for each text setting (a choice takes each of its options); a form's own by the form's name.
 const std::map<std::string, std::string> another = {
     {"choice.options", "Rye, Corn"},
     {"concat.separator", "; "},
+    {"constant.matrix.value", "1 2; 3 4"},
+    {"constant.text.value", "bye"},
     {"coordinates.names", "p q"},
     {"coordinates.units", "m s"},
     {"demux.names", "p q"},
@@ -136,7 +138,6 @@ const std::map<std::string, std::string> another = {
     {"function.f", "2 * t"},
     {"key.key", "KeyA"},
     {"key_hold.key", "KeyA"},
-    {"matrix_constant.values", "1 2; 3 4"},
     {"mux.names", "p q"},
     {"mux.units", "m s"},
     {"points.names", "p q"},
@@ -152,7 +153,6 @@ const std::map<std::string, std::string> another = {
     {"state_space.x0", "1"},
     {"sum.signs", "+-"},
     {"switch.key", "KeyB"},
-    {"text.value", "bye"},
     {"to_series.file", "b.pbr"},
     {"to_series.name", "w"},
     {"to_series.unit", "m"},
@@ -167,7 +167,10 @@ const std::map<std::string, std::string> another = {
 const std::map<std::string, std::string> feeds = {
     {"bessel", "inside"}, {"distribution", "inside"}, {"gamma", "inside"}, {"item", "whole"}};
 // Options that say what the default finds by itself here.
-const std::set<std::string> alike = {"from_series.interpolation=linear", "to_series.interpolation=linear"};
+const std::set<std::string> alike = {
+    "constant.form=boolean",  // on is 1, as the number it starts with
+    "from_series.interpolation=linear",
+    "to_series.interpolation=linear"};
 // Settings no run reads: the page's, and a group's port names.
 const std::set<std::string> not_in_a_run = {"comment.text", "inport.name", "lamp.color", "lamp.label", "outport.name"};
 // Outputs that stay the same while the inputs change: the feeds keep their type and their size.
@@ -302,9 +305,13 @@ TEST_CASE("every text and choice setting of the built-in blocks changes what a r
   for (const auto& entry : catalog().entries) {
     const std::string& type = entry.def.type;
     if (type == "feed" || type == "keep") continue;
-    for (const auto& p : entry.def.params) {
+    std::vector<std::pair<std::string, tk::ParamDef>> settings;
+    for (const auto& p : entry.def.params) settings.emplace_back("", p);
+    for (const auto& form : entry.def.forms)
+      for (const auto& p : form.params) settings.emplace_back(form.name, p);
+    for (const auto& [form, p] : settings) {
       if (p.is_number()) continue;
-      const std::string setting = type + "." + p.id;
+      const std::string setting = type + (form.empty() ? "" : "." + form) + "." + p.id;
       if (not_in_a_run.contains(setting)) continue;
       std::vector<std::string> values = p.options;
       if (p.type != "enum") {
@@ -314,6 +321,7 @@ TEST_CASE("every text and choice setting of the built-in blocks changes what a r
         unused.erase(setting);
       }
       json params = needs.contains(type) ? needs.at(type) : json::object();
+      if (!form.empty()) params["form"] = form;
       const std::string was = params.value(p.id, p.default_text);
       const Ran first = run(type, params, p.id);
       for (const auto& value : values) {
@@ -431,8 +439,12 @@ TEST_CASE("a block's own cvode or ida goes through the jumps of its input") {
 }
 
 TEST_CASE("a built-in block's curve is drawn open: a closed shape has a side to close it, not a line over the plate") {
+  std::vector<std::pair<std::string, json>> icons;
   for (const auto& entry : catalog().entries) {
-    const json& icon = entry.def.view.icon;
+    icons.emplace_back(entry.def.type, entry.def.view.icon);
+    for (const auto& form : entry.def.forms) icons.emplace_back(entry.def.type + " as " + form.name, form.view.icon);
+  }
+  for (const auto& [name, icon] : icons) {
     if (!icon.is_object()) continue;
     for (const auto& shape : icon.at("g")) {
       if (shape.at("t") != "poly") continue;
@@ -440,7 +452,7 @@ TEST_CASE("a built-in block's curve is drawn open: a closed shape has a side to 
       const double x0 = p.front()[0], y0 = p.front()[1], x1 = p.back()[0], y1 = p.back()[1];
       double lowest = 0;
       for (const auto& point : p) lowest = std::max(lowest, point[1].get<double>());
-      INFO(entry.def.type << ": use \"line\" for a curve; from its last point a \"poly\" goes back to its first");
+      INFO(name << ": use \"line\" for a curve; from its last point a \"poly\" goes back to its first");
       CHECK((x0 == x1 || (y0 == y1 && y0 == lowest)));
     }
   }

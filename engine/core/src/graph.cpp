@@ -238,7 +238,9 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     toolkit::Values params;
     toolkit::Config text;
     const json given = n.value("params", json::object());
-    for (const auto& p : node.entry->def.params) {
+    // A magic block's ports and settings are those of its form.
+    node.def = toolkit::in_form(node.entry->def, toolkit::form_of(node.entry->def, given));
+    for (const auto& p : node.def.params) {
       if (p.is_number()) {
         params[p.id] = number_param(given, p.id, p.default_value);  // a boolean reads as 1 or 0
       } else {
@@ -253,8 +255,6 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
         }
       }
     }
-    // A magic block's ports are those of its form.
-    node.def = toolkit::in_form(node.entry->def, text.contains("form") ? text.at("form") : "");
     // A block whose param decides its inputs (Sum's signs, Format's template, multi-input
     // And/Or, Mux's names) or outputs (Demux's names).
     try {

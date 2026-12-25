@@ -1069,8 +1069,8 @@ void Run::apply_variables(const json& next) {
         if (found == g_.nodes.end() || !n.contains("params") || !n["params"].is_object()) continue;
         Node& node = found->second;
         for (const auto& [param, given] : n["params"].items()) {
-          const auto def = std::ranges::find(node.entry->def.params, param, &toolkit::ParamDef::id);
-          if (!toolkit::is_reference(given) || def == node.entry->def.params.end() || !def->is_number()) continue;
+          const auto def = std::ranges::find(node.def.params, param, &toolkit::ParamDef::id);
+          if (!toolkit::is_reference(given) || def == node.def.params.end() || !def->is_number()) continue;
           const json value = now.value_for(given, *def, node.id);
           if (value != vars_.value_for(given, *def, node.id))
             change_param(node, *def, value.is_boolean() ? (value.get<bool>() ? 1.0 : 0.0) : value.get<double>());

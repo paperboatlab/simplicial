@@ -605,27 +605,8 @@
           "description": "A monitor's instrument on the Board: graph (default), display (the latest value) or image."
         },
         "view": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "How the UI draws the block: a hint, so a UI without it (or a block without it) draws the normal card.",
-          "properties": {
-            "compact": {
-              "type": "boolean",
-              "description": "Draw a small plate: a glyph, bare port dots (names on hover), the name and main value in a caption below."
-            },
-            "glyph": {
-              "type": "string",
-              "description": "The plate's glyph: a curve name (gain, plus, step, clamp, const) or a few characters drawn as text (&, \u22651, \u00ac)."
-            },
-            "value": {
-              "type": "string",
-              "description": "The caption's value, an expression of the block's params: {k}, {min}\u2026{max}."
-            },
-            "icon": {
-              "$ref": "#/$defs/IconDef",
-              "description": "Additive icon definition (\u00a73); absent means plain plate."
-            }
-          }
+          "$ref": "#/$defs/BlockView",
+          "description": "How the UI draws the block: a hint, so a UI without it (or a block without it) draws the normal card."
         },
         "forms": {
           "type": "array",
@@ -633,6 +614,13 @@
             "$ref": "#/$defs/Form"
           },
           "description": "A magic block's forms; its inputs and outputs are the first's, and its form param (an enum) picks one."
+        },
+        "replaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Replaced"
+          },
+          "description": "The blocks that became a form of this one. Constant's: Boolean, Text and Matrix."
         },
         "ports_from": {
           "type": "string",
@@ -3197,8 +3185,58 @@
         }
       }
     },
+    "BlockView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the UI draws a block, or a form of it.",
+      "properties": {
+        "compact": {
+          "type": "boolean",
+          "description": "Draw a small plate: a glyph, bare port dots (names on hover), the name and main value in a caption below."
+        },
+        "glyph": {
+          "type": "string",
+          "description": "The plate's glyph: a curve name (gain, plus, step, clamp, const) or a few characters drawn as text (&, ≥1, ¬)."
+        },
+        "value": {
+          "type": "string",
+          "description": "The caption's value, an expression of the block's params: {k}, {min}…{max}."
+        },
+        "icon": {
+          "$ref": "#/$defs/IconDef",
+          "description": "Additive icon definition (§3); absent means plain plate."
+        },
+        "shows": {
+          "type": "string",
+          "description": "The id of a param whose value the plate draws itself, in place of a glyph or the icon (which then stands for the block where a value can't be read: a search row). The caption says the value only where the plate had to shorten it. Constant's value."
+        }
+      }
+    },
+    "Replaced": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "form"],
+      "description": "A block that became a form of another: a flow, a subsystem or a descriptor saved with it is read as that one.",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The type it had."
+        },
+        "form": {
+          "type": "string",
+          "description": "The form it is now."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Its settings that have another id now, by the old one."
+        }
+      }
+    },
     "Form": {
-      "description": "One form of a magic block: the ports it has in that form (signal: computes; step: branches on a Step flow's path). The block's form param picks one.",
+      "description": "One form of a magic block: the ports it has in that form (signal: computes; step: branches on a Step flow's path). The block's form param picks one; none picked is the first.",
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "inputs", "outputs"],
@@ -3217,6 +3255,17 @@
           "items": {
             "$ref": "#/$defs/PortDef"
           }
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ParamDef"
+          },
+          "description": "Settings of this form alone, after the block's own."
+        },
+        "view": {
+          "$ref": "#/$defs/BlockView",
+          "description": "The look of this form: its keys over the block's."
         }
       }
     },

@@ -23,6 +23,8 @@
 
 namespace paperboat::toolkit {
 
+using Config = std::map<std::string, std::string, std::less<>>;  // text by id: set once in a descriptor, or a text param
+
 // A vector component's optional label and unit. Components are ordered; labels are for
 // people, and units are checked by position.
 struct VectorComponent {
@@ -106,19 +108,6 @@ struct ParamDef {
   }
 };
 
-// One form of a magic block: the ports it has in that form, such as "signal" (values in
-// and out) and "step" (a step on a Step flow's path). A block's `form` param picks one.
-struct Form {
-  std::string name = {};
-  std::vector<PortDef> inputs = {};
-  std::vector<PortDef> outputs = {};
-};
-
-// Matches the protocol's BlockDef.kind.
-enum class Kind { Source, Probe, Function, Monitor };
-
-std::string_view to_string(Kind kind);
-
 // How a block is drawn: a hint, so a UI without it draws the normal card. Each key is
 // optional (unset = not said): a definition inherits its parent's view and overrides single
 // keys, as it does params and config.
@@ -133,18 +122,50 @@ struct View {
   std::string value = {};
   // Additive custom icon definition (§3, opaque JSON object: {w?, h?, g, ports?}); null when absent.
   nlohmann::json icon = nullptr;
+  // The id of a param whose value the plate draws itself ("value"), in place of the glyph or the
+  // icon, which then stand for the block where a value can't be read: a search row.
+  std::string shows = {};
 
-  bool empty() const { return !compact && glyph.empty() && value.empty() && icon.is_null(); }
-  // This view with `over`'s keys on top.
+  bool empty() const { return !compact && glyph.empty() && value.empty() && icon.is_null() && shows.empty(); }
+  // This view with `over`'s keys on top. A glyph or an icon that comes without `shows` is drawn
+  // in place of the value.
   View overridden_by(const View& over) const {
     View out = *this;
     if (over.compact) out.compact = over.compact;
     if (!over.glyph.empty()) out.glyph = over.glyph;
     if (!over.value.empty()) out.value = over.value;
     if (!over.icon.is_null()) out.icon = over.icon;
+    if (!over.shows.empty()) out.shows = over.shows;
+    else if (!over.glyph.empty() || !over.icon.is_null()) out.shows.clear();
     return out;
   }
 };
+
+// One form of a magic block: the ports it has in that form, such as "signal" (values in
+// and out) and "step" (a step on a Step flow's path). A block's `form` param picks one.
+struct Form {
+  std::string name = {};
+  std::vector<PortDef> inputs = {};
+  std::vector<PortDef> outputs = {};
+  std::vector<ParamDef> params = {};  // settings of this form alone, after the block's own
+  View view = {};                     // its look: its keys over the block's
+};
+
+// A block that became a form of another one: what is saved with it (a flow, a subsystem, a
+// descriptor's starter or `use`) is read as that one, see with_replaced.
+struct Replaced {
+  std::string name = {};  // the template it was, "math/matrix_constant"
+  std::string form = {};
+  std::map<std::string, std::string> params = {};  // its settings that have another id now, by the old one
+
+  // Its type in a flow: the part after the package.
+  std::string type() const { return name.substr(name.find('/') + 1); }
+};
+
+// Matches the protocol's BlockDef.kind.
+enum class Kind { Source, Probe, Function, Monitor };
+
+std::string_view to_string(Kind kind);
 
 struct BlockDef {
   std::string type = {};  // unique within a catalog, e.g. "pid" or "pid-theta"
@@ -164,6 +185,8 @@ struct BlockDef {
   bool sample_per_input = false;
   // A magic block's forms (its inputs and outputs are the first's); its `form` param picks one.
   std::vector<Form> forms = {};
+  // The blocks that became a form of this one (Constant's: Boolean, Text and Matrix).
+  std::vector<Replaced> replaces = {};
   // The id of a text param that decides the inputs: one per sign character in it ("+-+": a, b,
   // c), see parse_signs. Empty: the inputs are the definition's. Sum's `signs`.
   std::string ports_from = {};
@@ -215,9 +238,13 @@ struct BlockDef {
   std::string sample_time = {};
 };
 
-// The definition in form `form` (that form's ports); `def` itself if it has no forms, or
-// no form of that name.
+// The definition in form `form`, or in its first if it has none of that name: that form's
+// ports, settings and look, and no forms any more. `def` itself if it has no forms.
 BlockDef in_form(const BlockDef& def, std::string_view form);
+// In the form that the text params `text` pick.
+BlockDef in_form(const BlockDef& def, const Config& text);
+// The form that a graph node's `params` (the protocol's JSON) pick; "" for a block without forms.
+std::string form_of(const BlockDef& def, const nlohmann::json& params);
 
 // The signs in `text`, one per input: '+' is +1, '-' (or '−') is −1; anything else (spaces)
 // is skipped. At most 26 (inputs a–z); none at all reads as "++".
@@ -316,7 +343,6 @@ struct Value : std::variant<double, Vector, Table, std::string, Handle> {
   }
 };
 using Values = std::map<std::string, Value, std::less<>>;        // port or param id → value
-using Config = std::map<std::string, std::string, std::less<>>;  // set once in a descriptor
 using KeySet = std::set<std::string, std::less<>>;               // KeyboardEvent.code values
 
 // The ports its params give a block (see ports_from, outputs_from): a count of inputs
