@@ -318,19 +318,26 @@ double first_number(const tk::Value& v) {
 }
 
 // source → block → kept: the block's output at each step (0.01 s) of a run of `seconds`, a vector's first number; what
-// it was given is kept as "u".
-std::vector<double> through(const json& source, const json& block, const std::string& in, double seconds) {
+// it was given is kept as "u". `held`: through a Zero-order hold, so it jumps at each step and holds in between.
+std::vector<double> through(const json& source, const json& block, const std::string& in, double seconds,
+                            const std::string& solver = "rk4", bool held = false) {
   const std::string gives = source["type"] != "feed" ? "y" : block["type"] == "state_space" ? "vector" : "signal";
   const auto keep = [](const char* id, const char* port) {
     return json{{"id", id}, {"type", "keep"}, {"params", {{"port", port}}}};
   };
-  const json graph = {{"nodes", {source, block, keep("to", "y"), keep("from", "u")}},
-                      {"edges",
-                       {{{"from", {source["id"], gives}}, {"to", {block["id"], in}}},
-                        {{"from", {source["id"], gives}}, {"to", {"from", "in"}}},
-                        {{"from", {block["id"], "y"}}, {"to", {"to", "in"}}}}}};
+  const json id = held ? json("hold") : source["id"];
+  const json port = held ? json("y") : json(gives);
+  json graph = {{"nodes", {source, block, keep("to", "y"), keep("from", "u")}},
+                {"edges",
+                 {{{"from", {id, port}}, {"to", {block["id"], in}}},
+                  {{"from", {id, port}}, {"to", {"from", "in"}}},
+                  {{"from", {block["id"], "y"}}, {"to", {"to", "in"}}}}}};
+  if (held) {
+    graph["nodes"].push_back({{"id", "hold"}, {"type", "zoh"}, {"params", {{"sample_time", 0.01}}}});
+    graph["edges"].push_back({{"from", {source["id"], gives}}, {"to", {"hold", "u"}}});
+  }
   const core::Station station{
-      .engine = "test", .catalog = &catalog(), .run = {.duration = seconds, .real_time = false}};
+      .engine = "test", .catalog = &catalog(), .run = {.duration = seconds, .real_time = false, .solver = solver}};
   kept.clear();
   REQUIRE(core::run("r", graph, json{{"objects", json::array()}}, station, [](const json&) {}, nullptr, {}) == "done");
   std::vector<double> out;
@@ -359,22 +366,7 @@ TEST_CASE("Delay: a run gives what came in, its milliseconds later") {
   CHECK(shifted(0, 0));  // straight through
 }
 
-TEST_CASE("Integrator: with a solver of its own a run doesn't integrate it on the run's") {
-  // cos t from its own Euler, which holds the input over a step of 0.01 s: the left Riemann sum, not sin t
-  const auto y = [](const std::string& solver) {
-    return through({{"id", "s"},
-                    {"type", "sine"},
-                    {"params", {{"frequency", 0.5 / std::numbers::pi}, {"phase", std::numbers::pi / 2}}}},
-                   {{"id", "int"}, {"type", "integrator"}, {"params", {{"solver", solver}}}}, "u", 1);
-  };
-  double sum = 0;
-  for (int k = 0; k < 100; ++k) sum += 0.01 * std::cos(k * 0.01);
-  CHECK(std::abs(y("auto").back() - std::sin(1.0)) < 1e-9);
-  CHECK(std::abs(y("euler").back() - sum) < 1e-9);
-  CHECK(std::abs(sum - std::sin(1.0)) > 1e-3);  // the two are apart
-}
-
-TEST_CASE("a block's own cvode or ida goes through the jumps of its input") {
+TEST_CASE("a run's cvode or ida goes through the jumps of its input") {
   // x' = a x + u, y = c x + d u: with u held over a step h, x takes e^(a h) x + (e^(a h) - 1) / a u
   struct Case {
     std::string type;
@@ -394,9 +386,8 @@ TEST_CASE("a block's own cvode or ida goes through the jumps of its input") {
     for (const auto& c : cases)
       for (int n = 0; n < 6; ++n) {
         INFO(c.type << " on " << solver << ", wave " << n);
-        const auto y =
-            through({{"id", "s"}, {"type", "feed"}, {"params", {{"n", n}, {"values", "waves"}}}},
-                    {{"id", "b"}, {"type", c.type}, {"params", with(c.params, {{"solver", solver}})}}, "u", 2);
+        const auto y = through({{"id", "s"}, {"type", "feed"}, {"params", {{"n", n}, {"values", "waves"}}}},
+                               {{"id", "b"}, {"type", c.type}, {"params", c.params}}, "u", 2, solver, true);
         const double e = std::exp(c.a * 0.01), of_u = c.a == 0 ? 0.01 : (e - 1) / c.a;
         double x = 0, off = 0, size = 0;
         for (std::size_t k = 0; k < y.size(); ++k) {

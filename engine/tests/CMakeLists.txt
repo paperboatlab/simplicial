@@ -10,7 +10,7 @@ add_executable(paperboat_core_tests
   solve_test.cpp
   limited_integrator_test.cpp
   interactive_test.cpp
-  own_solver_test.cpp
+  continuous_solver_test.cpp
   sample_once_test.cpp
   sample_offset_test.cpp
   forward_integrator_test.cpp

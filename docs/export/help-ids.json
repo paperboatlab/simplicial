@@ -834,6 +834,16 @@
       "title": "Opened {name}"
     },
     {
+      "id": "simplicial.msg.solver-dropped",
+      "kind": "message",
+      "title": "{block} had a solver of its own ({solver})"
+    },
+    {
+      "id": "simplicial.msg.solvers-dropped",
+      "kind": "message",
+      "title": "{count} blocks had a solver of their own"
+    },
+    {
       "id": "simplicial.msg.board-unreadable",
       "kind": "message",
       "title": "Opened {name} with the automatic Board"

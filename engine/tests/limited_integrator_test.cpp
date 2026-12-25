@@ -57,9 +57,6 @@ TEST_CASE("a limited Integrator reaches its limit and stays there, on every solv
               [](double t) { return std::min(0.5 * t, 0.15); }) < 1e-7);
     CHECK(off(half, {{"limit", 1}, {"lower", -1}, {"upper", 0.1525}}, settings,
               [](double t) { return std::min(0.5 * t, 0.1525); }) < 1e-7);
-    // on a solver of its own
-    CHECK(off(half, {{"limit", 1}, {"lower", -1}, {"upper", 0.1525}, {"solver", solver}}, {{"duration", 0.6}},
-              [](double t) { return std::min(0.5 * t, 0.1525); }) < 1e-7);
   }
 }
 
