@@ -52,6 +52,7 @@ json station_with(const std::string& file) {
 struct Served {
   fs::path dir = fs::temp_directory_path() / ("pb_mesh_files_" + std::to_string(::getpid()));
   int port = 23000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  tk::Registry registry = tk::builtins();  // the catalog points at its templates
   tk::Catalog catalog;
   core::Station station;
   std::unique_ptr<core::Server> server;
@@ -59,7 +60,6 @@ struct Served {
   Served() {
     ix::initNetSystem();
     fs::remove_all(dir);
-    tk::Registry registry = tk::builtins();
     registry.add(tk::define_object<Part>(
         "parts", {.type = "part", .label = "Part", .role = "body", .props = {{.id = "file", .type = "text"}}}));
     catalog = tk::load_descriptor(
