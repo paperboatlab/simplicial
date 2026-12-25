@@ -672,7 +672,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes.show(failure(id, err, params));
   };
   // the window on another station, or on its flow without one (stationSwitch.ts)
-  const { switchTo, openExampleStation, without } = stationSwitch(failed, beginOpeningFlow);
+  const { switchTo, openExampleStation, without, afresh } = stationSwitch(failed, beginOpeningFlow);
   // the examples, and opening one: one of a package you don't have offered first, with the package to install
   const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, exampleOfferAdapter, offerKey } =
     useExampleOffer(example ? opened?.to : ws?.root, notes, failed);
@@ -792,6 +792,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const made = GUEST ? sharedStation(reference) : reference;
     const name = baseName(at.path);
     const root = rootOf(at);
+    // this window has no station for the flow its address names, not for one opened later
+    if (requested.nostation && !auto && !started) return guard((a) => afresh(at, () => drop(a)), undefined, asked);
     if (root) doc = { ...doc, flow: await openLinks(doc.flow, root, at.path) };
     if (WITHOUT) {
       load(doc, at);
