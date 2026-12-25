@@ -19,8 +19,8 @@ import { ImageInstrument, Instrument as Frame } from "@paperboatlab/ui/plot";
 import { Component, useEffect, useMemo } from "react";
 import { consoleLines, sceneOf, type EngineState } from "../engine.ts";
 import { GUEST } from "../hubs.ts";
-import type { BoardLayout, ClientMsg, ParamValue, Variables } from "../protocol.ts";
-import type { Monitor } from "./boardLayout.ts";
+import type { ClientMsg, ParamValue, Variables } from "../protocol.ts";
+import type { BoardLayout, Monitor } from "./boardLayout.ts";
 import { fallbackView, missingPart } from "./fallback.ts";
 import { instrumentFor, vectorText, type InstrumentProps, type InstrumentRenderer, type TapPort } from "./host.ts";
 import { reloadParts, usePartsVersion } from "./toolkits.ts";
@@ -182,8 +182,9 @@ export function Board({
     d.kind === "console" ? (
       <Console logs={consoleLines(state.logs, state.flow)} onBlock={onBlock} />
     ) : (
+      // a layout saved with a tile that never showed anything (station or controls): it says how to go
       <div className="deco-later">
-        {d.kind === "station" ? "The Station's view" : "Variable controls"}: not on the Board in v0.1 yet
+        The Board has no {d.kind === "station" ? "Station" : "Controls"} tile: remove this one with Arrange
       </div>
     );
 

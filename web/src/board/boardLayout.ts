@@ -5,11 +5,12 @@
 // (`paperboat.board:<station>`); a flow that has none, and has monitors it names, reads it, and it is removed when
 // that flow is saved.
 import { writeStored } from "@paperboatlab/ui";
-import { type BoardCard, readLayout as readKitLayout, type Size } from "@paperboatlab/ui/board";
+import { type BoardCard, type BoardLayout, readLayout as readKitLayout, type Size } from "@paperboatlab/ui/board";
 import { useState } from "react";
-import type { BoardLayout, ParamValue } from "../protocol.ts";
+import type { ParamValue } from "../protocol.ts";
 
-export type { Size } from "@paperboatlab/ui/board";
+// The layout as the kit reads it: the protocol's, and from a file saved before them the two tiles that showed nothing.
+export type { BoardLayout, Size } from "@paperboatlab/ui/board";
 
 /** A monitor on the Flow canvas: what the grid needs to place its instrument (the kit's card), and what it shows. */
 export type Monitor = BoardCard & {

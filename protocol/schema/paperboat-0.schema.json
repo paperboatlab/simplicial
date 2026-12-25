@@ -2821,14 +2821,14 @@
         },
         "decorations": {
           "type": "array",
-          "description": "Things that are not instruments. section: a titled frame round a group of cells (takes no cells; `at` and `span` [w, h]). hline / vline: a separator on a grid line, in the gap, along `span` columns (hline, from the top of `at`'s row) or rows (vline, down the left of `at`'s column); takes no cells. label: text that takes cells like an instrument (`span` [w, h], default [2, 1]); a section's title and a label's text may hold `{block}` or `{block:.2f}`, which show that monitor's latest value (`{{` and `}}` are braces). console: the Console's lines, in a frame that takes cells (`span` [w, h], default [4, 3]); it has no text. station: a read-only view of the Station (the 3D scene), in a frame that takes cells (`span` [w, h], default [4, 3]); it has no text and no editing.",
+          "description": "Things that are not instruments. section: a titled frame round a group of cells (takes no cells; `at` and `span` [w, h]). hline / vline: a separator on a grid line, in the gap, along `span` columns (hline, from the top of `at`'s row) or rows (vline, down the left of `at`'s column); takes no cells. label: text that takes cells like an instrument (`span` [w, h], default [2, 1]); a section's title and a label's text may hold `{block}` or `{block:.2f}`, which show that monitor's latest value (`{{` and `}}` are braces). console: the Console's lines, in a frame that takes cells (`span` [w, h], default [4, 3]); it has no text.",
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": ["kind", "at"],
             "properties": {
               "kind": {
-                "enum": ["section", "hline", "vline", "label", "console", "station", "controls"]
+                "enum": ["section", "hline", "vline", "label", "console"]
               },
               "text": {
                 "type": "string",
@@ -3494,14 +3494,6 @@
         "group": {
           "type": "string",
           "description": "Where it's listed (Cart-pole, Controller\u2026)."
-        },
-        "exposed": {
-          "type": "boolean",
-          "description": "Also a control on the Board (a Controls tile), for operators."
-        },
-        "dock": {
-          "type": "boolean",
-          "description": "Also a control in the run dock."
         },
         "tunable": {
           "type": "boolean",
