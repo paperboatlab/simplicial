@@ -693,3 +693,79 @@ TEST_CASE("a Stop counts when the page shows another flow by then") {
         sent, [](const json& m) { return m.value("type", "") == "run.finished" && m.value("status", "") == "done"; });
   }));
 }
+
+TEST_CASE("a run that is asked to measure and doesn't start says why to whoever waits") {
+  static const core::Station paced = [] {
+    core::Station out = station();
+    out.run.real_time = true;
+    return out;
+  }();
+  // a connection of the station's: what it asks, and the answer to it
+  struct Window {
+    std::vector<json> sent;
+    std::mutex mutex;
+    std::condition_variable changed;
+    core::Session session;
+    Window(const core::Station& on, core::SharedRuns::Member member = {})
+        : session(
+              on,
+              [this](const std::string& text) {
+                std::lock_guard lock(mutex);
+                receive(sent, text);
+                changed.notify_all();
+              },
+              {}, {}, std::move(member)) {}
+    void say(const json& message) { session.on_message(message.dump()); }
+    std::string why() {
+      std::unique_lock lock(mutex);
+      const auto is = [](const json& m) { return m.value("type", "") == "tune.measured" && m.value("id", "") == "m1"; };
+      if (!changed.wait_for(lock, std::chrono::seconds(5), [&] { return std::ranges::any_of(sent, is); }))
+        return "no answer";
+      return std::ranges::find_if(sent, is)->value("error", "");
+    }
+  };
+  const json endless = {{"type", "graph.run"}, {"graph", tank()}, {"settings", {{"duration", 0}, {"dt", 0.05}}}};
+  json asks = endless;
+  asks["measure"] = measure();
+
+  SECTION("the station is missing toolkits") {
+    static const tk::Catalog lacking = [] {
+      tk::Catalog out = catalog();
+      out.missing_imports = {"elsewhere"};
+      return out;
+    }();
+    core::Station on = station();
+    on.catalog = &lacking;
+    Window window(on);
+    window.say(asks);
+    CHECK_THAT(window.why(), ContainsSubstring("elsewhere"));
+  }
+  SECTION("somebody else runs the flow") {
+    core::SharedRuns runs;
+    Window theirs(paced, {.runs = &runs, .connection = "a", .person = {}});
+    Window mine(paced, {.runs = &runs, .connection = "b", .person = {}});
+    for (Window* window : {&theirs, &mine}) window->say({{"type", "flow.watch"}, {"flow", "one.psf"}});
+    json run = endless;
+    run["flow_file"] = "one.psf";
+    theirs.say(run);
+    asks["flow_file"] = "one.psf";
+    mine.say(asks);
+    CHECK_THAT(mine.why(), ContainsSubstring("Somebody else is running this flow"));
+  }
+  SECTION("a shared station has this connection's run already") {
+    ::setenv("PAPERBOAT_STATION_TOKEN", "test", 1);
+    {
+      Window window(paced);
+      window.say(endless);
+      window.say(asks);
+      CHECK_THAT(window.why(), ContainsSubstring("A run is in progress"));
+    }
+    ::unsetenv("PAPERBOAT_STATION_TOKEN");
+  }
+  SECTION("the message isn't what it says") {
+    Window window(station());
+    asks["flow_file"] = 5;
+    window.say(asks);
+    CHECK_THAT(window.why(), ContainsSubstring("type"));
+  }
+}

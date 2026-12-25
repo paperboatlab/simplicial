@@ -687,6 +687,7 @@ Session::~Session() = default;
 struct Session::State::Messages {
   State& state;
   void graph_run(const json& msg);
+  void unstarted(const json& run, const std::string& why);
   void station_set(const json& msg);
   void variables_set(const json& msg);
   void analysis_request(const json& msg);
@@ -704,21 +705,30 @@ struct Session::State::Messages {
   void file_get(const json& msg);
 };
 
+// A run that is asked to measure and doesn't start says why, however it is left: a window waits for that answer.
+void Session::State::Messages::unstarted(const json& run, const std::string& why) {
+  if (const auto asked = run.find("measure"); asked != run.end() && asked->is_object())
+    state.emit(not_measured(*asked, why));
+}
+
 // A message that isn't what it says (a field of the wrong type) is refused, never fatal: an exception
 // that leaves this callback ends the station.
-void Session::State::Messages::graph_run(const json& msg) {
+void Session::State::Messages::graph_run(const json& msg) try {
   auto& s = state;
   const std::string type = msg.value("type", "");
   const bool shared = shared_station();
-  if (shared && s.live_run != 0) return;  // the existing Run control is now Stop
+  if (shared && s.live_run != 0) return unstarted(msg, "A run is in progress");  // the Run control is now Stop
   // Others watch the run of a saved flow that its page shows; such a flow has one run at a time.
   const std::string flow = msg.value("flow_file", "");
   const bool watched = s.member.runs && !flow.empty() && s.shown == flow;
-  if (watched && s.member.runs->busy(flow, s.member.connection)) return;  // it has one, somebody else's
+  const std::string theirs = "Somebody else is running this flow";
+  if (watched && s.member.runs->busy(flow, s.member.connection)) return unstarted(msg, theirs);
   if (!s.info.missing_imports.empty()) {
     std::string missing;
     for (const auto& m : s.info.missing_imports) missing += (missing.empty() ? "" : ", ") + m;
-    s.log(say("simplicial.msg.missing-toolkits", {{"toolkits", missing}}));
+    const Said lacking = say("simplicial.msg.missing-toolkits", {{"toolkits", missing}});
+    s.log(lacking);
+    unstarted(msg, lacking.what());
     s.emit({{"type", "run.finished"}, {"run", s.next_run_id()}, {"status", "failed"}});
     return;
   }
@@ -787,7 +797,7 @@ void Session::State::Messages::graph_run(const json& msg) {
                                       }};
     if (!s.member.runs->claim(flow, id, s.member.connection, stopper, std::move(controls))) {
       s.live_run.set(0);  // somebody else's got there first: this connection has no run
-      return;
+      return unstarted(msg, theirs);
     }
     claimed = std::make_unique<Claimed>(*s.member.runs, id);
   }
@@ -972,6 +982,9 @@ void Session::State::Messages::graph_run(const json& msg) {
     s.page->run(id, graph, station, variables, settings, emit, sink, live, stop);
     s.live_run.end(number);  // a page that said no end
   });
+} catch (const std::exception& err) {
+  unstarted(msg, std::string("The run didn't start: ") + err.what());
+  throw;  // said as any message that is refused
 }
 
 void Session::State::Messages::station_set(const json& msg) {
