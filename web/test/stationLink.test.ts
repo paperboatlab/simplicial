@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   apartNote,
+  exportedAgain,
   fromSearch,
   lookedList,
   movedNote,
@@ -17,6 +18,8 @@ import {
   startOf,
   stationSearch,
   startedNote,
+  told,
+  toldApart,
   toSearch,
   versionNote,
 } from "../src/stationLink.ts";
@@ -71,27 +74,52 @@ test("E3 and E4: another version, a changed station, changes that don't fit", ()
   assert.match(apartNote("level-loop", "tank-rig", "tank-lab", "pump-rig").detail ?? "", /tank-rig stays in tank-lab/);
 });
 
-test("E1 lists where it looked", () => {
-  assert.deepEqual(
-    lookedList(
-      {
-        missing: { name: "x" },
-        looked: [
-          { where: "path", at: "../x.pst" },
-          { where: "workspace" },
-          { where: "installed" },
-          { where: "running" },
-        ],
-      },
-      "tank-lab",
-    ),
-    [
-      ["../x.pst", "the flow's path"],
-      ["tank-lab", "the hub"],
-      ["installed stations", "yours and the examples"],
-      ["running stations", "on this computer"],
-    ],
-  );
+test("E1 lists where it looked, a plain folder as a folder", () => {
+  const looked: Parameters<typeof lookedList>[0] = {
+    missing: { name: "x" },
+    looked: [{ where: "path", at: "../x.pst" }, { where: "workspace" }, { where: "installed" }, { where: "running" }],
+  };
+  assert.deepEqual(lookedList(looked, { kind: "hub", name: "tank-lab" }), [
+    ["../x.pst", "the flow's path"],
+    ["tank-lab", "the hub"],
+    ["installed stations", "yours and the examples"],
+    ["running stations", "on this computer"],
+  ]);
+  assert.deepEqual(lookedList(looked, { kind: "folder", name: "motor-bench" })[1], ["motor-bench", "the folder"]);
+  assert.deepEqual(lookedList(looked, { kind: "folder" })[1], ["the folder", "the folder"]);
+});
+
+test("two stations in one sentence are told apart: by name, else by version, else by place", () => {
+  const older = told(at),
+    newer = told({ ...at, version: "0.4.0" });
+  assert.deepEqual(toldApart(older, { name: "tank" }), ["cart-pole", "tank"]);
+  assert.deepEqual(toldApart(older, newer), ["cart-pole 0.3.0", "cart-pole 0.4.0"]);
+  assert.deepEqual(toldApart(older, told({ ...at, path: "bench/cart-pole.pst" })), [
+    "cart-pole 0.3.0 (stations/cart-pole.pst)",
+    "cart-pole 0.3.0 (bench/cart-pole.pst)",
+  ]);
+  assert.deepEqual(toldApart(told(at, "tank-lab"), told(at, "pump-rig")), [
+    "cart-pole 0.3.0 (stations/cart-pole.pst in tank-lab)",
+    "cart-pole 0.3.0 (stations/cart-pole.pst in pump-rig)",
+  ]);
+  // no version to tell them by: where each is
+  assert.deepEqual(toldApart(older, told({ ...at, version: undefined, where: "installed" })), [
+    "cart-pole 0.3.0 (stations/cart-pole.pst)",
+    "cart-pole (installed)",
+  ]);
+  assert.deepEqual(toldApart({ name: "cart-pole" }, older), ["cart-pole", "cart-pole 0.3.0 (stations/cart-pole.pst)"]);
+});
+
+test("the window's own station exported again is the one it works on; another file, place or name is another", () => {
+  const home = { ...at, port: 51302, at: { hub: "h1" } },
+    file = { name: at.name, path: at.path };
+  assert.equal(exportedAgain(home, 51302, file, { hub: "h1" }), true);
+  assert.equal(exportedAgain(home, 51303, file, { hub: "h1" }), false, "the window runs another");
+  assert.equal(exportedAgain(home, 51302, { ...file, path: "bench/cart-pole.pst" }, { hub: "h1" }), false);
+  assert.equal(exportedAgain(home, 51302, { ...file, name: "tank" }, { hub: "h1" }), false);
+  assert.equal(exportedAgain(home, 51302, file, { hub: "h2" }), false);
+  assert.equal(exportedAgain({ ...at, port: 51302 }, 51302, file, { hub: "h1" }), false, "of no hub or folder");
+  assert.equal(exportedAgain(null, 51302, file, { hub: "h1" }), false);
 });
 
 test("what starts a found station", () => {

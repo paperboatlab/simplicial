@@ -197,7 +197,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
         gone
           ? `This station has no "${def.type}" block: its params and wires are kept. Replace or delete it.`
           : def.linked
-            ? `Linked to station object ${id}: set its properties, or remove it, on the Station`
+            ? `Linked to station object ${id}: set its properties on the Station`
             : undefined
       }
       glyph={def.view?.glyph && !def.view.icon ? <Glyph name={captionValue(def.view.glyph, params)} /> : undefined}

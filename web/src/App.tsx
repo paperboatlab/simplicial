@@ -183,6 +183,7 @@ import {
 } from "./hubs.ts";
 import {
   apartNote,
+  exportedAgain,
   fromSearch,
   lookedList,
   movedNote,
@@ -195,6 +196,8 @@ import {
   unpackagedStation,
   named,
   otherWay,
+  told,
+  toldApart,
   toSearch,
   versionNote,
   type Note,
@@ -909,7 +912,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         requested.start.path === active.path;
       const way = otherWay({ auto, started: started || startedHere });
       if (way === "started") return startedOther(doc, at, asked);
-      if (way !== "switch") return otherStation(at, f.found, asked);
+      if (way !== "switch" && !exportedAgain(home, PORT, f.found, root)) return otherStation(at, f.found, asked);
       return guard((a) => void switchTo(f.found, at, { leaving: () => drop(a) }), undefined, asked);
     }
     const place = f && "found" in f ? f.found : null;
@@ -951,21 +954,36 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const made = stationOf(doc),
       name = baseName(at.path);
     project.tell(
-      cantFindNotice(made, name, f && "missing" in f ? lookedList(f, ws?.name) : undefined, {
-        find: at.hub
-          ? () => {
-              finding.current = { doc, at, asked };
-              setFilePick("find");
-            }
-          : undefined,
-        without: () => without(at, () => drop(asked)),
-      }),
+      cantFindNotice(
+        made,
+        name,
+        f && "missing" in f ? lookedList(f, { kind: at.hub ? "hub" : "folder", name: ws?.name }) : undefined,
+        {
+          find: at.hub
+            ? () => {
+                finding.current = { doc, at, asked };
+                setFilePick("find");
+              }
+            : undefined,
+          without: () => without(at, () => drop(asked)),
+        },
+      ),
+    );
+  };
+  /** The window's station and another one (in `root`), as a sentence tells them apart. */
+  const mineAnd = (to: Parameters<typeof told>[0], root: Root | undefined): [string, string] => {
+    const mine = home?.port === PORT ? home : null;
+    const nameOf = (r: Root | undefined) => (r?.hub ? hubOf(r.hub).name : r?.folder && baseName(r.folder));
+    const apart = !!mine?.at && !!root && JSON.stringify(mine.at) !== JSON.stringify(root);
+    return toldApart(
+      mine ? told(mine, apart ? nameOf(mine.at) : undefined) : { name: state.engine },
+      told(to, apart ? nameOf(root) : undefined),
     );
   };
   // E5: the flow's station isn't this window's.
   const otherStation = (at: OpenedFile, place: Place, asked?: string) => {
     project.tell(
-      otherStationNotice(stem(at.path), state.engine, place.name, {
+      otherStationNotice(stem(at.path), ...mineAnd(place, rootOf(at)), {
         switch: () => guard((a) => void switchTo(place, at, { asked: true, leaving: () => drop(a) }), undefined, asked),
         newWindow: () => void switchTo(place, at, { asked: true, tab: window.open("", "_blank") }),
       }),
@@ -1142,15 +1160,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         }
       }
       if (alreadyHere) return void (file || untitled ? setStationPageOver(true) : undefined); // its page is the window's already, or comes over the flow
+      const go = () =>
+        guard(
+          (a) => void switchTo({ ...root, path }, null, { asked: true, sha256: st.sha256, leaving: () => drop(a) }),
+          undefined,
+          asked,
+        );
+      if (exportedAgain(home, PORT, { name: st.name, path }, root)) return go();
       return project.tell(
-        openStationNotice(st, baseName(path), state.engine, {
-          switch: () =>
-            guard(
-              (a) =>
-                void switchTo({ ...root, path }, null, { asked: true, sha256: st?.sha256, leaving: () => drop(a) }),
-              undefined,
-              asked,
-            ),
+        openStationNotice(...mineAnd({ where: "workspace", name: st.name, version: st.version, path }, root), {
+          switch: go,
           newWindow: () =>
             void switchTo({ ...root, path }, null, { asked: true, tab: window.open("", "_blank"), sha256: st?.sha256 }),
         }),
