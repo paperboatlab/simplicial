@@ -1262,6 +1262,15 @@ void Run::plan() {
   ++outputs_shape_;
 }
 
+// How many numbers a node reads and gives: its ports, and for a numeric Model also those its object declares and this
+// block doesn't have, after them (graph.cpp's ids_of).
+static std::size_t inputs_read(const Node& n) {
+  return n.numeric_model ? n.numeric_model->input_ids().size() : n.def.inputs.size();
+}
+static std::size_t outputs_given(const Node& n) {
+  return n.numeric_model ? n.numeric_model->output_ids().size() : n.def.outputs.size();
+}
+
 // The pass on slots (#258, E1b). In a clock run without a Step flow, every numeric block's and numeric Model's
 // outputs live in one buffer of doubles: a numeric block reads its inputs there by index (in place when they are one
 // run of slots) and writes its outputs there, with no map, variant or copy per call; a reader of Values (a monitor,
@@ -1271,6 +1280,9 @@ void Run::plan() {
 void Run::plan_slots() {
   slots_.assign(1, 0.0);
   std::size_t widest = 0;
+  for (const auto& item : objects_)  // one that no block is linked to reads zeros too (#864)
+    if (const auto* m = dynamic_cast<const toolkit::NumericModel*>(item.instance.get()))
+      widest = std::max(widest, m->input_ids().size());
   for (auto& [id, n] : g_.nodes) {
     n.out_slot = 0;
     n.written = n.in_slotted = n.in_ready = false;
@@ -1283,7 +1295,6 @@ void Run::plan_slots() {
       w.source_slot = 0;
     }
     widest = std::max(widest, n.def.inputs.size());
-    if (n.numeric_model) widest = std::max(widest, n.numeric_model->input_ids().size());
   }
   zeros_.assign(widest, 0.0);
   if (settings_.mode != RunSettings::Mode::Clock || g_.has_steps || !g_.stories.empty()) return;
@@ -1293,7 +1304,7 @@ void Run::plan_slots() {
   for (auto& [id, n] : g_.nodes)
     if (numeric(n)) {
       n.out_slot = static_cast<std::uint32_t>(slots_.size());
-      slots_.resize(slots_.size() + n.def.outputs.size(), 0.0);
+      slots_.resize(slots_.size() + outputs_given(n), 0.0);
       n.mirror = !n.def.instrument.empty();  // a block with an instrument samples its first output from `out`
     }
   for (auto& [id, n] : g_.nodes) {
@@ -1319,8 +1330,8 @@ void Run::plan_slots() {
     n.in_slotted = true;
     n.in_slots.assign(n.def.inputs.size(), 0);
     for (const auto& w : n.wired) n.in_slots[w.index] = w.source_slot;
-    n.x.assign(n.def.inputs.size(), 0.0);
-    bool run = !n.in_slots.empty() && n.in_slots.front() != 0;
+    n.x.assign(inputs_read(n), 0.0);
+    bool run = !n.in_slots.empty() && n.in_slots.front() != 0 && n.x.size() == n.in_slots.size();
     for (std::size_t i = 1; run && i < n.in_slots.size(); ++i) run = n.in_slots[i] == n.in_slots.front() + i;
     n.in_run = run ? n.in_slots.front() : 0;
   }
@@ -1380,7 +1391,7 @@ Run::Numbers Run::numbers_in(const Node& node) {
     for (std::size_t i = 0; i < n; ++i) node.x[i] = slots_[node.in_slots[i]];
     return {node.x, node.in_mask};
   }
-  node.x.assign(n, 0.0);
+  node.x.assign(inputs_read(node), 0.0);
   std::uint64_t wired = 0;
   bool ready = node.in_slotted;
   for (const auto& w : node.wired) {
@@ -1418,7 +1429,7 @@ std::span<const double> Run::model_inputs(const Continuous& c) {
 }
 
 std::span<double> Run::numbers_out(Node& node) {
-  const std::size_t n = node.def.outputs.size();
+  const std::size_t n = outputs_given(node);
   if (!node.out_slot) {
     node.y.assign(n, 0.0);
     return node.y;
@@ -1875,8 +1886,7 @@ void Run::give_outputs(Node& node) {
     set_outputs(*node.out, std::move(out));
   } else if (node.numeric_model) {  // the same as arrays (#258): u read only with feedthrough, else all 0
     const auto& m = *node.numeric_model;
-    const auto u =
-        m.feedthrough() ? numbers_in(node).x : std::span<const double>(zeros_.data(), node.def.inputs.size());
+    const auto u = m.feedthrough() ? numbers_in(node).x : std::span<const double>(zeros_.data(), m.input_ids().size());
     const auto y = numbers_out(node);
     m.outputs_into(ctx_.t, m.x(), u, y);
     put_numbers(node, y);

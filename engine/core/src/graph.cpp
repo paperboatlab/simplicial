@@ -16,6 +16,16 @@ std::vector<std::string> ids_of(const std::vector<toolkit::PortDef>& ports) {
   return out;
 }
 
+// A numeric Model's inputs or outputs: its linked block's ports, then those its object declares and the block doesn't
+// have (the block is in a form with fewer). Such an input reads 0, and such an output goes nowhere.
+std::vector<std::string> ids_of(const std::vector<toolkit::PortDef>& ports,
+                                const std::vector<toolkit::PortDef>& declared) {
+  auto out = ids_of(ports);
+  for (const auto& p : declared)
+    if (std::ranges::find(out, p.id) == out.end()) out.push_back(p.id);
+  return out;
+}
+
 // A numeric block's ports as the node's BlockDef has them (a Sum's as its signs make them); others as they are.
 std::unique_ptr<toolkit::Block> with_ports(std::unique_ptr<toolkit::Block> block, const toolkit::BlockDef& def) {
   if (auto* numeric = dynamic_cast<toolkit::NumericBlock*>(block.get()))
@@ -297,7 +307,8 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
         node.model = dynamic_cast<const toolkit::Model*>(node.object);
         if (auto* numeric =
                 dynamic_cast<toolkit::NumericModel*>(node.object)) {  // u and y as this block's ports (#258)
-          numeric->set_ports(ids_of(node.def.inputs), ids_of(node.def.outputs));
+          const auto& declared = *it->entry->def.block;
+          numeric->set_ports(ids_of(node.def.inputs, declared.inputs), ids_of(node.def.outputs, declared.outputs));
           node.numeric_model = numeric;
         }
       }
