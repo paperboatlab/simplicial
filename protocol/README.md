@@ -18,7 +18,7 @@ Default address: `ws://localhost:51301`.
 
 | `type`         | Fields                                      | Sent                         |
 | -------------- | ------------------------------------------- | ---------------------------- |
-| `hello`        | `protocol: "paperboat/0"`, `engine: string`, `station?: { view: "scene" \| "graph" \| "web", page?: string, visible?: boolean, orientation?: "cube" \| "axes" }`, `run?: RunSettings` (its defaults), `toolkits?: ToolkitStatus[]` (without `versions` and `default`: `toolkit.versions` asks for them), `flows?: FlowType[]` (the flow types a sheet may be, #9), `server?: string` (who it is: new each start, kept by a restart; a page that hears another on its address stops, #395), `person?: string` (who this connection is among those who watch runs; present: the station takes `flow.watch`, see [Watching runs](#watching-runs)). A station host may leave out, from any message, the keys an older engine's schema refuses (`core::set_schema_keys`) | on connect. `station.page` (web view only) is a path on the station's own port, over HTTP |
+| `hello`        | `protocol: "paperboat/0"`, `engine: string`, `station?: { view: "scene" \| "graph" \| "web", page?: string, visible?: boolean, orientation?: "cube" \| "axes" }`, `run?: RunSettings` (its defaults), `toolkits?: ToolkitStatus[]` (without `versions` and `default`: `toolkit.versions` asks for them), `flows?: FlowType[]` (the flow types a sheet may be, #9), `server?: string` (who it is: new each start, kept by a restart; a page that hears another on its address stops, #395), `person?: string` (who this connection is among those who watch runs; present: the station takes `flow.watch`, see [Watching runs](#watching-runs)). A station host may leave out, from any message, the keys an older engine's schema refuses (`core::set_schema_keys`) | on connect. A station whose `view` is `web` is drawn as `scene`: its own page (`station.page`) isn't shown (#860) |
 | `catalog`      | `blocks: BlockDef[]`, `connectors?: Connectors` (see below), `objects?`, `board?` | on connect                   |
 | `scene`        | `entities: Entity[]`, `view?: View`         | on connect, and on reset     |
 | `graph.load`   | `graph: { flow?, nodes, edges }`            | on connect (starter graph), after `station.load` and `variables.load`: the starter is complete once it is here |
@@ -516,15 +516,6 @@ stations run them like any other. The UI draws each as a port of the group's blo
   the story leaves (useful for a controller's force, while retaining an estimate). With
   `params.reset` its blocks start afresh each time a path arrives (a story in a loop starts
   over). `node.state` reports the story like any step block.
-
-## Web station
-
-With `hello.station.view == "web"`, the Station page shows the station's own page
-(`http://<station host>:<port><page>`) in a sandboxed iframe. The page loads the bridge
-`/paperboat/station.js` from the same station. The UI relays every station message to it
-(`window.postMessage({paperboat: 0, message})`) and replays `catalog`, the latest `scene`
-and `station.load` when the page posts `station.ready`. The page may post back only
-`station.set` and `input`, which the UI forwards like its own. See GUIDELINES §6.4.
 
 ## Conformance
 
