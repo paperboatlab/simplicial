@@ -430,7 +430,7 @@ TEST_CASE("a block's own cvode or ida goes through the jumps of its input") {
   }
 }
 
-TEST_CASE("a built-in block's curve is drawn open: a closed shape has a side to close it, not a line across the plate") {
+TEST_CASE("a built-in block's curve is drawn open: a closed shape has a side to close it, not a line over the plate") {
   for (const auto& entry : catalog().entries) {
     const json& icon = entry.def.view.icon;
     if (!icon.is_object()) continue;
