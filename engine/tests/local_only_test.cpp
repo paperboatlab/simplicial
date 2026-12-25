@@ -34,6 +34,7 @@
 #include "rig.hpp"
 
 namespace core = paperboat::core;
+namespace files = paperboat::files;
 namespace fs = std::filesystem;
 using json = nlohmann::json;
 
@@ -1336,15 +1337,23 @@ table = "main"
 TEST_CASE("a write that fails says the folder is read-only, the disk is full, or what the system says") {
   const fs::path dir = fs::temp_directory_path() / ("pb_write_failure_" + std::to_string(::getpid()));
   fs::create_directories(dir);
-  CHECK_FALSE(core::why_not_written(dir, 1));
-  CHECK(core::why_not_written(dir, std::numeric_limits<std::uintmax_t>::max()) == std::errc::no_space_on_device);
-  CHECK(core::why_not_written(dir / "gone", 1) == std::errc::no_such_file_or_directory);
+  const auto asked = [&](const std::string& path, std::uintmax_t bytes) {
+    return core::why_not_written(files::Beneath::under(dir, path), bytes);
+  };
+  CHECK_FALSE(asked("x.pbr", 1));
+  CHECK(asked("x.pbr", std::numeric_limits<std::uintmax_t>::max()) == std::errc::no_space_on_device);
+  CHECK(asked("gone/x.pbr", 1) == std::errc::no_such_file_or_directory);
   if (::geteuid() != 0) {  // root writes anywhere
     fs::permissions(dir, fs::perms::owner_read | fs::perms::owner_exec);
-    CHECK(core::why_not_written(dir, 1) == std::errc::permission_denied);
+    CHECK(asked("x.pbr", 1) == std::errc::permission_denied);
     fs::permissions(dir, fs::perms::owner_all);
   }
   CHECK(fs::is_empty(dir));
+  // it is asked beneath the folder: nothing is made where a link leads
+  fs::create_directories(dir / "elsewhere");
+  fs::create_directory_symlink("elsewhere", dir / "link");
+  CHECK_THROWS_AS(asked("link/x.pbr", 1), files::Refused);
+  CHECK(fs::is_empty(dir / "elsewhere"));
   // a file where a folder should be: "not a directory" on every system, the last folder as one above it
   std::ofstream(dir / "file") << "x";
   CHECK(core::make_folders(dir / "file") == std::errc::not_a_directory);

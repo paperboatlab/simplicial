@@ -528,14 +528,23 @@ ix::HttpResponsePtr results_save(const Ask& a) {
       return refusal;
     }
   } catch (const std::exception& e) {
-    // never the library's words: they name the temporary file, which is no place of the user's
-    const auto* told = dynamic_cast<const fs::filesystem_error*>(&e);
-    const Said why = cant_write(rel, told ? told->code() : why_not_written(file->parent_path(), size_of(spool)));
+    const auto refusal = [&] {
+      try {
+        // never the library's words: they name the temporary file, which is no place of the user's
+        const auto* told = dynamic_cast<const fs::filesystem_error*>(&e);
+        return refuse(500,
+                      cant_write(rel, told ? told->code() : why_not_written(beneath(a.root, *file), size_of(spool))));
+      } catch (const files::Refused&) {  // a link stands in its place
+        return refuse(403, say("simplicial.msg.not-this-folder"));
+      } catch (const fs::filesystem_error& gone) {
+        return refuse(500, cant_write(rel, gone.code()));
+      }
+    }();
     try {
       if (writing) writing->remove();
     } catch (const std::runtime_error&) {  // its folder is no longer the one it was written in
     }
-    return refuse(500, why);
+    return refusal;
   }
   return respond(200, "application/json", json{{"path", rel}}.dump());
 }
