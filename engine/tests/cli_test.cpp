@@ -2933,6 +2933,7 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
   // a Paperboat that says no build image's digest (0.5.0): the module's made-up image is current
   const UsePaperboat paperboat(fake_paperboat(hub.parent_path() / "pb_test_hub_66-paperboat", "no-podman"));
 
+  const fs::path home = hub / "home";  // the user's, with the stations they installed
   const auto flow = [&](const std::string& path) {
     const fs::path psf = hub / "flows" / "x.psf";
     std::ofstream(psf) << nlohmann::json{{"paperboat", 1},
@@ -2943,7 +2944,8 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
                               .dump();
     fs::remove(station / "ran.txt");
     return core::ProcessRunner::run_sync({cli.string(), "open", psf.string(), "--run", "--no-build", "--port",
-                                          std::to_string(core::StationManager::find_free_port(23000, 23999))});
+                                          std::to_string(core::StationManager::find_free_port(23000, 23999))},
+                                         {}, {{"HOME", home.string()}});
   };
 
   const auto at_path = flow("../stations/rig");
@@ -2955,6 +2957,20 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
   fs::create_directories(hub / ".paperboat");
   const auto not_a_hub = flow("../stations/moved");
   CHECK(not_a_hub.exit_code != 0);
+
+  // still no hub: the station lying beside the flow is taken, as the window takes it, and not one installed once
+  const fs::path installed = home / ".paperboat" / "stations" / "rig";
+  fs::create_directories(installed.parent_path());
+  fs::copy(station, installed, fs::copy_options::recursive);
+  fs::rename(station, hub / "flows" / "rig");
+  const auto beside = flow("../stations/moved");
+  INFO(beside.stdout_text << beside.stderr_text);
+  CHECK(beside.exit_code == 0);
+  CHECK(fs::is_regular_file(hub / "flows" / "rig" / "ran.txt"));
+  CHECK_FALSE(fs::exists(installed / "ran.txt"));
+  fs::remove_all(home);
+  fs::remove(hub / "flows" / "rig" / "ran.txt");
+  fs::rename(hub / "flows" / "rig", station);
 
   // a stale path: the hub (the folder with a .paperboat/hub.toml) still has it
   std::ofstream(hub / ".paperboat" / "hub.toml") << "id = \"h_test\"\n";

@@ -614,8 +614,8 @@ fs::path hub_above(const fs::path& file) {
 }
 
 // A format-1 flow's station, as the page finds it (hubs::find): the header's path from the .psf's folder, the hub
-// the .psf is in (the nearest folder above it with a .paperboat/hub.toml), the installed stations, the running ones; then
-// by name, as format 0 does. Empty when none is.
+// the .psf is in (the nearest folder above it with a .paperboat/hub.toml) or, in no hub, the .psf's own folder, the
+// installed stations, the running ones; then by name, as format 0 does. Empty when none is.
 fs::path find_station(const fs::path& psf, const json& head) {
   const fs::path file = fs::absolute(psf).lexically_normal();
   const std::string name = head.value("name", ""), version = head.value("version", ""), rel = head.value("path", "");
@@ -627,6 +627,8 @@ fs::path find_station(const fs::path& psf, const json& head) {
     }
   }
   const fs::path root = hub_above(file);
+  if (root.empty())
+    if (const fs::path there = core::hubs::in_folder(file.parent_path(), name, version); !there.empty()) return there;
   const std::string in_hub = root.empty() ? "" : file.lexically_relative(root).generic_string();
   const json r = core::hubs::find(root, in_hub, name, version, core::hubs::elsewhere());
   if (r.contains("found")) {
