@@ -101,7 +101,7 @@ export default async (page) => {
       const clip = {
         x: board.x - 4,
         y: board.y - 4,
-        width: bar.x + bar.width + 40 - board.x,
+        width: bar.x + bar.width + 4 - board.x,
         height: bar.y + bar.height + 8 - board.y,
       };
       await save(mei, "simplicial-work-in-a-shared-hub-run", theme, clip, [
