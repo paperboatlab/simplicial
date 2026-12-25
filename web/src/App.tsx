@@ -2445,6 +2445,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                                 edges={edges}
                                 flow={state.loaded?.flow}
                                 variables={state.variables}
+                                julix={live}
                                 values={state.varValues}
                                 file={flowPath}
                                 connected={state.connection === "open"}

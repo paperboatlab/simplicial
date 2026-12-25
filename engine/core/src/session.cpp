@@ -1071,6 +1071,8 @@ void Session::State::Messages::analysis_request(const json& msg) {
   if (const auto opened = s.opened()) reads.emplace(*opened);
   json request = msg;
   request["graph"] = s.graph_with_flow_folder(msg);
+  // a window sends the variables it has, the flow's: Julix's go under them, as in a run
+  if (request.contains("variables")) request["variables"] = s.with_live(request["variables"]);
   json answer = s.page->analyse(request, kept_station, s.with_live(kept_variables));
   // tune.request comes here too. A station's module of before 0.16.0 takes it for an analysis it doesn't have.
   if (msg.value("type", "") == "tune.request" && answer.value("type", "") != "tune.result")

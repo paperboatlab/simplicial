@@ -318,6 +318,29 @@ test("while your run goes, Apply refuses what the Variables card refuses, in its
   assert.equal(await apply(a).getAttribute("title"), "Not tunable: it changes after the run");
 });
 
+test("Tune takes Julix's variables, and asks again when one that the flow names changes", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a, station } = await opened(t, flow(motor({ kp: { var: "stiff" }, ki: 0.8 }), LOOP));
+  const julix = new WebSocket(`ws://127.0.0.1:${station}`);
+  await new Promise((ok, no) => {
+    julix.onopen = ok;
+    julix.onerror = no;
+  });
+  t.after(() => julix.close());
+  const give = (value: number) =>
+    julix.send(
+      JSON.stringify({ type: "variables.set", source: "julix", variables: [{ name: "stiff", type: "number", value }] }),
+    );
+  give(0.4);
+  await a.locator('.var-group[aria-label="From Julix"]').waitFor();
+  await fromBar(a);
+  await waitFor("Julix's gain", async () => (await gains(a)) === "kp 0.4\nki 0.8");
+  give(0.6);
+  await waitFor("the new one", async () => (await gains(a)) === "kp 0.6\nki 0.8");
+});
+
 test("in a shared flow Apply reaches the others, whose own window follows", {
   skip: missing,
   timeout: 120_000,

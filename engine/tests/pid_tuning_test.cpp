@@ -486,8 +486,8 @@ TEST_CASE("an answer without a plant says whether measuring can give one") {
     CHECK_FALSE(answer.contains("plant"));
     return answer.value("measurable", false);
   };
-  const json curved = loop(json::array({tf("plant", "1", "1 1"), node("x", "absolute")}), {{"plant.y", "x.u"}},
-                           "plant.u", "x.y");
+  const json curved =
+      loop(json::array({tf("plant", "1", "1 1"), node("x", "absolute")}), {{"plant.y", "x.u"}}, "plant.u", "x.y");
   CHECK(measurable(curved));
   json open = curved;
   open["edges"].erase(1);  // over a station's hardware no wire comes back
@@ -502,7 +502,8 @@ TEST_CASE("an answer without a plant says whether measuring can give one") {
   json steps = curved;
   steps["flow"] = "step";
   CHECK_FALSE(measurable(steps));
-  CHECK_FALSE(ask(loop(json::array({tf("plant", "1", "1 1")}), {}, "plant.u", "plant.y"), "pid").contains("measurable"));
+  CHECK_FALSE(
+      ask(loop(json::array({tf("plant", "1", "1 1")}), {}, "plant.u", "plant.y"), "pid").contains("measurable"));
 }
 
 TEST_CASE("the set point jumps as it does in the flow, and what is measured is in its own units") {
@@ -652,4 +653,33 @@ TEST_CASE("a session answers tune.request, its variables in place, and draws a l
   CHECK_THAT(sent.back()["new"]["crossover"].get<double>(), WithinRel(0.8, 1e-6));
   CHECK_THAT(sent.back()["new"]["phase_margin"].get<double>(), WithinAbs(45, 1e-6));
   CHECK(sent.back()["new"]["gains"]["kd"].get<double>() > 0);
+}
+
+TEST_CASE("Tune takes the values the run takes: Julix's variables too, under the flow's own") {
+  std::vector<json> sent;
+  std::mutex mutex;
+  core::Session session(
+      station(),
+      [&](const std::string& text) {
+        std::lock_guard lock(mutex);
+        receive(sent, text);
+      },
+      {},
+      [] {
+        return json::array(
+            {{{"name", "stiff"}, {"type", "number"}, {"value", 2}}, {{"name", "k"}, {"type", "number"}, {"value", 9}}});
+      });
+  const json graph = loop(json::array({tf("plant", "1", "1 3 3 1")}), {}, "plant.u", "plant.y",
+                          {{"kp", {{"var", "stiff"}}}, {"ki", {{"var", "k"}}}});
+  const json request = {{"type", "tune.request"},
+                        {"id", "a"},
+                        {"pid", "pid"},
+                        {"graph", graph},
+                        {"variables", {{{"name", "k"}, {"type", "number"}, {"value", 0.5}}}}};
+  session.on_message(request.dump());
+  const json answer = sent.back();
+  INFO(answer.dump());
+  REQUIRE(answer.contains("now"));
+  CHECK(answer["now"]["gains"]["kp"] == 2.0);  // Julix's
+  CHECK(answer["now"]["gains"]["ki"] == 0.5);  // the flow's own k hides Julix's
 }

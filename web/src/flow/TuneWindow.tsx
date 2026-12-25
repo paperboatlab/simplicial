@@ -3,7 +3,7 @@
 // with them and with the present ones. A window over the Flow, not a dialog: the canvas pans, zooms and edits under it.
 // Nothing changes in the flow until Apply.
 import { formatNumber, Key, RemoveKey, Segmented, Slider, Tag } from "@paperboatlab/ui";
-import { isRef } from "@paperboatlab/ui/canvas";
+import { isRef, refersTo } from "@paperboatlab/ui/canvas";
 import { Plot2D, type PlotAxes, type PlotSeries } from "@paperboatlab/ui/plot";
 import { useReactFlow } from "@xyflow/react";
 import {
@@ -20,6 +20,7 @@ import {
 import { HELP } from "../docs.ts";
 import { linkedLock } from "../locks.ts";
 import { say } from "../messages.ts";
+import { bindable } from "../variableEdits.ts";
 import type { ClientMsg, FlowType, Graph, Measure, ServerMsg, TunedLoop, Variable, Variables } from "../protocol.ts";
 import { runTakes } from "../runNotch.ts";
 import { toGraph } from "./flowGraph.ts";
@@ -58,6 +59,8 @@ type Props = {
   edges: Wire[];
   flow: FlowType | null | undefined;
   variables: Variables;
+  /** Julix's live ones, which a run takes under the flow's. */
+  julix: Variables;
   /** What the variables come to (variables.values). */
   values: Readonly<Record<string, unknown>>;
   /** The flow as the station knows it (graph.run's flow_file). */
@@ -85,16 +88,25 @@ type Props = {
 const SILENT_MS = 6000; // a station from before 0.16.0 says nothing
 let asks = 0; // ids of requests, one after the other over every window opened
 
-/** What an answer rests on: all a run takes, and every variable's value, one that can be moved during a run too. */
-const takenBy = (graph: Graph, variables: Variables) =>
-  runTakes(
-    graph,
-    variables.map((v) => ({ ...v, tunable: false })),
+/** What an answer rests on: all a run takes, and every variable's value, one that can be moved during a run too, and
+ *  one of Julix's that the flow names. */
+function takenBy(graph: Graph, variables: Variables, julix: Variables) {
+  const names = (name: string) =>
+    graph.nodes.some((n) => Object.values(n.params ?? {}).some((v) => refersTo(v, name))) ||
+    variables.some((v) => v.expr !== undefined && refersTo({ expr: v.expr }, name));
+  const all = bindable(
+    variables,
+    julix.filter((v) => names(v.name)),
   );
+  return runTakes(
+    graph,
+    all.map((v) => ({ ...v, tunable: false })),
+  );
+}
 /** The flow round a PID: what it rests on whatever gains the PID's own parameters have. */
-function roundOf(graph: Graph, id: string, variables: Variables) {
+function roundOf(graph: Graph, id: string, variables: Variables, julix: Variables) {
   const nodes = graph.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, kp: 0, ki: 0, kd: 0 } } : n));
-  return takenBy({ ...graph, nodes }, variables);
+  return takenBy({ ...graph, nodes }, variables, julix);
 }
 
 /** Asks the station about the loop, one request at a time: an answer that is late asks again for what is wanted by then. */
@@ -174,7 +186,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
 
   // A measured plant is of the flow it was measured in, and of what Apply makes of that one, with its undo: any other
   // change drops it (a variable of Apply's may be used elsewhere too, which the person was told).
-  const around = useMemo(() => roundOf(graph, p.id, p.variables), [graph, p.id, p.variables]);
+  const around = useMemo(() => roundOf(graph, p.id, p.variables, p.julix), [graph, p.id, p.variables, p.julix]);
   const measuredIn = useRef(new Set<string>());
   useEffect(() => {
     if (!measuredIn.current.has(around)) dispatch({ type: "flow" });
@@ -203,7 +215,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
 export function TuneWindow(p: Props) {
   const { id, nodes, edges, variables } = p;
   const graph = useMemo(() => resolveMasks(toGraph(nodes, edges, p.flow)), [nodes, edges, p.flow]);
-  const takes = useMemo(() => takenBy(graph, variables), [graph, variables]);
+  const takes = useMemo(() => takenBy(graph, variables, p.julix), [graph, variables, p.julix]);
   const { state: s, dispatch, silent, applies, measure, stop } = useTune(p, graph, takes);
 
   const box = useRef<HTMLElement>(null);
@@ -247,7 +259,7 @@ export function TuneWindow(p: Props) {
     const next = written(nodes, variables, id, list);
     const after = next.nodes === nodes ? graph : resolveMasks(toGraph(next.nodes, edges, p.flow));
     // one of the two can be there without the other for a moment, or after an undo
-    applies([graph, after].flatMap((g) => [variables, next.variables].map((v) => roundOf(g, id, v))));
+    applies([graph, after].flatMap((g) => [variables, next.variables].map((v) => roundOf(g, id, v, p.julix))));
     if (next.nodes !== nodes) p.setNodes((ns) => written(ns, variables, id, list).nodes);
     if (next.variables !== variables) p.send({ type: "variables.set", variables: next.variables });
   };
