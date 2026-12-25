@@ -32,7 +32,8 @@ struct Sample {
   double t = 0;      // the run's time; a run-once Graph's x
   bool index = false;  // t is a whole index (a run-once Graph plotting a vector by index)
   std::variant<double, std::vector<double>, std::string> v = 0.0;  // a number, a vector, a readout's text
-  // A vector's component names and units: the output port it came from, if that names them. The port is the
+  // A vector's component names and units: the output port it came from, if that names them. With a number, one named
+  // `value`: the monitor computed it, and it has not its source's unit. The port is the
   // run's graph's, so it lives as long as the run; a sink reads it before it returns.
   const toolkit::PortDef* components = nullptr;
   // The run's number for (node, port): from 0, one per monitor input (or instrument) that can sample, the same for

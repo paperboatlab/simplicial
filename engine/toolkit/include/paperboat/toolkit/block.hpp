@@ -162,7 +162,8 @@ struct BlockDef {
   // readout or a scope shows all its components) rather than, in a run-once, plotted by index.
   bool whole_vector = false;
   // One sample per wired input, each tagged with the input's id (the signal's `port`): a monitor
-  // with several inputs (a scope's a, b…). Otherwise one sample, from `in`.
+  // with several inputs (a scope's a, b…). Otherwise one sample: its step's `value` when it gives one (a number without
+  // a unit: a monitor that declares `value` as an output says one), or its input `in`, or its first when none is `in`.
   bool sample_per_input = false;
   // A magic block's forms (its inputs and outputs are the first's); its `form` param picks one.
   std::vector<Form> forms = {};
