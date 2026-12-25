@@ -903,7 +903,7 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
               storesOf(flow ?? shown.current).traces.clear();
               kept.current.delete(flow ?? shown.current);
             }
-            if (msg.type === "run.finished" && msg.results) kept.current.set(flow ?? shown.current, msg.results.spool);
+            if (msg.type === "run.finished" && msg.results) kept.current.set(flow ?? shown.current, msg.results.run);
             // who started a run is only news when this connection didn't
             const told =
               (msg.type === "run.queued" || msg.type === "run.started") && !router.current.theirs(msg.run)

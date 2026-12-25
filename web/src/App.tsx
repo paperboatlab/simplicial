@@ -163,7 +163,7 @@ import { SETTING_PAGES, SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { SaveResultsDialog, type SaveResultsAsk } from "./SaveResultsDialog.tsx";
-import { saveBody, savedText, whyNoResults, type ResultsChoice } from "./saveResults.ts";
+import { savedText, whyNoResults, type ResultsChoice } from "./saveResults.ts";
 import { fidelity, runTakes } from "./runNotch.ts";
 import { Toolkits } from "./Toolkits.tsx";
 import {
@@ -1839,7 +1839,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // Screenshot and annotate (the kit's): Save writes into the hub's or folder's screenshots/; none in an example
   const shotRoot = ws ? rootOf(ws) : null;
   // Save results… (simplicial#466): the run notch's ⋯, Run › Save results… (Ctrl Alt S) and a Scope's Export open it;
-  // the engine writes the file into the window's folder or hub from the run's results as it kept them
+  // Paperboat's results service writes the file into the window's folder or hub from the run's results as they were kept
   const [resultsAsk, setResultsAsk] = useState<SaveResultsAsk | null>(null);
   const resultsWhy = whyNoResults(state.run ?? null, {
     running,
@@ -1850,9 +1850,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (!resultsWhy) setResultsAsk(ask);
   };
   const writeResults = async (choice: ResultsChoice, replace: boolean) => {
-    const spool = state.run?.results?.spool;
-    if (!shotRoot || !spool) throw new Error(resultsWhy || "This run's results weren't kept");
-    await saveResults(shotRoot, choice.path, saveBody(spool, choice, replace));
+    const kept = state.run?.results;
+    if (!shotRoot || !kept) throw new Error(resultsWhy || "This run's results weren't kept");
+    await saveResults(shotRoot, kept, choice, replace);
     setResultsAsk(null);
     notes.show(toast("simplicial.msg.results-saved", { path: choice.path, what: savedText(choice) }));
   };

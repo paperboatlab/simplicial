@@ -7,19 +7,21 @@ This page describes three things that reach from the engine into the window: how
 A results file, `.pbr`, holds [[guides/see-results/save-results|the results of a run]]. Every run writes one while it goes, in the window and in the terminal, whether somebody saves it later or not. `core::RunResults` takes the samples and the messages of the run and writes them into a folder that has the form of an unpacked results file:
 
 ```text
-~/.local/share/paperboat/cache/simplicial/runs/
+~/.local/share/paperboat/cache/pbr/spool/simplicial/
   20261014-091502-118-48211-000000-run-1.pbr
   20261014-091733-604-48211-000001-run-2.pbr
   .20261014-092010-377-48211-000002-run-3.pbr.writing
 ```
 
-The name begins with the date and time of the start, in UTC, so the runs sort by age. Until the run has finished, the name begins with a dot and ends with `.writing`. A shared hub has a folder of its own for its runs.
+The name begins with the date and time of the start, in UTC, so the runs sort by age. Until the run has finished, the name begins with a dot and ends with `.writing`. A shared hub has a folder of its own for its runs, `simplicial-<the share's folder>`. Runs that an earlier Simplicial kept in `cache/simplicial/runs/` are removed when a new run starts.
+
+Paperboat's results service writes the folder when it runs and keeps the runs of this home. It gets the same calls that the engine would make, sent by `ServiceWriter` from a thread of its own, so the run doesn't wait for them, and the file is the same. Otherwise the engine writes the folder itself. A run starts no service and needs none.
 
 Old runs are cleared when a new one starts. A run that somebody writes, shows or saves is held by a shared lock on its folder (`flock`, in `core::RunHold`) and stays; the lock ends with the program that has it. Of the others the last three stay. On Windows, and on a network drive without such locks, only the last three stay.
 
 The page tells its station which run it shows, in `results` of the message `flow.watch`, so that a station that has started again holds the run too.
 
-**Save results…** makes a file from this folder. `paperboat run … --results run.pbr` zips the finished folder to `run.pbr`: the command hands the name to the station in the environment variable `PAPERBOAT_RESULTS`.
+**Save results…** asks the results service for a copy of this folder (`subset`), all of it or a range and some signals, after it has looked whether the range has a sample. The message `run.finished` names the folder in `results.run`. A guest of a shared hub gets a run by this name alone, and gets no list of them. `paperboat run … --results run.pbr` zips the finished folder to `run.pbr`: the command hands the name to the station in the environment variable `PAPERBOAT_RESULTS`.
 
 ### Where each part comes from
 
@@ -51,7 +53,7 @@ The page reads and writes no `.pbr` itself. It asks Paperboat's results service,
 
 - **Which folder.** The service gets the folder or hub that the window has open, whatever root a request names. It refuses a path that leaves the folder, a hidden one and a link.
 - **Read only.** An example, also one in a folder that is open. For a guest of a shared hub also every folder that `hub.toml` names as a package, and `packages/`. While `hub.toml` can't be read, a guest writes nowhere. A guest's changes carry the name that the hub's gateway gives.
-- **No service.** The answer is 502 with the reason, and the page says that Paperboat has to be started or updated. A run doesn't need the service: From series and To series read and write their files with the library.
+- **No service.** The answer is 502 with the reason, and the page says that Paperboat has to be started or updated. A run doesn't need the service: it writes its results itself then, and From series and To series read and write their files with the library.
 
 The tests of these routes ask the real service. `scripts/build_pbr_service.sh` builds it from the pinned Paperboat commit, and `PBR_SERVICE` tells the tests where it is.
 

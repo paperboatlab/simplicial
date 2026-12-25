@@ -1279,11 +1279,6 @@
       "title": "{error}"
     },
     {
-      "id": "simplicial.msg.not-a-results-file",
-      "kind": "message",
-      "title": "not a .pbr in the hub or folder"
-    },
-    {
       "id": "simplicial.msg.results-gone",
       "kind": "message",
       "title": "this run's results aren't kept any more"

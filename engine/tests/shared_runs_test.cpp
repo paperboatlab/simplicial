@@ -179,8 +179,8 @@ TEST_CASE("a run keeps its results while it goes or a window shows it, whatever 
   const auto finished = b->wait("run.finished");
   REQUIRE(finished);
   REQUIRE(finished->contains("results"));
-  const std::string name = finished->at("results").at("spool");
-  folder = home / "cache" / "simplicial" / "runs" / name;
+  const std::string name = finished->at("results").at("run");
+  folder = home / "cache" / "pbr" / "spool" / "simplicial" / name;
   CHECK(kept());
   a.reset();  // the window that started it has closed, the other one shows it
   three_short();

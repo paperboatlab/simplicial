@@ -21,7 +21,7 @@ A run doesn't go through this server. For that, the page talks to the station di
 | A request that changes something is a `POST` with the header `X-Paperboat-Page`. A form on another web site can't send this header | 405 |
 | A route that works on files says where: `?hub=<id>` for a hub, or `?folder=<path>` with the whole path of a folder | 404 |
 | A path stays inside that place, also when a link in it is followed | 400 or 404 |
-| `hub/file` and `results/save` write only into the hub or the folder that the window has open, and never into an example | 403 |
+| `hub/file` writes only into the hub or the folder that the window has open, and never into an example | 403 |
 
 A refusal has its words in the body and the id of the message in the header `X-Paperboat-Msg`. [[technical/results-and-servers#help-ids-and-messages|Help ids and messages]] explains both, and the section before it the header `X-Paperboat-Server`.
 
@@ -39,7 +39,6 @@ All addresses begin with `/__paperboat/`. A route is asked with `GET` unless its
 | `hub/file` | Reads a `.psf` or `.pss` file. `POST` writes one, or a screenshot into `screenshots/`. With `create=1` it never replaces a file, and with `compare=1` never one that [[technical/page-server#save-a-flow\|has changed]] since the window read it |
 | `hub/trash` | Lists what is in [[technical/page-server#delete-a-file\|the trash]]. `POST` moves a file or a folder there. `hub/trash/restore`, `hub/trash/delete` and `hub/trash/empty` do the rest |
 | `hub/preview` | Gives the bytes of a file for its preview, 20 MiB at most |
-| `results/save` | `POST` makes a results file from a run that is [[technical/results-and-servers#results-files\|still kept]] |
 | `pbr/…` | Passes a request about a results file on to Paperboat's [[technical/results-and-servers#the-page-and-results-files\|results service]] |
 | `recent`, `settings` | The list of recent files and the settings, which all apps share. `POST` clears the list, or changes the settings that it names |
 | `hub/live`, `hub/presence` | `POST` for windows that [[technical/page-server#edit-a-flow-together\|edit a flow together]] |
@@ -192,7 +191,8 @@ The rest is up to your function:
 | File in `engine/core/src/web/` | What it holds |
 | --- | --- |
 | `page_server.cpp` | The start of the server, the files of the page, the lists of stations and toolkits |
-| `hub_routes.cpp` | The table of routes, hubs, files, results and examples |
+| `hub_routes.cpp` | The table of routes, hubs, files and examples |
+| `pbr_routes.cpp` | Requests about results files, passed on to the results service |
 | `workspace_routes.cpp`, `station_routes.cpp`, `package_routes.cpp` | The open folder and the settings, stations, packages |
 | `live_flow.cpp` | Editing together |
 | `trash_routes.cpp` | The trash |

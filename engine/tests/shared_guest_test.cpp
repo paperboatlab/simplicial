@@ -1,8 +1,8 @@
 // What a guest of a shared hub may do through the page server (Paperboat's gateway in front of it): change nothing in the
 // folders hub.toml names as the hub's own packages, in any way TOML writes them (Malachite refuses the same folders), on
-// every route that writes, see the flows saved on the built-in Scratchpad listed without a warning, save a run's
-// results where they may save a flow, use Files' Delete and the hub's Trash as the host does, but for those packages, and
-// read and write results files by Paperboat's service (/__paperboat/pbr/), in the folder that is open and no other.
+// every route that writes, see the flows saved on the built-in Scratchpad listed without a warning, use Files' Delete and
+// the hub's Trash as the host does, but for those packages, read and write results files by Paperboat's service
+// (/__paperboat/pbr/), in the folder that is open and no other, and save a run's results there where they may save a flow.
 
 #include <algorithm>
 #include <atomic>
@@ -13,7 +13,6 @@
 #include <future>
 #include <iterator>
 #include <mutex>
-#include <random>
 #include <string>
 #include <thread>
 #include <utility>
@@ -121,6 +120,16 @@ bool connects(int port) {
   const bool ok = ::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0;
   ::close(fd);
   return ok;
+}
+
+// A results file of `rows` samples.
+void results_at(const fs::path& file, int rows = 3, paperboat::pbr::Form form = paperboat::pbr::Form::zip) {
+  namespace pbr = paperboat::pbr;
+  fs::create_directories(file.parent_path());
+  pbr::ResultsWriter w(file);
+  auto& table = w.open_table("main", {"t", "x"});
+  for (int i = 0; i < rows; ++i) table.append({i * 0.5, i / 3.0});
+  w.close(form);
 }
 
 // The stand-in's `package make` and `package pack`: what they write and answer, as the CLI does, paths of this computer
@@ -299,21 +308,19 @@ struct SharedHub {
     fs::create_directories((hub / rel).parent_path());
     std::ofstream(hub / rel) << text;
   }
-  // a finished run's results, as the engine leaves them in a cache: the share's own, or the host's ("home"); `bytes`
-  // more, to make saving them last
-  void run(const std::string& name = "run-1.pbr", std::size_t bytes = 0, const char* cache = "share") const {
-    const fs::path spool = root / cache / "cache" / "simplicial" / "runs" / name;
-    fs::create_directories(spool);
-    std::ofstream(spool / "manifest.toml") << "kind = \"results\"\n";
-    if (!bytes) return;
-    std::minstd_rand noise;
-    std::string data(bytes, '\0');
-    for (char& c : data) c = static_cast<char>(noise());
-    std::ofstream(spool / "data.bin", std::ios::binary) << data;
+  // a finished run's results, as the engine keeps them: the share's own, or the host's ("simplicial")
+  void run(const std::string& name = "run-1.pbr", int rows = 3, const char* spool = "simplicial-share") const {
+    results_at(root / "home" / "cache" / "pbr" / "spool" / spool / name, rows, paperboat::pbr::Form::folder);
   }
-  // Save results… to `rel`, as the dialog asks for it
-  Reply save(const std::string& rel, const std::string& extra = "", const std::string& run = "run-1.pbr") const {
-    return ask(port, "POST", "/__paperboat/results/save?hub=lab&path=" + rel, R"({"run":")" + run + '"' + extra + "}");
+  // Save results… to `path`, as the dialog asks for it
+  Reply save(const std::string& path, bool replace = false, const std::string& run = "run-1.pbr",
+             const std::string& spool = "simplicial-share", const std::string& person = "Ada") const {
+    const json body = {{"app", "simplicial"},
+                       {"source", {{"spool", spool}, {"run", run}}},
+                       {"to", {{"path", path}, {"over", replace}}},
+                       {"saved", "user"}};
+    return ask(person.empty() ? host_port : port, "POST", "/__paperboat/pbr/subset", body.dump(),
+               headers_of(person) + "Paperboat-Pbr: 0\r\n");
   }
   const std::string at = "/__paperboat/hub/";
   Reply write(const std::string& rel) const { return ask(port, "POST", at + "file?hub=lab&path=" + rel, kFlow); }
@@ -672,35 +679,43 @@ std::vector<std::string> everything_in(const fs::path& root) {
   return out;
 }
 
-TEST_CASE("a guest saves a run's results into the hub, and is asked before a file is replaced") {
+TEST_CASE("the host and a guest save a run's results into the hub, and are asked before a file is replaced") {
   SharedHub shared;
+  shared.service();
+  shared.host();
   shared.run();
+  shared.run("run-1.pbr", 3, "simplicial");
+  const std::string person = GENERATE("", "Ada");
+  INFO(person);
+  const auto save = [&](bool replace) {
+    return shared.save("runs/tracking.pbr", replace, "run-1.pbr", person.empty() ? "simplicial" : "simplicial-share",
+                       person);
+  };
   const fs::path file = shared.hub / "runs" / "tracking.pbr";
-  CHECK(shared.save("runs%2Ftracking.pbr").status == 200);
+  CHECK(save(false).status == 200);
   CHECK(read_all(file).starts_with("PK"));
   // everybody's Files lists it
   CHECK(ask(shared.port, "GET", "/__paperboat/hub/files?hub=lab").body.find("runs/tracking.pbr") != std::string::npos);
 
   std::ofstream(file, std::ios::trunc) << "an earlier run";
-  const Reply again = shared.save("runs%2Ftracking.pbr");
+  const Reply again = save(false);
   CHECK(again.status == 409);
-  CHECK(again.msg == "simplicial.msg.results-exists");
+  CHECK(json::parse(again.body).at("error").at("code") == "exists");
   CHECK(read_all(file) == "an earlier run");
-  CHECK(shared.save("runs%2Ftracking.pbr", R"(,"replace":true)").status == 200);
+  CHECK(save(true).status == 200);
   CHECK(read_all(file).starts_with("PK"));
 
   std::ofstream(file, std::ios::trunc) << "an earlier run";
   fs::permissions(file, fs::perms::owner_write, fs::perm_options::remove);
-  const Reply kept = shared.save("runs%2Ftracking.pbr", R"(,"replace":true)");
-  CHECK(kept.status == 403);
-  CHECK(kept.msg == "simplicial.msg.file-read-only");
+  CHECK(save(true).status == 403);
   CHECK(read_all(file) == "an earlier run");
   // no temporary file is left beside it
   CHECK(std::distance(fs::directory_iterator(shared.hub / "runs"), fs::directory_iterator{}) == 1);
 }
 
-TEST_CASE("a guest saves results only where they may save a flow, and is refused in the same words") {
+TEST_CASE("a guest saves results only where they may save a flow") {
   SharedHub shared;
+  shared.service();
   shared.run();
   const fs::path outside = shared.root / "outside";
   fs::create_directories(outside);
@@ -712,44 +727,37 @@ TEST_CASE("a guest saves results only where they may save a flow, and is refused
   fs::create_directory_symlink(outside, shared.hub / "out");
   fs::create_directory_symlink(shared.hub / "tools", shared.hub / "shortcut");
   fs::create_symlink(outside / "there.pbr", shared.hub / "there.pbr");
+  fs::create_symlink(outside / "new.pbr", shared.hub / "new.pbr");  // to nothing
   const auto before = everything_in(shared.root);
 
-  const auto refused = [&](const std::string& rel) {
-    INFO(rel);
-    const Reply saved = shared.save(rel + ".pbr", R"(,"replace":true)");
-    CHECK(saved.status == 403);
-    CHECK(saved.msg == "simplicial.msg.not-this-folder");
-    CHECK(saved.msg == shared.write(rel + ".psf").msg);
+  const auto refused = [&](const std::string& path) {
+    INFO(path);
+    const int saved = shared.save(path + ".pbr", true).status;
+    CHECK((saved == 400 || saved == 403));  // no path of the hub's, or a place that isn't theirs
+    std::string in_url;
+    for (const char c : path) in_url += c == '/' ? "%2F" : std::string(1, c);
+    CHECK(shared.write(in_url + ".psf").status == 403);
   };
   // outside the hub, under a hidden folder, into a package's folder, through a link
-  for (const char* rel :
-       {"..%2Fx", "runs%2F..%2F..%2Fx", "%2Ftmp%2Fx", ".paperboat%2Fx", ".PAPERBOAT%2Fx", ".hidden%2Fx", "packages%2Fx",
-        "packages%2Fmytools%2Fx", "Packages%2Fmytools%2Fx", "tools%2Fx", "out%2Fx", "shortcut%2Fx"})
-    refused(rel);
-  // a link that is the file itself
-  CHECK(shared.save("there.pbr", R"(,"replace":true)").msg == "simplicial.msg.not-this-folder");
-  // another hub, and a folder of the computer's
-  const std::string body = R"({"run":"run-1.pbr"})";
-  CHECK(ask(shared.port, "POST", "/__paperboat/results/save?hub=other&path=x.pbr", body).msg ==
-        "simplicial.msg.not-this-folder");
-  CHECK(ask(shared.port, "POST", "/__paperboat/results/save?folder=" + outside.string() + "&path=x.pbr", body).msg ==
-        "simplicial.msg.not-this-folder");
+  for (const char* path : {"../x", "runs/../../x", "/tmp/x", ".paperboat/x", ".PAPERBOAT/x", ".hidden/x", "packages/x",
+                           "packages/mytools/x", "Packages/mytools/x", "tools/x", "out/x", "shortcut/x"})
+    refused(path);
+  // a link that is the file itself, whatever it leads to
+  for (const char* link : {"there.pbr", "new.pbr"}) CHECK(shared.save(link, true).status == 400);
+  // another hub
+  CHECK(ask(shared.port, "POST", "/__paperboat/pbr/subset", "{}",
+            "X-Paperboat-Gateway: guest-token\r\nX-Paperboat-Hub-Id: other\r\nPaperboat-Pbr: 0\r\n")
+            .status == 403);
   CHECK(everything_in(shared.root) == before);
   // a hub.toml that isn't TOML: any folder might be a package
   shared.toml("[[[");
-  refused("runs%2Fx");
+  refused("runs/x");
   CHECK_FALSE(fs::exists(shared.hub / "runs"));
-  // a link to nothing is a file that is there: asked about, then itself replaced, never written through
-  shared.toml(kHead);
-  fs::create_symlink(outside / "new.pbr", shared.hub / "new.pbr");
-  CHECK(shared.save("new.pbr").msg == "simplicial.msg.results-exists");
-  CHECK(shared.save("new.pbr", R"(,"replace":true)").status == 200);
-  CHECK(fs::is_regular_file(fs::symlink_status(shared.hub / "new.pbr")));
-  CHECK_FALSE(fs::exists(outside / "new.pbr"));
 }
 
 TEST_CASE("what a shared hub reads and saves is beneath the hub") {
   SharedHub shared;
+  shared.service();
   shared.run();
   const fs::path outside = shared.root / "outside";
   const std::string other = json{{"paperboat", 1},
@@ -780,7 +788,7 @@ TEST_CASE("what a shared hub reads and saves is beneath the hub") {
       const int written = shared.write("rigs%2Fsaved.psf").status;
       if (still) CHECK(written == 200);
       if (i % 4 == 0) {
-        const int saved = shared.save("rigs%2Fsaved.pbr", R"(,"replace":true)").status;
+        const int saved = shared.save("rigs/saved.pbr", true).status;
         if (still) CHECK(saved == 200);
       }
     }
@@ -792,20 +800,21 @@ TEST_CASE("what a shared hub reads and saves is beneath the hub") {
 
 TEST_CASE("of guests saving one name at once, one writes their own run there and the others are asked") {
   SharedHub shared;
+  shared.service();
   const fs::path file = shared.hub / "runs" / "tracking.pbr";
   std::vector<std::string> runs;
   std::vector<std::uintmax_t> size;  // of each run saved alone, to tell whose the file is
-  for (std::size_t i = 0; i < 4; ++i) {
+  for (int i = 0; i < 4; ++i) {
     const std::string name = "run-" + std::to_string(i) + ".pbr";
-    shared.run(name, (std::size_t{8} << 20) + (i << 16));  // long enough to write that the saves meet
+    shared.run(name, 20000 + i * 1000);  // long enough to write that the saves meet
     runs.push_back(name);
-    CHECK(shared.save("alone.pbr", R"(,"replace":true)", name).status == 200);
+    CHECK(shared.save("alone.pbr", true, name).status == 200);
     size.push_back(fs::file_size(shared.hub / "alone.pbr"));
   }
   std::vector<int> status(runs.size());
   std::vector<std::thread> people;
   for (std::size_t i = 0; i < runs.size(); ++i)
-    people.emplace_back([&, i] { status[i] = shared.save("runs%2Ftracking.pbr", "", runs[i]).status; });
+    people.emplace_back([&, i] { status[i] = shared.save("runs/tracking.pbr", false, runs[i]).status; });
   for (auto& person : people) person.join();
   CHECK(std::ranges::count(status, 200) == 1);
   CHECK(std::ranges::count(status, 409) == 3);
@@ -814,24 +823,46 @@ TEST_CASE("of guests saving one name at once, one writes their own run there and
   CHECK(fs::file_size(file) == size[saved]);
 }
 
-TEST_CASE("a guest who names a run of the host's own Simplicial is answered as for a run that is gone") {
+TEST_CASE("a guest reads and saves a run of the share by its name, and none of the host's own Simplicial") {
   SharedHub shared;
-  shared.run("hosts.pbr", 0, "home");
-  const Reply hosts = shared.save("x.pbr", "", "hosts.pbr"), gone = shared.save("x.pbr", "", "gone.pbr");
-  CHECK(hosts.status == 404);
-  CHECK(hosts.msg == "simplicial.msg.results-gone");
-  CHECK(hosts.status == gone.status);
-  CHECK(hosts.msg == gone.msg);
+  shared.service();
+  shared.run();
+  shared.run("hosts.pbr", 3, "simplicial");
+  const auto get = [&](const std::string& route) {
+    return ask(shared.port, "GET", "/__paperboat/pbr/" + route, "", kGuest + "Paperboat-Pbr: 0\r\n");
+  };
+  CHECK(get("results/signals?path=run-1.pbr&root=spool:simplicial-share").status == 200);
+  CHECK(shared.save("x.pbr").status == 200);
+  fs::remove(shared.hub / "x.pbr");
+  // the other runs are not listed, nor is one changed or removed
+  CHECK(get("find?root=spool:simplicial-share").status == 403);
+  CHECK(ask(shared.port, "DELETE", "/__paperboat/pbr/runs?path=run-1.pbr&root=spool:simplicial-share", "",
+            kGuest + "Paperboat-Pbr: 0\r\n")
+            .status == 403);
+
+  // the host's: as one that is gone, and by its own name as if there were none
+  for (const char* run : {"hosts.pbr", "gone.pbr"}) {
+    INFO(run);
+    const Reply saved = shared.save("x.pbr", false, run);
+    CHECK(saved.status == 404);
+    CHECK(json::parse(saved.body).at("error").at("message") == std::string("no file ") + run);
+    CHECK(get(std::string("results/signals?root=spool:simplicial-share&path=") + run).status == 404);
+  }
+  const Reply hosts = shared.save("x.pbr", false, "hosts.pbr", "simplicial"),
+              gone = shared.save("x.pbr", false, "gone.pbr", "simplicial");
+  CHECK(hosts.status == 403);
   CHECK(hosts.body == gone.body);
+  CHECK(get("results/signals?root=spool:simplicial&path=hosts.pbr").status == 404);  // looked for in the hub
   CHECK_FALSE(fs::exists(shared.hub / "x.pbr"));
 }
 
 TEST_CASE("with no folder of its own for runs, a share saves none: not the host's either") {
   SharedHub shared(false);
-  shared.run("hosts.pbr", 0, "home");
-  const Reply reply = shared.save("x.pbr", "", "hosts.pbr");
-  CHECK(reply.status == 403);
-  CHECK(reply.msg == "simplicial.msg.not-shared");
+  shared.service();
+  shared.run("hosts.pbr", 3, "simplicial");
+  CHECK(shared.save("x.pbr", false, "hosts.pbr", "simplicial").status == 403);
+  CHECK(ask(shared.port, "GET", "/__paperboat/pbr/results/signals?path=hosts.pbr&root=spool:simplicial", "", kGuest)
+            .status == 404);
   CHECK_FALSE(fs::exists(shared.hub / "x.pbr"));
 }
 
@@ -1856,16 +1887,6 @@ struct Results {
         .status;
   }
 };
-
-// A results file of `rows` samples.
-void results_at(const fs::path& file, int rows = 3) {
-  namespace pbr = paperboat::pbr;
-  fs::create_directories(file.parent_path());
-  pbr::ResultsWriter w(file);
-  auto& table = w.open_table("main", {"t", "x"});
-  for (int i = 0; i < rows; ++i) table.append({i * 0.5, i / 3.0});
-  w.close();
-}
 
 }  // namespace
 
