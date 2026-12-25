@@ -57,6 +57,7 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/web/hub_routes.cpp
   src/web/live_flow.cpp
   src/web/package_routes.cpp
+  src/web/pbr_routes.cpp
   src/web/station_routes.cpp
   src/web/trash_routes.cpp
   src/web/workspace_routes.cpp

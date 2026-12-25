@@ -225,6 +225,13 @@ bool guest_move_allowed(const fs::path& root, const std::string& rel) {
                               [&](const std::string& dir) { return under_dir(dir, rel_low); });
 }
 
+std::optional<std::vector<std::string>> guest_readonly(const fs::path& root) {
+  Packages declared = declared_packages(root);
+  if (declared.unknown || std::ranges::find(declared.folders, "") != declared.folders.end()) return std::nullopt;
+  declared.folders.emplace_back("packages");
+  return std::move(declared.folders);
+}
+
 files::Beneath beneath(const fs::path& root, const fs::path& file) {
   const fs::path base = canonical_or_normal(root);
   return files::Beneath::under(base, file.lexically_relative(base).generic_string());

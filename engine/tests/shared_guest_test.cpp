@@ -1,7 +1,8 @@
 // What a guest of a shared hub may do through the page server (Paperboat's gateway in front of it): change nothing in the
 // folders hub.toml names as the hub's own packages, in any way TOML writes them (Malachite refuses the same folders), on
 // every route that writes, see the flows saved on the built-in Scratchpad listed without a warning, save a run's
-// results where they may save a flow, and use Files' Delete and the hub's Trash as the host does, but for those packages.
+// results where they may save a flow, use Files' Delete and the hub's Trash as the host does, but for those packages, and
+// read and write results files by Paperboat's service (/__paperboat/pbr/), in the folder that is open and no other.
 
 #include <algorithm>
 #include <atomic>
@@ -29,6 +30,7 @@
 
 #include "paperboat/core/process.hpp"
 #include "paperboat/files/files.hpp"
+#include "paperboat/pbr/results.hpp"
 
 #ifdef PAPERBOAT_TEST_CLI
 
@@ -58,6 +60,20 @@ std::string headers_of(const std::string& person) {
 }
 const std::string kGuest = headers_of("Ada");
 
+// The body that came in chunks; "cut short" when its end never came.
+std::string of_chunks(const std::string& sent) {
+  std::string body;
+  for (std::size_t at = 0;;) {
+    const auto line = sent.find("\r\n", at);
+    if (line == std::string::npos) return "cut short";
+    const std::size_t n = std::stoul(sent.substr(at, line - at), nullptr, 16);
+    if (n == 0) return body;
+    if (sent.size() < line + 2 + n + 2) return "cut short";
+    body += sent.substr(line + 2, n);
+    at = line + 2 + n + 2;
+  }
+}
+
 // One request to the page server on 127.0.0.1:`port`, from the page of `who`.
 Reply ask(int port, const std::string& method, const std::string& target, const std::string& body = "",
           const std::string& who = kGuest) {
@@ -80,7 +96,10 @@ Reply ask(int port, const std::string& method, const std::string& target, const 
   ::close(fd);
   Reply reply;
   if (out.starts_with("HTTP/1.1 ")) reply.status = std::atoi(out.c_str() + 9);
-  if (const auto at = out.find("\r\n\r\n"); at != std::string::npos) reply.body = out.substr(at + 4);
+  if (const auto at = out.find("\r\n\r\n"); at != std::string::npos) {
+    reply.body = out.substr(at + 4);
+    if (out.find("Transfer-Encoding: chunked") < at) reply.body = of_chunks(reply.body);
+  }
   const std::string header = "X-Paperboat-Msg: ";
   if (const auto at = out.find(header); at != std::string::npos)
     reply.msg = out.substr(at + header.size(), out.find('\r', at) - at - header.size());
@@ -141,6 +160,7 @@ struct SharedHub {
   // The host's own Simplicial on the same hub, once host() started it: another server, as a share is one of its own.
   int host_port = 0;
   int host_pid = 0;
+  int service_pid = 0;  // Paperboat's results service, once service() started it
   std::string who = kGuest;
 
   // `own_runs` false: as a Paperboat that names no folder for the share's runs starts the page server. `run_code`: as
@@ -156,6 +176,7 @@ struct SharedHub {
     fs::create_directories(hub / ".paperboat");
     std::ofstream(hub / ".paperboat" / "hub.toml") << kHead;  // a hub has one
     fs::create_directories(root / "tmp");  // the page server's own temporary folder
+    fs::create_directories(root / "run");  // and Paperboat's sockets
     // the stand-in for `paperboat hub list --json`: this hub is the hub the guests were let into. And for two examples,
     // one that copies and one that fails in words that name a path of this computer.
     // Until lists(), it is 0.15.1, which has no list and says so in these words, on stdout, with 2.
@@ -180,6 +201,8 @@ struct SharedHub {
     std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
                                                             {"PAPERBOAT_NO_SCRATCHPAD", "1"},
                                                             {"PAPERBOAT_BIN", cli.string()},
+                                                            {"PAPERBOATD", "/nonexistent"},
+                                                            {"PAPERBOAT_RUNTIME_DIR", (root / "run").string()},
                                                             {"TMPDIR", (root / "tmp").string()},
                                                             {"PAPERBOAT_HOME", (root / "home").string()}};
     if (guests)
@@ -201,6 +224,8 @@ struct SharedHub {
         {{"PAPERBOAT_ROOT", root.string()},
          {"PAPERBOAT_NO_SCRATCHPAD", "1"},
          {"PAPERBOAT_BIN", (root / "paperboat").string()},
+         {"PAPERBOATD", "/nonexistent"},
+         {"PAPERBOAT_RUNTIME_DIR", (root / "run").string()},
          {"TMPDIR", (root / "tmp").string()},
          {"PAPERBOAT_HOME", (root / "home").string()}},
         root / "host.log");
@@ -208,9 +233,21 @@ struct SharedHub {
     for (int i = 0; i < 100 && !connects(host_port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     REQUIRE(connects(host_port));
   }
+  // Paperboat's results service, on the socket paperboatd has it on: $PBR_SERVICE (scripts/build_pbr_service.sh).
+  void service() {
+    const char* bin = std::getenv("PBR_SERVICE");
+    if (!bin || !*bin) SKIP("no results service: set PBR_SERVICE (scripts/build_pbr_service.sh)");
+    const fs::path socket = root / "run" / "pbr.sock";
+    service_pid = core::ProcessRunner::run_detached({bin, "--socket", socket.string()}, root,
+                                                    {{"PAPERBOAT_HOME", (root / "home").string()}}, root / "pbr.log");
+    REQUIRE(service_pid > 0);
+    for (int i = 0; i < 100 && !fs::exists(socket); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    REQUIRE(fs::exists(socket));
+  }
   ~SharedHub() {
     core::ProcessRunner::kill_pid(pid);
     if (host_pid > 0) core::ProcessRunner::kill_pid(host_pid);
+    if (service_pid > 0) core::ProcessRunner::kill_pid(service_pid);
     fs::remove_all(root);
   }
 
@@ -1726,6 +1763,151 @@ TEST_CASE("a window finds its flow in the trash whoever put it there, and under 
   json said;
   for (int i = 0; i < 5 && said.is_null(); ++i) said = ada.away("tank.psf", "a");
   CHECK(said == json{{"lost", true}});
+}
+
+namespace {
+
+// A page's requests to the results service: the host's page's, or that of a guest.
+struct Results {
+  const SharedHub& shared;
+  std::string person;
+  Reply ask(const std::string& method, const std::string& route, const json& body = nullptr,
+            const std::string& hub = "lab") const {
+    std::string who = headers_of(person) + "Paperboat-Pbr: 0\r\n";
+    if (const auto at = who.find("Hub-Id: lab"); at != std::string::npos) who.replace(at + 8, 3, hub);
+    return ::ask(person.empty() ? shared.host_port : shared.port, method, "/__paperboat/pbr/" + route,
+                 body.is_null() ? "" : body.dump(), who);
+  }
+  int title(const std::string& path) const {
+    return ask("PATCH", "file?path=" + path, {{"app", "simplicial"}, {"title", person + " was here"}}).status;
+  }
+  // a file begun, and ended with nothing in it
+  int write(const std::string& path) const {
+    const Reply made = ask("POST", "write",
+                           {{"kind", "results"}, {"path", path}, {"manifest", {{"origin", {{"app", "simplicial"}}}}}});
+    if (made.status != 200) return made.status;
+    return ask("POST", "write/" + json::parse(made.body).at("id").get<std::string>() + "/finish", json::object())
+        .status;
+  }
+};
+
+// A results file of `rows` samples.
+void results_at(const fs::path& file, int rows = 3) {
+  namespace pbr = paperboat::pbr;
+  fs::create_directories(file.parent_path());
+  pbr::ResultsWriter w(file);
+  auto& table = w.open_table("main", {"t", "x"});
+  for (int i = 0; i < rows; ++i) table.append({i * 0.5, i / 3.0});
+  w.close();
+}
+
+}  // namespace
+
+TEST_CASE("without Paperboat's results service the page is told why, and what isn't its own is refused before that") {
+  SharedHub shared;
+  shared.host();
+  const Results host{shared, ""}, ada{shared, "Ada"};
+  const Reply none = host.ask("GET", "head?path=a.pbr");
+  CHECK(none.status == 502);
+  CHECK(json::parse(none.body).at("error").at("message").get<std::string>().find("paperboatd") != std::string::npos);
+  CHECK(host.ask("GET", "roots").status == 403);  // which folders the service has is not the page's to ask
+  CHECK(host.ask("GET", "").status == 404);
+  CHECK(ada.ask("GET", "head?path=a.pbr", nullptr, "other").status == 403);  // a hub this server doesn't have open
+  CHECK(ask(shared.host_port, "GET", "/__paperboat/pbr/head?path=a.pbr", "", "Origin: http://example.com\r\n").status ==
+        403);
+}
+
+TEST_CASE("the page reads and writes results files by Paperboat's service, in the folder that is open alone") {
+  SharedHub shared;
+  shared.service();
+  shared.host();
+  const Results host{shared, ""};
+  const fs::path plain = fs::weakly_canonical(shared.root) / "plain",
+                 around = fs::weakly_canonical(shared.root) / "around";
+  results_at(shared.hub / "runs" / "a.pbr", 100000);
+  results_at(plain / "b.pbr");
+  results_at(around / "examples" / "group" / "cart" / "c.pbr");
+  results_at(around / "d.pbr");
+
+  CHECK(json::parse(host.ask("GET", "head?path=runs/a.pbr").body).at("kind") == "results");
+  // more than one piece of the answer, whole
+  const std::string rows = host.ask("GET", "results/rows?path=runs/a.pbr&table=main&as=csv").body;
+  CHECK(std::ranges::count(rows, '\n') == 100001);
+  CHECK(rows.ends_with("49999.5,33333\n"));
+  CHECK(host.title("runs/a.pbr") == 200);
+  CHECK(host.write("runs/new.pbr") == 200);
+  CHECK(fs::exists(shared.hub / "runs" / "new.pbr"));
+  // no other folder's, however it is asked for
+  CHECK(host.ask("GET", "head?path=b.pbr").status == 404);
+  CHECK(host.ask("GET", "head?root=" + plain.string() + "&path=b.pbr").status == 404);
+  CHECK(host.ask("GET", "head?path=../plain/b.pbr").status == 400);
+  // and a write is the page's own, with its header
+  CHECK(ask(shared.host_port, "PATCH", "/__paperboat/pbr/file?path=runs/a.pbr", R"({"app":"x","title":"y"})", "")
+            .status == 403);
+
+  const auto open = [&](const fs::path& folder) {
+    REQUIRE(
+        ask(shared.host_port, "POST", "/__paperboat/workspace", json{{"folder", folder.string()}}.dump(), "").status ==
+        200);
+  };
+  open(plain);
+  CHECK(host.ask("GET", "head?path=b.pbr").status == 200);
+  CHECK(host.title("b.pbr") == 200);
+  CHECK(host.ask("GET", "head?path=runs/a.pbr").status == 404);
+  // an example is read, never written, nor from a folder around it
+  open(around / "examples" / "group" / "cart");
+  CHECK(host.ask("GET", "head?path=c.pbr").status == 200);
+  CHECK(host.title("c.pbr") == 403);
+  CHECK(host.write("new.pbr") == 403);
+  open(around);
+  CHECK(host.title("d.pbr") == 200);
+  CHECK(host.title("examples/group/cart/c.pbr") == 403);
+}
+
+TEST_CASE("a guest reads the hub's results files and writes them where they may write a flow, under their own name") {
+  SharedHub shared;
+  shared.service();
+  shared.host();
+  const Results ada{shared, "Ada"}, host{shared, ""};
+  results_at(shared.hub / "runs" / "a.pbr");
+  results_at(shared.hub / "packages" / "rig" / "p.pbr");
+  CHECK(ada.ask("GET", "head?path=runs/a.pbr").status == 200);
+  CHECK(ada.title("runs/a.pbr") == 200);
+  const json marks = json::parse(ada.ask("GET", "manifest?path=runs/a.pbr").body).at("edit");
+  CHECK(marks.at(0).at("by").get<std::string>().starts_with("Ada@"));
+  CHECK(ada.write("runs/ada.pbr") == 200);
+
+  CHECK(ada.ask("GET", "head?path=packages/rig/p.pbr").status == 200);
+  CHECK(ada.title("packages/rig/p.pbr") == 403);
+  CHECK(ada.write("packages/rig/new.pbr") == 403);
+  CHECK(host.title("packages/rig/p.pbr") == 200);  // the host may
+  for (const auto& form : forms()) {
+    INFO(form.name);
+    shared.toml(kHead + form.toml);
+    for (const auto& folder : form.folders) {
+      INFO(folder);
+      results_at(shared.hub / folder / "a.pbr");
+      const std::string in_url = folder == "tools12/has#hash" ? "tools12/has%23hash" : folder;
+      CHECK(ada.ask("GET", "head?path=" + in_url + "/a.pbr").status == 200);
+      CHECK(ada.title(in_url + "/a.pbr") == 403);
+      CHECK(ada.write(folder + "/new.pbr") == 403);
+    }
+    CHECK(ada.title("runs/a.pbr") == 200);
+  }
+  // any folder might be a package's: read, and written nowhere
+  for (const std::string toml : {"[packages\n", "[packages]\nall = { path = \".\" }\n"}) {
+    INFO(toml);
+    shared.toml(toml);
+    CHECK(ada.ask("GET", "head?path=runs/a.pbr").status == 200);
+    CHECK(ada.title("runs/a.pbr") == 403);
+    CHECK(ada.write("runs/more.pbr") == 403);
+  }
+  shared.toml(kHead);
+  CHECK(ada.title("runs/a.pbr") == 200);
+  // nothing hidden, and none of the host's kept runs
+  results_at(shared.hub / ".paperboat" / "h.pbr");
+  CHECK(ada.ask("GET", "head?path=.paperboat/h.pbr").status == 400);
+  CHECK(ada.ask("GET", "find?root=spool:simplicial").body == ada.ask("GET", "find").body);
 }
 
 #endif

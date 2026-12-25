@@ -340,6 +340,18 @@ export const spawnStation = (
   args: string[] = [],
 ) => spawn(bin, ["--port", String(port), ...args], { cwd: folder, env, stdio: "ignore" });
 
+/** Paperboat's results service, `paperboat-pbr` (scripts/build_pbr_service.sh builds it and prints this variable), and why a
+ *  test that needs it is skipped. */
+const PBR_SERVICE = process.env.PBR_SERVICE ?? "";
+export const missingService =
+  missing || (fs.existsSync(PBR_SERVICE) ? false : "no results service (scripts/build_pbr_service.sh)");
+/** The service as paperboatd starts it, on `env`'s PAPERBOAT_RUNTIME_DIR: the page server's requests find it there. */
+function spawnService(env: NodeJS.ProcessEnv) {
+  const socket = path.join(env.PAPERBOAT_RUNTIME_DIR!, "pbr.sock");
+  fs.mkdirSync(path.dirname(socket), { recursive: true });
+  return spawn(PBR_SERVICE, ["--socket", socket], { env, stdio: "ignore" });
+}
+
 /** A page server (`simplicial-engine web start`) on `port`, on `folder`. */
 export const spawnServer = (port: number, folder: string, env: NodeJS.ProcessEnv) =>
   spawn(ENGINE, ["web", "start", "--port", String(port), "--host", "127.0.0.1", "--folder", folder], {
@@ -437,8 +449,8 @@ export type App = Awaited<ReturnType<typeof startApp>>;
 /**
  * The app as a test drives it: a station (the scratchpad, or `station.bin` with `station.args`; none with
  * `station: false`) and the page server on `folder`, both in `env` (`testEnv(tmp)` by default; the server in
- * `serverEnv` when given), and a browser on about:blank once the server answers. The page is not opened: the test
- * navigates to `app.url(...)`.
+ * `serverEnv` when given; with `service`, Paperboat's results service too), and a browser on about:blank once the
+ * server answers. The page is not opened: the test navigates to `app.url(...)`.
  * `stop()` ends them all and deletes `tmp`; a failed start does too. `end()` only ends them, for a test that looks at
  * what they left.
  */
@@ -449,12 +461,14 @@ export async function startApp(
     env?: NodeJS.ProcessEnv;
     serverEnv?: NodeJS.ProcessEnv;
     station?: false | { bin?: string; args?: string[] };
+    service?: boolean;
   },
 ) {
   const env = o.env ?? testEnv(tmp);
   const [station, web] = [await port(), await port()];
   const kids: ChildProcess[] = [];
   if (o.station !== false) kids.push(spawnStation(station, o.folder, env, o.station?.bin, o.station?.args));
+  if (o.service) kids.push(spawnService(o.serverEnv ?? env));
   kids.push(spawnServer(web, o.folder, o.serverEnv ?? env));
   const chromium = spawnBrowser(tmp);
   kids.push(chromium);
@@ -477,6 +491,10 @@ export async function startApp(
   try {
     page = await connect(chromium);
     await waitForServer(web);
+    if (o.service) {
+      const socket = path.join((o.serverEnv ?? env).PAPERBOAT_RUNTIME_DIR!, "pbr.sock");
+      await waitFor("the results service", () => fs.existsSync(socket));
+    }
   } catch (e) {
     await stop();
     throw e;
