@@ -1,48 +1,127 @@
 # Commands
 
-The commands of {kbd}`Ctrl K` and the menus, then the ones for a terminal.
-
-## In the window
+This page lists every command of Simplicial: first the ones in the window, menu by menu, and then the ones for a terminal. {kbd}`Ctrl K` finds the commands of the window by their names, and by other words too: type *tidy*, and it offers **Arrange blocks**. A command that can't run now is grey and says why, for example *A run is in progress*.
 
 ```reference commands
 ```
 
-Some commands are greyed, with the reason as their hint, for example *A run is in progress* or *No station: open the flow on its station*.
+**Find…** and **Export station…** are always grey. To get a station as one file, [[guides/share/pack-a-station|pack it]] in a terminal.
 
-## In a terminal
+## What they do
 
-Run these as `paperboat <command>`; toolkit and library commands are also `simplicial <command>`.
+Most names say it. These need a few words more:
 
 | Command | What it does |
 | --- | --- |
-| `station list [--source all\|toolkit\|installed\|built-in]` | lists stations (also `stations`) |
-| `run <station> [--port n] [--no-build] [--clean] [--time s] [--var k=v]` | runs a station |
-| `run <flow.psf> [--results file.pbr] [--verbose]` | runs a saved flow headless |
-| `open <file or folder> [--run [--results f] [--verbose]]` | opens in Simplicial |
-| `new <name> --cpp\|--python\|--julia` | makes a station |
-| `build <station> [--clean]` | builds a C++ station |
-| `check <station> [--fast]` | tests a station |
-| `deps install <station>` | says which packages to add |
-| `pack <station>` | writes a `.pst`; `simplicial pack` also takes `--out <file>` and `--bundle-deps` |
-| `simplicial unpack <file.pst> [--dir <dir>]` | unpacks and verifies a package |
-| `station uninstall <station>` | removes an installed station |
-| `toolkit install <toolkit>[@version]` or a git URL or folder | installs a toolkit |
-| `toolkit update <toolkit>` or `--all` | updates toolkits |
-| `toolkit uninstall <toolkit>` | removes a toolkit |
-| `toolkit blocks <toolkit> [--kind flow\|station\|board\|analysis]` | lists its blocks |
-| `library list [--json]` | lists subsystem libraries |
-| `library install <package> --path <folder>` | installs one |
-| `library uninstall <package>` | removes one |
+| **Place a subsystem file…** | Puts a [[guides/write/save-a-subsystem\|subsystem]] from a `.pss` file on the canvas |
+| **Comment out** | Leaves the selected blocks out of the run. The same command brings them back |
+| **Bypass** | Leaves them out as well, and lets the signal pass as if they were not there |
+| **Subsystem**, **Frame** | Puts the selected blocks into one block, or draws a frame with a title round them: [[guides/write/group-blocks\|Group blocks]] |
+| **Navigator**, **Commander**, **Lookout** | Changes the [[reference/interface#views\|view]] |
+| **Focus mode** | Hides the panels at the sides, and brings them back |
+| **Arrange blocks** | Lines the blocks up along their wires |
+| **Sample times** | Colours the blocks by how often they run: [[concepts/sample-times-and-solvers\|Sample times and solvers]] |
+| **Arrange the Board** | Lets you move and size its instruments, as **Arrange** on the Board does |
+| **Run controls** | Opens the controls at the foot of the window and puts the keyboard there |
+| **Toolkits…** | Installs and removes [[guides/run/install-toolkits\|toolkits]] |
+| **Restart station** | Starts the station again. It loads the toolkits as they are now, and the changed code of a Python or Julia station |
+| **Manage runtimes…** | Opens the page of the Launcher with the Python and the Julia that run stations |
+
+**Comment out**, **Bypass**, **Subsystem** and **Frame** have no menu. You find them in the search and on the plate above the selection.
+
+## In every Paperboat app
+
+These commands are in Simplicial's menus too, and they do the same in every app.
+
+| Command | Keys | What it does |
+| --- | --- | --- |
+| **File › New flow** | {kbd}`Ctrl N` | Makes a flow from the starting flow of the station |
+| **File › Open file…** | {kbd}`Ctrl O` | Opens a flow or a station, with the folder around it |
+| **File › Open folder…** | {kbd}`Ctrl Shift O` | Opens a folder to work in |
+| **File › Open recent** | | Opens what you had open before |
+| **File › Connect to a hub…** | | Opens one of your hubs. The entry isn't there in a browser |
+| **File › Save** | {kbd}`Ctrl S` | Writes the flow to its file |
+| **File › Save as…** | {kbd}`Ctrl Shift S` | Saves a copy, and goes on in it |
+| **File › Close file** | {kbd}`Ctrl W` | Closes the flow and shows the station's page |
+| **File › Close folder**, **Close hub** | | Leaves the folder or the hub. Its files stay |
+| **File › Settings…** | {kbd}`Ctrl ,` | Opens the [[reference/settings\|settings]] |
+| **View › Show files** | {kbd}`Ctrl Shift E` | Shows the files of the folder or hub |
+| **View › Switch app…** | {kbd}`Alt A` | Goes to another app on the same folder |
+| **View › Screenshot and annotate…** | | Takes a picture of the window to draw on |
+| **View › Screenshot the window to the clipboard** | | Copies a picture of the window |
+| **View › Retake the last screenshot** | | Takes it again, with your marks |
+| **Help › Search…** | {kbd}`Ctrl K` | Opens the search |
+
+## Only in the search
+
+| You type | What {kbd}`Enter` does |
+| --- | --- |
+| The name of a block | Adds the block to the flow |
+| The name of a variable | Shows it in the **Variables** card |
+| The name of a station | Goes to that station |
+| `example` | Opens one of the [[guides/write/open-an-example\|examples]] |
+
+## In a terminal
+
+The command `paperboat` runs flows and stations without a window. A *station* is the folder of its code, its `.pst` file, or the name of an installed one.
+
+### Run and open
+
+| Command | What it does |
+| --- | --- |
+| `paperboat run <flow.psf>` | Runs the flow once and ends: [[guides/run/run-from-the-command-line\|Run a flow from the terminal]] |
+| `paperboat run <station>` | Builds the station if it has to, and starts it. It runs until {kbd}`Ctrl C` |
+| `paperboat run <station> --run` | Runs the starting flow of the station once and ends |
+| `paperboat open <flow.psf>` | Opens the flow in a window, on its station |
+| `paperboat open <file.pst or folder>` | Serves the window for a station or a folder, and prints its address |
+
+These options go with `run`:
+
+| Option | Goes with | What it does |
+| --- | --- | --- |
+| `--results <file.pbr>` | A flow, or `--run` | Saves the signals of the run |
+| `--verbose` | A flow, or `--run` | Prints every message of the run |
+| `--var <name>=<value>` | A station | Gives a variable of the station another value |
+| `--port <number>` | All | Listens on this port |
+| `--no-build` | A C++ station | Takes the program as it was built last |
+| `--clean` | A C++ station | Builds everything anew |
+| `--time` | A station | Prints how long the build and the start took |
+
+`paperboat run` ends with 0 when the run went to its end, with 1 when it failed or a file isn't there, and with 2 when the command was wrong. A flow whose length is 0 runs until you press {kbd}`Ctrl C`.
+
+### Make and share stations
+
+| Command | What it does |
+| --- | --- |
+| `paperboat new <name> --python` | [[guides/stations/create-a-station\|Makes a station]] in a new folder. `--julia` and `--cpp` for the other languages, `--dir <folder>` for another place |
+| `paperboat check <station>` | [[guides/stations/check-a-station\|Checks a station]]. `--fast` only reads its files |
+| `paperboat pack <station>` | [[guides/share/pack-a-station\|Packs a station]] into one file. `--out <file>` for another name |
+| `paperboat build <station>` | Compiles a C++ station with the CMake of this computer. `run` doesn't need it |
+| `paperboat deps install <station>` | Says how to add the packages that the code of a Python or Julia station needs |
+| `paperboat station list` | Lists the stations you can run by name. `--source installed` for your own, `built-in` or `toolkit` for the others |
+
+### Toolkits and subsystems
+
+| Command | What it does |
+| --- | --- |
+| `paperboat toolkit list` | Lists the toolkits, with the ones you don't have |
+| `paperboat toolkit info <toolkit>` | Shows its version, its licence and its blocks |
+| `paperboat toolkit blocks <toolkit>` | Lists the blocks of a toolkit that is installed. `--kind flow`, `station`, `board` or `analysis` for some of them |
+| `paperboat toolkit install <toolkit>` | Installs one. `control@0.1.0` for one version, or the address of a Git repository, or a folder |
+| `paperboat toolkit update <toolkit>` | Installs its newest version. `--all` for every toolkit |
+| `paperboat toolkit uninstall <toolkit>` | Removes it |
+| `paperboat library list` | Lists the subsystems that packages brought |
+| `paperboat library install <name> --path <folder>` | Puts the `.pss` files of a folder into the Block library |
+| `paperboat library uninstall <name>` | Takes them out again |
+
+The Paperboat guide has [every other command](pb:paperboat/reference/commands).
 
 ## Ports
 
-The window is served on `http://127.0.0.1:30471`. A station started from a terminal takes `--port`, else the `port` of its `station.toml`, else `51301`. A station already on that port is stopped first. A station started from the window takes a free port from `51301` to `51399`.
-
-## A station's own program
-
-`<program> --run` runs the starting flow once, as fast as it can, and prints each message as one JSON line. It exits 0 when the run is done and 1 when it failed. `--duration S`, `--psf file.psf` and `--var name=value` change what it runs. Only these messages go to standard output; what the station's code or a library prints goes to standard error.
+Simplicial answers on this computer only. The window is served on port 30471, or the next free one up to 30499. A station takes the port of `--port`, or the one in its `station.toml`, or else 51301. A station that runs on that port already is stopped first. When the window starts a station, it looks for a free port from 51301 to 51399 by itself.
 
 ## See also
 
-- [[guides/run/run-from-the-command-line]]
-- [Commands in every app](pb:paperboat/reference/commands)
+- **Topics:** [[guides/run/run-from-the-command-line|Run a flow from the terminal]], [[guides/stations/index|Write stations]]
+- **Reference:** [[reference/shortcuts|Keyboard shortcuts]], [[reference/station-files|Station files]], [[reference/messages|Messages]]
+- **Paperboat:** [Commands of `paperboat`](pb:paperboat/reference/commands)

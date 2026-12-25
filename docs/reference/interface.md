@@ -201,7 +201,7 @@ The window shows the sign of Simplicial, and under it what it waits for: the sta
 
 ## Search (Ctrl K)
 
-One field for everything Simplicial can do. {kbd}`Ctrl K` opens it. Type what you want in your own words: it finds commands, blocks, variables, stations, files and examples, and forgives a typo.
+One field for everything Simplicial can do. {kbd}`Ctrl K` opens it. Type what you want in your own words: it finds commands, blocks, variables, stations and examples, and forgives a typo.
 
 {kbd}`↑` {kbd}`↓` choose a row and {kbd}`Enter` runs it, or adds the block. A grey row says why it can't run, and sometimes what has to come first, such as **First: Restart station** for the blocks of a toolkit that you have only just installed. [Search](pb:paperboat/reference/interface#search) in the Paperboat guide has the rest.
 
