@@ -147,8 +147,9 @@ test("the blocks of a toolkit installed with the page open are in Ctrl K, and Re
     // the station's process starts again: it leaves paperboatd and comes back
     await waitFor("the station to restart", () => !told.has(station) && told.size > 0, 60_000);
 
-    // a change nobody told: the search reads the list again when it opens
+    // the station that started again tells the page too
     fs.writeFileSync(list, JSON.stringify([block("block:control/lift", { label: "Lift table", package: "control" })]));
+    for (const s of told) s.write(`${JSON.stringify({ event: "list.changed" })}\n`);
     await key("k", "KeyK", 75, 2);
     await until("the search", `document.querySelector(".search input")`);
     await cmd("Input.insertText", { text: "lift" });

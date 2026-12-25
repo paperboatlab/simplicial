@@ -30,4 +30,5 @@ scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON && scripts/test.sh
 ```
 
 The pbr library (`paperboat::pbr`) is paperboat-devel's, built from paperboat's `src/pbr` at the commit in
-`PAPERBOAT_PBR_COMMIT` (`cmake/pins.cmake`); its conformance tests run in paperboat.
+`PAPERBOAT_PBR_COMMIT` (`cmake/pins.cmake`); its conformance tests run in paperboat. It brings `paperboat::files`, which
+opens and saves the files of a folder beneath it.

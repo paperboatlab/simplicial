@@ -1,13 +1,6 @@
 #include "page_server.hpp"
 #include "live_flow.hpp"
 
-#include <fcntl.h>
-#ifdef _WIN32
-#include <io.h>
-#else
-#include <unistd.h>
-#endif
-
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -16,7 +9,6 @@
 #include <filesystem>
 #include <iostream>
 #include <functional>
-#include <fstream>
 #include <iomanip>
 #include <map>
 #include <mutex>
@@ -90,11 +82,12 @@ bool screenshot_file(const std::string& rel, const std::string& body) {
 ix::HttpResponsePtr not_from_page() { return refuse(405, say("simplicial.msg.post-from-page", {{"what", ""}})); }
 bool posted(const ix::HttpRequestPtr& request) { return request->method == "POST" && from_page(request); }
 
-// Run › Manage runtimes…: the Launcher on its Runtimes page (paperboat#69); ?page=packages: Find in Packages…
+// Run › Manage runtimes…: the Launcher on its Runtimes page (paperboat#69); ?page=packages: Find in Packages…;
+// ?page=apps: an app that isn't installed
 ix::HttpResponsePtr launcher(const Ask& a) {
   if (!posted(a.request)) return not_from_page();
-  const std::string on =
-      query(a.request->uri, "page") == "packages" ? "toolkits" : "runtimes";  // the Launcher's Packages page
+  const std::string asked = query(a.request->uri, "page");
+  const std::string on = asked == "packages" ? "toolkits" : asked == "apps" ? "apps" : "runtimes";
   const auto r = ProcessRunner::run_sync({a.cli, "launcher", "--page", on}, {}, {}, std::chrono::seconds(10));
   return r.ok() ? respond(200, "application/json", "{}")
                 : refuse(502, say("simplicial.msg.paperboat-said",
@@ -280,12 +273,13 @@ ix::HttpResponsePtr hub_files(const Ask& a) {
   return respond(200, "application/json", hubs::entries(a.root, hubs::elsewhere()).dump());
 }
 
-// another app's page on this hub or folder: `paperboat app open <app> <root> --no-open`'s url, ending in "/"; the
-// CLI's refusal as a 502 (else null). Never a window the CLI opens: the page morphs or opens one as the setting says
-// (the kit's openInApp)
-ix::HttpResponsePtr page_of(const Ask& a, const std::string& app, std::string& url) {
-  const auto r = ProcessRunner::run_sync({a.cli, "app", "open", app, a.root.string(), "--no-open", "--json"}, {}, {},
-                                         std::chrono::seconds(60));
+// another app's page on the folder or hub `on`, or on its Start page with none: `paperboat app open <app> <root>
+// --no-open`'s url, ending in "/"; the CLI's refusal as a 502 (else null). Never a window the CLI opens: the page morphs
+// or opens one as the setting says (the kit's openInApp)
+ix::HttpResponsePtr page_of(const Ask& a, const std::string& app, const fs::path& on, std::string& url) {
+  const auto r =
+      ProcessRunner::run_sync({a.cli, "app", "open", app, on.empty() ? "--start" : on.string(), "--no-open", "--json"},
+                              {}, {}, std::chrono::seconds(60));
   const json said = json::parse(r.stdout_text, nullptr, false);
   if (!r.ok() || !said.is_object() || !said.contains("url") || !said["url"].is_string())
     return refuse(502, say("simplicial.msg.paperboat-said",
@@ -296,27 +290,39 @@ ix::HttpResponsePtr page_of(const Ask& a, const std::string& app, std::string& u
   if (url.empty() || url.back() != '/') url += '/';
   return nullptr;
 }
+bool is_app_name(const std::string& app) {
+  return !app.empty() && app.front() != '-' && std::all_of(app.begin(), app.end(), [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+  });
+}
+
+// POST /__paperboat/app/open?app=<name>: another app's page on what this window has open (Ctrl K's row for the app)
+ix::HttpResponsePtr app_open(const Ask& a) {
+  if (!posted(a.request)) return not_from_page();
+  const std::string app = query(a.request->uri, "app");
+  if (!is_app_name(app)) return refuse(400, say("simplicial.msg.request", {{"why", "an app"}}));
+  std::string url;
+  if (auto refused = page_of(a, app, opened_root(), url)) return refused;
+  return respond(200, "application/json", json{{"url", url}}.dump());
+}
 
 // POST /__paperboat/hub/open?hub=|folder=&path=<in it>&app=<name>: another app's page on this hub or folder, at that
 // file (`paperboat app open <app> <root> --no-open`, `?open=<path>`): a file the hub tree picks that the app opens
 ix::HttpResponsePtr hub_open(const Ask& a) {
   if (!posted(a.request)) return not_from_page();
   const std::string app = query(a.request->uri, "app"), rel = query(a.request->uri, "path");
-  const bool named = !app.empty() && std::all_of(app.begin(), app.end(), [](char c) {
-    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
-  });
   if (a.gateway.active && !guest_path_allowed(a.root, rel, false))
     return refuse(403, say("simplicial.msg.not-this-folder"));
   std::error_code ec;
   const auto at = hubs::inside(a.root, rel);
-  if (!named || !at || !fs::is_regular_file(*at, ec))
+  if (!is_app_name(app) || !at || !fs::is_regular_file(*at, ec))
     return refuse(400, say("simplicial.msg.request", {{"why", "an app and a file in the hub or folder"}}));
   std::string url;
   if (a.gateway.active) {
     if (a.gateway.hub_base.empty() || (app != "malachite" && app != "simplicial"))
       return refuse(403, say("simplicial.msg.not-shared"));
     url = a.gateway.hub_base + "/" + app + "/";
-  } else if (auto refused = page_of(a, app, url)) {
+  } else if (auto refused = page_of(a, app, a.root, url)) {
     return refused;
   }
   const std::string open = percent_encoded(at->lexically_relative(fs::weakly_canonical(a.root, ec)).generic_string());
@@ -337,15 +343,11 @@ ix::HttpResponsePtr hub_preview(const Ask& a) {
       !hubs::inside(a.root, file->lexically_relative(canonical_or_normal(a.root)).generic_string()))
     return refuse(404, say("simplicial.msg.not-found"));
   // The kit reads at most 20 MiB for a picture. One extra byte tells it the file is too big.
-  std::ifstream in(*file, std::ios::binary);
-  if (!in) return refuse(404, say("simplicial.msg.not-found"));
-  constexpr std::uintmax_t limit = 20 * 1024 * 1024 + 1;
-  const auto size = fs::file_size(*file, ec);
-  if (ec) return refuse(404, say("simplicial.msg.not-found"));
-  std::string bytes(std::min(size, limit), '\0');
-  if (!in.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
+  try {
+    return respond(200, "application/octet-stream", beneath(a.root, *file).whole(20 * 1024 * 1024 + 1));
+  } catch (const std::runtime_error&) {
     return refuse(404, say("simplicial.msg.not-found"));
-  return respond(200, "application/octet-stream", bytes);
+  }
 }
 
 // GET or POST /__paperboat/hub/file?hub=|folder=&path=: a flow or subsystem file to read or write, or a screenshot to
@@ -369,12 +371,14 @@ ix::HttpResponsePtr hub_file(const Ask& a) {
     return refuse(400, say("simplicial.msg.bad-request", {{"why", "a screenshot isn't written through a link"}}));
   const std::string hub = query(request->uri, "folder").empty() ? query(request->uri, "hub") : "";
   if (request->method == "GET") {
-    std::ifstream in(*file, std::ios::binary);
-    if (!in) return refuse(404, say("simplicial.msg.not-found"));
-    std::stringstream body;
-    body << in.rdbuf();
+    std::string text;
+    try {
+      text = beneath(root, *file).whole();
+    } catch (const std::runtime_error&) {
+      return refuse(404, say("simplicial.msg.not-found"));
+    }
     if (!a.gateway.active) workspace::remember("file", *file, hub);
-    return respond(200, "application/json", body.str());
+    return respond(200, "application/json", text);
   }
   if (request->method != "POST" || !from_page(request))
     return refuse(405, say("simplicial.msg.post-from-page", {{"what", " writes a file"}}));
@@ -403,15 +407,19 @@ ix::HttpResponsePtr hub_file(const Ask& a) {
   // overwrite that session's work even after its last editor leaves.
   if (!hub.empty() && file->extension() == ".psf" && query(request->uri, "compare") == "1") {
     const auto body = json::parse(request->body);
-    std::ifstream in(*file, std::ios::binary);
-    if (!in || json::parse(in, nullptr, false) != body.at("before"))
+    std::string there;
+    try {
+      there = beneath(root, *file).whole();
+    } catch (const std::runtime_error&) {  // none there: no flow, so not the one before
+    }
+    if (json::parse(there, nullptr, false) != body.at("before"))
       return refuse(
           409, say("simplicial.msg.bad-request", {{"why", "This flow changed on disk. Save a copy or reopen it."}}));
-    if (auto failure = write_file(*file, body.at("text").get<std::string>())) return failure;
+    if (auto failure = write_file(root, *file, body.at("text").get<std::string>())) return failure;
   } else if (create) {
-    if (auto failure = write_file(*file, request->body, [&] { return !taken(); }, true))
+    if (auto failure = write_file(root, *file, request->body, [&] { return !taken(); }, true))
       return failure->statusCode == 412 ? exists() : failure;
-  } else if (auto failure = write_file(*file, request->body)) return failure;
+  } else if (auto failure = write_file(root, *file, request->body)) return failure;
   if (!shot && !a.gateway.active) workspace::remember("file", *file, hub);
   return respond(200, "application/json", "{}");
 }
@@ -471,11 +479,12 @@ ix::HttpResponsePtr results_save(const Ask& a) {
   const json body = json::parse(a.request->body, nullptr, false);
   const json run = body.is_object() ? body.value("run", json()) : json();
   const std::string spool_name = run.is_string() ? run.get<std::string>() : "";
-  if (spool_name.empty() || spool_name.starts_with(".") || !spool_name.ends_with(".pbr") ||
-      spool_name.find_first_of("/\\:") != std::string::npos)
+  const auto run_folder = kept_run(spool_name);
+  if (!run_folder)
     return refuse(400, say("simplicial.msg.bad-request", {{"why", "Save results names a run's results by its name"}}));
   std::error_code ec;
-  const fs::path spool = results_spool_dir() / spool_name;
+  const fs::path& spool = *run_folder;
+  const RunHold hold(spool);
   if (!fs::is_directory(spool, ec)) return refuse(404, say("simplicial.msg.results-gone"));
   // a file already there: never a read-only one, and one that is writable only when the page says to replace it. Asked
   // again just before the rename, as the file can appear while the results are written.
@@ -493,10 +502,11 @@ ix::HttpResponsePtr results_save(const Ask& a) {
   };
   if (const auto refusal = taken()) return refusal;
   paperboat::pbr::ResultsSubset subset;
-  // a short name beside the file, not its own name with more: a file of 247 to 255 bytes could not be written (#574)
-  const fs::path writing =
-      file->parent_path() / ("." + std::to_string(std::hash<std::string>{}(file->filename().string())) + ".zipping");
+  std::optional<files::Beneath> writing;
   try {
+    const files::Beneath target = beneath(a.root, *file);
+    // a short name beside the file, not its own name with more: a file of 247 to 255 bytes could not be written (#574)
+    writing = target.beside("." + std::to_string(std::hash<std::string>{}(file->filename().string())) + ".zipping");
     if (const json monitors = body.value("monitors", json()); monitors.is_array()) {
       std::vector<std::string> kept;
       for (const auto* s : paperboat::pbr::Results::open(spool).signals) {
@@ -513,27 +523,43 @@ ix::HttpResponsePtr results_save(const Ask& a) {
         range.is_array() && range.size() == 2 && range[0].is_number() && range[1].is_number())
       subset.range = std::pair{range[0].get<double>(), range[1].get<double>()};
     if (body.value("parameters", json(true)) == json(false)) subset.drop_parameters = {"variable", "prop"};
-    if (const std::error_code made = make_folders(file->parent_path())) return refuse(500, cant_write(rel, made));
-    fs::remove(writing, ec);  // a link or a half file left at the temporary name goes
+    target.make_parents();
+    writing->remove();  // a link or a half file left at the temporary name goes
+    // the .pbr library writes it beneath the folder or hub that is open, through no link (files::no_links_in)
     if (!subset.signals && !subset.range && subset.drop_parameters.empty())  // all of it: the spool zipped as it is
-      paperboat::pbr::zip_folder(spool, writing);
-    else paperboat::pbr::subset_results(spool, writing, subset);
+      paperboat::pbr::zip_folder(spool, writing->at());
+    else paperboat::pbr::subset_results(spool, writing->at(), subset);
     auto refusal = taken();
-    if (!refusal && subset.range && !has_samples(writing))
+    if (!refusal && subset.range && !has_samples(writing->at()))
       refusal = refuse(400, say("simplicial.msg.results-no-samples",
                                 {{"from", number(subset.range->first)}, {"to", number(subset.range->second)}}));
+    if (!refusal) {
+      writing->mode_of(target);
+      if (replace) writing->rename(target);
+      else if (!writing->rename_new(target)) refusal = taken();
+    }
     if (refusal) {
-      fs::remove(writing, ec);
+      writing->remove();
       return refusal;
     }
-    keep_mode(*file, writing);
-    fs::rename(writing, *file);
   } catch (const std::exception& e) {
-    // never the library's words: they name the temporary file, which is no place of the user's
-    const auto* told = dynamic_cast<const fs::filesystem_error*>(&e);
-    const Said why = cant_write(rel, told ? told->code() : why_not_written(file->parent_path(), size_of(spool)));
-    fs::remove(writing, ec);
-    return refuse(500, why);
+    const auto refusal = [&] {
+      try {
+        // never the library's words: they name the temporary file, which is no place of the user's
+        const auto* told = dynamic_cast<const fs::filesystem_error*>(&e);
+        return refuse(500,
+                      cant_write(rel, told ? told->code() : why_not_written(beneath(a.root, *file), size_of(spool))));
+      } catch (const files::Refused&) {  // a link stands in its place
+        return refuse(403, say("simplicial.msg.not-this-folder"));
+      } catch (const fs::filesystem_error& gone) {
+        return refuse(500, cant_write(rel, gone.code()));
+      }
+    }();
+    try {
+      if (writing) writing->remove();
+    } catch (const std::runtime_error&) {  // its folder is no longer the one it was written in
+    }
+    return refusal;
   }
   return respond(200, "application/json", json{{"path", rel}}.dump());
 }
@@ -542,71 +568,22 @@ ix::HttpResponsePtr not_found(const Ask&) { return refuse(404, say("simplicial.m
 
 }  // namespace
 
-static bool sync_file(const fs::path& path) {
-#ifdef _WIN32
-  const int fd = ::_wopen(path.c_str(), _O_RDWR | _O_BINARY);
-  if (fd < 0) return false;
-  const bool ok = ::_commit(fd) == 0;
-  ::_close(fd);
-#else
-  const int fd = ::open(path.c_str(), O_RDONLY);
-  if (fd < 0) return false;
-  const bool ok = ::fsync(fd) == 0;
-  ::close(fd);
-#endif
-  return ok;
-}
-
-ix::HttpResponsePtr write_file(const fs::path& file, const std::string& bytes, const std::function<bool()>& unchanged,
-                               bool as_new) {
-  std::error_code ec;
+ix::HttpResponsePtr write_file(const fs::path& root, const fs::path& file, const std::string& bytes,
+                               const std::function<bool()>& unchanged, bool as_new) {
   const std::string name = file.filename().string();
   if (read_only(file)) return refuse(403, say("simplicial.msg.file-read-only", {{"name", name}}));
-  // to a temp file, then renamed: a sync client never sees half a file
-  if (const std::error_code made = make_folders(file.parent_path())) return refuse(500, cant_write(name, made));
-  // of this server alone: another one on the same hub may be saving the same name
-  const fs::path tmp = file.parent_path() / ("." + std::to_string(platform::current_pid()) + ".saving");
-  fs::remove(tmp, ec);  // a link left at the temporary name goes, never written through
-  {
-    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-    keep_mode(file, tmp);  // before the bytes go in: what only its owner reads is never open to others
-    out << bytes;
-    out.close();  // what it still held goes to the disk: a full one is known only now, before the file is replaced
-    if (!out) {
-      const Said why = cant_write(name, why_not_written(file.parent_path(), bytes.size()));
-      fs::remove(tmp, ec);
-      return refuse(500, why);
-    }
+  try {
+    const files::Beneath at = beneath(root, file);
+    at.make_parents();
+    // through a hidden file beside it: a sync client never sees half a file
+    const bool put =
+        at.put(bytes, {.only_new = as_new, .still = [&] { return !unchanged || (unchanged() && !read_only(file)); }});
+    return put ? nullptr : respond(412, "application/json", "{}");
+  } catch (const files::Refused&) {
+    return refuse(403, say("simplicial.msg.not-this-folder"));
+  } catch (const fs::filesystem_error& e) {
+    return refuse(500, cant_write(name, e.code()));
   }
-  if (unchanged) {
-    if (!sync_file(tmp)) {
-      fs::remove(tmp, ec);
-      return refuse(500, cant_write(name, std::make_error_code(std::errc::io_error)));
-    }
-    if (!unchanged() || read_only(file)) {
-      fs::remove(tmp, ec);
-      return respond(412, "application/json", "{}");
-    }
-  }
-  // a new file is linked into place, which fails where one is; on a disk without links it is renamed too
-  if (as_new) fs::create_hard_link(tmp, file, ec);
-  if (as_new && (!ec || ec == std::errc::file_exists)) {
-    std::error_code gone;
-    fs::remove(tmp, gone);
-    if (ec) return respond(412, "application/json", "{}");
-  } else {
-    fs::rename(tmp, file, ec);
-  }
-  if (ec) {
-    const Said why = cant_write(name, ec);
-    fs::remove(tmp, ec);
-    return refuse(500, why);
-  }
-#ifndef _WIN32
-  if (unchanged && !sync_file(file.parent_path()))
-    return refuse(500, cant_write(name, std::make_error_code(std::errc::io_error)));
-#endif
-  return nullptr;
 }
 
 std::vector<Route> hub_routes() {
@@ -623,6 +600,7 @@ std::vector<Route> hub_routes() {
   return {
       {"/__paperboat/launcher", exact, here, launcher, false},
       {"/__paperboat/list", exact, here, paperboat_list, false},
+      {"/__paperboat/app/open", exact, here, app_open, false},
       {"/__paperboat/examples", exact, here, example_list, true},
       {"/__paperboat/example/open", exact, here, example_open_or_copy, false},
       {"/__paperboat/example/copy", exact, here, example_open_or_copy, true},
