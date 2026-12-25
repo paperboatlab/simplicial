@@ -1706,6 +1706,10 @@
         "renamed": {
           "type": "boolean",
           "description": "The same flow by another name (Save, Save as): this connection's run goes with it."
+        },
+        "results": {
+          "type": "string",
+          "description": "The run that the page shows of this flow, by its results' name (run.finished's results.spool): they are kept as long as it says so."
         }
       },
       "required": ["type", "flow"],

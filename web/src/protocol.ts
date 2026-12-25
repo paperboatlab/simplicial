@@ -1189,6 +1189,8 @@ export type ClientMsg =
     flow: string;
     /** The same flow by another name (Save, Save as): this connection's run goes with it. */
     renamed?: boolean;
+    /** The run that the page shows of this flow, by its results' name (run.finished's results.spool): they are kept as long as it says so. */
+    results?: string;
   }
   | {
     type: "station.restart";

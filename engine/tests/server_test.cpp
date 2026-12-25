@@ -3,6 +3,7 @@
 // Start page, a fresh session) or a closed connection takes away only that connection's. The server writes its record,
 // so a Julix running on this computer joins in: the names are ones no session of its has.
 
+#include <cerrno>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -145,7 +146,10 @@ struct Frozen {
   std::string read_to(const std::string& end) const {
     std::string in;
     std::string chunk(1 << 16, '\0');
-    for (ssize_t n; (n = ::recv(fd, chunk.data(), chunk.size(), 0)) > 0;) {
+    for (;;) {
+      const ssize_t n = ::recv(fd, chunk.data(), chunk.size(), 0);
+      if (n < 0 && errno == EINTR) continue;  // a signal: a child of this process has ended
+      if (n <= 0) break;
       const std::size_t from = in.size() > end.size() ? in.size() - end.size() : 0;
       in.append(chunk, 0, static_cast<std::size_t>(n));
       if (in.find(end, from) != std::string::npos) return in;
