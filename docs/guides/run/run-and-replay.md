@@ -14,7 +14,7 @@ The ten seconds of the motor take a small fraction of a second to compute. The c
 
 ## Play the run back
 
-Press the play key (2) beside **Run** to see the run at the speed of a real motor. The curves on the Board are drawn as they arose, and numbers, lamps and the 3D scene move with them. The list (4) beside the line sets the speed of the replay, from a tenth of real time to ten times as fast. **Custom…** takes any speed up to 100×.
+Press the play key (2) beside **Run** to see the run at the speed of a real motor. The curves on the Board are drawn as they arose, and numbers, lamps and the 3D scene move with them. On the canvas, each [[reference/blocks/board/display|Display]] shows the value of the same moment. The list (4) beside the line sets the speed of the replay, from a tenth of real time to ten times as fast. **Custom…** takes any speed up to 100×.
 
 To go to one moment, drag the point on the line (3). At 1.8 s, for example, the motor is at its highest speed, 101.7 rad/s. After a click on the line, these keys work too:
 

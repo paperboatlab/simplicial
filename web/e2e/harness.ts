@@ -102,6 +102,7 @@ export function cdpCalls(send: (message: string) => void, ms = CMD_MS) {
 // `web start` frees its port first, which would stop a running page server there.
 const PORTS = 20_000;
 const BLOCK = 100;
+const STARTED = 20; // at the end of a block, before the port that holds it: for the stations a page server starts
 const listen = (p: number) =>
   new Promise<net.Server | null>((ok) => {
     const s = net.createServer().once("error", () => ok(null));
@@ -110,8 +111,8 @@ const listen = (p: number) =>
 // Each test file's process has a block of ports of its own, and holds it by listening on the block's last port until the
 // process ends. Looking for a port nobody listens on is not enough: a test that stops its station and starts it again on
 // the same port leaves it free in between, and a test file running beside it took it there, so the page found another
-// test's station (#671).
-let block: Promise<number> | undefined;
+// test's station (#671). A page server chooses a port for a station it starts, and the station listens there a moment
+// later: the servers of two files both chose 51301, and one of the two stations never came up. So they choose in the block.
 async function claim() {
   const from = Math.floor(Math.random() * 100);
   for (let i = 0; i < 100; i++) {
@@ -122,21 +123,22 @@ async function claim() {
   }
   assert.fail("every block of ports on 20000-29999 is held");
 }
+const block = await claim();
+const started = block + BLOCK - 1 - STARTED;
+process.env.PAPERBOAT_STATION_PORTS = `${started}-${started + STARTED - 1}`;
 let given = 0;
 /** A port for a station or a page server: nothing listens on it, no test was given it, and none in another file will be
  *  while this one runs, so a station can stop and start again on it. On one that is taken the engine exits, and the test
  *  would talk to whatever is there, another test's station say. */
 export async function port() {
-  block ??= claim();
-  const first = await block;
-  while (given < BLOCK - 1) {
-    const p = first + given++;
+  while (block + given < started) {
+    const p = block + given++;
     const s = await listen(p);
     if (!s) continue;
     await new Promise((closed) => s.close(closed));
     return p;
   }
-  assert.fail(`no port left in ${first}-${first + BLOCK - 2}, this file's own`);
+  assert.fail(`no port left in ${block}-${started - 1}, this file's own`);
 }
 
 // each browser spawnBrowser started: what it said on stderr, for connect to tell why it didn't start, and the port its

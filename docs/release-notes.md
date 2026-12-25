@@ -18,6 +18,7 @@ These things aren't there any more. If a flow, a station or a script of yours us
 | The tiles `station` and `controls` on the Board | Delete them in `descriptor.toml`. In a flow, press **Arrange** on the Board and remove the tile. The Variables card still changes a variable during a run |
 | `Context::progress` and `Context::frame` in C++, and the messages `node.progress` and `frame` | Delete the call. No window ever showed what it sent |
 | `paperboat station uninstall` | Remove a station in the Launcher, on its page [Stations](pb:paperboat/guides/launcher/stations) |
+| `--var` for a station that stays open, where it never changed anything | Add `--run`, or change the value under **Variables** in the window. Without `--run` the command is refused now |
 | `paperboat pack --bundle-deps` | Leave the option out. Whoever gets the station adds its packages with `paperboat addon add python-package <package>` |
 
 ## See also

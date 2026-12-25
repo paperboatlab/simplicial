@@ -58,7 +58,7 @@ This is the flow of [[getting-started|Getting started]], as it lies on the disk:
 
 ### Change a flow in a text editor
 
-Close the flow in the window first: a save there would write over what your editor wrote. For a flow in a hub, Simplicial refuses such a save and says *This flow changed on disk. Save a copy or reopen it.*
+Close the flow in the window first, and open it again when you are done. A window that still has the old version can't save over what your editor wrote: it says *This flow changed on disk. Save a copy or reopen it.*
 
 Renaming a block is the most common reason, because the window can't do it. A name stands in several places. To call the Scope of the example `speeds`, change `speed` in its line under `nodes` and in the two wires that end there. The name of a block can also stand in the `nodes` of a group and in the `board`.
 
@@ -264,7 +264,15 @@ A `.pbr` file is a zip archive of plain text:
 | `extensions/simplicial/run.json` | The flow, the objects and the settings as they were, for a replay |
 | `manifest.toml` | What made the run: Simplicial, the station and its toolkits with their versions, the computer, the solver, and the seeds of random blocks. It also lists all other parts |
 
-What looks like a key, a token or a password is written as `[removed]` in `parameters.csv` and `log.csv`, and the last line of `log.csv` says how many there were. The flow in `run.json` keeps its texts as they are.
+What looks like a key, a token or a password is written as `[removed]` in all of these parts, and the last line of `log.csv` says how many there were. These are taken out:
+
+- what has a known form: a private key, a token of a service such as GitHub, the password in a web address, and what stands after `password=`, `token=` and the like;
+- a text whose name ends in `password`, `passwd`, `secret`, `token`, `api_key` or `apikey`, in capitals too: a variable, a param or a property, every text of a block or an object with such an `id`, and every param that takes its value from such a variable;
+- the same text wherever else it stands, also in a signal, in a message or in the middle of a longer text, if it has at least 8 characters with a letter and a digit among them.
+
+Anything else stays, also a password with no such form or name. Numbers, names, paths, units and times are never changed.
+
+A flow file or a file of the station with a secret in it isn't copied to `sources/`. The manifest names it with its SHA-256, and `log.csv` says that it was left out.
 
 The table of the motor begins to move after the first second:
 

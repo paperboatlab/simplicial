@@ -4,7 +4,7 @@ Plot the signals of a run, put instruments on the Board, watch the station move,
 
 A run records what its *monitor blocks* see: wire a signal to a Scope, a Graph or a Display and it is recorded. Each monitor block has an instrument on the *Board*, the page beside the flow, where you arrange plots, numbers and lamps as you like. The Station page shows the same run in 3D, if the station has a scene. All of them follow one replay: move its line to 3 s and every plot, number and object shows the run at 3 s.
 
-A run stays in the window until the next one. To keep it, save it to a results file (`.pbr`). [Julix](pb:julix/index) reads that file, and so does Julia code in a [Malachite](pb:malachite/index) note. A flow can play a signal from it back.
+A run stays in the window until the next one. To keep it, save it to a results file (`.pbr`). A note in [Malachite](pb:malachite/index) draws that file, code in [Julix](pb:julix/index) reads it, and another flow can play its signals.
 
 ![A Board with plots of the contact force, numbers and lamps.](../../shots/simplicial-see-results-board-light.webp)
 

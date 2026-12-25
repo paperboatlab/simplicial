@@ -30,7 +30,7 @@ After a minute or two, the file `stations/tank.pst` is in your folder. [Export a
 ## Run it in Simplicial
 
 1. Click `tank.pst` in **Files** and press **Open in Simplicial**.
-2. Press **New blank flow**.
+2. Press **New flow**.
 
 The flow is ready to run. It has a Step on the input `inflow`, the tank, and a Graph of its `level`. On the card of the Step, set **at** to `0` and **value** to `0.04`. Set the length of the run to 120 s and press {kbd}`Ctrl R`. The level ends at 0.81 m, as in the stations that are written by hand.
 

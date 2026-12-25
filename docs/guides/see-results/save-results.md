@@ -39,14 +39,14 @@ In the file, a signal has the name of the block that recorded it, and of the inp
 | Where | How |
 | --- | --- |
 | Another flow | A [[reference/blocks/base/from_series\|From series]] block plays a signal of the file |
-| Julia, in [Julix](pb:julix/index) or in a [Malachite](pb:malachite/index) note | `load_results("runs/motor-speed.pbr")["speed.b"]`, see [Save results](pb:julix/guides/share/save-results) in the Julix guide |
+| A note in [Malachite](pb:malachite/index) | `![[runs/motor-speed.pbr]]` draws the first three signals of the file, and you choose others in the plot, see [Show a results file](pb:malachite/guides/see-results/show-a-results-file) |
+| Julia, in [Julix](pb:julix/index) or in a cell of a note | `load_results("runs/motor-speed.pbr")["speed.b"]`, see [Save results](pb:julix/guides/share/save-results) in the Julix guide |
 | Python | The module `paperboat.results`, see [Results in Python and C++](pb:paperboat/develop/results) |
 | A spreadsheet or MATLAB | `paperboat pbr export` makes a CSV or a MAT file of it, see [Work with results files](pb:paperboat/guides/terminal/check-results) |
 
 The file is a zip with a table of numbers in it, so any program that reads CSV can use it, also without Paperboat.
 
-> [!warning] Keep passwords out of your flows
-> The file holds the whole flow, so whoever gets the file can read every text in it. A key, a token or a password is written as `[removed]` in the list of settings and in the messages, but it still stands in the copy of the flow.
+Keys, tokens and passwords are written as `[removed]` where something gives them away: the word `password=` before them, for example, or the name of a variable, such as `api_token`. A password that nothing gives away stays, and a simple one, such as a word without digits, can stay in a signal that shows it: [[reference/formats#results-files|File formats]] has the whole rule. A file from an earlier version of Simplicial may still hold all of them. When your flow has a password in it, look through the file before you share it.
 
 ## Troubleshooting
 

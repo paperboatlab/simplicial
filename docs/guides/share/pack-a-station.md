@@ -48,7 +48,7 @@ Give the `.pst` file, and with it a flow that uses the station. A flow finds a p
 
 The other person opens the package with {menu}`File > Open file…`. A Python or Julia station then waits: *tank-0.1.0 is not started*. It is somebody else's program, so it starts only when they press **Start station**. A C++ station starts at once, because its compiled form reaches nothing outside its own folder. [[concepts/trust-and-starting-stations|Trust and starting stations]] explains the difference.
 
-**New blank flow** then gives them the flow that the station begins with.
+**New flow** then gives them the flow that the station begins with.
 
 From then on the station is installed on their computer. The Launcher lists it on its Stations page, under Installed, and removes it with **Uninstall…**.
 

@@ -28,7 +28,7 @@ Every sample is kept, at every step of the run. The plot on the screen shows few
 
 - **In the window**, a run stays until the next one starts.
 - **On disk**, Simplicial keeps a run while it goes and as long as a window shows it, and the last three of all others. **Save results…** copies from there. A run that ends in a crash is there too, up to the moment it stopped.
-- **In a file you saved**, it stays for good. The file has the ending `.pbr`, and [Julix](pb:julix/index), Julia code in a [Malachite](pb:malachite/index) note and another flow can read it.
+- **In a file you saved**, it stays for good. The file has the ending `.pbr`. A note in [Malachite](pb:malachite/index) draws it, code in [Julix](pb:julix/index) reads it, and another flow plays its signals.
 
 ## The same run again
 
