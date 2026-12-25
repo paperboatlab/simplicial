@@ -117,8 +117,9 @@ Start and stop (Paperboat and stations):
                              starting (launched, not answering yet), failed (and why: kept a
                              minute), running. --json is what a wait screen polls
   run [path | file.pst]      Start a station (the same options as start)
-  run <file.psf> [--results <file.pbr>] [--verbose]
-                             Run a saved flow once, headless (open <file.psf> --run); --results writes
+  run <file.psf> [--var <key=val>] [--results <file.pbr>] [--verbose]
+                             Run a saved flow once, headless (open <file.psf> --run); --var sets one of
+                             its variables, or its station's, for this run; --results writes
                              its results file (.pbr): every sample, and what made the run. It prints how
                              the run ended and where the file is; --verbose also prints every message
   host <path> [--port <N>] [--run] [--psf <file>] [--var <key=val>]
@@ -136,7 +137,7 @@ Stations:
   open <file.psf|file.pst|folder> [--port <N>]
                              Open a window: on a saved flow (.psf), whose station it starts; or as
                              `simplicial <file.pst>` and `simplicial <folder>` do
-  open <file.psf> --run [--no-build] [--record <dir>] [--results <file.pbr>] [--verbose]
+  open <file.psf> --run [--no-build] [--var <key=val>] [--record <dir>] [--results <file.pbr>] [--verbose]
                              The flow once, headless; --record keeps the run as <dir>/record.json,
                              --results writes its results file (.pbr), and then the run prints how it
                              ended and where the file is, not every message (--verbose: all of them)
@@ -542,6 +543,17 @@ int cmd_open(const std::vector<std::string_view>& args);
 // A flow file, which `run` runs headless (as `open <flow> --run`)
 bool is_flow_file(std::string_view path) { return path.ends_with(".psf") || path.ends_with(".paperboat.json"); }
 
+// `--var k=v`, or a word on stderr and false.
+bool take_var(std::string_view setting, core::StationRunOptions& opts) {
+  const auto eq = setting.find('=');
+  if (eq == std::string_view::npos || eq == 0) {
+    std::cerr << "error: --var takes name=value, not " << setting << '\n';
+    return false;
+  }
+  opts.vars.emplace_back(setting.substr(0, eq), setting.substr(eq + 1));
+  return true;
+}
+
 int cmd_run(const std::vector<std::string_view>& args) {
   core::StationRunOptions opts;
   std::string path;
@@ -581,11 +593,7 @@ int cmd_run(const std::vector<std::string_view>& args) {
       }
       opts.results = std::string(args[++i]);
     } else if (a == "--var" && i + 1 < args.size()) {
-      std::string setting(args[++i]);
-      auto eq = setting.find('=');
-      if (eq != std::string::npos && eq > 0) {
-        opts.vars.emplace_back(setting.substr(0, eq), setting.substr(eq + 1));
-      }
+      if (!take_var(args[++i], opts)) return 2;
     } else if (!a.starts_with("-") && path.empty()) {
       path = std::string(a);
     }
@@ -691,6 +699,8 @@ int cmd_open(const std::vector<std::string_view>& args) {
         return 2;
       }
       opts.results = std::string(args[++i]);
+    } else if (a == "--var" && i + 1 < args.size()) {
+      if (!take_var(args[++i], opts)) return 2;
     } else if (!a.starts_with("-") && file_path.empty()) {
       file_path = std::string(a);
     }
@@ -700,14 +710,15 @@ int cmd_open(const std::vector<std::string_view>& args) {
     return 2;
   }
 
-  if (!run_headless && (!opts.record.empty() || !opts.build)) {
-    std::cerr << "error: --record and --no-build go with --run: without it the page starts the station\n";
+  if (!run_headless && (!opts.record.empty() || !opts.build || !opts.vars.empty())) {
+    std::cerr << "error: --record, --no-build and --var go with --run: without it the page starts the station\n";
     return 2;
   }
 
   if (file_path.empty()) {
-    std::cerr << "usage: simplicial open <file.psf|file.pst|folder> [--port <port>]\n"
-                 "       simplicial open <file.psf> --run [--results <file.pbr>] [--record <dir>] [--no-build]\n";
+    std::cerr
+        << "usage: simplicial open <file.psf|file.pst|folder> [--port <port>]\n"
+           "       simplicial open <file.psf> --run [--var <key=val>] [--results <file.pbr>] [--record <dir>] [--no-build]\n";
     return 2;
   }
 
@@ -1662,7 +1673,7 @@ const std::vector<CommandSpec>& command_table() {
        "Open a flow, a station package or a folder",
        {},
        {},
-       {"--run", "--port", "--no-build", "--record", "--results", "--verbose"},
+       {"--run", "--port", "--no-build", "--var", "--record", "--results", "--verbose"},
        "psf"},
       {"new",
        paperboat::cli::cmd_new,

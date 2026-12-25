@@ -454,7 +454,8 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   CHECK(core::with_vars(catalog, {{"level", "5"}})[0]["value"] == 5.0);
   CHECK(core::with_vars(catalog, {{"double", "7"}})[1]["value"] == 7.0);  // a formula set by hand
   CHECK(!core::with_vars(catalog, {{"double", "7"}})[1].contains("expr"));
-  CHECK_THROWS_WITH(core::with_vars(catalog, {{"lvl", "5"}}),
+  CHECK_THROWS_WITH(core::with_vars(catalog, {{"lvl", "5"}}), ContainsSubstring("lvl: no such variable (level?)"));
+  CHECK_THROWS_WITH(core::with_vars(catalog, {{"pressure", "5"}}),
                     ContainsSubstring("no such variable (this station has level, double)"));
   CHECK_THROWS_WITH(core::with_vars(catalog, {{"level", "high"}}), ContainsSubstring("a number, not \"high\""));
   const core::Station station{
@@ -632,6 +633,27 @@ TEST_CASE("a malformed flow file is refused with a message, never an abort (#253
   const char* argv[] = {"station", "--run", "--psf", path.c_str()};
   CHECK(core::main(station, 4, const_cast<char**>(argv), 51301) == 2);
   std::filesystem::remove(file);
+}
+
+TEST_CASE("a flow file with a parameter its block doesn't have is refused, with the near name") {
+  static const auto catalog = tk::load_descriptor(R"(domain = "v"
+import = ["base", "math", "board"]
+[graph]
+nodes = [{ id = "c", type = "constant", params = { value = 1 } }, { id = "k", type = "gain", params = { k = 2 } },
+         { id = "show", type = "display" }]
+edges = [{ from = ["c", "y"], to = ["k", "u"] }, { from = ["k", "y"], to = ["show", "in"] }]
+)");
+  json psf = {{"paperboat", 1}, {"station", {{"name", "v"}}}, {"flow", json::parse(catalog.graph)}};
+  CHECK_NOTHROW(core::flow_start(catalog, psf));
+  psf["flow"]["nodes"][0]["params"] = {{"valeu", 3}};
+  CHECK_THROWS_WITH(core::flow_start(catalog, psf),
+                    ContainsSubstring("flow file: c (constant) has no parameter \"valeu\" (value?)"));
+  psf["flow"]["nodes"][0]["params"] = {{"temperature", 3}};
+  CHECK_THROWS_WITH(core::flow_start(catalog, psf),
+                    Catch::Matchers::EndsWith("c (constant) has no parameter \"temperature\""));
+  // a block this station doesn't offer is the run's to name
+  psf["flow"]["nodes"][0] = {{"id", "c"}, {"type", "nothing"}, {"params", {{"a", 1}}}};
+  CHECK_NOTHROW(core::flow_start(catalog, psf));
 }
 
 TEST_CASE("a flow whose node id isn't a string fails with a message, never an abort (#297)") {
