@@ -456,6 +456,10 @@ TEST_CASE("String Toolkit: All Blocks") {
     Context ctx;
     CHECK(get_text(b->step(ctx, {{"a", std::string("apple")}, {"b", std::string("banana")}, {"c", 42.0}}), "y") ==
           "apple, banana, 42");
+    // the separator goes between the inputs that are wired, not before the first of them
+    CHECK(get_text(b->step(ctx, {{"b", std::string("banana")}, {"c", 42.0}}), "y") == "banana, 42");
+    CHECK(get_text(b->step(ctx, {{"a", std::string("apple")}, {"c", 42.0}}), "y") == "apple, 42");
+    CHECK(get_text(b->step(ctx, {{"a", std::string("")}, {"b", std::string("banana")}}), "y") == ", banana");
   }
 
   SECTION("string/format") {
