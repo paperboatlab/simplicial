@@ -901,7 +901,11 @@ int cmd_stations(const std::vector<std::string_view>& args) {
   for (const auto& dir : core::StationManager::toolkit_examples(root)) add(dir, "toolkit", 51301);
   std::error_code ec;
   for (const auto& entry : fs::directory_iterator(core::StationManager::user_stations_dir(), ec)) {
-    if (entry.is_directory()) add(entry.path(), "installed", 51301);
+    if (!entry.is_directory()) continue;
+    // of several unpacked stations of one name, the one the name means
+    const auto m = core::StationManager::load_manifest(entry.path());
+    const auto named = core::hubs::installed_named(m.name);
+    add(named.empty() ? entry.path() : named.front().at, "installed", 51301);
   }
 
   if (json_out) {
