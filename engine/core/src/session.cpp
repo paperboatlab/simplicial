@@ -26,6 +26,7 @@
 #include "paperboat/core/record.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/series_file.hpp"
+#include "mesh_files.hpp"
 
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/platform.hpp>
@@ -188,6 +189,7 @@ struct Session::State {
         remote(std::move(r)),
         live(std::move(l)),
         member(std::move(m)),
+        meshes(member.meshes ? member.meshes : std::make_shared<MeshFiles>(info.dir)),
         // Always the station's starter, what a flow file's overrides are against: a file it was started
         // with (--psf) goes to the page whole in psf.load, which applies it as File › Open does (#261).
         station(info.station),
@@ -199,6 +201,7 @@ struct Session::State {
   Session::Remote remote;  // variables.set from a live client (Julix): the server shares them
   Session::Live live;      // what the live client last sent, as the server keeps it
   SharedRuns::Member member;  // its place among those who see each other's runs
+  const std::shared_ptr<MeshFiles> meshes;  // the files the station's meshes are in (file.get)
   // Read and written on the socket's thread, as `moved` says to the run's:
   std::optional<std::string> shown;  // the flow the page shows (flow.watch); none from a page that doesn't say
   std::string run_flow;              // the flow of this connection's last run (graph.run's flow_file)
@@ -348,8 +351,8 @@ struct Session::State {
   static inline thread_local const std::stop_token* on_run = nullptr;  // a run's thread: what stops its run
   std::mutex outbox_mutex;  // taken after `out`, never before it
   std::condition_variable_any outbox_wake;
-  std::deque<std::string> outbox;
-  std::string* shared_waits = nullptr;  // the one in it that is the shared variables (variables.remote)
+  std::deque<Frame> outbox;
+  Frame* shared_waits = nullptr;  // the one in it that is the shared variables (variables.remote)
   std::size_t unsent = 0;  // bytes in it and in flight
   std::uint64_t taken = 0, gone = 0;  // messages taken into it (under `out` too), and gone from it
   bool writing = false;  // one thread sends at a time: the order
@@ -357,28 +360,28 @@ struct Session::State {
   void write_next(std::unique_lock<std::mutex>& lock) {
     writing = true;
     if (shared_waits == &outbox.front()) shared_waits = nullptr;
-    const std::string text = std::move(outbox.front());
+    const Frame frame = std::move(outbox.front());
     outbox.pop_front();
     lock.unlock();
-    if (!closed) send(text);
+    if (!closed) send(frame);
     lock.lock();
-    unsent -= text.size();
+    unsent -= frame.bytes.size();
     ++gone;
     writing = false;
     outbox_wake.notify_all();
   }
   // `shared`: the shared variables, whole. Newer ones take the place of those that still wait, so a client that reads
   // nothing has one list waiting, however often Julix sends.
-  void queue(std::string text, bool shared = false) {
+  void queue(Frame frame, bool shared = false) {
     std::lock_guard lock(outbox_mutex);
-    unsent += text.size();
+    unsent += frame.bytes.size();
     if (shared && shared_waits) {
-      unsent -= shared_waits->size();
-      *shared_waits = std::move(text);
+      unsent -= shared_waits->bytes.size();
+      *shared_waits = std::move(frame);
       return;
     }
     ++taken;
-    outbox.push_back(std::move(text));
+    outbox.push_back(std::move(frame));
     if (shared) shared_waits = &outbox.back();
     outbox_wake.notify_all();
   }
@@ -476,6 +479,7 @@ struct Session::State {
   }
   /** `given` into the batch or the outbox; returns `taken` after it. */
   std::uint64_t put(const json& given, const std::string& of) {
+    meshes->saw(given);
     std::optional<json> fitted;  // an older engine's schema, when the host gave one (set_schema_keys)
     if (const auto accepted = schema_keys()) fitted = fit_to_schema(given, *accepted);
     std::lock_guard lock(out);
@@ -514,6 +518,24 @@ struct Session::State {
     }
     flush();
     deliver(msg, of);
+  }
+  /** A piece of a file, after what the batch holds: the length of `head` as JSON in four bytes, the lowest first, that
+   *  JSON, then `bytes`. */
+  void emit_bytes(const json& head, const std::string& bytes) {
+    const std::string text = head.dump();
+    std::string frame;
+    frame.reserve(4 + text.size() + bytes.size());
+    for (int i = 0; i < 4; ++i) frame += static_cast<char>((text.size() >> (8 * i)) & 0xff);
+    frame += text;
+    frame += bytes;
+    std::uint64_t mine;
+    {
+      std::lock_guard lock(out);
+      flush();
+      queue(Frame(std::move(frame), /*as_bytes=*/true));
+      mine = taken;
+    }
+    after_emit(mine);
   }
   void log(const std::string& level, const std::string& text) {
     emit({{"type", "log"}, {"level", level}, {"text", text}});
@@ -587,7 +609,8 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
                 {"server", server_id()},  // who it is, new each start: a page on another start's stops (simplicial#395)
                 {"station", parts.station_view},
                 {"run", settings_json(s.info.run)},
-                {"flows", parts.flows}};  // the flow types a sheet may be (#9)
+                {"flows", parts.flows},  // the flow types a sheet may be (#9)
+                {"files", true}};  // it answers file.get
   for (const char* kind : {"blocks", "objects"})
     if (parts.catalog.contains(kind))
       for (const auto& part : parts.catalog[kind]) s.loaded.insert(part.value("group", ""));
@@ -669,6 +692,7 @@ struct Session::State::Messages {
   void toolkit_versions(const json& msg);
   void engine_machine(const json& msg);
   void flow_watch(const json& msg);
+  void file_get(const json& msg);
 };
 
 // A message that isn't what it says (a field of the wrong type) is refused, never fatal: an exception
@@ -1165,6 +1189,18 @@ void Session::State::Messages::toolkit_versions(const json& /*msg*/) {
   });
 }
 
+void Session::State::Messages::file_get(const json& msg) {
+  auto& s = state;
+  const auto name = msg.at("name").get<std::string>();
+  const auto at = msg.value("at", std::uint64_t{0});
+  try {
+    const auto piece = s.meshes->read(name, at);
+    s.emit_bytes({{"type", "file"}, {"name", name}, {"at", at}, {"size", piece.size}}, piece.bytes);
+  } catch (const std::runtime_error& err) {
+    s.emit({{"type", "file"}, {"name", name}, {"error", err.what()}});
+  }
+}
+
 void Session::on_message(const std::string& text) try {
   using Handler = void (State::Messages::*)(const json&);
   // As a web route's guest_allowed (answer, page_state.cpp): in a shared hub a message is the host's unless it says a
@@ -1184,6 +1220,7 @@ void Session::on_message(const std::string& text) try {
       {"run.speed", {&State::Messages::run_speed, true}},
       {"input", {&State::Messages::input, true}},
       {"flow.watch", {&State::Messages::flow_watch, true}},
+      {"file.get", {&State::Messages::file_get, true}},  // only what the station's meshes are in (mesh_files.hpp)
       {"station.restart", {&State::Messages::station_restart, false, "restart the station"}},
       {"toolkit.install", {&State::Messages::toolkit_change, false, "install toolkits"}},
       {"toolkit.uninstall", {&State::Messages::toolkit_change, false, "remove toolkits"}},

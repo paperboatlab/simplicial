@@ -229,6 +229,7 @@ TEST_CASE("a Julia and a Python station run out of process and leave no runtime 
       REQUIRE(run.exit_code == 0);
       std::map<std::string, double> last;
       std::string status;
+      json arm;  // the mesh from a file, as the scene first has it
       for (std::size_t at = 0; at < run.stdout_text.size();) {
         const std::size_t end = std::min(run.stdout_text.find('\n', at), run.stdout_text.size());
         const json m = json::parse(run.stdout_text.substr(at, end - at), nullptr, false);
@@ -236,10 +237,15 @@ TEST_CASE("a Julia and a Python station run out of process and leave no runtime 
         if (!m.is_object()) continue;
         if (m.value("type", "") == "signal" && m["v"].is_number()) last[m["node"]] = m["v"];
         if (m.value("type", "") == "run.finished") status = m.value("status", "");
+        if (m.contains("entities") && arm.is_null())
+          for (const auto& e : m["entities"])
+            if (e.value("src", "") == "meshes/arm.stl") arm = e;
       }
       CHECK(status == "done");
       CHECK_THAT(last["result"], WithinAbs(6.0, 1e-9));              // a block: 2 × 3
       CHECK_THAT(last["plot"], WithinAbs(std::cos(2.0 * 1.0), 1e-3));  // a model: cos(2t), k = 4, at t = 1 s
+      CHECK(arm.is_object());
+      CHECK_FALSE(arm.contains("color"));  // the station gives none: the file's own
 
       // The runtime ends with the station: shutdown, then the container goes (--rm).
       std::smatch found;

@@ -18,7 +18,7 @@ Default address: `ws://localhost:51301`.
 
 | `type`         | Fields                                      | Sent                         |
 | -------------- | ------------------------------------------- | ---------------------------- |
-| `hello`        | `protocol: "paperboat/0"`, `engine: string`, `station?: { view: "scene" \| "graph" \| "web", page?: string, visible?: boolean, orientation?: "cube" \| "axes" }`, `run?: RunSettings` (its defaults), `toolkits?: ToolkitStatus[]` (without `versions` and `default`: `toolkit.versions` asks for them), `flows?: FlowType[]` (the flow types a sheet may be, #9), `server?: string` (who it is: new each start, kept by a restart; a page that hears another on its address stops, #395), `person?: string` (who this connection is among those who watch runs; present: the station takes `flow.watch`, see [Watching runs](#watching-runs)). A station host may leave out, from any message, the keys an older engine's schema refuses (`core::set_schema_keys`) | on connect. `station.page` (web view only) is a path on the station's own port, over HTTP |
+| `hello`        | `protocol: "paperboat/0"`, `engine: string`, `station?: { view: "scene" \| "graph" \| "web", page?: string, visible?: boolean, orientation?: "cube" \| "axes" }`, `run?: RunSettings` (its defaults), `toolkits?: ToolkitStatus[]` (without `versions` and `default`: `toolkit.versions` asks for them), `flows?: FlowType[]` (the flow types a sheet may be, #9), `server?: string` (who it is: new each start, kept by a restart; a page that hears another on its address stops, #395), `files?: true` (the station answers `file.get`), `person?: string` (who this connection is among those who watch runs; present: the station takes `flow.watch`, see [Watching runs](#watching-runs)). A station host may leave out, from any message, the keys an older engine's schema refuses (`core::set_schema_keys`) | on connect. `station.page` (web view only) is a path on the station's own port, over HTTP |
 | `catalog`      | `blocks: BlockDef[]`, `connectors?: Connectors` (see below), `objects?`, `board?` | on connect                   |
 | `scene`        | `entities: Entity[]`, `view?: View`         | on connect, and on reset     |
 | `graph.load`   | `graph: { flow?, nodes, edges }`            | on connect (starter graph), after `station.load` and `variables.load`: the starter is complete once it is here |
@@ -45,6 +45,7 @@ Default address: `ws://localhost:51301`.
 | `run.sample_times` | `run: string`, `nodes: { [id]: { kind: "continuous" \| "discrete" \| "constant", period?: number, offset?: number } }` | when a run on a clock starts (#126): each block's and station object's sample time, resolved as Simulink's (a monitor isn't listed). The Flow's sample-time overlay colours blocks by it |
 | `run.recorded` | `run: string`, `node: string`, `name: string`, `interpolation: "linear" \| "hold"`, `unit?: string`, `shape?: number[]`, `labels?: string[]`, `file?: string` | when a To series block takes its first sample: its samples in the run's results are the signal `name` (a vector's or matrix's elements row-major, `shape` saying which), and `file`, when set, holds that signal alone once the run ends |
 | `series.state` | `run: string`, `node: string`, `name: string`, `kept: number`, `t: number`, `v?: number \| number[]` | what a To series has kept, at most ~20 a second and once more when the run ends: the samples kept (at most its limit) and the last one, for its tile. Not recorded |
+| `file` | `name: string`, `at: number`, `size: number`, or `name`, `error: string` | the answer to `file.get`. A piece of the file comes in a binary message, why there is none in a text one: see [Files](#files) |
 | `analysis.result` | `id: string`, `analysis: string`, `result?: unknown`, `error?: string` | the answer to `analysis.request` ([paperboat#370](https://github.com/paperboatlab/paperboat/issues/370)): the analysis's own result (its toolkit's panel reads it), or why there is none |
 
 ## UI → Station
@@ -59,12 +60,28 @@ Default address: `ws://localhost:51301`.
 | `flow.watch` | `flow: string`: the flow the page shows now, as `graph.run`'s `flow_file` says it (empty: not saved); `renamed?: true`: the same flow by another name (Save as). See [Watching runs](#watching-runs) |
 | `run.speed`  | `speed: number` (as `RunSettings.speed`: times real time, 0 as fast as it can): the speed changed during a run (#219). The run goes on from where it is at the new speed, neither jumping ahead nor stalling, and answers with a `run.speed`. One out of range is refused with a `log` error; between runs (the run ended on the way) it is ignored, as the next `graph.run` brings its own speed. `run?: string`: a watched run of this person's, started by another connection |
 | `input`      | `key: string` (a `KeyboardEvent.code`, e.g. `"Space"`), `down: boolean`, `run?: string` (as `run.speed`'s) |
+| `file.get` | `name: string`, `at?: number` (0): the file of a mesh, from byte `at` on, to a station whose `hello` says `files: true`. See [Files](#files) |
 | `station.restart` | — (restarts the station process with its startup arguments) |
 | `toolkit.install` | `name: string`, `version?: string` (installs the named toolkit, as Paperboat lists it, and rebuilds the engine; version is tag like `0.1.0` or `dev`) |
 | `toolkit.versions` | `name: string` (requests available release tags for the named toolkit) |
 | `toolkit.update`  | `name: string` (updates the named toolkit from its repository and rebuilds the engine) |
 | `toolkit.uninstall` | `name: string` (removes the named toolkit and rebuilds the engine) |
 | `analysis.request` | `id: string`, `analysis: string` (an `AnalysisDef` name from `catalog.analyses`), `graph: { nodes, edges }` (the part to analyse: its blocks and the wires between them), `inputs` / `outputs: [node, port][]` (its boundary: u fed from outside, y read outside), `options?` (the analysis's own), `variables?`. Answered with `analysis.result`, outside any run ([paperboat#370](https://github.com/paperboatlab/paperboat/issues/370)) |
+
+## Files
+
+A mesh whose `src` names a file (`mesh_file` in C++; `"shape": "mesh", "src": "meshes/arm.stl"` in Python and Julia) has
+its shape in the station's folder. The page asks for the file on the same WebSocket, where a guest of a shared hub
+reaches the station too: `file.get` with the name, then with `at` where the piece it got ended, until it has `size`
+bytes. Asking for a piece at a time leaves room for a run's messages between them.
+
+- **A piece** (1 MB at most) is a binary message, the only kind there is: the length of a `file` message as JSON in four
+  bytes, the lowest first; that message, `{"type": "file", "name", "at", "size"}`; then the bytes.
+- **No file**: a `file` message as text, with `error` saying why.
+- **What a page can ask for**: a mesh file (STL, OBJ, PLY, GLB, glTF) that an entity of the station has named since it
+  started, and what such a file names itself, in its own folder or one in it: an OBJ's `.mtl` and its colour pictures, a
+  glTF's `.bin` and pictures. Every other file of the station is refused, and so is a name that leads out of the
+  station's folder and one that is a link.
 
 ## Watching runs
 
@@ -537,8 +554,8 @@ runs each example's starter headless (`--run`) and compares the results with its
 
 - **Wire format: JSON text.** Every language has it, it is readable in the browser
   devtools, and it maps directly to TypeScript types and `nlohmann::json` in C++.
-- **Bulk data (CFD fields, meshes): binary WebSocket frames** with a small JSON header
-  message announcing them. Not needed in v0.
+- **Bulk data: binary WebSocket frames** with a small JSON header. A mesh's file comes so ([Files](#files)); CFD fields
+  and live meshes still go as JSON numbers.
 - **Source of truth for types: JSON Schema** (`schema/`). The TypeScript types are
   generated from it (`gen_ts.py`); C++ structs could be next.
 - **Authoring block definitions:** in code, next to what the block does (C++

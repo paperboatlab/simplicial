@@ -21,15 +21,16 @@ namespace paperboat::toolkit {
 struct Entity {
   std::string id = {};
   std::string shape = "box";                   // "box", "sphere" (size[0] = radius), "cylinder" (size[0] = radius,
-                                          // size[1] = length along y), "line" (pos → to)
-                                          // or "image" (a size[0] × size[1] picture facing +z)
+                                          // size[1] = length along y), "line" (pos → to),
+                                          // "image" (a size[0] × size[1] picture facing +z) or "mesh"
   std::array<double, 3> pos{};
   std::array<double, 3> size{1, 1, 1};
   std::array<double, 3> rot{};            // radians, x then y then z
-  std::string color = "#888888";
+  std::string color = "#888888";          // "" for none: a mesh from a file keeps the file's
   std::array<double, 3> scale{1, 1, 1};
   std::array<double, 3> to{};             // a line's end
-  std::string src = {};                   // an image's picture: a URL or a data: URL
+  std::string src = {};                   // an image's picture: a URL or a data: URL; a mesh's file, from the
+                                          // station's folder
   // A mesh (shape "mesh"), in the entity's own frame (pos, rot, scale place it): x, y, z per
   // vertex, three vertex indices per triangle, and optionally a scalar field per vertex the
   // UI colours from `range` (low to high; both 0: the field's own min and max).
