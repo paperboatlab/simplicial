@@ -9,6 +9,7 @@ import { RUN_FIRST } from "../src/saveResults.ts";
 const view: View = {
   mode: "navigator",
   page: "flow",
+  flowInView: true,
   station: true,
   hidden: () => false,
   focus: false,
@@ -69,6 +70,23 @@ test("Edit › Undo and Redo are Files' while its card had the focus last, also 
     [find(registry(view, act), "edit.undo").label, on(find(registry(view, act), "edit.undo"))],
     ["Undo", true],
   );
+});
+
+test("Edit › Undo and Redo are greyed while the Flow isn't in view, and say why; Files' stay", () => {
+  const front = { ...view, page: "station" as const, flowInView: false, flow: { ...view.flow, redo: true } };
+  const why = "Undo takes back changes on the Flow. Show it first.";
+  for (const id of ["edit.undo", "edit.redo"]) {
+    const said = (other: Partial<View>) => {
+      const c = find(registry({ ...front, ...other }, act), id);
+      return [on(c), on(c) ? "" : c.why];
+    };
+    assert.deepEqual(said({}), [false, `${why} What you change on a station can't be undone.`]);
+    assert.deepEqual(said({ page: "board" }), [false, why]);
+    assert.deepEqual(said({ mode: "lookout" }), [false, why]);
+    assert.deepEqual(said({ flowInView: true }), [true, ""]);
+  }
+  const files = { undo: "Undo move to trash", redo: "" };
+  assert.equal(on(find(registry({ ...front, files }, act), "edit.undo")), true);
 });
 
 test("Save results… (Ctrl Alt S) runs, or says why it can't", () => {

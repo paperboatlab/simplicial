@@ -106,7 +106,18 @@ import {
   type FlowItem,
 } from "./stationPage.ts";
 import { importedWhere, readPicked, stationInHub, stationWords, type Picked } from "./importFlow.ts";
-import { bindable, liveOf, renamedIn } from "./variableEdits.ts";
+import {
+  bindable,
+  keptByObjects,
+  liveOf,
+  renameBetween,
+  renamedIn,
+  renamedKept,
+  renamedObjects,
+  restoredObjects,
+  usedAnew,
+  withObjects,
+} from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
 import { StationPanel, useStationView } from "./station/StationPanel.tsx";
 import {
@@ -347,6 +358,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null); // the group whose parameters (mask) are shown
   const stationView = useStationView(state); // 3D or Graph, and the floor grid
+  const station = state.stationView.visible !== false;
+  const shownPage: Page = !station && page === "station" ? "flow" : page;
   const [runSettings, setRunSettings] = useState<RunSettings>({});
   const [booted, setBooted] = useState(WITHOUT); // the splash has handed over (at once without a station)
   const [retrying, setRetrying] = useState(false); // the first try found no station
@@ -644,6 +657,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     () => original && { ...original, flow: readReplaced(original.flow, state.blocks) },
     [original, state.blocks],
   );
+  /** New variables for the station, with its objects when a rename changed them or they use a name that is new. */
+  const sendVariables = (variables: typeof state.variables, objects = state.station) => {
+    if (!objects || (objects === state.station && !usedAnew(objects, state.variables, variables)))
+      return send({ type: "variables.set", variables });
+    for (const m of withObjects(state.variables, variables, objects)) send(m);
+  };
+  const flowSeen = useRef(true); // for Undo's keys; set where the panels are laid out, below
   const localProject = useProject(
     state.engine,
     rootOf(file) ?? (wsKnown ? (rootOf(ws) ?? null) : undefined),
@@ -664,13 +684,18 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     },
     asRead,
     {
-      view: { nodes, edges, variables: state.variables },
+      view: { nodes, edges, variables: state.variables, station: state.station },
       restore: (next) => {
         setNodes(next.nodes);
         setEdges(next.edges);
-        if (next.variables !== state.variables) send({ type: "variables.set", variables: next.variables });
+        if (next.variables !== state.variables) {
+          sendVariables(next.variables, restoredObjects(state.station, next.station, state.variables, next.variables));
+          const renamed = renameBetween(state.variables, next.variables);
+          if (renamed) setKept((was) => renamedKept(was, ...renamed));
+        }
       },
       locked: !!lock,
+      behind: () => !flowSeen.current,
       live: liveFlow ? sharing.history : null,
     },
     !!copyTaken.current,
@@ -1512,8 +1537,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     document.title = projectName ? `${project.dirty ? "● " : ""}${projectName} · Simplicial` : "Simplicial";
   }, [projectName, project.dirty]);
 
-  const station = state.stationView.visible !== false;
-  const shownPage: Page = !station && page === "station" ? "flow" : page;
   const pages = station ? PAGES : PAGES.filter((p) => p !== "station");
   const hid = (p: Pane) => hidden[mode].includes(p);
   // the panels as laid out: those the window has no room for folded, one opened again lying over the pages; every
@@ -1529,6 +1552,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     ...rowOf(mode, station, { st: stationW, fl: flowW, r: varsW }),
   });
   const shut = (p: Pane) => !!fit.hidden[p];
+  const flowInView = (mode !== "navigator" || shownPage === "flow") && !(mode === "lookout" && shut("fl"));
+  flowSeen.current = flowInView;
   const boardHeightMax = splitHeight ? Math.floor(splitHeight * 0.6) : BOARD_HEIGHT;
   const boardSplitOtherMin = BOARD_PAGES_MIN + splitHandleHeight;
   const boardSize = Math.min(
@@ -1851,6 +1876,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         page: shownPage,
         station,
         hidden: hid,
+        flowInView,
         focus: focusMode.on,
         console: consoleOpen,
         theme,
@@ -1956,7 +1982,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       at: at ?? mouse.current ?? { x: r.left + r.width / 2 - 200, y: r.top + r.height / 3 },
     });
   };
-  const flowInView = (mode !== "navigator" || shownPage === "flow") && !(mode === "lookout" && shut("fl"));
   // Esc cancels a run, else leaves a replay (once nothing floats: menus, the Console and the search take Esc first); / is
   // quick add; F1 the docs (pageKeys.ts)
   usePageKeys(
@@ -2476,27 +2501,42 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 onLeave={() => setLedTo(null)}
                 renameError={(from, to) => {
                   try {
-                    renameDefinitions(state.variables, from, to);
-                    renamedIn(nodes, from, to);
+                    if (liveFlow) keptByObjects(from, "rename", original?.overrides, state.station);
+                    renameDefinitions(state.variables, from, to, live);
+                    renamedIn(nodes, from, to, live);
+                    if (!liveFlow) {
+                      renamedObjects(state.station, from, to, live);
+                      renamedKept(kept, from, to, live);
+                    }
                     return "";
                   } catch (e) {
                     return e instanceof Error ? e.message : String(e);
                   }
                 }}
                 onChange={(variables, rename) => {
-                  if (liveFlow && variables.length < state.variables.length) {
+                  if (variables.length < state.variables.length) {
                     try {
                       for (const { name } of state.variables)
                         if (!variables.some((v) => v.name === name)) {
-                          renameDefinitions(variables, name);
-                          renameBindings(project.view.flow, name);
+                          if (liveFlow) keptByObjects(name, "remove", original?.overrides);
+                          renamedObjects(state.station, name);
+                          renamedKept(kept, name);
+                          if (liveFlow) {
+                            renameDefinitions(variables, name);
+                            renameBindings(project.view.flow, name);
+                          }
                         }
                     } catch (error) {
                       return failed("simplicial.msg.not-saved", error, { name: fileName });
                     }
                   }
-                  if (rename) setNodes(renamedIn(nodes, rename.from, rename.to));
-                  send({ type: "variables.set", variables });
+                  if (rename) setNodes(renamedIn(nodes, rename.from, rename.to, live));
+                  if (rename && !liveFlow) setKept(renamedKept(kept, rename.from, rename.to, live));
+                  // a live flow doesn't share the station's objects: each window's stay as they are
+                  sendVariables(
+                    variables,
+                    rename && !liveFlow ? renamedObjects(state.station, rename.from, rename.to, live) : state.station,
+                  );
                 }}
                 starter={state.starter.variables}
                 changed={changedVars}

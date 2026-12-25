@@ -86,6 +86,7 @@ function Subsystem({ id, data, selected, parentId }: NodeProps<GroupNode>) {
     parent: parentId,
     round: useRound(),
     label: (name) => maskOf(name)?.label || name,
+    formulaOf: (name) => maskOf(name)?.expr,
   });
   const empty = inputs.length + outputs.length === 0;
   return (

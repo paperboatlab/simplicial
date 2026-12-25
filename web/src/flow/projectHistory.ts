@@ -1,11 +1,12 @@
 import { commandKey, dialogOpen } from "@paperboatlab/ui";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { Graph, Variables } from "../protocol.ts";
+import type { Graph, Station, Variables } from "../protocol.ts";
 import { withoutLooseWires, withSizes, type FlowNode, type Wire } from "./flowModel.ts";
 import { ordinaryGraph, type GraphSource } from "./liveGraph.ts";
 import { collapseLinks } from "./pssLinks.ts";
 
-type View = { nodes: FlowNode[]; edges: Wire[]; variables: Variables };
+/** `station`: its objects, for the bindings a rename changes in them; the Station page's own changes are no step. */
+type View = { nodes: FlowNode[]; edges: Wire[]; variables: Variables; station: Station | null };
 type Snapshot = View & { key: string; source: GraphSource };
 type History = { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void };
 
@@ -13,6 +14,8 @@ export type HistoryOptions = {
   view: View;
   restore: (view: View) => void;
   locked: boolean;
+  /** The Flow isn't in view, so a step would change what nobody sees: the keys do nothing, and the steps are kept. */
+  behind: () => boolean;
   live: History | null;
 };
 
@@ -20,7 +23,7 @@ export type HistoryOptions = {
 // Take the two together, once per edit (a drag ends on pointer up). Save
 // doesn't start a new history. Opening a document or joining live does.
 export function useProjectHistory(
-  { view, restore, locked, live }: HistoryOptions,
+  { view, restore, locked, behind, live }: HistoryOptions,
   flow: Graph,
   original: Graph | undefined,
   ready: boolean,
@@ -29,7 +32,7 @@ export function useProjectHistory(
   const future = useRef<Snapshot[]>([]);
   const current = useRef<Snapshot | null>(null);
   const [, refresh] = useState(0);
-  const { nodes, edges, variables } = view;
+  const { nodes, edges, variables, station } = view;
   const local = ready && !live;
   const source = local ? current.current?.source : undefined;
   useLayoutEffect(() => {
@@ -45,7 +48,10 @@ export function useProjectHistory(
     if (withoutLooseWires(nodes, edges) !== edges) return;
     // Positions, bindings and wire bends count. Measurements and selection don't.
     const key = JSON.stringify([flow, variables]);
-    if (key === current.current?.key) return;
+    if (key === current.current?.key) {
+      current.current.station = station; // as the Station page has left them
+      return;
+    }
     // Keep extensions and original order with their gesture. A deletion
     // drops the record here, so a later reuse of the ID starts fresh.
     const graph = collapseLinks(flow);
@@ -67,10 +73,11 @@ export function useProjectHistory(
       key,
       source: next,
       variables,
+      station,
       nodes: nodes.map(({ selected: _s, dragging: _d, measured: _m, ...n }) => n),
       edges: edges.map(({ selected: _s, ...e }) => e),
     };
-  }, [local, nodes, edges, variables, flow, original, source]);
+  }, [local, nodes, edges, variables, station, flow, original, source]);
 
   function step(redo: boolean) {
     if (!local || locked || !current.current) return;
@@ -98,11 +105,12 @@ export function useProjectHistory(
       const k = e.key.toLowerCase();
       if (k !== "z" && k !== "y") return;
       e.preventDefault();
+      if (behind()) return;
       if (k === "y" || e.shiftKey) history.redo();
       else history.undo();
     }
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [history, locked]);
+  }, [history, locked, behind]);
   return { ...history, source };
 }

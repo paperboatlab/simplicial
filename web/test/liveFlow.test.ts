@@ -338,7 +338,86 @@ test("capture, active mask defaults, and a rename that is partial or has other g
   const active = scoped("hold");
   active.flow.groups[3].mask = [{ name: "k", type: "number", expr: "hold * 3" }];
   assert.throws(() => renameBindings(active.flow, "hold", "changed"), /default/);
-  assert.throws(() => renameBindings(before.flow, "hold", "threshold"), /already uses/);
+  // "threshold" is used here: free, unless another source has it (Julix, whose variables the flow can use)
+  const live = [{ name: "threshold", type: "number" as const, value: 3 }];
+  assert.throws(() => renameBindings(before.flow, "hold", "threshold", undefined, live), /already uses "threshold"/);
+  assert.deepEqual(renameBindings(before.flow, "hold", "changed", undefined, live), scoped("changed").flow);
+});
+
+test("a variable takes a name that params use when no variable has it, and an undo gives each its own again", () => {
+  /** `mine`: the variable's name, and that of the param bound to it. The others say kq. */
+  function flow(mine: string): LiveDocument & { flow: Graph & { groups: GraphGroup[] } } {
+    return {
+      variables: [
+        { name: mine, type: "number", value: 4 },
+        { name: "twice", type: "number", expr: `${mine} + kq` },
+      ],
+      variableOverrides: { gain: { expr: "kq / 2" } },
+      flow: {
+        nodes: [
+          { id: "a", type: "gain", params: { k: { var: mine } } },
+          { id: "b", type: "pid", params: { anti_windup: { var: "kq" }, kp: { expr: `2 * kq + ${mine}` } } },
+          { id: "c", type: "integrator", params: { limit: { expr: "kq > 0" } } },
+          { id: "d", type: "pid", params: { kp: { var: "local" }, ki: { var: mine } } },
+        ],
+        edges: [],
+        groups: [
+          {
+            id: "g",
+            kind: "subsystem",
+            nodes: ["d"],
+            mask: [
+              { name: "local", type: "number", value: 1 },
+              { name: "other", type: "number", expr: "kq * 3" },
+            ],
+            values: { local: { var: "kq" } },
+          },
+        ],
+      },
+    };
+  }
+  const before = flow("x"),
+    after = flow("kq");
+  assert.deepEqual(renameBindings(before.flow, "x", "kq"), after.flow);
+  assert.throws(() => renameBindings(before.flow, "x", "local"), /"local" would use a local parameter in "g"/);
+
+  // in a shared flow: one step, and one back
+  const rename = { before, after };
+  const adapter = flowAdapter(topology, (e) => assert.fail(String(e)));
+  assert.deepEqual(adapter.apply(before, rename, "local"), after);
+  const history = new FlowHistory(topology);
+  history.add(rename);
+  const undo = history.step(after, false);
+  assert.deepEqual(undo, { before: after, after: before, undo: true });
+  assert.deepEqual(adapter.apply(after, undo, "local"), before);
+  const redo = history.step(before, true);
+  assert.deepEqual(redo, rename);
+  // a step that is no undo can't leave kq without its variable
+  assert.throws(() => flowAdapter(topology, () => {}).apply(after, { before: after, after: before }, "local"));
+
+  // beside a peer's: a move goes with it from both sides, a new use of kq keeps it from being undone
+  const moved = move(after, "a", 90);
+  history.peer(moved);
+  assert.deepEqual(history.step(moved, false)?.after, move(before, "a", 90));
+  const [mine, theirs] = adapter.rebase({ before: after, after: moved }, undo);
+  assert.deepEqual(
+    [mine.after, theirs],
+    [move(before, "a", 90), { before: moved, after: move(before, "a", 90), undo: true }],
+  );
+  history.step(move(before, "a", 90), true);
+  const used = structuredClone(moved);
+  used.flow.nodes.push({ id: "e", type: "gain", params: { k: { var: "kq" } } });
+  history.peer(used);
+  assert.equal(history.step(used, false), null);
+
+  // a variable added under a name in use goes again with its undo
+  const none = { ...before, variables: [] };
+  const adding = new FlowHistory(topology);
+  adding.add({ before: none, after: { ...before, variables: [{ name: "x", type: "number", value: 0 }] } });
+  assert.deepEqual(
+    adding.step({ ...before, variables: [{ name: "x", type: "number", value: 0 }] }, false)?.after,
+    none,
+  );
 });
 
 test("a peer binding invalidates rename history across both undo and redo, but an independent move survives", () => {

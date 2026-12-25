@@ -2,6 +2,7 @@ import type { Entity as StageEntity, MeshFiles } from "@paperboatlab/ui/stage";
 import { heardServer, serverFetch, serverReplaced } from "@paperboatlab/ui/workspace";
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { PAGE_SERVER, GUEST } from "./hubs.ts";
+import { withObjects } from "./variableEdits.ts";
 import { TraceStore } from "./traces.ts";
 import { runRouter } from "./flowRuns.ts";
 import { ReplayStore, runSpan, type Playback, type ReplayState } from "./replay.ts";
@@ -816,12 +817,13 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
     },
     [say],
   );
+  const held = useRef<Variables>([]); // the variables the station has: the page's, until a file replaces them
   /** The station is told a flow's variables, then its objects (the scene is built with the variables). */
   const tell = useCallback(
     (o: Opened) => {
       showing();
-      say({ type: "variables.set", variables: o.variables });
-      if (o.station) say({ type: "station.set", station: o.station });
+      if (o.station) for (const m of withObjects(held.current, o.variables, o.station)) say(m);
+      else say({ type: "variables.set", variables: o.variables });
     },
     [say, showing],
   );
@@ -975,8 +977,14 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
     const back = state.back;
     const ws = heard.current;
     if (!back || state.connection !== "open" || ws?.readyState !== WebSocket.OPEN) return;
-    if (back.variables) ws.send(JSON.stringify({ type: "variables.set", variables: back.variables }));
-    if (back.station) ws.send(JSON.stringify({ type: "station.set", station: back.station }));
+    const messages: ClientMsg[] =
+      back.variables && back.station
+        ? withObjects(state.starter.variables, back.variables, back.station)
+        : [
+            ...(back.variables ? [{ type: "variables.set" as const, variables: back.variables }] : []),
+            ...(back.station ? [{ type: "station.set" as const, station: back.station }] : []),
+          ];
+    for (const m of messages) ws.send(JSON.stringify(m));
   }, [backN]); // eslint-disable-line react-hooks/exhaustive-deps -- once per return
   const handed = useRef("[]"); // the list this connection's station last had from the page
   useEffect(() => {
@@ -1011,6 +1019,7 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
 
   const run = useRef(state.run);
   run.current = state.run;
+  held.current = state.variables;
   const send = useCallback((m: ClientMsg) => {
     if (heard.current?.readyState === WebSocket.OPEN) {
       if (m.type === "graph.run") router.current.ask(shown.current); // the run to come is this flow's

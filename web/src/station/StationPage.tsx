@@ -161,6 +161,7 @@ function Properties({
     valueOf: (prop) => propValue(object, def, prop),
     set,
     lock: locked,
+    final: true,
   });
   const theirs = starter?.objects.find((o) => o.id === object.id);
   return (
@@ -249,6 +250,7 @@ function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
     valueOf: (prop) => propValue(object, def, prop),
     set: onProp,
     lock: locked,
+    final: true,
   });
   const slots = def?.links ?? [];
   const rows = Math.max(slots.length, 1);
