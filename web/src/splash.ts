@@ -10,7 +10,7 @@ export const words = (names: string[]) =>
 export function loadingDetail(seconds: number, url: string) {
   if (seconds < 15) return url;
   const time = `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-  return `Its file has been running for ${time}. A station's file must not wait as it loads`;
+  return `It has been running for ${time}. The station starts once the file has run to its end`;
 }
 
 /** The splash's line and the detail under it. `installing`: the toolkits being installed; `stage`: the install's;

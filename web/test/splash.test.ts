@@ -79,7 +79,7 @@ test("a station's file that loads is named, and after a while how long it has ru
   assert.equal(loadingDetail(14.9, url), url);
   assert.equal(
     loadingDetail(15, url),
-    "Its file has been running for 0:15. A station's file must not wait as it loads",
+    "It has been running for 0:15. The station starts once the file has run to its end",
   );
   assert.match(loadingDetail(605.4, url), / for 10:05\. /);
 });

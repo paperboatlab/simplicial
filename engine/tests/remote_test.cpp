@@ -1126,14 +1126,14 @@ TEST_CASE("a station's file that never finishes loading is given up in time, and
           "[remote]") {
   SilentRuntime silent("late");
   CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", silent.dir, "station.py", {}, std::chrono::seconds(1)); }(),
-                    ContainsSubstring("station.py did not finish loading in 1 s"));
+                    ContainsSubstring("station.py was still running after 1 s"));
   silent.check_stopped();
 }
 
 TEST_CASE("a station's file that prints all the time as it waits is given up in time too (#607)", "[remote]") {
   SilentRuntime printing("prints", true);
   CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", printing.dir, "station.py", {}, std::chrono::seconds(1)); }(),
-                    ContainsSubstring("station.py did not finish loading in 1 s"));
+                    ContainsSubstring("station.py was still running after 1 s"));
   printing.check_stopped();
 }
 
@@ -1168,7 +1168,7 @@ TEST_CASE("a station's start says that its file is loading, and for how long (#6
   CHECK(status["stations"][0]["stage"] == "loading:station.py");
   CHECK(status["stations"][0]["stage_elapsed"].get<double>() >= 0.2);
   CHECK(status["stations"][0]["stage_elapsed"].get<double>() < 3);
-  CHECK_THROWS_WITH(starting.get(), ContainsSubstring("station.py did not finish loading in 3 s"));
+  CHECK_THROWS_WITH(starting.get(), ContainsSubstring("station.py was still running after 3 s"));
   core::StationManager::remove_start_record(start.pid);
 }
 

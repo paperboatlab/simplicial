@@ -542,7 +542,7 @@ test("a python station whose file hangs as it loads: the window says which file 
     fs.appendFileSync(path.join(example, "station.py"), "\nimport time\n\ntime.sleep(10**6)\n");
     await cmd("Page.navigate", { url: `${base}/?example=simplicial/remote-python&name=Remote` });
     await until("the file named", `document.body.innerText.includes("Loading station.py")`, 180000);
-    await until("how long", `/Its file has been running for 0:\\d\\d/.test(document.body.innerText)`, 30000);
+    await until("how long", `/It has been running for 0:\\d\\d/.test(document.body.innerText)`, 30000);
     await until("the log", `document.body.innerText.includes("Show log")`, 20000);
   } finally {
     await stop();

@@ -779,8 +779,8 @@ struct RemoteRuntime::State {
           const auto s = load_within.count();
           const std::string limit =
               s >= 120 && s % 60 == 0 ? std::to_string(s / 60) + " minutes" : std::to_string(s) + " s";
-          throw std::runtime_error(file + " did not finish loading in " + limit +
-                                   ": a station's file must not wait or exit as it loads");
+          throw std::runtime_error(file + " was still running after " + limit +
+                                   ". A station starts once its file has run to its end");
         }
         throw std::runtime_error(cancelled ? "cancelled while " + runtime + " was still in " + op
                                            : "the " + runtime + " runtime has stopped");
