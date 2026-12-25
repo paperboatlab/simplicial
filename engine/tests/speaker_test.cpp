@@ -3,9 +3,11 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "flow_run.hpp"
 
+using Catch::Matchers::WithinAbs;
 using flow_run::json;
 using flow_run::node;
 using flow_run::wire;
@@ -38,4 +40,27 @@ TEST_CASE("a Speaker gets the vector of every clock step, once, while a Display 
   REQUIRE(grid.status == "done");
   CHECK(grid.all("scope").size() < 6);
   CHECK(grid.all("speaker") == steps);
+}
+
+TEST_CASE("a Speaker gets no sound twice when another block's signal reaches a level (#847)") {
+  // `max`: where the second ramp's Saturation ends a step, at a clock step or between two
+  const auto of = [](double max, const json& settings) {
+    return flow_run::run(
+        {node("ramp", "ramp", {{"start", -1}}), node("sound", "mux", {{"names", "p q"}}), node("speaker", "speaker"),
+         node("level", "ramp"), node("limit", "saturation", {{"min", -1}, {"max", max}}), node("display", "display")},
+        {wire("ramp.y", "sound.p"), wire("ramp.y", "sound.q"), wire("sound.y", "speaker.in"),
+         wire("level.y", "limit.u"), wire("limit.y", "display.in")},
+        "signal", nullptr, settings);
+  };
+  for (const char* solver : {"rk4", "rk45"}) {
+    for (const double max : {0.0255, 0.03}) {
+      INFO(solver << ", at " << max);
+      const auto out = of(max, {{"solver", solver}});
+      REQUIRE(out.status == "done");
+      const auto sounds = out.all("speaker");
+      REQUIRE(sounds.size() == 6);
+      for (std::size_t k = 0; k < sounds.size(); ++k)
+        CHECK_THAT(sounds[k][0].get<double>(), WithinAbs(1 + 0.01 * static_cast<double>(k), 1e-9));
+    }
+  }
 }

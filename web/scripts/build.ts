@@ -5,8 +5,10 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { meshWorker } from "@paperboatlab/ui/stage/build";
 import { sharedModules } from "@paperboatlab/ui/webparts/build";
 import { docsVersion } from "@paperboatlab/ui/export/files";
+import { guidePages } from "@paperboatlab/ui/guide-pages";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(web, "dist");
@@ -36,6 +38,8 @@ ${shared.importMapTag}
 </html>
 `,
 );
+// what reads a mesh's file, beside the page (the kit's meshFiles starts it)
+await meshWorker({ esbuild, outfile: path.join(dist, "mesh-worker.js") });
 // The toolkits' web parts (board/toolkits.ts): every built-in `engine/toolkit/src/<package>/[<block>/]web/index.tsx`,
 // found at build time; they import the page's host as `@paperboat/host`.
 const toolkits = path.join(web, "../engine/toolkit/src");
@@ -79,7 +83,12 @@ const options: esbuild.BuildOptions = {
   target: "es2022",
   minify: !process.argv.includes("--watch"),
   sourcemap: true,
-  define: { __VERSION__: JSON.stringify(version), __COMMIT__: JSON.stringify(commit), __DOCS__: JSON.stringify(docs) },
+  define: {
+    __VERSION__: JSON.stringify(version),
+    __COMMIT__: JSON.stringify(commit),
+    __DOCS__: JSON.stringify(docs),
+    __GUIDE__: JSON.stringify(guidePages(path.join(web, "../docs"))),
+  },
   plugins: [toolkitWeb, shared.plugin],
   alias: { "@paperboat/host": path.join(web, "src/board/host.ts") },
   loader: { ".woff2": "file", ".woff": "file", ".ttf": "file" },

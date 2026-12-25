@@ -70,6 +70,10 @@ class Variables {
 nlohmann::json resolve_graph(const nlohmann::json& graph, const Catalog& catalog, const Variables& vars);
 nlohmann::json resolve_station(const nlohmann::json& station, const Catalog& catalog, const Variables& vars);
 
+// The closest of `names` to `name` (at most two edits away; a shared first letter breaks a tie), or "" when none is
+// close: the "(kp_x?)" of an unknown name.
+std::string nearest_name(std::string_view name, const std::vector<std::string>& names);
+
 // True for {"var": …} or {"expr": …}.
 bool is_reference(const nlohmann::json& value);
 

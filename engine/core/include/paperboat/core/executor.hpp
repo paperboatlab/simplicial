@@ -254,6 +254,7 @@ class Run {
   void keep_story(Samples samples);
   // A signal block's (or linked block's) outputs for this pass, into outputs_.
   void give_outputs(Node& node);
+  void give_initial(Node& node);
   // An algebraic loop's torn outputs, solved by Newton's method (Graph::loops), into outputs_;
   // pass_over does it as it reaches the loop. Its blocks are called many times: a stateless one
   // by step(), one with state by Block::outputs_for. Throws GraphError when it can't.
@@ -442,7 +443,7 @@ class Run {
   std::map<std::string, Samples, std::less<>>
       story_samples_;  // monitor → its latest story pass's samples, until the next frame
   // by Sample::series (plan()): what is sent at every pass, not once a frame. A plot's (a Scope, a Graph, a To series)
-  // also between the steps; a Speaker's are chunks of sound, one a step
+  // also between the steps; a Speaker's are chunks of sound, one a clock step
   enum class EveryPass : char { no, plot, sound };
   std::vector<EveryPass> every_pass_;
   // To series (series_data.hpp): the recordings, each one's place by Sample::series (-1: not recorded), and a

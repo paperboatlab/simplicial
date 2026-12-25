@@ -59,11 +59,16 @@ bool asks_for_html(const ix::HttpRequestPtr& request) {
 ix::HttpResponsePtr station_list(const Ask&) {
   nlohmann::json out = nlohmann::json::array();
   for (const auto& b : StationManager::list_running_stations()) {
-    out.push_back({{"name", b.domain.empty() ? b.engine : b.domain},
-                   {"engine", b.engine},
-                   {"domain", b.domain},
-                   {"port", b.port},
-                   {"url", b.ws_url.empty() ? "ws://localhost:" + std::to_string(b.port) : b.ws_url}});
+    json row = {{"name", b.domain.empty() ? b.engine : b.domain},
+                {"engine", b.engine},
+                {"domain", b.domain},
+                {"port", b.port},
+                {"url", b.ws_url.empty() ? "ws://localhost:" + std::to_string(b.port) : b.ws_url}};
+    // the station's own, from its station.toml: its hello says the version of the Simplicial that serves it
+    if (const fs::path dir = b.station_dir.empty() ? b.cwd : b.station_dir; b.domain != "scratchpad" && !dir.empty())
+      if (const auto manifest = StationManager::load_manifest(dir); manifest.has_manifest && !manifest.name.empty())
+        row["version"] = manifest.version;
+    out.push_back(std::move(row));
   }
   return respond(200, "application/json", out.dump());
 }
@@ -79,6 +84,7 @@ ix::HttpResponsePtr station_status(const Ask& a) {
       if (!s.is_object()) continue;
       json row = {{"name", s.value("name", "")}, {"state", s.value("state", "")}, {"port", s.value("port", 0)}};
       if (s.contains("stage") && s["stage"].is_string()) row["stage"] = s["stage"];
+      if (s.contains("stage_elapsed")) row["stage_elapsed"] = s["stage_elapsed"];
       out["stations"].push_back(std::move(row));
     }
   }
@@ -163,6 +169,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
       return 1;
     }
     current_workspace = at;
+    files::no_links_in(current_workspace["root"].get<std::string>());
     workspace::remember(current_workspace["kind"], current_workspace["root"].get<std::string>(),
                         current_workspace.value("hub", ""));
   }

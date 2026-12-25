@@ -29,7 +29,7 @@ void add_key(Registry& registry) {
   t.def.view = {
       .compact = true,
       .icon = nlohmann::json::parse(
-          R"({"w":1,"h":1,"g":[{"t":"rect","x":5,"y":25,"w":90,"h":50,"corner":"sm"},{"t":"line","p":[[10,65],[90,65]],"weight":"thin"},{"t":"text","x":50,"y":45,"s":"{key}","size":12,"font":"mono"}]})")};  // a keycap with the key's name
+          R"({"w":1,"h":1,"g":[{"t":"rect","x":5,"y":25,"w":90,"h":50,"corner":"sm"},{"t":"line","p":[[10,65],[90,65]],"weight":"thin"},{"t":"text","x":50,"y":45,"s":"{key:key}","size":12,"font":"mono"}]})")};  // a keycap with the key's name ("←" for ArrowLeft)
   registry.add(std::move(t));
 }
 

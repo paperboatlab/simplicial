@@ -21,6 +21,7 @@ import { consoleLines, sceneOf, type EngineState } from "../engine.ts";
 import { GUEST } from "../hubs.ts";
 import type { ClientMsg, ParamValue, Variables } from "../protocol.ts";
 import type { BoardLayout, Monitor } from "./boardLayout.ts";
+import { sourcesOf } from "./boardWiring.ts";
 import { fallbackView, missingPart } from "./fallback.ts";
 import { instrumentFor, vectorText, type InstrumentProps, type InstrumentRenderer, type TapPort } from "./host.ts";
 import { reloadParts, usePartsVersion } from "./toolkits.ts";
@@ -224,7 +225,7 @@ export function Board({
               params={m.params as Record<string, ParamValue> | undefined}
               size={p.size}
               inputs={m.inputs ?? []}
-              sources={m.sources ?? {}}
+              sources={sourcesOf(m, value, state.vectorComponents[p.block])}
               settings={p.settings}
               onSettings={(next) => settle(p.block, next)}
               taps={taps}

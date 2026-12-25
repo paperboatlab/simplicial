@@ -15,7 +15,7 @@ import {
 } from "@paperboatlab/ui/workspace";
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
-import type { Example } from "@paperboatlab/ui";
+import { offeredVersion, type Example } from "@paperboatlab/ui";
 import type { StationFlow, StationFlow0, SubsystemFile } from "./protocol.ts";
 import { parsePss } from "./flow/pss.ts";
 import { parseFlow } from "./project.ts";
@@ -279,10 +279,15 @@ export const listSessions = async (): Promise<AppSession[]> => {
 /** Another app's page on this hub or folder, at `path` in it (`paperboat app open <app> <root> --no-open`). */
 export const openInApp = async (r: Root, app: string, path: string): Promise<{ url: string }> =>
   (await ask(`/__paperboat/hub/open${q(r, path)}&app=${encodeURIComponent(app)}`, page())).json();
+/** Another app's page on the folder or hub this window has open, else on its Start page. */
+export const openApp = async (app: string): Promise<{ url: string }> =>
+  (await ask(`/__paperboat/app/open?app=${encodeURIComponent(app)}`, page())).json();
 /** Manage runtimes…: the CLI opens the Paperboat Launcher on its Runtimes page. */
 export const manageRuntimes = async () => void (await ask("/__paperboat/launcher", page()));
 /** Find in Packages… (a need no index has): the Launcher on its Packages page. */
 export const openPackages = async () => void (await ask("/__paperboat/launcher?page=packages", page()));
+/** The Launcher on its Apps page, where an app is installed. */
+export const openApps = async () => void (await ask("/__paperboat/launcher?page=apps", page()));
 /** What a file needs, as `paperboat package check` answers (paperboat#259): a row per need. `{ refused }` with the CLI's
  *  words when it ran and refused the list (one range it can't read refuses them all, simplicial#330): the page then
  *  says so on every row. Null when it can't be asked (the page has no server of its own), and the page says nothing. */
@@ -297,10 +302,11 @@ export async function checkNeeds(needs: Need[]): Promise<NeedCheck[] | { refused
     return null;
   }
 }
-/** Install the version the check offered (`paperboat package install <package>@<version>`). It goes on in the
- *  page server's background (a build can take minutes): this waits on it, giving `onLine` the CLI's latest line as it
- *  changes; a refusal throws the CLI's words. */
+/** Install the version offered (`paperboat package install <package>@<version>`); with none known (""), the one its dry
+ *  run names. It goes on in the page server's background (a build can take minutes): this waits on it, giving `onLine`
+ *  the CLI's latest line as it changes; a refusal throws the CLI's words. */
 export async function installPackage(name: string, version: string, onLine?: (line: string) => void): Promise<void> {
+  version ||= offeredVersion(await packagePlan(name)) ?? "";
   const { id } = (await (
     await ask(`/__paperboat/package/install?${new URLSearchParams({ package: name, version })}`, page())
   ).json()) as { id: number };
@@ -363,29 +369,10 @@ export async function listSubsystems(): Promise<ShelfPss[]> {
     return [];
   }
 }
-/** A row of Paperboat's list (`paperboat list`), as much of it as this page reads: something installed on this computer or
- *  not, by what its manifest says of it, in plain text. */
-export type ListRow = {
-  /** Never changes: `block:<package>/<type>` for a toolkit's block. */
-  id: string;
-  kind: string;
-  label: string;
-  description?: string;
-  alias?: string[];
-  package?: string;
-  installed: boolean;
-};
-/** Paperboat's list; a guest's is what the share tells them of the host's. Undefined when there was no answer. */
-export async function paperboatList(): Promise<ListRow[] | undefined> {
-  try {
-    const r = await fetch(GUEST ? `${HUB_BASE}/api/launcher/list` : "/__paperboat/list");
-    const said = r.ok ? await r.json() : undefined;
-    const rows = GUEST ? said?.rows : said;
-    return Array.isArray(rows) ? rows : undefined;
-  } catch {
-    return undefined;
-  }
-}
+/** Paperboat's list (`paperboat list`): everything the manifests offer, installed or not. A guest's is what the share
+ *  tells them of the host's. An older Paperboat has none: refused, and the search does without it. */
+export const paperboatList = async (): Promise<unknown> =>
+  GUEST ? hubPage.list() : (await ask("/__paperboat/list")).json();
 
 /** Paperboat's examples for Simplicial (`paperboat example list`, paperboat#72): Ctrl+K's Open example: <name>. None
  *  without Paperboat, or when the page has no server of its own. */
@@ -572,6 +559,8 @@ export type Status = {
   name: string;
   state: "building" | "starting" | "installing" | "failed" | "running";
   stage?: string;
+  /** "starting" only: the seconds it has been at this stage. */
+  stage_elapsed?: number;
   port: number;
   error?: string;
   /** "failed" only because nobody asked for the start: the station waits for a person. */

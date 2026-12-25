@@ -14,6 +14,7 @@
 
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/installer.hpp"
+#include "paperboat/toolkit/plugin_wire.hpp"
 #include "rig.hpp"
 #include "stand_in_paperboat.hpp"
 
@@ -959,4 +960,42 @@ TEST_CASE(
     CHECK(catalog.find("integrator")->def.label == "Integrator");
     CHECK(said.str() == "control's integrator is built in now: the engine's is used (control/integrator is skipped)\n");
   }
+}
+
+TEST_CASE("a setting behind a switch is told to the page and to a plugin's host, and the block gets it all the same") {
+  static tk::Values got;
+  tk::Registry registry;
+  tk::Template lqr;
+  lqr.name = "control/lqr";
+  lqr.def = {.type = "lqr", .label = "LQR", .outputs = {{"K"}}};
+  lqr.def.params = {{.id = "integral_action", .type = "boolean"},
+                    {.id = "sample_time", .default_value = 1.0, .unit = "s", .if_param = "integral_action"},
+                    {.id = "C", .type = "matrix", .default_text = "1", .if_param = "integral_action"}};
+  lqr.make = [](const tk::Values& params, const tk::Config&) -> std::unique_ptr<tk::Block> {
+    got = params;
+    return nullptr;
+  };
+  registry.add(std::move(lqr));
+  // a station's own block made from it keeps the switches
+  const auto catalog =
+      tk::load_descriptor(descriptor("import = [\"control\"]\n[[blocks]]\nuse = \"control/lqr\"\ntype = \"mine\"\n"
+                                     "defaults = { sample_time = 0.5 }\n"),
+                          registry);
+  const auto blocks = nlohmann::json::parse(tk::catalog_message(catalog))["blocks"];
+  REQUIRE(blocks.size() == 2);
+  for (const auto& b : blocks) {
+    INFO(b.dump());
+    CHECK_FALSE(b["params"][0].contains("if"));
+    CHECK(b["params"][1]["if"] == "integral_action");
+    CHECK(b["params"][2]["if"] == "integral_action");
+  }
+  const auto* mine = catalog.find("mine");
+  REQUIRE(mine != nullptr);
+  mine->make({{"sample_time", 0.25}}, {});
+  CHECK(got.at("sample_time") == 0.25);  // the switch is off: the page hides it, the block still has it
+
+  auto sent = tk::plugin_wire::def_json(mine->def);
+  CHECK(tk::plugin_wire::def_from_json(sent).params.at(2).if_param == "integral_action");
+  sent["params"][2].erase("if");  // a plugin built before
+  CHECK(tk::plugin_wire::def_from_json(sent).params.at(2).if_param.empty());
 }

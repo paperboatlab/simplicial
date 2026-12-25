@@ -4,8 +4,15 @@
 import type { Connection, IsValidConnection } from "@xyflow/react";
 import { connectError, netWireType, wireMismatch } from "@paperboatlab/ui/canvas";
 import { GHOST_IN, GHOST_OUT, splitHandle, STORY_DEF } from "./groups.ts";
-import type { BlockDef, Connectors } from "../protocol.ts";
+import type { BlockDef, Connectors, PortDef } from "../protocol.ts";
 import { isBlock, portDef, portsOf, portType, wireEnd, type FlowNode, type Wire } from "./flowModel.ts";
+
+/** Why output `from` may not join input `to`, if it may not: by type and unit, and a matrix joins no number's input. */
+export function mismatch(from: PortDef, to: PortDef): string | null {
+  const bad = wireMismatch(from, to);
+  if (bad) return bad;
+  return from.matrix && !to.matrix && (to.type ?? "signal") === "signal" ? "joins a matrix to a number's input" : null;
+}
 
 /** `portBlocks`: the catalog has In and Out, so a subsystem's dashed + port can add one. */
 export function wireRules(nodes: FlowNode[], connectors: Connectors, portBlocks = true) {
@@ -63,7 +70,7 @@ export function wireRules(nodes: FlowNode[], connectors: Connectors, portBlocks 
     if (bad) return bad;
     const from = portDef(a, c.sourceHandle, "outputs");
     const to = portDef(b, c.targetHandle, "inputs");
-    return from && to ? wireMismatch(from, to) : null;
+    return from && to ? mismatch(from, to) : null;
   };
   return { defOf, real, wireType, isValidConnection, refusal };
 }

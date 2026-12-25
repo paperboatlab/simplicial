@@ -22,25 +22,35 @@ export type PortDef = {
   broadcast?: boolean;
   /** Param id (a boolean); the port exists while it is on. Absent: always. */
   if?: string;
+  /** A signal port that carries a matrix. It doesn't join a number's input. Absent: false. */
+  matrix?: boolean;
 };
 
 /** A setting on a block, or a property of a station object. number and boolean reach the block as numbers (boolean: a checkbox, 1 or 0); text, key (a KeyboardEvent.code, picked by pressing it) and file (a path, relative to the descriptor) as text; enum (one of options, a dropdown) as its name (and to an expression, its index). */
 export type ParamDef = {
   id: string;
+  /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */
+  if?: string;
   type: "number";
   default: number;
   /** Its unit (kg, N/rad…), shown next to the field; a variable bound to it must be in the same unit. */
   unit?: string;
 } | {
   id: string;
+  /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */
+  if?: string;
   type: "boolean";
   default: boolean;
 } | {
   id: string;
+  /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */
+  if?: string;
   type: "text" | "key" | "file" | "variable" | "matrix";
   default: string;
 } | {
   id: string;
+  /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */
+  if?: string;
   type: "enum";
   default: string;
   options: string[];
@@ -249,7 +259,7 @@ export type ObjectDef = {
   description?: string;
 };
 
-/** One shape on the Station's scene. shape: box, sphere (size[0] = radius), cylinder (size[0] = radius, size[1] = length along y), line (pos to `to`), image (a size[0] x size[1] picture facing +z, from src) or mesh (triangles from vertices and indices, coloured by an optional field: values). */
+/** One shape on the Station's scene. shape: box, sphere (size[0] = radius), cylinder (size[0] = radius, size[1] = length along y), line (pos to `to`), image (a size[0] x size[1] picture facing +z, from src) or mesh (triangles from vertices and indices, coloured by an optional field: values; or from the file src names). */
 export type Entity = {
   id: string;
   shape: "box" | "sphere" | "cylinder" | "line" | "image" | "mesh";
@@ -260,8 +270,9 @@ export type Entity = {
   /** Factors on top of size. */
   scale?: Vec3;
   to?: Vec3;
+  /** A CSS colour. Absent on a mesh from a file (src): the file's own. */
   color?: string;
-  /** An image's picture: a URL or a data: URL. */
+  /** An image's picture: a URL or a data: URL. A mesh's file (STL, OBJ, PLY, GLB, glTF), from the station's folder: the page asks for it with file.get, and `scale` takes its numbers to the scene's. */
   src?: string;
   /** A mesh's vertices: x, y, z each, in the entity's own frame (pos, rot and scale place it). Shape [n, 3], f32. */
   vertices?: NumberArray;
@@ -508,8 +519,9 @@ export type EntityPatch = {
   /** Factors on top of size. */
   scale?: Vec3;
   to?: Vec3;
+  /** A CSS colour. Absent on a mesh from a file (src): the file's own. */
   color?: string;
-  /** An image's picture: a URL or a data: URL. */
+  /** An image's picture: a URL or a data: URL. A mesh's file (STL, OBJ, PLY, GLB, glTF), from the station's folder: the page asks for it with file.get, and `scale` takes its numbers to the scene's. */
   src?: string;
   /** A mesh's vertices: x, y, z each, in the entity's own frame (pos, rot and scale place it). Shape [n, 3], f32. */
   vertices?: NumberArray;
@@ -818,6 +830,8 @@ export type ServerMsg =
     workspace?: boolean;
     /** Who this connection is among those who watch runs, as a run's by.person says it. Present: the station takes flow.watch. */
     person?: string;
+    /** The station answers file.get. */
+    files?: boolean;
   }
   | {
     type: "catalog";
@@ -946,7 +960,7 @@ export type ServerMsg =
       kind: "continuous" | "discrete" | "constant";
       /** discrete: its sample period, s */
       period?: number;
-      /** discrete: its hits' offset within the period, s (a block's own sample_offset; absent: 0) */
+      /** discrete: its first hit, s (a block's own sample_offset; absent: 0) */
       offset?: number;
     }>;
   }
@@ -1001,9 +1015,9 @@ export type ServerMsg =
     t: number;
     /** The latest scalar or text sample, or a whole numeric vector: on a Display, and on a Graph in a clock run (one trace per component). */
     v: number | string | number[];
-    /** Labels and units for a vector sample, in vector order. */
+    /** Labels and units for a vector sample, in vector order. With a number, one entry: the monitor computed it, so its unit is this one's, or none, and not its source's. */
     components?: VectorComponent[];
-    /** The monitor's input this sample came in by, for one with several (a scope's a, b…). Absent: in. */
+    /** The monitor's input this sample came in by, for one with several (a scope's a, b…). Absent: its one input. */
     port?: string;
     /** The run it is of, on a run that others may watch (flow.watch). */
     run?: string;
@@ -1096,6 +1110,17 @@ export type ServerMsg =
       /** `machine.done` with `ok` false: why, as the command said it; `engine.start_failed`: why it didn't start. */
       error?: string;
     };
+  }
+  | {
+    type: "file";
+    /** As file.get said it. */
+    name: string;
+    /** Where the piece begins in the file. */
+    at?: number;
+    /** The whole file's bytes. Another one than the piece before said: the file was written meanwhile. */
+    size?: number;
+    /** Why the page can't have the file, as a sentence about it ("it isn't in the station's folder"). */
+    error?: string;
   };
 
 /** Every message the UI sends. */
@@ -1145,6 +1170,15 @@ export type ClientMsg =
     flow: string;
     /** The same flow by another name (Save, Save as): this connection's run goes with it. */
     renamed?: boolean;
+    /** The run that the page shows of this flow, by its results' name (run.finished's results.spool): they are kept as long as it says so. */
+    results?: string;
+  }
+  | {
+    type: "file.get";
+    /** The file, from the station's folder, with /. */
+    name: string;
+    /** The first byte asked for: where the piece before ended. Absent: 0. */
+    at?: number;
   }
   | {
     type: "station.restart";

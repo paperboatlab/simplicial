@@ -3,14 +3,13 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include <paperboat/files/files.hpp>
 #include <paperboat/pbr/results.hpp>
 
 #include "paperboat/toolkit/number.hpp"
@@ -20,29 +19,33 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::string file_bytes(const fs::path& path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) throw SeriesFileError("cannot be read");
-  std::string bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-  if (in.bad()) throw SeriesFileError("cannot be read");
-  return bytes;
+constexpr int kDeepest = 64;  // folders in folders: a results file has a few
+
+// The files in `folder`, by their paths from the results file, `path` its own
+void add_parts(const files::Beneath& folder, const std::string& path, int deep, std::vector<std::string>& parts) {
+  using What = files::Beneath::What;
+  for (const auto& [name, what] : folder.list()) {
+    if (what == What::link) throw SeriesFileError("holds a symbolic link");
+    if (what == What::file) parts.push_back(path + name);
+    else if (what == What::folder && deep < kDeepest) add_parts(folder.in(name), path + name + "/", deep + 1, parts);
+    else throw SeriesFileError("is not a results file");  // a pipe or a device, which may never end
+  }
 }
 
 // What a results file is made of: its bytes, or a folder's manifest and then its other files in their names' order
-std::string source_bytes(const fs::path& file) {
-  if (!fs::is_directory(file)) return file_bytes(file);
-  std::vector<fs::path> parts;
-  for (const auto& entry : fs::recursive_directory_iterator(file)) {
-    if (entry.is_symlink()) throw SeriesFileError("holds a symbolic link");
-    if (entry.is_regular_file()) parts.push_back(entry.path().lexically_relative(file));
-    else if (!entry.is_directory())
-      throw SeriesFileError("is not a results file");  // a pipe or a device, which may never end
-  }
-  std::ranges::sort(parts, {}, [](const fs::path& p) { return p.generic_string(); });
-  std::string bytes = file_bytes(file / "manifest.toml");
+std::string source_bytes(const files::Beneath& file) try {
+  if (file.what() != files::Beneath::What::folder) return file.whole();
+  std::vector<std::string> parts;
+  add_parts(file, "", 0, parts);
+  std::ranges::sort(parts);
+  std::string bytes = file.in("manifest.toml").whole();
   for (const auto& part : parts)
-    if (part != "manifest.toml") bytes += file_bytes(file / part);
+    if (part != "manifest.toml") bytes += file.in(part).whole();
   return bytes;
+} catch (const files::Refused&) {
+  throw SeriesFileError("holds a symbolic link");
+} catch (const files::Error&) {
+  throw SeriesFileError("cannot be read");
 }
 
 // `file` with its links resolved: what is checked is what is opened
@@ -60,6 +63,7 @@ void stay_shared(const fs::path& file) {
   const fs::path shared = fs::canonical(root && *root ? fs::path(root) : fs::current_path(), ec);
   const fs::path inside = ec ? fs::path() : file.lexically_relative(shared);
   if (ec || inside.empty() || *inside.begin() == "..") throw SeriesFileError("is outside the shared folder");
+  files::no_links_in(shared);  // and it is opened beneath it, here and by the .pbr library
 }
 
 double number(const pbr::Datum& value) {
@@ -80,7 +84,8 @@ SeriesReader series_reader(std::function<void(const RunDataSource&)> report) {
     // a device or a pipe would be read without end
     if (!fs::is_regular_file(real) && !fs::is_regular_file(real / "manifest.toml"))
       throw SeriesFileError("is not a results file");
-    const std::string bytes = source_bytes(real);
+    const files::Beneath source = files::Beneath::to_read(real);
+    const std::string bytes = source_bytes(source);
     const pbr::Results results = pbr::Results::open(real);
     const pbr::Value* entry = results.signal(signal);
     if (!entry) throw std::runtime_error("has no such signal");
@@ -110,7 +115,7 @@ SeriesReader series_reader(std::function<void(const RunDataSource&)> report) {
     input.samples.hold = interpolation != "linear";
 
     // the samples are of the bytes hashed here, or the run says so
-    if (source_bytes(real) != bytes) throw SeriesFileError("changed while it was read");
+    if (source_bytes(source) != bytes) throw SeriesFileError("changed while it was read");
     if (report) report({.file = path, .bytes = bytes.size(), .sha256 = "sha256:" + pbr::sha256_hex(bytes)});
     return input;
   };
