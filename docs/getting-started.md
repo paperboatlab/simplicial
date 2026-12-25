@@ -4,13 +4,9 @@ Simplicial is the Paperboat app for control and simulation with block diagrams. 
 
 On this page you run a first flow, build a speed controller for a motor, make it faster and save it. It takes about 15 minutes.
 
-> [!note] Picture: simplicial-getting-started-window
-> **Shows:** the whole window with the motor flow of this page after its last run: the flow above, the Board with the Scope below, the Variables card at the right.
-> **State:** a folder `motor` with `motor-speed.psf` (beside this page) in it; that flow open, `kp` 0.4 and `ki` 0.8 set on the PID; the view **Commander**; run once with Ctrl R; the flow fitted into its panel; nothing selected; the pointer on the run controls, so that they are open.
-> **Labels:** 1 the menu bar, 2 the folder's name, 3 the switch Navigator, Commander, Lookout, 4 the Flow panel, 5 the Board panel, 6 the Variables card, 7 the run controls
-> **Crop:** the whole window.
-> **Alt:** The Simplicial window with a flow of five blocks above, a plot of a motor's speed below it, and the run controls at the foot.
-> **Caption:** The flow at the end of this page: a controller brings a motor to its speed.
+![The Simplicial window with a flow of five blocks above, a plot of a motor's speed below it, and the run controls at the foot.](shots/simplicial-getting-started-window-light.webp)
+
+*The flow at the end of this page: a controller brings a motor to its speed.*
 
 ## The Simplicial window
 

@@ -6,13 +6,9 @@ A flow is a block diagram that runs. Each *block* does one thing: it makes a sig
 
 There are two kinds of flow. In a **signal flow** every block computes at every step, as in Simulink: use it for controllers, filters and plants. In a **step flow** a path goes from block to block, and each block keeps it until its work is done: use it for a sequence, such as fill, wait and empty. One flow can hold both. When it grows, put blocks that belong together in a group, and save a group you use again as a subsystem file.
 
-> [!note] Picture: simplicial-write-flow
-> **Shows:** the canvas with the motor flow, two of its blocks selected, and the bar above them.
-> **State:** `motor-speed.psf` (beside [[getting-started]]) open in the view Navigator; the PID unfolded so that its settings show; the Sum and the PID selected with Ctrl and a drag.
-> **Labels:** 1 a block, 2 a wire, 3 the params of a block, 4 the bar of the selection
-> **Crop:** the Flow panel.
-> **Alt:** A flow of five blocks on the canvas with two blocks selected and a small bar above them.
-> **Caption:** A flow: a block (1), a wire (2), a block unfolded to show its params (3), and the bar for what you selected (4).
+![A flow of five blocks on the canvas with two blocks selected and a small bar above them.](../../shots/simplicial-write-flow-light.webp)
+
+*A flow: a block (1), a wire (2), a block unfolded to show its params (3), and the bar for what you selected (4).*
 
 ## Topics
 

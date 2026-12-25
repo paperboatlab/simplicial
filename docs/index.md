@@ -4,12 +4,9 @@ Control and simulation with block diagrams: the flow, what it controls and the r
 
 A *flow* is a block diagram that runs: blocks for signals, controllers, filters and plots, joined by wires. It runs on a *station*, the program that brings the blocks and the thing you work on: a cart with a pole, a tank, a robot, a camera. Stations come with the examples and with packages. You can also write one in Python, Julia or C++, or make one from a model in [Articula](pb:articula/index). While a flow runs you see the station move and its signals on plots. What you keep goes on to the other apps: [Julix](pb:julix/index) reads the results, and a [Malachite](pb:malachite/index) note shows them.
 
-> [!note] Picture: simplicial-overview-window
-> **Shows:** the example 02 Cart-Pole after a run: the cart and its pole in 3D, the flow that balances it, and the Board with the plots.
-> **State:** the example 02 Cart-Pole opened, its station started; the view **Commander**; run once; the replay paused at about 1 s, with the pole leaning.
-> **Crop:** the whole window.
-> **Alt:** Simplicial with a cart and its pole in 3D at the left, a block diagram at the right and plots below.
-> **Caption:** The example Cart-Pole: the station at the left, the flow that keeps the pole upright, and the Board with its plots.
+![Simplicial with a cart and its pole in 3D at the left, a block diagram at the right and plots below.](shots/simplicial-overview-window-light.webp)
+
+*The example Cart-Pole: the station at the left, the flow that keeps the pole upright, and the Board with its plots.*
 
 ## Topics
 
@@ -25,8 +22,9 @@ A *flow* is a block diagram that runs: blocks for signals, controllers, filters 
 
 ## Featured examples
 
-| **[[tutorials/closed-loop-control\|Tune a motor controller]]** | **[[tutorials/python-tank-station\|Make a tank station in Python]]** | **[[tutorials/filling-sequence\|Run a filling sequence]]** |
+| ![A control loop of nine blocks, and two plots: a motor's speed that reaches 100 without overshoot, and its voltage.](shots/simplicial-closed-loop-control-board-light.webp) | ![A water tank in 3D, a flow with a PID and a block called Tank, and a plot in which the level reaches 0.6.](shots/simplicial-python-tank-station-flow-light.webp) | ![A step flow with the block Pour outlined, and a Board with a button, a lamp and a plot that climbs in steps.](shots/simplicial-filling-sequence-result-light.webp) |
 | --- | --- | --- |
+| **[[tutorials/closed-loop-control\|Tune a motor controller]]** | **[[tutorials/python-tank-station\|Make a tank station in Python]]** | **[[tutorials/filling-sequence\|Run a filling sequence]]** |
 | Make a motor fast and calm with the voltage its battery has, and let it hold its speed under a load. | Write a water tank of your own, with a picture in 3D, and control its level. | Fill bottles portion by portion, one bottle for each press of a button. |
 
 [[tutorials/index|Tutorials and examples]] has all of them, with the ten examples that come with Paperboat: a cart that balances a pole, a robot, a wind tunnel, a synthesizer and more.

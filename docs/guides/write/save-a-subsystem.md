@@ -2,13 +2,9 @@
 
 Save a subsystem as a file, and you can place it in any flow, as often as you like. Each copy has its own values, and all of them follow the file when you improve it.
 
-> [!note] Picture: simplicial-save-a-subsystem-two-motors
-> **Shows:** a flow with two copies of one subsystem, each with its own values.
-> **State:** `two-motors.psf` (beside this page, with `speed-controller.pss`) in Navigator; the whole flow fitted into view; nothing selected; the minimap switched off.
-> **Labels:** 1 the left controller, 2 the right controller
-> **Crop:** the Flow panel.
-> **Alt:** A Step feeds two blocks called Speed controller, left and right, each with three values, each in front of its own motor.
-> **Caption:** One controller, used twice. The left motor (1) turns at 20 rad/s for each volt, the right one (2) at 15, so their gains differ.
+![A Step feeds two blocks called Speed controller, left and right, each with three values, each in front of its own motor.](../../shots/simplicial-save-a-subsystem-two-motors-light.webp)
+
+*One controller, used twice. The left motor (1) turns at 20 rad/s for each volt, the right one (2) at 15, so their gains differ.*
 
 The two motors of this flow need different gains, but the controller is the same. It comes from the subsystem *Speed controller* that [[guides/write/group-blocks|Group blocks]] makes.
 
@@ -20,14 +16,9 @@ A subsystem hides the params of its blocks. Decide which of them its user should
 2. At the left, tick **kp**, **ki** and **u_max** of the PID.
 3. In the table at the right, give each a label, and a unit where it has one.
 
-> [!note] Picture: simplicial-save-a-subsystem-parameters
-> **Shows:** the dialog with the parameters of a subsystem.
-> **State:** `motor-subsystem.psf` (beside this page); the parameters of Speed controller open; `kp`, `ki` and `u_max` ticked at the left; labels *Proportional gain*, *Integral gain*, *Largest voltage*, default of `u_max` 24, unit V, Min 0 for all three; the path `speed-controller.pss` at the bottom.
-> **Labels:** 1 the params inside, 2 the subsystem's parameters, 3 the file
-> **Place:** here. Also in reference/interface.md, section *Parameters of a subsystem*, with the same caption.
-> **Crop:** the dialog.
-> **Alt:** A dialog with a list of params at the left and a table of three parameters at the right.
-> **Caption:** Tick a param inside the subsystem (1) to make it one of its parameters (2), then save the subsystem to a file (3).
+![A dialog with a list of params at the left and a table of three parameters at the right.](../../shots/simplicial-save-a-subsystem-parameters-light.webp)
+
+*Tick a param inside the subsystem (1) to make it one of its parameters (2), then save the subsystem to a file (3).*
 
 The ticked params now stand on the block itself, with their labels. Inside, the PID reads its gains from there.
 

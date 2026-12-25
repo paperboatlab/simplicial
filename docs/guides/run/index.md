@@ -6,13 +6,9 @@ A run takes the flow through time. At each step of its clock every block compute
 
 The run settings say how long a run lasts, how large its steps are and which solver computes them. The defaults suit most flows: ten seconds, steps of 0.01 s, a fourth-order Runge–Kutta method. The blocks you can use come in *toolkits*. Ten are built in, and more can be installed.
 
-> [!note] Picture: simplicial-run-running
-> **Shows:** the run controls, open, while a run goes at the speed of a clock.
-> **State:** `motor-speed.psf` with a length of 60 s and the speed 1×; running for about 12 s; the pointer on the run controls.
-> **Labels:** 1 Stop, 2 the time so far, 3 the speed, 4 the solver
-> **Crop:** the run controls and a little of the canvas above them.
-> **Alt:** The run controls with a Stop key, the time 12 s, the speed 1× and the solver RK4.
-> **Caption:** The run controls at the foot of the window: stop the run (1), see its time (2) and speed (3), and open its settings (4).
+![The run controls with a Stop key, the time 12 s, the speed 1× and the solver RK4.](../../shots/simplicial-run-running-light.webp)
+
+*The run controls at the foot of the window: stop the run (1), see its time (2) and speed (3), and open its settings (4).*
 
 ## Topics
 

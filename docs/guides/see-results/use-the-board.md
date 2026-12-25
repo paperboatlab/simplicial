@@ -2,12 +2,9 @@
 
 The Board shows the instruments of a flow: its plots, numbers and lamps, and the switches you work during a run. Simplicial lines them up by itself. You can arrange them so that they read like the panel of a machine, with frames, headings and notes, and the flow keeps this layout in its file.
 
-> [!note] Picture: simplicial-use-the-board-run
-> **Shows:** the Board of a room with a heater, during a run.
-> **State:** `heater.psf` (beside this page), running; the switch turned on after about 3 s and off again when the lamp lit; the run at about 20 s; Navigator on the Board.
-> **Crop:** the Board panel down to the foot of the graph.
-> **Alt:** A Board with a frame called Heater round a switch, a lamp and a number, a note below them, and a large curve beside them.
-> **Caption:** The Board of this page's flow. You work the heater with the switch and watch the temperature.
+![A Board with a frame called Heater round a switch, a lamp and a number, a note below them, and a large curve beside them.](../../shots/simplicial-use-the-board-run-light.webp)
+
+*The Board of this page's flow. You work the heater with the switch and watch the temperature.*
 
 ## Put instruments on the Board
 
@@ -35,14 +32,9 @@ The keyboard can work the switch too. Write the name of a key, for example `h`, 
 
 Press **Arrange** at the top right of the Board, or choose {menu}`View > Arrange the Board`. The cells of the Board appear, six in a row.
 
-> [!note] Picture: simplicial-use-the-board-arrange
-> **Shows:** the Board while you arrange it.
-> **State:** `heater.psf` after a run of about 15 s in which the switch was on for some seconds; **Arrange** pressed.
-> **Labels:** 1 the sizes of an instrument, 2 the corner you drag, 3 what you can add, 4 Done
-> **Place:** here. Also in reference/interface.md, section *Board*, with the same caption.
-> **Crop:** the Board panel down to the second row of empty cells.
-> **Alt:** The Board with a grid behind its instruments, a bar of things to add, and the key Done.
-> **Caption:** While you arrange, each instrument shows its sizes.
+![The Board with a grid behind its instruments, a bar of things to add, and the key Done.](../../shots/simplicial-use-the-board-arrange-light.webp)
+
+*While you arrange, each instrument shows its sizes.*
 
 - To move an instrument, drag it to another cell, or click it and press the arrow keys.
 - To change its size, choose **S** for one cell, **M** for two side by side, **L** for a square of four or **XL** for a square of nine.

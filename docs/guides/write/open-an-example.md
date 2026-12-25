@@ -2,13 +2,9 @@
 
 Simplicial comes with ten finished flows, from a room thermostat to the pantograph of a train. Open one to see how something is done, or to start your own work from it. An example is read-only: you can run it and look into every block, and nothing you do changes it.
 
-> [!note] Picture: simplicial-open-an-example-banner
-> **Shows:** an example's window: the flow, and the line above it that says it can't be changed.
-> **State:** the example 02 Cart-Pole opened with Ctrl K from a window on the folder `~/flows`, its station started, run once; the Flow page in Navigator.
-> **Labels:** 1 the line of an example, 2 Copy to ~/flows
-> **Crop:** the Flow panel with the line above it.
-> **Alt:** A flow of seven blocks with a line above it: This example is read-only. Copy it to make changes.
-> **Caption:** An example runs like any flow, but can't be changed (1). The key on its line makes a copy that can (2).
+![A flow of seven blocks with a line above it: This example is read-only. Copy it to make changes.](../../shots/simplicial-open-an-example-banner-light.webp)
+
+*An example runs like any flow, but can't be changed (1). The key on its line makes a copy that can (2).*
 
 ## Run an example
 

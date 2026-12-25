@@ -150,6 +150,10 @@ camera = { eye = [1.6, 1.3, 2.2], target = [0, 0.45, 0] }
 
 Start the station with `paperboat run tank`, choose **tank** in the window and press {kbd}`Ctrl R`. The water rises quickly at first, then slower and slower. After two minutes it stands at 0.81 m, where as much runs out as comes in.
 
+![A water tank in 3D at the left, and at the right a flow with the blocks Valve and Tank.](../../shots/simplicial-stations-tank-light.webp)
+
+*A station written in Python: it draws a water tank (1) and adds a block for it to the flow (2).*
+
 Now set the Constant to `0.4` and run again. Half the water gives a quarter of the level, 0.20 m, because the outflow grows with the square root of the level:
 
 ![[guides/stations/fill.csv]]

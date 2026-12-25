@@ -2,13 +2,6 @@
 
 Several people can work on the same flows at once, each in a browser of their own. One of them, the *host*, shares a [hub](pb:paperboat/concepts/hubs), a project folder that Paperboat keeps. The others are its *guests*. They install nothing, because the flows run on the host's computer, and everybody sees the same curves.
 
-> [!note] Picture: simplicial-work-in-a-shared-hub-run
-> **Shows:** the run controls while somebody else's run goes on.
-> **State:** the hub **Furuta Lab**, shared with `paperboat share`; two browsers signed in to the shared address, as **Mei** and as **Tomas**, both with `flows/motor-speed.psf` open; in both windows the length of the run set to 60 s; Tomas has pressed Run at the speed 1× about 20 s ago; Mei's browser in Commander, with the run controls open.
-> **Labels:** 1 the curves of the run, 2 whose run it is
-> **Crop:** the Board with the Scope and the run controls below it.
-> **Alt:** A Scope with two curves that are still growing. On the time line of the run controls is a disc with the letter T.
-> **Caption:** Mei watches the run that Tomas started. His disc moves along the time line (2) while the curves grow (1).
 
 ## Come together
 

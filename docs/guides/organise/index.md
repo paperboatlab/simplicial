@@ -6,14 +6,9 @@ A flow is a file with the ending `.psf`. It doesn't hold its station: it holds t
 
 You work in a *folder*, or in a *hub*. A hub is a folder that the Paperboat apps share: notes, scripts, models and flows lie side by side, and you can let other people in. With no flow open, the window shows the *station page*: the station you are on, the flows made on it, and what you opened last.
 
-> [!note] Picture: simplicial-organise-open
-> **Shows:** the dialog of Open file… in a hub, with the flows listed under their stations.
-> **State:** the hub **Furuta Lab** with `stations/cart-pole.pst` (example 02 with the name `cart-pole` in `station.toml` and `main.cpp`, packed) and two flows on it (`flows/balance.psf`, `flows/swing-up.psf`), `stations/tank.pst` (the tank of the tutorial, packed) with one flow (`flows/fill.psf`), and `flows/motor-speed.psf`, a flow on the scratchpad; Ctrl O pressed; **By station** chosen; `balance.psf` picked.
-> **Labels:** 1 a station, 2 its flows, 3 By station and Folders
-> **Place:** here. Also in guides/organise/work-in-a-hub.md, section *Find a flow by its station*, after its first paragraph, with the same caption.
-> **Crop:** the dialog.
-> **Alt:** A list with two stations, their flows below them, and a flow with no station.
-> **Caption:** In a hub, **Open file…** lists each station (1) with the flows made on it (2). **Folders** (3) shows the files where they lie.
+![A list with two stations, their flows below them, and a flow with no station.](../../shots/simplicial-organise-open-light.webp)
+
+*In a hub, **Open file…** lists each station (1) with the flows made on it (2). **Folders** (3) shows the files where they lie.*
 
 ## Topics
 

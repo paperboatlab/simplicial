@@ -6,12 +6,9 @@ A station is a program, and a program can do anything your account can do. This 
 
 You open a flow to look at it. If its station started at once, looking at a flow from somebody else would already run their code on your computer. So a flow opens, and its blocks show, but a station that Simplicial doesn't know yet stays off. The window says so and has the key **Start station**. {kbd}`Ctrl R` starts the station too, and then runs the flow. When you open the folder of such a station, a notification says that it waits, and has the same key.
 
-> [!note] Picture: simplicial-trust-and-starting-stations-wait
-> **Shows:** the window of a station that waits.
-> **State:** a folder with a station `tank` made with `paperboat new tank --python` in another home, so that you never started it; the station opened in Simplicial.
-> **Crop:** the middle of the window.
-> **Alt:** A page that says This station waits for you to start it, with the key Start station.
-> **Caption:** A station with code that you never started here waits until you say so.
+![A page that says This station waits for you to start it, with the key Start station.](../shots/simplicial-trust-and-starting-stations-wait-light.webp)
+
+*A station with code that you never started here waits until you say so.*
 
 Your start is the answer to one question: do you trust this code? Simplicial remembers it, together with a fingerprint of the station's files. From then on the station starts by itself, as long as nothing in it changed.
 

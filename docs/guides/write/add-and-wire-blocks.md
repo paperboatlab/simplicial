@@ -16,14 +16,9 @@ For a value of your own, type `number`, `text`, `matrix` or `boolean`. Each of t
 
 To look through all the blocks, press **Add block** at the top of the Flow. The **Block library** has a card for each one, sorted by *toolkit*, a set of blocks on one subject. Press {kbd}`Enter` to add the chosen block, or drag its card onto the canvas.
 
-> [!note] Picture: simplicial-add-and-wire-blocks-library
-> **Shows:** the Block library with a search for a word that stands in the descriptions.
-> **State:** `motor-open-loop.psf` (beside this page) open; **Add block** pressed; `minimum` typed in the search field; **All** chosen at the left; the Saturation chosen.
-> **Labels:** 1 the toolkits, 2 the search, 3 a block with its ports
-> **Place:** here. Also in reference/interface.md, section *Block library*, with the same caption.
-> **Crop:** the dialog.
-> **Alt:** The Block library with a list of toolkits, a search field and the cards of the blocks found.
-> **Caption:** The Block library: the toolkits (1), the search (2) and a card with what the block does and its ports (3).
+![The Block library with a list of toolkits, a search field and the cards of the blocks found.](../../shots/simplicial-add-and-wire-blocks-library-light.webp)
+
+*The Block library: the toolkits (1), the search (2) and a card with what the block does and its ports (3).*
 
 The toolkits under *Not installed* are shown with the number of blocks they would add. [[guides/run/install-toolkits|Install a toolkit]] tells how to get one.
 
@@ -43,13 +38,9 @@ A param also takes the name of a [[guides/write/use-variables|variable]], or a f
 
 Drag from an output, the circle at the right edge of a block, to an input at the left edge of another. The input you are about to join grows and shows its name, and the inputs that can't take the wire turn pale. Let go near it, and the wire snaps to it. Wire the Step to the Transfer function, and the Transfer function to the lower input of the Scope.
 
-> [!note] Picture: simplicial-add-and-wire-blocks-wire
-> **Shows:** a wire being drawn from the output of the Transfer function to the lower input of the Scope.
-> **State:** `motor-open-loop.psf` without the wire between the Transfer function and the Scope; the mouse button held down after a drag from the output, the pointer on the input `b` of the Scope.
-> **Labels:** 1 the output you drag from, 2 the input that takes the wire
-> **Crop:** the two blocks.
-> **Alt:** Two blocks with a dashed wire from the one to the other, and the second input of the Scope enlarged.
-> **Caption:** Drag from an output (1) to an input (2). The input grows when the wire will join it.
+![Two blocks with a dashed wire from the one to the other, and the second input of the Scope enlarged.](../../shots/simplicial-add-and-wire-blocks-wire-light.webp)
+
+*Drag from an output (1) to an input (2). The input grows when the wire will join it.*
 
 One output can feed many inputs. To plot the voltage too, pull a branch out of the wire that carries it: hold {kbd}`Ctrl` and drag from the wire to the upper input of the Scope. The right mouse button does the same without a key. The two wires share one line up to a dot, where they part.
 

@@ -19,13 +19,9 @@ One block takes their place. Every wire that crossed into the group or out of it
 
 Double-click the subsystem to go inside.
 
-> [!note] Picture: simplicial-group-blocks-open
-> **Shows:** the inside of a subsystem: its blocks, its In and Out, and the way back above the canvas.
-> **State:** `motor-subsystem.psf` (beside this page) in Navigator; the subsystem Speed controller opened with a double click.
-> **Labels:** 1 the way back, 2 an In, 3 an Out
-> **Crop:** the Flow panel.
-> **Alt:** The canvas inside a subsystem with a Sum and a PID between the ports Wanted, Measured and Voltage.
-> **Caption:** Inside the subsystem. The path at the top left leads back (1). Each In (2) and Out (3) is a port of the block outside.
+![The canvas inside a subsystem with a Sum and a PID between the ports Wanted, Measured and Voltage.](../../shots/simplicial-group-blocks-open-light.webp)
+
+*Inside the subsystem. The path at the top left leads back (1). Each In (2) and Out (3) is a port of the block outside.*
 
 The path at the top left says where you are, *Flow › Subsystem*. Click the last word of it to give the subsystem a name, for example *Speed controller*.
 

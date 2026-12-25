@@ -29,13 +29,9 @@ In the second flow, a [[reference/blocks/base/from_series|From series]] block re
 2. Type `speed.pbr` into **file**. The card lists the signals of the file.
 3. Click the signal `speed`.
 
-> [!note] Picture: simplicial-record-and-play-signals-card
-> **Shows:** the card of a From series block with the signals of its file and a plot of the one chosen.
-> **State:** `play-speed.psf` with `speed.pbr` (both beside this page) in one folder, the flow open and zoomed in on the From series block; the block double-clicked, so that its card is open with the signal `speed` chosen.
-> **Labels:** 1 the file, 2 the signals in it, 3 a plot of the signal
-> **Crop:** the card.
-> **Alt:** The card of a From series block with a list of signals and a small curve.
-> **Caption:** The card shows what is in the file, so you can check that you have the right signal.
+![The card of a From series block with a list of signals and a small curve.](../../shots/simplicial-record-and-play-signals-card-light.webp)
+
+*The card shows what is in the file, so you can check that you have the right signal.*
 
 The Transfer function below it is the simple model: one block that stands for the whole control loop, with 40 above the line and s² + 10 s + 40 below. Both signals go to a Scope. Run the flow, and you see one curve, because the second lies exactly on the first: for this step, the motor and its controller behave like this one block.
 

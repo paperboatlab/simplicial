@@ -2,14 +2,9 @@
 
 A results file keeps the signals of a run, and with them everything that led to them: the flow as it ran, its variables and its run settings. Save one when you want to compare a run with a later one, work on the numbers in another program, or play a signal back into a flow. The file ends in `.pbr`, and other apps and programs can read it, too.
 
-> [!note] Picture: simplicial-save-results
-> **Shows:** the Save results dialog with every monitor chosen.
-> **State:** `motor-speed.psf` (beside [[getting-started]]) in a folder called `flows`, run once; {menu}`Run > Save results…` open; the name `runs/motor-speed.pbr` as it is offered.
-> **Labels:** 1 the name of the file, 2 the signals it holds, 3 the variables, 4 what every file carries
-> **Place:** here. Also in reference/interface.md, section *Save results*, with the same caption.
-> **Crop:** the dialog.
-> **Alt:** A dialog with the name of a file, switches for what it holds, and the key Save.
-> **Caption:** Simplicial suggests the folder `runs` and the name of the flow.
+![A dialog with the name of a file, switches for what it holds, and the key Save.](../../shots/simplicial-save-results-light.webp)
+
+*Simplicial suggests the folder `runs` and the name of the flow.*
 
 ## Save a run
 

@@ -2,14 +2,9 @@
 
 A run computes what a flow does over time, as fast as your computer can. Afterwards you play it back at any speed, stop where something interesting happens, and read every signal at that moment. This page uses the motor of [[getting-started|Getting started]].
 
-> [!note] Picture: simplicial-run-and-replay-controls
-> **Shows:** the run controls, open, after a run, with the replay paused.
-> **State:** `motor-speed.psf` (beside [[getting-started]]) run once; the replay paused at 1.8 s of 10 s; the pointer on the run controls.
-> **Labels:** 1 Run, 2 the replay key, 3 the line of the replay, 4 the replay's speed, 5 the solver and the clock step, 6 the ⋮ menu
-> **Place:** here. Also in reference/interface.md, section *Run controls*, with the same caption.
-> **Crop:** the run controls and a little of the canvas above them.
-> **Alt:** The run controls after a run, with the replay at 1.8 s.
-> **Caption:** The run controls stand at the foot of the window. After a run they play it back.
+![The run controls after a run, with the replay at 1.8 s.](../../shots/simplicial-run-and-replay-controls-light.webp)
+
+*The run controls stand at the foot of the window. After a run they play it back.*
 
 ## Run a flow
 

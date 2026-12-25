@@ -8,13 +8,9 @@ The window of Simplicial, part by part, and then its dialogs. {kbd}`F1` opens th
 
 Much of the window is the same in every Paperboat app. The [Paperboat guide](pb:paperboat/reference/interface) describes those parts in full. Here they are short, with what Simplicial adds.
 
-> [!note] Picture: simplicial-interface-window
-> **Shows:** the whole window with all its parts.
-> **State:** the hub **Furuta Lab** with `stations/cart-pole.pst` and `flows/balance.psf` as on the page *Use the station page*; `balance.psf` open; the view **Commander**; run once; the run controls open; nothing selected.
-> **Labels:** 1 the menus, 2 the folder or hub, 3 the views, 4 the Console key, 5 the notifications, 6 the panels key, 7 the Station, 8 the Flow, 9 the Board, 10 the Variables, 11 the run controls
-> **Crop:** the whole window.
-> **Alt:** The Simplicial window with a cart-pole in 3D, its flow beside it, two plots below, and numbers at the parts.
-> **Caption:** The parts of the window in the view **Commander**. The sections below describe each of them.
+![The Simplicial window with a cart-pole in 3D, its flow beside it, two plots below, and numbers at the parts.](../shots/simplicial-interface-window-light.webp)
+
+*The parts of the window in the view **Commander**. The sections below describe each of them.*
 
 ## The bar
 
@@ -55,6 +51,10 @@ The three keys at the left edge in **Navigator**: **Station** ({kbd}`Alt 1`), **
 
 The page you see while no flow is open. It describes the [[concepts/flows-and-stations|station]] of the window and lists what you can open. {menu}`File > Close file` brings you here.
 
+![A page with the name cart-pole, its block and signals at the left, and a list of two flows at the right.](../shots/simplicial-use-the-station-page-page-light.webp)
+
+*The station page of a cart-pole: what it brings (4), and the flows made on it (5).*
+
 | Part | What it does |
 | --- | --- |
 | The name at the top | The station, its version, and the package it came from |
@@ -72,6 +72,10 @@ Task: [[guides/organise/use-the-station-page|Use the station page]].
 ## Station
 
 The machine that the flow works on, in 3D or as a graph of its objects.
+
+![A cart with a pole on a rail in a 3D scene, and the run controls with the replay at 1.6 s.](../shots/simplicial-watch-the-station-3d-light.webp)
+
+*The cart at 1.6 s of the run, farthest from the middle of its rail.*
 
 | Part | What it does |
 | --- | --- |
@@ -103,13 +107,9 @@ The plate above two or more selected things has **Comment**, **Group** and **Del
 
 Most blocks are small plates with a picture. A double-click opens the card of the block over the plate, and {kbd}`Esc` closes it.
 
-> [!note] Picture: simplicial-interface-block-card
-> **Shows:** the card of a block, open over its plate.
-> **State:** `tune-live.psf` (beside [[guides/write/use-variables]]) open; `kp` of the PID bound to the variable `kp`; the PID double-clicked, so that its card stands open; the name `kp` in the param clicked, so that the line with **Show** and **Unbind** is there.
-> **Labels:** 1 the note, 2 the kind of the block, 3 unfold, 4 a param, 5 a param that takes a variable
-> **Crop:** the PID and its card.
-> **Alt:** The card of a PID with its params, one of them with the name of a variable.
-> **Caption:** The card of a PID. Its `kp` takes the value of a variable (5).
+![The card of a PID with its params, one of them with the name of a variable.](../shots/simplicial-interface-block-card-light.webp)
+
+*The card of a PID. Its `kp` takes the value of a variable (5).*
 
 | Part | What it does |
 | --- | --- |
@@ -123,6 +123,10 @@ Most blocks are small plates with a picture. A double-click opens the card of th
 
 The instruments of the flow: its plots, numbers, lamps and switches. A block such as a [[reference/blocks/board/scope|Scope]] puts its instrument here.
 
+![The Board with a grid behind its instruments, a bar of things to add, and the key Done.](../shots/simplicial-use-the-board-arrange-light.webp)
+
+*While you arrange, each instrument shows its sizes.*
+
 | Part | What it does |
 | --- | --- |
 | **Arrange**, **Done** | Lets you move and size the instruments, and add frames, texts and tabs |
@@ -134,6 +138,10 @@ Tasks: [[guides/see-results/use-the-board|Arrange the Board]], [[guides/see-resu
 ## Variables
 
 The named values of the flow, at the right of the window. {kbd}`Ctrl Alt B` shows and hides the card. The Station and the Flow share it.
+
+![The Variables card with kp and ki, and a PID whose params show their names.](../shots/simplicial-use-variables-card-light.webp)
+
+*Two params of the PID take their values from variables. `ki` is a formula, so it follows `kp`.*
 
 | Part | What it does |
 | --- | --- |
@@ -154,6 +162,10 @@ Task: [[guides/write/use-variables|Use variables]].
 ## Run controls
 
 They start and stop a run and play it back. They stand at the foot of the window, folded to one line that says how the run is: *Run*, the time it has reached, a tick with the time at which it ended, or *failed*. Point at them, or press {kbd}`Ctrl .`, and they open.
+
+![The run controls after a run, with the replay at 1.8 s.](../shots/simplicial-run-and-replay-controls-light.webp)
+
+*The run controls stand at the foot of the window. After a run they play it back.*
 
 | Part | What it does |
 | --- | --- |
@@ -185,6 +197,10 @@ Click the name of a block at the start of a line to see the block on the Flow. *
 
 The folder or hub as a tree, over the canvas. {kbd}`Ctrl Shift E` opens it. A click opens a flow or a station, and shows a file of another app. {kbd}`Ctrl` and {kbd}`Shift` with a click choose several files.
 
+![A tree of files over the canvas, with four flows in the folder flows.](../shots/simplicial-manage-files-tree-light.webp)
+
+***Show files** lists what is in the folder or hub. The open flow is marked (3).*
+
 A right click on a file has **Open**, **Make a package from these…** and **Move to trash**. The menu {menu}`⋮` at the top closes all folders, takes back what you deleted, and opens the **[[guides/organise/manage-files#get-back-what-you-deleted|Trash]]**.
 
 Task: [[guides/organise/manage-files|Manage files]].
@@ -213,6 +229,10 @@ Under **Not installed** stand up to three things that you could get: a block of 
 
 Every block that the station offers, each as a card with its name, what it does, and its inputs and outputs. **Add block** on the Flow opens it.
 
+![The Block library with a list of toolkits, a search field and the cards of the blocks found.](../shots/simplicial-add-and-wire-blocks-library-light.webp)
+
+*The Block library: the toolkits (1), the search (2) and a card with what the block does and its ports (3).*
+
 | Part | What it does |
 | --- | --- |
 | The list at the left | **All**, or one toolkit: **Built in**, the ones of the station, the ones you installed, and the subsystems that came with packages |
@@ -226,6 +246,10 @@ Every block that the station offers, each as a card with its name, what it does,
 ## Parameters of a subsystem
 
 Here you decide which params of the blocks inside a subsystem or a story appear on its card. **params** on the card opens the dialog.
+
+![A dialog with a list of params at the left and a table of three parameters at the right.](../shots/simplicial-save-a-subsystem-parameters-light.webp)
+
+*Tick a param inside the subsystem (1) to make it one of its parameters (2), then save the subsystem to a file (3).*
 
 | Part | What it does |
 | --- | --- |
@@ -254,13 +278,25 @@ A card over the Flow after you placed a subsystem whose toolkits you don't have,
 
 How long the next run takes, how often the blocks run, and which solver computes them. {menu}`Run > Run settings…` opens the dialog, and so does the solver in the run controls. Every setting stands in [[reference/run-settings|Run settings]]. Task: [[guides/run/change-run-settings|Change the run settings]].
 
+![The Run settings with the sections Time, Output and Solver.](../shots/simplicial-change-run-settings-dialog-light.webp)
+
+*The solver decides which rows stand below it: RK45 takes tolerances, RK4 a number of sub-steps.*
+
 ## Save results
 
 The dialog writes the last run into a results file, `.pbr`. {kbd}`Ctrl Alt S` opens it, and [[guides/see-results/save-results|Save results to a file]] explains its rows.
 
+![A dialog with the name of a file, switches for what it holds, and the key Save.](../shots/simplicial-save-results-light.webp)
+
+*Simplicial suggests the folder `runs` and the name of the flow.*
+
 ## Toolkits
 
 This window gets you more blocks, and removes them. {menu}`Run > Toolkits…` opens it.
+
+![The Toolkits window with the toolkit optimization and the key Restart station.](../shots/simplicial-install-toolkits-window-light.webp)
+
+*Installed toolkits have their version beside them, and a key that updates them when a newer one is out.*
 
 | Part | What it does |
 | --- | --- |
@@ -347,6 +383,10 @@ In a browser tab, a page can't open the dialog of your system. **Open folder…*
 
 The dialog makes one file of several, for others to install. Choose the files in [Show files](#show-files), then **Make a package from these…** in the menu of the right click. Task: [[guides/share/make-a-package|Make a package]].
 
+![The dialog Make a package with the name lab-blocks, two subsystem files, what they become, the toolkit control, a licence and a place.](../shots/simplicial-make-a-package-dialog-light.webp)
+
+*Two files become two subsystems (1). One of them needs the toolkit `control` (2). The package goes into the hub (3).*
+
 ## Switch app
 
 {kbd}`Alt A` lists the other apps that run on this folder or hub, and the files opened last in it. [Switch app](pb:paperboat/reference/interface#switch-app) in the Paperboat guide describes it, and [[with-other-apps|Work with other apps]] says what they are good for.
@@ -358,6 +398,10 @@ This question comes before a changed flow is closed or replaced. **Save** writes
 ## A flow and its station
 
 This question comes when you open a flow and its station is another one than the window's, can't be found, or isn't what the flow expects. It says what the matter is, and its keys are the ways on. [[guides/organise/open-a-flow-on-its-station|Open a flow on its station]] goes through them.
+
+![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and three buttons.](../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
+
+*Simplicial says where it looked (1). Point to the station yourself (2), or look at the flow without it (3).*
 
 ## Changes that don't fit
 

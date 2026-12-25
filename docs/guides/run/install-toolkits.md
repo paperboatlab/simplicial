@@ -38,14 +38,9 @@ A station loads its blocks when it starts, so it has to start again:
 
 {menu}`Run > Toolkits…` lists the toolkits you have, with their versions:
 
-> [!note] Picture: simplicial-install-toolkits-window
-> **Shows:** the Toolkits window with one toolkit installed.
-> **State:** `motor-speed.psf` (beside [[getting-started]]) open; the package optimization installed; {menu}`Run > Toolkits…` open on the page Installed.
-> **Labels:** 1 the pages Installed and Add toolkits, 2 an installed toolkit, 3 Restart station
-> **Place:** here. Also in reference/interface.md, section *Toolkits*, with the same caption.
-> **Crop:** the dialog.
-> **Alt:** The Toolkits window with the toolkit optimization and the key Restart station.
-> **Caption:** Installed toolkits have their version beside them, and a key that updates them when a newer one is out.
+![The Toolkits window with the toolkit optimization and the key Restart station.](../../shots/simplicial-install-toolkits-window-light.webp)
+
+*Installed toolkits have their version beside them, and a key that updates them when a newer one is out.*
 
 ## Toolkits that are built on your computer
 

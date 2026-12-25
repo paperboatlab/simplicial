@@ -128,13 +128,9 @@ The line gets the name of the block in front. `level` is `"info"`, `"warn"` or `
 
 A definition is a dictionary: `{"label": "Tank"}` in Python, `Dict("label" => "Tank")` in Julia. What it says of a block, people see on the card:
 
-> [!note] Picture: simplicial-python-julia-api-card
-> **Shows:** the card of the block Float switch, large
-> **State:** a station with the code under *register* (Python), and in its starting flow one block `float_switch`; the Flow open, zoomed in on the block, nothing selected
-> **Labels:** 1 the label, 2 the input with its unit, 3 the output, 4 the params with their defaults and units
-> **Crop:** the card alone, 2:1
-> **Alt:** The card of a block called Float switch, with the input level in m at the left, the output pump at the right, and the params low 0.3 m and high 0.5 m below
-> **Caption:** The card of the float switch: its `label` (1), `inputs` (2), `outputs` (3) and `params` (4).
+![The card of a block called Float switch, with the input level in m at the left, the output pump at the right, and the params low 0.3 m and high 0.5 m below](../shots/simplicial-python-julia-api-card-light.webp)
+
+*The card of the float switch: its `label` (1), `inputs` (2), `outputs` (3) and `params` (4).*
 
 These keys are for every kind of type:
 
@@ -646,13 +642,9 @@ class Shapes:
 pb.register("shapes", Shapes, definition={"base": "object", "label": "Shapes"})
 ```
 
-> [!note] Picture: simplicial-python-julia-api-shapes
-> **Shows:** the Station page with a box, a sphere, a cylinder, a cone, a line and a pyramid side by side on the grid
-> **State:** a station with the code of this section (Python), `descriptor.toml` with `domain = "shapes"`, `import = ["base", "board"]` and `[station]` `objects = [{ id = "shapes", type = "shapes" }]`; in `station.toml` `[view]` `mode = "3d"`, `camera = { eye = [2.5, 2.2, 6.5], target = [2.5, 0.4, 0] }`; the Station page open, no run
-> **Labels:** 1 box, 2 sphere, 3 cylinder, 4 cone, 5 line, 6 mesh
-> **Crop:** the six shapes with some of the grid around them, without the window's edges, 16:6
-> **Alt:** A blue box, an orange sphere, a green cylinder, a red cone, a grey line and a pyramid whose colour goes from blue at the foot to yellow at the tip
-> **Caption:** One of each shape. The colours of the pyramid follow from its `values`.
+![A blue box, an orange sphere, a green cylinder, a red cone, a grey line and a pyramid whose colour goes from blue at the foot to yellow at the tip](../shots/simplicial-python-julia-api-shapes-light.webp)
+
+*One of each shape. The colours of the pyramid follow from its `values`.*
 
 ## Files, packages and lifetime
 

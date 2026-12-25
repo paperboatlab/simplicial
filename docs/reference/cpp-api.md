@@ -327,13 +327,9 @@ An `icon` is a drawing in a square from 0 to 100, with 0 at the top left. This o
       }}}},
 ```
 
-> [!note] Picture: simplicial-cpp-api-plates
-> **Shows:** the plates of the blocks Float switch and Two tanks, side by side, large
-> **State:** the C++ station `water` with the code of this page, its starting flow one block `float_switch` and one block `two_tanks` on the same height, the first with the `view` of the first example, the second with the one just above; the Flow open and zoomed in, nothing selected
-> **Labels:** 1 the glyph, 2 the value, 3 the icon
-> **Crop:** the two plates with their names and ports, 5:2
-> **Alt:** Two square plates: the left one shows the sign ≥1 and says Float switch 0.3…0.5 below, the right one shows the outline of a tank with a wave in it and says Two tanks
-> **Caption:** The two blocks in a flow: the `glyph` (1) and the `value` (2) of the float switch, and the `icon` (3) of the tanks.
+![Two square plates: the left one shows the sign ≥1 and says Float switch 0.3…0.5 below, the right one shows the outline of a tank with a wave in it and says Two tanks](../shots/simplicial-cpp-api-plates-light.webp)
+
+*The two blocks in a flow: the `glyph` (1) and the `value` (2) of the float switch, and the `icon` (3) of the tanks.*
 
 | Entry of the icon | What it says |
 | --- | --- |

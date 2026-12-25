@@ -59,12 +59,9 @@ This time a smaller clock step doesn't help, because the overshoot is no error o
 
 Choose {menu}`View > Sample times` after a run to see it. Continuous blocks get a black frame, constant ones magenta, and each discrete rate a colour of its own, the fastest in red.
 
-> [!note] Picture: simplicial-sample-times-and-solvers-colours
-> **Shows:** the flow of this page with the sample time of every block shown.
-> **State:** `digital-motor.psf` (beside this page) open in the view Navigator, run once; {menu}`View > Sample times` switched on.
-> **Crop:** the flow and the list of the sample times.
-> **Alt:** A flow of six blocks. The Zero-order hold has a red frame, the others a black one.
-> **Caption:** The Zero-order hold computes every 0.1 s, the other blocks at the steps of the solver.
+![A flow of six blocks. The Zero-order hold has a red frame, the others a black one.](../shots/simplicial-sample-times-and-solvers-colours-light.webp)
+
+*The Zero-order hold computes every 0.1 s, the other blocks at the steps of the solver.*
 
 The [Console](pb:paperboat/reference/interface) says the same in words at the start of each run: *sample times: continuous, at rk4's steps: Step, Transfer function, Sum, PID; discrete, every 0.1 s: Zero-order hold*.
 

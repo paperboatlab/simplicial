@@ -2,14 +2,9 @@
 
 A machine fills bottles. It opens a valve for half a second, lets the foam settle, and does so again until the bottle is full. You build its sequence as a step flow, a flow that does one thing after another, and end with a button that fills one bottle for each press. It takes about 25 minutes.
 
-> [!note] Picture: simplicial-filling-sequence-result
-> **Shows:** the finished sequence while it fills its second bottle.
-> **State:** `bottle.psf` (beside this page) open in the view Commander; started with Ctrl R; **HOLD** on the Board pressed once, then again as soon as the lamp was lit; taken about 2.2 s after the second press, while Pour has the path. The flow fitted into its panel, the pointer outside the Board.
-> **Labels:** 1 the button, 2 the block that has the path, 3 the volume, 4 the lamp
-> **Place:** here. Also in `tutorials/index.md`, table *Tutorials*, column 3, and in `index.md`, table *Featured examples*, column 3.
-> **Crop:** the Flow and Board panels, 16:10.
-> **Alt:** A step flow with the block Pour outlined, and a Board with a button, a lamp and a plot that climbs in steps.
-> **Caption:** The sequence at the end of this page. A press of the button (1) sends a path through the blocks (2); the volume (3) climbs portion by portion until the lamp (4) lights.
+![A step flow with the block Pour outlined, and a Board with a button, a lamp and a plot that climbs in steps.](../shots/simplicial-filling-sequence-result-light.webp)
+
+*The sequence at the end of this page. A press of the button (1) sends a path through the blocks (2); the volume (3) climbs portion by portion until the lamp (4) lights.*
 
 You need only the built-in blocks. If you have never built a flow, begin with [[getting-started|Getting started with Simplicial]].
 

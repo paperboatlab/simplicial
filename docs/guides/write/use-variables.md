@@ -16,14 +16,9 @@ The PID of this loop has two gains. On the start page both were typed into the b
 
 The param now shows the name in an outline, and the block's caption on the canvas says *kp* too. While you type, a list offers the variables that match. {kbd}`↓` in an empty field lists them all.
 
-> [!note] Picture: simplicial-use-variables-card
-> **Shows:** the Variables card with two variables, and the PID that uses them.
-> **State:** `tune-live.psf` (beside this page) open in Navigator, not running; the number `kp` opened in the card, with **tunable** on; the formula `ki` below it; the PID unfolded on the canvas, so that its params show the names; the pointer on `kp` in the card, so that the PID is marked.
-> **Labels:** 1 a variable's name, 2 value or formula, 3 tunable, 4 a param that uses the variable
-> **Place:** here. Also in reference/interface.md, section *Variables*, with the same caption.
-> **Crop:** the Variables card and the PID.
-> **Alt:** The Variables card with kp and ki, and a PID whose params show their names.
-> **Caption:** Two params of the PID take their values from variables. `ki` is a formula, so it follows `kp`.
+![The Variables card with kp and ki, and a PID whose params show their names.](../../shots/simplicial-use-variables-card-light.webp)
+
+*Two params of the PID take their values from variables. `ki` is a formula, so it follows `kp`.*
 
 Point at a variable in the card to see where it is used: its blocks get a ring. When you rename it, the blocks and the formulas follow.
 

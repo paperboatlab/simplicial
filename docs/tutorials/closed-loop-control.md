@@ -2,14 +2,9 @@
 
 The start page ends with a controller that is fast, shoots over its target and asks for more voltage than its battery has. Here you set a limit, compare three gains, let a load pull at the motor, and end with a controller that is fast and calm. It takes about 20 minutes.
 
-> [!note] Picture: simplicial-closed-loop-control-board
-> **Shows:** the finished flow of this page after a run, with both Scopes under it.
-> **State:** `motor-tuned.psf` (beside this page) open in the view Commander; run once with Ctrl R; the flow fitted into its panel; nothing selected; both Scopes in full view, with their whole ten seconds.
-> **Labels:** 1 the smoothed target, 2 the load, 3 the speed, 4 the voltage
-> **Place:** here. Also in `tutorials/index.md`, table *Tutorials*, column 1, and in `index.md`, table *Featured examples*, column 1.
-> **Crop:** the Flow and Board panels, 16:10.
-> **Alt:** A control loop of nine blocks, and two plots: a motor's speed that reaches 100 without overshoot, and its voltage.
-> **Caption:** The controller at the end of this page. The target is smoothed (1), a load comes at 5 s (2), and the speed (3) hardly moves, because the voltage (4) answers.
+![A control loop of nine blocks, and two plots: a motor's speed that reaches 100 without overshoot, and its voltage.](../shots/simplicial-closed-loop-control-board-light.webp)
+
+*The controller at the end of this page. The target is smoothed (1), a load comes at 5 s (2), and the speed (3) hardly moves, because the voltage (4) answers.*
 
 You go on with the flow from [[getting-started|Getting started with Simplicial]], with `kp` at 0.4 and `ki` at 0.8. Open it, press {kbd}`Ctrl Shift S` and save it as `motor-tuned.psf`, so that the first one stays as it is.
 

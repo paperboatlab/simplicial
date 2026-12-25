@@ -36,14 +36,9 @@ A station that you pack or export again, under the same name and in the same pla
 
 ## The station can't be found
 
-> [!note] Picture: simplicial-open-a-flow-on-its-station-not-found
-> **Shows:** the question that comes when the station of a flow can't be found.
-> **State:** the hub **Furuta Lab** (stations and flows as in the table at the top of this page); `cart-pole.pst` moved out of the hub, no copy of it installed or running; `motor-speed.psf`, a flow on the scratchpad, open; then `swing-up.psf` opened with Ctrl O.
-> **Labels:** 1 the places Simplicial looked in, 2 Find the station…, 3 Open without a station
-> **Place:** here. Also in reference/interface.md, section *A flow and its station*, with the same caption.
-> **Crop:** the dialog.
-> **Alt:** A dialog that says Can't find cart-pole 0.2.0, with a list of four places and three buttons.
-> **Caption:** Simplicial says where it looked (1). Point to the station yourself (2), or look at the flow without it (3).
+![A dialog that says Can't find cart-pole 0.2.0, with a list of four places and three buttons.](../../shots/simplicial-open-a-flow-on-its-station-not-found-light.webp)
+
+*Simplicial says where it looked (1). Point to the station yourself (2), or look at the flow without it (3).*
 
 This is what you see when somebody sent you a flow and forgot the station. Ask for the `.pst` file, put it into the folder or hub, and open the flow again. In a hub there is also **Find the station…**, for a station that has got another name since: pick its `.pst`, and confirm with **Use it**.
 

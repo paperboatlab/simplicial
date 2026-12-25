@@ -6,14 +6,9 @@ help: ["simplicial.dialog.trash#get-back-what-you-deleted"]
 
 **Show files** lists everything in the folder or hub you work in: flows, stations, subsystems and results, and the notes, scripts and models of the other apps. You open files here, delete the ones you no longer need, and get back what you deleted.
 
-> [!note] Picture: simplicial-manage-files-tree
-> **Shows:** Show files, open over the canvas.
-> **State:** the hub **Furuta Lab** with the folders `flows`, `runs` and `stations`; `flows/balance.psf` open; {kbd}`Ctrl Shift E` pressed, so that `flows` is unfolded and `balance.psf` marked.
-> **Labels:** 1 the name of the hub, 2 a folder, 3 the flow that is open, 4 the menu of the list
-> **Place:** here. Also in reference/interface.md, section *Show files*, with the same caption.
-> **Crop:** Show files with the bar above it and a little of the canvas beside it.
-> **Alt:** A tree of files over the canvas, with four flows in the folder flows.
-> **Caption:** **Show files** lists what is in the folder or hub. The open flow is marked (3).
+![A tree of files over the canvas, with four flows in the folder flows.](../../shots/simplicial-manage-files-tree-light.webp)
+
+***Show files** lists what is in the folder or hub. The open flow is marked (3).*
 
 ## Open a file
 

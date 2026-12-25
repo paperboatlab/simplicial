@@ -19,13 +19,9 @@ Each Say writes its line into the Console when the path arrives: *Walk* at the s
 
 To watch the path move, set the speed in the run controls to **1×** and run the flow again.
 
-> [!note] Picture: simplicial-write-a-step-flow-running
-> **Shows:** a step flow during a run in real time, with the block that has the path marked.
-> **State:** `crossing.psf` (beside this page) in Navigator; speed 1×; about 2.5 s into the run, while the path is in the Wait; the run controls open; the minimap switched off.
-> **Labels:** 1 the block that has the path, 2 the speed
-> **Crop:** the Flow panel with the run controls.
-> **Alt:** Five blocks in a row, the one in the middle outlined in colour and marked running.
-> **Caption:** The block the path is in is marked *running* (1). At speed 1× (2) you can follow it.
+![Five blocks in a row, the one in the middle outlined in colour and marked running.](../../shots/simplicial-write-a-step-flow-running-light.webp)
+
+*The block the path is in is marked *running* (1). At speed 1× (2) you can follow it.*
 
 ## End the run
 

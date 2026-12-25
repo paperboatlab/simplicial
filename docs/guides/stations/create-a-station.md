@@ -2,13 +2,9 @@
 
 One command makes a station that works: a folder with a little code, a block of its own and a flow that uses it. From there you change it, step by step, into the plant or the program you want. This page makes a station in Python, starts it and changes its block.
 
-> [!note] Picture: simplicial-create-a-station-first-run
-> **Shows:** a station fresh from `paperboat new`, after its first run.
-> **State:** `paperboat new demo --python`, then `paperboat run demo`; the station chosen in Simplicial; run once; the view Commander.
-> **Labels:** 1 the block of the station, 2 its result
-> **Crop:** the Flow and the Board, without the Station and the Variables.
-> **Alt:** A flow with a Sine, a Number and two blocks called Scale, and below it a wave and the number 6.
-> **Caption:** The block **Scale** (1) belongs to the station. It doubles what comes in, so 3 becomes 6 (2).
+![A flow with a Sine, a Number and two blocks called Scale, and below it a wave and the number 6.](../../shots/simplicial-create-a-station-first-run-light.webp)
+
+*The block **Scale** (1) belongs to the station. It doubles what comes in, so 3 becomes 6 (2).*
 
 ## Make the folder
 

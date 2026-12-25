@@ -14,13 +14,9 @@ Select blocks to move, copy, turn or delete them, or to switch them off for a ru
 
 A box picks every block it touches, and the wires of those blocks. A bar appears above the selection. It counts what you picked, for example *3 blocks · 5 wires*, and holds the actions for it.
 
-> [!note] Picture: simplicial-select-and-arrange-bar
-> **Shows:** three selected blocks and the bar above them.
-> **State:** `motor-speed.psf` (beside [[getting-started]]); the Sum, the PID and the Transfer function selected with a Ctrl drag.
-> **Labels:** 1 what is selected, 2 Comment, 3 Group, 4 Delete
-> **Crop:** the selected blocks and the bar.
-> **Alt:** Three blocks with an outline and a bar above them with the keys Comment, Group and Delete.
-> **Caption:** The bar counts the selection (1). It comments blocks out (2), groups them (3) and deletes them (4).
+![Three blocks with an outline and a bar above them with the keys Comment, Group and Delete.](../../shots/simplicial-select-and-arrange-bar-light.webp)
+
+*The bar counts the selection (1). It comments blocks out (2), groups them (3) and deletes them (4).*
 
 ## Move and turn them
 

@@ -4,13 +4,9 @@ A station can have *objects*: the things it simulates, such as a cart with a pol
 
 This page uses a copy of the example 02 Cart-Pole. [[guides/write/open-an-example|Open an example]] shows how to make one.
 
-> [!note] Picture: simplicial-edit-station-objects-properties
-> **Shows:** the Station page in 3D, with the properties of the cart-pole open.
-> **State:** a copy of the example 02 Cart-Pole on its own station, the view Navigator, the page Station in 3D; the cart clicked and `theta0` set to `0.3`, so that the pole leans to the right and the property has its dot.
-> **Labels:** 1 3D and Graph, 2 the properties of the object, 3 the dot of a changed property, 4 Show
-> **Crop:** the Station panel.
-> **Alt:** A cart with a leaning pole on a rail in 3D, and a card with six properties of the cart-pole, one marked with a dot.
-> **Caption:** A click on the cart opens its properties (2). The dot (3) marks what your flow changed.
+![A cart with a leaning pole on a rail in 3D, and a card with six properties of the cart-pole, one marked with a dot.](../../shots/simplicial-edit-station-objects-properties-light.webp)
+
+*A click on the cart opens its properties (2). The dot (3) marks what your flow changed.*
 
 ## Change a property
 

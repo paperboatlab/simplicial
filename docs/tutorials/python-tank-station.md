@@ -2,14 +2,9 @@
 
 You write a water tank of your own: its equation in a few lines of Python, then its picture in 3D. After that you build a controller in the window, which fills the tank to the level you ask for and keeps it there. It takes about half an hour.
 
-> [!note] Picture: simplicial-python-tank-station-flow
-> **Shows:** the finished station after a run: the tank in 3D with its water, and the flow with the controller.
-> **State:** the station `tank` and the flow at the end of this page, in the view Commander; run once with Ctrl R; nothing selected; the flow fitted into its panel.
-> **Labels:** 1 the tank, 2 the controller, 3 the level over time
-> **Place:** here. Also in `tutorials/index.md`, table *Tutorials*, column 2, and in `index.md`, table *Featured examples*, column 2.
-> **Crop:** the Station, Flow and Board panels, 16:10.
-> **Alt:** A water tank in 3D, a flow with a PID and a block called Tank, and a plot in which the level reaches 0.6.
-> **Caption:** The station of this page: your own code draws the tank (1), a controller (2) sets the inflow, and the level (3) goes to 0.6 m.
+![A water tank in 3D, a flow with a PID and a block called Tank, and a plot in which the level reaches 0.6.](../shots/simplicial-python-tank-station-flow-light.webp)
+
+*The station of this page: your own code draws the tank (1), a controller (2) sets the inflow, and the level (3) goes to 0.6 m.*
 
 You need Simplicial and a terminal. Paperboat has a Python of its own, which it downloads when a Python station starts for the first time.
 

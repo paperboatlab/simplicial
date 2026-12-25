@@ -32,6 +32,10 @@ The names are up to you. A station that you write yourself becomes a `.pst` file
 
 Press {kbd}`Ctrl O`. In a hub, each station stands in the list with the flows made on it below. At the right you see what the file is that you pick: its station, the version, and where it lies.
 
+![A list with two stations, their flows below them, and a flow with no station.](../../shots/simplicial-organise-open-light.webp)
+
+*In a hub, **Open file…** lists each station (1) with the flows made on it (2). **Folders** (3) shows the files where they lie.*
+
 Flows of the scratchpad come first: they need no package. A flow whose station isn't in the hub stands at the end, under **No station**. **Folders** shows the files as they lie on the disk, and **Find…** searches both lists by name.
 
 {kbd}`Enter` opens what is picked. A `.pst` opens as the station's page, a `.psf` on its station.

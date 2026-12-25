@@ -30,12 +30,9 @@ ki = kp / slow
 
 While Julix is open on the same computer, Simplicial lists the variables of its session in the **Variables** card, under **From Julix**. Open `motor-speed.psf`, type `kp` and `ki` into the PID in place of its numbers, and run the flow:
 
-> [!note] Picture: simplicial-with-other-apps-from-julix
-> **Shows:** the variables of Julix in Simplicial, and the PID that uses two of them.
-> **State:** the hub **Furuta Lab** open in Julix and in Simplicial; the script above run in Julix; `motor-speed.psf` (beside [[getting-started]]) on the canvas, its PID unfolded with `kp` and `ki` typed into the params of the same names; run once.
-> **Crop:** the PID with the blocks beside it, and the Variables card.
-> **Alt:** A PID with kp and ki in its params, and a list of five variables under From Julix.
-> **Caption:** The PID takes its gains from the session in Julix.
+![A PID with kp and ki in its params, and a list of five variables under From Julix.](shots/simplicial-with-other-apps-from-julix-light.webp)
+
+*The PID takes its gains from the session in Julix.*
 
 The motor passes its target by 4.6 %, which is what the theory says for a damping of 0.7. For a motor that doesn't overshoot, set `ζ` to `1`, run the script again, and then the flow.
 

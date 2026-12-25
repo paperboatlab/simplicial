@@ -2,13 +2,9 @@
 
 A Scope draws signals over the time of a run and helps you study them. You can look at a detail closely, measure times and values with two cursors, plot one signal against another, and see the frequencies in a signal. The first half of this page uses the motor of [[getting-started|Getting started]], the second half a pendulum.
 
-> [!note] Picture: simplicial-plot-with-the-scope-cursors
-> **Shows:** a Scope with two traces and two cursors that measure the rise of the speed.
-> **State:** `motor-speed.psf` (beside [[getting-started]]) run once; the Scope in size XL on the Board; the cursors on, the first at 1.0 s and the second at 1.47 s.
-> **Labels:** 1 the names of the curves, 2 a cursor, 3 what the cursors measure, 4 the bar with the tools, 5 the ⋯ menu
-> **Crop:** the Scope with its bar.
-> **Alt:** A Scope with the target and the speed of a motor, two vertical cursors, and a line of measured values.
-> **Caption:** From the step to 90 rad/s the motor takes 0.47 s.
+![A Scope with the target and the speed of a motor, two vertical cursors, and a line of measured values.](../../shots/simplicial-plot-with-the-scope-cursors-light.webp)
+
+*From the step to 90 rad/s the motor takes 0.47 s.*
 
 ## Put signals on a Scope
 
@@ -57,12 +53,9 @@ This pendulum is one metre long and starts at rest, at an angle of 0.5 rad. The 
 
 Choose **xy** in the bar. The first signal becomes the horizontal axis, and the other is drawn against it: here the speed against the angle.
 
-> [!note] Picture: simplicial-plot-with-the-scope-xy
-> **Shows:** the Scope in the mode xy with the spiral of a swinging pendulum.
-> **State:** `pendulum.psf` (beside this page) run once; the Scope in size XL on the Board; the mode **xy** chosen.
-> **Crop:** the Scope with its bar.
-> **Alt:** A curve that runs in a spiral from the outside to the middle.
-> **Caption:** Each turn of the spiral is one swing. The air takes energy from the pendulum, so the turns get smaller until it hangs still.
+![A curve that runs in a spiral from the outside to the middle.](../../shots/simplicial-plot-with-the-scope-xy-light.webp)
+
+*Each turn of the spiral is one swing. The air takes energy from the pendulum, so the turns get smaller until it hangs still.*
 
 ## See the frequencies in a signal
 

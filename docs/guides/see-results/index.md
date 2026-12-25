@@ -6,12 +6,9 @@ A run records what its *monitor blocks* see: wire a signal to a Scope, a Graph o
 
 A run stays in the window until the next one. To keep it, save it to a results file (`.pbr`). [Julix](pb:julix/index) reads that file, and so does Julia code in a [Malachite](pb:malachite/index) note. A flow can play a signal from it back.
 
-> [!note] Picture: simplicial-see-results-board
-> **Shows:** the Board of the example 10 Train Pantograph, filling the window.
-> **State:** the example 10 Train Pantograph in the view Lookout, run once, the replay at its end.
-> **Crop:** the Board panel.
-> **Alt:** A Board with plots of the contact force, numbers and lamps.
-> **Caption:** The Board of the example Train Pantograph: the force between a train's pantograph and its wire.
+![A Board with plots of the contact force, numbers and lamps.](../../shots/simplicial-see-results-board-light.webp)
+
+*The Board of the example Train Pantograph: the force between a train's pantograph and its wire.*
 
 ## Topics
 

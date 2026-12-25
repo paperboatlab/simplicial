@@ -4,14 +4,6 @@ Work on a flow with other people, or pass on what you made.
 
 There are two ways to share. To *work together*, share the hub that the flow is in. The others open it in their browser, see your blocks move as you move them, and watch the same runs. The flows run on your computer, so the others install nothing. To *pass something on*, give a file: a flow, a packed station, or a package of subsystems that others can use as blocks.
 
-> [!note] Picture: simplicial-share-together
-> **Shows:** two people in one flow, with the selection of the other one.
-> **State:** the hub **Furuta Lab**, shared with `paperboat share`; two browsers signed in to the shared address, as **Mei** and as **Tomas**, both with `flows/motor-speed.psf` open in Navigator; Mei has selected the PID and her pointer is beside it; seen in the browser of Tomas.
-> **Labels:** 1 who is here, 2 the flow is live, 3 what Mei has selected
-> **Place:** here. Also in `guides/share/edit-a-flow-together.md`, after its first paragraph, with the same caption.
-> **Crop:** the Flow panel and the bar above it.
-> **Alt:** A flow of five blocks. The PID has a coloured outline with the name Mei, and two discs with letters stand in the bar.
-> **Caption:** Tomas sees who is here (1), that the flow is live (2), and that Mei has selected the PID (3).
 
 ## Topics
 
