@@ -39,7 +39,7 @@ const picture = async (p: Page, name: string) => {
   if (!SHOTS) return;
   for (const scheme of ["light", "dark"] as const) {
     await p.emulateMedia({ colorScheme: scheme });
-    await p.waitForTimeout(400);
+    await p.waitForTimeout(1500);
     await p.screenshot({ path: path.join(SHOTS, `${name}-${scheme}.png`) });
   }
 };

@@ -16,6 +16,7 @@
 
 #include "paperboat/core/examples.hpp"
 #include "paperboat/core/hubs.hpp"
+#include "paperboat/core/record.hpp"
 #include "paperboat/core/server.hpp"
 #include "paperboat/toolkit/variables.hpp"
 
@@ -63,9 +64,9 @@ struct PresenceWindow {
   std::int64_t lost_at_ms = 0;
   json canvas;
   Clock::time_point painted;
-  // The file it has open, as it was last there (its stamp keeps in the trash), and where that went (whereabouts): the
-  // trash entry that has it, and its new path when it came back from there under another name.
-  std::string had;
+  // The file it has open, as it was last seen there and when (its stamp keeps in the trash), and where that went
+  // (whereabouts): the trash entry that has it, and its new path when it came back from there under another name.
+  std::string had, seen;
   json stamp;
   std::string trash, moved;
   int missed = 0;
@@ -186,18 +187,21 @@ json whereabouts(PresenceWindow& w) {
   if (++w.missed > 2 && now - w.sought < std::chrono::seconds(5)) return {{"lost", true}};
   w.sought = now;
   w.trash.clear();
-  for (const auto& entry : bin.list()) {
+  for (const auto& entry : bin.list()) {  // the newest first
     const std::string path = entry["path"], id = entry["id"];
     if (!in_path(w.had, path)) continue;
+    json stamp;
     try {
       const fs::path held = bin.held(id);  // the file, or the folder it was in
-      if (paperboat::trash::stamp_of(w.had == path ? held : held / w.had.substr(path.size() + 1)) != w.stamp) continue;
+      stamp = paperboat::trash::stamp_of(w.had == path ? held : held / w.had.substr(path.size() + 1));
     } catch (const std::exception&) {  // it has just left the trash, or can't be read
-      continue;
     }
-    w.trash = id;
-    return {{"trash", id}};
+    if (stamp.is_null()) continue;
+    // as it was seen; else the first that went after that: it was changed in between (a Save just before the Delete)
+    if (stamp == w.stamp || entry["time"].get<std::string>() >= w.seen) w.trash = id;
+    if (stamp == w.stamp) break;
   }
+  if (!w.trash.empty()) return {{"trash", w.trash}};
   return w.missed > 2 ? json{{"lost", true}} : json();
 }
 
@@ -864,6 +868,8 @@ ix::HttpResponsePtr hub_presence(const Ask& a) {
   if (!flow.empty() || candidate != own.had) {
     own.had = flow.empty() ? "" : candidate;
     own.stamp = stamp;
+    own.seen = now_iso8601();
+    own.seen.pop_back();  // no Z: before any time of this second, which the trash writes to the millisecond
     own.trash.clear();
     own.moved.clear();
     own.missed = 0;

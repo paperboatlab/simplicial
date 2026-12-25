@@ -222,7 +222,7 @@ struct SharedHub {
                  one("thesis/pole", "Pole", "/secret/thesis/pole", "package"),
                  one("optim/sweep", "Sweep", "", "index"),
                  one("group/draft", "Draft", "", "index")};
-    rows[3]["root"] = (fs::weakly_canonical(root) / "examples").string();  // a place of examples that a test can fill
+    rows[3]["root"] = (fs::weakly_canonical(root) / "around" / "examples").string();  // which a test can fill
     return rows;
   }
   // Paperboat says from now on which of them a guest may be told of
@@ -1201,7 +1201,7 @@ TEST_CASE("the trash is only that of the folder or hub that is open, for its pag
   CHECK(fs::exists(other / "x.psf"));
 
   // an example is read-only
-  const fs::path cart = fs::weakly_canonical(shared.root) / "examples" / "group" / "cart";
+  const fs::path around = fs::weakly_canonical(shared.root) / "around", cart = around / "examples" / "group" / "cart";
   fs::create_directories(cart);
   std::ofstream(cart / "cart.psf") << kFlow;
   open(cart);
@@ -1210,8 +1210,8 @@ TEST_CASE("the trash is only that of the folder or hub that is open, for its pag
   CHECK(refused.status == 403);
   CHECK(refused.msg == "simplicial.msg.example-read-only");
   CHECK(in_example.list().empty());
-  open(shared.root);  // nor from a folder around it
-  CHECK(At{shared, "", "?folder=" + shared.root.string()}.trash("examples/group/cart/cart.psf").status == 403);
+  open(around);  // nor from a folder around it
+  CHECK(At{shared, "", "?folder=" + around.string()}.trash("examples/group/cart/cart.psf").status == 403);
   CHECK(fs::exists(cart / "cart.psf"));
 }
 
@@ -1311,6 +1311,15 @@ TEST_CASE("a window finds its flow in the trash whoever put it there, and under 
   shared.flow("other.psf");
   CHECK(field(ben.post("/restore", {{"id", "2001-malachite"}, {"to", "other.psf"}}), "path") == "other (restored).psf");
   CHECK(ada.away("pid.psf", "a") == json{{"moved", "other (restored).psf"}});
+
+  // changed and trashed before it was seen again: the entry made since is the one, not an older one of its name
+  shared.flow("valve.psf", "the valve");
+  entry(trash, "2002-older", "valve.psf", kLongAgo);
+  CHECK(ada.away("valve.psf", "a").is_null());
+  shared.flow("valve.psf", "the valve, changed");
+  entry(trash, "2003-julix", "valve.psf", "2999-01-01T00:00:00.000Z");
+  fs::rename(shared.hub / "valve.psf", trash / "2003-julix" / "valve.psf");
+  CHECK(ada.away("valve.psf", "a") == json{{"trash", "2003-julix"}});
 
   // deleted by another program: nothing has it, and an older one of its name is never offered for it
   shared.flow("tank.psf", "the tank");
