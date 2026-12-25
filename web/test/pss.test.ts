@@ -95,7 +95,6 @@ test("the fixes: expose it as a parameter, or use its value", () => {
     value: 0.15,
     unit: "s",
     min: 0,
-    exposed: true,
     tunable: true,
   });
   assert.deepEqual(params, [{ name: "kd_live", type: "number", value: 0.15, unit: "s", min: 0 }]);

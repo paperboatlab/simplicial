@@ -423,9 +423,9 @@ export type BoardLayout = {
   })[];
   /** Pages of the Board, each with its own grid. A tab strip shows when there are two or more. Absent: one page. */
   tabs?: string[];
-  /** Things that are not instruments. section: a titled frame round a group of cells (takes no cells; `at` and `span` [w, h]). hline / vline: a separator on a grid line, in the gap, along `span` columns (hline, from the top of `at`'s row) or rows (vline, down the left of `at`'s column); takes no cells. label: text that takes cells like an instrument (`span` [w, h], default [2, 1]); a section's title and a label's text may hold `{block}` or `{block:.2f}`, which show that monitor's latest value (`{{` and `}}` are braces). console: the Console's lines, in a frame that takes cells (`span` [w, h], default [4, 3]); it has no text. station: a read-only view of the Station (the 3D scene), in a frame that takes cells (`span` [w, h], default [4, 3]); it has no text and no editing. */
+  /** Things that are not instruments. section: a titled frame round a group of cells (takes no cells; `at` and `span` [w, h]). hline / vline: a separator on a grid line, in the gap, along `span` columns (hline, from the top of `at`'s row) or rows (vline, down the left of `at`'s column); takes no cells. label: text that takes cells like an instrument (`span` [w, h], default [2, 1]); a section's title and a label's text may hold `{block}` or `{block:.2f}`, which show that monitor's latest value (`{{` and `}}` are braces). console: the Console's lines, in a frame that takes cells (`span` [w, h], default [4, 3]); it has no text. */
   decorations?: ({
-    kind: "section" | "hline" | "vline" | "label" | "console" | "station" | "controls";
+    kind: "section" | "hline" | "vline" | "label" | "console";
     /** A section's title, or a label's text. `{name}` shows the monitor block's latest value (else the variable's value), `{block:.2f}` with that many decimals; `{{` and `}}` are literal braces. */
     text?: string;
     /** Top-left cell: [column, row]. */
@@ -492,27 +492,6 @@ export type NodeState = "queued" | "running" | "done" | "cached" | "failed";
 
 /** What a monitor says about what it watches (a Lamp): ok, warn (near its limit) or trip (past it). */
 export type MonitorState = "ok" | "warn" | "trip";
-
-/** One shape of a frame, in the frame's coordinates (y up). line: open, through p; poly: closed, through p; circle: at p[0], radius r; text: s at p[0]. Styles are view.icon tokens (stroke ink by default, fill none), never colours. */
-export type FrameShape = {
-  t: "line" | "poly" | "circle" | "text";
-  p: [number, number][];
-  /** A circle's radius. */
-  r?: number;
-  /** A text's text. */
-  s?: string;
-  stroke?: "ink" | "muted" | "signal" | "danger";
-  fill?: "none" | "ink" | "raised" | "sunken" | "signal";
-};
-
-/** A small field image: w × h values row by row from the top (null: no value, such as a wall), drawn over the frame's view on a sequential scale from min to max (absent: the values' own range). At most 65536 cells. */
-export type FrameField = {
-  w: number;
-  h: number;
-  v: (number | null)[];
-  min?: number;
-  max?: number;
-};
 
 /** How the Station page shows the station: the built-in scene, a graph of station objects, or the station's own page (web; page is its path on the station's port). */
 export type StationView = {
@@ -651,10 +630,6 @@ export type Variable = {
   note?: string;
   /** Where it's listed (Cart-pole, Controller…). */
   group?: string;
-  /** Also a control on the Board (a Controls tile), for operators. */
-  exposed?: boolean;
-  /** Also a control in the run dock. */
-  dock?: boolean;
   /** A number or boolean (not a formula) that can change during a run: the blocks bound to it take the new value live if they can. */
   tunable?: boolean;
   /** Shown instead of the name: a subsystem file's parameter in its mask and an instance's inspector. */
@@ -1086,13 +1061,6 @@ export type ServerMsg =
     run?: string;
   }
   | {
-    type: "node.progress";
-    node: string;
-    fraction: number;
-    /** The run it is of, on a run that others may watch (flow.watch). */
-    run?: string;
-  }
-  | {
     type: "metric";
     node: string;
     /** The series' name, one of the block's own. */
@@ -1115,18 +1083,6 @@ export type ServerMsg =
     v?: number;
     /** The input it is about, for a monitor of several. Absent: in. */
     port?: string;
-    /** The run it is of, on a run that others may watch (flow.watch). */
-    run?: string;
-  }
-  | {
-    type: "frame";
-    node: string;
-    /** The run clock when it was drawn. */
-    t: number;
-    /** The area shown, [xmin, ymin, xmax, ymax], y up. Absent: what fits the shapes. */
-    view?: [number, number, number, number];
-    shapes?: FrameShape[];
-    field?: FrameField;
     /** The run it is of, on a run that others may watch (flow.watch). */
     run?: string;
   }

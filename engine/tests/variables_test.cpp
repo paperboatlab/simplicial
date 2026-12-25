@@ -157,8 +157,6 @@ expr = "2 * k"
 [[variables]]
 name = "verbose"
 value = false
-exposed = true
-dock = true
 tunable = true
 
 [graph]
@@ -170,8 +168,7 @@ edges = []
   CHECK(list[0]["type"] == "number");
   CHECK(list[1]["type"] == "number");  // a formula is a number
   CHECK(list[2]["type"] == "boolean");
-  CHECK((list[2]["exposed"] == true && list[2]["dock"] == true &&
-         list[2]["tunable"] == true));  // for the UI; the descriptor keeps them
+  CHECK(list[2]["tunable"] == true);  // for the UI; the descriptor keeps it
   const json graph = tk::resolve_graph(json::parse(catalog.graph), catalog, tk::Variables(list));
   CHECK(graph["nodes"][0]["params"]["k"] == 4.0);
 
@@ -185,6 +182,11 @@ edges = []
   };
   CHECK_THAT(bad("domain = \"v\"\nimport = [\"math\"]\n[[variables]]\nname = \"k\"\nvalue = 1\ncolour = \"red\"\n"),
              ContainsSubstring("variables[0]"));
+  // said where a control would show, and nothing drew it: the file is told which line to take out
+  for (const std::string key : {"exposed", "dock"})
+    CHECK_THAT(bad(("domain = \"v\"\nimport = [\"math\"]\n[[variables]]\nname = \"k\"\nvalue = 1\n" + key + " = true\n")
+                       .c_str()),
+               ContainsSubstring("variables[0] (k): nothing draws \"" + key + "\", take the line out"));
   CHECK_THAT(bad("domain = \"v\"\nimport = [\"math\"]\n[[variables]]\nname = \"a\"\nexpr = \"b\"\n"),
              ContainsSubstring("variables: a: unknown variable \"b\""));
   CHECK_THAT(
