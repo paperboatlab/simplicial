@@ -23,6 +23,9 @@ void add(tk::Registry& r) {
       "continuoustest", {.type = "integrator", .label = "Integrator", .inputs = {{"u"}}, .outputs = {{"y"}}});
   t.def.feedthrough = false;
   r.add(std::move(t));
+  // a type the scratchpad lacks until the plugin is there (web/e2e/searchInstall.test.ts)
+  r.add(tk::define_block<Integrator>(
+      "continuoustest", {.type = "kalman", .label = "Kalman filter", .inputs = {{"u"}}, .outputs = {{"y"}}}));
 }
 }  // namespace
 

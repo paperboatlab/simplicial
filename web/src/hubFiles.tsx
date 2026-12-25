@@ -20,6 +20,7 @@ import {
   listApps,
   listHub,
   listSessions,
+  openApp,
   openInApp,
   readPreview,
   rootOf,
@@ -121,6 +122,16 @@ export function useHubFiles({
       makeItem(paths, () => makeFrom(paths)),
     ];
   };
+  /** Another app's page, at `url` or where Paperboat opens it: this window morphs, or a new one opens. */
+  const toApp = (app: string, url?: string, file?: string) => {
+    if (sharedView) return url && leaving(() => location.assign(url));
+    const label = appLabels[app] ?? app;
+    void openPage({ app, label, file }, async () => (url ? { url } : openApp(app)), {
+      mode: shared.open,
+      before: settled,
+      path: "",
+    }).catch((e) => failed("simplicial.msg.switch-failed", e, { app: label }));
+  };
   const appLabels = sharedView?.labels ?? Object.fromEntries(apps.map((a) => [a.name, a.label]));
   return {
     /** The flyout is open. */
@@ -134,6 +145,8 @@ export function useHubFiles({
       if (sharedView) return setSwitcher(sharedView.targets);
       if (ws) void listSessions().then((s) => setSwitcher(switchItems(s, recent, ws.root, "simplicial")));
     },
+    /** Ctrl K's row for another app: on the folder or hub open here; in a shared hub, the app shared in it. */
+    openAnotherApp: (app: string) => toApp(app, sharedView?.targets.find((t) => t.app === app)?.url),
     chosenFiles,
     makeFrom,
     appLabels,
@@ -166,12 +179,7 @@ export function useHubFiles({
           }}
           onApp={(it) => {
             setSwitcher(null);
-            if (sharedView) return leaving(() => location.assign(it.url));
-            void openPage(
-              { app: it.app, label: appLabels[it.app] ?? it.app, file: it.file },
-              async () => ({ url: it.url }),
-              { mode: shared.open, before: settled, path: "" },
-            ).catch((e) => failed("simplicial.msg.switch-failed", e, { app: appLabels[it.app] ?? it.app }));
+            toApp(it.app, it.url, it.file);
           }}
         />
       </HelpScope>

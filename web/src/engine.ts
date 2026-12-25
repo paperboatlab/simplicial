@@ -818,6 +818,7 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
   const canvas = useRef<Opened | undefined>(undefined); // as `open` last had it
   const named = useRef(""); // what the station knows the canvas's flow by
   const me = useRef<string | undefined>(undefined); // who this connection is to those who watch runs
+  const kept = useRef(new Map<string, string>()); // each flow's run as the page shows it, by its results' name
   const socket = useRef<WebSocket | null>(null);
   // The socket whose station said its hello and is the page's own (#395): the page sends on it only, so nothing goes to
   // whoever answers the address before it said who it is.
@@ -832,7 +833,14 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
   const showing = useCallback(
     (renamed?: boolean) => {
       router.current.watch(named.current, shown.current);
-      if (me.current !== undefined) say({ type: "flow.watch", flow: named.current, ...(renamed ? { renamed } : {}) });
+      const results = kept.current.get(shown.current);
+      if (me.current !== undefined)
+        say({
+          type: "flow.watch",
+          flow: named.current,
+          ...(renamed ? { renamed } : {}),
+          ...(results ? { results } : {}),
+        });
     },
     [say],
   );
@@ -896,7 +904,7 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
             greeted = true;
             me.current = msg.person;
             router.current.hello(msg.person);
-            if (named.current) showing();
+            if (named.current || kept.current.has(shown.current)) showing();
           }
           const flow = router.current.flowOf(msg, shown.current);
           if (msg.type === "signal" || msg.type === "signals") {
@@ -910,7 +918,11 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
             frame ??= requestAnimationFrame(flush);
           } else {
             flush();
-            if (msg.type === "run.started") storesOf(flow ?? shown.current).traces.clear();
+            if (msg.type === "run.started") {
+              storesOf(flow ?? shown.current).traces.clear();
+              kept.current.delete(flow ?? shown.current);
+            }
+            if (msg.type === "run.finished" && msg.results) kept.current.set(flow ?? shown.current, msg.results.spool);
             // who started a run is only news when this connection didn't
             const told =
               (msg.type === "run.queued" || msg.type === "run.started") && !router.current.theirs(msg.run)

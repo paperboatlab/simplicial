@@ -1,11 +1,11 @@
 // The one command registry (REBRAND "Menu bar"): the menu bar, Ctrl K and the shortcuts all read this list,
 // so a label, a key and why an item can't run never drift apart. An item that can't run stays, greyed, and
 // says why. Pure: the app passes what it shows and what it can do.
-import { type Command, searchCommand, type Theme } from "@paperboatlab/ui";
+import { type Command, oneRowPerId, searchCommand, type Theme } from "@paperboatlab/ui";
 import { F1_DOES } from "./docs.ts";
 import { NO_CONNECTION } from "./locks.ts";
 import { RUN_FIRST } from "./saveResults.ts";
-import { withWords } from "./searchWords.ts";
+import { COMMAND_WORDS } from "./searchWords.ts";
 
 export type Mode = "navigator" | "commander" | "lookout";
 export type Page = "station" | "flow" | "board";
@@ -34,7 +34,6 @@ export const GROUP_TITLES: Record<string, string> = { theme: "Theme" };
 /** The panes each mode can hide, in screen order. */
 export const PANES: Record<Mode, Pane[]> = { navigator: ["r"], commander: ["bd", "r"], lookout: ["st", "fl", "r"] };
 export const NO_STATION = "This station has no Station page";
-const LATER = "Not in v0.1 yet";
 const NOTHING = "Select blocks on the Flow first";
 export const RUNNING = "A run is in progress";
 
@@ -121,17 +120,6 @@ export type Do = {
   block: (act: BlockAct) => void;
 };
 
-const later = (id: string, label: string, menu: string, group: string, shortcut?: string): Command => ({
-  id,
-  label,
-  menu,
-  group,
-  shortcut,
-  enabled: false,
-  why: LATER,
-  run: () => {},
-});
-
 /**
  * The File menu as the kit's `fileMenu` makes it (the same items in every app), as Simplicial runs it: while a run is in
  * progress nothing opens or closes; in an example's window (`readOnly`: why) nothing saves (paperboat#75).
@@ -147,7 +135,7 @@ export function fileItems(items: Command[], running: boolean, readOnly = ""): Co
     "file.closeWorkspace",
   ]);
   const saves = new Set(["file.save", "file.saveAs"]);
-  return withWords(items).map((c) =>
+  return oneRowPerId(items, COMMAND_WORDS).map((c) =>
     readOnly && saves.has(c.id)
       ? { ...c, enabled: false, why: readOnly }
       : running && busy.has(c.id)
@@ -203,229 +191,230 @@ export function registry(v: View, a: Do): Command[] {
     why: v.flow.lock || (v.flow.copy ? why : NOTHING),
     run: () => a.block(act),
   });
-  return withWords([
-    edit("edit.undo", "Undo", "undo", "Ctrl Z", v.flow.undo, "Nothing to undo", a.undo),
-    edit("edit.redo", "Redo", "undo", "Ctrl Shift Z", v.flow.redo, "Nothing to redo", a.redo),
-    edit("edit.cut", "Cut", "clip", "Ctrl X", v.flow.copy, NOTHING, a.cut),
-    {
-      id: "edit.copy",
-      label: "Copy",
-      menu: "edit",
-      group: "clip",
-      on: ["block"], // Cut isn't: Ctrl K and Enter with a block picked must not take it away
-      shortcut: "Ctrl C",
-      enabled: v.flow.copy,
-      why: NOTHING,
-      run: a.copy,
-    },
-    edit("edit.paste", "Paste", "clip", "Ctrl V", v.flow.paste, "Nothing copied yet", a.paste),
-    { id: "edit.all", label: "Select all", menu: "edit", group: "clip", shortcut: "Ctrl A", run: a.all },
-    later("edit.find", "Find…", "edit", "find", "Ctrl F"),
-    {
-      id: "edit.placePss",
-      label: "Place a subsystem file…",
-      menu: "edit",
-      group: "place",
-      enabled: !v.flow.lock,
-      why: v.flow.lock,
-      run: a.placePss,
-    },
+  return oneRowPerId<Command>(
+    [
+      edit("edit.undo", "Undo", "undo", "Ctrl Z", v.flow.undo, "Nothing to undo", a.undo),
+      edit("edit.redo", "Redo", "undo", "Ctrl Shift Z", v.flow.redo, "Nothing to redo", a.redo),
+      edit("edit.cut", "Cut", "clip", "Ctrl X", v.flow.copy, NOTHING, a.cut),
+      {
+        id: "edit.copy",
+        label: "Copy",
+        menu: "edit",
+        group: "clip",
+        on: ["block"], // Cut isn't: Ctrl K and Enter with a block picked must not take it away
+        shortcut: "Ctrl C",
+        enabled: v.flow.copy,
+        why: NOTHING,
+        run: a.copy,
+      },
+      edit("edit.paste", "Paste", "clip", "Ctrl V", v.flow.paste, "Nothing copied yet", a.paste),
+      { id: "edit.all", label: "Select all", menu: "edit", group: "clip", shortcut: "Ctrl A", run: a.all },
+      {
+        id: "edit.placePss",
+        label: "Place a subsystem file…",
+        menu: "edit",
+        group: "place",
+        enabled: !v.flow.lock,
+        why: v.flow.lock,
+        run: a.placePss,
+      },
 
-    block("comment", "Comment out", NOTHING, "Ctrl /"),
-    block("bypass", "Bypass", NOTHING, "Ctrl Shift Y"),
-    block("subsystem", "Subsystem", "Pick blocks or groups in the same place (not some in a frame)"),
-    block("frame", "Frame", "A frame goes round blocks on one level, not round groups"),
+      block("comment", "Comment out", NOTHING, "Ctrl /"),
+      block("bypass", "Bypass", NOTHING, "Ctrl Shift Y"),
+      block("subsystem", "Subsystem", "Pick blocks or groups in the same place (not some in a frame)"),
+      block("frame", "Frame", "A frame goes round blocks on one level, not round groups"),
 
-    ...MODES.map(
-      (m): Command => ({
-        id: `view.${m}`,
-        label: NAME[m],
-        menu: "view",
+      ...MODES.map(
+        (m): Command => ({
+          id: `view.${m}`,
+          label: NAME[m],
+          menu: "view",
+          group: "mode",
+          checked: v.mode === m,
+          run: () => a.setMode(m),
+        }),
+      ),
+      // a key only: not in the bar (no such menu), but in Ctrl K
+      {
+        id: "view.next",
+        label: "Next view mode",
+        menu: "keys",
         group: "mode",
-        checked: v.mode === m,
-        run: () => a.setMode(m),
-      }),
-    ),
-    // a key only: not in the bar (no such menu), but in Ctrl K
-    {
-      id: "view.next",
-      label: "Next view mode",
-      menu: "keys",
-      group: "mode",
-      shortcut: "Alt M",
-      chord: { key: "m", alt: true },
-      run: () => a.setMode(MODES[(MODES.indexOf(v.mode) + 1) % MODES.length]),
-    },
-    ...PAGES.map(
-      (p, i): Command => ({
-        id: `view.${p}`,
-        label: NAME[p],
+        shortcut: "Alt M",
+        chord: { key: "m", alt: true },
+        run: () => a.setMode(MODES[(MODES.indexOf(v.mode) + 1) % MODES.length]),
+      },
+      ...PAGES.map(
+        (p, i): Command => ({
+          id: `view.${p}`,
+          label: NAME[p],
+          menu: "view",
+          group: "page",
+          shortcut: `Alt ${i + 1}`,
+          chord: { key: String(i + 1), alt: true },
+          checked: nav && v.page === p,
+          enabled: p !== "station" || v.station,
+          why: NO_STATION,
+          run: () => a.go(p),
+        }),
+      ),
+      drawer("r", "Variables", "Ctrl Alt B", { key: "b", ctrl: true, alt: true }),
+      ...(v.mode === "commander" ? [drawer("bd", "Board drawer", "Ctrl J", { key: "j", ctrl: true })] : []),
+      ...(v.mode === "lookout"
+        ? [...(v.station ? [drawer("st", "Station drawer")] : []), drawer("fl", "Flow drawer")]
+        : []),
+      {
+        id: "view.console",
+        label: "Console",
         menu: "view",
-        group: "page",
-        shortcut: `Alt ${i + 1}`,
-        chord: { key: String(i + 1), alt: true },
-        checked: nav && v.page === p,
-        enabled: p !== "station" || v.station,
-        why: NO_STATION,
-        run: () => a.go(p),
-      }),
-    ),
-    drawer("r", "Variables", "Ctrl Alt B", { key: "b", ctrl: true, alt: true }),
-    ...(v.mode === "commander" ? [drawer("bd", "Board drawer", "Ctrl J", { key: "j", ctrl: true })] : []),
-    ...(v.mode === "lookout"
-      ? [...(v.station ? [drawer("st", "Station drawer")] : []), drawer("fl", "Flow drawer")]
-      : []),
-    {
-      id: "view.console",
-      label: "Console",
-      menu: "view",
-      group: "panels",
-      shortcut: "Ctrl `",
-      chord: { key: "`", ctrl: true },
-      checked: v.console,
-      run: a.console,
-    },
-    // the kit's focusCommand (paperboat-ui#67), spelt out: this file stays free of the kit's components. No chord: the kit's
-    // useFocusMode hears Ctrl Shift F itself, ahead of the canvas and the editors
-    {
-      id: "view.focus",
-      label: "Focus mode",
-      menu: "view",
-      group: "focus-mode",
-      shortcut: "Ctrl Shift F",
-      checked: v.focus,
-      run: a.focus,
-    },
-    ...(["light", "dark", "system"] as Theme[]).map(
-      (t): Command => ({
-        id: `view.theme.${t}`,
-        label: t[0].toUpperCase() + t.slice(1),
+        group: "panels",
+        shortcut: "Ctrl `",
+        chord: { key: "`", ctrl: true },
+        checked: v.console,
+        run: a.console,
+      },
+      // the kit's focusCommand (paperboat-ui#67), spelt out: this file stays free of the kit's components. No chord: the kit's
+      // useFocusMode hears Ctrl Shift F itself, ahead of the canvas and the editors
+      {
+        id: "view.focus",
+        label: "Focus mode",
         menu: "view",
-        group: "theme",
-        checked: v.theme === t,
-        run: () => a.setTheme(t),
-      }),
-    ),
-    {
-      id: "view.arrange",
-      label: "Arrange blocks",
-      menu: "view",
-      group: "flow",
-      enabled: !v.flow.lock && v.flow.arrange,
-      why: v.flow.lock || "Nothing on this level to arrange",
-      run: a.arrange,
-    },
-    {
-      id: "view.sampleTimes",
-      label: "Sample times",
-      menu: "view",
-      group: "flow",
-      checked: v.sampleTimes,
-      run: a.sampleTimes,
-    },
-    {
-      id: "view.board.arrange",
-      label: "Arrange the Board",
-      menu: "view",
-      group: "flow",
-      checked: v.board,
-      run: a.arrangeBoard,
-    },
-    searchCommand(a.search),
+        group: "focus-mode",
+        shortcut: "Ctrl Shift F",
+        checked: v.focus,
+        run: a.focus,
+      },
+      ...(["light", "dark", "system"] as Theme[]).map(
+        (t): Command => ({
+          id: `view.theme.${t}`,
+          label: t[0].toUpperCase() + t.slice(1),
+          menu: "view",
+          group: "theme",
+          checked: v.theme === t,
+          run: () => a.setTheme(t),
+        }),
+      ),
+      {
+        id: "view.arrange",
+        label: "Arrange blocks",
+        menu: "view",
+        group: "flow",
+        enabled: !v.flow.lock && v.flow.arrange,
+        why: v.flow.lock || "Nothing on this level to arrange",
+        run: a.arrange,
+      },
+      {
+        id: "view.sampleTimes",
+        label: "Sample times",
+        menu: "view",
+        group: "flow",
+        checked: v.sampleTimes,
+        run: a.sampleTimes,
+      },
+      {
+        id: "view.board.arrange",
+        label: "Arrange the Board",
+        menu: "view",
+        group: "flow",
+        checked: v.board,
+        run: a.arrangeBoard,
+      },
+      searchCommand(a.search),
 
-    {
-      id: "run.run",
-      label: "Run",
-      menu: "run",
-      group: "run",
-      shortcut: "Ctrl R",
-      chord: { key: "r", ctrl: true },
-      enabled: !v.whyNot,
-      why: v.whyNot,
-      first: v.whyNot === NO_CONNECTION ? "run.station" : undefined,
-      run: a.run,
-    },
-    {
-      id: "run.cancel",
-      label: "Cancel",
-      menu: "run",
-      group: "run",
-      shortcut: "Esc",
-      enabled: v.running,
-      why: "Nothing is running",
-      run: a.cancel,
-    },
-    {
-      id: "run.player",
-      label: "Run controls",
-      menu: "run",
-      group: "run",
-      shortcut: "Ctrl .",
-      chord: { key: ".", ctrl: true },
-      run: a.player,
-    },
-    {
-      id: "run.saveResults",
-      label: "Save results…",
-      menu: "run",
-      group: "results",
-      shortcut: "Ctrl Alt S",
-      chord: { key: "s", ctrl: true, alt: true },
-      enabled: !v.resultsWhy,
-      why: v.resultsWhy,
-      first: v.resultsWhy === RUN_FIRST ? "run.run" : undefined,
-      run: a.saveResults,
-    },
-    {
-      id: "run.settings",
-      label: "Run settings…",
-      menu: "run",
-      group: "flow",
-      enabled: !!a.runSettings,
-      why: "No station: open the flow on its station",
-      run: () => a.runSettings?.(),
-    },
-    { id: "run.station", label: "Choose a station…", menu: "run", group: "station", run: a.station },
-    {
-      id: "run.toolkits",
-      label: "Toolkits…",
-      menu: "run",
-      group: "station",
-      enabled: !!a.toolkits,
-      why: "No station: toolkits install into the engine that serves one",
-      run: () => a.toolkits?.(),
-    },
-    {
-      id: RESTART,
-      label: RESTART_LABEL,
-      menu: "run",
-      group: "station",
-      enabled: !v.restartWhy,
-      why: v.restartWhy,
-      run: a.restart,
-    },
-    {
-      id: "run.runtimes",
-      label: "Manage runtimes…",
-      menu: "run",
-      group: "station",
-      icon: "a-runtimes",
-      run: a.runtimes,
-    },
-    later("run.export", "Export station…", "run", "station"),
+      {
+        id: "run.run",
+        label: "Run",
+        menu: "run",
+        group: "run",
+        shortcut: "Ctrl R",
+        chord: { key: "r", ctrl: true },
+        enabled: !v.whyNot,
+        why: v.whyNot,
+        first: v.whyNot === NO_CONNECTION ? "run.station" : undefined,
+        run: a.run,
+      },
+      {
+        id: "run.cancel",
+        label: "Cancel",
+        menu: "run",
+        group: "run",
+        shortcut: "Esc",
+        enabled: v.running,
+        why: "Nothing is running",
+        run: a.cancel,
+      },
+      {
+        id: "run.player",
+        label: "Run controls",
+        menu: "run",
+        group: "run",
+        shortcut: "Ctrl .",
+        chord: { key: ".", ctrl: true },
+        run: a.player,
+      },
+      {
+        id: "run.saveResults",
+        label: "Save results…",
+        menu: "run",
+        group: "results",
+        shortcut: "Ctrl Alt S",
+        chord: { key: "s", ctrl: true, alt: true },
+        enabled: !v.resultsWhy,
+        why: v.resultsWhy,
+        first: v.resultsWhy === RUN_FIRST ? "run.run" : undefined,
+        run: a.saveResults,
+      },
+      {
+        id: "run.settings",
+        label: "Run settings…",
+        menu: "run",
+        group: "flow",
+        enabled: !!a.runSettings,
+        why: "No station: open the flow on its station",
+        run: () => a.runSettings?.(),
+      },
+      { id: "run.station", label: "Choose a station…", menu: "run", group: "station", run: a.station },
+      {
+        id: "run.toolkits",
+        label: "Toolkits…",
+        menu: "run",
+        group: "station",
+        enabled: !!a.toolkits,
+        why: "No station: toolkits install into the engine that serves one",
+        run: () => a.toolkits?.(),
+      },
+      {
+        id: RESTART,
+        label: RESTART_LABEL,
+        menu: "run",
+        group: "station",
+        enabled: !v.restartWhy,
+        why: v.restartWhy,
+        run: a.restart,
+      },
+      {
+        id: "run.runtimes",
+        label: "Manage runtimes…",
+        menu: "run",
+        group: "station",
+        icon: "a-runtimes",
+        run: a.runtimes,
+      },
 
-    // F1 is the window's own key (docs.ts f1Key): the page of the panel or dialog with the focus, else the docs
-    { id: "help.docs", label: "Docs", menu: "help", group: "docs", shortcut: "F1", keyDoes: F1_DOES, run: a.docs },
-    {
-      id: "help.keys",
-      label: "Keyboard shortcuts",
-      menu: "help",
-      group: "docs",
-      shortcut: "Ctrl /",
-      chord: v.flow.picked ? undefined : { key: "/", ctrl: true },
-      run: a.shortcuts,
-    },
-    { id: "help.report", label: "Report an issue…", menu: "help", group: "docs", run: a.report },
-    { id: "help.about", label: "About Simplicial", menu: "help", group: "about", run: a.about },
-  ]);
+      // F1 is the window's own key (docs.ts f1Key): the page of the panel or dialog with the focus, else the docs
+      { id: "help.docs", label: "Docs", menu: "help", group: "docs", shortcut: "F1", keyDoes: F1_DOES, run: a.docs },
+      {
+        id: "help.keys",
+        label: "Keyboard shortcuts",
+        menu: "help",
+        group: "docs",
+        shortcut: "Ctrl /",
+        chord: v.flow.picked ? undefined : { key: "/", ctrl: true },
+        run: a.shortcuts,
+      },
+      { id: "help.report", label: "Report an issue…", menu: "help", group: "docs", run: a.report },
+      { id: "help.about", label: "About Simplicial", menu: "help", group: "about", run: a.about },
+    ],
+    COMMAND_WORDS,
+  );
 }
