@@ -938,6 +938,17 @@ export const MESSAGES = msg([
     fix: "Ask the host: the reason is where the shared hub runs.",
   },
   {
+    id: "simplicial.msg.package-lacks",
+    level: "warning",
+    from: "page",
+    title: "{name} lacks a toolkit it needs",
+    detail: "{why}",
+    params: { name: "the package", why: "which one, in Paperboat's words" },
+    meaning:
+      "The package is made, and a subsystem in it uses a toolkit that is in no package. So Paperboat can't install that toolkit with it, and its blocks can't run for whoever doesn't have it.",
+    fix: "Tell the people you share it with, or make a package of the toolkit too.",
+  },
+  {
     id: "simplicial.msg.make-needs-permission",
     level: "error",
     from: "server",

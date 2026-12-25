@@ -353,18 +353,19 @@ async function waitInstall(id: number, name: string, onLine?: (line: string) => 
     await new Promise((r) => setTimeout(r, 500));
   }
 }
+type Made = Dry & { hub?: string | null; unpackaged?: { kind: string; name: string; why: string }[] };
 /** Make a package from these… (paperboat#259, #282): `paperboat package make` on files of the folder or hub the page
  *  works in (paths in it). A dry run says what it would do; the make goes into the hub's packages/ when the page works in
  *  a hub, else into `to`. The server reads the toolkits its .pss files name and has the package say it needs them; the
- *  answer's `needs` are those. A refusal throws the CLI's words. */
+ *  answer's `needs` are those, `unpackaged` those that are in no package. A refusal throws the CLI's words. */
 export async function makePackage(body: {
   name: string;
   files: string[];
   dry?: boolean;
   to?: string;
   license?: string;
-}): Promise<Dry & { hub?: string | null }> {
-  return (await (await ask("/__paperboat/package/make", page(body))).json()) as Dry & { hub?: string | null };
+}): Promise<Made> {
+  return (await (await ask("/__paperboat/package/make", page(body))).json()) as Made;
 }
 /** Install it for me now: `package install --from` the made folder, in the background as any install. */
 export async function installMade(folder: string, onLine?: (line: string) => void): Promise<number | undefined> {

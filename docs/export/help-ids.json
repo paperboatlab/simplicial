@@ -639,6 +639,11 @@
       "title": "Paperboat couldn't copy it: the host's log says why"
     },
     {
+      "id": "simplicial.msg.package-lacks",
+      "kind": "message",
+      "title": "{name} lacks a toolkit it needs"
+    },
+    {
       "id": "simplicial.msg.make-needs-permission",
       "kind": "message",
       "title": "Packaging {file} needs host permission."

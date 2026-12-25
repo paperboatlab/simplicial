@@ -126,7 +126,7 @@ constexpr const char* kPackageCli = R"SH(  "package make "*)
     else
       mkdir -p "$dir/subsystem-library" && cp $files "$dir/subsystem-library/"
       printf '[package]\nname = "%s"\nversion = "0.1.0"\n' "$name" > "$dir/paperboat-package.toml"
-      echo "{\"name\":\"$name\",\"version\":\"0.1.0\",\"folder\":\"$dir\"}"
+      echo "{\"name\":\"$name\",\"version\":\"0.1.0\",\"folder\":\"$dir\"$more}"
     fi ;;
   "package pack "*) name=${3##*/}; : > "$5/$name-0.1.0.pbpkg" && echo "{\"file\":\"$5/$name-0.1.0.pbpkg\"}" ;;
 )SH";
@@ -1063,8 +1063,13 @@ TEST_CASE("a guest's package needs the toolkits its files name, and Paperboat is
   CHECK(dry.body.find("mine") == std::string::npos);  // a package of the host's
   CHECK(dry.body.find(shared.root.string()) == std::string::npos);
 
-  CHECK(make(json::object()).status == 200);
+  // the package made says it too: who installs it has to have that toolkit
+  const Reply made = make(json::object());
+  REQUIRE(made.status == 200);
   CHECK(told() == asked);
+  CHECK(json::parse(made.body, nullptr, false).value("unpackaged", json()) == said["unpackaged"]);
+  CHECK(made.body.find("mine") == std::string::npos);
+  CHECK(made.body.find(shared.root.string()) == std::string::npos);
 }
 
 TEST_CASE("a guest with permission to run code packages any file, and a failure names no path") {
