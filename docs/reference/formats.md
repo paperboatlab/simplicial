@@ -8,6 +8,7 @@ These are the files that Simplicial reads and writes. A flow and a subsystem are
 | `.pss` | A [subsystem or story](#subsystem-files) that any flow can use |
 | `.pbr` | The [results](#results-files) of a run |
 | `.pst` | A [[reference/station-files#a-packed-station\|station]] in one file |
+| `.stl`, `.obj`, `.ply`, `.glb`, `.gltf` | [[guides/stations/draw-a-cad-part\|Parts that a station draws]], from a CAD program. Simplicial only reads them |
 
 A station that isn't packed is a folder with `station.toml` and `descriptor.toml` in it: [[reference/station-files|Station files]] lists their entries.
 
@@ -57,7 +58,7 @@ This is the flow of [[getting-started|Getting started]], as it lies on the disk:
 
 ### Change a flow in a text editor
 
-Close the flow in the window first, so that the two don't write over each other.
+Close the flow in the window first: a save there would write over what your editor wrote. For a flow in a hub, Simplicial refuses such a save and says *This flow changed on disk. Save a copy or reopen it.*
 
 Renaming a block is the most common reason, because the window can't do it. A name stands in several places. To call the Scope of the example `speeds`, change `speed` in its line under `nodes` and in the two wires that end there. The name of a block can also stand in the `nodes` of a group and in the `board`.
 

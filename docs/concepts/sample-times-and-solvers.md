@@ -39,6 +39,8 @@ The *sample time* of a block says when it computes. Simplicial works it out for 
 
 A block without a state or a clock of its own, such as a Sum or a Gain, takes the sample time of its inputs.
 
+With a `sample_offset`, the first sample comes at that time and not at the start of the run. Until then the block gives its `initial` value, and a Zero-order hold gives 0.
+
 ## A digital controller
 
 A real controller is a small computer. It reads the speed, sets a voltage, and holds that voltage until it reads again. A [[reference/blocks/discrete/zoh|Zero-order hold]] with a `sample_time` of 0.1 s does the same to the voltage in this flow:
@@ -70,7 +72,7 @@ The [Console](pb:paperboat/reference/interface) says the same in words at the st
 
 The solver never steps over a jump. Its step ends exactly where a Step jumps, a Relay switches or a discrete block has its next sample, and a new one starts there.
 
-A feedback loop should have a block with a state in it, as the motor is in this flow. In a loop without one each block waits for the next one's output, and there is no first one to compute. Such a loop is called *algebraic*. At the ticks of the clock Simplicial solves it by trial. Behind a block with a continuous state it can't, and the run stops with *an algebraic loop through continuous blocks* and their names. Put an Integrator or a Unit delay in the loop.
+A feedback loop should have a block with a state in it, as the motor is in this flow. In a loop without one each block waits for the next one's output, and there is no first one to compute. Such a loop is called *algebraic*. At the ticks of the clock Simplicial solves it by trial. Behind a block with a continuous state it can't, and the run stops with *an algebraic loop through continuous blocks* and their names. Put an Integrator, a Unit delay or a [[reference/blocks/discrete/discrete_integrator|Discrete integrator]] in the loop.
 
 A step flow keeps to the ticks of the clock: its path moves on at a tick. Inside a [[guides/write/write-a-step-flow|story]] the solver works as above, for as long as the path is there.
 

@@ -188,7 +188,7 @@ The compiler wants the fields in this order. Leave out those that you don't need
 | --- | --- | --- |
 | `type` | must be there | The name in `descriptor.toml` and in flow files. |
 | `label` | must be there | The name that people see. |
-| `kind` | `Kind::Function` | What stands at the top right of the card: `Function`, `Source`, `Probe` or `Monitor`. A `Monitor` has an instrument on the Board, which shows what comes in at the input `in`, or the `value` that a [[#Block]] returns. |
+| `kind` | `Kind::Function` | What stands at the top right of the card: `Function`, `Source`, `Probe` or `Monitor`. A `Monitor` has an instrument on the Board. It shows the `value` that a [[#Block]] returns, with the unit of an output `value` if the definition has one. Without a `value` it shows what comes in at the input `in`, or at the first input when none has that name. |
 | `inputs`, `outputs` | none | The ports, each a [[#PortDef]]. |
 | `params` | none | The params, each a [[#ParamDef]]. |
 | `instrument` | empty | A monitor's instrument: `"graph"`, `"display"`, or [[technical/toolkit-plugins#an-instrument-of-its-own\|one that your toolkit brings]]. |
@@ -237,6 +237,7 @@ paperboat::toolkit::matrix_port("gain")
 | `default_text` | empty | The value it starts with, for all other types. |
 | `options` | none | The choices of an enum. |
 | `unit` | none | The unit of a number. |
+| `if_param` | none | The id of a boolean param. The window shows this param only while that one is on. It keeps its value when it isn't shown. |
 
 A number, and a boolean as 1 or 0, arrives in the constructor under its name in `params`. All other types arrive in a second argument, `const paperboat::Config& text`, when the constructor takes one: `text.at("mode")` reads such a param. A `"file"` arrives with its whole path. A `"matrix"` arrives as text such as `1 0; 0 1`, and `paperboat::toolkit::parse_matrix_rows(text)` makes a table of it.
 
@@ -395,7 +396,7 @@ struct Sensor final : paperboat::NumericBlock {
 | `states()` | Says how many numbers the state has. |
 | `state()`, `set_state(x)` | Give the state away and take it back. |
 | `derivatives_into(ctx, in, dx)` | Writes how fast each number of the state changes. |
-| `integrated()` | Is called once, before the first step, when the solver takes over the state. When it isn't called, as in a step flow, `step_into` has to move the state on its own. |
+| `integrated()` | Is called once, before the first step, when the solver takes over the state. When it isn't called, as in a run without a clock, `step_into` has to move the state on its own. |
 
 These functions help the solver and the analyses of a toolkit. Most blocks leave them out.
 
@@ -405,6 +406,7 @@ These functions help the solver and the analyses of a toolkit. Most blocks leave
 | `zero_crossing_count()`, `zero_crossings_into(ctx, in, g)` | Write numbers whose change of sign marks a corner or a jump of the output. The solver ends a step there. |
 | `next_breakpoint(t)` | Returns the next time at which the output jumps on its own. |
 | `feedthrough()` | Returns false for an instance without feedthrough, when others of the same type have it. |
+| `feedthrough_from()` | Returns the ids of the only inputs that the outputs of the same moment depend on, such as a reset. A loop can then go through the others. It needs `outputs_for_into`. |
 | `linearize(in)` | Returns the block as a linear model at these inputs, for the analyses of [[reference/blocks/index\|control]]. |
 | `seed()` | Returns the seed of a random block, so that a results file can keep it. |
 
@@ -685,6 +687,7 @@ struct Gate final : paperboat::DomainState {
 | `circle(id, x, y, radius, color, z)` | A disc in the plane of x and y |
 | `image(id, pos, width, height, src)` | A picture that faces you: its address, or the picture itself as a `data:` address |
 | `mesh(id, vertices, indices, color, pos, values, range)` | Triangles: x, y and z of every corner, and three corners for each triangle. `values` gives each corner a colour between the two numbers of `range` |
+| `mesh_file(id, file, pos, scale, rot, color)` | A part from an STL, OBJ, PLY, GLB or glTF file in the station's folder. `scale` is 0.001 for a file in millimetres. Without a `color` it has the colours of its file. See [[guides/stations/draw-a-cad-part\|Draw a CAD part]] |
 
 Each `id` stands for one shape of the scene. Begin it with the name of the object, as in `id + "/water"`. A cylinder and a cone have no function: write `paperboat::Entity{.id = id + "/pipe", .shape = "cylinder", .pos = {0, 1, z}, .size = {0.1, 2, 0}}`, with the radius and the height in `size`.
 
@@ -759,7 +762,8 @@ rk4->step(x, ctx.t, ctx.dt, [](double, const paperboat::solve::State& s) {
 | `Solver::restart()` | Forgets the steps before, as after a jump of the state. |
 | `solve::step(name, x, t, dt, f)` | Does one step without a solver to keep. |
 | `solve::names()` | Returns the names of the solvers that there are. |
-| `solve::param()` | Returns a param with which people choose the solver. |
+| `solve::integrating()` | Returns those that integrate, which are all but `"discrete"`. |
+| `solve::param()` | Returns a param with which people choose one of these, or `"auto"`. |
 
 `solve::Options` has the fields `rtol`, `atol`, `min_step`, `max_step`, `max_steps` and `sub_steps`. [[reference/run-settings#options-of-the-solver|Run settings]] explains them.
 
@@ -798,6 +802,6 @@ find_package(Paperboat 0.1 CONFIG REQUIRED)
 
 ## See also
 
-- **Topics:** [[guides/stations/write-a-cpp-station|Write a station in C++]], [[guides/stations/check-a-station|Check a station]], [[guides/share/pack-a-station|Pack a station]]
+- **Topics:** [[guides/stations/write-a-cpp-station|Write a station in C++]], [[guides/stations/draw-a-cad-part|Draw a CAD part]], [[guides/stations/check-a-station|Check a station]], [[guides/share/pack-a-station|Pack a station]]
 - **Concepts:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[concepts/blocks-ports-and-values|Blocks, ports and values]]
 - **Reference:** [[reference/station-files|Station files]], [[reference/python-julia-api|Python and Julia API]]

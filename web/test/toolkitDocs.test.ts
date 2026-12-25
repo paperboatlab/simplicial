@@ -234,7 +234,10 @@ test("a port or a parameter behind a switch is on the page with it, though a blo
   const made = guide(toolkit);
   assert.match(made.get("garden/hose.md")!, /^\| `bend` \| `bendable` on \| signal \| how it bends\. \|$/m);
   assert.match(made.get("garden/hose.md")!, /^\| `in` \| {2}\| \w+ \| what comes in\. \|$/m);
-  assert.match(made.get("garden/hose.md")!, /^\| `least` \| `bendable` on \| number \| `1` \| .*its smallest bend\. \|$/m);
+  assert.match(
+    made.get("garden/hose.md")!,
+    /^\| `least` \| `bendable` on \| number \| `1` \| .*its smallest bend\. \|$/m,
+  );
   assert.match(made.get("garden/hose.md")!, /^\| `bendable` \| {2}\| on, off \| off \| .*whether it bends\. \|$/m);
   assert.doesNotMatch(made.get("garden/hose-light.svg")!, />bend<\/text>/);
 });

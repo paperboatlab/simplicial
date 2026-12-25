@@ -2,7 +2,7 @@
 
 Bring your own plant, machine or program into Simplicial.
 
-A station adds what the built-in blocks don't have: *blocks* that compute what you write, and *objects* with a state of their own, such as a tank with a level, which the Station page can draw in 3D. It is a folder with two short text files and some code. `station.toml` says what the station is called and how it runs. `descriptor.toml` lists its blocks and objects, its variables, and the flow that a new file starts with. The code says what each block and object does.
+A station adds what the built-in blocks don't have: *blocks* that compute what you write, and *objects* with a state of their own, such as a tank with a level, which the Station page can draw in 3D, with parts from CAD files if you like. It is a folder with two short text files and some code. `station.toml` says what the station is called and how it runs. `descriptor.toml` lists its blocks and objects, its variables, and the flow that a new file starts with. The code says what each block and object does.
 
 You write the code in Python, Julia or C++, or let Articula write it from a Modelica model. The pages below take you from an empty folder to a file that others open like a document. Those on the languages build the same plant, a valve and a water tank, so you can compare them before you choose.
 
@@ -25,6 +25,7 @@ You write the code in Python, Julia or C++, or let Articula write it from a Mode
 [[guides/stations/write-a-julia-station]]
 [[guides/stations/write-a-cpp-station]]
 [[guides/stations/make-a-station-from-modelica]]
+[[guides/stations/draw-a-cad-part]]
 ```
 
 - [[guides/stations/create-a-station|Create a station]]: make a station that runs with one command, and see what each of its files does
@@ -32,6 +33,7 @@ You write the code in Python, Julia or C++, or let Articula write it from a Mode
 - [[guides/stations/write-a-julia-station|Write a station in Julia]]: the same plant, for those who work in Julia
 - [[guides/stations/write-a-cpp-station|Write a station in C++]]: the same plant, compiled, for long runs and short steps
 - [[guides/stations/make-a-station-from-modelica|Make a station from a Modelica model]]: the same plant from its equations alone, without code
+- [[guides/stations/draw-a-cad-part|Draw a CAD part]]: a part from an STL, OBJ, PLY or GLB file on the Station page, which moves with the run
 
 ### Check it and pass it on
 

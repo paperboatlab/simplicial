@@ -217,6 +217,7 @@ When the code throws an exception, the run stops, and the Console names the bloc
 - A block can keep values in its members from one step to the next, such as the last input. Every run starts with new blocks.
 - `ports.wired(0)` tells an input without a wire from an input that is 0.
 - The code reads a file of the station's folder by its name, such as `std::ifstream("curve.txt")`. It can write files into the folder `output` of the station, and nowhere else.
+- In place of a box, the scene can draw a real part from an STL file or another CAD export: [[guides/stations/draw-a-cad-part|Draw a CAD part]].
 - A block can also take vectors, tables and text. [[reference/cpp-api|C++ API]] shows how.
 
 ## Troubleshooting
@@ -226,12 +227,11 @@ When the code throws an exception, the run stops, and the Console names the bloc
 | *no block type "valv" in this catalog* | `descriptor.toml` uses a type that isn't registered, or a toolkit is missing from `import`. |
 | *tank (tank) has no input "infow"* | A wire in `descriptor.toml` names a port that the definition doesn't have. |
 | An output stays 0 | `get_or` gives 0 for a name that isn't among the parameters. Compare the spelling. |
-| A change in the code has no effect | {menu}`Run > Restart station` starts the compiled station again. Type `paperboat run tank` to compile the change. |
+| *The station still runs its old code: its code has changed since its module was built. …* | {menu}`Run > Restart station` starts the station as it was compiled last. Type the command in the message, `paperboat module build …`, and restart the station again. `paperboat run tank` compiles the change too. |
 | The station isn't compiled | Paperboat needs Podman or Docker for it. The terminal says what is missing. |
 
 ## See also
 
-- **Topics:** [[guides/stations/check-a-station|Check a station]], [[guides/share/pack-a-station|Pack a station]]
-- **Tutorials:** [[tutorials/python-tank-station|Make a tank station in Python]]
+- **Topics:** [[guides/stations/draw-a-cad-part|Draw a CAD part]], [[guides/stations/check-a-station|Check a station]], [[guides/share/pack-a-station|Pack a station]]
 - **Concepts:** [[concepts/flows-and-stations|Flows and stations]], [[concepts/sample-times-and-solvers|Sample times and solvers]]
 - **Reference:** [[reference/cpp-api|C++ API]], [[reference/station-files|Station files]]

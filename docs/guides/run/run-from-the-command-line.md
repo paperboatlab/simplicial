@@ -19,8 +19,8 @@ paperboat run motor-gains.psf --results runs/motor.pbr
 It prints three lines: where it ran, how the run ended, and where the results are.
 
 ```text
-simplicial running paperboat-scratchpad on ws://localhost:51302
-[scratchpad] {"integrated":"clock","run":"run-1","status":"done","type":"run.finished"}
+simplicial running paperboat-scratchpad on ws://localhost:51301
+[scratchpad] {"integrated":"clock","keys":false,"run":"run-1","status":"done","type":"run.finished"}
 results: /home/mei/flows/runs/motor.pbr
 ```
 
@@ -78,17 +78,17 @@ for kp in (0.1, 0.2, 0.4):
 0.4 125.9
 ```
 
-The stronger the controller, the further the motor shoots over 100 rad/s. The three runs together take two or three seconds.
+The stronger the controller, the further the motor shoots over 100 rad/s. The three runs together take a few seconds.
 
 A value that isn't in a variable is changed in the file: a flow is text in the JSON format, so the script can read it, change it, and write it under another name.
 
 ## Check a run in a test
 
-The command ends with the exit code 0 when the run went to its end, with 1 when it failed, and with 2 when you mistyped an option. A failed run prints the reason, and its results file holds the log and the samples up to that point:
+The command ends with the exit code 0 when the run went to its end, with 1 when it failed or when the flow or its station can't be found, and with 2 when an option, a variable or a parameter doesn't exist. A failed run prints the reason, and its results file holds the log and the samples up to that point:
 
 ```text
 [scratchpad] {"level":"error","node":"controller","text":"controller: invalid variables: controller.ki: unknown variable \"ki\" (kp?)","type":"log"}
-[scratchpad] {"run":"run-1","status":"failed","type":"run.finished"}
+[scratchpad] {"keys":false,"run":"run-1","status":"failed","type":"run.finished"}
 ```
 
 With `--verbose` you see every message of the run, also the samples.
@@ -98,9 +98,9 @@ With `--verbose` you see every message of the run, also the samples.
 | Problem | Cause and fix |
 | --- | --- |
 | The command never ends | The length of the flow is **∞**, so it runs until you stop it with {kbd}`Ctrl C`. Set a length in the [[guides/run/change-run-settings\|run settings]]. |
-| *run <flow.psf> has no option --result (--results?)* | The option doesn't exist. The word in brackets is the one that comes closest. |
+| *run has no option --result (--results?)* | The option doesn't exist. The word in brackets is the one that comes closest. |
 | *--var kd: no such variable (kp?)* | Neither the flow nor its station has a variable with this name. |
-| *plant (transfer_function) has no parameter "nun" (num?)* | A block in the file has a param that its type doesn't know. In the window such a flow opens and runs without it. |
+| *flow file: motor (transfer_fn) has no parameter "nun" (num?)* | The block **motor** in the file has a param that its type doesn't know. In the window such a flow opens and runs without it. |
 | *… isn't in this hub or folder* | The `.pss` file of a subsystem was moved away or deleted. Put it back beside the flow, or open the flow and locate it. |
 | *station "…" not found* | The flow belongs to a station that isn't on this computer. [[guides/organise/open-a-flow-on-its-station\|Open a flow on its station]] says where Simplicial looks. |
 

@@ -39,6 +39,10 @@ To see the scene and the plots together, choose the view **Lookout** at the top 
 
 A [[reference/blocks/board/view3d|3D view]] block puts the same scene on the Board, among the other instruments. It needs no wire. This is handy for a Board that shows a machine to somebody else: the scene in the middle, and the switches and numbers around it.
 
+## Show your own machine
+
+An object of your own station can look like the real thing: the scene draws parts from STL, OBJ, PLY, GLB and glTF files, which CAD programs export. [[guides/stations/draw-a-cad-part|Draw a CAD part]] shows how, with a pendulum.
+
 ## Stations without objects
 
 The *scratchpad*, the station that every new flow starts on, simulates nothing, so its Station page is empty. Some other stations draw their scene in their own code. You can watch it like any other, but you can't click its parts, and **Graph** says *No station objects: this station draws its scene from code*.
@@ -48,6 +52,7 @@ The *scratchpad*, the station that every new flow starts on, simulates nothing, 
 | Problem | Cause and fix |
 | --- | --- |
 | Nothing moves | The flow doesn't drive the objects. Check that wires go into the blocks that stand for them. |
+| A box of thin lines stands in place of a part | The file of the part can't be read. The Console says why: [[guides/stations/draw-a-cad-part#troubleshooting\|Draw a CAD part]] has the messages. |
 | *3D view unavailable* | The browser or the graphics driver gives no 3D. Turn on hardware acceleration, or update the driver. The flow, the Board and the runs work without it. |
 
 ## See also

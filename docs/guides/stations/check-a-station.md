@@ -76,7 +76,9 @@ The check can't know which of the two is right. If the new level is what you wan
 | Problem | Cause and fix |
 | --- | --- |
 | *no signal from result* | `expected.json` names a Graph or Display that the starting flow doesn't have. The file of a new station expects one called `result`. |
-| *smoke* fails, though each line after it says *ok* | The starting flow takes too long, because the check waits 20 s at most. With a `tunable` variable or a low `speed` the flow runs in real time. Under `[run]` in `station.toml`, give it a shorter `duration` or a higher `speed`. |
+| *a run at full speed didn't end in 60 s: it was at 40% of its length. …* | The starting flow has too much to compute for a test. Under `[run]` in `station.toml`, give it a shorter `duration` or a larger `dt`. |
+| *the station said nothing for 20 s* | The code of a block doesn't come back, for example from an endless loop or from a file that it waits for. |
+| *the file of the mesh pendulum/arm, meshes/arm.stl: it isn't in the station's folder* | The station draws a part from a file that isn't there. [[guides/stations/draw-a-cad-part#when-a-file-cant-be-read\|Draw a CAD part]] says where it has to lie. |
 | *no python3 was found* | The last two stages need Python 3 on your computer. Install it. |
 | *station failed to start* | Start the station with `paperboat run tank`. The terminal says more. |
 

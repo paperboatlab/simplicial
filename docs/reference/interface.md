@@ -77,11 +77,11 @@ The machine that the flow works on, in 3D or as a graph of its objects.
 | --- | --- |
 | **3D**, **Graph** | The scene, or a card for each object with wires between the ones that are joined |
 | **Grid** | Shows and hides the grid on the floor |
-| The scene | Drag to turn it, turn the wheel to come closer. The cube in the corner looks at it from one side, and the key beside the cube goes back to the first view |
+| The scene | Drag to turn it, turn the wheel to come closer. The cube in the corner looks at it from one side, and the key beside the cube goes back to the first view. A box of thin lines stands for a part whose file can't be read |
 | An object, after a click | Shows its properties. A dot marks a value that the flow has changed; click the dot to take the station's value again |
 | **Show**, under the properties | Goes to the block of the object on the Flow |
 
-A station can also draw its scene in its own code, without objects. The Graph then says *No station objects: this station draws its scene from code*. Tasks: [[guides/see-results/watch-the-station|Watch the station]], [[guides/write/edit-station-objects|Change the station's objects]].
+A station can also draw its scene in its own code, without objects. The Graph then says *No station objects: this station draws its scene from code*. Tasks: [[guides/see-results/watch-the-station|Watch the station]], [[guides/write/edit-station-objects|Change the station's objects]], [[guides/stations/draw-a-cad-part|Draw a CAD part]].
 
 ## Flow
 

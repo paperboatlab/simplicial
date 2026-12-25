@@ -77,21 +77,27 @@ Remove a toolkit that came with a package by removing the package, for example w
 
 ## Install one from a folder or a repository
 
-A toolkit that you write yourself needs no package. Install it from its folder, and run the same command again after each change:
+A toolkit that you write yourself needs no package. Go to the folder that has its `toolkit.toml`, and install what is there with a dot for *this folder*:
 
-```sh
-paperboat toolkit install ./labblocks
+```text
+$ cd ~/labblocks/engine/toolkit/labblocks
+$ paperboat toolkit install .
+[info] installing toolkit "labblocks" version local (local) from .…
+[info] building toolkit "labblocks" as a plugin…
+[info] installed toolkit labblocks; restart station to load changes
 ```
 
-The `./` tells the folder from a name. A toolkit in a Git repository installs by its address:
+After a change to the code, run the same command again. From another folder, give the path with a slash in it, such as `./labblocks`: a word without one is the name of a toolkit in Paperboat's list.
+
+A toolkit in a Git repository installs by its address, if `toolkit.toml` is at the top of the repository:
 
 ```sh
 paperboat toolkit install https://github.com/mei/labblocks.git
 ```
 
-Both compile the toolkit on your computer. Its code runs there as your own does, so install only what you trust. A toolkit that has the name of one in Paperboat's list is refused.
+Both ways compile the toolkit on your computer. Its code then runs there as your own does, so install only what you trust.
 
-[Write a toolkit](pb:paperboat/develop/toolkits) makes one with a single block, and [[technical/toolkit-plugins#install-a-toolkit-from-its-folder|Toolkit plugins]] has the details.
+[Write a toolkit](pb:paperboat/develop/toolkits) makes `labblocks`, with a single block, and [[technical/toolkit-plugins#install-a-toolkit-from-its-folder|Toolkit plugins]] has the details.
 
 ## Open a flow that needs a toolkit
 
@@ -107,6 +113,8 @@ Whoever opens your flow needs its toolkits too. A block whose toolkit is missing
 | A block of a toolkit can't find a file | It reads files only in the folder or hub that is open. Give the file's path relative to that folder. |
 | *Only the host can install or remove toolkits* | You are a guest in a shared hub. Ask the person who shares it. |
 | *No toolkit list* | Paperboat couldn't read its package index. `paperboat toolkit list` says why. |
+| *… has no toolkit.toml with a name: it can't be installed* | The folder or the repository has it further down, for example in `engine/toolkit/labblocks`. Give that folder. |
+| *… is called "control", which Paperboat knows* | A toolkit of your own can't have the name of one in Paperboat's list. Give it another name. |
 
 ## See also
 

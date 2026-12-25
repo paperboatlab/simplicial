@@ -89,7 +89,7 @@ These options go with `run`:
 | `--clean` | A C++ station | Builds everything anew |
 | `--time` | A station | Prints how long the build and the start took |
 
-`paperboat run` ends with 0 when the run went to its end, with 1 when it failed or a file isn't there, and with 2 when the command was wrong. A flow whose length is **∞** runs until you press {kbd}`Ctrl C`.
+`paperboat run` ends with 0 when the run went to its end, with 1 when it failed or when the flow or its station can't be found, and with 2 when an option, a variable or a parameter doesn't exist. A flow whose length is **∞** runs until you press {kbd}`Ctrl C`.
 
 An option that a command doesn't have is refused, and the message names the one that comes closest: *run has no option --prot (--port?)*.
 
@@ -102,7 +102,7 @@ An option that a command doesn't have is refused, and the message names the one 
 | `paperboat pack <station>` | [[guides/share/pack-a-station\|Packs a station]] into one file. `--out <file>` for another name |
 | `paperboat build <station>` | Compiles a C++ station with the CMake of this computer. `run` doesn't need it |
 | `paperboat deps install <station>` | Says how to add the packages that the code of a Python or Julia station needs |
-| `paperboat station list` | Lists the stations you can run by name: your own, and those that toolkits brought. `--json` for a script |
+| `paperboat station list` | Lists the stations that you can run by name from every folder: the scratchpad, the [[guides/share/pack-a-station\|packages]] that you have opened, and what toolkits brought. `--json` for a script |
 
 ### Toolkits and subsystems
 

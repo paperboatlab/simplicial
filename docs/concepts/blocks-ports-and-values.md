@@ -22,7 +22,7 @@ The ports of a [[guides/write/write-a-step-flow|step flow]] are different: a wir
 
 A wire joins two ports of the same kind. Numbers and vectors go together, and the port of a Display takes any value. When both ports have a unit, the units have to match as well. The canvas refuses a wire that doesn't fit and says why, for example *carries N into a port in rad* or *joins a matrix to a number's input*.
 
-Some outputs can give any kind of value, so only the run shows what comes. When a text or a matrix reaches an input that takes a number, the run stops and names the block, the input and the value. The text `7` is a text too: [[reference/blocks/string/to_number|To number]] makes a number of it.
+Some outputs can give any kind of value, so only the run shows what comes. When a text or a matrix reaches an input that takes a number, the run stops and names the block, the input and the value. The text `7` is a text too: [[reference/blocks/base/to_number|To number]] makes a number of it.
 
 ## Several signals on one wire
 

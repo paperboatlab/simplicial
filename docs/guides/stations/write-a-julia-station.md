@@ -202,6 +202,7 @@ When the code fails, the run stops. The Console names the block and the reason, 
 - A block that remembers something from one step to the next, such as the last input, is a `mutable struct`. Every run starts with new blocks.
 - `step` and `read` are the station's own functions in this file. To read a text file, write `Base.read`.
 - A long station can be several files. `Base.include(@__MODULE__, joinpath(@__DIR__, "pumps.jl"))` reads `pumps.jl` from the station's folder.
+- In place of a box, the scene can draw a real part from an STL file or another CAD export: [[guides/stations/draw-a-cad-part|Draw a CAD part]].
 
 ## Troubleshooting
 
@@ -212,7 +213,8 @@ When the code fails, the run stops. The Console names the block and the reason, 
 | *no method matching … Valve(; maxflow)* | The definition and the struct spell a parameter differently. |
 | *outputs must be a dict of port: value* | `step` returned a number. Return `Dict("flow" => …)`. |
 | *type must be array, but is number* | `derivatives` returned a number. Return a vector, also for one state. |
-| An output stays 0 | The function returns a name that isn't among the outputs. Compare the spelling. |
+| *valve gives "flwo", an output that its definition doesn't have (flow?)* | `step` returns a name that isn't among the outputs. The word in brackets is the nearest one. |
+| The level stays 0 | `read` returns a name that isn't among the outputs of the tank's block. Compare the spelling. |
 | *Package … not found in current path* | Add the package with `paperboat addon add`. `Pkg.add` doesn't reach the station. |
 | *`include` not defined* | Use the line with `Base.include` from the tips. |
 | *Read-only file system* | The code can read the files of the station's folder, and write none. |
@@ -220,7 +222,7 @@ When the code fails, the run stops. The Console names the block and the reason, 
 
 ## See also
 
-- **Topics:** [[guides/stations/check-a-station|Check a station]], [[guides/share/pack-a-station|Pack a station]]
+- **Topics:** [[guides/stations/draw-a-cad-part|Draw a CAD part]], [[guides/stations/check-a-station|Check a station]], [[guides/share/pack-a-station|Pack a station]]
 - **Tutorials:** [[tutorials/python-tank-station|Make a tank station in Python]]
-- **Concepts:** [[concepts/flows-and-stations|Flows and stations]], [[concepts/sample-times-and-solvers|Sample times and solvers]]
+- **Concepts:** [[concepts/sample-times-and-solvers|Sample times and solvers]]
 - **Reference:** [[reference/python-julia-api|Python and Julia API]], [[reference/station-files|Station files]]

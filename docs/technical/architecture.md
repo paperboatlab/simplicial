@@ -17,7 +17,7 @@ Simplicial is a web page with two kinds of programs behind it. One *page server*
 | Station | Says which blocks and objects there are, and computes every run | `engine/core/` and `engine/toolkit/`, in C++ |
 | `paperboat` | Knows the hubs, the packages and the other apps. The page server runs it as a command | [Paperboat](https://github.com/paperboatlab/paperboat) |
 
-The window and the station send each other JSON messages over a WebSocket. This protocol is called `paperboat/0`. One schema defines every message, and [its README](https://github.com/paperboatlab/simplicial/blob/main/protocol/README.md) explains them.
+The window and the station send each other JSON messages over a WebSocket. Only the files of [[guides/stations/draw-a-cad-part|CAD parts]] come as binary messages, in pieces of 1 MB at most. This protocol is called `paperboat/0`. One schema defines every message, and [its README](https://github.com/paperboatlab/simplicial/blob/main/protocol/README.md) explains them.
 
 The window knows nothing about motors or tanks. The blocks, their settings, the scene and the first flow all come from the station when the window connects.
 
@@ -36,7 +36,7 @@ All of them speak `paperboat/0`, so the window treats them alike.
 
 1. The window gets the file from the page server and asks for the station that the file names. The page server looks at the file's `path`, then in the hub, among the installed stations and among the running ones. It takes the same version if there is one, else the newest.
 2. If the station doesn't run yet, the page server starts it on a free port from 51301. Code that has never run on this computer waits until you allow it: [[concepts/trust-and-starting-stations|Trust and starting stations]].
-3. The window connects. The station sends its blocks and objects, its variables, its scene and the flow it starts with.
+3. The window connects. The station sends its blocks and objects, its variables, its scene and the flow it starts with. For the parts in the scene that come from a file, the window asks the station for the file.
 4. The window puts the file's changes on top of that: first the variables, then the objects that were removed, changed and added. A change that no longer fits, because the station has lost that object for example, is left out. It stays in the file until you remove it under **Review**.
 5. The window sends the result to the station, as `variables.set` and `station.set`. The station checks both and answers with the new scene.
 

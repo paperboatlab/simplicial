@@ -43,6 +43,8 @@ Before a station starts, is checked or is packed, Simplicial compares these entr
 
 Only a build needs Podman or Docker. A station with a current module starts without them. If only the build image is another one and there is no Podman or Docker, the module that is there runs on.
 
+{menu}`Run > Restart station` builds nothing. It starts the module that is there, and when the code is newer than the module, the Console says so and names the command that builds it.
+
 `descriptor.toml` and `station.toml` aren't part of the module. You can change them without a new build.
 
 An installed example can't be written to. Its module lies in Paperboat's folder instead, under `cache/simplicial/examples/`. In a `.pst` package the module stands at the top, and the entry `module` of `PACKAGE.json` repeats what `station.wasm.json` says. So whoever receives the package can run it without Podman or Docker: [[reference/station-files#a-packed-station|A packed station]].

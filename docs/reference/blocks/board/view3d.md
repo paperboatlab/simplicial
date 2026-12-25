@@ -12,7 +12,7 @@ Show the station's scene on the Board.
 
 ## Description
 
-The 3D view block puts the scene of the Station page on the Board, so that you see the objects move beside the curves. It has no ports and needs no wire. It draws every object of the station, and turns and zooms like the Station page.
+The 3D view block puts the scene of the Station page on the Board, so that you see the objects move beside the curves. It has no ports and needs no wire. It draws every object of the station, also one whose parts come [[guides/stations/draw-a-cad-part|from CAD files]], and turns and zooms like the Station page.
 
 A flow without objects shows *0 objects* and *Add an object or a mesh on the Station*.
 

@@ -38,6 +38,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | **Save results…** is grey | There was no run, a run is going on, or no folder is open. |
 | A signal isn't in the results file | A run records what goes into a monitor block. Wire the signal to a Scope and run again. |
 | *3D view unavailable* | The browser or the graphics driver gives no 3D. Turn on hardware acceleration, or update the driver. The Flow, the Board and the runs work without it. |
+| A box of thin lines stands in place of a part, and *arm.stl can't be opened* in the Console | The station can't read the part's file, such as an STL file. [[guides/stations/draw-a-cad-part#troubleshooting\|Draw a CAD part]] has each message and what to do. |
 
 ## Files and toolkits
 
