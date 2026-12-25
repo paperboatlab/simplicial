@@ -216,19 +216,22 @@ test("during a run Measure swings in that run, and Stop ends only the swing", {
   skip: missing,
   timeout: 120_000,
 }, async (t) => {
-  const { a } = await opened(t, { ...tank, run: { duration: 60, speed: 1 } });
+  const { a } = await opened(t, { ...tank, run: { duration: 600, speed: 10 } });
   const running = a.locator(".run-status.status-running");
   await a.keyboard.press(shortcut("r"));
   await running.waitFor();
   await fromBar(a);
+  // the level stands still by then
+  const time = () => a.locator(".notch-peek").innerText();
+  await waitFor("40 s of the run", async () => Number.parseFloat(await time()) > 40);
   await tune(a).getByRole("button", { name: "Measure", exact: true }).click();
   const stop = tune(a).getByRole("button", { name: "Stop", exact: true });
   await stop.click();
   await stop.waitFor({ state: "detached" });
   assert.equal(await running.count(), 1);
-  // the gains can't be written during a run, as nothing in the flow can
-  await a.keyboard.press("Escape");
-  await a.keyboard.press(shortcut("."));
+  // the same run goes on, past where it was
+  const then = Number.parseFloat(await time());
+  await waitFor("the run going on", async () => Number.parseFloat(await time()) > then + 1);
 });
 
 test("in a shared flow Apply reaches the others, whose own window follows", {
@@ -286,7 +289,8 @@ test("in a narrow window it fits the Flow, with a plant of many terms", {
   );
   for (const width of [1440, 900, 640]) {
     await a.setViewportSize({ width, height: 800 });
-    if (!(await tune(a).count())) await fromBar(a);
+    await fromBar(a);
+    await slider(a, "Speed").waitFor();
     await a.waitForTimeout(400);
     const box = await tune(a).evaluate((e) => {
       const own = e.getBoundingClientRect(),
@@ -295,11 +299,21 @@ test("in a narrow window it fits the Flow, with a plant of many terms", {
       return {
         inside: own.left >= room.left && own.right <= room.right && own.top >= room.top && own.bottom <= room.bottom,
         spill: [e, line].map((x) => x.scrollWidth - x.clientWidth),
+        // what a person sets and presses is in sight at once
+        shown: [...e.querySelectorAll(".pb-slider, .tune-foot .key")].map((x) => {
+          const at = x.getBoundingClientRect(),
+            hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+          return !!hit && e.contains(hit) && at.bottom <= own.bottom;
+        }),
         text: (line as HTMLElement).innerText,
       };
     });
     if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/narrow-${width}.png` });
     assert.deepEqual([width, box.inside, ...box.spill.map((v) => v <= 0)], [width, true, true, true]);
+    assert.deepEqual(box.shown, [true, true, true, true]);
     assert.match(box.text, /5679\) after\s0\.05 s, read from the flow$/);
+    await a.keyboard.press("Escape");
+    await tune(a).waitFor({ state: "detached" });
+    await a.keyboard.press("Escape");
   }
 });

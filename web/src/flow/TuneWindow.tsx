@@ -201,6 +201,7 @@ export function TuneWindow(p: Props) {
 
   const box = useRef<HTMLElement>(null);
   const has = useKeptFocus(box);
+  useEscape(box, p.onClose);
   const measuring = busy(s);
   const swinging = measuring || (!!s.swing?.t.length && !s.plant);
   const cannot = unread(s) && !swinging;
@@ -249,12 +250,6 @@ export function TuneWindow(p: Props) {
         data-help={HELP.tune}
         tabIndex={-1}
         {...has}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape") return;
-          e.preventDefault();
-          e.stopPropagation();
-          p.onClose();
-        }}
       >
         <header className="dialog-head">
           <h2>{title}</h2>
@@ -388,6 +383,23 @@ function useKeptFocus(box: { current: HTMLElement | null }) {
       if (!gone) inside.current = !!e.relatedTarget && !!box.current?.contains(e.relatedTarget);
     },
   };
+}
+
+/** Escape from inside the window closes it, and nothing else first: the run's notch, right under it, slides open when the
+ *  pointer passes, and would take the key as the surface that opened last (the kit's useDismiss, on the document). */
+function useEscape(box: { current: HTMLElement | null }, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || !box.current?.contains(e.target as Node)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [box]);
 }
 
 /** The canvas moves up when the window would cover its PID, so that the block and the bar under it stay in sight. */

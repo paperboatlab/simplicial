@@ -165,17 +165,19 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .selection-dialog .key.sm .pb-icon { width: 12px; height: 12px; }
 .selection-dialog .sel-tune[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) var(--tint), var(--surface-raised)); border-color: transparent; color: var(--accent-text); }
 /* Tune (TuneWindow.tsx): a window over the canvas, above the run's notch; the canvas is free around it. Its plots at the
-   left, the sliders and the table at the right, one under the other where the Flow is narrow */
+   left, the sliders and the table at the right; where the Flow is narrow, the sliders first and the plots under them.
+   What is between its head and its foot scrolls when there is no room */
 .page-body:has(> .tune-room) { position: relative; }
 .tune-room { position: absolute; inset: 0; z-index: 6; pointer-events: none; container-type: size; display: flex; align-items: flex-end; justify-content: center; padding: 0 12px 64px; }
-.dialog.tune { pointer-events: auto; box-sizing: border-box; width: 720px; max-width: 100%; max-height: calc(100cqh - 160px); padding: 16px 18px; gap: 10px; font-size: var(--size-sm); }
+.dialog.tune { pointer-events: auto; box-sizing: border-box; width: 720px; max-width: 100%; max-height: calc(100cqh - 160px); padding: 16px 18px; gap: 10px; font-size: var(--size-sm); overflow: hidden; }
+.dialog.tune > * { flex: none; }
 .tune p { margin: 0; color: var(--text-muted); font-size: var(--size-sm); }
 .tune .tune-plant { display: flex; align-items: center; gap: var(--space-2); }
 .tune-plant > span { min-width: 0; overflow-wrap: anywhere; }
 .tune-plant .key { flex: none; }
 .tune-plant b { font: var(--size-xs) var(--font-mono); color: var(--text); }
-.tune-body { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; }
-.tune.low .tune-body { grid-template-columns: 220px; }
+.dialog.tune > .tune-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; margin: 0 -18px; padding: 0 18px; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; }
+.dialog.tune.low > .tune-body { grid-template-columns: 220px; }
 .tune-plots { min-width: 0; min-height: 336px; display: flex; flex-direction: column; gap: 4px; }
 .tune-plot { margin: 0; }
 .tune-plot + .tune-plot { margin-top: -18px; position: relative; } /* its name in the room of the blank labels above */
@@ -201,7 +203,12 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .tune-gains { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 16px; font: var(--size-xs) var(--font-mono); color: var(--text-muted); }
 .tune-gains b { font-weight: 500; color: var(--text); }
 @container (max-width: 620px) {
-  .tune-body { grid-template-columns: minmax(0, 1fr); }
+  .dialog.tune { max-height: calc(100cqh - 88px); }
+  .dialog.tune > .tune-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  .tune-side { display: contents; }
+  .tune-body .seg, .tune-side > p, .tune-facts, .tune-plots { grid-column: 1 / -1; }
+  .tune-plots { order: 1; }
+  .tune-facts, .tune-side > p { order: 2; }
 }
 .sel-pop { min-width: 210px; }
 /* a bound param's binding, under the card's head: the variable, Show, Unbind */
