@@ -11,7 +11,7 @@ A *variable* is a named value that belongs to the flow. Give one to every number
 The PID of this loop has two gains. On the start page both were typed into the block. Here they become variables:
 
 1. In the **Variables** card at the right, press **Variable**. A new one appears, called *x*. ({kbd}`Ctrl Alt B` shows and hides the card.)
-2. Type the name `kp` and press {kbd}`Enter`, then the value `0.1`.
+2. Click the field **name**, type `kp` in place of *x* and press {kbd}`Enter`. Then click **value** and type `0.1`.
 3. Double-click the PID, click the value of **kp**, type `kp` and press {kbd}`Enter`.
 
 The param now shows the name in an outline, and the block's caption on the canvas says *kp* too. While you type, a list offers the variables that match. {kbd}`↓` in an empty field lists them all.
