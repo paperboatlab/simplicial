@@ -1,6 +1,7 @@
 // A run's results (results.hpp, simplicial#465): its samples, messages and what made it, written as they come into a
 // results file (paperboat::pbr) in the folder form in the engine's cache, and zipped where --results asks.
 #include "paperboat/core/examples.hpp"
+#include "paperboat/core/hubs.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/write_failure.hpp"
 #include "paperboat/core/run.hpp"
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -30,6 +32,8 @@
 #if defined(_WIN32)
 #include <process.h>
 #else
+#include <fcntl.h>
+#include <sys/file.h>  // flock
 #include <sys/utsname.h>
 #include <unistd.h>
 #endif
@@ -252,16 +256,6 @@ std::string copy_path(const std::string& path) {
   return out;
 }
 
-// `.paperboat/hub.toml` marks a hub (not bare `.paperboat/`, which `$HOME/.paperboat/stations` also uses): the nearest above `from`, else `from` itself
-fs::path hub_or_folder(const fs::path& from) {
-  std::error_code ec;
-  for (fs::path d = from; !d.empty(); d = d.parent_path()) {
-    if (fs::is_regular_file(d / ".paperboat" / "hub.toml", ec)) return d;
-    if (d == d.parent_path()) break;
-  }
-  return from;
-}
-
 // A station's text files, as a .pst carries them: not its build folders, hidden files, nor a binary one
 bool skipped_name(const std::string& name) {
   return name.empty() || name.starts_with(".") || name.starts_with("build") || name == "node_modules" ||
@@ -301,6 +295,64 @@ fs::path results_spool_dir() {
   return (share.empty() ? toolkit::paperboat_home() : share) / "cache" / "simplicial" / "runs";
 }
 
+std::optional<fs::path> kept_run(std::string_view name) {
+  if (name.empty() || name.starts_with(".") || !name.ends_with(".pbr") ||
+      name.find_first_of("/\\:") != std::string_view::npos)
+    return std::nullopt;
+  return results_spool_dir() / name;
+}
+
+namespace {
+
+// The run's folder locked, among others (LOCK_SH) or alone (LOCK_EX): its descriptor, or -1 and errno, EWOULDBLOCK when
+// others hold it. Windows has no such lock, nor have some network drives: a run there is cleared by its age alone.
+int lock_run([[maybe_unused]] const fs::path& folder, [[maybe_unused]] int how) {
+#if !defined(_WIN32)
+  const int fd = ::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (fd < 0) return -1;
+  while (::flock(fd, how | LOCK_NB) != 0) {
+    if (errno == EINTR) continue;
+    const int why = errno;
+    ::close(fd);
+    errno = why;
+    return -1;
+  }
+  return fd;
+#else
+  return -1;
+#endif
+}
+
+void unlock_run([[maybe_unused]] int fd) {
+#if !defined(_WIN32)
+  if (fd < 0) return;
+  ::flock(fd, LOCK_UN);  // a child forked meanwhile may still hold the descriptor
+  ::close(fd);
+#endif
+}
+
+// Removes a run's folder, unless somebody holds it.
+void clear_run(const fs::path& folder) {
+#if !defined(_WIN32)
+  const int fd = lock_run(folder, LOCK_EX);
+  if (fd < 0 && errno == EWOULDBLOCK) return;
+#else
+  const int fd = -1;
+#endif
+  std::error_code ec;
+  fs::remove_all(folder, ec);
+  unlock_run(fd);
+}
+
+}  // namespace
+
+#if defined(_WIN32)
+RunHold::RunHold(const fs::path&) {}
+#else
+RunHold::RunHold(const fs::path& folder) : fd_(lock_run(folder, LOCK_SH)) {}
+#endif
+RunHold::~RunHold() { unlock_run(fd_); }
+
 std::optional<fs::path> results_target_from_env() {
   const std::string target = env("PAPERBOAT_RESULTS");
   if (target.empty()) return std::nullopt;
@@ -314,6 +366,7 @@ struct RunResults::State {
   std::optional<FileHash> module;  // the station's module, by its hash
   std::unique_ptr<pbr::ResultsWriter> w;
   fs::path folder, done_folder;
+  RunHold hold;  // while it goes, and as long as its owner shows it
   std::string error;
   bool finished = false;
   std::atomic<bool> live{false}, keyed{false};
@@ -427,7 +480,7 @@ struct RunResults::State {
     return s;
   }
 
-  // [[component]]: the station's module, then each toolkit the station uses, with its version and hash
+  // [[component]]: the station's module, then each toolkit the station or the run uses, with its version and hash
   pbr::Value components() const {
     pbr::Value list = pbr::Value::array();
     std::error_code ec;
@@ -442,9 +495,9 @@ struct RunResults::State {
     for (const auto& t : start.toolkits) {
       if (!t.is_object()) continue;
       const bool builtin = t.value("builtin", false), installed = t.value("installed", false);
-      if (!builtin && !(installed && t.value("required", false))) continue;
       const std::string name = opt_text(t, "name");
       if (name.empty()) continue;
+      if (!builtin && !(installed && (t.value("required", false) || start.uses.contains(name)))) continue;
       pbr::Value c;
       c.set("kind", "toolkit");
       c.set("name", name);
@@ -462,13 +515,13 @@ struct RunResults::State {
   // What the sources' paths are relative to: the folder the results go to, else the flow's hub or folder
   fs::path source_base() const {
     if (!start.target.empty()) return start.target.parent_path();
-    return start.flow.empty() ? fs::path() : hub_or_folder(fs::absolute(start.flow).parent_path());
+    return start.flow.empty() ? fs::path() : hubs::hub_or_folder(fs::absolute(start.flow).parent_path());
   }
 
   // A data source's: a run from the page has no flow file among its sources, only the saved flow's folder
   fs::path data_base() const {
     const fs::path base = source_base();
-    return base.empty() && !start.flow_dir.empty() ? hub_or_folder(start.flow_dir) : base;
+    return base.empty() && !start.flow_dir.empty() ? hubs::hub_or_folder(start.flow_dir) : base;
   }
 
   // sources/: the flow file, the station's text files (its module by its hash only); the run as given in
@@ -832,7 +885,7 @@ struct RunResults::State {
     if (flows.empty()) throw std::runtime_error("the flow is not saved, so it has no folder");
     const fs::path target = (flows / given).lexically_normal();  // an absolute `file` replaces the folder
     const bool shared = std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr;
-    fs::path root = hub_or_folder(flows);
+    fs::path root = hubs::hub_or_folder(flows);
     if (shared) {
       const std::string told = env("PAPERBOAT_STATION_ROOT");
       root = told.empty() ? fs::current_path() : fs::path(told);
@@ -848,20 +901,21 @@ struct RunResults::State {
       if (!web::guest_path_allowed(base, named.generic_string(), true))
         throw std::runtime_error("a shared hub does not save there");
     }
-    return target;
+    if (!shared) return target;
+    files::no_links_in(base);  // it is written beneath the shared folder, to the place that was checked
+    return base / inside;
   }
 
   // `dir`'s zip form at `target`, made beside it and renamed onto it in one step
   static void zip_to(const fs::path& dir, const fs::path& target) {
-    std::error_code ec;
-    fs::create_directories(target.parent_path(), ec);
-    const fs::path zipping = target.parent_path() / ("." + target.filename().string() + ".zipping");
+    const files::Beneath at = files::Beneath::to_write(target),
+                         zipping = at.beside("." + target.filename().string() + ".zipping");
+    at.make_parents();
     if (read_only(target)) throw say("simplicial.msg.file-read-only", {{"name", target.string()}});
-    fs::remove(zipping, ec);  // one a crash left, whatever its mode
-    pbr::zip_folder(dir, zipping);
-    keep_mode(target, zipping);
-    fs::remove(target, ec);  // Windows renames onto no file
-    fs::rename(zipping, target);
+    zipping.remove();  // one a crash left, whatever its mode
+    pbr::zip_folder(dir, zipping.at());
+    zipping.mode_of(at);
+    zipping.rename(at);
   }
 
   // A recorded signal as a results file of its own, from the finished results
@@ -1009,6 +1063,27 @@ struct RunResults::State {
   }
 };
 
+ToolkitTypes toolkit_types(const json& catalog) {
+  ToolkitTypes types;
+  for (const char* kind : {"blocks", "objects"})
+    for (const auto& part : catalog.value(kind, json::array()))
+      types[part.value("group", "")].insert(part.value("type", ""));
+  return types;
+}
+
+std::set<std::string> toolkits_used(const ToolkitTypes& types, const json& graph, const json& station) {
+  std::set<std::string> used;
+  const auto use = [&](const json& of, const char* list) {
+    if (!of.is_object()) return;
+    for (const auto& part : of.value(list, json::array()))
+      for (const auto& [toolkit, has] : types)
+        if (part.is_object() && has.contains(opt_text(part, "type"))) used.insert(toolkit);
+  };
+  use(graph, "nodes");
+  use(station, "objects");
+  return used;
+}
+
 RunResults::RunResults(ResultsStart start) : state_(std::make_unique<State>()) {
   auto& s = *state_;
   s.start = std::move(start);
@@ -1020,17 +1095,18 @@ RunResults::RunResults(ResultsStart start) : state_(std::make_unique<State>()) {
   s.done_folder = s.start.spool / name;
   s.folder = s.start.spool / ("." + name + ".writing");
   s.w = std::make_unique<pbr::ResultsWriter>(s.done_folder, s.manifest());
+  s.hold = RunHold(s.folder);
   try {
     s.sources();
     s.parameters();
   } catch (const std::exception& err) {
     s.fail(err);
   }
-  // the last kKeptRuns, this one among them: older ones go, a crash's left folder too
+  // the last kKeptRuns, this one among them: older ones go, a crash's left folder too, but none that goes or is shown
   auto runs = spooled(s.start.spool);
   if (runs.size() > kKeptRuns)
     for (std::size_t i = 0; i + kKeptRuns < runs.size(); ++i)
-      if (runs[i].second != s.folder) fs::remove_all(runs[i].second, ec);
+      if (runs[i].second != s.folder) clear_run(runs[i].second);
 }
 
 RunResults::~RunResults() = default;

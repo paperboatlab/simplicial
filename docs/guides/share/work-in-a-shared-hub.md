@@ -23,7 +23,7 @@ Developer code <five groups of five letters>
 Each guest opens the address, types the code and a name, and clicks a flow. A guest at another computer reaches the address through an SSH tunnel. The Paperboat guide goes through both sides, step by step: [Share a hub](pb:paperboat/guides/hubs/share).
 
 > [!note] If you are the host, sign in too
-> Open the shared address in your own browser, with the code and your name. The Simplicial window that you use otherwise shows the same files, but it isn't part of the session. You don't see the others in it, and it can't save a flow that they have changed.
+> Open the shared address in your own browser, with the code and your name. The Simplicial window that you use otherwise shows the same files, but it isn't part of the session: you don't see the others in it. Press **Edit live** there before you change a flow that they work on, or it can't save over their changes.
 
 A disc for each person stands at the top of the window. Press the discs to read who has which flow open, and choose a name to open that flow yourself. How you change a flow together is on a page of its own: [[guides/share/edit-a-flow-together|Edit a flow together]].
 
@@ -60,7 +60,7 @@ What a guest chooses in **Settings** counts in that guest's browser alone.
 | *Can't start tank* · *422* | The station is written in Python or Julia. Run its flows on the host's computer. |
 | *cart-pole is an unpackaged station* | The station is a folder. The host packs it with the command in the message, `paperboat pack stations/cart-pole`. |
 | *Only the host can install or remove toolkits* | The host installs the toolkit, and restarts the station if it is running. |
-| The host reads *Can't save motor-speed.psf* | A guest has changed the flow. Open the shared address, as described above. |
+| The host reads *Can't save motor-speed.psf* | A guest has changed the flow. Open it again and press **Edit live**, or work at the shared address, as described above. |
 
 ## See also
 

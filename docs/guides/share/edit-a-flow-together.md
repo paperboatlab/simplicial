@@ -14,10 +14,12 @@ You don't have to take turns. If Mei sets **kp** while Tomas sets **ki** of the 
 
 The two windows can also be yours. Build the flow in one, and put the other on a second screen in **Lookout**, where the Board fills the window.
 
-1. Save the flow, and open it in both windows.
+1. Save the flow in a [[guides/organise/work-in-a-hub|hub]], and open it from there in both windows.
 2. Press **Edit live** at the top of the Flow panel, in both windows.
 
 The key now says **Live · saved**. Rest the pointer on it to read how many windows are connected. A run that you start in one window is drawn in both.
+
+A live flow also takes what another program writes into its file. When a script of yours sets a new **ki** there, the number changes in both windows, and what you are typing stays.
 
 ## What stays your own
 
@@ -35,10 +37,11 @@ Make such changes before you share the flow, or use **Save as…** and make them
 
 | What you read | Cause and fix |
 | --- | --- |
-| **Live conflict** | You changed a group, two of you changed the same value at the same moment, or a window that isn't live wrote the file. Press the words, and choose **Download draft** to keep your version. Then open the flow again. |
+| **Live conflict** | You changed a group, two of you changed the same value at the same moment, or another program changed the station or the run settings in the file. Press the words, and choose **Download draft** to keep your version. Then open the flow again. |
 | **Not saved · retrying** | The connection is gone. Go on working, and leave the tab open. Your changes are sent when it is back. |
 | **Recover live draft** in place of **Edit live** | The page was loaded again before your last changes were saved. Press the key to get them back. |
 | *Save this flow and stop any run before joining.* | **Edit live** needs a saved flow and no run going on. |
+| **Edit live** isn't there | The flow isn't saved yet, or it doesn't lie in the hub that the window has open. |
 
 ## See also
 

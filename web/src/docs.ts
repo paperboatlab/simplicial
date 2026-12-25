@@ -3,11 +3,12 @@
 // message's Learn more its entry in Messages, both at the docs of the version running (`next` for a build that isn't
 // a release: __DOCS__, web/scripts/build.ts). `npm run docs:export` writes INTERFACE, the built-in blocks' ids
 // (blockHelp) and the catalogue (messages.ts) to docs/export/help-ids.json.
-import { appDocs } from "@paperboatlab/ui";
+import { appDocs, type GuidePage, guideItems } from "@paperboatlab/ui";
 import type { HelpEntry } from "@paperboatlab/ui/export";
 import { MESSAGES } from "./messages.ts";
 
 declare const __DOCS__: string; // web/scripts/build.ts: a release's version, else "next"
+declare const __GUIDE__: GuidePage[]; // and the pages in docs/
 
 /** The app's name in the docs' URLs. */
 export const APP = "simplicial";
@@ -70,6 +71,9 @@ const docs = appDocs({
  *  docsVersion in web/scripts/build.ts), a catalogue message as a toast with Learn more (`toast`; `news` for one said
  *  elsewhere; `failed`, which keeps the engine's message when the error names one): the kit's appDocs. */
 export const { HELP, docsAt, docsUrl, toast, news, failed, openDocs } = docs;
+
+/** Ctrl K's rows for the guide's pages. */
+export const GUIDE_ITEMS = guideItems(typeof __GUIDE__ === "object" ? __GUIDE__ : [], docs.openPage);
 
 /** Simplicial's docs, their first page, at this version. */
 export const DOCS_HOME = docs.home();

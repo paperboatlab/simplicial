@@ -82,3 +82,9 @@ test("a setting's hint names the station's own value, rounded as the app's numbe
   assert.equal(settingHint("How often blocks run", 1 / 60, 1 / 60, " s"), "How often blocks run");
   assert.equal(settingHint("How often blocks run", undefined, 1 / 60, " s"), "How often blocks run");
 });
+
+test("a length's hint says ∞ for a station that runs until cancelled", () => {
+  const say = (d: number) => (d === 0 ? "∞" : `${d} s`);
+  assert.equal(settingHint("", 5, 0, " s", say), " (the station's: ∞)");
+  assert.equal(settingHint("", 5, 10, " s"), " (the station's: 10 s)");
+});

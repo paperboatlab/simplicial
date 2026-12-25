@@ -14,7 +14,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | *It runs an FMU* | Simplicial doesn't run FMUs. Export the model as a station: [[guides/stations/make-a-station-from-modelica\|Make a station from a Modelica model]]. |
 | *Another scratchpad is using port 51301* | Another Simplicial, or a scratchpad that you started in a terminal, has the address. End it, and open Simplicial again. |
 | *Can't find …* in place of the station | The station was moved, or isn't on this computer: [[guides/organise/open-a-flow-on-its-station\|Open a flow on its station]]. |
-| Your changed code has no effect | A Python or Julia station takes it with {menu}`Run > Restart station`. A C++ station has to be compiled: type `paperboat run` and its folder again. |
+| Your changed code has no effect | A Python or Julia station takes it with {menu}`Run > Restart station`. A C++ station has to be compiled first: type `paperboat run` and its folder again, or the command that the Console names after a restart. |
 
 ## Flows and runs
 
@@ -28,7 +28,6 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | The result looks wild | The clock step may be too large. Run once more with half the step and compare: [[concepts/sample-times-and-solvers\|Sample times and solvers]]. |
 | *more than 10 million clock steps* | The run is too long for its step. [[guides/run/change-run-settings\|Change one of the two]]. |
 | Keys don't reach the flow | The cursor is in a field, or a dialog is open. {kbd}`Esc`, {kbd}`/` and everything with {kbd}`Ctrl` or {kbd}`Alt` always belong to the window. |
-| `paperboat run` doesn't know a flow's subsystem | A subsystem that is linked to a file, or has parameters, runs in the window only: [[guides/run/run-from-the-command-line\|Run a flow from the terminal]]. |
 
 ## Results
 
@@ -39,6 +38,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | **Save results…** is grey | There was no run, a run is going on, or no folder is open. |
 | A signal isn't in the results file | A run records what goes into a monitor block. Wire the signal to a Scope and run again. |
 | *3D view unavailable* | The browser or the graphics driver gives no 3D. Turn on hardware acceleration, or update the driver. The Flow, the Board and the runs work without it. |
+| A box of thin lines stands in place of a part, and *arm.stl can't be opened* in the Console | The station can't read the part's file, such as an STL file. [[guides/stations/draw-a-cad-part#troubleshooting\|Draw a CAD part]] has each message and what to do. |
 
 ## Files and toolkits
 

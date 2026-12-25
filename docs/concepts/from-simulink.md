@@ -9,6 +9,7 @@ If you know Simulink, you know most of Simplicial already: blocks, wires, subsys
 | Model (`.slx`) | A [[concepts/flows-and-stations\|flow]] (`.psf`), a text file you can compare in git |
 | Plant subsystem, S-Function | A [[guides/stations/index\|station]] with objects and blocks in C++, Python or Julia |
 | Simscape model | A [Modelica model](pb:articula/index), exported from Articula [[guides/stations/make-a-station-from-modelica\|as a station]] |
+| CAD geometry in a 3D view | A station that [[guides/stations/draw-a-cad-part\|draws its parts]] from STL, OBJ, PLY, GLB or glTF files |
 | Library Browser | **Add block** on the canvas; the same double-click and typing |
 | Subsystem with a mask | A [[guides/write/group-blocks\|subsystem group]] and its params |
 | Linked library block | A [[guides/write/save-a-subsystem\|subsystem file]] (`.pss`) |

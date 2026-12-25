@@ -47,9 +47,9 @@ The count goes up at 0.5, 1, 1.5 and 2 s, and stays at 4.
 
 ## Parameters
 
-| Parameter | Values | Default | Description |
-| --- | --- | --- | --- |
-| `interval` | number, `1` or more | `1000` | Time between two pulses, in milliseconds. |
+| Parameter | Values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `interval` | number, `1` or more | `1000` | ms | Time between two pulses. |
 
 ## Block characteristics
 

@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, ROOT, type Page, shot, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
+import { missing, ROOT, type Page, shot, startApp, STATION, tempDir, testEnv, waitFor } from "./harness.ts";
 import { shortcutModifier } from "./shortcuts.ts";
 
 const ALT = 1,
@@ -503,6 +503,57 @@ test("Save results: a range with no sample and a read-only folder are said, and 
     assert.deepEqual(page.errors, []);
   } finally {
     if (fs.existsSync(runs)) fs.chmodSync(runs, 0o755);
+    await app.stop();
+  }
+});
+
+// Every program's runs are kept in one place, the last three and those that go or are shown: the page says to a station
+// that has restarted which run it shows.
+test("Save results: a run the page shows is still there after the station restarts and three runs in a terminal", {
+  skip: missing,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("results-kept");
+  const folder = path.join(tmp, "flows"),
+    home = path.join(tmp, "home");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(home);
+  fs.writeFileSync(path.join(folder, "motor.psf"), JSON.stringify({ ...FLOW, run: { duration: 0.5 } }));
+  fs.writeFileSync(path.join(home, "settings.json"), THEMES);
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+  const { page } = app;
+  const { run, until, click } = page;
+  try {
+    // the page's sockets that have said which flow it shows
+    await page.cmd("Page.addScriptToEvaluateOnNewDocument", {
+      source: `{ const send = WebSocket.prototype.send; window.__watching = new Set();
+        WebSocket.prototype.send = function (text) { send.call(this, text); if (String(text).includes('"flow.watch"')) __watching.add(this); }; }`,
+    });
+    await page.cmd("Page.navigate", { url: app.url("motor.psf") });
+    await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("motor.psf")`, 40000);
+    await page.key("r", "KeyR", 82, CTRL);
+    await until("the run's end", `document.querySelector(".run-state")?.dataset.status === "done"`, 60000);
+
+    const before = await run<number>(`__watching.size`);
+    await run(`[...__watching].at(-1).send('{"type":"station.restart"}')`);
+    await until("the page on the station again", `__watching.size > ${before}`, 60000);
+    for (let i = 0; i < 3; i++) {
+      const r = spawnSync(STATION, ["--run", "--psf", path.join(folder, "motor.psf")], {
+        cwd: folder,
+        env: app.env,
+        encoding: "utf8",
+      });
+      assert.equal(r.status, 0, `a run in a terminal: ${r.stderr}`);
+    }
+
+    await page.key("s", "KeyS", 83, CTRL | ALT);
+    await until("Save results", DIALOG);
+    await click(".save-run .key", "Save");
+    await until("it saved, or why not", `!${DIALOG} || ${DIALOG}.querySelector(".field-error")`, 20000);
+    assert.equal(await run<string | undefined>(`${DIALOG}?.querySelector(".field-error").textContent`), undefined);
+    assert.ok(readBack(path.join(folder, "runs", "motor.pbr")).rows > 10);
+    assert.deepEqual(page.errors, []);
+  } finally {
     await app.stop();
   }
 });

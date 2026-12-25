@@ -29,7 +29,7 @@ The table goes 0.2 m and comes back, once in 4 s:
 ## Parameters
 
 - `amplitude`: The value in the first half of each period.
-- `frequency`: Periods in each second, in Hz.
+- `frequency`: Periods in each second.
 
 ## See also
 

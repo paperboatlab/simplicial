@@ -36,13 +36,13 @@ All addresses begin with `/__paperboat/`. A route is asked with `GET` unless its
 | `workspace` | Says which folder or hub is open. `POST` opens another one: `{"folder": …}`, `{"hub": …}`, `{"file": …}`, or `{}` for none |
 | `hubs` | Lists the hubs of this computer |
 | `hub/files` | Lists the files of a hub or folder. A flow comes with the station that it names and the path where this station was found, a package with the name and version of its station |
-| `hub/file` | Reads a `.psf` or `.pss` file. `POST` writes one, or a screenshot into `screenshots/`. With `create=1` it never replaces a file |
+| `hub/file` | Reads a `.psf` or `.pss` file. `POST` writes one, or a screenshot into `screenshots/`. With `create=1` it never replaces a file, and with `compare=1` never one that [[technical/page-server#save-a-flow\|has changed]] since the window read it |
 | `hub/preview` | Gives the bytes of a file for its preview, 20 MiB at most |
 | `results/save` | `POST` makes a results file from a run that is [[technical/results-and-servers#results-files\|still kept]] |
 | `recent`, `settings` | The list of recent files and the settings, which all apps share. `POST` clears the list, or changes the settings that it names |
 | `hub/live`, `hub/presence` | `POST` for windows that [[technical/page-server#edit-a-flow-together\|edit a flow together]] |
 | `hub/apps`, `hub/sessions` | Lists the installed apps with the files that they open, and the apps that are running |
-| `hub/open` | `POST` starts another app, if it isn't running, and answers with its address at a file |
+| `app/open`, `hub/open` | `POST` starts another app, if it isn't running, and answers with its address: `app/open` for what this window has open, `hub/open` at a file |
 
 ### Stations
 
@@ -104,9 +104,21 @@ An installation may take minutes, so the `POST` to `package/install?package=cont
 
 The window can also install or pack a package that it has made. `install?from=<folder>` and `pack` accept only folders that `package/make` of this server has written.
 
+## Save a flow
+
+Other programs write into flows too: a text editor, a script, or the second page server of a shared hub. In a hub, a save doesn't undo their work. The window sends the flow as it was when it read the file, `before`, together with the new `text`:
+
+```json
+{"before": {"paperboat": 1, "flow": {…}, …}, "text": "{\n  \"paperboat\": 1, …"}
+```
+
+If the file no longer has what `before` says, nothing is written. The answer is 409, with the message *This flow changed on disk. Save a copy or reopen it.* In a folder that is no hub, the window sends only the text, and the last save counts.
+
+A new text never goes into the file piece by piece. The server writes a hidden file beside it and then puts that in the place of the old one, so a program that syncs the folder never sees half a flow. For this last step it *holds* the file: while `.fill.psf.writing` lies beside `fill.psf`, every other program of Paperboat that wants to write the flow waits.
+
 ## Edit a flow together
 
-When several windows [[guides/share/edit-a-flow-together|edit a flow together]], only the server writes the file. Each window sends its changes to `hub/live`, with its own id in `window` and one of these words in `route`:
+When several windows [[guides/share/edit-a-flow-together|edit a flow together]], the server writes the file for them. Each window sends its changes to `hub/live`, with its own id in `window` and one of these words in `route`:
 
 | `route` | What it does |
 | --- | --- |
@@ -118,6 +130,8 @@ When several windows [[guides/share/edit-a-flow-together|edit a flow together]],
 | `leave` | Takes the window out of the session |
 
 A window whose version is too old gets the status 409 and the steps that it lacks. It applies them and sends its own again. The server keeps the last 64 steps. For a window that lacks more, the answer has the whole flow.
+
+What another program writes into the file meanwhile counts as one more step, and all windows get it. The session ends with the status 412 only if the file isn't a flow any more, or if its station or its run settings are different: each window has those from the time it opened the flow.
 
 `hub/presence` tells who is in the hub and which flow each person has open. A person who isn't heard of for 15 s counts as away, and is taken off the list after two minutes.
 

@@ -76,7 +76,7 @@ With `limit` off the integral grows to 1.5 and first has to come back. A [[refer
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
 | `initial` | number | `0` | Output at the start and after a reset, moved inside the limits. |
-| `solver` | `auto`, `rk4`, `rk45`, `rk2`, `euler`, `discrete`, `cvode`, `ida` | `auto` | `auto` is the run's solver. Another one integrates this block alone, at the clock step. `discrete` doesn't integrate: the block then gives its input one clock step later. |
+| `solver` | `auto`, `rk4`, `rk45`, `rk2`, `euler`, `cvode`, `ida` | `auto` | `auto` is the run's solver. Another one integrates this block alone, at the clock step. |
 | `limit` | on, off | off | Keeps the output between `lower` and `upper`. |
 | `lower` | number | `-1` | One of the two limits, used with `limit` on. |
 | `upper` | number | `1` | The other limit. The larger of the two is the upper one. |
@@ -86,7 +86,7 @@ With `limit` off the integral grows to 1.5 and first has to come back. A [[refer
 | Characteristic | Value |
 | --- | --- |
 | Flows | Signal flows |
-| Signals | Element by element: a vector in gives a vector out. The run's solver integrates a number. A vector's elements are integrated once each clock step with their input held, which is less exact in a feedback loop. |
+| Signals | Element by element: a vector in gives a vector out. The run has to know the length of the vector when it starts, as behind a [[reference/blocks/base/mux\|Mux]]. |
 | Direct feedthrough | No: a feedback loop may pass through the block |
 | Continuous states | 1 |
 

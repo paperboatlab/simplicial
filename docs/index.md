@@ -18,7 +18,7 @@ A *flow* is a block diagram that runs: blocks for signals, controllers, filters 
 | [[guides/write/index\|Write flows]] | Add blocks, wire them, give them values and variables, and group them |
 | [[guides/run/index\|Run flows]] | Run and replay a flow, choose how it is computed, and add toolkits with more blocks |
 | [[guides/see-results/index\|See results]] | Read plots, arrange the Board, watch the station move, and keep the data |
-| [[guides/stations/index\|Write stations]] | Make blocks and objects of your own in Python, Julia or C++, or from a Modelica model |
+| [[guides/stations/index\|Write stations]] | Make blocks and objects of your own in Python, Julia or C++, or from a Modelica model, and draw them from CAD files |
 | [[guides/organise/index\|Organise your work]] | Keep flows with their stations, in folders and hubs |
 | [[guides/share/index\|Share flows]] | Work on a flow together, and pass on flows, blocks and stations as packages |
 | [[with-other-apps\|Work with other apps]] | Run a model from Articula, tune a controller in Julix, show a flow in a note |

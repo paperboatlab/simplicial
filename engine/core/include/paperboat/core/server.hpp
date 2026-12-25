@@ -22,7 +22,14 @@ namespace paperboat::core {
 // runs execute on their own. `send` must be safe to call from any thread.
 class Session {
  public:
-  using Send = std::function<void(const std::string& text)>;
+  // What goes to the page: a message as JSON text, or, `binary`, a piece of a file (protocol/README.md, Files).
+  struct Frame {
+    std::string bytes;
+    bool binary = false;
+    Frame(std::string text, bool as_bytes = false) : bytes(std::move(text)), binary(as_bytes) {}
+    operator const std::string&() const { return bytes; }
+  };
+  using Send = std::function<void(const Frame& frame)>;
   // A live client's variables (variables.set with a source: Julix), for the server to share.
   using Remote = std::function<void(const json& variables, const std::string& source)>;
   // The live variables the server has now: a run and the station's show take them under the flow's own.
@@ -138,6 +145,8 @@ bool restart_process();
 inline constexpr int kRestartExit = 75;
 // How a Julia or Python station's start came about, for the engine that loads its code: "asked" or "by-itself".
 inline constexpr const char* kStartEnv = "PAPERBOAT_START";
+// Set by the page server on the starts it makes: a window waits for the station, so a file that hangs is given up.
+inline constexpr const char* kWindowStartEnv = "PAPERBOAT_START_WINDOW";
 inline constexpr const char* kSupervisedEnv = "PAPERBOAT_STATION_SUPERVISED";
 
 // Why a C++ station runs natively, not from its module in Paperboat's station host (StationManager::native_reason):

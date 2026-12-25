@@ -44,9 +44,9 @@ The pump runs from 1 s to 2 s, which is short enough, and again from 3 s on. The
 
 ## Parameters
 
-| Parameter | Values | Default | Description |
-| --- | --- | --- | --- |
-| `delay` | number, `0` or more | `1000` | The time, in milliseconds. With `0` the output is 1 from the start. |
+| Parameter | Values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `delay` | number, `0` or more | `1000` | ms | The time that has to pass. With `0` the output is 1 from the start. |
 
 ## Block characteristics
 

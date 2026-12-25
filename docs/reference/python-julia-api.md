@@ -169,6 +169,7 @@ A port is a name such as `"pump"`, or a dictionary with these keys:
 | `components` | list of names, or of `{"id": "left", "unit": "rad/s"}` | none | What the elements of a vector are, or the coordinates of a point. This also fixes how many there are. |
 | `dimension` | whole number | any | How many elements or coordinates there are, when they need no names. |
 | `broadcast` | true, false | false | For a `"signal"`: it takes a vector as well, and your code gets a list. |
+| `matrix` | true, false | false | For a `"signal"`: it carries a matrix, as a list of its rows. |
 
 ### Params and properties
 
@@ -190,6 +191,7 @@ A block has `params` and an object has `props`, its properties. Each entry is a 
 | `"enum"` | A list to choose from | The choice, as text |
 | `"key"` | A key of the keyboard | Its name, such as `"KeyW"` or `"Space"` |
 | `"matrix"` | A field for rows of numbers | The text, such as `"1 2; 3 4"` |
+| `"file"` | A field for the path of a file, from the station's folder | The path by which your code can open the file |
 
 When a default says it all, there is a shorter form: `{"low": 0.3, "high": 0.5}` in Python. A `Dict` in Julia doesn't keep its order, so write a list of tuples there: `[("low", 0.3), ("high", 0.5)]`.
 
@@ -209,7 +211,7 @@ A block computes outputs from inputs. `FloatSwitch`, under [[#register]], is one
 
 ### step
 
-`step(ctx, inputs)` is called once in every clock step, and returns a dictionary with a value for each output. The outputs keep these values until the next step.
+`step(ctx, inputs)` is called once in every clock step, and returns a dictionary with a value for each output. The outputs keep these values until the next step. A name that isn't among the outputs stops the run: *valve gives "flwo", an output that its definition doesn't have (flow?)*.
 
 [[#The context|ctx]] says what time it is. `inputs` has a value for each input. An input without a wire is missing, so ask for it with a value to fall back on: `inputs.get("level", 0.0)` in Python, `get(inputs, "level", 0.0)` in Julia.
 
@@ -268,7 +270,7 @@ PaperboatRuntime.register("previous", Previous; definition = Dict(
 
 ### A face on the Board
 
-A monitor without outputs shows a value on the Board. `step` returns it under the name `value`, and results files keep it under the name of the block. This one shows an opening from 0 to 1 in percent:
+A monitor shows a value on the Board. `step` returns it under the name `value`, and results files keep it under the name of the block. This one shows an opening from 0 to 1 in percent:
 
 ```python
 class Percent:
@@ -297,7 +299,9 @@ PaperboatRuntime.register("percent", Percent; definition = Dict(
 ))
 ```
 
-When the signal that comes in has a unit, the instrument shows it beside your value.
+To show the unit beside the number, name the value among the outputs as well, here with `"outputs": [{"id": "value", "unit": "%"}]`. The block then also has an output that can be wired.
+
+A monitor whose `step` returns no `value` shows what comes in: at the input `in`, or at its first input when none has that name.
 
 ## Steps of a step flow
 
@@ -579,6 +583,7 @@ The `type` of a port decides what `inputs` holds for it, and what your method re
 | Port | What it carries | Example |
 | --- | --- | --- |
 | `"signal"` | A number. True and false count as 1 and 0 | `0.4` |
+| `"signal"` with `matrix` | The rows of a matrix | `[[1, 2], [3, 4]]` |
 | `"vector"` | A fixed number of numbers | `[60, 100]` |
 | `"numbers"` | A list of any length | `[1, 2, 3]` |
 | `"points"` | A list of points, each with its coordinates | `[[0, 1], [2, 3]]` |
@@ -603,16 +608,16 @@ A port of the type `"step"` carries no value. It is where a path arrives or leav
 | `pos` | `[x, y, z]` | `[0, 0, 0]` | The middle of the shape. For a line, where it begins. |
 | `size` | three numbers | `[1, 1, 1]` | A box: its lengths along x, y and z. A sphere: the radius, then two zeros. A cylinder or a cone: the radius, the height along y, and a zero. An image: its width and height, and a zero. |
 | `rot` | three angles in radians | `[0, 0, 0]` | How far it is turned about x, then y, then z. |
-| `scale` | three numbers | `[1, 1, 1]` | How much larger it is drawn along x, y and z. |
-| `color` | text such as `"#0ea5e9"` | `"#888888"` | Its colour. |
+| `scale` | three numbers | `[1, 1, 1]` | How much larger it is drawn along x, y and z. For a mesh from a file in millimetres, each is 0.001. |
+| `color` | text such as `"#0ea5e9"` | `"#888888"` | Its colour. A mesh from a file keeps the colours of the file when you leave it out. |
 | `to` | `[x, y, z]` | `[0, 0, 0]` | A line: where it ends. |
-| `src` | text | empty | An image: its address, or the picture itself as a `data:` address. |
-| `vertices` | list of numbers | empty | A mesh: x, y and z of every corner, one after the other. |
+| `src` | text | empty | An image: its address, or the picture itself as a `data:` address. A mesh: its file, such as `"meshes/arm.stl"`, as a path from the station's folder. [[guides/stations/draw-a-cad-part\|Draw a CAD part]] has the formats and an example. |
+| `vertices` | list of numbers | empty | A mesh without a file: x, y and z of every corner, one after the other. |
 | `indices` | list of whole numbers | empty | A mesh: three corners for every triangle. The first corner is 0. |
 | `values` | list of numbers | empty | A mesh: a number for each corner, which becomes a colour. |
 | `range` | `[low, high]` | the least and the greatest | A mesh: the values that get the first and the last colour. |
 
-Return the same shapes under the same names each time, and they move. This object draws one shape of each kind, apart from an image:
+Return the same shapes under the same names each time, and they move. This object draws one shape of each kind, apart from an image and a part from a file:
 
 ```python
 import math
@@ -663,12 +668,14 @@ curve = Path(__file__).with_name("curve.csv").read_text()
 curve = Base.read(joinpath(@__DIR__, "curve.csv"), String)
 ```
 
+To let people choose the file, take its name as a param of the type `"file"`. It arrives as a path that your code can open, and a file outside the station's folder stops the run.
+
 The code has no access to the internet. Add a package from the terminal: [[guides/stations/write-a-python-station#use-a-package|Use a package]] shows it for Python, and [[guides/stations/write-a-julia-station#use-a-package|the same section]] for Julia.
 
 The instances are made anew for every run. A variable of the module lives as long as the station, so it is the place for something that takes long to load, such as a table. When Python or Julia itself crashes, the run fails, and the next run starts it again.
 
 ## See also
 
-- **Topics:** [[guides/stations/write-a-python-station|Write a station in Python]], [[guides/stations/write-a-julia-station|Write a station in Julia]], [[guides/stations/check-a-station|Check a station]]
+- **Topics:** [[guides/stations/write-a-python-station|Write a station in Python]], [[guides/stations/write-a-julia-station|Write a station in Julia]], [[guides/stations/draw-a-cad-part|Draw a CAD part]], [[guides/stations/check-a-station|Check a station]]
 - **Concepts:** [[concepts/blocks-ports-and-values|Blocks, ports and values]], [[concepts/sample-times-and-solvers|Sample times and solvers]]
 - **Reference:** [[reference/station-files|Station files]], [[reference/cpp-api|C++ API]]

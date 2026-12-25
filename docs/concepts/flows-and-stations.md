@@ -46,7 +46,7 @@ Not every flow needs a plant. The *scratchpad* is a station without objects: it 
 Stay on the scratchpad as long as blocks describe your system well. Make a station when
 
 - the computation is easier to write in code than to draw;
-- you want to see the thing move in 3D;
+- you want to see the thing move in 3D, for example with [[guides/stations/draw-a-cad-part|parts from CAD files]];
 - several flows, or several people, should work with the same plant.
 
 ## See also

@@ -44,10 +44,10 @@ The table goes 0.2 m and comes back, once in 4 s:
 
 ## Parameters
 
-| Parameter | Values | Default | Description |
-| --- | --- | --- | --- |
-| `amplitude` | number | `1` | The value in the first half of each period. |
-| `frequency` | number | `1` | Periods in each second, in Hz. |
+| Parameter | Values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `amplitude` | number | `1` |  | The value in the first half of each period. |
+| `frequency` | number | `1` | Hz | Periods in each second. |
 
 ## Block characteristics
 

@@ -211,6 +211,7 @@ Correct it, restart the station and run again.
 - A block can keep values in `self` from one step to the next, such as the last input. Every run starts with new blocks.
 - A long station can be several files. `import pumps` finds `pumps.py` in the station's folder.
 - Each step calls your code once for each block. When a run is slow, try a longer `dt` first.
+- In place of a box, the scene can draw a real part from an STL file or another CAD export: [[guides/stations/draw-a-cad-part|Draw a CAD part]].
 
 ## Troubleshooting
 
@@ -221,13 +222,14 @@ Correct it, restart the station and run again.
 | *unexpected keyword argument 'maxflow'* | The definition and `__init__` spell a parameter differently. |
 | *outputs must be a dict of port: value* | `step` returned a number. Return `{"flow": …}`. |
 | *type must be array, but is number* | `derivatives` returned a number. Return a list, also for one state. |
-| An output stays 0 | The method returns a name that isn't among the outputs. Compare the spelling. |
+| *valve gives "flwo", an output that its definition doesn't have (flow?)* | `step` returns a name that isn't among the outputs. The word in brackets is the nearest one. |
+| The level stays 0 | `read` returns a name that isn't among the outputs of the tank's block. Compare the spelling. |
 | *Read-only file system* | The code can read the files of the station's folder, and write none. |
 | The text of `print` doesn't appear | It goes to the log of the runtime. Use `pb.log`. |
 
 ## See also
 
-- **Topics:** [[guides/stations/check-a-station|Check a station]], [[guides/share/pack-a-station|Pack a station]]
+- **Topics:** [[guides/stations/draw-a-cad-part|Draw a CAD part]], [[guides/stations/check-a-station|Check a station]], [[guides/share/pack-a-station|Pack a station]]
 - **Tutorials:** [[tutorials/python-tank-station|Make a tank station in Python]]
-- **Concepts:** [[concepts/flows-and-stations|Flows and stations]], [[concepts/sample-times-and-solvers|Sample times and solvers]]
+- **Concepts:** [[concepts/sample-times-and-solvers|Sample times and solvers]]
 - **Reference:** [[reference/python-julia-api|Python and Julia API]], [[reference/station-files|Station files]]

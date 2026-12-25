@@ -48,12 +48,12 @@ The buoy is highest after 1 s, at 2.5 m, and lowest after 3 s, at 1.5 m:
 
 ## Parameters
 
-| Parameter | Values | Default | Description |
-| --- | --- | --- | --- |
-| `amplitude` | number | `1` | How far the wave swings to each side. |
-| `frequency` | number | `1` | How many times a second it swings, in Hz. |
-| `phase` | number | `0` | How far into the wave it starts, in radians. `1.5708` starts at the top. |
-| `offset` | number | `0` | The middle of the wave. |
+| Parameter | Values | Default | Unit | Description |
+| --- | --- | --- | --- | --- |
+| `amplitude` | number | `1` |  | How far the wave swings to each side. |
+| `frequency` | number | `1` | Hz | How many times a second it swings. |
+| `phase` | number | `0` | rad | How far into the wave it starts, in radians. `1.5708` starts at the top. |
+| `offset` | number | `0` |  | The middle of the wave. |
 
 ## Block characteristics
 

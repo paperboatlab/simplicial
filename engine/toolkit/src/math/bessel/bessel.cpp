@@ -47,7 +47,7 @@ void add_bessel(Registry& registry) {
                                 });
                               },
                               "The Bessel function of u, of the chosen kind and order (Boost.Math).",
-                              {.compact = true, .glyph = "Jν", .value = "{kind}{order}"}));
+                              {.compact = true, .glyph = "{kind}ν", .value = "{kind}{order}"}));
 }
 
 }  // namespace paperboat::toolkit::math

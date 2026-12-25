@@ -15,6 +15,7 @@ import {
   sharedPackageChoices,
   sharedStationChoices,
   toAddress,
+  withOwnVersion,
   type Found,
 } from "./stations.ts";
 import { HELP } from "./docs.ts";
@@ -198,7 +199,8 @@ export function useStations(
     const running = runningStations();
     void Promise.all(
       all.map(async (u) => {
-        const f = await probe(u, patience(u, await running));
+        const said = await probe(u, patience(u, await running));
+        const f = said && withOwnVersion(said, await running);
         const other = !!f && u !== current && othersScratchpad(f, await running);
         if (!f || !live) return;
         if (other) setOthers((l) => [...new Set([...l, u.slice(u.lastIndexOf(":") + 1)])]);

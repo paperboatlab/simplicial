@@ -14,7 +14,7 @@ Give a piece of text you set.
 
 The Text block puts a piece of text on a wire. Use it for a label, the name of a mode, or a word that another block joins, cuts or compares.
 
-Text goes into the ports of the [[reference/blocks/string/index|text blocks]] and into every port that takes any value, such as those of [[reference/blocks/board/display|Display]] and [[reference/blocks/step/say|Say]]. A port for numbers reads it as 0. To get the number out of a text such as `12.5`, put a [[reference/blocks/base/to_number|To Number]] between them.
+Text goes into the ports of the [[reference/blocks/string/index|text blocks]] and into every port that takes any value, such as those of [[reference/blocks/board/display|Display]] and [[reference/blocks/step/say|Say]]. A port for numbers refuses it, and the run stops. To get the number out of a text such as `12.5`, put a [[reference/blocks/base/to_number|To Number]] between them.
 
 ## Examples
 

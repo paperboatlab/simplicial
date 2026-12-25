@@ -43,7 +43,7 @@ A run lasts 10 s at most unless you give it another length. A longer sequence ne
 
 1. Replace the Start with a **When**, and delete the Stop.
 2. Add a [[reference/blocks/board/switch|Switch]] and set its `mode` to **momentary**. Wire it to `cond` of the When.
-3. Set the length of the run to 0, so that it goes on until you stop it.
+3. Open {menu}`⋮` in the run controls and press **∞**, so that the run goes on until you stop it.
 
 Run the flow and press the Switch on the Board. It is *Walk* for five seconds, every time.
 

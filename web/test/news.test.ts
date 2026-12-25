@@ -217,3 +217,23 @@ test("an engine error with its message's id is a toast that links the message; o
   );
   assert.deepEqual(news({ ...running, logs: [] }, { ...running, logs: [line] }), []);
 });
+
+test("an engine error is a toast also when the station's restart ends the connection right after it", () => {
+  const first = { level: "info", text: "connected to furuta" };
+  const line = {
+    level: "error",
+    text: "The station still runs its old code",
+    msg: "simplicial.msg.module-behind",
+  };
+  const lost = { level: "warn", text: "connection lost, reconnecting…" };
+  const was = { ...open, logs: [first] };
+  const now = { ...open, connection: "closed" as const, logs: [first, line, lost] };
+  assert.deepEqual(
+    news(was, now)
+      .filter((n) => n.about === "engine")
+      .map((n) => n.title),
+    [line.text],
+  );
+  // said once
+  assert.deepEqual(news(now, { ...now, logs: [...now.logs, lost] }), []);
+});

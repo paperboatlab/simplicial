@@ -6,7 +6,3 @@ language = "cpp"
 run = "build/tiny"
 descriptor = "descriptor.toml"
 solver = "rk4"
-
-[run]
-duration = 1.0
-dt = 0.01

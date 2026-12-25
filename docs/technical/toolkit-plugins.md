@@ -55,6 +55,8 @@ Simplicial finds `toolkit.toml` at the top of the folder or in `engine/toolkit/l
 
 If the folder has another name than the toolkit, give the name with `--name labblocks`.
 
+`paperboat toolkit install` does the same without a name, for a folder that has `toolkit.toml` at its top, or for the address of a Git repository: [[guides/run/install-toolkits#install-one-from-a-folder-or-a-repository|Install one from a folder or a repository]].
+
 ## Make a WebAssembly plugin
 
 The same C++ code makes the plugin for all systems. It is compiled in the image that also compiles stations, so you need Podman or Docker and no compiler of your own. Add a folder `wasm/` with two files beside `engine/`. The first names the function that registers the blocks:

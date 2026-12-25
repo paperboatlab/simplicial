@@ -55,7 +55,8 @@ The file is a zip with a table of numbers in it, so any program that reads CSV c
 | Problem | Cause and fix |
 | --- | --- |
 | **Save results…** is grey | Point at it to read why. Either there was no run yet, or a run is going on, or the window has no folder: choose {menu}`File > Open folder…` first. |
-| *This run's results weren't kept* | Simplicial keeps the last three runs. Run the flow again. |
+| *This run's results weren't kept* | They couldn't be written, for example because the disk is full. The Console says why. |
+| *This run's results aren't kept any more* | Simplicial keeps a run as long as a window shows it, and the last three of all others. Run the flow again. |
 | *A results file's name ends in .pbr* | Add the ending to the name. |
 | A signal is missing | A run records what goes into a monitor block. Wire the signal to a Scope or a To series block, and run again. |
 

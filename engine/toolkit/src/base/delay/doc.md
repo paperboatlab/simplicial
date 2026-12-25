@@ -35,7 +35,7 @@ In the first half second nothing has arrived yet, so the block gives 0.
 
 ## Parameters
 
-- `delay` (`0` or more): How long the value is held back, in milliseconds. `0` passes it on at once.
+- `delay` (`0` or more): How long the value is held back. `0` passes it on at once.
 
 ## Block characteristics
 

@@ -28,6 +28,8 @@ Somebody has tidied up, and `cart-pole.pst` now lies in `models`. Simplicial loo
 
 If there are several of that name, it takes the version the flow was made on, or else the newest. So the flow opens, and a notification says what happened: *Found cart-pole at models/cart-pole.pst; the flow pointed to ../stations/cart-pole.pst.* Press **Save** on it, and the flow remembers the new place.
 
+In a terminal, `paperboat run` and `paperboat open` look in the same places. For a flow that lies in no hub, the second place is the folder that the flow is in.
+
 ## The station can't be found
 
 > [!note] Picture: simplicial-open-a-flow-on-its-station-not-found

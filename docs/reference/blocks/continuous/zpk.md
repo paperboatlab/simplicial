@@ -63,14 +63,14 @@ The push comes at 0.5 s. The platform swings to 1.35 one second later and settle
 | `realize` | `solver`, `tustin` | `solver` |  | How a system in `s` is computed: integrated, or as a digital filter. |
 | `sample_time` | number, `0` or more | `0` | s | Time between two samples, for `z` and `tustin`. `0` is every clock step. |
 | `start` | `zero`, `steady` | `zero` |  | `zero` starts at rest, `steady` in the steady state of the first input. |
-| `solver` | `auto`, `rk4`, `rk45`, `rk2`, `euler`, `discrete`, `cvode`, `ida` | `auto` |  | `auto` is the run's solver. Another one integrates this block alone, at the clock step. `discrete` does the same as `domain` at `z`. |
+| `solver` | `auto`, `rk4`, `rk45`, `rk2`, `euler`, `cvode`, `ida` | `auto` |  | `auto` is the run's solver. Another one integrates this block alone, at the clock step. |
 
 ## Block characteristics
 
 | Characteristic | Value |
 | --- | --- |
 | Flows | Signal flows |
-| Signals | Element by element: a vector in gives a vector out. The run's solver integrates a number. A vector's elements are integrated once each clock step with their input held, which is less exact in a feedback loop. |
+| Signals | Element by element: a vector in gives a vector out. A list whose length only shows during the run is integrated once each clock step with its input held, which is less exact. |
 | Direct feedthrough | Yes, except where there are more poles than zeros, `start` is `zero`, and neither `tustin` nor a `sample_time` is set |
 | Continuous states | 1 for each pole; none in `z` or with `tustin` |
 

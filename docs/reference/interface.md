@@ -4,7 +4,7 @@ help: ["simplicial.page.start#start", "simplicial.panel.pages#pages", "simplicia
 
 # Interface
 
-The window of Simplicial, part by part, and then its dialogs. {kbd}`F1` opens the section for the panel or the dialog you are in.
+The window of Simplicial, part by part, and then its dialogs. {kbd}`F1` opens the section for the panel or the dialog you are in, and with a block selected the page of that block.
 
 Much of the window is the same in every Paperboat app. The [Paperboat guide](pb:paperboat/reference/interface) describes those parts in full. Here they are short, with what Simplicial adds.
 
@@ -77,11 +77,11 @@ The machine that the flow works on, in 3D or as a graph of its objects.
 | --- | --- |
 | **3D**, **Graph** | The scene, or a card for each object with wires between the ones that are joined |
 | **Grid** | Shows and hides the grid on the floor |
-| The scene | Drag to turn it, turn the wheel to come closer. The cube in the corner looks at it from one side, and the key beside the cube goes back to the first view |
+| The scene | Drag to turn it, turn the wheel to come closer. The cube in the corner looks at it from one side, and the key beside the cube goes back to the first view. A box of thin lines stands for a part whose file can't be read |
 | An object, after a click | Shows its properties. A dot marks a value that the flow has changed; click the dot to take the station's value again |
 | **Show**, under the properties | Goes to the block of the object on the Flow |
 
-A station can also draw its scene in its own code, without objects. The Graph then says *No station objects: this station draws its scene from code*. Tasks: [[guides/see-results/watch-the-station|Watch the station]], [[guides/write/edit-station-objects|Change the station's objects]].
+A station can also draw its scene in its own code, without objects. The Graph then says *No station objects: this station draws its scene from code*. Tasks: [[guides/see-results/watch-the-station|Watch the station]], [[guides/write/edit-station-objects|Change the station's objects]], [[guides/stations/draw-a-cad-part|Draw a CAD part]].
 
 ## Flow
 
@@ -189,7 +189,7 @@ Task: [[guides/organise/manage-files|Manage files]].
 
 ## While a station starts
 
-The window shows the sign of Simplicial, and under it what it waits for: the station itself, Podman or Docker, or the download of Python or Julia. After a while it says *Taking longer than usual*.
+The window shows the sign of Simplicial, and under it what it waits for: the station itself, Podman or Docker, the download of Python or Julia, or a file of code such as `station.py`, with the time that it has run. A station in Python or Julia starts when its file has run to its end. If it hasn't after 10 minutes, the window gives up. After a while it says *Taking longer than usual*.
 
 | Key | What it does |
 | --- | --- |
@@ -201,9 +201,11 @@ The window shows the sign of Simplicial, and under it what it waits for: the sta
 
 ## Search (Ctrl K)
 
-One field for everything Simplicial can do. {kbd}`Ctrl K` opens it. Type what you want in your own words: it finds commands, blocks, variables, stations and examples, and forgives a typo.
+One field for everything Simplicial can do. {kbd}`Ctrl K` opens it. Type what you want in your own words: it finds commands, settings, blocks, variables, stations, examples and the pages of this guide, and forgives a typo.
 
 {kbd}`↑` {kbd}`↓` choose a row and {kbd}`Enter` runs it, or adds the block. A grey row says why it can't run, and sometimes what has to come first, such as **First: Restart station** for the blocks of a toolkit that you have only just installed. [Search](pb:paperboat/reference/interface#search) in the Paperboat guide has the rest.
+
+Under **Not installed** stand up to three things that you could get: a block of a toolkit, an example or an app. A block asks before it installs its toolkit, and then [[guides/run/install-toolkits#install-a-toolkit-from-the-search|lands on the Flow]].
 
 ## Block library
 
@@ -272,7 +274,7 @@ Here you pick the station that the window works on. {menu}`Run > Choose a statio
 
 | Part | What it does |
 | --- | --- |
-| The list | The stations that run on this computer, the ones you used, and the packages you opened lately. Click one to go to it |
+| The list | The stations that run on this computer, with their versions, the ones you used, and the packages you opened lately. Click one to go to it |
 | The address | For any other: a port such as `51302`, `host:51302`, or `ws://host:51302`. **Open** goes there |
 | **Look again** | Searches once more, after you started a station |
 | **Open .pst…** | Opens a station from its file |

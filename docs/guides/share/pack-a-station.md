@@ -32,7 +32,7 @@ A C++ station is compiled as it is packed, which needs Podman or Docker. The peo
 
 ## Choose what goes in
 
-Everything in the station's folder goes in, also your flows. Left out are compiled files, caches, virtual environments, `.git` and other packages. To leave out more, name it in a file called `.paperboatignore` in the station's folder, one name or pattern a line:
+Everything in the station's folder goes in, also your flows and the [[guides/stations/draw-a-cad-part|CAD files]] of its 3D view. Left out are compiled files, caches, virtual environments, `.git` and other packages. To leave out more, name it in a file called `.paperboatignore` in the station's folder, one name or pattern a line:
 
 ```text
 # not for others
