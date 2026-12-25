@@ -88,3 +88,9 @@ foreach(t IN LISTS _pb_toolkit_names)
   string(TOUPPER "${t}" _pb_upper)
   target_compile_definitions(station_module PRIVATE "PAPERBOAT_HAS_${_pb_upper}=1")
 endforeach()
+# A precompiled paperboat/sdk.hpp (make_pch.sh, run in paperboat's build image) is read instead of the headers in each
+# file of the station: the module is the same bytes (with_pch.sh, which leaves it aside where it doesn't fit)
+if(PAPERBOAT_SDK AND EXISTS "${PAPERBOAT_SDK}/pch/sdk.hpp.pch")
+  set_target_properties(station_module PROPERTIES CXX_COMPILER_LAUNCHER
+                        "sh;${CMAKE_CURRENT_SOURCE_DIR}/with_pch.sh;${PAPERBOAT_SDK}/pch/sdk.hpp.pch;${STATION_DIR}")
+endif()
