@@ -30,6 +30,11 @@ fs::path root_of(const std::string& cli, const std::string& uri);
 fs::path canonical_or_normal(const fs::path& p);
 fs::path opened_root();
 bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write);
+// The folder a shared hub's station shares: PAPERBOAT_STATION_ROOT, else the one it was started in.
+fs::path shared_folder();
+// Whether a shared station may write `file`, a block's or a run's: where a guest may save in `root`, both by the name as
+// written and where its links lead.
+bool guest_file_allowed(const fs::path& root, const fs::path& file);
 // Whether a guest may take `rel` away, with all that is in it: where they may write, and no folder that holds a package.
 bool guest_move_allowed(const fs::path& root, const std::string& rel);
 // `file`, as hubs::inside gave it for `root`, to read or to write: opened beneath `root`, name by name and through no link,

@@ -25,6 +25,7 @@
 
 #include "paperboat/core/page.hpp"
 #include "paperboat/core/server.hpp"
+#include "paperboat/toolkit/output.hpp"
 #include "paperboat/toolkit/registry.hpp"
 #include "paperboat/toolkit/wasm_plugin.hpp"
 #include "received.hpp"
@@ -41,6 +42,20 @@ namespace {
 struct Nothing final : tk::Block {
   static constexpr bool values_ports = true;
   tk::Values step(const tk::Context&, const tk::Values&) override { return {}; }
+};
+// A block that writes a file as a toolkit's Save does: the extension added as it is made, output_file asked as it writes.
+struct Writer final : tk::Block {
+  static constexpr bool values_ports = true;
+  Writer(const tk::Values&, const tk::Config& config) : file(config.at("path")) {
+    if (std::filesystem::path(file).extension().empty()) file += ".txt";
+  }
+  tk::Values step(const tk::Context&, const tk::Values&) override {
+    const auto at = tk::output_file(file);
+    if (at.has_parent_path()) std::filesystem::create_directories(at.parent_path());
+    std::ofstream(at) << "new";
+    return {};
+  }
+  std::string file;
 };
 struct Thing final : tk::StationObject {
   tk::Values read() const override { return {}; }
@@ -898,6 +913,105 @@ TEST_CASE("a shared scratchpad opens nothing outside its hub") {
                {"graph", {{"nodes", json::array()}, {"edges", json::array()}}},
                {"station", {{"objects", {part}}}}}) == refused);
     CHECK(opened.empty() == shared);
+  }
+  std::filesystem::current_path(back.was);
+  std::filesystem::remove_all(base);
+}
+
+TEST_CASE("a block that writes a file asks its station where it may") {
+  const auto base = std::filesystem::temp_directory_path() /
+                    ("pb-page-writes-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  std::filesystem::create_directories(base / "hub" / "packages" / "rig");
+  std::filesystem::create_directories(base / "hub" / "made");
+  std::filesystem::create_directories(base / "hub" / ".kept");
+  std::filesystem::create_directories(base / "hub" / ".paperboat");
+  std::filesystem::create_directories(base / "theirs");
+  std::ofstream(base / "hub" / ".paperboat" / "hub.toml") << "schema = 3\nid = \"lab\"\nname = \"Lab\"\n";
+  const auto hub = std::filesystem::canonical(base / "hub"), theirs = std::filesystem::canonical(base / "theirs");
+  std::ofstream(theirs / "data.txt") << "old";
+  std::filesystem::create_directory_symlink(hub / "made", hub / "alias");
+  std::filesystem::create_directory_symlink(hub / "packages" / "rig", hub / "linked");
+  std::filesystem::create_symlink(theirs / "data.txt", hub / "out.txt");
+  std::filesystem::create_symlink(theirs / "later.txt", hub / "later.txt");  // to a file a write would make
+  struct Back {
+    std::filesystem::path was = std::filesystem::current_path();
+    ~Back() {
+      std::filesystem::current_path(was);
+      unsetenv("PAPERBOAT_STATION_TOKEN");
+    }
+  } const back;
+  std::filesystem::current_path(hub);
+
+  tk::Registry registry = tk::builtins();
+  registry.add(tk::define_block<Writer>(
+      "rig", {.type = "writer", .label = "Writer", .params = {{.id = "path", .type = "file"}}}));
+  const tk::Catalog catalog = tk::load_descriptor("domain = \"rig\"\nimport = [\"rig\"]\n", registry);
+  const core::Station station{.engine = "scratchpad",
+                              .catalog = &catalog,
+                              .run = {.dt = 0.1, .duration = 0.1, .real_time = false},
+                              .opened_folder = true};
+  const auto read = [](const std::filesystem::path& file) {
+    std::string text;
+    std::ifstream(file) >> text;
+    return text;
+  };
+  for (const bool shared : {true, false}) {
+    INFO((shared ? "shared" : "desktop"));
+    if (shared) setenv("PAPERBOAT_STATION_TOKEN", "test-token", 1);
+    else unsetenv("PAPERBOAT_STATION_TOKEN");
+    std::mutex mutex;
+    std::condition_variable got;
+    std::vector<std::string> ended, errors;
+    core::Session session(station, [&](const std::string& text) {
+      std::vector<json> messages;
+      receive(messages, text);
+      std::lock_guard lock(mutex);
+      for (const auto& m : messages) {
+        if (m.value("type", "") == "run.finished") ended.push_back(m.value("status", ""));
+        if (m.value("type", "") == "log" && m.value("level", "") == "error") errors.push_back(m.value("text", ""));
+      }
+      got.notify_all();
+    });
+    const auto writes = [&](const std::string& path, const std::string& flow_file = "") {
+      std::size_t had = 0;
+      {
+        std::lock_guard lock(mutex);
+        had = ended.size();
+        errors.clear();
+      }
+      const json block = {{"id", "w"}, {"type", "writer"}, {"params", {{"path", path}}}};
+      session.on_message(json({{"type", "graph.run"},
+                               {"flow_file", flow_file},
+                               {"graph", {{"nodes", {block}}, {"edges", json::array()}}},
+                               {"station", {{"objects", json::array()}}}})
+                             .dump());
+      std::unique_lock lock(mutex);
+      return got.wait_for(lock, std::chrono::seconds(20), [&] { return ended.size() > had; }) ? ended.back() : "";
+    };
+
+    // anyone's to write: a folder of the hub, also by way of a link that stays among them
+    CHECK(writes("made/a") == "done");
+    CHECK(writes("alias/b") == "done");
+    CHECK(writes("a", "made/flow.psf") == "done");
+    CHECK(read(hub / "made" / "a.txt") == "new");
+    CHECK(read(hub / "made" / "b.txt") == "new");
+
+    // the host's alone, the last two by the extension the block adds to the name
+    const std::string refused = shared ? "failed" : "done";
+    for (const std::string path : {"packages/rig/a.txt", ".kept/a.txt", "linked/b.txt", "out", "later"}) {
+      INFO(path);
+      CHECK(writes(path) == refused);
+      std::lock_guard lock(mutex);
+      CHECK(errors ==
+            (shared ? std::vector<std::string>{"w: a shared hub does not save there; choose another folder of the hub"}
+                    : std::vector<std::string>{}));
+    }
+    const std::string written = shared ? "" : "new";
+    CHECK(read(hub / "packages" / "rig" / "a.txt") == written);
+    CHECK(read(hub / ".kept" / "a.txt") == written);
+    CHECK(read(hub / "packages" / "rig" / "b.txt") == written);
+    CHECK(read(theirs / "data.txt") == (shared ? "old" : "new"));
+    CHECK(read(theirs / "later.txt") == written);
   }
   std::filesystem::current_path(back.was);
   std::filesystem::remove_all(base);

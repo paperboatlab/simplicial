@@ -24,6 +24,7 @@
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
+#include "paperboat/core/station.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/subsystems.hpp"
 #include "paperboat/core/workspace.hpp"
@@ -216,6 +217,24 @@ bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write
   }
   if (write && (in_packages(declared, norm) || in_packages(declared, real_rel))) return false;
   return true;
+}
+
+fs::path shared_folder() {
+  const char* told = std::getenv("PAPERBOAT_STATION_ROOT");
+  std::error_code ec;
+  return told && *told ? fs::path(told) : fs::current_path(ec);
+}
+
+bool guest_file_allowed(const fs::path& root, const fs::path& file) {
+  const auto at = followed(file);  // where it leads: also a link to a file the write would make
+  if (!at) return false;
+  const fs::path base = canonical_or_normal(root);
+  const fs::path real = at->lexically_relative(base);
+  if (real.empty() || *real.begin() == "..") return false;
+  fs::path named = fs::absolute(file).lexically_normal().lexically_relative(root);  // a folder named on the way
+  if (named.empty() || *named.begin() == "..") named = real;
+  return guest_path_allowed(base, named.generic_string(), true) &&
+         guest_path_allowed(base, real.generic_string(), true);
 }
 
 bool guest_move_allowed(const fs::path& root, const std::string& rel) {

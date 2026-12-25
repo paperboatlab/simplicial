@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -22,6 +23,10 @@ struct GraphError : std::runtime_error {
   GraphError(std::string node_id, const std::string& what) : std::runtime_error(what), node(std::move(node_id)) {}
   std::string node;
 };
+
+// Where opening `path` would end: every link followed, one to a file that isn't there too (a write would follow it).
+// None for links that go round, or one that can't be read.
+std::optional<std::filesystem::path> followed(const std::filesystem::path& path);
 
 // While one lives on this thread, what a run is given to open must be in `hub`, links followed: a shared hub's
 // station (`paperboat share` starts it in the hub), whose people may use the hub's files and nothing else of the
