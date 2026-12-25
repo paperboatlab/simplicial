@@ -113,12 +113,30 @@ export function renameFormula(expr: string, from: string, to?: string, others: V
   return expr;
 }
 
+/** Whether the formula of `name` comes back to itself through the formulas of `list`. */
+function circular(list: Variables, name: string) {
+  const formulas = new Map(list.map((v) => [v.name, v.expr]));
+  const next = new Set([name]);
+  for (const at of next) {
+    const expr = formulas.get(at);
+    for (const used of expr === undefined ? [] : parseInputs(expr)) {
+      if (used === name) return true;
+      next.add(used);
+    }
+  }
+  return false;
+}
+
 export function renameDefinitions(list: Variables, from: string, to?: string, others?: Variables): Variables {
-  return list.map((v) => ({
+  const result = list.map((v) => ({
     ...v,
     name: v.name === from && to ? to : v.name,
     ...(v.expr !== undefined ? { expr: renameFormula(v.expr, from, to, others) } : {}),
   }));
+  // a name that no variable has is free to take, unless the variable's own formula leads back to it then
+  if (to && circular(result, to) && !circular(list, from))
+    throw new Error(`A formula already uses "${to}". Choose another name.`);
+  return result;
 }
 
 /** With no replacement, check that a removed variable has no remaining uses.

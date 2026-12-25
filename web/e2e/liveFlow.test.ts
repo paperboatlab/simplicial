@@ -606,6 +606,30 @@ for (const source of [false, true]) {
   });
 }
 
+test("direct writer refuses a rename into a loop, and takes one to a name that is free", {
+  skip: missing,
+}, async (t) => {
+  const seed = structuredClone(pairFlow);
+  seed.variables = [{ name: "kp", type: "number", expr: "kq / 5" }];
+  const { base, headers, file } = await servers(t, seed);
+  const bytes = fs.readFileSync(file);
+  const post = (body: object) =>
+    ask(base + "/__paperboat/hub/live?hub=one&path=same.psf", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ window: "writer", ...body }),
+    });
+  const { session, epoch, version, text } = await (await post({ route: "join" })).json();
+  const before = JSON.parse(text);
+  const renamed = (name: string) => {
+    const after = { ...before, variables: [{ ...before.variables[0], name }] };
+    return post({ route: "steps", session, epoch, version, batch: name, steps: [{ before, after }] });
+  };
+  assert.equal((await renamed("kq")).status, 422);
+  assert.deepEqual(fs.readFileSync(file), bytes);
+  assert.equal((await (await renamed("gain")).json()).version, version + 1);
+});
+
 for (const replace of [false, true]) {
   test(`linked recovery after refusal preserves the submitted file on ${replace ? "Replace" : "Save as"}`, {
     skip: missing,

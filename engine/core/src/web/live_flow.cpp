@@ -464,10 +464,33 @@ bool graph_inputs(json& flow, const fs::path& root, const fs::path& path, Names&
   return true;
 }
 
+// Whether the formula of `name` comes back to itself through the variables' formulas, the station's changed ones too.
+bool circular(json doc, const std::string& name) {
+  Inputs formulas;
+  if (doc.contains("variables"))
+    for (auto& v : doc["variables"])
+      if (v.at("name").is_string()) collect_names(v, formulas[v["name"].get<std::string>()]);
+  if (doc.contains("variableOverrides"))
+    for (auto& [key, v] : doc["variableOverrides"].items())
+      if (v.is_object()) collect_names(v, formulas[key]);
+  Names seen{name};
+  std::vector<std::string> next{name};
+  while (!next.empty()) {
+    const auto at = std::move(next.back());
+    next.pop_back();
+    for (const auto& used : formulas[at]) {
+      if (used == name) return true;
+      if (seen.insert(used).second) next.push_back(used);
+    }
+  }
+  return false;
+}
+
 // Reconstruct the one permitted rename from the previous revision. An
 // empty destination only checks for dangling uses after a deletion.
 bool rename_variable(json& doc, const std::string& from, const std::string& to, const fs::path& root,
                      const fs::path& path) {
+  const bool looped = circular(doc, from);
   if (doc.contains("variables"))
     for (auto& v : doc["variables"]) {
       if (v.at("name") == from) v["name"] = to;
@@ -478,7 +501,8 @@ bool rename_variable(json& doc, const std::string& from, const std::string& to, 
       if (!rebind(v, {}, from, to)) return false;
 
   Names inputs;
-  return graph_inputs(doc.at("flow"), root, path, inputs, 0, from, to) && !inputs.contains(from);
+  return (to.empty() || looped || !circular(doc, to)) &&
+         graph_inputs(doc.at("flow"), root, path, inputs, 0, from, to) && !inputs.contains(from);
 }
 
 // `undo`: the step takes one back. A variable that took a name the flow already used leaves it again, so what used that

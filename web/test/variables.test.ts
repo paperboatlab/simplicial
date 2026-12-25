@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeNode, type BlockNode } from "../src/flow/flowModel.ts";
 import type { BlockDef, ParamValue, Station, Variables } from "../src/protocol.ts";
+import { renameDefinitions } from "../src/flow/variableBindings.ts";
 import { diff } from "../src/project.ts";
 import {
   newVariable,
@@ -105,4 +106,18 @@ test("the station is told its objects again when a name they use is new", () => 
   assert.equal(usedAnew(station, named("m"), [{ name: "m", type: "number", value: 7 }]), false);
   assert.equal(usedAnew(station, [], named("x")), false);
   assert.equal(usedAnew(null, [], named("m")), false);
+});
+
+test("a name that no variable has is still refused when it would make a loop", () => {
+  const list: Variables = [
+    { name: "kp", type: "number", expr: "kq / 5" },
+    { name: "a", type: "number", expr: "p + 1" },
+    { name: "p", type: "number", value: 1 },
+  ];
+  assert.throws(() => renameDefinitions(list, "kp", "kq"), /^Error: A formula already uses "kq"/);
+  // through another formula too: what `a` uses is named after it
+  const chain: Variables = [...list.slice(1, 2), { name: "p", type: "number", expr: "kq * 2" }];
+  assert.throws(() => renameDefinitions(chain, "a", "kq"), /^Error: A formula already uses "kq"/);
+  // no loop: the name is free to take
+  assert.equal(renameDefinitions(list, "p", "kq")[0].expr, "kq / 5");
 });
