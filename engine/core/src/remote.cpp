@@ -76,6 +76,7 @@ tk::PortDef port_from_json(const std::string& at, const Def& item) {
       port.components.push_back(c.is_string() ? tk::VectorComponent{c.get<std::string>(), ""}
                                               : tk::VectorComponent{c.value("id", ""), c.value("unit", "")});
   port.broadcast = item.value("broadcast", false);
+  port.matrix = item.value("matrix", false);
   return port;
 }
 

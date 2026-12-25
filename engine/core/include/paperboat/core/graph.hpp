@@ -59,6 +59,7 @@ struct Node {
     const toolkit::Values* from;
     std::string from_port;
     bool checked = false;  // its port takes a vector, a matrix or points: each value is checked
+    bool number = false, vectors = false;  // its port takes a number: anything else is refused, but a vector here
     std::size_t index = 0;  // its port's place in the node's inputs
     mutable std::uint64_t shape = 0;  // the outputs' shape `value` was found in; 0: not looked up
     mutable const toolkit::Value* value = nullptr;  // null: its source gives no such output

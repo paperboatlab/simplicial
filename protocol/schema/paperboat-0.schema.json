@@ -53,6 +53,10 @@
         "if": {
           "type": "string",
           "description": "Param id (a boolean); the port exists while it is on. Absent: always."
+        },
+        "matrix": {
+          "type": "boolean",
+          "description": "A signal port that carries a matrix. It doesn't join a number's input. Absent: false."
         }
       },
       "required": ["id", "type"],

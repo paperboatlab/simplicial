@@ -22,6 +22,8 @@ export type PortDef = {
   broadcast?: boolean;
   /** Param id (a boolean); the port exists while it is on. Absent: always. */
   if?: string;
+  /** A signal port that carries a matrix. It doesn't join a number's input. Absent: false. */
+  matrix?: boolean;
 };
 
 /** A setting on a block, or a property of a station object. number and boolean reach the block as numbers (boolean: a checkbox, 1 or 0); text, key (a KeyboardEvent.code, picked by pressing it) and file (a path, relative to the descriptor) as text; enum (one of options, a dropdown) as its name (and to an expression, its index). */

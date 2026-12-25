@@ -38,6 +38,7 @@ add_executable(paperboat_core_tests
   outputs_shape_test.cpp
   numeric_block_test.cpp
   numeric_model_test.cpp
+  number_input_test.cpp
   every_block_test.cpp
   pid_flows_test.cpp
   pid_external_gains_test.cpp

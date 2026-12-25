@@ -1206,6 +1206,8 @@ void Run::plan() {
                            .from = &outputs_[wire->second.first],
                            .from_port = wire->second.second,
                            .checked = port.matrix || port.type == "points" || toolkit::is_vector_type(port.type),
+                           .number = port.type == "signal" && !port.matrix,
+                           .vectors = port.broadcast && (!n.def.elementwise || n.lanes),
                            .index = static_cast<std::size_t>(&port - n.def.inputs.data())});
     if (const auto loop = g_.loops.find(id); loop != g_.loops.end()) n.loop = &loop->second;
   }
@@ -1314,6 +1316,12 @@ std::vector<Node*> Run::nodes_of(const std::vector<std::string>& ids) {
   return out;
 }
 
+// A number's input got something else: a text, or a vector or a matrix from a port that says "any". The run fails there.
+static void check_number(const Node& node, const Node::Wired& w) {
+  if (const auto mismatch = toolkit::number_value_mismatch(*w.value, w.vectors))
+    throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
+}
+
 const toolkit::Values& Run::inputs_of(const Node& node) {
   auto& in = node.in;  // unconnected inputs stay absent and read as 0
   for (const auto& w : node.wired) {
@@ -1341,6 +1349,7 @@ const toolkit::Values& Run::inputs_of(const Node& node) {
     if (w.checked)
       if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *w.value))
         throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
+    if (w.number) check_number(node, w);
     if (!w.slot) w.slot = &in.insert_or_assign(w.port->id, *w.value).first->second;
     else *w.slot = *w.value;
   }
@@ -1377,7 +1386,8 @@ Run::Numbers Run::numbers_in(const Node& node) {
       if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *w.value))
         throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
     if (w.index < 64) wired |= std::uint64_t{1} << w.index;
-    if (const double* v = std::get_if<double>(w.value)) node.x[w.index] = *v;  // anything else reads 0, as get_or
+    if (const double* v = std::get_if<double>(w.value)) node.x[w.index] = *v;
+    else if (w.number) check_number(node, w);
   }
   if (n > 64) wired = ~std::uint64_t{0};
   node.in_mask = wired;

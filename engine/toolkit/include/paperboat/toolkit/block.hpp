@@ -332,6 +332,8 @@ BlockDef with_dynamic_ports(const BlockDef& def, const Values& params, const Con
 // and outputs so a dynamic vector is still checked against a fixed-size port at run time, and a
 // points port gets a table (or an empty list) whose points have its number of coordinates.
 std::optional<std::string> vector_value_mismatch(const PortDef& port, const Value& value);
+// Why a value doesn't fit a number's input, if it doesn't; `vectors`: a vector does.
+std::optional<std::string> number_value_mismatch(const Value& value, bool vectors);
 
 // Parses MATLAB-style matrix rows ("1 2; 3 4", commas, newlines, outer brackets) into a
 // rectangular Table, or throws std::invalid_argument naming `what`.

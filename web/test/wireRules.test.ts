@@ -25,6 +25,7 @@ const nodes: FlowNode[] = [
       [
         { id: "y", type: "signal" },
         { id: "m", type: "signal", unit: "m" },
+        { id: "t", type: "signal", matrix: true },
       ],
     ),
     "gain",
@@ -37,6 +38,8 @@ const nodes: FlowNode[] = [
       [
         { id: "a", type: "signal" },
         { id: "s", type: "signal", unit: "s" },
+        { id: "q", type: "signal", matrix: true },
+        { id: "z", type: "any" },
       ],
       [],
     ),
@@ -82,6 +85,13 @@ test("a port that isn't there, a step to a signal and two units refuse, saying w
   assert.equal(rules.refusal(wire("gain", "m", "scope", "s")), "carries m into a port in s");
   assert.equal(rules.refusal(wire("gain", "m", "scope", "a")), null); // a port with no unit takes any
   assert.equal(rules.isValidConnection(wire("act", "next", "gain", "u")), false);
+});
+
+test("a matrix joins a matrix's input or one of any type, not a number's", () => {
+  assert.equal(rules.refusal(wire("gain", "t", "scope", "a")), "joins a matrix to a number's input");
+  assert.equal(rules.isValidConnection(wire("gain", "t", "scope", "a")), false);
+  assert.equal(rules.refusal(wire("gain", "t", "scope", "q")), null);
+  assert.equal(rules.refusal(wire("gain", "t", "scope", "z")), null);
 });
 
 test("a wire takes its source port's type: an image wire from an image port", () => {
