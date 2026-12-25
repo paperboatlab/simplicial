@@ -1,5 +1,7 @@
 // NumericModel (#258, E1): a Model on arrays of doubles, run by the engine with no map per call, and Model's Values
 // forms as its adapters by its linked block's ports. A Model in both forms gives the same bits.
+#include <algorithm>
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -93,6 +95,53 @@ struct PushedNumbers final : tk::NumericModel {
   double e, stop;
 };
 
+// Forty inputs and two outputs, all read and written in every call, and what it found there (#864).
+struct Wide final : tk::NumericModel {
+  static constexpr std::size_t kInputs = 40;
+  struct Seen {
+    int calls = 0, narrow = 0;  // how often it was called, and with fewer numbers than it has
+    double first = 0, rest = 0;  // the sums of what it read
+  };
+  static inline Seen seen = {};
+  explicit Wide(const tk::Values& p) : NumericModel({0.0}, tk::get_text(p, "solver", "auto")) {}
+  static double sum(std::span<const double> u) {
+    ++seen.calls;
+    if (u.size() < kInputs) return ++seen.narrow, 0.0;
+    seen.first += std::abs(u[0]);
+    for (std::size_t i = 1; i < kInputs; ++i) seen.rest += u[i] != 0;
+    return u[0];
+  }
+  void derivatives_into(double, std::span<const double>, std::span<const double> u,
+                        std::span<double> dx) const override {
+    dx[0] = sum(u);
+  }
+  void outputs_into(double, std::span<const double> s, std::span<const double> u, std::span<double> y) const override {
+    sum(u);
+    if (y.size() < 2) return void(++seen.narrow);
+    y[0] = s[0];
+    y[1] = 7;
+  }
+  bool feedthrough() const override { return true; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+tk::ObjectDef wide() {
+  std::vector<tk::PortDef> inputs;
+  for (std::size_t i = 0; i < Wide::kInputs; ++i) inputs.push_back({"u" + std::to_string(i)});
+  return {.type = "wide",
+          .label = "Wide",
+          .props = {{.id = "solver", .type = "text", .default_text = "auto"}},
+          .block =
+              tk::BlockDef{.type = "wide",
+                           .label = "Wide",
+                           .kind = tk::Kind::Source,
+                           .inputs = inputs,
+                           .outputs = {{"y"}, {"seven"}},
+                           .params = {{.id = "form", .type = "enum", .options = {"all", "one"}, .default_text = "all"}},
+                           .forms = {{.name = "all", .inputs = inputs, .outputs = {{"y"}, {"seven"}}},
+                                     {.name = "one", .inputs = {{"u0"}}, .outputs = {{"y"}}}}}};
+}
+
 // Values of numbers as a map that compares (Values' don't: a Handle has no ==).
 std::map<std::string, double> as_map(const tk::Values& values) {
   std::map<std::string, double> out;
@@ -119,6 +168,7 @@ const tk::Catalog& catalog() {
     tk::Registry r = rig::registry();
     r.add(tk::define_object<PushedValues>("rig", pushed("pushed-values")));
     r.add(tk::define_object<PushedNumbers>("rig", pushed("pushed-numbers")));
+    r.add(tk::define_object<Wide>("rig", wide()));
     return r;
   }();
   static const tk::Catalog c =
@@ -198,4 +248,46 @@ TEST_CASE("a NumericModel's Values forms are adapters by its linked block's port
   REQUIRE(numeric);
   CHECK(numeric->input_ids() == std::vector<std::string>{"u"});
   CHECK(numeric->output_ids() == std::vector<std::string>{"h", "v", "bounces", "hu"});
+}
+
+TEST_CASE("an object reads 0 at each input that no block of the flow has (#864)") {
+  const core::Station spec{.engine = "test", .catalog = &catalog(), .run = {.duration = 1, .real_time = false}};
+  const json sine = {{"id", "push"}, {"type", "sine"}, {"params", {{"amplitude", 6}, {"frequency", 1}}}};
+  const json shown = {{"id", "shown"}, {"type", "graph"}};
+  const auto linked = [](const char* form) {
+    return json{{"id", "wide"}, {"type", "wide"}, {"params", {{"form", form}}}};
+  };
+  const auto wire = [](json from, json to) { return json{{"from", std::move(from)}, {"to", std::move(to)}}; };
+  const json pushed = wire({"push", "y"}, {"wide", "u0"}), plotted = wire({"wide", "y"}, {"shown", "in"});
+  struct Case {
+    const char* what;
+    json nodes, edges;
+    bool pushed;  // u0 is wired
+  };
+  for (const Case& c : {
+           Case{"an empty flow", json::array(), json::array(), false},
+           Case{"no block with an input", json::array({sine}), json::array(), false},
+           Case{"a block with one input", json::array({sine, shown}),
+                json::array({wire({"push", "y"}, {"shown", "in"})}), false},
+           Case{"its block, all its inputs", json::array({sine, shown, linked("all")}), json::array({pushed, plotted}),
+                true},
+           Case{"its block in a form with one input", json::array({sine, shown, linked("one")}),
+                json::array({pushed, plotted}), true},
+       })
+    for (const char* solver : {"auto", "rk4"}) {  // the run's solver, and one of its own (the Values forms)
+      INFO(c.what << ", solver " << solver);
+      Wide::seen = {};
+      const json station = {{"objects", {{{"id", "wide"}, {"type", "wide"}, {"props", {{"solver", solver}}}}}}};
+      std::vector<double> samples;
+      REQUIRE(core::run("r", {{"nodes", c.nodes}, {"edges", c.edges}}, station, spec,
+                        [&](const json& m) {
+                          if (m["type"] == "signal" && m["node"] == "shown") samples.push_back(m["v"].get<double>());
+                        },
+                        nullptr, {}, {{"solver", "rk4"}}) == "done");
+      CHECK(Wide::seen.calls > 100);
+      CHECK(Wide::seen.narrow == 0);
+      CHECK(Wide::seen.rest == 0);
+      CHECK((Wide::seen.first > 0) == c.pushed);
+      if (c.pushed) CHECK(std::ranges::any_of(samples, [](double y) { return y > 0.1 && y < 7; }));
+    }
 }
