@@ -430,6 +430,9 @@ std::string StationManager::status_json(std::string_view filter) {
                 {"pid", b.pid},
                 {"dir", b.dir.string()},
                 {"elapsed", std::round(static_cast<double>(now - b.started_at_ms) / 100.0) / 10.0}};
+    // how long it has been at this stage: a station's file that is long in loading (#607)
+    if (b.state == "starting")
+      one["stage_elapsed"] = std::round(static_cast<double>(now - b.updated_at_ms) / 100.0) / 10.0;
     if (!b.error.empty()) one["error"] = b.error;
     if (b.error == kStationWaits) one["waits"] = true;
     if (!b.missing.empty()) one["missing"] = b.missing;

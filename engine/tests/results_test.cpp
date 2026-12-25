@@ -1,5 +1,6 @@
 // A run's results (simplicial#465): what every run spools, read back by the engine's own reader (paperboat::pbr).
 
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -7,10 +8,12 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -23,9 +26,11 @@
 #include "paperboat/core/series_file.hpp"
 #include "paperboat/core/server.hpp"
 #include "rig.hpp"
+#include "stand_in_paperboat.hpp"
 
 namespace core = paperboat::core;
 namespace pbr = paperboat::pbr;
+namespace tk = paperboat::toolkit;
 namespace fs = std::filesystem;
 using core::json;
 using Catch::Matchers::ContainsSubstring;
@@ -44,6 +49,10 @@ void write(const fs::path& path, const std::string& text) {
   fs::create_directories(path.parent_path());
   std::ofstream(path, std::ios::binary) << text;
 }
+
+struct Level final : tk::Block {
+  tk::Values step(const tk::Context& ctx, const tk::Values&) override { return {{"y", ctx.t}}; }
+};
 
 bool same_bits(double a, double b) {
   std::uint64_t x = 0, y = 0;
@@ -409,6 +418,72 @@ TEST_CASE("parameters.csv gives a formula variable the value the run computed fo
   fs::remove_all(spool);
 }
 
+// Such a toolkit's plugin adds its blocks to every station that starts, the scratchpad's among them, which asks for none.
+TEST_CASE(
+    "a run's results name the installed toolkits its blocks come from, whether or not the station asks for them") {
+  const fs::path root = fresh_dir("paperboat_results_toolkits");
+  write(root / "commands.toml", "");
+  std::string listed;
+  for (const std::string name : {"levels", "unused"}) {
+    write(root / "engine" / "toolkit" / name / "toolkit.toml", "name = \"" + name + "\"\nversion = \"1.2.0\"\n");
+    write(root / "engine" / "toolkit" / name / "lib" / (name + ".plugin.wasm"), name);
+    listed += "[[toolkits]]\nname = \"" + name + "\"\nkind = \"optional\"\nrepo = \"" +
+              (root / "no-repo").generic_string() + "\"\n";
+  }
+  const Env app("PAPERBOAT_ROOT", root.string()), home("PAPERBOAT_HOME", (root / "home").string());
+  const Env bin("PAPERBOAT_BIN", stand_in::paperboat(root, listed).string());
+
+  tk::Registry registry = rig::registry();
+  for (const std::string name : {"levels", "unused"})
+    registry.add(tk::define_block<Level>(name, {.type = name + "_block", .label = name, .outputs = {{"y"}}}));
+  const auto catalog = tk::load_descriptor(
+      "domain = \"rig\"\nimport = [\"levels\", \"unused\", \"board\"]\n"
+      "[graph]\nnodes = [{ id = \"tank\", type = \"levels_block\" },\n"
+      "         { id = \"shows\", type = \"display\" }]\n"
+      "edges = [{ from = [\"tank\", \"y\"], to = [\"shows\", \"in\"] }]\n",
+      registry);
+  const core::Station station{
+      .engine = "rig", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.1, .real_time = false}};
+  const auto named = [](const fs::path& results) {
+    std::map<std::string, std::string> out;
+    const auto r = pbr::Results::open(results);
+    for (const auto& c : r.manifest().at("component").items())
+      if (c.string_or("kind") == "toolkit" && c.string_or("name") != "builtin")
+        out[c.string_or("name")] = c.string_or("version") + " " + c.string_or("sha256");
+    return out;
+  };
+  const std::map<std::string, std::string> levels = {
+      {"levels", "1.2.0 sha256:" + pbr::sha256_hex(std::string("levels"))}};
+
+  // from a terminal
+  const fs::path target = root / "run.pbr";
+  {
+    const Env wanted("PAPERBOAT_RESULTS", target.string());
+    std::ostringstream out;
+    CHECK(core::run_starter(station, out, std::vector<std::pair<std::string, std::string>>{}) == "done");
+  }
+  CHECK(named(target) == levels);
+
+  // from a window
+  std::mutex mutex;
+  json finished;
+  {
+    core::Session session(station, [&](const std::string& text) {
+      const json m = json::parse(text, nullptr, false);
+      const std::lock_guard lock(mutex);
+      if (m.is_object() && m.value("type", "") == "run.finished") finished = m;
+    });
+    session.on_message(R"({"type": "graph.run", "graph": )" + catalog.graph + "}");
+    for (int i = 0; i < 500; ++i) {
+      if (const std::lock_guard lock(mutex); !finished.is_null()) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+  }
+  REQUIRE(finished.contains("results"));
+  CHECK(named(core::results_spool_dir() / finished["results"]["spool"].get<std::string>()) == levels);
+  fs::remove_all(root);
+}
+
 TEST_CASE("a random flow run again with the seed its results keep gives the same tables (#465)") {
   const fs::path spool = fresh_dir("paperboat_results_seeds");
   const auto tables = [&](double seed) {
@@ -531,6 +606,30 @@ TEST_CASE("a headless --run writes the results file PAPERBOAT_RESULTS names (#46
   CHECK(r.manifest().at("results").at("run").at("status").as_string() == "finished");
   CHECK(r.series("graph-x").t.size() > 10);
   fs::remove_all(dir);
+}
+
+TEST_CASE("a run that goes keeps its results, however many newer ones come and go") {
+  const fs::path spool = fresh_dir("paperboat_results_going");
+  const auto newer = [&] {
+    for (std::size_t i = 0; i <= core::kKeptRuns; ++i) run_into(spool, random_flow(1));
+  };
+  fs::path folder;
+  {
+    core::RunResults going({.run = "run-1", .engine = "rig", .spool = spool});
+    newer();
+    CHECK(fs::is_directory(going.folder()));
+    going.add({{"type", "run.finished"}, {"run", "run-1"}, {"status", "done"}});
+    CHECK(going.error().empty());
+    REQUIRE(going.finished());
+    folder = going.folder();
+    CHECK(pbr::Results::open(folder).manifest().at("results").at("run").at("status").as_string() == "finished");
+    newer();  // it is over, and still shown
+    CHECK(fs::is_directory(folder));
+  }
+  newer();  // nobody holds it: it goes, as the oldest does
+  CHECK_FALSE(fs::exists(folder));
+  CHECK(static_cast<std::size_t>(std::distance(fs::directory_iterator(spool), {})) == core::kKeptRuns);
+  fs::remove_all(spool);
 }
 
 TEST_CASE("a shared hub's runs are kept apart: twenty of them leave the host's last runs where they are") {

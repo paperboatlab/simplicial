@@ -274,23 +274,6 @@
       ]
     },
     {
-      "id": "edit.find",
-      "label": "Find…",
-      "menu": [
-        "Edit"
-      ],
-      "keys": [
-        "Ctrl F"
-      ],
-      "description": "Finds a block, a name or a value on the canvas.",
-      "alias": [
-        "search",
-        "look for",
-        "locate",
-        "where is"
-      ]
-    },
-    {
       "id": "edit.placePss",
       "label": "Place a subsystem file…",
       "menu": [
@@ -790,22 +773,6 @@
         "engines",
         "python version",
         "julia version"
-      ]
-    },
-    {
-      "id": "run.export",
-      "label": "Export station…",
-      "menu": [
-        "Run"
-      ],
-      "keys": [],
-      "description": "The station as one file, for another computer.",
-      "alias": [
-        "share",
-        "package",
-        "send",
-        "pst",
-        "save model"
       ]
     },
     {

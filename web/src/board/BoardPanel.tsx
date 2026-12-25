@@ -31,7 +31,7 @@ export function BoardPanel({
   const [tab, setTab] = useState("");
   // the Board's tabs (the layout's; a strip only with two or more) and its latest readouts (the hidden drawer's head)
   const tabs = boardTabs(board.layout);
-  const readouts = readoutsOf(board.monitors, board.state.latest);
+  const readouts = readoutsOf(board.monitors, board.state.latest, board.state.vectorComponents);
   const arranging = board.arrange;
   return (
     <div className="pg pg-board" inert={inert} data-main={main || undefined}>

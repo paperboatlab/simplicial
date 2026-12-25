@@ -176,13 +176,13 @@ bool visible_flow(const fs::path& root, const std::string& rel, bool viewer_is_g
   return at && fs::is_regular_file(*at, ec) && !examples::inside(*at);
 }
 
-std::string read_flow(const fs::path& file) {
-  std::error_code ec;
-  if (!fs::is_regular_file(file, ec)) return {};
-  std::ifstream input(file, std::ios::binary);
-  std::ostringstream bytes;
-  bytes << input.rdbuf();
-  return input.bad() ? "" : bytes.str();
+// `file` as hubs::inside gave it for `root`; "" when it can't be read
+std::string read_flow(const fs::path& root, const fs::path& file) {
+  try {
+    return beneath(root, file).whole();
+  } catch (const std::runtime_error&) {
+    return {};
+  }
 }
 
 bool exact_shared_station(const fs::path& root, const std::string& flow, const json& reference) {
@@ -226,6 +226,16 @@ json shared(const json& doc) {
   if (doc.contains("overrides") && doc["overrides"].contains("variables"))
     state["variableOverrides"] = doc["overrides"]["variables"];
   return state;
+}
+
+// The rest of it, which each window has as it opened it.
+json header(json doc) {
+  for (const char* key : {"flow", "board", "variables"}) doc.erase(key);
+  if (doc.contains("overrides")) {
+    doc["overrides"].erase("variables");
+    if (doc["overrides"].empty()) doc.erase("overrides");
+  }
+  return doc;
 }
 
 void apply_shared(json& doc, const json& state) {
@@ -329,7 +339,7 @@ bool graph_inputs(json& flow, const fs::path& root, const fs::path& path, Names&
         const auto rel = (path.parent_path() / g.at("source").at("path").get<std::string>()).lexically_normal();
         const auto file = hubs::inside(root, rel.generic_string());
         if (!file || file->extension() != ".pss") return false;
-        auto linked = json::parse(read_flow(*file), nullptr, false);
+        auto linked = json::parse(read_flow(root, *file), nullptr, false);
         if (!linked.is_object() || !graph_inputs(linked.at("flow"), root, rel, uses[id], depth + 1)) return false;
         mask = linked.value("params", json::array());
       }
@@ -525,6 +535,33 @@ ix::HttpResponsePtr reply(int status, const json& body = json::object()) {
   return respond(status, "application/json", body.dump());
 }
 
+void log_step(FlowRoom& room, json entry) {
+  entry["version"] = ++room.version;
+  room.log.push_back(std::move(entry));
+  if (room.log.size() > 64) room.log.pop_front();
+}
+
+// What another program wrote into the file, the host's own window or an editor, is one more step of the session, as a
+// window's is. False when it can't be one: it is no flow, or changes what each window has as it opened it.
+bool take_in(FlowRoom& room, const std::string& disk) try {
+  json doc = json::parse(disk);
+  if (room.version == std::numeric_limits<int>::max() || doc.value("paperboat", 0) != 1 || !valid(doc.at("flow")) ||
+      doc["flow"].value("flow", json()) != room.document["flow"].value("flow", json()) ||
+      header(doc) != header(room.document))
+    return false;
+  json before = shared(room.document), after = shared(doc);
+  if (before != after)
+    log_step(room, {{"step", {{"before", std::move(before)}, {"after", std::move(after)}}}, {"by", ""}});
+  room.document = std::move(doc);
+  room.bytes = disk;
+  return true;
+} catch (const json::exception&) {
+  return false;
+}
+
+ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& root, const std::string& path,
+                            const fs::path& file, const ActorIdentity& who, bool& overtaken);
+
 }  // namespace
 
 bool editing_live(const fs::path& file) {
@@ -596,10 +633,33 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
     }
     return reply(200, {{"peers", peers}});
   }
-  const auto disk = read_flow(file);
+  // Another program can write the file while this window's step is on its way there: that is taken in then, and the
+  // window hears of it as of any other's
+  for (int turn = 0; turn < 5; ++turn) {
+    bool overtaken = false;
+    if (auto answer = in_room(a, request, root, path, file, who, overtaken); !overtaken) return answer;
+  }
+  return reply(503);
+}
+
+namespace {
+
+// What the windows of a flow do in its session. `overtaken`: another program wrote the file meanwhile, and nothing is
+// done.
+ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& root, const std::string& path,
+                            const fs::path& file, const ActorIdentity& who, bool& overtaken) {
+  const auto route = request.value("route", "");
+  const auto window = request.value("window", "");
+  const auto put = [&](const std::string& bytes, const std::string& over) {
+    auto failure = write_file(root, file, bytes,
+                              [&] { return hubs::inside(root, path) == file && read_flow(root, file) == over; });
+    overtaken = failure && failure->statusCode == 412;
+    return failure;
+  };
+  const auto disk = read_flow(root, file);
   if (disk.empty()) return reply(404);
   auto it = rooms.find(file);
-  if (it != rooms.end() && it->second.bytes != disk) {
+  if (it != rooms.end() && it->second.bytes != disk && !take_in(it->second, disk)) {
     rooms.erase(it);
     it = rooms.end();
   }
@@ -616,15 +676,7 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
     return reply(412);
   if (route == "join") {
     if (!request.contains("session")) {
-      auto header = room.document;
-      header.erase("flow");
-      header.erase("board");
-      header.erase("variables");
-      if (header.contains("overrides")) {
-        header["overrides"].erase("variables");
-        if (header["overrides"].empty()) header.erase("overrides");
-      }
-      if (request.contains("header") && request["header"] != header) return reply(412);
+      if (request.contains("header") && request["header"] != header(room.document)) return reply(412);
       if (request.contains("expected") && request["expected"] != shared(room.document)) return reply(412);
     }
     if (!touch_presence(root, window, who, path)) return reply(403);
@@ -663,9 +715,7 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
     }
     if (updated != room.document) {
       auto bytes = updated.dump(2);
-      if (auto failure =
-              write_file(file, bytes, [&] { return hubs::inside(root, path) == at && read_flow(file) == disk; }))
-        return failure;
+      if (auto failure = put(bytes, disk)) return failure;
       room.document = std::move(updated);
       room.bytes = std::move(bytes);
     }
@@ -714,17 +764,15 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
   auto document = room.document;
   apply_shared(document, *next);
   auto bytes = document.dump(2);
-  if (auto failure = write_file(file, bytes, [&] { return hubs::inside(root, path) == at && read_flow(file) == disk; }))
-    return failure;
+  if (auto failure = put(bytes, disk)) return failure;
 
   room.document = std::move(document);
   room.bytes = std::move(bytes);
-  for (const auto& step : steps) {
-    room.log.push_back({{"version", ++room.version}, {"step", step}, {"by", window}, {"batch", batch}});
-    if (room.log.size() > 64) room.log.pop_front();
-  }
+  for (const auto& step : steps) log_step(room, {{"step", step}, {"by", window}, {"batch", batch}});
   return reply(200, {{"version", room.version}});
 }
+
+}  // namespace
 
 ix::HttpResponsePtr hub_presence(const Ask& a) {
   if (a.request->method != "POST" || !from_page(a.request)) return reply(403);

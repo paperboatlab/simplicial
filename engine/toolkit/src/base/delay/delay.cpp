@@ -45,9 +45,9 @@ void add_delay(Registry& registry) {
   del.def.kind = Kind::Function;
   del.def.inputs = {{.id = "in", .type = "any"}};
   del.def.outputs = {{.id = "y", .type = "any"}};
-  del.def.params = {{.id = "delay", .default_value = 1000.0, .type = "number"}};
+  del.def.params = {{.id = "delay", .default_value = 1000.0, .type = "number", .unit = "ms"}};
   del.def.description = "Delays values by delay milliseconds.";
-  del.def.view = {.compact = true, .glyph = "z⁻¹", .value = "{delay} ms"};
+  del.def.view = {.compact = true, .glyph = "Δt", .value = "{delay} ms"};
   del.make = [](const Values& params, const Config&) {
     return std::make_unique<Delay>(get_or(params, "delay", 1000.0));
   };

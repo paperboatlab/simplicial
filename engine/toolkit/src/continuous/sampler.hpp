@@ -17,10 +17,13 @@ struct Sampler {
   bool started = false;
   double next = 0.0;
 
+  // What due(t) would say.
+  bool comes(double t) const { return period <= 0 || !started || t + 1e-9 * period >= next; }
+
   bool due(double t) {
+    if (!comes(t)) return false;
     if (period <= 0) return true;
     if (!started) started = true, next = t;
-    if (t + 1e-9 * period < next) return false;
     while (next <= t + 1e-9 * period) next += period;
     return true;
   }

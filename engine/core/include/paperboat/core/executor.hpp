@@ -259,6 +259,7 @@ class Run {
   void keep_story(Samples samples);
   // A signal block's (or linked block's) outputs for this pass, into outputs_.
   void give_outputs(Node& node);
+  void give_initial(Node& node);
   // An algebraic loop's torn outputs, solved by Newton's method (Graph::loops), into outputs_;
   // pass_over does it as it reaches the loop. Its blocks are called many times: a stateless one
   // by step(), one with state by Block::outputs_for. Throws GraphError when it can't.
@@ -422,7 +423,10 @@ class Run {
   // their dt is the time since their last hit. rates_: every such rate, fastest first.
   // (Node::rate_period, Node::on_clock: discrete blocks at the clock's rate run at its hits only.)
   std::vector<Rate> rates_;
-  static bool hit(const Rate& r, double t);
+  std::optional<std::string> step_station();
+  double station_t_ = 0;  // where what steps itself is (advance_station): ahead of the run when an event ended a step
+  bool station_ahead() const;
+  std::uint64_t step_ = 0;  // the major step the run is at (at_time): two of them can be at one hit (pass_over_into)
   double base_step(double t, double left);
   double to_breakpoint(double t, double h) const;
   // How the run's solver took part (run.finished.integrated): "none", "clock" or "solver"; "" before it is known.
@@ -450,7 +454,7 @@ class Run {
   std::map<std::string, Samples, std::less<>>
       story_samples_;  // monitor → its latest story pass's samples, until the next frame
   // by Sample::series (plan()): what is sent at every pass, not once a frame. A plot's (a Scope, a Graph, a To series)
-  // also between the steps; a Speaker's are chunks of sound, one a step
+  // also between the steps; a Speaker's are chunks of sound, one a clock step
   enum class EveryPass : char { no, plot, sound };
   std::vector<EveryPass> every_pass_;
   // To series (series_data.hpp): the recordings, each one's place by Sample::series (-1: not recorded), and a

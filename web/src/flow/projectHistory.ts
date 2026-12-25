@@ -1,7 +1,7 @@
 import { commandKey, dialogOpen } from "@paperboatlab/ui";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Graph, Variables } from "../protocol.ts";
-import { withSizes, type FlowNode, type Wire } from "./flowModel.ts";
+import { withoutLooseWires, withSizes, type FlowNode, type Wire } from "./flowModel.ts";
 import { ordinaryGraph, type GraphSource } from "./liveGraph.ts";
 import { collapseLinks } from "./pssLinks.ts";
 
@@ -40,6 +40,9 @@ export function useProjectHistory(
       return;
     }
     if (nodes.some((n) => n.dragging)) return;
+    // A block lost a port (its form changed): the wire on it goes right after (canvasSync.ts), in the same step. As a
+    // step of its own, undone, it would go again, and nothing before it could be undone.
+    if (withoutLooseWires(nodes, edges) !== edges) return;
     // Positions, bindings and wire bends count. Measurements and selection don't.
     const key = JSON.stringify([flow, variables]);
     if (key === current.current?.key) return;

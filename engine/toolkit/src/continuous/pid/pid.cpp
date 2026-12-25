@@ -18,7 +18,7 @@ namespace {
 // derivative through a first-order filter of bandwidth n rad/s (n = 0: none, a plain backward
 // difference). With limits (u_min < u_max), u is clamped and the integral is kept from winding
 // up: `clamp` stops integrating while ki·e drives u further into the limit; `back_calc` bleeds I by
-// kt (u − u_raw). A vector error runs one PID per element, as lanes: those stay discrete.
+// kt (u − u_raw). A vector error runs one PID per element, as lanes.
 // With external_gains the inputs kp, ki and kd come after e, for a gain schedule; one with no wire keeps its setting. The
 // integral holds Σ ki e dt, so a gain that changes during the run leaves it as it is: only its slope changes.
 class Pid : public NumericBlock {  // input e (and kp, ki, kd), output u
@@ -162,8 +162,7 @@ void add_pid(Registry& registry) {
       "u_min < u_max limits the output, with anti-windup (clamp or back_calc with kt). Equal limits: none. "
       "external_gains adds inputs for kp, ki and kd.");
   for (const char* gain : {"kp", "ki", "kd"}) pid.def.inputs.push_back({.id = gain, .if_param = "external_gains"});
-  pid.def.elementwise =
-      true;  // a vector error: one controller per element, run as lanes: discrete (no continuous form)
+  pid.def.elementwise = true;  // a vector error: one controller per element, run as lanes
   apply_compact_view(pid);
   registry.add(std::move(pid));
 }

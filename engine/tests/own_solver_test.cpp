@@ -128,3 +128,58 @@ TEST_CASE("a continuous block that steps itself gives its outputs in time, as on
     CHECK(covered.contains(entry.def.type));
   }
 }
+
+TEST_CASE("solver discrete, which doesn't integrate, is refused by what integrates, with the solvers it takes") {
+  struct Refused {
+    std::string type;
+    json params;
+  };
+  const std::vector<Refused> cases = {
+      {"integrator", json::object()},
+      {"transfer_fn", {{"num", "1"}, {"den", "1 1"}}},
+      {"zpk", {{"zeros", ""}, {"poles", "-1"}, {"gain", 1}}},
+      {"derivative", {{"tau", 0.5}, {"realize", "solver"}}},
+      {"state_space", {{"A", "-1"}, {"B", "1"}, {"C", "1"}, {"D", "0"}}},
+  };
+  // the run's status and its error, of a clock run of the block with nothing wired
+  const auto ran = [](const std::string& type, const json& params, const std::string& solver) {
+    const core::Station station{
+        .engine = "test",
+        .catalog = &catalog(),
+        .run = {.dt = 0.01, .duration = 0.1, .emit_every = 1, .real_time = false, .solver = solver}};
+    std::string error;
+    const auto status =
+        core::run("r", {{"nodes", {{{"id", "b"}, {"type", type}, {"params", params}}}}, {"edges", json::array()}},
+                  json{{"objects", json::array()}}, station,
+                  [&](const json& m) {
+                    if (m.at("type") == "log" && m.value("level", "") == "error") error += m.value("text", "");
+                  },
+                  nullptr, {});
+    return std::pair(status, error);
+  };
+  for (const auto& c : cases) {
+    INFO(c.type);
+    json own = c.params;
+    own["solver"] = "discrete";
+    const auto [by_itself, its_error] = ran(c.type, own, "rk4");
+    CHECK(by_itself == "failed");
+    CHECK(its_error.find("b: solver is \"discrete\", not one of: auto, rk4, rk45, rk2, euler") != std::string::npos);
+    const auto [by_run, run_error] = ran(c.type, c.params, "discrete");
+    CHECK(by_run == "failed");
+    CHECK(run_error.starts_with("b: the run's solver \"discrete\" doesn't integrate it: choose rk4, rk45, rk2, euler"));
+    own["solver"] = "rk4";
+    CHECK(ran(c.type, own, "discrete").first == "done");  // a solver of its own integrates it
+    CHECK(ran(c.type, own, "discrete").second.empty());
+    // and it isn't offered
+    const tk::BlockDef& def =
+        std::ranges::find_if(catalog().entries, [&](const auto& e) { return e.def.type == c.type; })->def;
+    const auto& options = std::ranges::find(def.params, "solver", &tk::ParamDef::id)->options;
+    CHECK(std::ranges::find(options, "discrete") == options.end());
+    CHECK(std::ranges::find(options, "auto") != options.end());
+  }
+  CHECK(ran("pid", {{"ki", 1}}, "discrete").second.ends_with("in the run settings"));  // it has no solver to choose
+  // a difference equation, and what works in samples, take it
+  CHECK(ran("state_space", {{"A", "0.5"}, {"B", "1"}, {"C", "1"}, {"D", "0"}, {"domain", "z"}}, "discrete").first ==
+        "done");
+  CHECK(ran("discrete_integrator", json::object(), "discrete").first == "done");
+}

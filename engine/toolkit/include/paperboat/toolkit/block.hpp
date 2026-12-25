@@ -96,6 +96,8 @@ struct ParamDef {
   std::string default_text = {};
   std::vector<std::string> options = {};  // an enum's choices
   std::string unit = {};                  // a number's unit ("N", "m", "rad"…), shown in the UI; "" none
+  // The id of a boolean param (a switch): the UI shows this one only while it is on. Off, it keeps its value.
+  std::string if_param = {};
 
   bool is_number() const { return type == "number" || type == "boolean"; }
   // An enum's choice by name, or -1.
@@ -160,7 +162,8 @@ struct BlockDef {
   // readout or a scope shows all its components) rather than, in a run-once, plotted by index.
   bool whole_vector = false;
   // One sample per wired input, each tagged with the input's id (the signal's `port`): a monitor
-  // with several inputs (a scope's a, b…). Otherwise one sample, from `in`.
+  // with several inputs (a scope's a, b…). Otherwise one sample: its step's `value` when it gives one (a number without
+  // a unit: a monitor that declares `value` as an output says one), or its input `in`, or its first when none is `in`.
   bool sample_per_input = false;
   // A magic block's forms (its inputs and outputs are the first's); its `form` param picks one.
   std::vector<Form> forms = {};
@@ -330,6 +333,8 @@ BlockDef with_dynamic_ports(const BlockDef& def, const Values& params, const Con
 // and outputs so a dynamic vector is still checked against a fixed-size port at run time, and a
 // points port gets a table (or an empty list) whose points have its number of coordinates.
 std::optional<std::string> vector_value_mismatch(const PortDef& port, const Value& value);
+// Why a value doesn't fit a number's input, if it doesn't; `vectors`: a vector does.
+std::optional<std::string> number_value_mismatch(const Value& value, bool vectors);
 
 // Parses MATLAB-style matrix rows ("1 2; 3 4", commas, newlines, outer brackets) into a
 // rectangular Table, or throws std::invalid_argument naming `what`.
@@ -523,6 +528,10 @@ class Block {
   // then treats it as a block without feedthrough (outputs() during the pass, step() after),
   // so a feedback loop through it is not an algebraic loop. Asked once, when the graph is made.
   virtual bool feedthrough() const { return true; }
+  // For an instance with feedthrough from some of its inputs only: their ids (a reset). The run then waits for those
+  // alone, reads its outputs with outputs_for() during the pass, and steps it after: a loop through its other inputs is
+  // not an algebraic loop. None (the default): feedthrough() is for all of them. Asked once, when the graph is made.
+  virtual std::optional<std::vector<std::string>> feedthrough_from() const { return std::nullopt; }
   // What step() would return for `in` now, without changing its state (Simulink's output
   // function, apart from its update). The run calls it many times per pass to solve an
   // algebraic loop through a block with state, then step() once with the solution. None (the
@@ -539,8 +548,8 @@ class Block {
   // one, and gives its derivatives at its state for the inputs `in`. A run that integrates them with
   // the Models in one solver first calls integrated(); from then on it calls step() (or outputs(),
   // without feedthrough) at the solver's minor steps, and step() must give the outputs at its state
-  // without integrating. Until then (a Step flow, a run-once, a block run as lanes: the run doesn't
-  // integrate it), step() integrates its states itself over ctx.dt, as any discrete block.
+  // without integrating. Until then (a run-once: the run doesn't integrate it), step() integrates its
+  // states itself over ctx.dt, as any discrete block.
   virtual std::size_t states() const { return 0; }
   virtual void integrated() {}
   virtual std::vector<double> state() const { return {}; }

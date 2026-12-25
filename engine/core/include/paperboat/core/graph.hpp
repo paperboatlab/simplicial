@@ -59,6 +59,7 @@ struct Node {
     const toolkit::Values* from;
     std::string from_port;
     bool checked = false;  // its port takes a vector, a matrix or points: each value is checked
+    bool number = false, vectors = false;  // its port takes a number: anything else is refused, but a vector here
     std::size_t index = 0;  // its port's place in the node's inputs
     mutable std::uint64_t shape = 0;  // the outputs' shape `value` was found in; 0: not looked up
     mutable const toolkit::Value* value = nullptr;  // null: its source gives no such output
@@ -72,6 +73,8 @@ struct Node {
   toolkit::Values* out = nullptr;
   std::vector<Wired> wired = {};
   const Loop* loop = nullptr;
+  // Its def says no feedthrough, but its outputs read these inputs (Block::feedthrough_from).
+  std::vector<std::string> reads_now = {};
   mutable toolkit::Values in = {};
   // What it samples, for a monitor or a block with an instrument (#258): its first series (Sample::series; input i of
   // a monitor that samples per input is series + i), and the output port wired into each of its inputs (null:
@@ -79,10 +82,13 @@ struct Node {
   std::uint32_t series = 0;
   std::vector<const toolkit::PortDef*> sources = {};
   // Its sample time in a run, resolved once (Run::sample_times, #126): at the clock's hits only, or at a rate of
-  // its own (rate_period > 0) with the time of its last hit.
+  // its own (rate_period > 0). Its last hit: the time, which hit it was (0, 1, …) and the run's step that took it.
   bool on_clock = false;
   double rate_period = 0, rate_offset = 0;
-  std::optional<double> last_hit = {};
+  std::optional<double> last_hit = {}, last_hit_index = {};
+  std::uint64_t last_hit_step = 0;
+  bool holds = false;  // in the pass that runs now, it isn't its turn
+  bool steps_itself = false;  // it is linked to a station object that the run doesn't integrate
   // numeric_of's cache: the block it looked at, and that block as a NumericBlock (null: not one)
   const toolkit::Block* numeric_for = nullptr;
   toolkit::NumericBlock* numeric = nullptr;

@@ -37,6 +37,17 @@ test("dropped on a wire it both takes and gives, a block is inserted into it", (
   assert.deepEqual(planDrop(act, { x: 0, y: 0, wire: w, handles: [] }, [w], defOf), { kind: "place" });
 });
 
+test("dropped on a matrix's wire, a block that takes numbers is placed beside it", () => {
+  const matrix = def("matrix", [], [{ id: "y", type: "signal", matrix: true }]);
+  const show = def("show", [{ id: "a", type: "any" }], []);
+  const mw: Wire = { id: "w2", source: "matrix", sourceHandle: "y", target: "show", targetHandle: "a", type: "wire" };
+  const both: Record<string, BlockDef> = { matrix, show };
+  assert.deepEqual(
+    planDrop(gain, { x: 0, y: 0, wire: mw, handles: [] }, [mw], (id) => both[id]),
+    { kind: "place" },
+  );
+});
+
 test("near a port it can join, a block connects to the nearest; within 56 px only", () => {
   const handles = [handle("sine", "y", "source", 30, 0), handle("sine", "y", "source", 10, 0)];
   const plan = planDrop(gain, { x: 0, y: 0, handles }, [], defOf);
