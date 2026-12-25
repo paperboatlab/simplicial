@@ -4,9 +4,14 @@
 export default async (page) => {
   const url = page.url().split("?")[0] + "?open=flows%2Fmotor-speed.psf";
   for (const scheme of ["light", "dark"]) {
-    const ctx = await page.context().browser().newContext({
-      viewport: { width: 1200, height: 700 }, deviceScaleFactor: 2, colorScheme: scheme,
-    });
+    const ctx = await page
+      .context()
+      .browser()
+      .newContext({
+        viewport: { width: 1200, height: 700 },
+        deviceScaleFactor: 2,
+        colorScheme: scheme,
+      });
     const p = await ctx.newPage();
     await p.goto(url);
     await p.getByText("From Julix").waitFor();

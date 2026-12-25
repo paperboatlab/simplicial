@@ -9,7 +9,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 const SHOTS = path.join(process.env.PBD_ENV, "shots/src/");
-const OUT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../docs/shots");
 
 export default async (page) => {
   const { renderPage, dataUri } = await import(SHOTS + "render.ts");
@@ -35,11 +34,17 @@ export default async (page) => {
     const raw = `/tmp/${name}-${theme}.raw.png`;
     await p.screenshot({ path: raw, clip });
     const scene = {
-      app: "simplicial", name, size: [clip.width, clip.height],
+      app: "simplicial",
+      name,
+      size: [clip.width, clip.height],
       marks: points.map(([x, y], i) => ({ kind: "number", n: i + 1, at: [x - clip.x, y - clip.y] })),
     };
-    const r = await (await browser.newContext({ viewport: { width: clip.width, height: clip.height }, deviceScaleFactor: 2 })).newPage();
-    await r.setContent(renderPage(scene, theme, resolveMarks(scene, new Map(), { gap: 0 }), dataUri(raw)), { waitUntil: "load" });
+    const r = await (
+      await browser.newContext({ viewport: { width: clip.width, height: clip.height }, deviceScaleFactor: 2 })
+    ).newPage();
+    await r.setContent(renderPage(scene, theme, resolveMarks(scene, new Map(), { gap: 0 }), dataUri(raw)), {
+      waitUntil: "load",
+    });
     await r.evaluate(() => document.fonts.ready);
     await r.waitForTimeout(500);
     await r.screenshot({ path: `/tmp/${name}-${theme}.png`, omitBackground: true });
@@ -49,7 +54,8 @@ export default async (page) => {
   for (const theme of [process.env.THEME]) {
     if (process.env.ONLY === "together") {
       const view = { width: 1200, height: 700 };
-      const mei = await join("Mei", theme, view), tom = await join("Tomas", theme, view);
+      const mei = await join("Mei", theme, view),
+        tom = await join("Tomas", theme, view);
       await mei.locator(".react-flow__node[data-id=controller]").click();
       const b = await box(mei, ".react-flow__node[data-id=controller]");
       for (const p of [mei, tom]) await p.keyboard.press("Control+Alt+b");
@@ -69,8 +75,13 @@ export default async (page) => {
     }
     if (process.env.ONLY === "run") {
       const view = { width: 1440, height: 900 };
-      const mei = await join("Mei", theme, view), tom = await join("Tomas", theme, view);
-      await mei.getByRole("button", { name: "Station and Flow side by side, the Board under them" }).or(mei.getByText("Commander", { exact: true })).first().click();
+      const mei = await join("Mei", theme, view),
+        tom = await join("Tomas", theme, view);
+      await mei
+        .getByRole("button", { name: "Station and Flow side by side, the Board under them" })
+        .or(mei.getByText("Commander", { exact: true }))
+        .first()
+        .click();
       await mei.waitForTimeout(2000);
       await tom.keyboard.press("Control+.");
       await tom.locator('[data-help="simplicial.panel.run-controls"]').hover();
@@ -87,7 +98,12 @@ export default async (page) => {
       const bar = await box(mei, '[data-help="simplicial.panel.run-controls"]');
       const scope = await box(mei, "figure .u-over");
       const disc = await box(mei, '[data-help="simplicial.panel.run-controls"] .pb-person');
-      const clip = { x: board.x - 4, y: board.y - 4, width: bar.x + bar.width + 40 - board.x, height: bar.y + bar.height + 8 - board.y };
+      const clip = {
+        x: board.x - 4,
+        y: board.y - 4,
+        width: bar.x + bar.width + 40 - board.x,
+        height: bar.y + bar.height + 8 - board.y,
+      };
       await save(mei, "simplicial-work-in-a-shared-hub-run", theme, clip, [
         [scope.x + scope.width + 30, scope.y + 14],
         [disc.x + disc.width / 2, disc.y - 22],
