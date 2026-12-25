@@ -298,7 +298,7 @@ std::string Server::start() {
                                      [s = state_.get()](const json& event) { s->engine_event(event); });
 
   set_restart_handler([this] {
-    StationManager::unregister_running_station(state_->port);
+    StationManager::unregister_own_station(state_->port);
     state_->server.stop();
     state_->shared.clear();
     state_->wait_ended();  // each run's record and results finished before the process goes
@@ -308,7 +308,7 @@ std::string Server::start() {
 }
 
 void Server::stop() {
-  StationManager::unregister_running_station(state_->port);
+  StationManager::unregister_own_station(state_->port);
   state_->packages.reset();
   set_restart_handler(nullptr);
   state_->server.stop();

@@ -193,6 +193,8 @@ class StationManager {
   static std::filesystem::path runtime_record_path(int port);
   static void register_running_station(const RunningStation& station);
   static void unregister_running_station(int port);
+  // The same, only for a record this process wrote: what a station does as it ends, also one that never got its port
+  static void unregister_own_station(int port);
   static std::vector<RunningStation> list_running_stations();
   static bool page_server_running();  // one with a record (RunningStation::page), so not one that has taken its away
   // Stations being started (runtime_dir()/starting-<pid>.json), dead or stale ones pruned: a record
