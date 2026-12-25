@@ -646,9 +646,11 @@ function DropHint({ hint, rel }: { hint: Hint; rel: (x: number, y: number) => { 
             </svg>
           );
         })()}
-      <span className="drop-label" style={{ left: at.x + 14, top: at.y + 18 }}>
-        {hint.label}
-      </span>
+      {/* beside the pointer, or as near as the canvas has room for all of it */}
+      <div className="drop-says" style={{ top: `min(${at.y + 18}px, 100% - 24px)` }}>
+        <i style={{ flexBasis: at.x + 14 }} />
+        <span className="drop-label">{hint.label}</span>
+      </div>
     </div>
   );
 }

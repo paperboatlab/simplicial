@@ -26,6 +26,7 @@ import { ConnectorsContext, IconWires, Lock, OnBlocks, RunStates, SavedAt, Vars 
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
+import { PortsRow } from "./PortsRow.tsx";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
 import { SeriesParams } from "./SeriesParams.tsx";
 
@@ -165,19 +166,23 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
     </>
   );
 
-  const row = (p: ParamDef) => (
-    <ParamRow
-      key={p.id}
-      def={p}
-      value={params[p.id]}
-      disabled={missing || !!lock}
-      computed={valueOf(params[p.id])}
-      vars={vars.hints}
-      lines={!def.inputs.length && !def.outputs.length} // a Note: words to read, whole
-      onChange={(v) => setParam(p.id, v)}
-      onBound={() => setBound((b) => (b === p.id ? null : p.id))}
-    />
-  );
+  const portTexts = [def.ports_from, def.inputs_from, def.outputs_from, def.series_from];
+  const row = (p: ParamDef) => {
+    const Row = p.type === "text" && portTexts.includes(p.id) ? PortsRow : ParamRow;
+    return (
+      <Row
+        key={p.id}
+        def={p}
+        value={params[p.id]}
+        disabled={missing || !!lock}
+        computed={valueOf(params[p.id])}
+        vars={vars.hints}
+        lines={!def.inputs.length && !def.outputs.length} // a Note: words to read, whole
+        onChange={(v) => setParam(p.id, v)}
+        onBound={() => setBound((b) => (b === p.id ? null : p.id))}
+      />
+    );
+  };
 
   const card = (
     <BlockCard
