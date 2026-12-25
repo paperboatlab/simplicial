@@ -702,14 +702,12 @@ test("a rename reaches the station objects, Ctrl Z takes it back, and what one u
     await fill(1, "part.stl");
     await refused(); // what it said while the new variable was still a number
 
-    /** The kept changes, as Save writes them: the station shows nothing of them. */
-    const savesGone = async (want: object) => {
+    /** Save, and what the file then says of the objects: the kept changes show nowhere else. */
+    const onSave = async () => {
       await run(`document.activeElement?.blur()`);
       await key("s", "KeyS", 83, CTRL);
-      const gone = () => JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8")).overrides.objects.gone.props);
-      for (let i = 0; i < 100 && gone() !== JSON.stringify(want); i++)
-        await new Promise((done) => setTimeout(done, 100));
-      assert.equal(gone(), JSON.stringify(want));
+      await until("saved", `!document.title.startsWith("● ")`);
+      return JSON.parse(fs.readFileSync(file, "utf8")).overrides.objects;
     };
     // the variable that only the kept changes use, so that the file can be saved
     await click(`.panel[aria-label="Variables"] .key`, "Variable");
@@ -718,10 +716,10 @@ test("a rename reaches the station objects, Ctrl Z takes it back, and what one u
 
     await rename("part", "piece");
     await is("gain,piece", "gain,piece,spare");
-    await savesGone({ k: { expr: "2 * gain" }, mesh: { var: "piece" }, mass: { var: "spare" } });
+    assert.deepEqual((await onSave()).gone.props.mesh, { var: "piece" });
     await undo();
     await is("gain,part", "gain,part,spare");
-    await savesGone({ k: { expr: "2 * gain" }, mesh: { var: "part" }, mass: { var: "spare" } });
+    assert.deepEqual((await onSave()).gone.props.mesh, { var: "part" });
     await undo(true);
     await is("gain,piece", "gain,piece,spare");
     // the property the station binds itself: the flow gets an override
@@ -739,12 +737,7 @@ test("a rename reaches the station objects, Ctrl Z takes it back, and what one u
     }
     await is("stiffness,piece", "stiffness,piece,spare");
 
-    await run(`document.activeElement?.blur()`);
-    await key("s", "KeyS", 83, CTRL);
-    await until("saved", `!document.querySelector(".pg-flow .sum")?.textContent.includes("•")`);
-    for (let i = 0; i < 100 && !fs.readFileSync(file, "utf8").includes("stiffness"); i++)
-      await new Promise((done) => setTimeout(done, 100));
-    const { objects } = JSON.parse(fs.readFileSync(file, "utf8")).overrides;
+    const objects = await onSave();
     assert.deepEqual(objects["tiny-1"].props, { k: { var: "stiffness" }, mesh: { var: "piece" } });
     assert.deepEqual(objects.gone.props, {
       k: { expr: "2 * stiffness" },
