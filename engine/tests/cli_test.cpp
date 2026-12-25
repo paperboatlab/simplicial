@@ -2845,6 +2845,17 @@ TEST_CASE("paperboat open validates project file and station") {
       core::ProcessRunner::run_sync({cli.string(), "run", valid_proj.string(), "--no-build", "--var", "gain"});
   CHECK(no_value.exit_code == 2);
   CHECK(no_value.stderr_text == "error: --var takes name=value, not gain\n");
+  // a station that stays has no run for it: refused before anything starts, whatever the name, not dropped
+  for (const char* verb : {"run", "start"}) {
+    fs::remove(station_dir / "seen.txt");
+    const auto stays =
+        core::ProcessRunner::run_sync({cli.string(), verb, station_dir.string(), "--no-build", "--var", "gain=3",
+                                       "--port", std::to_string(core::StationManager::find_free_port(23000, 23999))});
+    INFO(stays.stdout_text << stays.stderr_text);
+    CHECK(stays.exit_code == 2);
+    CHECK(stays.stderr_text.starts_with("error: --var needs a run that ends: "));
+    CHECK(!fs::exists(station_dir / "seen.txt"));
+  }
 
   // --results is handed to the station as PAPERBOAT_RESULTS (simplicial#465), and `run <flow.psf>` runs it headless;
   // a run that never ends can't write one

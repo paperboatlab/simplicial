@@ -85,7 +85,7 @@ class RemoteRuntime {
 // window's start have a limit; any other, from a terminal or a service, waits as long as it takes (0).
 std::chrono::seconds load_limit(std::string_view language, bool check, bool window);
 
-// `simplicial-engine host <dir> [--port N] [--run] [--catalog] [--psf P] [--var k=v]`: serves the
+// `simplicial-engine host <dir> [--port N] [--catalog] [--psf P] [--run [--var k=v]]`: serves the
 // Julia or Python station in `dir` (its station.toml: `language`, `run` = the domain file) as a C++
 // station serves itself (core::main). `argv` holds the options after the folder; `process` the
 // whole command line, which `station.restart` runs again.
