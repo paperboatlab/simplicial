@@ -449,11 +449,12 @@ ix::HttpResponsePtr results_save(const Ask& a) {
   const json body = json::parse(a.request->body, nullptr, false);
   const json run = body.is_object() ? body.value("run", json()) : json();
   const std::string spool_name = run.is_string() ? run.get<std::string>() : "";
-  if (spool_name.empty() || spool_name.starts_with(".") || !spool_name.ends_with(".pbr") ||
-      spool_name.find_first_of("/\\:") != std::string::npos)
+  const auto run_folder = kept_run(spool_name);
+  if (!run_folder)
     return refuse(400, say("simplicial.msg.bad-request", {{"why", "Save results names a run's results by its name"}}));
   std::error_code ec;
-  const fs::path spool = results_spool_dir() / spool_name;
+  const fs::path& spool = *run_folder;
+  const RunHold hold(spool);
   if (!fs::is_directory(spool, ec)) return refuse(404, say("simplicial.msg.results-gone"));
   // a file already there: never a read-only one, and one that is writable only when the page says to replace it. Asked
   // again just before the rename, as the file can appear while the results are written.

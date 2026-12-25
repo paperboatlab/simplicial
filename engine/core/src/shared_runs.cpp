@@ -180,6 +180,8 @@ void SharedRuns::send(const std::string& run, const nlohmann::json& message,
   if (it == runs_.end()) return;
   const std::uint64_t after = it->second.log.said();  // where one that does not take it goes on from
   it->second.log.add(message);
+  if (const auto results = message.find("results"); results != message.end() && results->is_object())
+    if (const auto kept = kept_run(results->value("spool", ""))) it->second.results = RunHold(*kept);
   post(run, it->second, text, after);
 }
 
@@ -189,7 +191,11 @@ void SharedRuns::release(const std::string& run) {
   const auto it = runs_.find(run);
   if (it == runs_.end()) return;
   const std::string connection = it->second.connection;
-  last_[it->second.flow] = {.run = run, .connection = connection, .log = std::move(it->second.log), .at = ++ended_};
+  last_[it->second.flow] = {.run = run,
+                            .connection = connection,
+                            .log = std::move(it->second.log),
+                            .at = ++ended_,
+                            .results = std::move(it->second.results)};
   runs_.erase(it);
   std::size_t bytes = 0;
   for (const auto& [flow, last] : last_) bytes += last.log.bytes();
