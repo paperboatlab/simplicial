@@ -220,7 +220,8 @@ function useTune(p: Props, graph: Graph) {
       for (const flow of flows) measuredIn.current.add(keyOf({ ...stands, ...flow }, p.id));
     },
     measure: () => {
-      // a run that goes has the flow it took, which another person's edit leaves behind: it would measure that one
+      // a run that goes has the flow it took, which another person's edit leaves behind: it would measure that one.
+      // A window loaded while the run already went has no record of it, and no Measure to press (NOT_STARTED_HERE).
       const took = p.run.took.current;
       if (p.run.going && !(took && runKey(took, stands, p.id) === plantKey)) {
         const { title, detail } = say("simplicial.msg.tune-run-older", {});
