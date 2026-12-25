@@ -323,8 +323,9 @@ export function FlowEditor({
   };
   const [help, setHelp] = useState(false);
   // Esc is the canvas's while it has something for it: its help, a wire being drawn, a selection, or a level to leave.
-  // Else it is the page's: a run's Stop (pageKeys.ts).
+  // Else it is the page's: a run's Stop (pageKeys.ts). A menu of the selection's own keys closes first, and takes this one.
   const escape = () => {
+    if (document.querySelector(".sel-pop")) return false;
     const { connection, connectionClickStartHandle } = store.getState();
     if (help) setHelp(false);
     else if (connection.inProgress || connectionClickStartHandle) store.setState({ connectionClickStartHandle: null });

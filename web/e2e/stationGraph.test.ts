@@ -82,6 +82,13 @@ test("a station's graph fits when it is first seen, and when the window changes 
     assert.ok(moved.card.x < fitted.card.x - 40, "the card moved");
     assert.equal(moved.view, fitted.view, "the view after a card was moved");
 
+    // Backspace leaves a picked card there: its object can't be deleted here
+    await page.mouse.click(moved.card.x + moved.card.w / 2, moved.card.y + 12);
+    await page.locator(".pg-station .react-flow__node.selected").waitFor();
+    await page.keyboard.press("Backspace");
+    await page.waitForTimeout(250);
+    assert.equal(await page.locator(".pg-station .react-flow__node").count(), 1, "the card after Backspace");
+
     // the canvas moved by hand: another size of the window leaves the view as it is
     await drag(moved.canvas.x + 200, moved.canvas.y + moved.canvas.h - 120);
     const own = await still(page);
