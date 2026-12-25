@@ -770,8 +770,8 @@ TEST_CASE("a station's name means its highest unpacked version, then the last un
                  stations = root / "home" / ".paperboat" / "stations";
   const auto unpacked = [&](const std::string& folder, const std::string& version, int ago) {
     fs::create_directories(stations / folder);
-    std::ofstream(stations / folder / "station.toml")
-        << "[station]\nformat = 0\nname = \"tank\"\nversion = \"" << version << "\"\nlanguage = \"python\"\n";
+    std::ofstream(stations / folder / "station.toml") << "[station]\nformat = 0\nname = \"tank\"\nversion = \""
+                                                      << version << "\"\nlanguage = \"python\"\nrun = \"station.py\"\n";
     std::ofstream(stations / folder / "station.py") << "";
     std::ofstream(stations / folder / ".pst-stamp.json") << "{}";
     fs::last_write_time(stations / folder / ".pst-stamp.json",
@@ -3458,7 +3458,8 @@ TEST_CASE("the station list keeps a gap after a long name") {
   const std::string name = "two-tank-level-control-rig";  // longer than the column used to be
   const fs::path dir = home / ".paperboat" / "stations" / name;
   fs::create_directories(dir);
-  std::ofstream(dir / "station.toml") << "format = 0\nname = \"" + name + "\"\nversion = \"0.1.0\"\n";
+  std::ofstream(dir / "station.toml") << "[station]\nformat = 0\nname = \"" + name +
+                                             "\"\nversion = \"0.1.0\"\nlanguage = \"python\"\nrun = \"station.py\"\n";
   std::ofstream(dir / "station.py") << "import paperboat_runtime as pb\n";
 
   const auto listed = core::ProcessRunner::run_sync({cli.string(), "stations"}, home, {{"HOME", home.string()}});
