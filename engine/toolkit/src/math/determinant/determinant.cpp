@@ -18,7 +18,7 @@ void add_determinant(Registry& registry) {
   t.def.inputs = {matrix_port("a")};
   t.def.outputs = {{"det"}};
   t.def.description = "The determinant of a square matrix.";
-  t.def.view = {.compact = true, .glyph = "det"};
+  t.def.view = {.compact = true, .glyph = "|A|"};
   t.make = [](const Values&, const Config&) {
     return std::make_unique<Stateless>([](const Context&, const Values& in) {
       const Table matrix = matrix_at(in, "a");

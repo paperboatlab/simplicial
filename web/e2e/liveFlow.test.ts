@@ -1180,8 +1180,8 @@ test("a live flow of 0.14 shows its Matrix and Boolean as Constants, and writes 
   await waitFor("the peer's cells", async () => (await plate(a, "n")).join() === "2,0,0,2");
   await run(a);
   await waitFor("the run's values", async () => {
-    const shown = await a.locator(".display output").allTextContents();
-    return shown.includes("2, 0, 0, 2") && shown.includes("1");
+    const cells = await a.locator(".display td").allTextContents(); // the matrix, row by row
+    return cells.join() === "2,0,0,2" && (await a.locator(".display output").allTextContents()).includes("1");
   });
   await b.keyboard.press(shortcut("z"));
   await waitFor("the edit undone", () => String(at("n").params?.value ?? at("n").params?.values) === "1 2; 3 4");

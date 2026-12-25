@@ -1728,6 +1728,11 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
     // Your own, from a folder (--path). Only with the index's list in hand, so no known name is taken: with no index
     // read, paperboat lists only what is installed, none with a repository.
     const bool indexed = std::ranges::any_of(listed, [](const ToolkitEntry& e) { return !e.repo.empty(); });
+    // `update` (or `install` by name) of your own: no list has it, so what to run is said
+    if (const ToolkitEntry* mine = find_entry(entries, name); indexed && source.empty() && mine && mine->own)
+      return {false, "\"" + std::string(name) +
+                         "\" is built from its own folder, so there is no newer one to fetch: to build it again as the "
+                         "folder is now, run `paperboat toolkit install <its folder>`"};
     std::error_code ec;
     if (!indexed || !fs::is_directory(fs::path(source), ec))
       return {false, why.empty() ? "unknown toolkit \"" + std::string(name) + "\"" : why};
@@ -1911,12 +1916,31 @@ ToolkitResult install_toolkit_from(std::string_view address, const fs::path& rep
     if (run_cmd({"git", "clone", "--quiet", "--depth", "1", "--", given, folder.string()}, {}, log) != 0)
       return done({false, "failed to clone " + given});
   }
+  // No name says which toolkit: the folder's own toolkit.toml, else the one in engine/toolkit/<name>/, where a
+  // repository made to be shared keeps it (toolkit_folder).
+  std::vector<fs::path> manifests;
+  if (fs::is_regular_file(folder / "toolkit.toml", ec)) manifests.push_back(folder / "toolkit.toml");
+  else
+    for (const auto& d : fs::directory_iterator(folder / "engine" / "toolkit", ec))
+      if (fs::is_regular_file(d.path() / "toolkit.toml", ec)) manifests.push_back(d.path() / "toolkit.toml");
+  if (manifests.size() > 1) {
+    std::ranges::sort(manifests);
+    std::string names;
+    for (const auto& m : manifests) names += (names.empty() ? "" : ", ") + m.parent_path().filename().string();
+    return done({false, given + " has several toolkits in engine/toolkit (" + names +
+                            "): " + (git ? "clone it, then " : "") +
+                            "name one, with `paperboat toolkit install <name> --path <folder>`"});
+  }
   std::string name;
   try {
-    name = toml::parse_file((folder / "toolkit.toml").string())["name"].value_or(std::string{});
+    if (!manifests.empty()) name = toml::parse_file(manifests.front().string())["name"].value_or(std::string{});
   } catch (const toml::parse_error&) {
   }
   if (name.empty()) return done({false, given + " has no toolkit.toml with a name: it can't be installed"});
+  if (toolkit_folder(folder, name).empty())
+    return done({false, given + " keeps a toolkit that calls itself \"" + name + "\" in engine/toolkit/" +
+                            manifests.front().parent_path().filename().string() +
+                            ": the folder must have the toolkit's name"});
   std::string why;
   if (find_entry(registry_entries(&why, true), name))
     return done({false, "the toolkit at " + given + " is called \"" + name +

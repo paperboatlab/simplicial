@@ -57,7 +57,8 @@ void add_say(Registry& registry) {
         auto it = c.find("text");
         return std::make_unique<Say>(it == c.end() ? "hello" : it->second);
       },
-      "Writes a line to the Console as the path passes."));
+      "Writes a line to the Console as the path passes.",
+      R"({"g":[{"t":"rect","x":15,"y":10,"w":70,"h":55,"corner":"md"},{"t":"line","p":[[30,65],[30,90],[50,65]]},{"t":"line","p":[[30,30],[70,30]],"stroke":"muted"},{"t":"line","p":[[30,45],[55,45]],"stroke":"muted"}]})"));  // a line in the Console
 }
 
 }  // namespace paperboat::toolkit::step

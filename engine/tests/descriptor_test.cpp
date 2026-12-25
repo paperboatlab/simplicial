@@ -574,7 +574,7 @@ TEST_CASE("a descriptor sets a form's own settings: the default form comes first
   // without a form: the first one's setting (a Mac once refused it: "has no param")
   const auto five = tk::load_descriptor(descriptor("[[blocks]]\nuse = \"base/constant\"\ndefaults = { value = 5 }\n"));
   CHECK(tk::get_or(five.find("constant")->make()->step({}, {}), "y") == 5.0);
-  CHECK_THROWS_WITH(constant("\"matrix\", value = \"1 2; 3\""), ContainsSubstring("row 1 has 1 columns, expected 2"));
+  CHECK_THROWS_WITH(constant("\"matrix\", value = \"1 2; 3\""), ContainsSubstring("row 2 has 1 column, expected 2"));
   CHECK_THROWS_WITH(constant("\"picture\""), ContainsSubstring("form must be one of its options, not \"picture\""));
 }
 

@@ -143,8 +143,8 @@ inline Matrix parse_nested_rows(std::string_view text, std::string_view param) {
     if (out.rows == 0) {
       out.cols = row.size();
     } else if (row.size() != out.cols) {
-      matrix_error(param, "row " + integer_text(out.rows) + " has " + integer_text(row.size()) + " values, expected " +
-                              integer_text(out.cols));
+      matrix_error(param, "row " + integer_text(out.rows + 1) + " has " + integer_text(row.size()) +
+                              (row.size() == 1 ? " column" : " columns") + ", expected " + integer_text(out.cols));
     }
     out.values.insert(out.values.end(), row.begin(), row.end());
     ++out.rows;
@@ -165,8 +165,8 @@ inline Matrix parse_flat_rows(std::string_view text, std::string_view param) {
     if (out.rows == 0) {
       out.cols = row.size();
     } else if (row.size() != out.cols) {
-      matrix_error(param, "row " + integer_text(out.rows) + " has " + integer_text(row.size()) + " values, expected " +
-                              integer_text(out.cols));
+      matrix_error(param, "row " + integer_text(out.rows + 1) + " has " + integer_text(row.size()) +
+                              (row.size() == 1 ? " column" : " columns") + ", expected " + integer_text(out.cols));
     }
     out.values.insert(out.values.end(), row.begin(), row.end());
     ++out.rows;

@@ -12,10 +12,20 @@
 #include <utility>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "paperboat/toolkit/breaks.hpp"
 #include "paperboat/toolkit/registry.hpp"
 
 namespace paperboat::toolkit {
+
+// The sign of a letter to the power −1 (a view.icon): z for one step late, A for a matrix's inverse.
+inline nlohmann::json power_icon(const char* letter) {
+  const auto text = [](const char* s, int x, int y, int size) {
+    return nlohmann::json{{"t", "text"}, {"x", x}, {"y", y}, {"s", s}, {"size", size}, {"font", "mono"}};
+  };
+  return {{"g", nlohmann::json::array({text(letter, 40, 55, 15), text("−1", 65, 35, 12)})}};
+}
 
 // A stateless block: outputs depend only on the clock and the inputs.
 class Stateless : public Block {

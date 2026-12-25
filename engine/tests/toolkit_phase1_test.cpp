@@ -153,7 +153,7 @@ TEST_CASE("Base Toolkit: Time and Events") {
     const auto* t = reg.find("base/now");
     REQUIRE(t != nullptr);
     CHECK(t->def.view.compact == true);
-    CHECK(t->def.view.glyph == "now");
+    CHECK(t->def.view.icon.is_object()); // a clock
 
     auto b = t->make({}, {});
     Context ctx{.t = 1.25};

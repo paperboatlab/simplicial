@@ -258,6 +258,14 @@ export const initial: EngineState = {
   others: {},
 };
 
+/** A block's value at the replay playhead, else the latest one the run sent. */
+export function latestOf(state: Pick<EngineState, "latest" | "traces" | "replay">, name: string): unknown {
+  if (!state.replay?.active) return state.latest[name];
+  const values = state.traces.valuesAt(name, state.replay.time);
+  const list = values ? Object.values(values) : [];
+  return list.length ? list[list.length - 1] : state.latest[name];
+}
+
 /** What samples say besides their history, which is in `traces` already (useEngine adds each as it arrives): the latest
  *  value of each monitor, its vector's labels, and how far the run is. One new state for them all: a batch holds every
  *  sample of 30 ms, and a copy of the maps for each cost samples × monitors (#187). */

@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -426,7 +427,6 @@ class StartupEvents {
  public:
   StartupEvents(int port, int start_pid, std::string runtime)
       : port_(port), start_pid_(start_pid), runtime_(std::move(runtime)) {
-    if (start_pid_ <= 0) return;  // no record to write in
     try {
       fd_ = connect_unix(control_socket());  // the lease connection already started paperboatd if needed
       if (fd_ < 0 || !write_all(fd_, R"({"id":1,"op":"subscribe"})"
@@ -456,6 +456,12 @@ class StartupEvents {
   StartupEvents(const StartupEvents&) = delete;
   StartupEvents& operator=(const StartupEvents&) = delete;
 
+  // What paperboatd says it is doing, for whoever waits at a terminal.
+  std::string doing() const {
+    std::lock_guard lock(mutex_);
+    return doing_;
+  }
+
   void stop() {
     if (reader_.joinable()) {
       reader_.request_stop();
@@ -470,23 +476,30 @@ class StartupEvents {
     fd_ = -1;
   }
 
-  void event(const json& message) const {
+  void event(const json& message) {
     if (!message.is_object() || !message.value("event", json()).is_string()) return;
     const std::string name = message["event"];
     if (name == "engine.starting" && message.value("engine", "") == "podman") {
-      StationManager::update_start_stage(port_, "podman", start_pid_);
+      say("Paperboat is starting Podman's machine", "podman");
       return;
     }
     if (name == "engine.started" && message.value("engine", "") == "podman") {
-      StationManager::update_start_stage(port_, "runtime:" + runtime_, start_pid_);
+      say(kStarting, "runtime:" + runtime_);
       return;
     }
     const std::string id = message.value("runtime", "");
-    if (name == "runtime.pulling" && (id == runtime_ || id.starts_with(runtime_ + "@"))) {
-      StationManager::update_start_stage(port_, "runtime:" + id, start_pid_);
-    } else if (name == "runtime.started" && (id == runtime_ || id.starts_with(runtime_ + "@"))) {
-      StationManager::update_start_stage(port_, "connecting", start_pid_);
+    if (id != runtime_ && !id.starts_with(runtime_ + "@")) return;
+    if (name == "runtime.pulling") say("Paperboat is downloading its image", "runtime:" + id);
+    else if (name == "runtime.pulled") say(kStarting, "runtime:" + id);
+    else if (name == "runtime.started") say(kStarting, "connecting");
+  }
+
+  void say(const std::string& doing, const std::string& stage) {
+    {
+      std::lock_guard lock(mutex_);
+      doing_ = doing;
     }
+    if (start_pid_ > 0) StationManager::update_start_stage(port_, stage, start_pid_);  // a window's start
   }
 
   void read_events(std::stop_token stop) {
@@ -527,11 +540,29 @@ class StartupEvents {
     }
   }
 
+  static constexpr const char* kStarting = "Paperboat is starting it";
   int port_;
   int start_pid_;
   std::string runtime_;
+  mutable std::mutex mutex_;
+  std::string doing_ = kStarting;
   int fd_ = -1;
   std::jthread reader_;
+};
+
+// A start that takes longer than a moment says what it waits for, once for each thing.
+class Waiting {
+ public:
+  explicit Waiting(std::string runtime) : runtime_(std::move(runtime)) {}
+  void say(const std::string& what) {
+    if (what == said_ || Clock::now() - since_ < 2s) return;
+    said_ = what;
+    std::cerr << "waiting for the " << runtime_ << " runtime: " << what << std::endl;
+  }
+
+ private:
+  std::string runtime_, said_;
+  Clock::time_point since_ = Clock::now();
 };
 
 }  // namespace
@@ -657,7 +688,8 @@ struct RemoteRuntime::State {
   std::string unread;  // what came from paperboatd after the last line taken
 
   // acquire may pull the image: 30 minutes by default
-  json control_call(const std::string& op, const json& args, std::chrono::seconds wait = 30min) {
+  json control_call(const std::string& op, const json& args, std::chrono::seconds wait = 30min,
+                    const std::function<void()>& meanwhile = {}) {
     const long long id = next_id++;
     if (!write_all(control, json{{"id", id}, {"op", op}, {"args", args}}.dump() + "\n"))
       throw std::runtime_error("paperboatd went away");
@@ -668,7 +700,10 @@ struct RemoteRuntime::State {
         seen = unread.size();
         if (seen > kMaxFrame) broken("paperboatd");
         char block[4096];
-        const std::size_t n = read_some(control, block, sizeof block, [&] { return Clock::now() > deadline; });
+        const std::size_t n = read_some(control, block, sizeof block, [&] {
+          if (meanwhile) meanwhile();
+          return Clock::now() > deadline;
+        });
         if (n == 0) throw std::runtime_error("paperboatd went away");
         unread.append(block, n);
         continue;
@@ -690,6 +725,27 @@ struct RemoteRuntime::State {
       control_call("release", {{"lease", lease["id"]}, {"stop", true}}, 15s);
     } catch (...) {
     }
+  }
+
+  // Why the leased runtime can't come any more, empty while it may: paperboatd notices a container that ended, keeps
+  // why, and its last words. An older paperboatd that doesn't answer is waited for as before.
+  std::string gone() {
+    try {
+      for (const auto& l : control_call("ps", json::object(), 5s)) {
+        if (l.value("id", json()) != lease.value("id", json())) continue;
+        const std::string state = l.value("state", "");
+        if (state != "failed" && state != "exited") return "";
+        std::string why = l.value("error", "");
+        if (why.empty()) why = "it " + state;
+        const json logs = control_call("logs", {{"lease", lease["id"]}, {"tail", 20}}, 5s);
+        std::string text = logs.value("text", "");
+        while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+        const std::string last = text.substr(text.find_last_of('\n') + 1);
+        return last.empty() ? why : why + ": " + last;
+      }
+    } catch (const std::exception&) {
+    }
+    return "";
   }
 
   // A file of this computer as the runtime names it. Natively that is the same path; a container has the project at
@@ -763,17 +819,35 @@ struct RemoteRuntime::State {
     // an example's station: paperboatd keeps the runtime from writing into it, on every backend (paperboat#85;
     // an older paperboatd ignores it, and only its containers mount the project read-only)
     if (examples::inside(project)) args["readonly"] = true;
-    lease = control_call("acquire", args);
+    Waiting waiting(runtime);
+    lease = control_call("acquire", args, 30min, [&] { waiting.say(events.doing()); });
     events.stop();
+    // until the runtime answers: a runtime that paperboatd has given up says why at once, not when the wait is over
+    auto asked = Clock::now();
+    const auto await = [&] {
+      waiting.say("it was started and hasn't answered yet");
+      if (Clock::now() - asked < 1s) return;
+      asked = Clock::now();
+      if (const std::string why = gone(); !why.empty())
+        throw std::runtime_error("the " + runtime + " runtime didn't start: " + why);
+    };
     const fs::path path = fs::path(lease.value("ipc", "")) / "runtime.sock";
     for (const auto until = Clock::now() + 5min; (sock = connect_unix(path)) < 0;) {  // the image may still be pulling
+      await();
       if (Clock::now() > until) throw std::runtime_error(runtime + " did not start (" + path.string() + ")");
       std::this_thread::sleep_for(100ms);
     }
     json hello;
     const auto deadline = Clock::now() + 2min;
-    if (!read_frame(hello, [&] { return Clock::now() > deadline; }) || hello.value("type", "") != "hello")
+    const auto late = [&] {
+      await();
+      return Clock::now() > deadline;
+    };
+    if (!read_frame(hello, late) || hello.value("type", "") != "hello") {
+      asked = {};  // it hung up: paperboatd may know why
+      await();
       throw std::runtime_error(runtime + " said no hello");
+    }
     ++generation;
     std::cerr << runtime << " " << hello["runtime"].value("version", "") << " on " << lease.value("backend", "") << " ("
               << lease.value("instance", "") << ")" << std::endl;
@@ -1037,12 +1111,18 @@ class RemoteStep final : public tk::Step {
   tk::BlockDef def_;
 };
 
+// What read() gives for an object with a linked block is that block's outputs: by their names, as a block's are.
+tk::Values remote_reading(const std::optional<tk::BlockDef>& block, const std::optional<json>& given) {
+  return block ? remote_outputs(*block, given.value_or(json())) : values_from_json(given.value_or(json()));
+}
+
 // A station object: read() -> its linked block's outputs, step(ctx, inputs), entities(id, z), link(slot, other id).
 class RemoteObject final : public tk::StationObject {
  public:
-  RemoteObject(RemoteRuntime& runtime, RemoteRuntime::Instance instance, std::string name)
-      : remote_(runtime, instance, std::move(name)) {}
-  tk::Values read() const override { return values_from_json(remote_.maybe("read", json::array()).value_or(json())); }
+  RemoteObject(RemoteRuntime& runtime, RemoteRuntime::Instance instance, std::string name,
+               std::optional<tk::BlockDef> block)
+      : remote_(runtime, instance, std::move(name)), block_(std::move(block)) {}
+  tk::Values read() const override { return remote_reading(block_, remote_.maybe("read", json::array())); }
   void step(const tk::Context& ctx, const tk::Values& in) override {
     remote_.maybe("step", json::array({context_json(ctx), values_json(in)}), &ctx);
   }
@@ -1055,16 +1135,16 @@ class RemoteObject final : public tk::StationObject {
 
  private:
   Remote remote_;
+  std::optional<tk::BlockDef> block_;
 };
 
 // A model: the engine's solver integrates derivatives(t, x, inputs) -> dx from initial(); read(x) -> outputs.
 class RemoteModel final : public tk::Model {
  public:
-  RemoteModel(std::unique_ptr<Remote> remote, tk::solve::State initial, std::string_view solver)
-      : tk::Model(std::move(initial), solver), remote_(std::move(remote)) {}
-  tk::Values read() const override {
-    return values_from_json(remote_->maybe("read", json::array({x()})).value_or(json()));
-  }
+  RemoteModel(std::unique_ptr<Remote> remote, tk::solve::State initial, std::string_view solver,
+              std::optional<tk::BlockDef> block)
+      : tk::Model(std::move(initial), solver), remote_(std::move(remote)), block_(std::move(block)) {}
+  tk::Values read() const override { return remote_reading(block_, remote_->maybe("read", json::array({x()}))); }
   tk::solve::State derivatives(double t, const tk::solve::State& x, const tk::Values& in) const override {
     return remote_->call("derivatives", json::array({t, x, values_json(in)})).get<tk::solve::State>();
   }
@@ -1074,6 +1154,7 @@ class RemoteModel final : public tk::Model {
 
  private:
   std::unique_ptr<Remote> remote_;
+  std::optional<tk::BlockDef> block_;
 };
 
 std::string read_text(const fs::path& path) {
@@ -1103,15 +1184,17 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
       note_files(name, props);
       if (base == "model") {
         const std::string fallback = definition.value("solver", "auto");
-        t.make = [this, name, props, fallback](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
+        t.make = [this, name, props, fallback,
+                  block = t.def.block](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
           auto remote = std::make_unique<Remote>(*this, make(name, instance_params(props, values, {})), name);
           const json initial = remote->call("initial", json::array());
           return std::make_unique<RemoteModel>(std::move(remote), initial.get<tk::solve::State>(),
-                                               tk::get_text(values, "solver", fallback));
+                                               tk::get_text(values, "solver", fallback), block);
         };
       } else {
-        t.make = [this, name, props](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
-          return std::make_unique<RemoteObject>(*this, make(name, instance_params(props, values, {})), name);
+        t.make = [this, name, props,
+                  block = t.def.block](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
+          return std::make_unique<RemoteObject>(*this, make(name, instance_params(props, values, {})), name, block);
         };
       }
       registry.add(std::move(t));
