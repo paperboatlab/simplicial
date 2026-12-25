@@ -8,6 +8,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <ranges>
 #include <stdexcept>
 
 #include <Eigen/Core>
@@ -161,6 +162,9 @@ Eigen::VectorXd start(std::initializer_list<double> v) {
 
 std::optional<PlantFit> fit_plant(const PlantRecord& record, double period) {
   if (record.t.size() < 20 || record.u.empty() || !(period > 0)) return std::nullopt;
+  const auto number = [](double v) { return std::isfinite(v); };
+  if (!std::ranges::all_of(record.y, number) || !std::ranges::all_of(std::views::values(record.u), number))
+    return std::nullopt;
   const double w = 2.0 * 3.14159265358979323846 / period, from = record.t.front();
   Curve y{.lines = true}, u;
   for (std::size_t i = 0; i < record.t.size(); ++i) y.add((record.t[i] - from) * w, record.y[i]);
@@ -169,18 +173,23 @@ std::optional<PlantFit> fit_plant(const PlantRecord& record, double period) {
     u.add((t - from) * w, v - record.u.front().second);
     most = std::max(most, std::abs(u.v.back()));
   }
+  if (!(most > 0)) return std::nullopt;
   const Grid coarse = grid_of(y, u, 300), fine = grid_of(y, u, 1000);
-  if (!(most > 0) || !((fine.y.array() - fine.y.mean()).abs().maxCoeff() > 0)) return std::nullopt;
+  // it has to move by more than its last digits, and its squares have to be numbers
+  const double moved = (fine.y.array() - fine.y.mean()).matrix().squaredNorm();
+  if (!(std::sqrt(moved) > 1e-9 * fine.y.cwiseAbs().maxCoeff()) || !std::isfinite(moved)) return std::nullopt;
 
   // The simplest that is as good as the best: a more complicated one always takes a little more of the noise away. One
   // that leaves `kNothing` is as good as any.
   constexpr double kNothing = 3e-3;
   std::vector<Model> best;  // of each shape, the simple ones first
+  bool more = true;
   const auto keep = [&](const Shape& shape, const std::vector<Eigen::VectorXd>& starts) {
     Model out;
     for (const auto& start : starts)
       if (Model m = searched(coarse, shape, start, 4, 1e-2); m.error < out.error) out = std::move(m);
-    best.push_back(searched(coarse, shape, out.a, 40, 1e-4));
+    more = out.a.size() > 0;  // else no start gives numbers: the shapes after it would start from this one
+    if (more) best.push_back(searched(coarse, shape, out.a, 40, 1e-4));
   };
   // One more lag, a fast or a slow one, takes the place of some of the dead time: (s + pole) times what was found.
   const auto with_another = [&](std::size_t simpler) {
@@ -208,7 +217,8 @@ std::optional<PlantFit> fit_plant(const PlantRecord& record, double period) {
       [&] { keep({.lags = 3}, with_another(3)); },
   };
   for (const auto& next : shapes)
-    if (best.empty() || best.back().error > kNothing) next();
+    if (more && (best.empty() || best.back().error > kNothing)) next();
+  if (best.empty()) return std::nullopt;
   double least = std::numeric_limits<double>::infinity();
   for (const Model& m : best) least = std::min(least, m.error);
   const Model& simple =

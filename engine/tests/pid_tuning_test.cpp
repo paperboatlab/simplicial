@@ -343,6 +343,18 @@ TEST_CASE("a loop is stable when its roots are") {
   // k (s + 1/2)/(s + 1) with a dead time is stable while k < 1: each echo smaller than the last
   CHECK(stable({{1, 0.5}, {1, 1}, 0.3}, 0.95));
   CHECK_FALSE(stable({{1, 0.5}, {1, 1}, 0.3}, 1.05));
+  // far too fast for its dead time: the loop turns many times round, and each turn counts
+  for (double k = 1.6; k < 1e6; k *= 1.5) CHECK_FALSE(stable({{1}, {1, 0}, 1}, k));
+  // 1/(s² + s/500 + 1) is above 1/k from 0.995 to 1.005 only, and these dead times turn there from 40 rad on
+  for (double delay = 4000; delay < 1e6; delay *= 1.1) {
+    INFO(delay);
+    CHECK_FALSE(stable({{1}, {1, 0.002, 1}, delay}, 0.01));
+    CHECK(stable({{1}, {1, 0.002, 1}, delay}, 0.0019));
+  }
+  // below 1 at every frequency a dead time does nothing, however long
+  CHECK(stable({{1}, {1, 1}, 1000}, 0.99));
+  CHECK_FALSE(stable({{1}, {1, 1}, 1000}, 1.01));
+  CHECK(stable({{1, 0.5}, {1, 1}, 1000}, 0.95));
 }
 
 TEST_CASE("the plant is what the flow has around the PID, a loop inside it closed") {

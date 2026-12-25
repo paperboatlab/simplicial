@@ -240,6 +240,31 @@ TEST_CASE("the plant that is fitted to a swing is the one that swung") {
   CHECK_THAT(lags.plant.num.back() / lags.plant.den.back(), WithinRel(1.0, 0.05));
 }
 
+TEST_CASE("a record with nothing to fit, or with numbers that aren't, gives no plant") {
+  tk::PlantRecord swing;
+  for (int k = 0; k < 400; ++k) {
+    swing.t.push_back(0.01 * k), swing.y.push_back(std::sin(0.0628 * k));
+    if (k % 50 == 0) swing.u.emplace_back(0.01 * k, k % 100 == 0 ? 1.0 : -1.0);
+  }
+  REQUIRE(tk::fit_plant(swing, 1.0));
+  const auto with = [&](const std::function<double(double, std::size_t)>& y) {
+    auto out = swing;
+    for (std::size_t k = 0; k < out.y.size(); ++k) out.y[k] = y(out.y[k], k);
+    return tk::fit_plant(out, 1.0);
+  };
+  for (const double level : {0.0, 0.1, 0.3, 1.0 / 3.0, -7.77e8, 1e300})
+    CHECK_FALSE(with([&](double, std::size_t) { return level; }));
+  const double inf = std::numeric_limits<double>::infinity(), nan = std::numeric_limits<double>::quiet_NaN();
+  for (const double odd : {inf, -inf, nan}) {
+    CHECK_FALSE(with([&](double v, std::size_t k) { return k == 200 ? odd : v; }));
+    CHECK_FALSE(with([&](double, std::size_t) { return odd; }));
+    auto pushed = swing;
+    pushed.u.back().second = odd;
+    CHECK_FALSE(tk::fit_plant(pushed, 1.0));
+  }
+  CHECK_FALSE(with([](double v, std::size_t) { return 1e300 * v; }));  // its square isn't finite
+}
+
 TEST_CASE("noise on what is measured leaves the swing and the plant as they are") {
   const auto quiet = fit_of({[](const State& x, double u) { return State{(u - x[0]) / 60}; },
                              first,

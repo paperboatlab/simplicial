@@ -172,30 +172,38 @@ bool stable(const LoopPlant& loop) {
   const std::size_t shift = sum.size() - loop.num.size();
   for (std::size_t i = 0; i < loop.num.size(); ++i) sum[shift + i] += loop.num[i];
   if (sum.back() == 0.0 || sum[0] == 0.0) return false;  // a root at 0, or one that ran off to infinity
-  const auto at = [&](double w) {
-    const Complex s(0, w);
-    return evaluate(loop.den, s) + evaluate(loop.num, s) * std::exp(-s * loop.delay);
+  struct At {
+    double w;
+    Complex den, sum;
+    bool above;  // the loop's gain is 1 or more
   };
-  // each step is cut in half until the angle turns by less than a radian in it
-  const auto turned = [&](auto&& self, double a, Complex fa, double b, Complex fb, int deep) -> double {
-    const double turn = std::arg(fb / fa);
-    if (std::abs(turn) < 1.0 || deep == 0) return turn;
-    const double m = std::sqrt(a * b);
-    const Complex fm = at(m);
-    return self(self, a, fa, m, fm, deep - 1) + self(self, m, fm, b, fb, deep - 1);
+  const auto at = [&](double w) {
+    const Complex s(0, w), den = evaluate(loop.den, s), num = evaluate(loop.num, s);
+    return At{w, den, den + num * std::exp(-s * loop.delay), std::abs(num) >= std::abs(den)};
+  };
+  // Each step is cut in half until the angle turns by less than a radian in it. Below 1 the loop only sways the angle of
+  // den, by less than a quarter turn, however fast its dead time turns it. Above, it goes round with the dead time.
+  const auto turned = [&](auto&& self, const At& a, const At& b, int deep) -> double {
+    const bool below = !a.above && !b.above;
+    const double turn = std::arg(below ? b.den / a.den : b.sum / a.sum);
+    if (deep == 0 || (std::abs(turn) < 1.0 && (below || loop.delay * (b.w - a.w) < 1.0)))
+      return below ? turn + std::arg(b.sum / b.den) - std::arg(a.sum / a.den) : turn;
+    const At m = at(std::sqrt(a.w * b.w));
+    return self(self, a, m, deep - 1) + self(self, m, b, deep - 1);
   };
   const auto [low, high] = corners(loop);
   const auto [low2, high2] = corners(sum);
   const double from = std::min(low, low2) * 1e-3, to = std::max(high, high2) * 1e3;
   const double ratio = std::pow(10.0, 1.0 / 60.0);
-  double w = from;
-  Complex f = at(w);
-  double angle = std::arg(f / Complex(sum.back(), 0.0));
-  while (w < to) {
-    const double next = w * ratio;
-    const Complex g = at(next);
-    angle += turned(turned, w, f, next, g, 30);
-    w = next, f = g;
+  // so far back that no root of num or den, each half a turn at the most, brings it up again
+  const double lost = -std::numbers::pi * static_cast<double>(loop.num.size() + loop.den.size());
+  At f = at(from);
+  double angle = std::arg(f.sum / Complex(sum.back(), 0.0));
+  while (f.w < to) {
+    const At g = at(f.above && loop.delay > 0 ? std::min(f.w * ratio, f.w + 1.0 / loop.delay) : f.w * ratio);
+    angle += turned(turned, f, g, 30);
+    if (angle < lost) return false;
+    f = g;
   }
   const double want = static_cast<double>(loop.den.size() - 1) * std::numbers::pi / 2.0;
   // a root on the right takes π off; an echo sways it by less than π/2
