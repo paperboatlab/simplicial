@@ -194,7 +194,7 @@ async def main() -> None:
     if args.self_test:
         return await self_test()
 
-    async with connect("localhost", args.port) as ws:
+    async with connect("127.0.0.1", args.port) as ws:  # where a station listens, and `check` saw it listen
         first = await handshake(ws)
         hello, catalog, loaded = first["hello"], first["catalog"], first["graph.load"]
         scene = first.get("scene", {"type": "missing", "entities": []})
