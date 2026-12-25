@@ -30,7 +30,7 @@ A subsystem that is linked to a [[guides/write/save-a-subsystem|`.pss` file]] is
 
 ## Look at the results
 
-The results file holds every sample. Simplicial opens it with a [[guides/see-results/record-and-play-signals|From series]] block, and Julia code reads it in [Julix](pb:julix/index) or in a [Malachite](pb:malachite/index) note. It is a zip archive with plain tables in it, so any program can get at the numbers:
+The results file holds every sample. A [[guides/see-results/record-and-play-signals|From series]] block plays it in a flow, a note in [Malachite](pb:malachite/index) draws it, and code in [Julix](pb:julix/index) reads it. It is a zip archive with plain tables in it, so any program can get at the numbers:
 
 ```sh
 unzip -p runs/motor.pbr tables/main.csv

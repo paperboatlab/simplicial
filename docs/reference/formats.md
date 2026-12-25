@@ -58,7 +58,7 @@ This is the flow of [[getting-started|Getting started]], as it lies on the disk:
 
 ### Change a flow in a text editor
 
-Close the flow in the window first: a save there would write over what your editor wrote. For a flow in a hub, Simplicial refuses such a save and says *This flow changed on disk. Save a copy or reopen it.*
+Close the flow in the window first, and open it again when you are done. A window that still has the old version can't save over what your editor wrote: it says *This flow changed on disk. Save a copy or reopen it.*
 
 Renaming a block is the most common reason, because the window can't do it. A name stands in several places. To call the Scope of the example `speeds`, change `speed` in its line under `nodes` and in the two wires that end there. The name of a block can also stand in the `nodes` of a group and in the `board`.
 

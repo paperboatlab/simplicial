@@ -4,7 +4,7 @@ help: ["simplicial.page.start#start", "simplicial.panel.pages#pages", "simplicia
 
 # Interface
 
-The window of Simplicial, part by part, and then its dialogs. {kbd}`F1` opens the section for the dialog you are in, or for the panel where you last clicked a key or a field. With a block selected it opens the page of that block.
+The window of Simplicial, part by part, and then its dialogs. {kbd}`F1` opens the section for the panel or the dialog you are in: [Help](#help-f1) says more.
 
 Much of the window is the same in every Paperboat app. The [Paperboat guide](pb:paperboat/reference/interface) describes those parts in full. Here they are short, with what Simplicial adds.
 
@@ -62,7 +62,7 @@ The page you see while no flow is open. It describes the [[concepts/flows-and-st
 | The name at the top (1) | The station, its version, and the package it came from |
 | **Choose a station…** (2) | Goes to another station: [Choose a station](#choose-a-station) |
 | **Open .pst…** | Opens a station from its file |
-| **New blank flow** (3), {kbd}`Ctrl N` | Makes a flow from the starting flow of the station |
+| **New flow** (3), {kbd}`Ctrl N` | Makes a flow from the starting flow of the station |
 | **Blocks**, **Signals** (4) | What the station adds to the built-in blocks. The scratchpad shows its **Toolkits** |
 | **Open folder…**, **Open file…**, **Connect to a hub…** | Opens another place to work in |
 | **Flows on** the station (5) | The flows of the folder or hub that were made on it, the newest first. **Open** marks the one that this window has open |
@@ -87,7 +87,7 @@ The machine that the flow works on, in 3D or as a graph of its objects.
 | An object, after a click | Shows its properties. A dot marks a value that the flow has changed; click the dot to take the station's value again |
 | **Show**, under the properties | Goes to the block of the object on the Flow |
 
-A station can also draw its scene in its own code, without objects. The Graph then says *No station objects: this station draws its scene from code*. Tasks: [[guides/see-results/watch-the-station|Watch the station]], [[guides/write/edit-station-objects|Change the station's objects]], [[guides/stations/draw-a-cad-part|Draw a CAD part]].
+A station can also draw its scene in its own code, without objects. The Graph then says *No station objects: this station draws its scene from code*. When there is no scene either, it says *This station has no objects*. Tasks: [[guides/see-results/watch-the-station|Watch the station]], [[guides/write/edit-station-objects|Change the station's objects]], [[guides/stations/draw-a-cad-part|Draw a CAD part]].
 
 ## Flow
 
@@ -107,7 +107,7 @@ The plate above two or more selected things has **Comment**, **Group** and **Del
 
 ### The card of a block
 
-Most blocks are small plates with a picture. A double-click opens the card of the block over the plate, and {kbd}`Esc` closes it.
+Most blocks are small plates with a picture. A double-click opens the card of the block over the plate. {kbd}`Esc` closes it, and so does a click beside it.
 
 ![The card of a PID with its params, two of them with the name of a variable.](../shots/simplicial-interface-block-card-light.webp)
 
@@ -118,7 +118,7 @@ Most blocks are small plates with a picture. A double-click opens the card of th
 | The note (1) | Opens a field for notes. The key is dark when there is one |
 | The kind (2) | What the block is: *source*, *fn* for a function, *monitor*, *step*, *linked* for the block of a station object. It also says *running*, *missing*, *// commented* or *// bypass* |
 | **unfold**, **fold** (3) | Puts the card on the canvas in place of the plate, and back. Blocks that it would cover move aside |
-| A param (4) | Its name, its value and its unit. Type a number, the name of a variable, or a formula. A text that makes the ports of the block, such as the signs of a [[reference/blocks/math/sum\|Sum]], counts when you press {kbd}`Enter` or click outside the card |
+| A param (4) | Its name, its value and its unit. Type a number, the name of a variable, or a formula. It counts when you press {kbd}`Enter` or click outside the card, and {kbd}`Esc` leaves the value as it was. The same goes for a matrix, and for a text that makes the ports of the block, such as the signs of a [[reference/blocks/math/sum\|Sum]]. Any other text counts with each letter you type |
 | The name of a variable in a param (5) | An outline marks it, and the value of the variable stands beside it. In a number or a matrix, type a value over the name. In a text, a switch or a choice, click the name for two keys: **Show** opens the **Variables** card if it is hidden, and **Unbind** takes the variable out and sets the param to its default |
 
 ## Board
@@ -226,6 +226,20 @@ One field for everything Simplicial can do. {kbd}`Ctrl K` opens it. Type what yo
 {kbd}`↑` {kbd}`↓` choose a row and {kbd}`Enter` runs it, or adds the block. A grey row says why it can't run, and sometimes what has to come first, such as **First: Restart station** for the blocks of a toolkit that you have only just installed. [Search](pb:paperboat/reference/interface#search) in the Paperboat guide has the rest.
 
 Under **Not installed** stand up to three things that you could get: a block of a toolkit, an example or an app. A block asks before it installs its toolkit, and then [[guides/run/install-toolkits#install-a-toolkit-from-the-search|lands on the Flow]].
+
+## Help (F1)
+
+{kbd}`F1` opens this guide in your browser, at the page for the place you are in:
+
+| Where you are | What opens |
+| --- | --- |
+| A block is selected, or its card is open | The page of the block |
+| A dialog is open, or you last clicked a key or a field in a panel | Its section on this page |
+| Anywhere else | The first page of the guide |
+
+{menu}`Help > Docs` always opens the first page. **Learn more** on a message opens its entry in [[reference/messages|Messages]].
+
+The guide is on the website paperboatlab.org, so you need a connection to the internet to read it. The [search](#search-ctrl-k) finds its pages without one, by their titles, first sentences and headings.
 
 ## Block library
 

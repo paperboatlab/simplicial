@@ -39,7 +39,8 @@ In the file, a signal has the name of the block that recorded it, and of the inp
 | Where | How |
 | --- | --- |
 | Another flow | A [[reference/blocks/base/from_series\|From series]] block plays a signal of the file |
-| Julia, in [Julix](pb:julix/index) or in a [Malachite](pb:malachite/index) note | `load_results("runs/motor-speed.pbr")["speed.b"]`, see [Save results](pb:julix/guides/share/save-results) in the Julix guide |
+| A note in [Malachite](pb:malachite/index) | `![[runs/motor-speed.pbr]]` draws the first three signals of the file, and you choose others in the plot, see [Show a results file](pb:malachite/guides/see-results/show-a-results-file) |
+| Julia, in [Julix](pb:julix/index) or in a cell of a note | `load_results("runs/motor-speed.pbr")["speed.b"]`, see [Save results](pb:julix/guides/share/save-results) in the Julix guide |
 | Python | The module `paperboat.results`, see [Results in Python and C++](pb:paperboat/develop/results) |
 | A spreadsheet or MATLAB | `paperboat pbr export` makes a CSV or a MAT file of it, see [Work with results files](pb:paperboat/guides/terminal/check-results) |
 

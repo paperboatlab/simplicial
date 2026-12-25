@@ -40,6 +40,7 @@ A live flow also takes what another program writes into its file. When a script 
 | **Not saved · retrying** | The connection is gone. Go on working, and leave the tab open. Your changes are sent when it is back. |
 | **Recover live draft** in place of **Edit live** | The page was loaded again before your last changes were saved. Press the key to get them back. |
 | *Save this flow and stop any run before joining.* | **Edit live** needs a saved flow and no run going on. |
+| *This flow is being edited live. Save a copy or join the live flow.* | You changed the flow in a window that hasn't joined, and it can't be saved there while others edit it. Keep your changes under another name with {kbd}`Ctrl Shift S`. To join, open the flow again, choose **Don't save**, and press **Edit live**. |
 | **Edit live** isn't there | The flow isn't saved yet, or it doesn't lie in the hub that the window has open. |
 
 ## See also

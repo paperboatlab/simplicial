@@ -49,6 +49,7 @@ These commands are in Simplicial's menus too, and they do the same in every app.
 | **View › Screenshot the window to the clipboard** | | Copies a picture of the window |
 | **View › Retake the last screenshot** | | Takes it again, with your marks |
 | **Help › Search…** | {kbd}`Ctrl K` | Opens the search |
+| **Help › Docs** | {kbd}`F1` | Opens the first page of this guide. The key goes to the page for the place you are in: [[reference/interface#help-f1\|Help]] |
 
 ## Only in the search
 

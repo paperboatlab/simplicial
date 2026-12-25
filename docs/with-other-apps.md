@@ -75,7 +75,9 @@ In a note in Malachite, the line `![[motor-speed.psf]]` draws the flow with its 
 
 ![[guides/write/motor-subsystem.psf#Speed controller]]
 
-For the curves, choose **CSV, all** in the menu {menu}`⋯` of a Scope, and write the name of that file into the note in the same way. [Show results in a note](pb:malachite/guides/see-results/show-results-in-a-note) has more ways, also for results files.
+For the curves, save the run with {kbd}`Ctrl Alt S`, and write the name of that file into the note in the same way: `![[runs/motor-speed.pbr]]`. The note draws the first three signals. You choose others in the plot, zoom into them and measure, and a word above it says when the flow has changed since the run. [Show a results file](pb:malachite/guides/see-results/show-a-results-file) has the details.
+
+A note also draws a table, for example the one that **CSV, all** in the menu {menu}`⋯` of a Scope makes: [Show results in a note](pb:malachite/guides/see-results/show-results-in-a-note).
 
 If the folder is a hub, Malachite also keeps the earlier versions of your flows: [Go back to an earlier version](pb:paperboat/guides/hubs/history).
 
@@ -84,7 +86,7 @@ If the folder is a hub, Malachite also keeps the earlier versions of your flows:
 | File | Comes from | Goes to |
 | --- | --- | --- |
 | `motor-speed.psf` | Simplicial | A note in Malachite, a script in Julix |
-| `runs/motor-speed.pbr` | **Save results…** | A script in Julix, a cell of a note, another flow |
+| `runs/motor-speed.pbr` | **Save results…** | A note in Malachite, a script in Julix, another flow |
 | `motor-speed.csv` | **CSV, all** at a Scope | A note in Malachite, a spreadsheet |
 | `stations/tank.pst` | Articula, or a [[guides/share/pack-a-station\|station you packed]] | A flow, a script in Julix |
 | `push.pbr` | `save_results` in a script | The block [[reference/blocks/base/from_series\|From series]] |

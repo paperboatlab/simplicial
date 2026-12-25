@@ -107,13 +107,15 @@ The window can also install or pack a package that it has made. `install?from=<f
 
 ## Save a flow
 
-Other programs write into flows too: a text editor, a script, or the second page server of a shared hub. In a hub, a save doesn't undo their work. The window sends the flow as it was when it read the file, `before`, together with the new `text`:
+Other programs write into flows too: a text editor, a script, or the second page server of a shared hub. A save doesn't undo their work. The window sends the flow as it was when it read the file, `before`, together with the new `text`, and has `compare=1` in the address:
 
 ```json
 {"before": {"paperboat": 1, "flow": {…}, …}, "text": "{\n  \"paperboat\": 1, …"}
 ```
 
-If the file no longer has what `before` says, nothing is written. The answer is 409, with the message *This flow changed on disk. Save a copy or reopen it.* In a folder that is no hub, the window sends only the text, and the last save counts.
+If the file no longer has what `before` says, nothing is written. The answer is 409, with the message *This flow changed on disk. Save a copy or reopen it.* This is so in a hub, in a folder and for a file that is opened alone. A file that somebody has deleted meanwhile is written again.
+
+While a flow is edited live, the live session writes its file. A save from any other window gets a 409 with *This flow is being edited live. Save a copy or join the live flow.*
 
 A new text never goes into the file piece by piece. The server writes a hidden file beside it and then puts that in the place of the old one, so a program that syncs the folder never sees half a flow. For this last step it *holds* the file: while `.fill.psf.writing` lies beside `fill.psf`, every other program of Paperboat that wants to write the flow waits.
 

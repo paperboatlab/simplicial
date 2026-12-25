@@ -48,6 +48,7 @@ What goes wrong most often in Simplicial, and what to do. When Simplicial shows 
 | Saving downloads a file | You use Simplicial in a browser tab, which can't write into your folders. Open a hub, or use the Paperboat window. |
 | A flow or another file is gone | Look into the trash: open {menu}`⋮` at the top of **Show files** and choose **Trash…**. [[guides/organise/manage-files#get-back-what-you-deleted\|Get back what you deleted]] shows how. |
 | *A file is written only in the folder or hub this window has open* | The window has moved to another folder. Open the folder of the flow with {menu}`File > Open folder…`, then save again. |
+| *This flow changed on disk. Save a copy or reopen it.* | Another window or program has written the file since you opened it. Keep your version under another name with {kbd}`Ctrl Shift S`, or open the file again to have the other one. |
 | A block can't find its data file | It reads files only in the folder or hub that is open. Open the folder with the file, and give the path from there. |
 | A toolkit can't be installed: *CMake or a compiler is missing* | This toolkit is built on your computer. Run the command in the message, then `paperboat package doctor --fix`. |
 | New blocks aren't there after an installation | The station still has the old ones. Choose {menu}`Run > Restart station`. |

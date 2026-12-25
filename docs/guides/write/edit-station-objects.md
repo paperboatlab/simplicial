@@ -46,7 +46,7 @@ In 3D the same slots are lists at the end of the properties: choose an object, o
 | Problem | Cause and fix |
 | --- | --- |
 | The fields are grey | A run is going on, or the flow is an example. Wait for the end of the run, or [[guides/write/open-an-example\|make a copy]]. |
-| *No station objects: this station draws its scene from code* | The station has nothing to change here. Look for its settings under **Variables** and in its blocks. |
+| *This station has no objects*, or *No station objects: this station draws its scene from code* | The station has nothing to change here. Look for its settings under **Variables** and in its blocks. |
 | *3D view unavailable* | The browser or the graphics driver gives no 3D. Turn on hardware acceleration, or use **Graph**. |
 
 ## See also
