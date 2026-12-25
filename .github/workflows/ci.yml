@@ -64,6 +64,7 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { fetch-depth: 2 }  # a pull request's base too, for changed.sh
       - if: ${{ matrix.shard == 1 }}
         run: python3 scripts/test_package_station.py -v
       - name: Install build tools
@@ -95,6 +96,23 @@ jobs:
           rpm2cpio paperboat-cli-*.rpm | cpio -idm
           cd "$GITHUB_WORKSPACE"
           PAPERBOATD="$RUNNER_TEMP/pb/usr/bin/paperboatd" scripts/sandbox.sh -- engine/build/tests/paperboat_tests "an example's station can't write into the example*"
+      # the guide's pages of the built-in blocks (docs/reference/blocks) are made from the blocks' catalogs and the texts
+      # beside their code: here, where paperboat-catalog is built, it fails when a page isn't what they make now, or a
+      # block, port or param has no text. Skipped when nothing they are made of changed (package-lock.json: the kit,
+      # which draws the blocks; flowModel.ts: which ports a block has; docs.ts: its help id)
+      - id: pages
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        continue-on-error: true  # if it fails, its output is empty and the pages are checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.merge_group.base_sha }}
+        run: scripts/changed.sh "blocks=engine/toolkit,engine/tools,web/scripts,web/src/flow/flowModel.ts,web/src/docs.ts,docs/reference/blocks,package-lock.json,.github/workflows"
+      - if: ${{ !cancelled() && matrix.shard == 1 && steps.pages.outputs.blocks != 'false' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with: { node-version: 22, cache: npm }
+      - name: The blocks' pages are up to date
+        if: ${{ !cancelled() && matrix.shard == 1 && steps.pages.outputs.blocks != 'false' }}
+        run: npm ci && npm run docs:blocks -- --check --engine engine/build/tools/paperboat-catalog
       - if: ${{ !cancelled() }}
         run: ccache -s
       # both halves build the same: one saves it
@@ -120,10 +138,11 @@ jobs:
           [ "$TESTS" = success ]
 
   # end to end: the engine just built, the page, and the runner's Chrome; the test files split in two by Node.
-  # A slow job, as are the two below: not on a pull request or in the merge queue
+  # A slow job, as are the two below: not on a pull request or in the merge queue, except on a bundle of reviewed
+  # changes (branch together/…), which runs them before it goes in
   engine-e2e:
     name: Engine end to end
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+    if: ${{ startsWith(github.head_ref, 'together/') || (github.event_name != 'pull_request' && github.event_name != 'merge_group') }}
     strategy:
       fail-fast: false  # every file runs, whatever the other half found
       matrix:
@@ -178,18 +197,17 @@ jobs:
         run: |
           free -m || true
           sudo dmesg 2>/dev/null | grep -i -E 'out of memory|oom|killed process|chrom' | tail -n 40 || true
-      # the toolkits' docs (malachite#358): a Malachite hub made from every built-in package's catalog, each block drawn
-      # with its catalog's ports (it fails on one that isn't), then exported and checked as an app's docs are, by
-      # Malachite's docs action on a build of Malachite at a pinned commit
+      # the toolkits' docs (malachite#358): the blocks' pages as a Malachite hub of their own, exported and checked as an
+      # app's docs are, by Malachite's docs action on a build of Malachite at a pinned commit
       - if: ${{ matrix.shard == 2 }}
         run: npm run docs:toolkits -- "$RUNNER_TEMP/toolkits" --engine engine/build/tools/paperboat-catalog
       - if: ${{ matrix.shard == 2 }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: { repository: paperboatlab/malachite, ref: 5f179b068ec7a0fff72c6d076af111bbb42ad9d1, path: .malachite-build }  # v0.14.0
+        with: { repository: paperboatlab/malachite, ref: 0addec200964d6847e15ea7a861c71c67ae047f8, path: .malachite-build }  # v0.16.0
       - if: ${{ matrix.shard == 2 }}
         run: cd .malachite-build && npm ci && npm run build
       - if: ${{ matrix.shard == 2 }}
-        uses: paperboatlab/malachite/.github/actions/hub-site@5f179b068ec7a0fff72c6d076af111bbb42ad9d1  # v0.14.0
+        uses: paperboatlab/malachite/.github/actions/hub-site@0addec200964d6847e15ea7a861c71c67ae047f8  # v0.16.0
         with:
           malachite: .malachite-build
           hub: ${{ runner.temp }}/toolkits
@@ -207,7 +225,7 @@ jobs:
   # the nested ones too, goes through ccache.
   wasm:
     name: Run core for WebAssembly
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+    if: ${{ startsWith(github.head_ref, 'together/') || (github.event_name != 'pull_request' && github.event_name != 'merge_group') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100  # 20 to 50 without a cache
     env:
@@ -282,7 +300,7 @@ jobs:
   # the SDK, and paperboat-station built against it from paperboat at a pinned commit (scripts/test_station_host.sh)
   station-host:
     name: Stations in paperboat-station
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+    if: ${{ startsWith(github.head_ref, 'together/') || (github.event_name != 'pull_request' && github.event_name != 'merge_group') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40  # 10 to 20 without a cache
     env:
@@ -413,8 +431,8 @@ jobs:
       - run: npm run build
 
   # the docs (docs/, a Malachite hub read in Malachite reader): the build exports them beside the page, where F1 reads
-  # them (web/scripts/docs-site.ts), failing on what `--check` finds (a broken link, a help id with no anchor); then
-  # that export read with no connection (scripts/docs-offline.ts)
+  # them (the kit's docsSite, web/scripts/build.ts), failing on what `--check` finds (a broken link, a help id with no
+  # anchor); then that export read with no connection (scripts/docs-offline.ts)
   docs:
     name: Docs (hub export, offline)
     runs-on: ubuntu-latest

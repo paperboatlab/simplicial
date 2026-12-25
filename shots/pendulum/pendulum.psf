@@ -1,0 +1,154 @@
+{
+  "paperboat": 1,
+  "station": {
+    "name": "scratchpad"
+  },
+  "flow": {
+    "nodes": [
+      {
+        "id": "acceleration",
+        "type": "function",
+        "pos": [
+          0,
+          40
+        ],
+        "params": {
+          "f": "-9.81 * sin(angle) - 0.2 * speed"
+        }
+      },
+      {
+        "id": "speed",
+        "type": "integrator",
+        "pos": [
+          260,
+          40
+        ]
+      },
+      {
+        "id": "angle",
+        "type": "integrator",
+        "pos": [
+          480,
+          40
+        ],
+        "params": {
+          "initial": 0.5
+        }
+      },
+      {
+        "id": "both",
+        "type": "mux",
+        "pos": [
+          720,
+          -62
+        ],
+        "params": {
+          "names": "angle speed",
+          "units": "rad rad/s"
+        }
+      },
+      {
+        "id": "swing",
+        "type": "scope",
+        "pos": [
+          920,
+          -62
+        ],
+        "params": {
+          "inputs": 1
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": [
+          "acceleration",
+          "y"
+        ],
+        "to": [
+          "speed",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "speed",
+          "y"
+        ],
+        "to": [
+          "angle",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "angle",
+          "y"
+        ],
+        "to": [
+          "acceleration",
+          "angle"
+        ]
+      },
+      {
+        "from": [
+          "speed",
+          "y"
+        ],
+        "to": [
+          "acceleration",
+          "speed"
+        ]
+      },
+      {
+        "from": [
+          "angle",
+          "y"
+        ],
+        "to": [
+          "both",
+          "angle"
+        ]
+      },
+      {
+        "from": [
+          "speed",
+          "y"
+        ],
+        "to": [
+          "both",
+          "speed"
+        ]
+      },
+      {
+        "from": [
+          "both",
+          "y"
+        ],
+        "to": [
+          "swing",
+          "a"
+        ]
+      }
+    ]
+  },
+  "run": {
+    "duration": 30
+  },
+  "board": {
+    "columns": 6,
+    "instruments": [
+      {
+        "block": "swing",
+        "at": [
+          0,
+          0
+        ],
+        "span": [
+          4,
+          3
+        ]
+      }
+    ]
+  }
+}

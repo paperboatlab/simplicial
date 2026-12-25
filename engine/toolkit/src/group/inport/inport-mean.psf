@@ -1,0 +1,29 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"north","type":"constant","params":{"value":20},"pos":[0,0]},
+      {"id":"south","type":"constant","params":{"value":24},"pos":[0,100]},
+      {"id":"a","type":"inport","params":{"name":"a"},"pos":[150,0]},
+      {"id":"b","type":"inport","params":{"name":"b"},"pos":[150,100]},
+      {"id":"sum","type":"sum","params":{},"pos":[300,0]},
+      {"id":"half","type":"gain","params":{"k":0.5},"pos":[450,0]},
+      {"id":"mean","type":"outport","params":{"name":"mean"},"pos":[600,0]},
+      {"id":"shown","type":"display","params":{},"pos":[570,0]}
+    ],
+    "edges": [
+      {"from":["north","y"],"to":["a","outer"]},
+      {"from":["south","y"],"to":["b","outer"]},
+      {"from":["a","y"],"to":["sum","a"]},
+      {"from":["b","y"],"to":["sum","b"]},
+      {"from":["sum","y"],"to":["half","u"]},
+      {"from":["half","y"],"to":["mean","u"]},
+      {"from":["mean","outer"],"to":["shown","in"]}
+    ],
+    "groups": [{"id":"mean of two","kind":"subsystem","label":"Mean of two","nodes":["a","b","sum","half","mean"],"pos":[150,0]}]
+  },
+  "run": {"duration":1}
+}

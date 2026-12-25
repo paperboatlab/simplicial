@@ -69,22 +69,18 @@ test("metric: each block's series in order, with its unit, capped", () => {
   assert.deepEqual(reduce(many, { type: "run.started", run: "next" }).metrics, {});
 });
 
-test("monitor.state: the latest per monitor and input; frame: the latest per block; neither is an unknown message", () => {
+test("monitor.state: the latest per monitor and input; it is not an unknown message", () => {
   const s = play([
     { type: "run.started", run: "r" },
     { type: "monitor.state", node: "lamp", state: "warn", t: 0.6, v: 0.6 },
     { type: "monitor.state", node: "lamp", state: "trip", t: 1.1, v: 1.1 },
     { type: "monitor.state", node: "scope", state: "trip", t: 2, port: "b" },
-    { type: "frame", node: "view", t: 0, shapes: [{ t: "circle", p: [[0, 0]], r: 1 }] },
-    { type: "frame", node: "view", t: 0.5, field: { w: 1, h: 2, v: [0, null] } },
   ]);
   assert.deepEqual(s.monitorStates.lamp, { in: { state: "trip", t: 1.1, v: 1.1 } });
   assert.deepEqual(s.monitorStates.scope, { b: { state: "trip", t: 2 } });
-  assert.equal(s.frames.view.t, 0.5);
-  assert.deepEqual(s.frames.view.field, { w: 1, h: 2, v: [0, null] });
   assert.equal(s.logs.length, 0);
   const next = reduce(s, { type: "run.started", run: "r2" });
-  assert.deepEqual([next.monitorStates, next.frames], [{}, {}]);
+  assert.deepEqual(next.monitorStates, {});
 });
 
 test("run.sample_times: the run's resolved sample times, by node, for View › Sample times (#126)", () => {

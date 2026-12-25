@@ -37,14 +37,25 @@ std::string_view monitor_state_name(MonitorState state) {
 }
 
 BlockDef in_form(const BlockDef& def, std::string_view form) {
-  for (const auto& f : def.forms) {
-    if (f.name != form) continue;
-    BlockDef out = def;
-    out.inputs = f.inputs;
-    out.outputs = f.outputs;
-    return out;
-  }
-  return def;
+  if (def.forms.empty()) return def;
+  const auto named = std::ranges::find(def.forms, form, &Form::name);
+  const Form& f = named == def.forms.end() ? def.forms.front() : *named;
+  BlockDef out = def;
+  out.inputs = f.inputs;
+  out.outputs = f.outputs;
+  out.params.insert(out.params.end(), f.params.begin(), f.params.end());
+  out.view = def.view.overridden_by(f.view);
+  out.forms.clear();
+  return out;
+}
+
+BlockDef in_form(const BlockDef& def, const Config& text) {
+  const auto form = text.find("form");
+  return in_form(def, form == text.end() ? std::string_view{} : std::string_view{form->second});
+}
+
+std::string form_of(const BlockDef& def, const nlohmann::json& params) {
+  return def.forms.empty() ? std::string{} : params.value("form", std::string{});
 }
 
 std::vector<int> parse_signs(std::string_view text) {
@@ -477,6 +488,15 @@ PortDef points_port(std::string id, std::vector<VectorComponent> coordinates) {
 
 PortDef matrix_port(std::string id) { return {.id = std::move(id), .type = "signal", .matrix = true}; }
 
+namespace {
+
+// "1 column", "2 columns"
+std::string counted(std::size_t n, const std::string& thing) {
+  return integer_text(n) + " " + thing + (n == 1 ? "" : "s");
+}
+
+}  // namespace
+
 Table parse_matrix_rows(std::string_view text, std::string_view what) {
   std::string input;
   for (const char c : text) {
@@ -508,8 +528,8 @@ Table parse_matrix_rows(std::string_view text, std::string_view what) {
     }
     if (row.empty()) continue;
     if (!out.empty() && row.size() != out.front().size())
-      throw std::invalid_argument(std::string(what) + ": row " + integer_text(out.size()) + " has " +
-                                  integer_text(row.size()) + " columns, expected " + integer_text(out.front().size()));
+      throw std::invalid_argument(std::string(what) + ": row " + integer_text(out.size() + 1) + " has " +
+                                  counted(row.size(), "column") + ", expected " + integer_text(out.front().size()));
     out.push_back(std::move(row));
   }
   return out;
@@ -537,7 +557,7 @@ std::optional<std::string> vector_value_mismatch(const PortDef& port, const Valu
     const std::size_t columns = table->front().size();
     for (std::size_t i = 0; i < table->size(); ++i)
       if ((*table)[i].size() != columns)
-        return "has row " + integer_text(i) + " of " + integer_text((*table)[i].size()) + " columns, expected " +
+        return "has row " + integer_text(i + 1) + " of " + counted((*table)[i].size(), "column") + ", expected " +
                integer_text(columns);
     return std::nullopt;
   }
@@ -548,8 +568,8 @@ std::optional<std::string> vector_value_mismatch(const PortDef& port, const Valu
     if (const auto dimension = vector_dimension(port))
       for (std::size_t i = 0; i < table->size(); ++i)
         if ((*table)[i].size() != *dimension)
-          return "has point " + integer_text(i) + " of " + integer_text((*table)[i].size()) +
-                 " coordinates, expected " + integer_text(*dimension);
+          return "has point " + integer_text(i + 1) + " of " + counted((*table)[i].size(), "coordinate") +
+                 ", expected " + integer_text(*dimension);
     return std::nullopt;
   }
   if (!is_vector_type(port.type)) return std::nullopt;
@@ -888,7 +908,7 @@ std::vector<double> NumericBlock::zero_crossings(const Context& ctx, const Value
 void set_instance_ports(Block& block, const BlockDef& def, const Values& params, const Config& text) {
   auto* numeric = dynamic_cast<NumericBlock*>(&block);
   if (!numeric) return;
-  BlockDef ports = in_form(def, text.contains("form") ? text.at("form") : "");
+  BlockDef ports = in_form(def, text);
   ports = with_dynamic_ports(ports, params, text);
   ports =
       with_inputs(ports, def.inputs_from.empty() || !text.contains(def.inputs_from) ? "" : text.at(def.inputs_from));

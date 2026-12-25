@@ -136,7 +136,7 @@ TEST_CASE("To series records a vector and a matrix with their shapes") {
   const json graph = {
       {"nodes",
        {block("one", "constant", {{"value", 1}}), block("two", "constant", {{"value", 2}}), block("mux", "mux"),
-        block("m", "matrix_constant", {{"values", "1 2; 3 4"}}), block("v", "to_series", {{"name", "vec"}}),
+        block("m", "constant", {{"form", "matrix"}, {"value", "1 2; 3 4"}}), block("v", "to_series", {{"name", "vec"}}),
         block("w", "to_series", {{"name", "mat"}})}},
       {"edges",
        {json{{"from", {"one", "y"}}, {"to", {"mux", "a"}}}, json{{"from", {"two", "y"}}, {"to", {"mux", "b"}}},

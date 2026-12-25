@@ -1,0 +1,26 @@
+# Release notes
+
+Every version of Simplicial has a page on GitHub that says what is new and what was repaired: [Simplicial releases](https://github.com/paperboatlab/simplicial/releases).
+
+{menu}`Help > About Simplicial` shows the version you have, and **Check for updates** there opens the same list. In the Launcher, the card of Simplicial has **Release notes** under **More**.
+
+A toolkit such as `control` has versions of its own. `paperboat toolkit list` prints the ones you have, and [[guides/run/install-toolkits|Install a toolkit]] shows how to update them.
+
+## What is gone in 0.15.0
+
+These things aren't there any more. If a flow, a station or a script of yours uses one of them, this is what to do:
+
+| Gone | What to do |
+| --- | --- |
+| The blocks Number, Text, Boolean and Matrix | Nothing: a flow with them opens with the block [[reference/blocks/base/constant\|Constant]] in their place and gives the same values. Once you have saved it, 0.14 can't open all of it. A packed station keeps the four blocks until you pack it again |
+| A text wired to the input of a number, which counted as 0 | Put a [[reference/blocks/base/to_number\|To Number]] into the wire, or delete it. Until then the flow doesn't run, and says *joins a text port to a signal port* |
+| `dock` and `exposed` at a variable in `descriptor.toml` | Delete the line. With it the station doesn't start: *variables[0] (target_temp): nothing draws "dock", take the line out*. If the station is a `.pst` file, it has to be packed again |
+| The tiles `station` and `controls` on the Board | Delete them in `descriptor.toml`. In a flow, press **Arrange** on the Board and remove the tile. The Variables card still changes a variable during a run |
+| `Context::progress` and `Context::frame` in C++, and the messages `node.progress` and `frame` | Delete the call. No window ever showed what it sent |
+| `paperboat station uninstall` | Remove a station in the Launcher, on its page [Stations](pb:paperboat/guides/launcher/stations) |
+| `paperboat pack --bundle-deps` | Leave the option out. Whoever gets the station adds its packages with `paperboat addon add python-package <package>` |
+
+## See also
+
+- **Topics:** [Update Paperboat and the apps](pb:paperboat/guides/install/update)
+- **Tutorials:** [[getting-started|Getting started with Simplicial]]

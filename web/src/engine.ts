@@ -39,6 +39,8 @@ export type RunState = {
   waiting?: boolean;
   startedAt?: number;
   simTime?: number;
+  /** How long it goes, s (0: until cancelled): the run's own, whatever this window's next run has. */
+  duration?: number;
   /** The speed the run took during it (run.speed, #219); absent: the one it started with. */
   speed?: number;
   /** Where the run was (wall clock, ms, and its own clock) when it took that speed: pacing goes on from there. */
@@ -173,14 +175,10 @@ export type EngineState = {
   queued: string[];
   /** Blocks the last run reused from an earlier one (node.state cached). */
   cached: string[];
-  /** How far each block's long step has got (node.progress), 0 to 1. */
-  progress: Record<string, number>;
   /** Each block's metric series (#17): points [x, y] in arrival order, at most MAX_METRIC_POINTS. */
   metrics: Record<string, Record<string, MetricSeries>>;
   /** What each monitor says (monitor.state), by its input (`in` when it has one): what a Lamp shows. */
   monitorStates: Record<string, Record<string, MonitorReading>>;
-  /** The latest live picture each block drew (frame). */
-  frames: Record<string, FrameMsg>;
   /** What each To series has kept (series.state): its tile's count and last value. */
   series: Record<string, SeriesState>;
   /** Console lines; `node` is the block (or station object) that wrote it or failed, `flow` the flow it is on. */
@@ -208,10 +206,8 @@ const RUN_FIELDS = [
   "failed",
   "queued",
   "cached",
-  "progress",
   "metrics",
   "monitorStates",
-  "frames",
   "series",
 ] as const;
 export type FlowRun = Pick<EngineState, (typeof RUN_FIELDS)[number]>;
@@ -254,15 +250,21 @@ export const initial: EngineState = {
   failed: [],
   queued: [],
   cached: [],
-  progress: {},
   metrics: {},
   monitorStates: {},
-  frames: {},
   series: {},
   logs: [],
   flow: "",
   others: {},
 };
+
+/** A block's value at the replay playhead, else the latest one the run sent. */
+export function latestOf(state: Pick<EngineState, "latest" | "traces" | "replay">, name: string): unknown {
+  if (!state.replay?.active) return state.latest[name];
+  const values = state.traces.valuesAt(name, state.replay.time);
+  const list = values ? Object.values(values) : [];
+  return list.length ? list[list.length - 1] : state.latest[name];
+}
 
 /** What samples say besides their history, which is in `traces` already (useEngine adds each as it arrives): the latest
  *  value of each monitor, its vector's labels, and how far the run is. One new state for them all: a batch holds every
@@ -301,7 +303,6 @@ export const consoleLines = (logs: EngineState["logs"], flow: string): EngineSta
   logs.map((l) => (l.flow === undefined || l.flow === flow ? l : { ...l, node: undefined }));
 
 export type SignalMsg = Extract<ServerMsg, { type: "signal" }>;
-export type FrameMsg = Extract<ServerMsg, { type: "frame" }>;
 export type MetricSeries = { points: [number, number][]; unit?: string };
 export type MonitorReading = { state: MonitorState; t: number; v?: number };
 export type SeriesState = { name: string; kept: number; t: number; v?: number | null | (number | null)[] };
@@ -494,7 +495,12 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     };
   },
   "toolkits.status": (s, m) => {
-    return { ...s, toolkits: m.toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
+    // the releases come when they are asked for (toolkit.versions): a status without them leaves those it knows
+    const toolkits = m.toolkits.map((t) => {
+      const had = t.versions ? undefined : s.toolkits.find((x) => x.name === t.name);
+      return had?.versions ? { ...t, versions: had.versions, default: had.default } : t;
+    });
+    return { ...s, toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
   },
   catalog: (s, m) => {
     return {
@@ -605,6 +611,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
         status: "running",
         startedAt: Date.now(),
         simTime: 0,
+        duration: m.duration,
         ...(m.by ? { by: m.by } : {}),
       },
       traceVersion: s.traceVersion + 1,
@@ -614,10 +621,8 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       failed: [],
       queued: [],
       cached: [],
-      progress: {},
       metrics: {},
       monitorStates: {},
-      frames: {},
       series: {},
       sampleTimes: {}, // the run's come in run.sample_times; a run with none (a run-once) leaves none
     };
@@ -673,9 +678,6 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       failed,
     };
   },
-  "node.progress": (s, m) => {
-    return { ...s, progress: { ...s.progress, [m.node]: m.fraction } };
-  },
   metric: (s, m) => {
     const series = s.metrics[m.node] ?? {};
     const before = series[m.series]?.points ?? [];
@@ -687,9 +689,6 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     const reading: MonitorReading = m.v === undefined ? { state: m.state, t: m.t } : { state: m.state, t: m.t, v: m.v };
     const ports = { ...s.monitorStates[m.node], [m.port ?? "in"]: reading };
     return { ...s, monitorStates: { ...s.monitorStates, [m.node]: ports } };
-  },
-  frame: (s, m) => {
-    return { ...s, frames: { ...s.frames, [m.node]: m } };
   },
   "series.state": (s, m) => {
     const state: SeriesState = { name: m.name, kept: m.kept, t: m.t, v: m.v };

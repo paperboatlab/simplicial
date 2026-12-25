@@ -1,0 +1,64 @@
+version = 1
+app = "simplicial"
+name = "simplicial-use-variables-card"
+
+size = [1440, 620]
+
+[shots]
+query = "?open={folder}/tune-live.psf"
+
+[shots.crop]
+on = { css = "#cropbox" }
+
+[open]
+launch = "simplicial"
+folder = "varsu"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+click = { text = "kp", in = { help = "simplicial.panel.variables" } }
+
+[[step]]
+sleep = 1
+
+[[step]]
+hover = { text = "kp", in = { help = "simplicial.panel.variables" } }
+
+[[step]]
+sleep = 1.5
+
+[[step]]
+# from below the window's bar to under the PID, from left of the PID to the window's edge
+eval = "(()=>{const n=document.querySelector('.react-flow__node[data-id=controller]').getBoundingClientRect(),d=document.createElement('div'),x=n.left-50,y=58;d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:'+x+'px;top:'+y+'px;width:'+(innerWidth-x)+'px;height:'+(innerHeight-y)+'px';document.body.appendChild(d);})()"
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "name", in = { help = "simplicial.panel.variables" } }
+place = "left"
+dx = -26
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "value", nth = 1, in = { help = "simplicial.panel.variables" } }
+place = "left"
+dx = -26
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "tunable", in = { help = "simplicial.panel.variables" } }
+place = "right"
+dx = 26
+
+[[mark]]
+kind = "number"
+n = 4
+on = { text = "kp", in = { css = ".react-flow__node[data-id=controller]" } }
+place = "left"
+dx = -30
+dy = 14

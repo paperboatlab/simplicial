@@ -17,10 +17,10 @@ import {
 } from "@paperboatlab/ui/board";
 import { ImageInstrument, Instrument as Frame } from "@paperboatlab/ui/plot";
 import { Component, useEffect, useMemo } from "react";
-import { consoleLines, sceneOf, type EngineState } from "../engine.ts";
+import { consoleLines, latestOf, sceneOf, type EngineState } from "../engine.ts";
 import { GUEST } from "../hubs.ts";
-import type { BoardLayout, ClientMsg, ParamValue, Variables } from "../protocol.ts";
-import type { Monitor } from "./boardLayout.ts";
+import type { ClientMsg, ParamValue, Variables } from "../protocol.ts";
+import type { BoardLayout, Monitor } from "./boardLayout.ts";
 import { sourcesOf } from "./boardWiring.ts";
 import { fallbackView, missingPart } from "./fallback.ts";
 import { instrumentFor, vectorText, type InstrumentProps, type InstrumentRenderer, type TapPort } from "./host.ts";
@@ -35,14 +35,6 @@ const WORDS: Partial<BoardWords> = {
 };
 const EMPTY =
   "Add a monitor block (a Graph, a Display, a Scope) on the Flow: its instrument shows here, and a run fills it.";
-
-/** A monitor's value at the replay playhead, else the latest one the run sent. */
-function latestOf(state: EngineState, name: string): unknown {
-  if (!state.replay?.active) return state.latest[name];
-  const values = state.traces.valuesAt(name, state.replay.time);
-  const list = values ? Object.values(values) : [];
-  return list.length ? list[list.length - 1] : state.latest[name];
-}
 
 /** A kind nothing registered (a toolkit whose web part isn't loaded): a picture in the kit's Image face, else its kind
  *  and raw latest value (fallback.ts). */
@@ -183,8 +175,9 @@ export function Board({
     d.kind === "console" ? (
       <Console logs={consoleLines(state.logs, state.flow)} onBlock={onBlock} />
     ) : (
+      // a layout saved with a tile that never showed anything (station or controls): it says how to go
       <div className="deco-later">
-        {d.kind === "station" ? "The Station's view" : "Variable controls"}: not on the Board in v0.1 yet
+        The Board has no {d.kind === "station" ? "Station" : "Controls"} tile: remove this one with Arrange
       </div>
     );
 

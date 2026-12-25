@@ -1,0 +1,25 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"x","type":"range","params":{"start":-2,"stop":2,"count":5},"pos":[0,0]},
+      {"id":"y","type":"function","params":{"f":"4 - x^2"},"pos":[150,100]},
+      {"id":"curve","type":"points","params":{},"pos":[300,0]},
+      {"id":"split","type":"coordinates","params":{},"pos":[450,0]},
+      {"id":"highest","type":"aggregate","params":{"op":"max"},"pos":[600,0]},
+      {"id":"shown","type":"display","params":{},"pos":[750,0]}
+    ],
+    "edges": [
+      {"from":["x","y"],"to":["curve","x"]},
+      {"from":["x","y"],"to":["y","x"]},
+      {"from":["y","y"],"to":["curve","y"]},
+      {"from":["curve","points"],"to":["split","points"]},
+      {"from":["split","y"],"to":["highest","list"]},
+      {"from":["highest","y"],"to":["shown","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

@@ -380,6 +380,10 @@ TEST_CASE("a toolkit of your own, that paperboat's list doesn't name, installs f
   CHECK(own->version == "local");
   CHECK(own->needs == std::vector<std::string>{"meshop"});
   CHECK_FALSE(std::ranges::find(listed, "meshop", &ToolkitEntry::name)->own);  // the list names it
+  // an update by its name has no list to go to: it says so, and what to run
+  CHECK(install("filters", {}).message ==
+        "\"filters\" is built from its own folder, so there is no newer one to fetch: to build it again as the folder "
+        "is now, run `paperboat toolkit install <its folder>`");
   CHECK(uninstall_toolkit("meshop", root, no_rebuild(), logger).message ==
         "toolkit \"meshop\" is required by \"filters\": uninstall that first");
 
@@ -432,6 +436,21 @@ TEST_CASE("toolkit install takes a folder or a git address, under the name toolk
   REQUIRE(folder.ok);
   CHECK(fs::exists(root / "engine" / "toolkit" / "filters" / "toolkit.toml"));
   CHECK(uninstall_toolkit("filters", root, no_rebuild(), logger).ok);
+
+  // a repository made to be shared keeps its toolkit in engine/toolkit/<name>/, as the page Write a toolkit makes it
+  const fs::path shared = tmp / "shared";
+  write_file(shared / "engine" / "toolkit" / "filters" / "toolkit.toml", "name = \"filters\"\nversion = \"0.1.0\"\n");
+  write_file(shared / "engine" / "toolkit" / "filters" / "CMakeLists.txt",
+             "add_library(paperboat_fixture_own INTERFACE)\n");
+  const auto nested = install(shared.string());
+  CAPTURE(nested.message);
+  REQUIRE(nested.ok);
+  CHECK(fs::exists(root / "engine" / "toolkit" / "filters" / "toolkit.toml"));
+  CHECK(uninstall_toolkit("filters", root, no_rebuild(), logger).ok);
+  // of two there, none is picked for the person
+  write_file(shared / "engine" / "toolkit" / "more" / "toolkit.toml", "name = \"more\"\nversion = \"0.1.0\"\n");
+  CHECK(install(shared.string()).message.find("several toolkits in engine/toolkit (filters, more)") !=
+        std::string::npos);
 
   const std::string git = "git -C '" + mine.string() + "' -c user.name=t -c user.email=t@example.invalid ";
   REQUIRE(std::system((git + "init -q && " + git + "add . && " + git + "commit -qm toolkit").c_str()) == 0);

@@ -31,6 +31,7 @@
 #include "../tools/paperboat_tui.hpp"
 #include "stand_in_paperboat.hpp"
 #include <nlohmann/json.hpp>
+#include <toml++/toml.hpp>
 
 using Catch::Matchers::ContainsSubstring;
 namespace core = paperboat::core;
@@ -595,10 +596,17 @@ TEST_CASE("simplicial check takes a descriptor entry that uses a block or an obj
   std::ofstream(dir / "station.toml")
       << "[station]\nformat = 0\nname = \"furuta\"\nlanguage = \"python\"\nrun = \"station.py\"\n";
   std::ofstream(dir / "station.py") << "# never run: --fast starts nothing\n";
+  // no toolkits known, neither from Paperboat's list nor in this checkout: with some, a name that is none of them is
+  // no toolkit to install
+  const fs::path root = fs::temp_directory_path() / "pb_test_check_no_toolkits";
+  fs::create_directories(root / "engine" / "toolkit", ec);
+  std::ofstream(root / "commands.toml") << "";
   const auto check = [&](const std::string& own) {
     std::ofstream(dir / "descriptor.toml") << "domain = \"furuta\"\nimport = [\"math\"]\n" + own;
-    return core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "check", dir.string(), "--fast"}, dir,
-                                         {{"PAPERBOAT_HOME", (dir / "home").string()}}, std::chrono::seconds(30));
+    return core::ProcessRunner::run_sync(
+        {PAPERBOAT_TEST_CLI, "check", dir.string(), "--fast"}, dir,
+        {{"PAPERBOAT_HOME", (dir / "home").string()}, {"PAPERBOAT_BIN", "false"}, {"PAPERBOAT_ROOT", root.string()}},
+        std::chrono::seconds(30));
   };
   // the block's plate and the object's label are the descriptor's, the rest is in the code
   const auto own = check("[[blocks]]\nuse = \"furuta/encoder\"\nlabel = \"Encoder\"\n");
@@ -615,6 +623,7 @@ TEST_CASE("simplicial check takes a descriptor entry that uses a block or an obj
   CHECK_FALSE(block.ok());
   CHECK_THAT(block.stdout_text + block.stderr_text, ContainsSubstring("no template \"math/gan\""));
   fs::remove_all(dir, ec);
+  fs::remove_all(root, ec);
 }
 
 TEST_CASE("a Mac's python3 that is Apple's stub is not run, and is missing when xcode-select -p fails") {
@@ -758,6 +767,58 @@ TEST_CASE("StationManager check_station handles toolkit = ['__all__'] importing 
   CHECK(res.block_count > 20);  // Imports all built-in packages
 
   fs::remove_all(tmp_dir, ec);
+}
+
+// Several unpacked stations of one name: the highest version, of one version the one unpacked last, and a line says it.
+TEST_CASE("a station's name means its highest unpacked version, then the last unpacked, and says which (#858)") {
+  const fs::path root = fs::temp_directory_path() / ("pb_names_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path cli = tk::find_repo_root() / "bin" / "simplicial",
+                 stations = root / "home" / ".paperboat" / "stations";
+  const auto unpacked = [&](const std::string& folder, const std::string& version, int ago) {
+    fs::create_directories(stations / folder);
+    std::ofstream(stations / folder / "station.toml") << "[station]\nformat = 0\nname = \"tank\"\nversion = \""
+                                                      << version << "\"\nlanguage = \"python\"\nrun = \"station.py\"\n";
+    std::ofstream(stations / folder / "station.py") << "";
+    std::ofstream(stations / folder / ".pst-stamp.json") << "{}";
+    fs::last_write_time(stations / folder / ".pst-stamp.json",
+                        fs::file_time_type::clock::now() - std::chrono::hours(ago));
+  };
+  const auto ask = [&](std::vector<std::string> words) {
+    words.insert(words.begin(), {"sh", cli.string()});
+    return core::ProcessRunner::run_sync(words, root,
+                                         {{"HOME", (root / "home").string()},
+                                          {"PAPERBOAT_HOME", (root / "home" / "paperboat").string()},
+                                          {"PAPERBOAT_BIN", "false"}});
+  };
+  // tank.pst's folder has the very name, and the older version
+  unpacked("tank", "0.1.0", 0);
+  unpacked("tank-0.2.0", "0.2.0", 3);
+  auto r = ask({"build", "tank"});
+  CHECK_THAT(r.stdout_text, ContainsSubstring("tank-0.2.0 is a Python station"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("tank 0.2.0; 0.1.0 is here too"));
+  // the same version twice: the one unpacked last
+  unpacked("tank-again", "0.2.0", 1);
+  r = ask({"build", "tank"});
+  CHECK_THAT(r.stdout_text, ContainsSubstring("tank-again is a Python station"));
+  CHECK_THAT(r.stderr_text, ContainsSubstring("tank 0.2.0; an earlier 0.2.0 and 0.1.0 are here too"));
+  // a folder's own name still means that folder
+  r = ask({"build", "tank-0.2.0"});
+  CHECK_THAT(r.stdout_text, ContainsSubstring("tank-0.2.0 is a Python station"));
+  CHECK(r.stderr_text.find("here too") == std::string::npos);
+  // the list shows the one the name means
+  const auto list = nlohmann::json::parse(ask({"station", "list", "--json"}).stdout_text);
+  const auto tank = std::ranges::find_if(list, [](const auto& s) { return s["name"] == "tank"; });
+  REQUIRE(tank != list.end());
+  CHECK(fs::path((*tank)["dir"].template get<std::string>()).filename() == "tank-again");
+  // one whose station.toml is refused has no name to be found by: its folder still is, so that the refusal gets said
+  fs::create_directories(stations / "vat-0.1.0");
+  std::ofstream(stations / "vat-0.1.0" / "station.toml") << "[station]\nname = \"vat\"\nlanguage = \"python\"\n";
+  std::ofstream(stations / "vat-0.1.0" / "station.py") << "";
+  r = ask({"build", "vat"});
+  CHECK_THAT(r.stdout_text, ContainsSubstring("vat-0.1.0 is a Python station"));
+  fs::remove_all(root, ec);
 }
 
 TEST_CASE("StationManager pack_station and unpack_station roundtrip excludes build junk") {
@@ -1871,7 +1932,7 @@ TEST_CASE(
   const fs::path bin = fake_paperboat(root / "bin", "build");
   ::setenv("PAPERBOAT_BIN", bin.c_str(), 1);
   std::vector<std::string> lines;
-  const auto packed = core::StationManager::pack_station(src, pkg, /*fast=*/true, {}, false,
+  const auto packed = core::StationManager::pack_station(src, pkg, /*fast=*/true, {},
                                                          [&](const std::string& line) { lines.push_back(line); });
   ::unsetenv("PAPERBOAT_BIN");
   for (const auto& e : packed.errors) UNSCOPED_INFO(e);
@@ -2792,6 +2853,17 @@ TEST_CASE("paperboat open validates project file and station") {
       core::ProcessRunner::run_sync({cli.string(), "run", valid_proj.string(), "--no-build", "--var", "gain"});
   CHECK(no_value.exit_code == 2);
   CHECK(no_value.stderr_text == "error: --var takes name=value, not gain\n");
+  // a station that stays has no run for it: refused before anything starts, whatever the name, not dropped
+  for (const char* verb : {"run", "start"}) {
+    fs::remove(station_dir / "seen.txt");
+    const auto stays =
+        core::ProcessRunner::run_sync({cli.string(), verb, station_dir.string(), "--no-build", "--var", "gain=3",
+                                       "--port", std::to_string(core::StationManager::find_free_port(23000, 23999))});
+    INFO(stays.stdout_text << stays.stderr_text);
+    CHECK(stays.exit_code == 2);
+    CHECK(stays.stderr_text.starts_with("error: --var needs a run that ends: "));
+    CHECK(!fs::exists(station_dir / "seen.txt"));
+  }
 
   // --results is handed to the station as PAPERBOAT_RESULTS (simplicial#465), and `run <flow.psf>` runs it headless;
   // a run that never ends can't write one
@@ -3104,6 +3176,35 @@ TEST_CASE("every command in the table is in the help menu and the prompt's help"
   }
 }
 
+// `paperboat <name>` runs the words of commands.toml through bin/simplicial as they are typed.
+TEST_CASE("every command commands.toml gives paperboat is one the program knows, and run's --time takes no value") {
+  const fs::path cli = find_cli(), root = tk::find_repo_root();
+  REQUIRE(fs::is_regular_file(cli));
+  std::map<std::string, std::vector<std::string>> known;  // a command, its subcommands
+  for (const auto& c :
+       nlohmann::json::parse(core::ProcessRunner::run_sync({cli.string(), "commands", "--json"}).stdout_text))
+    known[c["name"]] = c.value("subcommands", std::vector<std::string>{});
+  const toml::table file = toml::parse_file((root / "commands.toml").string());
+  const toml::array* commands = file["command"].as_array();
+  REQUIRE(commands);
+  int seen = 0;
+  for (const auto& entry : *commands) {
+    const auto& c = *entry.as_table();
+    const std::string name = c["name"].value_or(""), args = c["args"].value_or("");
+    INFO("command: " << name);
+    ++seen;
+    if (name == "run") CHECK(args.find("--time <") == std::string::npos);
+    // these two bin/simplicial spells itself, as the engine's `stations` and `toolkit list`
+    if (name == "station list" || name == "toolkit blocks") continue;
+    const auto space = name.find(' ');
+    const auto found = known.find(name.substr(0, space));
+    REQUIRE(found != known.end());
+    if (space != std::string::npos)
+      CHECK(std::ranges::find(found->second, name.substr(space + 1)) != found->second.end());
+  }
+  CHECK(seen > 10);
+}
+
 TEST_CASE("the version and the usage paperboat shows name simplicial and every option of a headless run") {
   const fs::path cli = find_cli();
   REQUIRE(fs::is_regular_file(cli));
@@ -3366,6 +3467,98 @@ TEST_CASE("Installed package discovers sibling scratchpad binary when engine/scr
   CHECK((*it)["dir"] == fs::weakly_canonical(installed_wb).string());
 
   fs::remove_all(prefix, ec);
+}
+
+TEST_CASE("the station list keeps a gap after a long name") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const fs::path home = fs::temp_directory_path() / ("pb_long_name_" + std::to_string(getpid()));
+  fs::remove_all(home);
+  const std::string name = "two-tank-level-control-rig";  // longer than the column used to be
+  const fs::path dir = home / ".paperboat" / "stations" / name;
+  fs::create_directories(dir);
+  std::ofstream(dir / "station.toml") << "[station]\nformat = 0\nname = \"" + name +
+                                             "\"\nversion = \"0.1.0\"\nlanguage = \"python\"\nrun = \"station.py\"\n";
+  std::ofstream(dir / "station.py") << "import paperboat_runtime as pb\n";
+
+  const auto listed = core::ProcessRunner::run_sync({cli.string(), "stations"}, home, {{"HOME", home.string()}});
+  REQUIRE(listed.ok());
+  CHECK(listed.stdout_text.find(name + "  python") != std::string::npos);
+  fs::remove_all(home);
+}
+
+TEST_CASE("ps and status keep a gap after a long name") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const char* kept = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  const auto own = kept ? std::optional<std::string>(kept) : std::nullopt;
+  const fs::path tmp = fs::temp_directory_path() / ("pb_long_row_" + std::to_string(getpid()));
+  fs::remove_all(tmp);
+  setenv("PAPERBOAT_RUNTIME_DIR", (tmp / "paperboat").c_str(), 1);  // only these records, and no other station's
+  const int sock = socket(AF_INET, SOCK_STREAM, 0);
+  REQUIRE(sock >= 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  REQUIRE(bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
+  REQUIRE(listen(sock, 128) == 0);
+  socklen_t len = sizeof(addr);
+  REQUIRE(getsockname(sock, reinterpret_cast<sockaddr*>(&addr), &len) == 0);
+
+  // longer than the columns used to be
+  const std::string name = "two-tank-level-control-rig-of-the-lab";
+  const std::string detail = "two-tank-level-control-rig-0.1.0-rc";
+  core::RunningStation running;
+  running.port = ntohs(addr.sin_port);
+  running.pid = getpid();
+  running.domain = name;
+  running.engine = detail;
+  core::StationManager::register_running_station(running);
+  const auto ps = core::ProcessRunner::run_sync({cli.string(), "ps"});
+  REQUIRE(ps.ok());
+  CHECK(ps.stdout_text.find(name + "  " + detail + "  ") != std::string::npos);
+
+  const std::string stage = "runtime:python/3.12-slim-bookworm";
+  core::StartingStation start{.name = name,
+                              .dir = tmp,
+                              .port = 59337,
+                              .pid = static_cast<int>(getpid()),
+                              .state = "starting",
+                              .stage = stage,
+                              .started_at_ms = 0,
+                              .updated_at_ms = 0,
+                              .error = {}};
+  core::StationManager::write_start_record(start);
+  const auto status = core::ProcessRunner::run_sync({cli.string(), "status", "59337"});
+  REQUIRE(status.ok());
+  CHECK(status.stdout_text.find(stage + "  59337") != std::string::npos);
+  CHECK(status.stdout_text.find(name + "  ") != std::string::npos);
+
+  core::StationManager::remove_start_record(start.pid);
+  ::close(sock);
+  own ? (void)setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : (void)unsetenv("PAPERBOAT_RUNTIME_DIR");
+  fs::remove_all(tmp);
+}
+
+TEST_CASE("the station list calls a Julia station julia") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const fs::path home = fs::temp_directory_path() / ("pb_julia_name_" + std::to_string(getpid()));
+  fs::remove_all(home);
+  const fs::path dir = home / ".paperboat" / "stations" / "pendulum";
+  fs::create_directories(dir);
+  std::ofstream(dir / "station.toml")
+      << "[station]\nformat = 0\nname = \"pendulum\"\nversion = \"0.1.0\"\nlanguage = \"julia\"\nrun = \"station.jl\"\n";
+  std::ofstream(dir / "station.jl") << "using PaperboatRuntime\n";
+
+  const auto listed =
+      core::ProcessRunner::run_sync({cli.string(), "stations", "--json"}, home, {{"HOME", home.string()}});
+  REQUIRE(listed.ok());
+  std::string language;
+  for (const auto& station : nlohmann::json::parse(listed.stdout_text))
+    if (station["name"] == "pendulum") language = station["language"];
+  CHECK(language == "julia");
+  fs::remove_all(home);
 }
 
 TEST_CASE("a detached run's log is its own: never written through a planted link, nor readable by others (#176)") {

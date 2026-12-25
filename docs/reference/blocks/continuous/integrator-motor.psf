@@ -1,0 +1,25 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"voltage","type":"step","params":{"at":0.5,"value":12},"pos":[0,0]},
+      {"id":"K","type":"gain","params":{"k":2},"pos":[150,0]},
+      {"id":"sum","type":"sum","params":{"signs":"+-"},"pos":[300,0]},
+      {"id":"per_T","type":"gain","params":{"k":2},"pos":[450,0]},
+      {"id":"speed","type":"integrator","params":{},"pos":[600,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[750,0]}
+    ],
+    "edges": [
+      {"from":["voltage","y"],"to":["K","u"]},
+      {"from":["K","y"],"to":["sum","a"]},
+      {"from":["sum","y"],"to":["per_T","u"]},
+      {"from":["per_T","y"],"to":["speed","u"]},
+      {"from":["speed","y"],"to":["sum","b"]},
+      {"from":["speed","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":4}
+}

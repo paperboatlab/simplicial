@@ -17,8 +17,8 @@ group = "Stations"
 [[command]]
 id = "station.run"
 name = "run"
-args = "<station> [--port <n>] [--no-build] [--clean] [--time] [--var <k>=<v>] | <flow.psf> [--var <k>=<v>] [--results <file.pbr>] [--verbose]"
-desc = "Build if needed, start, and open in Simplicial; a flow runs once, headless, --results writing its results"
+args = "<station> [--port <n>] [--no-build] [--clean] [--time] [--run [--var <k>=<v>]] | <flow.psf> [--var <k>=<v>] [--results <file.pbr>] [--verbose]"
+desc = "Build if needed and start, in place of a station already on the port; a flow runs once, headless, --results writing its results"
 group = "Stations"
 
 [[command]]
@@ -32,7 +32,7 @@ group = "Stations"
 id = "station.deps"
 name = "deps install"
 args = "<station>"
-desc = "Where a Python or Julia station's packages go (paperboat package add)"
+desc = "Where a Python or Julia station's packages go (paperboat addon add)"
 group = "Stations"
 
 [[command]]
@@ -61,13 +61,6 @@ id = "station.open"
 name = "open"
 args = "<file.pst|file.psf|folder> [--run [--results <file.pbr>] [--verbose]]"
 desc = "Open a station package, a project or a folder (--run: a flow once, headless)"
-group = "Stations"
-
-[[command]]
-id = "station.uninstall"
-name = "station uninstall"
-args = "<station>"
-desc = "Remove an installed station"
 group = "Stations"
 
 # ── Toolkits ──

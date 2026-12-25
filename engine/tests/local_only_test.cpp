@@ -770,6 +770,9 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
   std::ofstream(root / "lib" / "tank.pss") << "{}";
   std::ofstream(root / "lib" / "level controller.pss") << "{}";
+  std::ofstream(root / "lib" / "pump.pss") << R"({"toolkits":[{"name":"control","version":"^0.3.1"}]})";
+  std::ofstream(root / "lib" / "valve.pss")
+      << R"({"toolkits":[{"name":"control","version":"^0.3.1"},{"name":"lab-blocks"},{"version":"^1.0.0"},"odd"]})";
   std::ofstream(root / "out" / "mytools" / "paperboat-package.toml") << "paperboat-package = 1\n";
   fs::create_directories(root / "out" / "unwell");
   std::ofstream(root / "out" / "unwell" / "paperboat-package.toml") << "paperboat-package = 1\n";
@@ -784,6 +787,12 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
       // a refusal, as the CLI answers one with --json: on stdout, its lines whole, and nothing on stderr
       << "  \"package make taken\") printf '%s\\n' "
          "'{\"error\":\"a package folder taken is already there\\nmake it elsewhere\",\"msg\":null}'; exit 2 ;;\n"
+      << "  \"package make needy\") echo '{\"name\":\"needy\",\"folder\":\"/x/needy\",\"files\":[],\"addons\":[],"
+         "\"unpackaged\":[{\"kind\":\"toolkit\",\"name\":\"lab-blocks\",\"why\":\"in no package\"}]}' ;;\n"
+      // a Paperboat before 0.17.0
+      << "  \"package make older\") case \"$*\" in *--needs*) echo '{\"error\":\"no --needs here\","
+         "\"msg\":\"paperboat.msg.unknown-flag\"}'; exit 2 ;; esac;\n"
+      << "    echo '{\"name\":\"older\",\"folder\":\"/x/older\",\"files\":[],\"addons\":[]}' ;;\n"
       << "  \"package make unwell\") echo '{\"name\":\"unwell\",\"folder\":\"" << (root / "out" / "unwell").string()
       << "\",\"files\":1,\"hub\":null}' ;;\n"
       << "  \"package make given\") echo '{\"name\":\"given\",\"folder\":\"/x/given\",\"files\":[],\"addons\":[],\"installed\":{\"name\":\"given\",\"version\":\"2.0.0\",\"source\":\"index:paperboat-index\",\"hub\":null}}' ;;\n"
@@ -835,6 +844,23 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
                                  nullptr, false);
   CHECK(given.value("installed", json()) ==
         json{{"name", "given"}, {"version", "2.0.0"}, {"source", "index:paperboat-index"}, {"hub", nullptr}});
+  // what the .pss files need, each toolkit once with the files that name it: Paperboat is told, and so is the dialog,
+  // with Paperboat's words on one that is in no package
+  const std::string pump = (root / "lib" / "pump.pss").string(), valve = (root / "lib" / "valve.pss").string();
+  const auto needing = [&](const std::string& name) {
+    const json body = {{"name", name}, {"files", {"lib/pump.pss", "lib/valve.pss"}}, {"dry", true}};
+    return json::parse(body_of(answer_of(port, "POST", "/__paperboat/package/make", body.dump())), nullptr, false);
+  };
+  const json rows = {{{"kind", "toolkit"}, {"name", "control"}, {"range", "^0.3.1"}, {"files", {pump, valve}}},
+                     {{"kind", "toolkit"}, {"name", "lab-blocks"}, {"range", ""}, {"files", {valve}}}};
+  const json needy = needing("needy");
+  CHECK(needy.value("needs", json()) == rows);
+  CHECK(needy.value("unpackaged", json()) ==
+        json::array({{{"kind", "toolkit"}, {"name", "lab-blocks"}, {"why", "in no package"}}}));
+  // one that can't be told makes the package all the same
+  const json older = needing("older");
+  CHECK(older.value("folder", "") == "/x/older");
+  CHECK(older.value("needs", json()) == rows);
   // the make: into the folder typed, with the licence
   const std::string make = answer_of(port, "POST", "/__paperboat/package/make",
                                      json{{"name", "mytools"},
@@ -926,12 +952,17 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   for (std::string line; std::getline(in, line);)
     if (line.starts_with("package ")) lines.push_back(line);
   const std::string tank = (root / "lib" / "tank.pss").string(),
-                    level = (root / "lib" / "level controller.pss").string();
+                    level = (root / "lib" / "level controller.pss").string(),
+                    needs = R"( --needs [{"kind":"toolkit","name":"control","range":"^0.3.1"},)"
+                            R"({"kind":"toolkit","name":"lab-blocks","range":""}])";
   CHECK(lines == std::vector<std::string>{
                      "package make mytools " + tank + " " + level + " --dry-run --json",
                      "package make dotted " + tank + " --dry-run --json",
                      "package make control " + tank + " --dry-run --json",
                      "package make given " + tank + " --dry-run --json",
+                     "package make needy " + pump + " " + valve + " --dry-run --json" + needs,
+                     "package make older " + pump + " " + valve + " --dry-run --json" + needs,
+                     "package make older " + pump + " " + valve + " --dry-run --json",
                      "package make mytools " + tank + " " + level + " --to " + out + " --license CC-BY-4.0 --json",
                      "package make taken " + tank + " --to " + out + " --json",
                      "package install --from " + made + " --json",
@@ -1296,6 +1327,31 @@ TEST_CASE("Save results asks before it replaces a file, refuses a read-only one 
     CHECK_FALSE(left_over(at.parent_path()));
     CHECK(post("new%2F" + name, "replaced").starts_with("HTTP/1.1 200"));
     CHECK(text(at) == "replaced");
+  }
+  // compare=1, a window's Save: over the flow as the window opened it, and over no other, whose words say so. Written in
+  // another way it is the same flow. Gone, it is written anew
+  {
+    const fs::path at = root / "ws" / "opened.psf";
+    const json opened = {{"paperboat", 1}, {"flow", {{"nodes", json::array()}}}};
+    const auto write = [&](const std::string& body) { std::ofstream(at, std::ios::trunc) << body; };
+    const auto over = [&](const json& before, const std::string& body) {
+      return post("opened.psf&compare=1", json{{"before", before}, {"text", body}}.dump());
+    };
+    write(opened.dump(2));
+    CHECK(over(opened, R"({"paperboat": 1})").starts_with("HTTP/1.1 200"));
+    CHECK(text(at) == R"({"paperboat": 1})");
+    write("another program's");
+    const std::string refused = over({{"paperboat", 1}}, "mine");
+    CHECK(said(refused, 409, "simplicial.msg.flow-changed"));
+    CHECK(refused.ends_with("\r\n\r\nThis flow changed on disk. Save a copy or reopen it.\n"));
+    CHECK(text(at) == "another program's");
+    write(R"({"paperboat": 1, "flow": {}})");
+    CHECK(said(over({{"paperboat", 1}}, "mine"), 409, "simplicial.msg.flow-changed"));
+    CHECK(text(at) == R"({"paperboat": 1, "flow": {}})");
+    fs::remove(at);
+    CHECK(over({{"paperboat", 1}}, "mine").starts_with("HTTP/1.1 200"));
+    CHECK(text(at) == "mine");
+    CHECK_FALSE(left_over(at.parent_path()));
   }
   // two servers on one hub asked for the same new name at once: one says it is saved, and the file is that one's
   const int second = port + 1000;

@@ -1,7 +1,7 @@
 // End to end (paperboat#259, P7, #282): Make a package from these…. In Show files, Ctrl click two .pss files, then the
 // menu on one of them offers Make a package from these… with "2 files"; the kit's dialog shows each file and what takes
 // it (`package make --dry-run`), what it becomes (mytools/level-controller, mytools/tank) and what it needs (the files'
-// own toolkits). A name you have a package of already is warned of (the dry run's `installed`), and Add files… lists the folder's
+// own toolkits, which the package says as well: `--needs`). A name you have a package of already is warned of (the dry run's `installed`), and Add files… lists the folder's
 // other files something takes, unticked. A folder of that name in the place chosen is warned of too, said from ~, and
 // Make is off. Make package runs `package make`, then `package install --from` it, and one toast says how it went. The
 // real engine and page in a headless Chromium over CDP; a stand-in CLI. `npm run e2e` (SIMPLICIAL_BUILD=<engine build>).
@@ -34,7 +34,7 @@ test("Make a package from these…: two .pss chosen in Show files, made into a f
     path.join(folder, "lib", "level-controller.pss"),
     pss("level-controller", [{ name: "control", version: "^0.3.1" }]),
   );
-  fs.writeFileSync(path.join(folder, "lib", "tank.pss"), pss("tank", []));
+  fs.writeFileSync(path.join(folder, "lib", "tank.pss"), pss("tank", [{ name: "lab-blocks", version: "^0.1.0" }]));
   fs.mkdirSync(path.join(folder, "src"));
   fs.writeFileSync(path.join(folder, "src", "fit.jl"), "module Fit end\n");
   fs.writeFileSync(path.join(folder, "notes.txt"), "notes\n");
@@ -46,6 +46,8 @@ const fs = require("node:fs");
 const a = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(said)}, a.join(" ") + "\\n");
 const w = a.slice(0, 2).join(" ");
+const why = (n) => n + " needs toolkit lab-blocks, which is in no package: who installs " + n + " has to add it";
+const unpackaged = a.includes("--needs") && a[a.indexOf("--needs") + 1].includes("lab-blocks") ? [{ kind: "toolkit", name: "lab-blocks", why: why(a[2]) }] : [];
 if (w === "app list") console.log('[{"name":"simplicial","label":"Simplicial","installed":{},"opens":["psf","pst"]}]');
 else if (w === "session list") console.log("[]");
 else if (w === "package make") {
@@ -55,8 +57,8 @@ else if (w === "package make") {
   if (a.includes("--dry-run")) console.log(JSON.stringify({ name: a[2], folder: a[a.indexOf("--to") + 1] + "/" + a[2], there: a[2] === "old-tools",
     files: a.slice(3).filter((x) => x.startsWith("/")).map((f) => ({ file: f, ...takes(f) })),
     addons: files.length ? [{ kind: "subsystem-library", name: a[2], files }] : [],
-    installed: a[2] === "control" ? { name: "control", version: "1.2.0", source: "index:paperboat-index", hub: null } : null }));
-  else console.log(JSON.stringify({ name: a[2], version: "0.2.0", folder: ${JSON.stringify(path.join(out, "mytools"))}, files: files.length, hub: null }));
+    unpackaged, installed: a[2] === "control" ? { name: "control", version: "1.2.0", source: "index:paperboat-index", hub: null } : null }));
+  else console.log(JSON.stringify({ name: a[2], version: "0.2.0", folder: ${JSON.stringify(path.join(out, "mytools"))}, files: files.length, hub: null, unpackaged }));
 } else if (w === "package install") {   // its --json answer, pretty-printed: what it put in, which the toast says
   console.error("installing mytools 0.2.0");
   console.log(JSON.stringify({ name: "mytools", version: "0.2.0", installed: [{ kind: "subsystem-library", name: "mytools" }, { kind: "subsystem-library", name: "mytools-2" }], pending: [], skipped: [] }, null, 2));
@@ -179,6 +181,7 @@ else process.exit(1);
     assert.match(text, /Subsystems · Simplicial/);
     assert.match(text, /control \^0\.3\.1/);
     assert.match(text, /from level-controller\.pss/);
+    assert.match(text, /lab-blocks \^0\.1\.0/);
     assert.match(text, /CC-BY-4\.0/);
     await mouse(make);
 
@@ -189,12 +192,29 @@ else process.exit(1);
       20000,
     );
     assert.ok(await run<boolean>(`!document.querySelector(".make-package")`), "the dialog closed");
+    // one of the toolkits is in no package: said once, for the package that was made
+    const lacks = `[...document.querySelectorAll(".toast")].map((t) => t.textContent).filter((t) => t.includes("lab-blocks"))`;
+    const told = await run<string[]>(lacks);
+    assert.equal(told.length, 1);
+    assert.match(told[0], /mytools lacks a toolkit it needs/);
+    assert.match(
+      told[0],
+      /mytools needs toolkit lab-blocks, which is in no package: who installs mytools has to add it/,
+    );
+    await app.shot("made-lacks");
     const asked = fs
       .readFileSync(said, "utf8")
       .split("\n")
       .filter((l) => l.startsWith("package make mytools") || l.startsWith("package install"));
     const files = `${path.join(folder, "lib", "level-controller.pss")} ${path.join(folder, "lib", "tank.pss")}`;
-    assert.ok(asked.includes(`package make mytools ${files} --to ${out} --license CC-BY-4.0 --json`), asked.join("\n"));
+    const needs = JSON.stringify([
+      { kind: "toolkit", name: "control", range: "^0.3.1" },
+      { kind: "toolkit", name: "lab-blocks", range: "^0.1.0" },
+    ]);
+    assert.ok(
+      asked.includes(`package make mytools ${files} --to ${out} --license CC-BY-4.0 --json --needs ${needs}`),
+      asked.join("\n"),
+    );
     assert.ok(asked.includes(`package install --from ${path.join(out, "mytools")} --json`), asked.join("\n"));
     assert.deepEqual(page.errors, []);
   } finally {

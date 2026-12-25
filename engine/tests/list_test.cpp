@@ -129,7 +129,7 @@ TEST_CASE("list ports: numbers join numbers and vectors, points join points, nei
   CHECK_FALSE(tk::vector_value_mismatch(xz, tk::Value{tk::Table{{1, 2}, {3, 4}}}));
   CHECK_FALSE(tk::vector_value_mismatch(xz, tk::Value{tk::Vector{}}));
   CHECK_FALSE(tk::vector_value_mismatch(tk::points_port("q"), tk::Value{tk::Table{{1}, {2, 3}}}));
-  CHECK(tk::vector_value_mismatch(xz, tk::Value{tk::Table{{1, 2}, {3}}}) == "has point 1 of 1 coordinates, expected 2");
+  CHECK(tk::vector_value_mismatch(xz, tk::Value{tk::Table{{1, 2}, {3}}}) == "has point 2 of 1 coordinate, expected 2");
   CHECK(tk::vector_value_mismatch(xz, tk::Value{tk::Vector{1, 2}}) == "expects a list of points");
   CHECK(tk::vector_value_mismatch(xz, tk::Value{1.0}) == "expects a list of points");
   CHECK_FALSE(tk::vector_value_mismatch(numbers, tk::Value{tk::Vector{1, 2, 3, 4, 5}}));

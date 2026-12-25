@@ -70,7 +70,7 @@ void add_choice(Registry& registry) {
            .label = "Choice",
            .kind = Kind::Monitor,
            .inputs = {},
-           .outputs = {{"y"}, {"name", "any"}},  // as base/text
+           .outputs = {{"y"}, {"name", "any"}},  // not text: in flows from before a number's input may read it
            .params = {{.id = "initial", .default_value = 0.0, .type = "number"},
                       {.id = "options", .default_value = 0.0, .type = "text", .default_text = "Negroni, Spritz"}},
            .instrument = "choice",

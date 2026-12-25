@@ -1,6 +1,6 @@
 // End to end: F1 in the page (paperboat-ui docs/export.md), as App has it (docs.ts f1Key, DocsWindow). With the focus in
 // a panel or a dialog it opens that one's page and heading in the docs window, from the docs built beside the page
-// (web/dist/docs, web/scripts/docs-site.ts); with nothing that has one, it shows the window or closes it. A refusal of
+// (web/dist/docs, web/scripts/build.ts); with nothing that has one, it shows the window or closes it. A refusal of
 // the engine's (its id in X-Paperboat-Msg) is a toast whose Learn more opens the engine's message's page there. No new
 // window opens and nothing is loaded from elsewhere (window.open is a stand-in that writes down where it was sent).
 import assert from "node:assert/strict";

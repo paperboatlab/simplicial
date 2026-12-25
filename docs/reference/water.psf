@@ -1,0 +1,88 @@
+{
+  "paperboat": 1,
+  "station": {
+    "name": "water",
+    "path": "."
+  },
+  "flow": {
+    "nodes": [
+      {
+        "id": "switch",
+        "type": "float_switch",
+        "pos": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "pump",
+        "type": "gain",
+        "params": {
+          "k": 0.05
+        },
+        "pos": [
+          240,
+          0
+        ]
+      },
+      {
+        "id": "tanks",
+        "type": "two_tanks",
+        "pos": [
+          440,
+          0
+        ]
+      },
+      {
+        "id": "level",
+        "type": "graph",
+        "pos": [
+          680,
+          0
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": [
+          "switch",
+          "pump"
+        ],
+        "to": [
+          "pump",
+          "u"
+        ]
+      },
+      {
+        "from": [
+          "pump",
+          "y"
+        ],
+        "to": [
+          "tanks",
+          "inflow"
+        ]
+      },
+      {
+        "from": [
+          "tanks",
+          "lower"
+        ],
+        "to": [
+          "level",
+          "in"
+        ]
+      },
+      {
+        "from": [
+          "tanks",
+          "lower"
+        ],
+        "to": [
+          "switch",
+          "level"
+        ]
+      }
+    ]
+  }
+}

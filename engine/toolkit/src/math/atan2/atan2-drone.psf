@@ -1,0 +1,22 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"north","type":"constant","params":{"value":-3},"pos":[0,-50]},
+      {"id":"east","type":"constant","params":{"value":3},"pos":[0,50]},
+      {"id":"direction","type":"atan2","params":{},"pos":[150,0]},
+      {"id":"degrees","type":"rad_to_deg","params":{},"pos":[300,0]},
+      {"id":"shown","type":"display","params":{},"pos":[450,0]}
+    ],
+    "edges": [
+      {"from":["north","y"],"to":["direction","y"]},
+      {"from":["east","y"],"to":["direction","x"]},
+      {"from":["direction","y"],"to":["degrees","u"]},
+      {"from":["degrees","y"],"to":["shown","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

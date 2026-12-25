@@ -148,29 +148,6 @@ def walk_files(top: Path, base: Path, patterns: list[str]) -> dict[str, Path]:
     return found
 
 
-def bundle_deps(station_dir: Path, tmp: Path) -> dict[str, Path] | str:
-    """The environment a station's lockfile names, for an offline install (#322): Python wheels
-    built into wheels/ (what `paperboat deps install` installs from), or the Julia depot .julia/."""
-    if (station_dir / "Project.toml").is_file():
-        depot = station_dir / ".julia"
-        if not depot.is_dir():
-            return "no .julia depot to bundle: run `paperboat deps install` first"
-        return walk_files(depot, station_dir, [])
-    reqs = station_dir / "requirements.txt"
-    if reqs.is_file() or (station_dir / "pyproject.toml").is_file():
-        wheels = tmp / "wheels"
-        what = ["-r", str(reqs)] if reqs.is_file() else [str(station_dir)]
-        proc = subprocess.run(
-            [sys.executable, "-m", "pip", "wheel", "--disable-pip-version-check", "-q", "-w", str(wheels), *what],
-            capture_output=True,
-            text=True,
-        )
-        if proc.returncode != 0:
-            return f"pip wheel failed: {proc.stderr.strip() or proc.stdout.strip()}"
-        return walk_files(wheels, tmp, []) if wheels.is_dir() else {}
-    return "no requirements.txt, pyproject.toml or Project.toml to bundle"
-
-
 # A station's module (#256): station.wasm, where scripts/build_station_module.sh puts it or at the station's top, with
 # what its build wrote beside it (station.wasm.json: the ABI it exports, the toolchain and engine it was built with,
 # the hash of the sources it was built from, and its own sha256).
@@ -442,7 +419,7 @@ def deps_kind(station_dir: Path) -> str:
     return ""
 
 
-def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False, native: str | None = None) -> dict:
+def cmd_pack(station_dir: Path, out_path: Path, native: str | None = None) -> dict:
     """Pack a station into a .pst. A C++ station carries its module, built now if it is missing or stale; with `native`
     (why it runs natively: StationManager::native_reason, a toolkit the build image lacks) it carries none,
     and PACKAGE.json says why."""
@@ -487,14 +464,7 @@ def cmd_pack(station_dir: Path, out_path: Path, bundle: bool = False, native: st
     if module:
         sources[MODULE] = module[0]
     deps = deps_kind(station_dir)
-    with tempfile.TemporaryDirectory() as tmp:
-        if bundle:
-            extra = bundle_deps(station_dir, Path(tmp))
-            if isinstance(extra, str):
-                return {"ok": False, "error": extra}
-            sources.update(extra)
-            deps = "bundled"
-        return write_package(sources, out_path, name, version, language, engine, deps, module[1] if module else None, native)
+    return write_package(sources, out_path, name, version, language, engine, deps, module[1] if module else None, native)
 
 
 def write_package(sources: dict[str, Path], out_path: Path, name, version, language, engine, deps, module=None,
@@ -793,7 +763,6 @@ def main():
     pack_p.add_argument("pos_dir", nargs="?", type=Path, default=None, help="Station directory")
     pack_p.add_argument("--dir", type=Path, default=None, help="Station directory to pack")
     pack_p.add_argument("--out", type=Path, default=None, help="Output package path (.pst)")
-    pack_p.add_argument("--bundle-deps", action="store_true", help="Add wheels/ (Python) or .julia/ (Julia)")
     pack_p.add_argument("--native", default=None, help="Why a C++ station runs natively: packed with no module")
 
     unpack_p = subparsers.add_parser("unpack")
@@ -823,7 +792,7 @@ def main():
         if out_pkg is None:
             name, version = read_manifest_info(src_dir)
             out_pkg = Path(f"{name}-{version}.pst")
-        res = cmd_pack(src_dir, out_pkg.resolve(), args.bundle_deps, args.native)
+        res = cmd_pack(src_dir, out_pkg.resolve(), args.native)
     elif args.subcommand == "unpack":
         pkg_file = (args.pkg or args.pos_pkg)
         if not pkg_file:

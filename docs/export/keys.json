@@ -232,7 +232,7 @@
       "mac": "F1",
       "command": "help.docs",
       "label": "Docs",
-      "does": "On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs",
+      "does": "On a block: the block's page. On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs",
       "menu": "Help",
       "where": "window"
     },

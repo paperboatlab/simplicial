@@ -19,7 +19,7 @@ import {
   valueText,
 } from "@paperboatlab/ui";
 import { badName, emptyOf } from "@paperboatlab/ui/canvas";
-import { useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Variable, Variables as List } from "./protocol.ts";
 import { liveRows, newVariable, sourceLabel, withVariable } from "./variableEdits.ts";
 import { HELP } from "./docs.ts";
@@ -42,6 +42,8 @@ export function Variables({
   readOnly,
   onChange,
   onHover,
+  ledTo,
+  onLeave,
   renameError,
   starter,
   changed,
@@ -73,6 +75,9 @@ export function Variables({
   renameError: (from: string, to: string) => string;
   /** The pointer is on a variable's row (null: off them all): the Flow marks the blocks that use it. */
   onHover: (name: string | null) => void;
+  /** The variable somebody was led to here (Show, Ctrl K): its row in view and picked, until the next click. */
+  ledTo?: { name: string } | null;
+  onLeave: () => void;
   /** The station's own variables as it started, the names this flow changed (a dot; Reset to the station's), its name. */
   starter: List;
   changed: ReadonlySet<string>;
@@ -82,6 +87,21 @@ export function Variables({
   liveFrom?: string;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
+  useEffect(() => {
+    if (!ledTo) return;
+    // the list alone scrolls: a row brought into view would take the window with it while the card still opens
+    const row = document.querySelector<HTMLElement>(".var-list .var-row.on");
+    const list = row?.closest(".var-list");
+    if (row && list) {
+      const [r, l] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
+      if (r.top < l.top || r.bottom > l.bottom) list.scrollTop += (r.top + r.bottom - l.top - l.bottom) / 2;
+    }
+    const away = () => leave.current();
+    document.addEventListener("click", away, true);
+    return () => document.removeEventListener("click", away, true);
+  }, [ledTo]);
   const fixed = (v: Variable) => !!readOnly || (locked && !v.tunable);
   const groups = new Map<string, List>();
   for (const v of list) groups.set(v.group ?? "", [...(groups.get(v.group ?? "") ?? []), v]);
@@ -145,6 +165,7 @@ export function Variables({
                     name={v.name}
                     type={typeLine(v)}
                     value={valueText(shown, v.type)}
+                    selected={ledTo?.name === v.name}
                     open={open === v.name}
                     off={fixed(v)}
                     why={readOnly || (fixed(v) ? "Not tunable: it changes after the run" : v.note)}
@@ -184,6 +205,7 @@ export function Variables({
                 type={typeLine(v)}
                 value={v.value !== undefined ? valueText(v.value, v.type) : "—"}
                 live
+                selected={!shadowed && ledTo?.name === v.name}
                 off={shadowed || v.value === undefined}
                 why={
                   shadowed
@@ -201,6 +223,12 @@ export function Variables({
     </Panel>
   );
 }
+
+/** The keys of a field that is taken as it is left: Enter leaves it, Escape as it was. */
+const finish = (e: KeyboardEvent<HTMLInputElement>) => {
+  if (e.key === "Escape") e.currentTarget.value = e.currentTarget.defaultValue;
+  if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+};
 
 /** An open row: its name, type, value (or a number's or boolean's formula), unit, tunable; Remove. */
 function Editor({
@@ -285,7 +313,7 @@ function Editor({
             key={`f${v.name}:${v.expr}`}
             placeholder="kp / 5"
             onBlur={(e) => set({ expr: e.target.value })}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onKeyDown={finish}
           />
         ) : v.type === "number" ? (
           <NumberField
@@ -314,7 +342,7 @@ function Editor({
             key={`v${v.name}${v.type}`}
             placeholder={v.type === "matrix" ? "1 0; 0 1" : ""}
             onBlur={(e) => set({ value: e.target.value })}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onKeyDown={finish}
           />
         )}
       </label>
@@ -333,7 +361,7 @@ function Editor({
                 .filter(Boolean);
               if (options.length) set({ options, value: options.includes(String(v.value)) ? v.value : options[0] });
             }}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onKeyDown={finish}
           />
         </label>
       )}
@@ -346,7 +374,7 @@ function Editor({
             key={`u${v.name}`}
             placeholder="m, N, rad"
             onBlur={(e) => set({ unit: e.target.value.trim() || undefined })}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onKeyDown={finish}
           />
         </label>
       )}

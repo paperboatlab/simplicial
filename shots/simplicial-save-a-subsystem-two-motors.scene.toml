@@ -1,0 +1,43 @@
+version = 1
+app = "simplicial"
+name = "simplicial-save-a-subsystem-two-motors"
+
+size = [1440, 820]
+
+[shots]
+query = "?open={folder}/two-motors.psf"
+
+[shots.crop]
+on = { help = "simplicial.panel.flow" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "two-motors"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+click = { label = "Fit to view" }
+
+[[step]]
+sleep = 1.5
+
+[[step]]
+eval = "(()=>{const e=document.querySelector('[data-help=\"simplicial.panel.run-controls\"]'); if(e) e.style.display='none';})()"
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = '.react-flow__node[data-id="left"]' }
+place = "top"
+dy = -18
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = '.react-flow__node[data-id="right"]' }
+place = "top"
+dy = -18

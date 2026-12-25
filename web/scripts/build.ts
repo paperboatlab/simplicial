@@ -1,5 +1,5 @@
 // Builds the page into web/dist/: the bundle (esbuild), its fonts, the app mark's frames (AppMark and the
-// splash load them beside the bundle), index.html and the docs (docs-site.ts). `--watch` rebuilds the page on change.
+// splash load them beside the bundle), index.html and the docs (the kit's docsSite). `--watch` rebuilds the page on change.
 import * as esbuild from "esbuild";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { meshWorker } from "@paperboatlab/ui/stage/build";
 import { sharedModules } from "@paperboatlab/ui/webparts/build";
 import { docsVersion } from "@paperboatlab/ui/export/files";
-import { docsSite } from "./docs-site.ts";
+import { docsSite } from "@paperboatlab/ui/docs-site";
 import { guidePages } from "@paperboatlab/ui/guide-pages";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");

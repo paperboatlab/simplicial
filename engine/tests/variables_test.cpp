@@ -84,7 +84,7 @@ TEST_CASE("a variable list that doesn't hold says why, in words") {
   CHECK_THAT(fails({{{"name", "s"}, {"type", "text"}, {"expr", "1"}}}),
              ContainsSubstring("only a number or a boolean can be a formula"));
   CHECK_THAT(fails({{{"name", "A"}, {"type", "matrix"}, {"value", "1 2; 3"}}}),
-             ContainsSubstring("row 1 has 1 columns, expected 2"));
+             ContainsSubstring("row 2 has 1 column, expected 2"));
   CHECK_THAT(fails({{{"name", "A"}, {"type", "matrix"}, {"value", "1 x"}}}),
              ContainsSubstring("\"x\" is not a finite number"));
   CHECK_THAT(fails({number("len", 5, {{"max", 3}})}), ContainsSubstring("len is 5, above its maximum 3"));
@@ -128,6 +128,19 @@ TEST_CASE("a param refers to a variable, or holds a formula; checked against the
   CHECK_THAT(fails_for({{"var", "kp"}, {"expr", "kp"}}, kNumber), ContainsSubstring("a reference is"));
 }
 
+TEST_CASE("a block's form from a variable says which settings the others are") {
+  const auto catalog = tk::load_descriptor("domain = \"v\"\nimport = [\"base\"]\n");
+  const json kinds = {"number", "matrix", "text", "boolean"};
+  const tk::Variables vars(json{{{"name", "kind"}, {"type", "enum"}, {"value", "text"}, {"options", kinds}},
+                                {{"name", "say"}, {"type", "text"}, {"value", "hi"}}});
+  const auto given = [&](json params) {
+    const json nodes = json::array({{{"id", "c"}, {"type", "constant"}, {"params", std::move(params)}}});
+    return tk::resolve_graph({{"nodes", nodes}}, catalog, vars)["nodes"][0]["params"];
+  };
+  CHECK(given({{"form", {{"var", "kind"}}}, {"value", {{"var", "say"}}}}) == json{{"form", "text"}, {"value", "hi"}});
+  CHECK_THROWS_WITH(given({{"form", "number"}, {"value", {{"var", "say"}}}}), ContainsSubstring("say is a text"));
+}
+
 TEST_CASE("[[variables]] in a descriptor: types from values, checked, and the starters use them") {
   const auto catalog = tk::load_descriptor(R"(domain = "v"
 import = ["math", "signal"]
@@ -144,8 +157,6 @@ expr = "2 * k"
 [[variables]]
 name = "verbose"
 value = false
-exposed = true
-dock = true
 tunable = true
 
 [graph]
@@ -157,8 +168,7 @@ edges = []
   CHECK(list[0]["type"] == "number");
   CHECK(list[1]["type"] == "number");  // a formula is a number
   CHECK(list[2]["type"] == "boolean");
-  CHECK((list[2]["exposed"] == true && list[2]["dock"] == true &&
-         list[2]["tunable"] == true));  // for the UI; the descriptor keeps them
+  CHECK(list[2]["tunable"] == true);  // for the UI; the descriptor keeps it
   const json graph = tk::resolve_graph(json::parse(catalog.graph), catalog, tk::Variables(list));
   CHECK(graph["nodes"][0]["params"]["k"] == 4.0);
 
@@ -172,6 +182,11 @@ edges = []
   };
   CHECK_THAT(bad("domain = \"v\"\nimport = [\"math\"]\n[[variables]]\nname = \"k\"\nvalue = 1\ncolour = \"red\"\n"),
              ContainsSubstring("variables[0]"));
+  // said where a control would show, and nothing drew it: the file is told which line to take out
+  for (const std::string key : {"exposed", "dock"})
+    CHECK_THAT(bad(("domain = \"v\"\nimport = [\"math\"]\n[[variables]]\nname = \"k\"\nvalue = 1\n" + key + " = true\n")
+                       .c_str()),
+               ContainsSubstring("variables[0] (k): nothing draws \"" + key + "\", take the line out"));
   CHECK_THAT(bad("domain = \"v\"\nimport = [\"math\"]\n[[variables]]\nname = \"a\"\nexpr = \"b\"\n"),
              ContainsSubstring("variables: a: unknown variable \"b\""));
   CHECK_THAT(

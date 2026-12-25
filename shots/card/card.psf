@@ -1,0 +1,20 @@
+{
+  "paperboat": 1,
+  "station": {
+    "name": "water",
+    "path": "."
+  },
+  "flow": {
+    "nodes": [
+      {
+        "id": "float_switch-1",
+        "type": "float_switch",
+        "pos": [
+          0,
+          0
+        ]
+      }
+    ],
+    "edges": []
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "flow": {
+    "nodes": [
+      { "id": "target", "type": "step", "pos": [0, 160], "params": { "value": 100, "at": 1 } },
+      { "id": "left-motor", "type": "transfer_fn", "pos": [640, 20], "params": { "num": "400", "den": "1 12 20" } },
+      { "id": "right-motor", "type": "transfer_fn", "pos": [640, 280], "params": { "num": "300", "den": "1 12 20" } },
+      { "id": "speeds", "type": "scope", "pos": [900, 160] }
+    ],
+    "edges": [
+      { "from": ["target", "y"], "to": ["left/wanted", "outer"] },
+      { "from": ["left/voltage", "outer"], "to": ["left-motor", "u"] },
+      { "from": ["left-motor", "y"], "to": ["left/measured", "outer"] },
+      { "from": ["target", "y"], "to": ["right/wanted", "outer"] },
+      { "from": ["right/voltage", "outer"], "to": ["right-motor", "u"] },
+      { "from": ["right-motor", "y"], "to": ["right/measured", "outer"] },
+      { "from": ["left-motor", "y"], "to": ["speeds", "a"] },
+      { "from": ["right-motor", "y"], "to": ["speeds", "b"] }
+    ],
+    "groups": [
+      { "id": "left", "kind": "subsystem", "label": "Speed controller, left", "nodes": [], "pos": [200, 0], "source": { "path": "speed-controller.pss", "name": "speed-controller.pss" }, "values": { "kp": 0.12, "ki": 0.24 } },
+      { "id": "right", "kind": "subsystem", "label": "Speed controller, right", "nodes": [], "pos": [200, 260], "source": { "path": "speed-controller.pss", "name": "speed-controller.pss" }, "values": { "kp": 0.16, "ki": 0.32 } }
+    ]
+  },
+  "run": { "duration": 5 }
+}

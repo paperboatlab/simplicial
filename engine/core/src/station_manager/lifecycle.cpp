@@ -109,23 +109,21 @@ fs::path StationManager::resolve_station_dir(const fs::path& path_or_domain) {
     }
   }
 
-  std::vector<fs::path> candidates = {
-      ub_dir / name,
-      fs::current_path().parent_path() / name,
-  };
-
-  for (const auto& c : candidates) {
+  // The user's installed stations by their station's name (of several, hubs::take_installed's), else the folder so
+  // called.
+  if (const fs::path at = hubs::take_installed(name); !at.empty()) return at;
+  for (const fs::path& c : {ub_dir / name, fs::current_path().parent_path() / name}) {
     if (is_valid_station_dir(c)) return c;
   }
-
-  // Check matching directory in user_stations_dir with version prefix (e.g. name-0.1.0)
+  // One whose station.toml is refused has no name to be found by: a folder <name>-<version> still is, so that what
+  // runs it says why.
   std::error_code ec;
-  if (fs::is_directory(ub_dir, ec)) {
-    for (const auto& entry : fs::directory_iterator(ub_dir, ec)) {
-      if (entry.is_directory() && entry.path().filename().string().starts_with(name + "-")) {
-        if (is_valid_station_dir(entry.path())) return entry.path();
-      }
-    }
+  for (const auto& entry : fs::directory_iterator(ub_dir, ec)) {
+    const std::string folder = entry.path().filename().string();
+    if (folder.starts_with(name + "-") && folder.size() > name.size() + 1 &&
+        folder.find_first_not_of("0123456789.", name.size() + 1) == std::string::npos &&
+        is_valid_station_dir(entry.path()))
+      return entry.path();
   }
 
   // An installed toolkit's examples (toolkit_examples): `ocv-01`, `ocv-1` and the full name find the same folder.
@@ -690,7 +688,7 @@ bool StationManager::restart_station(const std::string& target, const StationRun
 
 namespace {
 
-// What a station.toml has (docs/stations.md), each entry with the kind of its value.
+// What a station.toml has (docs/reference/station-files.md), each entry with the kind of its value.
 using Entries = std::map<std::string, std::string_view, std::less<>>;
 const std::map<std::string, Entries, std::less<>> kManifest = {
     {"station",

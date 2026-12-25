@@ -85,8 +85,11 @@ export async function watchVanished(p: Page) {
   return () => p.evaluate(() => (window as unknown as Watched).vanished);
 }
 
+/** What a block, or a subsystem's card, is held by: its plate, or its name (keys are beside it). */
+export const handle = (p: Page, id: string) => node(p, id).locator(".plate, .block-name").first();
+
 export async function move(p: Page, id: string, dx: number, dy = 0) {
-  const box = await node(p, id).locator(".plate").boundingBox();
+  const box = await handle(p, id).boundingBox();
   assert.ok(box);
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2;

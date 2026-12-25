@@ -33,7 +33,8 @@ void add_step_signal(Registry& registry) {
       "step_signal", "Step → Signal", {step_port("in")}, {step_port("next"), {"y"}},
       {{.id = "value", .default_value = 1.0}},
       [](const Values& p, const Config&) { return std::make_unique<SetSignal>(get_or(p, "value", 1.0)); },
-      "Sets its signal y to value when a path passes, and holds it until one passes again."));
+      "Sets its signal y to value when a path passes, and holds it until one passes again.",
+      R"({"g":[{"t":"rect","x":10,"y":40,"w":20,"h":25,"fill":"ink"},{"t":"line","p":[[40,50],[65,50]]},{"t":"line","p":[[55,40],[65,50],[55,60]]},{"t":"ellipse","x":70,"y":40,"w":20,"h":25}]})"));  // a step's square port becomes a signal's round one
 }
 
 }  // namespace paperboat::toolkit::step

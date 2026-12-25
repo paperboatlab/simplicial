@@ -47,10 +47,11 @@ TEST_CASE("a param that sets the number of inputs leaves the one a path comes in
   CHECK(ports("string/concat", "") == "a:any b:any c:any ");
 }
 
-TEST_CASE("a text goes from Text, Variable and Choice into every text block") {
+TEST_CASE("a text goes from Constant, Variable and Choice into every text block") {
   const json title = json::array({{{"name", "title"}, {"type", "text"}, {"value", " Red wine "}}});
-  const std::pair<json, std::string> sources[] = {{node("t", "text", {{"value", " Red wine "}}), "t.y"},
-                                                  {node("t", "variable", {{"name", "title"}}), "t.y"}};
+  const std::pair<json, std::string> sources[] = {
+      {node("t", "constant", {{"form", "text"}, {"value", " Red wine "}}), "t.y"},
+      {node("t", "variable", {{"name", "title"}}), "t.y"}};
   for (const auto& [source, y] : sources) {
     INFO(source.dump());
     const auto out =
@@ -58,9 +59,9 @@ TEST_CASE("a text goes from Text, Variable and Choice into every text block") {
              node("other", "replace", {{"find", "Red"}, {"replace", "White"}}),
              node("part", "split", {{"delimiter", "d"}, {"index", 1}}),
              node("cut", "substring", {{"start", 1}, {"length", 3}}), node("has", "text_test", {{"mode", "contains"}}),
-             node("wine", "text", {{"value", "wine"}}), node("trim", "trim"), node("s1", "display"),
-             node("s2", "display"), node("s3", "display"), node("s4", "display"), node("s5", "display"),
-             node("s6", "display"), node("s7", "display")},
+             node("wine", "constant", {{"form", "text"}, {"value", "wine"}}), node("trim", "trim"),
+             node("s1", "display"), node("s2", "display"), node("s3", "display"), node("s4", "display"),
+             node("s5", "display"), node("s6", "display"), node("s7", "display")},
             {wire(y, "upper.text"), wire(y, "count.text"), wire(y, "other.text"), wire(y, "part.text"),
              wire(y, "cut.text"), wire(y, "has.text"), wire("wine.y", "has.test"), wire(y, "trim.text"),
              wire("upper.y", "s1.in"), wire("count.y", "s2.in"), wire("other.y", "s3.in"), wire("part.y", "s4.in"),

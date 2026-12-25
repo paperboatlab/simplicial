@@ -1,4 +1,4 @@
-# Rig toolkits
+# Simplicial rig toolkits
 
 Each toolkit's blocks, drawn and listed from its catalog.
 

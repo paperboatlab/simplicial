@@ -1,8 +1,8 @@
 // Simplicial's help ids and its way into the docs (paperboat-ui docs/export.md): every panel, page and dialog has a
 // stable id; F1 with the focus in one opens its page in the docs' Interface reference, else Simplicial's docs, and a
 // message's Learn more its entry in Messages. Both open the kit's docs window on the docs built beside the page
-// (web/dist/docs, web/scripts/docs-site.ts), so they are this build's and need no connection. `npm run docs:export`
-// writes INTERFACE and the catalogue (messages.ts) to docs/export/help-ids.json.
+// (web/dist/docs, web/scripts/build.ts), so they are this build's and need no connection. `npm run docs:export` writes
+// INTERFACE, the built-in blocks' ids (blockHelp) and the catalogue (messages.ts) to docs/export/help-ids.json.
 import { appDocs, type GuidePage, guideItems } from "@paperboatlab/ui";
 import type { HelpEntry } from "@paperboatlab/ui/export";
 import { MESSAGES } from "./messages.ts";
@@ -46,6 +46,7 @@ export const INTERFACE = [
   { id: "simplicial.dialog.copy-example", kind: "dialog", title: "Copy the example to a folder" },
   { id: "simplicial.dialog.example-offer", kind: "dialog", title: "Open an example of a package you don't have" },
   { id: "simplicial.dialog.make-package", kind: "dialog", title: "Make a package" },
+  { id: "simplicial.dialog.trash", kind: "dialog", title: "Trash" },
   { id: "simplicial.dialog.app-switcher", kind: "dialog", title: "Switch app" },
   { id: "simplicial.dialog.unsaved", kind: "dialog", title: "Save changes?" },
   { id: "simplicial.dialog.flow-station", kind: "dialog", title: "A flow and its station" },
@@ -58,7 +59,8 @@ export const INTERFACE = [
 export const blockHelp = (type: string) => `${APP}.block.${type.replaceAll("_", "-")}`;
 
 /** What F1 does, for its entry in Settings › Shortcuts and keys.json. */
-export const F1_DOES = "On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs";
+export const F1_DOES =
+  "On a block: the block's page. On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs";
 
 const docs = appDocs({
   app: APP,

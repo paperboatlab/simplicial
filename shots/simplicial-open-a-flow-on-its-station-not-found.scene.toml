@@ -1,0 +1,49 @@
+version = 1
+app = "simplicial"
+name = "simplicial-open-a-flow-on-its-station-not-found"
+# corners 14
+# chop-bottom 2
+
+[shots]
+query = "?open={folder}/flows/motor-speed.psf"
+
+[open]
+launch = "simplicial"
+folder = "notfound/Furuta Lab"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+press = "Control+O"
+
+[[step]]
+wait = { label = "flows/swing-up.psf" }
+
+[[step]]
+dblclick = { label = "flows/swing-up.psf" }
+
+[[step]]
+sleep = 6
+
+[shots.crop]
+on = { help = "simplicial.dialog.flow-station" }
+pad = 0
+
+[[mark]]
+kind = "number"
+n = 1
+on = { help = "simplicial.dialog.flow-station" }
+place = "top-left"
+dx = 340
+dy = 124
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "Find the station…" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "Open without a station" }
+place = "top"

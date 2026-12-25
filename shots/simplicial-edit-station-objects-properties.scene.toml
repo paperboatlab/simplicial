@@ -1,0 +1,85 @@
+version = 1
+app = "simplicial"
+name = "simplicial-edit-station-objects-properties"
+
+[shots]
+query = "?station=ws://localhost:51302"
+
+[open]
+launch = "simplicial"
+folder = "cartcopy/flows"
+wait = { css = "canvas", nth = 1 }
+
+[[step]]
+sleep = 5
+
+[[step]]
+click = { label = "One page at a time" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Station", in = { label = "Pages" } }
+
+[[step]]
+sleep = 3
+
+[[step]]
+eval = "(()=>{const c=[...document.querySelectorAll('[data-help=\"simplicial.panel.station\"] canvas')].sort((a,b)=>b.clientWidth-a.clientWidth)[0],r=c.getBoundingClientRect();for(let i=0;i<5;i++)c.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-120,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const x=588,y=485,t=document.elementFromPoint(x,y),o={bubbles:true,pointerId:1,button:0,clientX:x,clientY:y};for(const [C,n] of [[PointerEvent,'pointerdown'],[MouseEvent,'mousedown'],[PointerEvent,'pointerup'],[MouseEvent,'mouseup'],[MouseEvent,'click']]) t.dispatchEvent(new C(n,{...o,buttons:n.endsWith('down')?1:0}));})()"
+
+[[step]]
+sleep = 3
+
+[[step]]
+dblclick = { label = "theta0" }
+[[step]]
+press = "Control+a"
+[[step]]
+type = "0.3"
+[[step]]
+press = "Enter"
+[[step]]
+sleep = 3
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='[data-help=\"simplicial.panel.run-controls\"]{display:none !important}'; document.head.appendChild(s);})()"
+
+[shots.crop]
+on = { help = "simplicial.panel.station" }
+pad = 4
+
+[[mark]]
+kind = "number"
+n = 1
+on = { label = "Station view" }
+place = "bottom"
+dx = -44
+dy = 20
+
+[[mark]]
+kind = "number"
+n = 2
+on = { label = "Cart-pole cart-pole-1" }
+place = "right"
+dx = 6
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "theta0" }
+place = "right"
+dx = 205
+
+[[mark]]
+kind = "number"
+n = 4
+on = { text = "Show" }
+place = "right"
+dx = 8

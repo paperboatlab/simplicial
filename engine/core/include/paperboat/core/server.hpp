@@ -69,7 +69,7 @@ json load_json(const std::filesystem::path& path);
 // A station's command line: `--port N` (serve there) and `--run` (run the starter graph on
 // the starter station once, headless and as fast as it can, print every protocol message
 // as one JSON line, and exit: 0 when the run is done, 1 when it failed). `--var name=value`
-// (any number of them) sets a default variable (#36) for that run.
+// (any number of them) sets a default variable (#36) for that run; without --run it is refused.
 struct Options {
   int port = 0;
   bool run = false;

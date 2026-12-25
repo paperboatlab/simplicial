@@ -316,6 +316,7 @@ fs::path hostile(const std::string& name, const std::string& alloc, const std::s
   // pb_plugin_result_slot; a call that sets $strict makes pb_plugin_result and pb_plugin_result_size trap after it
   const std::string wat = R"((module
   (import "paperboat_plugin" "log" (func $log (param i32 i32 i32 i32)))
+  (import "paperboat_plugin" "progress" (func $progress (param f64)))  ;; a plugin released before imports it
   (import "paperboat_plugin" "set_variable" (func $set_variable (param i32 i32 i32 i32) (result i32)))
   (memory (export "memory") 1)
   (data (i32.const 1024) ")" +

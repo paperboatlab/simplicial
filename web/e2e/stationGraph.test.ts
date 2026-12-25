@@ -1,10 +1,11 @@
 // The Station's Graph view as the page is served: a package that asks for the graph, as Articula exports one, opens on
-// its station page, with the graph behind it, out of sight. A new flow, then the Station: the graph fits.
+// its station page, with the graph behind it, out of sight. A new flow, then the Station: the graph fits. With no objects
+// there is no graph, and the page says what draws the scene, if anything does.
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
-import { removeTemp, tempDir } from "./harness.ts";
+import { missing, port, removeTemp, tempDir } from "./harness.ts";
 import { packStation, Services, skip } from "./stationFixture.ts";
 
 /** Where the canvas and its one card are on the screen, and the view's zoom. */
@@ -56,7 +57,7 @@ test("a station's graph fits when it is first seen, and when the window changes 
     web = await sv.server(path.join(tmp, "bench"), env);
     const page = await (await sv.open(tmp)).newPage();
     await page.goto(`http://127.0.0.1:${web}/?open=:tiny.pst`);
-    await page.getByRole("button", { name: "New blank flow" }).click();
+    await page.getByRole("button", { name: "New flow" }).click();
     await page.locator(".pg-flow .react-flow__node").first().waitFor();
     await page.keyboard.press("Alt+1");
     fits(await still(page), "first seen");
@@ -82,6 +83,13 @@ test("a station's graph fits when it is first seen, and when the window changes 
     assert.ok(moved.card.x < fitted.card.x - 40, "the card moved");
     assert.equal(moved.view, fitted.view, "the view after a card was moved");
 
+    // Backspace leaves a picked card there: its object can't be deleted here
+    await page.mouse.click(moved.card.x + moved.card.w / 2, moved.card.y + 12);
+    await page.locator(".pg-station .react-flow__node.selected").waitFor();
+    await page.keyboard.press("Backspace");
+    await page.waitForTimeout(250);
+    assert.equal(await page.locator(".pg-station .react-flow__node").count(), 1, "the card after Backspace");
+
     // the canvas moved by hand: another size of the window leaves the view as it is
     await drag(moved.canvas.x + 200, moved.canvas.y + moved.canvas.h - 120);
     const own = await still(page);
@@ -92,4 +100,28 @@ test("a station's graph fits when it is first seen, and when the window changes 
     await sv.end(`http://127.0.0.1:${web}`, env, tmp);
     removeTemp(tmp);
   }
+});
+
+test("the Graph of a station without objects says whether its code draws anything", { skip: missing }, async (t) => {
+  const tmp = tempDir("no-objects");
+  const sv = new Services();
+  t.after(() => sv.end().then(() => removeTemp(tmp)));
+  const web = await sv.server(tmp, sv.env(tmp));
+  const page = await (await sv.open(tmp)).newPage();
+  const at = await port();
+  let draw = () => {};
+  await page.routeWebSocket(new RegExp(`localhost:${at}`), (socket) => {
+    const send = (message: object) => socket.send(JSON.stringify(message));
+    send({ type: "hello", protocol: "paperboat/0", engine: "rig", station: { view: "graph" }, run: { duration: 10 } });
+    send({ type: "catalog", blocks: [], objects: [], connectors: {} });
+    send({ type: "scene", entities: [] });
+    send({ type: "graph.load", graph: { nodes: [], edges: [] } });
+    send({ type: "variables.load", variables: [] });
+    draw = () => send({ type: "scene", entities: [{ id: "arm", shape: "box", size: [1, 1, 1], pos: [0, 0, 0] }] });
+  });
+  await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${at}`);
+  await page.keyboard.press("Alt+1");
+  await page.getByText("This station has no objects", { exact: true }).waitFor();
+  draw();
+  await page.getByText("No station objects: this station draws its scene from code", { exact: true }).waitFor();
 });

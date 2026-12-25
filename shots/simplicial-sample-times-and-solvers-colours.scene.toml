@@ -1,0 +1,41 @@
+version = 1
+app = "simplicial"
+name = "simplicial-sample-times-and-solvers-colours"
+
+size = [1440, 640]
+
+[shots]
+query = "?open={folder}/digital-motor.psf"
+
+[shots.crop]
+on = { help = "simplicial.panel.flow" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "digital"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { text = "View" }
+
+[[step]]
+sleep = 0.5
+
+[[step]]
+click = { text = "Sample times" }
+
+[[step]]
+sleep = 1.5
+
+[[step]]
+eval = "(()=>{const e=document.querySelector('[data-help=\"simplicial.panel.run-controls\"]'); if(e) e.style.display='none';})()"

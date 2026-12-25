@@ -90,10 +90,8 @@ export function runRouter() {
         case "signal":
         case "signals":
         case "node.state":
-        case "node.progress":
         case "metric":
         case "monitor.state":
-        case "frame":
         case "scene.patch":
         case "series.state":
           return last;

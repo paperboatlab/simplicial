@@ -1,0 +1,76 @@
+version = 1
+app = "simplicial"
+name = "simplicial-write-flow"
+
+[shots]
+query = "?open={folder}/motor-speed.psf"
+
+[shots.crop]
+on = { help = "simplicial.panel.flow" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "unfolded"
+wait = { text = "Transfer function" }
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='.react-flow__minimap{display:none}'; document.head.appendChild(s);})()"
+
+[[step]]
+click = { label = "Fit to view" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { text = "PID" }
+
+[[step]]
+sleep = 0.5
+
+[[step]]
+eval = "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Control',code:'ControlLeft',ctrlKey:true,bubbles:true}))"
+
+[[step]]
+click = { label = "Sum" }
+
+[[step]]
+sleep = 0.5
+
+[[step]]
+eval = "document.dispatchEvent(new KeyboardEvent('keyup',{key:'Control',code:'ControlLeft',bubbles:true}))"
+
+[[step]]
+sleep = 1.5
+
+[[step]]
+eval = "(()=>{const e=document.querySelector('[data-help=\"simplicial.panel.run-controls\"]'); if(e) e.style.display='none';})()"
+
+[[mark]]
+kind = "number"
+n = 1
+on = { label = "Step at 1 s" }
+place = "top"
+dy = -14
+
+[[mark]]
+kind = "number"
+n = 2
+on = { label = "Edge from motor to error" }
+place = "bottom"
+dy = -4
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "anti_windup" }
+place = "left"
+dx = -22
+
+[[mark]]
+kind = "number"
+n = 4
+on = { css = ".selection-dialog" }
+place = "right"
+dx = 20

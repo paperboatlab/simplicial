@@ -1,5 +1,5 @@
-// QA's MotorMSDLumped station (../stations/MotorMSDLumped/domain/), moved to NumericModel by hand exactly as docs/stations.md
-// ("What Articula's generator changes") says the generator will emit it (#258): the same equations, on arrays.
+// QA's MotorMSDLumped station (../stations/MotorMSDLumped/domain/), moved to NumericModel by hand
+// (docs/reference/cpp-api.md), the way Articula's generator will emit it (#258): the same equations, on arrays.
 
 #include "numbers/numbers.hpp"
 

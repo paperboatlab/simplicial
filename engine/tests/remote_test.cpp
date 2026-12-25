@@ -18,8 +18,10 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <iostream>
 #include <iterator>
 #include <regex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <fcntl.h>
@@ -36,7 +38,9 @@
 
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/remote.hpp"
+#include "paperboat/core/run.hpp"
 #include "paperboat/core/station_manager.hpp"
+#include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "page_post.hpp"
 
@@ -460,11 +464,17 @@ TEST_CASE("a package change: the toolkits it changed, by whom; any other change 
       {"packages", {{{"name", "control"}, {"version", "0.3.1"}, {"was", "0.3.0"}}}}};
   const auto c = toolkit_change(changed, {"toolkit"});
   REQUIRE(c);
-  CHECK(*c == json{{"added", {{{"name", "control"}, {"version", "0.3.1"}}}},
+  CHECK(*c == json{{"added", {{{"kind", "toolkit"}, {"name", "control"}, {"version", "0.3.1"}}}},
                    {"removed", json::array()},
                    {"package", {{"name", "control"}, {"version", "0.3.1"}, {"was", "0.3.0"}}},
                    {"from", "launcher"}});
   CHECK_FALSE(toolkit_change(changed, {"modelica-library"}));  // no kind of ours
+  // a package's subsystems are no toolkit: the page tells the two apart by their kind
+  json subsystems = changed;
+  subsystems["added"][1]["kind"] = "subsystem-library";
+  const auto s = toolkit_change(subsystems, {"toolkit", "subsystem-library"});
+  REQUIRE(s);
+  CHECK((*s)["added"] == json::array({{{"kind", "subsystem-library"}, {"name", "control"}, {"version", "0.3.1"}}}));
   json julia_only = changed;
   julia_only["added"].erase(1);
   CHECK_FALSE(toolkit_change(julia_only, {"toolkit"}));  // its kinds name toolkit, but none came or went
@@ -1029,7 +1039,7 @@ TEST_CASE(
   std::lock_guard l(m);
   CHECK(told == std::vector<json>{json::object({{"event", "list.changed"}})});
   REQUIRE(got.size() == 1);
-  CHECK(got[0]["added"] == json{{{"name", "mpc"}, {"version", "0.1.2"}}});
+  CHECK(got[0]["added"] == json{{{"kind", "toolkit"}, {"name", "mpc"}, {"version", "0.1.2"}}});
   CHECK(got[0]["from"] == "terminal");
   fs::remove_all(dir);
 }
@@ -1225,7 +1235,7 @@ TEST_CASE("a station's start says that its file is loading, and for how long (#6
 }
 
 // A paperboatd and a runtime of the test's own, which says it runs in a container: a block and a station object with a
-// "file" param each. What is asked to be made is kept.
+// "file" param each, or the `types` given. What is asked to be made is kept, and every read() gives `reading`.
 struct ContainerRuntime {
   fs::path dir;
   std::string before;
@@ -1235,7 +1245,7 @@ struct ContainerRuntime {
   json made = json::array();
   std::jthread leases, code;
 
-  explicit ContainerRuntime(const std::string& backend)
+  explicit ContainerRuntime(const std::string& backend, const json& types = {}, const json& reading = {})
       : dir(fs::canonical(fs::temp_directory_path()) / ("simplicial-in-" + backend + std::to_string(::getpid()))) {
     fs::create_directories(dir / "station" / "data");
     if (const char* had = std::getenv("PAPERBOAT_RUNTIME_DIR")) before = had;
@@ -1252,20 +1262,25 @@ struct ContainerRuntime {
         (void)::send(daemon, line.data(), line.size(), 0);
       }
     });
-    code = std::jthread([this] {
+    code = std::jthread([this, types, reading] {
       station = ::accept(runtime, nullptr, nullptr);
       frame({{"type", "hello"}, {"runtime", {{"version", "0"}}}});
       const json file =
           json::array({{{"id", "file"}, {"type", "file"}, {"default", ""}}, {{"id", "gain"}, {"default", 1}}});
-      const json types = json::array({{{"name", "table"}, {"definition", {{"params", file}, {"outputs", {"y"}}}}},
-                                      {{"name", "arm"}, {"definition", {{"base", "object"}, {"props", file}}}}});
+      const json loaded =
+          !types.is_null() ? types
+                           : json::array({{{"name", "table"}, {"definition", {{"params", file}, {"outputs", {"y"}}}}},
+                                          {{"name", "arm"}, {"definition", {{"base", "object"}, {"props", file}}}}});
       unsigned char len[4];
       while (::recv(station, len, 4, MSG_WAITALL) == 4) {
         std::string text(std::size_t{len[0]} | std::size_t{len[1]} << 8 | std::size_t{len[2]} << 16, '\0');
         if (::recv(station, text.data(), text.size(), MSG_WAITALL) != static_cast<ssize_t>(text.size())) return;
         const json asked = json::parse(text);
         json result = json::object();
-        if (asked["op"] == "load") result["types"] = types;
+        if (asked["op"] == "load") result["types"] = loaded;
+        const json method = asked["op"] == "call" ? asked["args"]["method"] : json();
+        if (method == "initial" || method == "derivatives") result = json::array({0.0});
+        if (method == "read") result = reading;
         if (asked["op"] == "new") {
           const std::lock_guard lock(mutex);
           made.push_back(asked["args"]);
@@ -1415,3 +1430,80 @@ TEST_CASE("a station started from a terminal waits as long as its file takes (#6
   silent.check_stopped();
 }
 #endif
+
+// A paperboatd of the test's own that is slow to answer, and whose runtime ends before it listens.
+TEST_CASE("a runtime slow to start says what is waited for, and one that has ended says why at once", "[remote]") {
+  const fs::path dir = fs::temp_directory_path() / ("simplicial-dead-" + std::to_string(::getpid()));
+  fs::create_directories(dir);
+  const char* had = std::getenv("PAPERBOAT_RUNTIME_DIR");
+  const std::string before = had ? had : "";
+  ::setenv("PAPERBOAT_RUNTIME_DIR", dir.c_str(), 1);
+  const int control = SilentRuntime::listen_at(dir / "control.sock");
+  std::ostringstream said;
+  {
+    std::jthread fake([&] {
+      const int daemon = ::accept(control, nullptr, nullptr);  // the lease's; who hears events gets no answer
+      char in[4096];
+      for (ssize_t n = 0; (n = ::recv(daemon, in, sizeof in, 0)) > 0;) {
+        const json asked = json::parse(in, in + n, nullptr, false);
+        const std::string op = asked.value("op", "");
+        json result = json::object();
+        if (op == "acquire") {
+          std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+          result = {{"ipc", dir.string()}, {"id", "l1"}, {"backend", "podman"}};
+        }
+        if (op == "ps")
+          result = json::array({{{"id", "l1"}, {"state", "failed"}, {"error", "python@3.12 exited with code 1"}}});
+        if (op == "logs") result = {{"text", "Traceback:\nboom: no module named numpy\n"}};
+        const std::string line = json{{"id", asked.value("id", 0)}, {"ok", true}, {"result", result}}.dump() + "\n";
+        (void)::send(daemon, line.data(), line.size(), 0);
+      }
+      ::close(daemon);
+    });
+    struct Cerr {  // what the start says at a terminal, kept
+      std::streambuf* was;
+      explicit Cerr(std::ostream& to) : was(std::cerr.rdbuf(to.rdbuf())) {}
+      ~Cerr() { std::cerr.rdbuf(was); }
+    };
+    const auto began = std::chrono::steady_clock::now();
+    {
+      const Cerr heard(said);
+      CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", dir, "station.py"); }(),
+                        "the python runtime didn't start: python@3.12 exited with code 1: boom: no module named numpy");
+    }
+    CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds(30));
+    ::shutdown(control, SHUT_RDWR);
+  }
+  CHECK_THAT(said.str(), ContainsSubstring("waiting for the python runtime: Paperboat is starting it\n"));
+  ::close(control);
+  if (before.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");
+  else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
+  fs::remove_all(dir);
+}
+
+TEST_CASE("a name from a Python station object's read() that its block doesn't have is refused", "[remote]") {
+  const auto [base, type] = GENERATE(table<std::string, std::string>({{"object", "cart"}, {"model", "mass"}}));
+  const json block = {{"outputs", {"x", "v"}}};
+  const json types = json::array({{{"name", type}, {"definition", {{"base", base}, {"block", block}}}}});
+  ContainerRuntime fake("native", types, {{"x", 1.0}, {"vel", 0.0}});
+  core::RemoteRuntime python("python", fake.dir / "station", "station.py");
+  auto registry = paperboat::toolkit::builtins();
+  python.register_types(registry, "lab");
+
+  const std::string refused = type + " gives \"vel\", an output that its definition doesn't have (v?)";
+  CHECK_THROWS_WITH(registry.find_object("lab/" + type)->make({})->read(), refused);
+
+  // one that no block of the flow is linked to is read as the run ends: the run fails, and says why
+  const auto catalog =
+      paperboat::toolkit::load_descriptor("domain = \"lab\"\nimport = [\"base\", \"lab\"]\n", registry);
+  const core::Station station{.engine = "test", .catalog = &catalog, .run = {.duration = 0.1, .real_time = false}};
+  const json objects = {{"objects", json::array({{{"id", "one"}, {"type", type}}})}};
+  std::vector<std::string> errors;
+  const auto status = core::run("r", {{"nodes", json::array()}, {"edges", json::array()}}, objects, station,
+                                [&](const json& m) {
+                                  if (m.value("level", "") == "error") errors.push_back(m.value("text", ""));
+                                },
+                                nullptr, {});
+  CHECK(status == "failed");
+  CHECK(errors == std::vector<std::string>{"one: " + refused});
+}

@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <new>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -166,62 +167,6 @@ void validate_vector_outputs(const Node& node, const toolkit::Values& values) {
   }
 }
 
-// A frame (Context::frame) as its message's fields, or why it can't be sent.
-bool is_finite_point(const std::array<double, 2>& p) { return std::isfinite(p[0]) && std::isfinite(p[1]); }
-
-std::variant<json, std::string> frame_fields(const toolkit::Frame& frame) {
-  static const std::set<std::string, std::less<>> kinds = {"line", "poly", "circle", "text"};
-  static const std::set<std::string, std::less<>> strokes = {"", "ink", "muted", "signal", "danger"};
-  static const std::set<std::string, std::less<>> fills = {"", "none", "ink", "raised", "sunken", "signal"};
-  json out = json::object();
-  if (frame.view) {
-    const auto& v = *frame.view;
-    if (!std::ranges::all_of(v, [](double x) { return std::isfinite(x); }) || v[2] <= v[0] || v[3] <= v[1])
-      return std::string("its view isn't [xmin, ymin, xmax, ymax]");
-    out["view"] = v;
-  }
-  if (frame.shapes.size() > static_cast<std::size_t>(toolkit::kFrameMaxShapes))
-    return "more than " + toolkit::integer_text(toolkit::kFrameMaxShapes) + " shapes";
-  if (!frame.shapes.empty()) {
-    json shapes = json::array();
-    for (const auto& shape : frame.shapes) {
-      if (!kinds.contains(shape.t)) return "no shape \"" + shape.t + "\" (line, poly, circle, text)";
-      if (!strokes.contains(shape.stroke)) return "no stroke \"" + shape.stroke + "\" (ink, muted, signal, danger)";
-      if (!fills.contains(shape.fill)) return "no fill \"" + shape.fill + "\" (none, ink, raised, sunken, signal)";
-      const std::size_t least = shape.t == "line" || shape.t == "poly" ? 2 : 1;
-      if (shape.p.size() < least)
-        return "a " + shape.t + " needs " + toolkit::integer_text(least) + (least == 1 ? " point" : " points");
-      if (!std::ranges::all_of(shape.p, is_finite_point)) return "a " + shape.t + "'s point isn't finite";
-      json item = {{"t", shape.t}, {"p", shape.p}};
-      if (shape.t == "circle") {
-        if (!std::isfinite(shape.r) || shape.r < 0) return std::string("a circle's radius isn't 0 or more");
-        item["r"] = shape.r;
-      }
-      if (shape.t == "text") item["s"] = shape.s;
-      if (!shape.stroke.empty()) item["stroke"] = shape.stroke;
-      if (!shape.fill.empty()) item["fill"] = shape.fill;
-      shapes.push_back(std::move(item));
-    }
-    out["shapes"] = std::move(shapes);
-  }
-  if (frame.field) {
-    const auto& f = *frame.field;
-    if (f.w <= 0 || f.h <= 0 || static_cast<long long>(f.w) * f.h > toolkit::kFrameMaxCells)
-      return "its field isn't 1 to " + toolkit::integer_text(toolkit::kFrameMaxCells) + " cells";
-    if (f.v.size() != static_cast<std::size_t>(f.w) * static_cast<std::size_t>(f.h))
-      return "its field has " + toolkit::integer_text(f.v.size()) + " values for " + toolkit::integer_text(f.w) +
-             " × " + toolkit::integer_text(f.h) + " cells";
-    json values = json::array();
-    for (double x : f.v) values.push_back(std::isfinite(x) ? json(x) : json());  // no value: null
-    json field = {{"w", f.w}, {"h", f.h}, {"v", std::move(values)}};
-    if (f.min && std::isfinite(*f.min)) field["min"] = *f.min;
-    if (f.max && std::isfinite(*f.max)) field["max"] = *f.max;
-    out["field"] = std::move(field);
-  }
-  if (!out.contains("shapes") && !out.contains("field")) return std::string("it has neither shapes nor a field");
-  return out;
-}
-
 }  // namespace
 
 Calling::Calling(toolkit::Context& ctx, std::string_view node, std::string& failed) : ctx_(ctx), failed_(failed) {
@@ -258,16 +203,6 @@ Run::Run(std::string id, const Station& spec, RunSettings settings, Emit emit, K
     emit_(msg);
   };
   ctx_.log_fn = &log_;
-  progress_ = [this](std::string_view node, double fraction) {
-    if (node.empty() || !std::isfinite(fraction)) return;
-    fraction = std::clamp(fraction, 0.0, 1.0);
-    const auto now = std::chrono::steady_clock::now();
-    auto last = progress_sent_.find(node);
-    if (last != progress_sent_.end() && fraction < 1 && now - last->second < std::chrono::milliseconds(50)) return;
-    progress_sent_.insert_or_assign(std::string(node), now);
-    emit_({{"type", "node.progress"}, {"node", node}, {"fraction", fraction}});
-  };
-  ctx_.progress_fn = &progress_;
   set_variable_ = [this](std::string_view name, const toolkit::Value& value) {
     if (recording_) recording_->set_variable = true;
     return set_variable(name, value);
@@ -285,8 +220,6 @@ Run::Run(std::string id, const Station& spec, RunSettings settings, Emit emit, K
     monitor_state(node, state, value, port);
   };
   ctx_.monitor_state_fn = &monitor_state_;
-  frame_ = [this](std::string_view node, const toolkit::Frame& frame) { frame_of(node, frame); };
-  ctx_.frame_fn = &frame_;
 }
 
 bool Run::start(const json& graph_given, const json& station_given, const json& variables,
@@ -295,7 +228,9 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
   pace_t_ = 0;
   paced_ = true;
   last_lag_warn_ = pace_wall_ - std::chrono::seconds(2);  // the first lag warns at once
-  emit_({{"type", "run.started"}, {"run", id_}});
+  json started = {{"type", "run.started"}, {"run", id_}};
+  if (settings_.mode == RunSettings::Mode::Clock) started["duration"] = settings_.duration;
+  emit_(started);
   json graph_json, station_json;
   try {  // variables first (#36): blocks and objects get the values they stand for
     vars_ = toolkit::Variables(variables);
@@ -482,7 +417,9 @@ std::string Run::end(const std::exception& error) {
   // the block at fault: a Calling's, else the one a hot path's call left named when it threw (#258)
   const std::string at = failed_.empty() ? std::string(ctx_.node) : failed_;
   ctx_.node = {};
-  if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
+  if (dynamic_cast<const std::bad_alloc*>(&error))  // the run as a whole keeps too much: no block is at fault
+    fail("", std::string(kOutOfMemory));
+  else if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
     fail(err->node.empty() ? at : err->node, err->what());
   else  // a block found its inputs unusable, or failed: the run fails, never the station
     fail(at, error.what());
@@ -499,8 +436,8 @@ void Run::fail(const std::string& node, const std::string& text) {
   emit_(msg);
 }
 
-std::string Run::finish(const std::string& status) {
-  flush_frames(true);  // a block's last picture, sent before the run ends
+std::string Run::finish(const std::string& as) {
+  std::string status = as;
   end_recordings();  // and the samples a To series with a limit kept, done or not
   if (status == "done" && cache_ && evaluated_) {  // what the graph no longer has needn't be kept
     std::set<std::string, std::less<>> ids;
@@ -510,9 +447,15 @@ std::string Run::finish(const std::string& status) {
   if (status == "done") {
     if (state_)
       if (auto summary = state_->summary()) emit_(log_msg("info", *summary));
-    for (const auto& item : objects_)
-      if (auto values = format_values(item.instance->read()); !values.empty())
-        emit_(log_msg("info", item.id + ": " + values));
+    for (const auto& item : objects_) {
+      try {
+        if (auto values = format_values(item.instance->read()); !values.empty())
+          emit_(log_msg("info", item.id + ": " + values));
+      } catch (const std::exception& err) {  // a read() that gives what its definition doesn't have, in no flow
+        fail(item.id, err.what());
+        status = "failed";
+      }
+    }
     if (settings_.duration > 0) emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", 1.0}});
   }
   json done = {{"type", "run.finished"}, {"run", id_}, {"status", status}, {"keys", keys_looked_at_}};
@@ -571,42 +514,6 @@ void Run::monitor_state(std::string_view node, toolkit::MonitorState state, doub
   if (std::isfinite(value)) msg["v"] = value;
   if (!port.empty()) msg["port"] = port;
   send_event(std::move(msg));
-}
-
-void Run::frame_of(std::string_view node, const toolkit::Frame& frame) {
-  if (node.empty()) return;
-  auto fields = frame_fields(frame);
-  if (const auto* why = std::get_if<std::string>(&fields))
-    return warn_once(node, "frame:" + *why, "frame not shown: " + *why);
-  json msg = {{"type", "frame"}, {"node", node}, {"t", sample_time(ctx_.t)}};
-  msg.update(std::get<json>(fields));
-  if (recording_ && node == recording_->node) {  // what a reused block shows again: its last picture
-    std::erase_if(recording_->events, [](const json& m) { return m["type"] == "frame"; });
-    recording_->events.push_back(msg);
-  }
-  const auto now = std::chrono::steady_clock::now();
-  const auto last = frame_sent_.find(node);
-  if (last != frame_sent_.end() && now - last->second < std::chrono::milliseconds(50)) {
-    frames_.insert_or_assign(std::string(node), std::move(msg));  // the latest waits for the next flush
-    return;
-  }
-  frame_sent_.insert_or_assign(std::string(node), now);
-  frames_.erase(std::string(node));
-  emit_(msg);
-}
-
-void Run::flush_frames(bool all) {
-  const auto now = std::chrono::steady_clock::now();
-  for (auto it = frames_.begin(); it != frames_.end();) {
-    auto& sent = frame_sent_[it->first];
-    if (!all && now - sent < std::chrono::milliseconds(50)) {
-      ++it;
-      continue;
-    }
-    sent = now;
-    emit_(it->second);
-    it = frames_.erase(it);
-  }
 }
 
 void Run::at_time(double t) {
@@ -1092,8 +999,8 @@ void Run::apply_variables(const json& next) {
         if (found == g_.nodes.end() || !n.contains("params") || !n["params"].is_object()) continue;
         Node& node = found->second;
         for (const auto& [param, given] : n["params"].items()) {
-          const auto def = std::ranges::find(node.entry->def.params, param, &toolkit::ParamDef::id);
-          if (!toolkit::is_reference(given) || def == node.entry->def.params.end() || !def->is_number()) continue;
+          const auto def = std::ranges::find(node.def.params, param, &toolkit::ParamDef::id);
+          if (!toolkit::is_reference(given) || def == node.def.params.end() || !def->is_number()) continue;
           const json value = now.value_for(given, *def, node.id);
           if (value != vars_.value_for(given, *def, node.id))
             change_param(node, *def, value.is_boolean() ? (value.get<bool>() ? 1.0 : 0.0) : value.get<double>());
@@ -1260,6 +1167,15 @@ void Run::plan() {
   ++outputs_shape_;
 }
 
+// How many numbers a node reads and gives: its ports, and for a numeric Model also those its object declares and this
+// block doesn't have, after them (graph.cpp's ids_of).
+static std::size_t inputs_read(const Node& n) {
+  return n.numeric_model ? n.numeric_model->input_ids().size() : n.def.inputs.size();
+}
+static std::size_t outputs_given(const Node& n) {
+  return n.numeric_model ? n.numeric_model->output_ids().size() : n.def.outputs.size();
+}
+
 // The pass on slots (#258, E1b). In a clock run without a Step flow, every numeric block's and numeric Model's
 // outputs live in one buffer of doubles: a numeric block reads its inputs there by index (in place when they are one
 // run of slots) and writes its outputs there, with no map, variant or copy per call; a reader of Values (a monitor,
@@ -1269,6 +1185,9 @@ void Run::plan() {
 void Run::plan_slots() {
   slots_.assign(1, 0.0);
   std::size_t widest = 0;
+  for (const auto& item : objects_)  // one that no block is linked to reads zeros too (#864)
+    if (const auto* m = dynamic_cast<const toolkit::NumericModel*>(item.instance.get()))
+      widest = std::max(widest, m->input_ids().size());
   for (auto& [id, n] : g_.nodes) {
     n.out_slot = 0;
     n.written = n.in_slotted = n.in_ready = false;
@@ -1281,7 +1200,6 @@ void Run::plan_slots() {
       w.source_slot = 0;
     }
     widest = std::max(widest, n.def.inputs.size());
-    if (n.numeric_model) widest = std::max(widest, n.numeric_model->input_ids().size());
   }
   zeros_.assign(widest, 0.0);
   if (settings_.mode != RunSettings::Mode::Clock || g_.has_steps || !g_.stories.empty()) return;
@@ -1291,7 +1209,7 @@ void Run::plan_slots() {
   for (auto& [id, n] : g_.nodes)
     if (numeric(n)) {
       n.out_slot = static_cast<std::uint32_t>(slots_.size());
-      slots_.resize(slots_.size() + n.def.outputs.size(), 0.0);
+      slots_.resize(slots_.size() + outputs_given(n), 0.0);
       n.mirror = !n.def.instrument.empty();  // a block with an instrument samples its first output from `out`
     }
   for (auto& [id, n] : g_.nodes) {
@@ -1317,8 +1235,8 @@ void Run::plan_slots() {
     n.in_slotted = true;
     n.in_slots.assign(n.def.inputs.size(), 0);
     for (const auto& w : n.wired) n.in_slots[w.index] = w.source_slot;
-    n.x.assign(n.def.inputs.size(), 0.0);
-    bool run = !n.in_slots.empty() && n.in_slots.front() != 0;
+    n.x.assign(inputs_read(n), 0.0);
+    bool run = !n.in_slots.empty() && n.in_slots.front() != 0 && n.x.size() == n.in_slots.size();
     for (std::size_t i = 1; run && i < n.in_slots.size(); ++i) run = n.in_slots[i] == n.in_slots.front() + i;
     n.in_run = run ? n.in_slots.front() : 0;
   }
@@ -1378,7 +1296,7 @@ Run::Numbers Run::numbers_in(const Node& node) {
     for (std::size_t i = 0; i < n; ++i) node.x[i] = slots_[node.in_slots[i]];
     return {node.x, node.in_mask};
   }
-  node.x.assign(n, 0.0);
+  node.x.assign(inputs_read(node), 0.0);
   std::uint64_t wired = 0;
   bool ready = node.in_slotted;
   for (const auto& w : node.wired) {
@@ -1416,7 +1334,7 @@ std::span<const double> Run::model_inputs(const Continuous& c) {
 }
 
 std::span<double> Run::numbers_out(Node& node) {
-  const std::size_t n = node.def.outputs.size();
+  const std::size_t n = outputs_given(node);
   if (!node.out_slot) {
     node.y.assign(n, 0.0);
     return node.y;
@@ -1873,8 +1791,7 @@ void Run::give_outputs(Node& node) {
     set_outputs(*node.out, std::move(out));
   } else if (node.numeric_model) {  // the same as arrays (#258): u read only with feedthrough, else all 0
     const auto& m = *node.numeric_model;
-    const auto u =
-        m.feedthrough() ? numbers_in(node).x : std::span<const double>(zeros_.data(), node.def.inputs.size());
+    const auto u = m.feedthrough() ? numbers_in(node).x : std::span<const double>(zeros_.data(), m.input_ids().size());
     const auto y = numbers_out(node);
     m.outputs_into(ctx_.t, m.x(), u, y);
     put_numbers(node, y);
@@ -2076,7 +1993,7 @@ Samples Run::evaluate(const std::string& id) {
     node.block = std::make_unique<Reused>(hit);
     node_state(id, "cached");  // with no running before it: it isn't called
     for (const auto& [level, text] : hit->logs) log_(id, level, text);
-    for (const auto& event : hit->events) {  // its metrics, monitor states and picture, as when it ran
+    for (const auto& event : hit->events) {  // its metrics and monitor states, as when it ran
       if (event["type"] == "monitor.state")
         monitor_said_.insert_or_assign(id + "\n" + event.value("port", std::string{}),
                                        event["state"].get<std::string>());
@@ -2108,7 +2025,6 @@ Samples Run::evaluate(const std::string& id) {
                        .logs = recorded->logs,
                        .events = recorded->events});
   }
-  flush_frames(true);  // its last picture before it is done
   node_state(id, "done");
   return samples;
 }
@@ -2622,7 +2538,6 @@ void Run::frame(const Samples& samples, std::optional<double> progress) {
   emit_samples(samples);
   for (const auto& [node, list] : story_samples_) emit_samples(list);
   story_samples_.clear();
-  flush_frames(false);
   // what the objects, the domain and the blocks draw, as JSON only when there is any (#258): most flows draw nothing
   frame_entities_.clear();
   entities_of(objects_, frame_entities_);

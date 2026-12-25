@@ -1,0 +1,57 @@
+version = 1
+app = "simplicial"
+name = "simplicial-add-and-wire-blocks-library"
+# corners 14
+
+[shots]
+query = "?open={folder}/motor-open-loop.psf"
+
+[shots.crop]
+on = { css = "[role=dialog]" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "openloop"
+wait = { text = "Transfer function" }
+
+[[step]]
+click = { text = "Add block" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+type = "minimum"
+
+[[step]]
+sleep = 1.5
+
+[[step]]
+press = "ArrowRight"
+
+[[step]]
+sleep = 1
+
+[[mark]]
+kind = "number"
+n = 1
+on = { text = "Built in" }
+place = "top-left"
+dx = 66
+dy = 8
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = ".tk-search" }
+place = "right"
+dx = -110
+
+[[mark]]
+kind = "number"
+n = 3
+on = { css = ".tk-block", nth = 2 }
+place = "top-right"
+dx = -4
+dy = 4

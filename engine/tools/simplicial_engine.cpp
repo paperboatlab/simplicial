@@ -108,7 +108,8 @@ Start and stop (Paperboat and stations):
                                --clean         Clean the build directory first
                                --time          Print build and startup timing
                                --verbose       Verbose build output
-                               --var <key=val> Set a default variable value
+                               --run           Run its starter flow once, headless, and end
+                               --var <key=val> With --run: set a default variable for that run
                                --record <dir>  Keep the run as <dir>/record.json (#277)
   stop [target | --all]      Without a target: Paperboat. Otherwise a station (port, name or folder).
                              --all stops every running station.
@@ -124,7 +125,7 @@ Start and stop (Paperboat and stations):
                              its variables, or its station's, for this run; --results writes
                              its results file (.pbr): every sample, and what made the run. It prints how
                              the run ended and where the file is; --verbose also prints every message
-  host <path> [--port <N>] [--run] [--psf <file>] [--var <key=val>]
+  host <path> [--port <N>] [--psf <file>] [--run [--var <key=val>]]
                              Serve a Julia or Python station, its code in a runtime from paperboatd
                              (what run starts for one)
 
@@ -169,9 +170,8 @@ Toolkits:
 Verification & Packaging:
   check [path] [--fast] [--json | --json-stream]
                              4-stage verification (manifest, catalog, smoke, golden)
-  pack [path] [--out <pkg>] [--bundle-deps] [--json-stream]
-                             Package station into .pst archive (lockfiles, not environments;
-                             --bundle-deps adds Python wheels/ or the Julia .julia/ depot)
+  pack [path] [--out <pkg>] [--json-stream]
+                             Package station into .pst archive (lockfiles, not environments)
   unpack <pkg> [--dir <dir>] [--json-stream]
                              Unpack and verify .pst archive
                              --json-stream prints one JSON event per line as work goes
@@ -192,7 +192,8 @@ Updating:
 
 Dependencies:
   deps install [path]        Where a station's packages go: a Python or Julia station's are yours,
-                             in every folder (paperboat package add <runtime> <package>).
+                             in every folder (paperboat addon add python-package <package>;
+                             julia-package for Julia).
                              C++ dependencies stay with CMake/toolkits.
 
 Paperboat CLI & Launcher:
@@ -237,7 +238,7 @@ int cmd_deps(const std::vector<std::string_view>& args) {
     // The packages are the user's, in every folder (Paperboat's user scope only), not beside the station.
     const std::string runtime = kind == core::StationKind::Python ? "python" : "julia";
     std::cout << "  a " << runtime << " station's packages are yours, in every folder: add each with\n"
-              << "    paperboat package add " << runtime << " <package>\n";
+              << "    paperboat addon add " << runtime << "-package <package>\n";
     return 0;
   }
   if (kind == core::StationKind::Cpp) {
@@ -526,7 +527,7 @@ bool take_port(std::string_view text, int& out) {
 int cmd_host(const std::vector<std::string_view>& args) {
   if (args.empty() || args[0].starts_with("-")) {
     std::cerr
-        << "error: usage: simplicial host <station folder> [--port N] [--run] [--catalog] [--psf P] [--var k=v]\n";
+        << "error: usage: simplicial host <station folder> [--port N] [--catalog] [--psf P] [--run [--var k=v]]\n";
     return 2;
   }
   std::vector<std::string> owned = {platform::exe_path().string()};
@@ -597,6 +598,11 @@ int cmd_run(const std::vector<std::string_view>& args) {
 
   if (!opts.results.empty() && !opts.run) {
     std::cerr << "error: --results needs a run that ends: run <flow.psf> --results <file>, or --run\n";
+    return 2;
+  }
+  if (!opts.vars.empty() && !opts.run) {
+    std::cerr << "error: --var needs a run that ends: run <flow.psf> --var <name>=<value>, or --run. In a station that "
+                 "stays, set the value in Variables, on its page\n";
     return 2;
   }
   if (path.empty() && core::StationManager::detect_station_kind(fs::current_path()) == core::StationKind::Unknown) {
@@ -856,6 +862,9 @@ std::string describe(const fs::path& dir) {
   return line;
 }
 
+// A column of a table gets as wide as its longest entry and two spaces, so none runs into the next.
+void widen(int& column, std::string_view entry) { column = std::max(column, static_cast<int>(entry.size()) + 2); }
+
 int cmd_stations(const std::vector<std::string_view>& args) {
   bool json_out = false;
   for (auto a : args) {
@@ -878,7 +887,9 @@ int cmd_stations(const std::vector<std::string_view>& args) {
     order.push_back(name);
     found[name] = {
         {"name", name},
-        {"language", kind == core::StationKind::Cpp ? "cpp" : "python"},
+        {"language", kind == core::StationKind::Python  ? "python"
+                     : kind == core::StationKind::Julia ? "julia"
+                                                        : "cpp"},
         {"port", manifest.has_manifest && manifest.port > 0 ? manifest.port : fallback_port},
         {"dir", dir.string()},
         {"description", name == "scratchpad" ? "Standard toolkits with no domain (Flow & Board)" : describe(dir)},
@@ -902,7 +913,11 @@ int cmd_stations(const std::vector<std::string_view>& args) {
   for (const auto& dir : core::StationManager::toolkit_examples(root)) add(dir, "toolkit", 51301);
   std::error_code ec;
   for (const auto& entry : fs::directory_iterator(core::StationManager::user_stations_dir(), ec)) {
-    if (entry.is_directory()) add(entry.path(), "installed", 51301);
+    if (!entry.is_directory()) continue;
+    // of several unpacked stations of one name, the one the name means
+    const auto m = core::StationManager::load_manifest(entry.path());
+    const auto named = core::hubs::installed_named(m.name);
+    add(named.empty() ? entry.path() : named.front().at, "installed", 51301);
   }
 
   if (json_out) {
@@ -915,12 +930,14 @@ int cmd_stations(const std::vector<std::string_view>& args) {
     std::cout << "No stations found. Open an example (paperboat example list) or unpack a .pst.\n";
     return 0;
   }
-  std::cout << std::left << std::setw(20) << "NAME" << std::setw(9) << "TYPE" << std::setw(7) << "PORT"
+  int column = 20;
+  for (const auto& name : order) widen(column, name);
+  std::cout << std::left << std::setw(column) << "NAME" << std::setw(9) << "TYPE" << std::setw(7) << "PORT"
             << "DESCRIPTION\n";
   for (const auto& name : order) {
     const auto& b = found[name];
-    std::cout << std::left << std::setw(20) << name << std::setw(9) << b["language"].get<std::string>() << std::setw(7)
-              << b["port"].get<int>() << b["description"].get<std::string>() << '\n';
+    std::cout << std::left << std::setw(column) << name << std::setw(9) << b["language"].get<std::string>()
+              << std::setw(7) << b["port"].get<int>() << b["description"].get<std::string>() << '\n';
   }
   return 0;
 }
@@ -991,11 +1008,16 @@ int cmd_list(const std::vector<std::string_view>& args) {
     return 0;
   }
 
-  std::cout << std::left << std::setw(9) << "KIND" << std::setw(7) << "PORT" << std::setw(8) << "PID" << std::setw(22)
-            << "NAME" << std::setw(28) << "DETAIL" << "URL\n";
+  int name = 22, detail = 28;
+  for (const auto& it : items) {
+    widen(name, it.name);
+    widen(detail, it.detail);
+  }
+  std::cout << std::left << std::setw(9) << "KIND" << std::setw(7) << "PORT" << std::setw(8) << "PID" << std::setw(name)
+            << "NAME" << std::setw(detail) << "DETAIL" << "URL\n";
   for (const auto& it : items) {
     std::cout << std::left << std::setw(9) << it.kind << std::setw(7) << it.port << std::setw(8) << it.pid
-              << std::setw(22) << it.name << std::setw(28) << it.detail << it.url << '\n';
+              << std::setw(name) << it.name << std::setw(detail) << it.detail << it.url << '\n';
   }
   return 0;
 }
@@ -1022,13 +1044,18 @@ int cmd_status(const std::vector<std::string_view>& args) {
               << " `simplicial start <station>` starts one.\n";
     return 0;
   }
-  std::cout << std::left << std::setw(10) << "STATE" << std::setw(22) << "STAGE" << std::setw(7) << "PORT"
-            << std::setw(24) << "NAME" << "ELAPSED\n";
+  int stage = 22, name = 24;
+  for (const auto& b : list) {
+    widen(stage, b.value("stage", "-"));
+    widen(name, b.value("name", ""));
+  }
+  std::cout << std::left << std::setw(10) << "STATE" << std::setw(stage) << "STAGE" << std::setw(7) << "PORT"
+            << std::setw(name) << "NAME" << "ELAPSED\n";
   for (const auto& b : list) {
     std::ostringstream elapsed;
     if (b.contains("elapsed")) elapsed << std::fixed << std::setprecision(1) << b["elapsed"].get<double>() << " s";
-    std::cout << std::left << std::setw(10) << b.value("state", "") << std::setw(22) << b.value("stage", "-")
-              << std::setw(7) << b.value("port", 0) << std::setw(24) << b.value("name", "") << elapsed.str() << '\n';
+    std::cout << std::left << std::setw(10) << b.value("state", "") << std::setw(stage) << b.value("stage", "-")
+              << std::setw(7) << b.value("port", 0) << std::setw(name) << b.value("name", "") << elapsed.str() << '\n';
     if (b.contains("error")) std::cout << "  " << b["error"].get<std::string>() << '\n';
   }
   return 0;
@@ -1519,23 +1546,19 @@ int cmd_pack(const std::vector<std::string_view>& args) {
   std::string out_path;
 
   bool stream = false;
-  bool bundle_deps = false;
   for (std::size_t i = 0; i < args.size(); ++i) {
     auto a = args[i];
     if (a == "--out" && i + 1 < args.size()) {
       out_path = std::string(args[++i]);
     } else if (a == "--json-stream") {
       stream = true;
-    } else if (a == "--bundle-deps") {
-      bundle_deps = true;
     } else if (!a.starts_with("-") && path.empty()) {
       path = std::string(a);
     }
   }
 
   if (stream) {
-    auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, progress_events(), bundle_deps,
-                                                  say_on_stderr);
+    auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, progress_events(), say_on_stderr);
     emit({{"event", "result"},
           {"ok", res.ok},
           {"package", res.package_path.string()},
@@ -1551,7 +1574,7 @@ int cmd_pack(const std::vector<std::string_view>& args) {
   }
 
   std::cout << "==> Packing station " << (path.empty() ? "." : path) << "…\n";
-  auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, {}, bundle_deps, say_on_stderr);
+  auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, {}, say_on_stderr);
   if (!res.ok) {
     std::cerr << "[failed] packing error:\n";
     for (const auto& e : res.errors) {
@@ -1567,11 +1590,7 @@ int cmd_pack(const std::vector<std::string_view>& args) {
     std::cout << "     sha256: " << res.sha256 << '\n';
   }
   if (!res.native.empty()) std::cout << "     no module: " << res.native << '\n';
-  if (res.deps == "lockfile") {
-    std::cout << "     dependencies: lockfile only, environments not bundled (--bundle-deps adds them)\n";
-  } else if (res.deps == "bundled") {
-    std::cout << "     dependencies: bundled (wheels/ or .julia/) for an offline `simplicial deps install`\n";
-  }
+  if (res.deps == "lockfile") std::cout << "     dependencies: lockfile only, environments not bundled\n";
   return 0;
 }
 
@@ -1650,10 +1669,10 @@ const std::vector<CommandSpec>& command_table() {
        "Start Paperboat, or a station (start [station])",
        {},
        {},
-       {"--port", "--host", "--daemon", "--no-build", "--clean", "--time", "--verbose", "--var", "--record",
+       {"--port", "--host", "--daemon", "--no-build", "--clean", "--time", "--verbose", "--run", "--var", "--record",
         "--results"},
        "station",
-       {"--run", "--by-itself"}},
+       {"--by-itself"}},
       {"stop", cmd_stop, "Stop Paperboat or a station (stop [station])", {}, {}, {"--all", "--port"}, "station"},
       {"restart", cmd_restart, "Restart Paperboat or a station", {}, {}, {"--port"}, "station"},
       {"run",
@@ -1687,7 +1706,7 @@ const std::vector<CommandSpec>& command_table() {
        {"--cpp", "--python", "--julia", "--dir"}},
       {"deps",
        cmd_deps,
-       "Where a Python or Julia station's packages go (paperboat package add)",
+       "Where a Python or Julia station's packages go (paperboat addon add)",
        {},
        {"install"},
        {"--force"},
@@ -1742,7 +1761,7 @@ const std::vector<CommandSpec>& command_table() {
        {},
        {"--fast", "--json", "--json-stream"},
        "station"},
-      {"pack", cmd_pack, "Package a station as .pst", {}, {}, {"--out", "--bundle-deps", "--json-stream"}, "station"},
+      {"pack", cmd_pack, "Package a station as .pst", {}, {}, {"--out", "--json-stream"}, "station"},
       {"unpack", cmd_unpack, "Unpack and verify a .pst", {}, {}, {"--dir", "--json-stream"}, "pst"},
       {"update", cmd_update, "Pull this repository and its toolkits, rebuild", {}, {}, {"--check", "--no-build"}},
       {"launcher", cmd_launcher, "Open the Paperboat Launcher desktop app", {"gui"}, {}, {}, {}, {}, true},

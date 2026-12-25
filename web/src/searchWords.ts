@@ -124,14 +124,29 @@ export const COMMAND_WORDS: Readonly<Record<string, Words>> = {
   "help.about": words("The version, and what Simplicial is made with.", "version", "licence", "credits", "update"),
 };
 
-/** By a block's type: the engine's own blocks. */
+/** By a block's type and its form: a block whose forms people know by names of their own has a row for each. */
+export const FORM_WORDS: Readonly<Record<string, Readonly<Record<string, Words>>>> = {
+  constant: {
+    number: words("A constant: a number you set.", "constant", "value", "fixed", "set point", "numeric"),
+    matrix: words(
+      "A constant: a matrix you set, from its rows.",
+      "constant matrix",
+      "array",
+      "vector",
+      "rows and columns",
+      "table",
+    ),
+    text: words("A constant: a piece of text you set.", "constant text", "string", "words", "label", "message"),
+    boolean: words("A constant: on or off, 1 or 0.", "constant boolean", "true", "false", "flag", "bit"),
+  },
+};
+
+/** By a block's type: the engine's own blocks, but those of `FORM_WORDS`. */
 export const BLOCK_WORDS: Readonly<Record<string, readonly string[]>> = {
   // base
   and: ["both", "logic gate", "all on", "&"],
-  boolean: ["true", "false", "flag", "bit"],
   comment: ["comment", "text", "label", "annotation"],
   compare: ["greater than", "less than", "equal", "relational", ">", "<"],
-  constant: ["constant", "value", "fixed", "set point", "numeric"],
   delay: ["wait", "later", "lag", "hold back"],
   demux: ["split", "vector", "unpack", "separate"],
   from_series: ["load results", "recorded data", "read file", "playback", "pbr"],
@@ -144,7 +159,6 @@ export const BLOCK_WORDS: Readonly<Record<string, readonly string[]>> = {
   not: ["invert", "opposite", "negate", "!"],
   now: ["time", "milliseconds", "clock", "timestamp"],
   or: ["either", "logic gate", "any on", "|"],
-  text: ["string", "words", "label", "message"],
   timeout: ["timer", "after", "one shot", "delay"],
   to_boolean: ["convert", "cast", "true false", "bool"],
   to_number: ["convert", "cast", "parse", "numeric"],
@@ -206,7 +220,6 @@ export const BLOCK_WORDS: Readonly<Record<string, readonly string[]>> = {
   inverse: ["invert matrix", "inv", "reciprocal", "a^-1"],
   lerp: ["interpolate", "blend", "mix", "between"],
   map_range: ["rescale", "remap", "convert range", "normalize"],
-  matrix_constant: ["array", "rows and columns", "table", "constant matrix"],
   min_max: ["smallest", "largest", "minimum", "maximum"],
   multiply: ["matrix product", "matmul", "dot", "times"],
   rad_to_deg: ["radians", "degrees", "convert angle", "180/pi"],

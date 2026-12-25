@@ -1,0 +1,20 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"message","type":"format","params":{"template":"ALARM: pump 2 is hot"},"pos":[0,-50]},
+      {"id":"word","type":"format","params":{"template":"ALARM"},"pos":[0,50]},
+      {"id":"alarm","type":"text_test","params":{"mode":"starts_with"},"pos":[230,0]},
+      {"id":"shown","type":"display","params":{},"pos":[410,0]}
+    ],
+    "edges": [
+      {"from":["message","y"],"to":["alarm","text"]},
+      {"from":["word","y"],"to":["alarm","test"]},
+      {"from":["alarm","y"],"to":["shown","in"]}
+    ]
+  },
+  "run": {"duration":1}
+}

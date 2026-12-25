@@ -1,0 +1,16 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"height","type":"sine","params":{"amplitude":0.5,"frequency":0.25,"offset":2},"pos":[0,0]},
+      {"id":"graph","type":"graph","params":{},"pos":[150,0]}
+    ],
+    "edges": [
+      {"from":["height","y"],"to":["graph","in"]}
+    ]
+  },
+  "run": {"duration":10}
+}

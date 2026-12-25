@@ -169,9 +169,10 @@ defaults = { k = -1 }
 )"),
                                            test_registry());
   // The domain's own package ("test": motor, bird) comes without being imported.
-  // (signal's abstract parent, generator, isn't imported: it is only a parent)
+  // (signal's abstract parent, generator, isn't imported: it is only a parent; math brings base's Constant, which took
+  // its Matrix over)
   CHECK(catalog.entries.size() ==
-        2 + tk::builtins().package("math").size() + tk::builtins().package("signal").size() - 1 +
+        2 + 1 + tk::builtins().package("math").size() + tk::builtins().package("signal").size() - 1 +
             tk::builtins().package("step").size() + tk::builtins().package("group").size() +
             tk::builtins().package("continuous").size() + tk::builtins().package("discrete").size());
   CHECK(catalog.find("generator") == nullptr);
@@ -179,7 +180,8 @@ defaults = { k = -1 }
   CHECK(catalog.find("sine") != nullptr);
   CHECK(catalog.find("when") != nullptr);
   CHECK(catalog.find("pid")->group == "continuous");  // built in (#126): with every catalog, as group's are
-  CHECK(catalog.find("key") == nullptr);  // nor base
+  CHECK(catalog.find("constant") != nullptr);
+  CHECK(catalog.find("key") == nullptr);  // nor the rest of base
   CHECK(catalog.find("inport") != nullptr);  // a subsystem's In and Out come with every catalog
   CHECK(catalog.find("outport")->group == "group");
   CHECK(catalog.find("motor")->group == "test");
@@ -259,6 +261,17 @@ defaults = { k = -2 }
   tk::Context ctx{.t = 0, .dt = 0.01};
   CHECK(gain->make()->step(ctx, {{"u", 3}}).at("y") == -6);
   CHECK(gain->make({{"k", 5}})->step(ctx, {{"u", 3}}).at("y") == 15);
+}
+
+TEST_CASE("an object's own label names its block on the Flow too") {
+  const auto named = tk::load_descriptor(
+      "domain = \"test\"\n[[objects]]\nuse = \"rig/slider\"\nlabel = \"Supply cart\"\n", rig::registry());
+  REQUIRE(named.find("slider"));
+  CHECK(named.find("slider")->def.label == "Supply cart");
+  // Without one, the block keeps the name its code gives it.
+  const auto plain = tk::load_descriptor("domain = \"test\"\n[[objects]]\nuse = \"rig/slider\"\n", rig::registry());
+  REQUIRE(plain.find("slider"));
+  CHECK(plain.find("slider")->def.label == "Slider");
 }
 
 TEST_CASE("a domain defines its blocks in code; its descriptor gets them without listing them") {
@@ -370,15 +383,13 @@ decorations = [
   { kind = "vline", at = [3, 0], span = 2, tab = "Tuning" },
   { kind = "label", text = "Notes", at = [0, 4] },
   { kind = "console", at = [0, 5], span = [6, 3] },
-  { kind = "controls", at = [0, 8], span = [4, 3] },
 ]
 )",
                                            test_registry());
   const auto d = nlohmann::json::parse(tk::catalog_message(catalog))["board"];
   CHECK(d["tabs"] == nlohmann::json::array({"Run", "Tuning"}));
   CHECK(d["instruments"][0]["tab"] == "Run");
-  CHECK(d["decorations"].size() == 7);
-  CHECK(d["decorations"][6] == nlohmann::json{{"kind", "controls"}, {"at", {0, 8}}, {"span", {4, 3}}});
+  CHECK(d["decorations"].size() == 6);
   CHECK(d["decorations"][5] == nlohmann::json{{"kind", "console"}, {"at", {0, 5}}, {"span", {6, 3}}});
   CHECK(
       d["decorations"][0] ==
@@ -398,7 +409,7 @@ decorations = [
         ContainsSubstring(text));
   };
   fails_with("decorations = [{ kind = \"frame\", at = [0, 0] }]",
-             "kind must be section, hline, vline, label, console, station or controls");
+             "kind must be section, hline, vline, label or console");
   fails_with("decorations = [{ kind = \"label\", text = \"x\" }]", "needs \"at\"");
   fails_with("decorations = [{ kind = \"label\", at = [0, 0] }]", "a label needs its text");
   fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [6, 0] }]", "past the last of 6");
@@ -411,10 +422,11 @@ decorations = [
   fails_with("decorations = [{ kind = \"section\", at = [0, 0], span = [2, 2], style = \"note\" }]",
              "only a label has a style");
   fails_with("decorations = [{ kind = \"console\", at = [0, 0], text = \"x\" }]", "the console has no text");
-  fails_with("decorations = [{ kind = \"controls\", at = [0, 0], text = \"x\" }]", "the controls tile has no text");
   fails_with("decorations = [{ kind = \"console\", at = [0, 0], span = 3 }]", "[columns, rows]");
-  fails_with("decorations = [{ kind = \"station\", at = [0, 0], text = \"x\" }]", "the station has no text");
-  fails_with("decorations = [{ kind = \"station\", at = [0, 0], span = 3 }]", "[columns, rows]");
+  // the two tiles that never showed anything
+  for (const std::string kind : {"station", "controls"})
+    fails_with("decorations = [{ kind = \"" + kind + "\", at = [0, 0] }]",
+               "nothing draws a \"" + kind + "\" tile on the Board, take it out");
   fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [0, 0], style = \"big\" }]", "heading or note");
   fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [0, 0], tab = \"Other\" }]",
              "tab must be one of board.tabs");
@@ -538,20 +550,112 @@ config = { f = "which * 10" }
 
 TEST_CASE("a boolean param is a number to the block and true or false in the catalog") {
   const auto catalog =
-      tk::load_descriptor(descriptor("[[blocks]]\nuse = \"base/boolean\"\ndefaults = { value = false }\n"));
+      tk::load_descriptor(descriptor("[[blocks]]\nuse = \"board/view3d\"\ndefaults = { grid = false }\n"));
   const auto msg = nlohmann::json::parse(tk::catalog_message(catalog));
-  CHECK(msg["blocks"][0]["params"][0] == nlohmann::json{{"id", "value"}, {"type", "boolean"}, {"default", false}});
-  CHECK(tk::get_or(catalog.find("boolean")->make()->step({}, {}), "y") == 0.0);
+  CHECK(msg["blocks"][0]["params"][0] == nlohmann::json{{"id", "grid"}, {"type", "boolean"}, {"default", false}});
 }
 
-TEST_CASE("a matrix param is typed matrix and validates default syntax") {
+TEST_CASE("a descriptor sets a form's own settings: the default form comes first, its default is checked") {
+  const auto constant = [](const std::string& defaults) {
+    return tk::load_descriptor(
+        descriptor("[[blocks]]\nuse = \"base/constant\"\ndefaults = { form = " + defaults + " }\n"));
+  };
+  const auto catalog = constant("\"matrix\", value = \"1 2; 3 4\"");
+  const auto block = nlohmann::json::parse(tk::catalog_message(catalog))["blocks"][0];
+  CHECK(block["params"] == nlohmann::json{{{"id", "form"},
+                                           {"type", "enum"},
+                                           {"default", "matrix"},
+                                           {"options", {"number", "matrix", "text", "boolean"}}}});
+  CHECK(block["forms"][0]["name"] == "matrix");
+  CHECK(block["forms"][0]["params"] == nlohmann::json{{{"id", "value"}, {"type", "matrix"}, {"default", "1 2; 3 4"}}});
+  CHECK(block["forms"][1]["name"] == "number");
+  CHECK(std::get<tk::Table>(catalog.find("constant")->make()->step({}, {}).at("y")) == tk::Table{{1, 2}, {3, 4}});
+  CHECK(tk::get_or(constant("\"boolean\", value = false").find("constant")->make()->step({}, {}), "y") == 0.0);
+  // without a form: the first one's setting (a Mac once refused it: "has no param")
+  const auto five = tk::load_descriptor(descriptor("[[blocks]]\nuse = \"base/constant\"\ndefaults = { value = 5 }\n"));
+  CHECK(tk::get_or(five.find("constant")->make()->step({}, {}), "y") == 5.0);
+  CHECK_THROWS_WITH(constant("\"matrix\", value = \"1 2; 3\""), ContainsSubstring("row 2 has 1 column, expected 2"));
+  CHECK_THROWS_WITH(constant("\"picture\""), ContainsSubstring("form must be one of its options, not \"picture\""));
+}
+
+TEST_CASE("what was saved with Boolean, Text and Matrix is read as Constant") {
+  const auto catalog = tk::load_descriptor(R"toml(domain = "test"
+import = ["math", "base"]
+[graph]
+nodes = [
+  { id = "on", type = "boolean", params = { value = false } },
+  { id = "say", type = "text", params = { value = "hi" } },
+  { id = "m", type = "matrix_constant", params = { values = "1 2; 3 4" } },
+  { id = "bare", type = "matrix_constant" },
+  { id = "n", type = "constant", params = { value = 5 } },
+]
+)toml");
+  const auto node = [](const char* id, const char* type, const nlohmann::json& params) {
+    return nlohmann::json{{"id", id}, {"type", type}, {"params", params}};
+  };
+  const nlohmann::json now = {node("on", "constant", {{"form", "boolean"}, {"value", false}}),
+                              node("say", "constant", {{"form", "text"}, {"value", "hi"}}),
+                              node("m", "constant", {{"form", "matrix"}, {"value", "1 2; 3 4"}}),
+                              node("bare", "constant", {{"form", "matrix"}}), node("n", "constant", {{"value", 5}})};
+  CHECK(nlohmann::json::parse(catalog.graph)["nodes"] == now);  // the starter
+  const nlohmann::json flow = {
+      {"nodes",
+       {node("m", "matrix_constant", {{"values", {{"var", "M"}}}}), node("x", "nope", {}), node("say", "text", {})}},
+      {"edges", nlohmann::json::array()}};
+  const auto read = tk::with_replaced(flow, catalog);
+  CHECK(read["nodes"][0]["params"] == nlohmann::json{{"form", "matrix"}, {"value", {{"var", "M"}}}});
+  CHECK(read["nodes"][1] == flow["nodes"][1]);  // unknown as before
+  CHECK(tk::with_replaced(read, catalog) == read);
+  for (const char* gone : {"boolean", "text", "matrix_constant"}) CHECK(catalog.find(gone) == nullptr);
+}
+
+TEST_CASE("a station keeps its own block of an old block's name, and one it made on an old block") {
+  const auto catalog = tk::load_descriptor(R"toml(domain = "test"
+import = ["base", "math"]
+[[blocks]]
+use = "math/gain"
+type = "text"
+[[blocks]]
+use = "math/matrix_constant"
+type = "gains"
+defaults = { values = "1 2; 3 4" }
+[[blocks]]
+use = "base/constant"
+type = "setpoint"
+)toml");
+  const nlohmann::json flow = {{"nodes",
+                                {{{"id", "t"}, {"type", "text"}, {"params", {{"k", 2}}}},
+                                 {{"id", "g"}, {"type", "gains"}, {"params", {{"values", "5 6"}}}},
+                                 {{"id", "s"}, {"type", "setpoint"}, {"params", {{"value", 3}}}}}}};
+  const auto read = tk::with_replaced(flow, catalog)["nodes"];
+  CHECK(read[0] == flow["nodes"][0]);
+  CHECK(read[1]["type"] == "gains");
+  CHECK(read[1]["params"] == nlohmann::json{{"form", "matrix"}, {"value", "5 6"}});
+  CHECK(read[2] == flow["nodes"][2]);
+  const auto* gains = catalog.find("gains");
+  CHECK(std::get<tk::Table>(gains->make()->step({}, {}).at("y")) == tk::Table{{1, 2}, {3, 4}});
+  CHECK(catalog.find("setpoint")->def.replaces.empty());  // the old names are read as Constant itself
+  // without a type of its own it stays what its flows call it
+  CHECK(tk::load_descriptor(descriptor("[[blocks]]\nuse = \"base/text\"\n")).find("text") != nullptr);
+}
+
+TEST_CASE("a station with math and not base has Constant for its matrices") {
+  const auto catalog = tk::load_descriptor("domain = \"test\"\nimport = [\"math\"]\n");
+  REQUIRE(catalog.find("constant") != nullptr);
+  CHECK(catalog.find("constant")->group == "base");
+  CHECK(catalog.find("compare") == nullptr);
+  CHECK(tk::load_descriptor("domain = \"test\"\nimport = [\"signal\"]\n").find("constant") == nullptr);
+}
+
+TEST_CASE("a look of a station's own on a form: its glyph is drawn in place of the value") {
   const auto catalog = tk::load_descriptor(
-      descriptor("[[blocks]]\nuse = \"math/matrix_constant\"\ndefaults = { values = \"1 2; 3 4\" }\n"));
-  const auto msg = nlohmann::json::parse(tk::catalog_message(catalog));
-  CHECK(msg["blocks"][0]["params"][0] == nlohmann::json{{"id", "values"}, {"type", "matrix"}, {"default", "1 2; 3 4"}});
-  CHECK_THROWS_WITH(tk::load_descriptor(
-                        descriptor("[[blocks]]\nuse = \"math/matrix_constant\"\ndefaults = { values = \"1 2; 3\" }\n")),
-                    ContainsSubstring("row 1 has 1 columns, expected 2"));
+      descriptor("[[blocks]]\nuse = \"base/constant\"\ntype = \"g\"\nview = { glyph = \"g\" }\n[[blocks]]\n"
+                 "use = \"base/constant\"\nview = { value = \"{value} N\" }\n"));
+  const auto blocks = nlohmann::json::parse(tk::catalog_message(catalog))["blocks"];
+  CHECK_FALSE(blocks[0]["forms"][0]["view"].contains("shows"));
+  CHECK(blocks[0]["forms"][0]["view"]["glyph"] == "g");
+  CHECK(blocks[1]["forms"][0]["view"]["shows"] == "value");
+  CHECK(blocks[1]["forms"][0]["view"]["value"] == "{value} N");
 }
 
 TEST_CASE("a descriptor defines a block on a C++ parent: new params and its expression") {

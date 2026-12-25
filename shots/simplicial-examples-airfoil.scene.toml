@@ -1,0 +1,48 @@
+version = 1
+app = "simplicial"
+name = "simplicial-examples-airfoil"
+
+[shots]
+query = "?station=ws://localhost:51350&example=simplicial/07-airfoil-cfd-python&name=07%20Airfoil%20CFD&to={folder}"
+
+[shots.crop]
+on = { css = "#cropbox" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "py/flows"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { label = "One page at a time" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Station", in = { label = "Pages" } }
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 40
+
+[[step]]
+hover = { help = "simplicial.panel.station" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const d=document.createElement('div');d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:80px;top:242px;width:880px;height:550px';document.body.appendChild(d);})()"
+
+[[step]]
+sleep = 1

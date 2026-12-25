@@ -1,0 +1,33 @@
+version = 1
+app = "simplicial"
+name = "simplicial-plot-with-the-scope-xy"
+
+[shots]
+query = "?open={folder}/pendulum.psf"
+
+[shots.crop]
+on = { label = "Scope swing" }
+pad = 8
+
+[open]
+launch = "simplicial"
+folder = "pendulum"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 5
+
+[[step]]
+press = "Alt+3"
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { text = "xy" }
+
+[[step]]
+sleep = 2

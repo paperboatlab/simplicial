@@ -19,7 +19,7 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
   fs.mkdirSync(folder);
   const file = path.join(folder, "vars.psf");
   // two Numbers, a Matrix and a Variable, each on a Display (the matrices through a Determinant): a run shows them
-  const node = (id: string, type: string, x: number, y: number) => ({ id, type, params: {}, pos: [x, y] });
+  const node = (id: string, type: string, x: number, y: number, params = {}) => ({ id, type, params, pos: [x, y] });
   const wire = (from: string, out: string, to: string, into: string) => ({ from: [from, out], to: [to, into] });
   fs.writeFileSync(
     file,
@@ -37,7 +37,7 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
             node("d1", "display", 200, 0),
             node("c2", "constant", 0, 160),
             node("d2", "display", 200, 160),
-            node("m1", "matrix_constant", 450, 0),
+            node("m1", "constant", 450, 0, { form: "matrix" }),
             node("det1", "determinant", 650, 0),
             node("d3", "display", 850, 0),
             node("v1", "variable", 450, 160),
@@ -156,16 +156,16 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
 
     // Julix's matrix Q on the Matrix's rows, with the mouse: ↓ lists the matrix variables only, a click takes Q, Enter sets
     await mouse(plate("m1"), 2);
-    await until("m1's card", field("m1", "values"));
-    await mouse(field("m1", "values"));
-    await until("the field focused", `document.activeElement === ${field("m1", "values")}`);
+    await until("m1's card", field("m1"));
+    await mouse(field("m1"));
+    await until("the field focused", `document.activeElement === ${field("m1")}`);
     await key("ArrowDown", "ArrowDown", 40);
     await until("the matrix variables", `${hints}[0] === "M" && ${hints}.includes("Q")`);
     assert.equal(await run<boolean>(`${hints}.some((n) => n === "kp" || n === "k")`), false, "a number is no matrix");
     await mouse(hint("Q"));
-    await until("Q taken", `${field("m1", "values")}?.value === "Q"`);
+    await until("Q taken", `${field("m1")}?.value === "Q"`);
     await key("Enter", "Enter", 13);
-    await until("m1 bound to Q", `${field("m1", "values")}?.classList.contains("bound")`);
+    await until("m1 bound to Q", `${field("m1")}?.classList.contains("bound")`);
     await key("Escape", "Escape", 27);
 
     // the flow's matrix M on the Variable block, from its list (the kit Select: its well, then M in its menu)
@@ -192,7 +192,7 @@ test("bind a param to a flow variable and to Julix's from the variable list; sav
     assert.deepEqual(params(JSON.parse(fs.readFileSync(file, "utf8"))), {
       c1: { value: { var: "kp" } },
       c2: { value: { var: "k" } },
-      m1: { values: { var: "Q" } },
+      m1: { form: "matrix", value: { var: "Q" } },
       v1: { name: "M" },
     });
 

@@ -1,22 +1,25 @@
 # toolkit
 
 Reusable C++20 block and station-object packages for the [Simplicial](../../README.md) engine.
-Built-in packages (`base`, `signal`, `math`, `string`, `list`, `board`, `step`, `group`) ship
-with the engine; optional toolkits (`control`, `optimization`, `opencv`, `meshop`) install into
+Built-in packages (`base`, `continuous`, `discrete`, `signal`, `math`, `string`, `list`, `board`, `step`, `group`)
+ship with the engine; optional toolkits (`control`, `optimization`, `opencv`, `meshop`) install into
 `engine/toolkit/<name>/` in a checkout, or `$PAPERBOAT_HOME/toolkits/<name>/` as plugins in an installed app.
 
-**Docs:** <https://paperboatlab.org/#toolkits> (sources in `src/<package>/docs/`; a block's page is made from its catalog
-and its folder's `doc.rst` by `npm run docs:toolkits`, [Technical manual](../../docs/technical_manual.md)) and
-[Stations](https://paperboatlab.org/apps/simplicial/stations.html) (sources in [`docs/stations.md`](../../docs/stations.md))
+**Docs:** [Blocks](../../docs/reference/blocks/index.md) (a page for each block, which `npm run docs:blocks` makes from
+its catalog and its folder's `doc.md`, one for each package, from `src/<package>/docs/index.md`, and links to the
+optional toolkits' docs) and [Write stations](https://paperboatlab.org/docs/simplicial/next/guides/stations/index.html)
+(sources in [`docs/guides/stations/`](../../docs/guides/stations/index.md)).
 
 ## Layout
 
 Each built-in package lives in `src/<package>/` with a `toolkit.toml` manifest and one directory per
-block (`<block>/<block>.cpp`, optional `icon.hpp`, `doc.rst` and `web/`):
+block (`<block>/<block>.cpp`, `doc.md`, optional `icon.hpp`, `web/` and the `.psf` and `.csv` files of its example):
 
 ```text
 src/
   base/        constants, logic, comparisons, timers, mux/demux and key inputs
+  continuous/  integrator, derivative, PID, transfer function, state space and transport delay
+  discrete/    unit delay, holds, discrete integrator, relay and rate transition
   signal/      waves, ramps, noise and signal generators
   math/        arithmetic, trigonometry, vectors, matrices and FFT
   string/      string formatting and parsing

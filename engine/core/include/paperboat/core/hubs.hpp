@@ -24,8 +24,9 @@ nlohmann::json known(const std::string& cli);
 // list without them. [] when the CLI is missing or fails (the app works without Paperboat).
 nlohmann::json examples(const std::string& cli);
 
-// What a search can find of everything Paperboat knows, installed or not (`<cli> list --json`: docs/technical/packages.md
-// of Paperboat, "The list"), as it answers. [] when the CLI is missing, fails or doesn't know the command (before 0.16).
+// What a search can find of everything Paperboat knows, installed or not (`<cli> list --json`: Paperboat's
+// docs/develop/package-index.md, "What a search finds"), as it answers. [] when the CLI is missing, fails or doesn't
+// know the command (before 0.16).
 nlohmann::json paperboat_list(const std::string& cli);
 
 // `<cli> example open <id> [--to <to>] --json`: the example opened where it is, in a new window ({…, path, cache,
@@ -90,6 +91,13 @@ std::vector<StationInfo> stations(const std::vector<std::filesystem::path>& at);
 std::filesystem::path in_folder(const std::filesystem::path& folder, const std::string& name,
                                 const std::string& version);
 
+// The user's installed stations (the folders a .pst was unpacked into) called `name` by their station.toml, the one a
+// name means first: the highest version, of one version the one unpacked last.
+std::vector<StationInfo> installed_named(const std::string& name);
+// installed_named's first, saying on stderr which was taken when there was a choice ("tank 0.2.0; 0.1.0 is here
+// too"); empty when the name is none of theirs.
+std::filesystem::path take_installed(const std::string& name);
+
 // Where a flow's station may be outside its hub: the installed ones (the user's stations) and the
 // running ones (their `hello` name and port).
 struct Elsewhere {
@@ -113,8 +121,9 @@ nlohmann::json entries(const std::filesystem::path& root, const Elsewhere& outsi
 
 // Finding a flow's station (plans/2026-11-26_12-55_psf_pst_rework.md): the flow's `path` (relative to `psf`, in
 // the hub `root`), the hub, the installed stations, the running ones, by name (the exact version first, then the
-// newest). `root` may be empty (no hub), and `psf` too (by name only). {found: {where: "path" | "workspace" |
-// "installed" | "running", path, name, version, sha256?, port?}} or {missing: {name, version?}, looked: [...]}.
+// newest; of one version the one unpacked last). `root` may be empty (no hub), and `psf` too (by name only).
+// {found: {where: "path" | "workspace" | "installed" | "running", path, name, version, sha256?, port?}} or
+// {missing: {name, version?}, looked: [...]}.
 nlohmann::json find(const std::filesystem::path& root, const std::string& psf, const std::string& name,
                     const std::string& version, const Elsewhere& outside);
 

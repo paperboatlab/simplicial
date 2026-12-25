@@ -29,18 +29,16 @@ Default address: `ws://localhost:51301`.
 | `variables.patch` | `values: { name: value }` | during a run, when a block set tunable variables (`Context::set_variable`, #166): what changed, formulas that follow included. The UI keeps the non-formula ones in the project; the station already keeps them for the next run |
 | `scene.patch`  | `entities: ({id} & Partial<Entity>)[]`      | during a run                 |
 | `run.queued`   | `run: string`, `after?: Person` (whose run is right before it), `flow?`, `by?` as `run.started` | in a shared hub, when a run waits its turn |
-| `run.started`  | `run: string`, `flow?: string`, `by?: Person` (on a run others may watch: its flow and who started it) | when a run starts |
+| `run.started`  | `run: string`, `duration?: number` (s of its clock, 0 until cancelled; a run-once has none), `flow?: string`, `by?: Person` (on a run others may watch: its flow and who started it) | when a run starts |
 | `run.starter`  | `run: string`, `stops_in?: number` (s)      | to those who watch a run: its starter's connection is gone and it stops in `stops_in`; without it, they are back |
 | `run.progress` | `run: string`, `fraction: number` (0–1)     | during a run: when it moved by a thousandth at least, at its end, and every frame of a run in real time |
 | `run.speed`    | `run: string`, `speed: number`              | during a run, when it took a `run.speed` from the UI (#219): it goes on at this speed from now. The UI shows it as the run's speed |
 | `signal`       | `node: string`, `t: number`, `v: number \| string \| number[]`, `components?: VectorComponent[]`, `port?: string` | per sample, for monitor nodes. A monitor with `sample_per_input` (a scope) sends one per wired input, `port` naming it (absent: the monitor's one input), and one with `whole_vector` keeps a vector whole. A number with `components` is one that the monitor computed: its unit is the one named there, or none, and not its source's. `t` is the x value: time in a simulation, list index otherwise; a Display monitor, and a Graph in a clock run (one trace per component), get a whole vector as `number[]` with its source component labels; a Graph in a run-once gets it by index. A layout instrument's optional `settings` is that instrument's own table (schema `InstrumentSettings`; its shape is the toolkit's, the engine only carries it) |
 | `node.state`   | `node: string`, `state: "queued" \| "running" \| "done" \| "cached" \| "failed"` (later also `cancelled`) | A Step flow sends `running` when a path arrives at a block and `done` when it leaves; a run-once first sends every block `queued` (waiting its turn in this run), then each `running` then `done` as it evaluates them, or `cached` (no `running`) for a block whose outputs it reused from an earlier run (see [Caching](#caching)); any run sends `failed` for the block that failed it (an unknown type, an error), which the UI marks. A block still `queued` when the run ends (it failed or was cancelled first) never ran |
-| `node.progress` | `node: string`, `fraction: number` (0–1) | How far a block's long step has got (`Context::progress`), at most ~20 a second per block; the UI shows it on the running block |
 | `metric`       | `node: string`, `series: string`, `x: number`, `y: number`, `unit?: string` | A point of a series that isn't on the run clock (`Context::metric`): a solver's residual against its iteration, a sweep's cost against its case. `x` is the block's, or the series' next index (0, 1, 2…) when it gave none; `unit` is y's. A NaN or infinite point isn't sent |
 | `monitor.state` | `node: string`, `state: "ok" \| "warn" \| "trip"`, `t: number`, `v?: number`, `port?: string` | When a monitor's state changes (`Context::monitor_state`: a Lamp lights or goes out), never for a repeat; every monitor starts a run at `ok`. `t` is when (the run clock, as a signal's), for a marker on the scope; `v` the value that changed it; `port` the input, for a monitor of several (absent: `in`) |
-| `frame`        | `node: string`, `t: number`, `view?: [xmin, ymin, xmax, ymax]`, `shapes?: FrameShape[]`, `field?: FrameField` | A live picture a block draws (`Context::frame`; a pendulum, a velocity field, a deformed shape), at most ~20 a second per block, and its latest always at the end of a block in a run-once and of the run. See [Frames](#frames) |
 | `log`          | `level: "info" \| "warn" \| "error"`, `text`, `node?: string` | any time. `node`: the block or station object that wrote it, or that failed |
-| `toolkits.status` | `toolkits: ToolkitStatus[]`, `changed?`  | when an optional toolkit's installation or busy state changes, and after a package change made anywhere (`changed`: the toolkits `added` and `removed`, the `package` and where it came `from`, paperboat#258). `ToolkitStatus.blocks` lists the block types a toolkit provides (as the package index says), so the UI names the toolkit to install for a missing block; on an installed toolkit, `ToolkitStatus.plugin` is the host plugin the engine loads for it, `"wasm"` or `"native"` (#426), as in `hello` |
+| `toolkits.status` | `toolkits: ToolkitStatus[]`, `changed?`  | when an optional toolkit's installation or busy state changes, and after a package change made anywhere (`changed`: the toolkits and the packages' subsystems `added` and `removed`, by their `kind`, the `package` and where it came `from`, paperboat#258). `ToolkitStatus.blocks` lists the block types a toolkit provides (as the package index says), so the UI names the toolkit to install for a missing block; on an installed toolkit, `ToolkitStatus.plugin` is the host plugin the engine loads for it, `"wasm"` or `"native"` (#426), as in `hello` |
 | `run.finished` | `run: string`, `status: "done" \| "failed" \| "cancelled"`, `integrated?: "none" \| "clock" \| "solver"` (how the solver took part), `error?: string` (why it failed, when its host knows: a station module out of memory), `keys?: boolean` (whether a block looked at the keys held down), `stopped_by?: Person` (who stopped a watched run), `past?: true` (said to one who came to the flow after its end) | when a run ends |
 | `run.sample_times` | `run: string`, `nodes: { [id]: { kind: "continuous" \| "discrete" \| "constant", period?: number, offset?: number } }` | when a run on a clock starts (#126): each block's and station object's sample time, resolved as Simulink's (a monitor isn't listed). The Flow's sample-time overlay colours blocks by it |
 | `run.recorded` | `run: string`, `node: string`, `name: string`, `interpolation: "linear" \| "hold"`, `unit?: string`, `shape?: number[]`, `labels?: string[]`, `file?: string` | when a To series block takes its first sample: its samples in the run's results are the signal `name` (a vector's or matrix's elements row-major, `shape` saying which), and `file`, when set, holds that signal alone once the run ends |
@@ -63,6 +61,7 @@ Default address: `ws://localhost:51301`.
 | `file.get` | `name: string`, `at?: number` (0): the file of a mesh, from byte `at` on, to a station whose `hello` says `files: true`. See [Files](#files) |
 | `station.restart` | — (restarts the station process with its startup arguments) |
 | `toolkit.install` | `name: string`, `version?: string` (installs the named toolkit, as Paperboat lists it, and rebuilds the engine; version is tag like `0.1.0` or `dev`) |
+| `toolkits.list` | — (asks how the toolkits are now: one may have been installed in a terminal. A `toolkits.status` without `versions` answers) |
 | `toolkit.versions` | `name: string` (requests available release tags for the named toolkit) |
 | `toolkit.update`  | `name: string` (updates the named toolkit from its repository and rebuilds the engine) |
 | `toolkit.uninstall` | `name: string` (removes the named toolkit and rebuilds the engine) |
@@ -356,13 +355,13 @@ pushes on the object through the block's inputs and reads it through its outputs
  { "name": "kp_theta", "type": "number", "value": 40, "unit": "N/rad" },
  { "name": "kd_theta", "type": "number", "expr": "2 * sqrt(kp_theta * pole_length)" },  // a formula
  { "name": "controller", "type": "enum", "value": "pid", "options": ["pid", "lqr"] },
- { "name": "trail", "type": "boolean", "value": false, "exposed": true, "dock": true }]          // also a Board and a dock control
+ { "name": "trail", "type": "boolean", "value": false, "tunable": true }]                        // may change during a run
 ```
 
 `type` is `number`, `boolean`, `enum`, `text`, `file` or `matrix` (as params). Each has a `value`
 of its type or, for a number or boolean, an `expr` over other variables (evaluated in
 dependency order; a loop is an error). `min`, `max` and `whole` constrain a number;
-`note`, `group`, `step`, `exposed` (a control in the Board's `controls` tile), `dock` (a control in the run dock) and `tunable` (meant to change during a run) are for the UI. A name is letters, digits and `_`,
+`note`, `group`, `step` and `tunable` (meant to change during a run) are for the UI. A name is letters, digits and `_`,
 not `t`, `pi`, `e` or a function's name. A station's defaults come from its descriptor's
 `[[variables]]`; the user's own live with the project (#34). Headless, `--var name=value`
 sets one for a `--run`.
@@ -391,7 +390,7 @@ above: `flow` (a `Graph`, every node with its `pos`), `station`, `variables`, `b
 `run` (only what differs from the station's defaults), plus `paperboat` (the format version, `0`;
 a newer file is refused) and `station` (the `engine` it was made on; opening it elsewhere warns,
 and blocks the other station lacks stay as lost blocks). The shape is `Project` in the schema.
-See `docs/api/project.rst`.
+See [Flow files](../docs/reference/formats.md#flow-files).
 
 **Board layout.** The Board is a grid of equal cells with one instrument per monitor
 block on the Flow canvas (the canvas decides which exist). A catalog may carry a default
@@ -426,13 +425,12 @@ decides which instruments exist.
     { "kind": "label", "text": "Speed {speed:.1f} m/s", "at": [0, 0], "span": [4, 1], "style": "heading" },
     { "kind": "section", "text": "Stores", "at": [0, 1], "span": [4, 2] },   // a titled frame, takes no cells
     { "kind": "hline", "at": [0, 3], "span": 6 },     // a separator in the gap: span columns (vline: rows)
-    { "kind": "console", "at": [0, 4], "span": [6, 3] },                      // the Console's lines, in a frame
-    { "kind": "controls", "at": [0, 7], "span": [4, 3] }                      // a control for each `exposed` variable
+    { "kind": "console", "at": [0, 4], "span": [6, 3] }                       // the Console's lines, in a frame
   ]
 }
 ```
 
-`label` takes cells like an instrument (default span 2×1), as do `console`, `station` and `controls` (4×3); `section`,
+`label` takes cells like an instrument (default span 2×1), as does `console` (4×3); `section`,
 `hline` and `vline` are drawn in the gaps and take none (they are hidden on a screen
 narrower than the layout). Text is a formatted string: `{block}` shows that monitor's latest
 value ("–" before a run), `{block:.2f}` with that many decimals, `{{` and `}}` are braces.
@@ -477,38 +475,12 @@ something it depends on changed since the run that computed it: its type, params
 reaches only the blocks it feeds, and a change upstream that gives the same values stops
 there), the variables it read, its `file` params' files. A reused block is reported
 `node.state: "cached"` with no `running` before it; its signals, scene entities, the logs it
-wrote and the `metric`, `monitor.state` and `frame` messages it sent are sent as when it ran (its
-last frame only), and the run's last log says how many blocks it reused. Only blocks that declare themselves pure (pure functions of
+wrote and the `metric` and `monitor.state` messages it sent are sent as when it ran,
+and the run's last log says how many blocks it reused. Only blocks that declare themselves pure (pure functions of
 those inputs: no clock, keys, domain state, randomness or side effects) are reused; a run on
 a clock, a Step flow or a block that reads keys or draws at random always computes. A run
 cancelled while a block computes doesn't keep that block's result. The C++ engine does all
 this (`engine/core/include/paperboat/core/cache.hpp`).
-
-## Frames
-
-A `frame` is a small live view, not a result (CFD fields go in binary frames, later). Its
-coordinates are the block's own, y up; `view` is the area shown (absent: what fits the shapes).
-
-```jsonc
-{ "type": "frame", "node": "pendulum-view", "t": 1.25, "view": [-1.2, -1.2, 1.2, 1.2],
-  "shapes": [
-    { "t": "line", "p": [[0, 0], [0.71, -0.71]] },                        // open, through p
-    { "t": "circle", "p": [[0.71, -0.71]], "r": 0.08, "fill": "signal" },  // at p[0], radius r
-    { "t": "poly", "p": [[-1, -1.1], [1, -1.1], [1, -1.2], [-1, -1.2]], "fill": "sunken" },  // closed
-    { "t": "text", "p": [[0, 1]], "s": "θ = 45°", "stroke": "muted" }     // s at p[0]
-  ],
-  "field": { "w": 3, "h": 2, "v": [0, 0.5, 1, 0.2, null, 0.8], "min": 0, "max": 1 } }
-```
-
-- `shapes` (`FrameShape`, at most 2000): `line`, `poly`, `circle`, `text`. Styles are the
-  `view.icon` tokens, never colours: `stroke` `ink` (default), `muted`, `signal` or `danger`;
-  `fill` `none` (default), `ink`, `raised`, `sunken` or `signal`.
-- `field` (`FrameField`, at most 65536 cells): `w` × `h` values row by row from the top, drawn
-  over the view (or the whole frame) on a sequential scale from `min` to `max` (absent: the
-  values' own range); `null` is a cell with no value (a wall, outside the domain).
-- The C++ engine checks a frame before it sends it: one it can't send (an unknown shape or
-  token, a point that isn't finite, a field whose size is wrong) warns once in the Console,
-  tagged with the block, and is dropped.
 
 ## Groups
 
@@ -537,7 +509,8 @@ stations run them like any other. The UI draws each as a port of the group's blo
 ## Conformance
 
 `protocol/smoke_test.py --port <port>` checks any station against this spec without
-knowing its domain, every message against the schema included. `protocol/golden.py`
+knowing its domain, every message against the schema included; a mesh's file is asked for and read
+(`protocol/mesh_check.py`), and one the page couldn't show fails the test. `protocol/golden.py`
 runs each example's starter headless (`--run`) and compares the results with its
 `expected.json`. Every station in `paperboat-examples/simplicial/` passes both.
 

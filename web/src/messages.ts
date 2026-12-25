@@ -90,7 +90,7 @@ export const MESSAGES = msg([
     detail: "{error}",
     params: { station: "the station", error: "why" },
     meaning: "The station didn't start.",
-    fix: "Read the reason; build it again (simplicial build) if it is yours.",
+    fix: "Read the reason; build it again (paperboat build) if it is yours.",
   },
   {
     id: "simplicial.msg.station-unreadable",
@@ -168,6 +168,22 @@ export const MESSAGES = msg([
       "A toolkit was removed; a running station keeps what it loaded, but one that needs it can't start again without it.",
     fix: "Install it again if the station needs it (Run › Toolkits…).",
   },
+  {
+    id: "simplicial.msg.subsystems-changed",
+    level: "done",
+    from: "page",
+    title: "Subsystems of {packages} {change}",
+    detail: "{what} · from {from}",
+    params: {
+      packages: "the package, or the packages",
+      change: "installed, updated or removed",
+      what: "where they are now, or what a flow keeps",
+      from: "where the change started",
+    },
+    meaning:
+      "A package's subsystems (.pss files) were installed, updated or removed. The block library lists them; a flow keeps the copy it has.",
+    fix: "Nothing to do; no station has to restart for them.",
+  },
 
   // ── flows and their stations ──
   {
@@ -210,6 +226,17 @@ export const MESSAGES = msg([
     meaning:
       "A station written in code starts by itself only when it is unchanged since you last started it on this computer.",
     fix: "Press Start station to start it, or Run to start it and run the flow.",
+  },
+  {
+    id: "simplicial.msg.folder-station-waits",
+    level: "info",
+    from: "page",
+    title: "Opened {name}",
+    detail: "{station} waits for you to start it{why}",
+    params: { name: "the folder or hub", station: "the station", why: ", and what changed since you last did" },
+    meaning:
+      "The folder is itself a station. One written in code starts by itself only when it is unchanged since you last started it on this computer.",
+    fix: "Press Start station to start it and work on it here.",
   },
   {
     id: "simplicial.msg.station-changed",
@@ -449,6 +476,19 @@ export const MESSAGES = msg([
     params: { name: "the file", error: "why" },
     meaning: "The file wasn't written.",
     fix: "Read the reason; what you changed is still here, and Ctrl S tries again.",
+  },
+  {
+    id: "simplicial.msg.trash-step-failed",
+    level: "error",
+    from: "page",
+    title: "Can't {what}",
+    detail: "{error}",
+    params: {
+      what: "what was asked for: to move a file to the trash, restore it, delete it forever or empty the trash",
+      error: "why",
+    },
+    meaning: "What was asked of the trash wasn't done.",
+    fix: "Read the reason; Files and its Trash show what is there now.",
   },
   {
     id: "simplicial.msg.no-app-opens",
@@ -784,7 +824,7 @@ export const MESSAGES = msg([
     title: "can't start {name}",
     params: { name: "the station" },
     meaning: "The station's program didn't start.",
-    fix: "Build it again (simplicial build), or check its log.",
+    fix: "Build it again (paperboat build), or check its log.",
   },
   {
     id: "simplicial.msg.install-busy",
@@ -898,6 +938,17 @@ export const MESSAGES = msg([
     fix: "Ask the host: the reason is where the shared hub runs.",
   },
   {
+    id: "simplicial.msg.package-lacks",
+    level: "warning",
+    from: "page",
+    title: "{name} lacks a toolkit it needs",
+    detail: "{why}",
+    params: { name: "the package", why: "which one, in Paperboat's words" },
+    meaning:
+      "The package is made, and a subsystem in it uses a toolkit that is in no package. So Paperboat can't install that toolkit with it, and its blocks can't run for whoever doesn't have it.",
+    fix: "Tell the people you share it with, or make a package of the toolkit too.",
+  },
+  {
     id: "simplicial.msg.make-needs-permission",
     level: "error",
     from: "server",
@@ -961,6 +1012,43 @@ export const MESSAGES = msg([
     fix: "File › Copy example… copies it to a folder of yours, where it can change.",
   },
   {
+    id: "simplicial.msg.file-refused",
+    level: "error",
+    from: "server",
+    title: "{error}",
+    params: { error: "why: not a file Files shows, reached through a link, or the host's own" },
+    meaning:
+      "Files refused a Delete or a Restore, and nothing changed: it works on what it shows of the open folder or hub, never through a link, and in a shared hub never on the hub's own packages.",
+    fix: "Read the reason; a package of a shared hub is its host's to delete.",
+  },
+  {
+    id: "simplicial.msg.file-gone",
+    level: "error",
+    from: "server",
+    title: "{error}",
+    params: { error: "which file isn't there now" },
+    meaning: "The file isn't there now: another window or program moved or deleted it.",
+    fix: "Nothing changed; Files shows what is there.",
+  },
+  {
+    id: "simplicial.msg.not-in-trash",
+    level: "error",
+    from: "server",
+    title: "{error}",
+    params: { error: "which entry" },
+    meaning: "The trash entry is gone: restored, emptied, or kept past its time.",
+    fix: "Nothing to restore; the Trash shows what is in it now.",
+  },
+  {
+    id: "simplicial.msg.trash-failed",
+    level: "error",
+    from: "server",
+    title: "{error}",
+    params: { error: "which file, and why the disk didn't do it" },
+    meaning: "The disk refused a Delete, a Restore or a Delete forever: what was to move is where it was.",
+    fix: "Make room, or check the permissions of the folder and its trash, then try again.",
+  },
+  {
     id: "simplicial.msg.not-a-results-file",
     level: "error",
     from: "server",
@@ -996,6 +1084,23 @@ export const MESSAGES = msg([
     meaning:
       "A flow that came in under this name since the list was read is never written over unasked: nothing was written.",
     fix: "Import or save it again: the list has the new flow now, and Replace writes over it. Or give another name.",
+  },
+  {
+    id: "simplicial.msg.flow-changed",
+    level: "error",
+    from: "server",
+    title: "This flow changed on disk. Save a copy or reopen it.",
+    meaning:
+      "Another program or person wrote the file after this window opened it. Save writes over the flow it opened and over no other: nothing was written.",
+    fix: "Save as… keeps your work under another name. Or open the flow again, which shows what is in the file now.",
+  },
+  {
+    id: "simplicial.msg.flow-live",
+    level: "error",
+    from: "server",
+    title: "This flow is being edited live. Save a copy or join the live flow.",
+    meaning: "Others have this flow open for live editing, and each change of theirs is saved: nothing was written.",
+    fix: "Edit live joins them. Save as… keeps your work under another name.",
   },
   {
     id: "simplicial.msg.file-read-only",

@@ -7,14 +7,15 @@ import {
   formatNumber,
   isEnabled,
   type ListRow,
+  minus,
   type Picked,
   type SearchItem,
 } from "@paperboatlab/ui";
 import { typeOf } from "./blockAfterInstall.ts";
 import { type FlowNode, isBlock } from "./flow/flowModel.ts";
 import { MENUS, MODES, PAGES, RESTART, type Mode, type Page } from "./menus.ts";
-import type { BlockDef, ToolkitStatus, Variables } from "./protocol.ts";
-import { BLOCK_WORDS } from "./searchWords.ts";
+import type { BlockDef, ParamValue, ToolkitStatus, Variables } from "./protocol.ts";
+import { BLOCK_WORDS, FORM_WORDS } from "./searchWords.ts";
 import type { Found } from "./stations.ts";
 
 const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v));
@@ -35,28 +36,62 @@ export const pickedOn = (nodes: FlowNode[]): Picked | undefined => {
 export const addableBlocks = (blocks: BlockDef[]) =>
   blocks.filter((b) => !b.linked).sort((a, b) => (a.group ?? "").localeCompare(b.group ?? ""));
 
-/** The blocks as Search items, under their toolkits; `place` adds one, `lock` is why none can be added now ("" when one
- *  can), `drawn` draws a row's icon and the block in the line of help. */
-export const blockItems = (
-  blocks: BlockDef[],
-  o: {
-    place: (b: BlockDef) => void;
-    lock?: string;
-    drawn?: (b: BlockDef) => Pick<SearchItem, "glyph" | "drawing">;
-  },
-): SearchItem[] =>
-  blocks.map((b) => ({
-    id: `b:${b.type}`,
-    label: b.label,
-    alias: BLOCK_WORDS[b.type],
-    description: b.description,
-    group: b.group ?? "Blocks",
-    icon: b.kind === "monitor" ? "a-board" : "a-flow",
-    ...o.drawn?.(b),
-    disabled: !!o.lock,
-    why: o.lock,
-    run: () => o.place(b),
-  }));
+/** The params a row adds its block with, where they aren't its defaults. */
+type Params = Record<string, ParamValue>;
+export type Placing = {
+  /** Adds the block. */
+  place: (b: BlockDef, params?: Params) => void;
+  /** Why none can be added now ("" when one can). */
+  lock?: string;
+  /** A row's icon, and the block in the line of help. */
+  drawn?: (b: BlockDef, params?: Params) => Pick<SearchItem, "glyph" | "drawing">;
+};
+
+/** The blocks as Search items, under their toolkits: a row each, or one for each form people know by a name of its own
+ *  (Constant's Number, Matrix, Text and Boolean). */
+export const blockItems = (blocks: BlockDef[], o: Placing): SearchItem[] =>
+  blocks.flatMap((b): SearchItem[] => {
+    const row = (params?: Params): SearchItem => ({
+      id: `b:${b.type}`,
+      label: b.label,
+      alias: BLOCK_WORDS[b.type],
+      description: b.description,
+      group: b.group ?? "Blocks",
+      icon: b.kind === "monitor" ? "a-board" : "a-flow",
+      ...o.drawn?.(b, params),
+      disabled: !!o.lock,
+      why: o.lock,
+      run: () => o.place(b, params),
+    });
+    const forms = b.forms?.filter((f) => FORM_WORDS[b.type]?.[f.name]);
+    if (!forms?.length) return [row()];
+    return forms.map((f) => ({
+      ...row({ form: f.name }),
+      ...FORM_WORDS[b.type][f.name],
+      id: `b:${b.type}.${f.name}`,
+      label: f.name[0].toUpperCase() + f.name.slice(1),
+      detail: b.label,
+    }));
+  });
+
+/** Quick add's rows while `typed` is typed. For a number, Constant's Number holds it, and has it as a word of its own:
+ *  so it comes before the blocks whose names only have those digits (3D view, Atan2). */
+export function withNumber(items: SearchItem[], typed: string, blocks: BlockDef[], o: Placing): SearchItem[] {
+  const text = typed.trim().replace(/^−/, "-");
+  const b = blocks.find((x) => x.type === "constant" && x.forms?.some((f) => f.name === "number"));
+  if (!b || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text) || !Number.isFinite(Number(text))) return items;
+  const params = { form: "number", value: Number(text) };
+  const [row] = blockItems([{ ...b, forms: b.forms!.filter((f) => f.name === "number") }], o);
+  const number: SearchItem = {
+    ...row,
+    ...o.drawn?.(b, params),
+    label: `${row.label} ${minus(text)}`,
+    alias: [typed.trim()],
+    description: "A constant with this value.",
+    run: () => o.place(b, params),
+  };
+  return items.map((it) => (it.id === number.id ? number : it));
+}
 
 /** The blocks of installed toolkits that the station doesn't have yet, by Paperboat's list: a toolkit's are loaded when
  *  the station starts. `every`: it loads every toolkit (the scratchpad); another station loads those it imports, so the
@@ -101,7 +136,8 @@ export function searchItems(o: {
   openStation: (station: Found) => void;
   variables: Variables;
   varValues: Record<string, unknown>;
-  showVariables: () => void;
+  /** Leads to a variable in its card. */
+  showVariables: (name: string) => void;
 }): SearchItem[] {
   return [
     ...commandItems(
@@ -112,8 +148,12 @@ export function searchItems(o: {
         icon: (c) => (c.id.startsWith("view.") && PAGES.includes(c.id.slice(5) as Page) ? "go" : "command"),
       },
     ),
-    // under one heading: the block's toolkit beside its name
-    ...o.blocks.map((b) => ({ ...b, detail: b.group === "Blocks" ? undefined : b.group, group: "Blocks" })),
+    // under one heading: the block's toolkit beside its name, or the block its row is a form of
+    ...o.blocks.map((b) => ({
+      ...b,
+      detail: b.detail ?? (b.group === "Blocks" ? undefined : b.group),
+      group: "Blocks",
+    })),
     ...o.stations.map(
       (f): SearchItem => ({
         id: `s:${f.url ?? `package:${f.path}`}`,
@@ -138,7 +178,7 @@ export function searchItems(o: {
         detail: [v.expr ? `ƒ ${v.expr}` : fmt(v.value ?? o.varValues[v.name] ?? ""), v.unit, v.group]
           .filter(Boolean)
           .join(" · "),
-        run: o.showVariables,
+        run: () => o.showVariables(v.name),
       }),
     ),
   ];

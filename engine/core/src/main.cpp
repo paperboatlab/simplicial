@@ -255,6 +255,12 @@ Options parse_options(int argc, char** argv, int default_port) {
                                   " (use --port N, --run, --catalog, --duration S, --psf P, --var name=value)");
     }
   }
+  // A page that opens a station has the station's own variables to start from, and saves a flow against them: a value
+  // set over them here would be missing from that flow without a word.
+  if (!options.vars.empty() && !options.run)
+    throw std::invalid_argument(
+        "--var needs a run that ends: add --run. In a station that stays, set the value in "
+        "Variables, on its page");
   return options;
 }
 
@@ -274,7 +280,7 @@ bool asks_run(int argc, char** argv) {
 
 // Before every other static constructor in the station's program, as the C runtime hands them argv: ELF runs a
 // constructor with a priority (101, the first one programs may take) ahead of every one without; Mach-O and the
-// Windows CRT run them in link order. What a shared library prints as it loads still comes first (docs/stations.md).
+// Windows CRT run them in link order. What a shared library prints as it loads still comes first.
 #if defined(_WIN32)
 const bool g_taken_early = [] {
   if (asks_run(__argc, __argv)) protocol_out();

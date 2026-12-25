@@ -1,0 +1,26 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "step",
+    "nodes": [
+      {"id":"start","type":"start","params":{},"pos":[150,0]},
+      {"id":"full","type":"if","params":{"form":"step"},"pos":[390,0]},
+      {"id":"level","type":"constant","params":{"value":1.8},"pos":[0,140]},
+      {"id":"over","type":"compare","params":{"op":">"},"pos":[150,200]},
+      {"id":"limit","type":"constant","params":{"value":1.5},"pos":[0,270]},
+      {"id":"say_full","type":"say","params":{"text":"The tank is full"},"pos":[630,-70]},
+      {"id":"say_filling","type":"say","params":{"text":"Still filling"},"pos":[630,70]}
+    ],
+    "edges": [
+      {"from":["start","next"],"to":["full","in"]},
+      {"from":["level","y"],"to":["over","a"]},
+      {"from":["limit","y"],"to":["over","b"]},
+      {"from":["over","y"],"to":["full","cond"]},
+      {"from":["full","yes"],"to":["say_full","in"]},
+      {"from":["full","no"],"to":["say_filling","in"]}
+    ]
+  },
+  "run": {"duration":10}
+}

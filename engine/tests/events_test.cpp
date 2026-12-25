@@ -1,4 +1,4 @@
-// Per-node events (#17, #7): metric, monitor.state, frame, and node.state queued / cached.
+// Per-node events (#17, #7): metric, monitor.state, and node.state queued / cached.
 
 #include <algorithm>
 #include <cmath>
@@ -46,26 +46,6 @@ class Alarm final : public tk::Block {
   }
 };
 
-// Draws a pendulum each step: a rod and a bob at angle u, over a 2 × 2 field.
-class Picture final : public tk::Block {
- public:
-  explicit Picture(const tk::Values& p) : bad_(tk::get_or(p, "bad") != 0) {}
-  tk::Values step(const tk::Context& ctx, const tk::Values& in) override {
-    const double a = tk::get_or(in, "u");
-    tk::Frame frame{.view = std::array<double, 4>{-1, -1, 1, 1}};
-    frame.shapes.push_back({.t = "line", .p = {{0, 0}, {std::sin(a), -std::cos(a)}}});
-    frame.shapes.push_back({.t = "circle", .p = {{std::sin(a), -std::cos(a)}}, .r = 0.1, .fill = "signal"});
-    frame.field = tk::FrameField{.w = 2, .h = 2, .v = {0, 1, std::nan(""), 3}};
-    if (bad_) frame.shapes.front().stroke = "#ff0000";  // a colour, not a token
-    ctx.frame(frame);
-    return {{"y", a}};
-  }
-  bool stateless() const override { return true; }
-
- private:
-  bool bad_;
-};
-
 const tk::Catalog& catalog() {
   static const tk::Registry registry = [] {
     tk::Registry r = rig::registry();
@@ -73,11 +53,6 @@ const tk::Catalog& catalog() {
         tk::define_block<Solver>("rig", {.type = "solver", .label = "Solver", .inputs = {{"u"}}, .outputs = {{"y"}}}));
     r.add(tk::define_block<Alarm>(
         "rig", {.type = "alarm", .label = "Alarm", .kind = tk::Kind::Monitor, .inputs = {{"in"}}, .outputs = {{"y"}}}));
-    r.add(tk::define_block<Picture>("rig", {.type = "picture",
-                                            .label = "Picture",
-                                            .inputs = {{"u"}},
-                                            .outputs = {{"y"}},
-                                            .params = {{.id = "bad", .default_value = 0}}}));
     return r;
   }();
   static const tk::Catalog c = tk::load_descriptor(R"(domain = "rig"
@@ -170,54 +145,6 @@ TEST_CASE("monitor.state: sent when it changes, with the run time and the value 
   CHECK(!states[0].contains("port"));
   CHECK(index_of(out, [](const json& m) { return m["type"] == "monitor.state"; }) <
         index_of(out, [](const json& m) { return m["type"] == "run.finished"; }));
-}
-
-TEST_CASE("frame: a live picture, at most ~20 a second per block, and always the last") {
-  const json graph = {{"nodes", {node("c", "clock"), node("p", "picture")}}, {"edges", {wire("c", "t", "p", "u")}}};
-  // 101 steps in a few milliseconds: the first frame, then the last one at the end of the run.
-  const auto out = run(graph, {.dt = 0.01, .duration = 1});
-  const auto frames = of_type(out, "frame");
-  REQUIRE(frames.size() >= 2);
-  CHECK(frames.size() < 10);
-  CHECK(frames.front()["t"] == 0.0);
-  CHECK(frames.back()["t"] == 1.0);
-  const auto& last = frames.back();
-  CHECK(last["node"] == "p");
-  CHECK(last["view"] == json{-1, -1, 1, 1});
-  REQUIRE(last["shapes"].size() == 2);
-  CHECK(last["shapes"][0]["t"] == "line");
-  CHECK(last["shapes"][0]["p"].size() == 2);
-  CHECK(!last["shapes"][0].contains("stroke"));
-  CHECK(last["shapes"][1] ==
-        json{{"t", "circle"}, {"p", {{std::sin(1.0), -std::cos(1.0)}}}, {"r", 0.1}, {"fill", "signal"}});
-  CHECK(last["field"] == json{{"w", 2}, {"h", 2}, {"v", {0.0, 1.0, nullptr, 3.0}}});  // NaN: no value
-  CHECK(index_of(out, [](const json& m) { return m["type"] == "frame" && m["t"] == 1.0; }) <
-        index_of(out, [](const json& m) { return m["type"] == "run.finished"; }));
-
-  SECTION("a run-once sends a block's last picture before its done, and again when it is reused") {
-    const json once_graph = {{"nodes", {node("a", "constant", {{"value", 0.5}}), node("p", "picture")}},
-                             {"edges", {wire("a", "y", "p", "u")}}};
-    core::RunCache cache;
-    const auto first = run(once_graph, once, &cache);
-    REQUIRE(of_type(first, "frame").size() == 1);
-    CHECK(index_of(first, [](const json& m) { return m["type"] == "frame"; }) < index_of(first, [](const json& m) {
-            return m["type"] == "node.state" && m["node"] == "p" && m["state"] == "done";
-          }));
-    const auto second = run(once_graph, once, &cache);
-    CHECK(of_type(second, "frame") == of_type(first, "frame"));
-  }
-  SECTION("a frame it can't send warns once and is dropped") {
-    const json bad = {{"nodes", {node("c", "clock"), node("p", "picture", {{"bad", 1}})}},
-                      {"edges", {wire("c", "t", "p", "u")}}};
-    const auto sent = run(bad, {.dt = 0.1, .duration = 1});
-    CHECK(of_type(sent, "frame").empty());
-    std::vector<json> warned;
-    for (const auto& m : of_type(sent, "log"))
-      if (m["text"].get<std::string>().starts_with("frame not shown")) warned.push_back(m);
-    REQUIRE(warned.size() == 1);
-    CHECK(warned[0]["node"] == "p");
-    CHECK_THAT(warned[0]["text"].get<std::string>(), ContainsSubstring("no stroke \"#ff0000\""));
-  }
 }
 
 TEST_CASE("node.state: a run-once queues every block before the first runs; a clock run queues none") {

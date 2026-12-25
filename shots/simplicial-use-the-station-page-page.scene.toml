@@ -1,0 +1,61 @@
+version = 1
+app = "simplicial"
+name = "simplicial-use-the-station-page-page"
+
+[open]
+launch = "simplicial"
+folder = "Furuta Lab"
+wait = { css = "button", nth = 1 }
+
+[[step]]
+sleep = 8
+
+[[step]]
+click = { text = "Open .pst…" }
+
+[[step]]
+sleep = 3
+
+[[step]]
+dblclick = { label = "stations/cart-pole.pst" }
+
+[[step]]
+sleep = 8
+
+[[mark]]
+kind = "number"
+n = 1
+on = { label = "cart-pole" }
+place = "left"
+
+[[mark]]
+kind = "number"
+n = 2
+on = { text = "Choose a station…" }
+place = "left"
+dx = -5
+
+[[mark]]
+kind = "number"
+n = 3
+on = { text = "New blank flow Ctrl N" }
+place = "left"
+dx = -5
+
+[[mark]]
+kind = "number"
+n = 4
+on = { text = "BLOCKS 1" }
+place = "left"
+
+[[mark]]
+kind = "number"
+n = 5
+on = { text = "FLOWS ON CART-POLE 2, NEWEST FIRST" }
+place = "left"
+
+[[mark]]
+kind = "number"
+n = 6
+on = { text = "HUBS" }
+place = "left"
