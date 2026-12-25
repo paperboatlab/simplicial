@@ -207,6 +207,15 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view version = 
                               const ToolkitLog& log = {}, std::string_view source = {},
                               const std::filesystem::path& plugin = {});
 
+// Whether `toolkit install` was given a folder or a git repository's address instead of a toolkit's name.
+bool names_a_source(std::string_view what);
+
+// Installs the toolkit at `address`, a folder or a git repository, under the name its toolkit.toml gives. A name
+// Paperboat's list has is refused: that toolkit installs by its name.
+ToolkitResult install_toolkit_from(std::string_view address, const std::filesystem::path& repo_root = {},
+                                   const HostBuild& host = {}, const ToolkitLog& log = {},
+                                   const std::filesystem::path& plugin = {});
+
 ToolkitResult uninstall_toolkit(std::string_view name, const std::filesystem::path& repo_root = {},
                                 const HostBuild& host = {}, const ToolkitLog& log = {});
 

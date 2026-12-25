@@ -2,6 +2,7 @@
 // engine's, and, where paperboatd is installed, each test station run headless through it.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -37,6 +38,7 @@
 #include "paperboat/core/remote.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/toolkit/platform.hpp"
+#include "page_post.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::WithinAbs;
@@ -88,6 +90,24 @@ TEST_CASE("a runtime's definition reads into the engine's in each shorthand") {
                     ContainsSubstring("bad: inputs"));
   CHECK_THROWS_WITH(core::remote_block_def("bad", nlohmann::ordered_json::parse(R"({"params": [3]})")),
                     ContainsSubstring("bad: params"));
+}
+
+TEST_CASE("an output that a Python or Julia block's definition doesn't have is refused by name") {
+  const auto def = core::remote_block_def(
+      "heater", nlohmann::ordered_json::parse(R"({"inputs": ["u"], "outputs": ["power", {"id": "limits"}]})"));
+  const auto out = core::remote_outputs(def, {{"power", 2.5}, {"limits", {0, 1}}});
+  CHECK(paperboat::toolkit::get_or(out, "power") == 2.5);
+  CHECK(out.size() == 2);
+  CHECK(core::remote_outputs(def, {{"power", 1}}).size() == 1);  // one it leaves out reads as it did
+  CHECK(core::remote_outputs(def, json()).empty());
+  CHECK_THROWS_WITH(core::remote_outputs(def, {{"powr", 1}}),
+                    "heater gives \"powr\", an output that its definition doesn't have (power?)");
+  CHECK_THROWS_WITH(core::remote_outputs(def, {{"power", 1}, {"temperature", 1}}),
+                    "heater gives \"temperature\", an output that its definition doesn't have");
+  // a monitor gives what it shows
+  const auto shows = core::remote_block_def("shows", nlohmann::ordered_json::parse(R"({"kind": "monitor"})"));
+  CHECK(core::remote_outputs(shows, {{"value", 1}}).size() == 1);
+  CHECK_THROWS_WITH(core::remote_outputs(shows, {{"text", 1}}), ContainsSubstring("shows gives \"text\""));
 }
 
 namespace {
@@ -229,6 +249,7 @@ TEST_CASE("a Julia and a Python station run out of process and leave no runtime 
       REQUIRE(run.exit_code == 0);
       std::map<std::string, double> last;
       std::string status;
+      json arm;  // the mesh from a file, as the scene first has it
       for (std::size_t at = 0; at < run.stdout_text.size();) {
         const std::size_t end = std::min(run.stdout_text.find('\n', at), run.stdout_text.size());
         const json m = json::parse(run.stdout_text.substr(at, end - at), nullptr, false);
@@ -236,10 +257,15 @@ TEST_CASE("a Julia and a Python station run out of process and leave no runtime 
         if (!m.is_object()) continue;
         if (m.value("type", "") == "signal" && m["v"].is_number()) last[m["node"]] = m["v"];
         if (m.value("type", "") == "run.finished") status = m.value("status", "");
+        if (m.contains("entities") && arm.is_null())
+          for (const auto& e : m["entities"])
+            if (e.value("src", "") == "meshes/arm.stl") arm = e;
       }
       CHECK(status == "done");
       CHECK_THAT(last["result"], WithinAbs(6.0, 1e-9));              // a block: 2 × 3
       CHECK_THAT(last["plot"], WithinAbs(std::cos(2.0 * 1.0), 1e-3));  // a model: cos(2t), k = 4, at t = 1 s
+      CHECK(arm.is_object());
+      CHECK_FALSE(arm.contains("color"));  // the station gives none: the file's own
 
       // The runtime ends with the station: shutdown, then the container goes (--rm).
       std::smatch found;
@@ -342,7 +368,9 @@ TEST_CASE("an example's station can't write into the example, even natively by a
   fs::create_directories(mine.parent_path());
   fs::copy(example, mine, fs::copy_options::recursive);
   const auto git = [&](std::vector<std::string> a) {
-    a.insert(a.begin(), {"git", "-C", root.string(), "-c", "user.name=test", "-c", "user.email=test@localhost"});
+    // no upkeep after the commit: it holds a lock file for a moment, which `before` would have and the example not
+    a.insert(a.begin(), {"git", "-C", root.string(), "-c", "user.name=test", "-c", "user.email=test@localhost", "-c",
+                         "maintenance.auto=false"});
     return core::ProcessRunner::run_sync(a);
   };
   const bool tracked = git({"init", "-q"}).ok() && git({"add", "-A"}).ok() && git({"commit", "-qm", "examples"}).ok();
@@ -926,7 +954,9 @@ TEST_CASE("a remote startup reads events off the lease and releases it normally"
   fs::remove_all(home);
 }
 
-TEST_CASE("the station follows a running paperboatd: subscribes, and passes each toolkit change on", "[packages]") {
+TEST_CASE(
+    "the station follows a running paperboatd: subscribes, passes each toolkit change on, and says when it missed some",
+    "[packages]") {
   namespace fs = std::filesystem;
   const fs::path dir = fs::temp_directory_path() / ("simplicial-watch-" + std::to_string(::getpid()));
   fs::create_directories(dir);
@@ -943,12 +973,17 @@ TEST_CASE("the station follows a running paperboatd: subscribes, and passes each
   REQUIRE(::bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
   REQUIRE(::listen(listener, 1) == 0);
   std::mutex m;
-  std::vector<json> got;
+  std::vector<json> got, told;
   {
-    paperboat::core::PackageWatch watch([&](const json& c) {
-      std::lock_guard l(m);
-      got.push_back(c);
-    });
+    paperboat::core::PackageWatch watch(
+        [&](const json& c) {
+          std::lock_guard l(m);
+          got.push_back(c);
+        },
+        [&](const json& e) {
+          std::lock_guard l(m);
+          told.push_back(e);
+        });
     const int fd = ::accept(listener, nullptr, nullptr);
     REQUIRE(fd >= 0);
     char buf[256] = {};
@@ -970,12 +1005,29 @@ TEST_CASE("the station follows a running paperboatd: subscribes, and passes each
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
+    {
+      std::lock_guard l(m);
+      CHECK(told.empty());  // it heard all there was
+    }
     ::close(fd);
+    // it went, and one runs again: the list may have changed meanwhile, so the page is told to ask
+    const int again = ::accept(listener, nullptr, nullptr);
+    REQUIRE(again >= 0);
+    ::send(again, ok.data(), ok.size(), 0);
+    for (int i = 0; i < 50; ++i) {
+      {
+        std::lock_guard l(m);
+        if (!told.empty()) break;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    ::close(again);
   }  // the watch stops with its owner
   ::close(listener);
   if (before.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");  // as it was, for the tests after this one
   else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
   std::lock_guard l(m);
+  CHECK(told == std::vector<json>{json::object({{"event", "list.changed"}})});
   REQUIRE(got.size() == 1);
   CHECK(got[0]["added"] == json{{{"name", "mpc"}, {"version", "0.1.2"}}});
   CHECK(got[0]["from"] == "terminal");
@@ -1126,15 +1178,153 @@ TEST_CASE("a station's file that never finishes loading is given up in time, and
           "[remote]") {
   SilentRuntime silent("late");
   CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", silent.dir, "station.py", {}, std::chrono::seconds(1)); }(),
-                    ContainsSubstring("station.py did not finish loading in 1 s"));
+                    ContainsSubstring("station.py was still running after 1 s"));
   silent.check_stopped();
 }
 
 TEST_CASE("a station's file that prints all the time as it waits is given up in time too (#607)", "[remote]") {
   SilentRuntime printing("prints", true);
   CHECK_THROWS_WITH([&] { core::RemoteRuntime r("python", printing.dir, "station.py", {}, std::chrono::seconds(1)); }(),
-                    ContainsSubstring("station.py did not finish loading in 1 s"));
+                    ContainsSubstring("station.py was still running after 1 s"));
   printing.check_stopped();
+}
+
+TEST_CASE("only check and a window's start give up a station's file that hangs (#607)", "[remote]") {
+  using namespace std::chrono_literals;
+  CHECK(core::load_limit("python", true, false) == 2min);
+  CHECK(core::load_limit("julia", true, false) == 10min);
+  CHECK(core::load_limit("python", false, true) == 10min);
+  CHECK(core::load_limit("julia", false, true) == 10min);
+  CHECK(core::load_limit("python", false, false) == 0s);  // a terminal, a service, a headless run
+}
+
+TEST_CASE("a station's start says that its file is loading, and for how long (#607)", "[remote]") {
+  SilentRuntime silent("loading");
+  core::StartingStation start{.name = "lab",
+                              .dir = silent.dir,
+                              .port = 51397,
+                              .pid = paperboat::platform::current_pid(),
+                              .state = "starting",
+                              .stage = "connecting",
+                              .started_at_ms = 0,
+                              .updated_at_ms = 0,
+                              .error = {}};
+  core::StationManager::write_start_record(start);
+  auto starting = std::async(std::launch::async, [&] {
+    core::RemoteRuntime r("python", silent.dir, "station.py", {}, std::chrono::seconds(3), 51397);
+  });
+  REQUIRE(silent.loading.wait_for(std::chrono::seconds(30)) == std::future_status::ready);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const json status = json::parse(core::StationManager::status_json("51397"));
+  REQUIRE(status["stations"].size() == 1);
+  CHECK(status["stations"][0]["stage"] == "loading:station.py");
+  CHECK(status["stations"][0]["stage_elapsed"].get<double>() >= 0.2);
+  CHECK(status["stations"][0]["stage_elapsed"].get<double>() < 3);
+  CHECK_THROWS_WITH(starting.get(), ContainsSubstring("station.py was still running after 3 s"));
+  core::StationManager::remove_start_record(start.pid);
+}
+
+// A paperboatd and a runtime of the test's own, which says it runs in a container: a block and a station object with a
+// "file" param each. What is asked to be made is kept.
+struct ContainerRuntime {
+  fs::path dir;
+  std::string before;
+  int control = -1, runtime = -1;
+  std::atomic<int> daemon{-1}, station{-1};
+  std::mutex mutex;
+  json made = json::array();
+  std::jthread leases, code;
+
+  explicit ContainerRuntime(const std::string& backend)
+      : dir(fs::canonical(fs::temp_directory_path()) / ("simplicial-in-" + backend + std::to_string(::getpid()))) {
+    fs::create_directories(dir / "station" / "data");
+    if (const char* had = std::getenv("PAPERBOAT_RUNTIME_DIR")) before = had;
+    ::setenv("PAPERBOAT_RUNTIME_DIR", dir.c_str(), 1);
+    control = SilentRuntime::listen_at(dir / "control.sock");
+    runtime = SilentRuntime::listen_at(dir / "runtime.sock");
+    leases = std::jthread([this, backend] {
+      daemon = ::accept(control, nullptr, nullptr);
+      char in[4096];
+      for (ssize_t n = 0; (n = ::recv(daemon, in, sizeof in, 0)) > 0;) {  // a request a time: acquire, release
+        const json asked = json::parse(in, in + n, nullptr, false);
+        const json lease = {{"ipc", dir.string()}, {"id", "l1"}, {"backend", backend}};
+        const std::string line = json{{"id", asked.value("id", 0)}, {"ok", true}, {"result", lease}}.dump() + "\n";
+        (void)::send(daemon, line.data(), line.size(), 0);
+      }
+    });
+    code = std::jthread([this] {
+      station = ::accept(runtime, nullptr, nullptr);
+      frame({{"type", "hello"}, {"runtime", {{"version", "0"}}}});
+      const json file =
+          json::array({{{"id", "file"}, {"type", "file"}, {"default", ""}}, {{"id", "gain"}, {"default", 1}}});
+      const json types = json::array({{{"name", "table"}, {"definition", {{"params", file}, {"outputs", {"y"}}}}},
+                                      {{"name", "arm"}, {"definition", {{"base", "object"}, {"props", file}}}}});
+      unsigned char len[4];
+      while (::recv(station, len, 4, MSG_WAITALL) == 4) {
+        std::string text(std::size_t{len[0]} | std::size_t{len[1]} << 8 | std::size_t{len[2]} << 16, '\0');
+        if (::recv(station, text.data(), text.size(), MSG_WAITALL) != static_cast<ssize_t>(text.size())) return;
+        const json asked = json::parse(text);
+        json result = json::object();
+        if (asked["op"] == "load") result["types"] = types;
+        if (asked["op"] == "new") {
+          const std::lock_guard lock(mutex);
+          made.push_back(asked["args"]);
+          result["instance"] = made.size();
+        }
+        frame({{"id", asked["id"]}, {"ok", true}, {"result", result}});
+      }
+    });
+  }
+  ContainerRuntime(const ContainerRuntime&) = delete;
+  ContainerRuntime& operator=(const ContainerRuntime&) = delete;
+  ~ContainerRuntime() {
+    for (const int fd : {control, runtime, daemon.load(), station.load()}) ::shutdown(fd, SHUT_RDWR);  // no more waits
+    leases.join(), code.join();
+    for (const int fd : {control, runtime, daemon.load(), station.load()}) ::close(fd);
+    if (before.empty()) ::unsetenv("PAPERBOAT_RUNTIME_DIR");  // as it was, for the tests after this one
+    else ::setenv("PAPERBOAT_RUNTIME_DIR", before.c_str(), 1);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+  }
+  void frame(const json& message) const {
+    const std::string text = message.dump();
+    const char length[] = {static_cast<char>(text.size()), static_cast<char>(text.size() >> 8), 0, 0};
+    (void)::send(station, length, sizeof length, 0);
+    (void)::send(station, text.data(), text.size(), 0);
+  }
+  json last() {
+    const std::lock_guard lock(mutex);
+    return made.empty() ? json() : made.back();
+  }
+};
+
+TEST_CASE("a file param reaches a Python station's code as the path its container has", "[remote]") {
+  const auto [backend, there] =
+      GENERATE(table<std::string, std::string>({{"podman", "/work/project"}, {"native", ""}}));
+  ContainerRuntime fake(backend);
+  const fs::path project = fake.dir / "station";
+  const std::string log = (project / "data" / "log.csv").string();
+  const std::string expected = there.empty() ? log : there + "/data/log.csv";
+  core::RemoteRuntime python("python", project, "station.py");
+  paperboat::toolkit::Registry registry;
+  python.register_types(registry, "furuta");
+
+  const auto block = registry.find("furuta/table")->make({{"gain", 2.0}}, {{"file", log}});
+  CHECK(fake.last() == json{{"type", "table"}, {"params", {{"file", expected}, {"gain", 2.0}}}});
+  const auto object = registry.find_object("furuta/arm")->make({{"file", log}, {"gain", 3.0}});
+  CHECK(fake.last() == json{{"type", "arm"}, {"params", {{"file", expected}, {"gain", 3.0}}}});
+  const auto none = registry.find("furuta/table")->make({{"gain", 2.0}}, {{"file", ""}});
+  CHECK(fake.last()["params"]["file"] == "");
+
+  // the container has nothing else of this computer: said, where the code would find no such file
+  const std::string outside = (fake.dir / "other.csv").string();
+  const auto elsewhere = [&] { return registry.find("furuta/table")->make({{"gain", 2.0}}, {{"file", outside}}); };
+  if (backend == "native") {
+    CHECK(elsewhere() != nullptr);
+    CHECK(fake.last()["params"]["file"] == outside);
+  } else {
+    CHECK_THROWS_WITH(elsewhere(), ContainsSubstring("other.csv is outside the station's folder"));
+  }
 }
 
 #ifdef PAPERBOAT_TEST_CLI
@@ -1152,6 +1342,76 @@ TEST_CASE("stopping a check stops the station it started, still loading, and its
   CHECK(::waitpid(pid, &status, 0) == pid);
   REQUIRE(loading);
   CHECK(WIFSIGNALED(status));
+  silent.check_stopped();
+}
+
+// The window's wait is cut to 2 s in the two tests below, for the start a terminal makes too: one that took a window's
+// limit would have given up.
+TEST_CASE("the page server's start gives up a station's file that hangs (#607)", "[remote]") {
+  SilentRuntime silent("window");
+  const fs::path app = silent.dir / "app", station = silent.dir / "station";
+  fs::create_directories(app / "web" / "dist");
+  std::ofstream(app / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(app / "commands.toml") << "";
+  fs::create_directories(app / "engine" / "toolkit");
+  fs::copy(fixtures() / "python", station);
+  const std::string home = (silent.dir / "home").string();
+  const int web = 25100 + static_cast<int>(::getpid() % 800);
+  const int server = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(web), "--folder", station.string()}, app,
+      {{"PAPERBOAT_ROOT", app.string()},
+       {"PAPERBOAT_HOME", home},
+       {"HOME", home},
+       {"PAPERBOAT_BIN", "/bin/false"},
+       {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+       {"PAPERBOAT_TEST_WINDOW_WAIT", "2"}},
+      silent.dir / "web.log");
+  REQUIRE(server > 0);
+  struct Stop {
+    int pid;
+    ~Stop() { core::ProcessRunner::kill_pgid(pid); }
+  } const stop{server};
+  std::string answer;
+  for (int i = 0; i < 100 && answer.empty(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    answer = posted(web, "/__paperboat/station/start?folder=" + station.string() + "&path=.&asked=1");
+  }
+  CAPTURE(answer);
+  std::smatch port;
+  REQUIRE(std::regex_search(answer, port, std::regex(R"("port":(\d+))")));
+  std::string error;
+  for (int i = 0; i < 300 && error.empty(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    const json status = json::parse(core::StationManager::status_json(port[1].str()));
+    for (const auto& s : status["stations"])
+      if (s["state"] == "failed") error = s.value("error", "");
+  }
+  CHECK_THAT(error, ContainsSubstring("station.py was still running after 2 s"));
+  silent.check_stopped();
+}
+
+TEST_CASE("a station started from a terminal waits as long as its file takes (#607)", "[remote]") {
+  SilentRuntime silent("terminal");
+  const fs::path station = silent.dir / "station";
+  fs::copy(fixtures() / "python", station);
+  const std::string home = (silent.dir / "home").string();
+  const std::string port = std::to_string(25900 + ::getpid() % 90);
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "start", station.string(), "--port", port}, silent.dir,
+      {{"PAPERBOAT_HOME", home}, {"HOME", home}, {"PAPERBOAT_BIN", "/bin/false"}, {"PAPERBOAT_TEST_WINDOW_WAIT", "2"}},
+      silent.dir / "start.log");
+  REQUIRE(pid > 0);
+  const bool loading = silent.loading.wait_for(std::chrono::seconds(30)) == std::future_status::ready;
+  std::this_thread::sleep_for(std::chrono::seconds(5));
+  const json status = json::parse(core::StationManager::status_json(port));
+  ::kill(-pid, SIGINT);  // Ctrl-C in its terminal reaches the start and its station
+  int ended = 0;
+  CHECK(::waitpid(pid, &ended, 0) == pid);
+  REQUIRE(loading);
+  REQUIRE(status["stations"].size() == 1);
+  CHECK(status["stations"][0]["state"] == "starting");
+  CHECK(status["stations"][0]["stage"] == "loading:station.py");
+  CHECK(status["stations"][0]["stage_elapsed"].get<double>() >= 4);
   silent.check_stopped();
 }
 #endif

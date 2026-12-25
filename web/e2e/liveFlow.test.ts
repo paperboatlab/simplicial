@@ -961,6 +961,38 @@ test("a rename merges with a concurrent move and conflicts with a competing rena
   await runBound(b);
 });
 
+test("a live flow that another program writes shows it in both windows, and what was typed meanwhile is kept", {
+  skip: missing,
+}, async (t) => {
+  const { a, b, file, disk, at } = await pair(t);
+  let resume!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await a.route("**/__paperboat/hub/live?*", async (r) => {
+    if (r.request().postDataJSON().steps?.length) await gate;
+    await r.continue();
+  });
+  const sent = a.waitForRequest((r) => r.url().includes("/hub/live?") && r.postDataJSON().steps?.length);
+  try {
+    await setValue(a, "x", "87");
+    await sent;
+    const theirs = disk();
+    theirs.flow.nodes.push({ id: "z", type: "constant", params: { value: 5 }, pos: [360, 220] });
+    fs.writeFileSync(`${file}.new`, JSON.stringify(theirs));
+    fs.renameSync(`${file}.new`, file);
+    await node(b, "z").waitFor();
+  } finally {
+    resume();
+  }
+  await node(a, "z").waitFor();
+  await waitFor("both edits on the disk", () => at("x").params?.value === 87 && at("z").params?.value === 5);
+  await setValue(b, "z", "6");
+  await waitFor("an edit of what the program wrote", () => at("z").params?.value === 6);
+  assert.equal(at("x").params?.value, 87);
+  await Promise.all([live(a, 2), live(b, 2)]);
+});
+
 test("a new flow variable is available to bind in the other window", { skip: missing }, async (t) => {
   const { a, b, disk, at } = await pair(t);
   await button(a, "Variable").click();

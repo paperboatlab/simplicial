@@ -277,6 +277,18 @@ void check(const Options& o) {
 
 std::unique_ptr<Solver> make(std::string_view name) { return make(name, run_defaults.options); }
 
+std::vector<std::string> integrating() {
+  auto out = names();
+  std::erase(out, "discrete");
+  return out;
+}
+
+std::string integrating_text() {
+  std::string out;
+  for (const auto& n : integrating()) out += (out.empty() ? "" : ", ") + n;
+  return out;
+}
+
 std::unique_ptr<Solver> make(std::string_view name, Options options) {
   check(options);
   name = resolve(name);

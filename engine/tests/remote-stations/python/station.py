@@ -28,7 +28,8 @@ class Mass:
         return {"x": x[0], "v": x[1]}
 
     def entities(self, id, z, x):
-        return [{"id": id + "/body", "shape": "box", "pos": [x[0], 0, z], "size": [0.2, 0.2, 0.2]}]
+        return [{"id": id + "/body", "shape": "box", "pos": [x[0], 0, z], "size": [0.2, 0.2, 0.2]},
+                {"id": id + "/arm", "shape": "mesh", "src": "meshes/arm.stl", "pos": [x[0], 0, z]}]
 
 
 pb.register("scale", Scale, definition={"label": "Scale", "inputs": ["u"], "outputs": ["y"], "params": {"gain": 1.0}})

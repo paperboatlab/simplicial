@@ -3,11 +3,12 @@
 // message's Learn more its entry in Messages. Both open the kit's docs window on the docs built beside the page
 // (web/dist/docs, web/scripts/docs-site.ts), so they are this build's and need no connection. `npm run docs:export`
 // writes INTERFACE and the catalogue (messages.ts) to docs/export/help-ids.json.
-import { appDocs } from "@paperboatlab/ui";
+import { appDocs, type GuidePage, guideItems } from "@paperboatlab/ui";
 import type { HelpEntry } from "@paperboatlab/ui/export";
 import { MESSAGES } from "./messages.ts";
 
 declare const __DOCS__: string; // web/scripts/build.ts: a release's version, else "next"
+declare const __GUIDE__: GuidePage[]; // and the pages in docs/
 
 /** The app's name in the docs' URLs. */
 export const APP = "simplicial";
@@ -52,6 +53,10 @@ export const INTERFACE = [
   { id: "simplicial.dialog.server-gone", kind: "dialog", title: "Simplicial stopped" },
 ] as const satisfies readonly HelpEntry[];
 
+/** A built-in block's help id, by its type: on its page in the docs (`npm run docs:blocks` writes it there). A help id
+ *  has no `_` (the kit's HELP_ID, Malachite's too): `state_space` is `simplicial.block.state-space`. */
+export const blockHelp = (type: string) => `${APP}.block.${type.replaceAll("_", "-")}`;
+
 /** What F1 does, for its entry in Settings › Shortcuts and keys.json. */
 export const F1_DOES = "On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs";
 
@@ -67,6 +72,9 @@ const docs = appDocs({
  *  `openDocs`): the kit's appDocs. `docsAt` and `docsUrl` name a message's page by its address on the docs site, at this
  *  version (a release's own, else "next": __DOCS__, web/scripts/build.ts), which the window reads the id from. */
 export const { HELP, docsAt, docsUrl, toast, news, failed, openDocs, docsWindow } = docs;
+
+/** Ctrl K's rows for the guide's pages. */
+export const GUIDE_ITEMS = guideItems(typeof __GUIDE__ === "object" ? __GUIDE__ : [], docs.openPage);
 
 /** A message the engine sent (its id and its words), as a toast with Learn more; an id the catalogue doesn't have
  *  (an older or newer engine) is the words alone. */

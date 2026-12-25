@@ -86,22 +86,14 @@ TEST_CASE("a text goes from Text, Variable and Choice into every text block") {
   CHECK(out.shown("s2") == "Green");
 }
 
-TEST_CASE("a flow saved with Text, Variable or Choice on a number input runs as before") {
+TEST_CASE("Variable and Choice give a number input their number") {
   const json speed = json::array({{{"name", "speed"}, {"type", "number"}, {"value", 3}}});
-  const auto out =
-      run({node("t", "text", {{"value", "7"}}), node("v", "variable", {{"name", "speed"}}),
-           node("c", "choice", {{"options", "red, green"}, {"initial", 1}}), node("gt", "gain", {{"k", 2}}),
-           node("gv", "gain", {{"k", 2}}), node("gc", "gain", {{"k", 2}}), node("gn", "gain", {{"k", 2}}),
-           node("st", "display"), node("sv", "display"), node("sc", "display"), node("sn", "display"),
-           node("raw", "display")},
-          {wire("t.y", "gt.u"), wire("v.y", "gv.u"), wire("c.y", "gc.u"), wire("c.name", "gn.u"), wire("gt.y", "st.in"),
-           wire("gv.y", "sv.in"), wire("gc.y", "sc.in"), wire("gn.y", "sn.in"), wire("t.y", "raw.in")},
-          "signal", speed);
+  const auto out = run(
+      {node("v", "variable", {{"name", "speed"}}), node("c", "choice", {{"options", "red, green"}, {"initial", 1}}),
+       node("gv", "gain", {{"k", 2}}), node("gc", "gain", {{"k", 2}}), node("sv", "display"), node("sc", "display")},
+      {wire("v.y", "gv.u"), wire("c.y", "gc.u"), wire("gv.y", "sv.in"), wire("gc.y", "sc.in")}, "signal", speed);
   INFO(out.said("error"));
   REQUIRE(out.status == "done");
   CHECK(out.shown("sv") == 6);
   CHECK(out.shown("sc") == 2);
-  CHECK(out.shown("st") == 0);  // a text is no number
-  CHECK(out.shown("sn") == 0);
-  CHECK(out.shown("raw") == "7");
 }

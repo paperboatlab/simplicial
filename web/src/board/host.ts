@@ -4,6 +4,7 @@
 // instrument kind: a monitor block's `instrument` picks the renderer, and a kind nothing registered falls back
 // to its raw value, or to the kit's Image face for a picture (Board.tsx, fallback.ts).
 import type { ComponentType } from "react";
+import { minus, readNumber } from "@paperboatlab/ui";
 import type { Entity as StageEntity } from "@paperboatlab/ui/stage";
 import type { EngineState } from "../engine.ts";
 import type { ClientMsg, InstrumentSettings, ParamValue } from "../protocol.ts";
@@ -85,13 +86,13 @@ export interface ToolkitWebHost {
 
 export const toolkitWebHost: ToolkitWebHost = { registerInstrument };
 
-/** A vector's components as "x: 1.0000 m, v: 2.0000 m/s", with the labels the station gave them. */
+/** A vector's components as "x: 1 m, v: 2.5 m/s", with the labels the station gave them. */
 export function vectorText(latest: unknown, components?: { id: string; unit?: string }[]): string | undefined {
   if (!Array.isArray(latest)) return undefined;
   return latest
     .map((v, i) => {
       const c = components?.[i];
-      return `${c?.id ?? String(i)}: ${typeof v === "number" ? v.toFixed(4) : String(v)}${c?.unit ? ` ${c.unit}` : ""}`;
+      return `${c?.id ?? String(i)}: ${typeof v === "number" ? minus(readNumber(v)) : String(v)}${c?.unit ? ` ${c.unit}` : ""}`;
     })
     .join(", ");
 }

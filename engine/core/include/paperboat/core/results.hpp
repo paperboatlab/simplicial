@@ -18,9 +18,13 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "paperboat/core/sample.hpp"
@@ -29,18 +33,44 @@ namespace paperboat::core {
 
 struct RunDataSource;
 
-inline constexpr std::size_t kKeptRuns = 3;  // the runs a cache keeps: older ones go as a new one starts
+inline constexpr std::size_t kKeptRuns = 3;  // the runs a cache keeps: older ones go as a new one starts (RunHold)
 
 // A shared hub's own folder in Paperboat's cache (PAPERBOAT_SHARE_HOME, from paperboat share); empty outside one.
 std::filesystem::path share_home();
 // Where runs spool: <PAPERBOAT_HOME>/cache/simplicial/runs, and in a shared hub the same under its own folder, so its
 // runs are apart from the host's and counted apart.
 std::filesystem::path results_spool_dir();
+// The folder there of the run whose results have this name (run.finished's results.spool); none for what is no name.
+std::optional<std::filesystem::path> kept_run(std::string_view name);
+
+// A run's folder, held: no program clears it while this lives. Whoever writes, shows or reads the run holds it, any
+// number at once, in any program; a program that ends or crashes lets go. Its folder may be renamed meanwhile.
+class RunHold {
+ public:
+  RunHold() = default;  // holds none
+  explicit RunHold(const std::filesystem::path& folder);
+  RunHold(RunHold&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
+  RunHold& operator=(RunHold&& other) noexcept {
+    std::swap(fd_, other.fd_);
+    return *this;
+  }
+  ~RunHold();
+
+ private:
+  int fd_ = -1;
+};
+
 // PAPERBOAT_RESULTS, the file `--results` asks for (absolute), when the CLI gave one.
 std::optional<std::filesystem::path> results_target_from_env();
 // The station's module, as a run reports it in [[component]]: the --module this process was started with (Paperboat's
 // station host), else this program (a station's own process).
 std::filesystem::path station_module_path();
+
+// The types of a catalog's blocks and objects ({blocks, objects}, as the page's hello has it), by their toolkit.
+using ToolkitTypes = std::map<std::string, std::set<std::string>, std::less<>>;
+ToolkitTypes toolkit_types(const json& catalog);
+// The toolkits that a run of `graph` on `station` takes a block or an object of.
+std::set<std::string> toolkits_used(const ToolkitTypes& types, const json& graph, const json& station);
 
 // What a run's results start from: what the run was given, and what made it.
 struct ResultsStart {
@@ -54,6 +84,7 @@ struct ResultsStart {
   json variables = json::array();     // the variables it runs with
   json settings = json::object();     // its settings, the defaults written out (settings_json)
   json toolkits = json::array();      // toolkits_json's list, as hello's toolkits; [] when not listed
+  std::set<std::string> uses = {};    // those of them its blocks and objects come from (toolkits_used)
   std::filesystem::path toolkit_root = {};  // the repository root the toolkits are under (toolkit::toolkit_dir)
   std::filesystem::path module = {};        // the station's module, hashed in [[component]]; "": none
   bool guaranteed = false;  // computed by a station module, nothing live fed it: the bit-identity guarantee
