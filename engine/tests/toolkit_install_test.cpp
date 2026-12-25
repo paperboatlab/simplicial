@@ -317,6 +317,91 @@ TEST_CASE("a toolkit's links never carry what they point at outside it (paperboa
   fs::remove_all(tmp, ec);
 }
 
+TEST_CASE("a toolkit of your own, that paperboat's list doesn't name, installs from its folder (#809)") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_own";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path root = tmp / "repo";
+  const auto folder = [&](const std::string& at, const std::string& manifest) {
+    write_file(tmp / at / "toolkit.toml", manifest);
+    write_file(tmp / at / "CMakeLists.txt", "add_library(paperboat_fixture_own INTERFACE)\n");
+    return (tmp / at).string();
+  };
+  // the index lists one toolkit, meshop
+  const std::string meshop = folder("meshop", "name = \"meshop\"\n");
+  const std::string list = "[[toolkits]]\nname = \"meshop\"\nkind = \"optional\"\nrepo = \"" + meshop + "\"\n";
+  const stand_in::UsePaperboat listing(stand_in::paperboat(tmp / "listing", list));
+  const auto logger = [](std::string_view, std::string_view) {};
+  const auto install = [&](const std::string& name, const std::string& from) {
+    return install_toolkit(name, "", root, no_rebuild(), logger, from);
+  };
+
+  // without a folder, or with one that says nothing, a name nobody knows is still unknown
+  CHECK(install("filters", {}).message == "unknown toolkit \"filters\"");
+  CHECK(install("filters", "https://example.invalid/filters.git").message == "unknown toolkit \"filters\"");
+  fs::create_directories(tmp / "empty");
+  CHECK(install("filters", (tmp / "empty").string()).message.find("has no toolkit.toml") != std::string::npos);
+
+  // its manifest is checked as one of the list's is
+  const std::vector<std::pair<std::string, std::string>> refused = {
+      {"version = \"0.1.0\"\n", "has no name"},
+      {"name = \"other\"\nversion = \"0.1.0\"\n", "names it \"other\""},
+      {"name = \"filters\"\n", "needs a version"},
+      {"name = \"filters\"\nversion = \"new\"\n", "needs a version"},
+      {"name = \"filters\"\nversion = \"0.1.0\"\nneeds = \"meshop\"\n", "isn't a list of other toolkits"},
+      {"name = \"filters\"\nversion = \"0.1.0\"\nneeds = [\"filters\"]\n", "isn't a list of other toolkits"},
+      {"name = \"filters\n", "can't be read"}};
+  for (const auto& [manifest, why] : refused) {
+    INFO(manifest);
+    const auto r = install("filters", folder("refused", manifest));
+    CAPTURE(r.message);
+    CHECK_FALSE(r.ok);
+    CHECK(r.message.find(why) != std::string::npos);
+    CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "filters"));
+  }
+  const auto built_in = install("math", folder("math", "name = \"math\"\nversion = \"0.1.0\"\n"));
+  CHECK(built_in.message.find("built into Simplicial") != std::string::npos);
+  CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "math"));
+  const auto dashed = install("my-filters", folder("dashed", "name = \"my-filters\"\nversion = \"0.1.0\"\n"));
+  CHECK(dashed.message.find("needs a name of a-z, 0-9 and _") != std::string::npos);
+
+  // a good one installs, with what it requires first, and is listed as yours
+  const std::string mine = folder("mine", "name = \"filters\"\nversion = \"0.1.0\"\nneeds = [\"meshop\"]\n");
+  const auto r = install("filters", mine);
+  CAPTURE(r.message);
+  REQUIRE(r.ok);
+  CHECK(r.message.find("meshop, filters") != std::string::npos);
+  const auto listed = list_toolkits(root, {});
+  const auto own = std::ranges::find(listed, "filters", &ToolkitEntry::name);
+  REQUIRE(own != listed.end());
+  CHECK(own->installed);
+  CHECK(own->own);
+  CHECK(own->version == "local");
+  CHECK(own->needs == std::vector<std::string>{"meshop"});
+  CHECK_FALSE(std::ranges::find(listed, "meshop", &ToolkitEntry::name)->own);  // the list names it
+  CHECK(uninstall_toolkit("meshop", root, no_rebuild(), logger).message ==
+        "toolkit \"meshop\" is required by \"filters\": uninstall that first");
+
+  // a second of your own may require the first
+  const std::string more = folder("more", "name = \"more\"\nversion = \"0.1.0\"\nneeds = [\"filters\"]\n");
+  CHECK(install("more", more).ok);
+  CHECK(uninstall_toolkit("more", root, no_rebuild(), logger).ok);
+  CHECK(uninstall_toolkit("filters", root, no_rebuild(), logger).ok);
+
+  // what a failed install left is taken out again
+  write_file(root / "engine" / "toolkit" / "filters" / "toolkit.toml", "name = \"filters\"\n");
+  write_file(root / "engine" / "toolkit" / "filters" / ".installing", "the build has not finished\n");
+  CHECK(uninstall_toolkit("filters", root, no_rebuild(), logger).ok);
+  CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "filters"));
+
+  // with no index read, nobody can tell a known name from yours: nothing new is taken
+  const stand_in::UsePaperboat none(stand_in::paperboat(tmp / "none", ""));
+  const auto unread = install("filters", mine);
+  CHECK_FALSE(unread.ok);
+  CHECK(unread.message.find("no toolkit list from paperboat") != std::string::npos);
+  fs::remove_all(tmp, ec);
+}
+
 TEST_CASE("an update refused for a link out leaves the installed toolkit as it was (simplicial#246 review)") {
   const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_link_update";
   std::error_code ec;
