@@ -85,8 +85,8 @@ class Connection {
   void show(const std::string& flow) { say({{"type", "flow.watch"}, {"flow", flow}}); }
   // the flow it shows, saved under another name
   void save_as(const std::string& flow) { say({{"type", "flow.watch"}, {"flow", flow}, {"renamed", true}}); }
-  void run(const std::string& flow) {
-    say({{"type", "graph.run"}, {"graph", json::parse(catalog().graph)}, {"flow_file", flow}});
+  void run(const std::string& flow, const json& graph = json::parse(catalog().graph)) {
+    say({{"type", "graph.run"}, {"graph", graph}, {"flow_file", flow}});
   }
   // The socket closes, as the server takes it.
   void close() {
@@ -211,6 +211,38 @@ TEST_CASE("anyone who shows a flow may stop its run, only its starter's person m
   const auto again = a.wait("run.started", [&](const json& m) { return m.at("run") != run; });
   REQUIRE(again);
   CHECK(again->at("by").at("name") == "Bo");
+}
+
+TEST_CASE("a run's keys come from any window of its starter's, and one held there is let go as the run ends") {
+  core::SharedRuns runs;
+  Connection a(runs, "a", ada), other_window(runs, "a2", ada), b(runs, "b", bo);
+  for (Connection* c : {&a, &other_window, &b}) c->show("drive.psf");
+  // the W key on a Display
+  const json drive = {
+      {"nodes",
+       {{{"id", "key"}, {"type", "key"}, {"params", {{"key", "KeyW"}}}}, {{"id", "see"}, {"type", "display"}}}},
+      {"edges", {{{"from", {"key", "pressed"}}, {"to", {"see", "in"}}}}}};
+  const auto w = [](const std::string& run, bool down) {
+    return json{{"type", "input"}, {"run", run}, {"key", "KeyW"}, {"down", down}};
+  };
+  a.run("drive.psf", drive);
+  const std::string run = b.wait("run.started").value().at("run");
+  REQUIRE(b.wait("signal"));
+
+  b.say(w(run, true));  // not Bo's to press
+  CHECK(b.shows() == 0.0);
+
+  other_window.say(w(run, true));
+  CHECK(b.shows() == 1.0);
+  other_window.say(w(run, false));
+  CHECK(b.shows() == 0.0);
+  other_window.say(w(run, true));
+  CHECK(b.shows() == 1.0);
+  a.say({{"type", "run.cancel"}, {"run", run}});
+  REQUIRE(b.wait("run.finished"));
+  a.run("drive.psf", drive);
+  REQUIRE(b.wait("run.started", [&](const json& m) { return m.at("run") != run; }));
+  CHECK(b.shows() == 0.0);
 }
 
 TEST_CASE("a run goes on for a while after its starter's connection, and while its person shows the flow") {
