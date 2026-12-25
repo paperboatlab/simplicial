@@ -115,9 +115,10 @@ double number_param(const json& given, const std::string& id, double fallback) {
 }
 
 json entity_json(const toolkit::Entity& e) {
-  json out = {{"id", e.id}, {"shape", e.shape}, {"pos", e.pos}, {"size", e.size}, {"color", e.color}};
+  json out = {{"id", e.id}, {"shape", e.shape}, {"pos", e.pos}, {"size", e.size}};
+  if (!e.color.empty()) out["color"] = e.color;
   if (e.shape == "line") out["to"] = e.to;
-  if (e.shape == "image") out["src"] = e.src;
+  if (e.shape == "image" || !e.src.empty()) out["src"] = e.src;
   if (e.rot != std::array<double, 3>{}) out["rot"] = e.rot;
   if (e.scale != std::array<double, 3>{1, 1, 1}) out["scale"] = e.scale;
   if (!e.vertices.empty()) out["vertices"] = e.vertices;

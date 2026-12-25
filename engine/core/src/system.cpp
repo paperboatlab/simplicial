@@ -669,7 +669,18 @@ int32_t pb_system_g(int32_t system, double t, const double* x, const double* u, 
       s.numeric->outputs_into(t, xs, us, {y, s.outputs.size()});
       return PB_OK;
     }
-    const auto out = s.model->outputs(t, state_of(s, x), s.model->feedthrough() ? inputs_of(s, u) : tk::Values{});
+    // A Model that gives them in read() alone (the default outputs()) reads its own state: it is at x for the call.
+    struct At {
+      tk::Model& model;
+      tk::solve::State was;
+      At(tk::Model& m, const tk::solve::State& at) : model(m), was(m.x()) { model.set_x(at); }
+      At(const At&) = delete;
+      At& operator=(const At&) = delete;
+      ~At() { model.set_x(was); }
+    };
+    const auto xs = state_of(s, x);
+    const At at(*s.model, xs);
+    const auto out = s.model->outputs(t, xs, s.model->feedthrough() ? inputs_of(s, u) : tk::Values{});
     write_outputs(s.outputs, out, y);
     return PB_OK;
   });

@@ -4,14 +4,18 @@
 // results where they may save a flow.
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
+#include <mutex>
 #include <random>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <arpa/inet.h>
@@ -24,6 +28,7 @@
 #include <nlohmann/json.hpp>
 
 #include "paperboat/core/process.hpp"
+#include "paperboat/files/files.hpp"
 
 #ifdef PAPERBOAT_TEST_CLI
 
@@ -43,8 +48,14 @@ struct Reply {
   std::string msg;  // the refusal's message id
 };
 
-// One request to the page server on 127.0.0.1:`port` as the gateway sends a guest's, from the page.
-Reply ask(int port, const std::string& method, const std::string& target, const std::string& body = "") {
+constexpr const char* kGuest =
+    "X-Paperboat-Gateway: guest-token\r\nX-Paperboat-Hub-Id: lab\r\nX-Paperboat-Hub-Name: Lab\r\n"
+    "X-Paperboat-Session-Id: s1\r\nX-Paperboat-Person-Id: p1\r\nX-Paperboat-Person-Name: Ada\r\n";
+
+// One request to the page server on 127.0.0.1:`port` as the gateway sends a guest's, from the page; the host's own page
+// has none of `who`.
+Reply ask(int port, const std::string& method, const std::string& target, const std::string& body = "",
+          const std::string& who = kGuest) {
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
@@ -52,10 +63,9 @@ Reply ask(int port, const std::string& method, const std::string& target, const 
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   std::string out;
   if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
-    const std::string req = method + " " + target + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
-                            "\r\nX-Paperboat-Gateway: guest-token\r\nX-Paperboat-Hub-Id: lab\r\n"
-                            "X-Paperboat-Hub-Name: Lab\r\nX-Paperboat-Session-Id: s1\r\nX-Paperboat-Person-Id: p1\r\n"
-                            "X-Paperboat-Person-Name: Ada\r\nX-Paperboat-Page: 1\r\nContent-Type: application/json\r\n"
+    const std::string req = method + " " + target + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\n" +
+                            who +
+                            "X-Paperboat-Page: 1\r\nContent-Type: application/json\r\n"
                             "Content-Length: " +
                             std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
     (void)::send(fd, req.data(), req.size(), 0);
@@ -120,10 +130,11 @@ struct SharedHub {
   int port = 0;
   int pid = 0;
   int windows = 0;
+  std::string who = kGuest;
 
   // `own_runs` false: as a Paperboat that names no folder for the share's runs starts the page server. `run_code`: as
-  // `paperboat share --run-code` does.
-  explicit SharedHub(bool own_runs = true, bool run_code = false) {
+  // `paperboat share --run-code` does. `guests` false: the host's own page server on that hub, and the host's requests.
+  explicit SharedHub(bool own_runs = true, bool run_code = false, bool guests = true) {
     root = fs::temp_directory_path() / ("pb_shared_guest_" + std::to_string(::getpid()));
     fs::remove_all(root);
     fs::create_directories(root / "web" / "dist");
@@ -155,16 +166,18 @@ struct SharedHub {
         << kPackageCli << "  *) exit 1 ;;\nesac\n";
     fs::permissions(cli, fs::perms::owner_all);
     port = 24000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+    std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
+                                                            {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+                                                            {"PAPERBOAT_BIN", cli.string()},
+                                                            {"TMPDIR", (root / "tmp").string()},
+                                                            {"PAPERBOAT_HOME", (root / "home").string()}};
+    if (guests)
+      env.insert(env.end(), {{"PAPERBOAT_SHARE_HOME", own_runs ? (root / "share").string() : ""},
+                             {"PAPERBOAT_SHARE_RUN_CODE", run_code ? "1" : ""},
+                             {"PAPERBOAT_GATEWAY_TOKEN", "guest-token"}});
+    else who.clear();
     pid = core::ProcessRunner::run_detached(
-        {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", hub.string()}, root,
-        {{"PAPERBOAT_ROOT", root.string()},
-         {"PAPERBOAT_NO_SCRATCHPAD", "1"},
-         {"PAPERBOAT_BIN", cli.string()},
-         {"TMPDIR", (root / "tmp").string()},
-         {"PAPERBOAT_HOME", (root / "home").string()},
-         {"PAPERBOAT_SHARE_HOME", own_runs ? (root / "share").string() : ""},
-         {"PAPERBOAT_SHARE_RUN_CODE", run_code ? "1" : ""},
-         {"PAPERBOAT_GATEWAY_TOKEN", "guest-token"}},
+        {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", hub.string()}, root, env,
         root / "web.log");
     REQUIRE(pid > 0);
     for (int i = 0; i < 100 && !connects(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -238,6 +251,37 @@ struct SharedHub {
   Reply live(const std::string& route, const std::string& rel) {
     return ask(port, "POST", at + "live?hub=lab&path=" + rel,
                json{{"route", route}, {"window", "w" + std::to_string(windows++)}}.dump());
+  }
+};
+
+// Two names of `folder` that change places for as long as this lives.
+struct ChangePlaces {
+  std::atomic<bool> over = false;
+  std::atomic<int> times = 0, asked = 0;
+  std::mutex turn;
+  std::thread thread;
+  ChangePlaces(const fs::path& folder, const std::string& one, const std::string& other) {
+    const auto at = paperboat::files::Beneath::under(folder, one);
+    const auto with = paperboat::files::Beneath::under(folder, other);
+    if (!at.exchange(with) || !at.exchange(with)) SKIP("this disk swaps no names");
+    thread = std::thread([this, at, with] {
+      while (!over) {
+        while (asked > 0) std::this_thread::yield();
+        const std::lock_guard mine(turn);
+        times += at.exchange(with) && at.exchange(with) ? 2 : 0;  // at rest where it began
+      }
+    });
+  }
+  // The two names at rest where they began, for as long as the answer lives.
+  std::unique_lock<std::mutex> still() {
+    ++asked;
+    std::unique_lock mine(turn);
+    --asked;
+    return mine;
+  }
+  ~ChangePlaces() {
+    over = true;
+    if (thread.joinable()) thread.join();
   }
 };
 
@@ -633,6 +677,48 @@ TEST_CASE("a guest saves results only where they may save a flow, and is refused
   CHECK_FALSE(fs::exists(outside / "new.pbr"));
 }
 
+TEST_CASE("what a shared hub reads and saves is beneath the hub") {
+  SharedHub shared;
+  shared.run();
+  const fs::path outside = shared.root / "outside";
+  const std::string other = json{{"paperboat", 1},
+                                 {"station", {{"name", "elsewhere"}}},
+                                 {"flow", {{"nodes", json::array()}, {"edges", json::array()}}}}
+                                .dump();
+  shared.flow("rigs/arm.psf");
+  fs::create_directories(outside);
+  std::ofstream(outside / "arm.psf") << other;
+  std::ofstream(outside / "saved.psf") << other;
+  std::ofstream(outside / "saved.pbr") << "elsewhere";
+  fs::create_directory_symlink(outside, shared.hub / "away");
+  const auto before = everything_in(outside);
+
+  const std::string q = "?hub=lab&path=rigs%2F";
+  {
+    ChangePlaces places(shared.hub, "rigs", "away");
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    for (int i = 0; i < 400 && std::chrono::steady_clock::now() < until; ++i) {
+      // now and then the folder is still, and each of these is answered
+      const auto still = i % 20 == 0 ? places.still() : std::unique_lock<std::mutex>();
+      for (const Reply& got :
+           {ask(shared.port, "GET", shared.at + "file" + q + "arm.psf"),
+            ask(shared.port, "GET", shared.at + "preview" + q + "arm.psf"), shared.live("join", "rigs%2Farm.psf")}) {
+        REQUIRE(got.body.find("elsewhere") == std::string::npos);
+        if (still) CHECK(got.status == 200);
+      }
+      const int written = shared.write("rigs%2Fsaved.psf").status;
+      if (still) CHECK(written == 200);
+      if (i % 4 == 0) {
+        const int saved = shared.save("rigs%2Fsaved.pbr", R"(,"replace":true)").status;
+        if (still) CHECK(saved == 200);
+      }
+    }
+    CHECK(places.times > 100);
+  }
+  CHECK(everything_in(outside) == before);
+  CHECK(read_all(shared.hub / "rigs" / "arm.psf") == kFlow);
+}
+
 TEST_CASE("of guests saving one name at once, one writes their own run there and the others are asked") {
   SharedHub shared;
   const fs::path file = shared.hub / "runs" / "tracking.pbr";
@@ -950,6 +1036,213 @@ TEST_CASE("a guest makes no package over what hub.toml names, or from a file a g
   CHECK(make("fine", ".hidden/own.pss").status == 400);
   CHECK(make("fine", "../outside.pss").status == 400);
   CHECK_FALSE(fs::exists(shared.hub / "packages"));
+}
+
+// A flow of these blocks
+json blocks(const std::vector<std::string>& ids) {
+  json doc = json::parse(kFlow);
+  for (const auto& id : ids) doc["flow"]["nodes"].push_back({{"id", id}, {"type", "constant"}});
+  return doc;
+}
+
+json with_block(json doc, const std::string& id) {
+  doc["flow"]["nodes"].push_back({{"id", id}, {"type", "constant"}});
+  return doc;
+}
+
+std::vector<std::string> blocks_in(const json& doc) {
+  std::vector<std::string> ids;
+  for (const auto& node : doc["flow"]["nodes"]) ids.push_back(node["id"]);
+  std::ranges::sort(ids);
+  return ids;
+}
+
+std::vector<std::string> names_in(const fs::path& folder) {
+  std::vector<std::string> names;
+  for (const auto& e : fs::directory_iterator(folder)) names.push_back(e.path().filename().string());
+  std::ranges::sort(names);
+  return names;
+}
+
+// Whether a save that was asked for waits, its bytes beside the file already, for the one who holds it.
+bool waits(const std::future<Reply>& save, const fs::path& folder) {
+  using namespace std::chrono_literals;
+  for (int i = 0; i < 2000; ++i) {
+    if (save.wait_for(5ms) == std::future_status::ready) return false;
+    const auto names = names_in(folder);
+    if (std::ranges::any_of(names, [](const std::string& name) { return name.starts_with(".saving-"); }))
+      return save.wait_for(200ms) != std::future_status::ready;
+  }
+  return false;
+}
+
+// One window's part in the live session of a flow, as the page has it.
+struct Window {
+  const SharedHub& shared;
+  std::string rel, name, session;
+  int version = 0;
+  json doc;  // what a step changes: the flow, the board and the variables
+
+  Reply send(json request) const {
+    request["window"] = name;
+    if (!session.empty()) request["session"] = session;
+    return ask(shared.port, "POST", shared.at + "live?hub=lab&path=" + rel, request.dump());
+  }
+  Window(const SharedHub& hub, std::string flow, std::string window)
+      : shared(hub), rel(std::move(flow)), name(std::move(window)) {
+    const Reply joined = send({{"route", "join"}});
+    REQUIRE(joined.status == 200);
+    const json room = json::parse(joined.body);
+    session = room["session"];
+    version = room["version"];
+    doc = json::parse(room["text"].get<std::string>());
+  }
+  Reply add(const std::string& block) const {
+    return send({{"route", "steps"},
+                 {"epoch", 1},
+                 {"version", version},
+                 {"batch", name + "-" + block},
+                 {"steps", {{{"before", doc}, {"after", with_block(doc, block)}}}}});
+  }
+  // The steps of others that an answer has
+  void follow(const Reply& reply) {
+    const json news = json::parse(reply.body);
+    for (const auto& entry : news.at("steps")) {
+      CHECK(entry["step"]["before"] == doc);
+      doc = entry["step"]["after"];
+    }
+    version = news["version"];
+  }
+};
+
+TEST_CASE("a save changes nothing in a flow that another program wrote while it was on its way") {
+  const bool guest = GENERATE(true, false);
+  INFO((guest ? "a guest" : "the host"));
+  const SharedHub shared(true, false, guest);
+  const fs::path folder = shared.hub / "flows";
+  const auto flow = paperboat::files::Beneath::under(shared.hub, "flows/cart.psf");
+  const std::string file = shared.at + "file?hub=lab&path=flows/cart.psf";
+  const std::string mine = blocks({"a", "mine"}).dump(2), theirs = blocks({"a", "theirs"}).dump(2);
+  struct Save {
+    std::string what, target, body;
+    bool is_new = false;
+  };
+  const Save asked =
+      GENERATE_COPY(Save{"over the flow its window opened", file + "&compare=1",
+                         json{{"before", blocks({"a"})}, {"text", mine}}.dump()},
+                    Save{"over the flow as it is", file, mine}, Save{"as a new flow", file + "&create=1", mine, true});
+  INFO(asked.what);
+  fs::create_directories(folder);
+  if (!asked.is_new) shared.flow("flows/cart.psf", blocks({"a"}).dump(2));
+
+  std::future<Reply> save;
+  {
+    const paperboat::files::Hold held(flow);
+    save =
+        std::async(std::launch::async, [&] { return ask(shared.port, "POST", asked.target, asked.body, shared.who); });
+    REQUIRE(waits(save, folder));
+    flow.put(theirs);
+  }
+  const Reply reply = save.get();
+  CHECK(reply.status == 409);
+  CHECK(reply.msg == (asked.is_new ? "simplicial.msg.flow-exists" : "simplicial.msg.bad-request"));
+  CHECK(read_all(folder / "cart.psf") == theirs);
+  CHECK(names_in(folder) == std::vector<std::string>{"cart.psf"});
+}
+
+TEST_CASE("what another program writes into a live flow is one more step of it, and the window's own follows") {
+  SharedHub shared;
+  const fs::path folder = shared.hub / "flows";
+  const auto flow = paperboat::files::Beneath::under(shared.hub, "flows/cart.psf");
+  shared.flow("flows/cart.psf", blocks({"a"}).dump(2));
+  Window window(shared, "flows/cart.psf", "one");
+
+  std::future<Reply> step;
+  {
+    const paperboat::files::Hold held(flow);
+    step = std::async(std::launch::async, [&] { return window.add("mine"); });
+    REQUIRE(waits(step, folder));
+    flow.put(blocks({"a", "theirs"}).dump(2));
+  }
+  const Reply overtaken = step.get();
+  REQUIRE(overtaken.status == 409);
+  CHECK(blocks_in(json::parse(read_all(folder / "cart.psf"))) == std::vector<std::string>{"a", "theirs"});
+  window.follow(overtaken);
+  CHECK(window.version == 1);
+  CHECK(json::parse(overtaken.body)["steps"][0]["by"] == "");  // no window's
+  CHECK(window.add("mine").status == 200);
+  const json disk = json::parse(read_all(folder / "cart.psf"));
+  CHECK(blocks_in(disk) == std::vector<std::string>{"a", "mine", "theirs"});
+  CHECK(disk["station"] == blocks({})["station"]);
+  CHECK(names_in(folder) == std::vector<std::string>{"cart.psf"});
+
+  // written between two steps, it is one just the same
+  flow.put(with_block(disk, "later").dump());
+  const Reply here = window.send({{"route", "here"}});
+  REQUIRE(here.status == 200);
+  CHECK(json::parse(here.body)["version"] == 3);
+
+  // what each window has as it opened the flow is not theirs to change: the session ends, and each opens the flow again
+  json other = json::parse(read_all(folder / "cart.psf"));
+  other["station"]["name"] = "pendulum";
+  flow.put(other.dump());
+  CHECK(window.send({{"route", "here"}}).status == 412);
+  CHECK(json::parse(read_all(folder / "cart.psf")) == other);
+}
+
+TEST_CASE("a window's save, a live window's steps and another program write one flow, and each block is in it") {
+  SharedHub shared;
+  constexpr int kEach = 15;
+  const fs::path file = shared.hub / "flows" / "cart.psf";
+  const auto flow = paperboat::files::Beneath::under(shared.hub, "flows/cart.psf");
+  shared.flow("flows/cart.psf", blocks({"a"}).dump(2));
+  Window window(shared, "flows/cart.psf", "one");
+  std::vector<std::string> all{"a"};
+  for (int i = 0; i < kEach; ++i)
+    for (const char* who : {"live", "program", "other"}) all.push_back(who + std::to_string(i));
+  std::ranges::sort(all);
+
+  const auto program = [&](const std::string& who) {
+    for (int i = 0; i < kEach; ++i) {
+      const paperboat::files::Hold held(flow);
+      if (!flow.put(with_block(json::parse(flow.whole()), who + std::to_string(i)).dump(2), {.hold = true})) --i;
+    }
+  };
+  auto one = std::async(std::launch::async, program, "program");
+  auto other = std::async(std::launch::async, program, "other");
+  int refused = 0;
+  for (int i = 0; i < kEach; ++i) {
+    Reply step = window.add("live" + std::to_string(i));
+    for (; step.status == 409 && refused < 1000; ++refused) {
+      window.follow(step);
+      step = window.add("live" + std::to_string(i));
+    }
+    REQUIRE(step.status == 200);
+    window.doc = with_block(window.doc, "live" + std::to_string(i));
+    ++window.version;
+  }
+  one.get();
+  other.get();
+  CHECK(blocks_in(json::parse(read_all(file))) == all);
+}
+
+TEST_CASE("the file beside a flow that is held is in no list, and is no flow to open or to edit live") {
+  const bool guest = GENERATE(true, false);
+  INFO((guest ? "a guest" : "the host"));
+  const SharedHub shared(true, false, guest);
+  shared.flow("flows/cart.psf");
+  const paperboat::files::Hold held(paperboat::files::Beneath::under(shared.hub, "flows/cart.psf"));
+  const std::string mark = ".cart.psf.writing";
+  REQUIRE(names_in(shared.hub / "flows") == std::vector<std::string>{mark, "cart.psf"});
+  const Reply list = ask(shared.port, "GET", shared.at + "files?hub=lab", "", shared.who);
+  REQUIRE(list.status == 200);
+  CHECK(list.body.find("cart.psf") != std::string::npos);
+  CHECK(list.body.find("writing") == std::string::npos);
+  const std::string there = "?hub=lab&path=flows/" + mark;
+  const std::string join = R"({"route":"join","window":"w"})";
+  CHECK(ask(shared.port, "GET", shared.at + "file" + there, "", shared.who).status == (guest ? 403 : 400));
+  CHECK(ask(shared.port, "POST", shared.at + "live" + there, join, shared.who).status == 403);
+  if (guest) CHECK(ask(shared.port, "GET", shared.at + "preview" + there).status == 403);
 }
 
 #endif

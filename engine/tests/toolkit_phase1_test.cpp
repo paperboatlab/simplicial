@@ -212,7 +212,7 @@ TEST_CASE("Base Toolkit: Time and Events") {
     const auto* t = reg.find("base/delay");
     REQUIRE(t != nullptr);
     CHECK(t->def.view.compact == true);
-    CHECK(t->def.view.glyph == "z⁻¹");
+    CHECK(t->def.view.glyph == "Δt");  // a time, not Unit delay's one step
 
     auto b = t->make({{"delay", 100.0}}, {}); // 0.1s
     CHECK_FALSE(b->feedthrough());
@@ -234,8 +234,7 @@ TEST_CASE("Base Toolkit: Time and Events") {
     const auto* t = reg.find("base/key_hold");
     REQUIRE(t != nullptr);
     CHECK(t->def.view.compact == true);
-    CHECK(t->def.view.glyph == "⌨");
-    CHECK(t->def.view.value == "{key}");
+    CHECK(t->def.view.icon.dump().find("{key:key}") != std::string::npos); // its key, on a cap
 
     auto b = t->make({}, {{"key", "KeyA"}});
     KeySet keys{"KeyA"};

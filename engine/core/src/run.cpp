@@ -673,7 +673,9 @@ void Run::sample_times() {
     };
     const double ts = number("sample_time");
     if (!(ts > 0) || !std::isfinite(ts)) return std::nullopt;
-    return Rate{.period = ts, .offset = std::fmod(std::max(0.0, number("sample_offset")), ts)};
+    const double offset = number("sample_offset");  // its first hit, also when that is after a whole period
+    if (!(offset >= 0) || !std::isfinite(offset)) throw GraphError(n.id, "sample_offset: expected 0 or more");
+    return Rate{.period = ts, .offset = offset};
   };
   for (auto& item : objects_) {
     auto* model = dynamic_cast<toolkit::Model*>(item.instance.get());
@@ -751,6 +753,12 @@ void Run::sample_times() {
         add(rated[*own], n.def.label);
         at_rate(id, *own);
       }
+      continue;
+    }
+    if (n.def.instrument == "speaker") {  // its input is the sound of one clock step: taken once at each
+      n.on_clock = true;
+      discrete.push_back(n.def.label);
+      add(slow, n.def.label);
       continue;
     }
     if (!n.block) continue;  // a monitor: it samples the major steps
@@ -850,7 +858,7 @@ void Run::sample_times() {
   std::string at_rates;  // "; discrete, every 0.05 s: PD; discrete, every 0.2 s (offset 0.1 s): Delay"
   for (const auto& r : rates_) {
     char every[96];
-    // nan-ok: a rate's period is finite and its offset a fmod by it (rate_of, above)
+    // nan-ok: a rate's period and its offset are finite (own_rate, above)
     std::snprintf(every, sizeof every, r.offset > 0 ? "%g s (offset %g s)" : "%g s", r.period, r.offset);
     at_rates += "; discrete, every " + std::string(every) + ": " + rated[r];
   }
@@ -893,6 +901,16 @@ void Run::sample_times() {
     }
     if (source.out_slot) source.mirror = true;  // read as a Value
     held_.push_back({.from = from});
+  }
+  if (settings_.solver == "discrete") {  // a Model may be a difference equation; a block with states integrates
+    for (const auto& c : continuous_) {
+      if (!c.block) continue;
+      const bool own =
+          std::ranges::find(c.block->def.params, "solver", &toolkit::ParamDef::id) != c.block->def.params.end();
+      throw GraphError(c.block->id, "the run's solver \"discrete\" doesn't integrate it: choose " +
+                                        toolkit::solve::integrating_text() + " in the run settings" +
+                                        (own ? ", or a solver of its own for the block" : ""));
+    }
   }
   if (!continuous_.empty()) solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);
   if (steps) return;
@@ -1183,6 +1201,15 @@ bool Run::change_param(Node& node, const toolkit::ParamDef& def, double value) {
   return false;
 }
 
+// The input a monitor shows: `in`, or its first when none is called that.
+static std::size_t shown_input(const toolkit::BlockDef& def) {
+  const auto in = std::ranges::find(def.inputs, "in", &toolkit::PortDef::id);
+  return in == def.inputs.end() ? 0 : static_cast<std::size_t>(in - def.inputs.begin());
+}
+
+// Where a number comes from that a monitor computed (its step's `value`): not its input's source, whose unit it hasn't.
+static const toolkit::PortDef kOwnValue{.id = "value", .components = {{"value", ""}}};
+
 // Every node's outputs, wiring and loop as pointers, and g_.order as nodes: what a pass reads every step.
 void Run::plan() {
   for (auto& [id, n] : g_.nodes) n.out = &outputs_[id];
@@ -1194,6 +1221,8 @@ void Run::plan() {
                            .from = &outputs_[wire->second.first],
                            .from_port = wire->second.second,
                            .checked = port.matrix || port.type == "points" || toolkit::is_vector_type(port.type),
+                           .number = port.type == "signal" && !port.matrix,
+                           .vectors = port.broadcast && (!n.def.elementwise || n.lanes),
                            .index = static_cast<std::size_t>(&port - n.def.inputs.data())});
     if (const auto loop = g_.loops.find(id); loop != g_.loops.end()) n.loop = &loop->second;
   }
@@ -1280,10 +1309,10 @@ void Run::plan_slots() {
       w.source = &from;
       w.source_slot = from.out_slot + static_cast<std::uint32_t>(port - outs.begin());
     }
-    // a monitor that shows its `in` as it comes (no conversion, one sample per pass): sampled from the slot
+    // a monitor that shows its input as it comes (no conversion, one sample per pass): sampled from the slot
     if (!n.block && !n.object && !n.monitor && !n.def.sample_per_input && !n.commented)
       for (const auto& w : n.wired)
-        if (w.port->id == "in" && w.source_slot) n.sample_wire = &w;
+        if (w.index == shown_input(n.def) && w.source_slot) n.sample_wire = &w;
     if (!all || !numeric(n)) continue;
     n.in_slotted = true;
     n.in_slots.assign(n.def.inputs.size(), 0);
@@ -1300,6 +1329,12 @@ std::vector<Node*> Run::nodes_of(const std::vector<std::string>& ids) {
   out.reserve(ids.size());
   for (const auto& id : ids) out.push_back(&g_.nodes.at(id));
   return out;
+}
+
+// A number's input got something else: a text, or a vector or a matrix from a port that says "any". The run fails there.
+static void check_number(const Node& node, const Node::Wired& w) {
+  if (const auto mismatch = toolkit::number_value_mismatch(*w.value, w.vectors))
+    throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
 }
 
 const toolkit::Values& Run::inputs_of(const Node& node) {
@@ -1329,6 +1364,7 @@ const toolkit::Values& Run::inputs_of(const Node& node) {
     if (w.checked)
       if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *w.value))
         throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
+    if (w.number) check_number(node, w);
     if (!w.slot) w.slot = &in.insert_or_assign(w.port->id, *w.value).first->second;
     else *w.slot = *w.value;
   }
@@ -1365,7 +1401,8 @@ Run::Numbers Run::numbers_in(const Node& node) {
       if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *w.value))
         throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
     if (w.index < 64) wired |= std::uint64_t{1} << w.index;
-    if (const double* v = std::get_if<double>(w.value)) node.x[w.index] = *v;  // anything else reads 0, as get_or
+    if (const double* v = std::get_if<double>(w.value)) node.x[w.index] = *v;
+    else if (w.number) check_number(node, w);
   }
   if (n > 64) wired = ~std::uint64_t{0};
   node.in_mask = wired;
@@ -1468,7 +1505,7 @@ bool Run::reads_numbers(Node& node) {
 bool Run::reads_anew(Node& node, const Loop* loop) {
   const bool through = node.commented && node.comment_mode == "through";
   if (!through && node.object && !(node.model && node.model->feedthrough())) return false;
-  if (!through && node.block && !node.def.feedthrough) return false;
+  if (!through && node.block && !node.def.feedthrough && node.reads_now.empty()) return false;
   const bool numbers = reads_numbers(node);
   return std::ranges::any_of(node.wired, [&](const Node::Wired& w) {
     if (loop && std::ranges::any_of(loop->blocks, [&](const auto& id) { return g_.nodes.at(id).out == w.from; }))
@@ -1614,8 +1651,8 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
   samples.clear();
   memo_valid_ = false;  // the blocks evaluated again, at the pass's time
   // What an instrument shows, `shown` (null: nothing, read as 0), as `signal` samples. `port` is the output it came
-  // from, for a vector's component names. `input` names the monitor's input it came in by, for one with several
-  // (`sample_per_input`); "" is `in`. `series` is the sample's (Node::series). No string is copied (#258).
+  // from, for a vector's component names, or kOwnValue. `input` names the monitor's input it came in by, for one with
+  // several (`sample_per_input`), else "". `series` is the sample's (Node::series). No string is copied (#258).
   const auto sample = [&](const Node& node, const toolkit::Value* shown, const toolkit::PortDef* port,
                           std::string_view input, std::uint32_t series) {
     const double t = sample_time(ctx_.t);
@@ -1659,7 +1696,12 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
       }
     } else {
       const double* number = shown ? std::get_if<double>(shown) : nullptr;  // anything else reads 0, as get_or
-      samples.push_back({.node = id, .port = input, .t = t, .v = number ? *number : 0.0, .series = series});
+      samples.push_back({.node = id,
+                         .port = input,
+                         .t = t,
+                         .v = number ? *number : 0.0,
+                         .components = port == &kOwnValue ? port : nullptr,
+                         .series = series});
     }
   };
   // The output port wired into `node`'s input `i` (plan()), for a vector's component names.
@@ -1703,6 +1745,7 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
     if (node.loop) solve_loop(*node.loop);
     node.holds = off_hit(node);
     if (node.holds) {
+      if (node.rate_period > 0 && !node.last_hit) give_initial(node);
       // it holds; what it would have read is kept, for a Step run that ends here (pass_again())
       if (!g_.has_steps) continue;
       if (reads_numbers(node)) numbers_in(node);
@@ -1752,13 +1795,17 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
             sample(node, &v->second, source_port(node, i), inputs[i].id, node.series + static_cast<std::uint32_t>(i));
         continue;
       }
-      const auto it = in.find("in");
+      const std::size_t shows = shown_input(node.def);
+      const auto it = shows < inputs.size() ? in.find(inputs[shows].id) : in.end();
       const toolkit::Value* shown = it == in.end() ? nullptr : &it->second;
+      const toolkit::PortDef* port = source_port(node, shows);
       toolkit::Values converted;
       if (node.monitor)
-        if (converted = node.monitor->step(ctx_, in); converted.contains("value")) shown = &converted.at("value");
-      const auto in_port = std::ranges::find(inputs, "in", &toolkit::PortDef::id);
-      sample(node, shown, source_port(node, static_cast<std::size_t>(in_port - inputs.begin())), {}, node.series);
+        if (converted = node.monitor->step(ctx_, in); converted.contains("value")) {
+          shown = &converted.at("value");
+          if (std::holds_alternative<double>(*shown)) port = &kOwnValue;
+        }
+      sample(node, shown, port, {}, node.series);
       continue;
     }
     // A block with an instrument and outputs (a Switch) shows its first output.
@@ -1793,6 +1840,21 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
   }
 }
 
+// Before its first hit a block with a rate of its own gives what it starts with, its outputs from its state: one
+// without feedthrough, or with an `initial`. Any other (a Zero-order hold) has no outputs yet.
+void Run::give_initial(Node& node) {
+  if (!node.block) return;
+  const auto& params = node.def.params;
+  if (node.def.feedthrough && std::ranges::find(params, "initial", &toolkit::ParamDef::id) == params.end()) return;
+  if (auto* numeric = numeric_of(node)) {
+    const auto y = numbers_out(node);
+    numeric->outputs_into(y);
+    put_numbers(node, y);
+  } else if (auto out = node.block->outputs(); !out.empty()) {
+    set_outputs(*node.out, std::move(out));
+  }
+}
+
 void Run::give_outputs(Node& node) {
   if (node.commented && node.comment_mode == "through") {
     toolkit::Values in = inputs_of(node);
@@ -1824,12 +1886,19 @@ void Run::give_outputs(Node& node) {
     set_outputs(*node.out, node.object->read());
   } else if (auto* numeric = numeric_of(node)) {  // numbers in, numbers out: no map made (#258)
     const auto y = numbers_out(node);
-    if (!node.def.feedthrough) numeric->outputs_into(y);  // its inputs come after the pass
-    else step_numbers(node, *numeric, y);
+    if (node.def.feedthrough) {
+      step_numbers(node, *numeric, y);
+    } else if (node.reads_now.empty()) {
+      numeric->outputs_into(y);  // its inputs come after the pass
+    } else {  // all but those it reads now
+      const auto in = numbers_in(node);
+      numeric->outputs_for_into(ctx_, {.in = in.x, .out = y, .wired_mask = in.wired});
+    }
     put_numbers(node, y);
     return;
-  } else if (!node.def.feedthrough) {
-    set_outputs(*node.out, node.block->outputs());  // its inputs come after the pass
+  } else if (!node.def.feedthrough) {  // its inputs come after the pass, all but those it reads now
+    auto given = node.reads_now.empty() ? std::nullopt : node.block->outputs_for(ctx_, inputs_of(node));
+    set_outputs(*node.out, given ? std::move(*given) : node.block->outputs());
   } else {
     const auto& in = inputs_of(node);
     auto given = asks(*node.block) ? node.block->outputs_for(ctx_, in) : std::nullopt;

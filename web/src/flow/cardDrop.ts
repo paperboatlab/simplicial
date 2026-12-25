@@ -5,11 +5,11 @@
 
 import { useState, type DragEvent, type RefObject, type Dispatch, type SetStateAction } from "react";
 import type { XYPosition } from "@xyflow/react";
-import { wireMismatch } from "@paperboatlab/ui/canvas";
 import type { BlockDef, PortDef } from "../protocol.ts";
 import { connect, freeId, makeNode, portDef, type FlowNode, type Wire } from "./flowModel.ts";
 import { inLevel } from "./flowGraph.ts";
 import type { SubsystemCard } from "./librarySearch.ts";
+import { mismatch } from "./wireRules.ts";
 
 const typeOf = (p: PortDef) => p.type ?? "signal";
 /** The drag's type for a block's card; what is dragged is in `dragging` (a drag's data can't be read before the drop). */
@@ -43,8 +43,8 @@ export function planDrop(
   if (wire) {
     const from = portDef(defOf(wire.source), wire.sourceHandle, "outputs");
     const to = portDef(defOf(wire.target), wire.targetHandle, "inputs");
-    const input = from && def.inputs.find((q) => !wireMismatch(from, q));
-    const output = to && def.outputs.find((q) => !wireMismatch(q, to));
+    const input = from && def.inputs.find((q) => !mismatch(from, q));
+    const output = to && def.outputs.find((q) => !mismatch(q, to));
     if (input && output) return { kind: "insert", wire, input, output };
   }
   // Near a free port of a type the block has: connect to it.
@@ -57,9 +57,7 @@ export function planDrop(
     if (!theirs) continue;
     const t = typeOf(theirs);
     const port =
-      side === "source"
-        ? def.inputs.find((q) => !wireMismatch(theirs, q))
-        : def.outputs.find((q) => !wireMismatch(q, theirs));
+      side === "source" ? def.inputs.find((q) => !mismatch(theirs, q)) : def.outputs.find((q) => !mismatch(q, theirs));
     const taken =
       side === "target" && t !== "step" && edges.some((w) => w.target === node && w.targetHandle === handle);
     if (port && !taken) best = { plan: { kind: "port", node, handle, side, port, hx, hy }, d };

@@ -20,10 +20,12 @@
 
 #include <nlohmann/json.hpp>
 
+#include "paperboat/core/results.hpp"
 #include "paperboat/core/run_log.hpp"
 
 namespace paperboat::core {
 
+class MeshFiles;
 class Session;
 
 // Who a connection is: the session the gateway says it is of (paperboat#777). A station that isn't shared has one
@@ -52,11 +54,13 @@ class SharedRuns {
     std::function<void(const std::string& key, bool down)> input;
   };
 
-  // A connection's place among those who see each other's runs; `runs` null: nobody else sees its.
+  // A connection's place among those who see each other's runs; `runs` null: nobody else sees its. `meshes`: what the
+  // station's pages read its meshes from, the same for all of them; null: the connection has its own.
   struct Member {
     SharedRuns* runs = nullptr;
     std::string connection;
     Person person;
+    std::shared_ptr<MeshFiles> meshes = nullptr;
   };
 
   // `grace`: how long a run goes on after the connection that started it has gone, unless its person comes back.
@@ -127,6 +131,7 @@ class SharedRuns {
     RunLog log;
     nlohmann::json stopper = nullptr;
     std::optional<std::chrono::steady_clock::time_point> until;  // when it stops, its starter not being there
+    RunHold results = {};  // from its end on, for those who show it when its starter doesn't
   };
   struct Missed {  // where a connection fell behind
     std::string run;
@@ -137,6 +142,7 @@ class SharedRuns {
     std::string connection;  // that started it, and has it already
     RunLog log;
     std::uint64_t at = 0;  // the oldest goes first
+    RunHold results = {};
   };
 
   mutable std::mutex mutex_;  // never held while sending or waiting

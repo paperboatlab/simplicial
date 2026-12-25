@@ -27,29 +27,30 @@ class Integrator : public NumericBlock {  // inputs u, reset; output y
         y_(std::clamp(initial, lower_, upper_)),
         solver_name_(std::move(solver)),
         solver_(solve::make(solver_name_)) {}
-  void outputs_into(std::span<double> out) const override { out[0] = y_; }
+  void outputs_into(std::span<double> out) const override { out[0] = limited(y_); }
   std::optional<LinearModel> linearize(const Values&) const override {
     return LinearModel{.inputs = {"u"}, .outputs = {"y"}, .states = 1, .A = {0}, .B = {1}, .C = {1}, .D = {0}};
   }
   // Continuous form (#108): on the run's solver, the run integrates y with the Models, evaluating u at its
-  // minor steps; step() then takes the reset and holds y within its limits.
+  // minor steps; step() then takes the reset and holds y within its limits. Inside the solver's step y may go past a
+  // limit: the crossing that says so ends the step at the limit.
   std::size_t states() const override { return solver_name_ == "auto" || solver_name_.empty() ? 1 : 0; }
   std::vector<double> state() const override { return {y_}; }
-  void set_state(const std::vector<double>& x) override { y_ = std::clamp(x.at(0), lower_, upper_); }
+  void set_state(const std::vector<double>& x) override { y_ = x.at(0); }
   void state_into(std::span<double> x) const override { x[0] = y_; }
-  void set_state_from(std::span<const double> x) override { y_ = std::clamp(x[0], lower_, upper_); }
+  void set_state_from(std::span<const double> x) override { y_ = x[0]; }
   void derivatives_into(const Context&, std::span<const double> in, std::span<double> dx) const override {
     dx[0] = rate(in[0]);
   }
   void integrated() override { integrated_ = true; }
   // its reset (the run ends a step where it rises, so it lands there, #156 review) and its limits, when it has
-  // them (a step ends where it reaches one, #114)
+  // them (a step ends where it reaches one, #114, and where its input turns it back from there)
   std::size_t zero_crossing_count() const override { return std::isfinite(upper_) ? 3 : 1; }
   void zero_crossings_into(const Context&, std::span<const double> in, std::span<double> g) const override {
     g[0] = in[1] > 0 ? 1.0 : -1.0;
     if (!std::isfinite(upper_)) return;
-    g[1] = y_ - upper_;
-    g[2] = y_ - lower_;
+    g[1] = y_ != upper_ ? y_ - upper_ : in[0] > 0 ? 1.0 : -1.0;
+    g[2] = y_ != lower_ ? y_ - lower_ : in[0] < 0 ? -1.0 : 1.0;
   }
 
   void step_into(const Context& ctx, Ports ports) override {
@@ -58,30 +59,26 @@ class Integrator : public NumericBlock {  // inputs u, reset; output y
     const bool reset = high && !was_high_;
     was_high_ = high;
     if (reset) {
-      ports.out[0] = y_ = std::clamp(initial_, lower_, upper_);  // gives its outputs too, as it always has
+      ports.out[0] = y_ = limited(initial_);  // gives its outputs too, as it always has
       return;
     }
     if (integrated_) {
-      ports.out[0] = y_;
+      ports.out[0] = y_ = limited(y_);
       return;
     }
     const double u = ports.in[0];
     if (u != held_) solver_->restart();  // what it carries is for the input it had
     held_ = u;
     solve::State s = {y_};
-    solver_->step(s, ctx.t, ctx.dt, [&](double, const solve::State& x) {
-      const double saved = y_;
-      y_ = std::clamp(x[0], lower_, upper_);
-      const double r = rate(u);
-      y_ = saved;
-      return solve::State{r};
-    });
-    ports.out[0] = y_ = std::clamp(s[0], lower_, upper_);
+    solver_->step(s, ctx.t, ctx.dt, [&](double, const solve::State&) { return solve::State{rate(u)}; });
+    ports.out[0] = y_ = limited(s[0]);
   }
 
  private:
-  // y' = u, but none past a limit it is at (Simulink's limited integrator holds there)
-  double rate(double u) const { return (y_ >= upper_ && u > 0) || (y_ <= lower_ && u < 0) ? 0.0 : u; }
+  double limited(double y) const { return std::clamp(y, lower_, upper_); }
+  // y' = u, but 0 at a limit u pushes against (Simulink's limited integrator holds there). A trial point of the solver's
+  // past the limit goes on at u: with 0 there the step would end short of the limit, and the next ones ever closer.
+  double rate(double u) const { return (y_ == upper_ && u > 0) || (y_ == lower_ && u < 0) ? 0.0 : u; }
   double initial_, lower_, upper_, y_;
   std::string solver_name_;
   std::unique_ptr<solve::Solver> solver_;

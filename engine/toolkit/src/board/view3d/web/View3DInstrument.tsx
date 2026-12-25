@@ -21,6 +21,7 @@ export function View3DInstrument({ name, state, scene, params }: InstrumentProps
           view={state.view}
           grid={wanted && (state.view.mode !== "3d" || state.view.grid !== false)}
           entities={scene}
+          meshes={state.meshes}
           cube="compact"
         />
       )}

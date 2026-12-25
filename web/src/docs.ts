@@ -3,11 +3,12 @@
 // message's Learn more its entry in Messages, both at the docs of the version running (`next` for a build that isn't
 // a release: __DOCS__, web/scripts/build.ts). `npm run docs:export` writes INTERFACE and the catalogue
 // (messages.ts) to docs/export/help-ids.json.
-import { appDocs } from "@paperboatlab/ui";
+import { appDocs, type GuidePage, guideItems } from "@paperboatlab/ui";
 import type { HelpEntry } from "@paperboatlab/ui/export";
 import { MESSAGES } from "./messages.ts";
 
 declare const __DOCS__: string; // web/scripts/build.ts: a release's version, else "next"
+declare const __GUIDE__: GuidePage[]; // and the pages in docs/
 
 /** The app's name in the docs' URLs. */
 export const APP = "simplicial";
@@ -52,6 +53,10 @@ export const INTERFACE = [
   { id: "simplicial.dialog.server-gone", kind: "dialog", title: "Simplicial stopped" },
 ] as const satisfies readonly HelpEntry[];
 
+/** A built-in block's help id, by its type: on its page in the docs (`npm run docs:blocks` writes it there). A help id
+ *  has no `_` (the kit's HELP_ID, Malachite's too): `state_space` is `simplicial.block.state-space`. */
+export const blockHelp = (type: string) => `${APP}.block.${type.replaceAll("_", "-")}`;
+
 /** What F1 does, for its entry in Settings › Shortcuts and keys.json. */
 export const F1_DOES = "On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs";
 
@@ -66,6 +71,9 @@ const docs = appDocs({
  *  docsVersion in web/scripts/build.ts), a catalogue message as a toast with Learn more (`toast`; `news` for one said
  *  elsewhere; `failed`, which keeps the engine's message when the error names one): the kit's appDocs. */
 export const { HELP, docsAt, docsUrl, toast, news, failed, openDocs } = docs;
+
+/** Ctrl K's rows for the guide's pages. */
+export const GUIDE_ITEMS = guideItems(typeof __GUIDE__ === "object" ? __GUIDE__ : [], docs.openPage);
 
 /** Simplicial's docs, their first page, at this version. */
 export const DOCS_HOME = docs.home();
