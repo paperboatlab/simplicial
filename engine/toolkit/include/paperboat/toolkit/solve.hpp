@@ -137,7 +137,11 @@ void step(std::string_view solver, std::array<double, N>& x, double t, double dt
   make(solver, options)->step<N>(x, t, dt, f);
 }
 
-// An enum param or prop `solver` (choose one in the UI): "auto" (the run's) or one of names().
+// The solvers that integrate x' = f(t, x): names() without "discrete", and in words ("rk4, rk45, …").
+std::vector<std::string> integrating();
+std::string integrating_text();
+
+// An enum param or prop `solver` (choose one in the UI): "auto" (the run's) or one of integrating().
 // Defined in the toolkit (solve_param.cpp), not in paperboat::solvers.
 ParamDef param(std::string fallback = "auto");
 

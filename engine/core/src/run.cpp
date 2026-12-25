@@ -894,6 +894,16 @@ void Run::sample_times() {
     if (source.out_slot) source.mirror = true;  // read as a Value
     held_.push_back({.from = from});
   }
+  if (settings_.solver == "discrete") {  // a Model may be a difference equation; a block with states integrates
+    for (const auto& c : continuous_) {
+      if (!c.block) continue;
+      const bool own =
+          std::ranges::find(c.block->def.params, "solver", &toolkit::ParamDef::id) != c.block->def.params.end();
+      throw GraphError(c.block->id, "the run's solver \"discrete\" doesn't integrate it: choose " +
+                                        toolkit::solve::integrating_text() + " in the run settings" +
+                                        (own ? ", or a solver of its own for the block" : ""));
+    }
+  }
   if (!continuous_.empty()) solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);
   if (steps) return;
   log("info", "sample times: continuous, at " + settings_.solver + "'s steps: " + fast +
