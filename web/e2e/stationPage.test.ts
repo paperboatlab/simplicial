@@ -890,7 +890,8 @@ test("a flow opened while its station already runs is as it was saved", { skip, 
   writeFlow(folder, "flows/moved.psf", { ...made, path: "../old/tiny.pst" }, NOW - 60); // where it was before
   let base = "";
   try {
-    base = `http://127.0.0.1:${await sv.server(folder, env)}`;
+    const web = await sv.server(folder, env);
+    base = `http://127.0.0.1:${web}`;
     const context = await sv.open(tmp);
     // the first window starts the station, the others find it running
     for (const flow of ["moved", "step", "moved"]) {
@@ -899,6 +900,9 @@ test("a flow opened while its station already runs is as it was saved", { skip, 
       if (flow === "moved") {
         await page.getByText("the flow pointed to ../old/tiny.pst").waitFor();
         await page.waitForFunction(() => document.title.startsWith("●"));
+        // on a port of this file's own: another file's page server never starts a station there (harness.ts's port)
+        const at = Number(/:(\d+)$/.exec(new URL(page.url()).searchParams.get("station") ?? "")?.[1]);
+        assert.equal(Math.floor(at / 100), Math.floor(web / 100), `the station started on ${at}`);
       } else {
         await page.getByText("Opened step.psf").waitFor();
         assert.doesNotMatch(await page.title(), /●/);
