@@ -320,6 +320,7 @@ function ObjectGraph({
         type: "object",
         position: graphPos(o, i),
         selected: o.id === picked,
+        deletable: false, // the object is the station's and stays: Backspace would only hide its card
         data: {
           object: o,
           def: defs.find((d) => d.type === o.type),
