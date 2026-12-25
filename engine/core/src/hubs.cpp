@@ -475,6 +475,15 @@ json files(const fs::path& root) {
   return out;
 }
 
+fs::path hub_or_folder(const fs::path& folder) {
+  std::error_code ec;
+  for (fs::path d = folder; !d.empty(); d = d.parent_path()) {
+    if (fs::is_regular_file(d / ".paperboat" / "hub.toml", ec)) return d;
+    if (d == d.parent_path()) break;
+  }
+  return folder;
+}
+
 std::optional<std::string> path_in(const fs::path& root, const fs::path& file) {
   std::error_code ec;
   const fs::path base = fs::weakly_canonical(root, ec), at = fs::weakly_canonical(file, ec);

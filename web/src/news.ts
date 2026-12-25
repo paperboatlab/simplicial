@@ -103,17 +103,10 @@ export function news(was: Seen, now: Seen, restarts = true): News[] {
   // run's own toast says it failed, and the Console has the line
   const logs = now.logs ?? [],
     before = was.logs ?? [];
-  const last = logs.at(-1);
-  if (
-    logs !== before &&
-    last &&
-    last !== before.at(-1) &&
-    last.level === "error" &&
-    last.msg &&
-    !goingRun(now) &&
-    !goingRun(was)
-  ) {
-    out.push({ about: "engine", ...engineSaid(last.msg, last.text) });
+  if (logs !== before && !goingRun(now) && !goingRun(was)) {
+    // of the lines since, not only the last one: a restart's "connection lost" may have come right after it
+    const last = logs.findLast((l) => l.level === "error" && l.msg && !before.includes(l));
+    if (last?.msg) out.push({ about: "engine", ...engineSaid(last.msg, last.text) });
   }
   return out;
 }

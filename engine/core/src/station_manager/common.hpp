@@ -58,6 +58,7 @@
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/solve.hpp"
+#include "paperboat/toolkit/variables.hpp"
 
 namespace paperboat::core::station_manager_detail {
 

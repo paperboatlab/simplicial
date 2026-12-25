@@ -18,6 +18,7 @@ add_executable(paperboat_core_tests
   station_test.cpp
   moved_blocks_test.cpp
   events_test.cpp
+  monitor_test.cpp
   variables_test.cpp
   connection_test.cpp
   block_wires_test.cpp

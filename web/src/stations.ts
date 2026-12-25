@@ -189,6 +189,16 @@ export function othersScratchpad(f: Found, running: readonly Running[] | null): 
   );
 }
 
+/** A station that said hello, with its own version: `running` has it from its station.toml. The one in a hello is the
+ *  Simplicial's that serves it, which is the scratchpad's own. */
+export function withOwnVersion(f: Found, running: readonly Running[] | null): Found {
+  if (f.name === "scratchpad") return f;
+  const { version: _served, ...station } = f;
+  const port = localPort(f.url);
+  const own = port ? running?.find((r) => r.port === port)?.version : undefined;
+  return own ? { ...station, version: own } : station;
+}
+
 /** Whether another Simplicial's scratchpad is on the scratchpad's port. */
 export async function scratchpadTaken(): Promise<boolean> {
   const f = await probe(`ws://localhost:${SCRATCHPAD_PORT}`);

@@ -113,7 +113,10 @@ export const runLine = (r: RunSettings) =>
 
 /** A setting's hint in Run settings, with the station's own value when the flow's differs, rounded as the app's other
  *  numbers are (the kit's formatNumber): "… (the station's: 0.01667 s)", not 1/60 in full. */
-export const settingHint = (text: string, mine: number | undefined, its: number | undefined, unit = "") =>
-  mine === undefined || its === undefined || mine === its
-    ? text
-    : `${text} (the station's: ${formatNumber(its)}${unit})`;
+export const settingHint = (
+  text: string,
+  mine: number | undefined,
+  its: number | undefined,
+  unit = "",
+  say = (v: number) => `${formatNumber(v)}${unit}`,
+) => (mine === undefined || its === undefined || mine === its ? text : `${text} (the station's: ${say(its)})`);

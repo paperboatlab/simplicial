@@ -1040,9 +1040,9 @@ export type ServerMsg =
     t: number;
     /** The latest scalar or text sample, or a whole numeric vector: on a Display, and on a Graph in a clock run (one trace per component). */
     v: number | string | number[];
-    /** Labels and units for a vector sample, in vector order. */
+    /** Labels and units for a vector sample, in vector order. With a number, one entry: the monitor computed it, so its unit is this one's, or none, and not its source's. */
     components?: VectorComponent[];
-    /** The monitor's input this sample came in by, for one with several (a scope's a, b…). Absent: in. */
+    /** The monitor's input this sample came in by, for one with several (a scope's a, b…). Absent: its one input. */
     port?: string;
     /** The run it is of, on a run that others may watch (flow.watch). */
     run?: string;
