@@ -1796,7 +1796,7 @@ TEST_CASE(
   const fs::path bin = fake_paperboat(root / "bin", "build");
   ::setenv("PAPERBOAT_BIN", bin.c_str(), 1);
   std::vector<std::string> lines;
-  const auto packed = core::StationManager::pack_station(src, pkg, /*fast=*/true, {}, false,
+  const auto packed = core::StationManager::pack_station(src, pkg, /*fast=*/true, {},
                                                          [&](const std::string& line) { lines.push_back(line); });
   ::unsetenv("PAPERBOAT_BIN");
   for (const auto& e : packed.errors) UNSCOPED_INFO(e);
