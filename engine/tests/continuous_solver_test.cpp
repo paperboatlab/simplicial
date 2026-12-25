@@ -310,24 +310,26 @@ TEST_CASE("a Derivative starts from its first input: 0 at the start and no spike
   }
 }
 
-TEST_CASE("a transfer function in s gives the exact answer under rk4, rk45 and ida") {
-  // 4 / (s² + 2 s + 4), a step into it from the start
-  const json graph = {{"nodes",
-                       {node("one", "constant"), node("h", "transfer_fn", {{"num", "4"}, {"den", "1 2 4"}}),
-                        node("y", "scope", {{"inputs", 1}})}},
-                      {"edges", {edge("one", "y", "h", "u"), edge("h", "y", "y", "a")}}};
+TEST_CASE("a transfer function in s gives the exact answer under rk4, rk45 and ida, however it was saved") {
+  // 4 / (s² + 2 s + 4), a step into it from the start; the second was saved to work in samples
   const double w = std::sqrt(3.0);
-  for (const char* solver : {"rk4", "rk45", "ida"}) {
-    const Ran r = ran(graph, solver, 3);
-    INFO(solver << " " << r.errors);
-    REQUIRE(r.status == "done");
-    double off = 0;
-    for (std::size_t k = 0; k < r.seen.at("y").size(); ++k) {
-      const double t = r.at.at("y")[k];
-      off = std::max(off, std::abs(r.seen.at("y")[k] - (1 - std::exp(-t) * (std::cos(w * t) + std::sin(w * t) / w))));
+  for (const json& params : {json{{"num", "4"}, {"den", "1 2 4"}},
+                             json{{"num", "4"}, {"den", "1 2 4"}, {"realize", "tustin"}, {"sample_time", 0.1}}}) {
+    const json graph = {
+        {"nodes", {node("one", "constant"), node("h", "transfer_fn", params), node("y", "scope", {{"inputs", 1}})}},
+        {"edges", {edge("one", "y", "h", "u"), edge("h", "y", "y", "a")}}};
+    for (const char* solver : {"rk4", "rk45", "ida"}) {
+      const Ran r = ran(graph, solver, 3);
+      INFO(params.dump() << " " << solver << " " << r.errors);
+      REQUIRE(r.status == "done");
+      double off = 0;
+      for (std::size_t k = 0; k < r.seen.at("y").size(); ++k) {
+        const double t = r.at.at("y")[k];
+        off = std::max(off, std::abs(r.seen.at("y")[k] - (1 - std::exp(-t) * (std::cos(w * t) + std::sin(w * t) / w))));
+      }
+      CHECK(off < 1e-4);
+      CHECK(r.at.at("y").back() > 2.99);
     }
-    CHECK(off < 1e-4);
-    CHECK(r.at.at("y").back() > 2.99);
   }
 }
 
