@@ -1,8 +1,8 @@
 // Before the open flow is replaced or closed: Save, Don't save, Cancel (the kit's Unsaved), when it has changes. The
 // question is the workflow's (state/workflow.ts, `unsaved`): what is closing, and what follows an answer.
 import { HelpScope } from "@paperboatlab/ui";
-import { Unsaved } from "@paperboatlab/ui/workspace";
-import { useRef, type MutableRefObject } from "react";
+import { Unsaved, useUnsavedFiles } from "@paperboatlab/ui/workspace";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { HELP } from "./docs.ts";
 import type { MessageId, Values } from "./messages.ts";
 import { useWorkflow } from "./state/page.tsx";
@@ -28,6 +28,45 @@ export function useGuard(dirty: boolean, work: string) {
     setUnsaved({ closing, proceed: () => proceed(now.current) });
   };
   return { guard, stands, settled: () => settleUnsaved(ref.current, setUnsaved), dirty: ref, work: now };
+}
+
+/** The question as the window closes (the kit's useUnsavedFiles): the Launcher's, naming the flow's file `name` with
+ *  Save, Don't save and Cancel, and a browser tab's own "Leave site?". `unsaved`: the flow has changes; `work`:
+ *  useGuard's; `save`: Save, as the question's (a new flow's asks where, and the window waits).
+ *  `gone()`: the flow is being replaced or left, as answered: it isn't unsaved any more, and the page's own reload that
+ *  follows isn't asked about. `going()`: the window may leave for another app: only the browser isn't to ask, as the
+ *  flow is still unsaved where the window stays. */
+export function useCloseAsk(
+  unsaved: boolean,
+  name: string,
+  work: MutableRefObject<string>,
+  save: () => Promise<unknown>,
+) {
+  const [left, setLeft] = useState<string>();
+  const leaving = useRef<string>(undefined);
+  useEffect(() => {
+    if (leaving.current !== work.current) leaving.current = undefined;
+    if (left !== undefined && left !== work.current) setLeft(undefined);
+  });
+  // the reload comes before the page has drawn that nothing is unsaved: heard first (capture), the kit's never is
+  useEffect(() => {
+    const first = (e: BeforeUnloadEvent) => {
+      if (leaving.current === work.current) e.stopImmediatePropagation();
+    };
+    addEventListener("beforeunload", first, true);
+    return () => removeEventListener("beforeunload", first, true);
+  }, [work]);
+  useUnsavedFiles(unsaved && left !== work.current ? [name] : [], save);
+  const going = () => {
+    leaving.current = work.current;
+  };
+  return {
+    going,
+    gone: () => {
+      going();
+      setLeft(work.current);
+    },
+  };
 }
 
 /** The question, while the workflow asks it. `name`: the flow's file; `dirty`: useGuard's; `write`: save it where it
