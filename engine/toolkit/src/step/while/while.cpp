@@ -26,7 +26,8 @@ void add_while(Registry& registry) {
   registry.add(make_step_template(
       "while", "While", {step_port("in"), {"cond"}}, {step_port("loop"), step_port("done")}, {},
       [](const Values&, const Config&) { return std::make_unique<While>(); },
-      "Leaves by loop while its condition holds."));
+      "Leaves by loop while its condition holds.",
+      R"({"g":[{"t":"arc","x":20,"y":10,"w":60,"h":75,"a0":120,"a1":60},{"t":"line","p":[[80,15],[65,15],[70,30]]},{"t":"text","x":50,"y":50,"s":"?","size":15,"font":"mono"}]})"));  // round again, as long as a question holds
 }
 
 }  // namespace paperboat::toolkit::step

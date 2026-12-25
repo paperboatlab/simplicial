@@ -255,6 +255,12 @@ Options parse_options(int argc, char** argv, int default_port) {
                                   " (use --port N, --run, --catalog, --duration S, --psf P, --var name=value)");
     }
   }
+  // A page that opens a station has the station's own variables to start from, and saves a flow against them: a value
+  // set over them here would be missing from that flow without a word.
+  if (!options.vars.empty() && !options.run)
+    throw std::invalid_argument(
+        "--var needs a run that ends: add --run. In a station that stays, set the value in "
+        "Variables, on its page");
   return options;
 }
 

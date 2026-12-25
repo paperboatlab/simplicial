@@ -813,6 +813,35 @@ test("same endpoints with different wire records stay dirty across a late Save",
   assert.deepEqual(disk(), seed);
 });
 
+test("a window with changes of its own is told how to join a flow edited live, and that works", {
+  skip: missing,
+}, async (t) => {
+  const { a, b, url, errors } = await windows(t, pairFlow);
+  for (const p of [a, b]) {
+    await p.goto(url);
+    await node(p, "x").waitFor();
+    await taken(p);
+  }
+  await button(b, "Edit live").click();
+  await live(b, 1);
+  await a.bringToFront();
+  await move(a, "x", 40);
+  await a.locator(".pg-flow .dirty").waitFor();
+  await a.keyboard.press(shortcut("s"));
+  await a
+    .getByText("This flow is being edited live. Save a copy, or open it again without saving and choose Edit live.")
+    .waitFor();
+  await a.keyboard.press(shortcut("o"));
+  await a.locator(".open-file .file-row").filter({ hasText: "same.psf" }).click();
+  await a.locator(".open-file").getByRole("button", { name: "Open", exact: true }).click();
+  await button(a, "Don't save").click();
+  await a.locator(".pg-flow .dirty").waitFor({ state: "detached" });
+  await taken(a);
+  await button(a, "Edit live").click();
+  await live(a, 2);
+  assert.deepEqual(errors, []);
+});
+
 test("a linked instance sees its other parameters, leaves its source alone and follows undo", {
   skip: missing,
 }, async (t) => {
@@ -1180,8 +1209,8 @@ test("a live flow of 0.14 shows its Matrix and Boolean as Constants, and writes 
   await waitFor("the peer's cells", async () => (await plate(a, "n")).join() === "2,0,0,2");
   await run(a);
   await waitFor("the run's values", async () => {
-    const shown = await a.locator(".display output").allTextContents();
-    return shown.includes("2, 0, 0, 2") && shown.includes("1");
+    const cells = await a.locator(".display td").allTextContents(); // the matrix, row by row
+    return cells.join() === "2,0,0,2" && (await a.locator(".display output").allTextContents()).includes("1");
   });
   await b.keyboard.press(shortcut("z"));
   await waitFor("the edit undone", () => String(at("n").params?.value ?? at("n").params?.values) === "1 2; 3 4");

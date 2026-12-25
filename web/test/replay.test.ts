@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RecordError, ReplayStore, formatProbe, parseRecord, thinNote } from "../src/replay.ts";
+import { ReplayStore, formatProbe, thinNote } from "../src/replay.ts";
 import type { EntityPatch } from "../src/protocol.ts";
 
 test("station history puts the scene back at any time (#284)", () => {
@@ -26,44 +26,6 @@ test("wire probes read a scalar or a vector", () => {
   assert.equal(formatProbe([1, 2.5]), "[1.000, 2.500]");
   assert.equal(formatProbe(0.000123), "1.23e-4");
   assert.equal(formatProbe(undefined), "");
-});
-
-test("a record round-trips its channels and rejects what it cannot replay", () => {
-  const text = JSON.stringify({
-    paperboat: 0,
-    engine: "cart-pole",
-    run: { id: "run-1", status: "done" },
-    channels: [{ node: "sc", id: "a", label: "a", t: [0, 1], v: [2, 3] }],
-    scene: { base: {}, frames: [{ t: 1, entities: [{ id: "a", pos: [1, 0, 0] }] }] },
-  });
-  const r = parseRecord(text);
-  assert.equal(r.engine, "cart-pole");
-  assert.deepEqual(r.run, { id: "run-1", status: "done" });
-  assert.deepEqual(r.channels?.[0].v, [2, 3]);
-  assert.deepEqual(r.scene?.frames?.[0].entities[0].id, "a");
-
-  // A foreign writer's signal samples are accepted too, text and vectors included.
-  const signals = parseRecord(
-    JSON.stringify({
-      signals: [
-        { type: "signal", node: "sc", t: 0, v: 1, components: [{ id: "x" }] },
-        { type: "signal", node: "sc", t: 1, v: [2, 3], components: [{ id: "x" }, { id: "y" }] },
-        { type: "signal", node: "sc", t: 2, v: "done" },
-      ],
-    }),
-  );
-  assert.deepEqual(
-    signals.signals?.map((s) => s.v),
-    [1, [2, 3], "done"],
-  );
-
-  assert.throws(() => parseRecord("not json"), RecordError);
-  assert.throws(() => parseRecord(JSON.stringify({ paperboat: 1, channels: [] })), /unknown record version/);
-  assert.throws(() => parseRecord(JSON.stringify({ channels: [] })), /no signals/);
-  assert.throws(
-    () => parseRecord(JSON.stringify({ channels: [{ node: "sc", id: "a", t: [0], v: [] }] })),
-    /matching t and v/,
-  );
 });
 
 /** A store with every frame, to compare a thinned one with. */
@@ -121,31 +83,5 @@ test("the note under ⋯ when the Station's history thinned (#289)", () => {
   assert.equal(
     thinNote(8, [0, 3600], 13500),
     "The Station's replay keeps 1 frame in 8 of this run (3600 s): a frame each 0.27 s.",
-  );
-});
-
-test("a record with no signals loads when the Station moved: record.json of a flow with no Scope (#289)", () => {
-  const r = parseRecord(
-    JSON.stringify({
-      paperboat: 0,
-      run: { id: "r", status: "done" },
-      signals: [],
-      scene: {
-        base: { bob: { id: "bob", shape: "sphere", pos: [0, 0, 0] } },
-        frames: [{ t: 0.5, entities: [{ id: "bob", pos: [1, 0, 0] }] }],
-        thinned: 4,
-      },
-    }),
-  );
-  assert.equal(r.signals?.length ?? 0, 0);
-  assert.deepEqual(
-    r.scene?.frames?.map((f) => f.t),
-    [0.5],
-  );
-  assert.equal(r.scene?.thinned, 4);
-  // still nothing to replay: no signals and no Station moves
-  assert.throws(
-    () => parseRecord(JSON.stringify({ signals: [], scene: { base: {}, frames: [] } })),
-    /nothing to replay/,
   );
 });

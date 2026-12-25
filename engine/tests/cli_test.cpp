@@ -2853,6 +2853,17 @@ TEST_CASE("paperboat open validates project file and station") {
       core::ProcessRunner::run_sync({cli.string(), "run", valid_proj.string(), "--no-build", "--var", "gain"});
   CHECK(no_value.exit_code == 2);
   CHECK(no_value.stderr_text == "error: --var takes name=value, not gain\n");
+  // a station that stays has no run for it: refused before anything starts, whatever the name, not dropped
+  for (const char* verb : {"run", "start"}) {
+    fs::remove(station_dir / "seen.txt");
+    const auto stays =
+        core::ProcessRunner::run_sync({cli.string(), verb, station_dir.string(), "--no-build", "--var", "gain=3",
+                                       "--port", std::to_string(core::StationManager::find_free_port(23000, 23999))});
+    INFO(stays.stdout_text << stays.stderr_text);
+    CHECK(stays.exit_code == 2);
+    CHECK(stays.stderr_text.starts_with("error: --var needs a run that ends: "));
+    CHECK(!fs::exists(station_dir / "seen.txt"));
+  }
 
   // --results is handed to the station as PAPERBOAT_RESULTS (simplicial#465), and `run <flow.psf>` runs it headless;
   // a run that never ends can't write one
@@ -3527,6 +3538,27 @@ TEST_CASE("ps and status keep a gap after a long name") {
   ::close(sock);
   own ? (void)setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : (void)unsetenv("PAPERBOAT_RUNTIME_DIR");
   fs::remove_all(tmp);
+}
+
+TEST_CASE("the station list calls a Julia station julia") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const fs::path home = fs::temp_directory_path() / ("pb_julia_name_" + std::to_string(getpid()));
+  fs::remove_all(home);
+  const fs::path dir = home / ".paperboat" / "stations" / "pendulum";
+  fs::create_directories(dir);
+  std::ofstream(dir / "station.toml")
+      << "[station]\nformat = 0\nname = \"pendulum\"\nversion = \"0.1.0\"\nlanguage = \"julia\"\nrun = \"station.jl\"\n";
+  std::ofstream(dir / "station.jl") << "using PaperboatRuntime\n";
+
+  const auto listed =
+      core::ProcessRunner::run_sync({cli.string(), "stations", "--json"}, home, {{"HOME", home.string()}});
+  REQUIRE(listed.ok());
+  std::string language;
+  for (const auto& station : nlohmann::json::parse(listed.stdout_text))
+    if (station["name"] == "pendulum") language = station["language"];
+  CHECK(language == "julia");
+  fs::remove_all(home);
 }
 
 TEST_CASE("a detached run's log is its own: never written through a planted link, nor readable by others (#176)") {

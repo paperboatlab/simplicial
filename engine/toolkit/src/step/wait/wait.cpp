@@ -35,7 +35,8 @@ void add_wait(Registry& registry) {
   registry.add(make_step_template(
       "wait", "Wait", {step_port("in")}, {step_port("next")}, {{"seconds", 1.0}},
       [](const Values& p, const Config&) { return std::make_unique<Wait>(get_or(p, "seconds")); },
-      "Holds the path for a while."));
+      "Holds the path for a while.",
+      R"({"g":[{"t":"poly","p":[[70,90],[30,10],[70,10],[30,90]]},{"t":"line","p":[[25,10],[75,10]]},{"t":"line","p":[[25,90],[75,90]]}]})"));  // an hourglass
 }
 
 }  // namespace paperboat::toolkit::step

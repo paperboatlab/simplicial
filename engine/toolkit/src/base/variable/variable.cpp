@@ -3,8 +3,9 @@
 #include <stdexcept>
 #include <string>
 
+#include <nlohmann/json.hpp>
+
 #include "common.hpp"
-#include "base/constant/icon.hpp"
 
 namespace paperboat::toolkit::base {
 namespace {
@@ -29,13 +30,17 @@ class VariableValue final : public Block {
 }  // namespace
 
 void add_variable(Registry& registry) {
-  auto t = make_template("base", "variable", "Variable", {}, {"y"}, {{.id = "name", .type = "variable"}},
-                         [](const Values&, const Config& text) {
-                           const auto it = text.find("name");
-                           return std::make_unique<VariableValue>(it == text.end() ? "" : it->second);
-                         },
-                         "A variable's value: constant for the run, or live if the variable is tunable.",
-                         {.compact = true, .glyph = "const", .value = "{name}", .icon = constant_icon()});
+  auto t = make_template(
+      "base", "variable", "Variable", {}, {"y"}, {{.id = "name", .type = "variable"}},
+      [](const Values&, const Config& text) {
+        const auto it = text.find("name");
+        return std::make_unique<VariableValue>(it == text.end() ? "" : it->second);
+      },
+      "A variable's value: constant for the run, or live if the variable is tunable.",
+      {.compact = true,
+       .value = "{name}",
+       .icon = nlohmann::json::parse(
+           R"({"g":[{"t":"text","x":50,"y":45,"s":"{name}","size":13,"font":"mono"},{"t":"line","p":[[20,70],[80,70]],"dash":"dot"}]})")});
   t.def.outputs[0].type = "any";  // a number, a text, a vector…: what the variable is
   // Reads a variable through Context::variable, which the run records: a run-once reuses it
   // while that variable holds the same value.

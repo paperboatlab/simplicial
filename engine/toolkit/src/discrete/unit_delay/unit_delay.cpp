@@ -36,7 +36,7 @@ void add_unit_delay(Registry& registry) {
       "Its input at its last hit (z⁻¹), its initial value before: every sample_time s, or the clock step (0).");
   t.def.inputs[0].type = t.def.outputs[0].type = "any";
   t.def.feedthrough = false;
-  t.def.view = {.compact = true, .glyph = "z⁻¹", .value = "{sample_time} s"};
+  t.def.view = {.compact = true, .value = "{sample_time} s", .icon = power_icon("z")};
   registry.add(std::move(t));
 }
 

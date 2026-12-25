@@ -36,7 +36,8 @@ void add_signal_step(Registry& registry) {
       "signal_step", "Signal → Step", {{"signal"}}, {step_port("next")},
       {{.id = "on", .type = "enum", .default_text = "rise", .options = {"rise", "fall"}}},
       [](const Values& p, const Config&) { return std::make_unique<OnSignal>(get_or(p, "on") == 1); },
-      "Turns a 0/1 (boolean) signal into a step: starts a path when it rises (or falls)."));
+      "Turns a 0/1 (boolean) signal into a step: starts a path when it rises (or falls).",
+      R"({"g":[{"t":"ellipse","x":10,"y":40,"w":20,"h":25},{"t":"line","p":[[35,50],[60,50]]},{"t":"line","p":[[50,40],[60,50],[50,60]]},{"t":"rect","x":70,"y":40,"w":20,"h":25,"fill":"ink"}]})"));  // a signal's round port becomes a step's square one
 }
 
 }  // namespace paperboat::toolkit::step

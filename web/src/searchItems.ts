@@ -136,7 +136,8 @@ export function searchItems(o: {
   openStation: (station: Found) => void;
   variables: Variables;
   varValues: Record<string, unknown>;
-  showVariables: () => void;
+  /** Leads to a variable in its card. */
+  showVariables: (name: string) => void;
 }): SearchItem[] {
   return [
     ...commandItems(
@@ -177,7 +178,7 @@ export function searchItems(o: {
         detail: [v.expr ? `ƒ ${v.expr}` : fmt(v.value ?? o.varValues[v.name] ?? ""), v.unit, v.group]
           .filter(Boolean)
           .join(" · "),
-        run: o.showVariables,
+        run: () => o.showVariables(v.name),
       }),
     ),
   ];

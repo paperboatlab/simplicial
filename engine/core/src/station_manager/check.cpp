@@ -288,6 +288,11 @@ bool is_domain_type(const fs::path& dir, const std::string& domain, const std::s
   return false;
 }
 
+// What a station says while its runtime is slow to start (remote.cpp) is passed on: a check says nothing until it ends.
+void pass_on_waiting(std::string_view line) {
+  if (line.starts_with("waiting for ")) std::cerr << line << std::endl;
+}
+
 // The domain's blocks and station objects are registered in C++ (or Python), which a static load cannot see: ask the
 // built station what it offers. True when it answered with its counts.
 bool count_from_station(StationCheck& c, std::string& why) {
@@ -311,6 +316,7 @@ bool count_from_station(StationCheck& c, std::string& why) {
       command, c.dir, {},
       [&](std::string_view stream, std::string_view line) {
         (stream == "stdout" ? probe.stdout_text : probe.stderr_text).append(line).append("\n");
+        if (stream == "stderr") pass_on_waiting(line);
       },
       {}, /*background=*/true);
   // a Julia or Python station whose file doesn't load can't serve either: what it said, not another wait for it (#607)
@@ -511,7 +517,11 @@ bool check_smoke(StationCheck& c) {
 
   bool listening = false;
   const int tries = manifest.language == "cpp" ? 50 : 1200;  // a runtime's first start may pull its image
+  std::streamoff looked = 0;                                  // of the station's log
   for (int i = 0; i < tries; ++i) {
+    std::ifstream said(log_path);
+    said.seekg(looked);
+    for (std::string line; std::getline(said, line) && !said.eof(); looked = said.tellg()) pass_on_waiting(line);
     if (StationManager::is_port_listening(smoke_port)) {
       listening = true;
       break;

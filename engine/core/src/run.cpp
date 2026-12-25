@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <new>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -416,7 +417,9 @@ std::string Run::end(const std::exception& error) {
   // the block at fault: a Calling's, else the one a hot path's call left named when it threw (#258)
   const std::string at = failed_.empty() ? std::string(ctx_.node) : failed_;
   ctx_.node = {};
-  if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
+  if (dynamic_cast<const std::bad_alloc*>(&error))  // the run as a whole keeps too much: no block is at fault
+    fail("", std::string(kOutOfMemory));
+  else if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
     fail(err->node.empty() ? at : err->node, err->what());
   else  // a block found its inputs unusable, or failed: the run fails, never the station
     fail(at, error.what());
@@ -433,7 +436,8 @@ void Run::fail(const std::string& node, const std::string& text) {
   emit_(msg);
 }
 
-std::string Run::finish(const std::string& status) {
+std::string Run::finish(const std::string& as) {
+  std::string status = as;
   end_recordings();  // and the samples a To series with a limit kept, done or not
   if (status == "done" && cache_ && evaluated_) {  // what the graph no longer has needn't be kept
     std::set<std::string, std::less<>> ids;
@@ -443,9 +447,15 @@ std::string Run::finish(const std::string& status) {
   if (status == "done") {
     if (state_)
       if (auto summary = state_->summary()) emit_(log_msg("info", *summary));
-    for (const auto& item : objects_)
-      if (auto values = format_values(item.instance->read()); !values.empty())
-        emit_(log_msg("info", item.id + ": " + values));
+    for (const auto& item : objects_) {
+      try {
+        if (auto values = format_values(item.instance->read()); !values.empty())
+          emit_(log_msg("info", item.id + ": " + values));
+      } catch (const std::exception& err) {  // a read() that gives what its definition doesn't have, in no flow
+        fail(item.id, err.what());
+        status = "failed";
+      }
+    }
     if (settings_.duration > 0) emit_({{"type", "run.progress"}, {"run", id_}, {"fraction", 1.0}});
   }
   json done = {{"type", "run.finished"}, {"run", id_}, {"status", status}, {"keys", keys_looked_at_}};

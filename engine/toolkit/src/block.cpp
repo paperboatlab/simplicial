@@ -488,6 +488,15 @@ PortDef points_port(std::string id, std::vector<VectorComponent> coordinates) {
 
 PortDef matrix_port(std::string id) { return {.id = std::move(id), .type = "signal", .matrix = true}; }
 
+namespace {
+
+// "1 column", "2 columns"
+std::string counted(std::size_t n, const std::string& thing) {
+  return integer_text(n) + " " + thing + (n == 1 ? "" : "s");
+}
+
+}  // namespace
+
 Table parse_matrix_rows(std::string_view text, std::string_view what) {
   std::string input;
   for (const char c : text) {
@@ -519,8 +528,8 @@ Table parse_matrix_rows(std::string_view text, std::string_view what) {
     }
     if (row.empty()) continue;
     if (!out.empty() && row.size() != out.front().size())
-      throw std::invalid_argument(std::string(what) + ": row " + integer_text(out.size()) + " has " +
-                                  integer_text(row.size()) + " columns, expected " + integer_text(out.front().size()));
+      throw std::invalid_argument(std::string(what) + ": row " + integer_text(out.size() + 1) + " has " +
+                                  counted(row.size(), "column") + ", expected " + integer_text(out.front().size()));
     out.push_back(std::move(row));
   }
   return out;
@@ -548,7 +557,7 @@ std::optional<std::string> vector_value_mismatch(const PortDef& port, const Valu
     const std::size_t columns = table->front().size();
     for (std::size_t i = 0; i < table->size(); ++i)
       if ((*table)[i].size() != columns)
-        return "has row " + integer_text(i) + " of " + integer_text((*table)[i].size()) + " columns, expected " +
+        return "has row " + integer_text(i + 1) + " of " + counted((*table)[i].size(), "column") + ", expected " +
                integer_text(columns);
     return std::nullopt;
   }
@@ -559,8 +568,8 @@ std::optional<std::string> vector_value_mismatch(const PortDef& port, const Valu
     if (const auto dimension = vector_dimension(port))
       for (std::size_t i = 0; i < table->size(); ++i)
         if ((*table)[i].size() != *dimension)
-          return "has point " + integer_text(i) + " of " + integer_text((*table)[i].size()) +
-                 " coordinates, expected " + integer_text(*dimension);
+          return "has point " + integer_text(i + 1) + " of " + counted((*table)[i].size(), "coordinate") +
+                 ", expected " + integer_text(*dimension);
     return std::nullopt;
   }
   if (!is_vector_type(port.type)) return std::nullopt;

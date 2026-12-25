@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -240,11 +241,49 @@ json context_json(const tk::Context& ctx) {
   return c;
 }
 
+// `message` with the station's own line that raised after its first line, " (file, line N)", as Paperboat says it for a
+// fast call: the innermost frame of `traceback` in the station's folder. `folders` is that folder as the traceback may
+// name it. Python's frames are `File "<path>", line N`, the innermost last (of the last traceback, where one was raised
+// while another was handled); Julia's are `@ <module> <path>:N`, the innermost first.
+std::string with_place(std::string message, std::string_view traceback, const std::vector<std::string>& folders) {
+  if (const auto last = traceback.rfind("Traceback (most recent call last):"); last != std::string_view::npos)
+    traceback.remove_prefix(last);
+  std::string file, line;
+  std::istringstream in{std::string(traceback)};
+  for (std::string text; std::getline(in, text);) {
+    const auto first = text.find_first_not_of(' ');
+    if (first == std::string::npos) continue;
+    const bool python = text.compare(first, 6, "File \"") == 0, julia = text.compare(first, 2, "@ ") == 0;
+    if (!python && !julia) continue;
+    for (const auto& folder : folders) {
+      const auto found = text.find(folder + "/");
+      if (found == std::string::npos) continue;
+      const std::size_t from = found + folder.size() + 1;
+      const auto to = python ? text.find("\", line ", from) : text.rfind(':');
+      if (to == std::string::npos || to <= from) continue;
+      file = text.substr(from, to - from);
+      line = text.substr(to + (python ? 8 : 1));
+      line.resize(std::min(line.find_first_not_of("0123456789"), line.size()));
+      break;
+    }
+    if (julia && !line.empty()) break;  // its first frame is the innermost
+  }
+  // Python's SyntaxError says its own place, by the file's name
+  if (line.empty() || message.find(fs::path(file).filename().string() + ", line " + line + ")") != std::string::npos)
+    return message;
+  message.insert(std::min(message.find('\n'), message.size()), " (" + file + ", line " + line + ")");
+  return message;
+}
+
 // An error the runtime answered with.
 struct RemoteError : std::runtime_error {
-  RemoteError(std::string type_, const std::string& message, std::string traceback_)
-      : std::runtime_error(message), type(std::move(type_)), traceback(std::move(traceback_)) {}
-  std::string type, traceback;
+  RemoteError(std::string type_, const std::string& said_, std::string traceback_,
+              const std::vector<std::string>& folders = {})
+      : std::runtime_error(with_place(said_, traceback_, folders)),
+        type(std::move(type_)),
+        said(said_),
+        traceback(std::move(traceback_)) {}
+  std::string type, said, traceback;  // said: the runtime's words, without the place
   void print(std::string_view runtime) const {
     if (!traceback.empty()) std::cerr << "[" << runtime << "] " << traceback << std::endl;
   }
@@ -254,7 +293,7 @@ struct RemoteError : std::runtime_error {
 // that the method failed. Python: AttributeError naming it; Julia: no such function, or none for
 // this type (a station that defines no `read` reaches Base.read).
 bool absent(const RemoteError& e, std::string_view method) {
-  const std::string what = e.what(), m(method);
+  const std::string &what = e.said, m(method);
   if (e.type == "AttributeError") return what.find("'" + m + "'") != std::string::npos;
   if (e.type == "UndefVarError") return what.find(m) != std::string::npos;
   if (e.type == "MethodError") return what.find("no method matching " + m + "(") != std::string::npos;
@@ -426,7 +465,6 @@ class StartupEvents {
  public:
   StartupEvents(int port, int start_pid, std::string runtime)
       : port_(port), start_pid_(start_pid), runtime_(std::move(runtime)) {
-    if (start_pid_ <= 0) return;  // no record to write in
     try {
       fd_ = connect_unix(control_socket());  // the lease connection already started paperboatd if needed
       if (fd_ < 0 || !write_all(fd_, R"({"id":1,"op":"subscribe"})"
@@ -456,6 +494,12 @@ class StartupEvents {
   StartupEvents(const StartupEvents&) = delete;
   StartupEvents& operator=(const StartupEvents&) = delete;
 
+  // What paperboatd says it is doing, for whoever waits at a terminal.
+  std::string doing() const {
+    std::lock_guard lock(mutex_);
+    return doing_;
+  }
+
   void stop() {
     if (reader_.joinable()) {
       reader_.request_stop();
@@ -470,23 +514,30 @@ class StartupEvents {
     fd_ = -1;
   }
 
-  void event(const json& message) const {
+  void event(const json& message) {
     if (!message.is_object() || !message.value("event", json()).is_string()) return;
     const std::string name = message["event"];
     if (name == "engine.starting" && message.value("engine", "") == "podman") {
-      StationManager::update_start_stage(port_, "podman", start_pid_);
+      say("Paperboat is starting Podman's machine", "podman");
       return;
     }
     if (name == "engine.started" && message.value("engine", "") == "podman") {
-      StationManager::update_start_stage(port_, "runtime:" + runtime_, start_pid_);
+      say(kStarting, "runtime:" + runtime_);
       return;
     }
     const std::string id = message.value("runtime", "");
-    if (name == "runtime.pulling" && (id == runtime_ || id.starts_with(runtime_ + "@"))) {
-      StationManager::update_start_stage(port_, "runtime:" + id, start_pid_);
-    } else if (name == "runtime.started" && (id == runtime_ || id.starts_with(runtime_ + "@"))) {
-      StationManager::update_start_stage(port_, "connecting", start_pid_);
+    if (id != runtime_ && !id.starts_with(runtime_ + "@")) return;
+    if (name == "runtime.pulling") say("Paperboat is downloading its image", "runtime:" + id);
+    else if (name == "runtime.pulled") say(kStarting, "runtime:" + id);
+    else if (name == "runtime.started") say(kStarting, "connecting");
+  }
+
+  void say(const std::string& doing, const std::string& stage) {
+    {
+      std::lock_guard lock(mutex_);
+      doing_ = doing;
     }
+    if (start_pid_ > 0) StationManager::update_start_stage(port_, stage, start_pid_);  // a window's start
   }
 
   void read_events(std::stop_token stop) {
@@ -527,11 +578,29 @@ class StartupEvents {
     }
   }
 
+  static constexpr const char* kStarting = "Paperboat is starting it";
   int port_;
   int start_pid_;
   std::string runtime_;
+  mutable std::mutex mutex_;
+  std::string doing_ = kStarting;
   int fd_ = -1;
   std::jthread reader_;
+};
+
+// A start that takes longer than a moment says what it waits for, once for each thing.
+class Waiting {
+ public:
+  explicit Waiting(std::string runtime) : runtime_(std::move(runtime)) {}
+  void say(const std::string& what) {
+    if (what == said_ || Clock::now() - since_ < 2s) return;
+    said_ = what;
+    std::cerr << "waiting for the " << runtime_ << " runtime: " << what << std::endl;
+  }
+
+ private:
+  std::string runtime_, said_;
+  Clock::time_point since_ = Clock::now();
 };
 
 }  // namespace
@@ -657,7 +726,8 @@ struct RemoteRuntime::State {
   std::string unread;  // what came from paperboatd after the last line taken
 
   // acquire may pull the image: 30 minutes by default
-  json control_call(const std::string& op, const json& args, std::chrono::seconds wait = 30min) {
+  json control_call(const std::string& op, const json& args, std::chrono::seconds wait = 30min,
+                    const std::function<void()>& meanwhile = {}) {
     const long long id = next_id++;
     if (!write_all(control, json{{"id", id}, {"op", op}, {"args", args}}.dump() + "\n"))
       throw std::runtime_error("paperboatd went away");
@@ -668,7 +738,10 @@ struct RemoteRuntime::State {
         seen = unread.size();
         if (seen > kMaxFrame) broken("paperboatd");
         char block[4096];
-        const std::size_t n = read_some(control, block, sizeof block, [&] { return Clock::now() > deadline; });
+        const std::size_t n = read_some(control, block, sizeof block, [&] {
+          if (meanwhile) meanwhile();
+          return Clock::now() > deadline;
+        });
         if (n == 0) throw std::runtime_error("paperboatd went away");
         unread.append(block, n);
         continue;
@@ -692,6 +765,27 @@ struct RemoteRuntime::State {
     }
   }
 
+  // Why the leased runtime can't come any more, empty while it may: paperboatd notices a container that ended, keeps
+  // why, and its last words. An older paperboatd that doesn't answer is waited for as before.
+  std::string gone() {
+    try {
+      for (const auto& l : control_call("ps", json::object(), 5s)) {
+        if (l.value("id", json()) != lease.value("id", json())) continue;
+        const std::string state = l.value("state", "");
+        if (state != "failed" && state != "exited") return "";
+        std::string why = l.value("error", "");
+        if (why.empty()) why = "it " + state;
+        const json logs = control_call("logs", {{"lease", lease["id"]}, {"tail", 20}}, 5s);
+        std::string text = logs.value("text", "");
+        while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+        const std::string last = text.substr(text.find_last_of('\n') + 1);
+        return last.empty() ? why : why + ": " + last;
+      }
+    } catch (const std::exception&) {
+    }
+    return "";
+  }
+
   // A file of this computer as the runtime names it. Natively that is the same path; a container has the project at
   // /work/project (paperboat's docs/control.md, [mounts]) and nothing else of this computer.
   std::string path_there(const std::string& here) const {
@@ -701,6 +795,22 @@ struct RemoteRuntime::State {
       throw std::runtime_error(here + " is outside the station's folder, and the container that runs its " + runtime +
                                " code has only that folder");
     return "/work/project/" + rel.generic_string();
+  }
+
+  // The station's folder as a traceback of the runtime may name it: a container has it at /work/project; natively it
+  // is this computer's, resolved or not, and Julia writes the home folder "~".
+  std::vector<std::string> folders() const {
+    if (lease.value("backend", "native") != "native") return {"/work/project"};
+    std::error_code ec;
+    const std::string home = platform::home_dir().generic_string();
+    std::vector<std::string> named;
+    for (const fs::path& p : {fs::absolute(project), fs::weakly_canonical(project, ec)}) {
+      std::string folder = p.lexically_normal().generic_string();
+      while (folder.ends_with('/')) folder.pop_back();
+      named.push_back(folder);
+      if (!home.empty() && folder.starts_with(home + "/")) named.push_back("~" + folder.substr(home.size()));
+    }
+    return named;
   }
 
   void close_all() {
@@ -763,17 +873,35 @@ struct RemoteRuntime::State {
     // an example's station: paperboatd keeps the runtime from writing into it, on every backend (paperboat#85;
     // an older paperboatd ignores it, and only its containers mount the project read-only)
     if (examples::inside(project)) args["readonly"] = true;
-    lease = control_call("acquire", args);
+    Waiting waiting(runtime);
+    lease = control_call("acquire", args, 30min, [&] { waiting.say(events.doing()); });
     events.stop();
+    // until the runtime answers: a runtime that paperboatd has given up says why at once, not when the wait is over
+    auto asked = Clock::now();
+    const auto await = [&] {
+      waiting.say("it was started and hasn't answered yet");
+      if (Clock::now() - asked < 1s) return;
+      asked = Clock::now();
+      if (const std::string why = gone(); !why.empty())
+        throw std::runtime_error("the " + runtime + " runtime didn't start: " + why);
+    };
     const fs::path path = fs::path(lease.value("ipc", "")) / "runtime.sock";
     for (const auto until = Clock::now() + 5min; (sock = connect_unix(path)) < 0;) {  // the image may still be pulling
+      await();
       if (Clock::now() > until) throw std::runtime_error(runtime + " did not start (" + path.string() + ")");
       std::this_thread::sleep_for(100ms);
     }
     json hello;
     const auto deadline = Clock::now() + 2min;
-    if (!read_frame(hello, [&] { return Clock::now() > deadline; }) || hello.value("type", "") != "hello")
+    const auto late = [&] {
+      await();
+      return Clock::now() > deadline;
+    };
+    if (!read_frame(hello, late) || hello.value("type", "") != "hello") {
+      asked = {};  // it hung up: paperboatd may know why
+      await();
       throw std::runtime_error(runtime + " said no hello");
+    }
     ++generation;
     std::cerr << runtime << " " << hello["runtime"].value("version", "") << " on " << lease.value("backend", "") << " ("
               << lease.value("instance", "") << ")" << std::endl;
@@ -839,7 +967,7 @@ struct RemoteRuntime::State {
       const std::string type = e.value("type", ""), message = e.value("message", "failed");
       // Python's message lacks its type (Julia's has it): "ZeroDivisionError: division by zero"
       throw RemoteError(type, type.empty() || message.starts_with(type) ? message : type + ": " + message,
-                        e.value("traceback", ""));
+                        e.value("traceback", ""), folders());
     }
   }
 };
@@ -1037,12 +1165,18 @@ class RemoteStep final : public tk::Step {
   tk::BlockDef def_;
 };
 
+// What read() gives for an object with a linked block is that block's outputs: by their names, as a block's are.
+tk::Values remote_reading(const std::optional<tk::BlockDef>& block, const std::optional<json>& given) {
+  return block ? remote_outputs(*block, given.value_or(json())) : values_from_json(given.value_or(json()));
+}
+
 // A station object: read() -> its linked block's outputs, step(ctx, inputs), entities(id, z), link(slot, other id).
 class RemoteObject final : public tk::StationObject {
  public:
-  RemoteObject(RemoteRuntime& runtime, RemoteRuntime::Instance instance, std::string name)
-      : remote_(runtime, instance, std::move(name)) {}
-  tk::Values read() const override { return values_from_json(remote_.maybe("read", json::array()).value_or(json())); }
+  RemoteObject(RemoteRuntime& runtime, RemoteRuntime::Instance instance, std::string name,
+               std::optional<tk::BlockDef> block)
+      : remote_(runtime, instance, std::move(name)), block_(std::move(block)) {}
+  tk::Values read() const override { return remote_reading(block_, remote_.maybe("read", json::array())); }
   void step(const tk::Context& ctx, const tk::Values& in) override {
     remote_.maybe("step", json::array({context_json(ctx), values_json(in)}), &ctx);
   }
@@ -1055,16 +1189,16 @@ class RemoteObject final : public tk::StationObject {
 
  private:
   Remote remote_;
+  std::optional<tk::BlockDef> block_;
 };
 
 // A model: the engine's solver integrates derivatives(t, x, inputs) -> dx from initial(); read(x) -> outputs.
 class RemoteModel final : public tk::Model {
  public:
-  RemoteModel(std::unique_ptr<Remote> remote, tk::solve::State initial, std::string_view solver)
-      : tk::Model(std::move(initial), solver), remote_(std::move(remote)) {}
-  tk::Values read() const override {
-    return values_from_json(remote_->maybe("read", json::array({x()})).value_or(json()));
-  }
+  RemoteModel(std::unique_ptr<Remote> remote, tk::solve::State initial, std::string_view solver,
+              std::optional<tk::BlockDef> block)
+      : tk::Model(std::move(initial), solver), remote_(std::move(remote)), block_(std::move(block)) {}
+  tk::Values read() const override { return remote_reading(block_, remote_->maybe("read", json::array({x()}))); }
   tk::solve::State derivatives(double t, const tk::solve::State& x, const tk::Values& in) const override {
     return remote_->call("derivatives", json::array({t, x, values_json(in)})).get<tk::solve::State>();
   }
@@ -1074,6 +1208,7 @@ class RemoteModel final : public tk::Model {
 
  private:
   std::unique_ptr<Remote> remote_;
+  std::optional<tk::BlockDef> block_;
 };
 
 std::string read_text(const fs::path& path) {
@@ -1103,15 +1238,17 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
       note_files(name, props);
       if (base == "model") {
         const std::string fallback = definition.value("solver", "auto");
-        t.make = [this, name, props, fallback](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
+        t.make = [this, name, props, fallback,
+                  block = t.def.block](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
           auto remote = std::make_unique<Remote>(*this, make(name, instance_params(props, values, {})), name);
           const json initial = remote->call("initial", json::array());
           return std::make_unique<RemoteModel>(std::move(remote), initial.get<tk::solve::State>(),
-                                               tk::get_text(values, "solver", fallback));
+                                               tk::get_text(values, "solver", fallback), block);
         };
       } else {
-        t.make = [this, name, props](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
-          return std::make_unique<RemoteObject>(*this, make(name, instance_params(props, values, {})), name);
+        t.make = [this, name, props,
+                  block = t.def.block](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
+          return std::make_unique<RemoteObject>(*this, make(name, instance_params(props, values, {})), name, block);
         };
       }
       registry.add(std::move(t));

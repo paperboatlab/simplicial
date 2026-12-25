@@ -1476,8 +1476,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         () => {},
       );
   };
-  // the last run's marks on the canvas: each block's state in it, and the blocks drawn lit (a lit Lamp)
-  const { runStates, on: onBlocks } = useRunMarks(state);
+  // the last run's marks on the canvas: each block's state in it, the blocks drawn lit (a lit Lamp), what a Display says
+  const { runStates, on: onBlocks, latest } = useRunMarks(state);
 
   useEffect(() => {
     if (!booted) return;
@@ -2057,6 +2057,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     every: !!state.workspace, // only the scratchpad has it
     guest: GUEST,
   });
+  /** A variable, from a param bound to it or from Ctrl K: the Variables card open, its row in view and picked. */
+  const [ledTo, setLedTo] = useState<{ name: string } | null>(null);
+  const showVariable = (name: string) => {
+    fit.toggle("r", false);
+    setLedTo({ name });
+  };
   const searchList: SearchItem[] = search?.at
     ? blockList
     : [
@@ -2068,7 +2074,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           openStation: chooseStation,
           variables: state.variables,
           varValues: state.varValues,
-          showVariables: () => fit.toggle("r", false),
+          showVariables: showVariable,
         }),
         ...fromPaperboat.items,
         ...settingItems(SETTING_PAGES, (page) => dispatch({ type: "dialogs/settings", page })),
@@ -2109,12 +2115,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     />
   );
   const [hoverVar, setHoverVar] = useState<string | null>(null); // the Variables row the pointer is on: its blocks are marked
+  const showBlockNow = useRef<(id: string) => void>(undefined);
   const boundable = useMemo(() => bindable(state.variables, live), [state.variables, live]);
   const vars = useMemo(
     () => ({
       list: boundable,
       values: state.varValues,
-      show: () => fit.toggle("r", false),
+      show: (name: string, group?: string) => (group ? showBlockNow.current?.(group) : showVariable(name)),
       hover: hoverVar,
       hints: boundable.map((v) => ({
         name: v.name,
@@ -2135,6 +2142,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setLevel(shownLevel(n, nodes));
     window.setTimeout(() => void fitView({ nodes: [{ id }], duration: 300, maxZoom: 1.2, padding: 0.6 }), 520); // once the page has slid in
   };
+  showBlockNow.current = showBlock;
   // a pane that is a side panel in this mode; Lookout's Station and Flow are sized by their edge, the grid following
   const drawer = (p: Pane, on: boolean) =>
     on
@@ -2394,6 +2402,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           mouse={mouse}
                           runStates={runStates}
                           onBlocks={onBlocks}
+                          latest={latest}
                           vars={vars}
                           sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
                           blocks={state.blocks}
@@ -2462,6 +2471,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 locked={starting || WITHOUT || example}
                 readOnly={example ? READ_ONLY : liveFlow?.lock || undefined}
                 onHover={setHoverVar}
+                ledTo={ledTo}
+                onLeave={() => setLedTo(null)}
                 renameError={(from, to) => {
                   try {
                     renameDefinitions(state.variables, from, to);
