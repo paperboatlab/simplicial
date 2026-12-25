@@ -1018,7 +1018,14 @@ void Session::State::Messages::analysis_request(const json& msg) {
   if (const auto opened = s.opened()) reads.emplace(*opened);
   json request = msg;
   request["graph"] = s.graph_with_flow_folder(msg);
-  s.emit(s.page->analyse(request, kept_station, s.with_live(kept_variables)));
+  json answer = s.page->analyse(request, kept_station, s.with_live(kept_variables));
+  // tune.request comes here too. A station's module of before 0.16.0 takes it for an analysis it doesn't have.
+  if (msg.value("type", "") == "tune.request" && answer.value("type", "") != "tune.result")
+    answer = {{"type", "tune.result"},
+              {"id", msg.value("id", "")},
+              {"pid", msg.value("pid", "")},
+              {"error", "This station was built with a Simplicial that can't tune a PID yet: build it again"}};
+  s.emit(std::move(answer));
 }
 
 void Session::State::Messages::workspace(const json& msg) {
@@ -1224,6 +1231,7 @@ void Session::on_message(const std::string& text) try {
       {"station.set", {&State::Messages::station_set, true}},
       {"variables.set", {&State::Messages::variables_set, true}},  // with a `source` it is the host's
       {"analysis.request", {&State::Messages::analysis_request, true}},
+      {"tune.request", {&State::Messages::analysis_request, true}},
       {"workspace", {&State::Messages::workspace}},  // names a folder of the host's computer for a run to read
       {"run.cancel", {&State::Messages::run_cancel, true}},
       {"run.speed", {&State::Messages::run_speed, true}},
