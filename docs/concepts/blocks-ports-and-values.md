@@ -42,7 +42,9 @@ Most blocks that compute with numbers work like this. The page of a block says s
 
 An input can change at every step of a run. A *param* belongs to the design: the gains of a PID, the limits of an Integrator, the time at which a Step jumps. You set it before the run, and it stays.
 
-A param takes a number, or the name of a [[guides/write/use-variables|variable]] that several blocks share. Make the variable *tunable* and you can move it while the flow runs. If a signal itself should change a gain, multiply by it with a block, because a wire can't go into a param.
+A param takes a number, or the name of a [[guides/write/use-variables|variable]] that several blocks share. Make the variable *tunable* and you can move it while the flow runs.
+
+A wire can't go into a param. Some blocks have an input that takes the place of one, such as the limits of a [[reference/blocks/math/clamp|Clamp]], or the gains of a [[reference/blocks/continuous/pid|PID]] with `external_gains` on. In other blocks, multiply by the signal with an [[reference/blocks/math/arithmetic|Arithmetic]] block.
 
 ## Names
 

@@ -54,7 +54,7 @@ From then on the station is installed on their computer. The Launcher lists it o
 
 ## Tips
 
-- In a shared hub, guests can use a station only when it is packed. Put the `.pst` file into the hub. [[guides/share/work-in-a-shared-hub|Work in a shared hub]] says more.
+- In a shared hub, guests can start a station that is written in C++ or exported from Articula, once its `.pst` file is in the hub. [[guides/share/work-in-a-shared-hub|Work in a shared hub]] says more.
 - To pass on several stations, subsystems and examples together, with updates, [[guides/share/make-a-package|make a package]].
 
 ## Troubleshooting

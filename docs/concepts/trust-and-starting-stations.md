@@ -36,7 +36,7 @@ A start in the terminal, with `paperboat run` or `paperboat open`, counts as you
 
 ## In a shared hub
 
-When you share a hub, the flows of your guests run on your computer. So only you, the host, can start a station there, and only stations that are packed start at all. Guests build and run flows on what you started. A station in a shared hub sees the files of the hub and nothing else.
+When you share a hub, the flows of your guests run on your computer. So a guest can start only what runs in that box: a station written in C++ or exported from Articula, [[guides/share/pack-a-station|packed]] into a `.pst` in the hub. A station written in Python or Julia doesn't start for a guest.
 
 ## See also
 
