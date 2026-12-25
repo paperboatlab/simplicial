@@ -914,11 +914,15 @@ int cmd_stations(const std::vector<std::string_view>& args) {
     std::cout << "No stations found. Open an example (paperboat example list) or unpack a .pst.\n";
     return 0;
   }
-  std::cout << std::left << std::setw(20) << "NAME" << std::setw(9) << "TYPE" << std::setw(7) << "PORT"
+  // as wide as the longest name needs, so none runs into its type
+  std::size_t longest = 18;
+  for (const auto& name : order) longest = std::max(longest, name.size());
+  const int column = static_cast<int>(longest) + 2;
+  std::cout << std::left << std::setw(column) << "NAME" << std::setw(9) << "TYPE" << std::setw(7) << "PORT"
             << "DESCRIPTION\n";
   for (const auto& name : order) {
     const auto& b = found[name];
-    std::cout << std::left << std::setw(20) << name << std::setw(9) << b["language"].get<std::string>() << std::setw(7)
+    std::cout << std::left << std::setw(column) << name << std::setw(9) << b["language"].get<std::string>() << std::setw(7)
               << b["port"].get<int>() << b["description"].get<std::string>() << '\n';
   }
   return 0;

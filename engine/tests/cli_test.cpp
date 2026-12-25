@@ -3251,6 +3251,23 @@ TEST_CASE("Installed package discovers sibling scratchpad binary when engine/scr
   fs::remove_all(prefix, ec);
 }
 
+TEST_CASE("the station list keeps a gap after a long name") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const fs::path home = fs::temp_directory_path() / ("pb_long_name_" + std::to_string(getpid()));
+  fs::remove_all(home);
+  const std::string name = "two-tank-level-control-rig";  // longer than the column used to be
+  const fs::path dir = home / ".paperboat" / "stations" / name;
+  fs::create_directories(dir);
+  std::ofstream(dir / "station.toml") << "format = 0\nname = \"" + name + "\"\nversion = \"0.1.0\"\n";
+  std::ofstream(dir / "station.py") << "import paperboat_runtime as pb\n";
+
+  const auto listed = core::ProcessRunner::run_sync({cli.string(), "stations"}, home, {{"HOME", home.string()}});
+  REQUIRE(listed.ok());
+  CHECK(listed.stdout_text.find(name + "  python") != std::string::npos);
+  fs::remove_all(home);
+}
+
 TEST_CASE("a detached run's log is its own: never written through a planted link, nor readable by others (#176)") {
   const fs::path dir = fs::temp_directory_path() / ("pb_log_test_" + std::to_string(getpid()));
   fs::remove_all(dir);
