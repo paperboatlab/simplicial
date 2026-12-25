@@ -52,13 +52,9 @@ test("E5 and a .pst: Switch, New window, Cancel", () => {
     /^f is a flow on cart, and this window works on pendulum\. Switch it to cart, or open f in a new window/,
   );
   assert.deepEqual(labels(e5), ["*Switch", "New window", "Cancel"]);
-  const pst = openStationNotice(undefined, "x.pst", "pendulum", { switch: none, newWindow: none });
+  const pst = openStationNotice("pendulum", "cart", { switch: none, newWindow: none });
   assert.equal(pst.title, "Another station");
-  assert.match(pst.text[0], /^This window works on pendulum\. Switch it to x\.pst to see its page/);
-  assert.match(
-    openStationNotice({ name: "cart" }, "x.pst", "pendulum", { switch: none, newWindow: none }).text[0],
-    /Switch it to cart to see its page/,
-  );
+  assert.match(pst.text[0], /^This window works on pendulum\. Switch it to cart to see its page/);
 });
 
 test("#263 and Find the station…'s other station: open it here, or Cancel", () => {
