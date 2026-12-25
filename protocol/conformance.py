@@ -238,6 +238,9 @@ def _self_check() -> None:
     assert to_station.is_valid({"type": "graph.run", "graph": graph, "flow_file": "/work/flow.psf"})
     assert to_station.is_valid({"type": "analysis.request", "graph": graph, "id": "a", "analysis": "linear",
                                 "inputs": [], "outputs": [], "flow_file": "/work/flow.psf"})
+    assert to_station.is_valid({"type": "tune.request", "graph": graph, "id": "a", "pid": "pid", "crossover": 2.5})
+    assert not to_station.is_valid({"type": "tune.request", "graph": graph, "id": "a", "pid": "pid", "phase_margin": 180})
+    assert to_ui.is_valid({"type": "tune.result", "id": "a", "pid": "pid", "error": "no", "block": "x"})
     assert not to_station.is_valid({"type": "graph.run", "graph": graph, "flow_file": 1})
     assert not to_station.is_valid({"type": "no.such.message"})
     assert not to_ui.is_valid({"type": "run.finished"})  # no status

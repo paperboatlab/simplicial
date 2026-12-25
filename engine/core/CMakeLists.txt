@@ -3,7 +3,7 @@
 # provides only its descriptor, starters and own templates (GUIDELINES §6).
 
 # paperboat_run, the run core (#255): the station, the graph compiler, the cache, the run loop and its
-# executors, analyses. It builds for wasm32-wasip1 as well as natively, so it never touches a socket, a
+# executors, analyses, a PID's tuning. It builds for wasm32-wasip1 as well as natively, so it never touches a socket, a
 # process or a plugin; it reports through Emit. Everything else here is the native host, paperboat_core.
 add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
   src/station.cpp
@@ -12,6 +12,7 @@ add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
   src/run.cpp
   src/executors.cpp
   src/analysis.cpp
+  src/tuning.cpp
   src/sample.cpp
   src/system.cpp
   src/flow_file.cpp

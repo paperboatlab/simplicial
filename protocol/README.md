@@ -45,6 +45,7 @@ Default address: `ws://localhost:51301`.
 | `series.state` | `run: string`, `node: string`, `name: string`, `kept: number`, `t: number`, `v?: number \| number[]` | what a To series has kept, at most ~20 a second and once more when the run ends: the samples kept (at most its limit) and the last one, for its tile. Not recorded |
 | `file` | `name: string`, `at: number`, `size: number`, or `name`, `error: string` | the answer to `file.get`. A piece of the file comes in a binary message, why there is none in a text one: see [Files](#files) |
 | `analysis.result` | `id: string`, `analysis: string`, `result?: unknown`, `error?: string` | the answer to `analysis.request` ([paperboat#370](https://github.com/paperboatlab/paperboat/issues/370)): the analysis's own result (its toolkit's panel reads it), or why there is none |
+| `tune.result` | `id: string`, `pid: string`, `plant?: { num, den, delay }`, `measured?: [node, port]` (what is compared with the set point), `kind?: "PI" \| "PID" \| "PD"`, `step?`, `load?`, `load_at?: number` (from rest, the set point jumps by `step`; at `load_at` a load comes on the PID's output), `t?: number[]`, `now?`, `new?` (a loop: its `gains`, `stable`, `crossover`, `gain_margin`, `phase_margin`, the numbers of its answer `rise_time`, `overshoot`, `settling_time`, `drop`, and at the times `t` what it measures, `y`, and what the PID gives, `u`), `error?: string`, `block?: string` | the answer to `tune.request`: the plant the PID drives, the loop with the gains it has and with new ones, its limits, filter and anti-windup in both; or why there are none and the block that is the reason |
 
 ## UI → Station
 
@@ -66,6 +67,7 @@ Default address: `ws://localhost:51301`.
 | `toolkit.update`  | `name: string` (updates the named toolkit from its repository and rebuilds the engine) |
 | `toolkit.uninstall` | `name: string` (removes the named toolkit and rebuilds the engine) |
 | `analysis.request` | `id: string`, `analysis: string` (an `AnalysisDef` name from `catalog.analyses`), `graph: { nodes, edges }` (the part to analyse: its blocks and the wires between them), `inputs` / `outputs: [node, port][]` (its boundary: u fed from outside, y read outside), `options?` (the analysis's own), `variables?`. Answered with `analysis.result`, outside any run ([paperboat#370](https://github.com/paperboatlab/paperboat/issues/370)) |
+| `tune.request` | `id: string`, `pid: string` (the PID's node id), `graph` (the whole flow), `kind?: "PI" \| "PID" \| "PD"` (absent: the gains it has), `crossover?: number` (how fast, rad/s; absent: found from the plant), `phase_margin?: number` (how calm, degrees; absent: 60; one the PID can't reach gives the nearest it can), `variables?`. Answered with `tune.result`, outside any run. The loop is the one around this PID: a loop inside it stays closed, one outside it is open at this PID's set point |
 
 ## Files
 

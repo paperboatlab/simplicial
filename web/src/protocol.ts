@@ -779,6 +779,34 @@ export type AnalysisDef = {
   group?: string;
 };
 
+/** A PID's loop with some gains, and how it answers from rest: its set point jumps, later a load comes. A number it doesn't have is null: a gain margin where the phase never gets to −180°, a time it doesn't take within the picture, every one of a loop that isn't stable. */
+export type TunedLoop = {
+  gains: {
+    kp: number;
+    ki: number;
+    kd: number;
+  };
+  stable: boolean;
+  /** rad/s */
+  crossover: number | null;
+  /** dB */
+  gain_margin: number | null;
+  /** degrees */
+  phase_margin: number | null;
+  /** From the jump to 90 % of it, s */
+  rise_time: number | null;
+  /** % of the jump */
+  overshoot: number | null;
+  /** From the jump until it stays within 2 % of it, s */
+  settling_time: number | null;
+  /** How far the load takes it off, in units of what is measured */
+  drop: number | null;
+  /** What it measures, at the answer's times `t`. It ends early where the loop runs away. */
+  y: number[];
+  /** What the PID gives, within its limits. */
+  u: number[];
+};
+
 /** Draw this primitive only while the block's latest value is on (a number above 0.5, or true), or only while it is not (off, and before any value). Absent: always. */
 export type When = "on" | "off";
 
@@ -1124,6 +1152,35 @@ export type ServerMsg =
     error?: string;
   }
   | {
+    type: "tune.result";
+    id: string;
+    pid: string;
+    /** num/den in descending powers of s, den's first 1, and a dead time in s: from the PID's output to what its error falls by. */
+    plant?: {
+      num: number[];
+      den: number[];
+      delay: number;
+    };
+    /** [node, port]: the output that is compared with the set point. */
+    measured?: [string, string];
+    kind?: "PI" | "PID" | "PD";
+    /** How far the set point jumps, at 0 s: as it does in the flow when a Step or a Constant gives it, else a jump the PID's limits have room for. */
+    step?: number;
+    /** What comes on top of the PID's output from `load_at` on, against it. */
+    load?: number;
+    /** s */
+    load_at?: number;
+    /** The times of the loops' answers, s. */
+    t?: number[];
+    /** With the gains the PID has. Absent when a wire gives them and it isn't one number. */
+    now?: TunedLoop;
+    new?: TunedLoop;
+    /** Why there are no new gains, for the person who asked. */
+    error?: string;
+    /** The block that is the reason. */
+    block?: string;
+  }
+  | {
     type: "engine.event";
     /** paperboatd's event: `event` is its name (`engine.starting`, `engine.started`, `engine.start_failed`, `engine.machine_missing`, `engine.machine_made`, `runtime.pulling`, `runtime.pull_failed`, `runtime.emulated`, `packages.native_only`, `runtime.started` with a `why_native`; `list.changed`: what a search can find has changed, so the page asks for the list again), the other fields are its own (docs/control.md of Paperboat). */
     event: {
@@ -1244,6 +1301,25 @@ export type ClientMsg =
     outputs: [string, string][];
     /** The analysis's own settings, from its panel. */
     options?: Record<string, unknown>;
+    /** The variables its params use; absent: the last ones set. */
+    variables?: Variables;
+  }
+  | {
+    type: "tune.request";
+    /** As analysis.request's. */
+    flow_file?: string;
+    /** The caller's id, echoed in the result: a newer request makes an older answer stale. */
+    id: string;
+    /** The PID's node id. */
+    pid: string;
+    /** The whole flow: the loop is found in it. */
+    graph: Graph;
+    /** Which gains to find. Absent: those the PID has. */
+    kind?: "PI" | "PID" | "PD";
+    /** How fast: where the loop crosses 1, rad/s. Absent: found from the plant. */
+    crossover?: number;
+    /** How calm, degrees. Absent: 60. One that the PID can't reach at this crossover gives the nearest it can. */
+    phase_margin?: number;
     /** The variables its params use; absent: the last ones set. */
     variables?: Variables;
   }
