@@ -1982,6 +1982,17 @@
       "required": ["type"],
       "additionalProperties": false
     },
+    "toolkits.list": {
+      "type": "object",
+      "description": "Ask how the optional toolkits are now: a toolkits.status answers, without their releases.",
+      "properties": {
+        "type": {
+          "const": "toolkits.list"
+        }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
     "toolkit.versions": {
       "type": "object",
       "description": "Fetch available release versions for an optional toolkit.",
@@ -2470,6 +2481,7 @@
             "flow.watch",
             "station.restart",
             "toolkit.install",
+            "toolkits.list",
             "toolkit.versions",
             "toolkit.update",
             "toolkit.uninstall",
@@ -2586,6 +2598,18 @@
           },
           "then": {
             "$ref": "#/$defs/toolkit.install"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "toolkits.list"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/toolkits.list"
           }
         },
         {

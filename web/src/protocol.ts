@@ -1202,6 +1202,9 @@ export type ClientMsg =
     version?: string;
   }
   | {
+    type: "toolkits.list";
+  }
+  | {
     type: "toolkit.versions";
     name: string;
   }

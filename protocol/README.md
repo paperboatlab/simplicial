@@ -61,6 +61,7 @@ Default address: `ws://localhost:51301`.
 | `input`      | `key: string` (a `KeyboardEvent.code`, e.g. `"Space"`), `down: boolean`, `run?: string` (as `run.speed`'s) |
 | `station.restart` | — (restarts the station process with its startup arguments) |
 | `toolkit.install` | `name: string`, `version?: string` (installs the named toolkit, as Paperboat lists it, and rebuilds the engine; version is tag like `0.1.0` or `dev`) |
+| `toolkits.list` | — (asks how the toolkits are now: one may have been installed in a terminal. A `toolkits.status` without `versions` answers) |
 | `toolkit.versions` | `name: string` (requests available release tags for the named toolkit) |
 | `toolkit.update`  | `name: string` (updates the named toolkit from its repository and rebuilds the engine) |
 | `toolkit.uninstall` | `name: string` (removes the named toolkit and rebuilds the engine) |

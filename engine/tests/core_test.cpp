@@ -28,6 +28,7 @@
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/executor.hpp"
 #include "paperboat/core/process.hpp"
+#include "paperboat/toolkit/installer.hpp"
 #include "rig.hpp"
 #include "received.hpp"
 #include "stand_in_paperboat.hpp"
@@ -1611,7 +1612,7 @@ TEST_CASE("a delay gives its input from n clock steps ago, any value") {
 
 // It asked GitHub for each toolkit's releases first, one after another: with a slow connection the page stayed at
 // "Connecting to the station".
-TEST_CASE("a page's hello asks no repository for a toolkit's releases; toolkit.versions does") {
+TEST_CASE("a page's hello asks no repository for a toolkit's releases; toolkit.versions does, toolkits.list doesn't") {
   namespace fs = std::filesystem;
   const fs::path root = fs::temp_directory_path() / ("paperboat_hello_versions_" + std::to_string(::getpid()));
   std::error_code ec;
@@ -1663,6 +1664,25 @@ TEST_CASE("a page's hello asks no repository for a toolkit's releases; toolkit.v
   REQUIRE(status.is_object());
   CHECK(status["versions"] == json{"0.1.0"});
   CHECK(status["default"] == "0.1.0");
+
+  // installed in a terminal meanwhile, with no paperboatd to tell the station: `toolkits.list` finds it
+  sent.clear();
+  {
+    core::Session session(station, [&](const std::string& text) {
+      std::lock_guard lock(mutex);
+      receive(sent, text);
+    });
+    CHECK(abc("hello")["installed"] == false);
+    const fs::path here = tk::toolkit_dir(root, "abc");
+    fs::create_directories(here);
+    std::ofstream(here / "toolkit.toml") << "name = \"abc\"\nversion = \"0.1.0\"\n";
+    session.on_message(R"({"type": "toolkits.list"})");
+  }
+  const json now = abc("toolkits.status");
+  REQUIRE(now.is_object());
+  CHECK(now["installed"] == true);
+  CHECK(now["version"] == "0.1.0");
+  CHECK_FALSE(now.contains("versions"));
   fs::remove_all(root, ec);
 }
 

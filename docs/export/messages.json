@@ -184,6 +184,21 @@
       "fix": "Install it again if the station needs it (Run › Toolkits…)."
     },
     {
+      "id": "simplicial.msg.subsystems-changed",
+      "level": "done",
+      "from": "page",
+      "title": "Subsystems of {packages} {change}",
+      "detail": "{what} · from {from}",
+      "params": {
+        "packages": "the package, or the packages",
+        "change": "installed, updated or removed",
+        "what": "where they are now, or what a flow keeps",
+        "from": "where the change started"
+      },
+      "meaning": "A package's subsystems (.pss files) were installed, updated or removed. The block library lists them; a flow keeps the copy it has.",
+      "fix": "Nothing to do; no station has to restart for them."
+    },
+    {
       "id": "simplicial.msg.flow-opened",
       "level": "done",
       "from": "page",

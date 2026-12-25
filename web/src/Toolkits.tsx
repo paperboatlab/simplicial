@@ -46,6 +46,15 @@ export function Toolkits({
   useEffect(() => {
     if (connected && items.some((t) => !t.versions?.length)) send({ type: "toolkit.versions", name: items[0].name });
   }, [connected]); // eslint-disable-line react-hooks/exhaustive-deps -- once
+  // as they are now, as it opens and each time the person comes back to it: one installed in a terminal reaches the
+  // station by itself only while paperboatd runs
+  useEffect(() => {
+    if (!connected) return;
+    const ask = () => send({ type: "toolkits.list" });
+    ask();
+    window.addEventListener("focus", ask);
+    return () => window.removeEventListener("focus", ask);
+  }, [connected]); // eslint-disable-line react-hooks/exhaustive-deps -- `send` is the connection's
   const engine = toolkitsEngine(__VERSION__, version);
   const install = (name: string, v?: string) => {
     setAsked((a) => ({ ...a, [name]: "installing" }));
