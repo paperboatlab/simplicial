@@ -105,12 +105,15 @@ export function stationSwitch(
     const running = f && "found" in f && f.found.port ? f.found : null;
     return switchTo(running ?? { ...root, path }, null);
   };
-  /** Open the flow without a station: read only, its blocks lost blocks, nothing runs. */
-  const without = (at: OpenedFile, leaving?: () => void) => {
+  const reopen = (at: OpenedFile, nostation: boolean, leaving?: () => void) => {
     leaving?.();
     reloadAt(
-      `${location.pathname}?${toSearch({ open: { hub: at.hub, path: at.path }, nostation: true }, location.search)}${location.hash}`,
+      `${location.pathname}?${toSearch({ open: { hub: at.hub, path: at.path }, nostation }, location.search)}${location.hash}`,
     );
   };
-  return { switchTo, openExampleStation, without };
+  /** Open the flow without a station: read only, its blocks lost blocks, nothing runs. */
+  const without = (at: OpenedFile, leaving?: () => void) => reopen(at, true, leaving);
+  /** Open the flow as a new window does, on its own station: from a window that has none. */
+  const afresh = (at: OpenedFile, leaving?: () => void) => reopen(at, false, leaving);
+  return { switchTo, openExampleStation, without, afresh };
 }
