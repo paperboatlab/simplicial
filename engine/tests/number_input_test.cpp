@@ -1,5 +1,5 @@
-// A number's input takes a number. A matrix is refused by the wire; a text, and what a wire can't tell before the run
-// (a Unit delay's output is of any type), by the run as it reads it.
+// A number's input takes a number. A matrix and a text are refused by the wire; what a wire can't tell before the run
+// (the output of a Variable or a Unit delay is of any type), by the run as it reads it.
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
@@ -35,48 +35,61 @@ void refused(const flow_run::Result& run, const std::string& why) {
   CHECK(run.said("error").find(why) != std::string::npos);
 }
 
+const json kMatrix = node("m", "constant", {{"form", "matrix"}, {"value", "1 2; 3 4"}});
+
+// `nodes` and `edges` with the Variable `t`, which holds this text.
+flow_run::Result with_text(const std::string& text, std::vector<json> nodes, const json& edges,
+                           const std::string& flow = "signal") {
+  nodes.push_back(node("t", "variable", {{"name", "say"}}));
+  return flow_run::run(nodes, edges, flow, json::array({{{"name", "say"}, {"type", "text"}, {"value", text}}}));
+}
+
 }  // namespace
 
 TEST_CASE("a matrix doesn't join a number's input") {
   for (const auto& in : number_inputs()) {
     INFO(in.block["type"] << "." << in.port);
-    refused(flow_run::run({node("m", "matrix_constant", {{"values", "1 2; 3 4"}}), in.block},
-                          {wire("m.y", "b." + in.port)}),
+    refused(flow_run::run({kMatrix, in.block}, {wire("m.y", "b." + in.port)}),
             "wire m.y -> b." + in.port + " joins a matrix to a number's input");
   }
   // a matrix's input, and one of any type, take it
-  const auto run =
-      flow_run::run({node("m", "matrix_constant", {{"values", "1 2; 3 4"}}), node("det", "determinant"),
-                     node("y", "display"), node("late", "unit_delay"), node("whole", "display")},
-                    {wire("m.y", "det.a"), wire("det.det", "y.in"), wire("m.y", "late.u"), wire("late.y", "whole.in")});
+  const auto run = flow_run::run(
+      {kMatrix, node("det", "determinant"), node("y", "display"), node("late", "unit_delay"), node("whole", "display")},
+      {wire("m.y", "det.a"), wire("det.det", "y.in"), wire("m.y", "late.u"), wire("late.y", "whole.in")});
   INFO(run.said("error"));
   REQUIRE(run.status == "done");
   CHECK(run.shown("y") == json(-2.0));
   CHECK(run.shown("whole").is_string());
 }
 
+TEST_CASE("a text doesn't join a number's input") {
+  for (const auto& in : number_inputs()) {
+    INFO(in.block["type"] << "." << in.port);
+    refused(flow_run::run({node("t", "constant", {{"form", "text"}, {"value", "7"}}), in.block},
+                          {wire("t.y", "b." + in.port)}),
+            "wire t.y -> b." + in.port + " joins a text port to a signal port");
+  }
+}
+
 TEST_CASE("a text into a number's input stops the run at its start, with the text") {
   for (const auto& in : number_inputs()) {
     INFO(in.block["type"] << "." << in.port);
-    const auto run = flow_run::run({node("t", "text", {{"value", "hello"}}), in.block}, {wire("t.y", "b." + in.port)});
+    const auto run = with_text("hello", {in.block}, {wire("t.y", "b." + in.port)});
     refused(run, "input b." + in.port + " expects a number, not the text hello");
     CHECK(run.all("b").empty());
   }
-  refused(flow_run::run({node("t", "text", {{"value", ""}}), node("b", "gain")}, {wire("t.y", "b.u")}),
-          "input b.u expects a number, not an empty text");
+  refused(with_text("", {node("b", "gain")}, {wire("t.y", "b.u")}), "input b.u expects a number, not an empty text");
   // a long one is cut between two letters
   std::string forty, shown;
   for (int i = 0; i < 30; ++i) forty += "é";
   for (int i = 0; i < 20; ++i) shown += "é";
-  refused(flow_run::run({node("t", "text", {{"value", forty}}), node("b", "gain")}, {wire("t.y", "b.u")}),
-          "not the text " + shown + "…");
+  refused(with_text(forty, {node("b", "gain")}, {wire("t.y", "b.u")}), "not the text " + shown + "…");
 }
 
 TEST_CASE("what a wire can't tell before the run is refused as it is read") {
   // after a Unit delay: its first output is its initial number, then what came in
-  refused(flow_run::run(
-              {node("m", "matrix_constant", {{"values", "1 2; 3 4"}}), node("late", "unit_delay"), node("b", "gain")},
-              {wire("m.y", "late.u"), wire("late.y", "b.u")}),
+  refused(flow_run::run({kMatrix, node("late", "unit_delay"), node("b", "gain")},
+                        {wire("m.y", "late.u"), wire("late.y", "b.u")}),
           "input b.u expects a number, not a matrix");
   const json two = {node("m", "mux", {{"names", "p q"}}), node("late", "unit_delay")};
   json nodes = two;
@@ -92,8 +105,7 @@ TEST_CASE("what a wire can't tell before the run is refused as it is read") {
 }
 
 TEST_CASE("a condition in a Step flow takes a number, not a text") {
-  refused(flow_run::run({node("t", "text", {{"value", "hello"}}), node("start", "start"), node("b", "wait"),
-                         node("when", "when"), node("stop", "stop")},
-                        {wire("start.next", "b.in"), wire("t.y", "when.cond"), wire("when.next", "stop.in")}, "step"),
+  refused(with_text("hello", {node("start", "start"), node("b", "wait"), node("when", "when"), node("stop", "stop")},
+                    {wire("start.next", "b.in"), wire("t.y", "when.cond"), wire("when.next", "stop.in")}, "step"),
           "input when.cond expects a number, not the text hello");
 }

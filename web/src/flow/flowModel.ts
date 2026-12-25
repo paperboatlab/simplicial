@@ -14,6 +14,7 @@ import {
   type Point as WirePoint,
 } from "@paperboatlab/ui/canvas";
 import type { GroupNode } from "./groups.ts";
+import { readerOf } from "./replaced.ts";
 import type { BlockDef, Connectors, GraphNode, ObjectDef, ParamValue, Station } from "../protocol.ts";
 
 /**
@@ -104,6 +105,10 @@ export const portType = (def: BlockDef | undefined, port: string | null | undefi
 
 export const hasStepPorts = (def: BlockDef) => [...def.inputs, ...def.outputs].some((p) => p.type === "step");
 
+/** The defaults of a block's params, in the form `params` picks. */
+const defaultsOf = (def: BlockDef, params: Record<string, ParamValue>): Record<string, ParamValue> =>
+  Object.fromEntries(inForm(def, params).params.map((p) => [p.id, p.default]));
+
 export function makeNode(
   def: BlockDef,
   id: string,
@@ -111,14 +116,13 @@ export function makeNode(
   y: number,
   params: Record<string, ParamValue> = {},
 ): BlockNode {
-  const defaults = Object.fromEntries(def.params.map((p) => [p.id, p.default]));
   // A linked block goes when its station object goes, not from the Flow page.
   return {
     id,
     type: "block",
     position: { x, y },
     deletable: !def.linked,
-    data: { def, params: { ...defaults, ...params } },
+    data: { def, params: { ...defaultsOf(def, params), ...params } },
   };
 }
 
@@ -244,20 +248,22 @@ export function missingDef(
 /**
  * The same canvas against a new catalog (the station came back, perhaps changed): each
  * block takes its type's current definition, keeping the params it still has; a type that
- * is gone leaves a missing block; a missing one whose type is back is whole again.
+ * is gone leaves a missing block; a missing one whose type is back is whole again, or the block that took its place.
  * Returns `nodes` itself when nothing changes.
  */
 export function resolveBlocks(nodes: FlowNode[], edges: Wire[], blocks: BlockDef[]): FlowNode[] {
   const defs = new Map(blocks.map((b) => [b.type, b]));
+  const read = readerOf(blocks);
   let changed = false;
   const out = nodes.map((n): FlowNode => {
     if (!isBlock(n)) return n;
-    const def = defs.get(n.data.def.type);
+    const { type, params = {} } = read({ id: n.id, type: n.data.def.type, params: n.data.params });
+    const def = defs.get(type);
     if (def === n.data.def || (!def && n.data.missing)) return n;
     changed = true;
     if (def) {
-      const defaults = Object.fromEntries(def.params.map((p) => [p.id, p.default]));
-      const kept = Object.fromEntries(Object.entries(n.data.params).filter(([k]) => k in defaults));
+      const defaults = defaultsOf(def, params);
+      const kept = Object.fromEntries(Object.entries(params).filter(([k]) => k in defaults));
       return { ...n, deletable: !def.linked, data: { def, params: { ...defaults, ...kept }, ...viewOf(n.data) } };
     }
     const wires = edges.map((e) => ({ ...e, type: e.data?.type }));

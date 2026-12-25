@@ -128,6 +128,19 @@ TEST_CASE("a param refers to a variable, or holds a formula; checked against the
   CHECK_THAT(fails_for({{"var", "kp"}, {"expr", "kp"}}, kNumber), ContainsSubstring("a reference is"));
 }
 
+TEST_CASE("a block's form from a variable says which settings the others are") {
+  const auto catalog = tk::load_descriptor("domain = \"v\"\nimport = [\"base\"]\n");
+  const json kinds = {"number", "matrix", "text", "boolean"};
+  const tk::Variables vars(json{{{"name", "kind"}, {"type", "enum"}, {"value", "text"}, {"options", kinds}},
+                                {{"name", "say"}, {"type", "text"}, {"value", "hi"}}});
+  const auto given = [&](json params) {
+    const json nodes = json::array({{{"id", "c"}, {"type", "constant"}, {"params", std::move(params)}}});
+    return tk::resolve_graph({{"nodes", nodes}}, catalog, vars)["nodes"][0]["params"];
+  };
+  CHECK(given({{"form", {{"var", "kind"}}}, {"value", {{"var", "say"}}}}) == json{{"form", "text"}, {"value", "hi"}});
+  CHECK_THROWS_WITH(given({{"form", "number"}, {"value", {{"var", "say"}}}}), ContainsSubstring("say is a text"));
+}
+
 TEST_CASE("[[variables]] in a descriptor: types from values, checked, and the starters use them") {
   const auto catalog = tk::load_descriptor(R"(domain = "v"
 import = ["math", "signal"]

@@ -106,6 +106,9 @@ function checkGroups(g: Graph) {
 }
 
 function nodeFields(prev: GraphNode, change: GraphNode, current: GraphNode, strict: boolean): GraphNode {
+  // An old block that the editor holds as the one that took its place (replaced.ts): the edit writes it as it is read.
+  if (!strict && prev.type === change.type && current.type !== prev.type)
+    current = { ...current, type: prev.type, params: prev.params };
   const { params: p, ...from } = prev;
   const { params: q, ...to } = change;
   const node = fields<GraphNode>(from, to, current, strict);

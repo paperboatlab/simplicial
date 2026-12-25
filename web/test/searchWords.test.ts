@@ -8,7 +8,7 @@ import { fileMenu } from "@paperboatlab/ui/workspace";
 import { indexRows, searchRows } from "@paperboatlab/ui";
 import { fileItems, registry, type Do, type View } from "../src/menus.ts";
 import { blockItems, searchItems } from "../src/searchItems.ts";
-import { BLOCK_WORDS, COMMAND_WORDS } from "../src/searchWords.ts";
+import { BLOCK_WORDS, COMMAND_WORDS, FORM_WORDS } from "../src/searchWords.ts";
 import type { BlockDef } from "../src/protocol.ts";
 
 const TYPED: [want: string[], typed: string[]][] = [
@@ -64,10 +64,8 @@ const TYPES = dirs(TOOLKITS)
 // where a block's name isn't its type's
 const NAMES: Record<string, string> = {
   comment: "Note",
-  constant: "Number",
   enum: "Lamp",
   function: "f(t)",
-  matrix_constant: "Matrix",
   multiply: "Matrix multiply",
   scale: "Scale matrix",
   state_space: "State space",
@@ -112,6 +110,7 @@ const blocks = TYPES.map((type) => ({
   inputs: [],
   outputs: [],
   params: [],
+  forms: Object.keys(FORM_WORDS[type] ?? {}).map((name) => ({ name, inputs: [], outputs: [] })),
 }));
 const items = searchItems({
   ...{ commands, blocks: blockItems(blocks as BlockDef[], { place: none }), stations: [], url: "" },
@@ -146,10 +145,12 @@ test("every command says what it does and has other words; so has every block of
     [],
   );
   assert.deepEqual(
-    TYPES.filter((t) => !BLOCK_WORDS[t]),
+    TYPES.filter((t) => !BLOCK_WORDS[t] && !FORM_WORDS[t]),
     [],
   );
-  for (const [type, alias] of Object.entries(BLOCK_WORDS)) {
+  const forms = Object.entries(FORM_WORDS).flatMap(([type, by]) => Object.values(by).map((w) => [type, w] as const));
+  for (const [type, { description }] of forms) assert.ok(description, type);
+  for (const [type, alias] of [...Object.entries(BLOCK_WORDS), ...forms.map(([t, w]) => [t, w.alias] as const)]) {
     assert.ok(TYPES.includes(type), `no block is of type ${type}`);
     assert.ok(alias.length >= 4 && alias.length <= 8 && alias.every((a) => a.length <= 24), type);
   }

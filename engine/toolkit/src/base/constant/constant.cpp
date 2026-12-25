@@ -1,24 +1,47 @@
-// base/constant: "constant" for what it was called before it had siblings; shown as Number
+// base/constant: a value set by hand, of the type its form names. It took over Boolean, Text and Matrix, which were
+// blocks of their own: `replaces` reads what was saved with them.
 
-#include <stdexcept>
 #include <string>
 
-#include "common.hpp"
 #include "base/constant/icon.hpp"
+#include "common.hpp"
+#include "paperboat/toolkit/bases.hpp"
 
 namespace paperboat::toolkit::base {
 
 void add_constant(Registry& registry) {
-  // "constant" for what it was called before it had siblings; shown as Number.
-  auto number = make_template(
-      "base", "constant", "Number", {}, {"y"}, {{"value", 1.0}},
-      [](const Values& p, const Config&) {
-        double value = get_or(p, "value");
-        return std::make_unique<Stateless>([=](const Context&, const Values&) { return Values{{"y", value}}; });
-      },
-      "A number you set.", {.compact = true, .glyph = "const", .value = "{value}", .icon = constant_icon()});
-  number.def.sample_time = "constant";
-  registry.add(std::move(number));
+  // One type: the port `y` it gives, and `value` as that type is set.
+  const auto of = [](std::string type, PortDef y, ParamDef value, nlohmann::json icon) {
+    value.id = "value";
+    value.type = type;
+    return Form{.name = type,
+                .outputs = {std::move(y)},
+                .params = {std::move(value)},
+                .view = {.icon = std::move(icon), .shows = "value"}};
+  };
+  Template t;
+  t.name = "base/constant";
+  t.def = magic_def("constant", "Constant",
+                    {of("number", {.id = "y"}, {.default_value = 1}, constant_icon()),
+                     of("matrix", matrix_port("y"), {.default_text = "1 0; 0 1"}, letters_icon("[M]")),
+                     of("text", {.id = "y", .type = "text"}, {.default_text = "hello"}, letters_icon("“T”")),
+                     of("boolean", {.id = "y"}, {.default_value = 1}, toggle_icon())});
+  t.def.kind = Kind::Source;
+  t.def.sample_time = "constant";
+  t.def.description = "A value you set: a number, a matrix, a text or a boolean.";
+  t.def.view = {.compact = true, .value = "{value}"};
+  t.def.replaces = {{.name = "base/boolean", .form = "boolean"},
+                    {.name = "base/text", .form = "text"},
+                    {.name = "math/matrix_constant", .form = "matrix", .params = {{"values", "value"}}}};
+  t.make = [](const Values& params, const Config& text) {
+    const std::string& form = text.at("form");
+    Value value = get_or(params, "value");
+    if (form == "boolean") value = get_or(params, "value") != 0 ? 1.0 : 0.0;
+    else if (form == "text") value = text.at("value");
+    else if (form == "matrix") value = parse_matrix_rows(text.at("value"), "value");
+    return std::make_unique<Stateless>([value](const Context&, const Values&) { return Values{{"y", value}}; });
+  };
+  registry.add(std::move(t));
 }
 
 }  // namespace paperboat::toolkit::base
