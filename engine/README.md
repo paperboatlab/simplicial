@@ -5,9 +5,9 @@ The C++20 engine of [Simplicial](../README.md): the run core, the built-in toolk
 (namespaces, targets, binaries) are this engine's own, not the Paperboat platform's: see
 [ARCHITECTURE.md](../ARCHITECTURE.md#simplicial-and-paperboat).
 
-**Docs:** [ARCHITECTURE.md](../ARCHITECTURE.md#the-engine) for the map, the
-[Technical Manual](https://paperboatlab.org/apps/simplicial/technical_manual.html) and
-[Stations](https://paperboatlab.org/apps/simplicial/stations.html) (sources in [`docs/`](../docs/)).
+**Docs:** [ARCHITECTURE.md](../ARCHITECTURE.md#the-engine) for the map, then
+[Inside Simplicial](https://paperboatlab.org/docs/simplicial/next/technical/index.html) and
+[Write stations](https://paperboatlab.org/docs/simplicial/next/guides/stations/index.html) (sources in [`docs/`](../docs/)).
 
 ## Build
 

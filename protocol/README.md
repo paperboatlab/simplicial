@@ -374,7 +374,7 @@ above: `flow` (a `Graph`, every node with its `pos`), `station`, `variables`, `b
 `run` (only what differs from the station's defaults), plus `paperboat` (the format version, `0`;
 a newer file is refused) and `station` (the `engine` it was made on; opening it elsewhere warns,
 and blocks the other station lacks stay as lost blocks). The shape is `Project` in the schema.
-See `docs/api/project.rst`.
+See [Flow files](../docs/reference/formats.md#flow-files).
 
 **Board layout.** The Board is a grid of equal cells with one instrument per monitor
 block on the Flow canvas (the canvas decides which exist). A catalog may carry a default
