@@ -1476,8 +1476,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         () => {},
       );
   };
-  // the last run's marks on the canvas: each block's state in it, and the blocks drawn lit (a lit Lamp)
-  const { runStates, on: onBlocks } = useRunMarks(state);
+  // the last run's marks on the canvas: each block's state in it, the blocks drawn lit (a lit Lamp), what a Display says
+  const { runStates, on: onBlocks, latest } = useRunMarks(state);
 
   useEffect(() => {
     if (!booted) return;
@@ -2402,6 +2402,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           mouse={mouse}
                           runStates={runStates}
                           onBlocks={onBlocks}
+                          latest={latest}
                           vars={vars}
                           sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
                           blocks={state.blocks}

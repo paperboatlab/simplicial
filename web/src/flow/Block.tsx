@@ -1,14 +1,15 @@
 // A block on the Flow canvas, drawn with the kit's faces (@paperboatlab/ui/canvas): everything it shows comes
 // from the station's BlockDef. A block with a plate (`view.compact` or an icon) draws as the plate; double-click
 // floats its card over it, and the card's unfold key puts the card on the canvas instead (`unfolded`, saved),
-// making room for it. Other blocks are always their card. In and Out blocks are the pills of a group's ports.
+// making room for it. Other blocks are always their card. In and Out blocks are the pills of a group's ports, and a
+// Note is its text (Note.tsx).
 import {
   BlockCard,
+  CardSign,
   CompactBlock,
-  Glyph,
+  type IconDef,
   MatrixCells,
   PortHandle,
-  captionValue,
   iconValid,
   rotateIcon,
   signOf,
@@ -22,10 +23,11 @@ import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
 import { useBinding } from "./Binding.tsx";
 import { hasOwnParams, raggedRow, toForm } from "./forms.ts";
-import { ConnectorsContext, IconWires, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
+import { ConnectorsContext, IconWires, Latest, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type FlowNode, type Wire } from "./flowModel.ts";
 import { isFrame } from "./groups.ts";
+import { isNote, Note } from "./Note.tsx";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
 import { ParamRow, PortsRow } from "./ParamRow.tsx";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
@@ -35,11 +37,23 @@ import { SeriesParams } from "./SeriesParams.tsx";
 const HEAD = 28;
 const nodeEl = (id: string) => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
 
+/** Whether the block's drawing says its latest value: a Display's `{live}`. */
+const saysLatest = (icon: IconDef | undefined) =>
+  iconValid(icon) && icon.g.some((shape) => shape.t === "text" && shape.s.includes("{live}"));
+
 export function Block(props: NodeProps<BlockNode>) {
-  return isPortType(props.data.def.type) ? <PortPill {...props} /> : <BlockFace {...props} />;
+  const { data } = props;
+  if (isPortType(data.def.type)) return <PortPill {...props} />;
+  if (isNote(data)) return <Note {...props} />;
+  return saysLatest(data.def.view?.icon) ? <LiveFace {...props} /> : <BlockFace {...props} />;
 }
 
-function BlockFace({ id, data, selected, parentId }: NodeProps<BlockNode>) {
+/** A block that says its latest value: it alone is drawn again with every value of a run. */
+function LiveFace(props: NodeProps<BlockNode>) {
+  return <BlockFace {...props} latest={{ value: useContext(Latest)(props.id) }} />;
+}
+
+function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode> & { latest?: { value: unknown } }) {
   const { updateNodeData, setNodes, getNode } = useReactFlow<BlockNode, Wire>();
   const states = useContext(RunStates);
   const lock = useContext(Lock);
@@ -50,6 +64,7 @@ function BlockFace({ id, data, selected, parentId }: NodeProps<BlockNode>) {
   const connectors = useContext(ConnectorsContext);
   const iconWires = useContext(IconWires);
   const on = useContext(OnBlocks).has(id);
+  const live = latest ? latest.value : on;
   const [noteOpen, setNoteOpen] = useState(false);
   // Ports that follow a param come and go, and all of them move as the block turns or unfolds: they are measured again.
   const portKey = [...def.inputs, ...def.outputs].map((p) => p.id).join(",");
@@ -190,6 +205,11 @@ function BlockFace({ id, data, selected, parentId }: NodeProps<BlockNode>) {
     );
   };
 
+  // the block as it is drawn: a From series' icon is its signal's shape, and a turned block's is turned with it
+  const icon = shape ?? def.view?.icon;
+  const placed =
+    (data.rotation || data.mirror) && icon ? rotateIcon(icon, { rotation: data.rotation, mirror: data.mirror }) : icon;
+  const drawn = placed ? { ...def, view: { ...def.view, icon: placed } } : def;
   const card = (
     <BlockCard
       name={missing ? def.type : def.label}
@@ -212,7 +232,7 @@ function BlockFace({ id, data, selected, parentId }: NodeProps<BlockNode>) {
             ? `Linked to station object ${id}: set its properties on the Station`
             : undefined
       }
-      glyph={def.view?.glyph && !def.view.icon ? <Glyph name={captionValue(def.view.glyph, params)} /> : undefined}
+      glyph={<CardSign def={drawn} params={params} live={live} />}
       ports={ports}
       params={
         def.params.length > 0 &&
@@ -233,13 +253,10 @@ function BlockFace({ id, data, selected, parentId }: NodeProps<BlockNode>) {
     />
   );
   if (!plate) return card;
-  const icon = shape ?? def.view?.icon;
-  const placedIcon =
-    (data.rotation || data.mirror) && icon ? rotateIcon(icon, { rotation: data.rotation, mirror: data.mirror }) : icon;
   return (
     <CompactBlock
       id={id}
-      def={placedIcon ? { ...def, view: { ...def.view, icon: placedIcon } } : def}
+      def={drawn}
       sides={data.ports}
       params={params}
       selected={!!selected}
@@ -248,7 +265,7 @@ function BlockFace({ id, data, selected, parentId }: NodeProps<BlockNode>) {
       card={card}
       connectors={connectors}
       wires={iconWires.count.get(id)}
-      live={on}
+      live={live}
     />
   );
 }

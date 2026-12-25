@@ -33,6 +33,8 @@ export const IconWires = createContext<{
 export const HotWire = createContext<string | null>(null);
 /** The blocks whose latest value in the run is on (above 0.5, or true): a compact plate's live icon (a lit Lamp). */
 export const OnBlocks = createContext<ReadonlySet<string>>(new Set());
+/** A block's latest value in the run, or the one at a replay's playhead: what a Display's plate says. */
+export const Latest = createContext<(block: string) => unknown>(() => undefined);
 /** The wires to follow (#55): those of the hovered wire, port or block. null: nothing is hovered. */
 export const Lit = createContext<ReadonlySet<string> | null>(null);
 /** Whole-canvas routed wire geometries computed in one pass. */
