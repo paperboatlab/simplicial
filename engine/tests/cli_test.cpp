@@ -3899,3 +3899,77 @@ TEST_CASE(
   CHECK(run({"library", "uninstall", "mytools"}).exit_code == 1);
   fs::remove_all(tmp);
 }
+
+#ifndef _WIN32
+// Two checks started in the same moment pick the same free port, and only one station gets it. The other check asked
+// the port, got the first one's answers, and passed a station it never spoke to.
+TEST_CASE("simplicial check speaks to its own station, not to one that took its port first") {
+  const fs::path root = fs::temp_directory_path() / ("pb_check_own_port_" + std::to_string(::getpid()));
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path src = root / "motor", run = root / "run";
+  fs::create_directories(src);
+  fs::create_directories(run);
+  std::ofstream(src / "station.toml")
+      << "[station]\nformat = 0\nname = \"motor\"\nversion = \"0.1.0\"\n"
+         "language = \"cpp\"\nrun = \"build/motor\"\ndescriptor = \"descriptor.toml\"\n";
+  std::ofstream(src / "descriptor.toml") << "domain = \"motor\"\nimport = [\"math\"]\n";
+  std::ofstream(src / "main.cpp") << "int main() {}\n";
+  std::ofstream(src / "CMakeLists.txt") << "project(motor CXX)\n";
+  const fs::path paperboat = fake_paperboat(root / "bin", "build", 2);
+
+  // The station host, which starts `own` as this check's station. The first time, a station of somebody else's (a
+  // session of its own, as another check's is) has the port before `own` asks for it.
+  const auto check = [&](const std::string& own) {
+    fs::remove_all(root / "taken", ec);
+    const fs::path host = root / "paperboat-station";
+    std::ofstream(host) << "#!/bin/sh\n"
+                           "while [ $# -gt 0 ]; do [ \"$1\" = --port ] && port=$2; shift; done\n"
+                           "cd '" +
+                               root.string() +
+                               "'\n"
+                               "if mkdir taken 2>/dev/null; then\n"
+                               "  echo $port > taken/port\n"
+                               "  python3 -c 'import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])' '"
+                        << PAPERBOAT_SOLVER_STATION
+                        << "' --port $port > taken/log 2>&1 < /dev/null &\n"
+                           "  echo $! > taken/pid\n"
+                           "  while ! grep -q ws:// taken/log; do sleep 0.1; done\n"
+                           "fi\n"
+                        << own << "\n";
+    fs::permissions(host, fs::perms::owner_all);
+    const auto r = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "check", src.string()}, root,
+                                                 {{"PAPERBOAT_STATION", host.string()},
+                                                  {"PAPERBOAT_BIN", paperboat.string()},
+                                                  {"PAPERBOAT_HOME", (root / "home").string()},
+                                                  {"PAPERBOAT_RUNTIME_DIR", run.string()}},
+                                                 std::chrono::seconds(120));
+    int taken = 0;
+    std::ifstream(root / "taken" / "port") >> taken;
+    int other = 0;
+    std::ifstream(root / "taken" / "pid") >> other;
+    REQUIRE(taken > 0);
+    REQUIRE(other > 0);
+    // the other check's station is left running: it isn't this check's to stop
+    CHECK(core::ProcessRunner::is_alive(other));
+    core::ProcessRunner::kill_pid(other);
+    return std::tuple{r.ok(), r.stdout_text + r.stderr_text, taken};
+  };
+
+  SECTION("one that never serves fails, whatever the other answers") {
+    const auto [ok, said, taken] = check("exec sleep 60");
+    INFO(said);
+    CHECK_FALSE(ok);
+    CHECK_THAT(said, ContainsSubstring("station failed to start on port"));
+    CHECK_THAT(said, !ContainsSubstring("station failed to start on port " + std::to_string(taken)));
+  }
+  SECTION("one that serves is asked, on the next port") {
+    const auto [ok, said, taken] = check(std::string("exec '") + PAPERBOAT_SOLVER_STATION + "' --port $port");
+    INFO(said);
+    CHECK(ok);
+    CHECK_THAT(said, ContainsSubstring("protocol smoke test passed on port"));
+    CHECK_THAT(said, !ContainsSubstring("passed on port " + std::to_string(taken)));
+  }
+  fs::remove_all(root, ec);
+}
+#endif

@@ -92,6 +92,25 @@ struct EndsWithStations {
 };
 #endif
 
+// Whose station answers on `port`: the one started as `pid`, or another program's. A free port stays free only until
+// somebody takes it, and two checks started in the same moment pick the same one.
+enum class Listens {
+  nobody,  // or whose it is can't be told
+  ours,
+  another,
+};
+Listens who_listens(int port, int pid) {
+  if (!StationManager::is_port_listening(port)) return Listens::nobody;
+  const int holder = StationManager::find_pid_by_port(port);
+  if (holder <= 0) return Listens::nobody;
+#ifdef _WIN32
+  return holder == pid ? Listens::ours : Listens::another;
+#else
+  // run_detached gives the station a session of its own: what it starts is in it too
+  return holder == pid || getsid(holder) == pid ? Listens::ours : Listens::another;
+#endif
+}
+
 // `check` in stages: the manifest and the folder, the catalog, a protocol smoke test on a live station, and the
 // golden run. Each stage is a function over one StationCheck, and returns false when it failed, which ends the check.
 struct StationCheck {
@@ -108,22 +127,27 @@ struct StationCheck {
   std::vector<std::string> available_toolkits;  // what the descriptor may import: those, and every one with __all__
   StationManager::PythonEnv python;             // smoke_test.py's and golden.py's
   StationManager::HostCommand host;             // what the smoke test ran: golden runs the same
-  int smoke_pid = 0, smoke_port = 0;            // the smoke test's station, stopped when the check ends
+  int smoke_pid = 0;                            // the smoke test's station, stopped when the check ends
+  int smoke_port = 0;                           // its port, once it is known to be the one that serves there
 
   StationCheck(CheckResult& result, const CheckProgress& on_progress) : res(result), progress(on_progress) {}
   StationCheck(const StationCheck&) = delete;
   StationCheck& operator=(const StationCheck&) = delete;
-  ~StationCheck() {
+  // Stops the smoke test's station and what it started: this check's own, whoever is on its port by now.
+  void stop_station() {
     if (smoke_pid <= 0) return;
 #ifdef _WIN32
     ProcessRunner::kill_pgid(smoke_pid, SIGTERM, 300);
 #else
     kill(-smoke_pid, SIGTERM);
-    kill(smoke_pid, SIGTERM);
+    ProcessRunner::kill_pid(smoke_pid, SIGTERM, 1000);
     g_smoke_station = 0;
 #endif
-    StationManager::free_port(smoke_port, 1000);
-    StationManager::unregister_running_station(smoke_port);
+    smoke_pid = 0;
+  }
+  ~StationCheck() {
+    stop_station();
+    if (smoke_port > 0) StationManager::unregister_running_station(smoke_port);
   }
 
   // Each stage reports when it starts and when it ends (`simplicial check --json-stream`).
@@ -483,56 +507,56 @@ bool check_smoke(StationCheck& c) {
     if (!c.host.error.empty()) return c.fail(step, c.host.error);
   }
 
-  const int smoke_port = StationManager::find_free_port(18765, 18999);
-  if (smoke_port <= 0) {
-    return c.fail(step, "no ephemeral port available for smoke test");
-  }
-
-  std::vector<std::string> launch_cmd = manifest.language == "cpp" ? c.host.command : remote_command(c.dir);
-  launch_cmd.insert(launch_cmd.end(), {"--port", std::to_string(smoke_port)});
-
-  fs::path log_path = StationManager::runtime_dir() / ("smoke-" + std::to_string(smoke_port) + ".log");
+  const std::vector<std::string> station_cmd = manifest.language == "cpp" ? c.host.command : remote_command(c.dir);
   made_runtime_dir();
-  std::error_code ec;
-  fs::remove(log_path, ec);  // an earlier check's, on the same port: a failure quotes this station's words only
-
   auto smoke_env = run_env(manifest, {});
-  const int station_pid = ProcessRunner::run_detached(launch_cmd, c.dir, smoke_env, log_path);
-  if (station_pid <= 0) {
-    return c.fail(step, "failed to start station process");
-  }
-  c.smoke_pid = station_pid;
+
+  // The smoke test goes to a port only once this check's own station serves there, else the next port is tried
+  int smoke_port = 0;
+  fs::path log_path;
+  std::error_code ec;
+  for (int from = 18765, tries_left = 20;; from = smoke_port + 1, --tries_left) {
+    smoke_port = StationManager::find_free_port(from, 18999);
+    if (smoke_port <= 0 || tries_left <= 0) return c.fail(step, "no ephemeral port available for smoke test");
+
+    std::vector<std::string> launch_cmd = station_cmd;
+    launch_cmd.insert(launch_cmd.end(), {"--port", std::to_string(smoke_port)});
+
+    // this check's own log: another's station may be starting on the same port
+    log_path = StationManager::runtime_dir() /
+               ("smoke-" + std::to_string(smoke_port) + "-" + std::to_string(platform::current_pid()) + ".log");
+    fs::remove(log_path, ec);  // an earlier check's, of the same process id: a failure quotes this station's words only
+
+    const int station_pid = ProcessRunner::run_detached(launch_cmd, c.dir, smoke_env, log_path);
+    if (station_pid <= 0) {
+      return c.fail(step, "failed to start station process");
+    }
+    c.smoke_pid = station_pid;
 #ifndef _WIN32
-  g_smoke_station = station_pid;
+    g_smoke_station = station_pid;
 #endif
-  c.smoke_port = smoke_port;
 
-  RunningStation rb;
-  rb.port = smoke_port;
-  rb.pid = station_pid;
-  rb.domain = c.res.domain;
-  rb.station_dir = c.dir;
-  rb.started_at = current_timestamp();
-  StationManager::register_running_station(rb);
-
-  bool listening = false;
-  const int tries = manifest.language == "cpp" ? 50 : 1200;  // a runtime's first start may pull its image
-  std::streamoff looked = 0;                                  // of the station's log
-  for (int i = 0; i < tries; ++i) {
-    std::ifstream said(log_path);
-    said.seekg(looked);
-    for (std::string line; std::getline(said, line) && !said.eof(); looked = said.tellg()) pass_on_waiting(line);
-    if (StationManager::is_port_listening(smoke_port)) {
-      listening = true;
-      break;
+    Listens who = Listens::nobody;
+    bool ended = false;
+    const int waits = manifest.language == "cpp" ? 50 : 1200;  // a runtime's first start may pull its image
+    std::streamoff looked = 0;  // of the station's log
+    for (int i = 0; i < waits; ++i) {
+      std::ifstream said(log_path);
+      said.seekg(looked);
+      for (std::string line; std::getline(said, line) && !said.eof(); looked = said.tellg()) pass_on_waiting(line);
+      ended = !ProcessRunner::is_alive(station_pid);
+      who = who_listens(smoke_port, station_pid);
+      if (who != Listens::nobody || ended) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    if (!ProcessRunner::is_alive(station_pid)) {
-      break;
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  }
+    if (who == Listens::ours) break;
 
-  if (!listening) {
+    // another's: this one can't have the port, and may have ended trying
+    if (who == Listens::another || (ended && StationManager::is_port_listening(smoke_port))) {
+      c.stop_station();
+      fs::remove(log_path, ec);
+      continue;
+    }
     std::string err_output;
     std::ifstream log_file(log_path);
     if (log_file) {
@@ -543,6 +567,15 @@ bool check_smoke(StationCheck& c) {
     return c.fail(step, "station failed to start on port " + std::to_string(smoke_port) +
                             (err_output.empty() ? "" : ": " + err_output));
   }
+  c.smoke_port = smoke_port;
+
+  RunningStation rb;
+  rb.port = smoke_port;
+  rb.pid = c.smoke_pid;
+  rb.domain = c.res.domain;
+  rb.station_dir = c.dir;
+  rb.started_at = current_timestamp();
+  StationManager::register_running_station(rb);
 
   fs::path smoke_script = c.repo_root / "protocol" / "smoke_test.py";
   auto smoke_res = ProcessRunner::run_sync(
@@ -552,6 +585,7 @@ bool check_smoke(StationCheck& c) {
   step.duration_seconds = seconds_since(t_start);
 
   if (!smoke_res.ok()) return c.fail(step, why_failed(smoke_res, "smoke test"));
+  fs::remove(log_path, ec);  // a failed check's stays, to be read
 
   step.ok = true;
   step.message = "protocol smoke test passed on port " + std::to_string(smoke_port);
