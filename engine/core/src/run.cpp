@@ -755,6 +755,12 @@ void Run::sample_times() {
       }
       continue;
     }
+    if (n.def.instrument == "speaker") {  // its input is the sound of one clock step: taken once at each
+      n.on_clock = true;
+      discrete.push_back(n.def.label);
+      add(slow, n.def.label);
+      continue;
+    }
     if (!n.block) continue;  // a monitor: it samples the major steps
     const bool wired = std::ranges::any_of(g_.wires, [&](const auto& w) { return w.first.first == id; });
     // Declared continuous, it reads the run clock: a Sine with its t unwired, Now, f(t) with t unwired. With t
