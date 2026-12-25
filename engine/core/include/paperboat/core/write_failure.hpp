@@ -8,6 +8,7 @@
 #include <system_error>
 
 #include "paperboat/core/said.hpp"
+#include "paperboat/files/files.hpp"
 
 namespace paperboat::core {
 
@@ -19,10 +20,10 @@ bool read_only(const std::filesystem::path& file);
  *  without modes keeps none. */
 void keep_mode(const std::filesystem::path& file, const std::filesystem::path& made);
 
-/** What stops a write of `bytes` into `folder`: the system's answer to a small file made there (and removed), or no
+/** What stops a write of `bytes` to `file`: the system's answer to a small file made beside it (and removed), or no
  *  space left when that fits and `bytes` don't. None when neither says. Asked after a write failed: what wrote it (a
  *  stream, the results format's library) keeps no reason. Ask before removing the half file, which is what fills a disk. */
-std::error_code why_not_written(const std::filesystem::path& folder, std::uintmax_t bytes);
+std::error_code why_not_written(const files::Beneath& file, std::uintmax_t bytes);
 
 /** Makes `folder` and those above it. A file where one of them should be is "not a directory" on every system: libc++
  *  (macOS) says "file exists" for the last one, libstdc++ "not a directory". */

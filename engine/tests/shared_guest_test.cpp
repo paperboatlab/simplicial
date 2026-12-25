@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <random>
 #include <string>
 #include <thread>
@@ -246,16 +247,27 @@ struct SharedHub {
 // Two names of `folder` that change places for as long as this lives.
 struct ChangePlaces {
   std::atomic<bool> over = false;
-  std::atomic<int> times = 0;
+  std::atomic<int> times = 0, asked = 0;
+  std::mutex turn;
   std::thread thread;
   ChangePlaces(const fs::path& folder, const std::string& one, const std::string& other) {
     const auto at = paperboat::files::Beneath::under(folder, one);
     const auto with = paperboat::files::Beneath::under(folder, other);
     if (!at.exchange(with) || !at.exchange(with)) SKIP("this disk swaps no names");
     thread = std::thread([this, at, with] {
-      // at rest where it began
-      while (!over) times += at.exchange(with) && at.exchange(with) ? 2 : 0;
+      while (!over) {
+        while (asked > 0) std::this_thread::yield();
+        const std::lock_guard mine(turn);
+        times += at.exchange(with) && at.exchange(with) ? 2 : 0;  // at rest where it began
+      }
     });
+  }
+  // The two names at rest where they began, for as long as the answer lives.
+  std::unique_lock<std::mutex> still() {
+    ++asked;
+    std::unique_lock mine(turn);
+    --asked;
+    return mine;
   }
   ~ChangePlaces() {
     over = true;
@@ -672,25 +684,27 @@ TEST_CASE("what a shared hub reads and saves is beneath the hub") {
   const auto before = everything_in(outside);
 
   const std::string q = "?hub=lab&path=rigs%2F";
-  int read = 0, written = 0, saved = 0;
   {
-    const ChangePlaces places(shared.hub, "rigs", "away");
+    ChangePlaces places(shared.hub, "rigs", "away");
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     for (int i = 0; i < 400 && std::chrono::steady_clock::now() < until; ++i) {
+      // now and then the folder is still, and each of these is answered
+      const auto still = i % 20 == 0 ? places.still() : std::unique_lock<std::mutex>();
       for (const Reply& got :
            {ask(shared.port, "GET", shared.at + "file" + q + "arm.psf"),
             ask(shared.port, "GET", shared.at + "preview" + q + "arm.psf"), shared.live("join", "rigs%2Farm.psf")}) {
         REQUIRE(got.body.find("elsewhere") == std::string::npos);
-        read += got.status == 200;
+        if (still) CHECK(got.status == 200);
       }
-      written += shared.write("rigs%2Fsaved.psf").status == 200;
-      if (i % 4 == 0) saved += shared.save("rigs%2Fsaved.pbr", R"(,"replace":true)").status == 200;
+      const int written = shared.write("rigs%2Fsaved.psf").status;
+      if (still) CHECK(written == 200);
+      if (i % 4 == 0) {
+        const int saved = shared.save("rigs%2Fsaved.pbr", R"(,"replace":true)").status;
+        if (still) CHECK(saved == 200);
+      }
     }
     CHECK(places.times > 100);
   }
-  CHECK(read > 0);
-  CHECK(written > 0);
-  CHECK(saved > 0);
   CHECK(everything_in(outside) == before);
   CHECK(read_all(shared.hub / "rigs" / "arm.psf") == kFlow);
 }
