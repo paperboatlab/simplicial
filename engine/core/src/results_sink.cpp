@@ -910,20 +910,21 @@ struct RunResults::State {
       if (!web::guest_path_allowed(base, named.generic_string(), true))
         throw std::runtime_error("a shared hub does not save there");
     }
-    return target;
+    if (!shared) return target;
+    files::no_links_in(base);  // it is written beneath the shared folder, to the place that was checked
+    return base / inside;
   }
 
   // `dir`'s zip form at `target`, made beside it and renamed onto it in one step
   static void zip_to(const fs::path& dir, const fs::path& target) {
-    std::error_code ec;
-    fs::create_directories(target.parent_path(), ec);
-    const fs::path zipping = target.parent_path() / ("." + target.filename().string() + ".zipping");
+    const files::Beneath at = files::Beneath::to_write(target),
+                         zipping = at.beside("." + target.filename().string() + ".zipping");
+    at.make_parents();
     if (read_only(target)) throw say("simplicial.msg.file-read-only", {{"name", target.string()}});
-    fs::remove(zipping, ec);  // one a crash left, whatever its mode
-    pbr::zip_folder(dir, zipping);
-    keep_mode(target, zipping);
-    fs::remove(target, ec);  // Windows renames onto no file
-    fs::rename(zipping, target);
+    zipping.remove();  // one a crash left, whatever its mode
+    pbr::zip_folder(dir, zipping.at());
+    zipping.mode_of(at);
+    zipping.rename(at);
   }
 
   // A recorded signal as a results file of its own, from the finished results
