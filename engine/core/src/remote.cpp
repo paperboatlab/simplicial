@@ -1093,12 +1093,15 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
   }
 }
 
-std::chrono::seconds load_limit(std::string_view language, bool check, bool headless) {
+std::chrono::seconds load_limit(std::string_view language, bool check, bool window) {
   // `check` asks for the catalog, and has to end: its smoke test gives a whole start 2 minutes. Julia may compile the
   // station's packages first.
   if (check) return language == "julia" ? 10min : 2min;
+  // A file may wait for hardware that is switched on later, so a start from a terminal or a service waits for it.
+  if (!window) return 0min;
   // A window gives up on a file that hangs, well past the minutes a large package takes to compile or load.
-  return headless ? 0min : 10min;
+  const char* test = std::getenv("PAPERBOAT_TEST_WINDOW_WAIT");  // seconds, for the tests
+  return test ? std::chrono::seconds(std::atoi(test)) : std::chrono::seconds(10min);
 }
 
 int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<std::string> process) {
@@ -1145,7 +1148,8 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
       if (start == "asked" && !started) StationManager::remember_start(dir);
     };
     const Options asked = parse_options(argc, argv, manifest.port);
-    const auto load_within = load_limit(manifest.language, asked.catalog, asked.run);
+    const auto load_within =
+        load_limit(manifest.language, asked.catalog, !asked.run && std::getenv(kWindowStartEnv) != nullptr);
     // a page waits for a station that serves: not for a headless run, nor for a listing of the blocks
     RemoteRuntime runtime(manifest.language, dir, manifest.run, before_code, load_within,
                           asked.run || asked.catalog ? 0 : asked.port);

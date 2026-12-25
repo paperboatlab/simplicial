@@ -168,8 +168,8 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
             return fail(toolkit_name + ": " + r.message);
         }
         const int pid = ProcessRunner::run_detached(
-            {platform::exe_path().string(), "start", installing.dir.string(), "--port", std::to_string(port)}, {}, {},
-            start_log(port));
+            {platform::exe_path().string(), "start", installing.dir.string(), "--port", std::to_string(port)}, {},
+            {{kWindowStartEnv, "1"}}, start_log(port));
         if (pid <= 0) return fail("can't start " + installing.name);
         claim(installing, pid);
         StationManager::remove_start_record(installing.pid);
@@ -232,7 +232,7 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
                      json{{"port", running}, {"url", "ws://localhost:" + std::to_string(running)}}.dump());
   const int port = StationManager::find_free_port(51301, 51399);
   if (port <= 0) return refuse(503, say("simplicial.msg.no-station-port"));
-  std::vector<std::pair<std::string, std::string>> env;
+  std::vector<std::pair<std::string, std::string>> env{{kWindowStartEnv, "1"}};
   if (!package_sha256.empty()) env.emplace_back("PAPERBOAT_START_PACKAGE_SHA256", package_sha256);
   std::vector<std::string> argv = {platform::exe_path().string(), "start", target.string(), "--port",
                                    std::to_string(port)};

@@ -37,6 +37,7 @@
 #include "paperboat/core/remote.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/toolkit/platform.hpp"
+#include "page_post.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::WithinAbs;
@@ -1137,13 +1138,13 @@ TEST_CASE("a station's file that prints all the time as it waits is given up in 
   printing.check_stopped();
 }
 
-TEST_CASE("a window gives up a station's file that hangs, later than check does (#607)", "[remote]") {
+TEST_CASE("only check and a window's start give up a station's file that hangs (#607)", "[remote]") {
   using namespace std::chrono_literals;
   CHECK(core::load_limit("python", true, false) == 2min);
   CHECK(core::load_limit("julia", true, false) == 10min);
-  CHECK(core::load_limit("python", false, false) == 10min);
-  CHECK(core::load_limit("julia", false, false) == 10min);
-  CHECK(core::load_limit("python", false, true) == 0s);  // a headless run waits as long as it takes
+  CHECK(core::load_limit("python", false, true) == 10min);
+  CHECK(core::load_limit("julia", false, true) == 10min);
+  CHECK(core::load_limit("python", false, false) == 0s);  // a terminal, a service, a headless run
 }
 
 TEST_CASE("a station's start says that its file is loading, and for how long (#607)", "[remote]") {
@@ -1187,6 +1188,76 @@ TEST_CASE("stopping a check stops the station it started, still loading, and its
   CHECK(::waitpid(pid, &status, 0) == pid);
   REQUIRE(loading);
   CHECK(WIFSIGNALED(status));
+  silent.check_stopped();
+}
+
+// The window's wait is cut to 2 s in the two tests below, for the start a terminal makes too: one that took a window's
+// limit would have given up.
+TEST_CASE("the page server's start gives up a station's file that hangs (#607)", "[remote]") {
+  SilentRuntime silent("window");
+  const fs::path app = silent.dir / "app", station = silent.dir / "station";
+  fs::create_directories(app / "web" / "dist");
+  std::ofstream(app / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(app / "commands.toml") << "";
+  fs::create_directories(app / "engine" / "toolkit");
+  fs::copy(fixtures() / "python", station);
+  const std::string home = (silent.dir / "home").string();
+  const int web = 25100 + static_cast<int>(::getpid() % 800);
+  const int server = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(web), "--folder", station.string()}, app,
+      {{"PAPERBOAT_ROOT", app.string()},
+       {"PAPERBOAT_HOME", home},
+       {"HOME", home},
+       {"PAPERBOAT_BIN", "/bin/false"},
+       {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+       {"PAPERBOAT_TEST_WINDOW_WAIT", "2"}},
+      silent.dir / "web.log");
+  REQUIRE(server > 0);
+  struct Stop {
+    int pid;
+    ~Stop() { core::ProcessRunner::kill_pgid(pid); }
+  } const stop{server};
+  std::string answer;
+  for (int i = 0; i < 100 && answer.empty(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    answer = posted(web, "/__paperboat/station/start?folder=" + station.string() + "&path=.&asked=1");
+  }
+  CAPTURE(answer);
+  std::smatch port;
+  REQUIRE(std::regex_search(answer, port, std::regex(R"("port":(\d+))")));
+  std::string error;
+  for (int i = 0; i < 300 && error.empty(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    const json status = json::parse(core::StationManager::status_json(port[1].str()));
+    for (const auto& s : status["stations"])
+      if (s["state"] == "failed") error = s.value("error", "");
+  }
+  CHECK_THAT(error, ContainsSubstring("station.py was still running after 2 s"));
+  silent.check_stopped();
+}
+
+TEST_CASE("a station started from a terminal waits as long as its file takes (#607)", "[remote]") {
+  SilentRuntime silent("terminal");
+  const fs::path station = silent.dir / "station";
+  fs::copy(fixtures() / "python", station);
+  const std::string home = (silent.dir / "home").string();
+  const std::string port = std::to_string(25900 + ::getpid() % 90);
+  const int pid = core::ProcessRunner::run_detached(
+      {PAPERBOAT_TEST_CLI, "start", station.string(), "--port", port}, silent.dir,
+      {{"PAPERBOAT_HOME", home}, {"HOME", home}, {"PAPERBOAT_BIN", "/bin/false"}, {"PAPERBOAT_TEST_WINDOW_WAIT", "2"}},
+      silent.dir / "start.log");
+  REQUIRE(pid > 0);
+  const bool loading = silent.loading.wait_for(std::chrono::seconds(30)) == std::future_status::ready;
+  std::this_thread::sleep_for(std::chrono::seconds(5));
+  const json status = json::parse(core::StationManager::status_json(port));
+  ::kill(-pid, SIGINT);  // Ctrl-C in its terminal reaches the start and its station
+  int ended = 0;
+  CHECK(::waitpid(pid, &ended, 0) == pid);
+  REQUIRE(loading);
+  REQUIRE(status["stations"].size() == 1);
+  CHECK(status["stations"][0]["state"] == "starting");
+  CHECK(status["stations"][0]["stage"] == "loading:station.py");
+  CHECK(status["stations"][0]["stage_elapsed"].get<double>() >= 4);
   silent.check_stopped();
 }
 #endif
