@@ -139,10 +139,10 @@ TEST_CASE("a stepped run fails as core::run does: bad settings, a bad graph, a b
   CHECK(a.status == "failed");
   same(a, stepped(unknown, nullptr, nullptr));
   // a matrix inverse of a singular matrix throws in the pass
-  const json singular = {
-      {"nodes",
-       {node("m", "constant", {{"form", "matrix"}, {"value", "1 1; 1 1"}}), node("inv", "inverse"), node("disp", "display")}},
-      {"edges", {wire("m", "y", "inv", "a"), wire("inv", "y", "disp", "in")}}};
+  const json singular = {{"nodes",
+                          {node("m", "constant", {{"form", "matrix"}, {"value", "1 1; 1 1"}}), node("inv", "inverse"),
+                           node("disp", "display")}},
+                         {"edges", {wire("m", "y", "inv", "a"), wire("inv", "y", "disp", "in")}}};
   const auto c = whole(singular, nullptr, nullptr);
   CHECK(c.status == "failed");
   same(c, stepped(singular, nullptr, nullptr));

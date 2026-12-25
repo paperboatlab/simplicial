@@ -122,55 +122,27 @@ const std::map<std::string, json> needs = {
 
 // Another value for each text setting (a choice takes each of its options); a form's own by the form's name.
 const std::map<std::string, std::string> another = {
-    {"choice.options", "Rye, Corn"},
-    {"concat.separator", "; "},
-    {"constant.matrix.value", "1 2; 3 4"},
-    {"constant.text.value", "bye"},
-    {"coordinates.names", "p q"},
-    {"coordinates.units", "m s"},
-    {"demux.names", "p q"},
-    {"demux.units", "m s"},
-    {"format.template", "{x} is it"},
-    {"from_series.columns", "q"},
-    {"from_series.file", "b.pbr"},
-    {"from_series.signal", "w"},
-    {"from_series.unit", "m"},
-    {"function.f", "2 * t"},
-    {"key.key", "KeyA"},
-    {"key_hold.key", "KeyA"},
-    {"mux.names", "p q"},
-    {"mux.units", "m s"},
-    {"points.names", "p q"},
-    {"points.units", "m s"},
-    {"replace.find", "Ab"},
-    {"replace.replace", "+"},
-    {"say.text", "bye"},
-    {"split.delimiter", "D"},
-    {"state_space.A", "-2"},
-    {"state_space.B", "3"},
-    {"state_space.C", "2"},
-    {"state_space.D", "1"},
-    {"state_space.x0", "1"},
-    {"sum.signs", "+-"},
-    {"switch.key", "KeyB"},
-    {"to_series.file", "b.pbr"},
-    {"to_series.name", "w"},
-    {"to_series.unit", "m"},
-    {"transfer_fn.den", "2 1"},
-    {"transfer_fn.num", "3"},
-    {"variable.name", "w"},
-    {"zpk.poles", "-2"},
-    {"zpk.zeros", "-3"},
+    {"choice.options", "Rye, Corn"}, {"concat.separator", "; "},    {"constant.matrix.value", "1 2; 3 4"},
+    {"constant.text.value", "bye"},  {"coordinates.names", "p q"},  {"coordinates.units", "m s"},
+    {"demux.names", "p q"},          {"demux.units", "m s"},        {"format.template", "{x} is it"},
+    {"from_series.columns", "q"},    {"from_series.file", "b.pbr"}, {"from_series.signal", "w"},
+    {"from_series.unit", "m"},       {"function.f", "2 * t"},       {"key.key", "KeyA"},
+    {"key_hold.key", "KeyA"},        {"mux.names", "p q"},          {"mux.units", "m s"},
+    {"points.names", "p q"},         {"points.units", "m s"},       {"replace.find", "Ab"},
+    {"replace.replace", "+"},        {"say.text", "bye"},           {"split.delimiter", "D"},
+    {"state_space.A", "-2"},         {"state_space.B", "3"},        {"state_space.C", "2"},
+    {"state_space.D", "1"},          {"state_space.x0", "1"},       {"sum.signs", "+-"},
+    {"switch.key", "KeyB"},          {"to_series.file", "b.pbr"},   {"to_series.name", "w"},
+    {"to_series.unit", "m"},         {"transfer_fn.den", "2 1"},    {"transfer_fn.num", "3"},
+    {"variable.name", "w"},          {"zpk.poles", "-2"},           {"zpk.zeros", "-3"},
 };
 
 // Blocks that take no other numbers than these.
 const std::map<std::string, std::string> feeds = {
     {"bessel", "inside"}, {"distribution", "inside"}, {"gamma", "inside"}, {"item", "whole"}};
 // Options that say what the default finds by itself here.
-const std::set<std::string> alike = {
-    "constant.form=boolean",  // on is 1, as the number it starts with
-    "from_series.interpolation=linear",
-    "to_series.interpolation=linear"};
+const std::set<std::string> alike = {"constant.form=boolean",  // on is 1, as the number it starts with
+                                     "from_series.interpolation=linear", "to_series.interpolation=linear"};
 // Settings no run reads: the page's, and a group's port names.
 const std::set<std::string> not_in_a_run = {"comment.text", "inport.name", "lamp.color", "lamp.label", "outport.name"};
 // Outputs that stay the same while the inputs change: the feeds keep their type and their size.

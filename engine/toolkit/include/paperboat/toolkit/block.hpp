@@ -23,7 +23,8 @@
 
 namespace paperboat::toolkit {
 
-using Config = std::map<std::string, std::string, std::less<>>;  // text by id: set once in a descriptor, or a text param
+using Config =
+    std::map<std::string, std::string, std::less<>>;  // text by id: set once in a descriptor, or a text param
 
 // A vector component's optional label and unit. Components are ordered; labels are for
 // people, and units are checked by position.

@@ -18,9 +18,8 @@ inline nlohmann::json constant_icon() {
 inline nlohmann::json letters_icon(const char* letters) {
   return {{"w", 1},
           {"h", 1},
-          {"g",
-           nlohmann::json::array(
-               {{{"t", "text"}, {"x", 50}, {"y", 50}, {"s", letters}, {"size", 15}, {"font", "mono"}}})}};
+          {"g", nlohmann::json::array(
+                    {{{"t", "text"}, {"x", 50}, {"y", 50}, {"s", letters}, {"size", 15}, {"font", "mono"}}})}};
 }
 
 inline nlohmann::json toggle_icon() {

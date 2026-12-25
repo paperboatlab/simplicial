@@ -241,8 +241,7 @@ CatalogEntry from_template(const json& e, const std::string& at, const Registry&
   if (!forms.empty()) {
     const auto wanted = defaults.value("form", was ? was->form : forms.front().name);
     const auto form = std::ranges::find(forms, wanted, &Form::name);
-    if (form == forms.end())
-      throw DescriptorError(at + ": form must be one of its options, not \"" + wanted + "\"");
+    if (form == forms.end()) throw DescriptorError(at + ": form must be one of its options, not \"" + wanted + "\"");
     std::rotate(forms.begin(), form, form + 1);
     entry.def.inputs = forms.front().inputs;
     entry.def.outputs = forms.front().outputs;

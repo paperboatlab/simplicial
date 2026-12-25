@@ -556,8 +556,7 @@ TEST_CASE("a descriptor sets a form's own settings: the default form comes first
                                            {"default", "matrix"},
                                            {"options", {"number", "matrix", "text", "boolean"}}}});
   CHECK(block["forms"][0]["name"] == "matrix");
-  CHECK(block["forms"][0]["params"] ==
-        nlohmann::json{{{"id", "value"}, {"type", "matrix"}, {"default", "1 2; 3 4"}}});
+  CHECK(block["forms"][0]["params"] == nlohmann::json{{{"id", "value"}, {"type", "matrix"}, {"default", "1 2; 3 4"}}});
   CHECK(block["forms"][1]["name"] == "number");
   CHECK(std::get<tk::Table>(catalog.find("constant")->make()->step({}, {}).at("y")) == tk::Table{{1, 2}, {3, 4}});
   CHECK(tk::get_or(constant("\"boolean\", value = false").find("constant")->make()->step({}, {}), "y") == 0.0);
@@ -583,13 +582,12 @@ nodes = [
   const nlohmann::json now = {node("on", "constant", {{"form", "boolean"}, {"value", false}}),
                               node("say", "constant", {{"form", "text"}, {"value", "hi"}}),
                               node("m", "constant", {{"form", "matrix"}, {"value", "1 2; 3 4"}}),
-                              node("bare", "constant", {{"form", "matrix"}}),
-                              node("n", "constant", {{"value", 5}})};
+                              node("bare", "constant", {{"form", "matrix"}}), node("n", "constant", {{"value", 5}})};
   CHECK(nlohmann::json::parse(catalog.graph)["nodes"] == now);  // the starter
-  const nlohmann::json flow = {{"nodes",
-                                {node("m", "matrix_constant", {{"values", {{"var", "M"}}}}), node("x", "nope", {}),
-                                 node("say", "text", {})}},
-                               {"edges", nlohmann::json::array()}};
+  const nlohmann::json flow = {
+      {"nodes",
+       {node("m", "matrix_constant", {{"values", {{"var", "M"}}}}), node("x", "nope", {}), node("say", "text", {})}},
+      {"edges", nlohmann::json::array()}};
   const auto read = tk::with_replaced(flow, catalog);
   CHECK(read["nodes"][0]["params"] == nlohmann::json{{"form", "matrix"}, {"value", {{"var", "M"}}}});
   CHECK(read["nodes"][1] == flow["nodes"][1]);  // unknown as before
