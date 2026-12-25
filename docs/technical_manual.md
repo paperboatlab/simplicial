@@ -320,6 +320,16 @@ What the spec left to each library, as this one does it:
 - **Numbers** come from `std::to_chars`' shortest digits and `std::from_chars`; a libc++ without a floating-point `from_chars` (Xcode 16) reads with `strtod_l` in the C locale, which rounds the same.
 - **A zip entry's CRC** is checked when its part is read to its end: a mismatch is an error, as a broken deflate is.
 
+### The page and results files
+
+The page reads and writes no `.pbr` itself: it asks Paperboat's results service (paperboat's `docs/pbr/api.md`), which `paperboatd` keeps on `pbr.sock`, by the kit's `pbrClient` ([simplicial#542](https://github.com/paperboatlab/simplicial/issues/542)). `/__paperboat/pbr/…` (`core/src/web/pbr_routes.cpp`) passes each request on through `paperboat::pbr::Relay` and starts `paperboatd` when it isn't running; an answer goes to the page piece by piece, as the service sends it.
+
+- **Which folder.** The service is given the folder or hub the window has open, whatever root a request names, and another one from the moment the window opens another. A path out of it, a hidden one and a link are refused by the service.
+- **Read only.** An example, also one in a folder that is open, and for a shared hub's guest every folder that `hub.toml` names as a package, and `packages/`. A guest writes nowhere while `hub.toml` can't be read. A guest's changes are marked with the name the hub's gateway gives.
+- **No service.** The answer is 502 with the reason, and the page says that Paperboat has to be started or updated. A run doesn't need the service: From series and To series read and write their files with the library.
+
+The tests of these routes ask the real service, which `scripts/build_pbr_service.sh` builds from the pinned Paperboat commit; `PBR_SERVICE` tells them where it is.
+
 ### A run's results
 
 Every run writes its results with this library ([simplicial#465](https://github.com/paperboatlab/simplicial/issues/465)): `core::RunResults` (`core/include/paperboat/core/results.hpp`, `core/src/results_sink.cpp`, in the host) takes the run's messages and its samples, as a `Records` sink, and writes them as they come, the folder form in `<PAPERBOAT_HOME>/cache/simplicial/runs/<started>-<pid>-<n>-<run>.pbr` (`.<name>.writing/` until the run finishes). A new run removes the oldest past `kKeptRuns` (3), a crash's folder too. The session makes one for every `graph.run`; `run_starter` (a headless `--run`) one for its run, and zips it to `PAPERBOAT_RESULTS` when the CLI's `--results` set it (`run <flow.psf> --results <file>`, `open <flow.psf> --run --results <file>`); a headless run asked for a file that it couldn't write fails. Such a run does not echo the station's JSON lines (each sample is in the file; from 0.5.1): `StationManager` passes on only the run's `run.finished`, its warnings and errors (an error to stderr), and prints `results: <file>` when the run is done, failed or not, if it wrote the file; `--verbose` passes every line on, as the station host check (`scripts/station_host_check.py`) needs to compare them with the file.

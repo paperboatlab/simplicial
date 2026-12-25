@@ -536,6 +536,8 @@ class StartupEvents {
 
 }  // namespace
 
+void start_paperboatd() { ::close(open_control()); }
+
 std::vector<std::string> used_kinds() {
   std::vector<std::string> out;
   std::stringstream in(env("PAPERBOAT_USES"));
@@ -926,6 +928,8 @@ void RemoteRuntime::drop(const Instance& instance) noexcept {
 }
 
 #else  // _WIN32: no runtimes yet (pb#438 phase 8)
+
+void start_paperboatd() { throw std::runtime_error("Windows has no paperboatd yet"); }
 
 struct RemoteRuntime::State {};
 RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, std::function<void(RemoteRuntime&)>,
