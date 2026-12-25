@@ -535,6 +535,16 @@ export const MESSAGES = msg([
     fix: "Do what the reason says, with Push gentler or harder, and press Measure again.",
   },
   {
+    id: "simplicial.msg.tune-flow-changed",
+    level: "warning",
+    from: "page",
+    title: "The flow changed while it measured",
+    detail: "measure the plant again",
+    meaning:
+      "Something the plant rests on changed while the PID swung it, so what was measured is of the flow as it was before.",
+    fix: "Press Measure.",
+  },
+  {
     id: "simplicial.msg.tune-silent",
     level: "warning",
     from: "page",

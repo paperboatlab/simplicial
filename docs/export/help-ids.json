@@ -989,6 +989,11 @@
       "title": "The plant wasn't measured"
     },
     {
+      "id": "simplicial.msg.tune-flow-changed",
+      "kind": "message",
+      "title": "The flow changed while it measured"
+    },
+    {
       "id": "simplicial.msg.tune-silent",
       "kind": "message",
       "title": "The station is too old for Tune"

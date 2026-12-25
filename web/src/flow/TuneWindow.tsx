@@ -24,7 +24,7 @@ import { bindable } from "../variableEdits.ts";
 import type { ClientMsg, FlowType, Graph, Measure, ServerMsg, TunedLoop, Variable, Variables } from "../protocol.ts";
 import { runTakes } from "../runNotch.ts";
 import { toGraph } from "./flowGraph.ts";
-import type { FlowNode, Wire } from "./flowModel.ts";
+import { type FlowNode, isBlock, type Wire } from "./flowModel.ts";
 import { levelOf } from "./groups.ts";
 import { resolveMasks } from "./pss.ts";
 import {
@@ -35,9 +35,11 @@ import {
   changes,
   type Kind,
   labelsOf,
+  onlyShows,
   outputsShown,
   padded,
   placeIn,
+  plantRests,
   plantText,
   rows,
   START,
@@ -104,10 +106,11 @@ function takenBy(graph: Graph, variables: Variables, julix: Variables) {
     all.map((v) => ({ ...v, tunable: false })),
   );
 }
-/** The flow round a PID: what it rests on whatever gains the PID's own parameters have. */
-function roundOf(graph: Graph, id: string, variables: Variables, julix: Variables) {
-  const nodes = graph.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, kp: 0, ki: 0, kd: 0 } } : n));
-  return takenBy({ ...graph, nodes }, variables, julix);
+/** The flow round a PID: what its plant rests on, whatever gains the PID's own parameters have. */
+function roundOf(graph: Graph, nodes: FlowNode[], id: string, variables: Variables, julix: Variables) {
+  const unseen = new Set(nodes.filter((n) => isBlock(n) && onlyShows(n.data.def)).map((n) => n.id));
+  const [rests, own] = plantRests(graph, variables, id, unseen);
+  return takenBy(rests, own, julix);
 }
 
 /** Asks the station about the loop, one request at a time: an answer that is late asks again for what is wanted by then. */
@@ -115,7 +118,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
   const [state, dispatch] = useReducer(tune, START);
   // "old": a station from before 0.16.0, which says that it doesn't know the question
   const [wait, setWait] = useState<"" | "slow" | "old">("");
-  const flight = useRef<{ id: string; moved: boolean; timer: number } | null>(null);
+  const flight = useRef<{ id: string; moved: boolean; measured: boolean; timer: number } | null>(null);
   const measure = useRef(""); // the id of the measuring that goes on
   const late = useRef(false);
   const want = asked(state);
@@ -129,7 +132,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
     late.current = false;
     const id = `tune-${++asks}`;
     const timer = window.setTimeout(() => setWait((w) => w || "slow"), SLOW_MS);
-    flight.current = { id, moved: at.moved, timer };
+    flight.current = { id, moved: at.moved, measured: !!at.want.plant, timer };
     at.send({
       type: "tune.request",
       id,
@@ -141,7 +144,8 @@ function useTune(p: Props, graph: Graph, takes: string) {
     });
   }).current;
 
-  const wanted = JSON.stringify([want, takes]);
+  // `why` too: a measuring that gave no plant is asked about again
+  const wanted = JSON.stringify([want, takes, state.why]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `wanted` is all that the request holds
   useEffect(() => {
     if (!p.connected) {
@@ -163,10 +167,10 @@ function useTune(p: Props, graph: Graph, takes: string) {
       p.subscribe((m) => {
         if (m.type === "tune.result" && m.id === flight.current?.id) {
           window.clearTimeout(flight.current.timer);
-          const { moved } = flight.current;
+          const { moved, measured } = flight.current;
           flight.current = null;
           setWait("");
-          dispatch({ type: "answer", answer: m, moved });
+          dispatch({ type: "answer", answer: m, moved, measured });
           if (late.current) ask();
         } else if (m.type === "log" && m.text === "unknown message: tune.request") {
           window.clearTimeout(flight.current?.timer);
@@ -190,7 +194,10 @@ function useTune(p: Props, graph: Graph, takes: string) {
 
   // A measured plant is of the flow it was measured in, and of what Apply makes of that one, with its undo: any other
   // change drops it (a variable of Apply's may be used elsewhere too, which the person was told).
-  const around = useMemo(() => roundOf(graph, p.id, p.variables, p.julix), [graph, p.id, p.variables, p.julix]);
+  const around = useMemo(
+    () => roundOf(graph, p.nodes, p.id, p.variables, p.julix),
+    [graph, p.nodes, p.id, p.variables, p.julix],
+  );
   const measuredIn = useRef(new Set<string>());
   useEffect(() => {
     if (!measuredIn.current.has(around)) dispatch({ type: "flow" });
@@ -267,7 +274,7 @@ export function TuneWindow(p: Props) {
     const next = written(nodes, variables, id, list);
     const after = next.nodes === nodes ? graph : resolveMasks(toGraph(next.nodes, edges, p.flow));
     // one of the two can be there without the other for a moment, or after an undo
-    applies([graph, after].flatMap((g) => [variables, next.variables].map((v) => roundOf(g, id, v, p.julix))));
+    applies([graph, after].flatMap((g) => [variables, next.variables].map((v) => roundOf(g, nodes, id, v, p.julix))));
     if (next.nodes !== nodes) p.setNodes((ns) => written(ns, variables, id, list).nodes);
     if (next.variables !== variables) p.send({ type: "variables.set", variables: next.variables });
   };
@@ -468,7 +475,9 @@ function Plant({ s, silent, again, measure }: { s: TuneState; silent: boolean; a
     );
   }
   if (busy(s)) return <p>{say("simplicial.msg.tune-measuring", {}).title}.</p>;
-  if (s.why && !s.plant) return <p>{say("simplicial.msg.tune-not-measured", { why: s.why }).detail}</p>;
+  // not over a plant that the flow gives: the change that dropped the measured one may have made it readable
+  if (s.why && !s.plant && !s.answer?.plant)
+    return <p>{say("simplicial.msg.tune-not-measured", { why: s.why }).detail}</p>;
   if (unread(s)) {
     if (!s.answer?.measurable) return <p>{s.answer?.error}.</p>;
     const m = say("simplicial.msg.tune-unread", { why: s.answer?.error ?? "" });

@@ -8,7 +8,7 @@ import { test, type TestContext } from "node:test";
 import type { Page, WebSocketRoute } from "playwright-core";
 import type { StationFlow } from "../src/protocol.ts";
 import { missing, waitFor } from "./harness.ts";
-import { button, live, node, taken, windows } from "./liveFixture.ts";
+import { button, left, live, node, taken, windows } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
 type Nodes = StationFlow["flow"]["nodes"];
@@ -215,6 +215,128 @@ test("a measured plant goes with a change to the flow that isn't Apply's own", {
   await f.press("Enter");
   await tune(a).getByRole("button", { name: "Measure", exact: true }).waitFor();
   assert.doesNotMatch(await tune(a).innerText(), /measured: it explains/);
+});
+
+test("a change while it measures, then Stop: the window goes on, and says why there is no plant", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  // the set point is a variable; as slow as the clock, so that it is still to swing when it is stopped
+  const set = { ...tank.flow.nodes[0], params: { at: 1, value: { var: "level" } } };
+  const { a } = await opened(t, {
+    ...tank,
+    flow: { ...tank.flow, nodes: [set, ...tank.flow.nodes.slice(1)] },
+    variables: [{ name: "level", type: "number", value: 1.5, tunable: true }],
+    run: { duration: 600, speed: 1 },
+  });
+  await fromBar(a);
+  const key = (name: string) => tune(a).getByRole("button", { name, exact: true });
+  await key("Measure").click();
+  await key("Stop").waitFor();
+  const level = a.locator(".var-row-head").filter({ hasText: "level" });
+  await level.click();
+  const value = a.locator(".vedit label").filter({ hasText: "value" }).locator("input");
+  await value.fill("2");
+  await value.press("Enter");
+  await waitFor("the new set point", async () => (await level.innerText()).includes("2"));
+  await key("Stop").click();
+  await key("Stop").waitFor({ state: "detached" });
+  await a.waitForTimeout(500); // as it settles
+  assert.match(await tune(a).innerText(), /Stopped/);
+  assert.equal(await key("Measure").count(), 1);
+  assert.doesNotMatch(await tune(a).innerText(), /Looking at what it drives/);
+  assert.equal(await slider(a, "Push").count(), 1);
+});
+
+/** The word that the plant is measured, held until it is let go; `asked`: the window's last request. */
+function held() {
+  let waiting: (() => void) | undefined;
+  let asked = "";
+  return {
+    on: (m: string) => {
+      if (m.includes('"tune.request"')) asked = m;
+      return true;
+    },
+    /** The window has seen a change to the flow: it asked about the flow with it. */
+    seen: (what: string, holds: (request: string) => boolean) => waitFor(what, () => holds(asked)),
+    back: (m: string, page: WebSocketRoute) => {
+      if (m.includes('"tune.measured"')) waiting = () => page.send(m);
+      else page.send(m);
+    },
+    come: () => waitFor("the plant measured", () => !!waiting, 30_000),
+    go: () => {
+      waiting!();
+      waiting = undefined;
+    },
+  };
+}
+
+test("a plant measured while the flow changed is thrown away, the window says so, and it is measured again", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const plant = held();
+  const { a } = await between(t, plant.on, plant.back, tank);
+  await fromBar(a);
+  const measure = tune(a).getByRole("button", { name: "Measure", exact: true });
+  await measure.click();
+  await plant.come();
+  await node(a, "outflow").locator(".plate").first().dblclick();
+  const f = node(a, "outflow").locator('[aria-label="f"]');
+  await f.selectText();
+  await f.pressSequentially("0.5 * sqrt(max(x, 0))");
+  await f.press("Enter");
+  await plant.seen("the new outflow", (request) => request.includes("0.5 * sqrt"));
+  plant.go();
+  await tune(a).getByText("The flow changed while it measured: measure the plant again").waitFor();
+  assert.equal(await slider(a, "Speed").count(), 0);
+  await measure.click();
+  await plant.come();
+  plant.go();
+  await slider(a, "Speed").waitFor();
+  assert.match(await tune(a).innerText(), /measured: it explains/);
+});
+
+test("a note, a plot and a block's place change while it measures, and the plant stays", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const plant = held();
+  const { a } = await between(
+    t,
+    plant.on,
+    plant.back,
+    flow(
+      [
+        ...tank.flow.nodes,
+        { id: "words", type: "comment", params: { text: "A tank" }, pos: [-220, 0] },
+        { id: "seen", type: "scope", pos: [1000, 0] },
+      ],
+      [...tank.flow.edges.map((e): [string, string] => [e.from.join("."), e.to.join(".")]), ["tank.y", "seen.in"]],
+      { run: tank.run },
+    ),
+  );
+  await fromBar(a);
+  await tune(a).getByRole("button", { name: "Measure", exact: true }).click();
+  await plant.come();
+  await node(a, "words").locator(".flow-note").dblclick();
+  const words = a.getByRole("textbox", { name: "Text of the note" });
+  await words.fill("A tank that empties by itself");
+  await words.press("Control+Enter");
+  await node(a, "seen").locator(".plate").first().click();
+  await a.keyboard.press("Delete");
+  await node(a, "seen").waitFor({ state: "detached" });
+  await plant.seen("the note and no plot", (r) => r.includes("empties by itself") && !r.includes('"seen"'));
+  const from = await left(a, "target");
+  const at = (await node(a, "target").locator(".plate").boundingBox())!;
+  await a.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await a.mouse.down();
+  await a.mouse.move(at.x + at.width / 2 - 64, at.y + at.height / 2, { steps: 8 });
+  await a.mouse.up();
+  await waitFor("the block moved", async () => (await left(a, "target")) < from);
+  plant.go();
+  await slider(a, "Speed").waitFor();
+  assert.match(await tune(a).innerText(), /measured: it explains/);
 });
 
 test("gains kept in variables that can be moved during a run are asked about again", {
@@ -504,8 +626,9 @@ async function between(
   t: TestContext,
   on: (message: string, page: WebSocketRoute) => boolean,
   back: (message: string, page: WebSocketRoute) => void,
+  seed = flow(motor({ kp: 0.4, ki: 0.8 }), LOOP),
 ) {
-  const w = await windows(t, flow(motor({ kp: 0.4, ki: 0.8 }), LOOP));
+  const w = await windows(t, seed);
   await w.a.routeWebSocket(/\/\/localhost:\d+/, (page) => {
     const station = page.connectToServer();
     page.onMessage((m) => {

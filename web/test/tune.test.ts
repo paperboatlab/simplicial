@@ -9,10 +9,12 @@ import {
   changes,
   isPid,
   keptAt,
+  onlyShows,
   outputsShown,
   ownSpeed,
   padded,
   placeIn,
+  plantRests,
   plantText,
   rows,
   START,
@@ -28,6 +30,7 @@ import {
   written,
 } from "../src/flow/tune.ts";
 import type { BlockDef, Graph, TunedLoop, Variables } from "../src/protocol.ts";
+import { runTakes } from "../src/runNotch.ts";
 
 const number = (id: string, value: number) => ({ id, type: "number" as const, default: value });
 const PID: BlockDef = {
@@ -69,7 +72,12 @@ const answer = (more: Partial<Answer>): Answer => ({
   ...more,
 });
 const after = (...actions: TuneAction[]) => actions.reduce(tune, START);
-const answers = (a: Answer, moved = false): TuneAction => ({ type: "answer", answer: a, moved });
+const answers = (a: Answer, moved = false, measured = false): TuneAction => ({
+  type: "answer",
+  answer: a,
+  moved,
+  measured,
+});
 
 test("the block is a PID by its ports and its params, whatever its type is called", () => {
   assert.equal(isPid(PID), true);
@@ -150,6 +158,62 @@ test("a plant that can't be read is measured, and its answers are a new start wi
   const why = tune(s, { type: "measured", measured: { type: "tune.measured", id: "m", pid: "c", error: "Stopped" } });
   assert.deepEqual([why.measuring, why.plant, why.why, why.swing?.t.length], [false, null, "Stopped", 3]);
   assert.equal(tune(why, { type: "measure" }).why, "");
+});
+
+test("a change to the flow while it measured: why there is no plant stays, or is said", () => {
+  const no = answers({ ...answer({ plant: undefined, now: undefined, new: undefined }), error: "x is not linear" });
+  const found: TuneAction = {
+    type: "measured",
+    measured: { type: "tune.measured", id: "m", pid: "c", plant: { ...plant, around: 1, held: 0 }, fit: 99 },
+  };
+  const stopped: TuneAction = {
+    type: "measured",
+    measured: { type: "tune.measured", id: "m", pid: "c", error: "Stopped" },
+  };
+  // stopped or failed: the station's words
+  const failed = after(no, { type: "measure" }, stopped, { type: "flow" });
+  assert.deepEqual([failed.why, failed.swing], ["Stopped", null]);
+  // it measured the flow before: thrown away, and said
+  const gone = after(no, { type: "measure" }, found, { type: "flow" });
+  assert.deepEqual([gone.plant, gone.swing], [null, null]);
+  assert.equal(gone.why, "The flow changed while it measured: measure the plant again");
+  // once its answer is there, a change is not one while it measured
+  const seen = answers(answer({}), false, true);
+  assert.equal(after(no, { type: "measure" }, found, seen, { type: "flow" }).why, "");
+  // what was asked before the plant was there is not its answer, nor what was asked with it once it has gone
+  assert.equal(after(no, { type: "measure" }, found, no).answer, null);
+  assert.equal(after(no, { type: "measure" }, found, { type: "flow" }, seen).answer, null);
+});
+
+test("a plant rests on no note, plot or card, and on no gain of its PID", () => {
+  const c = { id: "c", type: "pid", params: { kp: 1, ki: 0, kd: 0 } };
+  const tank = { id: "tank", type: "integrator", params: {} };
+  const bare: Graph = { nodes: [c, tank], edges: [{ from: ["c", "u"], to: ["tank", "u"] }] };
+  const level: Variables = [{ name: "level", type: "number", value: 1 }];
+  const noted: Graph = {
+    nodes: [
+      { ...c, params: { kp: 2, ki: 3, kd: 4 }, comment: "mine", unfolded: true },
+      tank,
+      { id: "words", type: "comment", params: { text: "A tank" } },
+      { id: "seen", type: "scope", params: {} },
+    ],
+    edges: [...bare.edges, { from: ["tank", "y"], to: ["seen", "in"] }],
+  };
+  const words = [{ ...level[0], note: "the set point", group: "tank", min: 0, max: 2, step: 0.1 }];
+  const unseen = new Set(["words", "seen"]);
+  const rests = (graph: Graph, variables: Variables) => runTakes(...plantRests(graph, variables, "c", unseen));
+  assert.equal(rests(noted, words), rests(bare, level));
+  assert.notEqual(rests({ ...bare, nodes: [c, { ...tank, params: { initial: 1 } }] }, level), rests(bare, level));
+  assert.notEqual(rests(bare, [{ ...level[0], value: 2 }]), rests(bare, level));
+  assert.notEqual(rests({ ...bare, nodes: [c, { ...tank, commented: true }] }, level), rests(bare, level));
+});
+
+test("a Note, and a block that only shows what it gets, are what no plant rests on", () => {
+  const monitor: BlockDef = { ...PID, type: "scope", kind: "monitor", inputs: [{ id: "in", type: "signal" }] };
+  assert.equal(onlyShows({ ...monitor, outputs: [] }), true);
+  assert.equal(onlyShows({ ...PID, type: "comment", inputs: [], outputs: [] }), true);
+  assert.equal(onlyShows(monitor), false, "a Switch of the Board gives a signal");
+  assert.equal(onlyShows({ ...PID, outputs: [] }), false, "an output of a station's hardware has no wire back either");
 });
 
 test("a slider's place and its value go both ways; the push goes from a quarter to four times", () => {

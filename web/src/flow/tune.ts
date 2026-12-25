@@ -2,7 +2,9 @@
 // answers as its table and its plots say them, and what Apply writes and where. Pure; web/test/tune.test.ts runs it.
 import { formatNumber } from "@paperboatlab/ui";
 import { captionValue, isRef } from "@paperboatlab/ui/canvas";
-import type { BlockDef, LoopPlant, ParamValue, ServerMsg, TunedLoop, Variables } from "../protocol.ts";
+import { say } from "../messages.ts";
+import type { BlockDef, Graph, LoopPlant, ParamValue, ServerMsg, TunedLoop, Variables } from "../protocol.ts";
+import { NOTE } from "./drawn.ts";
 import { type FlowNode, isBlock } from "./flowModel.ts";
 import { type GroupNode, isFrame } from "./groups.ts";
 
@@ -20,6 +22,26 @@ export const isPid = (def: BlockDef) =>
   def.inputs.some((p) => p.id === "e") &&
   def.outputs.some((p) => p.id === "u") &&
   PARAMS.every((id) => def.params.some((p) => p.id === id));
+
+// ── what a plant rests on ──
+
+/** A block no plant rests on: a Note, and one that only shows what it gets (a plot: a monitor without outputs). */
+export const onlyShows = (def: BlockDef) => def.type === NOTE || (def.kind === "monitor" && !def.outputs.length);
+
+/** What a plant rests on, round the PID `id`: the flow without the blocks `unseen` (onlyShows) and their wires, without
+ *  notes on blocks or a card's unfolding, without a variable's words and its slider's ends, and whatever gains the PID
+ *  has. Places are left out as a run leaves them out (runTakes). */
+export function plantRests(graph: Graph, variables: Variables, id: string, unseen: Set<string>): [Graph, Variables] {
+  const nodes = graph.nodes
+    .filter((n) => !unseen.has(n.id))
+    .map(({ comment: _comment, unfolded: _unfolded, ...n }) =>
+      n.id === id ? { ...n, params: { ...n.params, kp: 0, ki: 0, kd: 0 } } : n,
+    );
+  return [
+    { ...graph, nodes, edges: graph.edges.filter((e) => !unseen.has(e.to[0])) },
+    variables.map(({ note: _note, group: _group, min: _min, max: _max, step: _step, ...v }) => v),
+  ];
+}
 
 // ── the two sliders ──
 
@@ -64,15 +86,17 @@ export const START: TuneState = {
   why: "",
 };
 export type TuneAction =
-  /** `moved`: it was asked for a place of the sliders, not for the gains as they are. */
-  | { type: "answer"; answer: Answer; moved: boolean }
+  /** `moved`: it was asked for a place of the sliders, not for the gains as they are. `measured`: with a measured
+   *  plant. */
+  | { type: "answer"; answer: Answer; moved: boolean; measured?: boolean }
   | { type: "speed" | "damping"; value: number }
   | { type: "kind"; kind: Kind }
   | { type: "push"; value: number }
   | { type: "measure" }
   | { type: "swing"; swing: Swinging }
   | { type: "measured"; measured: Measured }
-  /** The flow round the PID changed: the measured plant, and its swing, are of the one before. */
+  /** The flow round the PID changed: the measured plant, and its swing, are of the one before. A plant whose answer
+   *  isn't there yet was measured while the flow changed, and that is said. */
   | { type: "flow" };
 
 const kindOf = (g: Gains): Kind => (!g.kd ? "PI" : g.ki ? "PID" : "PD");
@@ -125,7 +149,8 @@ function answered(s: TuneState, m: Answer, moved: boolean): TuneState {
 export function tune(s: TuneState, a: TuneAction): TuneState {
   switch (a.type) {
     case "answer":
-      return answered(s, a.answer, a.moved);
+      // asked with a measured plant that has gone meanwhile, or without the one that is here by now: not about it
+      return !!a.measured === !!s.plant ? answered(s, a.answer, a.moved) : s;
     case "speed":
     case "damping":
       return { ...s, [a.type]: a.value, moved: true };
@@ -155,10 +180,12 @@ export function tune(s: TuneState, a: TuneAction): TuneState {
         moved: false,
       };
     }
-    case "flow":
-      return (s.plant || s.swing) && !s.measuring
-        ? { ...s, plant: null, swing: null, why: "", answer: null, tuned: null, ends: null, moved: false }
-        : s;
+    case "flow": {
+      if (s.measuring || !(s.plant || s.swing)) return s;
+      const changed = say("simplicial.msg.tune-flow-changed", {});
+      const why = s.plant && !s.answer ? `${changed.title}: ${changed.detail}` : s.why;
+      return { ...s, plant: null, swing: null, why, answer: null, tuned: null, ends: null, moved: false };
+    }
   }
 }
 
