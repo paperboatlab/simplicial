@@ -59,7 +59,7 @@ test("a flow whose PID doesn't use the switch is saved without it, as before the
 });
 
 test("a switch that is on by default is saved when it is turned off", () => {
-  const onByDefault = { ...pid, params: [{ id: "external_gains", type: "boolean", default: true }] };
+  const onByDefault: BlockDef = { ...pid, params: [{ id: "external_gains", type: "boolean", default: true }] };
   const { nodes, edges } = fromGraph(flow({ external_gains: false }), [onByDefault, one]);
   assert.deepEqual(toFlow(nodes, edges).nodes.find((n) => n.id === "c")!.params, { external_gains: false });
 });
