@@ -14,7 +14,9 @@ Find the frequencies in a signal.
 
 The FFT block keeps the last `size` samples of its input and splits them into waves. `magnitude` holds the amplitude of each wave, and `peak_hz` the frequency of the strongest one. Until it has `size` samples, both are 0.
 
-It takes one sample at each clock step. With $r$ samples a second, it tells frequencies from 0 to $r/2$ apart in steps of $r / N$, where $N$ is `size`. More samples tell them apart more finely, and take longer to collect.
+The value around which the signal swings, its mean, is no wave. It stands in `magnitude` at 0 Hz, and `peak_hz` leaves it out. For a signal that doesn't change, `peak_hz` is 0.
+
+The block takes one sample at each clock step. With $r$ samples a second, it tells frequencies from 0 to $r/2$ apart in steps of $r / N$, where $N$ is `size`. More samples tell them apart more finely, and take longer to collect.
 
 A signal that swings faster than $r/2$ shows up at a frequency that is too low. Use a shorter clock step for it, or take the fast part out first with a [[reference/blocks/continuous/transfer_fn|Transfer function]].
 
@@ -49,7 +51,7 @@ With another `size`, a wave of 12 Hz without noise gives:
 | Port | Type | Description |
 | --- | --- | --- |
 | `magnitude` | numbers | The amplitudes, from 0 Hz up: half as many numbers as `size`. |
-| `peak_hz` | signal | The strongest frequency, in Hz. |
+| `peak_hz` | signal | The frequency of the strongest wave, in Hz. |
 
 ## Parameters
 
@@ -68,7 +70,6 @@ With another `size`, a wave of 12 Hz without noise gives:
 
 ## Tips
 
-- A signal that swings around a value far from 0 is strongest at 0 Hz. Take its mean away with a [[reference/blocks/math/sum|Sum]] first.
 - The amplitude of a wave between two steps reads too low: by up to 36 %, or by up to 15 % with `window` at `hann`.
 
 ## See also

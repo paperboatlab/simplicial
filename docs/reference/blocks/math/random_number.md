@@ -14,7 +14,7 @@ Give a random number between two limits.
 
 The Random Number block draws a new number at each clock step. Every number between `min` and `max` is equally likely. Each limit is a setting, or a signal when its port is connected. Limits in the wrong order are swapped.
 
-With `integer` on it draws whole numbers, and `min` and `max` are among them: 1 to 6 is a die.
+With `integer` on it draws whole numbers, and `min` and `max` are among them: 1 to 6 is a die. Where there is no whole number between the limits, as from 0.2 to 0.8, the run stops with an error.
 
 With `seed` at 0 every run draws other numbers, and the results record the seed it took. With any other `seed` each run draws the same ones.
 

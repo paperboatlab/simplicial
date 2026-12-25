@@ -12,7 +12,7 @@ With `domain` at `z` it takes one step each clock step: $x_{k+1} = A\,x_k + B\,u
 
 For $n$ states, $m$ inputs and $p$ outputs, `A` is $n \times n$, `B` is $n \times m$, `C` is $p \times n$ and `D` is $p \times m$. Write a matrix row by row, with spaces between the values and `;` between the rows, as in `-2 0; 1 0`.
 
-The input `u` is a vector, even when there is one input. Put a [[mux]] in front to make the vector, and a [[demux]] behind to take `y` or `x` apart.
+With one input, `u` is a number. With several it is a vector with a value for each, and a [[mux]] in front makes it. `y` and `x` are vectors in any case, and a [[demux]] behind takes them apart.
 
 ## Examples
 
@@ -34,7 +34,7 @@ The voltage goes from 0 V to 12 V at 0.5 s. The speed settles at 24 rad/s. The a
 
 ## Inputs
 
-- `u`: The inputs, one value for each column of `B`. Not connected, they are 0.
+- `u`: The inputs, one value for each column of `B`: a number for one, a vector for several. Not connected, they are 0.
 
 ## Outputs
 
@@ -53,7 +53,7 @@ The voltage goes from 0 V to 12 V at 0.5 s. The speed settles at 24 rad/s. The a
 
 ## Block characteristics
 
-- Signals: One vector in, two vectors out
+- Signals: A number or a vector in, two vectors out
 - Direct feedthrough: except where `D` is all zeros
 - Continuous states: 1 for each row of `A`; none in `z`
 

@@ -18,7 +18,7 @@ With `mode` at `toggle` a click flips it. With `momentary` the instrument has a 
 
 A key of the keyboard does the same as the mouse when you write its name in `key`. The page of the [[reference/blocks/base/key|Key]] block lists the names.
 
-You can work it during a run only. The run goes in real time. Before and after a run the switch shows `initial`.
+You can work it during a run only. The run goes in real time. Before and after a run a `toggle` shows `initial`, and a `momentary` switch is off.
 
 ## Examples
 
@@ -45,7 +45,7 @@ The level rises from 0 to 1 l while the valve is open:
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
 | `mode` | `toggle`, `momentary` | `toggle` | `toggle` flips with a click, `momentary` is on while you hold it. |
-| `initial` | on, off | on | The state at the beginning of a run. |
+| `initial` | on, off | on | The state at the beginning of a run. A `momentary` switch always begins off. |
 | `key` | text | empty | The name of a key that works the switch, empty for none. |
 
 ## Block characteristics
@@ -53,10 +53,6 @@ The level rises from 0 to 1 l while the valve is open:
 | Characteristic | Value |
 | --- | --- |
 | Flows | Signal flows and step flows |
-
-## Tips
-
-- Set `initial` to off for a `momentary` switch. With the default, `y` is 1 in the first clock step.
 
 ## See also
 

@@ -16,7 +16,7 @@ The Distribution block answers a question about a random value whose distributio
 | `uniform` | One limit | The other limit. Equal limits count as 1 wide. |
 | `exponential` | The rate, 1 divided by the mean. 0 or less counts as 1. | Not used |
 
-A share outside 0 to 1 counts as the nearest of the two. Where the answer is infinite, as for the `quantile` of a normal distribution at 0 or 1, the run stops with an error. An `exponential` value below 0 stops it too.
+A share outside 0 to 1 counts as the nearest of the two. A `normal` distribution has no ends, so its `quantile` is `-Inf` at 0 and `Inf` at 1. An `exponential` one begins at 0: below it `pdf` and `cdf` are 0, and the `quantile` at 1 is `Inf`.
 
 ## Examples
 

@@ -12,7 +12,7 @@ $$
 
 `I` and `K` don't swing: `I` grows and `K` dies away. They solve the same equation with $-(u^2 + \nu^2)$ in place of the bracket.
 
-`Y` and `K` have no value at 0 and need an input above it. `J` and `I` take an input below 0 only with a whole `order`. Any other input stops the run with an error.
+`Y` and `K` take an input of 0 or more, and are infinite at 0: `Y` gives `-Inf` there, and `K` gives `Inf`. `J` and `I` take an input below 0 only with a whole `order`. Any other input stops the run with an error.
 
 ## Examples
 
@@ -38,6 +38,7 @@ With `order` at 0, the kinds give:
 
 | `u` | `J` | `Y` | `I` | `K` |
 | --- | --- | --- | --- | --- |
+| 0 | 1 | `-Inf` | 1 | `Inf` |
 | 0.5 | 0.938 | −0.445 | 1.064 | 0.924 |
 | 1 | 0.765 | 0.088 | 1.266 | 0.421 |
 | 2 | 0.224 | 0.510 | 2.280 | 0.114 |
@@ -45,7 +46,7 @@ With `order` at 0, the kinds give:
 
 ## Inputs
 
-- `u`: The number, above 0 for `Y` and `K`.
+- `u`: The number, 0 or more for `Y` and `K`.
 
 ## Outputs
 

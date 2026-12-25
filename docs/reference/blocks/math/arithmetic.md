@@ -14,9 +14,9 @@ Add, subtract, multiply, divide or raise two numbers.
 
 The Arithmetic block computes one operation, chosen in `op`, with `a` on its left and `b` on its right.
 
-A division by 0 gives 0, and so does its remainder. The run goes on when a divisor passes 0, so test the divisor with [[reference/blocks/base/compare|Compare]] where a 0 would hide a mistake.
+A division by 0 gives `Inf`, "infinite", or `-Inf` when `a` is negative. Dividing 0 by 0 gives `NaN`, "not a number", and so does the remainder of any division by 0. A power without a real value, such as a negative number to the power 0.5, gives `NaN` too, and 0 to a negative power gives `Inf`.
 
-A power without a real value, such as a negative number to the power 0.5, gives `NaN`, "not a number". 0 to a negative power gives `Inf`.
+The run goes on, and such a value goes into all the blocks behind. A [[reference/blocks/board/display|Display]] shows a dash for it. Where `b` can be 0, keep it above 0 with a [[reference/blocks/math/clamp|Clamp]], or give another value with an [[reference/blocks/base/if|If]].
 
 ## Examples
 
@@ -37,8 +37,8 @@ This is what each operation gives for three pairs of `a` and `b`:
 | `+` | The sum | 9 | −5 | 7 |
 | `-` | The difference | 5 | −9 | 7 |
 | `*` | The product | 14 | −14 | 0 |
-| `/` | The quotient | 3.5 | −3.5 | 0 |
-| `%` | The remainder, with the sign of `a` | 1 | −1 | 0 |
+| `/` | The quotient | 3.5 | −3.5 | `Inf` |
+| `%` | The remainder, with the sign of `a` | 1 | −1 | `NaN` |
 | `^` | `a` to the power `b` | 49 | 49 | 1 |
 
 ## Ports
@@ -76,4 +76,4 @@ This is what each operation gives for three pairs of `a` and `b`:
 
 ## See also
 
-- **Blocks:** [[reference/blocks/math/sum|Sum]], [[reference/blocks/math/gain|Gain]], [[reference/blocks/signal/function|f(t)]], [[reference/blocks/math/min_max|Min / Max]]
+- **Blocks:** [[reference/blocks/math/sum|Sum]], [[reference/blocks/math/gain|Gain]], [[reference/blocks/signal/function|f(t)]], [[reference/blocks/math/min_max|Min / Max]], [[reference/blocks/math/clamp|Clamp]]

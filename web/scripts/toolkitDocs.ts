@@ -28,6 +28,8 @@ export type CatalogPort = {
   unit?: string;
   dimension?: number;
   components?: { id: string; unit?: string }[];
+  /** The parameter that shows the port while it is on. */
+  if?: string;
 };
 export type CatalogParam = { id: string; type?: string; default?: unknown; options?: string[]; unit?: string };
 export type CatalogBlock = {
@@ -257,10 +259,12 @@ class Pages {
   private ports(b: CatalogBlock, side: "inputs" | "outputs", text: BlockText, file: string): string[] {
     const def = defOf(b),
       forms = b.forms?.length ? b.forms.map((f) => f.name) : [undefined];
-    // the ports of every form at the default params, each once with the forms that have it
+    // the ports of every form at the default params, each once with the forms that have it; one that a switch shows too
+    const shown = [b, ...(b.forms ?? [])].flatMap((f) => [...(f.inputs ?? []), ...(f.outputs ?? [])]);
+    const on = Object.fromEntries(shown.flatMap((p) => (p.if ? [[p.if, true]] : [])));
     const rows: { port: CatalogPort; forms: string[] }[] = [];
     for (const form of forms) {
-      const at = inForm(def, { ...defaults(def), ...(form === undefined ? {} : { form }) });
+      const at = inForm(def, { ...defaults(def), ...on, ...(form === undefined ? {} : { form }) });
       for (const port of at[side] as CatalogPort[]) {
         const same = rows.find((r) => r.port.id === port.id && r.port.type === port.type);
         if (same) same.forms.push(form ?? "");
@@ -278,7 +282,7 @@ class Pages {
     const groups: { ids: string[]; port: CatalogPort; forms: string[]; line?: Line }[] = [];
     const size = (p: CatalogPort) =>
       from && p.dimension ? `one for each of ${code("names")}` : String(p.dimension ?? p.components?.length ?? "");
-    const alike = (p: CatalogPort, f: string[]) => [p.type, p.unit, size(p), f.join()].join("|");
+    const alike = (p: CatalogPort, f: string[]) => [p.type, p.unit, size(p), p.if, f.join()].join("|");
     for (const r of rows) {
       const l = texts.get(r.port.id);
       const g = l && groups.find((x) => x.line === l && alike(x.port, x.forms) === alike(r.port, r.forms));
@@ -292,6 +296,7 @@ class Pages {
     const columns: [string, (g: (typeof groups)[number]) => string][] = [
       ["Port", (g) => g.ids.map(code).join(", ")],
       ["Form", (g) => (b.forms && b.forms.length > 1 ? g.forms.map(code).join(", ") : "")],
+      ["Only with", (g) => (g.port.if ? `${code(g.port.if)} on` : "")],
       ["Type", (g) => md(g.port.type ?? "signal")],
       ["Unit", (g) => md(g.port.unit ?? "")],
       ["Size", (g) => vector(g.port)],

@@ -14,7 +14,7 @@ Pick one of several options by hand during a run.
 
 The Choice block puts its options on the Board, and you click the one you want. `y` gives its place, counted from 0, and `name` its text.
 
-You can choose during a run only. The run goes in real time. Before a run the Board marks the first option, whatever `initial` is.
+You can choose during a run only. The run goes in real time. Before a run the Board marks the option at `initial`, which the run starts with.
 
 ## Examples
 

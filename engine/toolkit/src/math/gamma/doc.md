@@ -4,11 +4,11 @@ Get the gamma function of a number, its logarithm or its digamma.
 
 The gamma function carries the factorial on to numbers that aren't whole: $\Gamma(n) = (n - 1)!$ for a whole $n$, and a smooth curve in between. `mode` chooses what the block gives:
 
-- `gamma` gives $\Gamma(u)$. It grows fast, and above 171.6 it is larger than any number a signal can carry.
+- `gamma` gives $\Gamma(u)$. It grows fast, and above 171.6 it is larger than any number a signal can carry: the block gives `Inf`.
 - `log` gives $\ln|\Gamma(u)|$, which has a value for large inputs too.
 - `digamma` gives the slope of that logarithm.
 
-At 0 and at negative whole numbers none of them has a value. Such an input stops the run with an error, and so does a `gamma` that is too large.
+At 0 and at negative whole numbers none of them has a value. Such an input stops the run with an error.
 
 ## Examples
 

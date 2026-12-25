@@ -215,6 +215,24 @@ test("a page has the ports the app shows: the one a path comes in by stays besid
   assert.match(page, /^\| `in` \| `step` \| step \| what comes in\. \|$/m);
 });
 
+test("a port behind a switch is on the page with its switch, though a block just placed doesn't show it", () => {
+  const toolkit = garden(
+    HOSE.replace("what comes in.", "what comes in.\n- `bend`: how it bends.").replace(
+      "- `length`",
+      "- `bendable`: whether it bends.\n- `length`",
+    ),
+  );
+  const [hose] = toolkit.catalog.blocks;
+  Object.assign(hose, {
+    inputs: [...hose.inputs, { id: "bend", type: "signal", if: "bendable" }],
+    params: [...hose.params, { id: "bendable", type: "boolean", default: false }],
+  });
+  const made = guide(toolkit);
+  assert.match(made.get("garden/hose.md")!, /^\| `bend` \| `bendable` on \| signal \| how it bends\. \|$/m);
+  assert.match(made.get("garden/hose.md")!, /^\| `in` \| {2}\| \w+ \| what comes in\. \|$/m);
+  assert.doesNotMatch(made.get("garden/hose-light.svg")!, />bend<\/text>/);
+});
+
 test("a built-in block's text and its catalog agree, or nothing is made", () => {
   const fails = (toolkit: ReturnType<typeof garden>, why: RegExp) => assert.throws(() => guide(toolkit), why);
   fails(garden(undefined), /garden\/hose\/doc\.md: the block has no text/);

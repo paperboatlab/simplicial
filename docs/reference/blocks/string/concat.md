@@ -14,7 +14,7 @@ Join values into one text.
 
 The Concat block writes its inputs one after the other, with `separator` between them. Numbers are written with up to 12 digits, vectors and lists in square brackets.
 
-An input that isn't connected is left out. Connect them from `a` on, or the text starts with the separator.
+An input that isn't connected is left out, and the separator beside it too. A connected input counts even when its text is empty.
 
 ## Examples
 
