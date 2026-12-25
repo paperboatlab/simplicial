@@ -15,7 +15,7 @@
 
 Click the name of the folder or hub in the bar (1), or press {kbd}`Ctrl Shift E`. The folder with the flow you have open is unfolded, and the others are closed.
 
-Click a file to open it. A flow or a station opens here. A file of another app shows a preview first, with a button that opens it in its app.
+Click a file to open it. A flow or a station opens here. A file of another app shows a preview first, with a button that opens it in its app. To go straight to that app, change **When you click another app's file** on the page **General** of the [[reference/settings|settings]].
 
 | Key | Does |
 | --- | --- |

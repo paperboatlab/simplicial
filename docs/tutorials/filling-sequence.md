@@ -97,7 +97,7 @@ The machine pours seven portions this time, and the bottle holds 0.52 litres.
 So far, one run fills one bottle. A real machine waits for the next one:
 
 1. Delete the Start and the Stop. Add a **When**, which starts a path each time its input rises above 0, and wire its `next` to `in` of Pour. Set its `running` to **restart**: a press in the middle of a bottle then begins a new one.
-2. Add a **Switch**. Set its `mode` to **momentary** and switch `initial` off, and it works like a push button. Wire it to `cond` of the When.
+2. Add a **Switch** and set its `mode` to **momentary**: it works like a push button now. Wire it to `cond` of the When.
 3. Drag a second wire from the Switch over Pour. A dashed **+** appears at its left edge: drop the wire there, and Pour has an input **In 1**.
 4. Press **open** on Pour, and wire **In 1** to `reset` of the Integrator, its lower input. A press then sets the volume back to 0 for the new bottle.
 5. Go back, add a **Lamp** with `threshold` `0.49` and `label` `Full`, and wire `Volume` to it.

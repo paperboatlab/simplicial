@@ -216,6 +216,7 @@ A port is written `{"flow", "signal", "m³/s"}`, with its name, type and unit. `
 | `components` | none | Their names and units, each `{"left", "rad/s"}`. |
 | `broadcast` | false | A signal that takes a vector as well. |
 | `matrix` | false | A signal that carries a matrix. |
+| `if_param` | none | The id of a boolean param. The block has the port only while that param is on. |
 
 Four functions write the longer ones:
 
@@ -287,6 +288,7 @@ An `icon` is a drawing in a square from 0 to 100, with 0 at the top left. This o
 | Entry of the icon | What it says |
 | --- | --- |
 | `w`, `h` | How many plates wide and high it is: 1 or 2. Left out, 1 |
+| `wide_if` | The id of a boolean param. The plate is 2 wide while that param is on, as room for the ports it adds |
 | `g` | The shapes, drawn one over the other |
 | `ports` | Where ports with a [[reference/station-files#ports-for-physical-connections-connectors\|physical connection]] sit |
 
