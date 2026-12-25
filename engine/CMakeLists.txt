@@ -274,6 +274,9 @@ if(NOT PAPERBOAT_CORE_ONLY)
     DOWNLOAD_EXTRACT_TIMESTAMP ON
     SOURCE_SUBDIR src/pbr)
   FetchContent_MakeAvailable(paperboat_src)
+  if(NOT MSVC)  # not the engine's own code (PAPERBOAT_WERROR): Paperboat's build holds it to its own warnings
+    target_compile_options(paperboat_pbr PRIVATE -Wno-error=shadow)
+  endif()
 endif()
 
 # Apple's libc++ up to the macOS 15 SDK (Xcode 16) still ships <stop_token> and std::jthread as
