@@ -67,8 +67,8 @@ These are the ones most flows start with. [[reference/blocks/index|Blocks]] list
 
 | Example | What it shows |
 | --- | --- |
-| [[tutorials/closed-loop-control\|Tune a motor controller]] | A signal flow with variables, a limit and a group |
-| [[tutorials/filling-sequence\|Run a filling sequence]] | A step flow that opens and closes a valve |
+| [[tutorials/closed-loop-control\|Tune a motor controller]] | A signal flow with variables, a limit and a load |
+| [[tutorials/filling-sequence\|Run a filling sequence]] | A step flow with a loop, a story and a button |
 | [[tutorials/index#examples\|04 Cocktail Barista]] | A larger step flow, with groups and a subsystem |
 
 ## Related information

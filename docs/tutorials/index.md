@@ -2,13 +2,13 @@
 
 Worked tutorials to build along with, and finished examples to open, run and change.
 
-A tutorial starts from an empty canvas or an empty folder and ends with the result in its picture. Each takes 15 to 30 minutes. Do [[getting-started|Getting started with Simplicial]] first: they build on what you learn there.
+A tutorial builds one thing from start to end, and its picture shows the result. Each takes 20 to 30 minutes. Do [[getting-started|Getting started with Simplicial]] first: they build on what you learn there.
 
 ## Tutorials
 
 | **[[tutorials/closed-loop-control\|Tune a motor controller]]** | **[[tutorials/python-tank-station\|Make a tank station in Python]]** | **[[tutorials/filling-sequence\|Run a filling sequence]]** |
 | --- | --- | --- |
-| Put the gains in variables, limit the voltage, and compare settings on the Board. | Write a water tank with a picture in 3D and a block of its own, and control its level. | Open and close a valve step by step, and repeat it until the tank is full. |
+| Limit the voltage, compare three gains, and keep the speed steady when a load comes. | Write a water tank with a picture in 3D and a block of its own, and control its level. | Fill a bottle portion by portion until it is full, and begin the next one with a button. |
 
 ```toctree hidden
 [[tutorials/closed-loop-control]]
@@ -46,18 +46,18 @@ Ten stations come with Paperboat, from a room with a heater to a train's pantogr
 
 > [!note] Picture: simplicial-examples-cocktail-barista
 > **Shows:** the example 04 Cocktail Barista: the bar and the steps of a recipe.
-> **State:** the example opened with Ctrl K, its station started; the view Commander, the replay paused while a drink is poured, so that its step is lit.
+> **State:** the example opened with Ctrl K, its station started; the view Commander, a run at speed 1×, taken while a drink is poured, so that the block that has the path is outlined.
 > **Place:** table *Examples*, row 2, column 1.
 > **Crop:** 16:10, the Station and Flow panels.
-> **Alt:** A bar machine in 3D beside a step flow with one lit step.
+> **Alt:** A bar machine in 3D beside a step flow with one outlined block.
 > **Caption:** none, the table has the text.
 
 > [!note] Picture: simplicial-examples-rover-lander
-> **Shows:** the example 05 Rover Lander: the cockpit the station draws itself.
+> **Shows:** the example 05 Rover Lander: the lander on its way down, seen from the side.
 > **State:** the example opened with Ctrl K, its station started; the view Navigator, the page Station, the replay paused about halfway down with the engine firing.
 > **Place:** table *Examples*, row 2, column 2.
 > **Crop:** 16:10, the scene.
-> **Alt:** A green radar screen with a lander over the ground.
+> **Alt:** A small lander with a burning engine above the ground of the moon.
 > **Caption:** none, the table has the text.
 
 > [!note] Picture: simplicial-examples-robot
@@ -104,7 +104,7 @@ Ten stations come with Paperboat, from a room with a heater to a train's pantogr
 | --- | --- | --- |
 | A heater switches on and off to keep a room at 21 °C. A first signal flow, with a Scope and variables. | Two PID blocks move a cart so that its pole stays upright. Variables with formulas, and equations the solver integrates. | A flow that computes once and builds an island from noise. Wires that carry lists and tables. |
 | **04 Cocktail Barista** | **05 Rover Lander** | **06 Robot Pick-and-Place** |
-| A step flow pours a drink you choose on the Board. Groups, a subsystem, and a key that stops everything. | Land by hand with {kbd}`W`, {kbd}`A` and {kbd}`D`, or let the autopilot do it. A station with a picture of its own. | A robot takes parts from a conveyor and stacks them on a pallet. Steps in a loop, and steps side by side. |
+| A step flow pours a drink you choose on the Board. Groups, a subsystem, and a key that stops everything. | Let the autopilot land, or press {kbd}`P` and land by hand with {kbd}`W`, {kbd}`A` and {kbd}`D`. Keys that work as blocks. | A robot takes parts from a conveyor and stacks them on a pallet. Steps in a loop, and steps side by side. |
 | **07 Airfoil CFD** | **08 Air Hockey Tracker** | **09 Modular Synth** |
 | Air flows round a wing at an angle you choose, with its lift and drag. Variables you change during a run. | A flow finds a puck in camera pictures and follows it. Wires that carry images, with the optional toolkit `opencv`. | Six voices you can see and hear. Wires that carry vectors, and the Speaker block. |
 | **10 Train Pantograph** | | |
