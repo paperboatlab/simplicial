@@ -574,9 +574,11 @@ PackageWatch::PackageWatch(std::function<void(const json&)> on_change, std::func
         const auto rest = [&] {  // a few seconds, ended early by the stop
           for (int i = 0; i < 30 && !stop.stop_requested(); ++i) std::this_thread::sleep_for(100ms);
         };
+        bool missed = false;  // there was none for a while: its list may have changed unheard
         while (!stop.stop_requested()) {
           const int fd = connect_unix(control_socket());  // a running paperboatd only
           if (fd < 0) {
+            missed = true;
             rest();
             continue;
           }
@@ -593,8 +595,12 @@ PackageWatch::PackageWatch(std::function<void(const json&)> on_change, std::func
               if (n <= 0) break;  // paperboatd went away: look for the next one
               buf.append(chunk, static_cast<std::size_t>(n));
               for (std::size_t at; (at = buf.find('\n')) != std::string::npos;) {
-                const json e = json::parse(buf.substr(0, at), nullptr, false);
+                json e = json::parse(buf.substr(0, at), nullptr, false);
                 buf.erase(0, at + 1);
+                if (missed && e.is_object() && e.contains("id")) {  // subscribed again: the page asks again
+                  missed = false;
+                  e = json::object({{"event", "list.changed"}});
+                }
                 if (auto change = toolkit_change(e, kinds)) try {
                     on_change(*change);
                   } catch (const std::exception& ex) {
@@ -609,6 +615,7 @@ PackageWatch::PackageWatch(std::function<void(const json&)> on_change, std::func
               }
             }
           ::close(fd);
+          missed = true;
           rest();
         }
       }) {}

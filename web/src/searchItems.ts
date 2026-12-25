@@ -1,9 +1,17 @@
 // Ctrl K's items (the kit's Search): the registry's commands, the catalog's blocks, the stations that answer and the
 // flow's variables; quick add at a point lists the blocks alone. Each has the words it is found by (searchWords.ts).
 // Pure; web/test/searchItems.test.ts runs it.
-import { type Command, commandItems, formatNumber, isEnabled, type Picked, type SearchItem } from "@paperboatlab/ui";
+import {
+  type Command,
+  commandItems,
+  formatNumber,
+  isEnabled,
+  type ListRow,
+  type Picked,
+  type SearchItem,
+} from "@paperboatlab/ui";
+import { typeOf } from "./blockAfterInstall.ts";
 import { type FlowNode, isBlock } from "./flow/flowModel.ts";
-import type { ListRow } from "./hubs.ts";
 import { MENUS, MODES, PAGES, RESTART, type Mode, type Page } from "./menus.ts";
 import type { BlockDef, ToolkitStatus, Variables } from "./protocol.ts";
 import { BLOCK_WORDS } from "./searchWords.ts";
@@ -58,7 +66,7 @@ export const waitingBlocks = (
   o: { blocks: BlockDef[]; toolkits: ToolkitStatus[]; every: boolean; guest: boolean },
 ): SearchItem[] =>
   rows.flatMap((r) => {
-    const type = r.id.slice(r.id.indexOf("/") + 1);
+    const type = typeOf(r);
     const loads = o.every || o.toolkits.some((t) => t.required && t.name === r.package);
     if (r.kind !== "block" || !r.installed || !loads || o.blocks.some((b) => b.type === type)) return [];
     return {

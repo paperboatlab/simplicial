@@ -799,6 +799,11 @@
       "title": "Couldn't {undo} the {step}"
     },
     {
+      "id": "kit.msg.offer-installed",
+      "kind": "message",
+      "title": "{package} installed"
+    },
+    {
       "id": "kit.msg.make-files-unreadable",
       "kind": "message",
       "title": "Can't read the files"

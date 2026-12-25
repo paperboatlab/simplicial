@@ -23,6 +23,12 @@ import { MENUS } from "./menus.ts";
 import type { RunSettings } from "./protocol.ts";
 import { runLine } from "./runSettings.ts";
 
+/** The pages with settings of their own, for Ctrl K (the kit's settingItems). */
+export const SETTING_PAGES = [
+  { id: "general", label: "General" },
+  { id: "simplicial", label: "Simplicial" },
+];
+
 /** A key that runs a command of the registry, greyed with why when it can't; `close`: Settings closes first (its window opens instead). */
 const Run = ({ c, label, close }: { c?: Command; label?: string; close?: () => void }) =>
   c ? (
@@ -73,7 +79,7 @@ export function SettingsWindow({
       id: "general",
       label: "General",
       icon: "settings-gear",
-      body: <GeneralSettings settings={settings} set={set} preview />,
+      body: <GeneralSettings settings={settings} set={set} />,
     },
     {
       id: "simplicial",

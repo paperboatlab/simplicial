@@ -30,6 +30,8 @@ import {
   exampleFromUrl,
   exampleFooter,
   firstSteps,
+  settingItems,
+  usePaperboatRows,
   examplePackage,
   typeLine,
   useEngineNotices,
@@ -54,7 +56,7 @@ import {
 import { checkSaveBindings, renameDefinitions, renameBindings } from "./flow/variableBindings.ts";
 import { canonical } from "./flow/liveGraph.ts";
 import { useLiveFlow } from "./flow/liveFlow.ts";
-import { engineListen, forGuest, makeMachine } from "./engineNotices.ts";
+import { engineListen, forGuest, listListen, makeMachine } from "./engineNotices.ts";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
 import {
   Morph,
@@ -83,11 +85,12 @@ import { consoleLines, goingRun, nameOf, someoneElses, useEngine } from "./engin
 import { flowKeys } from "./flowRuns.ts";
 import { runSpan, thinNote } from "./replay.ts";
 import { restartWaits, useNews } from "./news.ts";
-import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
+import { APP, GUIDE_ITEMS, HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.ts";
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
 import { BlockDrawing, BlockMark } from "./flow/BlockDrawing.tsx";
 import { addableBlocks, blockItems, FIRST, pickedOn, searchItems, waitingBlocks } from "./searchItems.ts";
+import { useBlockAfterInstall } from "./blockAfterInstall.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
 import {
@@ -141,7 +144,7 @@ import {
   type Misfit,
 } from "./project.ts";
 import { useProject } from "./projectSession.ts";
-import { SettingsWindow } from "./SettingsWindow.tsx";
+import { SETTING_PAGES, SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { SaveResultsDialog, type SaveResultsAsk } from "./SaveResultsDialog.tsx";
@@ -158,7 +161,11 @@ import {
   listedAt,
   listHub,
   listHubs,
+  installPackage,
   manageRuntimes,
+  openApps,
+  packagePlan,
+  paperboatList,
   readFlow,
   rootOf,
   runningStations,
@@ -214,7 +221,6 @@ import { useStationStart } from "./stationStart.ts";
 import { useExampleOffer } from "./exampleOffer.ts";
 import { useExampleCopy } from "./exampleCopy.ts";
 import { usePageKeys } from "./pageKeys.ts";
-import { usePaperboatList } from "./paperboatList.ts";
 import { useRunKeys } from "./runKeys.ts";
 import { useServedFlow } from "./servedFlow.ts";
 import { useOpenOnStart } from "./openOnStart.ts";
@@ -1589,6 +1595,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     showFiles,
     openHubFile,
     openSwitcher,
+    openAnotherApp,
     chosenFiles,
     makeFrom,
     appLabels,
@@ -1870,14 +1877,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const r = flowBody.current?.getBoundingClientRect();
     if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
   };
+  /** The same, the Flow brought in view first (its page slides in). */
+  const addBlock = (b: BlockDef) => {
+    if (flowInView) return addInMiddle(b);
+    go("flow");
+    window.setTimeout(() => addInMiddle(b), 520);
+  };
   const blockList = blockItems(blocks, {
-    // quick add: at its point; Ctrl K: in the middle, the Flow brought in view first (its page slides in)
-    place: (b) => {
-      if (search?.at) return flow.current?.place(b, search.at);
-      if (flowInView) return addInMiddle(b);
-      go("flow");
-      window.setTimeout(() => addInMiddle(b), 520);
-    },
+    // quick add: at its point; Ctrl K: in the middle
+    place: (b) => (search?.at ? flow.current?.place(b, search.at) : addBlock(b)),
     lock,
     drawn: (b) => ({ glyph: <BlockMark def={b} />, drawing: () => <BlockDrawing def={b} /> }),
   });
@@ -1910,9 +1918,32 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       : undefined;
   }, [state.connection, state.engine]);
   const stations = useStations(!!search && !search.at, 0, URL_, connected, ws?.hub).found;
+  const block = useBlockAfterInstall({
+    blocks: state.blocks,
+    ready: state.connection === "open" && !lock,
+    restartWhy,
+    restart: restartStation,
+    place: addBlock,
+  });
+  // what other apps offer and what isn't installed, from Paperboat's list
+  const fromPaperboat = usePaperboatRows({
+    app: APP,
+    read: paperboatList,
+    listen: useMemo(() => listListen(subscribe), [subscribe]),
+    searching: !!search && !search.at,
+    plan: packagePlan,
+    install: installPackage,
+    show: notes.show,
+    // a block goes on the flow where the station loads every toolkit, and can start again now
+    uses: state.workspace && !lock && !restartWhy ? { block } : undefined,
+    guest: GUEST ? { apps: sharedView?.targets.map((t) => t.app) ?? [] } : undefined,
+    openApp: openAnotherApp,
+    showApps: () => void openApps().catch((e) => failed("simplicial.msg.launcher-not-opened", e)),
+    openExample: (id) => void openAnExample(id),
+    offerExample,
+  });
   // a toolkit installed while the page is open: its blocks can be found before the station has them
-  const listed = usePaperboatList(subscribe, !!search && !search.at);
-  const waiting = waitingBlocks(listed, {
+  const waiting = waitingBlocks(fromPaperboat.rows, {
     blocks: state.blocks,
     toolkits: state.toolkits,
     every: !!state.workspace, // only the scratchpad has it
@@ -1920,16 +1951,21 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   });
   const searchList: SearchItem[] = search?.at
     ? blockList
-    : searchItems({
-        commands,
-        blocks: [...blockList, ...waiting],
-        stations,
-        url: URL_,
-        openStation: chooseStation,
-        variables: state.variables,
-        varValues: state.varValues,
-        showVariables: () => fit.toggle("r", false),
-      });
+    : [
+        ...searchItems({
+          commands,
+          blocks: [...blockList, ...waiting],
+          stations,
+          url: URL_,
+          openStation: chooseStation,
+          variables: state.variables,
+          varValues: state.varValues,
+          showVariables: () => fit.toggle("r", false),
+        }),
+        ...fromPaperboat.items,
+        ...settingItems(SETTING_PAGES, (page) => dispatch({ type: "dialogs/settings", page })),
+        ...GUIDE_ITEMS,
+      ];
 
   // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
   const span =
@@ -2478,6 +2514,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           </HelpScope>
         )}
         {subsystemPicker}
+        {fromPaperboat.offer && <HelpScope id={HELP["example-offer"]}>{fromPaperboat.offer}</HelpScope>}
         <WorkflowDialogs
           ws={ws}
           wsHub={wsHub}
