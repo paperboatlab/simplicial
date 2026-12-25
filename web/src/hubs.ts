@@ -348,7 +348,8 @@ async function waitInstall(id: number, name: string, onLine?: (line: string) => 
 }
 /** Make a package from these… (paperboat#259, #282): `paperboat package make` on files of the folder or hub the page
  *  works in (paths in it). A dry run says what it would do; the make goes into the hub's packages/ when the page works in
- *  a hub, else into `to`. A refusal throws the CLI's words. */
+ *  a hub, else into `to`. The server reads the toolkits its .pss files name and has the package say it needs them; the
+ *  answer's `needs` are those. A refusal throws the CLI's words. */
 export async function makePackage(body: {
   name: string;
   files: string[];
