@@ -246,7 +246,8 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
         reject(
           session.recovery ? changedDraft : b?.why || "The file changed or is no longer available. Open it again.",
         );
-      } else if (answer.status !== 409) {
+      } else if (answer.status !== 409 && answer.status !== 410) {
+        // (410: its file is in the trash. What isn't sent waits, and goes once the file is back)
         if (route === "steps" && session.hasUnconfirmedEdits) session.recovery ??= session.state;
         why = b?.why || "Couldn't write this flow.";
         render();

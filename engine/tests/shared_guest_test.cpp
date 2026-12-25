@@ -1,7 +1,7 @@
 // What a guest of a shared hub may do through the page server (Paperboat's gateway in front of it): change nothing in the
 // folders hub.toml names as the hub's own packages, in any way TOML writes them (Malachite refuses the same folders), on
-// every route that writes, see the flows saved on the built-in Scratchpad listed without a warning, and save a run's
-// results where they may save a flow.
+// every route that writes, see the flows saved on the built-in Scratchpad listed without a warning, save a run's
+// results where they may save a flow, and use Files' Delete and the hub's Trash as the host does, but for those packages.
 
 #include <algorithm>
 #include <chrono>
@@ -43,8 +43,10 @@ struct Reply {
   std::string msg;  // the refusal's message id
 };
 
-// One request to the page server on 127.0.0.1:`port` as the gateway sends a guest's, from the page.
-Reply ask(int port, const std::string& method, const std::string& target, const std::string& body = "") {
+// One request to the page server on 127.0.0.1:`port`, from the page: as the gateway sends a guest's, or, `person` "", as
+// the host's own page sends it to the host's own server (SharedHub::host).
+Reply ask(int port, const std::string& method, const std::string& target, const std::string& body = "",
+          const std::string& person = "Ada") {
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
@@ -52,10 +54,15 @@ Reply ask(int port, const std::string& method, const std::string& target, const 
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   std::string out;
   if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) {
-    const std::string req = method + " " + target + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) +
-                            "\r\nX-Paperboat-Gateway: guest-token\r\nX-Paperboat-Hub-Id: lab\r\n"
-                            "X-Paperboat-Hub-Name: Lab\r\nX-Paperboat-Session-Id: s1\r\nX-Paperboat-Person-Id: p1\r\n"
-                            "X-Paperboat-Person-Name: Ada\r\nX-Paperboat-Page: 1\r\nContent-Type: application/json\r\n"
+    const std::string id = person == "Ada" ? "1" : "2";
+    const std::string guest = person.empty() ? ""
+                                             : "X-Paperboat-Gateway: guest-token\r\nX-Paperboat-Hub-Id: lab\r\n"
+                                               "X-Paperboat-Hub-Name: Lab\r\nX-Paperboat-Session-Id: s" +
+                                                   id + "\r\nX-Paperboat-Person-Id: p" + id +
+                                                   "\r\nX-Paperboat-Person-Name: " + person + "\r\n";
+    const std::string req = method + " " + target + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\n" +
+                            guest +
+                            "X-Paperboat-Page: 1\r\nContent-Type: application/json\r\n"
                             "Content-Length: " +
                             std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
     (void)::send(fd, req.data(), req.size(), 0);
@@ -120,6 +127,9 @@ struct SharedHub {
   int port = 0;
   int pid = 0;
   int windows = 0;
+  // The host's own Simplicial on the same hub, once host() started it: another server, as a share is one of its own.
+  int host_port = 0;
+  int host_pid = 0;
 
   // `own_runs` false: as a Paperboat that names no folder for the share's runs starts the page server. `run_code`: as
   // `paperboat share --run-code` does.
@@ -170,8 +180,23 @@ struct SharedHub {
     for (int i = 0; i < 100 && !connects(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     REQUIRE(connects(port));
   }
+  void host() {
+    host_port = port + 1000;
+    host_pid = core::ProcessRunner::run_detached(
+        {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(host_port), "--folder", hub.string()}, root,
+        {{"PAPERBOAT_ROOT", root.string()},
+         {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+         {"PAPERBOAT_BIN", (root / "paperboat").string()},
+         {"TMPDIR", (root / "tmp").string()},
+         {"PAPERBOAT_HOME", (root / "home").string()}},
+        root / "host.log");
+    REQUIRE(host_pid > 0);
+    for (int i = 0; i < 100 && !connects(host_port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    REQUIRE(connects(host_port));
+  }
   ~SharedHub() {
     core::ProcessRunner::kill_pid(pid);
+    if (host_pid > 0) core::ProcessRunner::kill_pid(host_pid);
     fs::remove_all(root);
   }
 
@@ -191,12 +216,14 @@ struct SharedHub {
         row.update({{"cache", false}, {"index", "paperboatlab"}, {"install", "paperboat package install " + id}});
       return row;
     };
-    return {one("simplicial/cart", "Cart", "/secret/examples/cart", "examples"),
-            one("simplicial/broken", "Broken", "/secret/examples/broken", "examples"),
-            one("rig/stand", "Stand", (hub / "packages" / "rig" / "stand").string(), "local"),
-            one("thesis/pole", "Pole", "/secret/thesis/pole", "package"),
-            one("optim/sweep", "Sweep", "", "index"),
-            one("group/draft", "Draft", "", "index")};
+    json rows = {one("simplicial/cart", "Cart", "/secret/examples/cart", "examples"),
+                 one("simplicial/broken", "Broken", "/secret/examples/broken", "examples"),
+                 one("rig/stand", "Stand", (hub / "packages" / "rig" / "stand").string(), "local"),
+                 one("thesis/pole", "Pole", "/secret/thesis/pole", "package"),
+                 one("optim/sweep", "Sweep", "", "index"),
+                 one("group/draft", "Draft", "", "index")};
+    rows[3]["root"] = (fs::weakly_canonical(root) / "examples").string();  // a place of examples that a test can fill
+    return rows;
   }
   // Paperboat says from now on which of them a guest may be told of
   void lists() const {
@@ -546,11 +573,11 @@ std::string read_all(const fs::path& file) {
   return {std::istreambuf_iterator<char>(in), {}};
 }
 
-// every file, folder and link under `root` with what each holds, the server's log aside
+// every file, folder and link under `root` with what each holds, the servers' logs aside
 std::vector<std::string> everything_in(const fs::path& root) {
   std::vector<std::string> out;
   for (const auto& e : fs::recursive_directory_iterator(root)) {
-    if (e.path().filename() == "web.log") continue;
+    if (e.path().filename() == "web.log" || e.path().filename() == "host.log") continue;
     out.push_back(e.path().string() + (fs::is_regular_file(e.symlink_status()) ? " " + read_all(e.path()) : ""));
   }
   std::ranges::sort(out);
@@ -886,6 +913,413 @@ TEST_CASE("a guest makes no package over what hub.toml names, or from a file a g
   CHECK(make("fine", ".hidden/own.pss").status == 400);
   CHECK(make("fine", "../outside.pss").status == 400);
   CHECK_FALSE(fs::exists(shared.hub / "packages"));
+}
+
+// ── Files' Delete and the Trash (simplicial#604) ──
+
+namespace {
+
+/** One person at the shared hub's trash, by the page's own requests: a guest, or "" the host (SharedHub::host). */
+struct At {
+  const SharedHub& shared;
+  std::string person;
+  std::string where = "?hub=lab";
+
+  Reply send(const std::string& method, const std::string& route, const std::string& body = "") const {
+    return ask(person.empty() ? shared.host_port : shared.port, method, route, body, person);
+  }
+  Reply post(const std::string& step, const json& body) const {
+    return send("POST", "/__paperboat/hub/trash" + step + where, body.dump());
+  }
+  Reply trash(const std::string& path) const { return post("", {{"path", path}}); }
+  Reply restore(const std::string& id) const { return post("/restore", {{"id", id}}); }
+  json list() const {
+    const Reply r = send("GET", "/__paperboat/hub/trash" + where);
+    INFO(r.body);
+    REQUIRE(r.status == 200);
+    return json::parse(r.body)["list"];
+  }
+  /** What the page is told of the flow it has open. */
+  json away(const std::string& flow, const std::string& window) const {
+    const Reply r = send("POST", "/__paperboat/hub/presence?hub=lab", json{{"window", window}, {"flow", flow}}.dump());
+    REQUIRE(r.status == 200);
+    const json told = json::parse(r.body);
+    return told.contains("away") ? told["away"] : json();
+  }
+  /** One request of a live flow's window. */
+  Reply live(const std::string& flow, const json& body) const {
+    return send("POST", "/__paperboat/hub/live?hub=lab&path=" + flow, body.dump());
+  }
+};
+
+std::string field(const Reply& r, const char* key) {
+  INFO(r.body);
+  REQUIRE(r.status == 200);
+  return json::parse(r.body).at(key);
+}
+
+/** An entry another app, or a folder from elsewhere, may have left in `trash`. */
+void entry(const fs::path& trash, const std::string& id, const std::string& path, const std::string& time) {
+  fs::create_directories((trash / id / path).parent_path());
+  std::ofstream(trash / id / path) << "kept";
+  std::ofstream(trash / id / "trashed.json")
+      << json{{"path", path}, {"kind", "file"}, {"time", time}, {"actor", "Julix"}};
+}
+constexpr const char* kLongAgo = "2000-01-01T00:00:00.000Z";
+
+}  // namespace
+
+TEST_CASE("what one person deletes in a shared hub is in the hub's Trash for everybody, and anybody puts it back") {
+  SharedHub shared;
+  shared.host();
+  const At ada{shared, "Ada"}, ben{shared, "Ben"}, host{shared, ""};
+  shared.flow("loops/pid.psf", "Ada's flow");
+  shared.flow("loops/old/tank.psf", "Ben's flow");
+  const std::string id = field(ada.trash("loops/pid.psf"), "id");
+  CHECK_FALSE(fs::exists(shared.hub / "loops" / "pid.psf"));
+  // the trash of the hub, not of the host's computer: nothing else is made
+  CHECK(read_all(shared.hub / ".paperboat" / "trash" / id / "loops" / "pid.psf") == "Ada's flow");
+  CHECK_FALSE(fs::exists(shared.hub / ".simplicial"));
+  for (const At& one : {ada, ben, host}) {
+    const json list = one.list();
+    REQUIRE(list.size() == 1);
+    CHECK(list[0]["path"] == "loops/pid.psf");
+    CHECK(list[0]["actor"] == "Ada");
+    CHECK(list[0]["kind"] == "file");
+  }
+  CHECK(field(ben.restore(id), "path") == "loops/pid.psf");
+  CHECK(read_all(shared.hub / "loops" / "pid.psf") == "Ada's flow");
+  CHECK(host.list().empty());
+  // a second Undo: it is not there any more
+  const Reply again = ada.restore(id);
+  CHECK(again.status == 410);
+  CHECK(again.msg == "simplicial.msg.not-in-trash");
+
+  // a folder, with all that is in it; by the host
+  const std::string folder = field(host.trash("loops"), "id");
+  CHECK_FALSE(fs::exists(shared.hub / "loops"));
+  CHECK(ben.list()[0]["actor"] == "Simplicial");
+  CHECK(ben.list()[0]["kind"] == "folder");
+  field(ada.restore(folder), "path");
+  CHECK(read_all(shared.hub / "loops" / "old" / "tank.psf") == "Ben's flow");
+  const Reply gone = ada.trash("loops/none.psf");
+  CHECK(gone.status == 404);
+  CHECK(gone.msg == "simplicial.msg.file-gone");
+}
+
+TEST_CASE("a file comes back beside a new one of its name, and neither is written over") {
+  SharedHub shared;
+  const At ada{shared, "Ada"}, ben{shared, "Ben"};
+  shared.flow("pid.psf", "the first");
+  const std::string id = field(ada.trash("pid.psf"), "id");
+  shared.flow("pid.psf", "Ben's new one");
+  CHECK(field(ada.restore(id), "path") == "pid (restored).psf");
+  CHECK(read_all(shared.hub / "pid.psf") == "Ben's new one");
+  CHECK(read_all(shared.hub / "pid (restored).psf") == "the first");
+  CHECK(ben.list().empty());
+}
+
+TEST_CASE("Delete forever and Empty trash take what is in the hub's Trash and nothing else") {
+  SharedHub shared;
+  const At ada{shared, "Ada"}, ben{shared, "Ben"};
+  for (const char* rel : {"a.psf", "b.psf", "c.psf", "kept.psf"}) shared.flow(rel);
+  const std::string a = field(ada.trash("a.psf"), "id");
+  field(ada.trash("b.psf"), "id");
+  field(ben.trash("c.psf"), "id");
+  // no entry named, or none of that name: never the whole trash
+  for (const json& body : {json::object(), json{{"id", ""}}, json{{"id", ".."}}, json{{"id", nullptr}}})
+    CHECK(ben.post("/delete", body).status == 410);
+  CHECK(ada.list().size() == 3);
+  CHECK(ben.post("/delete", {{"id", a}}).status == 200);
+  CHECK(ada.list().size() == 2);
+  CHECK(ada.restore(a).status == 410);
+  CHECK(ada.post("/empty", json::object()).status == 200);
+  CHECK(ben.list().empty());
+  CHECK(fs::is_empty(shared.hub / ".paperboat" / "trash"));
+  CHECK(fs::exists(shared.hub / "kept.psf"));
+}
+
+TEST_CASE("Delete stays in the hub, out of its hidden folders and node_modules, and never goes through a link") {
+  SharedHub shared;
+  shared.host();
+  const At ada{shared, "Ada"}, host{shared, ""};
+  const fs::path outside = shared.root / "outside";
+  fs::create_directories(outside);
+  std::ofstream(outside / "secret.psf") << "not the hub's";
+  for (const char* rel : {".malachite/own.json", ".hidden/x.psf", ".git/config", "node_modules/m/index.js",
+                          "rig/node_modules/m/index.js", "real/keep.psf"})
+    shared.flow(rel);
+  fs::create_directories(shared.hub / ".paperboat" / "history");
+  fs::create_directory_symlink(outside, shared.hub / "out");
+  fs::create_symlink(outside / "secret.psf", shared.hub / "secret.psf");
+  fs::create_directory_symlink(shared.hub / "real", shared.hub / "shortcut");
+  const auto before = everything_in(shared.root);
+  for (const At& one : {ada, host})
+    for (const std::string& path : std::vector<std::string>{"",
+                                                            ".",
+                                                            "..",
+                                                            "/",
+                                                            "../outside/secret.psf",
+                                                            "real/../../outside/secret.psf",
+                                                            (outside / "secret.psf").string(),
+                                                            (shared.hub / "real" / "keep.psf").string(),
+                                                            ".paperboat",
+                                                            ".paperboat/hub.toml",
+                                                            ".paperboat/history",
+                                                            ".paperboat/trash",
+                                                            ".malachite",
+                                                            ".malachite/own.json",
+                                                            ".hidden/x.psf",
+                                                            ".git/config",
+                                                            "node_modules",
+                                                            "node_modules/m/index.js",
+                                                            "rig/node_modules",
+                                                            "real\\keep.psf",
+                                                            "out/secret.psf",
+                                                            "secret.psf",
+                                                            "out",
+                                                            "shortcut/keep.psf"}) {
+      INFO(one.person << ": " << path);
+      const Reply r = one.trash(path);
+      CHECK(r.status == 403);
+      CHECK(r.msg == "simplicial.msg.file-refused");
+    }
+  CHECK(everything_in(shared.root) == before);
+
+  // a link of the hub's own goes as the link: what it leads to stays
+  fs::create_symlink(shared.hub / "real" / "keep.psf", shared.hub / "alias.psf");
+  const std::string id = field(ada.trash("alias.psf"), "id");
+  CHECK(fs::exists(shared.hub / "real" / "keep.psf"));
+  CHECK(field(ada.restore(id), "path") == "alias.psf");
+  CHECK(fs::is_symlink(fs::symlink_status(shared.hub / "alias.psf")));
+}
+
+TEST_CASE("a guest deletes no package of the hub's own, nor a folder that holds one; the host may") {
+  SharedHub shared;
+  shared.host();
+  const At ada{shared, "Ada"}, host{shared, ""};
+  shared.toml(kHead + "[packages]\ntools = { path = \"lab/tools\" }\n");
+  for (const char* rel : {"packages/mytools/keep.psf", "lab/tools/keep.psf", "lab/notes.psf", "labels/x.psf"})
+    shared.flow(rel);
+  fs::create_directories(shared.root / "outside");
+  const auto before = everything_in(shared.root);
+  for (const char* path : {"packages", "Packages", "packages/mytools", "packages/mytools/keep.psf", "lab", "LAB",
+                           "lab/tools", "lab/tools/keep.psf"}) {
+    INFO(path);
+    const Reply r = ada.trash(path);
+    CHECK(r.status == 403);
+    CHECK(r.msg == "simplicial.msg.file-refused");
+  }
+  CHECK(everything_in(shared.root) == before);
+  // beside it they may
+  field(ada.trash("lab/notes.psf"), "id");
+  field(ada.trash("labels"), "id");
+  // what the host trashes there, a guest doesn't put back into place
+  const std::string id = field(host.trash("lab/tools"), "id");
+  CHECK(ada.restore(id).status == 403);
+  CHECK_FALSE(fs::exists(shared.hub / "lab" / "tools"));
+  CHECK(field(host.restore(id), "path") == "lab/tools");
+  // a hub.toml that can't be read: any folder might be one
+  shared.toml("[[[");
+  shared.flow("free.psf");
+  CHECK(ada.trash("free.psf").status == 403);
+  CHECK(host.trash("free.psf").status == 200);
+}
+
+TEST_CASE("Restore writes only where Files shows files, whatever an entry of the trash says") {
+  SharedHub shared;
+  shared.host();
+  const At ada{shared, "Ada"}, host{shared, ""};
+  const fs::path trash = shared.hub / ".paperboat" / "trash", outside = shared.root / "outside";
+  fs::create_directories(outside);
+  fs::create_directory_symlink(outside, shared.hub / "out");
+  fs::create_directories(shared.hub / "real");
+  fs::create_directory_symlink(shared.hub / "real", shared.hub / "shortcut");
+  const std::vector<std::string> bad = {
+      ".paperboat/hub.toml", ".paperboat/people.json", ".malachite/x.json", ".git/config",
+      "node_modules/x.js",   "../outside/x.psf",       "out/x.psf",         ".paperboat/views/../people.json",
+      "shortcut/x.psf"};
+  for (std::size_t i = 0; i < bad.size(); ++i) entry(trash, "bad-" + std::to_string(i), "x", kLongAgo);
+  for (std::size_t i = 0; i < bad.size(); ++i)
+    std::ofstream(trash / ("bad-" + std::to_string(i)) / "trashed.json")
+        << json{{"path", bad[i]}, {"stored", "x"}, {"kind", "file"}, {"time", kLongAgo}, {"actor", "Julix"}};
+  entry(trash, "fine", "fine.psf", kLongAgo);
+  const auto before = everything_in(shared.root);
+  for (const At& one : {ada, host}) {
+    for (std::size_t i = 0; i < bad.size(); ++i) {
+      INFO(one.person << ": " << bad[i]);
+      CHECK(one.restore("bad-" + std::to_string(i)).status == 403);
+      // nor to such a place by name
+      CHECK(one.post("/restore", {{"id", "fine"}, {"to", bad[i]}}).status == 403);
+    }
+  }
+  CHECK(ada.post("/restore", {{"id", "fine"}, {"to", "packages/fine.psf"}}).status == 403);
+  CHECK(everything_in(shared.root) == before);
+  // a view Malachite trashed goes back among the hub's views, and only there
+  entry(trash, "view", ".paperboat/views/runs.toml", kLongAgo);
+  CHECK(ada.post("/restore", {{"id", "view"}, {"to", ".paperboat/views/other.toml"}}).status == 403);
+  CHECK(field(ada.restore("view"), "path") == ".paperboat/views/runs.toml");
+  CHECK(field(ada.post("/restore", {{"id", "fine"}, {"to", "new/place.psf"}}), "path") == "new/place.psf");
+}
+
+TEST_CASE("the trash is only that of the folder or hub that is open, for its page alone, and an example has none") {
+  SharedHub shared;
+  shared.host();
+  const At ada{shared, "Ada"}, host{shared, ""};
+  const fs::path plain = fs::weakly_canonical(shared.root) / "plain",
+                 other = fs::weakly_canonical(shared.root) / "other";
+  for (const fs::path& dir : {plain, other}) {
+    fs::create_directories(dir / "sub");
+    std::ofstream(dir / "x.psf") << kFlow;
+    std::ofstream(dir / "sub" / "y.psf") << kFlow;
+  }
+  shared.flow("x.psf");
+  const At in_plain{shared, "", "?folder=" + plain.string()}, in_other{shared, "", "?folder=" + other.string()};
+  // the hub is open: no folder is, nor for a guest, who names no folder at all
+  CHECK(in_plain.trash("x.psf").status == 403);
+  CHECK(host.send("GET", "/__paperboat/hub/trash?folder=" + plain.string()).status == 403);
+  CHECK(At{shared, "Ada", "?folder=" + shared.hub.string()}.trash("x.psf").status == 403);
+  CHECK(At{shared, "Ada", "?hub=other"}.trash("x.psf").status == 403);
+  // not by a GET, nor from another page
+  CHECK(ask(shared.port, "GET", "/__paperboat/hub/trash/empty?hub=lab").status == 405);
+  CHECK(ask(shared.port, "POST", "/__paperboat/hub/trash/more?hub=lab", "{}").status == 404);
+  CHECK(ask(shared.port, "POST", "/__paperboat/hub/trash?hub=lab", "[]").status == 400);
+  CHECK(fs::exists(shared.hub / "x.psf"));
+
+  const auto open = [&](const fs::path& folder) {
+    REQUIRE(host.send("POST", "/__paperboat/workspace", json{{"folder", folder.string()}}.dump()).status == 200);
+  };
+  open(plain);
+  CHECK(in_other.trash("x.psf").status == 403);
+  CHECK(At{shared, "", "?folder=" + (plain / "sub").string()}.trash("y.psf").status == 403);
+  CHECK(host.trash("x.psf").status == 403);  // the hub is closed now
+  const std::string id = field(in_plain.trash("x.psf"), "id");
+  CHECK(fs::exists(plain / ".simplicial" / "trash" / id / "x.psf"));
+  CHECK_FALSE(fs::exists(plain / ".paperboat"));
+  CHECK(in_plain.trash(".simplicial").status == 403);
+  CHECK(field(in_plain.restore(id), "path") == "x.psf");
+  CHECK(fs::exists(other / "x.psf"));
+
+  // an example is read-only
+  const fs::path cart = fs::weakly_canonical(shared.root) / "examples" / "group" / "cart";
+  fs::create_directories(cart);
+  std::ofstream(cart / "cart.psf") << kFlow;
+  open(cart);
+  const At in_example{shared, "", "?folder=" + cart.string()};
+  const Reply refused = in_example.trash("cart.psf");
+  CHECK(refused.status == 403);
+  CHECK(refused.msg == "simplicial.msg.example-read-only");
+  CHECK(in_example.list().empty());
+  open(shared.root);  // nor from a folder around it
+  CHECK(At{shared, "", "?folder=" + shared.root.string()}.trash("examples/group/cart/cart.psf").status == 403);
+  CHECK(fs::exists(cart / "cart.psf"));
+}
+
+TEST_CASE("what the trash has kept longer than it keeps things goes as the folder or hub opens") {
+  SharedHub shared;
+  shared.host();
+  const At host{shared, ""};
+  const fs::path plain = fs::weakly_canonical(shared.root) / "plain";
+  const auto open = [&](const json& what) {
+    const Reply r = host.send("POST", "/__paperboat/workspace", what.dump());
+    INFO(r.body);
+    REQUIRE(r.status == 200);
+  };
+  const auto keep = [&](const std::string& where) {
+    const Reply r = host.send("GET", "/__paperboat/hub/trash" + where);
+    REQUIRE(r.status == 200);
+    return json::parse(r.body)["keep"];
+  };
+  fs::create_directories(plain);
+  entry(plain / ".simplicial" / "trash", "old", "old.psf", kLongAgo);
+  open({{"folder", plain.string()}});
+  CHECK_FALSE(fs::exists(plain / ".simplicial" / "trash" / "old"));
+  CHECK(keep("?folder=" + plain.string()) == 30ll * 24 * 3600 * 1000);
+  // a hub that says nothing keeps everything; one that says 90 days doesn't
+  const fs::path trash = shared.hub / ".paperboat" / "trash";
+  entry(trash, "old", "old.psf", kLongAgo);
+  open({{"hub", "lab"}});
+  CHECK(fs::exists(trash / "old"));
+  CHECK(keep("?hub=lab").is_null());
+  shared.toml(kHead + "keep = \"90d\"\n");
+  entry(trash, "new", "new.psf", "2999-01-01T00:00:00.000Z");
+  open({{"hub", "lab"}});
+  CHECK_FALSE(fs::exists(trash / "old"));
+  CHECK(fs::exists(trash / "new"));
+  CHECK(keep("?hub=lab") == 90ll * 24 * 3600 * 1000);
+}
+
+TEST_CASE(
+    "a flow that somebody else has open stays theirs under the trash, writes nothing, and goes on when it is back") {
+  SharedHub shared;
+  shared.host();
+  const At ada{shared, "Ada"}, ben{shared, "Ben"}, host{shared, ""};
+  shared.flow("loops/pid.psf");
+  const fs::path file = shared.hub / "loops" / "pid.psf";
+  const std::string flow = "loops/pid.psf";
+  const json joined = json::parse(ada.live(flow, {{"route", "join"}, {"window", "a"}}).body);
+  const json was = json::parse(joined["text"].get<std::string>());
+  json now = was;
+  now["flow"]["nodes"] = json::array({{{"id", "gain-1"}, {"type", "gain"}}});
+  const auto send = [&](const At& one) {
+    return one.live(flow, {{"route", "steps"},
+                           {"window", "a"},
+                           {"session", joined["session"]},
+                           {"epoch", 1},
+                           {"version", 0},
+                           {"batch", "b1"},
+                           {"steps", {{{"before", was}, {"after", now}}}}});
+  };
+  CHECK(ada.away(flow, "a").is_null());
+  CHECK(host.away(flow, "h").is_null());
+
+  const std::string id = field(ben.trash("loops"), "id");  // its folder, with it
+  CHECK(send(ada).status == 410);
+  CHECK(ada.live(flow, {{"route", "here"}, {"window", "a"}, {"session", joined["session"]}}).status == 410);
+  CHECK_FALSE(fs::exists(file));
+  // each window that has it open is told, the host's too, which edits it alone
+  CHECK(ada.away(flow, "a") == json{{"trash", id}});
+  CHECK(host.away(flow, "h") == json{{"trash", id}});
+  CHECK(ben.away("other.psf", "b").is_null());
+
+  field(ada.restore(id), "path");
+  CHECK(ada.away(flow, "a").is_null());
+  CHECK(host.away(flow, "h").is_null());
+  CHECK(send(ada).status == 200);  // what they had drawn meanwhile
+  CHECK(json::parse(read_all(file))["flow"]["nodes"].size() == 1);
+
+  // another flow under its name is another flow: nothing of the first is written into it
+  const std::string again = field(ben.trash(flow), "id");
+  CHECK(ada.away(flow, "a") == json{{"trash", again}});
+  CHECK(shared.write("loops%2Fpid.psf").status == 200);
+  CHECK(ada.live(flow, {{"route", "here"}, {"window", "a"}, {"session", joined["session"]}}).status == 412);
+  CHECK(read_all(file) == kFlow);
+}
+
+TEST_CASE("a window finds its flow in the trash whoever put it there, and under the name it came back with") {
+  SharedHub shared;
+  const At ada{shared, "Ada"}, ben{shared, "Ben"};
+  const fs::path trash = shared.hub / ".paperboat" / "trash";
+  shared.flow("pid.psf", "the first");
+  CHECK(ada.away("pid.psf", "a").is_null());
+  // an older entry of that name isn't it, one that Malachite makes now is
+  entry(trash, "2000-older", "pid.psf", kLongAgo);
+  entry(trash, "2001-malachite", "pid.psf", kLongAgo);
+  fs::rename(shared.hub / "pid.psf", trash / "2001-malachite" / "pid.psf");
+  CHECK(ada.away("pid.psf", "a") == json{{"trash", "2001-malachite"}});
+  // it comes back beside a newcomer
+  shared.flow("other.psf");
+  CHECK(field(ben.post("/restore", {{"id", "2001-malachite"}, {"to", "other.psf"}}), "path") == "other (restored).psf");
+  CHECK(ada.away("pid.psf", "a") == json{{"moved", "other (restored).psf"}});
+
+  // deleted by another program: nothing has it, and an older one of its name is never offered for it
+  shared.flow("tank.psf", "the tank");
+  entry(trash, "2002-tank", "tank.psf", kLongAgo);
+  CHECK(ada.away("tank.psf", "a").is_null());
+  fs::remove(shared.hub / "tank.psf");
+  json said;
+  for (int i = 0; i < 5 && said.is_null(); ++i) said = ada.away("tank.psf", "a");
+  CHECK(said == json{{"lost", true}});
 }
 
 #endif

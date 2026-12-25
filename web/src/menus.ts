@@ -71,6 +71,8 @@ export type View = {
     /** What can be done to the picked blocks (FlowControls.can); absent without a canvas. */
     can?: Record<BlockAct, boolean>;
   };
+  /** Edit › Undo and Redo are Files' (fileTrash.tsx): what they would do, "" for nothing. A run doesn't stop them. */
+  files?: { undo: string; redo: string };
   /** The Board is being arranged (its instruments moved and sized, decorations and tabs edited). */
   board: boolean;
   /** The Flow shows each block's sample time (View › Sample times). */
@@ -181,6 +183,11 @@ export function registry(v: View, a: Do): Command[] {
     why: v.flow.lock || why,
     run,
   });
+  const undoes = (what: "undo" | "redo", label: string, shortcut: string, run: () => void): Command => {
+    const flows = edit(`edit.${what}`, label, "undo", shortcut, v.flow[what], `Nothing to ${what}`, run);
+    if (!v.files) return flows;
+    return { ...flows, label: v.files[what] || label, enabled: !!v.files[what], why: `Nothing to ${what} in Files` };
+  };
   const drawer = (p: Pane, label: string, shortcut?: string, chord?: Command["chord"]): Command => ({
     id: `view.${p}`,
     label,
@@ -204,8 +211,8 @@ export function registry(v: View, a: Do): Command[] {
     run: () => a.block(act),
   });
   return withWords([
-    edit("edit.undo", "Undo", "undo", "Ctrl Z", v.flow.undo, "Nothing to undo", a.undo),
-    edit("edit.redo", "Redo", "undo", "Ctrl Shift Z", v.flow.redo, "Nothing to redo", a.redo),
+    undoes("undo", "Undo", "Ctrl Z", a.undo),
+    undoes("redo", "Redo", "Ctrl Shift Z", a.redo),
     edit("edit.cut", "Cut", "clip", "Ctrl X", v.flow.copy, NOTHING, a.cut),
     {
       id: "edit.copy",

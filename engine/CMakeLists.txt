@@ -254,7 +254,7 @@ else()
 endif()
 add_subdirectory(toolkit)
 add_subdirectory(core)
-# The .pbr container and its results kind (paperboat::pbr); nothing in the run needs it. paperboat-devel's library,
+# The .pbr container and its results kind (paperboat::pbr), and the trash; nothing in the run needs them. paperboat-devel's library,
 # built from paperboat's src/pbr at PAPERBOAT_PBR_COMMIT (cmake/pins.cmake; its kinds from paperboat's docs/pbr/kinds,
 # its tests there too);
 # -DFETCHCONTENT_SOURCE_DIR_PAPERBOAT_SRC=<a paperboat checkout> builds another.
@@ -273,6 +273,8 @@ if(NOT PAPERBOAT_CORE_ONLY)
     DOWNLOAD_EXTRACT_TIMESTAMP ON
     SOURCE_SUBDIR src/pbr)
   FetchContent_MakeAvailable(paperboat_src)
+  # the trash every Paperboat app writes (paperboat::trash), of the same commit
+  add_subdirectory(${paperboat_src_SOURCE_DIR}/src/trash ${paperboat_src_BINARY_DIR}-trash)
 endif()
 
 # Apple's libc++ up to the macOS 15 SDK (Xcode 16) still ships <stop_token> and std::jthread as
@@ -303,7 +305,7 @@ if(PAPERBOAT_INSTALL)
   # Shared, the libraries are the runtime's (the binary needs them); their link names and archives are the SDK's.
   set(_pb_installed paperboat_run paperboat_toolkit paperboat_solvers paperboat_warnings)
   if(NOT PAPERBOAT_CORE_ONLY)
-    list(APPEND _pb_installed paperboat_core paperboat_toolkit_host paperboat_pbr)
+    list(APPEND _pb_installed paperboat_core paperboat_toolkit_host paperboat_pbr paperboat_trash)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # The WebAssembly SDK (paperboat#300): what a station module links besides the run core, and the function

@@ -63,6 +63,13 @@ struct PresenceWindow {
   std::int64_t lost_at_ms = 0;
   json canvas;
   Clock::time_point painted;
+  // The file it has open, as it was last there (its stamp keeps in the trash), and where that went (whereabouts): the
+  // trash entry that has it, and its new path when it came back from there under another name.
+  std::string had;
+  json stamp;
+  std::string trash, moved;
+  int missed = 0;
+  Clock::time_point sought;
 };
 
 struct FlowRoom {
@@ -162,6 +169,43 @@ bool touch_presence(const fs::path& root, const std::string& window, const Actor
   w.last_seen = Clock::now();
   w.lost_at_ms = 0;
   return true;
+}
+
+// `rel` is `path`, or in the folder `path`.
+bool in_path(const std::string& rel, const std::string& path) { return rel == path || rel.starts_with(path + "/"); }
+
+// Where the file a window has open went: {"trash": <the entry that has it>}, whichever app put it there, {"moved": <its
+// path now>} or {"lost": true}; null while that isn't known. Under workspace_lock.
+json whereabouts(PresenceWindow& w) {
+  if (!w.moved.empty()) return {{"moved", w.moved}};
+  const auto bin = trash_of(current_workspace, "");
+  std::error_code ec;
+  if (!w.trash.empty() && fs::exists(bin.dir() / w.trash / "trashed.json", ec)) return {{"trash", w.trash}};
+  const auto now = Clock::now();
+  // another program that saves by taking the file away and making it again leaves the place empty for a moment
+  if (++w.missed > 2 && now - w.sought < std::chrono::seconds(5)) return {{"lost", true}};
+  w.sought = now;
+  w.trash.clear();
+  for (const auto& entry : bin.list()) {
+    const std::string path = entry["path"], id = entry["id"];
+    if (!in_path(w.had, path)) continue;
+    try {
+      const fs::path held = bin.held(id);  // the file, or the folder it was in
+      if (paperboat::trash::stamp_of(w.had == path ? held : held / w.had.substr(path.size() + 1)) != w.stamp) continue;
+    } catch (const std::exception&) {  // it has just left the trash, or can't be read
+      continue;
+    }
+    w.trash = id;
+    return {{"trash", id}};
+  }
+  return w.missed > 2 ? json{{"lost", true}} : json();
+}
+
+// A flow was written here: its windows' stamps are of the file as it is now.
+void written(const fs::path& root, const std::string& rel, const fs::path& file) {
+  if (const auto windows = hub_windows.find(root); windows != hub_windows.end())
+    for (auto& [id, w] : windows->second)
+      if (w.had == rel) w.stamp = paperboat::trash::stamp_of(file);
 }
 
 bool visible_flow(const fs::path& root, const std::string& rel, bool viewer_is_guest) {
@@ -529,7 +573,21 @@ ix::HttpResponsePtr reply(int status, const json& body = json::object()) {
 
 bool editing_live(const fs::path& file) {
   expire();
-  return rooms.contains(file);
+  std::error_code ec;
+  return rooms.contains(file) && fs::exists(file, ec);  // one whose file went to the trash leaves its name free
+}
+
+void went_to_trash(const fs::path& root, const std::string& path, const std::string& id) {
+  if (const auto windows = hub_windows.find(root); windows != hub_windows.end())
+    for (auto& [window, w] : windows->second)
+      if (in_path(w.had, path)) w.trash = id;
+}
+
+void came_back(const fs::path& root, const std::string& id, const std::string& from, const std::string& to) {
+  if (from == to) return;  // where it was: its windows find it there
+  if (const auto windows = hub_windows.find(root); windows != hub_windows.end())
+    for (auto& [window, w] : windows->second)
+      if (w.trash == id && in_path(w.had, from)) w.moved = to + w.had.substr(from.size());
 }
 
 ix::HttpResponsePtr live_flow(const Ask& a) {
@@ -597,8 +655,17 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
     return reply(200, {{"peers", peers}});
   }
   const auto disk = read_flow(file);
-  if (disk.empty()) return reply(404);
   auto it = rooms.find(file);
+  std::error_code ec;
+  if (it != rooms.end() && request.value("session", "") == it->second.session &&
+      fs::symlink_status(file, ec).type() == fs::file_type::not_found) {
+    // Its file is gone from its place (Delete in Files, here or in another app): nothing is written, and what its windows
+    // haven't sent waits in them. They keep the room, and go on in it when the file is back as it was.
+    if (route == "leave") it->second.windows.erase(window);
+    else it->second.windows[window] = Clock::now();
+    return route == "leave" ? reply(200, {{"saved", true}}) : reply(410);
+  }
+  if (disk.empty()) return reply(404);
   if (it != rooms.end() && it->second.bytes != disk) {
     rooms.erase(it);
     it = rooms.end();
@@ -668,6 +735,7 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
         return failure;
       room.document = std::move(updated);
       room.bytes = std::move(bytes);
+      written(root, path, file);
     }
     return reply(200, {{"saved", true}});
   }
@@ -719,6 +787,7 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
 
   room.document = std::move(document);
   room.bytes = std::move(bytes);
+  written(root, path, file);
   for (const auto& step : steps) {
     room.log.push_back({{"version", ++room.version}, {"step", step}, {"by", window}, {"batch", batch}});
     if (room.log.size() > 64) room.log.pop_front();
@@ -776,18 +845,31 @@ ix::HttpResponsePtr hub_presence(const Ask& a) {
     return reply(200, {{"ok", true}});
   }
 
-  std::string flow;
+  std::string flow, candidate;
+  json stamp;
   if (request.contains("flow") && request["flow"].is_string()) {
-    const std::string candidate = request["flow"].get<std::string>();
+    candidate = request["flow"].get<std::string>();
     if (!candidate.empty()) {
       std::error_code ec;
       const auto at = hubs::inside(root, candidate);
       if (at && fs::is_regular_file(*at, ec) && (!who.is_guest || guest_path_allowed(root, candidate, false))) {
         flow = at->lexically_relative(root).generic_string();
+        stamp = paperboat::trash::stamp_of(*at);
       }
     }
   }
   if (!touch_presence(root, window, who, flow)) return reply(403);
+  json away;
+  auto& own = hub_windows[root][window];
+  if (!flow.empty() || candidate != own.had) {
+    own.had = flow.empty() ? "" : candidate;
+    own.stamp = stamp;
+    own.trash.clear();
+    own.moved.clear();
+    own.missed = 0;
+  } else if (!candidate.empty()) {
+    away = whereabouts(own);
+  }
 
   json participants = json::array();
   if (const auto wit = hub_windows.find(root); wit != hub_windows.end()) {
@@ -805,8 +887,10 @@ ix::HttpResponsePtr hub_presence(const Ask& a) {
                               {"lostAt", w.online ? 0 : w.lost_at_ms}});
     }
   }
-  return reply(200, {{"self", {{"actor", who.actor}, {"name", who.name}, {"color", who.color}}},
-                     {"participants", std::move(participants)}});
+  json out = {{"self", {{"actor", who.actor}, {"name", who.name}, {"color", who.color}}},
+              {"participants", std::move(participants)}};
+  if (!away.is_null()) out["away"] = std::move(away);
+  return reply(200, out);
 }
 
 ix::HttpResponsePtr revoke_live(const std::string& body) {

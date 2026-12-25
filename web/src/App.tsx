@@ -18,10 +18,12 @@ import {
   download,
   AskDialog,
   type Ask,
+  Banner,
   ConsoleWindow,
   DocsScope,
   HelpScope,
   ExampleBanner,
+  Key,
   PageRail,
   Search,
   Split,
@@ -1193,17 +1195,24 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       ? { ...item, disabled: true, why: say("simplicial.msg.host-only", { what: "clear it" }).title }
       : item,
   );
-  /** Save as… in a browser: a download, named after the file; its station by name only (no path). */
-  const downloadFlow = () => {
+  /** The flow as a download, named after the file; its station by name only (no path). What is open stays as it is. */
+  const downloadCopy = () => {
     const { path: _path, ...station } = ref;
     const psf = downloadable(flowFile(station));
+    const path = saveName(file, state.engine);
     try {
       if (!liveFlow && !WITHOUT) checkSaveBindings(psf, bindable(state.starter.variables, live));
     } catch (e) {
-      return failed("simplicial.msg.not-saved", e, { name: saveName(file, state.engine) });
+      return void failed("simplicial.msg.not-saved", e, { name: path });
     }
-    const path = saveName(file, state.engine);
     download(path, new Blob([JSON.stringify(psf, null, 2)], { type: "application/json" }));
+    return { path, station };
+  };
+  /** Save as… in a browser: a download, and the open flow is that file from now on. */
+  const downloadFlow = () => {
+    const made = downloadCopy();
+    if (!made) return;
+    const { path, station } = made;
     keys.current.saved(state.flow, { path });
     setFile({ path });
     setRef(station);
@@ -1253,7 +1262,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   const writeIn = async (root: Root, path: string, replace: boolean): Promise<Note | null | false> => {
     if (example) throw new Error(READ_ONLY);
-    if (liveFlow && root.hub === file?.hub && path === file?.path) {
+    // Save as… under the name of a flow that went to the trash makes it anew, like any other name
+    const anew = !!away && !replace;
+    if (liveFlow && root.hub === file?.hub && path === file?.path && !anew) {
       if (GUEST && !WITHOUT) {
         const place = await sharedPlaceIn(root);
         const station =
@@ -1329,14 +1340,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       }
       if (project.copyOnly && listedAt(root, path))
         throw new Error("This draft may be missing file details. Save a copy under a new name.");
-      await writeFlow(root, path, outgoing, before, project.copyOnly || !replace);
+      await writeFlow(root, path, outgoing, anew ? undefined : before, project.copyOnly || !replace);
       if (!ticket.current()) return false;
+      if (anew) liveFlow?.discard(); // what it couldn't send is in the new file
       setOriginal(outgoing);
       setRef(station);
       keys.current.saved(state.flow, { ...root, path });
       setFile({ ...root, path });
       setUntitled(false);
       const clean = savedProject(root);
+      if (clean && liveFlow) project.opened(); // out of that live flow, on a file as it is on the disk: it can join it
       loadRecent();
       if (place) setHome({ ...place, at: root });
       if (!clean) return false;
@@ -1582,11 +1595,17 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // paperboat-ui#129: hubFiles.tsx
   const hub = ws?.hub;
   const sharedView = useSharedHub(GUEST ? "simplicial" : undefined, file?.path ?? null);
-  const people = useHubPresence({ hub, flow: hub && file?.hub === hub ? file.path : null });
+  // `away`: the open flow isn't in its place any more (it went to the trash in another window, or another app)
+  const { people, away } = useHubPresence({ hub, flow: hub && file?.hub === hub ? file.path : null });
   const filePeople = useMemo(() => filePeopleMap(people), [people]);
+  const here = rootOf(ws),
+    of = rootOf(file);
   const {
     fly,
     showFiles,
+    filesUndo,
+    restore,
+    trashDialog,
     openHubFile,
     openSwitcher,
     chosenFiles,
@@ -1607,9 +1626,27 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     openIn,
     example,
     active: file?.path,
+    flow: {
+      path: here && of && here.hub === of.hub && here.folder === of.folder ? file?.path : undefined,
+      free: !file && !untitled,
+      dirty: () => dirty.current,
+      save: async () => {
+        if ((await writeIn(of!, file!.path, true)) === false) throw new Error("It changed while it was being saved.");
+      },
+      close: closeFile,
+      open: (path) => void openIn(here!, path),
+    },
+    home: userHome,
+    changed: () => readFlowsAgain(),
     notes,
     failed,
   });
+  // Restored under another name, beside a file that took its own: the window goes on with it
+  const movedTo = away?.moved;
+  useEffect(() => {
+    if (movedTo && of && !dirty.current) void openIn(of, movedTo);
+  }, [movedTo]); // eslint-disable-line react-hooks/exhaustive-deps -- once for each place it goes to
+  const astray = away && !(movedTo && !project.dirty) ? away : undefined;
 
   const picked = pickedOn(nodes);
   // The station page shows while the window has a station and no flow in front, or comes over the open flow
@@ -1765,6 +1802,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           picked: !lock && (nodes.some((n) => n.selected) || edges.some((e) => e.selected)),
           can: flow.current?.can,
         },
+        files: filesUndo,
         board: arranging,
         sampleTimes: sampleOverlay,
       },
@@ -1789,8 +1827,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         docs: openDocs,
         about: () => open("about"),
         shortcuts: () => dispatch({ type: "dialogs/settings", page: "shortcuts" }),
-        undo: history.undo,
-        redo: history.redo,
+        undo: () => (filesUndo ? void filesUndo.steps.undo() : history.undo()),
+        redo: () => (filesUndo ? void filesUndo.steps.redo() : history.redo()),
         cut: () => flow.current?.cut(),
         copy: () => flow.current?.copy(),
         paste: () => flow.current?.paste(),
@@ -2131,6 +2169,27 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     />
                   </div>
                 )}
+                {astray && !showStart && (
+                  <Banner
+                    keys={
+                      <>
+                        {astray.trash && (
+                          <Key size="sm" onClick={() => restore(astray.trash!, file!.path)}>
+                            Restore
+                          </Key>
+                        )}
+                        <Key size="sm" onClick={() => void saveFileAs()}>
+                          Save as…
+                        </Key>
+                        <Key size="sm" onClick={() => void downloadCopy()}>
+                          Download copy
+                        </Key>
+                      </>
+                    }
+                  >
+                    {astray.trash ? "Moved to the trash" : "This file is no longer there"}
+                  </Banner>
+                )}
                 {needsNotices}
                 {showStart && (
                   <StationPage
@@ -2224,7 +2283,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                               : undefined
                           }
                           sharing={
-                            original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT
+                            original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT && !astray
                               ? sharing.control(project, autoJoin)
                               : undefined
                           }
@@ -2468,6 +2527,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           />
         )}
         {switcherDialog}
+        {trashDialog}
         {search && (
           <HelpScope id={HELP.search}>
             <Search

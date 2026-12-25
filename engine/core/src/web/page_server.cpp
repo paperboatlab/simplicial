@@ -165,6 +165,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     current_workspace = at;
     workspace::remember(current_workspace["kind"], current_workspace["root"].get<std::string>(),
                         current_workspace.value("hub", ""));
+    clear_old_trash(current_workspace);
   }
   // A station package named on the command line (`simplicial <path>.pst`): the first plain load of the page (a request
   // for `/` that accepts HTML) is sent to `/?open=:<its path in the workspace>`, the address a window on a file has, so

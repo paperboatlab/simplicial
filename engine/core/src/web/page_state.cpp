@@ -218,6 +218,13 @@ bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write
   return true;
 }
 
+bool guest_move_allowed(const fs::path& root, const std::string& rel) {
+  if (!guest_path_allowed(root, rel, true)) return false;
+  const std::string rel_low = lower_ascii(fs::path(rel).lexically_normal().generic_string());
+  return std::ranges::none_of(declared_packages(root).folders,
+                              [&](const std::string& dir) { return under_dir(dir, rel_low); });
+}
+
 fs::path shared_root(const GatewayContext& gateway) {
   std::lock_guard lock(workspace_lock);
   if (!current_workspace.is_object() || current_workspace.value("hub", "") != gateway.hub_id) return {};

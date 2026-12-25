@@ -1,6 +1,7 @@
 // The hub's files and its other apps (paperboat-ui#129): the well's Files key opens the kit's flyout over the bay
 // (Simplicial has no Files panel), and Switch app… (Alt A) this workspace's apps and recent files. A flow or a station
-// opens here; another app's file in that app. Make a package from these… (#282) takes the files chosen in the flyout.
+// opens here; another app's file in that app. Make a package from these… (#282) takes the files chosen in the flyout, and
+// Move to trash the same (fileTrash.tsx, with its undo and the Trash).
 import { HelpScope, type useToasts } from "@paperboatlab/ui";
 import type { FileEntry, FilePerson } from "@paperboatlab/ui/files";
 import {
@@ -27,6 +28,8 @@ import {
   type Root,
   type Served,
 } from "./hubs.ts";
+import { useFileTrash, type FlowInFiles } from "./fileTrash.tsx";
+import { READ_ONLY } from "./locks.ts";
 import { makeItem } from "./make.ts";
 import type { MessageId, Values } from "./messages.ts";
 import { useWorkflow } from "./state/page.tsx";
@@ -34,7 +37,8 @@ import { useWorkflow } from "./state/page.tsx";
 /** `ws`, `recent`: the workspace and the recent list; `mode`: how another app opens (a morph or a window, the setting);
  *  `guard`, `leaving`, `settled`: unsaved work first (unsaved.tsx; `leaving` for a way out of this page); `openIn`: open
  *  a flow or a station here, told what was asked about; `example`: the window is an
- *  example's; `active`: the file open here; `notes`, `failed`: say it, or an error, as a toast. */
+ *  example's; `active`: the file open here; `flow`: what Delete and Restore need of it; `home`: this computer's home
+ *  folder; `changed`: the folder's files aren't as they were; `notes`, `failed`: say it, or an error, as a toast. */
 export function useHubFiles({
   sharedView,
   people,
@@ -47,6 +51,9 @@ export function useHubFiles({
   openIn,
   example,
   active,
+  flow,
+  home,
+  changed,
   notes,
   failed,
 }: {
@@ -61,6 +68,9 @@ export function useHubFiles({
   openIn: (root: Root, path: string, asked?: string) => Promise<unknown>;
   example: boolean;
   active: string | undefined;
+  flow: FlowInFiles;
+  home: string | undefined;
+  changed: () => void;
   notes: ReturnType<typeof useToasts>;
   failed: (id: MessageId, err: unknown, params?: Values) => void;
 }) {
@@ -90,6 +100,19 @@ export function useHubFiles({
     before: settled,
     failed: (e, p) => failed("simplicial.msg.not-opened", e, { name: baseName(p) }),
   });
+  const trash = useFileTrash({
+    ws,
+    home,
+    readOnly: example ? READ_ONLY : "",
+    shown: fly,
+    flow,
+    gone: (within) => {
+      if (preview.path && within(preview.path)) preview.close();
+    },
+    changed,
+    notes,
+    failed,
+  });
   const openHubFile = (p: string, how?: { explicit?: boolean }) => {
     const url = sharedView?.destination(p);
     if (url) {
@@ -102,7 +125,8 @@ export function useHubFiles({
     setFly(false);
     setMaking(paths);
   };
-  /** Show files' menu: Open on a file, and Make a package from these… with the chosen files (else the one pressed). */
+  /** Show files' menu: Open on a file, Make a package from these… with the chosen files (else the one pressed), and Move
+   *  to trash. */
   const filesMenu = (entry?: FileEntry, chosen: FileEntry[] = []) => {
     const paths = chosen.filter((e) => e.kind === "file").map((e) => e.path);
     return [
@@ -119,6 +143,7 @@ export function useHubFiles({
           ]
         : []),
       makeItem(paths, () => makeFrom(paths)),
+      ...(entry ? ["-" as const, trash.item(entry.path)] : []),
     ];
   };
   const appLabels = sharedView?.labels ?? Object.fromEntries(apps.map((a) => [a.name, a.label]));
@@ -137,6 +162,11 @@ export function useHubFiles({
     chosenFiles,
     makeFrom,
     appLabels,
+    /** Edit › Undo and Redo while they are Files' (fileTrash.tsx). */
+    filesUndo: trash.undo,
+    /** Out of the trash: the entry, and the file it is about. */
+    restore: trash.restore,
+    trashDialog: trash.dialog,
     /** The flyout over the bay, while a folder or hub is open. */
     flyout: ws && (
       <HubFiles
@@ -149,6 +179,9 @@ export function useHubFiles({
         active={active}
         onOpen={openHubFile}
         menu={filesMenu}
+        actions={trash.actions}
+        more={trash.more}
+        version={trash.version}
         onSelect={(c) => setChosenFiles(c.filter((e) => e.kind === "file").map((e) => e.path))}
       />
     ),

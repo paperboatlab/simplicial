@@ -45,6 +45,7 @@ export const INTERFACE = [
   { id: "simplicial.dialog.copy-example", kind: "dialog", title: "Copy the example to a folder" },
   { id: "simplicial.dialog.example-offer", kind: "dialog", title: "Open an example of a package you don't have" },
   { id: "simplicial.dialog.make-package", kind: "dialog", title: "Make a package" },
+  { id: "simplicial.dialog.trash", kind: "dialog", title: "Trash" },
   { id: "simplicial.dialog.app-switcher", kind: "dialog", title: "Switch app" },
   { id: "simplicial.dialog.unsaved", kind: "dialog", title: "Save changes?" },
   { id: "simplicial.dialog.flow-station", kind: "dialog", title: "A flow and its station" },

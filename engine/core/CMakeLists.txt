@@ -57,6 +57,7 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/web/live_flow.cpp
   src/web/package_routes.cpp
   src/web/station_routes.cpp
+  src/web/trash_routes.cpp
   src/web/workspace_routes.cpp
   src/web/write_failure.cpp
   src/guest_list.cpp
@@ -91,7 +92,7 @@ target_compile_definitions(paperboat_core PRIVATE PAPERBOAT_VERSION="${PAPERBOAT
 set_target_properties(paperboat_core PROPERTIES EXPORT_NAME core)
 target_link_libraries(paperboat_core
   PUBLIC paperboat::run paperboat::toolkit_host nlohmann_json::nlohmann_json
-  PRIVATE ixwebsocket $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_pbr paperboat_warnings)
+  PRIVATE ixwebsocket $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_pbr paperboat_trash paperboat_warnings)
 if(WIN32)
   target_link_libraries(paperboat_core PRIVATE ws2_32 iphlpapi)  # port checks in station_manager
 endif()
