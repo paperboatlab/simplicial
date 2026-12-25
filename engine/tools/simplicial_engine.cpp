@@ -154,6 +154,7 @@ Toolkits:
   toolkit list [name] [--json]
                              List all toolkits, or inspect blocks/instruments of <name>
   toolkit install <name> [--repo <url> | --path <dir>] [--version <ver>] [--plugin <name>.plugin.wasm]
+  toolkit install <folder> | <git url>
                              Install an optional toolkit from any repo or local folder
   toolkit update <name|--all>
                              Update an installed toolkit, or every installed one
@@ -1225,7 +1226,13 @@ int cmd_toolkit(const std::vector<std::string_view>& args) {
 
   tk::HostBuild host{.source_dir = {}, .build_dir = {}, .skip_rebuild = !rebuild};
   tk::ToolkitResult res;
-  if (sub == "install" || sub == "add" || sub == "update") {
+  if ((sub == "install" || sub == "add") && source.empty() && tk::names_a_source(name)) {
+    if (!version.empty()) {
+      std::cerr << "error: --version goes with a toolkit's name, not with a folder or an address\n";
+      return 2;
+    }
+    res = tk::install_toolkit_from(name, {}, host, log, plugin);
+  } else if (sub == "install" || sub == "add" || sub == "update") {
     res = tk::install_toolkit(name, version, {}, host, log, source, plugin);
   } else if (sub == "uninstall" || sub == "remove") {
     res = tk::uninstall_toolkit(name, {}, host, log);

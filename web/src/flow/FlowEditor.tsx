@@ -39,10 +39,11 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from "react";
-import type { BlockDef, Connectors } from "../protocol.ts";
+import type { BlockDef, Connectors, ToolkitStatus } from "../protocol.ts";
 import { FlowPeers, type Room } from "./FlowPeers.tsx";
 import { Block } from "./Block.tsx";
 import { flipBlock, rotateBlock } from "./blockEdits.ts";
+import { blockPages, pageNodes } from "./blockPages.ts";
 import { BLOCK_SIZE, useCardDrop, type Hint } from "./cardDrop.ts";
 import {
   Branch,
@@ -111,6 +112,8 @@ type Props = {
   room?: Room;
   live?: boolean;
   blocks: BlockDef[];
+  /** The station's toolkits: which blocks have a page for F1. */
+  toolkits: ToolkitStatus[];
   connectors?: Connectors;
   nodes: FlowNode[];
   edges: Wire[];
@@ -144,6 +147,7 @@ export function FlowEditor({
   room,
   live = false,
   blocks,
+  toolkits,
   connectors = NO_CONNECTORS,
   nodes,
   edges,
@@ -165,6 +169,7 @@ export function FlowEditor({
 }: Props) {
   const states = useContext(RunStates);
   const hoverVar = useContext(Vars).hover;
+  const paged = useMemo(() => pageNodes(blockPages(toolkits)), [toolkits]);
   // ---- Levels (#68): a subsystem or story opens on the canvas; the way back is the breadcrumb ----
   const { level, go, path, up } = useFlowLevels(wanted, setLevel, nodes, setNodes, setEdges);
   // Which wires may join which ports, and the type a new one takes.
@@ -453,7 +458,7 @@ export function FlowEditor({
                           <WireDragContext.Provider value={wireDrag}>
                             <ReactFlow
                               connectionLineComponent={ConnectionLine}
-                              nodes={markUses(shown.nodes, nodes, hoverVar)}
+                              nodes={paged(markUses(shown.nodes, nodes, hoverVar))}
                               edges={shown.edges}
                               nodeTypes={nodeTypes}
                               edgeTypes={edgeTypes}

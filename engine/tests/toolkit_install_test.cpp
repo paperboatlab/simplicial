@@ -42,6 +42,7 @@ namespace fs = std::filesystem;
 using paperboat::toolkit::HostBuild;
 using paperboat::toolkit::ToolkitEntry;
 using paperboat::toolkit::install_toolkit;
+using paperboat::toolkit::install_toolkit_from;
 using paperboat::toolkit::list_toolkit_versions;
 using paperboat::toolkit::list_toolkits;
 using paperboat::toolkit::uninstall_toolkit;
@@ -399,6 +400,59 @@ TEST_CASE("a toolkit of your own, that paperboat's list doesn't name, installs f
   const auto unread = install("filters", mine);
   CHECK_FALSE(unread.ok);
   CHECK(unread.message.find("no toolkit list from paperboat") != std::string::npos);
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("toolkit install takes a folder or a git address, under the name toolkit.toml gives (#809)") {
+  using paperboat::toolkit::names_a_source;
+  for (const auto* source : {".", "./filters", "/tmp/filters", "https://example.org/filters.git",
+                             "git@example.org:me/filters.git", "file:///srv/filters"})
+    CHECK(names_a_source(source));
+  for (const auto* name : {"filters", "opencv", "ext::sh -c true"}) CHECK_FALSE(names_a_source(name));
+
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_address";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path root = tmp / "repo", mine = tmp / "mine", taken = tmp / "taken";
+  write_file(mine / "toolkit.toml", "name = \"filters\"\nversion = \"0.1.0\"\n");
+  write_file(mine / "CMakeLists.txt", "add_library(paperboat_fixture_own INTERFACE)\n");
+  write_file(taken / "toolkit.toml", "name = \"meshop\"\nversion = \"0.1.0\"\n");
+  const std::string list =
+      "[[toolkits]]\nname = \"meshop\"\nkind = \"optional\"\nrepo = \"" + taken.generic_string() + "\"\n";
+  const stand_in::UsePaperboat listing(stand_in::paperboat(tmp / "listing", list));
+  std::vector<std::string> log;
+  const auto logger = [&](std::string_view, std::string_view text) { log.emplace_back(text); };
+  const auto install = [&](const std::string& address) {
+    log.clear();
+    return install_toolkit_from(address, root, no_rebuild(), logger);
+  };
+
+  const auto folder = install(mine.string());
+  CAPTURE(folder.message);
+  REQUIRE(folder.ok);
+  CHECK(fs::exists(root / "engine" / "toolkit" / "filters" / "toolkit.toml"));
+  CHECK(uninstall_toolkit("filters", root, no_rebuild(), logger).ok);
+
+  const std::string git = "git -C '" + mine.string() + "' -c user.name=t -c user.email=t@example.invalid ";
+  REQUIRE(std::system((git + "init -q && " + git + "add . && " + git + "commit -qm toolkit").c_str()) == 0);
+  const std::string address = "file://" + mine.string();
+  const auto cloned = install(address);
+  CAPTURE(cloned.message);
+  REQUIRE(cloned.ok);
+  // the address is said before anything is built, and not the folder it was fetched to
+  CHECK(std::ranges::any_of(log, [&](const std::string& l) {
+    return l.find("installing toolkit \"filters\"") == 0 && l.find(address) != std::string::npos;
+  }));
+  CHECK(std::ranges::none_of(log,
+                             [](const std::string& l) { return l.find("simplicial-toolkit-") != std::string::npos; }));
+  CHECK(uninstall_toolkit("filters", root, no_rebuild(), logger).ok);
+
+  // a name Paperboat knows is not taken this way, and a folder that says nothing installs nothing
+  CHECK(install(taken.string()).message.find("which Paperboat knows") != std::string::npos);
+  CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "meshop"));
+  fs::create_directories(tmp / "empty");
+  CHECK(install((tmp / "empty").string()).message.find("has no toolkit.toml") != std::string::npos);
+  CHECK(install("file://" + (tmp / "nowhere").string()).message.find("failed to clone") == 0);
   fs::remove_all(tmp, ec);
 }
 

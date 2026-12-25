@@ -1879,6 +1879,66 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
   return {true, msg};
 }
 
+// A repository as Paperboat takes one (its valid_git_url): never a transport helper (ext::), and no host, user or path
+// that git or ssh could read as an option. file:// for a repository on this computer.
+static bool is_git_address(std::string_view what) {
+  static const std::regex address(
+      R"((https|git|ssh)://([A-Za-z0-9][A-Za-z0-9._~%-]*@)?[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?(/[^\s]*)?)"
+      R"(|[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[^\s-][^\s]*|file:///[^\s]+)");
+  return std::regex_match(what.begin(), what.end(), address);
+}
+
+bool names_a_source(std::string_view what) {
+  // a toolkit's name has no slash
+  return is_git_address(what) || what == "." || what == ".." || what.find_first_of("/\\") != std::string_view::npos;
+}
+
+ToolkitResult install_toolkit_from(std::string_view address, const fs::path& repo_root, const HostBuild& host,
+                                   const ToolkitLog& log, const fs::path& plugin_file) {
+  const std::string given(address);
+  const bool git = is_git_address(address);
+  const fs::path folder =
+      git ? fs::temp_directory_path() / ("simplicial-toolkit-" + std::to_string(platform::current_pid()))
+          : fs::path(given);
+  std::error_code ec;
+  const auto done = [&](ToolkitResult result) {
+    if (git) fs::remove_all(folder, ec);
+    return result;
+  };
+  if (git) {
+    fs::remove_all(folder, ec);
+    if (log) log("info", "fetching the toolkit at " + given + "…");
+    // quiet: git's own first line names the folder it is fetched to; what goes wrong it still says
+    if (run_cmd({"git", "clone", "--quiet", "--depth", "1", "--", given, folder.string()}, {}, log) != 0)
+      return done({false, "failed to clone " + given});
+  }
+  std::string name;
+  try {
+    name = toml::parse_file((folder / "toolkit.toml").string())["name"].value_or(std::string{});
+  } catch (const toml::parse_error&) {
+  }
+  if (name.empty()) return done({false, given + " has no toolkit.toml with a name: it can't be installed"});
+  std::string why;
+  if (find_entry(registry_entries(&why, true), name))
+    return done({false, "the toolkit at " + given + " is called \"" + name +
+                            "\", which Paperboat knows: install it with `toolkit install " + name + "`"});
+  // what the install says names the address, not where it was fetched to
+  const auto said = [&](std::string text) {
+    for (auto at = text.find(folder.string()); git && at != std::string::npos;
+         at = text.find(folder.string(), at + given.size()))
+      text.replace(at, folder.string().size(), given);
+    return text;
+  };
+  auto result = install_toolkit(
+      name, {}, repo_root, host,
+      [&](std::string_view level, std::string_view text) {
+        if (log) log(level, said(std::string(text)));
+      },
+      folder.string(), plugin_file);
+  result.message = said(result.message);
+  return done(std::move(result));
+}
+
 ToolkitResult uninstall_toolkit(std::string_view name, const fs::path& repo_root, const HostBuild& host,
                                 const ToolkitLog& log) {
   const auto one = lock_install();
