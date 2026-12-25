@@ -252,6 +252,7 @@ ObjectEntry object_from_template(const json& e, const std::string& at, const Reg
   ObjectEntry entry{.def = t->def, .from = t, .group = name.substr(0, name.find('/'))};
   entry.def.type = e.value("type", t->def.type);
   entry.def.label = e.value("label", t->def.label);
+  if (e.contains("label") && entry.def.block) entry.def.block->label = entry.def.label;  // its block stands for it
   entry.def.description = e.value("description", t->def.description);
   if (e.contains("view")) {
     if (!entry.def.block) throw DescriptorError(at + ": " + name + " has no linked block for view");
