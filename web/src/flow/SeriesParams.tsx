@@ -48,7 +48,7 @@ export function SeriesParams({
           onChange={(form) => set({ form })}
         />
       </div>
-      <div className="series-row">{defs.filter((d) => d.id === "file").map(row)}</div>
+      {defs.filter((d) => d.id === "file").map(row)}
       {(read.loading || read.why || read.results) && (
         <div className="series-file nodrag nowheel">
           {read.loading && <p className="series-note">Reading the file…</p>}

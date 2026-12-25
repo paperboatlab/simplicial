@@ -4,6 +4,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
@@ -25,6 +27,7 @@
 
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
+namespace fs = std::filesystem;
 using json = nlohmann::json;
 using namespace std::chrono_literals;
 
@@ -144,6 +147,62 @@ const core::Person ada{.key = "ada", .name = "Ada", .color = 1};
 const core::Person bo{.key = "bo", .name = "Bo", .color = 2};
 
 }  // namespace
+
+TEST_CASE("a run keeps its results while it goes or a window shows it, whatever another station runs") {
+  const fs::path home = fs::temp_directory_path() / "pb-shared-runs-results";
+  fs::remove_all(home);
+  const char* before = std::getenv("PAPERBOAT_HOME");
+  const std::string was = before ? before : "";
+  setenv("PAPERBOAT_HOME", home.c_str(), 1);
+  const auto three_short = [] {
+    core::SharedRuns there;
+    Connection c(there, "c", bo);
+    c.show("short.psf");
+    for (std::size_t i = 1; i <= 3; ++i) {
+      c.say({{"type", "graph.run"},
+             {"graph", json::parse(catalog().graph)},
+             {"flow_file", "short.psf"},
+             {"settings", {{"duration", 0.02}}}});
+      REQUIRE(c.wait("run.finished", [&](const json&) { return c.heard("run.finished").size() == i; }));
+    }
+  };
+  fs::path folder;
+  const auto kept = [&] { return fs::is_directory(folder); };
+  auto here = std::make_unique<core::SharedRuns>();
+  auto a = std::make_unique<Connection>(*here, "a", ada), b = std::make_unique<Connection>(*here, "b", bo);
+  a->show("long.psf");
+  b->show("long.psf");
+  a->run("long.psf");
+  REQUIRE(b->wait("signal"));
+  three_short();  // while it goes
+  a->say({{"type", "run.cancel"}});
+  const auto finished = b->wait("run.finished");
+  REQUIRE(finished);
+  REQUIRE(finished->contains("results"));
+  const std::string name = finished->at("results").at("spool");
+  folder = home / "cache" / "simplicial" / "runs" / name;
+  CHECK(kept());
+  a.reset();  // the window that started it has closed, the other one shows it
+  three_short();
+  CHECK(kept());
+
+  // the station restarts, and the window tells the new one what it shows
+  core::SharedRuns again;
+  auto back = std::make_unique<Connection>(again, "b", bo);
+  back->say({{"type", "flow.watch"}, {"flow", "long.psf"}, {"results", name}});
+  b.reset();
+  here.reset();
+  three_short();
+  CHECK(kept());
+  back->show("short.psf");  // it shows another
+  three_short();
+  CHECK_FALSE(kept());
+
+  back.reset();
+  if (before) setenv("PAPERBOAT_HOME", was.c_str(), 1);
+  else unsetenv("PAPERBOAT_HOME");
+  fs::remove_all(home);
+}
 
 TEST_CASE("everyone who shows a flow sees the one run of it") {
   core::SharedRuns runs;
