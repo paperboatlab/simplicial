@@ -93,7 +93,8 @@ includes a host header. The Technical Manual's "The run core and the host" has t
 `results.hpp` (`Results`, `ResultsWriter`). It is paperboat-devel's library, built from paperboat's `src/pbr` at the
 commit in `engine/cmake/pins.cmake` (`PAPERBOAT_PBR_COMMIT`), and held to the conformance fixtures there. It brings
 `paperboat::files` (Paperboat's `src/files`): the page server opens a file of the open folder or hub, and puts it in
-place, beneath that folder.
+place, beneath that folder. A flow is held for the last step of a save (`files::Hold`), so nothing that another program
+wrote meanwhile is written over. In a live flow it is one more step of the session (`web/live_flow.cpp`).
 
 A station's **module**, `station.wasm`, is its own code built with the run core for WebAssembly
 (`core/src/station_module.cpp` is its entry; `engine/cmake/StationModule.cmake` and `engine/cmake/station_module/`
