@@ -1,6 +1,6 @@
 // What a guest of a shared hub may do through the page server (Paperboat's gateway in front of it): change nothing in the
-// folders hub.toml names as the hub's own packages, in any way TOML writes them (Malachite refuses the same folders), on
-// every route that writes, see the flows saved on the built-in Scratchpad listed without a warning, use Files' Delete and
+// folders hub.toml names as the hub's own packages, in any way TOML writes them (Malachite refuses the same folders), nor
+// in a hub inside the hub, on every route that writes, see the flows saved on the built-in Scratchpad listed without a warning, use Files' Delete and
 // the hub's Trash as the host does, but for those packages, read and write results files by Paperboat's service
 // (/__paperboat/pbr/), in the folder that is open and no other, and save a run's results there where they may save a flow.
 
@@ -325,11 +325,26 @@ struct SharedHub {
   const std::string at = "/__paperboat/hub/";
   Reply write(const std::string& rel) const { return ask(port, "POST", at + "file?hub=lab&path=" + rel, kFlow); }
   Reply read(const std::string& rel) const { return ask(port, "GET", at + "file?hub=lab&path=" + rel); }
+  // a hub of its own in the folder `rel` of the hub
+  void inner(const std::string& rel) const {
+    fs::create_directories(hub / rel / ".paperboat");
+    std::ofstream(hub / rel / ".paperboat" / "hub.toml") << "schema = 3\nid = \"inner\"\nname = \"Inner\"\n";
+  }
   // a live-room route (join, steps, save…) on a flow, from a window of its own
   Reply live(const std::string& route, const std::string& rel) {
     return ask(port, "POST", at + "live?hub=lab&path=" + rel,
                json{{"route", route}, {"window", "w" + std::to_string(windows++)}}.dump());
   }
+};
+
+// A folder that the server can't look into (a container's own, say) for as long as this lives.
+struct Closed {
+  fs::path dir;
+  explicit Closed(fs::path at) : dir(std::move(at)) {
+    fs::create_directories(dir / "deep");
+    fs::permissions(dir, fs::perms::none);
+  }
+  ~Closed() { fs::permissions(dir, fs::perms::owner_all); }
 };
 
 // Two names of `folder` that change places for as long as this lives.
@@ -594,19 +609,18 @@ TEST_CASE("only .paperboat/hub.toml is the hub's: what .malachite/hub.toml decla
   CHECK(shared.write("tools2/other/again.psf").status == 403);
 }
 
-TEST_CASE("a path that is the hub itself names all of it; one that leaves it, or says nothing, names nothing in it") {
+TEST_CASE(
+    "a path that is the hub itself, that leaves it, or that says nothing names no package; another beside it does") {
   SharedHub shared;
   shared.flow("flows/live.psf");
-  for (const std::string whole : {".", "./", "flows/.."}) {
-    INFO(whole);
-    shared.toml(kHead + "[packages]\nx = { path = \"" + whole + "\" }\n");
-    CHECK(shared.write("flows/write.psf").status == 403);
-    CHECK(shared.live("join", "flows/live.psf").status == 403);
-  }
-  for (const std::string nothing : {"../outside", "/somewhere/else", ""}) {
+  fs::create_directory_symlink(shared.hub, shared.hub / "round");  // a link to the hub itself
+  for (const std::string nothing : {".", "./", "flows/..", "round", "../outside", "/somewhere/else", ""}) {
     INFO(nothing);
-    shared.toml(kHead + "[packages]\nx = { path = \"" + nothing + "\" }\n");
+    shared.toml(kHead + "[packages]\nx = { path = \"" + nothing + "\" }\ny = { path = \"tools\" }\n");
     CHECK(shared.write("flows/write.psf").status == 200);
+    CHECK(shared.live("join", "flows/live.psf").status == 200);
+    CHECK(shared.write("tools/write.psf").status == 403);
+    CHECK(shared.write("packages/mine/write.psf").status == 403);
   }
 }
 
@@ -723,6 +737,7 @@ TEST_CASE("a guest saves results only where they may save a flow") {
   shared.toml(kHead + "[packages]\ntools = { path = \"tools\" }\n");
   shared.flow("packages/mytools/keep.psf");
   shared.flow("tools/keep.psf");
+  shared.inner("theirs/inner");
   fs::create_directories(shared.hub / ".hidden");
   fs::create_directory_symlink(outside, shared.hub / "out");
   fs::create_directory_symlink(shared.hub / "tools", shared.hub / "shortcut");
@@ -738,9 +753,10 @@ TEST_CASE("a guest saves results only where they may save a flow") {
     for (const char c : path) in_url += c == '/' ? "%2F" : std::string(1, c);
     CHECK(shared.write(in_url + ".psf").status == 403);
   };
-  // outside the hub, under a hidden folder, into a package's folder, through a link
+  // outside the hub, under a hidden folder, into a package's folder or a hub inside the hub, through a link
   for (const char* path : {"../x", "runs/../../x", "/tmp/x", ".paperboat/x", ".PAPERBOAT/x", ".hidden/x", "packages/x",
-                           "packages/mytools/x", "Packages/mytools/x", "tools/x", "out/x", "shortcut/x"})
+                           "packages/mytools/x", "Packages/mytools/x", "tools/x", "theirs/inner/x",
+                           "theirs/inner/runs/x", "out/x", "shortcut/x"})
     refused(path);
   // a link that is the file itself, whatever it leads to
   for (const char* link : {"there.pbr", "new.pbr"}) CHECK(shared.save(link, true).status == 400);
@@ -1649,6 +1665,53 @@ TEST_CASE("a guest deletes no package of the hub's own, nor a folder that holds 
   CHECK(host.trash("free.psf").status == 200);
 }
 
+TEST_CASE("a guest changes nothing in a hub inside the hub, on every route that writes; what is there is read") {
+  SharedHub shared;
+  shared.host();
+  const At ada{shared, "Ada"}, host{shared, ""};
+  for (const char* rel : {"lab/Inner/live.psf", "lab/Inner/runs/deep.psf", "lab/beside.psf", "cart/own.psf"})
+    shared.flow(rel);
+  shared.inner("lab/Inner");
+  shared.inner("cart");
+  fs::create_directory_symlink(shared.hub / "lab" / "Inner", shared.hub / "shortcut");
+  const Closed closed(shared.hub / "closed");
+  for (const std::string in : {"lab/Inner/", "lab/Inner/runs/", "lab/./Inner/", "lab/x/../Inner/", "shortcut/"}) {
+    INFO(in);
+    CHECK(shared.write(in + "write.psf").status == 403);
+    CHECK(shared.live("join", in + "live.psf").status == 403);
+    CHECK(shared.live("steps", in + "live.psf").status == 403);
+  }
+  CHECK(shared.read("lab/Inner/live.psf").status == 200);
+  // an example is copied into no hub, and a package made in none
+  CHECK(ask(shared.port, "POST", "/__paperboat/example/copy?id=simplicial/cart").status == 403);
+  CHECK_FALSE(fs::exists(shared.hub / "cart" / "cart"));
+  // nor is one taken away, by itself or with the folder it is in, or put back
+  for (const char* path : {"lab/Inner", "lab/Inner/live.psf", "lab/Inner/runs", "lab"}) {
+    INFO(path);
+    const Reply r = ada.trash(path);
+    CHECK(r.status == 403);
+    CHECK(r.msg == "simplicial.msg.file-refused");
+  }
+  const std::string id = field(host.trash("lab/Inner"), "id");
+  CHECK(ada.restore(id).status == 403);
+  CHECK_FALSE(fs::exists(shared.hub / "lab" / "Inner"));
+  CHECK(field(host.restore(id), "path") == "lab/Inner");
+  // beside it all is theirs, whatever else in the hub can't be looked into
+  CHECK(shared.write("lab/write.psf").status == 200);
+  CHECK(shared.live("join", "lab/beside.psf").status == 200);
+  shared.flow("free/kept.psf");
+  field(ada.trash("lab/beside.psf"), "id");
+  field(ada.trash("free"), "id");
+  CHECK(host.trash("lab").status == 200);  // the host may
+
+  shared.flow("subs/tank.pss");
+  const std::string made = json{{"name", "mine"}, {"files", {"subs/tank.pss"}}}.dump();
+  shared.inner("packages");
+  CHECK(ask(shared.port, "POST", "/__paperboat/package/make", made).status == 403);
+  fs::remove_all(shared.hub / "packages");
+  CHECK(ask(shared.port, "POST", "/__paperboat/package/make", made).status == 200);
+}
+
 TEST_CASE("Restore writes only where Files shows files, whatever an entry of the trash says") {
   SharedHub shared;
   shared.host();
@@ -1982,19 +2045,39 @@ TEST_CASE("a guest reads the hub's results files and writes them where they may 
     CHECK(ada.title("runs/a.pbr") == 200);
   }
   // any folder might be a package's: read, and written nowhere
-  for (const std::string toml : {"[packages\n", "[packages]\nall = { path = \".\" }\n"}) {
-    INFO(toml);
-    shared.toml(toml);
-    CHECK(ada.ask("GET", "head?path=runs/a.pbr").status == 200);
-    CHECK(ada.title("runs/a.pbr") == 403);
-    CHECK(ada.write("runs/more.pbr") == 403);
-  }
-  shared.toml(kHead);
+  shared.toml("[packages\n");
+  CHECK(ada.ask("GET", "head?path=runs/a.pbr").status == 200);
+  CHECK(ada.title("runs/a.pbr") == 403);
+  CHECK(ada.write("runs/more.pbr") == 403);
+  shared.toml(kHead + "[packages]\nall = { path = \".\" }\n");  // the hub itself is none
   CHECK(ada.title("runs/a.pbr") == 200);
   // nothing hidden, and none of the host's kept runs
   results_at(shared.hub / ".paperboat" / "h.pbr");
   CHECK(ada.ask("GET", "head?path=.paperboat/h.pbr").status == 400);
   CHECK(ada.ask("GET", "find?root=spool:simplicial").body == ada.ask("GET", "find").body);
+}
+
+TEST_CASE(
+    "a guest writes no results file in a hub inside the hub, and a folder that can't be read closes only itself") {
+  SharedHub shared;
+  shared.service();
+  shared.host();
+  const Results ada{shared, "Ada"}, host{shared, ""};
+  for (const char* file : {"runs/a.pbr", "lab/Inner/i.pbr", "lab/Inner/runs/j.pbr"}) results_at(shared.hub / file);
+  shared.inner("lab/Inner");
+  const Closed closed(shared.hub / "closed");
+  for (const std::string in : {"lab/Inner/", "lab/Inner/runs/"}) {
+    INFO(in);
+    const std::string file = in + (in.ends_with("runs/") ? "j.pbr" : "i.pbr");
+    CHECK(ada.ask("GET", "head?path=" + file).status == 200);
+    CHECK(ada.title(file) == 403);
+    CHECK(ada.write(in + "new.pbr") == 403);
+    CHECK(host.title(file) == 200);  // the host may
+  }
+  CHECK(ada.title("runs/a.pbr") == 200);
+  CHECK(ada.write("runs/ada.pbr") == 200);
+  CHECK(ada.write("lab/beside.pbr") == 200);
+  CHECK(ada.write("closed/new.pbr") >= 400);
 }
 
 #endif

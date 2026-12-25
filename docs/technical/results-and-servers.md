@@ -52,7 +52,7 @@ The engine writes with `paperboat::pbr`, the C++ library for results files. Its 
 The page reads and writes no `.pbr` itself. It asks Paperboat's results service, which `paperboatd` runs (`docs/pbr/api.md` in Paperboat's repository), through the kit's `pbrClient`. The page server passes each request under `/__paperboat/pbr/` on to it with `paperboat::pbr::Relay` (`engine/core/src/web/pbr_routes.cpp`), starts `paperboatd` when it isn't running, and sends the answer to the page piece by piece.
 
 - **Which folder.** The service gets the folder or hub that the window has open, whatever root a request names. It refuses a path that leaves the folder, a hidden one and a link.
-- **Read only.** An example, also one in a folder that is open. For a guest of a shared hub also every folder that `hub.toml` names as a package, and `packages/`. While `hub.toml` can't be read, a guest writes nowhere. A guest's changes carry the name that the hub's gateway gives.
+- **Read only.** An example, also one in a folder that is open. For a guest of a shared hub also every folder that `hub.toml` names as a package, `packages/`, and a hub that lies inside the hub. While `hub.toml` can't be read, a guest writes nowhere. A guest's changes carry the name that the hub's gateway gives.
 - **No service.** The answer is 502 with the reason, and the page says that Paperboat has to be started or updated. A run doesn't need the service: it writes its results itself then, and From series and To series read and write their files with the library.
 
 The tests of these routes ask the real service. `scripts/build_pbr_service.sh` builds it from the pinned Paperboat commit, and `PBR_SERVICE` tells the tests where it is.

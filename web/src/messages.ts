@@ -1038,7 +1038,7 @@ export const MESSAGES = msg([
     title: "{error}",
     params: { error: "why: not a file Files shows, reached through a link, or the host's own" },
     meaning:
-      "Files refused a Delete or a Restore, and nothing changed: it works on what it shows of the open folder or hub, never through a link, and in a shared hub never on the hub's own packages.",
+      "Files refused a Delete or a Restore, and nothing changed: it works on what it shows of the open folder or hub, never through a link, and in a shared hub never on the hub's own packages or a hub inside it.",
     fix: "Read the reason; a package of a shared hub is its host's to delete.",
   },
   {

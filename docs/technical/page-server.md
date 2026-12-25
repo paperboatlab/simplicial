@@ -135,7 +135,7 @@ A step that can't be done changes nothing. The status says why:
 
 | Status | Cause |
 | --- | --- |
-| 403 | The path leaves the folder, leads through a link or into a hidden folder. For a guest: it belongs to a package of the hub |
+| 403 | The path leaves the folder, leads through a link or into a hidden folder. For a guest: it belongs to a package of the hub, or to a hub inside it |
 | 404 | No file is at this path |
 | 409 | Something else is in the way |
 | 410 | The entry isn't in the trash any more |
@@ -167,7 +167,7 @@ While the file is in the trash, the server answers a step with the status 410 an
 
 `paperboat share` starts a second page server, for the guests of the hub, and a gateway in front of it. The gateway adds a secret and the name of the guest to each request, and this server refuses every request without the secret.
 
-A guest may use only the routes that are marked for guests in the code. With them, guests read, write and delete the files of the hub, copy examples into it and make packages. They see no hidden files, and can't change the packages of the hub. Every other route answers *not available in a shared hub*, with the status 403.
+A guest may use only the routes that are marked for guests in the code. With them, guests read, write and delete the files of the hub, copy examples into it and make packages. They see no hidden files, and can't change the packages of the hub, or a hub that lies inside it. Every other route answers *not available in a shared hub*, with the status 403.
 
 ## Add a route
 
