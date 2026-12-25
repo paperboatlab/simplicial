@@ -2,7 +2,6 @@
 // from the station's BlockDef. A block with a plate (`view.compact` or an icon) draws as the plate; double-click
 // floats its card over it, and the card's unfold key puts the card on the canvas instead (`unfolded`, saved),
 // making room for it. Other blocks are always their card. In and Out blocks are the pills of a group's ports.
-import { formatNumber, Key } from "@paperboatlab/ui";
 import {
   BlockCard,
   CompactBlock,
@@ -11,7 +10,6 @@ import {
   PortHandle,
   captionValue,
   iconValid,
-  isRef,
   rotateIcon,
   signOf,
   usePortLayout,
@@ -22,10 +20,12 @@ import { Fragment, useContext, useLayoutEffect, useRef, useState } from "react";
 import { runWord } from "../engine.ts";
 import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
+import { useBinding } from "./Binding.tsx";
 import { hasOwnParams, toForm } from "./forms.ts";
 import { ConnectorsContext, IconWires, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
-import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
+import { hasStepPorts, inForm, type BlockNode, type FlowNode, type Wire } from "./flowModel.ts";
+import { isFrame } from "./groups.ts";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
 import { ParamRow, PortsRow } from "./ParamRow.tsx";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
@@ -34,13 +34,12 @@ import { SeriesParams } from "./SeriesParams.tsx";
 /** A card's head: what it sits above its port body, so a plate's ports line up with the card's. */
 const HEAD = 28;
 const nodeEl = (id: string) => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
-const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : v === undefined ? undefined : String(v));
 
 export function Block(props: NodeProps<BlockNode>) {
   return isPortType(props.data.def.type) ? <PortPill {...props} /> : <BlockFace {...props} />;
 }
 
-function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
+function BlockFace({ id, data, selected, parentId }: NodeProps<BlockNode>) {
   const { updateNodeData, setNodes, getNode } = useReactFlow<BlockNode, Wire>();
   const states = useContext(RunStates);
   const lock = useContext(Lock);
@@ -52,7 +51,6 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
   const iconWires = useContext(IconWires);
   const on = useContext(OnBlocks).has(id);
   const [noteOpen, setNoteOpen] = useState(false);
-  const [bound, setBound] = useState<string | null>(null); // the param whose binding is shown
   // Ports that follow a param come and go, and all of them move as the block turns or unfolds: they are measured again.
   const portKey = [...def.inputs, ...def.outputs].map((p) => p.id).join(",");
   usePortsMeasured(id, JSON.stringify([portKey, data.rotation, data.mirror, data.ports, unfolded]));
@@ -116,43 +114,26 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
   }, [unfolded]);
 
   // A bound param's chip: the variable's value after it; a click shows the binding (Show it, or Unbind).
-  const valueOf = (v: ParamValue | undefined) => {
-    if (!isRef(v)) return undefined;
-    const name = "var" in v ? v.var : /^\w+$/.test(v.expr.trim()) ? v.expr.trim() : "";
-    return fmt(vars.values[name] ?? vars.list.find((x) => x.name === name)?.value);
-  };
-  const unbind = (p: ParamDef) => {
-    const now = Number(valueOf(params[p.id])?.replace("−", "-"));
-    setParam(p.id, p.type === "number" && Number.isFinite(now) ? now : p.default);
-    setBound(null);
-  };
+  const { binding, onBound, comesTo } = useBinding({
+    defs: def.params,
+    valueOf: (p) => params[p],
+    set: setParam,
+    lock,
+    parent: parentId,
+    round: (group) => {
+      const n = getNode(group) as FlowNode | undefined;
+      return n && isFrame(n) ? { ...n.data, parent: n.parentId } : undefined;
+    },
+  });
   // From series: its file, read for its card and for the shape on its plate
   const place = useContext(SavedAt);
   const named = def.series_from ? params.file : undefined;
-  const file = typeof named === "string" ? named : valueOf(named);
+  const file = typeof named === "string" ? named : comesTo(named);
   const read = useSeriesFile(place, file);
   const shape = useSeriesGlyph(read.results, String(params.signal ?? ""));
-  const boundParam = def.params.find((p) => p.id === bound && isRef(params[p.id]));
-  const boundRef = boundParam && params[boundParam.id];
-  const under = (noteOpen || boundParam) && (
+  const under = (noteOpen || binding) && (
     <>
-      {boundParam && isRef(boundRef) && (
-        <div className="binding">
-          <span>
-            {boundParam.id} = {"var" in boundRef ? <b>{boundRef.var}</b> : <b>ƒ {boundRef.expr}</b>}
-          </span>
-          {"var" in boundRef && (
-            <Key size="sm" kind="quiet" onClick={() => vars.show(boundRef.var)}>
-              Show
-            </Key>
-          )}
-          <span title={lock || "Keep its value here, not the variable's"}>
-            <Key size="sm" kind="quiet" disabled={!!lock} onClick={() => unbind(boundParam)}>
-              Unbind
-            </Key>
-          </span>
-        </div>
-      )}
+      {binding}
       {noteOpen && (
         <textarea
           aria-label={`Note on ${def.label}`}
@@ -183,13 +164,13 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
           label={kind ? "type" : undefined}
           value={params[p.id]}
           disabled={missing || !!lock}
-          computed={valueOf(params[p.id])}
+          computed={comesTo(params[p.id])}
           vars={vars.hints}
           lines={shown || note}
           onChange={(v) =>
             kind ? updateNodeData(id, { params: toForm(data.def, params, String(v), vars.list) }) : setParam(p.id, v)
           }
-          onBound={() => setBound((b) => (b === p.id ? null : p.id))}
+          onBound={() => onBound(p.id)}
         />
         {shown && p.type === "matrix" && (
           <MatrixCells

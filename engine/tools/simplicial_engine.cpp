@@ -108,7 +108,8 @@ Start and stop (Paperboat and stations):
                                --clean         Clean the build directory first
                                --time          Print build and startup timing
                                --verbose       Verbose build output
-                               --var <key=val> Set a default variable value
+                               --run           Run its starter flow once, headless, and end
+                               --var <key=val> With --run: set a default variable for that run
                                --record <dir>  Keep the run as <dir>/record.json (#277)
   stop [target | --all]      Without a target: Paperboat. Otherwise a station (port, name or folder).
                              --all stops every running station.
@@ -124,7 +125,7 @@ Start and stop (Paperboat and stations):
                              its variables, or its station's, for this run; --results writes
                              its results file (.pbr): every sample, and what made the run. It prints how
                              the run ended and where the file is; --verbose also prints every message
-  host <path> [--port <N>] [--run] [--psf <file>] [--var <key=val>]
+  host <path> [--port <N>] [--psf <file>] [--run [--var <key=val>]]
                              Serve a Julia or Python station, its code in a runtime from paperboatd
                              (what run starts for one)
 
@@ -526,7 +527,7 @@ bool take_port(std::string_view text, int& out) {
 int cmd_host(const std::vector<std::string_view>& args) {
   if (args.empty() || args[0].starts_with("-")) {
     std::cerr
-        << "error: usage: simplicial host <station folder> [--port N] [--run] [--catalog] [--psf P] [--var k=v]\n";
+        << "error: usage: simplicial host <station folder> [--port N] [--catalog] [--psf P] [--run [--var k=v]]\n";
     return 2;
   }
   std::vector<std::string> owned = {platform::exe_path().string()};
@@ -597,6 +598,11 @@ int cmd_run(const std::vector<std::string_view>& args) {
 
   if (!opts.results.empty() && !opts.run) {
     std::cerr << "error: --results needs a run that ends: run <flow.psf> --results <file>, or --run\n";
+    return 2;
+  }
+  if (!opts.vars.empty() && !opts.run) {
+    std::cerr << "error: --var needs a run that ends: run <flow.psf> --var <name>=<value>, or --run. In a station that "
+                 "stays, set the value in Variables, on its page\n";
     return 2;
   }
   if (path.empty() && core::StationManager::detect_station_kind(fs::current_path()) == core::StationKind::Unknown) {
@@ -1661,10 +1667,10 @@ const std::vector<CommandSpec>& command_table() {
        "Start Paperboat, or a station (start [station])",
        {},
        {},
-       {"--port", "--host", "--daemon", "--no-build", "--clean", "--time", "--verbose", "--var", "--record",
+       {"--port", "--host", "--daemon", "--no-build", "--clean", "--time", "--verbose", "--run", "--var", "--record",
         "--results"},
        "station",
-       {"--run", "--by-itself"}},
+       {"--by-itself"}},
       {"stop", cmd_stop, "Stop Paperboat or a station (stop [station])", {}, {}, {"--all", "--port"}, "station"},
       {"restart", cmd_restart, "Restart Paperboat or a station", {}, {}, {"--port"}, "station"},
       {"run",

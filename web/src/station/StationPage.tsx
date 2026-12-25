@@ -21,6 +21,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useBinding } from "../flow/Binding.tsx";
 import { Vars } from "../flow/flowContexts.ts";
 import { ParamRow } from "../flow/ParamRow.tsx";
 import type { ObjectDef, Overrides, ParamValue, Station, StationObject } from "../protocol.ts";
@@ -90,6 +91,7 @@ export function StationPage({
           />
           {object && station && (
             <Properties
+              key={object.id}
               object={object}
               def={defOf(object)}
               station={station}
@@ -150,6 +152,13 @@ function Properties({
   name: string;
 }) {
   const { hints } = useContext(Vars);
+  const set = (prop: string, v: ParamValue) => onChange(setProp(station, object.id, prop, v));
+  const { binding, onBound } = useBinding({
+    defs: def?.props ?? [],
+    valueOf: (prop) => propValue(object, def, prop),
+    set,
+    lock: locked,
+  });
   const theirs = starter?.objects.find((o) => o.id === object.id);
   return (
     <div className="fprops" role="dialog" aria-label={`${def?.label ?? object.type} ${object.id}`}>
@@ -159,6 +168,7 @@ function Properties({
         <span className="block-tag">{def?.role === "joint" ? "joint" : def ? "object" : "missing"}</span>
         <RemoveKey label="Close (click the empty scene)" onClick={onClose} />
       </div>
+      {binding && <div className="block-under">{binding}</div>}
       <div className="block-params">
         {(def?.props ?? []).map((p) => {
           const was = theirs ? propValue(theirs, def, p.id) : undefined;
@@ -170,7 +180,8 @@ function Properties({
                 value={propValue(object, def, p.id)}
                 disabled={locked}
                 vars={hints}
-                onChange={(v) => onChange(setProp(station, object.id, p.id, v))}
+                onChange={(v) => set(p.id, v)}
+                onBound={() => onBound(p.id)}
               />
               {changed?.[p.id] !== undefined ? (
                 <button
@@ -230,6 +241,12 @@ type ObjectNode = Node<ObjectData, "object">;
 function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
   const { object, def, locked, onProp } = data;
   const { hints } = useContext(Vars);
+  const { binding, onBound } = useBinding({
+    defs: def?.props ?? [],
+    valueOf: (prop) => propValue(object, def, prop),
+    set: onProp,
+    lock: locked,
+  });
   const slots = def?.links ?? [];
   const rows = Math.max(slots.length, 1);
   return (
@@ -240,6 +257,7 @@ function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
       kind={object.type}
       object={def?.role === "joint" ? "joint" : "object"}
       state={def ? undefined : "missing"}
+      under={binding}
       ports={{
         rows: Array.from({ length: rows }, (_, i) => (
           <div key={i} className="port-row">
@@ -272,6 +290,7 @@ function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
                 disabled={locked}
                 vars={hints}
                 onChange={(v) => onProp(p.id, v)}
+                onBound={() => onBound(p.id)}
               />
             ))
           : undefined
