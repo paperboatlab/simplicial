@@ -1,0 +1,22 @@
+{
+  "paperboat": 1,
+  "station": { "name": "tank", "version": "0.1.0", "path": "." },
+  "flow": {
+    "nodes": [
+      { "id": "setpoint", "type": "constant", "params": { "value": 0.6 }, "pos": [0, -88] },
+      { "id": "error", "type": "sum", "params": { "signs": "+-" }, "pos": [180, 0] },
+      { "id": "controller", "type": "pid", "params": { "kp": 0.2, "ki": 0.03, "u_max": 0.05 }, "pos": [360, 0] },
+      { "id": "tank", "type": "tank", "pos": [560, 0] },
+      { "id": "level", "type": "scope", "pos": [780, -98] }
+    ],
+    "edges": [
+      { "from": ["setpoint", "y"], "to": ["error", "a"] },
+      { "from": ["error", "y"], "to": ["controller", "e"] },
+      { "from": ["controller", "u"], "to": ["tank", "inflow"] },
+      { "from": ["tank", "level"], "to": ["error", "b"] },
+      { "from": ["tank", "level"], "to": ["level", "a"] },
+      { "from": ["setpoint", "y"], "to": ["level", "b"] }
+    ]
+  },
+  "run": { "duration": 60, "dt": 0.1 }
+}
