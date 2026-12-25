@@ -171,7 +171,8 @@ edges = []
              ContainsSubstring("variables[0]"));
   // said where a control would show, and nothing drew it: the file is told which line to take out
   for (const std::string key : {"exposed", "dock"})
-    CHECK_THAT(bad("domain = \"v\"\nimport = [\"math\"]\n[[variables]]\nname = \"k\"\nvalue = 1\n" + key + " = true\n"),
+    CHECK_THAT(bad(("domain = \"v\"\nimport = [\"math\"]\n[[variables]]\nname = \"k\"\nvalue = 1\n" + key + " = true\n")
+                       .c_str()),
                ContainsSubstring("variables[0] (k): nothing draws \"" + key + "\", take the line out"));
   CHECK_THAT(bad("domain = \"v\"\nimport = [\"math\"]\n[[variables]]\nname = \"a\"\nexpr = \"b\"\n"),
              ContainsSubstring("variables: a: unknown variable \"b\""));
