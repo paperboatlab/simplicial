@@ -12,10 +12,12 @@ import {
   startStation,
   type OpenedFile,
   type Place,
+  type Root,
   type Which,
 } from "./hubs.ts";
 import type { MessageId, Values } from "./messages.ts";
 import { startOf, toSearch } from "./stationLink.ts";
+import type { Waiting } from "./stationRouting.ts";
 import { keepWhy } from "./waits.ts";
 
 /** The ways the window goes to another station; `failed`: say an error as a toast. */
@@ -25,13 +27,23 @@ export function stationSwitch(
 ) {
   /** Open the page on another station (started first when it isn't running), the flow to open on it in the address.
    *  `asked`: the person asked for this station; else one written in code may wait, and the flow opens without it.
-   *  `leaving`: called as this window goes, so never for a station that wouldn't start. */
+   *  `leaving`: called as this window goes, so never for a station that wouldn't start. `waits`: what says that the
+   *  station waits, with no flow to open, in place of the failure. `start`: what starts a station that runs already: the
+   *  window shows its page then, as one that started it does. */
   const switchTo = async (
     to: Place | Which,
     open: OpenedFile | null,
-    o: { use?: boolean; tab?: Window | null; sha256?: string; asked?: boolean; leaving?: () => void } = {},
+    o: {
+      use?: boolean;
+      tab?: Window | null;
+      sha256?: string;
+      asked?: boolean;
+      leaving?: () => void;
+      waits?: (why: Waiting) => void;
+      start?: Which;
+    } = {},
   ) => {
-    const start = "where" in to ? startOf(to, rootOf(open)) : to;
+    const start = "where" in to ? (startOf(to, rootOf(open)) ?? o.start) : to;
     const finish = o.tab ? undefined : beginOpening?.();
     let navigating = false;
     try {
@@ -50,6 +62,10 @@ export function stationSwitch(
         if ("waits" in started) {
           if (!open) {
             o.tab?.close();
+            if (o.waits) {
+              o.waits(started);
+              return false;
+            }
             const out = started.out ? ` ${started.out} leads out of its folder.` : "";
             failed("simplicial.msg.station-not-started", `This station waits for you to start it.${out}`, {
               station: "name" in to && to.name ? to.name : "the station",
@@ -74,7 +90,7 @@ export function stationSwitch(
           station,
           open: open ? { hub: open.hub, path: open.path } : undefined,
           use: o.use,
-          start: start ?? undefined,
+          start,
         },
         location.search,
       );
@@ -105,6 +121,26 @@ export function stationSwitch(
     const running = f && "found" in f && f.found.port ? f.found : null;
     return switchTo(running ?? { ...root, path }, null);
   };
+  /** A folder or hub that is itself a station, its station.toml at its top: the window goes to that station when it runs
+   *  or may start by itself. One that waits for the person is told to `waits`: its name, why, and what starts it. `on`:
+   *  the port of the window's station. True when the window goes. */
+  const openFolderStation = async (
+    root: Root,
+    on: number | undefined,
+    waits: (station: string, why: Waiting, start: () => void) => void,
+  ): Promise<boolean> => {
+    const top: Which = { ...root, path: "." };
+    const f = await listHub(root)
+      .then((rows) => (rows.some((r) => r.kind === "file" && r.path === "station.toml") ? findStation(top) : null))
+      .catch(() => null);
+    if (!f || !("found" in f) || f.found.path !== ".") return false;
+    const { name, port } = f.found;
+    if (port && port === on) return false;
+    return switchTo(port ? f.found : top, null, {
+      start: top,
+      waits: (why) => waits(name, why, () => void switchTo({ ...top, name }, null, { asked: true })),
+    });
+  };
   const reopen = (at: OpenedFile, nostation: boolean, leaving?: () => void) => {
     leaving?.();
     reloadAt(
@@ -115,5 +151,5 @@ export function stationSwitch(
   const without = (at: OpenedFile, leaving?: () => void) => reopen(at, true, leaving);
   /** Open the flow as a new window does, on its own station: from a window that has none. */
   const afresh = (at: OpenedFile, leaving?: () => void) => reopen(at, false, leaving);
-  return { switchTo, openExampleStation, without, afresh };
+  return { switchTo, openExampleStation, openFolderStation, without, afresh };
 }

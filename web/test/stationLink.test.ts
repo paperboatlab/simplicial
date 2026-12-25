@@ -16,6 +16,7 @@ import {
   otherWay,
   startOf,
   stationSearch,
+  stationWhere,
   startedNote,
   toSearch,
   versionNote,
@@ -258,6 +259,22 @@ test("Save preserves an exact station reference but refreshes a rebuilt or moved
     sameStationReference({ name: "development", version: "1", path: "../old/development" }, folder, "flows/local.psf"),
     false,
   );
+});
+
+test("a station that is the opened folder or hub itself: its flows point to it, and its page says where it is", () => {
+  const itself = { where: "path" as const, name: "furuta", version: "1", path: "." };
+  const ref = (path: string) => ({ name: "furuta", version: "1", path });
+  assert.equal(sameStationReference(ref(".."), itself, "flows/swing-up.psf"), true);
+  assert.equal(sameStationReference(ref("."), itself, "swing-up.psf"), true);
+  assert.equal(sameStationReference(ref("../stations/furuta"), itself, "flows/swing-up.psf"), false);
+  const note = movedNote("swing-up", ref("../stations/furuta"), { ...itself, where: "workspace" });
+  assert.match(note?.detail ?? "", /at the top of its folder; the flow pointed to \.\.\/stations\/furuta/);
+  const hubName = (id: string) => (id === "furuta" ? "Furuta Lab" : id);
+  assert.equal(stationWhere({ ...itself, at: { folder: "/work/furuta" } }, hubName), "/work/furuta");
+  assert.equal(stationWhere({ ...itself, at: { hub: "furuta" } }, hubName), "Furuta Lab");
+  const inside = { ...itself, path: "stations/furuta.pst" };
+  assert.equal(stationWhere({ ...inside, at: { folder: "/work" } }, hubName), "/work/stations/furuta.pst");
+  assert.equal(stationWhere({ ...inside, at: { hub: "furuta" } }, hubName), "stations/furuta.pst");
 });
 
 test("guest package discovery requires a matching visible station", () => {
