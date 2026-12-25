@@ -248,14 +248,15 @@ CatalogEntry from_template(const json& e, const std::string& at, const Registry&
     if (auto p = std::ranges::find(entry.def.params, "form", &ParamDef::id); p != entry.def.params.end())
       p->default_text = wanted;
   }
+  const auto named = [](std::vector<ParamDef>& params, const std::string& id) {
+    const auto p = std::ranges::find(params, id, &ParamDef::id);
+    return p == params.end() ? nullptr : &*p;
+  };
   for (const auto& [given, value] : defaults.items()) {
     const std::string id = was && was->params.contains(given) ? was->params.at(given) : given;
-    auto p = std::ranges::find(entry.def.params, id, &ParamDef::id);
-    if (p == entry.def.params.end() && !forms.empty()) {
-      p = std::ranges::find(forms.front().params, id, &ParamDef::id);
-      if (p == forms.front().params.end()) p = entry.def.params.end();
-    }
-    if (p == entry.def.params.end()) throw DescriptorError(at + ": " + name + " has no param \"" + given + "\"");
+    ParamDef* p = named(entry.def.params, id);
+    if (!p && !forms.empty()) p = named(forms.front().params, id);
+    if (!p) throw DescriptorError(at + ": " + name + " has no param \"" + given + "\"");
     if (p->is_number()) p->default_value = number_of(value);
     else p->default_text = value.get<std::string>();
     if (p->type == "enum" && p->option(p->default_text) < 0)
