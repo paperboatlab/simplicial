@@ -1,5 +1,5 @@
 // Settings a block has no more (the continuous blocks' solver, realize and start): what was saved with one is read
-// without it, the next save doesn't write it, and a flow with a block that computes otherwise for it says so once when
+// without it, the next save doesn't write it, and a flow with a block that may compute otherwise for it says so once when
 // it opens (flow/replaced.ts, as the engine reads it).
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -55,23 +55,26 @@ test("what a block had is read without it, and isn't saved again", () => {
   assert.equal(readReplaced(now, [...blocks, lag]), now);
 });
 
-test("a flow says once which blocks compute otherwise, and nothing where nothing changes", () => {
+test("a flow says once which blocks may compute otherwise, and nothing where none can", () => {
   const quiet = graph(
     node("integrator-1", "integrator", { solver: "auto" }),
     node("integrator-2", "integrator", {}),
     node("lag-1", "lag", { solver: "cvode" }),
     node("transfer_fn-1", "transfer_fn", { realize: "solver", start: "zero", sample_time: 0.1 }),
-    node("transfer_fn-2", "transfer_fn", { domain: "z", realize: "tustin", sample_time: 0.1 }),
-    node("derivative-1", "derivative", { realize: "tustin", start: "steady" }),
+    // in samples before and now: their solver and realize were never read
+    node("transfer_fn-2", "transfer_fn", { domain: "z", realize: "tustin", solver: "cvode", sample_time: 0.1 }),
+    node("filter-3", "filter", { solver: "cvode", sample_time: 0.1 }),
     node("derivative-2", "derivative", { realize: "solver", sample_time: 0.1 }),
+    // nothing saved at all
+    node("derivative-4", "derivative", JSON.parse('{"sample_time":null,"start":null,"realize":null,"solver":""}')),
     node("filter-1", "filter", { realize: "tustin", sample_time: 0.1 }),
     node("filter-2", "filter", { realize: "solver", sample_time: 0.1 }),
   );
   assert.equal(goneNote(quiet, [...blocks, lag]), null);
   assert.deepEqual(goneNote(graph(node("state_space-1", "state_space", { solver: "cvode" })), blocks), {
     id: "simplicial.msg.block-changed",
-    title: "State space 1 computes otherwise now",
-    detail: "It had solver = cvode: the run's solver integrates it now.",
+    title: "State space 1 may compute otherwise now",
+    detail: "It had solver = cvode, which it has no more.",
   });
   const several = graph(
     node("integrator-3", "integrator", { solver: { var: "method" } }),
@@ -82,13 +85,34 @@ test("a flow says once which blocks compute otherwise, and nothing where nothing
   );
   assert.deepEqual(goneNote(several, blocks), {
     id: "simplicial.msg.blocks-changed",
-    title: "4 blocks compute otherwise now",
+    title: "4 blocks may compute otherwise now",
     detail:
-      "Integrator 3 had solver = the variable method: the run's solver integrates it now; " +
-      "Transfer function (plant) had realize = tustin, start = steady, sample_time = 0.1: the run's solver integrates it now and it starts at rest now; " +
-      "Derivative 3 had sample_time = 0.2: the run's solver integrates it now; " +
-      "Transfer function had start = steady: it starts at rest now.",
+      "Integrator 3 had solver = the variable method; " +
+      "Transfer function (plant) had realize = tustin, start = steady, sample_time = 0.1; " +
+      "Derivative 3 had sample_time = 0.2; " +
+      "Transfer function had start = steady.",
   });
+});
+
+test("what a variable or a formula said is never passed over, nor a setting that only looks quiet", () => {
+  const had = (n: Graph["nodes"][number]) => goneNote(graph(n), blocks)?.detail;
+  const named = (what: string) => `It had ${what}, which it has no more.`;
+  assert.equal(had(node("derivative-1", "derivative", { realize: "tustin" })), named("realize = tustin"));
+  assert.equal(
+    had(node("t", "transfer_fn", { realize: { var: "method" }, start: { var: "from" } })),
+    named("realize = the variable method, start = the variable from"),
+  );
+  assert.equal(had(node("t", "transfer_fn", { start: { expr: "rest" } })), named("start = rest"));
+  // a variable may say a method of its own wherever it sampled: only z and a sample_time above 0 are sure
+  assert.equal(
+    had(node("f", "filter", { realize: { var: "method" }, sample_time: 0.1 })),
+    named("realize = the variable method"),
+  );
+  assert.equal(had(node("f", "filter", { solver: "cvode", sample_time: 0 })), named("solver = cvode"));
+  assert.equal(
+    had(node("t", "transfer_fn", { domain: { var: "d" }, solver: "cvode", sample_time: 0.1 })),
+    named("solver = cvode"),
+  );
 });
 
 test("a sample_time goes with realize where the block no longer takes samples, and not where it does", () => {
@@ -98,4 +122,7 @@ test("a sample_time goes with realize where the block no longer takes samples, a
   assert.deepEqual(params(node("t", "transfer_fn", { ...z, realize: "solver" })), z);
   assert.deepEqual(params(node("f", "filter", { realize: "solver", sample_time: 0.1 })), {});
   assert.deepEqual(params(node("f", "filter", { realize: "tustin", sample_time: 0.1 })), { sample_time: 0.1 });
+  // a domain from a variable may say z: the block then samples as often as it did
+  const fromVariable = { domain: { var: "d" }, sample_time: 0.1 };
+  assert.deepEqual(params(node("t", "transfer_fn", { ...fromVariable, realize: "tustin" })), fromVariable);
 });

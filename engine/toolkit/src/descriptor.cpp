@@ -502,41 +502,43 @@ void load_variables(const json& doc, Catalog& catalog) {
 }
 
 // A block's settings that it has no more (BlockDef::gone_params), left out of what was saved with it. `said` takes one
-// line for a block that computes otherwise without them: what changes nothing goes without a word (flow/replaced.ts
-// says the same on the page).
+// line for a block, naming those that may have mattered: all but null, "", auto, 0, realize = solver, start = zero, and
+// the solver and realize of a block that works in samples and always did (flow/replaced.ts says the same on the page).
 template <class Json>
 void drop_gone(Json& node, const BlockDef& def, std::vector<std::string>* said) {
   if (def.gone_params.empty() || !node.contains("params") || !node["params"].is_object()) return;
   auto& params = node["params"];
   const Json saved = params;
   const auto is = [&](const char* id, const char* value) { return saved.contains(id) && saved[id] == value; };
-  // Transfer function and Zero-pole-gain are the ones with a domain
-  const bool domains = std::ranges::find(def.params, "domain", &ParamDef::id) != def.params.end();
+  const auto has = [&](const char* id) { return std::ranges::find(def.params, id, &ParamDef::id) != def.params.end(); };
+  // in samples, and always was: z, or a filter with a sample_time it didn't integrate
+  const Json every = saved.value("sample_time", Json()), realize = saved.value("realize", Json());
+  const bool samples = has("domain") ? is("domain", "z")
+                                     : has("sample_time") && every.is_number() && every > 0 &&
+                                           (realize.is_null() || (realize.is_string() && realize != "solver"));
   std::vector<std::string> drop = def.gone_params;
-  // where realize goes, sample_time stays only if the block works in samples as before: z, or a filter not integrated
+  // where realize goes, sample_time stays unless the block surely doesn't sample
   if (saved.contains("realize") && std::ranges::find(def.gone_params, "realize") != def.gone_params.end() &&
-      (domains ? !is("domain", "z") : is("realize", "solver")))
+      (has("domain") ? !saved.contains("domain") || is("domain", "s") : is("realize", "solver")))
     drop.push_back("sample_time");
-  std::string had;
-  bool integrated = false, from_rest = false;
-  for (const auto& id : drop) {
-    if (!params.erase(id)) continue;
-    const Json& value = saved[id];
-    if (value.is_null() || value == "" || value == "auto" || value == 0) continue;
-    if (id == "realize" && !(domains && value == "tustin" && !is("domain", "z"))) continue;
-    if (id == "start" && !(domains && value == "steady")) continue;
-    if (id == "sample_time" && is("realize", "solver")) continue;
-    (id == "start" ? from_rest : integrated) = true;
-    had += (had.empty() ? "" : ", ") + id + " = " +
-           (value.is_string() ? value.template get<std::string>()
-            : value.is_object() && value.contains("var") && value["var"].is_string()
-                ? "the variable " + value["var"].template get<std::string>()
-                : value.dump());
-  }
-  if (!said || had.empty()) return;
   const std::string id = node.contains("id") && node["id"].is_string() ? node["id"].template get<std::string>() : "";
-  said->push_back(id + ": it had " + had + ": " + (integrated ? "the run's solver integrates it now" : "") +
-                  (integrated && from_rest ? " and " : "") + (from_rest ? "it starts at rest now" : ""));
+  std::string named;
+  int count = 0;
+  for (const auto& key : drop) {
+    if (!params.erase(key)) continue;
+    const Json& value = saved[key];
+    if (value.is_null() || value == "" || value == "auto" || value == 0 || (key == "realize" && value == "solver") ||
+        (key == "start" && value == "zero") || (key == "sample_time" && is("realize", "solver")) ||
+        (samples && (key == "solver" || key == "realize")))
+      continue;
+    std::string shown = value.is_string() ? value.template get<std::string>() : value.dump();
+    for (const auto& [field, before] : {std::pair{"var", "the variable "}, std::pair{"expr", ""}})
+      if (value.is_object() && value.contains(field) && value[field].is_string())
+        shown = before + value[field].template get<std::string>();
+    named += (named.empty() ? "" : ", ") + id + "." + key + " = " + shown;
+    ++count;
+  }
+  if (said && count) said->push_back(named + ": the block has " + (count == 1 ? "it" : "them") + " no more");
 }
 
 // with_replaced, on either kind of JSON.

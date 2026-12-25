@@ -4,36 +4,43 @@
 import { say, type Said } from "../messages.ts";
 import type { BlockDef, Graph, GraphNode, ParamValue } from "../protocol.ts";
 
-/** A node without the settings its block has no more. `had` and `now`: those it computes otherwise without, and what
- *  it does instead; what changes nothing goes without a word. */
-function withoutGone(node: GraphNode, def: BlockDef | undefined): { node: GraphNode; had: string; now: string } {
+/** A node without the settings its block has no more, and `had`: those of them that may have mattered. All may have,
+ *  but null, "", auto, 0, realize = solver, start = zero, and the solver and realize of a block that works in samples
+ *  and always did. */
+function withoutGone(node: GraphNode, def: BlockDef | undefined): { node: GraphNode; had: string } {
   const gone = def?.gone_params;
   const saved = node.params;
-  if (!gone || !saved) return { node, had: "", now: "" };
-  // Transfer function and Zero-pole-gain are the ones with a domain
-  const domains = def.params.some((p) => p.id === "domain");
-  // where realize goes, sample_time stays only if the block works in samples as before: z, or a filter not integrated
-  const sampled = domains ? saved.domain === "z" : saved.realize !== "solver";
-  const drop = gone.includes("realize") && "realize" in saved && !sampled ? [...gone, "sample_time"] : gone;
+  if (!gone || !saved) return { node, had: "" };
+  const has = (id: string) => def.params.some((p) => p.id === id);
+  const { sample_time: every, realize, domain } = saved;
+  // in samples, and always was: z, or a filter with a sample_time it didn't integrate
+  const samples = has("domain")
+    ? domain === "z"
+    : has("sample_time") &&
+      typeof every === "number" &&
+      every > 0 &&
+      (realize == null || (typeof realize === "string" && realize !== "solver"));
+  // where realize goes, sample_time stays unless the block surely doesn't sample
+  const unsampled = has("domain") ? domain === undefined || domain === "s" : realize === "solver";
+  const drop = gone.includes("realize") && "realize" in saved && unsampled ? [...gone, "sample_time"] : gone;
   const dropped = [...new Set(drop)].filter((id) => id in saved);
-  if (!dropped.length) return { node, had: "", now: "" };
-  const changes = dropped.filter((id) => {
-    const value = saved[id];
-    if (value === "" || value === "auto" || value === 0) return false;
-    if (id === "realize") return domains && value === "tustin" && saved.domain !== "z";
-    if (id === "start") return domains && value === "steady";
-    return id !== "sample_time" || saved.realize !== "solver";
-  });
+  if (!dropped.length) return { node, had: "" };
+  const quiet = (id: string, value: ParamValue) =>
+    value === null ||
+    value === "" ||
+    value === "auto" ||
+    value === 0 ||
+    (id === "realize" && value === "solver") ||
+    (id === "start" && value === "zero") ||
+    (id === "sample_time" && realize === "solver") ||
+    (samples && (id === "solver" || id === "realize"));
   const said = (v: ParamValue) => (typeof v !== "object" ? String(v) : "var" in v ? `the variable ${v.var}` : v.expr);
   return {
     node: { ...node, params: Object.fromEntries(Object.entries(saved).filter(([id]) => !dropped.includes(id))) },
-    had: changes.map((id) => `${id} = ${said(saved[id]!)}`).join(", "),
-    now: [
-      changes.some((id) => id !== "start") && "the run's solver integrates it now",
-      changes.includes("start") && "it starts at rest now",
-    ]
-      .filter(Boolean)
-      .join(" and "),
+    had: dropped
+      .filter((id) => !quiet(id, saved[id]!))
+      .map((id) => `${id} = ${said(saved[id]!)}`)
+      .join(", "),
   };
 }
 
@@ -70,20 +77,20 @@ export function readReplaced(graph: Graph, blocks: BlockDef[]): Graph {
   return nodes.every((n, i) => n === graph.nodes[i]) ? graph : { ...graph, nodes };
 }
 
-/** What is said once when a saved flow opens and blocks in it compute otherwise without settings they had. */
+/** What is said once when a saved flow opens and blocks in it may compute otherwise without settings they had. */
 export function goneNote(graph: Graph, blocks: BlockDef[]): Said | null {
   const defs = new Map(blocks.map((b) => [b.type, b]));
   const changed = graph.nodes.flatMap((n) => {
     const def = defs.get(n.type);
-    const { had, now } = withoutGone(n, def);
+    const { had } = withoutGone(n, def);
     if (!def || !had) return [];
     // "State space 1" for state_space-1; the id beside the name where somebody gave it one
     const own = n.id.startsWith(`${n.type}-`) ? n.id.slice(n.type.length + 1) : null;
     const block = own === null ? `${def.label} (${n.id})` : /^\d+$/.test(own) ? `${def.label} ${own}` : def.label;
-    return [{ block, had, now }];
+    return [{ block, had }];
   });
   if (!changed.length) return null;
   if (changed.length === 1) return say("simplicial.msg.block-changed", changed[0]!);
-  const each = changed.map((c) => `${c.block} had ${c.had}: ${c.now}`).join("; ");
+  const each = changed.map((c) => `${c.block} had ${c.had}`).join("; ");
   return say("simplicial.msg.blocks-changed", { count: changed.length, blocks: each });
 }

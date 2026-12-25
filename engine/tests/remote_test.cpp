@@ -286,7 +286,7 @@ TEST_CASE("a Julia and a Python station run out of process and leave no runtime 
                                                          env, std::chrono::minutes(10));
       CHECK(refused.exit_code != 0);
       CHECK_THAT(refused.stdout_text + refused.stderr_text,
-                 ContainsSubstring("old: the run's solver integrates it now: delete the word"));
+                 ContainsSubstring("old: invalid graph: the run's solver integrates it now: delete the word"));
 
       // The runtime ends with the station: shutdown, then the container goes (--rm).
       std::smatch found;

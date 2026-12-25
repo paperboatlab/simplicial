@@ -54,7 +54,7 @@ The measured value goes from 0 to 1 at 0.3 s, and the average follows in four st
 ## Block characteristics
 
 - Signals: A list whose length only shows during the run is integrated once each clock step with its input held, which is less exact.
-- Direct feedthrough: except where `den` has the higher degree and no `sample_time` is set
+- Direct feedthrough: except where `den` has the higher degree and, in `z`, no `sample_time` is set
 - Continuous states: As many as the degree of `den`; none in `z`
 
 ## See also

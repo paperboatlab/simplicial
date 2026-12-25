@@ -196,12 +196,11 @@ class Lti : public NumericBlock {
   }
   void outputs_into(std::span<double> out) const override { out[0] = held(); }
 
-  // y = D u + C x without advancing x (an algebraic loop's solver). Not for a sampled z block
-  // or before the first input it starts from: those need the step itself.
+  // y = D u + C x without advancing x (an algebraic loop's solver). Not for a sampled z block: that needs the step
+  // itself. A Derivative starts in the steady state of its first input: before it has one, y is 0 whatever comes in.
   bool outputs_for_into(const Context&, Ports ports) const override {
-    if (sampler_.period > 0 || (from_input_ && !last_)) return false;
-    const double u = ports.in[0];
-    ports.out[0] = held() + (s_domain_ ? D_ : num_[0]) * u;
+    if (sampler_.period > 0) return false;
+    ports.out[0] = from_input_ && !last_ ? 0.0 : held() + (s_domain_ ? D_ : num_[0]) * ports.in[0];
     return true;
   }
 

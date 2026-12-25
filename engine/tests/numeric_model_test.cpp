@@ -339,5 +339,5 @@ TEST_CASE("an object that works in steps runs beside what rk4 integrates; one th
   CHECK(last["steps"] == 100);  // x = x + 1 once each clock step
   CHECK(std::abs(last["area"] - 3) < 1e-12);
   CHECK(run({{"solver", "rk4"}}, last, errors) == "failed");
-  CHECK(errors == "n: invalid graph: n: the run's solver integrates it now: delete the word \"rk4\"\n");
+  CHECK(errors == "n: invalid graph: the run's solver integrates it now: delete the word \"rk4\"\n");
 }

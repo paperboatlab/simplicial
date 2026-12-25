@@ -30,8 +30,6 @@
 #include <string_view>
 #include <vector>
 
-namespace paperboat::toolkit {}  // namespace paperboat::toolkit
-
 namespace paperboat::toolkit::solve {
 
 using State = std::vector<double>;

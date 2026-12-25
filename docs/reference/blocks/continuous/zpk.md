@@ -68,7 +68,7 @@ The push comes at 0.5 s. The platform swings to 1.35 one second later and settle
 | --- | --- |
 | Flows | Signal flows |
 | Signals | Element by element: a vector in gives a vector out. A list whose length only shows during the run is integrated once each clock step with its input held, which is less exact. |
-| Direct feedthrough | Yes, except where there are more poles than zeros and no `sample_time` is set |
+| Direct feedthrough | Yes, except where there are more poles than zeros and, in `z`, no `sample_time` is set |
 | Continuous states | 1 for each pole; none in `z` |
 
 ## See also

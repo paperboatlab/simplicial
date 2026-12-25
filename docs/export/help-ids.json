@@ -836,12 +836,12 @@
     {
       "id": "simplicial.msg.block-changed",
       "kind": "message",
-      "title": "{block} computes otherwise now"
+      "title": "{block} may compute otherwise now"
     },
     {
       "id": "simplicial.msg.blocks-changed",
       "kind": "message",
-      "title": "{count} blocks compute otherwise now"
+      "title": "{count} blocks may compute otherwise now"
     },
     {
       "id": "simplicial.msg.board-unreadable",
