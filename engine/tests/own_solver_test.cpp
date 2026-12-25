@@ -40,10 +40,9 @@ std::vector<double> response(const std::string& type, const json& params, const 
   const auto wire = [&](const char* a, const std::string& out, const char* b, const std::string& in) {
     edges.push_back({{"from", {a, out}}, {"to", {b, in}}});
   };
-  if (def.inputs[0].type == "numbers") {  // State space takes and gives vectors
-    nodes.push_back({{"id", "in"}, {"type", "mux"}, {"params", {{"names", "a"}}}});
+  if (def.outputs[0].type == "numbers") {  // State space: a number for its one input, a list back
     nodes.push_back({{"id", "out"}, {"type", "demux"}, {"params", {{"names", "a"}}}});
-    wire("one", "y", "in", "a"), wire("in", "y", "b", "u"), wire("b", output, "out", "u"), wire("out", "a", "y", "a");
+    wire("one", "y", "b", "u"), wire("b", output, "out", "u"), wire("out", "a", "y", "a");
   } else {
     wire("one", "y", "b", def.inputs[0].id), wire("b", output, "y", "a");
   }

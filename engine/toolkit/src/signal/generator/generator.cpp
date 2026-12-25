@@ -23,8 +23,9 @@ class Expression final : public NumericBlock {
       : f_(text_of(config), names(def, text_of(config))),
         params_(params),
         values_(f_.variables().size(), 0.0),
-        break_at_(over_params(config, "break_at")),
-        break_every_(over_params(config, "break_every")) {}
+        break_at_(over_params(config, corner(config) ? "corner_at" : "break_at")),
+        break_every_(over_params(config, "break_every")),
+        jumps_(!corner(config)) {}
 
   void step_into(const Context& ctx, Ports ports) override {
     if (bound_ != ports_version()) bind();
@@ -33,7 +34,7 @@ class Expression final : public NumericBlock {
     double t = clocked_ ? ctx.t : ports.in[static_cast<std::size_t>(t_at)];
     // at its breaks (a Step's jump, a Square's edge, #126): the value past one a step starts on, and before the
     // one it ends on
-    if (clocked_ && break_at_) t = breaks_.at(t, ctx.minor, [this](double x) { return next_breakpoint(x); });
+    if (clocked_ && break_at_ && jumps_) t = breaks_.at(t, ctx.minor, [this](double x) { return next_breakpoint(x); });
     for (std::size_t i = 0; i < sources_.size(); ++i) {
       const auto& source = sources_[i];
       if (source.kind == Source::Time) values_[i] = t;
@@ -42,8 +43,8 @@ class Expression final : public NumericBlock {
     }
     ports.out[0] = f_(values_);
   }
-  // On the run's clock, its next break: break_at, then every break_every after (none: only the one), where the
-  // run ends a step (#126), as at a Pulse's edge.
+  // On the run's clock, its next break: break_at (corner_at: one f has no jump at), then every break_every after
+  // (none: only the one), where the run ends a step (#126), as at a Pulse's edge.
   double next_breakpoint(double t) const override {
     constexpr double none = std::numeric_limits<double>::infinity();
     if (!clocked_ || !break_at_) return none;
@@ -73,7 +74,9 @@ class Expression final : public NumericBlock {
     auto it = config.find(key);
     return it == config.end() ? "" : it->second;
   }
-  // A break time, an expression over the params (config `break_at`, `break_every`), if the definition has one
+  static bool corner(const Config& config) { return config.contains("corner_at"); }
+  // A break time, an expression over the params (config `break_at`, `corner_at`, `break_every`), if the definition
+  // has one
   static std::optional<toolkit::Expression> over_params(const Config& config, const std::string& key) {
     const auto text = text_of(config, key);
     if (text.empty()) return std::nullopt;
@@ -114,6 +117,7 @@ class Expression final : public NumericBlock {
   Values params_;
   std::vector<double> values_;
   std::optional<toolkit::Expression> break_at_, break_every_;
+  bool jumps_ = true;  // at its breaks; false for a corner, where f(t) itself is right on both sides
   mutable bool breaks_known_ = false;  // break_at_value_ and break_every_value_ are of_params' of them
   mutable double break_at_value_ = 0, break_every_value_ = 0;
   bool clocked_ = true;
@@ -140,7 +144,7 @@ void add_generator(Registry& registry) {
     } catch (const ExpressionError& err) {
       throw ExpressionError("f: " + std::string(err.what()));
     }
-    for (const char* key : {"break_at", "break_every"}) {  // over the params only
+    for (const char* key : {"break_at", "corner_at", "break_every"}) {  // over the params only
       const auto text = Expression::text_of(config, key);
       if (text.empty()) continue;
       auto params = Expression::names(def, text);

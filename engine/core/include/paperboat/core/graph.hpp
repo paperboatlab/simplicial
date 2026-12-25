@@ -79,10 +79,13 @@ struct Node {
   std::uint32_t series = 0;
   std::vector<const toolkit::PortDef*> sources = {};
   // Its sample time in a run, resolved once (Run::sample_times, #126): at the clock's hits only, or at a rate of
-  // its own (rate_period > 0) with the time of its last hit.
+  // its own (rate_period > 0). Its last hit: the time, which hit it was (0, 1, …) and the run's step that took it.
   bool on_clock = false;
   double rate_period = 0, rate_offset = 0;
-  std::optional<double> last_hit = {};
+  std::optional<double> last_hit = {}, last_hit_index = {};
+  std::uint64_t last_hit_step = 0;
+  bool holds = false;  // in the pass that runs now, it isn't its turn
+  bool steps_itself = false;  // it is linked to a station object that the run doesn't integrate
   // numeric_of's cache: the block it looked at, and that block as a NumericBlock (null: not one)
   const toolkit::Block* numeric_for = nullptr;
   toolkit::NumericBlock* numeric = nullptr;
