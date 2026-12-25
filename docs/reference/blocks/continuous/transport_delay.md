@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.transport-delay"]
+---
+
 # Transport delay
 
 Hold a signal back for a fixed time.

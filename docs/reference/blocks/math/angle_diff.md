@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.angle-diff"]
+---
+
 # Angle Diff
 
 Get the shortest turn between two angles.

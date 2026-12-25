@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.lamp"]
+---
+
 # Lamp
 
 Light up when a value passes a limit.

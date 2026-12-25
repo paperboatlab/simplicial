@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.variable"]
+---
+
 # Variable
 
 Give the value of a variable.

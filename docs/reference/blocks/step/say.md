@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.say"]
+---
+
 # Say
 
 Write a line to the Console as a path passes.

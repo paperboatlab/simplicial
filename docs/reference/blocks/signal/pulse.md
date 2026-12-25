@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.pulse"]
+---
+
 # Pulse
 
 Switch on for a part of each period.

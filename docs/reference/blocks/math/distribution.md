@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.distribution"]
+---
+
 # Distribution
 
 Get the density, the probability or the quantile of a random value.

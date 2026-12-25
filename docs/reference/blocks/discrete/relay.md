@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.relay"]
+---
+
 # Relay
 
 Switch on at one level and off at another.

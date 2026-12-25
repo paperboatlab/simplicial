@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.while"]
+---
+
 # While
 
 Send a path round a loop while a condition holds.

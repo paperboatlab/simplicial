@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.wait"]
+---
+
 # Wait
 
 Hold a path for some seconds.

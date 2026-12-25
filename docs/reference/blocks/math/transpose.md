@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.transpose"]
+---
+
 # Transpose
 
 Swap the rows and the columns of a matrix.

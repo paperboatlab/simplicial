@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.from-series"]
+---
+
 # From series
 
 Play a recorded signal back.

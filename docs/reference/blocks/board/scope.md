@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.scope"]
+---
+
 # Scope
 
 Compare signals over time, with axes, zoom and cursors.

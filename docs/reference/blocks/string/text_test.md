@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.text-test"]
+---
+
 # Text Test
 
 Test whether a text contains another one.

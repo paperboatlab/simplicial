@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.boolean"]
+---
+
 # Boolean
 
 Give on or off, as 1 or 0.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.absolute"]
+---
+
 # Absolute
 
 Get the size of a number, without its sign.

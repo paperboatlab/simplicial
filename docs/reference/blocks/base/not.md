@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.not"]
+---
+
 # Not
 
 Turn a condition round.

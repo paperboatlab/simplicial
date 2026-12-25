@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.ramp"]
+---
+
 # Ramp
 
 Rise steadily from a time on.

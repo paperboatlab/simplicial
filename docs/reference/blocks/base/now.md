@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.now"]
+---
+
 # Now
 
 Give the time of the run, in milliseconds.

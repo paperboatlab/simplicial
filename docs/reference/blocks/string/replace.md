@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.replace"]
+---
+
 # Replace
 
 Replace a word or a sign in a text.

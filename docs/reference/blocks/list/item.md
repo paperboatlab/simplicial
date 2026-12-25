@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.item"]
+---
+
 # Item
 
 Take one item out of a list.

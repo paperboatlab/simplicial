@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.graph"]
+---
+
 # Graph
 
 Plot a signal over time.

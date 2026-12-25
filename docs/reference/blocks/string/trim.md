@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.trim"]
+---
+
 # Trim
 
 Take the spaces off the ends of a text.

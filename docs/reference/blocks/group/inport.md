@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.inport"]
+---
+
 # In
 
 Give a subsystem an input.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.random-number"]
+---
+
 # Random Number
 
 Give a random number between two limits.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.to-number"]
+---
+
 # To Number
 
 Read a number out of a text.

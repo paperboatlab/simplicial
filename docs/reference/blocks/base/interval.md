@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.interval"]
+---
+
 # Interval
 
 Give a short pulse again and again.

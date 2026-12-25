@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.view3d"]
+---
+
 # 3D view
 
 Show the station's scene on the Board.

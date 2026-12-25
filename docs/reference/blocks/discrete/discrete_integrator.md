@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.discrete-integrator"]
+---
+
 # Discrete integrator
 
 Add up samples over time.

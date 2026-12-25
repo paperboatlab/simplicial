@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.size"]
+---
+
 # Size
 
 Get the number of rows and columns of a matrix.

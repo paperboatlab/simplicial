@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.random-boolean"]
+---
+
 # Random Boolean
 
 Give 1 or 0 by chance.

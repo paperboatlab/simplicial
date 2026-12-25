@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.unit-delay"]
+---
+
 # Unit delay
 
 Give the sample before.

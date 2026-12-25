@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.join"]
+---
+
 # Join
 
 Wait for several paths, then go on as one.

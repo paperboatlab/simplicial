@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.map-range"]
+---
+
 # Map Range
 
 Turn a number from one range into another.

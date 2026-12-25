@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.derivative"]
+---
+
 # Derivative
 
 Get the rate of change of a signal.

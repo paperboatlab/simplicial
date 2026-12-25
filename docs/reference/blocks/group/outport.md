@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.outport"]
+---
+
 # Out
 
 Give a subsystem an output.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.square"]
+---
+
 # Square
 
 Change back and forth between two values.

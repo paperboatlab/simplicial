@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.text"]
+---
+
 # Text
 
 Give a piece of text you set.

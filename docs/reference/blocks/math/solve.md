@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.solve"]
+---
+
 # Solve
 
 Solve a system of linear equations.

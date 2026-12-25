@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.length"]
+---
+
 # Length
 
 Count the letters of a text.

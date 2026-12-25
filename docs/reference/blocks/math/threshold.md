@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.threshold"]
+---
+
 # Threshold
 
 Tell when a signal is above a level.

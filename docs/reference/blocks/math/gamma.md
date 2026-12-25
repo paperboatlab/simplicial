@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.gamma"]
+---
+
 # Gamma
 
 Get the gamma function of a number, its logarithm or its digamma.

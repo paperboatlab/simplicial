@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.fft"]
+---
+
 # FFT
 
 Find the frequencies in a signal.

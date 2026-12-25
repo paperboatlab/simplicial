@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.range"]
+---
+
 # Range
 
 Make a list of evenly spaced numbers between two ends.

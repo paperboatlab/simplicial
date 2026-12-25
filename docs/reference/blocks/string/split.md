@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.split"]
+---
+
 # Split
 
 Take a text apart at a sign.

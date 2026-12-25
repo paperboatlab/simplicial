@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.ease"]
+---
+
 # Ease
 
 Make a movement start and end gently.

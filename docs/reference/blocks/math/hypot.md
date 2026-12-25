@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.hypot"]
+---
+
 # Hypot
 
 Get the length of the long side from the two short ones.

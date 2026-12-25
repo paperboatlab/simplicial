@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.identity"]
+---
+
 # Identity
 
 Make an identity matrix.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.gain"]
+---
+
 # Gain
 
 Multiply a signal by a number.

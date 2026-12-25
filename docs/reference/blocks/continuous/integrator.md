@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.integrator"]
+---
+
 # Integrator
 
 Add up a signal over time.

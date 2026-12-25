@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.constant"]
+---
+
 # Number
 
 Give a number you set.

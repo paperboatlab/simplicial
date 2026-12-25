@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.zoh"]
+---
+
 # Zero-order hold
 
 Take samples of a signal and hold each until the next.

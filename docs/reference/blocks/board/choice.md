@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.choice"]
+---
+
 # Choice
 
 Pick one of several options by hand during a run.

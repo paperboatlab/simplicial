@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.coordinates"]
+---
+
 # Coordinates
 
 Take points apart into lists of coordinates.

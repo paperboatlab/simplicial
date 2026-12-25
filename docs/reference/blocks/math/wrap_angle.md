@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.wrap-angle"]
+---
+
 # Wrap Angle
 
 Bring an angle back into one turn.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.rad-to-deg"]
+---
+
 # Rad to Deg
 
 Turn an angle from radians into degrees.

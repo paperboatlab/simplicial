@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.to-text"]
+---
+
 # To Text
 
 Write a value as text.
