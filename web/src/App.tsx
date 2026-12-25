@@ -106,7 +106,7 @@ import {
   type FlowItem,
 } from "./stationPage.ts";
 import { importedWhere, readPicked, stationInHub, stationWords, type Picked } from "./importFlow.ts";
-import { bindable, liveOf, renamedIn } from "./variableEdits.ts";
+import { bindable, liveOf, renamedIn, variableLock } from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
 import { StationPanel, useStationView } from "./station/StationPanel.tsx";
 import {
@@ -623,6 +623,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   });
   const { live: liveFlow } = sharing;
   const lock = editReason || liveFlow?.lock || (autoJoin && !liveFlow ? "Joining the live flow" : "");
+  // the Variables card waits for your run (a tunable one's value still changes), and takes nothing in an example
+  const varsLocked = starting || WITHOUT || example;
+  const varsReadOnly = example ? READ_ONLY : liveFlow?.lock || undefined;
   useCanvasSync(state, nodes, edges, setNodes, setEdges, fitFlow, !!liveFlow);
   // an edit of yours while another person's run goes is for the next one: said once for each run
   const theirs = running && someoneElses(going, state.person) ? going! : undefined;
@@ -2454,6 +2457,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                                 whyNot={whyNot}
                                 start={runWith}
                                 lock={lock}
+                                variableLock={(v) => variableLock(v, varsLocked, varsReadOnly)}
                                 readOnly={example ? READ_ONLY : ""}
                                 setNodes={setNodes}
                                 onClose={() => setTuneOf(null)}
@@ -2523,8 +2527,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 list={state.variables}
                 values={state.varValues}
                 error={state.varError}
-                locked={starting || WITHOUT || example}
-                readOnly={example ? READ_ONLY : liveFlow?.lock || undefined}
+                locked={varsLocked}
+                readOnly={varsReadOnly}
                 onHover={setHoverVar}
                 ledTo={ledTo}
                 onLeave={() => setLedTo(null)}

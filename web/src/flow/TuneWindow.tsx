@@ -20,7 +20,7 @@ import {
 import { HELP } from "../docs.ts";
 import { linkedLock } from "../locks.ts";
 import { say } from "../messages.ts";
-import type { ClientMsg, FlowType, Graph, Measure, ServerMsg, TunedLoop, Variables } from "../protocol.ts";
+import type { ClientMsg, FlowType, Graph, Measure, ServerMsg, TunedLoop, Variable, Variables } from "../protocol.ts";
 import { runTakes } from "../runNotch.ts";
 import { toGraph } from "./flowGraph.ts";
 import type { FlowNode, Wire } from "./flowModel.ts";
@@ -72,8 +72,10 @@ type Props = {
   whyNot: string;
   /** Start a run that measures. */
   start: (measure: Measure) => void;
-  /** Why the flow can't be edited now; "" while it can. A variable can be all the same. */
+  /** Why the flow can't be edited now; "" while it can. A variable can be all the same: */
   lock: string;
+  /** why the Variables card doesn't take a change of this one now, or "". */
+  variableLock: (v: Variable) => string;
   /** Why nothing here can ever be written (an example): there is no Apply. */
   readOnly: string;
   setNodes: Dispatch<SetStateAction<FlowNode[]>>;
@@ -228,6 +230,9 @@ export function TuneWindow(p: Props) {
   const givers = [...new Set(wires.map((e) => e.source))].join(", ");
   const list = s.tuned && s.answer && !givers ? writes(nodes, variables, id, s.answer.now?.gains, s.tuned.gains) : [];
   const editsFlow = list.some((w) => w.kept.at !== "variable");
+  const held = list.flatMap(({ kept }) =>
+    kept.at === "variable" ? variables.filter((v) => v.name === kept.name).map(p.variableLock) : [],
+  );
   const whyNot = !list.length
     ? "These are the gains it has"
     : (editsFlow &&
@@ -236,6 +241,7 @@ export function TuneWindow(p: Props) {
             nodes,
             list.map(({ kept }) => (kept.at === "mask" ? kept.group : kept.at === "param" ? id : "")),
           ))) ||
+      held.find(Boolean) ||
       "";
   const apply = () => {
     const next = written(nodes, variables, id, list);

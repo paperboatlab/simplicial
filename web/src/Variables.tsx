@@ -21,7 +21,7 @@ import {
 import { badName, emptyOf } from "@paperboatlab/ui/canvas";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Variable, Variables as List } from "./protocol.ts";
-import { liveRows, newVariable, sourceLabel, withVariable } from "./variableEdits.ts";
+import { liveRows, newVariable, sourceLabel, variableLock, withVariable } from "./variableEdits.ts";
 import { HELP } from "./docs.ts";
 import { PAGES_MIN, VARS_W } from "./windowLayout.ts";
 
@@ -102,7 +102,7 @@ export function Variables({
     document.addEventListener("click", away, true);
     return () => document.removeEventListener("click", away, true);
   }, [ledTo]);
-  const fixed = (v: Variable) => !!readOnly || (locked && !v.tunable);
+  const fixed = (v: Variable) => !!variableLock(v, locked, readOnly);
   const groups = new Map<string, List>();
   for (const v of list) groups.set(v.group ?? "", [...(groups.get(v.group ?? "") ?? []), v]);
   const add = () => {
@@ -168,7 +168,7 @@ export function Variables({
                     selected={ledTo?.name === v.name}
                     open={open === v.name}
                     off={fixed(v)}
-                    why={readOnly || (fixed(v) ? "Not tunable: it changes after the run" : v.note)}
+                    why={variableLock(v, locked, readOnly) || v.note}
                     error={error?.at === v.name ? error.text : undefined}
                     onOpen={() => setOpen(open === v.name ? null : v.name)}
                     onDismiss={() => setOpen(null)}

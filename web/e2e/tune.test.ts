@@ -293,6 +293,31 @@ test("during a run Measure swings in that run, and Stop ends only the swing", {
   await waitFor("the run going on", async () => Number.parseFloat(await time()) > then + 1);
 });
 
+test("while your run goes, Apply refuses what the Variables card refuses, in its words", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a } = await opened(
+    t,
+    flow(motor({ kp: { var: "stiff" }, ki: { var: "quick" } }), LOOP, {
+      variables: [
+        { name: "stiff", type: "number", value: 0.4, tunable: true, min: 0, max: 40 },
+        { name: "quick", type: "number", value: 0.8 },
+      ],
+      run: { duration: 600, speed: 1 },
+    }),
+  );
+  const running = a.locator(".run-status.status-running");
+  await a.keyboard.press(shortcut("r"));
+  await running.waitFor();
+  await fromBar(a);
+  await slider(a, "Speed").focus();
+  for (let i = 0; i < 25; i++) await a.keyboard.press("ArrowLeft");
+  await waitFor("other gains", async () => /kp.*→.*\nki.*→/.test(await gains(a)));
+  assert.ok(await apply(a).isDisabled());
+  assert.equal(await apply(a).getAttribute("title"), "Not tunable: it changes after the run");
+});
+
 test("in a shared flow Apply reaches the others, whose own window follows", {
   skip: missing,
   timeout: 120_000,
