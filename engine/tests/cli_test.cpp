@@ -626,6 +626,43 @@ TEST_CASE("simplicial check takes a descriptor entry that uses a block or an obj
   fs::remove_all(root, ec);
 }
 
+TEST_CASE("simplicial check refuses a toolkit that station.toml names and Paperboat doesn't know") {
+  const fs::path dir = fs::temp_directory_path() / "pb_test_check_unknown_toolkit";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  const fs::path root = dir / "root", station = dir / "station";
+  fs::create_directories(station, ec);
+  fs::create_directories(root / "engine" / "toolkit", ec);
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(station / "descriptor.toml") << "domain = \"furuta\"\nimport = [\"math\"]\n";
+  std::ofstream(station / "station.py") << "# never run: --fast starts nothing\n";
+  std::ofstream(station / "main.cpp") << "// never built: --fast starts nothing\n";
+  std::ofstream(station / "CMakeLists.txt") << "";
+  const fs::path paperboat = stand_in::paperboat(dir, "[[toolkits]]\nname = \"opencv\"\n");
+  const auto check = [&](const std::string& language, const std::string& toolkit) {
+    std::ofstream(station / "station.toml") << "[station]\nformat = 0\nname = \"furuta\"\nlanguage = \"" + language +
+                                                   "\"\nrun = \"station.py\"\n" + "toolkits = [\"" + toolkit + "\"]\n";
+    const auto r = core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "check", station.string(), "--fast"}, station,
+                                                 {{"PAPERBOAT_HOME", (dir / "home").string()},
+                                                  {"PAPERBOAT_BIN", paperboat.string()},
+                                                  {"PAPERBOAT_ROOT", root.string()}},
+                                                 std::chrono::seconds(30));
+    return std::pair{r.ok(), r.stdout_text + r.stderr_text};
+  };
+  // a C++ station's toolkits come from Paperboat's build image, so none is looked for here, but the image has no typo
+  for (const std::string language : {"python", "cpp"}) {
+    const auto [ok, said] = check(language, "opnecv");
+    INFO(language << ": " << said);
+    CHECK_FALSE(ok);
+    CHECK_THAT(said, ContainsSubstring("names the toolkit opnecv, which Paperboat doesn't know"));
+  }
+  const auto [ok, said] = check("python", "opencv");
+  INFO(said);
+  CHECK_FALSE(ok);
+  CHECK_THAT(said, ContainsSubstring("missing required toolkit: opencv"));
+  fs::remove_all(dir, ec);
+}
+
 TEST_CASE("a Mac's python3 that is Apple's stub is not run, and is missing when xcode-select -p fails") {
   const fs::path tmp_dir = fs::temp_directory_path() / "pb_test_apple_python_stub";
   std::error_code ec;
