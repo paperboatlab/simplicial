@@ -285,14 +285,18 @@ json resolve_graph(const json& graph, const Catalog& catalog, const Variables& v
     const auto* entry = n.contains("type") ? catalog.find(n["type"].get<std::string>()) : nullptr;
     if (!entry) continue;  // an unknown type: the graph's own check reports it
     const auto id = n.value("id", std::string{});
-    const auto params = in_form(entry->def, form_of(entry->def, n["params"])).params;
-    for (auto& [param, value] : n["params"].items()) {
-      if (!is_reference(value)) continue;
-      auto def = std::ranges::find(params, param, &ParamDef::id);
+    const auto resolve = [&](const std::vector<ParamDef>& params, const std::string& param, json& value) {
+      if (!is_reference(value)) return;
+      const auto def = std::ranges::find(params, param, &ParamDef::id);
       if (def == params.end())
         throw VariableError(id, id + " (" + entry->def.type + ") has no param \"" + param + "\"");
       value = vars.value_for(value, *def, id);
-    }
+    };
+    auto& given = n["params"];
+    // the form first: it says which settings there are
+    if (const auto form = given.find("form"); form != given.end()) resolve(entry->def.params, "form", *form);
+    const auto params = in_form(entry->def, form_of(entry->def, given)).params;
+    for (auto& [param, value] : given.items()) resolve(params, param, value);
   }
   return out;
 }
