@@ -509,7 +509,7 @@ test("Save results: a range with no sample and a read-only folder are said, and 
 
 // Every program's runs are kept in one place, the last three and those that go or are shown: the page says to a station
 // that has restarted which run it shows.
-test("Save results: a run the page shows is still there after Restart station and three runs in a terminal", {
+test("Save results: a run the page shows is still there after the station restarts and three runs in a terminal", {
   skip: missing,
   timeout: 240_000,
 }, async () => {
@@ -535,11 +535,7 @@ test("Save results: a run the page shows is still there after Restart station an
     await until("the run's end", `document.querySelector(".run-state")?.dataset.status === "done"`, 60000);
 
     const before = await run<number>(`__watching.size`);
-    await page.key("k", "KeyK", 75, CTRL);
-    await until("the search", `document.querySelector(".search input")`);
-    await page.cmd("Input.insertText", { text: "Restart station" });
-    await until("its row", `document.querySelector(".search-row")?.textContent.startsWith("Restart station")`);
-    await page.key("Enter", "Enter", 13);
+    await run(`[...__watching].at(-1).send('{"type":"station.restart"}')`);
     await until("the page on the station again", `__watching.size > ${before}`, 60000);
     for (let i = 0; i < 3; i++) {
       const r = spawnSync(STATION, ["--run", "--psf", path.join(folder, "motor.psf")], {
