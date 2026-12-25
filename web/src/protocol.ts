@@ -959,10 +959,12 @@ export type ServerMsg =
     integrated?: "none" | "clock" | "solver";
     /** Why a failed run failed, when its host knows better than any block (paperboat#301): Paperboat's station host says so when a station's module ran out of its memory or stopped. The run notch shows it. Absent: the run's logs say why. */
     error?: string;
-    /** Where the engine kept the run's results, every sample (simplicial#465), for Save results… (simplicial#466). Absent: they weren't kept. */
+    /** Where the run's results are kept, every sample (simplicial#465), for Save results… (simplicial#466). Absent: they weren't kept. */
     results?: {
-      /** The results' name in the engine's cache: what POST /__paperboat/results/save takes as `run`. */
+      /** Whose kept runs they are among, as Paperboat's results service names them: simplicial, and in a shared hub simplicial-<the share's name>. */
       spool: string;
+      /** Their name there: with spool, the source of the service's subset (Save results…), and what flow.watch says is shown. */
+      run: string;
       /** The run is covered by the bit-identity guarantee (a station's module, nothing live fed it). */
       guaranteed: boolean;
       /** Its tables: one per time base. */
@@ -1195,7 +1197,7 @@ export type ClientMsg =
     flow: string;
     /** The same flow by another name (Save, Save as): this connection's run goes with it. */
     renamed?: boolean;
-    /** The run that the page shows of this flow, by its results' name (run.finished's results.spool): they are kept as long as it says so. */
+    /** The run that the page shows of this flow, by its results' name (run.finished's results.run): they are kept as long as it says so. */
     results?: string;
   }
   | {

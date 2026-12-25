@@ -56,7 +56,7 @@ With nothing discrete, the run's steps are the solver's (up to **Max step**; 0 i
 
 ### Run results
 
-**Every run keeps its results** (from 0.5.0). As a run goes, the engine writes its results file (`.pbr`, Paperboat's results format) into its cache, `<PAPERBOAT_HOME>/cache/simplicial/runs/`, and keeps the last three runs there; a new run takes the place of the oldest. The file is the folder form while it is written and after (unzipped: each part a plain-text file you can open), so a run that stops on a crash leaves a file that reads up to where it stopped.
+**Every run keeps its results** (from 0.5.0). As a run goes, Simplicial writes its results file (`.pbr`, Paperboat's results format) into Paperboat's cache, `<PAPERBOAT_HOME>/cache/pbr/spool/simplicial/`, and keeps the last three runs there; a new run takes the place of the oldest. The file is the folder form while it is written and after (unzipped: each part a plain-text file you can open), so a run that stops on a crash leaves a file that reads up to where it stopped.
 
 What it holds is every sample the Scopes, Graphs and instruments took, nothing thinned (the Board draws fewer points than it is given; the file keeps them all), one table a time base: the inputs sampled together share a table, `t` first, then a column each (a vector a column per component, `pos[1]`, `pos[2]`…). Beside the tables, what made the run, as much as there is:
 

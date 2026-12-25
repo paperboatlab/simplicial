@@ -2,13 +2,11 @@
 // a write that fails says why in the catalogue's words (#574).
 #pragma once
 
-#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <system_error>
 
 #include "paperboat/core/said.hpp"
-#include "paperboat/files/files.hpp"
 
 namespace paperboat::core {
 
@@ -19,11 +17,6 @@ bool read_only(const std::filesystem::path& file);
 /** `made`, which is to take `file`'s place, gets `file`'s mode; with no file there it keeps a new file's. A disk
  *  without modes keeps none. */
 void keep_mode(const std::filesystem::path& file, const std::filesystem::path& made);
-
-/** What stops a write of `bytes` to `file`: the system's answer to a small file made beside it (and removed), or no
- *  space left when that fits and `bytes` don't. None when neither says. Asked after a write failed: what wrote it (a
- *  stream, the results format's library) keeps no reason. Ask before removing the half file, which is what fills a disk. */
-std::error_code why_not_written(const files::Beneath& file, std::uintmax_t bytes);
 
 /** Makes `folder` and those above it. A file where one of them should be is "not a directory" on every system: libc++
  *  (macOS) says "file exists" for the last one, libstdc++ "not a directory". */

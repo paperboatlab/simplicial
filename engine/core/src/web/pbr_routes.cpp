@@ -16,6 +16,7 @@
 
 #include "paperboat/core/examples.hpp"
 #include "paperboat/core/remote.hpp"
+#include "paperboat/core/results.hpp"
 #include "paperboat/toolkit/platform.hpp"
 
 namespace paperboat::core::web {
@@ -44,6 +45,17 @@ std::optional<pbr::Relay::Open> opened(const std::string& guest_of) {
   return open;
 }
 
+// What a relay may do: beside the folder that is open, Save results… reads a run that Simplicial keeps. A guest saves only
+// runs of the share, by the name run.finished gave them; with no folder of its own a share's runs are the host's too,
+// and they reach none.
+pbr::Relay::Options options_of(const std::string& guest_of) {
+  pbr::Relay::Options options;
+  options.open = [guest_of] { return opened(guest_of); };
+  if (guest_of.empty() || !share_home().empty()) options.spool = results_spool();
+  options.runs_by_name = !guest_of.empty();
+  return options;
+}
+
 // The relay of this computer's page, and one for the guests of each hub: another right on the same folder is another
 // root of the service's.
 class Relays {
@@ -53,7 +65,7 @@ class Relays {
     auto& relay = relays_[guest_of];
     if (!relay)
       relay = std::make_unique<pbr::Relay>(pbr::Client(platform::runtime_dir() / "pbr.sock", start_paperboatd),
-                                           pbr::Relay::Options{.open = [guest_of] { return opened(guest_of); }});
+                                           options_of(guest_of));
     return *relay;
   }
 

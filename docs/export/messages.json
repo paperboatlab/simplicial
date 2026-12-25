@@ -1189,30 +1189,22 @@
       "fix": "Make room, or check the permissions of the folder and its trash, then try again."
     },
     {
-      "id": "simplicial.msg.not-a-results-file",
-      "level": "error",
-      "from": "server",
-      "title": "not a .pbr in the hub or folder",
-      "meaning": "Save results writes a results file (.pbr) into the hub or folder this window has open.",
-      "fix": "Give a name ending in .pbr, in this hub or folder."
-    },
-    {
       "id": "simplicial.msg.results-gone",
       "level": "error",
-      "from": "server",
+      "from": "page",
       "title": "this run's results aren't kept any more",
-      "meaning": "The engine keeps the results of the last three runs, every sample of them; this one has gone, or it wasn't kept.",
+      "meaning": "Simplicial keeps the results of the last three runs, every sample of them; this one has gone, or it wasn't kept.",
       "fix": "Run the flow again, then Save results…."
     },
     {
       "id": "simplicial.msg.results-exists",
       "level": "error",
-      "from": "server",
+      "from": "page",
       "title": "{name} already exists",
       "params": {
         "name": "the file's name"
       },
-      "meaning": "Save results never writes over a file unasked: the engine answers that the name is taken and writes nothing, and the page asks whether to replace it.",
+      "meaning": "Save results never writes over a file unasked: while the name is taken nothing is written, and the page asks whether to replace the file.",
       "fix": "Replace the file when asked, or give another name."
     },
     {
@@ -1240,7 +1232,7 @@
     {
       "id": "simplicial.msg.results-no-samples",
       "level": "error",
-      "from": "server",
+      "from": "page",
       "title": "No samples between {from} and {to} s",
       "params": {
         "from": "the range's start",

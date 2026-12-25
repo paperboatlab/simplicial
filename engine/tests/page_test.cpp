@@ -243,7 +243,7 @@ TEST_CASE("interactive and headless Page runs persist host-reported data sources
         .file = home / name, .bytes = bytes.size(), .sha256 = "sha256:" + pbr::sha256_hex(bytes)};
   };
   const auto result_for = [&](const std::string& path) {
-    const auto spool = home / "cache" / "simplicial" / "runs";
+    const auto spool = home / "cache" / "pbr" / "spool" / "simplicial";
     if (!std::filesystem::is_directory(spool)) return std::filesystem::path();
     for (const auto& entry : std::filesystem::directory_iterator(spool)) {
       if (!entry.path().filename().string().ends_with(".pbr")) continue;

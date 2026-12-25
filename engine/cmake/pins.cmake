@@ -20,9 +20,9 @@ set(PIN_EIGEN_SHA256 e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669
 set(PIN_POCKETFFT_URL https://raw.githubusercontent.com/mreineck/pocketfft/4d865cba24359b05b37da4e75aee24498c3b78e7/pocketfft_hdronly.h)
 set(PIN_POCKETFFT_SHA256 518a95c552aeaee352aa30122137cd9e135d23c91e2863d9272aaa758744c86d)
 # paperboat at the commit the engine builds the .pbr library and the trash from (its src/pbr and src/trash)
-set(PAPERBOAT_PBR_COMMIT 632d869d5ffb4daef37497966c2dd0302737b7e4)
+set(PAPERBOAT_PBR_COMMIT 903cec7fe5468db606b53b7ca61911b8b34f1ac0)
 set(PIN_PAPERBOAT_URL https://github.com/paperboatlab/paperboat/archive/${PAPERBOAT_PBR_COMMIT}.tar.gz)
-set(PIN_PAPERBOAT_SHA256 35aad10eb6133398128666ad20af18f9806ac287d303ffbf1a6de6228120f06e)
+set(PIN_PAPERBOAT_SHA256 82a5a3ddb3f53db641c0aecc508e0df5e3e77d5afd2aefe85fb405d3e01ada34)
 # miniz, as that commit's src/pbr pins it
 set(PIN_MINIZ_URL https://github.com/richgel999/miniz/releases/download/3.1.1/miniz-3.1.1.zip)
 set(PIN_MINIZ_SHA256 cb28402bb2af93bdc331b60d16807e89727d1712a2d0a7ba0cac79a3e406fe40)

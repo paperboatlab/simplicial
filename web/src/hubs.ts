@@ -25,8 +25,9 @@ import type { Need } from "./needs.ts";
 import type { MakeDry as Dry } from "@paperboatlab/ui/packages";
 import type { ShelfPss } from "./flow/librarySearch.ts";
 import { docsUrl } from "./docs.ts";
-import { messageSpec } from "./messages.ts";
+import { messageSpec, say } from "./messages.ts";
 import type { PresenceResponse } from "./presence.ts";
+import { type KeptRun, type ResultsChoice, writeResults } from "./saveResults.ts";
 import { parseStartedStation, sharedStationStartUrl, type StartedStation, type Waiting } from "./stationRouting.ts";
 
 export { parseFlow };
@@ -277,10 +278,13 @@ export const writeShot = async (r: Root, path: string, data: Blob) =>
     headers: { "X-Paperboat-Page": "1" },
     body: data,
   }));
-/** Save results… (simplicial#466): the engine writes a run's results, as it kept them, at `path` in the hub or folder
- *  (POST /__paperboat/results/save, hub_routes.cpp). The body is saveResults.ts' `saveBody`. */
-export const saveResults = async (r: Root, path: string, body: unknown) =>
-  void (await ask(`/__paperboat/results/save${q(r, path)}`, page(body)));
+/** Save results… (simplicial#466): a run's results, as they were kept, written into the hub or folder this window shows,
+ *  which must be the one its server has open: the service writes there and nowhere else. */
+export async function saveResults(r: Root, run: KeptRun, choice: ResultsChoice, replace: boolean) {
+  if (!GUEST && !sameRoot(rootOf((await getWorkspace()).workspace), r))
+    throw new Error(say("simplicial.msg.not-this-folder").title);
+  await writeResults(resultsService, run, choice, replace);
+}
 /** The apps, their installation status and the types each opens (`paperboat app list`, apps.toml `opens`); none without the CLI. */
 export async function listApps(): Promise<AppEntry[]> {
   try {
