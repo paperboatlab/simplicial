@@ -149,6 +149,17 @@ TEST_CASE("board switch supports toggle and momentary modes") {
   CHECK(get_or(mom_sw->step(ctx_mom, {}), "y") == 0.0);
 }
 
+TEST_CASE("a momentary board switch that nobody holds is off from the first step, whatever its initial") {
+  const Template* t = builtins().find("board/switch");
+  REQUIRE(t != nullptr);
+  auto sw = t->make({{"initial", 1.0}}, {{"mode", "momentary"}});
+  KeySet keys;
+  Context ctx{.t = 0.0, .dt = 0.01, .keys_down = &keys, .node = "sw1"};
+  CHECK(get_or(sw->step(ctx, {}), "y") == 0.0);
+  keys.insert("sw1");
+  CHECK(get_or(sw->step(ctx, {}), "y") == 1.0);
+}
+
 TEST_CASE("board switch also answers its node id when a key is set") {
   const Template* t = builtins().find("board/switch");
   REQUIRE(t != nullptr);
