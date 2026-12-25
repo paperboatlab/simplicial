@@ -1,7 +1,7 @@
 // End to end (paperboat#259, P7, #282): Make a package from these…. In Show files, Ctrl click two .pss files, then the
 // menu on one of them offers Make a package from these… with "2 files"; the kit's dialog shows each file and what takes
 // it (`package make --dry-run`), what it becomes (mytools/level-controller, mytools/tank) and what it needs (the files'
-// own toolkits, which the package says as well: `--needs`). A name you have a package of already is warned of (the dry run's `installed`), and Add files… lists the folder's
+// own toolkits, which the package says as well: `--needs`), with Paperboat's words on one that is in no package. A name you have a package of already is warned of (the dry run's `installed`), and Add files… lists the folder's
 // other files something takes, unticked. A folder of that name in the place chosen is warned of too, said from ~, and
 // Make is off. Make package runs `package make`, then `package install --from` it, and one toast says how it went. The
 // real engine and page in a headless Chromium over CDP; a stand-in CLI. `npm run e2e` (SIMPLICIAL_BUILD=<engine build>).
@@ -55,7 +55,8 @@ else if (w === "package make") {
   if (a.includes("--dry-run")) console.log(JSON.stringify({ name: a[2], folder: a[a.indexOf("--to") + 1] + "/" + a[2], there: a[2] === "old-tools",
     files: a.slice(3).filter((x) => x.startsWith("/")).map((f) => ({ file: f, ...takes(f) })),
     addons: files.length ? [{ kind: "subsystem-library", name: a[2], files }] : [],
-    installed: a[2] === "control" ? { name: "control", version: "1.2.0", source: "index:paperboat-index", hub: null } : null }));
+    installed: a[2] === "control" ? { name: "control", version: "1.2.0", source: "index:paperboat-index", hub: null } : null,
+    unpackaged: a.includes("--needs") ? [{ kind: "toolkit", name: "lab-blocks", why: a[2] + " needs toolkit lab-blocks" }] : [] }));
   else console.log(JSON.stringify({ name: a[2], version: "0.2.0", folder: ${JSON.stringify(path.join(out, "mytools"))}, files: files.length, hub: null }));
 } else if (w === "package install") {   // its --json answer, pretty-printed: what it put in, which the toast says
   console.error("installing mytools 0.2.0");
@@ -156,7 +157,10 @@ else process.exit(1);
     assert.equal(await run<boolean>(`${make}.disabled`), true);
     await run(`${name}.select()`);
     await cmd("Input.insertText", { text: "mytools" });
-    await until("no warning", `!document.querySelector(".make-package .make-taken")`);
+    await until(
+      "only what is in no package",
+      `[...document.querySelectorAll(".make-package .make-taken")].map((t) => t.textContent).join() === "mytools needs toolkit lab-blocks"`,
+    );
 
     // Add files…: the folder's other files something takes (fit.jl), unticked; notes.txt nothing takes, so not listed
     await mouse(
