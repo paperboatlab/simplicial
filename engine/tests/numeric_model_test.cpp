@@ -95,13 +95,14 @@ struct PushedNumbers final : tk::NumericModel {
   double e, stop;
 };
 
+struct Seen {
+  int calls = 0, narrow = 0;  // how often it was called, and with fewer numbers than it has
+  double first = 0, rest = 0;  // the sums of what it read
+};
+
 // Forty inputs and two outputs, all read and written in every call, and what it found there (#864).
 struct Wide final : tk::NumericModel {
   static constexpr std::size_t kInputs = 40;
-  struct Seen {
-    int calls = 0, narrow = 0;  // how often it was called, and with fewer numbers than it has
-    double first = 0, rest = 0;  // the sums of what it read
-  };
   static inline Seen seen = {};
   explicit Wide(const tk::Values& p) : NumericModel({0.0}, tk::get_text(p, "solver", "auto")) {}
   static double sum(std::span<const double> u) {
@@ -137,7 +138,7 @@ tk::ObjectDef wide() {
                            .kind = tk::Kind::Source,
                            .inputs = inputs,
                            .outputs = {{"y"}, {"seven"}},
-                           .params = {{.id = "form", .type = "enum", .options = {"all", "one"}, .default_text = "all"}},
+                           .params = {{.id = "form", .type = "enum", .default_text = "all", .options = {"all", "one"}}},
                            .forms = {{.name = "all", .inputs = inputs, .outputs = {{"y"}, {"seven"}}},
                                      {.name = "one", .inputs = {{"u0"}}, .outputs = {{"y"}}}}}};
 }
