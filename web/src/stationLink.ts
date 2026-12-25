@@ -2,12 +2,22 @@
 // station (E2, E3, E4, E8, the places E1 looked), and the page's address across a station switch (`?open=`). Pure, so
 // it is tested; App.tsx does the asking, opening and saving.
 import { say, type Said } from "./messages.ts";
-import { besidePath, type Misfit } from "./project.ts";
+import { besidePath, relPath, type Misfit } from "./project.ts";
 import type { Row, Finding, Place, Root, Which } from "./hubs.ts";
 import type { StationRef } from "./protocol.ts";
 
 /** A station as the messages name it: "cart-pole 0.2.0". */
 export const named = (s: { name: string; version?: string }) => (s.version ? `${s.name} ${s.version}` : s.name);
+/** A station of a sentence that names two: `at` is where it is, in words (its path, "installed"). */
+export type Told = { name: string; version?: string; at?: string };
+/** Two stations in one sentence, so that a person can tell them apart: by their names; two of one name by their
+ *  versions; two copies of one version by where each is. */
+export function toldApart(a: Told, b: Told): [string, string] {
+  if (a.name !== b.name) return [a.name, b.name];
+  if (a.version && b.version && a.version !== b.version) return [named(a), named(b)];
+  const placed = (s: Told) => (s.at ? `${named(s)} (${s.at})` : named(s));
+  return [placed(a), placed(b)];
+}
 /** Older shared scratchpads wrote {name:""} when host lookup was unavailable. The shared hub always has its own
  * scratchpad, so this exact empty reference stays bound to it even when a package station is currently connected. */
 export function sharedStation(ref: StationRef): StationRef {
@@ -25,7 +35,7 @@ export function sameStationReference(ref: StationRef, at: Place, psfPath: string
     made.version === at.version &&
     (made.sha256 === undefined ? at.sha256 === undefined : made.sha256.toLowerCase() === at.sha256?.toLowerCase()) &&
     made.path !== undefined &&
-    besidePath(psfPath, made.path) === at.path
+    (at.path === "." ? made.path === relPath(psfPath, ".") : besidePath(psfPath, made.path) === at.path)
   );
 }
 
@@ -43,26 +53,69 @@ const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
  *  App.tsx wires. */
 export type Note = Said & { state?: "done" | "warning"; act?: "save" | "review" };
 
-/** Where E1 looked, as its list: [where, what that is]. */
-export function lookedList(f: Extract<Finding, { missing: unknown }>, hub?: string): [string, string][] {
+/** Where E1 looked, as its list: [where, what that is]. `ws`: the flow's hub or folder. */
+export function lookedList(
+  f: Extract<Finding, { missing: unknown }>,
+  ws: { kind: "hub" | "folder"; name?: string },
+): [string, string][] {
   return f.looked.map((l): [string, string] =>
     l.where === "path"
       ? [l.at ?? "", "the flow's path"]
       : l.where === "workspace"
-        ? [hub ?? "the hub", "the hub"]
+        ? [ws.name ?? `the ${ws.kind}`, `the ${ws.kind}`]
         : l.where === "installed"
           ? ["installed stations", "yours and the examples"]
           : ["running stations", "on this computer"],
   );
 }
 
+/** Where the window's station is, for its page: its path on this computer, or in its hub; one that is the hub itself
+ *  has the hub's name (`hubName`). */
+export const stationWhere = (home: Place & { at?: Root }, hubName: (id: string) => string): string =>
+  home.path !== "."
+    ? home.at?.folder
+      ? `${home.at.folder}/${home.path}`
+      : home.path
+    : (home.at?.folder ?? (home.at?.hub ? hubName(home.at.hub) : home.path));
+
 /** Where a found station is, in words: its hub path, or the kind of place. */
 const whereText = (p: Place) =>
   p.where === "path" || p.where === "workspace"
-    ? p.path
+    ? p.path === "."
+      ? "the top of its folder"
+      : p.path
     : p.where === "installed"
       ? "the installed stations"
       : "a running station";
+
+/** A found station for `toldApart`. `from`: the name of its hub or folder, when the other station is in another. */
+export const told = (p: Pick<Place, "where" | "name" | "version" | "path">, from?: string): Told => ({
+  name: p.name,
+  version: p.version,
+  at:
+    p.where === "path" || p.where === "workspace"
+      ? from
+        ? `${p.path} in ${from}`
+        : p.path
+      : p.where === "installed"
+        ? "installed"
+        : undefined,
+});
+/** Whether the station of the file `path` in `root` is the window's own (`home`, on `port`), exported again since the
+ *  window started it. Then there is nothing to ask: the window goes to the new one. */
+export const exportedAgain = (
+  home: (Place & { at?: Root }) | null,
+  port: number | undefined,
+  st: { name: string; path: string },
+  root: Root | undefined,
+): boolean =>
+  !!home?.at &&
+  !!root &&
+  home.port !== undefined &&
+  home.port === port &&
+  home.name === st.name &&
+  home.path === st.path &&
+  JSON.stringify(home.at) === JSON.stringify(root);
 
 /** E2: the flow opened on its station found elsewhere than its path (null when it was at its path, or it had none). */
 export function movedNote(file: string, made: StationRef, at: Place): Note | null {

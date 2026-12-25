@@ -333,7 +333,7 @@ class Run {
   // A NumericModel's inputs as numbers (#258): its linked block's, else all 0.
   std::span<const double> model_inputs(const Continuous& c);
   // The pass on slots (#258, E1b): the numeric nodes' outputs, one buffer of doubles made by plan() and never
-  // resized while the run lasts; slot 0 is always 0 (an unwired input). zeros_: as many 0s as any node has inputs.
+  // resized while the run lasts; slot 0 is always 0 (an unwired input). zeros_: as many 0s as any node or object has inputs.
   std::vector<double> slots_ = {0.0};
   std::vector<double> zeros_ = {};
   std::vector<toolkit::Entity> frame_entities_ = {};  // a frame's, reused (Run::frame)

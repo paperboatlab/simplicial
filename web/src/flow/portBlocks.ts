@@ -5,7 +5,7 @@
 // and the wires through it joined end to end, as groups themselves reach stations flat.
 
 import type { BlockDef } from "../protocol.ts";
-import { connect, freeId, isBlock, makeNode, type BlockNode, type FlowNode, type Wire } from "./flowModel.ts";
+import { connect, freeId, isBlock, makeNode, portsOf, type BlockNode, type FlowNode, type Wire } from "./flowModel.ts";
 
 export const PORT_IN = "inport";
 export const PORT_OUT = "outport";
@@ -92,11 +92,14 @@ export function descendants(id: string, nodes: { id: string; parentId?: string }
   return out;
 }
 
+/** From one In or Out block to the next under it: its height and a gap. */
+const ROOM = 40;
+
 /**
  * A new In or Out block (`def`, from the catalog) inside `group`: left of its blocks for an In, right of them
  * for an Out, at height `y` or under the last of its kind.
  */
-export function placePortBlock(def: BlockDef, nodes: FlowNode[], group: string, y?: number): BlockNode {
+export function placePortBlock(def: BlockDef, nodes: FlowNode[], group: string, live = false, y?: number): BlockNode {
   const type = def.type;
   const side = type === PORT_IN ? "in" : "out";
   const kids = nodes.filter((n) => n.parentId === group);
@@ -106,10 +109,12 @@ export function placePortBlock(def: BlockDef, nodes: FlowNode[], group: string, 
     side === "in"
       ? Math.min(...rest.map((n) => n.position.x), 160) - 140
       : Math.max(...rest.map((n) => n.position.x + (n.measured?.width ?? 64)), 0) + 80;
-  const top =
+  let top =
     y ??
     (same.length ? Math.max(...same.map((n) => n.position.y)) + 80 : Math.min(...rest.map((n) => n.position.y), 60));
-  return { ...makeNode(def, freeId(side, nodes), Math.round(x), Math.round(top)), parentId: group };
+  // never over another of its kind: under it
+  for (const at of same.map((n) => n.position.y).sort((a, b) => a - b)) if (Math.abs(at - top) < ROOM) top = at + ROOM;
+  return { ...makeNode(def, freeId(side, nodes, live), Math.round(x), Math.round(top)), parentId: group };
 }
 
 /**
@@ -122,26 +127,38 @@ export function withPortBlocks(
   wires: Wire[],
   group: string,
   defs: { in: BlockDef; out: BlockDef },
+  live = false,
 ): { nodes: FlowNode[]; wires: Wire[] } {
   const inside = new Set(descendants(group, nodes));
-  const crossing = wires.filter(
-    (w) =>
-      w.source !== group &&
-      w.target !== group &&
-      w.data?.type !== "step" &&
-      inside.has(w.source) !== inside.has(w.target),
-  );
+  /** The end of `w` inside: its block, and which of its ports. */
+  const endOf = (w: Wire) => {
+    const into = inside.has(w.target);
+    const end = nodes.find((n) => n.id === (into ? w.target : w.source));
+    const ports = end && isBlock(end) ? portsOf(end)[into ? "inputs" : "outputs"] : [];
+    const port = ports.findIndex((p) => p.id === (into ? w.targetHandle : w.sourceHandle));
+    return { y: end?.position.y, port };
+  };
+  // from the top down, a block's ports in their order: so are the group's own
+  const crossing = wires
+    .filter(
+      (w) =>
+        w.source !== group &&
+        w.target !== group &&
+        w.data?.type !== "step" &&
+        inside.has(w.source) !== inside.has(w.target),
+    )
+    .map((w) => ({ w, ...endOf(w) }))
+    .sort((a, b) => (a.y ?? 0) - (b.y ?? 0) || a.port - b.port);
   let ns = nodes;
-  let ws = wires.filter((w) => !crossing.includes(w));
+  let ws = wires.filter((w) => !crossing.some((c) => c.w === w));
   const made = new Map<string, string>(); // a port's source (outside for an In, inside for an Out) → its block
-  for (const w of crossing) {
+  for (const { w, y } of crossing) {
     const into = inside.has(w.target);
     const key = `${w.source}\u0000${w.sourceHandle ?? ""}`;
     const type = w.data?.type ?? "signal";
     let id = made.get(key);
     if (!id) {
-      const end = ns.find((n) => n.id === (into ? w.target : w.source));
-      const block = placePortBlock(into ? defs.in : defs.out, ns, group, end?.position.y);
+      const block = placePortBlock(into ? defs.in : defs.out, ns, group, live, y);
       ns = [...ns, block];
       id = block.id;
       made.set(key, id);

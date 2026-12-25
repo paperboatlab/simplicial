@@ -13,7 +13,7 @@ import {
   type SettingsIO,
   type Workspace,
 } from "@paperboatlab/ui/workspace";
-import type { FileEntry } from "@paperboatlab/ui/files";
+import type { FileEntry, FileOpReason, Stamp, TrashItem } from "@paperboatlab/ui/files";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import { offeredVersion, type Example } from "@paperboatlab/ui";
 import type { StationFlow, StationFlow0, SubsystemFile } from "./protocol.ts";
@@ -245,6 +245,25 @@ export async function writeFlow(r: Root, path: string, flow: StationFlow, before
     throw new UnconfirmedWrite(`The server did not confirm the save (HTTP ${response.status}).`);
   }
 }
+/** Why Files' Delete or a Restore was refused, as the kit's undo reads it: not allowed, gone, in the way, not in the trash. */
+const REASONS: Record<number, FileOpReason> = { 403: "refused", 404: "missing", 409: "taken", 410: "trash-gone" };
+async function askTrash(r: Root, step: string, body?: object) {
+  const answer = await served(`/__paperboat/hub/trash${step}${q(r)}`, body && page(body));
+  if (!answer.ok) throw Object.assign(await refusal(answer), { reason: REASONS[answer.status] });
+  return answer.json();
+}
+/** What is in the trash, newest first, and how long it keeps things in ms (null: until it is emptied). */
+export type TrashList = { list: TrashItem[]; keep: number | null };
+/** Files' Delete and the Trash (simplicial#604, engine/core/src/web/trash_routes.cpp), in the open hub or folder. */
+export const trashIn = (r: Root) => ({
+  list: (): Promise<TrashList> => askTrash(r, ""),
+  put: (path: string, expect?: Stamp): Promise<{ id: string; path: string; changed: boolean }> =>
+    askTrash(r, "", { path, expect }),
+  /** Back to `to`, else where it was; beside a file that took its name. */
+  restore: (id: string, to?: string): Promise<{ path: string; expect: Stamp }> => askTrash(r, "/restore", { id, to }),
+  purge: (id: string): Promise<unknown> => askTrash(r, "/delete", { id }),
+  empty: (): Promise<unknown> => askTrash(r, "/empty", {}),
+});
 /** Screenshot and annotate's Save (the kit's): an image or the scene into screenshots/, by the route a flow is
  *  written by (hub_routes.cpp takes only screenshots/<name>.webp, .png or .scene.toml there). */
 export const writeShot = async (r: Root, path: string, data: Blob) =>

@@ -69,6 +69,14 @@ test("toolkits status updates from hello and toolkits.status and detects missing
   assert.equal(s2.toolkits[0].default, "0.1.0");
   assert.deepEqual(missingRequiredToolkits(s2.toolkits), []);
 
+  // a status without the releases (toolkits.list's, a package change's) keeps those that were asked for
+  const s3 = reduce(s2, {
+    type: "toolkits.status",
+    toolkits: [{ name: "opencv", repo: "https://example.com/opencv.git", installed: false, required: true }],
+  });
+  assert.equal(s3.toolkits[0].installed, false);
+  assert.deepEqual([s3.toolkits[0].versions, s3.toolkits[0].default], [["0.1.0", "0.0.9"], "0.1.0"]);
+
   // Also detects missing toolkits from missing block types in an opened project/flow.
   assert.deepEqual(
     missingRequiredToolkits(

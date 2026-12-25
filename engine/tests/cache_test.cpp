@@ -353,7 +353,7 @@ TEST_CASE("cache: built-in blocks that read keys, the clock or draw at random op
     REQUIRE(c.find(type) != nullptr);
     CHECK(c.find(type)->def.cacheable == std::optional<bool>(false));
   }
-  for (const char* type : {"variable", "text", "format", "concat", "to_number", "and", "if"}) {
+  for (const char* type : {"variable", "format", "concat", "to_number", "and", "if"}) {
     INFO(type);
     REQUIRE(c.find(type) != nullptr);
     CHECK(c.find(type)->def.cacheable == std::optional<bool>(true));

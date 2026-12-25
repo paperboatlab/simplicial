@@ -186,7 +186,12 @@ void add(tk::Registry& r) {
   parent.name = "abitest/parent";
   parent.def = {.type = "parent",
                 .label = "Parent",
-                .forms = {{.name = "a", .inputs = {{"u"}}}, {.name = "b", .outputs = {{"y"}}}}};
+                .forms = {{.name = "a", .inputs = {{"u"}}},
+                          {.name = "b",
+                           .outputs = {{"y"}},
+                           .params = {{.id = "say", .type = "text", .default_text = "hi"}},
+                           .view = {.glyph = "b", .shows = "say"}}},
+                .replaces = {{.name = "abitest/child", .form = "b", .params = {{"text", "say"}}}}};
   parent.abstract = true;
   r.add(std::move(parent));
 }

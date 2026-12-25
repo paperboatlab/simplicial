@@ -18,10 +18,12 @@ import {
   download,
   AskDialog,
   type Ask,
+  Banner,
   ConsoleWindow,
   DocsScope,
   HelpScope,
   ExampleBanner,
+  Key,
   PageRail,
   Search,
   Split,
@@ -58,7 +60,6 @@ import { canonical } from "./flow/liveGraph.ts";
 import { useLiveFlow } from "./flow/liveFlow.ts";
 import { engineListen, forGuest, listListen, makeMachine } from "./engineNotices.ts";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
-import { shown as shownPorts } from "@paperboatlab/ui/canvas";
 import {
   Morph,
   ServerGone,
@@ -91,7 +92,16 @@ import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
 import { BlockDrawing, BlockMark, ChosenPage } from "./flow/BlockDrawing.tsx";
 import { blockPages } from "./flow/blockPages.ts";
-import { addableBlocks, blockItems, FIRST, pickedOn, searchItems, waitingBlocks } from "./searchItems.ts";
+import {
+  addableBlocks,
+  blockItems,
+  FIRST,
+  numberItem,
+  pickedOn,
+  type Placing,
+  searchItems,
+  waitingBlocks,
+} from "./searchItems.ts";
 import { useBlockAfterInstall } from "./blockAfterInstall.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
@@ -120,6 +130,7 @@ import {
   type Found,
 } from "./stations.ts";
 import { useCanvasSync } from "./flow/canvasSync.ts";
+import { readReplaced } from "./flow/replaced.ts";
 import { useRunMarks } from "./flow/runMarks.ts";
 import type { FlowControls } from "./flow/FlowEditor.tsx";
 import { SavedAt } from "./flow/flowContexts.ts";
@@ -191,6 +202,7 @@ import {
 } from "./hubs.ts";
 import {
   apartNote,
+  exportedAgain,
   fromSearch,
   lookedList,
   movedNote,
@@ -199,15 +211,18 @@ import {
   sameStationReference,
   sharedStation,
   sharedPackage,
+  stationWhere,
   packCommand,
   unpackagedStation,
   named,
   otherWay,
+  told,
+  toldApart,
   toSearch,
   versionNote,
   type Note,
 } from "./stationLink.ts";
-import type { BlockDef, RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
+import type { RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
@@ -470,7 +485,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         // opens on it, as a window on a .psf opens on the flow's: its station running already, else started
         const at = r.workspace?.kind === "folder" && r.workspace.example ? r.workspace.root : "";
         if (BARE && at) void openExampleStation(at).then((ok) => ok || setPending(false));
-        else if (BARE) setPending(false);
+        else if (BARE) void stationOfFolder(r.workspace).then((at) => at === "goes" || setPending(false));
       },
       () => {
         setWs((w) => w ?? null); // no answer: as with none open
@@ -626,6 +641,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     was.told = true;
     notes.show(toast("simplicial.msg.next-run", { who: nameOf(theirs.by!) }));
   }, [theirs?.id, takes]);
+  // the open file with its old blocks as this station's catalogue has them: what the canvas holds, and a save writes
+  const asRead = useMemo(
+    () => original && { ...original, flow: readReplaced(original.flow, state.blocks) },
+    [original, state.blocks],
+  );
   const localProject = useProject(
     state.engine,
     rootOf(file) ?? (wsKnown ? (rootOf(ws) ?? null) : undefined),
@@ -644,7 +664,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         setOriginal(s.expanded ? s.project : { ...s.project, flow: collapseLinks(s.project.flow) });
       setUntitled(s.name === "Untitled");
     },
-    original,
+    asRead,
     {
       view: { nodes, edges, variables: state.variables },
       restore: (next) => {
@@ -679,7 +699,26 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes.show(failure(id, err, params));
   };
   // the window on another station, or on its flow without one (stationSwitch.ts)
-  const { switchTo, openExampleStation, without } = stationSwitch(failed, beginOpeningFlow);
+  const { switchTo, openExampleStation, openFolderStation, without, afresh } = stationSwitch(failed, beginOpeningFlow);
+  /** The folder or hub just opened, when it is itself a station: the window goes to it, or says that it waits. */
+  const stationOfFolder = async (opened: Workspace | null): Promise<"goes" | "waits" | undefined> => {
+    const root = rootOf(opened);
+    if (GUEST || !opened || !root) return;
+    let waits = false;
+    const goes = await openFolderStation(root, PORT, (station, { changed, out }, start) => {
+      waits = true;
+      const why = out
+        ? `. ${out} is a link that leads out of its folder`
+        : changed.length
+          ? `. Station changed: ${changedFiles(changed)}`
+          : "";
+      notes.show({
+        ...toast("simplicial.msg.folder-station-waits", { name: opened.name, station, why }),
+        actions: [{ label: "Start station", primary: true, run: start }],
+      });
+    });
+    return goes ? "goes" : waits ? "waits" : undefined;
+  };
   // the examples, and opening one: one of a package you don't have offered first, with the package to install
   const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, exampleOfferAdapter, offerKey } =
     useExampleOffer(example ? opened?.to : ws?.root, notes, failed);
@@ -799,6 +838,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const made = GUEST ? sharedStation(reference) : reference;
     const name = baseName(at.path);
     const root = rootOf(at);
+    // this window has no station for the flow its address names, not for one opened later
+    if (requested.nostation && !auto && !started) return guard((a) => afresh(at, () => drop(a)), undefined, asked);
     if (root) doc = { ...doc, flow: await openLinks(doc.flow, root, at.path) };
     if (WITHOUT) {
       load(doc, at);
@@ -916,7 +957,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         requested.start.path === active.path;
       const way = otherWay({ auto, started: started || startedHere });
       if (way === "started") return startedOther(doc, at, asked);
-      if (way !== "switch") return otherStation(at, f.found, asked);
+      if (way !== "switch" && !exportedAgain(home, PORT, f.found, root)) return otherStation(at, f.found, asked);
       return guard((a) => void switchTo(f.found, at, { leaving: () => drop(a) }), undefined, asked);
     }
     const place = f && "found" in f ? f.found : null;
@@ -958,21 +999,36 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const made = stationOf(doc),
       name = baseName(at.path);
     project.tell(
-      cantFindNotice(made, name, f && "missing" in f ? lookedList(f, ws?.name) : undefined, {
-        find: at.hub
-          ? () => {
-              finding.current = { doc, at, asked };
-              setFilePick("find");
-            }
-          : undefined,
-        without: () => without(at, () => drop(asked)),
-      }),
+      cantFindNotice(
+        made,
+        name,
+        f && "missing" in f ? lookedList(f, { kind: at.hub ? "hub" : "folder", name: ws?.name }) : undefined,
+        {
+          find: at.hub
+            ? () => {
+                finding.current = { doc, at, asked };
+                setFilePick("find");
+              }
+            : undefined,
+          without: () => without(at, () => drop(asked)),
+        },
+      ),
+    );
+  };
+  /** The window's station and another one (in `root`), as a sentence tells them apart. */
+  const mineAnd = (to: Parameters<typeof told>[0], root: Root | undefined): [string, string] => {
+    const mine = home?.port === PORT ? home : null;
+    const nameOf = (r: Root | undefined) => (r?.hub ? hubOf(r.hub).name : r?.folder && baseName(r.folder));
+    const apart = !!mine?.at && !!root && JSON.stringify(mine.at) !== JSON.stringify(root);
+    return toldApart(
+      mine ? told(mine, apart ? nameOf(mine.at) : undefined) : { name: state.engine },
+      told(to, apart ? nameOf(root) : undefined),
     );
   };
   // E5: the flow's station isn't this window's.
   const otherStation = (at: OpenedFile, place: Place, asked?: string) => {
     project.tell(
-      otherStationNotice(stem(at.path), state.engine, place.name, {
+      otherStationNotice(stem(at.path), ...mineAnd(place, rootOf(at)), {
         switch: () => guard((a) => void switchTo(place, at, { asked: true, leaving: () => drop(a) }), undefined, asked),
         newWindow: () => void switchTo(place, at, { asked: true, tab: window.open("", "_blank") }),
       }),
@@ -1062,7 +1118,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           drop(asked);
           fresh(false);
           setUntitled(false);
-          if (said) notes.show(toast("simplicial.msg.workspace-changed", { name: said(r.workspace) }));
+          // a station's folder says it is open in the station's own note
+          void stationOfFolder(r.workspace).then((at) => {
+            if (said && !at) notes.show(toast("simplicial.msg.workspace-changed", { name: said(r.workspace) }));
+          });
         });
       void (what ? opener.open(what, work) : work()).catch((e) => failed("simplicial.msg.workspace-not-changed", e));
     }, closingWs);
@@ -1149,15 +1208,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         }
       }
       if (alreadyHere) return void (file || untitled ? setStationPageOver(true) : undefined); // its page is the window's already, or comes over the flow
+      const go = () =>
+        guard(
+          (a) => void switchTo({ ...root, path }, null, { asked: true, sha256: st.sha256, leaving: () => drop(a) }),
+          undefined,
+          asked,
+        );
+      if (exportedAgain(home, PORT, { name: st.name, path }, root)) return go();
       return project.tell(
-        openStationNotice(st, baseName(path), state.engine, {
-          switch: () =>
-            guard(
-              (a) =>
-                void switchTo({ ...root, path }, null, { asked: true, sha256: st?.sha256, leaving: () => drop(a) }),
-              undefined,
-              asked,
-            ),
+        openStationNotice(...mineAnd({ where: "workspace", name: st.name, version: st.version, path }, root), {
+          switch: go,
           newWindow: () =>
             void switchTo({ ...root, path }, null, { asked: true, tab: window.open("", "_blank"), sha256: st?.sha256 }),
         }),
@@ -1201,17 +1261,24 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       ? { ...item, disabled: true, why: say("simplicial.msg.host-only", { what: "clear it" }).title }
       : item,
   );
-  /** Save as… in a browser: a download, named after the file; its station by name only (no path). */
-  const downloadFlow = () => {
+  /** The flow as a download, named after the file; its station by name only (no path). What is open stays as it is. */
+  const downloadCopy = () => {
     const { path: _path, ...station } = ref;
     const psf = downloadable(flowFile(station));
+    const path = saveName(file, state.engine);
     try {
       if (!liveFlow && !WITHOUT) checkSaveBindings(psf, bindable(state.starter.variables, live));
     } catch (e) {
-      return failed("simplicial.msg.not-saved", e, { name: saveName(file, state.engine) });
+      return void failed("simplicial.msg.not-saved", e, { name: path });
     }
-    const path = saveName(file, state.engine);
     download(path, new Blob([JSON.stringify(psf, null, 2)], { type: "application/json" }));
+    return { path, station };
+  };
+  /** Save as… in a browser: a download, and the open flow is that file from now on. */
+  const downloadFlow = () => {
+    const made = downloadCopy();
+    if (!made) return;
+    const { path, station } = made;
     keys.current.saved(state.flow, { path });
     setFile({ path });
     setRef(station);
@@ -1261,7 +1328,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   const writeIn = async (root: Root, path: string, replace: boolean): Promise<Note | null | false> => {
     if (example) throw new Error(READ_ONLY);
-    if (liveFlow && root.hub === file?.hub && path === file?.path) {
+    // Save as… under the name of a flow that went to the trash makes it anew, like any other name
+    const anew = !!away && !replace;
+    if (liveFlow && root.hub === file?.hub && path === file?.path && !anew) {
       if (GUEST && !WITHOUT) {
         const place = await sharedPlaceIn(root);
         const station =
@@ -1337,14 +1406,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       }
       if (project.copyOnly && listedAt(root, path))
         throw new Error("This draft may be missing file details. Save a copy under a new name.");
-      await writeFlow(root, path, outgoing, before, project.copyOnly || !replace);
+      await writeFlow(root, path, outgoing, anew ? undefined : before, project.copyOnly || !replace);
       if (!ticket.current()) return false;
+      if (anew) liveFlow?.discard(); // what it couldn't send is in the new file
       setOriginal(outgoing);
       setRef(station);
       keys.current.saved(state.flow, { ...root, path });
       setFile({ ...root, path });
       setUntitled(false);
       const clean = savedProject(root);
+      if (clean && liveFlow) project.opened(); // out of that live flow, on a file as it is on the disk: it can join it
       loadRecent();
       if (place) setHome({ ...place, at: root });
       if (!clean) return false;
@@ -1557,6 +1628,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setNodes,
     setEdges,
     level,
+    shared: !!liveFlow,
     live,
     screenToFlowPosition,
     pickRoot,
@@ -1590,11 +1662,17 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // paperboat-ui#129: hubFiles.tsx
   const hub = ws?.hub;
   const sharedView = useSharedHub(GUEST ? "simplicial" : undefined, file?.path ?? null);
-  const people = useHubPresence({ hub, flow: hub && file?.hub === hub ? file.path : null });
+  // `away`: the open flow isn't in its place any more (it went to the trash in another window, or another app)
+  const { people, away } = useHubPresence({ hub, flow: hub && file?.hub === hub ? file.path : null });
   const filePeople = useMemo(() => filePeopleMap(people), [people]);
+  const here = rootOf(ws),
+    of = rootOf(file);
   const {
     fly,
     showFiles,
+    filesUndo,
+    restore,
+    trashDialog,
     openHubFile,
     openSwitcher,
     openAnotherApp,
@@ -1616,9 +1694,27 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     openIn,
     example,
     active: file?.path,
+    flow: {
+      path: here && of && here.hub === of.hub && here.folder === of.folder ? file?.path : undefined,
+      free: !file && !untitled,
+      dirty: () => dirty.current,
+      save: async () => {
+        if ((await writeIn(of!, file!.path, true)) === false) throw new Error("It changed while it was being saved.");
+      },
+      close: closeFile,
+      open: (path) => void openIn(here!, path),
+    },
+    home: userHome,
+    changed: () => readFlowsAgain(),
     notes,
     failed,
   });
+  // Restored under another name, beside a file that took its own: the window goes on with it
+  const movedTo = away?.moved;
+  useEffect(() => {
+    if (movedTo && of && !dirty.current) void openIn(of, movedTo);
+  }, [movedTo]); // eslint-disable-line react-hooks/exhaustive-deps -- once for each place it goes to
+  const astray = away && !(movedTo && !project.dirty) ? away : undefined;
 
   const picked = pickedOn(nodes);
   // The station page shows while the window has a station and no flow in front, or comes over the open flow
@@ -1774,6 +1870,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           picked: !lock && (nodes.some((n) => n.selected) || edges.some((e) => e.selected)),
           can: flow.current?.can,
         },
+        files: filesUndo,
         board: arranging,
         sampleTimes: sampleOverlay,
       },
@@ -1798,8 +1895,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         docs: openDocs,
         about: () => open("about"),
         shortcuts: () => dispatch({ type: "dialogs/settings", page: "shortcuts" }),
-        undo: history.undo,
-        redo: history.redo,
+        undo: () => (filesUndo ? void filesUndo.steps.undo() : history.undo()),
+        redo: () => (filesUndo ? void filesUndo.steps.redo() : history.redo()),
         cut: () => flow.current?.cut(),
         copy: () => flow.current?.copy(),
         paste: () => flow.current?.paste(),
@@ -1878,30 +1975,31 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const pageOf = useMemo(() => blockPages(state.toolkits), [state.toolkits]);
   const [chosenPage, setChosenPage] = useState<string>();
   /** A block in the middle of the Flow in view. */
-  const addInMiddle = (b: BlockDef) => {
+  const addInMiddle: Placing["place"] = (b, params) => {
     const r = flowBody.current?.getBoundingClientRect();
-    if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, params);
   };
   /** The same, the Flow brought in view first (its page slides in). */
-  const addBlock = (b: BlockDef) => {
-    if (flowInView) return addInMiddle(b);
+  const addBlock: Placing["place"] = (b, params) => {
+    if (flowInView) return addInMiddle(b, params);
     go("flow");
-    window.setTimeout(() => addInMiddle(b), 520);
+    window.setTimeout(() => addInMiddle(b, params), 520);
   };
-  const blockList = blockItems(blocks, {
+  const placing: Placing = {
     // quick add: at its point; Ctrl K: in the middle
-    place: (b) => (search?.at ? flow.current?.place(b, search.at) : addBlock(b)),
+    place: (b, params) => (search?.at ? flow.current?.place(b, search.at, params) : addBlock(b, params)),
     lock,
-    drawn: (b) => ({
-      glyph: <BlockMark def={b} />,
+    drawn: (b, params) => ({
+      glyph: <BlockMark def={b} params={params} />,
       drawing: () => (
         <>
-          <BlockDrawing def={shownPorts(b, {})} />
+          <BlockDrawing def={b} params={params} />
           {search?.at && <ChosenPage id={pageOf(b)} onChosen={setChosenPage} />}
         </>
       ),
     }),
-  });
+  };
+  const blockList = blockItems(blocks, placing);
   // Ctrl K lists stations from this station's local catalogue or the shared hub's running stations and visible packages.
   const chooseStation = (station: Found) =>
     guard((asked) => {
@@ -2174,6 +2272,27 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     />
                   </div>
                 )}
+                {astray && !showStart && (
+                  <Banner
+                    keys={
+                      <>
+                        {astray.trash && (
+                          <Key size="sm" onClick={() => restore(astray.trash!, file!.path)}>
+                            Restore
+                          </Key>
+                        )}
+                        <Key size="sm" onClick={() => void saveFileAs()}>
+                          Save as…
+                        </Key>
+                        <Key size="sm" onClick={() => void downloadCopy()}>
+                          Download copy
+                        </Key>
+                      </>
+                    }
+                  >
+                    {astray.trash ? "Moved to the trash" : "This file is no longer there"}
+                  </Banner>
+                )}
                 {needsNotices}
                 {showStart && (
                   <StationPage
@@ -2183,9 +2302,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                       scratchpad
                         ? SCRATCHPAD_LINE
                         : packaged
-                          ? home.at?.folder
-                            ? tilde(`${home.at.folder}/${home.path}`, userHome)
-                            : home.path
+                          ? tilde(
+                              stationWhere(home, (id) => hubOf(id).name),
+                              userHome,
+                            )
                           : URL_.replace(/^wss?:\/\//, "")
                     }
                     package={!scratchpad && packaged && home.path.endsWith(".pst")}
@@ -2267,7 +2387,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                               : undefined
                           }
                           sharing={
-                            original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT
+                            original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT && !astray
                               ? sharing.control(project, autoJoin)
                               : undefined
                           }
@@ -2512,6 +2632,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           />
         )}
         {switcherDialog}
+        {trashDialog}
         {search && (
           <HelpScope id={chosenPage ?? HELP.search}>
             <Search
@@ -2524,6 +2645,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               start={search.at ? undefined : firstSteps(FIRST, searchList)}
               onClose={() => close("search")}
               placeholder={search.at ? "Add a block here" : undefined}
+              extra={search.at ? (q) => numberItem(q, blocks, placing) : undefined}
             />
           </HelpScope>
         )}

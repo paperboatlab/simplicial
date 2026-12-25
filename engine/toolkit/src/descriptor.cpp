@@ -105,18 +105,18 @@ std::vector<ParamDef> new_params(const json& obj, const std::string& at) {
   return out;
 }
 
-// A `view` table: compact, glyph, value, icon (all optional).
+// A `view` table: compact, glyph, value, icon, shows (all optional).
 View view_from(const json& v, const std::string& at) {
-  only_fields(v, {"compact", "glyph", "value", "icon"}, at);
+  only_fields(v, {"compact", "glyph", "value", "icon", "shows"}, at);
   View out;
   if (v.contains("compact")) {
     if (!v["compact"].is_boolean()) throw DescriptorError(at + ".compact must be true or false");
     out.compact = v["compact"].get<bool>();
   }
-  for (const char* key : {"glyph", "value"}) {
+  for (const auto& [key, to] : {std::pair{"glyph", &out.glyph}, {"value", &out.value}, {"shows", &out.shows}}) {
     if (!v.contains(key)) continue;
     if (!v[key].is_string()) throw DescriptorError(at + "." + key + " must be text");
-    (std::string(key) == "glyph" ? out.glyph : out.value) = v[key].get<std::string>();
+    *to = v[key].get<std::string>();
   }
   if (v.contains("icon")) {
     if (!v["icon"].is_object()) throw DescriptorError(at + ".icon must be a table");
@@ -150,6 +150,21 @@ void apply_units(const json& e, std::vector<ParamDef>& params, BlockDef* block, 
     if (!value.is_string()) throw DescriptorError(at + ": units." + id + " is text, such as \"N\"");
     const auto unit = value.get<std::string>();
     bool found = false;
+    // The forms too: a number of theirs, and the ports that carry some (Constant's value and y as a number, not as a
+    // text). The first, its default form, says whether the param has a unit at all.
+    if (block)
+      for (auto& form : block->forms) {
+        if (auto p = std::ranges::find(form.params, id, &ParamDef::id); p != form.params.end()) {
+          if (p->type == "number") p->unit = unit;
+          else if (&form == &block->forms.front())
+            throw DescriptorError(at + ": " + id + " is a " + p->type + " param: only numbers have units");
+          found = true;
+        }
+        for (auto* ports : {&form.inputs, &form.outputs})
+          if (auto port = std::ranges::find(*ports, id, &PortDef::id);
+              port != ports->end() && port->type != "step" && port->type != "text")
+            port->unit = unit;
+      }
     if (auto p = std::ranges::find(params, id, &ParamDef::id); p != params.end()) {
       if (p->type != "number")
         throw DescriptorError(at + ": " + id + " is a " + p->type + " param: only numbers have units");
@@ -168,10 +183,23 @@ void apply_units(const json& e, std::vector<ParamDef>& params, BlockDef* block, 
   }
 }
 
+// The template called `name`; or the one that has it as a form now (BlockDef::replaces), and what it `was`.
+struct Used {
+  const Template* from = nullptr;
+  const Replaced* was = nullptr;
+};
+Used used(const std::string& name, const Registry& registry) {
+  if (const auto* t = registry.find(name)) return {t};
+  for (const auto* t : registry.all())
+    for (const auto& r : t->def.replaces)
+      if (r.name == name) return {t, &r};
+  return {};
+}
+
 CatalogEntry from_template(const json& e, const std::string& at, const Registry& registry) {
   only_fields(e, {"use", "type", "label", "description", "params", "defaults", "config", "view", "units", "flows"}, at);
   const auto name = e.at("use").get<std::string>();
-  const Template* t = registry.find(name);
+  const auto [t, was] = used(name, registry);
   if (!t) {
     std::string known;
     for (const auto* k : registry.all()) known += (known.empty() ? "" : ", ") + k->name;
@@ -179,11 +207,20 @@ CatalogEntry from_template(const json& e, const std::string& at, const Registry&
   }
 
   CatalogEntry entry{.def = t->def, .from = t, .config = t->config, .group = name.substr(0, name.find('/'))};
-  entry.def.type = e.value("type", t->def.type);
+  entry.def.type = e.value("type", was ? was->type() : t->def.type);
   entry.def.label = e.value("label", t->def.label);
   entry.def.description = e.value("description", t->def.description);
-  // The look is inherited from the template; a `view` overrides single keys of it.
-  if (e.contains("view")) entry.def.view = entry.def.view.overridden_by(view_from(e.at("view"), at + ".view"));
+  // What is saved with this type: written for the block it was, so read as its form; the template's own list is for
+  // the template's own type.
+  if (was) entry.def.replaces = {{.name = entry.def.type, .form = was->form, .params = was->params}};
+  else if (entry.def.type != t->def.type) entry.def.replaces.clear();
+  // The look is inherited from the template; a `view` overrides single keys of it, in a form's own look too.
+  if (e.contains("view")) {
+    const View own = view_from(e.at("view"), at + ".view");
+    entry.def.view = entry.def.view.overridden_by(own);
+    for (auto& form : entry.def.forms)
+      if (!form.view.empty()) form.view = form.view.overridden_by(own);
+  }
   // The flow types it works in (#9): the template's (its package's default), or these.
   if (e.contains("flows")) entry.def.flows = flows_from(e.at("flows"), at);
   // A definition on a parent (TOML inheriting C++): its own params come after the parent's.
@@ -199,9 +236,27 @@ CatalogEntry from_template(const json& e, const std::string& at, const Registry&
   // value() returns a copy: keep it alive while iterating its items.
   const json defaults = e.value("defaults", json::object());
   const json config = e.value("config", json::object());
-  for (const auto& [id, value] : defaults.items()) {
-    auto p = std::ranges::find(entry.def.params, id, &ParamDef::id);
-    if (p == entry.def.params.end()) throw DescriptorError(at + ": " + name + " has no param \"" + id + "\"");
+  // Its default form comes first, so that a block that picks none has that one's ports and settings.
+  auto& forms = entry.def.forms;
+  if (!forms.empty()) {
+    const auto wanted = defaults.value("form", was ? was->form : forms.front().name);
+    const auto form = std::ranges::find(forms, wanted, &Form::name);
+    if (form == forms.end()) throw DescriptorError(at + ": form must be one of its options, not \"" + wanted + "\"");
+    std::rotate(forms.begin(), form, form + 1);
+    entry.def.inputs = forms.front().inputs;
+    entry.def.outputs = forms.front().outputs;
+    if (auto p = std::ranges::find(entry.def.params, "form", &ParamDef::id); p != entry.def.params.end())
+      p->default_text = wanted;
+  }
+  const auto named = [](std::vector<ParamDef>& params, const std::string& id) {
+    const auto p = std::ranges::find(params, id, &ParamDef::id);
+    return p == params.end() ? nullptr : &*p;
+  };
+  for (const auto& [given, value] : defaults.items()) {
+    const std::string id = was && was->params.contains(given) ? was->params.at(given) : given;
+    ParamDef* p = named(entry.def.params, id);
+    if (!p && !forms.empty()) p = named(forms.front().params, id);
+    if (!p) throw DescriptorError(at + ": " + name + " has no param \"" + given + "\"");
     if (p->is_number()) p->default_value = number_of(value);
     else p->default_text = value.get<std::string>();
     if (p->type == "enum" && p->option(p->default_text) < 0)
@@ -439,6 +494,34 @@ void load_variables(const json& doc, Catalog& catalog) {
   catalog.variables = out.dump();
 }
 
+// with_replaced, on either kind of JSON.
+template <class Json>
+void read_replaced(Json& graph, const Catalog& catalog) {
+  if (!graph.is_object() || !graph.contains("nodes") || !graph["nodes"].is_array()) return;
+  for (auto& n : graph["nodes"]) {
+    if (!n.is_object() || !n.contains("type") || !n["type"].is_string()) continue;
+    const auto type = n["type"].template get<std::string>();
+    // An entry of that type is the block meant; only its own list says what is saved with it.
+    const auto* own = catalog.find(type);
+    const CatalogEntry* now = nullptr;
+    const Replaced* was = nullptr;
+    for (const auto& entry : catalog.entries)
+      if (!was && (!own || own == &entry))
+        for (const auto& r : entry.def.replaces)
+          if (r.type() == type) now = &entry, was = &r;
+    if (!was) continue;
+    n["type"] = now->def.type;
+    if (!n.contains("params") || !n["params"].is_object()) n["params"] = Json::object();
+    auto& params = n["params"];
+    for (const auto& [before, id] : was->params) {
+      if (!params.contains(before)) continue;
+      if (!params.contains(id)) params[id] = params[before];
+      params.erase(before);
+    }
+    if (!params.contains("form")) params["form"] = was->form;
+  }
+}
+
 // [graph] and [station]: the starters, in the protocol's shapes, checked against the
 // catalog so a typo fails at load, not when the UI opens.
 void load_starters(const json& doc, Catalog& catalog) {
@@ -453,6 +536,7 @@ void load_starters(const json& doc, Catalog& catalog) {
       throw DescriptorError("graph.flow must be a flow type: signal, step, state or model");
     graph = {{"flow", flow}, {"nodes", graph["nodes"]}, {"edges", graph["edges"]}};
   }
+  read_replaced(graph, catalog);
   std::set<std::string> ids;
   for (std::size_t i = 0; i < graph["nodes"].size(); ++i) {
     auto& n = graph["nodes"][i];
@@ -631,8 +715,9 @@ Values with_enums(const BlockDef& def, Values values, const Config& text) {
 std::unique_ptr<Block> CatalogEntry::make(const Values& params, const Config& text) const {
   if (!from) throw std::logic_error("\"" + def.type + "\" is a linked block: its station object acts for it");
   if (!from->make) throw std::logic_error("\"" + def.type + "\" is a step block: use make()");
-  const Config t = resolve_text(def, config, text);
-  const Values resolved = with_enums(def, resolve(def, params), t);
+  const BlockDef shape = in_form(def, text);
+  const Config t = resolve_text(shape, config, text);
+  const Values resolved = with_enums(shape, resolve(shape, params), t);
   auto block = from->make(resolved, t);
   if (block) set_instance_ports(*block, def, resolved, t);  // as this entry's instance has them (#258)
   return block;
@@ -641,8 +726,9 @@ std::unique_ptr<Block> CatalogEntry::make(const Values& params, const Config& te
 std::unique_ptr<Step> CatalogEntry::make_step(const Values& params, const Config& text) const {
   if (!from) throw std::logic_error("\"" + def.type + "\" is a linked block: its station object acts for it");
   if (!from->make_step) throw std::logic_error("\"" + def.type + "\" is a signal block: use make()");
-  const Config t = resolve_text(def, config, text);
-  return from->make_step(with_enums(def, resolve(def, params), t), t);
+  const BlockDef shape = in_form(def, text);
+  const Config t = resolve_text(shape, config, text);
+  return from->make_step(with_enums(shape, resolve(shape, params), t), t);
 }
 
 std::unique_ptr<StationObject> ObjectEntry::make(const Values& props) const {
@@ -808,6 +894,16 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
     }
     for (const AnalysisTemplate* a : analyses) catalog.analyses.push_back(a);
   }
+  // A block that took over one of an imported package's comes along without its own package: a station with math and
+  // not base still sets a matrix, with Constant.
+  for (const Template* t : registry.all()) {
+    const bool wanted = std::ranges::any_of(t->def.replaces, [&](const Replaced& r) {
+      return std::ranges::find(imports, r.name.substr(0, r.name.find('/'))) != imports.end();
+    });
+    if (wanted && !t->abstract && !catalog.find(t->def.type))
+      catalog.entries.push_back(
+          {.def = t->def, .from = t, .config = t->config, .group = t->name.substr(0, t->name.find('/'))});
+  }
   if (doc.contains("connectors")) {
     const json& ctable = doc.at("connectors");
     if (!ctable.is_object()) throw DescriptorError("connectors must be a table");
@@ -924,6 +1020,11 @@ Catalog load_descriptor_file(const std::filesystem::path& path, const Registry& 
   return catalog;
 }
 
+nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog) {
+  read_replaced(graph, catalog);
+  return graph;
+}
+
 std::optional<FlowMismatch> flow_mismatch(const nlohmann::json& graph, const Catalog& catalog) {
   if (!graph.is_object() || !graph.contains("flow")) return std::nullopt;
   const auto& f = graph.at("flow");
@@ -1016,6 +1117,15 @@ std::string catalog_message(const Catalog& catalog, int indent) {
     }
     return out;
   };
+  auto view_json = [](const View& v) {
+    json view = json::object();
+    if (v.compact) view["compact"] = *v.compact;
+    if (!v.glyph.empty()) view["glyph"] = v.glyph;
+    if (!v.value.empty()) view["value"] = v.value;
+    if (!v.icon.is_null()) view["icon"] = json::parse(v.icon.dump());
+    if (!v.shows.empty()) view["shows"] = v.shows;
+    return view;
+  };
   json blocks = json::array();
   for (const auto& e : catalog.entries) {
     json params = param_list(e.def.params);
@@ -1037,19 +1147,25 @@ std::string catalog_message(const Catalog& catalog, int indent) {
     if (!e.def.series_from.empty()) block["series_from"] = e.def.series_from;
     if (e.def.elementwise) block["elementwise"] = true;
     if (!e.def.flows.empty()) block["flows"] = e.def.flows;  // absent: every flow type
-    if (!e.def.view.empty()) {
-      json view = json::object();
-      if (e.def.view.compact) view["compact"] = *e.def.view.compact;
-      if (!e.def.view.glyph.empty()) view["glyph"] = e.def.view.glyph;
-      if (!e.def.view.value.empty()) view["value"] = e.def.view.value;
-      if (!e.def.view.icon.is_null()) view["icon"] = json::parse(e.def.view.icon.dump());
-      block["view"] = std::move(view);
-    }
+    if (!e.def.view.empty()) block["view"] = view_json(e.def.view);
     if (!e.def.forms.empty()) {
       json forms = json::array();
-      for (const auto& f : e.def.forms)
-        forms.push_back({{"name", f.name}, {"inputs", ports(f.inputs)}, {"outputs", ports(f.outputs)}});
+      for (const auto& f : e.def.forms) {
+        json form = {{"name", f.name}, {"inputs", ports(f.inputs)}, {"outputs", ports(f.outputs)}};
+        if (!f.params.empty()) form["params"] = param_list(f.params);
+        if (!f.view.empty()) form["view"] = view_json(f.view);
+        forms.push_back(std::move(form));
+      }
       block["forms"] = std::move(forms);
+    }
+    if (!e.def.replaces.empty()) {
+      json replaces = json::array();
+      for (const auto& r : e.def.replaces) {
+        json was = {{"type", r.type()}, {"form", r.form}};
+        if (!r.params.empty()) was["params"] = r.params;
+        replaces.push_back(std::move(was));
+      }
+      block["replaces"] = std::move(replaces);
     }
     blocks.push_back(std::move(block));
   }

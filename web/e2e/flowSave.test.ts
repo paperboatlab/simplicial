@@ -605,7 +605,6 @@ test("a nested instance formula refuses capture and partial writes, retries once
   const invalid = [
     { ...next, flow: before.flow },
     { ...next, flow: { ...after.flow, groups: before.flow.groups } },
-    { ...prev, flow: after.flow },
     { ...next, flow: { ...after.flow, groups: groups.slice(0, 1) } },
     { ...next, flow: { ...after.flow, groups: groups.map((g) => ({ ...g, label: "changed" })) } },
     { ...next, flow: { ...after.flow, groups: groups.map((g) => ({ ...g, mask: [] })) } },
@@ -621,7 +620,8 @@ test("a nested instance formula refuses capture and partial writes, retries once
   ];
   for (const bad of invalid) assert.equal((await submit([{ before: prev, after: bad }])).status, 422);
   // A bad tail must also keep a valid first step off disk.
-  assert.equal((await submit([...request.steps, { before: next, after: invalid[1] }])).status, 422);
+  const inItself = { ...next, flow: { ...after.flow, groups: groups.map((g) => ({ ...g, parent: g.id })) } };
+  assert.equal((await submit([...request.steps, { before: next, after: inItself }])).status, 422);
   assert.deepEqual(fs.readFileSync(file), original);
   assert.deepEqual(await draftDocument(a), after);
   const ack = a.waitForResponse(

@@ -689,6 +689,7 @@ struct Session::State::Messages {
   void input(const json& msg);
   void station_restart(const json& msg);
   void toolkit_change(const json& msg);
+  void toolkits_list(const json& msg);
   void toolkit_versions(const json& msg);
   void engine_machine(const json& msg);
   void flow_watch(const json& msg);
@@ -1181,6 +1182,8 @@ void Session::State::Messages::engine_machine(const json& /*msg*/) {
   });
 }
 
+void Session::State::Messages::toolkits_list(const json& /*msg*/) { state.emit_toolkits(); }
+
 void Session::State::Messages::toolkit_versions(const json& /*msg*/) {
   auto& s = state;
   {
@@ -1230,6 +1233,7 @@ void Session::on_message(const std::string& text) try {
       {"station.restart", {&State::Messages::station_restart, false, "restart the station"}},
       {"toolkit.install", {&State::Messages::toolkit_change, false, "install toolkits"}},
       {"toolkit.uninstall", {&State::Messages::toolkit_change, false, "remove toolkits"}},
+      {"toolkits.list", {&State::Messages::toolkits_list, true}},
       {"toolkit.versions", {&State::Messages::toolkit_versions, true}},
       {"engine.machine", {&State::Messages::engine_machine, false, "set up Podman"}},
   };

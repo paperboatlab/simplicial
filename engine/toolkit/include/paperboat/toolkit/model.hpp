@@ -170,7 +170,8 @@ class NumericModel : public Model {
   Values read() const final;
   void step(const Context& ctx, const Values& in) final;
 
-  // Its linked block's input and output ids, in port order: what the adapters name u and y by.
+  // Its linked block's input and output ids, in port order, then its own that this block doesn't have: what the adapters
+  // name u and y by, and how long both are.
   void set_ports(std::vector<std::string> inputs, std::vector<std::string> outputs) {
     inputs_ = std::move(inputs);
     outputs_ = std::move(outputs);

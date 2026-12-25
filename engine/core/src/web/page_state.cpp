@@ -218,6 +218,13 @@ bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write
   return true;
 }
 
+bool guest_move_allowed(const fs::path& root, const std::string& rel) {
+  if (!guest_path_allowed(root, rel, true)) return false;
+  const std::string rel_low = lower_ascii(fs::path(rel).lexically_normal().generic_string());
+  return std::ranges::none_of(declared_packages(root).folders,
+                              [&](const std::string& dir) { return under_dir(dir, rel_low); });
+}
+
 files::Beneath beneath(const fs::path& root, const fs::path& file) {
   const fs::path base = canonical_or_normal(root);
   return files::Beneath::under(base, file.lexically_relative(base).generic_string());

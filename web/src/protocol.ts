@@ -214,18 +214,11 @@ export type BlockDef = {
   /** A monitor's instrument on the Board: graph (default), display (the latest value) or image. */
   instrument?: string;
   /** How the UI draws the block: a hint, so a UI without it (or a block without it) draws the normal card. */
-  view?: {
-    /** Draw a small plate: a glyph, bare port dots (names on hover), the name and main value in a caption below. */
-    compact?: boolean;
-    /** The plate's glyph: a curve name (gain, plus, step, clamp, const) or a few characters drawn as text (&, ≥1, ¬). */
-    glyph?: string;
-    /** The caption's value, an expression of the block's params: {k}, {min}…{max}. */
-    value?: string;
-    /** Additive icon definition (§3); absent means plain plate. */
-    icon?: IconDef;
-  };
+  view?: BlockView;
   /** A magic block's forms; its inputs and outputs are the first's, and its form param (an enum) picks one. */
   forms?: Form[];
+  /** The blocks that became a form of this one. Constant's: Boolean, Text and Matrix. */
+  replaces?: Replaced[];
   /** The id of a text param that decides the inputs: one per sign character in it (+ adds, - or − subtracts; at most 26; none reads as ++), ids a, b, c… of the first input's type. Sum's signs. A param called names gives one input per name instead (Mux), see outputs_from. */
   ports_from?: string;
   /** The id of a text param whose expression's free names are the inputs: one per identifier in it (other than pi, e and built-in functions, in order of first appearance), of the first input's type. f(t)'s f. */
@@ -336,8 +329,10 @@ export type Station = {
   objects: StationObject[];
 };
 
-/** A toolkit a package change installed, updated or removed (paperboat#258). */
+/** A toolkit, or a package's subsystems, that a package change installed, updated or removed (paperboat#258). */
 export type ToolkitChange = {
+  /** The add-on's kind: toolkit, or subsystem-library (.pss files for the block library). */
+  kind: string;
   name: string;
   version: string;
 };
@@ -562,11 +557,39 @@ export type EntityPatch = {
   colormap?: string;
 };
 
-/** One form of a magic block: the ports it has in that form (signal: computes; step: branches on a Step flow's path). The block's form param picks one. */
+/** How the UI draws a block, or a form of it. */
+export type BlockView = {
+  /** Draw a small plate: a glyph, bare port dots (names on hover), the name and main value in a caption below. */
+  compact?: boolean;
+  /** The plate's glyph: a curve name (gain, plus, step, clamp, const) or a few characters drawn as text (&, ≥1, ¬). */
+  glyph?: string;
+  /** The caption's value, an expression of the block's params: {k}, {min}…{max}. */
+  value?: string;
+  /** Additive icon definition (§3); absent means plain plate. */
+  icon?: IconDef;
+  /** The id of a param whose value the plate draws itself, in place of a glyph or the icon (which then stands for the block where a value can't be read: a search row). The caption says the value only where the plate had to shorten it. Constant's value. */
+  shows?: string;
+};
+
+/** A block that became a form of another: a flow, a subsystem or a descriptor saved with it is read as that one. */
+export type Replaced = {
+  /** The type it had. */
+  type: string;
+  /** The form it is now. */
+  form: string;
+  /** Its settings that have another id now, by the old one. */
+  params?: Record<string, string>;
+};
+
+/** One form of a magic block: the ports it has in that form (signal: computes; step: branches on a Step flow's path). The block's form param picks one; none picked is the first. */
 export type Form = {
   name: string;
   inputs: PortDef[];
   outputs: PortDef[];
+  /** Settings of this form alone, after the block's own. */
+  params?: ParamDef[];
+  /** The look of this form: its keys over the block's. */
+  view?: BlockView;
 };
 
 /** How a run goes. The station's defaults come in hello.run; graph.run may override any of them except mode. */
@@ -935,6 +958,8 @@ export type ServerMsg =
   | {
     type: "run.started";
     run: string;
+    /** How long it goes, in seconds of its clock; 0: until cancelled. Absent: a run-once, with no clock. */
+    duration?: number;
     /** The flow it is a run of, when others may watch it: as flow.watch named it. */
     flow?: string;
     /** Who started it. */
@@ -1120,9 +1145,9 @@ export type ServerMsg =
     toolkits: ToolkitStatus[];
     /** What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart. Absent: an install or removal this station ran. */
     changed?: {
-      /** The toolkits installed or updated, each at its new version. */
+      /** The toolkits, and the packages' subsystems, installed or updated, each at its new version. */
       added: ToolkitChange[];
-      /** The toolkits removed. */
+      /** The toolkits, and the packages' subsystems, removed. */
       removed: ToolkitChange[];
       /** The Paperboat package that brought the change: name, version (empty when removed), was (empty when newly installed). */
       package: {
@@ -1232,6 +1257,9 @@ export type ClientMsg =
     name: string;
     /** Release tag (e.g. 0.1.0) or 'dev' for main branch. Absent: latest release or dev. */
     version?: string;
+  }
+  | {
+    type: "toolkits.list";
   }
   | {
     type: "toolkit.versions";

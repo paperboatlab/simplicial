@@ -8,7 +8,7 @@ const node = (id: string, type: string, y = 0, name = "") => ({
   id,
   type: "block",
   position: { x: 0, y },
-  data: { def: { type }, params: { name } },
+  data: { def: { type, inputs: [], outputs: [], params: [] }, params: { name } },
 });
 const wire = (source: string, sourceHandle: string, target: string, targetHandle: string) => ({
   id: `${source}.${sourceHandle}>${target}.${targetHandle}`,
@@ -81,6 +81,50 @@ test("port blocks name the group's ports in the order they stand", () => {
       ["inputs", `d::${OUTER}`, "In 3"],
     ],
   );
+});
+
+test("grouping a block with two wires from outside puts its In blocks one under the other, in its ports' order", () => {
+  const ports = (...ids: string[]) => ids.map((id) => ({ id, type: "signal" }));
+  const def = (type: string, inputs: string[], outputs: string[]) =>
+    ({
+      type,
+      label: type,
+      kind: "function",
+      inputs: ports(...inputs),
+      outputs: ports(...outputs),
+      params: [],
+    }) as BlockDef;
+  const block = (id: string, d: BlockDef, y: number, parentId?: string) =>
+    ({ id, type: "block", position: { x: 0, y }, parentId, data: { def: d, params: {} } }) as unknown as FlowNode;
+  const two = def("two", ["a", "b"], ["y", "z"]);
+  const nodes = [
+    block("one", def("source", [], ["y"]), 0),
+    block("other", def("source", [], ["y"]), 0),
+    block("end", def("sink", ["a", "b"], []), 0),
+    { id: "sub", type: "frame", position: { x: 0, y: 0 }, data: { kind: "subsystem" } } as unknown as FlowNode,
+    block("lower", two, 90, "sub"),
+    block("upper", two, 70, "sub"),
+  ];
+  const wires = [
+    wire("one", "y", "lower", "a"),
+    wire("other", "y", "upper", "b"), // drawn before the wire of the port over it
+    wire("one", "y2", "upper", "a"),
+    wire("upper", "z", "end", "b"),
+    wire("upper", "y", "end", "a"),
+  ].map((w) => ({ ...w, data: { type: "signal" } }) as Wire);
+  const defs = { in: def(PORT_IN, [OUTER], ["y"]), out: def(PORT_OUT, ["u"], [OUTER]) };
+  const made = withPortBlocks(nodes, wires, "sub", defs);
+  const places = (type: string) =>
+    made.nodes
+      .filter((n) => (n.data as { def?: BlockDef }).def?.type === type)
+      .sort((p, q) => p.position.y - q.position.y);
+  for (const type of [PORT_IN, PORT_OUT]) {
+    const ys = places(type).map((n) => n.position.y);
+    for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= 40, `${type}: ${ys}`);
+  }
+  const fed = (n: FlowNode) => made.wires.filter((w) => w.source === n.id).map((w) => `${w.target}.${w.targetHandle}`);
+  assert.deepEqual(places(PORT_IN).flatMap(fed), ["upper.a", "upper.b", "lower.a"]);
+  assert.deepEqual(places(PORT_OUT).flatMap(fed), ["end.a", "end.b"]);
 });
 
 test("a subsystem made round wired blocks gets an In or Out where each wire crosses, and runs the same", () => {

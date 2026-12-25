@@ -57,6 +57,20 @@ test("Run says why it can't; Cancel only while running", () => {
   assert.equal(on(find(registry({ ...view, running: true, whyNot: "A run is in progress" }, act), "run.cancel")), true);
 });
 
+test("Edit › Undo and Redo are Files' while its card had the focus last, also during a run; else the flow's", () => {
+  const files = { undo: "Undo move to trash", redo: "" };
+  const cs = registry({ ...view, flow: { ...view.flow, lock: "A run is in progress" }, files }, act);
+  const [undo, redo] = [find(cs, "edit.undo"), find(cs, "edit.redo")];
+  assert.deepEqual([undo.label, on(undo), undo.shortcut], ["Undo move to trash", true, "Ctrl Z"]);
+  assert.deepEqual([redo.label, on(redo), redo.why], ["Redo", false, "Nothing to redo in Files"]);
+  undo.run();
+  assert.equal(calls.at(-1), "undo()");
+  assert.deepEqual(
+    [find(registry(view, act), "edit.undo").label, on(find(registry(view, act), "edit.undo"))],
+    ["Undo", true],
+  );
+});
+
 test("Save results… (Ctrl Alt S) runs, or says why it can't", () => {
   const c = find(registry(view, act), "run.saveResults");
   assert.equal(c.shortcut, "Ctrl Alt S");
