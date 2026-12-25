@@ -19,6 +19,7 @@ import {
   cardTowards,
   toolkitGroups,
 } from "@paperboatlab/ui/toolkits";
+import { shown } from "@paperboatlab/ui/canvas";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import type { BlockDef, ToolkitStatus } from "../protocol.ts";
 import { Plate } from "./BlockDrawing.tsx";
@@ -35,8 +36,10 @@ import {
 import { HELP } from "../docs.ts";
 import { GUEST } from "../hubs.ts";
 
-const ports = (b: BlockDef) =>
-  `${b.inputs.map((p) => p.id).join(", ") || "–"} → ${b.outputs.map((p) => p.id).join(", ") || "–"}`;
+const ports = (b: BlockDef) => {
+  const placed = shown(b, {});
+  return `${placed.inputs.map((p) => p.id).join(", ") || "–"} → ${placed.outputs.map((p) => p.id).join(", ") || "–"}`;
+};
 
 /** A card: a block, or a package's subsystem. */
 type Item = BlockDef | SubsystemCard;
