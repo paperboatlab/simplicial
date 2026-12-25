@@ -90,7 +90,7 @@ export const MESSAGES = msg([
     detail: "{error}",
     params: { station: "the station", error: "why" },
     meaning: "The station didn't start.",
-    fix: "Read the reason; build it again (simplicial build) if it is yours.",
+    fix: "Read the reason; build it again (paperboat build) if it is yours.",
   },
   {
     id: "simplicial.msg.station-unreadable",
@@ -824,7 +824,7 @@ export const MESSAGES = msg([
     title: "can't start {name}",
     params: { name: "the station" },
     meaning: "The station's program didn't start.",
-    fix: "Build it again (simplicial build), or check its log.",
+    fix: "Build it again (paperboat build), or check its log.",
   },
   {
     id: "simplicial.msg.install-busy",
