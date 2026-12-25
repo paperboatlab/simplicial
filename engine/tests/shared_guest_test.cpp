@@ -853,6 +853,70 @@ TEST_CASE("a guest's examples are Paperboat's and the hub's own") {
   CHECK_FALSE(fs::exists(shared.hub / "pole"));
 }
 
+TEST_CASE("a live step changes what a subsystem holds, its place and its values, and never breaks how they nest") {
+  SharedHub shared;
+  const auto block = [](const std::string& id) { return json{{"id", id}, {"type", "gain"}, {"pos", {0, 0}}}; };
+  const auto group = [](const std::string& id, const json& nodes, const json& more = json::object()) {
+    json out = {{"id", id}, {"kind", "subsystem"}, {"nodes", nodes}};
+    out.update(more);
+    return out;
+  };
+  const json flow = {{"nodes", {block("a"), block("b"), block("c")}},
+                     {"edges", json::array()},
+                     {"groups", json::array({group("ctl", {"a", "b"}, {{"values", {{"k", 1}}}})})}};
+  std::ofstream(shared.hub / "motor.psf")
+      << json{{"paperboat", 1}, {"station", {{"name", "scratchpad"}}}, {"flow", flow}}.dump();
+  const auto post = [&](json body) {
+    body["window"] = "w";
+    return ask(shared.port, "POST", shared.at + "live?hub=lab&path=motor.psf", body.dump());
+  };
+  const json joined = json::parse(post({{"route", "join"}}).body);
+  json now = json::parse(joined["text"].get<std::string>());
+  int version = 0;
+  const auto step = [&](const json& groups) {
+    json next = now;
+    next["flow"]["groups"] = groups;
+    const Reply r = post({{"route", "steps"},
+                          {"session", joined["session"]},
+                          {"epoch", 1},
+                          {"version", version},
+                          {"batch", "b" + std::to_string(version)},
+                          {"steps", {{{"before", now}, {"after", next}}}}});
+    if (r.status == 200) {
+      now = next;
+      ++version;
+    }
+    return r.status;
+  };
+  // json::array, as a list of one in braces is taken for the one itself
+  const auto groups = [](std::initializer_list<json> of) { return json::array_t(of); };
+  // moved, a value of it changed, a block out of it, one put in, and another subsystem in it
+  CHECK(step(groups({group("ctl", {"a", "b"}, {{"pos", {40, 20}}, {"values", {{"k", 5}}}})})) == 200);
+  CHECK(step(groups({group("ctl", {"a"}), group("inner", {"b", "c"}, {{"parent", "ctl"}})})) == 200);
+  CHECK(step(groups({group("ctl", {"a"}), group("part", json::array(), {{"source", {{"path", "part.pss"}}}})})) == 200);
+  const json kept = now["flow"]["groups"];
+  const std::vector<std::pair<const char*, json>> refused = {
+      {"a block in two of them", groups({group("ctl", {"a"}), group("other", {"a"})})},
+      {"a block that isn't there", groups({group("ctl", {"a", "gone"})})},
+      {"in one that isn't there", groups({group("ctl", {"a"}, {{"parent", "gone"}})})},
+      {"in itself", groups({group("ctl", {"a"}, {{"parent", "ctl"}})})},
+      {"in each other", groups({group("ctl", {"a"}, {{"parent", "in"}}), group("in", {"b"}, {{"parent", "ctl"}})})},
+      {"with the id of a block", groups({group("a", {"b"})})},
+      {"twice", groups({group("ctl", {"a"}), group("ctl", {"b"})})},
+      {"of no kind", groups({group("ctl", {"a"}, {{"kind", "folder"}})})},
+      {"at no place", groups({group("ctl", {"a"}, {{"pos", {"left", 2}}})})},
+      {"with values that aren't by name", groups({group("ctl", {"a"}, {{"values", {1, 2}}})})},
+      {"of a file with no path", groups({group("ctl", json::array(), {{"source", {{"name", "part"}}}})})},
+      {"not a list", json{{"ctl", 1}}},
+  };
+  for (const auto& [what, list] : refused) {
+    INFO(what);
+    CHECK(step(list) == 422);
+  }
+  std::ifstream in(shared.hub / "motor.psf");
+  CHECK(json::parse(in)["flow"]["groups"] == kept);
+}
+
 TEST_CASE("a guest copies no example over a folder hub.toml names as a package") {
   SharedHub shared;
   shared.toml(kHead + "[packages]\ncart = { path = \"cart\" }\n");

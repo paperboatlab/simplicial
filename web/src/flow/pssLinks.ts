@@ -21,7 +21,7 @@ export async function sha256(text: string): Promise<string> {
 }
 
 /** Group `gid`'s blocks and groups at any depth. */
-function inside(graph: Graph, gid: string): { blocks: Set<string>; groups: Set<string> } {
+export function insideOf(graph: Graph, gid: string): { blocks: Set<string>; groups: Set<string> } {
   const groups = new Set<string>([gid]);
   for (let grew = true; grew; ) {
     grew = false;
@@ -47,7 +47,7 @@ const sidesUnder = (gid: string, s?: PortSides): PortSides | undefined =>
 export function expandLink(graph: Graph, gid: string, file: SubsystemFile): Graph {
   const g = graph.groups?.find((x) => x.id === gid);
   if (!g) throw new Error(`no group ${gid}`);
-  const drop = inside(graph, gid);
+  const drop = insideOf(graph, gid);
   const [ox, oy] = g.pos ?? [0, 0];
   const at = (p?: [number, number]) => (p ? { pos: [p[0] + ox, p[1] + oy] as [number, number] } : {});
   const inGroups = new Set((file.flow.groups ?? []).flatMap((x) => x.nodes));
@@ -103,7 +103,7 @@ export function expandLink(graph: Graph, gid: string, file: SubsystemFile): Grap
 /** Group `gid` (made here, its inside the flow's own, ids as they are) linked to `file` from now on: the wires that
  *  reach it follow its blocks to their new ids. */
 export function linkGroup(graph: Graph, gid: string, file: SubsystemFile, source: SubsystemSource): Graph {
-  const { blocks } = inside(graph, gid);
+  const { blocks } = insideOf(graph, gid);
   const end = (p: [string, string]): [string, string] => (blocks.has(p[0]) ? [under(gid, p[0]), p[1]] : p);
   const crossing = graph.edges.map((e) =>
     blocks.has(e.from[0]) !== blocks.has(e.to[0]) ? { ...e, from: end(e.from), to: end(e.to) } : e,
@@ -133,7 +133,7 @@ export function collapseLinks(graph: Graph): Graph {
   const blocks = new Set<string>(),
     groups = new Set<string>();
   for (const g of links) {
-    const x = inside(graph, g.id);
+    const x = insideOf(graph, g.id);
     x.blocks.forEach((b) => blocks.add(b));
     x.groups.forEach((y) => groups.add(y));
   }

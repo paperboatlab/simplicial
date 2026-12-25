@@ -1,5 +1,6 @@
 import { canvas, type Canvas } from "@paperboatlab/collab/canvas";
 import type { Adapter } from "@paperboatlab/collab/session";
+import { collapseLinks, insideOf, outerLinks } from "./pssLinks.ts";
 import { renameBindings, renameDefinitions, renameFormula } from "./variableBindings.ts";
 import type { Graph, GraphEdge, GraphGroup, GraphNode, Overrides, StationFlow } from "../protocol.ts";
 
@@ -75,6 +76,35 @@ function fields<T extends object>(before: T, after: T, onto: T, strict: boolean)
   return out;
 }
 
+/** A subsystem, story or frame: its blocks are a set, and each of its values is a field of its own, as a block's params. */
+function groupFields(prev: GraphGroup, change: GraphGroup, current: GraphGroup, strict: boolean): GraphGroup {
+  const { nodes: held, values: p, ...from } = prev;
+  const { nodes: holds, values: q, ...to } = change;
+  const group = fields<Partial<GraphGroup>>(from, to, current, strict) as GraphGroup;
+  const kept = current.nodes.filter((id) => holds.includes(id) || !held.includes(id));
+  group.nodes = [...kept, ...holds.filter((id) => !held.includes(id) && !kept.includes(id))];
+  if (!same(p, q)) {
+    const values = fields(p ?? {}, q ?? {}, current.values ?? {}, strict);
+    if (Object.keys(values).length) group.values = values;
+    else delete group.values;
+  }
+  return group;
+}
+
+/** Each block is in one group at most, and each group in one that is there, never in itself. */
+function checkGroups(g: Graph) {
+  const groups = new Map(g.groups?.map((x) => [x.id, x]));
+  const owned = new Set<string>();
+  for (const x of groups.values()) {
+    for (const id of x.nodes) {
+      if (owned.has(id)) conflict();
+      owned.add(id);
+    }
+    for (let up = x.parent, depth = 0; up; up = groups.get(up)!.parent, depth++)
+      if (!groups.has(up) || depth >= 64) conflict();
+  }
+}
+
 function nodeFields(prev: GraphNode, change: GraphNode, current: GraphNode, strict: boolean): GraphNode {
   const { params: p, ...from } = prev;
   const { params: q, ...to } = change;
@@ -121,12 +151,20 @@ function patch<T extends object>(
 /** Strict when rebasing an unconfirmed step or undo. For the editor ↔ file
  * conversion the two representations can have different implicit defaults. */
 export function applyGraphEdit({ before, after }: { before: Graph; after: Graph }, onto: Graph, strict = true): Graph {
-  if (!same(before.groups, after.groups)) throw new Error("Save a copy to change subsystem structure.");
   const nodes = patch(before.nodes, after.nodes, onto.nodes, (n) => n.id, strict, nodeFields);
+  const there = new Set(nodes.map((n) => n.id));
+  const groups = patch(
+    before.groups ?? [],
+    after.groups ?? [],
+    onto.groups ?? [],
+    (x: GraphGroup) => x.id,
+    strict,
+    groupFields,
+  ).map((x) => (x.nodes.every((id) => there.has(id)) ? x : { ...x, nodes: x.nodes.filter((id) => there.has(id)) }));
   let edges = patch(before.edges, after.edges, onto.edges, wireId, strict);
-  const kept = new Set(nodes.map((n) => n.id));
+  const kept = new Set([...nodes, ...groups].map((n) => n.id));
   let { model, short } = topology(onto);
-  for (const n of onto.nodes) {
+  for (const n of [...onto.nodes, ...(onto.groups ?? [])]) {
     if (kept.has(n.id)) continue;
     model = canvas.apply(model, { op: { kind: "remove", id: short(n.id) } }, "peer");
   }
@@ -135,23 +173,84 @@ export function applyGraphEdit({ before, after }: { before: Graph; after: Graph 
   // or stale delete must never silently remove a new wire from a peer.
   if (strict && edges.some((e) => gone.has(wireId(e)))) conflict();
   edges = edges.filter((e) => !gone.has(wireId(e)));
-  const result = { ...onto, nodes, edges };
+  const result: Graph = { ...onto, nodes, edges };
+  if (groups.length || onto.groups) result.groups = groups;
   topology(result);
+  if (!same(result.groups, onto.groups)) checkGroups(result);
   return result;
 }
 
-// A snapshot can span several accepted renames. Overlay the changed instance
-// values by ID onto the expanded canvas, keeping linked children and defaults.
-export function expandGraph(before: Graph, after: Graph, initial: Graph): Graph {
-  const shape = (g: Graph) => g.groups?.map(({ values: _values, ...group }) => group);
-  if (!same(shape(before), shape(after)) || before.flow !== after.flow)
-    throw new Error("The subsystem structure changed. Open the file again.");
-  const graph = applyGraphEdit({ before, after: { ...after, groups: before.groups } }, initial, false);
-  const changes = new Map(
-    after.groups?.filter((g, i) => !same(g.values, before.groups?.[i].values)).map((g) => [g.id, g.values]),
-  );
-  if (!changes.size) return graph;
-  return { ...graph, groups: graph.groups?.map((g) => (changes.has(g.id) ? { ...g, values: changes.get(g.id) } : g)) };
+// A snapshot can span several accepted steps. Overlay what they changed by
+// ID onto the canvas as it was opened, keeping its defaults, and give each
+// linked group its inside again, where the group is now. `known`: the insides.
+export function expandGraph(before: Graph, after: Graph, initial: Graph, known = insidesOf(initial, before)): Graph {
+  if (before.flow !== after.flow) throw new Error("The flow's type changed. Open the file again.");
+  return withInsides(applyGraphEdit({ before, after }, collapseLinks(initial), false), known);
+}
+
+/** What linked groups hold, from their files. `links`: the sources each one's inside goes by, by the group's id. */
+export type Insides = Graph & { links: Map<string, GraphGroup["source"][]> };
+
+/** The insides of the flow as it was `opened`. A link there names its file as it is now, and in the `saved` flow as it was
+ *  then (another version, say): the inside goes by both. */
+export function insidesOf(opened: Graph, saved: Graph): Insides {
+  const was = new Map(saved.groups?.map((x) => [x.id, x.source]));
+  return { ...opened, links: new Map(outerLinks(opened).map((x) => [x.id, [x.source, was.get(x.id)]])) };
+}
+
+/** A linked group whose inside `known` doesn't have, or has of another file. */
+export const unknownLinks = (g: Graph, known: Insides): GraphGroup[] =>
+  outerLinks(g).filter((x) => !known.links.get(x.id)?.some((source) => same(source, x.source)));
+
+/** What a linked group on the canvas has from its file, not from the flow. */
+const OF_FILE = ["mask", "expose", "release", "params", "lost"] as const;
+
+function withInsides(g: Graph, known: Insides): Graph {
+  const links = outerLinks(g);
+  if (!links.length) return g;
+  if (unknownLinks(g, known).length) throw new Error("A subsystem's file couldn't be read. Open the flow again.");
+  const nodes = [...g.nodes],
+    edges = [...g.edges],
+    inner: GraphGroup[] = [];
+  const linked = new Map<string, GraphGroup>();
+  for (const x of links) {
+    const was = known.groups!.find((k) => k.id === x.id)!;
+    const dx = (x.pos?.[0] ?? 0) - (was.pos?.[0] ?? 0),
+      dy = (x.pos?.[1] ?? 0) - (was.pos?.[1] ?? 0);
+    const by = ([left, top]: [number, number]): [number, number] => [left + dx, top + dy];
+    const at = <T extends { pos?: [number, number] }>(item: T): T => (item.pos ? { ...item, pos: by(item.pos) } : item);
+    const { blocks, groups } = insideOf(known, x.id);
+    nodes.push(...known.nodes.filter((n) => blocks.has(n.id)).map(at));
+    inner.push(...known.groups!.filter((k) => groups.has(k.id)).map(at));
+    for (const e of known.edges)
+      if (blocks.has(e.from[0]) && blocks.has(e.to[0])) edges.push(e.points ? { ...e, points: e.points.map(by) } : e);
+    const file = was as Record<string, unknown>;
+    linked.set(x.id, {
+      ...x,
+      nodes: was.nodes,
+      ...Object.fromEntries(OF_FILE.flatMap((k) => (file[k] === undefined ? [] : [[k, file[k]]]))),
+    });
+  }
+  return { ...g, nodes, edges, groups: [...g.groups!.map((x) => linked.get(x.id) ?? x), ...inner] };
+}
+
+/** `known` with the insides `g` has of its linked groups, in the place of those it had of them. */
+export function learnInsides(known: Insides, g: Graph) {
+  for (const x of outerLinks(g)) {
+    known.links.set(x.id, [x.source]);
+    const was = insideOf(known, x.id),
+      now = insideOf(g, x.id);
+    known.nodes = [...known.nodes.filter((n) => !was.blocks.has(n.id)), ...g.nodes.filter((n) => now.blocks.has(n.id))];
+    known.edges = [
+      ...known.edges.filter((e) => !(was.blocks.has(e.from[0]) && was.blocks.has(e.to[0]))),
+      ...g.edges.filter((e) => now.blocks.has(e.from[0]) && now.blocks.has(e.to[0])),
+    ];
+    known.groups = [
+      ...(known.groups ?? []).filter((k) => k.id !== x.id && !was.groups.has(k.id)),
+      x,
+      ...g.groups!.filter((k) => now.groups.has(k.id)),
+    ];
+  }
 }
 
 function removed(before: LiveDocument, after: LiveDocument) {
@@ -188,7 +287,6 @@ function checkBindings(before: LiveDocument, after: LiveDocument, linked?: Graph
       throw new Error("The rename conflicts with another change. Check the variable and its bindings.");
     return { from, to };
   }
-  if (!same(before.flow.groups, after.flow.groups)) throw new Error("Save a copy to change subsystem structure.");
   for (const name of gone) renamed(after, name, undefined, linked);
 }
 
@@ -278,7 +376,7 @@ export function applyEdit({ before, after }: Edit, onto: LiveDocument, strict = 
     // Flow variables have names but no stable IDs across a rename. Keep
     // their ordered list together, including dependent formulas.
     ...fields(oldDefinitions, definitions, onto, strict),
-    flow: applyGraphEdit({ before: from, after: { ...to, groups: from.groups } }, onto.flow, strict),
+    flow: applyGraphEdit({ before: from, after: to }, onto.flow, strict),
   };
   // Cards have stable monitor ids. Preserve independent moves, sizes and
   // settings when rebasing an arrangement or undoing our own gesture.
@@ -296,10 +394,6 @@ export function applyEdit({ before, after }: Edit, onto: LiveDocument, strict = 
         instruments: patch(fromCards ?? [], toCards ?? [], onto.board.instruments ?? [], (c) => c.block, strict),
       };
     }
-  }
-  if (!same(from.groups, to.groups)) {
-    if (!same(from.groups, onto.flow.groups)) conflict();
-    result.flow.groups = to.groups;
   }
   if (!same(prev, next)) {
     // Keep overrides the current station doesn't expose to the editor.
