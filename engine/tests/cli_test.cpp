@@ -607,9 +607,13 @@ TEST_CASE("simplicial check takes a descriptor entry that uses a block or an obj
   const auto object = check("[[objects]]\nuse = \"furuta/arm\"\nlabel = \"Arm\"\n");
   INFO(object.stdout_text << object.stderr_text);
   CHECK(object.ok());
-  const auto nobodys = check("[[blocks]]\nuse = \"mth/gain\"\n");  // no toolkit's, nor the station's
-  CHECK_FALSE(nobodys.ok());
-  CHECK_THAT(nobodys.stdout_text + nobodys.stderr_text, ContainsSubstring("no template \"mth/gain\""));
+  // nobody's: a toolkit that isn't there, and a block that its toolkit doesn't have
+  const auto toolkit = check("[[blocks]]\nuse = \"mth/gain\"\n");
+  CHECK_FALSE(toolkit.ok());
+  CHECK_THAT(toolkit.stdout_text + toolkit.stderr_text, ContainsSubstring("missing required toolkit: mth"));
+  const auto block = check("[[blocks]]\nuse = \"math/gan\"\n");
+  CHECK_FALSE(block.ok());
+  CHECK_THAT(block.stdout_text + block.stderr_text, ContainsSubstring("no template \"math/gan\""));
   fs::remove_all(dir, ec);
 }
 
