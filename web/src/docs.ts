@@ -35,6 +35,7 @@ export const INTERFACE = [
   { id: "simplicial.dialog.run-settings", kind: "dialog", title: "Run settings" },
   { id: "simplicial.dialog.block-library", kind: "dialog", title: "Block library" },
   { id: "simplicial.dialog.mask", kind: "dialog", title: "A subsystem's parameters (its mask)" },
+  { id: "simplicial.dialog.tune", kind: "dialog", title: "Tune a PID" },
   { id: "simplicial.dialog.open", kind: "dialog", title: "Open a flow or a station" },
   { id: "simplicial.dialog.open-from-hub", kind: "dialog", title: "Open from the hub" },
   { id: "simplicial.dialog.save-to-hub", kind: "dialog", title: "Save as, in the hub" },

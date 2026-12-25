@@ -132,6 +132,8 @@ import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { resolveMasks } from "./flow/pss.ts";
+import { isPid } from "./flow/tune.ts";
+import { TuneWindow } from "./flow/TuneWindow.tsx";
 import { MAKE_LABEL, MAKE_WHY } from "./make.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
@@ -213,7 +215,7 @@ import {
   versionNote,
   type Note,
 } from "./stationLink.ts";
-import type { RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
+import type { Measure, RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
@@ -345,6 +347,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (library) void listSubsystems().then((s) => setShelf(subsystemCards(s)));
   }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null); // the group whose parameters (mask) are shown
+  const [tuneOf, setTuneOf] = useState<string | null>(null); // the PID whose Tune window is open
   const stationView = useStationView(state); // 3D or Graph, and the floor grid
   const [runSettings, setRunSettings] = useState<RunSettings>({});
   const [booted, setBooted] = useState(WITHOUT); // the splash has handed over (at once without a station)
@@ -1572,11 +1575,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (!(await switchTo(OPENING.start!, OPENING.open!, { use: true, asked: true }))) forgetRun(sessionStorage);
   };
   startNow.current = () => void startWaiting(false);
-  const run = () => {
+  /** Runs the flow; with `measure`, for the Tune window: one of its PIDs swings what it drives, and then the run ends. */
+  const runWith = (measure?: Measure) => {
     if (WAITS) return void startWaiting(true);
     if (whyNot || openingFlowLeases.current > 0) return;
     setStationPageOver(false); // a run is watched on the flow, not behind the station page
-    if (mode === "commander" && hid("bd")) fit.toggle("bd", false); // a run is watched on the Board
+    if (mode === "commander" && hid("bd") && !measure) fit.toggle("bd", false); // a run is watched on the Board
     send({
       type: "graph.run",
       flow_file: !file && launchFlow.current ? undefined : stationPath(file),
@@ -1584,8 +1588,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       ...(state.station ? { station: state.station } : {}),
       ...(Object.keys(runSettings).length ? { settings: runSettings } : {}),
       variables: state.variables,
+      ...(measure ? { measure } : {}),
     });
   };
+  const run = () => runWith();
   // Run on a waiting station started it: the flow, now open on it, runs
   const [runAfter, setRunAfter] = useState(RUN_AFTER);
   useEffect(() => {
@@ -1714,6 +1720,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const astray = away && !(movedTo && !project.dirty) ? away : undefined;
 
   const picked = pickedOn(nodes);
+  // Tune is for the one PID that is picked, else for the flow's only one; its window goes with its PID and its flow
+  const pids = nodes.filter((n) => isBlock(n) && !n.data.missing && isPid(n.data.def));
+  const pickedNodes = nodes.filter((n) => n.selected);
+  const pid = pids.find((n) => pickedNodes.length === 1 && n.selected) ?? (pids.length === 1 ? pids[0] : undefined);
+  const tuning = useMemo(
+    () => ({ id: tuneOf, toggle: (id: string) => setTuneOf((was) => (was === id ? null : id)) }),
+    [tuneOf],
+  );
+  const tuned = !!tuneOf && pids.some((n) => n.id === tuneOf);
+  useEffect(() => {
+    if (tuneOf && !tuned) setTuneOf(null);
+  }, [tuneOf, tuned]);
+  useEffect(() => setTuneOf(null), [state.flow]);
   // The station page shows while the window has a station and no flow in front, or comes over the open flow
   // (stationPageOver); the File menu's "a file is open" is about the flow, not the page.
   const noFlow = booted && !WITHOUT && !pending && !file && !untitled;
@@ -1866,6 +1885,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           arrange: canArrangeFlow(nodes, level),
           picked: !lock && (nodes.some((n) => n.selected) || edges.some((e) => e.selected)),
           can: flow.current?.can,
+          pid: pid?.id,
         },
         files: filesUndo,
         board: arranging,
@@ -1906,6 +1926,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         sampleTimes: () => setSampleOverlay((on) => !on),
         placePss,
         block: (act) => flow.current?.act(act),
+        tune: () => {
+          if (!pid) return;
+          if (!flowInView) go("flow");
+          setTuneOf(pid.id);
+        },
       },
     ),
     ...(GUEST
@@ -2395,7 +2420,36 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           runStates={runStates}
                           onBlocks={onBlocks}
                           vars={vars}
+                          tune={tuning}
                           sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
+                          over={
+                            tuneOf &&
+                            tuned && (
+                              <TuneWindow
+                                key={tuneOf}
+                                id={tuneOf}
+                                nodes={nodes}
+                                edges={edges}
+                                flow={state.loaded?.flow}
+                                variables={state.variables}
+                                values={state.varValues}
+                                file={flowPath}
+                                connected={state.connection === "open"}
+                                send={send}
+                                subscribe={subscribe}
+                                run={{
+                                  ...{ going: hears, at: state.run?.simTime, until: state.run?.duration },
+                                  next: Number(runSettings.duration ?? state.runDefaults.duration ?? 0),
+                                }}
+                                whyNot={whyNot}
+                                start={runWith}
+                                lock={lock}
+                                readOnly={example ? READ_ONLY : ""}
+                                setNodes={setNodes}
+                                onClose={() => setTuneOf(null)}
+                              />
+                            )
+                          }
                           blocks={state.blocks}
                           toolkits={state.toolkits}
                           connectors={state.connectors}

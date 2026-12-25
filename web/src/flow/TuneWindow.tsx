@@ -1,0 +1,741 @@
+// Tune: the gains of a PID by how fast and how calm its loop should be (its rules are tune.ts). The station finds the
+// plant the PID drives in the flow, or the PID measures it during a run, and answers with new gains and how the loop does
+// with them and with the present ones. A window over the Flow, not a dialog: the canvas pans, zooms and edits under it.
+// Nothing changes in the flow until Apply.
+import { formatNumber, Key, RemoveKey, Segmented, Slider, Tag } from "@paperboatlab/ui";
+import { isRef } from "@paperboatlab/ui/canvas";
+import { Plot2D, type PlotAxes, type PlotSeries } from "@paperboatlab/ui/plot";
+import { useReactFlow } from "@xyflow/react";
+import {
+  type Dispatch,
+  type FocusEvent,
+  type SetStateAction,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
+import { HELP } from "../docs.ts";
+import { linkedLock } from "../locks.ts";
+import { say } from "../messages.ts";
+import type { ClientMsg, FlowType, Graph, Measure, ServerMsg, TunedLoop, Variables } from "../protocol.ts";
+import { runTakes } from "../runNotch.ts";
+import { toGraph } from "./flowGraph.ts";
+import type { FlowNode, Wire } from "./flowModel.ts";
+import { levelOf } from "./groups.ts";
+import { resolveMasks } from "./pss.ts";
+import {
+  type Answer,
+  asked,
+  type Axis,
+  axisFor,
+  changes,
+  type Kind,
+  labelsOf,
+  padded,
+  placeIn,
+  plantText,
+  rows,
+  START,
+  strengthAt,
+  swingSpan,
+  ticksIn,
+  tune,
+  type TuneState,
+  unread,
+  valueAt,
+  within,
+  written,
+  writes,
+} from "./tune.ts";
+
+type Props = {
+  /** The PID's node id. */
+  id: string;
+  nodes: FlowNode[];
+  edges: Wire[];
+  flow: FlowType | null | undefined;
+  variables: Variables;
+  /** What the variables come to (variables.values). */
+  values: Readonly<Record<string, unknown>>;
+  /** The flow as the station knows it (graph.run's flow_file). */
+  file: string;
+  connected: boolean;
+  send: (m: ClientMsg) => void;
+  subscribe: (listen: (m: ServerMsg) => void) => () => void;
+  /** This person's run of this flow goes: its PID can swing during it. `at`: its time, `until`: its length, s.
+   *  `next`: the length of one started now, 0 without an end. */
+  run: { going: boolean; at?: number; until?: number; next: number };
+  /** Why no run can start; "" when one can. */
+  whyNot: string;
+  /** Start a run that measures. */
+  start: (measure: Measure) => void;
+  /** Why the flow can't be edited now; "" while it can. A variable can be all the same. */
+  lock: string;
+  /** Why nothing here can ever be written (an example): there is no Apply. */
+  readOnly: string;
+  setNodes: Dispatch<SetStateAction<FlowNode[]>>;
+  onClose: () => void;
+};
+
+const SILENT_MS = 6000; // a station from before 0.16.0 says nothing
+let asks = 0; // ids of requests, one after the other over every window opened
+
+/** Asks the station about the loop, one request at a time: an answer that is late asks again for what is wanted by then. */
+function useTune(p: Props, graph: Graph, takes: string) {
+  const [state, dispatch] = useReducer(tune, START);
+  const [silent, setSilent] = useState(false);
+  const flight = useRef<{ id: string; moved: boolean; timer: number } | null>(null);
+  const measure = useRef(""); // the id of the measuring that goes on
+  const late = useRef(false);
+  const want = asked(state);
+  const now = useRef({ ...p, graph, want, moved: state.moved, plant: state.plant });
+  now.current = { ...p, graph, want, moved: state.moved, plant: state.plant };
+
+  const ask = useRef(() => {
+    const at = now.current;
+    if (!at.connected) return;
+    if (flight.current) return void (late.current = true);
+    late.current = false;
+    const id = `tune-${++asks}`;
+    const timer = window.setTimeout(() => {
+      flight.current = null;
+      setSilent(true);
+    }, SILENT_MS);
+    flight.current = { id, moved: at.moved, timer };
+    at.send({
+      type: "tune.request",
+      id,
+      pid: at.id,
+      graph: at.graph,
+      flow_file: at.file,
+      variables: at.variables,
+      ...at.want,
+    });
+  }).current;
+
+  const wanted = JSON.stringify([want, takes]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `wanted` is all that the request holds
+  useEffect(() => {
+    if (!p.connected) {
+      window.clearTimeout(flight.current?.timer);
+      flight.current = null;
+      if (measure.current) {
+        measure.current = "";
+        const error = say("simplicial.msg.station-lost", { station: null }).title;
+        dispatch({ type: "measured", measured: { type: "tune.measured", id: "", pid: p.id, error } });
+      }
+      return;
+    }
+    ask();
+  }, [wanted, p.connected]);
+
+  useEffect(
+    () =>
+      p.subscribe((m) => {
+        if (m.type === "tune.result" && m.id === flight.current?.id) {
+          window.clearTimeout(flight.current.timer);
+          const { moved } = flight.current;
+          flight.current = null;
+          setSilent(false);
+          dispatch({ type: "answer", answer: m, moved });
+          if (late.current) ask();
+        } else if (m.type === "tune.measuring" && m.id === measure.current) dispatch({ type: "swing", swing: m });
+        else if (m.type === "tune.measured" && m.id === measure.current) {
+          measure.current = "";
+          dispatch({ type: "measured", measured: m });
+        }
+      }),
+    [p.subscribe],
+  );
+  useEffect(
+    () => () => {
+      window.clearTimeout(flight.current?.timer);
+      if (measure.current) now.current.send({ type: "tune.stop" });
+    },
+    [],
+  );
+
+  // A measured plant is of the flow it was measured in, whatever gains the PID gets: Apply's own change, and taking it
+  // back, leave it (its variable may be used elsewhere too, which the person was told).
+  const around = useMemo(() => {
+    const nodes = graph.nodes.map((n) => (n.id === p.id ? { ...n, params: { ...n.params, kp: 0, ki: 0, kd: 0 } } : n));
+    return runTakes({ ...graph, nodes }, p.variables);
+  }, [graph, p.id, p.variables]);
+  const measuredIn = useRef<{ flows: Set<string>; applying: boolean }>({ flows: new Set(), applying: false });
+  const last = useRef(around);
+  useEffect(() => {
+    if (state.plant) measuredIn.current = { flows: new Set([last.current]), applying: false };
+  }, [state.plant]);
+  useEffect(() => {
+    last.current = around;
+    const m = measuredIn.current;
+    if (m.applying) m.flows.add(around);
+    m.applying = false;
+    if (now.current.plant && !m.flows.has(around)) dispatch({ type: "flow" });
+  }, [around]);
+
+  return {
+    state,
+    dispatch,
+    silent,
+    applying: () => void (measuredIn.current.applying = true),
+    measure: () => {
+      const id = (measure.current = `measure-${++asks}`);
+      dispatch({ type: "measure" });
+      const m = { id, pid: p.id, strength: strengthAt(state.push) };
+      if (p.run.going) p.send({ type: "tune.measure", ...m });
+      else p.start(m);
+    },
+    stop: () => p.send({ type: "tune.stop" }),
+  };
+}
+
+export function TuneWindow(p: Props) {
+  const { id, nodes, edges, variables } = p;
+  const graph = useMemo(() => resolveMasks(toGraph(nodes, edges, p.flow)), [nodes, edges, p.flow]);
+  const takes = useMemo(() => runTakes(graph, variables), [graph, variables]);
+  const { state: s, dispatch, silent, applying, measure, stop } = useTune(p, graph, takes);
+
+  const box = useRef<HTMLElement>(null);
+  const has = useKeptFocus(box);
+  const measuring = busy(s);
+  const swinging = measuring || (!!s.swing?.t.length && !s.plant);
+  const cannot = unread(s) && !swinging;
+  const plots = !cannot && !silent;
+  useSeen(id, box, plots);
+
+  const params = graph.nodes.find((n) => n.id === id)?.params ?? {};
+  const number = (name: string) => {
+    const v = params[name];
+    return isRef(v) ? Number(p.values["var" in v ? v.var : v.expr.trim()]) : Number(v);
+  };
+  const [u_min, u_max] = [number("u_min"), number("u_max")];
+  const limits = u_min < u_max ? [u_min, u_max] : [];
+
+  // who gives it its gains, when wires do: there is nothing to write then
+  const wires = params.external_gains === true ? edges.filter((e) => e.target === id && isGain(e.targetHandle)) : [];
+  const givers = [...new Set(wires.map((e) => e.source))].join(", ");
+  const list = s.tuned && s.answer && !givers ? writes(nodes, variables, id, s.answer.now?.gains, s.tuned.gains) : [];
+  const editsFlow = list.some((w) => w.kept.at !== "variable");
+  const whyNot = !list.length
+    ? "These are the gains it has"
+    : (editsFlow &&
+        (p.lock ||
+          linkedTo(
+            nodes,
+            list.map(({ kept }) => (kept.at === "mask" ? kept.group : kept.at === "param" ? id : "")),
+          ))) ||
+      "";
+  const apply = () => {
+    const next = written(nodes, variables, id, list);
+    applying();
+    if (next.nodes !== nodes) p.setNodes((ns) => written(ns, variables, id, list).nodes);
+    if (next.variables !== variables) p.send({ type: "variables.set", variables: next.variables });
+  };
+
+  const { ends } = s;
+  const title = "Tune";
+  return (
+    <div className="tune-room">
+      <section
+        ref={box}
+        className={`dialog tune${plots ? "" : " low"}`}
+        role="dialog"
+        aria-label={`${title} ${id}`}
+        data-own-keys
+        data-help={HELP.tune}
+        tabIndex={-1}
+        {...has}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          e.stopPropagation();
+          p.onClose();
+        }}
+      >
+        <header className="dialog-head">
+          <h2>{title}</h2>
+          <Tag>{id}</Tag>
+          <span className="grow" />
+          <RemoveKey label="Close" onClick={p.onClose} />
+        </header>
+        <Plant s={s} silent={silent} again={!!p.whyNot && !p.run.going ? p.whyNot : ""} measure={measure} />
+        {!silent && (
+          <div className="tune-body">
+            {plots && (swinging ? <Swing s={s} id={id} /> : <Loops s={s} id={id} limits={limits} />)}
+            <div className="tune-side">
+              {swinging || cannot ? (
+                <>
+                  <Slider
+                    label="Push"
+                    ends={["gentle", "hard"]}
+                    value={s.push}
+                    says={`${formatNumber(strengthAt(s.push), 2)} times the usual push`}
+                    disabled={measuring}
+                    onChange={(value) => dispatch({ type: "push", value })}
+                  />
+                  {swinging && <Facts s={s} />}
+                  {measuring && <p>{say("simplicial.msg.tune-measuring", {}).detail}</p>}
+                </>
+              ) : (
+                ends && (
+                  <>
+                    <Segmented<Kind>
+                      label="Its terms"
+                      options={KINDS.filter((k) => k.value !== "PD" || s.kind === "PD")}
+                      value={s.kind}
+                      onChange={(kind) => dispatch({ type: "kind", kind })}
+                    />
+                    <Slider
+                      label="Speed"
+                      ends={["slower", "faster"]}
+                      value={placeIn(s.speed, ends.speed, true)}
+                      says={`crosses 1 at ${formatNumber(s.speed, 3)} rad/s`}
+                      onChange={(v) => dispatch({ type: "speed", value: valueAt(v, ends.speed, true) })}
+                    />
+                    <Slider
+                      label="Damping"
+                      ends={["less", "more"]}
+                      value={placeIn(s.damping, ends.damping, false)}
+                      says={`${Math.round(s.damping)}° of phase margin`}
+                      onChange={(v) => dispatch({ type: "damping", value: valueAt(v, ends.damping, false) })}
+                    />
+                    <Table now={s.answer?.now} tuned={s.tuned} />
+                  </>
+                )
+              )}
+            </div>
+          </div>
+        )}
+        <Notes s={s} givers={givers} list={swinging || cannot ? [] : list} readOnly={p.readOnly} />
+        <footer className="tune-foot">
+          {measuring ? (
+            <>
+              <span className="tune-gains">{periodText(s, p.run)}</span>
+              <Key onClick={stop}>Stop</Key>
+            </>
+          ) : swinging || cannot || silent ? (
+            <>
+              <span className="tune-gains">{!silent && !p.run.going && startText(p.run)}</span>
+              {!silent && (
+                <Key
+                  kind="primary"
+                  disabled={!p.run.going && !!p.whyNot}
+                  title={(!p.run.going && p.whyNot) || undefined}
+                  onClick={measure}
+                >
+                  {swinging ? "Measure again" : "Measure"}
+                </Key>
+              )}
+              <Key onClick={p.onClose}>Close</Key>
+            </>
+          ) : (
+            <>
+              <span className="tune-gains">
+                {changes(s.answer?.now?.gains, s.tuned?.gains).map(({ gain, from, to }) => (
+                  <span key={gain}>
+                    {gain} {from}
+                    {from !== undefined && to !== undefined && " → "}
+                    {to !== undefined && <b>{formatNumber(to, 3)}</b>}
+                  </span>
+                ))}
+              </span>
+              {!p.readOnly && !givers && (
+                <Key kind="primary" disabled={!!whyNot} title={whyNot || undefined} onClick={apply}>
+                  Apply
+                </Key>
+              )}
+              <Key onClick={p.onClose}>Close</Key>
+            </>
+          )}
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+const KINDS: { value: Kind; label: string; hint: string }[] = [
+  { value: "PI", label: "PI", hint: "Proportional and integral" },
+  { value: "PD", label: "PD", hint: "Proportional and derivative" },
+  { value: "PID", label: "PID", hint: "With the derivative: faster, and noise reaches its output more" },
+];
+/** It measures, or the answer for the plant it has just found isn't there yet: the swing stays until then. */
+const busy = (s: TuneState) => s.measuring || (!!s.plant && !s.answer);
+const isGain = (port: string | null | undefined) => port === "kp" || port === "ki" || port === "kd";
+
+/** Why one of these blocks and groups can't change here: it is inside a linked subsystem, and its file has it. */
+function linkedTo(nodes: FlowNode[], ids: string[]): string {
+  return ids.map((id) => linkedLock(levelOf(id, nodes), nodes)).find(Boolean) ?? "";
+}
+
+/** The window has the keys as it opens, and keeps them when the key that was pressed goes or greys (Measure, Apply):
+ *  Escape still closes it. Once the person is on the canvas, they are the canvas's. */
+function useKeptFocus(box: { current: HTMLElement | null }) {
+  const inside = useRef(true);
+  useEffect(() => box.current?.focus({ preventScroll: true }), [box]);
+  useLayoutEffect(() => {
+    const at = document.activeElement;
+    if (inside.current && (at === document.body || (at instanceof HTMLButtonElement && at.disabled)))
+      box.current?.focus({ preventScroll: true });
+  });
+  return {
+    onFocus: () => void (inside.current = true),
+    onBlur: (e: FocusEvent<HTMLElement>) => {
+      const gone = e.target instanceof HTMLButtonElement && e.target.disabled;
+      if (!gone) inside.current = !!e.relatedTarget && !!box.current?.contains(e.relatedTarget);
+    },
+  };
+}
+
+/** The canvas moves up when the window would cover its PID, so that the block and the bar under it stay in sight. */
+function useSeen(id: string, box: { current: HTMLElement | null }, tall: boolean) {
+  const { getViewport, setViewport } = useReactFlow();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as the window opens and grows, not as the canvas moves
+  useEffect(() => {
+    const at = document
+      .querySelector(`.pg-flow .react-flow__node[data-id="${CSS.escape(id)}"]`)
+      ?.getBoundingClientRect();
+    const own = box.current?.getBoundingClientRect(),
+      room = box.current?.parentElement?.getBoundingClientRect();
+    if (!at || !own || !room) return;
+    const BAR = 64; // the selection's bar under the block
+    if (at.right < own.left || at.left > own.right || at.bottom + BAR <= own.top) return;
+    const top = Math.max(room.top + 16, own.top - BAR - at.height);
+    if (top >= at.top) return;
+    const v = getViewport();
+    void setViewport({ ...v, y: v.y + top - at.top }, { duration: 200 });
+  }, [id, tall]);
+}
+
+/** What the PID drives, and how it is known; else why it isn't, and what can be done. */
+function Plant({ s, silent, again, measure }: { s: TuneState; silent: boolean; again: string; measure: () => void }) {
+  if (silent) {
+    const m = say("simplicial.msg.tune-silent", {});
+    return (
+      <p>
+        {m.title}. {m.detail}.
+      </p>
+    );
+  }
+  if (busy(s)) return <p>{say("simplicial.msg.tune-measuring", {}).title}.</p>;
+  if (s.why && !s.plant) return <p>{say("simplicial.msg.tune-not-measured", { why: s.why }).detail}</p>;
+  if (unread(s)) {
+    const m = say("simplicial.msg.tune-unread", { why: s.answer?.error ?? "" });
+    return <p>{m.detail}.</p>;
+  }
+  const plant = s.answer?.plant;
+  if (!plant) return <p>Looking at what it drives…</p>;
+  const text = plantText(plant);
+  return (
+    <p className="tune-plant">
+      <span>
+        {/* a long one goes on in the next line, at one of its signs */}
+        Plant <b>{text.replace(/([+−/]|after) /g, "$1\u00a0")}</b>
+        {s.plant
+          ? `, measured${s.plant.fit ? `: it explains ${formatNumber(s.plant.fit, 3)} % of the swing` : ""}`
+          : ", read from the flow"}
+      </span>
+      {s.plant && (
+        <Key size="sm" kind="quiet" disabled={!!again} title={again || undefined} onClick={measure}>
+          Measure again
+        </Key>
+      )}
+    </p>
+  );
+}
+
+/** What Apply will do beyond writing three numbers into the PID, and why there is none. */
+function Notes({
+  s,
+  givers,
+  list,
+  readOnly,
+}: {
+  s: TuneState;
+  givers: string;
+  list: ReturnType<typeof writes>;
+  readOnly: string;
+}) {
+  const out: string[] = [];
+  const add = (m: { title: string; detail?: string }) => out.push(`${m.title}${m.detail ? `: ${m.detail}` : ""}`);
+  if (s.answer?.plant && s.answer.error) out.push(s.answer.error);
+  if (givers) add(say("simplicial.msg.tune-gains-wired", { where: givers }));
+  else if (readOnly && s.answer?.plant) out.push(readOnly);
+  else
+    for (const { gain, kept } of list) {
+      if (kept.at === "variable") add(say("simplicial.msg.tune-variable", { what: `the variable ${kept.name}` }));
+      else if (kept.at === "mask") add(say("simplicial.msg.tune-variable", { what: `${kept.name} of ${kept.label}` }));
+      else if (kept.formula) add(say("simplicial.msg.tune-formula", { gain, formula: kept.formula }));
+    }
+  if (!out.length) return null;
+  return (
+    <div className="tune-notes" role="status">
+      {out.map((t) => (
+        <p key={t}>{t}</p>
+      ))}
+    </div>
+  );
+}
+
+function Table({ now, tuned }: { now: TunedLoop | undefined; tuned: TunedLoop | null }) {
+  return (
+    <table className="tune-facts">
+      <thead>
+        <tr>
+          <td />
+          <th scope="col">now</th>
+          <th scope="col">tuned</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows(now, tuned).map((r) => (
+          <tr key={r.label}>
+            <th scope="row">{r.label}</th>
+            <td>{r.now}</td>
+            <td>{r.tuned}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** A swing in numbers, as they become known. */
+function Facts({ s }: { s: TuneState }) {
+  const m = s.swing?.last;
+  const text = (v: number | undefined, before = "", after = "") =>
+    v === undefined ? "–" : `${before}${formatNumber(v, 3)}${after}`;
+  return (
+    <table className="tune-facts">
+      <tbody>
+        <tr>
+          <th scope="row">Around</th>
+          <td>{text(m?.around)}</td>
+        </tr>
+        <tr>
+          <th scope="row">Swing</th>
+          <td>{text(m?.swing, "± ")}</td>
+        </tr>
+        <tr>
+          <th scope="row">Period</th>
+          <td>{text(m?.period, "", " s")}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** What Measure starts when nothing runs: the flow goes its own length first, so that the loop stands still by then. */
+const startText = (run: Props["run"]) =>
+  run.next > 0 ? `runs ${formatNumber(run.next, 3)} s, then measures, then stops` : "runs, measures, then stops";
+
+function periodText(s: TuneState, run: Props["run"]) {
+  const m = s.swing?.last;
+  if (s.plant) return "";
+  if (m && "of" in m) return `period ${Math.min(m.done + 1, m.of)} of ${m.of}`;
+  return run.until && run.at !== undefined
+    ? `at ${formatNumber(run.at, 3)} of ${formatNumber(run.until, 3)} s, then it swings`
+    : "waiting for the run";
+}
+
+// ── the plots ──
+
+/** The colours a canvas needs as values, read again when the theme changes (the plots draw on it themselves). */
+function useInks() {
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const seen = new MutationObserver(again);
+    seen.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    scheme.addEventListener("change", again);
+    return () => {
+      seen.disconnect();
+      scheme.removeEventListener("change", again);
+    };
+  }, []);
+  const read = getComputedStyle(document.documentElement);
+  const token = (name: string) => read.getPropertyValue(name).trim();
+  return {
+    now: `color-mix(in srgb, ${token("--text-muted")} 65%, ${token("--surface-raised")})`, // the one to compare with
+    tuned: token("--accent"),
+    dash: token("--text-muted"),
+    word: token("--text-muted"),
+  };
+}
+
+type Curve = Pick<PlotSeries, "x" | "y" | "color" | "lineWidth" | "lineStyle">;
+/** One plot under its name: its curves over the same seconds as the one under it, `width` characters of labels beside it. */
+function Face({
+  name,
+  legend,
+  y,
+  x,
+  width,
+  times,
+  curves,
+  words = [],
+  high,
+}: {
+  name: string;
+  legend?: boolean;
+  y: Axis;
+  /** Seconds, from 0. */
+  x: number;
+  width: number;
+  times?: boolean;
+  curves: Curve[];
+  words?: { x: number; text: string }[];
+  /** The plot's height, px. */
+  high: number;
+}) {
+  const inks = useInks();
+  const xticks = ticksIn(0, x, 6);
+  const labels = labelsOf(xticks);
+  const axes: PlotAxes = {
+    xlim: [0, x],
+    ylim: y.lim,
+    yticks: y.ticks,
+    yticklabels: padded(labelsOf(y.ticks), width),
+    xticks,
+    // the upper one has them blank: the labels' room is the same, so the two end at one edge
+    xticklabels: labels
+      .map((l, i) => (i === labels.length - 1 ? `${l} s` : l))
+      .map((l) => (times ? l : l.replace(/./g, " "))),
+    xticksvisible: false,
+    yticksvisible: false,
+    grid: true,
+    box: false,
+    legend: { show: false },
+  };
+  const layers = words.length
+    ? [
+        {
+          kind: "text" as const,
+          items: words.map((w) => ({
+            x: w.x,
+            y: y.lim[1],
+            text: w.text,
+            color: inks.word,
+            offset: [6, -3] as const,
+            valign: "top",
+          })),
+        },
+      ]
+    : [];
+  return (
+    <figure className="tune-plot">
+      <figcaption>
+        <b>{name}</b>
+        {legend && (
+          <span className="tune-legend">
+            <i /> now <i className="tuned" /> tuned
+          </span>
+        )}
+      </figcaption>
+      <div style={{ height: high }}>
+        <Plot2D series={curves as PlotSeries[]} layers={layers} axes={axes} interactive={false} />
+      </div>
+    </figure>
+  );
+}
+const flat = (at: number, x: number, color: string): Curve => ({
+  x: [0, x],
+  y: [at, at],
+  color,
+  lineStyle: "dashed",
+  lineWidth: 0.75,
+});
+const NOW = 1.35,
+  TUNED = 1.65; // points
+
+/** How the loop answers a jump of its set point and then a load, with the gains it has and with the new ones. */
+function Loops({ s, id, limits }: { s: TuneState; id: string; limits: number[] }) {
+  const inks = useInks();
+  const kept = useRef<{ y: Axis | null; u: Axis | null }>({ y: null, u: null });
+  const a = s.answer as Answer | null;
+  if (!a?.t?.length) return <div className="tune-plots" />;
+  const t = a.t,
+    until = t[t.length - 1],
+    around = s.plant?.around ?? 0,
+    held = s.plant?.held ?? 0,
+    step = a.step ?? 0,
+    target = around + step;
+  const loops = [a.now, s.tuned].filter((l) => !!l);
+  // one that runs away would leave the others flat
+  const near = (list: number[], lo: number, hi: number) => list.map((v) => Math.min(hi, Math.max(lo, v)));
+  const least = Math.min(around, target) - Math.abs(step),
+    most = Math.max(around, target) + 1.5 * Math.abs(step);
+  const y = axisFor([around, target, ...loops.flatMap((l) => near(l.y, least, most))], 4, kept.current.y, 0.2);
+  // a limit shows once the PID gives more than half of the way to it
+  const us = loops.flatMap((l) => l.u);
+  const reached = limits.filter((l) => us.some((u) => (u - held) / (l - held) > 0.5));
+  const own = axisFor([held, ...us, ...reached], 2, kept.current.u);
+  kept.current = { y, u: own };
+  const u = reached.length
+    ? { ...own, ticks: [...reached, ...(within(0, own.lim) ? [0] : [])].sort((a, b) => a - b) }
+    : own;
+  const width = Math.max(...[...labelsOf(y.ticks), ...labelsOf(u.ticks)].map((l) => l.length));
+  const curves = (of: (l: TunedLoop) => number[]): Curve[] => [
+    ...(a.now ? [{ x: t.slice(0, of(a.now).length), y: of(a.now), color: inks.now, lineWidth: NOW }] : []),
+    ...(s.tuned ? [{ x: t.slice(0, of(s.tuned).length), y: of(s.tuned), color: inks.tuned, lineWidth: TUNED }] : []),
+  ];
+  return (
+    <div className="tune-plots">
+      <Face
+        name={a.measured?.[0] ?? ""}
+        legend
+        y={y}
+        x={until}
+        width={width}
+        high={204}
+        curves={[flat(target, until, inks.dash), ...curves((l) => l.y)]}
+        words={[
+          { x: 0, text: "the target jumps" },
+          ...(a.load_at && a.load ? [{ x: a.load_at, text: "a load comes" }] : []),
+        ]}
+      />
+      <Face
+        name={id}
+        y={u}
+        x={until}
+        width={width}
+        times
+        high={106}
+        curves={[...reached.map((l) => flat(l, until, inks.dash)), ...curves((l) => l.u)]}
+      />
+    </div>
+  );
+}
+
+/** What is measured and what the PID gives, while the PID swings it. */
+function Swing({ s, id }: { s: TuneState; id: string }) {
+  const inks = useInks();
+  const kept = useRef<{ y: Axis | null; u: Axis | null; x: number }>({ y: null, u: null, x: 0 });
+  const m = s.swing?.last;
+  if (!s.swing?.t.length || m?.around === undefined || m.held === undefined) return <div className="tune-plots" />;
+  const from = s.swing.t[0],
+    t = s.swing.t.map((v) => v - from);
+  const push = m.push ?? 0;
+  const y = axisFor([m.around, ...s.swing.y], 4, kept.current.y);
+  const u = axisFor([m.held - 1.2 * push, m.held + 1.2 * push, ...s.swing.u], 3, kept.current.u);
+  const x = swingSpan(t[t.length - 1], kept.current.x);
+  kept.current = { y, u, x };
+  const width = Math.max(...[...labelsOf(y.ticks), ...labelsOf(u.ticks)].map((l) => l.length));
+  const curve = (list: number[]): Curve => ({ x: t, y: list, color: inks.tuned, lineWidth: TUNED });
+  return (
+    <div className="tune-plots">
+      <Face
+        name={m.measured?.[0] ?? ""}
+        y={y}
+        x={x}
+        width={width}
+        high={204}
+        curves={[flat(m.around, x, inks.dash), curve(s.swing.y)]}
+      />
+      <Face name={id} y={u} x={x} width={width} times high={106} curves={[curve(s.swing.u)]} />
+    </div>
+  );
+}
