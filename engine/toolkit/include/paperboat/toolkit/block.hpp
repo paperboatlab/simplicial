@@ -527,6 +527,10 @@ class Block {
   // then treats it as a block without feedthrough (outputs() during the pass, step() after),
   // so a feedback loop through it is not an algebraic loop. Asked once, when the graph is made.
   virtual bool feedthrough() const { return true; }
+  // For an instance with feedthrough from some of its inputs only: their ids (a reset). The run then waits for those
+  // alone, reads its outputs with outputs_for() during the pass, and steps it after: a loop through its other inputs is
+  // not an algebraic loop. None (the default): feedthrough() is for all of them. Asked once, when the graph is made.
+  virtual std::optional<std::vector<std::string>> feedthrough_from() const { return std::nullopt; }
   // What step() would return for `in` now, without changing its state (Simulink's output
   // function, apart from its update). The run calls it many times per pass to solve an
   // algebraic loop through a block with state, then step() once with the solution. None (the

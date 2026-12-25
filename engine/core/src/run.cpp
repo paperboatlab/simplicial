@@ -1490,7 +1490,7 @@ bool Run::reads_numbers(Node& node) {
 bool Run::reads_anew(Node& node, const Loop* loop) {
   const bool through = node.commented && node.comment_mode == "through";
   if (!through && node.object && !(node.model && node.model->feedthrough())) return false;
-  if (!through && node.block && !node.def.feedthrough) return false;
+  if (!through && node.block && !node.def.feedthrough && node.reads_now.empty()) return false;
   const bool numbers = reads_numbers(node);
   return std::ranges::any_of(node.wired, [&](const Node::Wired& w) {
     if (loop && std::ranges::any_of(loop->blocks, [&](const auto& id) { return g_.nodes.at(id).out == w.from; }))
@@ -1862,12 +1862,19 @@ void Run::give_outputs(Node& node) {
     set_outputs(*node.out, node.object->read());
   } else if (auto* numeric = numeric_of(node)) {  // numbers in, numbers out: no map made (#258)
     const auto y = numbers_out(node);
-    if (!node.def.feedthrough) numeric->outputs_into(y);  // its inputs come after the pass
-    else step_numbers(node, *numeric, y);
+    if (node.def.feedthrough) {
+      step_numbers(node, *numeric, y);
+    } else if (node.reads_now.empty()) {
+      numeric->outputs_into(y);  // its inputs come after the pass
+    } else {  // all but those it reads now
+      const auto in = numbers_in(node);
+      numeric->outputs_for_into(ctx_, {.in = in.x, .out = y, .wired_mask = in.wired});
+    }
     put_numbers(node, y);
     return;
-  } else if (!node.def.feedthrough) {
-    set_outputs(*node.out, node.block->outputs());  // its inputs come after the pass
+  } else if (!node.def.feedthrough) {  // its inputs come after the pass, all but those it reads now
+    auto given = node.reads_now.empty() ? std::nullopt : node.block->outputs_for(ctx_, inputs_of(node));
+    set_outputs(*node.out, given ? std::move(*given) : node.block->outputs());
   } else {
     const auto& in = inputs_of(node);
     auto given = asks(*node.block) ? node.block->outputs_for(ctx_, in) : std::nullopt;
