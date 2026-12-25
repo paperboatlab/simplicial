@@ -1,0 +1,57 @@
+version = 1
+app = "simplicial"
+name = "simplicial-python-julia-api-card"
+
+[shots]
+query = "?station=ws://localhost:51350&open={folder}/card.psf"
+
+[shots.crop]
+on = { css = "#cropbox" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "card"
+wait = { css = ".react-flow__node" }
+
+[[step]]
+sleep = 4
+
+[[step]]
+eval = "(()=>{const p=document.querySelector('.react-flow__pane'),n=document.querySelector('.react-flow__node').getBoundingClientRect();for(let i=0;i<6;i++)p.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-120,clientX:n.left+n.width/2,clientY:n.top+n.height/2}));})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const n=document.querySelector('.react-flow__node').getBoundingClientRect();const H=Math.round(n.height+40),W=2*H,x=Math.round(n.left+n.width/2-W/2),y=Math.round(n.top-20);const d=document.createElement('div');d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;'+`left:${x}px;top:${y}px;width:${W}px;height:${H}px`;document.body.appendChild(d);})()"
+
+[[step]]
+sleep = 1
+
+[[step]]
+eval = "(()=>{const P=(()=>{const n=document.querySelector('.react-flow__node'),r=n.getBoundingClientRect(),h=[...n.querySelectorAll('.react-flow__handle')].map(e=>e.getBoundingClientRect()),f=[...n.querySelectorAll('input')].map(e=>e.getBoundingClientRect());const y=b=>b.top+b.height/2;return [[r.left-24,r.top+22],[h[0].left-36,y(h[0])],[h[1].right+34,y(h[1])],[r.left-24,y(f[0])]]})();for(const [i,[x,y]] of P.entries()){const d=document.createElement('div');d.id='m'+(i+1);d.style.cssText=`position:fixed;pointer-events:none;left:${x}px;top:${y}px;width:2px;height:2px`;document.body.appendChild(d);}})()"
+
+[[mark]]
+kind = "number"
+n = 1
+on = { css = "#m1" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 2
+on = { css = "#m2" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 3
+on = { css = "#m3" }
+place = "top"
+
+[[mark]]
+kind = "number"
+n = 4
+on = { css = "#m4" }
+place = "top"
