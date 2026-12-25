@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "paperboat/core/graph.hpp"
@@ -26,6 +27,9 @@
 #include "paperboat/toolkit/solve.hpp"
 
 namespace paperboat::core {
+
+/** What a run that found no more memory fails with, in place of std::bad_alloc's words. */
+inline constexpr std::string_view kOutOfMemory = "out of memory";
 
 struct RunSettings {
   enum class Mode { Clock, Once };

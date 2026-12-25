@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <new>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -416,7 +417,9 @@ std::string Run::end(const std::exception& error) {
   // the block at fault: a Calling's, else the one a hot path's call left named when it threw (#258)
   const std::string at = failed_.empty() ? std::string(ctx_.node) : failed_;
   ctx_.node = {};
-  if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
+  if (dynamic_cast<const std::bad_alloc*>(&error))  // the run as a whole keeps too much: no block is at fault
+    fail("", std::string(kOutOfMemory));
+  else if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
     fail(err->node.empty() ? at : err->node, err->what());
   else  // a block found its inputs unusable, or failed: the run fails, never the station
     fail(at, error.what());
