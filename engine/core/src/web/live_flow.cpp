@@ -2,6 +2,7 @@
 // variable definitions share a revision. The remaining fields stay on the server.
 #include "live_flow.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cctype>
 #include <cstdint>
@@ -557,6 +558,27 @@ bool valid_variables(const json& before, const json& after, const fs::path& root
   return true;
 }
 
+// No step rebinds the station's objects: each window has them as it opened the flow. Why a step can't take away a name
+// that a property of one in the file uses, or "" when it takes none.
+std::string kept_by_objects(const json& doc, const json& before, const json& after) {
+  const auto old = before.value("variables", json::array()), now = after.value("variables", json::array());
+  if (old == now) return {};
+  Names was, is, used;
+  for (const auto& v : old) was.insert(v.at("name").get<std::string>());
+  for (const auto& v : now) is.insert(v.at("name").get<std::string>());
+  const auto overrides = doc.value("overrides", json::object());
+  for (auto objects : {overrides.value("objects", json::object()), overrides.value("added", json::array())})
+    for (auto& object : objects)
+      if (object.contains("props"))
+        for (auto& value : object["props"]) collect_names(value, used);
+  const bool renames = !std::ranges::all_of(is, [&](const auto& name) { return was.contains(name); });
+  for (const auto& name : was)
+    if (!is.contains(name) && used.contains(name))
+      return "The station uses \"" + name + "\": " + (renames ? "rename" : "remove") +
+             " it when this flow isn't edited live.";
+  return {};
+}
+
 // The subsystems, stories and frames as an edit leaves them: each block in one of them at most, and each of them in one
 // that is there, never in itself.
 bool valid_groups(const json& groups) {
@@ -887,6 +909,10 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
             422,
             {{"why",
               "Check the variable name, bindings and linked files. Update dependent mask values before renaming or removing a variable."}});
+      // an undo goes back to what the flow was, which the objects in the file were already in
+      if (!step.value("undo", false))
+        if (const auto why = kept_by_objects(room.document, *next, after); !why.empty())
+          return reply(422, {{"why", why}});
       next = &after;
     }
   } catch (const json::exception&) {

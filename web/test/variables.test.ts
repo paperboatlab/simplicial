@@ -5,6 +5,7 @@ import type { BlockDef, ParamValue, Station, Variables } from "../src/protocol.t
 import { renameDefinitions } from "../src/flow/variableBindings.ts";
 import { diff } from "../src/project.ts";
 import {
+  keptByObjects,
   newVariable,
   renamedIn,
   renamedObjects,
@@ -82,6 +83,25 @@ test("a rename follows into the station objects; a variable one uses can't be re
   assert.deepEqual(diff(starter, { station: renamed, variables: named("weight") }).overrides, {
     objects: { cart: { props: { mass: { var: "weight" }, damping: { expr: "weight / 10" } } } },
   });
+});
+
+test("in a live flow a variable that an object uses keeps its name, whether the file or this window says so", () => {
+  const saved = {
+    objects: { cart: { props: { mass: { var: "m" } } } },
+    added: [{ id: "rail-2", type: "rail", props: { length: { expr: "2 * g" } } }],
+  };
+  const window = bound({ damping: { var: "c" } });
+  const says = (name: string, change: "rename" | "remove") =>
+    new RegExp(`^Error: The station uses "${name}": ${change} it when this flow isn't edited live\\.$`);
+  for (const name of ["m", "g", "c"]) {
+    assert.throws(() => keptByObjects(name, "rename", saved, window), says(name, "rename"));
+  }
+  // for a removal only the file is asked: what this window alone says, its own refusal tells
+  assert.throws(() => keptByObjects("m", "remove", saved), says("m", "remove"));
+  assert.throws(() => keptByObjects("g", "remove", saved), says("g", "remove"));
+  assert.doesNotThrow(() => keptByObjects("c", "remove", saved));
+  assert.doesNotThrow(() => keptByObjects("x", "rename", saved, window));
+  assert.doesNotThrow(() => keptByObjects("x", "rename", undefined, null));
 });
 
 test("Undo and Redo take a rename back in the station objects, and nothing else there", () => {

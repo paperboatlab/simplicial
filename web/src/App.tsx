@@ -108,6 +108,7 @@ import {
 import { importedWhere, readPicked, stationInHub, stationWords, type Picked } from "./importFlow.ts";
 import {
   bindable,
+  keptByObjects,
   liveOf,
   renamedIn,
   renamedObjects,
@@ -2494,6 +2495,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 onLeave={() => setLedTo(null)}
                 renameError={(from, to) => {
                   try {
+                    if (liveFlow) keptByObjects(from, "rename", original?.overrides, state.station);
                     renameDefinitions(state.variables, from, to, live);
                     renamedIn(nodes, from, to, live);
                     if (!liveFlow) renamedObjects(state.station, from, to, live);
@@ -2507,6 +2509,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     try {
                       for (const { name } of state.variables)
                         if (!variables.some((v) => v.name === name)) {
+                          if (liveFlow) keptByObjects(name, "remove", original?.overrides);
                           renamedObjects(state.station, name);
                           if (liveFlow) {
                             renameDefinitions(variables, name);

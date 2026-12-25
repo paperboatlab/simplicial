@@ -3,7 +3,7 @@ import { freeName, refersTo, renameRef } from "@paperboatlab/ui/canvas";
 import { isBlock, type FlowNode } from "./flow/flowModel.ts";
 import { toGraph } from "./flow/flowGraph.ts";
 import { renameBindings, renameDefinitions } from "./flow/variableBindings.ts";
-import type { ClientMsg, ParamValue, Station, Variable, Variables } from "./protocol.ts";
+import type { ClientMsg, Overrides, ParamValue, Station, Variable, Variables } from "./protocol.ts";
 
 export { renameRef };
 
@@ -51,6 +51,15 @@ export function renamedObjects(station: Station | null, from: string, to?: strin
     if (!to) throw new Error(`The flow still uses "${from}". Change its bindings first.`);
     return renameRef(value, from, to);
   });
+}
+
+/** A live flow's windows don't share the station's objects, so no step rebinds them: there a variable that one uses
+ *  keeps its name, and stays. Throws when a property uses `name`: of `saved`, what the flow's file says of the objects,
+ *  or of `station`, this window's own. */
+export function keptByObjects(name: string, change: "rename" | "remove", saved?: Overrides, station?: Station | null) {
+  const objects = [...Object.values(saved?.objects ?? {}), ...(saved?.added ?? []), ...(station?.objects ?? [])];
+  if (objects.some((o) => Object.values(o.props ?? {}).some((value) => refersTo(value, name))))
+    throw new Error(`The station uses "${name}": ${change} it when this flow isn't edited live.`);
 }
 
 /** Undo or Redo takes the variables from `list` to `next`, and `then` are the objects of the step it goes to. Changes on
