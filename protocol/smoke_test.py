@@ -40,7 +40,14 @@ def conforms(validator: Validator, msg: dict, way: str) -> None:
 
 
 async def recv(ws: ClientConnection) -> dict:
-    msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=20))
+    data = await asyncio.wait_for(ws.recv(), timeout=20)
+    if isinstance(data, bytes):  # a piece of a file: its message, and how many bytes came with it
+        head = 4 + int.from_bytes(data[:4], "little")
+        msg = json.loads(data[4:head])
+        check(msg.get("type") == "file" and "error" not in msg, f"a binary message that is no piece of a file: {msg}")
+        conforms(TO_UI, msg, "station sent")
+        return {**msg, "bytes": len(data) - head}
+    msg = json.loads(data)
     conforms(TO_UI, msg, "station sent")
     return msg
 
@@ -123,6 +130,26 @@ async def run_until_finished(ws: ClientConnection, graph: dict, cancel_after: fl
     return msgs
 
 
+async def mesh_files(ws: ClientConnection, hello: dict, messages: list[dict]) -> None:
+    """The file of every mesh in these scenes is in the station's folder, and comes whole."""
+    named = {e["src"]: e["id"] for m in messages if m["type"] in ("scene", "scene.patch")
+             for e in m["entities"] if "src" in e and e.get("shape", "mesh") == "mesh"}
+    named = {name: mesh for name, mesh in named.items() if not name.startswith(("data:", "http:", "https:"))}
+    check(not named or hello.get("files", False),
+          f"the meshes of this station are in files ({', '.join(named)}), and what runs it can't send them: update Paperboat")
+    for name, mesh in named.items():
+        at, size = 0, 1
+        while at < size:
+            await send(ws, {"type": "file.get", "name": name, "at": at})
+            while (msg := await recv(ws))["type"] != "file":
+                pass
+            check("error" not in msg, f"the file of the mesh {mesh}, {name}: {msg.get('error')}")
+            check(msg["name"] == name and msg["at"] == at and msg["bytes"] > 0, f"the mesh {mesh}: a wrong piece of {name}: {msg}")
+            at, size = at + msg["bytes"], msg["size"]
+    if named:
+        print(f"ok  mesh files: {', '.join(named)}")
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser(description="Paperboat protocol smoke test")
     parser.add_argument("--port", type=int, default=51301)
@@ -153,6 +180,8 @@ async def main() -> None:
         print(f"ok  handshake: {hello['engine']}, {len(blocks)} blocks, {len(scene['entities'])} entities, "
               f"starter graph of {len(starter['nodes'])} nodes")
 
+        await mesh_files(ws, hello, [scene])
+
         if catalog.get("objects"):
             station = first.get("station.load", {"type": "missing"})
             check(station["type"] == "station.load", "station.load before graph.load (catalog has objects)")
@@ -164,7 +193,8 @@ async def main() -> None:
         if empty:
             print("--  starter graph is empty: starter run and cancel skipped")
         else:
-            await starter_and_cancel(ws, starter, monitors, hello["run"].get("duration", 10.0))
+            msgs = await starter_and_cancel(ws, starter, monitors, hello["run"].get("duration", 10.0))
+            await mesh_files(ws, hello, msgs)
 
         # An algebraic loop is solved, or (a block with state in it, no single solution)
         # fails naming one of its blocks; either way the run ends.
@@ -188,11 +218,12 @@ async def main() -> None:
     print("PASS")
 
 
-async def starter_and_cancel(ws: ClientConnection, starter: dict, monitors: set[str], duration: float = 10.0) -> None:
-    """Run the starter graph to the end, then again with a cancel."""
+async def starter_and_cancel(ws: ClientConnection, starter: dict, monitors: set[str],
+                             duration: float = 10.0) -> list[dict]:
+    """Run the starter graph to the end, then again with a cancel. Returns the first run's messages."""
     infinite = duration <= 0
     run_settings = {"duration": 0.5, "speed": 0} if infinite else None
-    msgs = await run_until_finished(ws, starter, settings=run_settings)
+    msgs = first = await run_until_finished(ws, starter, settings=run_settings)
     # Samples come one per message, or several in one `signals` batch when they come faster than every 30 ms.
     samples = [s for m in msgs for s in (m["list"] if m["type"] == "signals" else [m] if m["type"] == "signal" else [])]
     signals = [s for s in samples if s["node"] in monitors]
@@ -219,6 +250,7 @@ async def starter_and_cancel(ws: ClientConnection, starter: dict, monitors: set[
     msgs = await run_until_finished(ws, starter, settings={"dt": 0}, check_schema=False)
     check(msgs[-1]["status"] == "failed", "a run with dt = 0 did not fail")
     print("ok  run settings")
+    return first
 
 
 class FakeStation:

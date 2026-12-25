@@ -259,7 +259,7 @@ export type ObjectDef = {
   description?: string;
 };
 
-/** One shape on the Station's scene. shape: box, sphere (size[0] = radius), cylinder (size[0] = radius, size[1] = length along y), line (pos to `to`), image (a size[0] x size[1] picture facing +z, from src) or mesh (triangles from vertices and indices, coloured by an optional field: values). */
+/** One shape on the Station's scene. shape: box, sphere (size[0] = radius), cylinder (size[0] = radius, size[1] = length along y), line (pos to `to`), image (a size[0] x size[1] picture facing +z, from src) or mesh (triangles from vertices and indices, coloured by an optional field: values; or from the file src names). */
 export type Entity = {
   id: string;
   shape: "box" | "sphere" | "cylinder" | "line" | "image" | "mesh";
@@ -270,8 +270,9 @@ export type Entity = {
   /** Factors on top of size. */
   scale?: Vec3;
   to?: Vec3;
+  /** A CSS colour. Absent on a mesh from a file (src): the file's own. */
   color?: string;
-  /** An image's picture: a URL or a data: URL. */
+  /** An image's picture: a URL or a data: URL. A mesh's file (STL, OBJ, PLY, GLB, glTF), from the station's folder: the page asks for it with file.get, and `scale` takes its numbers to the scene's. */
   src?: string;
   /** A mesh's vertices: x, y, z each, in the entity's own frame (pos, rot and scale place it). Shape [n, 3], f32. */
   vertices?: NumberArray;
@@ -539,8 +540,9 @@ export type EntityPatch = {
   /** Factors on top of size. */
   scale?: Vec3;
   to?: Vec3;
+  /** A CSS colour. Absent on a mesh from a file (src): the file's own. */
   color?: string;
-  /** An image's picture: a URL or a data: URL. */
+  /** An image's picture: a URL or a data: URL. A mesh's file (STL, OBJ, PLY, GLB, glTF), from the station's folder: the page asks for it with file.get, and `scale` takes its numbers to the scene's. */
   src?: string;
   /** A mesh's vertices: x, y, z each, in the entity's own frame (pos, rot and scale place it). Shape [n, 3], f32. */
   vertices?: NumberArray;
@@ -853,6 +855,8 @@ export type ServerMsg =
     workspace?: boolean;
     /** Who this connection is among those who watch runs, as a run's by.person says it. Present: the station takes flow.watch. */
     person?: string;
+    /** The station answers file.get. */
+    files?: boolean;
   }
   | {
     type: "catalog";
@@ -1150,6 +1154,17 @@ export type ServerMsg =
       /** `machine.done` with `ok` false: why, as the command said it; `engine.start_failed`: why it didn't start. */
       error?: string;
     };
+  }
+  | {
+    type: "file";
+    /** As file.get said it. */
+    name: string;
+    /** Where the piece begins in the file. */
+    at?: number;
+    /** The whole file's bytes. Another one than the piece before said: the file was written meanwhile. */
+    size?: number;
+    /** Why the page can't have the file, as a sentence about it ("it isn't in the station's folder"). */
+    error?: string;
   };
 
 /** Every message the UI sends. */
@@ -1201,6 +1216,13 @@ export type ClientMsg =
     renamed?: boolean;
     /** The run that the page shows of this flow, by its results' name (run.finished's results.spool): they are kept as long as it says so. */
     results?: string;
+  }
+  | {
+    type: "file.get";
+    /** The file, from the station's folder, with /. */
+    name: string;
+    /** The first byte asked for: where the piece before ended. Absent: 0. */
+    at?: number;
   }
   | {
     type: "station.restart";

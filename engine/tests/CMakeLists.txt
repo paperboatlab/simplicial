@@ -172,6 +172,7 @@ add_executable(paperboat_tests
   examples_test.cpp
   remote_test.cpp
   server_test.cpp
+  mesh_files_test.cpp
   shared_station_test.cpp
   shared_runs_test.cpp
   local_only_test.cpp

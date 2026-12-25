@@ -212,8 +212,9 @@ std::vector<tk::Entity> entities_from_json(const json& list) {
     triple("rot", e.rot);
     triple("scale", e.scale);
     triple("to", e.to);
-    e.color = item.value("color", "#888888");
     e.src = item.value("src", "");
+    // a mesh from a file has the file's own colours unless the station gives one (mesh_file, toolkit/scene.hpp)
+    e.color = item.value("color", e.shape == "mesh" && !e.src.empty() ? "" : "#888888");
     if (item.contains("vertices")) e.vertices = item["vertices"].get<std::vector<double>>();
     if (item.contains("indices")) e.indices = item["indices"].get<std::vector<double>>();
     if (item.contains("values")) e.values = item["values"].get<std::vector<double>>();
