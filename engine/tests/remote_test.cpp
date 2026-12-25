@@ -1243,6 +1243,7 @@ struct ContainerRuntime {
   std::atomic<int> daemon{-1}, station{-1};
   std::mutex mutex;
   json made = json::array();
+  json error;  // what a call is answered with, once set
   std::jthread leases, code;
 
   explicit ContainerRuntime(const std::string& backend, const json& types = {}, const json& reading = {})
@@ -1279,6 +1280,10 @@ struct ContainerRuntime {
         json result = json::object();
         if (asked["op"] == "load") result["types"] = loaded;
         const json method = asked["op"] == "call" ? asked["args"]["method"] : json();
+        if (const std::lock_guard lock(mutex); asked["op"] == "call" && !error.is_null()) {
+          frame({{"id", asked["id"]}, {"ok", false}, {"error", error}});
+          continue;
+        }
         if (method == "initial" || method == "derivatives") result = json::array({0.0});
         if (method == "read") result = reading;
         if (asked["op"] == "new") {
@@ -1311,7 +1316,80 @@ struct ContainerRuntime {
     const std::lock_guard lock(mutex);
     return made.empty() ? json() : made.back();
   }
+  void fail(json with) {
+    const std::lock_guard lock(mutex);
+    error = std::move(with);
+  }
 };
+
+TEST_CASE("an error of a Python or Julia block says the file and line of the station's code", "[remote]") {
+  const auto [backend, there] =
+      GENERATE(table<std::string, std::string>({{"podman", "/work/project"}, {"native", ""}}));
+  ContainerRuntime fake(backend);
+  const fs::path link = fake.dir / "linked";
+  fs::create_directory_symlink(fake.dir / "station", link);
+  core::RemoteRuntime runtime("julia", link, "station.jl");
+  paperboat::toolkit::Registry registry;
+  runtime.register_types(registry, "furuta");
+  const auto block = registry.find("furuta/table")->make({{"gain", 2.0}}, {{"file", ""}});
+  const std::string at = there.empty() ? link.string() : there;
+  const auto said = [&](const std::string& type, const std::string& message, const std::string& traceback) {
+    fake.fail({{"type", type}, {"message", message}, {"traceback", traceback}});
+    try {
+      block->step({}, {});
+    } catch (const std::exception& e) {
+      return std::string(e.what());
+    }
+    return std::string("no error");
+  };
+  const auto frame = [](const std::string& file, int line) {
+    return "  File \"" + file + "\", line " + std::to_string(line) + ", in step\n    return halve(x)\n";
+  };
+  const std::string python = "Traceback (most recent call last):\n";
+
+  // Python: the innermost frame of the station's folder comes last, and a library's below it isn't the station's
+  CHECK(said("ValueError", "no half",
+             python + frame(at + "/station.py", 14) + frame(at + "/lib/half.py", 2) +
+                 frame("/usr/lib/python3/json.py", 9) + "ValueError: no half\n") ==
+        "ValueError: no half (lib/half.py, line 2)");
+  // of the last traceback, where one was raised while another was handled
+  CHECK(said("KeyError", "'u'",
+             python + frame(at + "/station.py", 5) +
+                 "\nDuring handling of the above exception, another exception occurred:\n\n" + python +
+                 frame(at + "/station.py", 16)) == "KeyError: 'u' (station.py, line 16)");
+  CHECK(said("ValueError", "no half", python + frame("/usr/lib/python3/json.py", 9)) == "ValueError: no half");
+  // a SyntaxError says its own place
+  CHECK(
+      said("SyntaxError", "invalid syntax (half.py, line 3)", python + "  File \"" + at + "/lib/half.py\", line 3\n") ==
+      "SyntaxError: invalid syntax (half.py, line 3)");
+
+  // Julia: the innermost comes first, inlined or not; the place goes on the message's first line
+  CHECK(said("DomainError", "DomainError with -8.0:\nsqrt was called with a negative real argument",
+             "\nStacktrace:\n [1] throw_complex_domainerror(f::Symbol, x::Float64)\n   @ Base.Math ./math.jl:33\n"
+             " [2] halve\n   @ " +
+                 at + "/lib/half.jl:1 [inlined]\n [3] step(b::Scale)\n   @ Main.Station " + at + "/station.jl:14\n") ==
+        "DomainError with -8.0: (lib/half.jl, line 1)\nsqrt was called with a negative real argument");
+  // a station folder reached by a link may be named by where it leads
+  if (there.empty())
+    CHECK(
+        said("ErrorException", "no", "   @ Main.Station " + (fake.dir / "station" / "station.jl").string() + ":7\n") ==
+        "ErrorException: no (station.jl, line 7)");
+  // Julia writes the home folder "~"
+  if (there.empty()) {
+    const char* had = std::getenv("HOME");
+    const std::string home = had ? had : "";
+    ::setenv("HOME", fake.dir.c_str(), 1);
+    CHECK(said("ErrorException", "no", "   @ Main.Station ~/linked/station.jl:9\n") ==
+          "ErrorException: no (station.jl, line 9)");
+    ::setenv("HOME", home.c_str(), 1);
+  }
+
+  // a method that fails isn't taken for one the type lacks because its file has the method's name
+  fake.fail({{"type", "UndefVarError"},
+             {"message", "UndefVarError: `raed` not defined"},
+             {"traceback", "   @ Main.Station " + at + "/entities.jl:4\n"}});
+  CHECK_THROWS_WITH(block->entities(), "UndefVarError: `raed` not defined (entities.jl, line 4)");
+}
 
 TEST_CASE("a file param reaches a Python station's code as the path its container has", "[remote]") {
   const auto [backend, there] =
