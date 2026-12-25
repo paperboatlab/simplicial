@@ -209,7 +209,7 @@ TEST_CASE("Base Toolkit: Time and Events") {
     const auto* t = reg.find("base/delay");
     REQUIRE(t != nullptr);
     CHECK(t->def.view.compact == true);
-    CHECK(t->def.view.glyph == "z⁻¹");
+    CHECK(t->def.view.glyph == "Δt");  // a time, not Unit delay's one step
 
     auto b = t->make({{"delay", 100.0}}, {}); // 0.1s
     CHECK_FALSE(b->feedthrough());

@@ -11,6 +11,7 @@ type = "sine"
 description = "A smooth wave: amplitude, frequency, phase."
 label = "Sine"
 params = { amplitude = 1, frequency = 1, phase = 0, offset = 0 }
+units = { frequency = "Hz", phase = "rad" }
 config = { f = "offset + amplitude * sin(2 * pi * frequency * t + phase)" }
 view = { compact = true, value = "{amplitude} · {frequency} Hz", icon = { w = 1, h = 1, g = [{ t = "line", p = [[10, 50], [90, 50]], stroke = "muted", weight = "thin" }, { t = "line", p = [[10, 50], [15, 35], [20, 20], [25, 15], [30, 10], [35, 15], [40, 20], [45, 35], [50, 50], [55, 65], [60, 80], [65, 85], [70, 90], [75, 85], [80, 80], [85, 65], [90, 50]] }] } }
 
@@ -38,6 +39,7 @@ type = "square"
 description = "Flips between plus and minus its amplitude."
 label = "Square"
 params = { amplitude = 1, frequency = 1 }
+units = { frequency = "Hz" }
 config = { f = "frac(frequency * t) < 0.5 ? amplitude : -amplitude", break_at = "0.5 / frequency", break_every = "0.5 / frequency" }
 
 # Ease: shapes a progress (0 to 1) so it starts and/or ends gently. Feed it a step's
