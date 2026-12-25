@@ -44,7 +44,7 @@ void add_timeout(Registry& registry) {
   tout.def.kind = Kind::Source;
   tout.def.inputs = {{.id = "reset", .type = "signal"}};
   tout.def.outputs = {{.id = "y", .type = "signal"}};
-  tout.def.params = {{.id = "delay", .default_value = 1000.0, .type = "number"}};
+  tout.def.params = {{.id = "delay", .default_value = 1000.0, .type = "number", .unit = "ms"}};
   tout.def.description = "Outputs 1.0 after a delay in milliseconds has elapsed.";
   tout.def.view = {.compact = true, .glyph = "timer", .value = "{delay} ms", .icon = timer_icon()};
   tout.make = [](const Values& params, const Config&) {
