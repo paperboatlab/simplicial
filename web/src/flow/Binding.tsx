@@ -1,14 +1,26 @@
-// A click on a variable's name in a param: what the param is bound to, under the head of its block's card or its station
-// object's. Show leads to the variable, or to the subsystem whose parameter it is; Unbind keeps the value it has now.
+// A click on a variable's name in a param: what the param is bound to, under the head of its block's card, its
+// subsystem's or its station object's. Show leads to the variable, or to the subsystem whose parameter it is; Unbind keeps the value it has now.
 import { formatNumber, Key } from "@paperboatlab/ui";
 import { isRef } from "@paperboatlab/ui/canvas";
+import { useReactFlow } from "@xyflow/react";
 import { useContext, useState } from "react";
 import type { ParamDef, ParamValue } from "../protocol.ts";
 import { boundTo, heldBy, type Round } from "./boundTo.ts";
 import { Vars } from "./flowContexts.ts";
+import type { FlowNode, Wire } from "./flowModel.ts";
+import { isFrame } from "./groups.ts";
+
+/** The groups of the canvas, by id (`useBinding`'s `round`). */
+export function useRound() {
+  const { getNode } = useReactFlow<FlowNode, Wire>();
+  return (group: string): Round | undefined => {
+    const n = getNode(group);
+    return n && isFrame(n) ? { ...n.data, parent: n.parentId } : undefined;
+  };
+}
 
 /** `parent`, `round`: the group its block is in, and any group by its id. `lock`: it can't change now (the reason, when
- *  there is one to say). */
+ *  there is one to say). `label`: what a param's row calls it, its id by default. */
 export function useBinding({
   defs,
   valueOf,
@@ -16,6 +28,7 @@ export function useBinding({
   lock,
   parent,
   round,
+  label = (param) => param,
 }: {
   defs: ParamDef[];
   valueOf: (param: string) => ParamValue | undefined;
@@ -23,6 +36,7 @@ export function useBinding({
   lock: string | boolean;
   parent?: string;
   round?: (group: string) => Round | undefined;
+  label?: (param: string) => string;
 }) {
   const vars = useContext(Vars);
   const [open, setOpen] = useState<string | null>(null); // the param whose binding is shown
@@ -39,7 +53,7 @@ export function useBinding({
     binding = (
       <div className="binding">
         <span>
-          {def.id} = {"var" in ref ? <b>{ref.var}</b> : <b>ƒ {ref.expr}</b>}
+          {label(def.id)} = {"var" in ref ? <b>{ref.var}</b> : <b>ƒ {ref.expr}</b>}
           {gone && " (none now)"}
         </span>
         {"var" in ref && (

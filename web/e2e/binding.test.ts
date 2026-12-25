@@ -1,4 +1,4 @@
-// End to end: a param bound to a variable, on a block's card and on a station object's. A click on the name opens what it
+// End to end: a param bound to a variable, on a block's card, on a subsystem's and on a station object's. A click on the name opens what it
 // is bound to: Unbind keeps the value the variable has now (a choice, a switch, a text, a subsystem's own parameter), in one
 // step to undo, and says so when there is none; Show opens the Variables card with the variable's row in view, picked, as
 // its name in Ctrl K does. In a subsystem Show leads to the subsystem whose parameter it is.
@@ -188,6 +188,84 @@ test("Unbind keeps the variable's value and Show leads to it, on a block's card"
       "the subsystem's value, not its default nor the block's",
     );
     await key("Escape", "Escape", 27);
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("a click on the variable of a subsystem's own parameter opens the same line on its card", {
+  skip: missing,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("binding-subsystem");
+  const folder = path.join(tmp, "flows");
+  fs.mkdirSync(folder);
+  save(path.join(folder, "bound.psf"), {
+    station: { name: "scratchpad" },
+    variables: [
+      ...Array.from({ length: 30 }, (_, i) => ({ name: `spare_${i}`, type: "number", value: i })),
+      { name: "scheme", type: "enum", value: "back_calc", options: ["none", "clamp", "back_calc"] },
+      { name: "held", type: "boolean", value: true },
+    ],
+    flow: {
+      nodes: [node("inside", "pid", 300, 40)],
+      edges: [],
+      groups: [
+        {
+          id: "ctl",
+          kind: "subsystem",
+          label: "Controller",
+          nodes: ["inside"],
+          pos: [0, 0],
+          mask: [
+            {
+              name: "mode",
+              label: "Anti-windup",
+              type: "enum",
+              value: "clamp",
+              options: ["none", "clamp", "back_calc"],
+            },
+            { name: "limit", type: "boolean", value: false },
+          ],
+          values: { mode: { var: "scheme" }, limit: { var: "held" } },
+        },
+      ],
+    },
+  });
+  const app = await startApp(tmp, { folder, env: testEnv(tmp) });
+  const { page } = app;
+  try {
+    const { cmd, run, until, mouse, still, key } = page;
+    await cmd("Page.navigate", { url: app.url("bound.psf") });
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`, 40_000);
+    const ctl = card("ctl");
+    await still(ctl.at);
+    // what the variable has now, beside its name
+    assert.equal(await run(`${ctl.name("Anti-windup")}.nextElementSibling.textContent`), "back_calc");
+    const open = async (param: string, name: string) => {
+      await mouse(ctl.name(param));
+      await until(`what ${param} is bound to`, ctl.line);
+      assert.equal(await run(`${ctl.line}.firstElementChild.textContent`), `${param} = ${name}`);
+    };
+    await open("Anti-windup", "scheme");
+    await mouse(ctl.key("Show"));
+    await shows(page, "scheme");
+
+    // each keeps its variable's value, not the parameter's default (clamp, off), in a step of its own
+    for (const [param, name, kept] of [
+      ["Anti-windup", "scheme", "back_calc"],
+      ["limit", "held", "true"],
+    ]) {
+      if (await run(`!(${ctl.line})`)) await open(param, name);
+      await mouse(ctl.key("Unbind"));
+      await until(`${param} no longer bound`, `!${ctl.name(param)} && !${ctl.line}`);
+      assert.equal(await run(ctl.holds(param)), kept, `${param} after Unbind`);
+    }
+    await run(`document.activeElement?.blur()`);
+    await key("z", "KeyZ", 90, CTRL);
+    await until("the last one bound again", ctl.name("limit"));
+    assert.equal(await run(`!!(${ctl.name("Anti-windup")})`), false, "and only that one");
     assert.deepEqual(page.errors, []);
   } finally {
     await app.stop();
