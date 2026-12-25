@@ -604,14 +604,7 @@ class Lanes final : public Block {
     made(n);
     std::vector<Values> out;
     out.reserve(n);
-    for (std::size_t i = 0; i < n; ++i) {
-      Values lane;
-      for (const auto& [port, value] : in) {
-        const auto* v = std::get_if<Vector>(&value);
-        lane.emplace(port, v ? Value{(*v)[i]} : value);
-      }
-      out.push_back(lanes_[i]->step(ctx, lane));
-    }
+    for (std::size_t i = 0; i < n; ++i) out.push_back(lanes_[i]->step(ctx, lane_inputs(in, i)));
     return gathered(out);
   }
 
@@ -671,6 +664,37 @@ class Lanes final : public Block {
     return std::ranges::any_of(lanes_, [](const auto& lane) { return lane->feedthrough(); });
   }
 
+  // On the run's solver (#108): its lanes' states one after another, when the wires say how many lanes there are. A
+  // length known only as the run goes leaves each lane to integrate by itself.
+  std::size_t states() const override { return n_ == 0 ? 0 : n_ * lanes_.front()->states(); }
+  void integrated() override {
+    for (auto& lane : lanes_) lane->integrated();
+  }
+  std::vector<double> state() const override {
+    std::vector<double> out;
+    for (const auto& lane : lanes_) append(out, lane->state());
+    return out;
+  }
+  void set_state(const std::vector<double>& x) override {
+    const auto each = static_cast<std::ptrdiff_t>(lanes_.front()->states());
+    for (auto from = x.begin(); auto& lane : lanes_) {
+      lane->set_state({from, from + each});
+      from += each;
+    }
+  }
+  std::vector<double> derivatives(const Context& ctx, const Values& in) const override {
+    std::vector<double> out;
+    for (std::size_t i = 0; i < lanes_.size(); ++i) append(out, lanes_[i]->derivatives(ctx, lane_inputs(in, i)));
+    return out;
+  }
+  // Those of lanes the run integrates (an Integrator's limits and its reset).
+  std::vector<double> zero_crossings(const Context& ctx, const Values& in) const override {
+    std::vector<double> out;
+    if (states() == 0) return out;
+    for (std::size_t i = 0; i < lanes_.size(); ++i) append(out, lanes_[i]->zero_crossings(ctx, lane_inputs(in, i)));
+    return out;
+  }
+
   // Each lane takes it, or (a stateless one) is made again with it.
   bool set_param(std::string_view id, double value) override {
     auto params = params_;
@@ -685,6 +709,19 @@ class Lanes final : public Block {
   }
 
  private:
+  // Lane i's inputs: its element of each vector, and every number.
+  static Values lane_inputs(const Values& in, std::size_t i) {
+    Values lane;
+    for (const auto& [port, value] : in) {
+      const auto* v = std::get_if<Vector>(&value);
+      lane.emplace(port, v ? Value{v->at(i)} : value);
+    }
+    return lane;
+  }
+  static void append(std::vector<double>& to, const std::vector<double>& more) {
+    to.insert(to.end(), more.begin(), more.end());
+  }
+
   void made(std::size_t n) {
     if (!lanes_.empty()) return;
     for (std::size_t i = 0; i < n; ++i) lanes_.push_back(make_(params_));

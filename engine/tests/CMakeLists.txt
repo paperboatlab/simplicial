@@ -23,6 +23,7 @@ add_executable(paperboat_core_tests
   math_signal_test.cpp
   matrix_test.cpp
   vector_test.cpp
+  vector_states_test.cpp
   run_steps_test.cpp
   step_end_test.cpp
   model_outputs_test.cpp

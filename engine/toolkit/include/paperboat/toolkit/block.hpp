@@ -543,8 +543,8 @@ class Block {
   // one, and gives its derivatives at its state for the inputs `in`. A run that integrates them with
   // the Models in one solver first calls integrated(); from then on it calls step() (or outputs(),
   // without feedthrough) at the solver's minor steps, and step() must give the outputs at its state
-  // without integrating. Until then (a Step flow, a run-once, a block run as lanes: the run doesn't
-  // integrate it), step() integrates its states itself over ctx.dt, as any discrete block.
+  // without integrating. Until then (a run-once: the run doesn't integrate it), step() integrates its
+  // states itself over ctx.dt, as any discrete block.
   virtual std::size_t states() const { return 0; }
   virtual void integrated() {}
   virtual std::vector<double> state() const { return {}; }
