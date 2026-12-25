@@ -31,6 +31,7 @@ struct ToolkitEntry {
   bool builtin = false;
   bool installed = false;
   bool required = false;
+  bool own = false;  // installed from a folder, its name in no list: only that folder updates it
   std::string version;
   std::vector<std::string> versions;
   std::string default_version;
