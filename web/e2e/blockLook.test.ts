@@ -1,5 +1,6 @@
-// End to end: every built-in block as the page draws it, in each of its forms: no sign, name or drawing leaves its
-// plate or lies over another, none is empty or faint in either theme, and the drawing in quick add is whole.
+// End to end: every built-in block as the page draws it, in each of its forms, turned, mirrored and as its card: no
+// sign, name or drawing leaves its plate or lies over another, none is empty or faint in either theme, what is written
+// stays upright, and the drawing in quick add is whole and the block's own.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -57,7 +58,8 @@ const SOURCES: Record<string, [string, string, object?]> = {
   text: ["constant", "y", { form: "text" }],
 };
 
-/** A flow with a row for each block: just placed, wired on every port, and with long values. */
+/** A flow with a row for each block: just placed, turned, mirrored, as its card, wired on every port, and with long
+ *  values. */
 function flowOf(rows: Shown[]) {
   const nodes: object[] = [],
     edges: object[] = [];
@@ -66,9 +68,13 @@ function flowOf(rows: Shown[]) {
     const own: Record<string, ParamValue> = form ? { form } : {};
     const long = { ...Object.fromEntries(def.params.map((p) => [p.id, longValue(def, p)])), ...own };
     const { inputs, outputs } = def.forms?.find((f) => f.name === form) ?? def;
-    const put = (id: string, type: string, x: number, dy = 0, params: object = {}) =>
-      nodes.push({ id: `r${i}-${id}`, type, pos: [x, y + dy], params });
+    const put = (id: string, type: string, x: number, dy = 0, params: object = {}, more: object = {}) =>
+      nodes.push({ id: `r${i}-${id}`, type, pos: [x, y + dy], params, ...more });
+    const [ins, outs] = [inputs, outputs].map((ports) => ports.map((p) => p.id));
     put("placed", def.type, 0, 0, own);
+    put("turned", def.type, 1700, 0, own, { rotation: 270, ports: { top: ins, bottom: outs } });
+    put("mirrored", def.type, 1950, 0, own, { mirror: true, ports: { left: outs, right: ins } });
+    put("card", def.type, 2200, 28, own, { unfolded: true });
     put("wired", def.type, 600, 0, own);
     put("long", def.type, 1300, 0, long);
     inputs.forEach((p, n) => {
@@ -109,7 +115,7 @@ test("every built-in block is drawn whole", { skip: missing, timeout: 200_000 },
   try {
     for (const [n, part] of parts.entries()) {
       await page.cmd("Emulation.setDeviceMetricsOverride", {
-        width: 2000,
+        width: 2600,
         height: 5000,
         deviceScaleFactor: 1,
         mobile: false,
@@ -161,15 +167,46 @@ test("every built-in block is drawn whole", { skip: missing, timeout: 200_000 },
   }
 });
 
-/** Run in the page: what is wrong with the plates, in words. */
+/** Run in the page: what is wrong with the plates and the cards, in words. */
 function faults(keys: string[]): string[] {
   const out: string[] = [];
+  /** Where a plate's words stand to its first one. */
+  const words = (plate: Element | null | undefined) => {
+    const all = [...(plate?.querySelectorAll(":scope > svg text, :scope > div svg text") ?? [])];
+    const [first] = all.map((t) => t.getBoundingClientRect());
+    return all
+      .map((t) => {
+        const b = t.getBoundingClientRect();
+        return `${t.textContent} ${Math.round(b.x - first.x)},${Math.round(b.y - first.y)}`;
+      })
+      .join("; ");
+  };
   for (const node of document.querySelectorAll<HTMLElement>(".react-flow__node")) {
-    const [, row, state] = /^r(\d+)-(placed|wired|long)$/.exec(node.dataset.id ?? "") ?? [];
+    const [, row, state] = /^r(\d+)-(placed|turned|mirrored|card|wired|long)$/.exec(node.dataset.id ?? "") ?? [];
     if (!row) continue;
-    const plate = node.querySelector<HTMLElement>(".plate");
-    if (!plate) continue;
     const say = (what: string) => out.push(`${keys[Number(row)]}, ${state}: ${what}`);
+    const plate = node.querySelector<HTMLElement>(".plate");
+    if (!plate) {
+      // a card: its sign stands faint between its ports' names
+      const body = node.querySelector(".port-rows"),
+        sign = body?.querySelector(":scope > .glyph text, :scope > .card-drawing > svg")?.getBoundingClientRect();
+      if (!sign && keys[Number(row)].startsWith("step/")) say("no sign on its card");
+      if (!sign || !body) continue;
+      const room = body.getBoundingClientRect();
+      if (sign.top < room.top - 0.5 || sign.bottom > room.bottom + 0.5) say("its sign leaves the ports' rows");
+      for (const port of body.querySelectorAll<HTMLElement>(".port")) {
+        const name = document.createRange();
+        name.selectNodeContents(port);
+        const b = name.getBoundingClientRect();
+        if (b.left < sign.right && sign.left < b.right && b.top < sign.bottom && sign.top < b.bottom)
+          say(`its sign is over the port name "${port.textContent}"`);
+      }
+      continue;
+    }
+    if (state === "turned" || state === "mirrored") {
+      const upright = words(document.querySelector(`.react-flow__node[data-id="r${row}-placed"] .plate`));
+      if (words(plate) !== upright) say(`its words stand at ${words(plate)}, upright they are at ${upright}`);
+    }
     const p = plate.getBoundingClientRect();
     const drawn = plate.querySelector<SVGSVGElement>(":scope > svg, :scope > div > svg");
     const parts = drawn ? [...drawn.querySelectorAll<SVGGraphicsElement>("*")] : [];
@@ -249,6 +286,8 @@ function faint(keys: string[], theme: string): string[] {
 function cutDrawing(key: string): string[] {
   const drawing = document.querySelector<SVGSVGElement>(".search-help .block-drawing");
   if (!drawing) return [`${key}: no drawing in quick add`];
+  // a Note is its text alone; any other block has a sign, not its kind's
+  if (drawing.querySelector(".pb-icon") && key !== "base/comment") return [`${key}, in quick add: no sign of its own`];
   const [all, plate] = [drawing, drawing.querySelector(":scope > rect")!].map((e) => e.getBoundingClientRect());
   const out: string[] = [];
   const past = (r: DOMRect, b: DOMRect) =>
