@@ -70,6 +70,13 @@ export function stationFiles(send: (m: ClientMsg) => void, answers: boolean): St
   };
 }
 
+/** The kit's message about `name`, with the path as the station gives it rather than the file's own name alone: one way
+ *  for every line about a mesh. */
+const byPath = (name: string, message: string) => {
+  const file = name.slice(Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) + 1);
+  return message.startsWith(file) ? name + message.slice(file.length) : message;
+};
+
 /** The kit's reader over them. `say`: once for each file, that it can't be shown, or what it is shown without. */
 export function stationMeshes(files: StationFiles, say: (level: "warn" | "error", text: string) => void): MeshFiles {
   const reader = meshFiles({ bring: files.bring });
@@ -82,7 +89,7 @@ export function stationMeshes(files: StationFiles, say: (level: "warn" | "error"
         told.add(name);
         void held.ready.then(() => {
           const { file, error } = held.now;
-          if (error) say("error", error.message);
+          if (error) say("error", byPath(name, error.message));
           else if (file?.missing.length) say("warn", `${name} is shown without ${file.missing.join(", ")}`);
         });
       }

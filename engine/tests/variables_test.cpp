@@ -84,7 +84,7 @@ TEST_CASE("a variable list that doesn't hold says why, in words") {
   CHECK_THAT(fails({{{"name", "s"}, {"type", "text"}, {"expr", "1"}}}),
              ContainsSubstring("only a number or a boolean can be a formula"));
   CHECK_THAT(fails({{{"name", "A"}, {"type", "matrix"}, {"value", "1 2; 3"}}}),
-             ContainsSubstring("row 1 has 1 columns, expected 2"));
+             ContainsSubstring("row 2 has 1 column, expected 2"));
   CHECK_THAT(fails({{{"name", "A"}, {"type", "matrix"}, {"value", "1 x"}}}),
              ContainsSubstring("\"x\" is not a finite number"));
   CHECK_THAT(fails({number("len", 5, {{"max", 3}})}), ContainsSubstring("len is 5, above its maximum 3"));
