@@ -13,6 +13,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "paperboat/toolkit/installer.hpp"
@@ -33,6 +34,17 @@ namespace {
 // Where the page server writes the log of a station it started (`station/start`), by its port.
 fs::path start_log(int port) {
   return platform::runtime_dir() / ("simplicial-station-" + std::to_string(port) + ".log");
+}
+
+// The first and the last port a station this server starts may get. A port is taken only once its station listens on it,
+// and one on its way is known by its start record: another page server, with records of its own, could choose the same.
+// So the tests, whose page servers run side by side, give each its own ports (PAPERBOAT_STATION_PORTS=20079-20098).
+std::pair<int, int> station_ports() {
+  int first = 0, last = 0;
+  char dash = 0;
+  if (const char* own = std::getenv("PAPERBOAT_STATION_PORTS"); own && std::istringstream(own) >> first >> dash >> last)
+    if (dash == '-' && first > 0 && first <= last && last <= 65535) return {first, last};
+  return {51301, 51399};
 }
 
 bool sha256_text(const std::string& value) {
@@ -230,7 +242,8 @@ ix::HttpResponsePtr station_route(const std::string& path, const ix::HttpRequest
     if (const int running = running_host(target, package_sha256); running > 0)
       return respond(200, "application/json",
                      json{{"port", running}, {"url", "ws://localhost:" + std::to_string(running)}}.dump());
-  const int port = StationManager::find_free_port(51301, 51399);
+  const auto [first, last] = station_ports();
+  const int port = StationManager::find_free_port(first, last);
   if (port <= 0) return refuse(503, say("simplicial.msg.no-station-port"));
   std::vector<std::pair<std::string, std::string>> env{{kWindowStartEnv, "1"}};
   if (!package_sha256.empty()) env.emplace_back("PAPERBOAT_START_PACKAGE_SHA256", package_sha256);
