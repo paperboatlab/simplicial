@@ -80,6 +80,7 @@ jobs:
       - uses: ./.github/actions/cmake-downloads
       # with Wasmtime's C API, as a release: the engine loads toolkits' WebAssembly plugins (#412)
       - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"  # no warning in our own code (#306)
+      - run: scripts/build_pbr_service.sh >> "$GITHUB_ENV"  # the tests of /__paperboat/pbr
       # the optional toolkits' names, for the bundle check (scripts/check_bundle.py): the package index beside this one
       - name: Package index
         run: git clone -q --depth 1 https://github.com/paperboatlab/paperboat-index.git "$GITHUB_WORKSPACE/../paperboat-index"
@@ -166,6 +167,7 @@ jobs:
             ccache-engine-
       - uses: ./.github/actions/cmake-downloads
       - run: scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"
+      - run: scripts/build_pbr_service.sh >> "$GITHUB_ENV"  # fromSeries.test.ts
       # toolkits on a release install (#124), with Paperboat's release in the host as a user has it (paperboat#392): its
       # CLI, paperboatd and paperboat-station from the 0.6.0 deb, unpacked; its build image pulled by digest on first use
       - name: Paperboat 0.6.0 in the host

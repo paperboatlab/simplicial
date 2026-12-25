@@ -206,6 +206,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
                                                  json{{"source", live.label}, {"variables", live.merged}}.dump());
                                 }}};
   for (auto& route : hub_routes()) routes.push_back(std::move(route));
+  routes.push_back(pbr_route(port));
   routes.insert(routes.end(), {{"/__paperboat/stations", Match::exact, Guard::page, station_list, false},
                                {"/__paperboat/status", Match::exact, Guard::page, station_status, false},
                                {kToolkits, Match::exact, Guard::page, toolkit_list, true},

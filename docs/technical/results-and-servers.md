@@ -45,6 +45,16 @@ The page tells its station which run it shows, in `results` of the message `flow
 
 The engine writes with `paperboat::pbr`, the C++ library for results files. Its code lives in Paperboat's repository in `src/pbr`. The build fetches it at the commit `PAPERBOAT_PBR_COMMIT`, which stands in `engine/cmake/pins.cmake`. The Paperboat guide shows how to [read and write such files in C++](pb:paperboat/develop/results#read-and-write-in-c).
 
+### The page and results files
+
+The page reads and writes no `.pbr` itself. It asks Paperboat's results service, which `paperboatd` runs (`docs/pbr/api.md` in Paperboat's repository), through the kit's `pbrClient`. The page server passes each request under `/__paperboat/pbr/` on to it with `paperboat::pbr::Relay` (`engine/core/src/web/pbr_routes.cpp`), starts `paperboatd` when it isn't running, and sends the answer to the page piece by piece.
+
+- **Which folder.** The service gets the folder or hub that the window has open, whatever root a request names. It refuses a path that leaves the folder, a hidden one and a link.
+- **Read only.** An example, also one in a folder that is open. For a guest of a shared hub also every folder that `hub.toml` names as a package, and `packages/`. While `hub.toml` can't be read, a guest writes nowhere. A guest's changes carry the name that the hub's gateway gives.
+- **No service.** The answer is 502 with the reason, and the page says that Paperboat has to be started or updated. A run doesn't need the service: From series and To series read and write their files with the library.
+
+The tests of these routes ask the real service. `scripts/build_pbr_service.sh` builds it from the pinned Paperboat commit, and `PBR_SERVICE` tells the tests where it is.
+
 ## How a window keeps to its server
 
 When a session ends, the next one can get the same ports. A window that was left open would then talk to a stranger: another flow, or the Paperboat home of somebody else. Each server therefore has an id, a random text that it makes when it starts. *Server* means both programs that a window talks to here, the page server and the station.

@@ -40,6 +40,7 @@ All addresses begin with `/__paperboat/`. A route is asked with `GET` unless its
 | `hub/trash` | Lists what is in [[technical/page-server#delete-a-file\|the trash]]. `POST` moves a file or a folder there. `hub/trash/restore`, `hub/trash/delete` and `hub/trash/empty` do the rest |
 | `hub/preview` | Gives the bytes of a file for its preview, 20 MiB at most |
 | `results/save` | `POST` makes a results file from a run that is [[technical/results-and-servers#results-files\|still kept]] |
+| `pbr/…` | Passes a request about a results file on to Paperboat's [[technical/results-and-servers#the-page-and-results-files\|results service]] |
 | `recent`, `settings` | The list of recent files and the settings, which all apps share. `POST` clears the list, or changes the settings that it names |
 | `hub/live`, `hub/presence` | `POST` for windows that [[technical/page-server#edit-a-flow-together\|edit a flow together]] |
 | `hub/apps`, `hub/sessions` | Lists the installed apps with the files that they open, and the apps that are running |

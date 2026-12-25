@@ -183,6 +183,7 @@ import {
   paperboatList,
   readFlow,
   rootOf,
+  sameRoot,
   runningStations,
   saveResults,
   settingsIO,
@@ -520,8 +521,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // where the flow is saved: a From series block reads its file from there
   const place = useMemo(() => {
     const root = file && rootOf(file);
-    return root ? { root, path: file.path } : null;
-  }, [file]);
+    return root ? { root, path: file.path, open: sameRoot(root, rootOf(ws)) } : null;
+  }, [file, ws]);
   // a flow as the station knows it (graph.run's flow_file): a shared hub's people name it by its path in the hub, and
   // the station knows where that is; "" for one with no place
   const stationPath = (at: OpenedFile | null): string => {

@@ -1,0 +1,98 @@
+// /__paperboat/pbr/…: the results service (paperboat's docs/pbr/api.md) for the page. What the page asks goes to
+// paperboatd's service by paperboat::pbr::Relay, which knows one folder: the one this window has open. Every route that
+// reads or writes a .pbr is the service's; here is only what the page, or a shared hub's guest, may do with it.
+
+#include "page_server.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+
+#include <paperboat/pbr/relay.hpp>
+
+#include "paperboat/core/examples.hpp"
+#include "paperboat/core/remote.hpp"
+#include "paperboat/toolkit/platform.hpp"
+
+namespace paperboat::core::web {
+
+namespace {
+
+namespace pbr = paperboat::pbr;
+
+// The folder or hub that is open, and what is never written in it: an example, and for a guest what hub.toml says is
+// a package (guest_readonly). A hidden folder, as .paperboat, is no .pbr's place: the service refuses it.
+std::optional<pbr::Relay::Open> opened(const std::string& guest_of) {
+  GatewayContext gateway;
+  gateway.hub_id = guest_of;
+  const fs::path root = guest_of.empty() ? opened_root() : shared_root(gateway);
+  if (root.empty()) return std::nullopt;
+  pbr::Relay::Open open{root, !examples::inside(root)};
+  for (const fs::path& examples : examples::roots()) {
+    const std::string in = canonical_or_normal(examples).lexically_relative(root).generic_string();
+    if (!in.empty() && in != "." && !in.starts_with("..")) open.readonly_paths.push_back(in);
+  }
+  if (!guest_of.empty()) {
+    if (const auto packages = guest_readonly(root))
+      open.readonly_paths.insert(open.readonly_paths.end(), packages->begin(), packages->end());
+    else open.write = false;
+  }
+  return open;
+}
+
+// The relay of this computer's page, and one for the guests of each hub: another right on the same folder is another
+// root of the service's.
+class Relays {
+ public:
+  pbr::Relay& of(const std::string& guest_of) {
+    const std::lock_guard lock(mutex_);
+    auto& relay = relays_[guest_of];
+    if (!relay)
+      relay = std::make_unique<pbr::Relay>(pbr::Client(platform::runtime_dir() / "pbr.sock", start_paperboatd),
+                                           pbr::Relay::Options{.open = [guest_of] { return opened(guest_of); }});
+    return *relay;
+  }
+
+ private:
+  std::mutex mutex_;
+  std::map<std::string, std::unique_ptr<pbr::Relay>> relays_;
+};
+
+}  // namespace
+
+Route pbr_route(int port) {
+  const auto relays = std::make_shared<Relays>();
+  const auto relayed = [relays, port](const Ask& a) {
+    if (a.gateway.active && shared_root(a.gateway).empty()) return refuse(403, say("simplicial.msg.not-this-folder"));
+    pbr::Relay::Request request{
+        .method = a.request->method, .target = a.request->uri, .headers = {}, .body = a.request->body};
+    request.port = static_cast<std::uint16_t>(port);
+    for (const auto& [name, value] : a.request->headers) {
+      std::string low = name;
+      std::ranges::transform(low, low.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      request.headers[low] = value;
+    }
+    if (a.gateway.active) request.person = a.gateway.person_name;
+    const auto answer =
+        std::make_shared<pbr::ServiceAnswer>(relays->of(a.gateway.active ? a.gateway.hub_id : "").answer(request));
+    auto out = respond(answer->status, "", "");
+    out->headers.clear();
+    for (const auto& [name, value] : answer->headers)
+      if (name != "content-length" && name != "trailer")
+        out->headers[name] = value;  // it goes in chunks, with none after
+    if (a.request->method != "HEAD" && answer->status != 204 && answer->status != 304)
+      out->stream = [answer](const std::function<bool(const std::string&)>& send) {
+        for (std::string piece; answer->next(piece);)
+          if (!send(piece)) return false;
+        return true;
+      };
+    return out;
+  };
+  return {pbr::Relay::kRoute, Match::prefix, Guard::here, relayed, true};
+}
+
+}  // namespace paperboat::core::web
