@@ -2475,8 +2475,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 onLeave={() => setLedTo(null)}
                 renameError={(from, to) => {
                   try {
-                    renameDefinitions(state.variables, from, to);
-                    renamedIn(nodes, from, to);
+                    renameDefinitions(state.variables, from, to, live);
+                    renamedIn(nodes, from, to, live);
                     return "";
                   } catch (e) {
                     return e instanceof Error ? e.message : String(e);
@@ -2494,7 +2494,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                       return failed("simplicial.msg.not-saved", error, { name: fileName });
                     }
                   }
-                  if (rename) setNodes(renamedIn(nodes, rename.from, rename.to));
+                  if (rename) setNodes(renamedIn(nodes, rename.from, rename.to, live));
                   send({ type: "variables.set", variables });
                 }}
                 starter={state.starter.variables}

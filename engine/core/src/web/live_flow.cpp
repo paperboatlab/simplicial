@@ -334,9 +334,7 @@ bool visit_names(json& value, const auto& replace) {
 
 bool rebind(json& value, const Names& local, const std::string& from, const std::string& to, bool fixed = false) {
   return visit_names(value, [&](std::string& word) {
-    if (local.contains(word)) return true;
-    if (word == to) return false; // a reference to another source would be captured
-    if (word != from) return true;
+    if (word != from || local.contains(word)) return true;
     if (fixed || to.empty() || local.contains(to)) return false;
     word = to;
     return true;
@@ -483,7 +481,9 @@ bool rename_variable(json& doc, const std::string& from, const std::string& to, 
   return graph_inputs(doc.at("flow"), root, path, inputs, 0, from, to) && !inputs.contains(from);
 }
 
-bool valid_variables(const json& before, const json& after, const fs::path& root, const fs::path& path) {
+// `undo`: the step takes one back. A variable that took a name the flow already used leaves it again, so what used that
+// name is without a variable, as it was.
+bool valid_variables(const json& before, const json& after, const fs::path& root, const fs::path& path, bool undo) {
   for (const auto& [key, _] : after.items())
     if (key != "flow" && key != "variables" && key != "board" && key != "variableOverrides") return false;
   if (after.contains("board") && (!before.contains("board") || before["board"] != after["board"])) {
@@ -518,9 +518,13 @@ bool valid_variables(const json& before, const json& after, const fs::path& root
   }
   if (!removed.empty() && !added.empty()) {
     if (removed.size() != 1 || added.size() != 1) return false;
-    auto expected = before;
-    return rename_variable(expected, *removed.begin(), *added.begin(), root, path) && expected == after;
+    const auto renames = [&](json expected, const std::string& from, const std::string& to, const json& result) {
+      return rename_variable(expected, from, to, root, path) && expected == result;
+    };
+    return renames(before, *removed.begin(), *added.begin(), after) ||
+           (undo && renames(after, *added.begin(), *removed.begin(), before));
   }
+  if (undo) return true;
   // A station can supply other names absent from the file.
   for (const auto& name : removed) {
     auto check = after;
@@ -854,7 +858,7 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
       const auto& flow = after.at("flow");
       if (!valid(flow, next->at("flow")) || flow.value("flow", json()) != graph.value("flow", json()))
         return reply(422);
-      if (!valid_variables(*next, after, root, path))
+      if (!valid_variables(*next, after, root, path, step.value("undo", false)))
         return reply(
             422,
             {{"why",

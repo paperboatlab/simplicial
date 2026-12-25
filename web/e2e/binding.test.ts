@@ -1,12 +1,12 @@
 // End to end: a param bound to a variable, on a block's card, on a subsystem's and on a station object's. A click on the name opens what it
 // is bound to: Unbind keeps the value the variable has now (a choice, a switch, a text, a subsystem's own parameter), in one
-// step to undo, and says so when there is none; Show opens the Variables card with the variable's row in view, picked, as
+// step to undo, or puts the param's default when there is none; Show opens the Variables card with the variable's row in view, picked, as
 // its name in Ctrl K does. In a subsystem Show leads to the subsystem whose parameter it is.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, type Page, startApp, tempDir, testEnv } from "./harness.ts";
+import { choose, missing, type Page, startApp, tempDir, testEnv } from "./harness.ts";
 import { HOST, skip as noStation } from "./stationFixture.ts";
 
 const CTRL = 2;
@@ -137,7 +137,7 @@ test("Unbind keeps the variable's value and Show leads to it, on a block's card"
     await key("z", "KeyZ", 90, CTRL | 8);
     assert.equal(await bound("tf", "num"), false, "and done again");
 
-    // no such variable: it says so, and stays bound
+    // no such variable: it says so, and there's nothing to show
     const lost = await open("lost", "anti_windup");
     assert.equal(await run(`${lost.line}.firstElementChild.textContent`), "anti_windup = removed (none now)");
     assert.deepEqual(
@@ -146,11 +146,9 @@ test("Unbind keeps the variable's value and Show leads to it, on a block's card"
       ),
       [
         ["Show", true, "There's no variable removed"],
-        ["Unbind", true, "There's no variable removed"],
+        ["Unbind", false, "Puts the default: clamp"],
       ],
     );
-    await mouse(lost.key("Unbind"));
-    assert.equal(await run(`!!(${lost.name("anti_windup")})`), true, "still bound");
     await key("Escape", "Escape", 27);
 
     await key("s", "KeyS", 83, CTRL);
@@ -194,6 +192,152 @@ test("Unbind keeps the variable's value and Show leads to it, on a block's card"
   }
 });
 
+test("a name that a choice, a switch and a formula use is a new variable's to take, and Unbind puts the default till then", {
+  skip: missing,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("binding-new");
+  const folder = path.join(tmp, "flows");
+  fs.mkdirSync(folder);
+  save(path.join(folder, "bound.psf"), {
+    station: { name: "scratchpad" },
+    flow: {
+      nodes: [
+        node("sum", "integrator", 0, 160, { limit: { var: "held" } }), // first, so a run speaks of it first
+        node("pid", "pid", 0, 0, { anti_windup: { var: "scheme" } }),
+        node("gate", "integrator", 0, 320, { limit: { expr: "kq > 2" } }),
+        node("stuck", "pid", 220, 0, { anti_windup: { expr: "2 * kq" } }),
+      ],
+      edges: [],
+    },
+    run: { duration: 0.05 },
+  });
+  const app = await startApp(tmp, { folder, env: testEnv(tmp) });
+  const { page } = app;
+  try {
+    const { cmd, run, until, mouse, still, key, settled, click } = page;
+    await cmd("Page.navigate", { url: app.url("bound.psf") });
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`, 40_000);
+    await mouse(
+      `[...document.querySelectorAll(".pg-flow button")].find((b) => /fit/i.test(b.getAttribute("aria-label") ?? b.title))`,
+    );
+    await still(`document.querySelector(".pg-flow .react-flow__node")`);
+    const undo = async (redo = false) => {
+      await run(`document.activeElement?.blur()`);
+      await key("z", "KeyZ", 90, redo ? CTRL | 8 : CTRL);
+      await settled();
+    };
+    /** `look` at a param on its block's card, open for it and closed again. */
+    const on = async <T>(id: string, param: string, look: (c: ReturnType<typeof card>) => Promise<T>) => {
+      const c = card(id);
+      await mouse(c.plate, 2);
+      await until(`${id}'s card`, `document.querySelector('.react-flow__node[data-id="${id}"] .param-label')`);
+      const seen = await look(c);
+      await key("Escape", "Escape", 27);
+      await until("the card closed", `!${c.name(param)} && !(${c.holds(param)})`);
+      return seen;
+    };
+
+    // no value to keep: the default goes there, and it says which
+    const params = [
+      ["pid", "anti_windup", "clamp", "clamp"],
+      ["sum", "limit", "off", "false"],
+      ["gate", "limit", "off", "false"],
+      ["stuck", "anti_windup", "clamp", "clamp"],
+    ];
+    for (const [id, param, said, holds] of params)
+      await on(id, param, async (c) => {
+        await mouse(c.name(param));
+        await until(`what ${param} is bound to`, c.line);
+        assert.equal(await run(`${c.key("Unbind")}.parentElement.title`), `Puts the default: ${said}`);
+        await mouse(c.key("Unbind"));
+        await until(`${param} no longer bound`, `!${c.name(param)} && !${c.line}`);
+        assert.equal(await run(c.holds(param)), holds, `${id}'s ${param} after Unbind`);
+      });
+    for (const [id, param] of params.toReversed()) {
+      await undo();
+      assert.ok(await on(id, param, (c) => run(`!!(${c.name(param)})`)), `${id}'s ${param} bound again, in one step`);
+    }
+
+    const field = (n: number) => `document.querySelectorAll(".vedit input")[${n}]`;
+    const fill = async (n: number, text: string) => {
+      await mouse(field(n));
+      await run(`${field(n)}.select()`);
+      await cmd("Input.insertText", { text });
+      assert.equal(await run(`document.querySelector(".vedit .field-error")?.textContent`), undefined);
+      await key("Enter", "Enter", 13);
+    };
+    const names = `[...document.querySelectorAll(".var-row-name b")].map((b) => b.textContent)`;
+    const rows = () => run<string>(`${names}.join()`);
+    const add = async (name: string) => {
+      await click(`.panel[aria-label="Variables"] button`, "Variable");
+      await until("a new variable", `${field(0)}?.value === "x"`);
+      await fill(0, name);
+      await until(`the variable ${name}`, `${names}.includes("${name}")`);
+    };
+    /** What a param's row says its variable has now. */
+    const has = (id: string, param: string) =>
+      on(id, param, (c) => run<string>(`${c.name(param)}.nextElementSibling?.textContent ?? ""`));
+
+    const openRow = async (name: string) => {
+      if (!(await run(`${field(0)}?.value === "${name}"`)))
+        await mouse(
+          `[...document.querySelectorAll(".var-row-head")].find((h) => h.querySelector("b").textContent === "${name}")`,
+        );
+      await until(`${name}'s fields`, `${field(0)}?.value === "${name}"`);
+    };
+
+    // the switch: a number first, which it can't take, and the block says so as ever
+    await add("held");
+    await click(".notch-full .key", "Run");
+    await until(
+      "the block failed",
+      `document.querySelector('.react-flow__node[data-id="sum"] .plate-cap').textContent.startsWith("failed")`,
+    );
+    await openRow("held");
+    await choose(page, "Type", "boolean");
+    const held = `document.querySelector('.vedit [role=switch][aria-label^="held"]')`;
+    await until("a switch for its value", held);
+    await mouse(held);
+    assert.equal(await has("sum", "limit"), "true");
+    // its value, its type, its name and the variable itself: a step each, back and forth
+    for (const [left, says] of [
+      ["held", "false"],
+      ["held", "0"],
+      ["x", ""],
+      ["", ""],
+    ]) {
+      await undo();
+      assert.deepEqual([await rows(), await has("sum", "limit")], [left, says]);
+    }
+    for (let i = 0; i < 4; i++) await undo(true);
+    assert.deepEqual([await rows(), await has("sum", "limit")], ["held", "true"]);
+
+    // the choice, with the values it has
+    await add("scheme");
+    await choose(page, "Type", "enum");
+    await fill(1, "none, clamp, back_calc");
+    await choose(page, "scheme value", "back_calc");
+    assert.equal(await has("pid", "anti_windup"), "back_calc");
+
+    // the formulas: the switch takes a number's, a choice takes none and is unbound
+    await add("kq");
+    await fill(1, "3");
+    await on("stuck", "anti_windup", async (c) => {
+      await mouse(c.name("anti_windup"));
+      await until("its formula", c.line);
+      await mouse(c.key("Unbind"));
+      await until("no longer bound", `!${c.name("anti_windup")}`);
+    });
+    await click(".notch-full .key", "Run");
+    await until("the run done", `document.querySelector('.run-state[data-status="done"]')`, 30_000);
+    await app.shot("binding-new");
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await app.stop();
+  }
+});
+
 test("a click on the variable of a subsystem's own parameter opens the same line on its card", {
   skip: missing,
   timeout: 240_000,
@@ -227,8 +371,9 @@ test("a click on the variable of a subsystem's own parameter opens the same line
               options: ["none", "clamp", "back_calc"],
             },
             { name: "limit", type: "boolean", value: false },
+            { name: "start", type: "boolean", expr: "2 > 1" },
           ],
-          values: { mode: { var: "scheme" }, limit: { var: "held" } },
+          values: { mode: { var: "scheme" }, limit: { var: "held" }, start: { var: "removed" } },
         },
       ],
     },
@@ -266,6 +411,12 @@ test("a click on the variable of a subsystem's own parameter opens the same line
     await key("z", "KeyZ", 90, CTRL);
     await until("the last one bound again", ctl.name("limit"));
     assert.equal(await run(`!!(${ctl.name("Anti-windup")})`), false, "and only that one");
+
+    // one bound to nothing gets the parameter's default, a formula here
+    await open("start", "removed (none now)");
+    assert.equal(await run(`${ctl.key("Unbind")}.parentElement.title`), "Puts the default: ƒ 2 > 1");
+    await mouse(ctl.key("Unbind"));
+    await until("the formula in its place", `${ctl.name("start")}?.textContent.includes("2 > 1")`);
     assert.deepEqual(page.errors, []);
   } finally {
     await app.stop();

@@ -939,6 +939,35 @@ test("rename, undo and redo save definitions, formulas and bindings in one revis
   await runBound(a);
 });
 
+test("a variable takes a name that the flow uses in both windows, and an undo leaves that name without one again", {
+  skip: missing,
+}, async (t) => {
+  const seed = structuredClone(pairFlow);
+  seed.variables = [{ name: "x", value: 52, type: "number" }];
+  seed.flow.nodes[0].params = { value: { var: "x" } };
+  seed.flow.nodes[2].params = { value: { var: "kq" } };
+  const { a, b, disk } = await pair(t, seed);
+  const before = disk();
+  const after = structuredClone(before);
+  assert.ok(after.variables);
+  after.variables[0].name = "kq";
+  after.flow.nodes[0].params = { value: { var: "kq" } };
+  await rename(a, "x", "kq");
+  await row(b, "kq").waitFor();
+  await live(a, 2);
+  assert.deepEqual(disk(), after);
+  for (const [key, name, doc] of [
+    [shortcut("z"), "x", before],
+    [shortcut("y"), "kq", after],
+    [shortcut("z"), "x", before],
+  ] as const) {
+    await a.keyboard.press(key);
+    await row(b, name).waitFor();
+    await live(a, 2);
+    assert.deepEqual(disk(), doc);
+  }
+});
+
 test("a rename merges with a concurrent move and conflicts with a competing rename", { skip: missing }, async (t) => {
   const { a, b, disk, at } = await pair(t, binding("hold"));
   const route = "**/__paperboat/hub/live?*";

@@ -7,8 +7,8 @@ import type { Variable, Variables } from "./protocol.ts";
 
 export { renameRef };
 
-/** Rewrite just the bindings. Keep canvas state, including selections and positions. */
-export function renamedIn(nodes: FlowNode[], from: string, to: string): FlowNode[] {
+/** Rewrite just the bindings. Keep canvas state, including selections and positions. `others`: see renameBindings. */
+export function renamedIn(nodes: FlowNode[], from: string, to: string, others?: Variables): FlowNode[] {
   for (const n of nodes) {
     if (
       !isBlock(n) &&
@@ -17,7 +17,7 @@ export function renamedIn(nodes: FlowNode[], from: string, to: string): FlowNode
     )
       throw new Error(`Locate the linked subsystem "${n.id}" before renaming.`);
   }
-  const flow = renameBindings(toGraph(nodes, []), from, to);
+  const flow = renameBindings(toGraph(nodes, []), from, to, undefined, others);
   const blocks = new Map(flow.nodes.map((n) => [n.id, n.params]));
   const groups = new Map(flow.groups?.map((g) => [g.id, g.values]));
   return nodes.map((n) => {
