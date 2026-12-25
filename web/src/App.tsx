@@ -110,7 +110,9 @@ import {
   bindable,
   keptByObjects,
   liveOf,
+  renameBetween,
   renamedIn,
+  renamedKept,
   renamedObjects,
   restoredObjects,
   usedAnew,
@@ -685,8 +687,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       restore: (next) => {
         setNodes(next.nodes);
         setEdges(next.edges);
-        if (next.variables !== state.variables)
+        if (next.variables !== state.variables) {
           sendVariables(next.variables, restoredObjects(state.station, next.station, state.variables, next.variables));
+          const renamed = renameBetween(state.variables, next.variables);
+          if (renamed) setKept((was) => renamedKept(was, ...renamed));
+        }
       },
       locked: !!lock,
       behind: () => !flowSeen.current,
@@ -2498,7 +2503,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     if (liveFlow) keptByObjects(from, "rename", original?.overrides, state.station);
                     renameDefinitions(state.variables, from, to, live);
                     renamedIn(nodes, from, to, live);
-                    if (!liveFlow) renamedObjects(state.station, from, to, live);
+                    if (!liveFlow) {
+                      renamedObjects(state.station, from, to, live);
+                      renamedKept(kept, from, to, live);
+                    }
                     return "";
                   } catch (e) {
                     return e instanceof Error ? e.message : String(e);
@@ -2511,6 +2519,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                         if (!variables.some((v) => v.name === name)) {
                           if (liveFlow) keptByObjects(name, "remove", original?.overrides);
                           renamedObjects(state.station, name);
+                          renamedKept(kept, name);
                           if (liveFlow) {
                             renameDefinitions(variables, name);
                             renameBindings(project.view.flow, name);
@@ -2521,6 +2530,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     }
                   }
                   if (rename) setNodes(renamedIn(nodes, rename.from, rename.to, live));
+                  if (rename && !liveFlow) setKept(renamedKept(kept, rename.from, rename.to, live));
                   // a live flow doesn't share the station's objects: each window's stay as they are
                   sendVariables(
                     variables,

@@ -8,6 +8,7 @@ import {
   keptByObjects,
   newVariable,
   renamedIn,
+  renamedKept,
   renamedObjects,
   renameRef,
   restoredObjects,
@@ -116,9 +117,47 @@ test("Undo and Redo take a rename back in the station objects, and nothing else 
   assert.deepEqual(undone.objects[0].props, { ...before.objects[0].props, colour: "blue" });
   const redone = restoredObjects(undone, later, named("m"), named("weight")) as Station;
   assert.deepEqual(redone.objects[0].props, later.objects[0].props);
+  // bound to the new name since the rename, on an object it had and on one added after: both take the old name
+  const since: Station = {
+    objects: [
+      { ...after.objects[0], props: { ...after.objects[0].props, colour: { var: "weight" } } },
+      { id: "new", type: "cart", props: { k: { expr: "2 * weight" } } },
+    ],
+  };
+  const back = restoredObjects(since, before, named("weight"), named("m")) as Station;
+  assert.deepEqual(back.objects[0].props, { ...before.objects[0].props, colour: { var: "m" } });
+  assert.deepEqual(back.objects[1].props, { k: { expr: "2 * m" } });
+  assert.deepEqual(
+    (restoredObjects(back, after, named("m"), named("weight")) as Station).objects.map((o) => o.props),
+    since.objects.map((o) => o.props),
+  );
+  // a property that used the new name before the rename keeps it, changed since or not
+  const own: Station = { objects: [{ ...after.objects[0], props: { mass: { expr: "weight * 3" } } }] };
+  assert.equal(restoredObjects(own, before, named("weight"), named("m")), own);
   // a step that is no rename leaves the station as it is
   assert.equal(restoredObjects(later, before, named("weight", "g"), named("weight")), later);
   assert.equal(restoredObjects(later, before, named("weight"), named("weight")), later);
+});
+
+test("the changes that don't fit the station follow a rename, and a variable they use stays", () => {
+  const gone = {
+    key: "objects.gone",
+    why: "no object gone",
+    part: { objects: { gone: { props: { k: { var: "m" } } } } },
+  };
+  const own = {
+    key: "added.cart",
+    why: "it has its own cart",
+    part: { added: [{ id: "cart", type: "cart", props: { k: { expr: "2 * m" } } }] },
+  };
+  const other = { key: "variables.g", why: "no variable g", part: { variables: { g: 1 } } };
+  const [a, b, c] = renamedKept([gone, own, other], "m", "w");
+  assert.deepEqual(a.part, { objects: { gone: { props: { k: { var: "w" } } } } });
+  assert.deepEqual(b.part.added?.[0].props, { k: { expr: "2 * w" } });
+  assert.equal(c, other);
+  assert.throws(() => renamedKept([gone], "m"), /^Error: The flow still uses "m"\. Change its bindings first\.$/);
+  assert.throws(() => renamedKept([own], "m"), /still uses "m"/);
+  assert.doesNotThrow(() => renamedKept([gone, own, other], "g"));
 });
 
 test("the station is told its objects again when a name they use is new", () => {

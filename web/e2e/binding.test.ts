@@ -612,11 +612,16 @@ test("a rename reaches the station objects, Ctrl Z takes it back, and what one u
   const own = '\n[[variables]]\nname = "gain"\ntype = "number"\nvalue = 1.0\n';
   const source = fs.readFileSync(path.join(STATION_SOURCE, "descriptor.toml"), "utf8");
   fs.writeFileSync(descriptor, source.replace("props = { k = 1.0 }", 'props = { k = { var = "gain" } }') + own);
-  // and a flow that binds mesh to a name no variable has
+  // and a flow that binds mesh to a name no variable has, and keeps the changes to an object the station hasn't got
   const file = path.join(folder, "rig.psf");
   save(file, {
     station: { name: "tiny" },
-    overrides: { objects: { "tiny-1": { props: { mesh: { var: "part" } } } } },
+    overrides: {
+      objects: {
+        "tiny-1": { props: { mesh: { var: "part" } } },
+        gone: { props: { k: { expr: "2 * gain" }, mesh: { var: "part" }, mass: { var: "spare" } } },
+      },
+    },
     flow: { nodes: [node("tiny-1", "tiny", 0, 0)], edges: [] },
   });
   const station = { bin: HOST, args: ["--descriptor", descriptor] };
@@ -697,33 +702,54 @@ test("a rename reaches the station objects, Ctrl Z takes it back, and what one u
     await fill(1, "part.stl");
     await refused(); // what it said while the new variable was still a number
 
+    /** The kept changes, as Save writes them: the station shows nothing of them. */
+    const savesGone = async (want: object) => {
+      await run(`document.activeElement?.blur()`);
+      await key("s", "KeyS", 83, CTRL);
+      const gone = () => JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8")).overrides.objects.gone.props);
+      for (let i = 0; i < 100 && gone() !== JSON.stringify(want); i++)
+        await new Promise((done) => setTimeout(done, 100));
+      assert.equal(gone(), JSON.stringify(want));
+    };
+    // the variable that only the kept changes use, so that the file can be saved
+    await click(`.panel[aria-label="Variables"] .key`, "Variable");
+    await rename("x", "spare");
+    await is("gain,part", "gain,part,spare");
+
     await rename("part", "piece");
-    await is("gain,piece", "gain,piece");
+    await is("gain,piece", "gain,piece,spare");
+    await savesGone({ k: { expr: "2 * gain" }, mesh: { var: "piece" }, mass: { var: "spare" } });
     await undo();
-    await is("gain,part", "gain,part");
+    await is("gain,part", "gain,part,spare");
+    await savesGone({ k: { expr: "2 * gain" }, mesh: { var: "part" }, mass: { var: "spare" } });
     await undo(true);
-    await is("gain,piece", "gain,piece");
+    await is("gain,piece", "gain,piece,spare");
     // the property the station binds itself: the flow gets an override
     await rename("gain", "stiffness");
-    await is("stiffness,piece", "stiffness,piece");
+    await is("stiffness,piece", "stiffness,piece,spare");
     assert.deepEqual(await refused(), [], "the station took each rename and its undo");
 
-    await openRow("piece");
-    await mouse(`document.querySelector('.vedit [aria-label="Remove piece"]')`);
-    await until(
-      "why it stays",
-      `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes('The flow still uses "piece". Change its bindings first.'))`,
-    );
-    await is("stiffness,piece", "stiffness,piece");
+    for (const name of ["piece", "spare"]) {
+      await openRow(name);
+      await mouse(`document.querySelector('.vedit [aria-label="Remove ${name}"]')`);
+      await until(
+        "why it stays",
+        `[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes('The flow still uses "${name}". Change its bindings first.'))`,
+      );
+    }
+    await is("stiffness,piece", "stiffness,piece,spare");
 
     await run(`document.activeElement?.blur()`);
     await key("s", "KeyS", 83, CTRL);
     await until("saved", `!document.querySelector(".pg-flow .sum")?.textContent.includes("•")`);
     for (let i = 0; i < 100 && !fs.readFileSync(file, "utf8").includes("stiffness"); i++)
       await new Promise((done) => setTimeout(done, 100));
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).overrides.objects["tiny-1"].props, {
-      k: { var: "stiffness" },
+    const { objects } = JSON.parse(fs.readFileSync(file, "utf8")).overrides;
+    assert.deepEqual(objects["tiny-1"].props, { k: { var: "stiffness" }, mesh: { var: "piece" } });
+    assert.deepEqual(objects.gone.props, {
+      k: { expr: "2 * stiffness" },
       mesh: { var: "piece" },
+      mass: { var: "spare" },
     });
 
     // another flow: the station, which holds this one's, takes its variables and objects
