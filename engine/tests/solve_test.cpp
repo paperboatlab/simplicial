@@ -90,7 +90,7 @@ TEST_CASE("solvers say what's wrong") {
   const ParamDef p = solve::param();
   CHECK(p.type == "enum");
   CHECK(p.default_text == "auto");  // the run's solver (Run menu), unless one is picked
-  CHECK(p.options.size() == solve::names().size() + 1);
+  CHECK(p.options.size() == solve::names().size());  // auto, and all but discrete
   CHECK_THROWS_WITH(solve::make("rk4", {.sub_steps = 0}), Catch::Matchers::ContainsSubstring("sub_steps"));
   CHECK_THROWS_WITH(solve::make("rk45", {.min_step = 0.1, .max_step = 0.01}),
                     Catch::Matchers::ContainsSubstring("min_step"));
