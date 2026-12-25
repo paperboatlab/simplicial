@@ -1098,9 +1098,9 @@ export const MESSAGES = msg([
     id: "simplicial.msg.flow-live",
     level: "error",
     from: "server",
-    title: "This flow is being edited live. Save a copy or join the live flow.",
+    title: "This flow is being edited live. Save a copy, or open it again without saving and choose Edit live.",
     meaning: "Others have this flow open for live editing, and each change of theirs is saved: nothing was written.",
-    fix: "Edit live joins them. Save as… keeps your work under another name.",
+    fix: "To join them, open the flow again, choose Don't save, then Edit live: your unsaved changes are dropped. Save as… keeps them under another name.",
   },
   {
     id: "simplicial.msg.file-read-only",

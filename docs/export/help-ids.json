@@ -1296,7 +1296,7 @@
     {
       "id": "simplicial.msg.flow-live",
       "kind": "message",
-      "title": "This flow is being edited live. Save a copy or join the live flow."
+      "title": "This flow is being edited live. Save a copy, or open it again without saving and choose Edit live."
     },
     {
       "id": "simplicial.msg.file-read-only",
