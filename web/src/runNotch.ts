@@ -60,7 +60,8 @@ export function failureShown(run: RunState | null, running: boolean, replay: Rep
 /**
  * The run as the notch shows it at rest: none yet, ▶ Run; running, a ring and the grabber fill with its progress
  * (a run until cancelled has no end: the ring is full, no grabber), with its time; a replay, ▶ and the playhead;
- * done, ✓ and its length; failed, ⚠ in red; cancelled, ■ where it stopped. `duration`: the run's length, 0 until cancelled.
+ * done, ✓ and its length; failed, ⚠ in red; cancelled, ■ where it stopped. `duration`: the run's length, 0 until cancelled;
+ * `end`: where its results end, when it has any (a Stop block can end it before its length).
  * A run of somebody else's leads with their disc; one that waits says after whose; one whose starter is gone, in how
  * long it stops.
  */
@@ -70,12 +71,13 @@ export function peekOf(
   replay: ReplayState | null,
   person?: string,
   now = Date.now(),
+  end?: number,
 ): NotchPeek {
   const ahead = aheadOf(run, person);
   // the disc follows the word (app.css orders it)
   if (ahead) return { ring: 0, tone: "accent", text: "after", owner: ahead };
   const owner = ownerOf(run, person);
-  const shown = stateOf(run, duration, replay);
+  const shown = stateOf(run, duration, replay, end);
   const left = stopsIn(run, now);
   return {
     ...shown,
@@ -84,9 +86,9 @@ export function peekOf(
   };
 }
 
-function stateOf(run: RunState | null, duration: number, replay: ReplayState | null): NotchPeek {
+function stateOf(run: RunState | null, duration: number, replay: ReplayState | null, end?: number): NotchPeek {
   if (!run) return { icon: "play", progress: 0, tone: "accent", text: "Run" };
-  const at = run.simTime ?? run.progress * duration;
+  const at = end ?? run.simTime ?? run.progress * duration;
   if (run.status === "running")
     return duration > 0
       ? {
@@ -108,7 +110,7 @@ function stateOf(run: RunState | null, duration: number, replay: ReplayState | n
   if (run.status === "failed") return { icon: "error", progress: part(run.progress), tone: "danger", text: "failed" };
   if (run.status === "cancelled")
     return { icon: "debug-stop", progress: part(run.progress), tone: "accent", text: f1(at), unit: "s" };
-  return { icon: "check", progress: 1, tone: "accent", text: f1(duration > 0 ? duration : at), unit: "s" };
+  return { icon: "check", progress: 1, tone: "accent", text: f1(end ?? (duration > 0 ? duration : at)), unit: "s" };
 }
 
 /** The run's fidelity in a few words, beside the player (Run settings opens from it): "RK45 · dt 0.01 s". The step is

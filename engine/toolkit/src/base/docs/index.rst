@@ -12,8 +12,8 @@ conversions, time and logic. Import it in a descriptor with ``import = ["base"]`
 Values and keys
 ---------------
 
-``constant`` (Number: a float, param ``value``), ``text`` (Text: a string) and ``boolean``
-(Boolean: a checkbox, 1 or 0 on the wire); all output ``y``. ``variable`` reads a project
+``constant`` (Constant: a number, a matrix, a text or a boolean, param ``value``, its type in
+``form``; a boolean is 1 or 0 on the wire) outputs ``y``. ``variable`` reads a project
 variable by its ``name``, chosen from the flow's and Julix's variables (live while the run goes, if the
 variable is tunable): a number, a boolean as 1 or 0, a matrix as a matrix, other types as text. ``key`` is 1 while
 its ``key`` param's key is held in the UI, and ``key_hold`` also says for how long.

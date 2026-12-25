@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 #include <paperboat/files/files.hpp>
+#include <paperboat/trash/trash.hpp>
 
 #include "http.hpp"
 
@@ -29,6 +30,8 @@ fs::path root_of(const std::string& cli, const std::string& uri);
 fs::path canonical_or_normal(const fs::path& p);
 fs::path opened_root();
 bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write);
+// Whether a guest may take `rel` away, with all that is in it: where they may write, and no folder that holds a package.
+bool guest_move_allowed(const fs::path& root, const std::string& rel);
 // `file`, as hubs::inside gave it for `root`, to read or to write: opened beneath `root`, name by name and through no link,
 // so what was checked is what is opened. Using it throws a std::runtime_error when it can't be.
 files::Beneath beneath(const fs::path& root, const fs::path& file);
@@ -72,5 +75,10 @@ ix::HttpResponsePtr package_route(const std::string& path, const ix::HttpRequest
 // The same for a guest of a shared hub: make and pack only.
 ix::HttpResponsePtr shared_package_route(const Ask& a);
 ix::HttpResponsePtr workspace_route(const Ask& a);
+// Files' Delete and the Trash (trash_routes.cpp); the trash of `workspace` (current_workspace), `actor` who trashes; and
+// what it has kept longer than it keeps things, cleared as `workspace` opens.
+ix::HttpResponsePtr hub_trash(const Ask& a);
+paperboat::trash::Folder trash_of(const json& workspace, const std::string& actor);
+void clear_old_trash(const json& workspace);
 
 }  // namespace paperboat::core::web

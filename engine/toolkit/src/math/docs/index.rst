@@ -19,7 +19,7 @@ Special functions
 Matrices
 --------
 
-Matrices travel on signal ports as a rectangular table: ``matrix_constant`` (``"1 2; 3 4"``,
+Matrices travel on signal ports as a rectangular table: ``constant`` as a matrix (``"1 2; 3 4"``,
 MATLAB style), ``transpose``, ``inverse`` (a singular or non-square matrix fails),
 ``determinant``, ``multiply`` (inner dimensions must agree), ``solve`` (A·x = B, MATLAB's
 ``A \ B``), ``scale``, ``identity`` and ``size``. They use Eigen (MPL-2.0, header-only; a private

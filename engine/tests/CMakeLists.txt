@@ -176,6 +176,7 @@ add_executable(paperboat_tests
   mesh_files_test.cpp
   shared_station_test.cpp
   shared_runs_test.cpp
+  streamed_answer_test.cpp
   local_only_test.cpp
   shared_guest_test.cpp
   subsystems_test.cpp

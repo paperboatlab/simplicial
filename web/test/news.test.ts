@@ -113,12 +113,14 @@ const cart = {
 };
 const change = (c: Partial<NonNullable<typeof cart & { toolkitChange: unknown }>["toolkitChange"]> & object) =>
   ({ added: [], removed: [], package: null, from: "launcher", ...c }) as never;
+const toolkit = (name: string, version: string) => ({ kind: "toolkit", name, version });
+const subsystems = (name: string, version: string) => ({ kind: "subsystem-library", name, version });
 
 test("a toolkit this station uses, updated anywhere: Restart station or Later; the old blocks run until then", () => {
   const [n] = news(cart, {
     ...cart,
     toolkitChange: change({
-      added: [{ name: "control", version: "0.3.1" }],
+      added: [toolkit("control", "0.3.1")],
       package: { name: "control", version: "0.3.1", was: "0.3.0" },
     }),
   });
@@ -151,7 +153,7 @@ test("while a run goes the notice has no Restart station and says why; after it,
 });
 
 test("in a shared hub a restart is the host's: the same news offers no key and says who restarts", () => {
-  const now = { ...cart, toolkitChange: change({ added: [{ name: "control", version: "0.3.1" }] }) };
+  const now = { ...cart, toolkitChange: change({ added: [toolkit("control", "0.3.1")] }) };
   const [n] = news(cart, now, false);
   assert.equal(n.restart, undefined);
   assert.equal(n.detail, 'the station "cart" runs the old blocks until the host restarts it · from the Launcher');
@@ -159,7 +161,7 @@ test("in a shared hub a restart is the host's: the same news offers no key and s
 
 test("a toolkit it doesn't use: said, nothing to restart; the same change twice says it once", () => {
   const c = change({
-    added: [{ name: "mpc", version: "0.1.2" }],
+    added: [toolkit("mpc", "0.1.2")],
     package: { name: "mpc", version: "0.1.2", was: "" },
     from: "terminal",
   });
@@ -173,7 +175,7 @@ test("a toolkit it doesn't use: said, nothing to restart; the same change twice 
 test("a toolkit the station needs, removed: said missing, and no Restart (it couldn't start without it)", () => {
   const [gone] = news(cart, {
     ...cart,
-    toolkitChange: change({ removed: [{ name: "control", version: "0.3.1" }], from: "julix" }),
+    toolkitChange: change({ removed: [toolkit("control", "0.3.1")], from: "julix" }),
   });
   assert.deepEqual(
     { title: gone.title, detail: gone.detail, restart: gone.restart, state: gone.state },
@@ -185,10 +187,45 @@ test("a toolkit the station needs, removed: said missing, and no Restart (it cou
     },
   );
   // one it doesn't need, removed: a plain note
-  const [other] = news(cart, { ...cart, toolkitChange: change({ removed: [{ name: "mpc", version: "0.1.2" }] }) });
+  const [other] = news(cart, { ...cart, toolkitChange: change({ removed: [toolkit("mpc", "0.1.2")] }) });
   assert.deepEqual(
     [other.detail, other.restart],
     ["a station that used it needs it again to start · from the Launcher", undefined],
+  );
+});
+
+test("a package's subsystems are no toolkit: said as what they are, and no station restarts for them", () => {
+  const said = (c: Parameters<typeof change>[0]) =>
+    news(cart, { ...cart, toolkitChange: change(c) }).map((n) => [n.title, n.detail, n.state, n.restart]);
+  const shelf = "in the block library, under Subsystems · from Simplicial";
+  assert.deepEqual(
+    said({
+      added: [subsystems("lab-blocks", "0.1.0")],
+      package: { name: "lab-blocks", version: "0.1.0", was: "" },
+      from: "simplicial",
+    }),
+    [["Subsystems of lab-blocks 0.1.0 installed", shelf, "done", undefined]],
+  );
+  assert.deepEqual(
+    said({
+      added: [subsystems("lab-blocks", "0.2.0")],
+      removed: [subsystems("lab-blocks", "0.1.0")],
+      package: { name: "lab-blocks", version: "0.2.0", was: "0.1.0" },
+      from: "simplicial",
+    }),
+    [["Subsystems of lab-blocks updated to 0.2.0", shelf, "done", undefined]],
+  );
+  assert.deepEqual(said({ removed: [subsystems("lab-blocks", "0.2.0")] }), [
+    ["Subsystems of lab-blocks removed", "a flow that has one keeps its copy · from the Launcher", "done", undefined],
+  ]);
+  // a package may bring a toolkit and subsystems under one name: its toolkit says it, and what the station does
+  const both = said({
+    added: [toolkit("control", "0.3.1"), subsystems("control", "0.3.1")],
+    package: { name: "control", version: "0.3.1", was: "0.3.0" },
+  });
+  assert.deepEqual(
+    both.map((n) => [n[0], n[3]]),
+    [["Toolkit control updated to 0.3.1", true]],
   );
 });
 

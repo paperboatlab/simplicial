@@ -99,6 +99,18 @@ test("a station reservation can be cancelled before the run starts", async () =>
 
 const ada = { person: "p1", name: "Ada", color: 2 };
 
+test("a run knows its own length, and one a Stop block ended shows where its results end", async () => {
+  const { initial, reduce } = await import("../src/engine.ts");
+  const started = reduce(initial, { type: "run.started", run: "theirs", duration: 60, by: ada });
+  assert.equal(started.run?.duration, 60);
+  // a run-once has none, nor has a run of an engine that doesn't say
+  assert.equal(reduce(started, { type: "run.started", run: "next" }).run?.duration, undefined);
+  const now = 0;
+  assert.equal(peekOf(run("done", 1), 20, null, undefined, now, 6).text, "6.0");
+  assert.equal(peekOf(run("cancelled", 0.1), 20, null, undefined, now, 3.2).text, "3.2");
+  assert.equal(peekOf(run("done", 1), 20, null, undefined, now).text, "20.0");
+});
+
 test("a watched run leads with its starter's disc; your own window's says nothing", () => {
   assert.equal(ownerOf(run("running", 0.4), "p2"), undefined);
   const theirs = { ...run("running", 0.4), by: ada };

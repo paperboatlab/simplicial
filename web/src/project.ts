@@ -246,6 +246,7 @@ export function relPath(from: string, to: string): string {
     b = to.split("/");
   let i = 0;
   while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++;
+  if (to === "." && a.length) return a.map(() => "..").join("/"); // the hub or folder itself
   return [...a.slice(i).map(() => ".."), ...b.slice(i)].join("/");
 }
 

@@ -41,7 +41,7 @@ struct Gain final : tk::NumericBlock {
   double y = 0;
 };
 
-// A Values block with a state the run integrates (y' = a u), which logs, reports progress and a metric, sets a
+// A Values block with a state the run integrates (y' = a u), which logs, reports a metric, sets a
 // variable and says its monitor state; it answers in every kind of value but a handle, and throws when told to.
 struct Integrator final : tk::Block {
   static constexpr bool values_ports = true;
@@ -50,7 +50,6 @@ struct Integrator final : tk::Block {
   tk::Values step(const tk::Context& ctx, const tk::Values& in) override {
     if (tk::get_text(in, "say") == "throw") throw std::runtime_error("told to throw at t = " + std::to_string(ctx.t));
     ctx.log("at " + std::string(ctx.node), ctx.minor ? "debug" : "info");
-    ctx.progress(ctx.t / 10);
     ctx.metric("y", ctx.t, y, "m");
     ctx.monitor_state(y > 1 ? tk::MonitorState::Trip : tk::MonitorState::Ok, y, "u");
     ctx.set_variable("last", y);
@@ -186,7 +185,12 @@ void add(tk::Registry& r) {
   parent.name = "abitest/parent";
   parent.def = {.type = "parent",
                 .label = "Parent",
-                .forms = {{.name = "a", .inputs = {{"u"}}}, {.name = "b", .outputs = {{"y"}}}}};
+                .forms = {{.name = "a", .inputs = {{"u"}}},
+                          {.name = "b",
+                           .outputs = {{"y"}},
+                           .params = {{.id = "say", .type = "text", .default_text = "hi"}},
+                           .view = {.glyph = "b", .shows = "say"}}},
+                .replaces = {{.name = "abitest/child", .form = "b", .params = {{"text", "say"}}}}};
   parent.abstract = true;
   r.add(std::move(parent));
 }

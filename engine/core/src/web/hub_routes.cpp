@@ -632,6 +632,7 @@ std::vector<Route> hub_routes() {
       {"/__paperboat/hub/live", exact, in_root, live_flow, true},
       {"/__paperboat/hub/file", exact, in_root, hub_file, true},
       {"/__paperboat/results/save", exact, in_root, results_save, true},
+      {"/__paperboat/hub/trash", prefix, in_root, hub_trash, true},
       {"/__paperboat/hub", prefix, in_root, not_found, false},
   };
 }

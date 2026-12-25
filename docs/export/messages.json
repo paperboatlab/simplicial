@@ -184,6 +184,21 @@
       "fix": "Install it again if the station needs it (Run › Toolkits…)."
     },
     {
+      "id": "simplicial.msg.subsystems-changed",
+      "level": "done",
+      "from": "page",
+      "title": "Subsystems of {packages} {change}",
+      "detail": "{what} · from {from}",
+      "params": {
+        "packages": "the package, or the packages",
+        "change": "installed, updated or removed",
+        "what": "where they are now, or what a flow keeps",
+        "from": "where the change started"
+      },
+      "meaning": "A package's subsystems (.pss files) were installed, updated or removed. The block library lists them; a flow keeps the copy it has.",
+      "fix": "Nothing to do; no station has to restart for them."
+    },
+    {
       "id": "simplicial.msg.flow-opened",
       "level": "done",
       "from": "page",
@@ -230,6 +245,20 @@
       },
       "meaning": "A station written in code starts by itself only when it is unchanged since you last started it on this computer.",
       "fix": "Press Start station to start it, or Run to start it and run the flow."
+    },
+    {
+      "id": "simplicial.msg.folder-station-waits",
+      "level": "info",
+      "from": "page",
+      "title": "Opened {name}",
+      "detail": "{station} waits for you to start it{why}",
+      "params": {
+        "name": "the folder or hub",
+        "station": "the station",
+        "why": ", and what changed since you last did"
+      },
+      "meaning": "The folder is itself a station. One written in code starts by itself only when it is unchanged since you last started it on this computer.",
+      "fix": "Press Start station to start it and work on it here."
     },
     {
       "id": "simplicial.msg.station-changed",
@@ -526,6 +555,19 @@
       },
       "meaning": "The file wasn't written.",
       "fix": "Read the reason; what you changed is still here, and Ctrl S tries again."
+    },
+    {
+      "id": "simplicial.msg.trash-step-failed",
+      "level": "error",
+      "from": "page",
+      "title": "Can't {what}",
+      "detail": "{error}",
+      "params": {
+        "what": "what was asked for: to move a file to the trash, restore it, delete it forever or empty the trash",
+        "error": "why"
+      },
+      "meaning": "What was asked of the trash wasn't done.",
+      "fix": "Read the reason; Files and its Trash show what is there now."
     },
     {
       "id": "simplicial.msg.no-app-opens",
@@ -1101,6 +1143,50 @@
       },
       "meaning": "An example opens in place, read-only, so everyone's stays as it came.",
       "fix": "File › Copy example… copies it to a folder of yours, where it can change."
+    },
+    {
+      "id": "simplicial.msg.file-refused",
+      "level": "error",
+      "from": "server",
+      "title": "{error}",
+      "params": {
+        "error": "why: not a file Files shows, reached through a link, or the host's own"
+      },
+      "meaning": "Files refused a Delete or a Restore, and nothing changed: it works on what it shows of the open folder or hub, never through a link, and in a shared hub never on the hub's own packages.",
+      "fix": "Read the reason; a package of a shared hub is its host's to delete."
+    },
+    {
+      "id": "simplicial.msg.file-gone",
+      "level": "error",
+      "from": "server",
+      "title": "{error}",
+      "params": {
+        "error": "which file isn't there now"
+      },
+      "meaning": "The file isn't there now: another window or program moved or deleted it.",
+      "fix": "Nothing changed; Files shows what is there."
+    },
+    {
+      "id": "simplicial.msg.not-in-trash",
+      "level": "error",
+      "from": "server",
+      "title": "{error}",
+      "params": {
+        "error": "which entry"
+      },
+      "meaning": "The trash entry is gone: restored, emptied, or kept past its time.",
+      "fix": "Nothing to restore; the Trash shows what is in it now."
+    },
+    {
+      "id": "simplicial.msg.trash-failed",
+      "level": "error",
+      "from": "server",
+      "title": "{error}",
+      "params": {
+        "error": "which file, and why the disk didn't do it"
+      },
+      "meaning": "The disk refused a Delete, a Restore or a Delete forever: what was to move is where it was.",
+      "fix": "Make room, or check the permissions of the folder and its trash, then try again."
     },
     {
       "id": "simplicial.msg.not-a-results-file",

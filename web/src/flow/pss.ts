@@ -90,9 +90,9 @@ export function outsideRefs(
   return out;
 }
 
-/** The fields of a variable a parameter keeps: not how a flow shows it (Board, dock, live). */
+/** The fields of a variable a parameter keeps: not whether a run of the flow may change it. */
 export function asParam(v: Variable): Variable {
-  const { exposed: _e, dock: _d, tunable: _t, ...kept } = v;
+  const { tunable: _t, ...kept } = v;
   return kept;
 }
 

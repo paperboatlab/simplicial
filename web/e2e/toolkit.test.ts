@@ -187,3 +187,38 @@ test("a station that needs a toolkit not installed: its start says so before a b
     await app.stop();
   }
 });
+
+test("the open Toolkits window finds a toolkit installed in a terminal, with no paperboatd to tell the station", {
+  skip: missing,
+  timeout: 90_000,
+}, async () => {
+  const tmp = tempDir("toolkits-window");
+  const [folder, root, run] = ["lab", "root", "run"].map((n) => path.join(tmp, n));
+  for (const d of [folder, root, run]) fs.mkdirSync(d);
+  // the station's toolkits are in a folder of the test's own
+  fs.writeFileSync(path.join(root, "commands.toml"), "");
+  const env = testEnv(tmp, { PAPERBOAT_RUNTIME_DIR: run, PAPERBOAT_BIN: listingPaperboat(tmp, [TOOLKIT]) });
+  const app = await startApp(tmp, { folder, env: { ...env, PAPERBOAT_ROOT: root }, serverEnv: env });
+  try {
+    const { cmd, run: js, until, click } = app.page;
+    await cmd("Page.navigate", { url: app.url() });
+    await until("the page", `document.querySelector(".menubar .menu-title")`, 40_000);
+    await until("the station", `document.title.includes("scratchpad")`, 40_000);
+    await click(".menubar .menu-title", "Run");
+    await until("the Run menu", `document.querySelector(".menu .menu-item")`);
+    await click(".menu .menu-item", "Toolkits");
+    await until("the window", `document.querySelector(".pk")?.textContent.includes("No optional toolkits installed.")`);
+    // `paperboat package install`, in a terminal beside it
+    const at = path.join(root, "engine/toolkit", TOOLKIT);
+    fs.mkdirSync(at, { recursive: true });
+    fs.writeFileSync(path.join(at, "toolkit.toml"), `name = "${TOOLKIT}"\nversion = "0.3.0"\n`);
+    await js(`window.dispatchEvent(new Event("focus"))`); // the person comes back to the window
+    await until("the toolkit", `document.querySelector('.pk [aria-label="Remove ${TOOLKIT}"]')`);
+    assert.doesNotMatch(
+      await js<string>(`document.querySelector(".pk").textContent`),
+      /No optional toolkits installed/,
+    );
+  } finally {
+    await app.stop();
+  }
+});

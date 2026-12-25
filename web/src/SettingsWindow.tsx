@@ -131,7 +131,7 @@ export function SettingsWindow({
                   </SettingRow>
                 </SettingsSection>
                 <p className="settings-note">
-                  The hub's own settings (its name, author, history) are set in Malachite.
+                  The hub's own settings (its name, author, history) are set in the Launcher, or in Malachite.
                 </p>
               </div>
             ),

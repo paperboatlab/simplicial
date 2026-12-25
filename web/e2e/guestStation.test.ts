@@ -17,6 +17,7 @@ import {
   testEnv,
   waitForServer,
 } from "./harness.ts";
+import { shortcut } from "./shortcuts.ts";
 
 test("in a shared hub the host's station commands are greyed with why", { skip: missing, timeout: 90000 }, async () => {
   const tmp = tempDir("guest-station"),
@@ -109,7 +110,7 @@ esac
         type: "toolkits.status",
         toolkits: [{ ...toolkit, version: "1.1.0" }],
         changed: {
-          added: [{ name: "meshop", version: "1.1.0" }],
+          added: [{ kind: "toolkit", name: "meshop", version: "1.1.0" }],
           removed: [],
           package: { name: "meshop", version: "1.1.0", was: "1.0.0" },
           from: "launcher",
@@ -240,3 +241,82 @@ esac
       removeTemp(tmp);
     }
   });
+
+// The share runs a guest's station as WebAssembly only, and answers any other with a 422 that says nothing.
+test("in a shared hub a package the share can't run says who can", { skip: missing, timeout: 90000 }, async () => {
+  const tmp = tempDir("guest-no-module"),
+    folder = path.join(tmp, "hub"),
+    cli = path.join(tmp, "paperboat");
+  fs.mkdirSync(folder, { recursive: true });
+  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh
+case "$*" in
+  "hub list --json") echo '${hubs}';;
+  "settings --json") echo '{}';;
+  "app list") echo '[]';;
+  *) exit 1;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const web = await port(),
+    stationPort = await port(),
+    token = "x".repeat(48),
+    env = testEnv(tmp, { PAPERBOAT_BIN: cli });
+  const kids = [spawnServer(web, folder, { ...env, PAPERBOAT_GATEWAY_TOKEN: token })];
+  let chrome: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  try {
+    await waitForServer(web);
+    const [bin, args] = browser()!;
+    chrome = await chromium.launch({ executablePath: bin, args });
+    const context = await chrome.newContext({
+      extraHTTPHeaders: {
+        "X-Paperboat-Gateway": token,
+        "X-Paperboat-Hub-Id": "one",
+        "X-Paperboat-Hub-Name": "Shared hub",
+        "X-Paperboat-Session-Id": "guest-module-test",
+        "X-Paperboat-Person-Id": "guest-module-test",
+        "X-Paperboat-Person-Name": "Test guest",
+        "X-Paperboat-Station": String(stationPort),
+      },
+      viewport: { width: 1400, height: 900 },
+    });
+    const page = await context.newPage();
+    // the gateway's answers: a package it lists, and will not start
+    await page.route("**/__paperboat/hub/files*", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify([
+          { path: "tank.pst", kind: "file", station: { name: "tank", version: "1", sha256: "a".repeat(64) } },
+        ]),
+      }),
+    );
+    await page.route("**/__paperboat/station/start*", (route) => route.fulfill({ status: 422 }));
+    await page.routeWebSocket("**/ws/station/*", (socket) => {
+      for (const message of [
+        { type: "hello", protocol: "paperboat/0", engine: "scratchpad", station: { visible: false }, workspace: true },
+        { type: "catalog", blocks: [], objects: [], connectors: {} },
+        { type: "scene", entities: [] },
+        { type: "graph.load", graph: { nodes: [], edges: [] } },
+        { type: "variables.load", variables: [] },
+      ])
+        socket.send(JSON.stringify(message));
+    });
+    await page.goto(`http://127.0.0.1:${web}/`);
+    await page.waitForFunction(() => document.title.includes("scratchpad"));
+    await page.keyboard.press(shortcut("k"));
+    await page.locator(".search-box input").fill("tank");
+    await page.getByRole("option", { name: /Station: tank 1/ }).click();
+    const toast = page.locator(".toast").filter({ hasText: "Can't start" });
+    await toast.waitFor();
+    assert.match((await toast.textContent()) ?? "", /Guests can start only a C\+\+ station packed with WebAssembly/);
+    assert.match((await toast.textContent()) ?? "", /Only the host can run this one, on their computer\./);
+    await context.close();
+  } finally {
+    await chrome?.close();
+    await stopAll(kids);
+    removeTemp(tmp);
+  }
+});

@@ -251,6 +251,34 @@ ParamDef param_from(const json& j) {
   return p;
 }
 
+json view_json(const View& v) {
+  json j = {{"glyph", v.glyph}, {"value", v.value}, {"icon", v.icon}, {"shows", v.shows}};
+  j["compact"] = v.compact ? json(*v.compact) : json(nullptr);
+  return j;
+}
+
+View view_from(const json& j) {
+  View v;
+  if (!j.at("compact").is_null()) v.compact = j.at("compact").get<bool>();
+  v.glyph = j.at("glyph").get<std::string>();
+  v.value = j.at("value").get<std::string>();
+  v.icon = j.at("icon");
+  v.shows = j.value("shows", "");  // absent from a plugin built before it, as a form's params and view, and replaces
+  return v;
+}
+
+json params_json(const std::vector<ParamDef>& params) {
+  json out = json::array();
+  for (const auto& p : params) out.push_back(param_json(p));
+  return out;
+}
+
+std::vector<ParamDef> params_from(const json& j) {
+  std::vector<ParamDef> out;
+  for (const auto& p : j) out.push_back(param_from(p));
+  return out;
+}
+
 Kind kind_from(const std::string& name) {
   for (const Kind k : {Kind::Source, Kind::Probe, Kind::Function, Kind::Monitor})
     if (to_string(k) == name) return k;
@@ -260,23 +288,26 @@ Kind kind_from(const std::string& name) {
 }  // namespace
 
 json def_json(const BlockDef& d) {
-  json params = json::array();
-  for (const auto& p : d.params) params.push_back(param_json(p));
   json forms = json::array();
   for (const auto& f : d.forms)
-    forms.push_back({{"name", f.name}, {"inputs", ports_json(f.inputs)}, {"outputs", ports_json(f.outputs)}});
-  json view = {{"glyph", d.view.glyph}, {"value", d.view.value}, {"icon", d.view.icon}};
-  view["compact"] = d.view.compact ? json(*d.view.compact) : json(nullptr);
+    forms.push_back({{"name", f.name},
+                     {"inputs", ports_json(f.inputs)},
+                     {"outputs", ports_json(f.outputs)},
+                     {"params", params_json(f.params)},
+                     {"view", view_json(f.view)}});
+  json replaces = json::array();
+  for (const auto& r : d.replaces) replaces.push_back({{"name", r.name}, {"form", r.form}, {"params", r.params}});
   json j = {{"type", d.type},
             {"label", d.label},
             {"kind", to_string(d.kind)},
             {"inputs", ports_json(d.inputs)},
             {"outputs", ports_json(d.outputs)},
-            {"params", std::move(params)},
+            {"params", params_json(d.params)},
             {"instrument", d.instrument},
             {"whole_vector", d.whole_vector},
             {"sample_per_input", d.sample_per_input},
             {"forms", std::move(forms)},
+            {"replaces", std::move(replaces)},
             {"ports_from", d.ports_from},
             {"inputs_from", d.inputs_from},
             {"outputs_from", d.outputs_from},
@@ -284,7 +315,7 @@ json def_json(const BlockDef& d) {
             {"elementwise", d.elementwise},
             {"feedthrough", d.feedthrough},
             {"description", d.description},
-            {"view", std::move(view)},
+            {"view", view_json(d.view)},
             {"flows", d.flows},
             {"interactive", d.interactive},
             {"sample_time", d.sample_time}};
@@ -299,12 +330,20 @@ BlockDef def_from_json(const json& j) {
   d.kind = kind_from(j.at("kind").get<std::string>());
   d.inputs = ports_from(j.at("inputs"));
   d.outputs = ports_from(j.at("outputs"));
-  for (const auto& p : j.at("params")) d.params.push_back(param_from(p));
+  d.params = params_from(j.at("params"));
   d.instrument = j.at("instrument").get<std::string>();
   d.whole_vector = j.at("whole_vector").get<bool>();
   d.sample_per_input = j.at("sample_per_input").get<bool>();
   for (const auto& f : j.at("forms"))
-    d.forms.push_back({f.at("name").get<std::string>(), ports_from(f.at("inputs")), ports_from(f.at("outputs"))});
+    d.forms.push_back({.name = f.at("name").get<std::string>(),
+                       .inputs = ports_from(f.at("inputs")),
+                       .outputs = ports_from(f.at("outputs")),
+                       .params = params_from(f.value("params", json::array())),
+                       .view = f.contains("view") ? view_from(f.at("view")) : View{}});
+  for (const auto& r : j.value("replaces", json::array()))
+    d.replaces.push_back({.name = r.at("name").get<std::string>(),
+                          .form = r.at("form").get<std::string>(),
+                          .params = r.at("params").get<std::map<std::string, std::string>>()});
   d.ports_from = j.at("ports_from").get<std::string>();
   d.inputs_from = j.at("inputs_from").get<std::string>();
   d.outputs_from = j.at("outputs_from").get<std::string>();
@@ -312,11 +351,7 @@ BlockDef def_from_json(const json& j) {
   d.elementwise = j.at("elementwise").get<bool>();
   d.feedthrough = j.at("feedthrough").get<bool>();
   d.description = j.at("description").get<std::string>();
-  const json& view = j.at("view");
-  if (!view.at("compact").is_null()) d.view.compact = view.at("compact").get<bool>();
-  d.view.glyph = view.at("glyph").get<std::string>();
-  d.view.value = view.at("value").get<std::string>();
-  d.view.icon = view.at("icon");
+  d.view = view_from(j.at("view"));
   if (!j.at("cacheable").is_null()) d.cacheable = j.at("cacheable").get<bool>();
   d.flows = j.at("flows").get<std::vector<std::string>>();
   d.interactive = j.at("interactive").get<bool>();

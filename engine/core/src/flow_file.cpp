@@ -85,6 +85,8 @@ void expect_params(const toolkit::Catalog& catalog, const json& nodes) {
     for (const auto& [param, value] : n["params"].items()) {
       std::vector<std::string> names;
       for (const auto& p : entry->def.params) names.push_back(p.id);
+      for (const auto& form : entry->def.forms)
+        for (const auto& p : form.params) names.push_back(p.id);
       if (std::ranges::find(names, param) != names.end()) continue;
       const std::string near = toolkit::nearest_name(param, names);
       expect(false, n["id"].get<std::string>() + " (" + entry->def.type + ") has no parameter \"" + param + "\"" +
@@ -113,8 +115,8 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
       expect(n.is_object() && n.contains("id") && n["id"].is_string() && n.contains("type") && n["type"].is_string(),
              "\"flow.nodes\" has a node that is not an object with a text id and type");
     expect(edges.is_array(), "\"flow.edges\" is not a list");
-    expect_params(catalog, nodes);
-    start.graph = flow;
+    start.graph = toolkit::with_replaced(flow, catalog);  // before its params are looked at: by the names they have now
+    expect_params(catalog, part(start.graph, "nodes", json::array()));
   }
   if (psf.contains("run") && psf["run"].is_object()) start.run = psf["run"];
   const json own = part(psf, "variables", json::array());

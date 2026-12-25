@@ -110,6 +110,11 @@ TEST_CASE("paperboat new writes a C++ station whose manifest, descriptor and gol
   CHECK(expected["signals"].contains("result"));
 
   const std::string cmake = slurp(tmp.path / "CMakeLists.txt");
+  // what a build and its blocks write stays out of git
+  const std::string ignored = slurp(tmp.path / ".gitignore");
+  CHECK_THAT(ignored, ContainsSubstring("build/\n"));
+  CHECK_THAT(ignored, ContainsSubstring("build-wasm/\n"));
+  CHECK_THAT(ignored, ContainsSubstring("output/\n"));
   CHECK_THAT(cmake, ContainsSubstring("add_executable(paperboat-my-thing main.cpp)"));
   CHECK_THAT(cmake, ContainsSubstring("project(my_thing "));
   CHECK_THAT(cmake, ContainsSubstring("find_package(Paperboat"));  // builds from an installed SDK too
@@ -218,8 +223,12 @@ TEST_CASE("paperboat new on the command line: flags, next steps, a path as the n
   const auto made = ProcessRunner::run_sync({bin.string(), "new", "demo", "--python"}, parent.path);
   CHECK(made.exit_code == 0);
   CHECK_THAT(made.stdout_text, ContainsSubstring("Next steps"));
-  CHECK_THAT(made.stdout_text, ContainsSubstring("simplicial check"));
-  CHECK_THAT(made.stdout_text, ContainsSubstring("simplicial run"));
+  // the next steps are commands a user has: `paperboat`'s, not this program's own name
+  CHECK_THAT(made.stdout_text, ContainsSubstring("paperboat check"));
+  CHECK_THAT(made.stdout_text, ContainsSubstring("paperboat run"));
+  CHECK_THAT(made.stdout_text, ContainsSubstring("paperboat addon add python-package <package>"));
+  CHECK_THAT(made.stdout_text, !ContainsSubstring("simplicial "));
+  CHECK_THAT(made.stdout_text, !ContainsSubstring("open it"));
   CHECK(core::StationManager::load_manifest(parent.path / "demo").name == "demo");
   CHECK(ProcessRunner::run_sync({bin.string(), "new", "demo"}, parent.path).exit_code == 1);  // not empty now
 

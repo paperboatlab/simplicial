@@ -160,8 +160,7 @@ struct PackResult {
   int file_count = 0;
   uint64_t total_bytes = 0;
   std::string sha256;
-  // The dependencies: "" (none declared), "lockfile" (the lockfile only) or "bundled" (wheels/ or
-  // .julia/ too, `--bundle-deps`).
+  // The dependencies: "" (none declared) or "lockfile" (the lockfile only).
   std::string deps;
   // Why it was packed with no module (native_reason), as the start runs it natively: "" when it carries its module
   std::string native;
@@ -337,8 +336,7 @@ class StationManager {
 
   // Packaging & unpack
   static PackResult pack_station(const std::filesystem::path& path = {}, const std::filesystem::path& out_path = {},
-                                 bool fast = true, const PackProgress& progress = {}, bool bundle_deps = false,
-                                 const PackMessage& message = {});
+                                 bool fast = true, const PackProgress& progress = {}, const PackMessage& message = {});
   // The digest of the export a folder in the user's stations was unpacked from, by the stamp unpack_station leaves; ""
   // for any other folder.
   static std::string unpacked_digest(const std::filesystem::path& dir);

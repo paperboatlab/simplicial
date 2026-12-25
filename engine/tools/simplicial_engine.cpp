@@ -169,9 +169,8 @@ Toolkits:
 Verification & Packaging:
   check [path] [--fast] [--json | --json-stream]
                              4-stage verification (manifest, catalog, smoke, golden)
-  pack [path] [--out <pkg>] [--bundle-deps] [--json-stream]
-                             Package station into .pst archive (lockfiles, not environments;
-                             --bundle-deps adds Python wheels/ or the Julia .julia/ depot)
+  pack [path] [--out <pkg>] [--json-stream]
+                             Package station into .pst archive (lockfiles, not environments)
   unpack <pkg> [--dir <dir>] [--json-stream]
                              Unpack and verify .pst archive
                              --json-stream prints one JSON event per line as work goes
@@ -192,7 +191,8 @@ Updating:
 
 Dependencies:
   deps install [path]        Where a station's packages go: a Python or Julia station's are yours,
-                             in every folder (paperboat package add <runtime> <package>).
+                             in every folder (paperboat addon add python-package <package>;
+                             julia-package for Julia).
                              C++ dependencies stay with CMake/toolkits.
 
 Paperboat CLI & Launcher:
@@ -237,7 +237,7 @@ int cmd_deps(const std::vector<std::string_view>& args) {
     // The packages are the user's, in every folder (Paperboat's user scope only), not beside the station.
     const std::string runtime = kind == core::StationKind::Python ? "python" : "julia";
     std::cout << "  a " << runtime << " station's packages are yours, in every folder: add each with\n"
-              << "    paperboat package add " << runtime << " <package>\n";
+              << "    paperboat addon add " << runtime << "-package <package>\n";
     return 0;
   }
   if (kind == core::StationKind::Cpp) {
@@ -902,7 +902,11 @@ int cmd_stations(const std::vector<std::string_view>& args) {
   for (const auto& dir : core::StationManager::toolkit_examples(root)) add(dir, "toolkit", 51301);
   std::error_code ec;
   for (const auto& entry : fs::directory_iterator(core::StationManager::user_stations_dir(), ec)) {
-    if (entry.is_directory()) add(entry.path(), "installed", 51301);
+    if (!entry.is_directory()) continue;
+    // of several unpacked stations of one name, the one the name means
+    const auto m = core::StationManager::load_manifest(entry.path());
+    const auto named = core::hubs::installed_named(m.name);
+    add(named.empty() ? entry.path() : named.front().at, "installed", 51301);
   }
 
   if (json_out) {
@@ -915,12 +919,16 @@ int cmd_stations(const std::vector<std::string_view>& args) {
     std::cout << "No stations found. Open an example (paperboat example list) or unpack a .pst.\n";
     return 0;
   }
-  std::cout << std::left << std::setw(20) << "NAME" << std::setw(9) << "TYPE" << std::setw(7) << "PORT"
+  // as wide as the longest name needs, so none runs into its type
+  std::size_t longest = 18;
+  for (const auto& name : order) longest = std::max(longest, name.size());
+  const int column = static_cast<int>(longest) + 2;
+  std::cout << std::left << std::setw(column) << "NAME" << std::setw(9) << "TYPE" << std::setw(7) << "PORT"
             << "DESCRIPTION\n";
   for (const auto& name : order) {
     const auto& b = found[name];
-    std::cout << std::left << std::setw(20) << name << std::setw(9) << b["language"].get<std::string>() << std::setw(7)
-              << b["port"].get<int>() << b["description"].get<std::string>() << '\n';
+    std::cout << std::left << std::setw(column) << name << std::setw(9) << b["language"].get<std::string>()
+              << std::setw(7) << b["port"].get<int>() << b["description"].get<std::string>() << '\n';
   }
   return 0;
 }
@@ -1519,23 +1527,19 @@ int cmd_pack(const std::vector<std::string_view>& args) {
   std::string out_path;
 
   bool stream = false;
-  bool bundle_deps = false;
   for (std::size_t i = 0; i < args.size(); ++i) {
     auto a = args[i];
     if (a == "--out" && i + 1 < args.size()) {
       out_path = std::string(args[++i]);
     } else if (a == "--json-stream") {
       stream = true;
-    } else if (a == "--bundle-deps") {
-      bundle_deps = true;
     } else if (!a.starts_with("-") && path.empty()) {
       path = std::string(a);
     }
   }
 
   if (stream) {
-    auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, progress_events(), bundle_deps,
-                                                  say_on_stderr);
+    auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, progress_events(), say_on_stderr);
     emit({{"event", "result"},
           {"ok", res.ok},
           {"package", res.package_path.string()},
@@ -1551,7 +1555,7 @@ int cmd_pack(const std::vector<std::string_view>& args) {
   }
 
   std::cout << "==> Packing station " << (path.empty() ? "." : path) << "…\n";
-  auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, {}, bundle_deps, say_on_stderr);
+  auto res = core::StationManager::pack_station(path, out_path, /*fast=*/true, {}, say_on_stderr);
   if (!res.ok) {
     std::cerr << "[failed] packing error:\n";
     for (const auto& e : res.errors) {
@@ -1567,11 +1571,7 @@ int cmd_pack(const std::vector<std::string_view>& args) {
     std::cout << "     sha256: " << res.sha256 << '\n';
   }
   if (!res.native.empty()) std::cout << "     no module: " << res.native << '\n';
-  if (res.deps == "lockfile") {
-    std::cout << "     dependencies: lockfile only, environments not bundled (--bundle-deps adds them)\n";
-  } else if (res.deps == "bundled") {
-    std::cout << "     dependencies: bundled (wheels/ or .julia/) for an offline `simplicial deps install`\n";
-  }
+  if (res.deps == "lockfile") std::cout << "     dependencies: lockfile only, environments not bundled\n";
   return 0;
 }
 
@@ -1687,7 +1687,7 @@ const std::vector<CommandSpec>& command_table() {
        {"--cpp", "--python", "--julia", "--dir"}},
       {"deps",
        cmd_deps,
-       "Where a Python or Julia station's packages go (paperboat package add)",
+       "Where a Python or Julia station's packages go (paperboat addon add)",
        {},
        {"install"},
        {"--force"},
@@ -1742,7 +1742,7 @@ const std::vector<CommandSpec>& command_table() {
        {},
        {"--fast", "--json", "--json-stream"},
        "station"},
-      {"pack", cmd_pack, "Package a station as .pst", {}, {}, {"--out", "--bundle-deps", "--json-stream"}, "station"},
+      {"pack", cmd_pack, "Package a station as .pst", {}, {}, {"--out", "--json-stream"}, "station"},
       {"unpack", cmd_unpack, "Unpack and verify a .pst", {}, {}, {"--dir", "--json-stream"}, "pst"},
       {"update", cmd_update, "Pull this repository and its toolkits, rebuild", {}, {}, {"--check", "--no-build"}},
       {"launcher", cmd_launcher, "Open the Paperboat Launcher desktop app", {"gui"}, {}, {}, {}, {}, true},

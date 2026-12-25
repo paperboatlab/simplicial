@@ -4,7 +4,7 @@
 import { rank } from "@paperboatlab/ui";
 import type { ReactNode } from "react";
 import type { BlockDef, SubsystemFile, ToolkitStatus } from "../protocol.ts";
-import { hasStepPorts } from "./flowModel.ts";
+import { hasStepPorts, inForm } from "./flowModel.ts";
 
 /** The order the library prefers for groups it knows; any other group follows by name. Only an order: which packages are
  *  built in, the station says (its built-in toolkit's `packages`); these only when it names none. */
@@ -37,7 +37,7 @@ export function findBlocks(blocks: BlockDef[], query: string): BlockDef[] {
       kindWord(b),
       ...b.inputs.map((p) => p.id),
       ...b.outputs.map((p) => p.id),
-      ...b.params.map((p) => p.id),
+      ...inForm(b, {}).params.map((p) => p.id),
     ].filter((x): x is string => !!x),
   ]);
 }

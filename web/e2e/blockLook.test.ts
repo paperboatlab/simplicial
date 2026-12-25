@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { BlockDef, ParamValue } from "../src/protocol.ts";
+import { FORM_WORDS } from "../src/searchWords.ts";
 import { BUILD, missing, startApp, tempDir, testEnv } from "./harness.ts";
 
 const PACKAGES = ["base", "math", "signal", "continuous", "discrete", "list", "string", "step", "board", "group"];
@@ -48,12 +49,12 @@ function longValue(def: BlockDef, p: BlockDef["params"][number]): ParamValue {
 }
 
 /** What feeds an input of a type, and what takes an output. */
-const SOURCES: Record<string, [string, string]> = {
+const SOURCES: Record<string, [string, string, object?]> = {
   step: ["start", "next"],
   numbers: ["series", "y"],
   vector: ["series", "y"],
   points: ["points", "points"],
-  text: ["text", "y"],
+  text: ["constant", "y", { form: "text" }],
 };
 
 /** A flow with a row for each block: just placed, wired on every port, and with long values. */
@@ -71,8 +72,8 @@ function flowOf(rows: Shown[]) {
     put("wired", def.type, 600, 0, own);
     put("long", def.type, 1300, 0, long);
     inputs.forEach((p, n) => {
-      const [type, port] = SOURCES[p.type] ?? ["constant", "y"];
-      put(`feed${n}`, type, 350, 76 * n);
+      const [type, port, params] = SOURCES[p.type] ?? ["constant", "y"];
+      put(`feed${n}`, type, 350, 76 * n, params);
       edges.push({ from: [`r${i}-feed${n}`, port], to: [`r${i}-wired`, p.id] });
     });
     outputs.forEach((p, n) => {
@@ -137,17 +138,21 @@ test("every built-in block is drawn whole", { skip: missing, timeout: 200_000 },
     await page.run(`document.activeElement?.blur()`);
     await page.key("/", "Slash", 191);
     await page.until("quick add", `document.querySelector(".search.at input")`);
-    for (const { key, def } of rows.filter((s) => !s.form || s.form === s.def.forms![0].name)) {
+    for (const { key, def, form } of rows) {
+      // a block has one row, or one for each form people know by a name of its own (Constant's Number, Text, …)
+      const named = form && FORM_WORDS[def.type]?.[form];
+      if (form && !named && form !== def.forms![0].name) continue;
+      const name = named ? form[0].toUpperCase() + form.slice(1) : def.label;
       await page.run(`document.querySelector(".search input").select()`);
-      await page.cmd("Input.insertText", { text: def.label });
+      await page.cmd("Input.insertText", { text: name });
       await page.settled();
       // down to the block's own row, where another's comes first
       const own = `(() => { const r = [...document.querySelectorAll(".search-row")].find((r) => r.getAttribute("aria-selected") === "true");
-        return !!r?.children[1]?.textContent.startsWith(${JSON.stringify(def.label)}) && (r.closest("[data-group]")?.dataset.group ?? "${def.group}") === "${def.group}"; })()`;
+        return !!r?.children[1]?.textContent.startsWith(${JSON.stringify(name)}) && (r.closest("[data-group]")?.dataset.group ?? "${def.group}") === "${def.group}"; })()`;
       for (let i = 0; i < 12 && !(await page.run<boolean>(own)); i++) await page.key("ArrowDown", "ArrowDown", 40);
       if (await page.run<boolean>(own))
         said.push(...(await page.run<string[]>(`(${cutDrawing.toString()})(${JSON.stringify(key)})`)));
-      else said.push(`${key}: quick add doesn't find it by "${def.label}"`);
+      else said.push(`${key}: quick add doesn't find it by "${name}"`);
     }
     assert.deepEqual(page.errors, []);
     assert.deepEqual(said, []);
