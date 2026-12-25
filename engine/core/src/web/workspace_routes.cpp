@@ -145,6 +145,7 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
     current_workspace = next;
     if (current_workspace.is_object()) {
       platform::keep_tools_out_of(current_workspace["root"].get<std::string>());
+      files::no_links_in(current_workspace["root"].get<std::string>());
       workspace::remember(current_workspace["kind"], current_workspace["root"].get<std::string>(),
                           current_workspace.value("hub", ""));
       clear_old_trash(current_workspace);

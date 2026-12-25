@@ -254,9 +254,10 @@ else()
 endif()
 add_subdirectory(toolkit)
 add_subdirectory(core)
-# The .pbr container and its results kind (paperboat::pbr), and the trash (paperboat::trash); nothing in the run needs
-# them. paperboat-devel's libraries, built from paperboat's src/pbr and src/trash at PAPERBOAT_PBR_COMMIT
-# (cmake/pins.cmake; the kinds from paperboat's docs/pbr/kinds, their tests there too);
+# The .pbr container and its results kind (paperboat::pbr), the files of a folder opened and put in place beneath it
+# (paperboat::files, which it brings), and the trash (paperboat::trash); nothing in the run needs them. paperboat-devel's
+# libraries, built from paperboat's src/pbr and src/trash at PAPERBOAT_PBR_COMMIT (cmake/pins.cmake; its kinds from
+# paperboat's docs/pbr/kinds, its tests there too);
 # -DFETCHCONTENT_SOURCE_DIR_PAPERBOAT_SRC=<a paperboat checkout> builds another.
 if(NOT PAPERBOAT_CORE_ONLY)
   # miniz, which that commit's src/pbr declares too: declared here first, so that it comes from the kept copy
@@ -273,6 +274,9 @@ if(NOT PAPERBOAT_CORE_ONLY)
     DOWNLOAD_EXTRACT_TIMESTAMP ON
     SOURCE_SUBDIR src/pbr)
   FetchContent_MakeAvailable(paperboat_src)
+  if(NOT MSVC)  # not the engine's own code (PAPERBOAT_WERROR): Paperboat's build holds it to its own warnings
+    target_compile_options(paperboat_pbr PRIVATE -Wno-error=shadow)
+  endif()
   add_subdirectory(${paperboat_src_SOURCE_DIR}/src/trash ${paperboat_src_BINARY_DIR}-trash)
 endif()
 
@@ -304,7 +308,7 @@ if(PAPERBOAT_INSTALL)
   # Shared, the libraries are the runtime's (the binary needs them); their link names and archives are the SDK's.
   set(_pb_installed paperboat_run paperboat_toolkit paperboat_solvers paperboat_warnings)
   if(NOT PAPERBOAT_CORE_ONLY)
-    list(APPEND _pb_installed paperboat_core paperboat_toolkit_host paperboat_pbr paperboat_trash)
+    list(APPEND _pb_installed paperboat_core paperboat_toolkit_host paperboat_files paperboat_pbr paperboat_trash)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # The WebAssembly SDK (paperboat#300): what a station module links besides the run core, and the function
@@ -322,8 +326,8 @@ if(PAPERBOAT_INSTALL)
           RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
   install(DIRECTORY core/include/ toolkit/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} COMPONENT dev)
   if(NOT PAPERBOAT_CORE_ONLY)
-    install(DIRECTORY ${paperboat_src_SOURCE_DIR}/include/paperboat/pbr DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/paperboat
-            COMPONENT dev)
+    install(DIRECTORY ${paperboat_src_SOURCE_DIR}/include/paperboat/pbr ${paperboat_src_SOURCE_DIR}/include/paperboat/files
+            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/paperboat COMPONENT dev)
   endif()
   install(EXPORT PaperboatTargets NAMESPACE paperboat:: DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
   configure_package_config_file(cmake/PaperboatConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfig.cmake

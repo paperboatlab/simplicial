@@ -91,7 +91,9 @@ includes a host header. The Technical Manual's "The run core and the host" has t
 `paperboat::pbr` (host) is the `.pbr` container and its results kind (Paperboat's `docs/pbr/`): `pbr.hpp`
 (`Container`, `Writer`, `rewrite`, the number spelling, the CSV dialect, the canonical manifest, its own zip) and
 `results.hpp` (`Results`, `ResultsWriter`). It is paperboat-devel's library, built from paperboat's `src/pbr` at the
-commit in `engine/cmake/pins.cmake` (`PAPERBOAT_PBR_COMMIT`), and held to the conformance fixtures there.
+commit in `engine/cmake/pins.cmake` (`PAPERBOAT_PBR_COMMIT`), and held to the conformance fixtures there. It brings
+`paperboat::files` (Paperboat's `src/files`): the page server opens a file of the open folder or hub, and puts it in
+place, beneath that folder.
 
 `paperboat::trash` (host) is the trash every Paperboat app writes, from the same commit's `src/trash`: Files' Delete, Restore
 and the Trash in `web/trash_routes.cpp`.

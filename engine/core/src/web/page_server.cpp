@@ -163,6 +163,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
       return 1;
     }
     current_workspace = at;
+    files::no_links_in(current_workspace["root"].get<std::string>());
     workspace::remember(current_workspace["kind"], current_workspace["root"].get<std::string>(),
                         current_workspace.value("hub", ""));
     clear_old_trash(current_workspace);

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include <paperboat/files/files.hpp>
 #include <paperboat/trash/trash.hpp>
 
 #include "http.hpp"
@@ -31,6 +32,9 @@ fs::path opened_root();
 bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write);
 // Whether a guest may take `rel` away, with all that is in it: where they may write, and no folder that holds a package.
 bool guest_move_allowed(const fs::path& root, const std::string& rel);
+// `file`, as hubs::inside gave it for `root`, to read or to write: opened beneath `root`, name by name and through no link,
+// so what was checked is what is opened. Using it throws a std::runtime_error when it can't be.
+files::Beneath beneath(const fs::path& root, const fs::path& file);
 // The shared hub's folder, for a guest of it; empty when the page doesn't work in that hub.
 fs::path shared_root(const GatewayContext& gateway);
 // Where a shared hub's guest would make a package, packages/<name>.

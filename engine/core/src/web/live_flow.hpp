@@ -14,8 +14,9 @@ ix::HttpResponsePtr hub_presence(const Ask& a);
 void went_to_trash(const fs::path& root, const std::string& path, const std::string& id);
 void came_back(const fs::path& root, const std::string& id, const std::string& from, const std::string& to);
 ix::HttpResponsePtr revoke_live(const std::string& body);
-/** `as_new`: only where no file is, whichever server or app puts one there meanwhile (412 then, as `unchanged`). */
-ix::HttpResponsePtr write_file(const fs::path& file, const std::string& bytes,
+/** `file` as hubs::inside gave it for `root`. `as_new`: only where no file is, whichever server or app puts one there
+ *  meanwhile (412 then, as `unchanged`). */
+ix::HttpResponsePtr write_file(const fs::path& root, const fs::path& file, const std::string& bytes,
                                const std::function<bool()>& unchanged = {}, bool as_new = false);
 
 }  // namespace paperboat::core::web
