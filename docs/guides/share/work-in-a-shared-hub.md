@@ -2,6 +2,9 @@
 
 Several people can work on the same flows at once, each in a browser of their own. One of them, the *host*, shares a [hub](pb:paperboat/concepts/hubs), a project folder that Paperboat keeps. The others are its *guests*. They install nothing, because the flows run on the host's computer, and everybody sees the same curves.
 
+![A Scope with two curves that are still growing. On the time line of the run controls is a disc with the letter T.](../../shots/simplicial-work-in-a-shared-hub-run-light.webp)
+
+*Mei watches the run that Tomas started. His disc moves along the time line (2) while the curves grow (1).*
 
 ## Come together
 

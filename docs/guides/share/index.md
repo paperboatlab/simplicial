@@ -4,6 +4,9 @@ Work on a flow with other people, or pass on what you made.
 
 There are two ways to share. To *work together*, share the hub that the flow is in. The others open it in their browser, see your blocks move as you move them, and watch the same runs. The flows run on your computer, so the others install nothing. To *pass something on*, give a file: a flow, a packed station, or a package of subsystems that others can use as blocks.
 
+![A flow of five blocks. The PID has a coloured outline with the name Mei, and Mei's disc stands in the bar.](../../shots/simplicial-share-together-light.webp)
+
+*Tomas sees who is here (1), that the flow is live (2), and that Mei has selected the PID (3).*
 
 ## Topics
 

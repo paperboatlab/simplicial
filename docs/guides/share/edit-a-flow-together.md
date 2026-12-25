@@ -2,6 +2,10 @@
 
 Two people can build one flow at the same time. Blocks, wires, variables and the layout of the Board reach the other person as you change them, and are saved by themselves. It works the same between two windows of your own.
 
+![A flow of five blocks. The PID has a coloured outline with the name Mei, and Mei's disc stands in the bar.](../../shots/simplicial-share-together-light.webp)
+
+*Tomas sees who is here (1), that the flow is live (2), and that Mei has selected the PID (3).*
+
 ## With others in a shared hub
 
 Open a saved flow of a [[guides/share/work-in-a-shared-hub|shared hub]]. It is live from the start: the head of the Flow panel says **Live · saved**, and every change goes to the others and into the file.
