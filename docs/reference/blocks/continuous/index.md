@@ -10,6 +10,16 @@ Write a system the way you know it. From its equations, use one [[reference/bloc
 
 ## Blocks
 
+```toctree hidden
+[[reference/blocks/continuous/derivative]]
+[[reference/blocks/continuous/integrator]]
+[[reference/blocks/continuous/pid]]
+[[reference/blocks/continuous/state_space]]
+[[reference/blocks/continuous/transfer_fn]]
+[[reference/blocks/continuous/transport_delay]]
+[[reference/blocks/continuous/zpk]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Derivative](derivative-light.svg) | [[reference/blocks/continuous/derivative\|Derivative]] | Get the rate of change of a signal. |
@@ -24,17 +34,3 @@ Write a system the way you know it. From its equations, use one [[reference/bloc
 
 - **Topics:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[tutorials/closed-loop-control|Closed-loop control]]
 - **Reference:** [[reference/run-settings|Run settings]]
-
-## Contents
-
-### Blocks
-
-```toctree
-[[reference/blocks/continuous/derivative]]
-[[reference/blocks/continuous/integrator]]
-[[reference/blocks/continuous/pid]]
-[[reference/blocks/continuous/state_space]]
-[[reference/blocks/continuous/transfer_fn]]
-[[reference/blocks/continuous/transport_delay]]
-[[reference/blocks/continuous/zpk]]
-```

@@ -14,6 +14,12 @@ The run ends at a [[reference/blocks/step/stop|Stop]], when every path has ended
 
 ### Start a path
 
+```toctree hidden
+[[reference/blocks/step/start]]
+[[reference/blocks/step/when]]
+[[reference/blocks/step/signal_step]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Start](start-light.svg) | [[reference/blocks/step/start\|Start]] | Start a path once, when the run begins. |
@@ -21,6 +27,13 @@ The run ends at a [[reference/blocks/step/stop|Stop]], when every path has ended
 | ![Signal → Step](signal_step-light.svg) | [[reference/blocks/step/signal_step\|Signal → Step]] | Start a path when a signal goes to 1, or back to 0. |
 
 ### Lead a path
+
+```toctree hidden
+[[reference/blocks/step/wait]]
+[[reference/blocks/step/repeat]]
+[[reference/blocks/step/while]]
+[[reference/blocks/step/join]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -30,6 +43,12 @@ The run ends at a [[reference/blocks/step/stop|Stop]], when every path has ended
 | ![Join](join-light.svg) | [[reference/blocks/step/join\|Join]] | Wait for several paths, then go on as one. |
 
 ### Do something
+
+```toctree hidden
+[[reference/blocks/step/say]]
+[[reference/blocks/step/step_signal]]
+[[reference/blocks/step/stop]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -41,30 +60,3 @@ The run ends at a [[reference/blocks/step/stop|Stop]], when every path has ended
 
 - **Topics:** [[guides/write/write-a-step-flow|Write a step flow]], [[tutorials/filling-sequence|Run a filling sequence]], [[guides/write/group-blocks|Group blocks into a story]]
 - **Blocks:** [[reference/blocks/base/index|Basic blocks]]
-
-## Contents
-
-### Start a path
-
-```toctree
-[[reference/blocks/step/start]]
-[[reference/blocks/step/when]]
-[[reference/blocks/step/signal_step]]
-```
-
-### Lead a path
-
-```toctree
-[[reference/blocks/step/wait]]
-[[reference/blocks/step/repeat]]
-[[reference/blocks/step/while]]
-[[reference/blocks/step/join]]
-```
-
-### Do something
-
-```toctree
-[[reference/blocks/step/say]]
-[[reference/blocks/step/step_signal]]
-[[reference/blocks/step/stop]]
-```

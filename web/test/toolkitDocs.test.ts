@@ -163,7 +163,13 @@ test("the guide's pages: links from its root, the contents, the example files be
   assert.match(page, /^!\[\[reference\/blocks\/garden\/fill\.csv\]\]$/m);
   assert.match(page, /^\[\[reference\/blocks\/garden\/index\|garden\]\]$/m);
   assert.match(page, /^\| `length` \| number, above `0` \| `3` \| m \| how long it is\. \|$/m);
-  assert.match(made.get("garden/index.md")!, /```toctree\n\[\[reference\/blocks\/garden\/hose\]\]\n```/);
+  // the sidebar's rows, which the page doesn't draw: under the heading that is their caption, above the table
+  assert.match(
+    made.get("garden/index.md")!,
+    /^## Blocks\n\n```toctree hidden\n\[\[reference\/blocks\/garden\/hose\]\]\n```\n\n\| {2}\| Block \|/m,
+  );
+  assert.match(made.get("index.md")!, /```toctree hidden\n\[\[reference\/blocks\/garden\/index\]\]\n```\n\n### Garden/);
+  for (const page of made.values()) assert.doesNotMatch(String(page), /^#+ Contents$|^```toctree$/m);
   assert.match(
     made.get("index.md")!,
     /### Garden\n\nWater outside\. See \[\[reference\/blocks\/garden\/index\|Garden\]\]/,

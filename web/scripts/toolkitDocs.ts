@@ -107,7 +107,10 @@ const table = (head: string[], rows: string[][]) =>
   [head, head.map((h) => (h ? "---" : ":---:")), ...rows]
     .map((r) => `| ${r.map((c) => c.replace(/\s*\n\s*/g, " ").replace(/(?<!\\)\|/g, "\\|")).join(" | ")} |`)
     .join("\n");
-const toctree = (paths: string[]) => `\`\`\`toctree\n${paths.map((p) => `[[${p}]]`).join("\n")}\n\`\`\``;
+const toctree = (paths: string[], info = "toctree") =>
+  `\`\`\`${info}\n${paths.map((p) => `[[${p}]]`).join("\n")}\n\`\`\``;
+// for the guide's contents alone: the page doesn't draw it. The heading above it is its caption there
+const hiddenToctree = (paths: string[]) => toctree(paths, "toctree hidden");
 const title = (b: CatalogBlock) => line(b.label || b.type);
 
 /** Where the pages are in the hub that is made, and how one of its texts links to a page of the guide. */
@@ -453,8 +456,8 @@ class Pages {
   }
 
   /** A toolkit's page: its text, and its blocks in tables with their drawings, grouped as the text's "## Blocks" groups
-   *  them (a `###` title, then "- `a`, `b`"); without one, all in one table. The toctrees for the contents are last. */
-  toolkit(t: Toolkit, at: string, contents: (groups: { title: string; blocks: string[] }[]) => string[]): string {
+   *  them (a `###` title, then "- `a`, `b`"); without one, all in one table. `above`: what stands above a table. */
+  toolkit(t: Toolkit, at: string, above: (blocks: string[]) => string = () => ""): string {
     const file = `${t.name}/docs/index.md`,
       own = t.source?.text("docs/index.md")?.trim(),
       blocks = blocksOf(t),
@@ -462,25 +465,15 @@ class Pages {
     if (own === undefined) this.missing(file, "the toolkit has no text");
     const [head, ...rest] = sections(own ?? `# ${line(t.name)}\n\nThe ${md(t.name)} toolkit's blocks.`, 2);
     const page = [this.links(head.body, file)];
-    const rows = (names: string[]) =>
-      this.table(
-        t,
-        names.map((n) => blocks.find((b) => b.type === n)!),
-        at,
-      );
-    const groups: { title: string; blocks: string[] }[] = [];
+    const rows = (names: string[]) => {
+      const drawn = names.map((n) => blocks.find((b) => b.type === n)!);
+      return [above(names), this.table(t, drawn, at)].filter(Boolean).join("\n\n");
+    };
     const listed = rest.find((s) => s.title === "Blocks");
     if (!listed) {
       const related = rest.findIndex((s) => s.title === "Related information" || s.title === "See also");
       rest.splice(related < 0 ? rest.length : related, 0, { title: "Blocks", body: "" });
-      groups.push({ title: "", blocks: types });
-    } else
-      for (const s of sections(listed.body, 3)) {
-        const names = [...s.body.matchAll(/^- (`[^`\n]+`(?:,\s+`[^`\n]+`)*)$/gm)].flatMap((m) =>
-          [...m[1].matchAll(/`([^`]+)`/g)].map((x) => x[1]).filter((n) => types.includes(n)),
-        );
-        if (names.length) groups.push({ title: s.title, blocks: names });
-      }
+    }
     for (const s of rest)
       page.push(
         `## ${s.title}`,
@@ -490,7 +483,7 @@ class Pages {
             ? this.expand(this.links(s.body, file), types, file, rows)
             : rows(types),
       );
-    return `${[...page, ...contents(groups)].filter(Boolean).join("\n\n")}\n`;
+    return `${page.filter(Boolean).join("\n\n")}\n`;
   }
 
   /** The page of every toolkit: its text (`index.md` beside the toolkits), where the list of the toolkits' names
@@ -498,29 +491,24 @@ class Pages {
   index(text: string, file: string): string {
     const by = (name: string) => this.toolkits.find((t) => t.name === name)!;
     const names = this.toolkits.map((t) => t.name);
-    const order: string[] = [];
-    const body = this.expand(this.links(text.trim(), file), names, file, (list) => {
-      order.push(...list);
-      return list
-        .map((name) => {
-          const t = by(name),
-            own = t.source?.text("docs/index.md") ?? "";
-          const [head] = sections(own, 2);
-          const [heading, first] = head.body.split(/\n\s*\n/);
-          const words = heading?.replace(/^# /, "") || name;
-          return [
-            `### ${words}`,
-            `${first ? `${this.links(line(first), `${name}/docs/index.md`)} ` : ""}See [[${this.place.index(name)}|${words}]].`,
-            table(
-              ["Block", "What it does"],
-              byName(blocksOf(t)).map((b) => [this.link(b.type)!, this.purpose(t, b)]),
-            ),
-          ].join("\n\n");
-        })
-        .join("\n\n");
-    });
-    // the heading above a toctree is its caption in the guide's contents
-    return `${body}\n\n## Contents\n\n### Built-in toolkits\n\n${toctree(order.map((n) => this.place.index(n)))}\n`;
+    const one = (name: string) => {
+      const t = by(name),
+        own = t.source?.text("docs/index.md") ?? "";
+      const [head] = sections(own, 2);
+      const [heading, first] = head.body.split(/\n\s*\n/);
+      const words = heading?.replace(/^# /, "") || name;
+      return [
+        `### ${words}`,
+        `${first ? `${this.links(line(first), `${name}/docs/index.md`)} ` : ""}See [[${this.place.index(name)}|${words}]].`,
+        table(
+          ["Block", "What it does"],
+          byName(blocksOf(t)).map((b) => [this.link(b.type)!, this.purpose(t, b)]),
+        ),
+      ];
+    };
+    const made = (list: string[]) =>
+      [hiddenToctree(list.map((n) => this.place.index(n))), ...list.flatMap(one)].join("\n\n");
+    return `${this.expand(this.links(text.trim(), file), names, file, made)}\n`;
   }
 
   done(files: Files): Files {
@@ -546,10 +534,7 @@ export function toolkitHub(toolkits: Toolkit[], o: Options & { title: string }):
   for (const t of toolkits) {
     const blocks = blocksOf(t),
       at = `${t.name}/blocks`;
-    hub.set(
-      `${t.name}/index.md`,
-      pages.toolkit(t, "blocks/", () => [toctree([`${at}/index`])]),
-    );
+    hub.set(`${t.name}/index.md`, `${pages.toolkit(t, "blocks/")}\n${toctree([`${at}/index`])}\n`);
     hub.set(
       `${at}/index.md`,
       `# Blocks\n\nEvery block of the ${md(t.name)} toolkit.\n\n${table(
@@ -568,13 +553,7 @@ export function guideBlocks(toolkits: Toolkit[], o: Options & { index: string })
     out: Files = new Map();
   out.set("index.md", pages.index(o.index, "index.md"));
   for (const t of toolkits) {
-    const contents = (groups: { title: string; blocks: string[] }[]) => [
-      "## Contents",
-      ...groups.flatMap((g) => [
-        `### ${g.title || "Blocks"}`,
-        toctree(g.blocks.map((type) => `${GUIDE}/${t.name}/${type}`)),
-      ]),
-    ];
+    const contents = (blocks: string[]) => hiddenToctree(blocks.map((type) => `${GUIDE}/${t.name}/${type}`));
     out.set(`${t.name}/index.md`, pages.toolkit(t, "", contents));
     for (const b of blocksOf(t)) for (const [name, text] of pages.block(t, b)) out.set(`${t.name}/${name}`, text);
   }

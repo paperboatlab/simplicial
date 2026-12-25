@@ -14,6 +14,15 @@ What the instruments show is recorded, and you can save it after the run.
 
 ### Instruments
 
+```toctree hidden
+[[reference/blocks/board/display]]
+[[reference/blocks/board/graph]]
+[[reference/blocks/board/scope]]
+[[reference/blocks/board/lamp]]
+[[reference/blocks/board/speaker]]
+[[reference/blocks/board/view3d]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Display](display-light.svg) | [[reference/blocks/board/display\|Display]] | Show the latest value of a signal. |
@@ -25,6 +34,11 @@ What the instruments show is recorded, and you can save it after the run.
 
 ### Controls
 
+```toctree hidden
+[[reference/blocks/board/switch]]
+[[reference/blocks/board/choice]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Switch](switch-light.svg) | [[reference/blocks/board/switch\|Switch]] | Switch something on and off by hand during a run. |
@@ -34,23 +48,3 @@ What the instruments show is recorded, and you can save it after the run.
 
 - **Topics:** [[guides/see-results/use-the-board|Arrange the Board]], [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]], [[guides/see-results/save-results|Save results]]
 - **Blocks:** [[reference/blocks/signal/index|Signal blocks]], [[reference/blocks/base/index|Basic blocks]]
-
-## Contents
-
-### Instruments
-
-```toctree
-[[reference/blocks/board/display]]
-[[reference/blocks/board/graph]]
-[[reference/blocks/board/scope]]
-[[reference/blocks/board/lamp]]
-[[reference/blocks/board/speaker]]
-[[reference/blocks/board/view3d]]
-```
-
-### Controls
-
-```toctree
-[[reference/blocks/board/switch]]
-[[reference/blocks/board/choice]]
-```

@@ -14,6 +14,12 @@ A vector, such as the one from a [[reference/blocks/base/mux|Mux]], goes where a
 
 ### Make a list
 
+```toctree hidden
+[[reference/blocks/list/range]]
+[[reference/blocks/list/series]]
+[[reference/blocks/list/points]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Range](range-light.svg) | [[reference/blocks/list/range\|Range]] | Make a list of evenly spaced numbers between two ends. |
@@ -21,6 +27,13 @@ A vector, such as the one from a [[reference/blocks/base/mux|Mux]], goes where a
 | ![Points](points-light.svg) | [[reference/blocks/list/points\|Points]] | Join lists of coordinates into points. |
 
 ### Take from a list
+
+```toctree hidden
+[[reference/blocks/list/item]]
+[[reference/blocks/list/aggregate]]
+[[reference/blocks/list/list_length]]
+[[reference/blocks/list/coordinates]]
+```
 
 |  | Block | What it does |
 | :---: | --- | --- |
@@ -33,22 +46,3 @@ A vector, such as the one from a [[reference/blocks/base/mux|Mux]], goes where a
 
 - **Topics:** [[concepts/blocks-ports-and-values|Blocks, ports and values]]
 - **Blocks:** [[reference/blocks/math/index|Math blocks]], [[reference/blocks/base/mux|Mux]], [[reference/blocks/string/split|Split]], [[reference/blocks/board/display|Display]]
-
-## Contents
-
-### Make a list
-
-```toctree
-[[reference/blocks/list/range]]
-[[reference/blocks/list/series]]
-[[reference/blocks/list/points]]
-```
-
-### Take from a list
-
-```toctree
-[[reference/blocks/list/item]]
-[[reference/blocks/list/aggregate]]
-[[reference/blocks/list/list_length]]
-[[reference/blocks/list/coordinates]]
-```

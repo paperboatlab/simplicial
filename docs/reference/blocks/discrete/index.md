@@ -12,6 +12,14 @@ The run makes a step at each sample. It comes at the right moment even where the
 
 ## Blocks
 
+```toctree hidden
+[[reference/blocks/discrete/discrete_integrator]]
+[[reference/blocks/discrete/rate_transition]]
+[[reference/blocks/discrete/relay]]
+[[reference/blocks/discrete/unit_delay]]
+[[reference/blocks/discrete/zoh]]
+```
+
 |  | Block | What it does |
 | :---: | --- | --- |
 | ![Discrete integrator](discrete_integrator-light.svg) | [[reference/blocks/discrete/discrete_integrator\|Discrete integrator]] | Add up samples over time. |
@@ -24,15 +32,3 @@ The run makes a step at each sample. It comes at the right moment even where the
 
 - **Topics:** [[concepts/sample-times-and-solvers|Sample times and solvers]], [[tutorials/closed-loop-control|Closed-loop control]]
 - **Blocks:** [[reference/blocks/continuous/index|Continuous blocks]], [[reference/blocks/math/index|Math blocks]]
-
-## Contents
-
-### Blocks
-
-```toctree
-[[reference/blocks/discrete/discrete_integrator]]
-[[reference/blocks/discrete/rate_transition]]
-[[reference/blocks/discrete/relay]]
-[[reference/blocks/discrete/unit_delay]]
-[[reference/blocks/discrete/zoh]]
-```
