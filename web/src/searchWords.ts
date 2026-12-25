@@ -2,7 +2,6 @@
 // a command, one sentence that says what it does. A block's sentence is the engine's (BlockDef.description). The
 // commands the kit makes (File, Focus mode, screenshots) have the kit's words. web/test/searchWords.test.ts holds the
 // words people typed in a study, each with the row it must find.
-import type { Command } from "@paperboatlab/ui";
 
 type Words = { description?: string; alias: string[] };
 const words = (description: string, ...alias: string[]): Words => ({ description, alias });
@@ -16,7 +15,6 @@ export const COMMAND_WORDS: Readonly<Record<string, Words>> = {
   "edit.copy": words("Copies what is picked, to paste it.", "duplicate", "clone", "clipboard", "same again"),
   "edit.paste": words("Puts what was copied on the canvas.", "insert copy", "clipboard", "duplicate", "put back"),
   "edit.all": words("Picks every block and wire on the canvas.", "everything", "all blocks", "pick all", "mark all"),
-  "edit.find": words("Finds a block, a name or a value on the canvas.", "search", "look for", "locate", "where is"),
   "edit.placePss": words(
     "Puts a saved group of blocks on the canvas.",
     "pss",
@@ -119,14 +117,6 @@ export const COMMAND_WORDS: Readonly<Record<string, Words>> = {
     "engines",
     "python version",
     "julia version",
-  ),
-  "run.export": words(
-    "The station as one file, for another computer.",
-    "share",
-    "package",
-    "send",
-    "pst",
-    "save model",
   ),
   "help.docs": words("Simplicial's guide.", "help", "manual", "documentation", "tutorial", "guide"),
   "help.keys": words("Every key of Simplicial, in a list.", "hotkeys", "keys", "key bindings", "shortcut list"),
@@ -277,10 +267,3 @@ export const BLOCK_WORDS: Readonly<Record<string, readonly string[]>> = {
   text_test: ["contains", "starts with", "ends with", "match"],
   trim: ["strip", "spaces", "whitespace", "clean text"],
 };
-
-/** The commands with these words before their own. */
-export const withWords = (commands: Command[]): Command[] =>
-  commands.map((c) => {
-    const more = COMMAND_WORDS[c.id];
-    return more ? { ...c, ...more, alias: [...more.alias, ...(c.alias ?? [])] } : c;
-  });

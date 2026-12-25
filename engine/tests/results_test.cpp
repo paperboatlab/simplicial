@@ -533,6 +533,30 @@ TEST_CASE("a headless --run writes the results file PAPERBOAT_RESULTS names (#46
   fs::remove_all(dir);
 }
 
+TEST_CASE("a run that goes keeps its results, however many newer ones come and go") {
+  const fs::path spool = fresh_dir("paperboat_results_going");
+  const auto newer = [&] {
+    for (std::size_t i = 0; i <= core::kKeptRuns; ++i) run_into(spool, random_flow(1));
+  };
+  fs::path folder;
+  {
+    core::RunResults going({.run = "run-1", .engine = "rig", .spool = spool});
+    newer();
+    CHECK(fs::is_directory(going.folder()));
+    going.add({{"type", "run.finished"}, {"run", "run-1"}, {"status", "done"}});
+    CHECK(going.error().empty());
+    REQUIRE(going.finished());
+    folder = going.folder();
+    CHECK(pbr::Results::open(folder).manifest().at("results").at("run").at("status").as_string() == "finished");
+    newer();  // it is over, and still shown
+    CHECK(fs::is_directory(folder));
+  }
+  newer();  // nobody holds it: it goes, as the oldest does
+  CHECK_FALSE(fs::exists(folder));
+  CHECK(static_cast<std::size_t>(std::distance(fs::directory_iterator(spool), {})) == core::kKeptRuns);
+  fs::remove_all(spool);
+}
+
 TEST_CASE("a shared hub's runs are kept apart: twenty of them leave the host's last runs where they are") {
   const fs::path home = fresh_dir("paperboat_results_host"), share = fresh_dir("paperboat_results_share");
   const Env hosts("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");

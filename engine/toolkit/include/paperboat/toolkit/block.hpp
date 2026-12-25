@@ -99,6 +99,8 @@ struct ParamDef {
   std::string default_text = {};
   std::vector<std::string> options = {};  // an enum's choices
   std::string unit = {};                  // a number's unit ("N", "m", "rad"…), shown in the UI; "" none
+  // The id of a boolean param (a switch): the UI shows this one only while it is on. Off, it keeps its value.
+  std::string if_param = {};
 
   bool is_number() const { return type == "number" || type == "boolean"; }
   // An enum's choice by name, or -1.

@@ -230,8 +230,13 @@ std::vector<PortDef> ports_from(const json& j) {
 }
 
 json param_json(const ParamDef& p) {
-  return {{"id", p.id},           {"type", p.type}, {"default", p.default_value}, {"text", p.default_text},
-          {"options", p.options}, {"unit", p.unit}};
+  return {{"id", p.id},
+          {"type", p.type},
+          {"default", p.default_value},
+          {"text", p.default_text},
+          {"options", p.options},
+          {"unit", p.unit},
+          {"if", p.if_param}};
 }
 
 ParamDef param_from(const json& j) {
@@ -242,6 +247,7 @@ ParamDef param_from(const json& j) {
   p.default_text = j.at("text").get<std::string>();
   p.options = j.at("options").get<std::vector<std::string>>();
   p.unit = j.at("unit").get<std::string>();
+  p.if_param = j.value("if", std::string{});  // a plugin built before this doesn't say it
   return p;
 }
 

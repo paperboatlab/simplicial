@@ -3,16 +3,16 @@
 // Pure; web/test/searchItems.test.ts runs it.
 import {
   type Command,
-  EXAMPLES_TO_INSTALL,
-  EXAMPLES_TO_INSTALL_LABEL,
+  commandItems,
   formatNumber,
   isEnabled,
+  type ListRow,
   minus,
   type Picked,
   type SearchItem,
 } from "@paperboatlab/ui";
+import { typeOf } from "./blockAfterInstall.ts";
 import { type FlowNode, isBlock } from "./flow/flowModel.ts";
-import type { ListRow } from "./hubs.ts";
 import { MENUS, MODES, PAGES, RESTART, type Mode, type Page } from "./menus.ts";
 import type { BlockDef, ParamValue, ToolkitStatus, Variables } from "./protocol.ts";
 import { BLOCK_WORDS, FORM_WORDS } from "./searchWords.ts";
@@ -20,11 +20,8 @@ import type { Found } from "./stations.ts";
 
 const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v));
 
-// the ways to begin, in the order Ctrl K shows them before anything is typed
-const FIRST = ["b:sum", "b:scope", "run.run", "help.docs"];
-/** What Ctrl K starts with: of the ways to begin, those that can run now (an empty flow: nothing to run). */
-export const firstSteps = (items: SearchItem[]): string[] =>
-  FIRST.filter((id) => items.some((it) => it.id === id && !it.disabled));
+/** What Ctrl K shows before anything is typed (the kit's firstSteps): the ways to begin, in this order. */
+export const FIRST = ["b:sum", "b:scope", "run.run", "help.docs"];
 
 /** What is picked on the flow, as Ctrl K's first heading names it ("For Gain", "For 3 blocks"). A station object's own
  *  block doesn't count: nothing can be done to it here. */
@@ -104,7 +101,7 @@ export const waitingBlocks = (
   o: { blocks: BlockDef[]; toolkits: ToolkitStatus[]; every: boolean; guest: boolean },
 ): SearchItem[] =>
   rows.flatMap((r) => {
-    const type = r.id.slice(r.id.indexOf("/") + 1);
+    const type = typeOf(r);
     const loads = o.every || o.toolkits.some((t) => t.required && t.name === r.package);
     if (r.kind !== "block" || !r.installed || !loads || o.blocks.some((b) => b.type === type)) return [];
     return {
@@ -122,12 +119,12 @@ export const waitingBlocks = (
   });
 
 // "Dark" and "Navigator" say little on their own, away from their menu's heading
-const inWords = (c: Command) =>
+const inWords = (c: Pick<Command, "id" | "label">) =>
   c.id.startsWith("view.theme.")
     ? `Theme: ${c.label}`
     : MODES.includes(c.id.slice(5) as Mode)
       ? `View: ${c.label}`
-      : c.label;
+      : undefined;
 
 /** Everything Ctrl K lists, in its order: commands (what can't run last), blocks, stations, variables. */
 export function searchItems(o: {
@@ -142,28 +139,14 @@ export function searchItems(o: {
   showVariables: () => void;
 }): SearchItem[] {
   return [
-    ...o.commands
-      .filter((c) => !c.quiet)
-      .sort((a, b) => Number(!isEnabled(a)) - Number(!isEnabled(b)))
-      .map(
-        (c): SearchItem => ({
-          // what can't run goes last
-          id: c.id,
-          label: inWords(c),
-          alias: c.alias,
-          description: c.description,
-          group: c.group === EXAMPLES_TO_INSTALL ? EXAMPLES_TO_INSTALL_LABEL : c.menu === "help" ? "Help" : "Commands",
-          icon: c.id.startsWith("view.") && PAGES.includes(c.id.slice(5) as Page) ? "go" : "command",
-          menu: MENUS.find((m) => m.id === c.menu)?.label,
-          detail: c.id.startsWith("example:") ? c.meta : undefined,
-          shortcut: c.shortcut,
-          disabled: !isEnabled(c),
-          why: c.why,
-          first: c.first,
-          on: c.on,
-          run: c.run,
-        }),
-      ),
+    ...commandItems(
+      [...o.commands].sort((a, b) => Number(!isEnabled(a)) - Number(!isEnabled(b))), // what can't run goes last
+      MENUS,
+      {
+        label: inWords,
+        icon: (c) => (c.id.startsWith("view.") && PAGES.includes(c.id.slice(5) as Page) ? "go" : "command"),
+      },
+    ),
     // under one heading: the block's toolkit beside its name, or the block its row is a form of
     ...o.blocks.map((b) => ({
       ...b,

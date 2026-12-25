@@ -1111,6 +1111,7 @@ std::string catalog_message(const Catalog& catalog, int indent) {
         out.push_back({{"id", p.id}, {"type", "enum"}, {"default", p.default_text}, {"options", p.options}});
       else out.push_back({{"id", p.id}, {"type", p.type}, {"default", p.default_text}});
       if (!p.unit.empty()) out.back()["unit"] = p.unit;
+      if (!p.if_param.empty()) out.back()["if"] = p.if_param;
     }
     return out;
   };

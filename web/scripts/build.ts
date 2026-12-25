@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sharedModules } from "@paperboatlab/ui/webparts/build";
 import { docsVersion } from "@paperboatlab/ui/export/files";
+import { guidePages } from "@paperboatlab/ui/guide-pages";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(web, "dist");
@@ -79,7 +80,12 @@ const options: esbuild.BuildOptions = {
   target: "es2022",
   minify: !process.argv.includes("--watch"),
   sourcemap: true,
-  define: { __VERSION__: JSON.stringify(version), __COMMIT__: JSON.stringify(commit), __DOCS__: JSON.stringify(docs) },
+  define: {
+    __VERSION__: JSON.stringify(version),
+    __COMMIT__: JSON.stringify(commit),
+    __DOCS__: JSON.stringify(docs),
+    __GUIDE__: JSON.stringify(guidePages(path.join(web, "../docs"))),
+  },
   plugins: [toolkitWeb, shared.plugin],
   alias: { "@paperboat/host": path.join(web, "src/board/host.ts") },
   loader: { ".woff2": "file", ".woff": "file", ".ttf": "file" },

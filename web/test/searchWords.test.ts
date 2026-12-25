@@ -51,10 +51,6 @@ const TYPED: [want: string[], typed: string[]][] = [
   ],
   [["Theme: Dark"], ["dark mode", "theme", "night mode", "colors"]],
   [["Keyboard shortcuts"], ["shortcuts", "keyboard shortcuts", "hotkeys", "keybindings", "keyboard", "help keys"]],
-  [
-    ["Export station…"],
-    ["export", "share model", "save as", "pack project", "share file", "save model", "package model"],
-  ],
 ];
 
 // the engine's own blocks as their sources name them: a folder for each, and the waves in signal/blocks.toml

@@ -27,20 +27,28 @@ export type PortDef = {
 /** A setting on a block, or a property of a station object. number and boolean reach the block as numbers (boolean: a checkbox, 1 or 0); text, key (a KeyboardEvent.code, picked by pressing it) and file (a path, relative to the descriptor) as text; enum (one of options, a dropdown) as its name (and to an expression, its index). */
 export type ParamDef = {
   id: string;
+  /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */
+  if?: string;
   type: "number";
   default: number;
   /** Its unit (kg, N/rad…), shown next to the field; a variable bound to it must be in the same unit. */
   unit?: string;
 } | {
   id: string;
+  /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */
+  if?: string;
   type: "boolean";
   default: boolean;
 } | {
   id: string;
+  /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */
+  if?: string;
   type: "text" | "key" | "file" | "variable" | "matrix";
   default: string;
 } | {
   id: string;
+  /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */
+  if?: string;
   type: "enum";
   default: string;
   options: string[];
@@ -1210,6 +1218,8 @@ export type ClientMsg =
     flow: string;
     /** The same flow by another name (Save, Save as): this connection's run goes with it. */
     renamed?: boolean;
+    /** The run that the page shows of this flow, by its results' name (run.finished's results.spool): they are kept as long as it says so. */
+    results?: string;
   }
   | {
     type: "station.restart";
