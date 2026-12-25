@@ -22,9 +22,8 @@ export const RunStates = createContext<{
   cached: new Set(),
 });
 
-/** What the canvas knows of icon ports: the catalog's connectors, and the wires at each port of each block. */
+/** What the canvas knows of icon ports: the catalog's connectors. */
 export const ConnectorsContext = createContext<Connectors>({});
-export const IconWires = createContext<ReadonlyMap<string, Record<string, number>>>(new Map());
 
 /** The blocks whose latest value in the run is on (above 0.5, or true): a compact plate's live icon (a lit Lamp). */
 export const OnBlocks = createContext<ReadonlySet<string>>(new Set());
