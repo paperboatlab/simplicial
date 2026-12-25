@@ -234,6 +234,18 @@
       "fix": "Arrange the Board and Save, or correct the `board` key in the .psf by hand."
     },
     {
+      "id": "simplicial.msg.wire-refused",
+      "level": "warning",
+      "from": "page",
+      "title": "Couldn't wire those ports",
+      "detail": "{why}",
+      "params": {
+        "why": "what keeps them apart"
+      },
+      "meaning": "A wire was let go on a port that doesn't take it: another type or unit, a physical port of another kind, or a step wire on a new port. Nothing changed.",
+      "fix": "Let the wire go on a port that takes it, or put a block between the two that changes what differs."
+    },
+    {
       "id": "simplicial.msg.station-waits",
       "level": "info",
       "from": "page",

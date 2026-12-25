@@ -123,6 +123,8 @@ type Props = {
   onLocate?: (id: string) => void;
   /** A package's subsystem dropped at a point on the screen: placed there as a copy. */
   onSubsystem?: (card: SubsystemCard, at: { x: number; y: number }) => void;
+  /** A wire was let go on a port that doesn't take it: why. */
+  onRefused: (why: string) => void;
   /** Room left round the flow when it is fitted (clear of the canvas tools and the run notch at its foot). */
   fit: FitViewOptions;
 };
@@ -149,6 +151,7 @@ export function FlowEditor({
   onMask = () => {},
   onLocate = () => {},
   onSubsystem,
+  onRefused,
   fit,
 }: Props) {
   const states = useContext(RunStates);
@@ -406,6 +409,7 @@ export function FlowEditor({
         .join(" "),
     }),
     check: rules.check,
+    refused: onRefused,
     locked: !!lock,
     make,
     move: (old, shownC) => {

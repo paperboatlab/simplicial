@@ -839,6 +839,11 @@
       "title": "Opened {name} with the automatic Board"
     },
     {
+      "id": "simplicial.msg.wire-refused",
+      "kind": "message",
+      "title": "Couldn't wire those ports"
+    },
+    {
       "id": "simplicial.msg.station-waits",
       "kind": "message",
       "title": "Opened {name}"

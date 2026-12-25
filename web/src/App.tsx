@@ -2425,6 +2425,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           fit={FIT}
                           onLocate={locate}
                           onSubsystem={placeShelved}
+                          onRefused={(why) => notes.show(toast("simplicial.msg.wire-refused", { why }))}
                         />
                       </SavedAt.Provider>
                     </div>
