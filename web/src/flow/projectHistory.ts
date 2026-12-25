@@ -14,8 +14,8 @@ export type HistoryOptions = {
   view: View;
   restore: (view: View) => void;
   locked: boolean;
-  /** Another page is in front, whose changes aren't here: the keys do nothing, and the steps are kept. */
-  behind: boolean;
+  /** The Flow isn't in view, so a step would change what nobody sees: the keys do nothing, and the steps are kept. */
+  behind: () => boolean;
   live: History | null;
 };
 
@@ -105,7 +105,7 @@ export function useProjectHistory(
       const k = e.key.toLowerCase();
       if (k !== "z" && k !== "y") return;
       e.preventDefault();
-      if (behind) return;
+      if (behind()) return;
       if (k === "y" || e.shiftKey) history.redo();
       else history.undo();
     }

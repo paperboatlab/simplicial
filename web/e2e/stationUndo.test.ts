@@ -1,6 +1,6 @@
-// End to end: Undo with the Station page in front. The page's own changes can't be undone, so Ctrl Z, Ctrl Shift Z and
-// Ctrl Y change nothing there, on the Flow least of all, where nobody would see it: Edit > Undo and Redo are greyed and
-// say why, and a text field keeps the undo of its own. Back on the Flow the last change there goes, as if one had stayed.
+// End to end: Undo while the Flow isn't in view, as with the Station page in front, whose own changes can't be undone.
+// Ctrl Z, Ctrl Shift Z and Ctrl Y change nothing, on the Flow least of all, where nobody would see it: Edit > Undo and
+// Redo are greyed and say why, and a text field keeps the undo of its own. With the Flow in view the last change there goes.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -97,7 +97,7 @@ test(
         await settled();
         assert.deepEqual(await both(), ["9", "5"], `${letter} ${mods}`);
       }
-      const why = "A change on the Station page can't be undone";
+      const why = "Undo takes back changes on the Flow. Show it first. What you change on a station can't be undone.";
       assert.deepEqual(await editMenu(page), [
         ["Undo", false, why],
         ["Redo", false, why],
@@ -139,5 +139,43 @@ test(
       await key("z", "KeyZ", 90, CTRL | SHIFT);
       await until("and changed again", `${constant} === "9"`);
       assert.equal(await run(k), "5");
+    }),
+);
+
+test(
+  "with no Flow in view Undo takes nothing back: on the Board page, and in Lookout with its Flow folded",
+  {
+    skip,
+    timeout: 120_000,
+  },
+  () =>
+    changedOnBoth(async (page, { constant }) => {
+      const { run, key, settled, until, mouse } = page;
+      const why = "Undo takes back changes on the Flow. Show it first.";
+      const nothing = async (where: string) => {
+        await key("z", "KeyZ", 90, CTRL);
+        await settled();
+        assert.equal(await run(constant), "9", where);
+        assert.deepEqual(
+          await editMenu(page),
+          [
+            ["Undo", false, why],
+            ["Redo", false, why],
+          ],
+          where,
+        );
+      };
+      await key("3", "Digit3", 51, ALT); // the Board
+      await settled();
+      await nothing("the Board page");
+      await key("m", "KeyM", 77, ALT); // Commander
+      await key("m", "KeyM", 77, ALT); // Lookout, whose Flow is folded
+      await until("Lookout", `document.querySelector(".win").dataset.mode === "lookout"`);
+      await settled();
+      await nothing("Lookout");
+      await mouse(`document.querySelector('.panel[aria-label="Flow"] .panel-slim')`);
+      await settled();
+      await key("z", "KeyZ", 90, CTRL);
+      await until("the Flow in view, its last change taken back", `${constant} === "7"`);
     }),
 );

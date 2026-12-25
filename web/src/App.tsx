@@ -136,17 +136,7 @@ import { MAKE_LABEL, MAKE_WHY } from "./make.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
-import {
-  fileItems,
-  NO_STATION,
-  PAGES,
-  PANES,
-  registry,
-  RUNNING,
-  stationInFront,
-  type Page,
-  type Pane,
-} from "./menus.ts";
+import { fileItems, NO_STATION, PAGES, PANES, registry, RUNNING, type Page, type Pane } from "./menus.ts";
 import {
   besidePath,
   buildProject,
@@ -665,6 +655,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     send({ type: "station.set", station: objects });
     if (old.length) send({ type: "variables.set", variables });
   };
+  const flowSeen = useRef(true); // for Undo's keys; set where the panels are laid out, below
   const localProject = useProject(
     state.engine,
     rootOf(file) ?? (wsKnown ? (rootOf(ws) ?? null) : undefined),
@@ -693,7 +684,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           sendVariables(next.variables, restoredObjects(state.station, next.station, state.variables, next.variables));
       },
       locked: !!lock,
-      behind: stationInFront({ mode, page: shownPage }),
+      behind: () => !flowSeen.current,
       live: liveFlow ? sharing.history : null,
     },
     !!copyTaken.current,
@@ -1550,6 +1541,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     ...rowOf(mode, station, { st: stationW, fl: flowW, r: varsW }),
   });
   const shut = (p: Pane) => !!fit.hidden[p];
+  const flowInView = (mode !== "navigator" || shownPage === "flow") && !(mode === "lookout" && shut("fl"));
+  flowSeen.current = flowInView;
   const boardHeightMax = splitHeight ? Math.floor(splitHeight * 0.6) : BOARD_HEIGHT;
   const boardSplitOtherMin = BOARD_PAGES_MIN + splitHandleHeight;
   const boardSize = Math.min(
@@ -1872,6 +1865,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         page: shownPage,
         station,
         hidden: hid,
+        flowInView,
         focus: focusMode.on,
         console: consoleOpen,
         theme,
@@ -1977,7 +1971,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       at: at ?? mouse.current ?? { x: r.left + r.width / 2 - 200, y: r.top + r.height / 3 },
     });
   };
-  const flowInView = (mode !== "navigator" || shownPage === "flow") && !(mode === "lookout" && shut("fl"));
   // Esc cancels a run, else leaves a replay (once nothing floats: menus, the Console and the search take Esc first); / is
   // quick add; F1 the docs (pageKeys.ts)
   usePageKeys(
