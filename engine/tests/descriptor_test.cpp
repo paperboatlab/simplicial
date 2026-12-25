@@ -260,6 +260,17 @@ defaults = { k = -2 }
   CHECK(gain->make({{"k", 5}})->step(ctx, {{"u", 3}}).at("y") == 15);
 }
 
+TEST_CASE("an object's own label names its block on the Flow too") {
+  const auto named = tk::load_descriptor(
+      "domain = \"test\"\n[[objects]]\nuse = \"rig/slider\"\nlabel = \"Supply cart\"\n", rig::registry());
+  REQUIRE(named.find("slider"));
+  CHECK(named.find("slider")->def.label == "Supply cart");
+  // Without one, the block keeps the name its code gives it.
+  const auto plain = tk::load_descriptor("domain = \"test\"\n[[objects]]\nuse = \"rig/slider\"\n", rig::registry());
+  REQUIRE(plain.find("slider"));
+  CHECK(plain.find("slider")->def.label == "Slider");
+}
+
 TEST_CASE("a domain defines its blocks in code; its descriptor gets them without listing them") {
   const auto catalog = tk::load_descriptor("domain = \"test\"\n", test_registry());
   const auto* motor = catalog.find("motor");
