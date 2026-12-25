@@ -434,6 +434,7 @@ std::optional<std::string> wire_mismatch(const PortDef& from, const PortDef& to)
   const bool same_type = from.type == to.type || (vectorish(from) && vectorish(to));
   if (!step_from && !same_type && from.type != "any" && to.type != "any")
     return "joins " + a_port(from.type) + " to " + a_port(to.type);
+  if (from.matrix && !to.matrix && to.type == "signal") return "joins a matrix to a number's input";
   if (vectorish(from) && vectorish(to)) return shape_mismatch(from, to, false);
   if (from.type == "points" && to.type == "points") return shape_mismatch(from, to, true);
   if (!from.unit.empty() && !to.unit.empty() && from.unit != to.unit)
@@ -512,6 +513,20 @@ Table parse_matrix_rows(std::string_view text, std::string_view what) {
     out.push_back(std::move(row));
   }
   return out;
+}
+
+std::optional<std::string> number_value_mismatch(const Value& value, bool vectors) {
+  if (std::holds_alternative<double>(value)) return std::nullopt;
+  if (const auto* vector = std::get_if<Vector>(&value))
+    return vectors ? std::nullopt
+                   : std::optional("expects a number, not a vector of " + integer_text(vector->size()) + " values");
+  if (std::holds_alternative<Table>(value)) return "expects a number, not a matrix";
+  const auto* text = std::get_if<std::string>(&value);
+  if (!text) return "expects a number";
+  if (text->empty()) return "expects a number, not an empty text";
+  std::size_t n = std::min<std::size_t>(text->size(), 40);
+  while (n < text->size() && (static_cast<unsigned char>((*text)[n]) & 0xC0) == 0x80) --n;  // whole letters
+  return "expects a number, not the text " + text->substr(0, n) + (n < text->size() ? "…" : "");
 }
 
 std::optional<std::string> vector_value_mismatch(const PortDef& port, const Value& value) {
