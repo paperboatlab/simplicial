@@ -7,6 +7,7 @@ import {
   BlockCard,
   CardSign,
   CompactBlock,
+  type IconDef,
   MatrixCells,
   PortHandle,
   iconValid,
@@ -22,7 +23,7 @@ import { runWord } from "../engine.ts";
 import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
 import { hasOwnParams, toForm } from "./forms.ts";
-import { ConnectorsContext, IconWires, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
+import { ConnectorsContext, IconWires, Latest, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
@@ -35,11 +36,22 @@ const HEAD = 28;
 const nodeEl = (id: string) => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
 const fmt = (v: unknown) => (typeof v === "number" ? formatNumber(v) : v === undefined ? undefined : String(v));
 
+/** Whether the block's drawing says its latest value: a Display's `{live}`. */
+const saysLatest = (icon: IconDef | undefined) =>
+  iconValid(icon) && icon.g.some((shape) => shape.t === "text" && shape.s.includes("{live}"));
+
 export function Block(props: NodeProps<BlockNode>) {
-  return isPortType(props.data.def.type) ? <PortPill {...props} /> : <BlockFace {...props} />;
+  const { data } = props;
+  if (isPortType(data.def.type)) return <PortPill {...props} />;
+  return saysLatest(data.def.view?.icon) ? <LiveFace {...props} /> : <BlockFace {...props} />;
 }
 
-function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
+/** A block that says its latest value: it alone is drawn again with every value of a run. */
+function LiveFace(props: NodeProps<BlockNode>) {
+  return <BlockFace {...props} latest={{ value: useContext(Latest)(props.id) }} />;
+}
+
+function BlockFace({ id, data, selected, latest }: NodeProps<BlockNode> & { latest?: { value: unknown } }) {
   const { updateNodeData, setNodes, getNode } = useReactFlow<BlockNode, Wire>();
   const states = useContext(RunStates);
   const lock = useContext(Lock);
@@ -50,6 +62,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
   const connectors = useContext(ConnectorsContext);
   const iconWires = useContext(IconWires);
   const on = useContext(OnBlocks).has(id);
+  const live = latest ? latest.value : on;
   const [noteOpen, setNoteOpen] = useState(false);
   const [bound, setBound] = useState<string | null>(null); // the param whose binding is shown
   // Ports that follow a param come and go, and all of them move as the block turns or unfolds: they are measured again.
@@ -229,7 +242,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
             ? `Linked to station object ${id}: set its properties on the Station`
             : undefined
       }
-      glyph={<CardSign def={drawn} params={params} live={on} />}
+      glyph={<CardSign def={drawn} params={params} live={live} />}
       ports={ports}
       params={
         def.params.length > 0 &&
@@ -262,7 +275,7 @@ function BlockFace({ id, data, selected }: NodeProps<BlockNode>) {
       card={card}
       connectors={connectors}
       wires={iconWires.count.get(id)}
-      live={on}
+      live={live}
     />
   );
 }

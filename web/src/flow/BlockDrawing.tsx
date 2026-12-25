@@ -4,6 +4,7 @@ import { Icon } from "@paperboatlab/ui";
 import { BlockIcon, Glyph, captionValue, inForm, PlateValue, plateValue } from "@paperboatlab/ui/canvas";
 import { useEffect } from "react";
 import type { BlockDef, ParamValue, PortDef } from "../protocol.ts";
+import { SAMPLE_VALUE } from "./drawn.ts";
 
 const PLATE = { w: 64, h: 56 };
 /** A sign's own box in the plate, as the canvas has it; a kind's icon stands in one too. */
@@ -22,7 +23,7 @@ const valuesOf = (def: BlockDef, params: Record<string, ParamValue> = {}): Recor
 function Sign({ def: given, params }: Drawn) {
   const def = inForm(given, params ?? {});
   const v = def.view;
-  const fill = (t: string) => captionValue(t, valuesOf(def, params));
+  const fill = (t: string) => captionValue(t, { live: SAMPLE_VALUE, ...valuesOf(def, params) });
   return v?.icon ? (
     <BlockIcon icon={v.icon} type={def.type} fill={fill} />
   ) : v?.glyph ? (

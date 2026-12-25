@@ -26,6 +26,7 @@ import {
 } from "@paperboatlab/ui/canvas";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { SAMPLE_VALUE } from "../src/flow/drawn.ts";
 import type { CatalogBlock } from "./toolkitDocs.ts";
 
 /** A theme's colours: `value` is a style value with its tokens (`var(--line)`) replaced by what they are in it. */
@@ -126,7 +127,7 @@ const valueArt = (d: Draw, value: ReturnType<typeof plateValue>) =>
 
 /** The shapes of a block's icon, their colours as values. */
 const iconArt = (d: Draw, icon: IconDef, def: BlockDef, params: Record<string, ParamValue>) =>
-  iconNodes(icon, def.type, (s) => captionValue(s, params))!
+  iconNodes(icon, def.type, (s) => captionValue(s, { live: SAMPLE_VALUE, ...params }))!
     .map(({ tag, attrs, text }) => {
       const a = Object.entries(attrs)
         .filter(([k, v]) => !(k === "stroke-dasharray" && v === "none"))
