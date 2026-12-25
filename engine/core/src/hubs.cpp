@@ -7,9 +7,11 @@
 #include <chrono>
 #include <cstdint>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <mutex>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <system_error>
 #include <vector>
@@ -89,15 +91,41 @@ bool ends_with(const std::string& s, const std::string& tail) {
   return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
 }
 
-// The one named `name` among `list`: the exact `version` first, then the newest; null when none is.
+// When the folder was unpacked from its .pst (unpack_station's stamp); the earliest for any other place.
+fs::file_time_type unpacked_at(const StationInfo& s) {
+  std::error_code ec;
+  const auto at = fs::last_write_time(s.at / ".pst-stamp.json", ec);
+  return ec ? fs::file_time_type::min() : at;
+}
+
+// Which of two stations of one name a name means: the higher version, of one version the one unpacked last.
+bool ahead(const StationInfo& a, const StationInfo& b) {
+  if (newer(a.version, b.version)) return true;
+  return !newer(b.version, a.version) && unpacked_at(a) > unpacked_at(b);
+}
+
+// The one named `name` among `list`: of the exact `version` when one has it, else of all, the one `ahead` of the
+// others; null when none is.
 const StationInfo* pick(const std::vector<StationInfo>& list, const std::string& name, const std::string& version) {
+  const auto asked = [&](const StationInfo& s) { return !version.empty() && s.version == version; };
   const StationInfo* best = nullptr;
   for (const auto& s : list) {
     if (s.name != name) continue;
-    if (!version.empty() && s.version == version) return &s;
-    if (!best || newer(s.version, best->version)) best = &s;
+    if (!best || (asked(s) != asked(*best) ? asked(s) : ahead(s, *best))) best = &s;
   }
   return best;
+}
+
+// The user's stations' folders: the ones with a station.toml.
+std::vector<fs::path> installed_folders() {
+  std::vector<fs::path> dirs;
+  std::error_code ec;
+  if (const fs::path parent = StationManager::user_stations_dir(); !parent.empty() && fs::is_directory(parent, ec)) {
+    for (const auto& d : fs::directory_iterator(parent, ec)) {
+      if (fs::is_regular_file(d.path() / "station.toml", ec)) dirs.push_back(d.path());
+    }
+  }
+  return dirs;
 }
 
 // A hub's stations: its .pst files and its station folders (a folder with a station.toml), hub-relative.
@@ -214,17 +242,36 @@ std::vector<StationInfo> stations(const std::vector<fs::path>& at) {
   return out;
 }
 
+std::vector<StationInfo> installed_named(const std::string& name) {
+  auto out = stations(installed_folders());
+  std::erase_if(out, [&](const StationInfo& s) { return s.name != name; });
+  std::ranges::sort(out, ahead);
+  return out;
+}
+
+fs::path take_installed(const std::string& name) {
+  const auto found = installed_named(name);
+  if (found.empty()) return {};
+  if (found.size() > 1) {
+    std::string others;
+    for (std::size_t i = 1; i < found.size(); ++i) {
+      if (i > 1) others += i + 1 == found.size() ? " and " : ", ";
+      if (found[i].version == found[0].version) others += "an earlier ";
+      others += found[i].version;
+    }
+    static std::set<std::string> said;  // once, though a command asks twice
+    if (said.insert(name).second)
+      std::cerr << name << " " << found[0].version << "; " << others << (found.size() > 2 ? " are" : " is")
+                << " here too\n";
+  }
+  return found[0].at;
+}
+
 Elsewhere elsewhere() {
   Elsewhere out;
-  std::vector<fs::path> dirs;
   std::error_code ec;
   // the user's stations (an example opens where it is, a copy of one lives in the user's folder: paperboat#75)
-  if (const fs::path parent = StationManager::user_stations_dir(); !parent.empty() && fs::is_directory(parent, ec)) {
-    for (const auto& d : fs::directory_iterator(parent, ec)) {
-      if (fs::is_regular_file(d.path() / "station.toml", ec)) dirs.push_back(d.path());
-    }
-  }
-  out.installed = stations(dirs);
+  out.installed = stations(installed_folders());
   for (const auto& r : StationManager::list_running_stations()) {
     // a station records its folder as its cwd (station_dir is the CLI's); "" would read this server's own folder. The
     // built-in scratchpad has none: its cwd is wherever it was started (#92), so it is found as `stop` finds it

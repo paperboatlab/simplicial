@@ -99,23 +99,11 @@ fs::path StationManager::resolve_station_dir(const fs::path& path_or_domain) {
     }
   }
 
-  std::vector<fs::path> candidates = {
-      ub_dir / name,
-      fs::current_path().parent_path() / name,
-  };
-
-  for (const auto& c : candidates) {
+  // The user's installed stations by their station's name (of several, hubs::take_installed's), else the folder so
+  // called.
+  if (const fs::path at = hubs::take_installed(name); !at.empty()) return at;
+  for (const fs::path& c : {ub_dir / name, fs::current_path().parent_path() / name}) {
     if (is_valid_station_dir(c)) return c;
-  }
-
-  // Check matching directory in user_stations_dir with version prefix (e.g. name-0.1.0)
-  std::error_code ec;
-  if (fs::is_directory(ub_dir, ec)) {
-    for (const auto& entry : fs::directory_iterator(ub_dir, ec)) {
-      if (entry.is_directory() && entry.path().filename().string().starts_with(name + "-")) {
-        if (is_valid_station_dir(entry.path())) return entry.path();
-      }
-    }
   }
 
   // An installed toolkit's examples (toolkit_examples): `ocv-01`, `ocv-1` and the full name find the same folder.

@@ -82,6 +82,13 @@ struct StationInfo {
 // (scripts/package_station.py info); one that can't be read is left out.
 std::vector<StationInfo> stations(const std::vector<std::filesystem::path>& at);
 
+// The user's installed stations (the folders a .pst was unpacked into) called `name` by their station.toml, the one a
+// name means first: the highest version, of one version the one unpacked last.
+std::vector<StationInfo> installed_named(const std::string& name);
+// installed_named's first, saying on stderr which was taken when there was a choice ("tank 0.2.0; 0.1.0 is here
+// too"); empty when the name is none of theirs.
+std::filesystem::path take_installed(const std::string& name);
+
 // Where a flow's station may be outside its hub: the installed ones (the user's stations) and the
 // running ones (their `hello` name and port).
 struct Elsewhere {
@@ -105,7 +112,7 @@ nlohmann::json entries(const std::filesystem::path& root, const Elsewhere& outsi
 
 // Finding a flow's station (plans/2026-11-26_12-55_psf_pst_rework.md): the flow's `path` (relative to `psf`, in
 // the hub `root`), the hub, the installed stations, the running ones, by name (the exact version first, then the
-// newest). `root` may be empty (no hub), and `psf` too (by name only). {found: {where: "path" | "workspace" |
+// newest; of one version the one unpacked last). `root` may be empty (no hub), and `psf` too (by name only). {found: {where: "path" | "workspace" |
 // "installed" | "running", path, name, version, sha256?, port?}} or {missing: {name, version?}, looked: [...]}.
 nlohmann::json find(const std::filesystem::path& root, const std::string& psf, const std::string& name,
                     const std::string& version, const Elsewhere& outside);
