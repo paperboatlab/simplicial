@@ -12,6 +12,11 @@ for n in "${names[@]}"; do
   SECONDS=0
   if shots run "$here/$n.scene.toml" > /dev/null; then
     mv "$here/$n-light.webp" "$here/$n-dark.webp" "$here/../docs/shots/"
+    # a scene with a line "# chop-bottom 2" loses those pixel rows: what lies behind the window shows there
+    r=$(sed -n 's/^# chop-bottom \([0-9]*\)$/\1/p' "$here/$n.scene.toml")
+    [ -z "$r" ] || for f in "$here/../docs/shots/$n"-{light,dark}.webp; do
+      magick "$f" -gravity south -chop "0x$r" +repage -define webp:lossless=true "$f.new.webp" && mv "$f.new.webp" "$f"
+    done
     # a scene with a line "# corners 14" is a window cut at its border: clear what lies outside it
     r=$(sed -n 's/^# corners \([0-9]*\)$/\1/p' "$here/$n.scene.toml")
     [ -z "$r" ] || bash "$here/corners.sh" "$r" "$here/../docs/shots/$n-light.webp" "$here/../docs/shots/$n-dark.webp"

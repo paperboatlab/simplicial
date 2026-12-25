@@ -1,6 +1,7 @@
 version = 1
 app = "simplicial"
 name = "simplicial-make-a-package-dialog"
+# corners 14
 
 [shots]
 query = "?open={folder}/flows/motor-speed.psf"

@@ -1,6 +1,7 @@
 version = 1
 app = "simplicial"
 name = "simplicial-add-and-wire-blocks-library"
+# corners 14
 
 [shots]
 query = "?open={folder}/motor-open-loop.psf"

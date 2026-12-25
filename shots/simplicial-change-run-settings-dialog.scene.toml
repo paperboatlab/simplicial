@@ -1,6 +1,7 @@
 version = 1
 app = "simplicial"
 name = "simplicial-change-run-settings-dialog"
+# corners 14
 size = [1440, 1300]
 
 [shots]

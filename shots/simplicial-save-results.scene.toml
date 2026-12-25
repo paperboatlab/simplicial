@@ -1,6 +1,7 @@
 version = 1
 app = "simplicial"
 name = "simplicial-save-results"
+# corners 14
 
 [shots]
 query = "?open={folder}/motor-speed.psf"

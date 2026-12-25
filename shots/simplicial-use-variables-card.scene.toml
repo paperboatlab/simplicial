@@ -8,8 +8,7 @@ size = [1440, 620]
 query = "?open={folder}/tune-live.psf"
 
 [shots.crop]
-on = [{ css = ".react-flow__node[data-id=controller]" }, { help = "simplicial.panel.variables" }]
-pad = 20
+on = { css = "#cropbox" }
 
 [open]
 launch = "simplicial"
@@ -30,6 +29,10 @@ hover = { text = "kp", in = { help = "simplicial.panel.variables" } }
 
 [[step]]
 sleep = 1.5
+
+[[step]]
+# from below the window's bar to under the PID, from left of the PID to the window's edge
+eval = "(()=>{const n=document.querySelector('.react-flow__node[data-id=controller]').getBoundingClientRect(),d=document.createElement('div'),x=n.left-50,y=58;d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:'+x+'px;top:'+y+'px;width:'+(innerWidth-x)+'px;height:'+(innerHeight-y)+'px';document.body.appendChild(d);})()"
 
 [[mark]]
 kind = "number"
@@ -57,5 +60,5 @@ kind = "number"
 n = 4
 on = { css = '.react-flow__node[data-id=controller]' }
 place = "left"
-dx = -6
+dx = -18
 dy = 10

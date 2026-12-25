@@ -10,8 +10,8 @@
       { "id": "target", "type": "square", "pos": [0, -70], "params": { "amplitude": 50, "frequency": 0.25 } },
       { "id": "error", "type": "sum", "pos": [220, 40], "params": { "signs": "+-" } },
       { "id": "controller", "type": "pid", "unfolded": true, "pos": [420, 40], "params": { "kp": { "var": "kp" }, "ki": { "var": "ki" } } },
-      { "id": "motor", "type": "transfer_fn", "pos": [640, 40], "params": { "num": "400", "den": "1 12 20" } },
-      { "id": "speed", "type": "scope", "pos": [900, -62] }
+      { "id": "motor", "type": "transfer_fn", "pos": [760, 40], "params": { "num": "400", "den": "1 12 20" } },
+      { "id": "speed", "type": "scope", "pos": [1010, -62] }
     ],
     "edges": [
       { "from": ["target", "y"], "to": ["error", "a"] },
