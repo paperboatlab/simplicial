@@ -359,6 +359,24 @@
       ]
     },
     {
+      "id": "block.tune",
+      "label": "Tune a PID",
+      "menu": [],
+      "keys": [],
+      "description": "Finds a PID's gains by how fast and how calm its loop should be.",
+      "alias": [
+        "pidTuner",
+        "PID gains",
+        "autotune",
+        "relay test",
+        "controller design",
+        "Ziegler-Nichols"
+      ],
+      "on": [
+        "block"
+      ]
+    },
+    {
       "id": "view.navigator",
       "label": "Navigator",
       "menu": [

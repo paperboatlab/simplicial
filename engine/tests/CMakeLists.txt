@@ -156,6 +156,8 @@ add_executable(paperboat_tests
   toolkit_install_test.cpp
   core_test.cpp
   analysis_test.cpp
+  pid_tuning_test.cpp
+  measuring_test.cpp
   page_test.cpp
   record_test.cpp
   results_test.cpp

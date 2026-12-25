@@ -66,6 +66,9 @@ export const Vars = createContext<{
   hover: string | null;
 }>({ list: [], values: {}, show: () => {}, hints: [], hover: null });
 
+/** Tune a PID (TuneWindow.tsx): the one its window is open for, and opening it or, for that one, closing it. */
+export const Tune = createContext<{ id: string | null; toggle: (id: string) => void }>({ id: null, toggle: () => {} });
+
 /** Actions a group offers, provided by the Flow editor. */
 export const GroupActions = createContext<{
   update: (id: string, change: Partial<GroupData>) => void;

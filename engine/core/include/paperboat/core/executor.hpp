@@ -80,6 +80,8 @@ struct Rate {
   auto operator<=>(const Rate&) const = default;
 };
 
+class Measuring;
+
 class Run {
  public:
   // `cache`: where a run that evaluates once finds the outputs of earlier runs and keeps its
@@ -160,6 +162,10 @@ class Run {
   // Its two halves: what steps itself on the clock, and the continuous states over the step.
   std::optional<std::string> advance_station();
   void advance_states();
+  // After the pass of a clock step: a PID whose plant is being measured (tune.measure) takes its sample.
+  void measure();
+  // Whether this run was for a measuring alone (graph.run's `measure`), and that is over.
+  bool measured() const;
   // Sends samples, the scene's changes and the run's progress; waits to keep real time, at the
   // speed the UI asked for last (#219). The progress goes out when it moved visibly (#258): by a thousandth of the
   // run at least, or to its end; every frame of a run in real time.
@@ -215,6 +221,8 @@ class Run {
   // Takes a changed variables list (#75): each tunable variable's new value reaches the Variable
   // blocks and the number params bound to it, between two steps.
   void tune(const json& list);
+  // tune.measure and tune.stop, as they come with the variables ({"measure": …}, {"measure": null}).
+  void measure_asked(const json& ask);
   // Takes `next` (a variables list) as the run's: formulas follow, bound params change on
   // their blocks. A list the variables refuse is ignored with a warning.
   void apply_variables(const json& next);
@@ -426,6 +434,8 @@ class Run {
   json changed(json patch);
   std::chrono::steady_clock::time_point last_lag_warn_{};
   toolkit::Context ctx_;
+  std::shared_ptr<Measuring> measuring_;  // measuring.hpp
+  bool only_measures_ = false;  // the run goes on past its duration, until it has measured
   json graph_given_;  // as the UI sent it, references and all (to resolve again when a variable is tuned)
   json station_given_;
   json variables_given_;  // the variables list now: the run's own, with each tunable one's latest value

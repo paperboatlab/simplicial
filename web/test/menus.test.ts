@@ -38,7 +38,7 @@ test("every command sits in a menu of the bar, but the keys-only ones; ids and c
   const menus = new Set(MENUS.map((m) => m.id));
   assert.deepEqual(
     cs.filter((c) => !menus.has(c.menu)).map((c) => c.id),
-    ["block.comment", "block.bypass", "block.subsystem", "block.frame", "view.next"],
+    ["block.comment", "block.bypass", "block.subsystem", "block.frame", "block.tune", "view.next"],
   );
   assert.equal(new Set(cs.map((c) => c.id)).size, cs.length);
   const chords = cs.filter((c) => c.chord).map((c) => JSON.stringify(c.chord));

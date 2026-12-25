@@ -108,7 +108,7 @@ export async function setValue(p: Page, id: string, value: string) {
   await p.keyboard.press("Escape");
 }
 
-export async function servers(t: TestContext, seed: StationFlow) {
+export async function servers(t: TestContext, seed: StationFlow, more: NodeJS.ProcessEnv = {}) {
   const tmp = tempDir("live");
   const folder = path.join(tmp, "one"),
     other = path.join(tmp, "two");
@@ -143,7 +143,7 @@ echo '${JSON.stringify([
   const server = spawnServer(web, folder, env);
   const kids = [
     server,
-    spawnStation(station, folder, env),
+    spawnStation(station, folder, { ...env, ...more }),
     spawnServer(second, other, testEnv(path.join(tmp, "separate"), { PAPERBOAT_BIN: cli })),
   ];
   t.after(() => stopAll(kids).then(() => removeTemp(tmp)));
@@ -191,8 +191,8 @@ export async function run(p: Page) {
   }
 }
 
-export async function windows(t: TestContext, seed: StationFlow) {
-  const running = await servers(t, seed);
+export async function windows(t: TestContext, seed: StationFlow, station: NodeJS.ProcessEnv = {}) {
+  const running = await servers(t, seed, station);
   const [bin, args] = browser()!;
   const chrome = await chromium.launch({ executablePath: bin, args });
   t.after(() => chrome.close());
