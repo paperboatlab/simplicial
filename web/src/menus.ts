@@ -34,7 +34,6 @@ export const GROUP_TITLES: Record<string, string> = { theme: "Theme" };
 /** The panes each mode can hide, in screen order. */
 export const PANES: Record<Mode, Pane[]> = { navigator: ["r"], commander: ["bd", "r"], lookout: ["st", "fl", "r"] };
 export const NO_STATION = "This station has no Station page";
-const LATER = "Not in v0.1 yet";
 const NOTHING = "Select blocks on the Flow first";
 export const RUNNING = "A run is in progress";
 
@@ -120,17 +119,6 @@ export type Do = {
   placePss: () => void;
   block: (act: BlockAct) => void;
 };
-
-const later = (id: string, label: string, menu: string, group: string, shortcut?: string): Command => ({
-  id,
-  label,
-  menu,
-  group,
-  shortcut,
-  enabled: false,
-  why: LATER,
-  run: () => {},
-});
 
 /**
  * The File menu as the kit's `fileMenu` makes it (the same items in every app), as Simplicial runs it: while a run is in
@@ -220,7 +208,6 @@ export function registry(v: View, a: Do): Command[] {
     },
     edit("edit.paste", "Paste", "clip", "Ctrl V", v.flow.paste, "Nothing copied yet", a.paste),
     { id: "edit.all", label: "Select all", menu: "edit", group: "clip", shortcut: "Ctrl A", run: a.all },
-    later("edit.find", "Find…", "edit", "find", "Ctrl F"),
     {
       id: "edit.placePss",
       label: "Place a subsystem file…",
@@ -412,7 +399,6 @@ export function registry(v: View, a: Do): Command[] {
       icon: "a-runtimes",
       run: a.runtimes,
     },
-    later("run.export", "Export station…", "run", "station"),
 
     // F1 is the window's own key (docs.ts f1Key): the page of the panel or dialog with the focus, else the docs
     { id: "help.docs", label: "Docs", menu: "help", group: "docs", shortcut: "F1", keyDoes: F1_DOES, run: a.docs },
