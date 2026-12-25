@@ -427,10 +427,10 @@ void load_variables(const json& doc, Catalog& catalog) {
         throw DescriptorError(at + (name.empty() ? "" : " (" + name + ")") + ": nothing draws \"" + key +
                               "\", take the line out");
       }
-    only_fields(v,
-                {"name", "type", "value", "expr", "unit", "min", "max", "step", "whole", "options", "note", "group",
-                 "tunable"},
-                at);
+    only_fields(
+        v,
+        {"name", "type", "value", "expr", "unit", "min", "max", "step", "whole", "options", "note", "group", "tunable"},
+        at);
     if (!v.contains("type")) {
       const json& value = v.value("value", json());
       v["type"] = v.contains("expr") || value.is_number() ? "number" : value.is_boolean() ? "boolean" : "text";
