@@ -56,7 +56,8 @@ If the window closed without asking, after a crash or a power cut for example, y
 | Saving downloads a file, and opening asks for a path | You use Simplicial in a browser tab, which can't show the computer's folders. Open a hub, or use the Paperboat window. |
 | {kbd}`Ctrl N` and {kbd}`Ctrl W` open and close browser tabs | In a browser tab these keys belong to the browser. Use the **File** menu. |
 | *A file is written only in the folder or hub this window has open* | The window has moved to another folder. Open the flow's folder with {menu}`File > Open folder…`, then save again. |
-| *This flow changed on disk. Save a copy or reopen it.* | The flow is in a hub, and another window or program has written the file since you opened it. Keep your version under another name with {kbd}`Ctrl Shift S`, or open the file again to have the other one. To work on it from both sides, [[guides/share/edit-a-flow-together\|edit it live]]. |
+| *This flow changed on disk. Save a copy or reopen it.* | Another window or program has written the file since you opened it, and Simplicial doesn't save over that. Keep your version under another name with {kbd}`Ctrl Shift S`, or open the file again to have the other one. In a hub, two windows can also [[guides/share/edit-a-flow-together\|edit the flow live]]. |
+| *This flow is being edited live. Save a copy, or open it again without saving and choose Edit live.* | Another window has the flow open with **Edit live**, and what is changed there goes into the file at once. Keep your version under another name with {kbd}`Ctrl Shift S`, or [[guides/share/edit-a-flow-together#troubleshooting\|join the others]]. |
 
 ## See also
 

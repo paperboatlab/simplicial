@@ -40,7 +40,9 @@ An object of your own station can look like the real thing: the scene draws part
 
 ## Stations without objects
 
-The *scratchpad*, the station that every new flow starts on, simulates nothing, so its Station page is empty. Some other stations draw their scene in their own code. You can watch it like any other, but you can't click its parts, and **Graph** says *No station objects: this station draws its scene from code*.
+The *scratchpad*, the station that every new flow starts on, simulates nothing and has no Station page: **Station** at the left edge is grey. A [[guides/stations/create-a-station|station of your own]] has the page from the start. Until you give it objects, its **Graph** says *This station has no objects*.
+
+Some stations draw their scene in their own code. You can watch it like any other, but you can't click its parts, and **Graph** says *No station objects: this station draws its scene from code*.
 
 ## Troubleshooting
 

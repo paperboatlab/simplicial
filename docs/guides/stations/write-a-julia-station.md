@@ -176,7 +176,7 @@ A package belongs to your computer, not to the station. Whoever gets the station
 
 ## Find a mistake
 
-When the code fails, the run stops. The Console names the block and the reason, for example *valve: KeyError: key "openning" not found*, and the terminal the file and the line, such as `station.jl:41`. When a bracket or an `end` is missing, the station doesn't start, and the terminal shows the place:
+When the code fails, the run stops. The Console names the block and the reason, with the file and the line: *valve: KeyError: key "openning" not found (station.jl, line 7)*. When a bracket or an `end` is missing, the station doesn't start, and the terminal shows the place:
 
 ```text
 [tank] error: ParseError:
@@ -213,10 +213,9 @@ When the code fails, the run stops. The Console names the block and the reason, 
 | *no method matching … Valve(; maxflow)* | The definition and the struct spell a parameter differently. |
 | *outputs must be a dict of port: value* | `step` returned a number. Return `Dict("flow" => …)`. |
 | *type must be array, but is number* | `derivatives` returned a number. Return a vector, also for one state. |
-| *valve gives "flwo", an output that its definition doesn't have (flow?)* | `step` returns a name that isn't among the outputs. The word in brackets is the nearest one. |
-| The level stays 0 | `read` returns a name that isn't among the outputs of the tank's block. Compare the spelling. |
+| *valve gives "flwo", an output that its definition doesn't have (flow?)* | `step` returns a name that isn't among the outputs. For an object, such as the tank, it is `read`. The word in brackets is the nearest one. |
 | *Package … not found in current path* | Add the package with `paperboat addon add`. `Pkg.add` doesn't reach the station. |
-| *`include` not defined* | Your Paperboat is older than your Simplicial. [Update it](pb:paperboat/guides/install/update). |
+| *`include` not defined*, or a failure without its file and line | Your Paperboat is older than your Simplicial. [Update it](pb:paperboat/guides/install/update). |
 | *Read-only file system* | The code can read the files of the station's folder, and write none. |
 | The text of `println` doesn't appear | It goes to the log of the runtime. Use `PaperboatRuntime.log`. |
 

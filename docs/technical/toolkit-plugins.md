@@ -55,7 +55,7 @@ Simplicial finds `toolkit.toml` at the top of the folder or in `engine/toolkit/l
 
 If the folder has another name than the toolkit, give the name with `--name labblocks`.
 
-`paperboat toolkit install` does the same without a name, for a folder that has `toolkit.toml` at its top, or for the address of a Git repository: [[guides/run/install-toolkits#install-one-from-a-folder-or-a-repository|Install one from a folder or a repository]].
+`paperboat toolkit install` does the same without a name, for the folder of a toolkit or for the address of its Git repository: [[guides/run/install-toolkits#install-one-from-a-folder-or-a-repository|Install one from a folder or a repository]].
 
 ## Make a WebAssembly plugin
 
