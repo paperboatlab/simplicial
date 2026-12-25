@@ -5,19 +5,36 @@
 // window opens and nothing is loaded from elsewhere (window.open is a stand-in that writes down where it was sent).
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { test } from "node:test";
+import { chromium } from "playwright-core";
 import helpIds from "../../docs/export/help-ids.json" with { type: "json" };
-import { missing, ROOT, startApp, tempDir, testEnv } from "./harness.ts";
-import { shortcutModifier } from "./shortcuts.ts";
+import {
+  browser,
+  missing,
+  port,
+  removeTemp,
+  ROOT,
+  spawnServer,
+  startApp,
+  stopAll,
+  tempDir,
+  testEnv,
+  waitForServer,
+} from "./harness.ts";
+import { shortcut, shortcutModifier } from "./shortcuts.ts";
 import { skip as noSolver, SOLVER } from "./solverStation.ts";
 
 const HELP = path.join(ROOT, "web/dist/docs/reader/help.json");
+const CONTENTS = path.join(ROOT, "web/dist/docs/reader/contents.json");
 /** Where the docs window stands for a help id: the page and heading the build's export gives it. */
 const place = (id: string) => {
   const [page, heading] = (JSON.parse(fs.readFileSync(HELP, "utf8")).help[id] as string).split("#");
   return `/docs/${page}.html${heading ? `#${heading}` : ""}`;
 };
+/** The docs' first page, where a window opened with nothing focused starts: the docs name it (docs/.paperboat/reader.toml). */
+const first = () => `/docs/${JSON.parse(fs.readFileSync(CONTENTS, "utf8")).contents.root.id}.html`;
 /** Where the open docs window stands, its page loaded and dressed; "" while it is closed or loading. */
 const AT = `(() => { const w = document.querySelector(".pb-docs-window"), f = w?.querySelector(".pb-docs-frame");
   if (!w || w.classList.contains("closed") || !f?.contentDocument?.getElementById("pb-app-look")) return "";
@@ -84,7 +101,7 @@ test("F1: the docs window at the focused panel or dialog's page; Learn more on a
     await key("2", "Digit2", 50, 1);
     await until("the Flow page", `!document.querySelector(".pg-flow")?.inert`);
     // nothing focused: the docs, on their first page the first time
-    await f1("null", "/docs/index.html");
+    await f1("null", first());
     for (const id of ["simplicial.panel.flow", "simplicial.panel.variables"]) {
       assert.ok(await run<boolean>(`!!${inside(id)}`), `${id} has something to focus`);
       await f1(inside(id), place(id));
@@ -292,5 +309,105 @@ test("F1 on a block: its page, when the docs of this version have one", {
     assert.deepEqual(page.errors, []);
   } finally {
     await app.stop();
+  }
+});
+
+// A guest of a shared hub has the page under the share's address, and its docs beside it there: none of them is asked for
+// above it. The gateway is a stand-in: it takes the share's address off and says who asks, as Paperboat's does.
+test("F1 for a guest of a shared hub: the docs come from under the share's address", {
+  skip: missing || (fs.existsSync(HELP) ? false : "no docs in the page build"),
+  timeout: 90_000,
+}, async () => {
+  const tmp = tempDir("f1-guest"),
+    folder = path.join(tmp, "hub"),
+    cli = path.join(tmp, "paperboat"),
+    base = "/h/one/simplicial",
+    token = "x".repeat(48);
+  fs.mkdirSync(folder);
+  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh\ncase "$*" in\n"hub list --json") echo '${hubs}';;\n"settings --json") echo '{}';;\n"app list") echo '[]';;\n*) exit 1;;\nesac\n`,
+    { mode: 0o755 },
+  );
+  const web = await port(),
+    shared = await port(),
+    env = testEnv(tmp, { PAPERBOAT_BIN: cli, PAPERBOAT_GATEWAY_TOKEN: token });
+  const kids = [spawnServer(web, folder, env)];
+  const outside: string[] = [],
+    refused: string[] = [];
+  const share = http.createServer((asked, answer) => {
+    const url = asked.url ?? "/";
+    if (!url.startsWith(`${base}/`)) {
+      outside.push(url);
+      return void answer.writeHead(404).end();
+    }
+    const headers = {
+      ...asked.headers,
+      "x-paperboat-gateway": token,
+      "x-paperboat-base": base,
+      "x-paperboat-hub-id": "one",
+      "x-paperboat-hub-name": "Shared hub",
+      "x-paperboat-session-id": "f1-guest",
+      "x-paperboat-person-id": "f1-guest",
+      "x-paperboat-person-name": "Test guest",
+    };
+    const on = http.request(
+      { host: "127.0.0.1", port: web, method: asked.method, path: url.slice(base.length), headers },
+      (got) => {
+        if (url.startsWith(`${base}/docs/`) && got.statusCode !== 200) refused.push(`${got.statusCode} ${url}`);
+        answer.writeHead(got.statusCode ?? 502, got.headers);
+        got.pipe(answer);
+      },
+    );
+    on.on("error", () => answer.writeHead(502).end());
+    asked.pipe(on);
+  });
+  let chrome: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  try {
+    await new Promise<void>((done) => share.listen(shared, "127.0.0.1", done));
+    await waitForServer(web);
+    const [bin, args] = browser()!;
+    chrome = await chromium.launch({ executablePath: bin, args });
+    const page = await chrome.newPage({ viewport: { width: 1400, height: 900 } });
+    await page.goto(`http://127.0.0.1:${shared}${base}/`);
+    await page.locator('html[data-guest="1"] .menubar').waitFor();
+    await page.keyboard.press("F1");
+    const docs = page.frameLocator(".pb-docs-frame");
+    await docs.getByRole("heading", { level: 1 }).waitFor();
+    /** Where the docs window stands, from the server's own address. */
+    const at = () =>
+      page.evaluate(() => {
+        const { pathname, hash } = document.querySelector<HTMLIFrameElement>(".pb-docs-frame")!.contentWindow!.location;
+        return pathname + hash;
+      });
+    assert.equal(await at(), `${base}${first()}`);
+    // on from there: a link in the page, then a dialog's own page
+    await docs.locator('a[href$="tutorials/index.html"]:visible').first().click();
+    await docs.getByRole("heading", { level: 1, name: "Tutorials and examples" }).waitFor();
+    assert.equal(await at(), `${base}/docs/tutorials/index.html`);
+    await docs.locator("#pb-app-look").waitFor({ state: "attached" }); // loaded: its keys are heard
+    await page.keyboard.press("F1"); // from the window: closed
+    await page.locator(".pb-docs-window.closed").waitFor({ state: "attached" });
+    await page.keyboard.press(shortcut(","));
+    await page.locator('[data-help="simplicial.dialog.settings"] button:enabled').first().focus();
+    await page.keyboard.press("F1");
+    const settings = `${base}${place("simplicial.dialog.settings")}`;
+    await page.waitForFunction((where) => {
+      const now = document.querySelector<HTMLIFrameElement>(".pb-docs-frame")?.contentWindow?.location;
+      return now && now.pathname + now.hash === where;
+    }, settings);
+    assert.deepEqual(refused, [], "every file of the docs is there");
+    assert.deepEqual(
+      outside.filter((url) => url.includes("/docs/")),
+      [],
+      "none of the docs is asked for above the share's address",
+    );
+  } finally {
+    await chrome?.close();
+    share.closeAllConnections();
+    share.close();
+    await stopAll(kids);
+    removeTemp(tmp);
   }
 });

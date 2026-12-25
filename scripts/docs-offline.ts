@@ -31,12 +31,14 @@ const ABSOLUTE = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i; // http://, https://, //host
 // what Malachite 0.7.0's export still sends to paperboatlab.org (a gap, listed for malachite; not a regression):
 // the kit's messages (kit.msg.*) are the platform guide's, and their help/<id>.html go on to it
 const KNOWN_REDIRECT = /^help\/kit\.msg\.[^/]+\.html$/;
-// absolute addresses reader.js holds that it never loads: SVG and XML namespaces, React's error text, and the base of
-// a pb: link into another guide (a link, opened in the browser; also in a message's example)
+// absolute addresses reader.js holds that it never loads: SVG and XML namespaces, React's error text, the base of
+// a pb: link into another guide (a link, opened in the browser; also in a message's example), and the base an app's
+// mark in the search is found from (a guide's search has no apps)
 const SCRIPT_TEXT = [
   /^http:\/\/www\.w3\.org\//,
   /^https:\/\/react\.dev\/errors\//,
   /^https:\/\/paperboatlab\.org\/docs\//,
+  /^http:\/\/127\.0\.0\.1\/$/,
 ];
 
 // --- 1. the files ---------------------------------------------------------------------------------------------------
