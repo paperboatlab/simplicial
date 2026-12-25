@@ -36,6 +36,13 @@ export const PANES: Record<Mode, Pane[]> = { navigator: ["r"], commander: ["bd",
 export const NO_STATION = "This station has no Station page";
 const NOTHING = "Select blocks on the Flow first";
 export const RUNNING = "A run is in progress";
+/** Why Undo and Redo do nothing, "" when they work: they know the Flow's changes only, so they wait for it to be in
+ *  view. */
+export const undoWaits = ({ flowInView, mode, page }: Pick<View, "flowInView" | "mode" | "page">) => {
+  if (flowInView) return "";
+  const why = "Undo takes back changes on the Flow. Show it first.";
+  return mode === "navigator" && page === "station" ? `${why} What you change on a station can't be undone.` : why;
+};
 
 /** What is done to the picked blocks: by key and in the dialog over them, and by name in Ctrl K. */
 export type BlockAct = "comment" | "bypass" | "subsystem" | "frame";
@@ -46,6 +53,8 @@ export type View = {
   /** The station has a Station page (hello.station.visible). */
   station: boolean;
   hidden: (p: Pane) => boolean;
+  /** The Flow is on the screen: not behind another page, nor folded away. */
+  flowInView: boolean;
   /** Focus mode is on (the kit's useFocusMode): every drawer of every view mode collapsed. */
   focus: boolean;
   console: boolean;
@@ -173,8 +182,10 @@ export function registry(v: View, a: Do): Command[] {
   });
   const undoes = (what: "undo" | "redo", label: string, shortcut: string, run: () => void): Command => {
     const flows = edit(`edit.${what}`, label, "undo", shortcut, v.flow[what], `Nothing to ${what}`, run);
-    if (!v.files) return flows;
-    return { ...flows, label: v.files[what] || label, enabled: !!v.files[what], why: `Nothing to ${what} in Files` };
+    if (v.files)
+      return { ...flows, label: v.files[what] || label, enabled: !!v.files[what], why: `Nothing to ${what} in Files` };
+    const waits = undoWaits(v);
+    return waits ? { ...flows, enabled: false, why: waits } : flows;
   };
   const drawer = (p: Pane, label: string, shortcut?: string, chord?: Command["chord"]): Command => ({
     id: `view.${p}`,
