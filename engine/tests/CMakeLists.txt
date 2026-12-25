@@ -8,13 +8,17 @@ add_compile_definitions(PAPERBOAT_ALLOW_VALUES_BLOCKS)
 if(NOT WIN32)  # Windows builds its own few below
 add_executable(paperboat_core_tests
   solve_test.cpp
+  limited_integrator_test.cpp
   interactive_test.cpp
   own_solver_test.cpp
   sample_once_test.cpp
+  sample_offset_test.cpp
+  forward_integrator_test.cpp
   step_test.cpp
   station_test.cpp
   moved_blocks_test.cpp
   events_test.cpp
+  monitor_test.cpp
   variables_test.cpp
   connection_test.cpp
   block_wires_test.cpp
@@ -22,6 +26,7 @@ add_executable(paperboat_core_tests
   math_signal_test.cpp
   matrix_test.cpp
   vector_test.cpp
+  vector_states_test.cpp
   run_steps_test.cpp
   step_end_test.cpp
   model_outputs_test.cpp
@@ -37,6 +42,7 @@ add_executable(paperboat_core_tests
   outputs_shape_test.cpp
   numeric_block_test.cpp
   numeric_model_test.cpp
+  number_input_test.cpp
   every_block_test.cpp
   pid_flows_test.cpp
   pid_external_gains_test.cpp
@@ -167,6 +173,7 @@ add_executable(paperboat_tests
   examples_test.cpp
   remote_test.cpp
   server_test.cpp
+  mesh_files_test.cpp
   shared_station_test.cpp
   shared_runs_test.cpp
   local_only_test.cpp

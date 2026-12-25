@@ -10,6 +10,7 @@ import {
   sharedStationChoices,
   stationPortOf,
   toAddress,
+  withOwnVersion,
 } from "../src/stations.ts";
 
 test("a typed address becomes a station's ws:// address", () => {
@@ -26,6 +27,21 @@ test("station ports come from the right desktop or hub-scoped address", () => {
   assert.equal(stationPortOf("/h/current/simplicial/ws/station/51303", true), 51303);
   assert.equal(stationPortOf("ws://localhost:51302", true), 0);
   assert.equal(stationPortOf("/h/current/simplicial/ws/station/70000", true), 0);
+});
+
+test("a station's version is its own, never that of the Simplicial that serves it", () => {
+  const running = [
+    { engine: "furuta", port: 51302, version: "2.1.0" },
+    { engine: "scratchpad", port: 51301 },
+  ];
+  const said = (port: number, name: string) => ({ url: `ws://localhost:${port}`, name, version: "0.14.1" });
+  assert.deepEqual(withOwnVersion(said(51302, "furuta"), running), { ...said(51302, "furuta"), version: "2.1.0" });
+  assert.equal(withOwnVersion(said(51301, "scratchpad"), running).version, "0.14.1", "the scratchpad is Simplicial's");
+  // one whose folder isn't known here: no version rather than another's
+  assert.equal("version" in withOwnVersion(said(51303, "crane"), running), false);
+  const away = { url: "ws://lab-pc:51302", name: "furuta", version: "0.14.1" };
+  assert.equal("version" in withOwnVersion(away, running), false);
+  assert.equal("version" in withOwnVersion(said(51302, "furuta"), null), false);
 });
 
 test("an unavailable shared catalogue keeps only a hello-confirmed hub scratchpad", () => {

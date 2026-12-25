@@ -111,7 +111,7 @@ test("a run length: seconds, or ∞ / inf for a run until cancelled", async () =
   assert.equal(parseLength("∞"), 0);
   assert.equal(parseLength(" Inf "), 0);
   assert.equal(parseLength("infinity"), 0);
-  assert.equal(parseLength("0"), 0);
+  assert.equal(parseLength("0"), undefined, "0 is no length: no end is ∞");
   assert.equal(parseLength("12.5"), 12.5);
   assert.equal(parseLength("-1"), undefined);
   assert.equal(parseLength(""), undefined);

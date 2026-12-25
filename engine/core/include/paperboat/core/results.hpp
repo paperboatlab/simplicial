@@ -18,8 +18,10 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -64,6 +66,12 @@ std::optional<std::filesystem::path> results_target_from_env();
 // station host), else this program (a station's own process).
 std::filesystem::path station_module_path();
 
+// The types of a catalog's blocks and objects ({blocks, objects}, as the page's hello has it), by their toolkit.
+using ToolkitTypes = std::map<std::string, std::set<std::string>, std::less<>>;
+ToolkitTypes toolkit_types(const json& catalog);
+// The toolkits that a run of `graph` on `station` takes a block or an object of.
+std::set<std::string> toolkits_used(const ToolkitTypes& types, const json& graph, const json& station);
+
 // What a run's results start from: what the run was given, and what made it.
 struct ResultsStart {
   std::string run = {};                    // its id, run-1
@@ -76,6 +84,7 @@ struct ResultsStart {
   json variables = json::array();     // the variables it runs with
   json settings = json::object();     // its settings, the defaults written out (settings_json)
   json toolkits = json::array();      // toolkits_json's list, as hello's toolkits; [] when not listed
+  std::set<std::string> uses = {};    // those of them its blocks and objects come from (toolkits_used)
   std::filesystem::path toolkit_root = {};  // the repository root the toolkits are under (toolkit::toolkit_dir)
   std::filesystem::path module = {};        // the station's module, hashed in [[component]]; "": none
   bool guaranteed = false;  // computed by a station module, nothing live fed it: the bit-identity guarantee

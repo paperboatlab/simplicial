@@ -27,6 +27,8 @@ SCHEMA = json.loads((Path(__file__).parent / "schema" / "paperboat-0.schema.json
 TO_UI = Validator({**SCHEMA, "$ref": "#/$defs/toUI"})
 TO_BACKEND = Validator({**SCHEMA, "$ref": "#/$defs/toStation"})
 
+RUN_LIMIT = 60.0  # s, for one run at full speed: `simplicial check` gives this whole test 2 minutes
+
 def check(cond: bool, what: str) -> None:
     if not cond:
         print(f"FAIL: {what}")
@@ -40,7 +42,17 @@ def conforms(validator: Validator, msg: dict, way: str) -> None:
 
 
 async def recv(ws: ClientConnection) -> dict:
-    msg = json.loads(await asyncio.wait_for(ws.recv(), timeout=20))
+    try:
+        data = await asyncio.wait_for(ws.recv(), timeout=20)
+    except asyncio.TimeoutError:
+        check(False, "the station said nothing for 20 s")
+    if isinstance(data, bytes):  # a piece of a file: its message, and how many bytes came with it
+        head = 4 + int.from_bytes(data[:4], "little")
+        msg = json.loads(data[4:head])
+        check(msg.get("type") == "file" and "error" not in msg, f"a binary message that is no piece of a file: {msg}")
+        conforms(TO_UI, msg, "station sent")
+        return {**msg, "bytes": len(data) - head}
+    msg = json.loads(data)
     conforms(TO_UI, msg, "station sent")
     return msg
 
@@ -104,6 +116,8 @@ async def handshake(ws: ClientConnection) -> dict[str, dict]:
 
 async def run_until_finished(ws: ClientConnection, graph: dict, cancel_after: float | None = None,
                              settings: dict | None = None, check_schema: bool = True) -> list[dict]:
+    """A run's messages, up to its run.finished. One that isn't to be cancelled goes at full speed."""
+    began = asyncio.get_running_loop().time()
     await send(ws, {"type": "graph.run", "graph": graph, **({"settings": settings} if settings else {})}, check_schema)
     cancelling = None
     if cancel_after is not None:
@@ -117,10 +131,37 @@ async def run_until_finished(ws: ClientConnection, graph: dict, cancel_after: fl
         msgs.append(msg)
         if msg["type"] == "run.finished":
             break
+        # one with a Switch, a Key or a tunable variable goes at the clock's speed until it is told otherwise
+        if msg["type"] == "run.started" and cancel_after is None:
+            await send(ws, {"type": "run.speed", "speed": 0})
+        if asyncio.get_running_loop().time() - began > RUN_LIMIT:
+            at = max((m["fraction"] for m in msgs if m["type"] == "run.progress"), default=0)
+            check(False, f"a run at full speed didn't end in {RUN_LIMIT:g} s: it was at {at:.0%} of its length. "
+                         f"Its blocks: {', '.join(n['id'] for n in graph['nodes'][:8])}")
     if cancelling:  # a run over before its cancel: the cancel isn't sent, or it would end the next run (#598)
         cancelling.cancel()
         await asyncio.gather(cancelling, return_exceptions=True)
     return msgs
+
+
+async def mesh_files(ws: ClientConnection, hello: dict, messages: list[dict]) -> None:
+    """The file of every mesh in these scenes is in the station's folder, and comes whole."""
+    named = {e["src"]: e["id"] for m in messages if m["type"] in ("scene", "scene.patch")
+             for e in m["entities"] if "src" in e and e.get("shape", "mesh") == "mesh"}
+    named = {name: mesh for name, mesh in named.items() if not name.startswith(("data:", "http:", "https:"))}
+    check(not named or hello.get("files", False),
+          f"the meshes of this station are in files ({', '.join(named)}), and what runs it can't send them: update Paperboat")
+    for name, mesh in named.items():
+        at, size = 0, 1
+        while at < size:
+            await send(ws, {"type": "file.get", "name": name, "at": at})
+            while (msg := await recv(ws))["type"] != "file":
+                pass
+            check("error" not in msg, f"the file of the mesh {mesh}, {name}: {msg.get('error')}")
+            check(msg["name"] == name and msg["at"] == at and msg["bytes"] > 0, f"the mesh {mesh}: a wrong piece of {name}: {msg}")
+            at, size = at + msg["bytes"], msg["size"]
+    if named:
+        print(f"ok  mesh files: {', '.join(named)}")
 
 
 async def main() -> None:
@@ -153,6 +194,8 @@ async def main() -> None:
         print(f"ok  handshake: {hello['engine']}, {len(blocks)} blocks, {len(scene['entities'])} entities, "
               f"starter graph of {len(starter['nodes'])} nodes")
 
+        await mesh_files(ws, hello, [scene])
+
         if catalog.get("objects"):
             station = first.get("station.load", {"type": "missing"})
             check(station["type"] == "station.load", "station.load before graph.load (catalog has objects)")
@@ -164,11 +207,12 @@ async def main() -> None:
         if empty:
             print("--  starter graph is empty: starter run and cancel skipped")
         else:
-            await starter_and_cancel(ws, starter, monitors, hello["run"].get("duration", 10.0))
+            msgs = await starter_and_cancel(ws, starter, monitors, hello["run"].get("duration", 10.0))
+            await mesh_files(ws, hello, msgs)
 
         # An algebraic loop is solved, or (a block with state in it, no single solution)
         # fails naming one of its blocks; either way the run ends.
-        msgs = await run_until_finished(ws, cycle_graph(catalog["blocks"]))
+        msgs = await run_until_finished(ws, cycle_graph(catalog["blocks"]), settings={"duration": 0.5, "speed": 0})
         status = msgs[-1]["status"]
         check(status in ("done", "failed"), f"cycle run status {status}")
         if status == "failed":
@@ -188,11 +232,12 @@ async def main() -> None:
     print("PASS")
 
 
-async def starter_and_cancel(ws: ClientConnection, starter: dict, monitors: set[str], duration: float = 10.0) -> None:
-    """Run the starter graph to the end, then again with a cancel."""
+async def starter_and_cancel(ws: ClientConnection, starter: dict, monitors: set[str],
+                             duration: float = 10.0) -> list[dict]:
+    """Run the starter graph to the end, then again with a cancel. Returns the first run's messages."""
     infinite = duration <= 0
     run_settings = {"duration": 0.5, "speed": 0} if infinite else None
-    msgs = await run_until_finished(ws, starter, settings=run_settings)
+    msgs = first = await run_until_finished(ws, starter, settings=run_settings)
     # Samples come one per message, or several in one `signals` batch when they come faster than every 30 ms.
     samples = [s for m in msgs for s in (m["list"] if m["type"] == "signals" else [m] if m["type"] == "signal" else [])]
     signals = [s for s in samples if s["node"] in monitors]
@@ -219,14 +264,16 @@ async def starter_and_cancel(ws: ClientConnection, starter: dict, monitors: set[
     msgs = await run_until_finished(ws, starter, settings={"dt": 0}, check_schema=False)
     check(msgs[-1]["status"] == "failed", "a run with dt = 0 did not fail")
     print("ok  run settings")
+    return first
 
 
 class FakeStation:
     """A healthy station, as a WebSocket to it: a run whose settings ask for 0.1 s takes 0.8 s, so a cancel meant for the
-    run before it would end it; the run before that one takes `cancelled_run` s; the rest end at once."""
+    run before it would end it; the run before that one takes `cancelled_run` s; the first one `paced` s, until it is
+    asked for full speed (`stuck`: even then); the rest end at once."""
 
-    def __init__(self, cancelled_run: float):
-        self.cancelled_run, self.runs, self.cancels = cancelled_run, 0, 0
+    def __init__(self, cancelled_run: float, paced: float = 0, stuck: bool = False):
+        self.cancelled_run, self.paced, self.stuck, self.runs, self.cancels = cancelled_run, paced, stuck, 0, 0
         self.sent: asyncio.Queue[str] = asyncio.Queue()
         self.stop: asyncio.Event | None = None  # the run under way's
         self.running: asyncio.Task | None = None
@@ -239,22 +286,26 @@ class FakeStation:
         if msg["type"] == "graph.run":
             self.runs += 1
             settings = msg.get("settings", {})
-            seconds = self.cancelled_run if self.runs == 2 else 0.8 if settings.get("duration") == 0.1 else 0
+            seconds = (self.paced if self.runs == 1 else self.cancelled_run if self.runs == 2
+                       else 0.8 if settings.get("duration") == 0.1 else 0)
             self.running = asyncio.create_task(self.run(f"run-{self.runs}", seconds, "failed" if settings.get("dt") == 0 else "done"))
+        elif msg["type"] == "run.speed" and self.runs == 1 and self.stop and not self.stuck:
+            self.full_speed = True
+            self.stop.set()
         elif msg["type"] == "run.cancel":
             self.cancels += 1
             if self.stop:
                 self.stop.set()
 
     async def run(self, run: str, seconds: float, status: str) -> None:
-        self.stop = asyncio.Event()
+        self.stop, self.full_speed = asyncio.Event(), False
         for msg in ({"type": "run.started", "run": run}, {"type": "signal", "node": "scope", "t": 0, "v": 1},
                     {"type": "scene.patch", "entities": []}, {"type": "run.progress", "run": run, "fraction": 1}):
             self.sent.put_nowait(json.dumps(msg))
         if seconds:
             try:
                 await asyncio.wait_for(self.stop.wait(), seconds)
-                status = "cancelled"
+                status = status if self.full_speed else "cancelled"
             except asyncio.TimeoutError:
                 pass
         self.stop = None
@@ -283,6 +334,19 @@ async def self_test() -> None:
     going = FakeStation(5)
     await starter_and_cancel(going, starter, {"scope"})
     check(going.cancels == 1, f"a run under way was cancelled {going.cancels} times")
+    # a starter that goes at the clock's speed (a Switch, a tunable variable) is asked for full speed: not waited for
+    paced = FakeStation(0, paced=15)
+    began = asyncio.get_running_loop().time()
+    await starter_and_cancel(paced, starter, {"scope"})
+    took = asyncio.get_running_loop().time() - began
+    check(took < 10, f"a starter of 15 s at the clock's speed took {took:.0f} s")
+    # and one that doesn't end says so, and how far it was
+    global RUN_LIMIT
+    limit, RUN_LIMIT, said = RUN_LIMIT, 0.0, io.StringIO()
+    with contextlib.redirect_stdout(said), contextlib.suppress(SystemExit):
+        await starter_and_cancel(FakeStation(0, paced=15, stuck=True), starter, {"scope"})
+    RUN_LIMIT = limit
+    check("didn't end in 0 s: it was at" in said.getvalue(), f"a starter that doesn't end: {said.getvalue()}")
     # one whose main threw, or exited: the station's own words, without a backtrace (#607)
     said = await handshake_failure("the station didn't open: no calibration file")
     check(said == "FAIL: the station didn't open: no calibration file", f"a station whose main threw: {said}")
