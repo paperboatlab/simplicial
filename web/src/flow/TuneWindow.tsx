@@ -88,7 +88,7 @@ type Props = {
   onClose: () => void;
 };
 
-const SLOW_MS = 6000; // then the window says that there is no answer yet, and goes on waiting
+const SLOW_MS = 6000; // then the window says that there is no answer yet, and waits until there is more to ask
 let asks = 0; // ids of requests, one after the other over every window opened
 
 /** What an answer rests on: all a run takes, and every variable's value, one that can be moved during a run too, and
@@ -113,12 +113,13 @@ function roundOf(graph: Graph, nodes: FlowNode[], id: string, variables: Variabl
   return takenBy(rests, own, julix);
 }
 
-/** Asks the station about the loop, one request at a time: an answer that is late asks again for what is wanted by then. */
+/** Asks the station about the loop, one request at a time: an answer that is late asks again for what is wanted by then,
+ *  and one that is slow holds no other request back, for it may never come. */
 function useTune(p: Props, graph: Graph, takes: string) {
   const [state, dispatch] = useReducer(tune, START);
   // "old": a station from before 0.16.0, which says that it doesn't know the question
   const [wait, setWait] = useState<"" | "slow" | "old">("");
-  const flight = useRef<{ id: string; moved: boolean; measured: boolean; timer: number } | null>(null);
+  const flight = useRef<{ id: string; moved: boolean; measured: boolean; slow?: boolean; timer: number } | null>(null);
   const measure = useRef(""); // the id of the measuring that goes on
   const late = useRef(false);
   const want = asked(state);
@@ -128,10 +129,14 @@ function useTune(p: Props, graph: Graph, takes: string) {
   const ask = useRef(() => {
     const at = now.current;
     if (!at.connected) return;
-    if (flight.current) return void (late.current = true);
+    if (flight.current && !flight.current.slow) return void (late.current = true);
     late.current = false;
     const id = `tune-${++asks}`;
-    const timer = window.setTimeout(() => setWait((w) => w || "slow"), SLOW_MS);
+    const timer = window.setTimeout(() => {
+      setWait((w) => w || "slow");
+      if (flight.current) flight.current.slow = true;
+      if (late.current) ask();
+    }, SLOW_MS);
     flight.current = { id, moved: at.moved, measured: !!at.want.plant, timer };
     at.send({
       type: "tune.request",

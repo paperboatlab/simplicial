@@ -82,6 +82,16 @@ async function fromBar(p: Page) {
   await tune(p).waitFor();
 }
 
+/** A new value for a variable of the flow, typed on the Variables card. */
+async function setVariable(p: Page, name: string, value: string) {
+  const row = p.locator(".var-row-head").filter({ hasText: name });
+  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+  const field = p.locator(".vedit label").filter({ hasText: "value" }).locator("input");
+  await field.fill(value);
+  await field.press("Enter");
+  await waitFor(`${name} at ${value}`, async () => (await row.innerText()).includes(value));
+}
+
 test("Tune opens three ways on the present gains; Apply writes them and one Ctrl Z takes them back", {
   skip: missing,
   timeout: 180_000,
@@ -234,12 +244,7 @@ test("a change while it measures, then Stop: the window goes on, and says why th
   const key = (name: string) => tune(a).getByRole("button", { name, exact: true });
   await key("Measure").click();
   await key("Stop").waitFor();
-  const level = a.locator(".var-row-head").filter({ hasText: "level" });
-  await level.click();
-  const value = a.locator(".vedit label").filter({ hasText: "value" }).locator("input");
-  await value.fill("2");
-  await value.press("Enter");
-  await waitFor("the new set point", async () => (await level.innerText()).includes("2"));
+  await setVariable(a, "level", "2");
   await key("Stop").click();
   await key("Stop").waitFor({ state: "detached" });
   await a.waitForTimeout(500); // as it settles
@@ -710,20 +715,52 @@ test("a station that is slow to answer is waited for", { skip: missing, timeout:
   assert.doesNotMatch(await tune(a).innerText(), /hasn't answered yet/);
 });
 
+const stiff = flow(motor({ kp: { var: "stiff" }, ki: 0.8 }), LOOP, {
+  variables: [{ name: "stiff", type: "number", value: 0.4 }],
+});
+
+test("a request that gets no answer gives way to the next one", { skip: missing, timeout: 120_000 }, async (t) => {
+  let asked = 0;
+  const { a } = await between(
+    t,
+    (m) => !m.includes('"tune.request"') || ++asked > 2, // the first two are lost
+    (m, page) => page.send(m),
+    stiff,
+  );
+  await fromBar(a);
+  await waitFor("the first question", () => asked === 1);
+  // a change while it is still waited for goes once it is slow
+  await setVariable(a, "stiff", "0.5");
+  await waitFor("the second", () => asked === 2, 15_000);
+  // and one after that goes at once
+  await a.waitForTimeout(6500);
+  await setVariable(a, "stiff", "0.6");
+  await waitFor("the third", () => asked === 3, 3000);
+  await slider(a, "Speed").waitFor();
+  assert.equal(await gains(a), "kp 0.6\nki 0.8");
+  assert.doesNotMatch(await tune(a).innerText(), /hasn't answered yet/);
+});
+
 test("a station from before Tune is called too old", { skip: missing, timeout: 120_000 }, async (t) => {
+  let asked = 0;
   const { a } = await between(
     t,
     (m, page) => {
       if (!m.includes('"tune.request"')) return true;
+      asked++;
       // what a station that doesn't know a message says
       page.send(JSON.stringify({ type: "log", level: "warn", text: "unknown message: tune.request" }));
       return false;
     },
     (m, page) => page.send(m),
+    stiff,
   );
   await fromBar(a);
   await tune(a)
     .getByText(/too old for Tune/)
     .waitFor();
   assert.equal(await slider(a, "Speed").count(), 0);
+  // and it holds nothing back: the next question goes
+  await setVariable(a, "stiff", "0.6");
+  await waitFor("the next question", () => asked === 2);
 });
