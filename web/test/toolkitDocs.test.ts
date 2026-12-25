@@ -215,6 +215,46 @@ test("a page has the ports the app shows: the one a path comes in by stays besid
   assert.match(page, /^\| `in` \| `step` \| step \| what comes in\. \|$/m);
 });
 
+test("a form's own parameters are on the page with it, and the plate shows the value it holds", () => {
+  const LINES = "- `value` in `number`: how long.\n- `value` in `text`, `note` (short): what it says.";
+  const pipe = (lines: string) => {
+    const toolkit = garden(
+      HOSE.replace("## Inputs\n\n- `in`: what comes in.\n\n", "")
+        .replace("its `length`", "its end")
+        .replace("- `length` (above `0`): how long it is.", lines),
+    );
+    const [hose] = toolkit.catalog.blocks;
+    const value = (type: string, init: unknown) => [{ id: "value", type, default: init }];
+    const form = (name: string, params: object[]) => ({ name, inputs: [], outputs: hose.outputs, params });
+    Object.assign(hose, {
+      inputs: [],
+      params: [{ id: "form", type: "enum", options: ["number", "text", "note"], default: "number" }],
+      view: { shows: "value" },
+      forms: [
+        form("number", value("number", 4.2)),
+        form("text", value("text", "wet")),
+        form("note", value("text", "wet")),
+      ],
+    });
+    return toolkit;
+  };
+  const made = guide(pipe(`- \`form\`: its type.\n${LINES}`));
+  const page = made.get("garden/hose.md")!;
+  assert.match(page, /^\| `value` \| `number` \| number \| `4\.2` \| how long\. \|$/m);
+  assert.match(page, /^\| `value` \| `text`, `note` \| text, short \| `wet` \| what it says\. \|$/m, "alike: one row");
+  for (const theme of ["light", "dark"]) {
+    const svg = made.get(`garden/hose-${theme}.svg`)!;
+    assert.match(svg, />4\.2</, "the value stands on the plate");
+    assert.doesNotMatch(svg, /var\(|class=/);
+  }
+  for (const [lines, why] of [
+    [LINES.replace("`text`, ", ""), /parameter `value` in `text` has no text/],
+    [LINES.replace("`text`", "`word`"), /`value` in `word` isn't one of the block's\n.*`value` in `text` has no text/],
+    [LINES.replace("`text`", "`number`"), /`value` in `number` twice/],
+  ] as const)
+    assert.throws(() => guide(pipe(`- \`form\`: its type.\n${lines}`)), why);
+});
+
 test("a port or a parameter behind a switch is on the page with it, though a block just placed doesn't show it", () => {
   const toolkit = garden(
     HOSE.replace("what comes in.", "what comes in.\n- `bend`: how it bends.").replace(
