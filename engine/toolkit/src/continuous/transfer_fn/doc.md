@@ -10,11 +10,9 @@ $$
 
 `num` and `den` hold the coefficients, highest power first, with spaces or commas between them: $\frac{2}{0.5\,s + 1}$ is `2` over `0.5 1`. Write a `0` for a power that is missing, so $s^2 + 4$ is `1 0 4`. The numerator's degree can't be higher than the denominator's.
 
-With `domain` at `z` the block is a digital filter, and each output follows from the inputs and outputs before it: $H(z) = \frac{0.1}{z - 0.9}$ is $y_k = 0.9\,y_{k-1} + 0.1\,u_{k-1}$. It takes a sample each clock step, or once every `sample_time`, and holds its output in between.
+With `domain` at `s` the run's solver integrates the system. With `domain` at `z` the block is a digital filter, and each output follows from the inputs and outputs before it: $H(z) = \frac{0.1}{z - 0.9}$ is $y_k = 0.9\,y_{k-1} + 0.1\,u_{k-1}$. It takes a sample each clock step, or once every `sample_time`, and holds its output in between.
 
-`realize` says how a system in `s` is computed. With `solver` it is integrated. With `tustin` it is turned into a digital filter by the bilinear transform, as you would do to run it on a controller.
-
-The block starts at rest. With `start` at `steady` it starts as if its first input had always been there, so a filter on a temperature of 80 °C starts at 80 °C instead of climbing there from 0.
+The block starts at rest, in `s` and in `z`.
 
 ## Examples
 
@@ -51,15 +49,13 @@ The measured value goes from 0 to 1 at 0.3 s, and the average follows in four st
 - `num`: Coefficients of the numerator, highest power first.
 - `den`: Coefficients of the denominator, highest power first. The first can't be 0.
 - `domain`: `s` for a continuous system, `z` for a sampled one.
-- `realize`: How a system in `s` is computed: integrated, or as a digital filter.
-- `sample_time` (`0` or more): Time between two samples, for `z` and `tustin`. `0` is every clock step.
-- `start`: `zero` starts at rest, `steady` in the steady state of the first input.
+- `sample_time` (`0` or more): For `z` only: the time between two samples. `0` is every clock step.
 
 ## Block characteristics
 
 - Signals: A list whose length only shows during the run is integrated once each clock step with its input held, which is less exact.
-- Direct feedthrough: except where `den` has the higher degree, `start` is `zero`, and neither `tustin` nor a `sample_time` is set
-- Continuous states: As many as the degree of `den`; none in `z` or with `tustin`
+- Direct feedthrough: except where `den` has the higher degree and no `sample_time` is set
+- Continuous states: As many as the degree of `den`; none in `z`
 
 ## See also
 

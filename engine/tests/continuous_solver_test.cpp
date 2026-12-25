@@ -45,7 +45,7 @@ json edge(const std::string& a, const std::string& out, const std::string& b, co
 
 struct Ran {
   std::string status;
-  std::map<std::string, std::vector<double>> seen;  // by scope, its value at each step
+  std::map<std::string, std::vector<double>> seen, at;  // by scope, its value at each step and the step's time
   std::string errors, warnings;
 };
 
@@ -57,7 +57,10 @@ Ran ran(const json& graph, const std::string& solver = "rk4", double duration = 
       .run = {.dt = 0.01, .duration = duration, .emit_every = 1, .real_time = false, .solver = solver}};
   Ran out;
   const auto emit = [&](const json& m) {
-    if (m.at("type") == "signal") out.seen[m.at("node").get<std::string>()].push_back(m.at("v").get<double>());
+    if (m.at("type") == "signal") {
+      out.seen[m.at("node").get<std::string>()].push_back(m.at("v").get<double>());
+      out.at[m.at("node").get<std::string>()].push_back(m.at("t").get<double>());
+    }
     if (m.at("type") != "log") return;
     if (m.value("level", "") == "error") out.errors += m.value("text", "") + "\n";
     if (m.value("level", "") == "warn") out.warnings += m.value("text", "") + "\n";
@@ -73,10 +76,11 @@ double largest_gap(const std::vector<double>& a, const std::vector<double>& b) {
   return gap;
 }
 
-// y at each step (0.01 s) of a run of 1 s of the block `type`, with 1 into its first input from the start.
-std::vector<double> response(const std::string& type, const json& params, const std::string& output) {
+// y at each step (0.01 s) of a run of 1 s of the block `type`, with 1 into its first input from the start, or a ramp t.
+std::vector<double> response(const std::string& type, const json& params, const std::string& output,
+                             const std::string& input = "constant") {
   const tk::BlockDef& def = def_of(type);
-  json nodes = {node("one", "constant", {{"value", 1}}), node("b", type, params), node("y", "scope", {{"inputs", 1}})};
+  json nodes = {node("one", input), node("b", type, params), node("y", "scope", {{"inputs", 1}})};
   json edges = json::array();
   if (def.outputs[0].type == "numbers") {  // State space: a number for its one input, a list back
     nodes.push_back(node("out", "demux", {{"names", "a"}}));
@@ -95,6 +99,7 @@ struct Case {
   json params;
   double (*exact)(double t);
   std::string output = "y";
+  std::string input = "constant";
 };
 
 // r - y - dy/dt into an integrator, then a lag, a zero over a pole and a state-space model to y: the five blocks, in
@@ -110,7 +115,7 @@ json loop(const json& params = json::object()) {
         node("i", "integrator", with(json::object())), node("lag", "transfer_fn", with({{"num", "2"}, {"den", "1 2"}})),
         node("zero", "zpk", with({{"zeros", "-3"}, {"poles", "-4"}, {"gain", 1}})),
         node("model", "state_space", with({{"A", "-1"}, {"B", "1"}, {"C", "1"}, {"D", "0.5"}})),
-        node("out", "demux", {{"names", "a"}}), node("rate", "derivative", with({{"tau", 0.5}, {"realize", "solver"}})),
+        node("out", "demux", {{"names", "a"}}), node("rate", "derivative", with({{"tau", 0.5}})),
         node("y", "scope", {{"inputs", 1}})}},
       {"edges",
        {edge("r", "y", "sum", "a"), edge("out", "a", "sum", "b"), edge("rate", "y", "sum", "c"),
@@ -147,7 +152,7 @@ TEST_CASE("a continuous block gives its outputs in time, integrated by the run o
       {"transfer_fn", {{"num", "0.5 1.5"}, {"den", "1 1"}}, [](double t) { return 1.5 - std::exp(-t); }},
       {"transfer_fn", {{"num", "1"}, {"den", "1 1"}}, [](double t) { return 1 - std::exp(-t); }},
       {"zpk", {{"zeros", "-3"}, {"poles", "-1"}, {"gain", 0.5}}, [](double t) { return 1.5 - std::exp(-t); }},
-      {"derivative", {{"tau", 0.5}, {"realize", "solver"}}, [](double t) { return 2 * std::exp(-2 * t); }},
+      {"derivative", {{"tau", 0.5}}, [](double t) { return 1 - std::exp(-2 * t); }, "y", "ramp"},
       {"integrator", json::object(), [](double t) { return t; }},
       {"pid", {{"kp", 2}, {"ki", 3}}, [](double t) { return 2 + 3 * t; }, "u"},
       // an unfiltered derivative, 0 here, has no continuous form: that PID steps itself
@@ -161,7 +166,7 @@ TEST_CASE("a continuous block gives its outputs in time, integrated by the run o
   for (const auto& c : cases) {
     covered.insert(c.type);
     INFO(c.type << " " << c.params.dump() << ", its " << c.output);
-    const auto y = response(c.type, c.params, c.output);
+    const auto y = response(c.type, c.params, c.output, c.input);
     REQUIRE(y.size() == 101);
     double off = 0;  // the largest error
     for (std::size_t k = 0; k < y.size(); ++k)
@@ -198,7 +203,6 @@ TEST_CASE("a list whose length only the run knows goes through a block on the ru
   const std::vector<Listed> cases = {
       {"transfer_fn", {{"num", "1"}, {"den", "1 1"}}, [](double t) { return 1 - std::exp(-t); }},
       {"zpk", {{"zeros", "-3"}, {"poles", "-1"}, {"gain", 0.5}}, [](double t) { return 1.5 - std::exp(-t); }},
-      {"derivative", {{"tau", 0.5}, {"realize", "solver"}}, [](double t) { return 2 * std::exp(-2 * t); }},
   };
   for (const auto& c : cases) {
     INFO(c.type);
@@ -249,8 +253,7 @@ TEST_CASE("a flow saved with a block's own solver opens and gives the run solver
     CHECK(start.graph == loop());  // what a save writes from here on
     std::vector<std::string> said;
     for (const auto& id : ids)
-      if (!s.said.empty())
-        said.push_back(id + ".solver: it had a solver of its own (" + s.said + ") and uses the run's now");
+      if (!s.said.empty()) said.push_back(id + ": it had solver = " + s.said + ": the run's solver integrates it now");
     CHECK(start.misfits == said);
     // as the page or a program sends it, and as it was read
     for (const json& graph : {flow, start.graph}) {
@@ -271,7 +274,7 @@ TEST_CASE("solver discrete, which doesn't integrate, is refused by what integrat
       {"integrator", json::object()},
       {"transfer_fn", {{"num", "1"}, {"den", "1 1"}}},
       {"zpk", {{"zeros", ""}, {"poles", "-1"}, {"gain", 1}}},
-      {"derivative", {{"tau", 0.5}, {"realize", "solver"}}},
+      {"derivative", {{"tau", 0.5}}},
       {"state_space", {{"A", "-1"}, {"B", "1"}, {"C", "1"}, {"D", "0"}}},
       {"pid", {{"ki", 1}}},
   };
@@ -284,9 +287,99 @@ TEST_CASE("solver discrete, which doesn't integrate, is refused by what integrat
     const Ran r = alone(c.type, c.params);
     CHECK(r.status == "failed");
     CHECK(r.errors.starts_with("b: the run's solver \"discrete\" doesn't integrate it: choose rk4, rk45, rk2, euler"));
-    CHECK(r.errors.ends_with("in the run settings\n"));
+    const bool in_z = c.type == "transfer_fn" || c.type == "zpk" || c.type == "derivative";
+    CHECK(r.errors.ends_with(in_z ? "in the run settings, or z in Transfer function or Zero-pole-gain\n"
+                                  : "in the run settings\n"));
   }
   // a difference equation, and what works in samples, take it
   CHECK(alone("state_space", {{"A", "0.5"}, {"B", "1"}, {"C", "1"}, {"D", "0"}, {"domain", "z"}}).status == "done");
+  CHECK(alone("transfer_fn", {{"num", "1"}, {"den", "1 -0.5"}, {"domain", "z"}}).status == "done");
   CHECK(alone("discrete_integrator", json::object()).status == "done");
+}
+
+TEST_CASE("a Derivative starts from its first input: 0 at the start and no spike, whatever that value is") {
+  const json graph = {
+      {"nodes",
+       {node("five", "constant", {{"value", 5}}), node("d", "derivative"), node("y", "scope", {{"inputs", 1}})}},
+      {"edges", {edge("five", "y", "d", "u"), edge("d", "y", "y", "a")}}};
+  for (const char* solver : {"rk4", "rk45", "ida"}) {
+    const Ran r = ran(graph, solver);
+    INFO(solver << " " << r.errors);
+    REQUIRE(r.status == "done");
+    for (const double y : r.seen.at("y")) CHECK(std::abs(y) < 1e-9);
+  }
+}
+
+TEST_CASE("a transfer function in s gives the exact answer under rk4, rk45 and ida") {
+  // 4 / (s² + 2 s + 4), a step into it from the start
+  const json graph = {{"nodes",
+                       {node("one", "constant"), node("h", "transfer_fn", {{"num", "4"}, {"den", "1 2 4"}}),
+                        node("y", "scope", {{"inputs", 1}})}},
+                      {"edges", {edge("one", "y", "h", "u"), edge("h", "y", "y", "a")}}};
+  const double w = std::sqrt(3.0);
+  for (const char* solver : {"rk4", "rk45", "ida"}) {
+    const Ran r = ran(graph, solver, 3);
+    INFO(solver << " " << r.errors);
+    REQUIRE(r.status == "done");
+    double off = 0;
+    for (std::size_t k = 0; k < r.seen.at("y").size(); ++k) {
+      const double t = r.at.at("y")[k];
+      off = std::max(off, std::abs(r.seen.at("y")[k] - (1 - std::exp(-t) * (std::cos(w * t) + std::sin(w * t) / w))));
+    }
+    CHECK(off < 1e-4);
+    CHECK(r.at.at("y").back() > 2.99);
+  }
+}
+
+TEST_CASE("sample_time is for z: a Transfer function samples that often there, and it does nothing in s") {
+  const auto run = [](const json& params) {
+    return ran({{"nodes", {node("t", "ramp"), node("g", "transfer_fn", params), node("y", "scope", {{"inputs", 1}})}},
+                {"edges", {edge("t", "y", "g", "u"), edge("g", "y", "y", "a")}}});
+  };
+  const Ran plain = run({{"num", "2"}, {"den", "1"}}), in_s = run({{"num", "2"}, {"den", "1"}, {"sample_time", 0.1}}),
+            in_z = run({{"num", "2"}, {"den", "1"}, {"domain", "z"}, {"sample_time", 0.1}});
+  INFO(plain.errors << in_s.errors << in_z.errors);
+  REQUIRE(in_z.status == "done");
+  CHECK(in_s.seen.at("y") == plain.seen.at("y"));
+  CHECK(std::abs(in_z.seen.at("y")[15] - 0.2) < 1e-9);  // at 0.15 s still the sample of 0.1 s
+}
+
+TEST_CASE("an old flow with realize or start opens, says once what computes otherwise, and saves without them") {
+  struct Old {
+    std::string type;
+    json saved, kept;
+    std::string said;  // "": nothing
+  };
+  const std::string run_solver = "the run's solver integrates it now", rest = "it starts at rest now";
+  const std::vector<Old> cases = {
+      {"transfer_fn",
+       {{"num", "3"}, {"realize", "solver"}, {"start", "zero"}, {"sample_time", 0.1}},
+       {{"num", "3"}},
+       ""},
+      {"transfer_fn", {{"realize", "tustin"}}, json::object(), "realize = tustin: " + run_solver},
+      {"transfer_fn",
+       {{"realize", "tustin"}, {"sample_time", 0.1}, {"start", "steady"}},
+       json::object(),
+       "realize = tustin, start = steady, sample_time = 0.1: " + run_solver + " and " + rest},
+      {"zpk", {{"start", "steady"}}, json::object(), "start = steady: " + rest},
+      {"zpk",
+       {{"domain", "z"}, {"realize", "tustin"}, {"sample_time", 0.1}},
+       {{"domain", "z"}, {"sample_time", 0.1}},
+       ""},
+      {"derivative", {{"tau", 0.5}, {"realize", "tustin"}, {"start", "steady"}}, {{"tau", 0.5}}, ""},
+      {"derivative", {{"realize", "solver"}, {"sample_time", 0.1}, {"start", "zero"}}, json::object(), ""},
+      {"derivative", {{"sample_time", 0.1}}, json::object(), "sample_time = 0.1: " + run_solver},
+      {"derivative", {{"sample_time", 0}}, json::object(), ""},
+      {"derivative", json::object(), json::object(), ""},
+  };
+  const auto opened = [](const json& flow) {
+    return core::flow_start(catalog(), {{"paperboat", 1}, {"station", {{"name", "rig"}}}, {"flow", flow}});
+  };
+  for (const auto& c : cases) {
+    INFO(c.type << " " << c.saved.dump());
+    const auto first = opened({{"nodes", {node("b", c.type, c.saved)}}, {"edges", json::array()}});
+    CHECK(first.graph.at("nodes")[0].at("params") == c.kept);
+    CHECK(first.misfits == (c.said.empty() ? std::vector<std::string>{} : std::vector{"b: it had " + c.said}));
+    CHECK(opened(first.graph).misfits.empty());
+  }
 }

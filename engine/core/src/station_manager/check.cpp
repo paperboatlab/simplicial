@@ -349,9 +349,6 @@ bool uses_solvers(const StationCheck& c) {
       for (const auto& p : entry.def.params)
         if (p.id == "solver") return true;
     }
-    for (const auto& obj : cat.objects)
-      for (const auto& p : obj.def.props)
-        if (p.id == "solver") return true;
   } catch (...) {
   }
   std::error_code ec;

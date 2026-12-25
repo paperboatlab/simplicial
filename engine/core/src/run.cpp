@@ -570,7 +570,7 @@ void Run::sample_times() {
   Ids continuous;  // nodes whose outputs change between sample hits
   Ids constant;  // nodes whose outputs never change during the run
   std::vector<std::string> discrete;  // what runs on the hits, in words
-  Ids states;  // the continuous states' nodes: auto Models' linked blocks, blocks with states
+  Ids states;  // the continuous states' nodes: integrated Models' linked blocks, blocks with states
   json kinds = json::object();  // run.sample_times: each node's resolved sample time
   const auto kind = [&](const std::string& id, std::string_view what) {
     kinds[id] = what == "discrete" ? json{{"kind", "discrete"}, {"period", settings_.dt}} : json{{"kind", what}};
@@ -587,7 +587,9 @@ void Run::sample_times() {
                                            [&](const toolkit::ParamDef& d) { return d.id == p && d.type == "number"; });
       return has ? toolkit::get_or(n.params, std::string(p), 0.0) : 0.0;
     };
-    const double ts = number("sample_time");
+    // where a block has the choice (Transfer function, Zero-pole-gain), sample_time is z's alone
+    const auto domain = n.text.find("domain");
+    const double ts = domain != n.text.end() && domain->second == "s" ? 0.0 : number("sample_time");
     if (!(ts > 0) || !std::isfinite(ts)) return std::nullopt;
     const double offset = number("sample_offset");  // its first hit, also when that is after a whole period
     if (!(offset >= 0) || !std::isfinite(offset)) throw GraphError(n.id, "sample_offset: expected 0 or more");
@@ -607,7 +609,7 @@ void Run::sample_times() {
       states.insert(item.id);
       kind(item.id, "continuous");
     } else {
-      discrete.push_back(item.id);  // it steps itself, or on a solver of its own, at the hits
+      discrete.push_back(item.id);  // it steps itself (a discrete Model, or any in a Step flow) at the hits
       kind(item.id, "discrete");
     }
   }
@@ -821,8 +823,11 @@ void Run::sample_times() {
   if (settings_.solver == "discrete") {  // a Model may be a difference equation; a block with states integrates
     for (const auto& c : continuous_) {
       if (!c.block) continue;
+      const std::string& type = c.block->def.type;
+      const bool in_z = type == "transfer_fn" || type == "zpk" || type == "derivative";
       throw GraphError(c.block->id, "the run's solver \"discrete\" doesn't integrate it: choose " +
-                                        toolkit::solve::integrating_text() + " in the run settings");
+                                        toolkit::solve::integrating_text() + " in the run settings" +
+                                        (in_z ? ", or z in Transfer function or Zero-pole-gain" : ""));
     }
   }
   if (!continuous_.empty()) solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);

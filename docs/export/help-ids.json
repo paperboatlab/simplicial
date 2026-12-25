@@ -834,14 +834,14 @@
       "title": "Opened {name}"
     },
     {
-      "id": "simplicial.msg.solver-dropped",
+      "id": "simplicial.msg.block-changed",
       "kind": "message",
-      "title": "{block} had a solver of its own ({solver})"
+      "title": "{block} computes otherwise now"
     },
     {
-      "id": "simplicial.msg.solvers-dropped",
+      "id": "simplicial.msg.blocks-changed",
       "kind": "message",
-      "title": "{count} blocks had a solver of their own"
+      "title": "{count} blocks compute otherwise now"
     },
     {
       "id": "simplicial.msg.board-unreadable",

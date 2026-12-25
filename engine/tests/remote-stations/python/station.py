@@ -32,6 +32,22 @@ class Mass:
                 {"id": id + "/arm", "shape": "mesh", "src": "meshes/arm.stl", "pos": [x[0], 0, z]}]
 
 
+class Count:
+    """Works in steps: one more each clock step."""
+
+    def initial(self):
+        return [0.0]
+
+    def derivatives(self, t, x, inputs):
+        return [x[0] + 1]
+
+    def read(self, x):
+        return {"n": x[0]}
+
+
+for name, solver in (("count", "discrete"), ("old", "rk4")):  # "old" isn't started: the test puts it on the station
+    pb.register(name, Count, definition={"base": "model", "label": name, "solver": solver,
+                                         "block": {"outputs": ["n"]}})
 pb.register("scale", Scale, definition={"label": "Scale", "inputs": ["u"], "outputs": ["y"], "params": {"gain": 1.0}})
 pb.register("mass", Mass, definition={
     "base": "model",

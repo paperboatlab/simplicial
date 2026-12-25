@@ -501,35 +501,52 @@ void load_variables(const json& doc, Catalog& catalog) {
   catalog.variables = out.dump();
 }
 
-// A block's settings that it has no more (BlockDef::gone_params), left out of what was saved with it. `dropped` takes
-// each that chose something: "auto" and an empty one are the same as not there.
+// A block's settings that it has no more (BlockDef::gone_params), left out of what was saved with it. `said` takes one
+// line for a block that computes otherwise without them: what changes nothing goes without a word (flow/replaced.ts
+// says the same on the page).
 template <class Json>
-void drop_gone(Json& node, const BlockDef& def, std::vector<std::string>* dropped) {
-  if (!node.contains("params") || !node["params"].is_object()) return;
+void drop_gone(Json& node, const BlockDef& def, std::vector<std::string>* said) {
+  if (def.gone_params.empty() || !node.contains("params") || !node["params"].is_object()) return;
   auto& params = node["params"];
-  for (const auto& param : def.gone_params) {
-    const auto it = params.find(param);
-    if (it == params.end()) continue;
-    const Json value = *it;
-    params.erase(it);
-    if (!dropped || value.is_null() || (value.is_string() && (value == "" || value == "auto"))) continue;
-    const std::string said = value.is_string() ? value.template get<std::string>()
-                             : value.is_object() && value.contains("var") && value["var"].is_string()
-                                 ? "the variable " + value["var"].template get<std::string>()
-                                 : value.dump();
-    const std::string id = node.contains("id") && node["id"].is_string() ? node["id"].template get<std::string>() : "";
-    dropped->push_back(id + "." + param + ": it had a " + param + " of its own (" + said + ") and uses the run's now");
+  const Json saved = params;
+  const auto is = [&](const char* id, const char* value) { return saved.contains(id) && saved[id] == value; };
+  // Transfer function and Zero-pole-gain are the ones with a domain
+  const bool domains = std::ranges::find(def.params, "domain", &ParamDef::id) != def.params.end();
+  std::vector<std::string> drop = def.gone_params;
+  // where realize goes, sample_time stays only if the block works in samples as before: z, or a filter not integrated
+  if (saved.contains("realize") && std::ranges::find(def.gone_params, "realize") != def.gone_params.end() &&
+      (domains ? !is("domain", "z") : is("realize", "solver")))
+    drop.push_back("sample_time");
+  std::string had;
+  bool integrated = false, from_rest = false;
+  for (const auto& id : drop) {
+    if (!params.erase(id)) continue;
+    const Json& value = saved[id];
+    if (value.is_null() || value == "" || value == "auto" || value == 0) continue;
+    if (id == "realize" && !(domains && value == "tustin" && !is("domain", "z"))) continue;
+    if (id == "start" && !(domains && value == "steady")) continue;
+    if (id == "sample_time" && is("realize", "solver")) continue;
+    (id == "start" ? from_rest : integrated) = true;
+    had += (had.empty() ? "" : ", ") + id + " = " +
+           (value.is_string() ? value.template get<std::string>()
+            : value.is_object() && value.contains("var") && value["var"].is_string()
+                ? "the variable " + value["var"].template get<std::string>()
+                : value.dump());
   }
+  if (!said || had.empty()) return;
+  const std::string id = node.contains("id") && node["id"].is_string() ? node["id"].template get<std::string>() : "";
+  said->push_back(id + ": it had " + had + ": " + (integrated ? "the run's solver integrates it now" : "") +
+                  (integrated && from_rest ? " and " : "") + (from_rest ? "it starts at rest now" : ""));
 }
 
 // with_replaced, on either kind of JSON.
 template <class Json>
-void read_replaced(Json& graph, const Catalog& catalog, std::vector<std::string>* dropped = nullptr) {
+void read_replaced(Json& graph, const Catalog& catalog, std::vector<std::string>* said = nullptr) {
   if (!graph.is_object() || !graph.contains("nodes") || !graph["nodes"].is_array()) return;
   for (auto& n : graph["nodes"]) {
     if (!n.is_object() || !n.contains("type") || !n["type"].is_string()) continue;
     const auto type = n["type"].template get<std::string>();
-    if (const auto* entry = catalog.find(type)) drop_gone(n, entry->def, dropped);
+    if (const auto* entry = catalog.find(type)) drop_gone(n, entry->def, said);
     // An entry of that type is the block meant; only its own list says what is saved with it.
     const auto* own = catalog.find(type);
     const CatalogEntry* now = nullptr;
@@ -1049,8 +1066,8 @@ Catalog load_descriptor_file(const std::filesystem::path& path, const Registry& 
   return catalog;
 }
 
-nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog, std::vector<std::string>* dropped) {
-  read_replaced(graph, catalog, dropped);
+nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog, std::vector<std::string>* said) {
+  read_replaced(graph, catalog, said);
   return graph;
 }
 
