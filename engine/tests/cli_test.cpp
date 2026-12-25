@@ -587,6 +587,32 @@ TEST_CASE("simplicial check says at once why a station exited, in its own words 
   fs::remove_all(tmp_dir, ec);
 }
 
+TEST_CASE("simplicial check takes a descriptor entry that uses a block or an object of the station's own code") {
+  const fs::path dir = fs::temp_directory_path() / "pb_test_check_own_template";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir, ec);
+  std::ofstream(dir / "station.toml")
+      << "[station]\nformat = 0\nname = \"furuta\"\nlanguage = \"python\"\nrun = \"station.py\"\n";
+  std::ofstream(dir / "station.py") << "# never run: --fast starts nothing\n";
+  const auto check = [&](const std::string& own) {
+    std::ofstream(dir / "descriptor.toml") << "domain = \"furuta\"\nimport = [\"math\"]\n" + own;
+    return core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "check", dir.string(), "--fast"}, dir,
+                                         {{"PAPERBOAT_HOME", (dir / "home").string()}}, std::chrono::seconds(30));
+  };
+  // the block's plate and the object's label are the descriptor's, the rest is in the code
+  const auto own = check("[[blocks]]\nuse = \"furuta/encoder\"\nlabel = \"Encoder\"\n");
+  INFO(own.stdout_text << own.stderr_text);
+  CHECK(own.ok());
+  const auto object = check("[[objects]]\nuse = \"furuta/arm\"\nlabel = \"Arm\"\n");
+  INFO(object.stdout_text << object.stderr_text);
+  CHECK(object.ok());
+  const auto nobodys = check("[[blocks]]\nuse = \"mth/gain\"\n");  // no toolkit's, nor the station's
+  CHECK_FALSE(nobodys.ok());
+  CHECK_THAT(nobodys.stdout_text + nobodys.stderr_text, ContainsSubstring("no template \"mth/gain\""));
+  fs::remove_all(dir, ec);
+}
+
 TEST_CASE("a Mac's python3 that is Apple's stub is not run, and is missing when xcode-select -p fails") {
   const fs::path tmp_dir = fs::temp_directory_path() / "pb_test_apple_python_stub";
   std::error_code ec;

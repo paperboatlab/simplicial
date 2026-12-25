@@ -256,7 +256,7 @@ bool check_manifest(StationCheck& c) {
   return true;
 }
 
-// The type a descriptor error names in quotes ("no block type \"x\""), or "".
+// The type or template a descriptor error names in quotes ("no block type \"x\"", "no template \"rig/x\""), or "".
 std::string quoted_type(const std::string& msg) {
   const auto q1 = msg.find('"');
   if (q1 == std::string::npos) return {};
@@ -265,10 +265,12 @@ std::string quoted_type(const std::string& msg) {
 }
 
 // Whether `type_name` is one of the domain's own blocks or station objects, which its code registers: named after the
-// domain, or quoted in one of its sources.
+// domain (`rig-arm`, or `rig/arm` where a descriptor entry uses it), or quoted in one of its sources.
 bool is_domain_type(const fs::path& dir, const std::string& domain, const std::string& type_name) {
   if (type_name.empty()) return false;
-  if (type_name == domain || type_name.starts_with(domain + "-") || type_name.starts_with(domain + "_")) return true;
+  if (type_name == domain || type_name.starts_with(domain + "-") || type_name.starts_with(domain + "_") ||
+      type_name.starts_with(domain + "/"))
+    return true;
   std::error_code ec;
   for (const auto& entry : fs::recursive_directory_iterator(dir, ec)) {
     if (entry.is_regular_file()) {
@@ -385,7 +387,7 @@ bool check_catalog(StationCheck& c) {
     if (msg.find("the catalog is empty") != std::string::npos && fs::is_directory(c.dir / "domain")) {
       res.warnings.push_back("domain defines its blocks in code: " + msg);
       catalog_success = true;
-    } else if ((msg.find("no block type") != std::string::npos ||
+    } else if ((msg.find("no block type") != std::string::npos || msg.find("no template") != std::string::npos ||
                 msg.find("no station template") != std::string::npos) &&
                is_domain_type(c.dir, res.domain, quoted_type(msg))) {
       std::string why;

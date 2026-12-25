@@ -1227,6 +1227,7 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
   if (fs::is_regular_file(desc)) {
     try {
       const auto doc = toml::parse_file(desc.string());
+      const std::string own = doc["domain"].value_or(std::string{});
       if (const auto* imports = doc["import"].as_array()) {
         for (const auto& item : *imports) {
           if (const auto s = item.value<std::string>()) add(*s);
@@ -1239,7 +1240,9 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
             if (!tbl) continue;
             const std::string use = (*tbl)["use"].value_or(std::string{});
             const auto slash = use.find('/');
-            if (slash != std::string::npos) add(use.substr(0, slash));
+            if (slash == std::string::npos) continue;
+            // what the station's own code registers is under its domain, which is no toolkit to install
+            if (const auto package = use.substr(0, slash); package != own) add(package);
           }
         }
       }
