@@ -205,9 +205,10 @@ ProcessResult make_package(const std::vector<std::string>& argv, const json& nee
   return older ? run(argv) : r;
 }
 
-// Whether the host lets guests run code (`paperboat share --run-code`), as the share tells this server. Told nothing, by
-// an older Paperboat, they may not.
-bool guests_may_run_code() {
+// Whether this person may run code, as the share says on each of their requests. An older Paperboat says it once, of
+// every guest (`paperboat share --run-code`). Told nothing, they may not.
+bool may_run_code(const GatewayContext& person) {
+  if (!person.may.empty()) return person.may == "run";
   const char* v = std::getenv("PAPERBOAT_SHARE_RUN_CODE");
   return v && std::string_view(v) == "1";
 }
@@ -240,7 +241,7 @@ ix::HttpResponsePtr shared_package_route(const Ask& a) {
   if (root.empty() || examples::inside(root)) return refuse(403, say("simplicial.msg.not-this-folder"));
   const json b = json::parse(a.request->body, nullptr, false);
   if (!b.is_object()) return refuse(400, say("simplicial.msg.request", {{"why", "a JSON object"}}));
-  const bool run = guests_may_run_code();
+  const bool run = may_run_code(a.gateway);
   std::error_code ec;
   const auto failed = [&](const char* what, const ProcessResult& r) {
     std::cerr << "simplicial: a guest's package " << what << " failed: " << r.stdout_text << r.stderr_text << std::endl;
@@ -268,8 +269,7 @@ ix::HttpResponsePtr shared_package_route(const Ask& a) {
     static const std::regex kWord("[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}");
     if (!std::regex_match(name, kWord) || !std::regex_match(version, kWord))
       return refuse(400, say("simplicial.msg.not-made-here"));
-    if (!run && !data_only_package(from))
-      return refuse(403, say("simplicial.msg.pack-needs-permission", {{"name", name}}));
+    if (!run && !data_only_package(from)) return refuse(403, say("simplicial.msg.pack-needs-permission"));
     // never over a file that is there: the next free name, as a copy gets
     const std::string stem = name + "-" + version;
     std::string file = stem + ".pbpkg";
@@ -331,7 +331,7 @@ ix::HttpResponsePtr shared_package_route(const Ask& a) {
     argv.push_back(at.string());
     sent[at.string()] = rel;
   }
-  if (!dry && !held.empty()) return refuse(403, say("simplicial.msg.make-needs-permission", {{"file", held.front()}}));
+  if (!dry && !held.empty()) return refuse(403, say("simplicial.msg.make-needs-permission"));
   const std::string folder = "packages/" + name;
   const PackagePlace place = place_for_package(root, name);
   if (place == PackagePlace::refused) return refuse(403, say("simplicial.msg.not-this-folder"));
