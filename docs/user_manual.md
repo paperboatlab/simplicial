@@ -67,6 +67,8 @@ What it holds is every sample the Scopes, Graphs and instruments took, nothing t
 - the toolkits and the station's module, with their versions and hashes; Simplicial's version; the OS and the CPU;
 - copies of the flow file and of the station's text files (`station.toml`, `descriptor.toml`, its code), 8 MiB in all; the station's module by its hash only.
 
+What looks like a key, a token or a password is written as `[removed]` everywhere in the file, a text block's value and what it sends to a Display too, and `log.csv` ends with how many there were (from 0.15.0). A flow or a station's file that holds one is named with its hash and not copied. A file saved by an earlier version may still hold one: look before you share it.
+
 **From the command line** (from 0.5.0), a saved flow runs once, headless, and writes its results file where you say:
 
 ```console
