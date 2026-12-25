@@ -113,6 +113,7 @@ folder per block with its C++ and, for a monitor, a `web/` part that draws its i
 | `Bar.tsx` | The window's bar: the lockup, the menus, the workspace well, the view mode, the Console key, Notifications, the Panels key, folded by the kit's `useBarFit` when out of room |
 | `searchItems.ts` | Ctrl K's items: the commands, blocks, stations and variables it lists, in order (pure, tested) |
 | `engine.ts` | The one WebSocket to the engine and the reducer over every server message (`useEngine`) |
+| `stationFiles.ts` | The files a station's meshes are in, asked for on that WebSocket a piece at a time (`file.get`), for the kit's `meshFiles`, which reads them in `mesh-worker.js` beside the page |
 | `state/` | The page's shared state: one reducer over its parts, given by one context (`PageProvider` around `App`, `usePage()` inside, `page.tsx`). Each part is a pure module with its own test: `dialogs.ts` (which dialog is open, and what Settings, the search and Toolkits are open on), `workflow.ts` (the workflow's dialogs and what each holds: the pickers over a hub, Open's asks and the types it offers, Unsaved, a typed folder, Make a package, Switch app; `useWorkflow()` gives them with their setters), `layout.ts` (the view mode, Navigator's page and the panels each mode hides, kept between visits; `useLayout()`) |
 | `protocol.ts` | The protocol's types, generated from `protocol/schema/` (never edit it) |
 | `menus.ts` | The command registry: the menu bar, Ctrl K and the shortcuts all read it |
