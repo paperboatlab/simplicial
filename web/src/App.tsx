@@ -56,7 +56,6 @@ import { canonical } from "./flow/liveGraph.ts";
 import { useLiveFlow } from "./flow/liveFlow.ts";
 import { engineListen, forGuest, makeMachine } from "./engineNotices.ts";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
-import { shown as shownPorts } from "@paperboatlab/ui/canvas";
 import {
   Morph,
   ServerGone,
@@ -88,7 +87,16 @@ import { HELP, docsAt, failed as failure, news, openDocs, toast } from "./docs.t
 import { say, type MessageId, type Values } from "./messages.ts";
 import { guestExampleCommands } from "./guestExamples.ts";
 import { BlockDrawing, BlockMark } from "./flow/BlockDrawing.tsx";
-import { addableBlocks, blockItems, firstSteps, pickedOn, searchItems, waitingBlocks } from "./searchItems.ts";
+import {
+  addableBlocks,
+  blockItems,
+  firstSteps,
+  numberItem,
+  pickedOn,
+  type Placing,
+  searchItems,
+  waitingBlocks,
+} from "./searchItems.ts";
 import { StationPicker, useStations } from "./StationPicker.tsx";
 import { StationPage } from "./StationPage.tsx";
 import {
@@ -116,6 +124,7 @@ import {
   type Found,
 } from "./stations.ts";
 import { useCanvasSync } from "./flow/canvasSync.ts";
+import { readReplaced } from "./flow/replaced.ts";
 import { useRunMarks } from "./flow/runMarks.ts";
 import type { FlowControls } from "./flow/FlowEditor.tsx";
 import { SavedAt } from "./flow/flowContexts.ts";
@@ -199,7 +208,7 @@ import {
   versionNote,
   type Note,
 } from "./stationLink.ts";
-import type { BlockDef, RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
+import type { RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
@@ -619,6 +628,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     was.told = true;
     notes.show(toast("simplicial.msg.next-run", { who: nameOf(theirs.by!) }));
   }, [theirs?.id, takes]);
+  // the open file with its old blocks as this station's catalogue has them: what the canvas holds, and a save writes
+  const asRead = useMemo(
+    () => original && { ...original, flow: readReplaced(original.flow, state.blocks) },
+    [original, state.blocks],
+  );
   const localProject = useProject(
     state.engine,
     rootOf(file) ?? (wsKnown ? (rootOf(ws) ?? null) : undefined),
@@ -637,7 +651,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         setOriginal(s.expanded ? s.project : { ...s.project, flow: collapseLinks(s.project.flow) });
       setUntitled(s.name === "Untitled");
     },
-    original,
+    asRead,
     {
       view: { nodes, edges, variables: state.variables },
       restore: (next) => {
@@ -1867,21 +1881,25 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
   const blocks = useMemo(() => addableBlocks(state.blocks), [state.blocks]);
   /** A block in the middle of the Flow in view. */
-  const addInMiddle = (b: BlockDef) => {
+  const addInMiddle: Placing["place"] = (b, params) => {
     const r = flowBody.current?.getBoundingClientRect();
-    if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    if (r) flow.current?.place(b, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, params);
   };
-  const blockList = blockItems(blocks, {
+  const placing: Placing = {
     // quick add: at its point; Ctrl K: in the middle, the Flow brought in view first (its page slides in)
-    place: (b) => {
-      if (search?.at) return flow.current?.place(b, search.at);
-      if (flowInView) return addInMiddle(b);
+    place: (b, params) => {
+      if (search?.at) return flow.current?.place(b, search.at, params);
+      if (flowInView) return addInMiddle(b, params);
       go("flow");
-      window.setTimeout(() => addInMiddle(b), 520);
+      window.setTimeout(() => addInMiddle(b, params), 520);
     },
     lock,
-    drawn: (b) => ({ glyph: <BlockMark def={b} />, drawing: () => <BlockDrawing def={shownPorts(b, {})} /> }),
-  });
+    drawn: (b, params) => ({
+      glyph: <BlockMark def={b} params={params} />,
+      drawing: () => <BlockDrawing def={b} params={params} />,
+    }),
+  };
+  const blockList = blockItems(blocks, placing);
   // Ctrl K lists stations from this station's local catalogue or the shared hub's running stations and visible packages.
   const chooseStation = (station: Found) =>
     guard((asked) => {
@@ -2483,6 +2501,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
               start={search.at ? undefined : firstSteps(searchList)}
               onClose={() => close("search")}
               placeholder={search.at ? "Add a block here" : undefined}
+              extra={search.at ? (q) => numberItem(q, blocks, placing) : undefined}
             />
           </HelpScope>
         )}

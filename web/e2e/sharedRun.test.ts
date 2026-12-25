@@ -78,7 +78,7 @@ const failing = {
   ...flow,
   flow: {
     nodes: [
-      { id: "inertia", type: "matrix_constant", pos: [0, 0], params: { values: "2 1; 1 2" } },
+      { id: "inertia", type: "constant", pos: [0, 0], params: { form: "matrix", value: "2 1; 1 2" } },
       { id: "push", type: "step", pos: [0, 140], params: { at: 1, value: -1.5 } },
       { id: "sum", type: "sum", pos: [220, 0], params: { signs: "++" } },
       { id: "inverse", type: "inverse", pos: [440, 0], params: {} },

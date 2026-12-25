@@ -4,6 +4,7 @@
 import { absolute, frameAround, isFrame, ordered, STORY_DEF, toGroups } from "./groups.ts";
 import type { BlockDef, FlowType, Graph, ParamValue } from "../protocol.ts";
 import type { LinkedGroup } from "./pssLinks.ts";
+import { readReplaced } from "./replaced.ts";
 import {
   freeId,
   inForm,
@@ -19,8 +20,10 @@ import {
   type Wire,
 } from "./flowModel.ts";
 
-/** Wire graph → editor state. A node whose type isn't in the catalog stays, as a missing block. */
-export function fromGraph(graph: Graph, blocks: BlockDef[]): { nodes: FlowNode[]; edges: Wire[] } {
+/** Wire graph → editor state. A node whose type isn't in the catalog is the block that took its place, else it stays, as
+ *  a missing block. */
+export function fromGraph(saved: Graph, blocks: BlockDef[]): { nodes: FlowNode[]; edges: Wire[] } {
+  const graph = readReplaced(saved, blocks);
   const defs = new Map(blocks.map((b) => [b.type, b]));
   const wires = graph.edges.map(({ from: [s, sp], to: [t, tp] }) => ({
     source: s,
@@ -120,7 +123,7 @@ export function toFlow(nodes: FlowNode[], edges: Wire[], flow?: FlowType | null)
 
 /**
  * A new block at `at` (flow coordinates on the whole canvas, its top-left), selected and the
- * only one selected; inside subsystem `level` when one is open.
+ * only one selected; inside subsystem `level` when one is open. `params`: those that aren't its defaults.
  */
 export function withBlock(
   nodes: FlowNode[],
@@ -128,9 +131,13 @@ export function withBlock(
   at: { x: number; y: number },
   level: string | null = null,
   live = false,
+  params: Record<string, ParamValue> = {},
 ): [FlowNode[], string] {
   const id = live ? `${def.type}-${crypto.randomUUID()}` : freeId(def.type, nodes);
-  const node = { ...inLevel(makeNode(def, id, Math.round(at.x), Math.round(at.y)), level, nodes), selected: true };
+  const node = {
+    ...inLevel(makeNode(def, id, Math.round(at.x), Math.round(at.y), params), level, nodes),
+    selected: true,
+  };
   return [[...nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), node], id];
 }
 

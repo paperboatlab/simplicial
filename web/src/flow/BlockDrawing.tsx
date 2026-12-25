@@ -1,7 +1,7 @@
-// A block drawn on its own, as on the canvas: `Plate` is its icon alone (the block library, a search row), and
-// `BlockDrawing` the plate with its ports by name (the line of help in Ctrl K and quick add).
+// A block drawn on its own, as on the canvas: `Plate` is what stands on its plate (the block library), `BlockMark` its
+// sign (a search row), and `BlockDrawing` the plate with its ports by name (the line of help in Ctrl K and quick add).
 import { Icon } from "@paperboatlab/ui";
-import { BlockIcon, Glyph, captionValue, inForm } from "@paperboatlab/ui/canvas";
+import { BlockIcon, Glyph, captionValue, inForm, PlateValue, plateValue } from "@paperboatlab/ui/canvas";
 import type { BlockDef, ParamValue, PortDef } from "../protocol.ts";
 
 const PLATE = { w: 64, h: 56 };
@@ -10,42 +10,52 @@ const SIGN = { w: 54, h: 30 };
 /** A letter of a port's name, in px, a little more than the widest names need. */
 const LETTER = 6.4;
 
-/** The block's plate as the canvas draws it: its icon, else its glyph; a card-only block, its kind's icon. */
-export function Plate({ def }: { def: BlockDef }) {
-  const defaults = Object.fromEntries(def.params.map((p) => [p.id, p.default])) as Record<string, ParamValue>;
+/** A block to draw: its def, and the params it is added with where they aren't its defaults. */
+type Drawn = { def: BlockDef; params?: Record<string, ParamValue> };
+const valuesOf = (def: BlockDef, params: Record<string, ParamValue> = {}): Record<string, ParamValue> => ({
+  ...Object.fromEntries(def.params.map((p) => [p.id, p.default])),
+  ...params,
+});
+
+/** The block's sign: its icon, else its glyph; a card-only block, its kind's icon. */
+function Sign({ def: given, params }: Drawn) {
+  const def = inForm(given, params ?? {});
   const v = def.view;
+  const fill = (t: string) => captionValue(t, valuesOf(def, params));
   return v?.icon ? (
-    <BlockIcon icon={v.icon} type={def.type} fill={(t) => captionValue(t, defaults)} />
+    <BlockIcon icon={v.icon} type={def.type} fill={fill} />
   ) : v?.glyph ? (
-    <Glyph name={captionValue(v.glyph, defaults)} />
+    <Glyph name={fill(v.glyph)} />
   ) : (
     <Icon name={def.kind === "monitor" ? "a-board" : "a-flow"} />
   );
 }
 
-/** The plate as a search row's icon. */
-export function BlockMark({ def }: { def: BlockDef }) {
-  return (
-    <svg viewBox={`0 0 ${PLATE.w} ${PLATE.h}`} width="22" height="20" aria-hidden="true">
-      <Plate def={def} />
-    </svg>
-  );
+/** The value a block shows on its plate itself, if it does. */
+function held({ def: given, params }: Drawn) {
+  const def = inForm(given, params ?? {});
+  const p = def.params.find((x) => x.id === def.view?.shows);
+  return p && <PlateValue value={plateValue(p, params?.[p.id], ["right"])} />;
 }
 
-/** The plate's own part of the drawing: an icon as large as the plate, or a sign in its box. */
-function Middle({ def, w }: { def: BlockDef; w: number }) {
-  const box = def.view?.icon ? { w, h: PLATE.h } : SIGN;
+/** The block's plate as the canvas draws it. */
+export const Plate = (drawn: Drawn) => held(drawn) ?? <Sign {...drawn} />;
+
+/** The block's sign as a search row's icon: a value can't be read that small. */
+export function BlockMark(drawn: Drawn) {
   return (
-    <svg x={(w - box.w) / 2} y={(PLATE.h - box.h) / 2} width={box.w} height={box.h}>
-      <Plate def={def} />
+    <svg viewBox={`0 0 ${PLATE.w} ${PLATE.h}`} width="22" height="20" aria-hidden="true">
+      <Sign {...drawn} />
     </svg>
   );
 }
 
 /** The block with its ports by name, as it lands on the canvas. */
-export function BlockDrawing({ def: given }: { def: BlockDef }) {
-  const def = inForm(given, {});
+export function BlockDrawing({ def: given, params }: Drawn) {
+  const def = inForm(given, params ?? {});
   const w = PLATE.w * (def.view?.icon?.w ?? 1);
+  // an icon is as large as the plate, a sign has a box of its own in it
+  const box = def.view?.icon ? { w, h: PLATE.h } : SIGN;
   const port = (p: PortDef, i: number, all: number, out: boolean) => {
     const y = (PLATE.h * (i + 1)) / (all + 1);
     return (
@@ -64,7 +74,11 @@ export function BlockDrawing({ def: given }: { def: BlockDef }) {
   return (
     <svg className="block-drawing" width={left + w + right} height="58" viewBox={`${-left} -1 ${left + w + right} 58`}>
       <rect width={w} height={PLATE.h} rx="8" />
-      <Middle def={def} w={w} />
+      {held({ def: given, params }) ?? (
+        <svg x={(w - box.w) / 2} y={(PLATE.h - box.h) / 2} width={box.w} height={box.h}>
+          <Sign def={given} params={params} />
+        </svg>
+      )}
       {def.inputs.map((p, i) => port(p, i, def.inputs.length, false))}
       {def.outputs.map((p, i) => port(p, i, def.outputs.length, true))}
     </svg>

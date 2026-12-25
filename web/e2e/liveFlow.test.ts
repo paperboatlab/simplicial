@@ -1128,3 +1128,30 @@ echo '${JSON.stringify([{ id: "one", path: folder }])}'
     ["b"],
   );
 });
+
+test("a live flow of 0.14 shows its Matrix and Boolean as Constants, and writes the one that is edited", {
+  skip: missing,
+}, async (t) => {
+  const seed = structuredClone(initial);
+  Object.assign(seed.flow.nodes[0], { type: "matrix_constant", params: { values: "1 2; 3 4" } });
+  Object.assign(seed.flow.nodes[2], { type: "boolean", params: { value: true } });
+  const { a, b, at, url, errors } = await windows(t, seed);
+  await Promise.all([open(a, url), open(b, url)]);
+  await Promise.all([live(a, 2), live(b, 2)]);
+  const plate = (p: Page, id: string) => node(p, id).locator(".plate .icon-art text").allTextContents();
+  for (const p of [a, b]) assert.deepEqual(await plate(p, "n"), ["1", "2", "3", "4"]);
+  await setValue(b, "n", "2 0; 0 2");
+  await waitFor("the edit in the file", () => at("n").type === "constant");
+  assert.deepEqual(at("n").params, { form: "matrix", value: "2 0; 0 2" });
+  assert.equal(at("n").comment, "stays");
+  assert.equal(at("m").type, "boolean", "nobody touched it");
+  await waitFor("the peer's cells", async () => (await plate(a, "n")).join() === "2,0,0,2");
+  await run(a);
+  await waitFor("the run's values", async () => {
+    const shown = await a.locator(".display output").allTextContents();
+    return shown.includes("2, 0, 0, 2") && shown.includes("1");
+  });
+  await b.keyboard.press(shortcut("z"));
+  await waitFor("the edit undone", () => String(at("n").params?.value ?? at("n").params?.values) === "1 2; 3 4");
+  assert.deepEqual(errors, []);
+});

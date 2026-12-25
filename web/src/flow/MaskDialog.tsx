@@ -7,7 +7,7 @@ import { type Ask, AskDialog, Dialog, Key } from "@paperboatlab/ui";
 import { freeName, inlineRef, isRef } from "@paperboatlab/ui/canvas";
 import { useRef, useState } from "react";
 import type { ParamDef, ParamValue, Variable, Variables } from "../protocol.ts";
-import { isBlock, type BlockNode, type FlowNode } from "./flowModel.ts";
+import { isBlock, portsOf, type BlockNode, type FlowNode } from "./flowModel.ts";
 import { descendants, isFrame, type GroupNode } from "./groups.ts";
 import { isPortBlock } from "./portBlocks.ts";
 import { exposeAs, inlineDefault, type Outside } from "./pss.ts";
@@ -240,7 +240,7 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }
               <h4>
                 {b.data.def.label} <span className="hint">{b.id}</span>
               </h4>
-              {b.data.def.params.map((p) => {
+              {portsOf(b).params.map((p) => {
                 const v = b.data.params[p.id];
                 const name = isRef(v) && "var" in v ? v.var : null;
                 const mine = !!name && mask.some((m) => m.name === name);

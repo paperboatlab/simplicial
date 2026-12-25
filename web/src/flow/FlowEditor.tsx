@@ -39,7 +39,7 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from "react";
-import type { BlockDef, Connectors } from "../protocol.ts";
+import type { BlockDef, Connectors, ParamValue } from "../protocol.ts";
 import { FlowPeers, type Room } from "./FlowPeers.tsx";
 import { Block } from "./Block.tsx";
 import { flipBlock, rotateBlock } from "./blockEdits.ts";
@@ -100,7 +100,7 @@ export type FlowControls = {
   /** Arrange this level and its contents; false when locked or already arranged. */
   arrange: () => boolean;
   /** A new block at a point on the screen (quick add's spot), on the open level. */
-  place: (def: BlockDef, at: { x: number; y: number }) => void;
+  place: (def: BlockDef, at: { x: number; y: number }, params?: Record<string, ParamValue>) => void;
   fit: () => void;
   /** What can be done to the picked blocks, and doing it (Ctrl K). */
   can: Record<BlockAct, boolean>;
@@ -354,10 +354,10 @@ export function FlowEditor({
     active,
   );
 
-  const place = (def: BlockDef, screen: { x: number; y: number }) => {
+  const place = (def: BlockDef, screen: { x: number; y: number }, params?: Record<string, ParamValue>) => {
     if (lock) return;
     const at = screenToFlowPosition(screen);
-    setNodes((ns) => withBlock(ns, def, { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 }, level, live)[0]);
+    setNodes((ns) => withBlock(ns, def, { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 }, level, live, params)[0]);
   };
   controls.current = {
     copy: () => void copySelected(false),
