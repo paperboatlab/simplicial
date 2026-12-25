@@ -55,7 +55,7 @@ inline json wire(const std::string& from, const std::string& to) {
 inline Result run(json nodes, json edges, const std::string& flow = "signal", const json& variables = nullptr,
                   const json& settings = nullptr) {
   static const auto catalog = paperboat::toolkit::load_descriptor(
-      "domain = \"f\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"board\", \"step\", \"string\"]\n",
+      "domain = \"f\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"discrete\", \"list\", \"board\", \"step\", \"string\"]\n",
       paperboat::toolkit::builtins());
   const paperboat::core::Station station{
       .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.05, .real_time = false}};

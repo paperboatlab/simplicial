@@ -673,7 +673,9 @@ void Run::sample_times() {
     };
     const double ts = number("sample_time");
     if (!(ts > 0) || !std::isfinite(ts)) return std::nullopt;
-    return Rate{.period = ts, .offset = std::fmod(std::max(0.0, number("sample_offset")), ts)};
+    const double offset = number("sample_offset");  // its first hit, also when that is after a whole period
+    if (!(offset >= 0) || !std::isfinite(offset)) throw GraphError(n.id, "sample_offset: expected 0 or more");
+    return Rate{.period = ts, .offset = offset};
   };
   for (auto& item : objects_) {
     auto* model = dynamic_cast<toolkit::Model*>(item.instance.get());
@@ -850,7 +852,7 @@ void Run::sample_times() {
   std::string at_rates;  // "; discrete, every 0.05 s: PD; discrete, every 0.2 s (offset 0.1 s): Delay"
   for (const auto& r : rates_) {
     char every[96];
-    // nan-ok: a rate's period is finite and its offset a fmod by it (rate_of, above)
+    // nan-ok: a rate's period and its offset are finite (own_rate, above)
     std::snprintf(every, sizeof every, r.offset > 0 ? "%g s (offset %g s)" : "%g s", r.period, r.offset);
     at_rates += "; discrete, every " + std::string(every) + ": " + rated[r];
   }
@@ -1713,6 +1715,7 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
     if (node.loop) solve_loop(*node.loop);
     node.holds = off_hit(node);
     if (node.holds) {
+      if (node.rate_period > 0 && !node.last_hit) give_initial(node);
       // it holds; what it would have read is kept, for a Step run that ends here (pass_again())
       if (!g_.has_steps) continue;
       if (reads_numbers(node)) numbers_in(node);
@@ -1800,6 +1803,21 @@ void Run::pass_over_into(const std::vector<Node*>& order, Samples& samples) {
     at->last_hit = ctx_.t;
     at->last_hit_index = hit_of(*at);
     at->last_hit_step = step_;
+  }
+}
+
+// Before its first hit a block with a rate of its own gives what it starts with, its outputs from its state: one
+// without feedthrough, or with an `initial`. Any other (a Zero-order hold) has no outputs yet.
+void Run::give_initial(Node& node) {
+  if (!node.block) return;
+  const auto& params = node.def.params;
+  if (node.def.feedthrough && std::ranges::find(params, "initial", &toolkit::ParamDef::id) == params.end()) return;
+  if (auto* numeric = numeric_of(node)) {
+    const auto y = numbers_out(node);
+    numeric->outputs_into(y);
+    put_numbers(node, y);
+  } else if (auto out = node.block->outputs(); !out.empty()) {
+    set_outputs(*node.out, std::move(out));
   }
 }
 

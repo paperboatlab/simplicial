@@ -1483,7 +1483,7 @@
               "offset": {
                 "type": "number",
                 "exclusiveMinimum": 0,
-                "description": "discrete: its hits' offset within the period, s (a block's own sample_offset; absent: 0)"
+                "description": "discrete: its first hit, s (a block's own sample_offset; absent: 0)"
               }
             },
             "required": ["kind"],
