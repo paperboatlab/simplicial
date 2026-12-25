@@ -120,10 +120,11 @@ jobs:
           [ "$TESTS" = success ]
 
   # end to end: the engine just built, the page, and the runner's Chrome; the test files split in two by Node.
-  # A slow job, as are the two below: not on a pull request or in the merge queue
+  # A slow job, as are the two below: not on a pull request or in the merge queue, except on a bundle of reviewed
+  # changes (branch together/…), which runs them before it goes in
   engine-e2e:
     name: Engine end to end
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+    if: ${{ startsWith(github.head_ref, 'together/') || (github.event_name != 'pull_request' && github.event_name != 'merge_group') }}
     strategy:
       fail-fast: false  # every file runs, whatever the other half found
       matrix:
@@ -207,7 +208,7 @@ jobs:
   # the nested ones too, goes through ccache.
   wasm:
     name: Run core for WebAssembly
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+    if: ${{ startsWith(github.head_ref, 'together/') || (github.event_name != 'pull_request' && github.event_name != 'merge_group') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100  # 20 to 50 without a cache
     env:
@@ -282,7 +283,7 @@ jobs:
   # the SDK, and paperboat-station built against it from paperboat at a pinned commit (scripts/test_station_host.sh)
   station-host:
     name: Stations in paperboat-station
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+    if: ${{ startsWith(github.head_ref, 'together/') || (github.event_name != 'pull_request' && github.event_name != 'merge_group') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40  # 10 to 20 without a cache
     env:
