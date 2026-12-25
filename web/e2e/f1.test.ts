@@ -7,7 +7,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { docsVersion } from "@paperboatlab/ui/export/files";
+import helpIds from "../../docs/export/help-ids.json" with { type: "json" };
 import { missing, ROOT, startApp, tempDir, testEnv } from "./harness.ts";
+import { shortcutModifier } from "./shortcuts.ts";
+import { skip as noSolver, SOLVER } from "./solverStation.ts";
 
 // the docs the page opens are the build's (web/scripts/build.ts): this release's on the commit of its tag, else "next"
 const DOCS = `https://paperboatlab.org/docs/simplicial/${docsVersion(ROOT)}/`;
@@ -121,6 +124,144 @@ test("F1: the docs' page of the focused panel or dialog, else the docs; Learn mo
       return { text: t.textContent, more: t.querySelector("a.toast-more")?.getAttribute("href") ?? "" }; })()`);
     assert.match(toast.text, /no such folder/, "the engine's words");
     assert.equal(toast.more, `${DOCS}help/simplicial.msg.no-folder.html`, "Learn more: the engine's message");
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await app.stop();
+  }
+});
+
+// F1 on a block (the solver station, whose PD is its own beside the built-in blocks): the block's page when the list the
+// app is built from has it (docs/export/help-ids.json), else what F1 opened there before. Never for a station's block.
+test("F1 on a block: its page, when the docs of this version have one", {
+  skip: noSolver,
+  timeout: 180_000,
+}, async () => {
+  const listed = new Set(helpIds.ids.map((e) => e.id));
+  /** The page of `block` (its help id) if the list has it, else of `otherwise`. */
+  const docs = (block: string, otherwise: string) => `${DOCS}help/${listed.has(block) ? block : otherwise}.html`;
+  const blockId = (type: string) => `simplicial.block.${type.replaceAll("_", "-")}`;
+
+  const tmp = tempDir("f1-block");
+  const folder = path.join(tmp, "flows"),
+    home = path.join(tmp, "home");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(home);
+  const at = (id: string, type: string, x: number) => ({ id, type, params: {}, pos: [x, 0] });
+  fs.writeFileSync(
+    path.join(folder, "flow.psf"),
+    JSON.stringify({
+      paperboat: 1,
+      station: { name: "solver-station" },
+      flow: { nodes: [at("u", "unit_delay", 0), at("r", "relay", 200), at("p", "pd", 400)], edges: [] },
+    }),
+  );
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }), station: { bin: SOLVER } });
+  const { page } = app;
+  try {
+    const { cmd, run, until, settled, mouse, click, key } = page;
+    await cmd("Page.addScriptToEvaluateOnNewDocument", {
+      source: "window.open = (url) => { window.__opened = String(url); return null; };",
+    });
+    await cmd("Page.navigate", { url: app.url("flow.psf") });
+    await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`, 40000);
+    await key("2", "Digit2", 50, 1);
+    await until("the Flow page", `!document.querySelector(".pg-flow")?.inert`);
+    await settled();
+
+    /** F1 with the focus where it is: where it sent the window. */
+    const f1 = async () => {
+      await settled();
+      await run(`window.__opened = ""`);
+      await key("F1", "F1", 112);
+      await until("F1's window", "window.__opened");
+      return run<string>("window.__opened");
+    };
+    const node = (id: string) => `document.querySelector('.pg-flow .react-flow__node[data-id="${id}"]')`;
+    const focusIn = (id: string) => `${node(id)}.contains(document.activeElement)`;
+    const flowPanel = `${DOCS}help/simplicial.panel.flow.html`;
+
+    await mouse(`${node("u")}.querySelector(".plate")`);
+    await until("the Unit delay focused", focusIn("u"));
+    assert.equal(await f1(), docs(blockId("unit_delay"), "simplicial.panel.flow"), "a click on a block");
+
+    // a double-click unfolds the plate into its card; a press outside closes it
+    const field = `${node("u")}.querySelector('input[aria-label="initial"]')`;
+    await mouse(`${node("u")}.querySelector(".plate")`, 2);
+    await until("its card", field);
+    await mouse(field);
+    await until("the field focused", `document.activeElement === ${field}`);
+    assert.equal(await f1(), docs(blockId("unit_delay"), "simplicial.panel.flow"), "a field of its card");
+    await mouse(`document.querySelector(".pg-flow .sum")`);
+    await until("the card closed", `!${field}`);
+
+    await run(`${node("u")}.focus()`);
+    for (let i = 0; i < 12 && !(await run<boolean>(focusIn("r"))); i++) await key("Tab", "Tab", 9);
+    assert.equal(await run<boolean>(`document.activeElement === ${node("r")}`), true, "Tab reaches the Relay");
+    assert.equal(await f1(), docs(blockId("relay"), "simplicial.panel.flow"), "Tab to a block");
+
+    await mouse(`${node("p")}.querySelector(".plate, .block")`);
+    await until("the PD focused", focusIn("p"));
+    assert.equal(await f1(), flowPanel, "a station's own block has no page");
+
+    // several blocks, chosen with a box drawn from empty canvas above them
+    const { mask, key: name, code, virtualKeyCode } = shortcutModifier();
+    const [x, y, r, b] = await run<number[]>(
+      `(() => { const all = [${node("u")}, ${node("r")}].map((n) => n.getBoundingClientRect());
+        return [Math.min(...all.map((a) => a.x)) - 20, Math.min(...all.map((a) => a.y)) - 20,
+          Math.max(...all.map((a) => a.right)) + 5, Math.max(...all.map((a) => a.bottom)) + 20]; })()`,
+    );
+    const drag = (type: string, px: number, py: number, buttons: number) =>
+      cmd("Input.dispatchMouseEvent", { type, x: px, y: py, button: "left", buttons, clickCount: 1, modifiers: mask });
+    await cmd("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: name,
+      code,
+      windowsVirtualKeyCode: virtualKeyCode,
+      modifiers: mask,
+    });
+    await drag("mouseMoved", x, y, 0);
+    await drag("mousePressed", x, y, 1);
+    for (let i = 1; i <= 8; i++) await drag("mouseMoved", x + ((r - x) * i) / 8, y + ((b - y) * i) / 8, 1);
+    await drag("mouseReleased", r, b, 0);
+    await cmd("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, windowsVirtualKeyCode: virtualKeyCode });
+    await until("both picked", `document.querySelectorAll(".pg-flow .react-flow__node.selected").length === 2`);
+    assert.equal(await f1(), flowPanel, "several blocks chosen with a box");
+
+    // the library: the focus stays in its search, and F1 goes to the card chosen there
+    await click(".pg-flow .key", "Add block");
+    const chosenCard = `document.querySelector('.block-library .lib-cards [aria-selected="true"]')`;
+    await until("the library", `document.activeElement?.closest(".block-library") && ${chosenCard}`);
+    const library = async () => {
+      const type = await run<string>(`/\\((\\w+)\\)/.exec(${chosenCard}.title)[1]`);
+      assert.equal(await f1(), docs(blockId(type), "simplicial.dialog.block-library"), `the library's ${type}`);
+      return type;
+    };
+    const first = await library();
+    await key("ArrowDown", "ArrowDown", 40);
+    await until("another card", `!${chosenCard}.title.includes("(${first})")`);
+    await library();
+    await cmd("Input.insertText", { text: "discrete pd" });
+    await until("the station's own card", `${chosenCard}?.title.includes("(dpd)")`);
+    assert.equal(await f1(), `${DOCS}help/simplicial.dialog.block-library.html`, "a station's own card");
+    await key("Escape", "Escape", 27);
+    await until("the library closed", `!document.querySelector(".block-library")`);
+
+    // quick add (/): the same, in the kit's search
+    await key("/", "Slash", 191);
+    const chosenRow = `document.querySelector('.search.at [aria-selected="true"]')`;
+    await until("quick add", `document.activeElement?.closest(".search.at") && ${chosenRow}`);
+    const quick = async () => {
+      const type = await run<string>(`${chosenRow}.id.replace("pb-search-b:", "")`);
+      assert.equal(await f1(), docs(blockId(type), "simplicial.dialog.search"), `quick add's ${type}`);
+      return type;
+    };
+    const one = await quick();
+    await key("ArrowDown", "ArrowDown", 40);
+    await until("another row", `${chosenRow}.id !== "pb-search-b:${one}"`);
+    await quick();
+    await cmd("Input.insertText", { text: "discrete pd" });
+    await until("the station's own row", `${chosenRow}?.id === "pb-search-b:dpd"`);
+    assert.equal(await f1(), `${DOCS}help/simplicial.dialog.search.html`, "a station's own row");
     assert.deepEqual(page.errors, []);
   } finally {
     await app.stop();

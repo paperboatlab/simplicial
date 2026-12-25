@@ -22,6 +22,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import type { BlockDef, ToolkitStatus } from "../protocol.ts";
 import { Plate } from "./BlockDrawing.tsx";
+import { blockPages } from "./blockPages.ts";
 import { BLOCK_DRAG, dragging } from "./cardDrop.ts";
 import {
   findBlocks,
@@ -90,6 +91,8 @@ export function BlockLibrary({
         : shelves.filter((t) => t.installed).map(cardsOf);
   const flat = sections.flatMap(([, list]) => list);
   const at = Math.min(sel, flat.length - 1);
+  const page = useMemo(() => blockPages(toolkits), [toolkits]);
+  const chosen = flat[at];
   useEffect(() => setSel(0), [query, group]);
   useEffect(() => {
     void grid.current?.querySelector(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" });
@@ -212,7 +215,8 @@ export function BlockLibrary({
             />
           ))}
         </nav>
-        <div className="lib-main">
+        {/* the focus stays in the search field: F1 opens the chosen card's page, not the library's */}
+        <div className="lib-main" data-help={chosen && !isPss(chosen) ? page(chosen) : undefined}>
           <BlockSearch
             autoFocus
             value={query}

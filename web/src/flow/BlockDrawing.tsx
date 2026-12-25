@@ -2,6 +2,7 @@
 // `BlockDrawing` the plate with its ports by name (the line of help in Ctrl K and quick add).
 import { Icon } from "@paperboatlab/ui";
 import { BlockIcon, Glyph, captionValue } from "@paperboatlab/ui/canvas";
+import { useEffect } from "react";
 import type { BlockDef, ParamValue, PortDef } from "../protocol.ts";
 
 const PLATE = { w: 64, h: 56 };
@@ -26,6 +27,16 @@ export function BlockMark({ def }: { def: BlockDef }) {
       <Plate def={def} />
     </svg>
   );
+}
+
+/** Goes with a block's drawing in quick add: the kit's Search draws the highlighted row's alone, so this says which
+ *  block is chosen, for F1. */
+export function ChosenPage({ id, onChosen }: { id?: string; onChosen: (id?: string) => void }) {
+  useEffect(() => {
+    onChosen(id);
+    return () => onChosen(undefined);
+  }, [id, onChosen]);
+  return null;
 }
 
 /** The block with its ports by name, as it lands on the canvas. */
