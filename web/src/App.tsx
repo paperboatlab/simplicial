@@ -106,7 +106,15 @@ import {
   type FlowItem,
 } from "./stationPage.ts";
 import { importedWhere, readPicked, stationInHub, stationWords, type Picked } from "./importFlow.ts";
-import { bindable, liveOf, renamedIn, renamedObjects, restoredObjects, usedAnew } from "./variableEdits.ts";
+import {
+  bindable,
+  liveOf,
+  renamedIn,
+  renamedObjects,
+  restoredObjects,
+  usedAnew,
+  withObjects,
+} from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
 import { StationPanel, useStationView } from "./station/StationPanel.tsx";
 import {
@@ -645,15 +653,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     () => original && { ...original, flow: readReplaced(original.flow, state.blocks) },
     [original, state.blocks],
   );
-  /** New variables for the station, with its objects when a rename changed them or they use a name that is new. It
-   *  checks each against the other, so it has both names while the objects change. */
+  /** New variables for the station, with its objects when a rename changed them or they use a name that is new. */
   const sendVariables = (variables: typeof state.variables, objects = state.station) => {
     if (!objects || (objects === state.station && !usedAnew(objects, state.variables, variables)))
       return send({ type: "variables.set", variables });
-    const old = state.variables.filter((v) => !variables.some((x) => x.name === v.name));
-    send({ type: "variables.set", variables: [...variables, ...old] });
-    send({ type: "station.set", station: objects });
-    if (old.length) send({ type: "variables.set", variables });
+    for (const m of withObjects(state.variables, variables, objects)) send(m);
   };
   const flowSeen = useRef(true); // for Undo's keys; set where the panels are laid out, below
   const localProject = useProject(

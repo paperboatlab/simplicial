@@ -11,6 +11,7 @@ import {
   renameRef,
   restoredObjects,
   usedAnew,
+  withObjects,
   withVariable,
 } from "../src/variableEdits.ts";
 
@@ -122,4 +123,14 @@ test("a name that no variable has is still refused when it would make a loop", (
   assert.throws(() => renameDefinitions(chain, "a", "kq"), /^Error: A formula already uses "kq"/);
   // no loop: the name is free to take
   assert.equal(renameDefinitions(list, "p", "kq")[0].expr, "kq / 5");
+});
+
+test("the station is told the variables and the objects so that neither is checked against what is gone", () => {
+  const station = bound({ mass: { var: "weight" } });
+  const [first, second, third] = withObjects(named("m", "g"), named("weight"), station);
+  // both names while the objects change, then the list as it is
+  assert.deepEqual(first, { type: "variables.set", variables: [...named("weight"), ...named("m", "g")] });
+  assert.deepEqual(second, { type: "station.set", station });
+  assert.deepEqual(third, { type: "variables.set", variables: named("weight") });
+  assert.equal(withObjects(named("m"), named("m", "g"), station).length, 2);
 });

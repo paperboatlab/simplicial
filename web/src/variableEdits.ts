@@ -3,7 +3,7 @@ import { freeName, refersTo, renameRef } from "@paperboatlab/ui/canvas";
 import { isBlock, type FlowNode } from "./flow/flowModel.ts";
 import { toGraph } from "./flow/flowGraph.ts";
 import { renameBindings, renameDefinitions } from "./flow/variableBindings.ts";
-import type { ParamValue, Station, Variable, Variables } from "./protocol.ts";
+import type { ClientMsg, ParamValue, Station, Variable, Variables } from "./protocol.ts";
 
 export { renameRef };
 
@@ -68,6 +68,17 @@ export function restoredObjects(now: Station | null, then: Station | null, list:
     if (was === undefined || same(was, value)) return value;
     return same(renameRef(value, from, to), was) || same(renameRef(was, to, from), value) ? was : value;
   });
+}
+
+/** What tells a station `variables` and `station`'s objects while it holds other variables, `held`: it checks each
+ *  against the other, so it has the names of both while the objects change. */
+export function withObjects(held: Variables, variables: Variables, station: Station): ClientMsg[] {
+  const old = held.filter((v) => !variables.some((x) => x.name === v.name));
+  return [
+    { type: "variables.set", variables: [...variables, ...old] },
+    { type: "station.set", station },
+    ...(old.length ? [{ type: "variables.set" as const, variables }] : []),
+  ];
 }
 
 /** Whether a property of the station's objects uses a variable that `list` has and `old` didn't, by name and type: the

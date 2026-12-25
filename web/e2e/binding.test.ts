@@ -725,6 +725,12 @@ test("a rename reaches the station objects, Ctrl Z takes it back, and what one u
       k: { var: "stiffness" },
       mesh: { var: "piece" },
     });
+
+    // another flow: the station, which holds this one's, takes its variables and objects
+    await click(".menubar .menu-title", "File");
+    await click(".menu .menu-item", "New");
+    await is("gain,", "gain");
+    assert.deepEqual(await refused(), []);
     assert.deepEqual(page.errors, []);
   } finally {
     await app.stop();
