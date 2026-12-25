@@ -43,12 +43,13 @@ const Users& users() {
 // A folder of the test's own, in which root may write.
 struct Folder {
   fs::path path;
+  const std::string as_root = users().root;  // asked as it is made: what removes it mustn't skip
   Folder() {
     static int made = 0;
     path = fs::temp_directory_path() / ("pb_user_" + std::to_string(::getpid()) + "_" + std::to_string(++made));
     fs::create_directories(path);
   }
-  ~Folder() { (void)run(users().root + "rm -rf '" + path.string() + "'"); }
+  ~Folder() { (void)run(as_root + "rm -rf '" + path.string() + "'"); }
   Folder(const Folder&) = delete;
   Folder& operator=(const Folder&) = delete;
 };
@@ -125,29 +126,32 @@ void check_refused(const Running& station, const std::string& by) {
 }  // namespace
 
 TEST_CASE("a station answers the user it runs as, and a second user of the computer with one sentence") {
-  const std::string their_id = output_of(users().other_id);
+  const Users& who = users();  // first: a skip finds nothing made
+  const std::string their_id = output_of(who.other_id);
   // SUDO_UID says something only to a station that runs as root
   const Running station("", "SUDO_UID=" + their_id.substr(0, their_id.find('\n')), PAPERBOAT_TEST_STATION);
   check_answered(station, "");
-  check_refused(station, users().other);
+  check_refused(station, who.other);
 }
 
 TEST_CASE("a station started with sudo also answers the user who called sudo") {
-  const std::string said = "SUDO_UID=" + users().caller_id;
+  const Users& who = users();
+  const std::string said = "SUDO_UID=" + who.caller_id;
   {
-    const Running station(users().root, users().sudo ? "" : said, PAPERBOAT_TEST_STATION);  // sudo says it itself
-    check_answered(station, users().root);
-    check_answered(station, users().caller);
-    check_refused(station, users().other);
+    const Running station(who.root, who.sudo ? "" : said, PAPERBOAT_TEST_STATION);  // sudo says it itself
+    check_answered(station, who.root);
+    check_answered(station, who.caller);
+    check_refused(station, who.other);
   }
   for (const std::string bad : {"SUDO_UID=", "SUDO_UID=0", "SUDO_UID=-1", "SUDO_UID=root"}) {
     INFO(bad);
-    check_refused(Running(users().root, bad, PAPERBOAT_TEST_STATION), users().caller);
+    check_refused(Running(who.root, bad, PAPERBOAT_TEST_STATION), who.caller);
   }
-  check_refused(Running(users().root, said + "x", PAPERBOAT_TEST_STATION), users().caller);
+  check_refused(Running(who.root, said + "x", PAPERBOAT_TEST_STATION), who.caller);
 }
 
 TEST_CASE("the page server answers the user it runs as, and a second user of the computer with one sentence") {
+  const Users& who = users();
   const Folder root;
   fs::create_directories(root.path / "web" / "dist");
   fs::create_directories(root.path / "engine" / "toolkit");
@@ -168,15 +172,15 @@ TEST_CASE("the page server answers the user it runs as, and a second user of the
   {
     const Running server("", env, start);
     check(server, "", true);
-    check(server, users().other, false);
+    check(server, who.other, false);
   }
   {  // on every address (--host), where it is meant to be reached
     const Running server("", env, start + " --host 0.0.0.0");
-    check(server, users().other, true);
+    check(server, who.other, true);
   }
   {  // root's, which would write files as root: root's programs only
-    const Running server(users().root, env + " SUDO_UID=" + users().caller_id, start);
-    check(server, users().root, true);
-    check(server, users().caller, false);
+    const Running server(who.root, env + " SUDO_UID=" + who.caller_id, start);
+    check(server, who.root, true);
+    check(server, who.caller, false);
   }
 }
