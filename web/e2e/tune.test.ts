@@ -217,6 +217,31 @@ test("a measured plant goes with a change to the flow that isn't Apply's own", {
   assert.doesNotMatch(await tune(a).innerText(), /measured: it explains/);
 });
 
+test("gains kept in variables that can be moved during a run are asked about again", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a } = await opened(
+    t,
+    flow(motor({ kp: { var: "stiff" }, ki: { var: "quick" } }), LOOP, {
+      variables: [
+        { name: "stiff", type: "number", value: 0.4, tunable: true, min: 0, max: 40 },
+        { name: "quick", type: "number", value: 0.8, tunable: true, min: 0, max: 80 },
+      ],
+    }),
+  );
+  await fromBar(a);
+  await slider(a, "Speed").waitFor();
+  await slider(a, "Speed").focus();
+  for (let i = 0; i < 25; i++) await a.keyboard.press("ArrowLeft");
+  await waitFor("other gains", async () => /kp.*→.*\nki.*→/.test(await gains(a)));
+  await apply(a).click();
+  await waitFor("they are the present ones", async () => !(await gains(a)).includes("→"));
+  assert.ok(await apply(a).isDisabled());
+  await a.keyboard.press(shortcut("z"));
+  await waitFor("and back", async () => (await gains(a)) === "kp 0.4\nki 0.8");
+});
+
 test("Stop, and closing the window, end the swing", { skip: missing, timeout: 180_000 }, async (t) => {
   // as slow as the clock: there is time to press Stop
   const { a } = await opened(t, { ...tank, run: { duration: 2, speed: 1 } });

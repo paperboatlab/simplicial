@@ -83,10 +83,16 @@ type Props = {
 const SILENT_MS = 6000; // a station from before 0.16.0 says nothing
 let asks = 0; // ids of requests, one after the other over every window opened
 
+/** What an answer rests on: all a run takes, and every variable's value, one that can be moved during a run too. */
+const takenBy = (graph: Graph, variables: Variables) =>
+  runTakes(
+    graph,
+    variables.map((v) => ({ ...v, tunable: false })),
+  );
 /** The flow round a PID: what it rests on whatever gains the PID's own parameters have. */
 function roundOf(graph: Graph, id: string, variables: Variables) {
   const nodes = graph.nodes.map((n) => (n.id === id ? { ...n, params: { ...n.params, kp: 0, ki: 0, kd: 0 } } : n));
-  return runTakes({ ...graph, nodes }, variables);
+  return takenBy({ ...graph, nodes }, variables);
 }
 
 /** Asks the station about the loop, one request at a time: an answer that is late asks again for what is wanted by then. */
@@ -195,7 +201,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
 export function TuneWindow(p: Props) {
   const { id, nodes, edges, variables } = p;
   const graph = useMemo(() => resolveMasks(toGraph(nodes, edges, p.flow)), [nodes, edges, p.flow]);
-  const takes = useMemo(() => runTakes(graph, variables), [graph, variables]);
+  const takes = useMemo(() => takenBy(graph, variables), [graph, variables]);
   const { state: s, dispatch, silent, applies, measure, stop } = useTune(p, graph, takes);
 
   const box = useRef<HTMLElement>(null);
