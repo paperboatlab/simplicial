@@ -1,7 +1,6 @@
 version = 1
 app = "simplicial"
 name = "simplicial-examples-cocktail-barista"
-size = [1200, 800]
 
 [shots]
 query = "?station=ws://localhost:51350&example=simplicial/04-cocktail-barista-python&name=04%20Cocktail%20Barista&to={folder}"
@@ -19,13 +18,43 @@ wait = { css = ".react-flow__node", nth = 1 }
 sleep = 4
 
 [[step]]
-click = { label = "Station and Flow side by side, the Board under them" }
+click = { label = "One page at a time" }
+
+[[step]]
+sleep = 1
+
+[[step]]
+click = { label = "Station", in = { label = "Pages" } }
 
 [[step]]
 sleep = 2
 
 [[step]]
-press = "Control+."
+press = "Control+r"
+
+[[step]]
+sleep = 30
+
+[[step]]
+eval = "(()=>{const c = [...document.querySelectorAll('canvas')].filter(n => n.getBoundingClientRect().width > 400)[0]; const o = (y, b) => ({ bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: 500, clientY: y, button: 0, buttons: b }); c.dispatchEvent(new PointerEvent('pointerdown', o(300, 1))); for (let i = 1; i <= 8; i++) c.dispatchEvent(new PointerEvent('pointermove', o(300 + 8 * i, 1))); c.dispatchEvent(new PointerEvent('pointerup', o(364, 0)))})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const c = [...document.querySelectorAll('canvas')].filter(n => n.getBoundingClientRect().width > 400)[0]; const r = c.getBoundingClientRect(); c.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+eval = "(()=>{const c = [...document.querySelectorAll('canvas')].filter(n => n.getBoundingClientRect().width > 400)[0]; const r = c.getBoundingClientRect(); c.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))})()"
+
+[[step]]
+sleep = 2
+
+[[step]]
+click = { label = "Run controls (Ctrl .)" }
 
 [[step]]
 sleep = 1
@@ -37,37 +66,16 @@ hover = { help = "simplicial.panel.run-controls" }
 sleep = 1
 
 [[step]]
-click = { label = "Speed" }
-
-[[step]]
-sleep = 1
-
-[[step]]
-click = { text = "0.1×" }
-
-[[step]]
-sleep = 1
-
-[[step]]
-press = "Control+r"
-
-[[step]]
-sleep = 4
-
-[[step]]
-click = { label = "Hide Board" }
+eval = "(()=>{const e=document.querySelector('[aria-label=\"Replay position, s\"]'),r=e.getBoundingClientRect(),o={bubbles:true,pointerId:1,button:0,clientX:r.left+r.width*0.25,clientY:r.top+r.height/2};const t=document.elementFromPoint(o.clientX,o.clientY);t.dispatchEvent(new PointerEvent('pointerdown',{...o,buttons:1}));t.dispatchEvent(new PointerEvent('pointerup',o));document.activeElement&&document.activeElement.blur();})()"
 
 [[step]]
 sleep = 2
 
 [[step]]
-eval = "(()=>{const p=document.querySelector('.react-flow__pane');for(let i=0;i<5;i++)p.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-120,clientX:600,clientY:450}));})()"
+eval = "(()=>{const s=document.createElement('style'); s.textContent='[data-help=\"simplicial.panel.run-controls\"]{display:none !important}'; document.head.appendChild(s);})()"
 
 [[step]]
-sleep = 2
-
-[[step]]
-eval = "(()=>{const d=document.createElement('div');d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:34px;top:163px;width:844px;height:528px';document.body.appendChild(d);})()"
+eval = "(()=>{const d=document.createElement('div');d.id='cropbox';d.style.cssText='position:fixed;pointer-events:none;left:150px;top:214px;width:848px;height:530px';document.body.appendChild(d);})()"
 
 [[step]]
 sleep = 1

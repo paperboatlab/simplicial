@@ -1,6 +1,7 @@
 version = 1
 app = "simplicial"
 name = "simplicial-examples-airfoil"
+# dark-for-both
 
 [shots]
 query = "?station=ws://localhost:51350&example=simplicial/07-airfoil-cfd-python&name=07%20Airfoil%20CFD&to={folder}"
