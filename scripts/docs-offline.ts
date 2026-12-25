@@ -215,8 +215,8 @@ try {
   });
   await step("a help id's page goes on to its page and lands on the heading", async () => {
     await page.goto(`${base}help/simplicial.panel.flow.html`);
-    await at("reference/interface.html#flow-panel");
-    await landed("#flow-panel");
+    await at("reference/interface.html#flow");
+    await landed("#flow");
   });
   await step("a block's help id opens the block's page", async () => {
     await page.goto(`${base}help/simplicial.block.state-space.html`);
