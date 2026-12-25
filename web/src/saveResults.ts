@@ -64,7 +64,6 @@ export async function writeResults(service: PbrClient, run: KeptRun, c: ResultsC
       ...(c.monitors ? { signals: signals!.map((s) => s.id) } : {}),
       ...(range ? { range } : {}),
       ...(c.parameters ? {} : { drop_parameters: ["variable", "prop"] }),
-      saved: "user" as const,
     };
     await service.subset(body);
   } catch (e) {

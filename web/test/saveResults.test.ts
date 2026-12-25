@@ -121,7 +121,7 @@ test("what is asked: every monitor and the whole run leave theirs out, and a fil
   const { asked, client } = service({
     rows: () => writeFrame([{ id: "scope.a", type: "f64", values: Float64Array.of(1) }]),
   });
-  const base = { app: "simplicial", source: run, saved: "user" };
+  const base = { app: "simplicial", source: run };
   await writeResults(client, run, all);
   await writeResults(client, run, all, true);
   await writeResults(client, run, {
