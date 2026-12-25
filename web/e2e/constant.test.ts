@@ -189,9 +189,24 @@ test("quick add's four names and a number typed; the Type changed on the card, i
       await settled();
       return run<string>(picked);
     };
+    // a number is its own row first, whatever other names have its digits (3D view, Atan2)
+    await key("/", "Slash", 191);
+    await until("quick add", `document.querySelector(".search input")`);
+    for (const typed of ["3", "3.5", "2", "0.2", "5", "12"]) {
+      await run(`document.querySelector(".search input").select()`);
+      await cmd("Input.insertText", { text: typed });
+      await until(`${typed} first`, `${rows}[0]?.startsWith("Number ${typed}Constant")`);
+      assert.equal(await run(`document.querySelector(".search-row").getAttribute("aria-selected")`), "true");
+      assert.equal(await run(`${rows}.filter((r) => r.startsWith("Number")).length`), 1);
+    }
+    await app.shot("constant-number-first");
+    await key("Escape", "Escape", 27);
+    await until("quick add gone", `!document.querySelector(".search")`);
     const matrix = await add("matrix", 120, 0, /Matrix.*Constant/);
     const text = await add("text", 240, 0, /Text.*Constant/);
     const five = await add("-9.80665", 360, 0, /Number −9\.80665.*Constant/);
+    const three = await add("3.5", 480, 0, /Number 3\.5.*Constant/);
+    assert.equal(await run(plate(three)), "3.5");
     assert.deepEqual(await run(`[${[matrix, text, five].map(plate).join()}]`), ["1 0 0 1", "“hello”", "−9.807"]);
     assert.equal(await run(caption(five)), "Constant−9.80665", "the caption says what the plate had to shorten");
 

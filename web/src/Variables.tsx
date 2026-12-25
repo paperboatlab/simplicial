@@ -19,7 +19,7 @@ import {
   valueText,
 } from "@paperboatlab/ui";
 import { badName, emptyOf } from "@paperboatlab/ui/canvas";
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import type { Variable, Variables as List } from "./protocol.ts";
 import { liveRows, newVariable, sourceLabel, withVariable } from "./variableEdits.ts";
 import { HELP } from "./docs.ts";
@@ -202,6 +202,12 @@ export function Variables({
   );
 }
 
+/** The keys of a field that is taken as it is left: Enter leaves it, Escape as it was. */
+const finish = (e: KeyboardEvent<HTMLInputElement>) => {
+  if (e.key === "Escape") e.currentTarget.value = e.currentTarget.defaultValue;
+  if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+};
+
 /** An open row: its name, type, value (or a number's or boolean's formula), unit, tunable; Remove. */
 function Editor({
   v,
@@ -285,7 +291,7 @@ function Editor({
             key={`f${v.name}:${v.expr}`}
             placeholder="kp / 5"
             onBlur={(e) => set({ expr: e.target.value })}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onKeyDown={finish}
           />
         ) : v.type === "number" ? (
           <NumberField
@@ -314,7 +320,7 @@ function Editor({
             key={`v${v.name}${v.type}`}
             placeholder={v.type === "matrix" ? "1 0; 0 1" : ""}
             onBlur={(e) => set({ value: e.target.value })}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onKeyDown={finish}
           />
         )}
       </label>
@@ -333,7 +339,7 @@ function Editor({
                 .filter(Boolean);
               if (options.length) set({ options, value: options.includes(String(v.value)) ? v.value : options[0] });
             }}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onKeyDown={finish}
           />
         </label>
       )}
@@ -346,7 +352,7 @@ function Editor({
             key={`u${v.name}`}
             placeholder="m, N, rad"
             onBlur={(e) => set({ unit: e.target.value.trim() || undefined })}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onKeyDown={finish}
           />
         </label>
       )}
