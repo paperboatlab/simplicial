@@ -572,7 +572,7 @@ struct Lift final : paperboat::Timed {
 
 ### StationObject
 
-A thing of the station with a state of its own. The block of its definition stands for it in the flow. This water meter adds up what flows through it:
+A thing of the station with a state of its own. The block of its definition stands for it in the flow. Without that block the object runs all the same, and its inputs read 0. This water meter adds up what flows through it:
 
 ```cpp
 struct Meter final : paperboat::StationObject {
