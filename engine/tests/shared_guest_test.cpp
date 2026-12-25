@@ -990,6 +990,7 @@ TEST_CASE("a guest without permission to run code makes and packs packages of .p
   const Reply refused = post("make", {{"name", "tools"}, {"files", both}});
   CHECK(refused.status == 403);
   CHECK(refused.msg == "simplicial.msg.make-needs-permission");
+  CHECK(refused.body.find("The host hasn't let you run code in this hub") != std::string::npos);
   CHECK_FALSE(fs::exists(shared.hub / "packages"));
 
   const Reply made = post("make", {{"name", "tools"}, {"files", {"subs/tank.pss"}}});
@@ -1008,6 +1009,7 @@ TEST_CASE("a guest without permission to run code makes and packs packages of .p
   const Reply held = post("pack", {{"folder", "packages/tools"}, {"to", "."}});
   CHECK(held.status == 403);
   CHECK(held.msg == "simplicial.msg.pack-needs-permission");
+  CHECK(held.body.find("The host hasn't let you run code in this hub") != std::string::npos);
   fs::remove(shared.hub / "packages" / "tools" / "tool.jl");
 
   // no new folder to pack aside in: refused, and nothing in the hub
