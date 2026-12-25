@@ -1,0 +1,36 @@
+version = 1
+app = "simplicial"
+name = "simplicial-see-results-board"
+
+[shots]
+query = "?station=ws://localhost:51310&example=simplicial/10-train-pantograph-cpp&name=10%20Train%20Pantograph&to={folder}"
+
+[shots.crop]
+on = { help = "simplicial.panel.board" }
+pad = 4
+
+[open]
+launch = "simplicial"
+folder = "panto/flows"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 4
+
+[[step]]
+click = { label = "The Board fills the window; Station and Flow at its sides" }
+
+[[step]]
+sleep = 2
+
+[[step]]
+press = "Control+r"
+
+[[step]]
+sleep = 45
+
+[[step]]
+eval = "(()=>{const s=document.createElement('style'); s.textContent='[data-help=\"simplicial.panel.run-controls\"]{display:none !important}'; document.head.appendChild(s);})()"
+
+[[step]]
+sleep = 1
