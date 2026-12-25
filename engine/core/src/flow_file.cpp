@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <paperboat/toolkit/descriptor.hpp>
+#include <paperboat/toolkit/variables.hpp>
 
 #include "paperboat/core/page.hpp"
 
@@ -17,10 +18,17 @@ json set_variables(json list, const std::vector<std::pair<std::string, std::stri
   for (const auto& [name, text] : vars) {
     auto it = std::ranges::find_if(list, [&](const json& v) { return v.at("name") == name; });
     if (it == list.end()) {
+      std::vector<std::string> names;
       std::string known;
-      for (const auto& v : list) known += (known.empty() ? "" : ", ") + v.at("name").get<std::string>();
+      for (const auto& v : list) {
+        names.push_back(v.at("name").get<std::string>());
+        known += (known.empty() ? "" : ", ") + names.back();
+      }
+      const std::string near = toolkit::nearest_name(name, names);
       throw std::invalid_argument("--var " + name + ": no such variable" +
-                                  (known.empty() ? "" : " (this station has " + known + ")"));
+                                  (!near.empty()    ? " (" + near + "?)"
+                                   : !known.empty() ? " (this station has " + known + ")"
+                                                    : ""));
     }
     const auto type = it->at("type").get<std::string>();
     json value = text;
@@ -69,6 +77,24 @@ json part(const json& in, const char* key, json fallback) {
   return in.contains(key) && !in[key].is_null() ? in[key] : std::move(fallback);
 }
 
+// Every block's params are ones it has: another would do nothing, and the run would look like the one asked for.
+void expect_params(const toolkit::Catalog& catalog, const json& nodes) {
+  for (const auto& n : nodes) {
+    const auto* entry = catalog.find(n["type"].get<std::string>());
+    if (!entry || !n.contains("params") || !n["params"].is_object()) continue;  // an unknown type: the run says so
+    for (const auto& [param, value] : n["params"].items()) {
+      std::vector<std::string> names;
+      for (const auto& p : entry->def.params) names.push_back(p.id);
+      for (const auto& form : entry->def.forms)
+        for (const auto& p : form.params) names.push_back(p.id);
+      if (std::ranges::find(names, param) != names.end()) continue;
+      const std::string near = toolkit::nearest_name(param, names);
+      expect(false, n["id"].get<std::string>() + " (" + entry->def.type + ") has no parameter \"" + param + "\"" +
+                        (near.empty() ? "" : " (" + near + "?)"));
+    }
+  }
+}
+
 FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
   FlowStart start{.graph = json::parse(catalog.graph),
                   .station = catalog.station.empty() ? json() : json::parse(catalog.station),
@@ -89,7 +115,8 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
       expect(n.is_object() && n.contains("id") && n["id"].is_string() && n.contains("type") && n["type"].is_string(),
              "\"flow.nodes\" has a node that is not an object with a text id and type");
     expect(edges.is_array(), "\"flow.edges\" is not a list");
-    start.graph = flow;
+    start.graph = toolkit::with_replaced(flow, catalog);  // before its params are looked at: by the names they have now
+    expect_params(catalog, part(start.graph, "nodes", json::array()));
   }
   if (psf.contains("run") && psf["run"].is_object()) start.run = psf["run"];
   const json own = part(psf, "variables", json::array());

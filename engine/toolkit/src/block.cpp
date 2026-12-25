@@ -445,6 +445,7 @@ std::optional<std::string> wire_mismatch(const PortDef& from, const PortDef& to)
   const bool same_type = from.type == to.type || (vectorish(from) && vectorish(to));
   if (!step_from && !same_type && from.type != "any" && to.type != "any")
     return "joins " + a_port(from.type) + " to " + a_port(to.type);
+  if (from.matrix && !to.matrix && to.type == "signal") return "joins a matrix to a number's input";
   if (vectorish(from) && vectorish(to)) return shape_mismatch(from, to, false);
   if (from.type == "points" && to.type == "points") return shape_mismatch(from, to, true);
   if (!from.unit.empty() && !to.unit.empty() && from.unit != to.unit)
@@ -525,6 +526,20 @@ Table parse_matrix_rows(std::string_view text, std::string_view what) {
   return out;
 }
 
+std::optional<std::string> number_value_mismatch(const Value& value, bool vectors) {
+  if (std::holds_alternative<double>(value)) return std::nullopt;
+  if (const auto* vector = std::get_if<Vector>(&value))
+    return vectors ? std::nullopt
+                   : std::optional("expects a number, not a vector of " + integer_text(vector->size()) + " values");
+  if (std::holds_alternative<Table>(value)) return "expects a number, not a matrix";
+  const auto* text = std::get_if<std::string>(&value);
+  if (!text) return "expects a number";
+  if (text->empty()) return "expects a number, not an empty text";
+  std::size_t n = std::min<std::size_t>(text->size(), 40);
+  while (n < text->size() && (static_cast<unsigned char>((*text)[n]) & 0xC0) == 0x80) --n;  // whole letters
+  return "expects a number, not the text " + text->substr(0, n) + (n < text->size() ? "…" : "");
+}
+
 std::optional<std::string> vector_value_mismatch(const PortDef& port, const Value& value) {
   if (port.matrix) {
     const auto* table = std::get_if<Table>(&value);
@@ -600,14 +615,7 @@ class Lanes final : public Block {
     made(n);
     std::vector<Values> out;
     out.reserve(n);
-    for (std::size_t i = 0; i < n; ++i) {
-      Values lane;
-      for (const auto& [port, value] : in) {
-        const auto* v = std::get_if<Vector>(&value);
-        lane.emplace(port, v ? Value{(*v)[i]} : value);
-      }
-      out.push_back(lanes_[i]->step(ctx, lane));
-    }
+    for (std::size_t i = 0; i < n; ++i) out.push_back(lanes_[i]->step(ctx, lane_inputs(in, i)));
     return gathered(out);
   }
 
@@ -655,6 +663,10 @@ class Lanes final : public Block {
     return gathered(out);
   }
 
+  std::optional<std::vector<std::string>> feedthrough_from() const override {
+    return lanes_.empty() ? std::nullopt : lanes_.front()->feedthrough_from();
+  }
+
   // Its lanes have none (before they are made: one made to ask).
   bool feedthrough() const override {
     if (lanes_.empty()) {
@@ -665,6 +677,37 @@ class Lanes final : public Block {
       }
     }
     return std::ranges::any_of(lanes_, [](const auto& lane) { return lane->feedthrough(); });
+  }
+
+  // On the run's solver (#108): its lanes' states one after another, when the wires say how many lanes there are. A
+  // length known only as the run goes leaves each lane to integrate by itself.
+  std::size_t states() const override { return n_ == 0 ? 0 : n_ * lanes_.front()->states(); }
+  void integrated() override {
+    for (auto& lane : lanes_) lane->integrated();
+  }
+  std::vector<double> state() const override {
+    std::vector<double> out;
+    for (const auto& lane : lanes_) append(out, lane->state());
+    return out;
+  }
+  void set_state(const std::vector<double>& x) override {
+    const auto each = static_cast<std::ptrdiff_t>(lanes_.front()->states());
+    for (auto from = x.begin(); auto& lane : lanes_) {
+      lane->set_state({from, from + each});
+      from += each;
+    }
+  }
+  std::vector<double> derivatives(const Context& ctx, const Values& in) const override {
+    std::vector<double> out;
+    for (std::size_t i = 0; i < lanes_.size(); ++i) append(out, lanes_[i]->derivatives(ctx, lane_inputs(in, i)));
+    return out;
+  }
+  // Those of lanes the run integrates (an Integrator's limits and its reset).
+  std::vector<double> zero_crossings(const Context& ctx, const Values& in) const override {
+    std::vector<double> out;
+    if (states() == 0) return out;
+    for (std::size_t i = 0; i < lanes_.size(); ++i) append(out, lanes_[i]->zero_crossings(ctx, lane_inputs(in, i)));
+    return out;
   }
 
   // Each lane takes it, or (a stateless one) is made again with it.
@@ -681,6 +724,19 @@ class Lanes final : public Block {
   }
 
  private:
+  // Lane i's inputs: its element of each vector, and every number.
+  static Values lane_inputs(const Values& in, std::size_t i) {
+    Values lane;
+    for (const auto& [port, value] : in) {
+      const auto* v = std::get_if<Vector>(&value);
+      lane.emplace(port, v ? Value{v->at(i)} : value);
+    }
+    return lane;
+  }
+  static void append(std::vector<double>& to, const std::vector<double>& more) {
+    to.insert(to.end(), more.begin(), more.end());
+  }
+
   void made(std::size_t n) {
     if (!lanes_.empty()) return;
     for (std::size_t i = 0; i < n; ++i) lanes_.push_back(make_(params_));

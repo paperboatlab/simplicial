@@ -26,6 +26,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "paperboat/core/server.hpp"
+#include "paperboat/toolkit/module_cache.hpp"  // sha256_hex
 #include "paperboat/core/executor.hpp"
 #include "paperboat/core/process.hpp"
 #include "rig.hpp"
@@ -454,7 +455,8 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   CHECK(core::with_vars(catalog, {{"level", "5"}})[0]["value"] == 5.0);
   CHECK(core::with_vars(catalog, {{"double", "7"}})[1]["value"] == 7.0);  // a formula set by hand
   CHECK(!core::with_vars(catalog, {{"double", "7"}})[1].contains("expr"));
-  CHECK_THROWS_WITH(core::with_vars(catalog, {{"lvl", "5"}}),
+  CHECK_THROWS_WITH(core::with_vars(catalog, {{"lvl", "5"}}), ContainsSubstring("lvl: no such variable (level?)"));
+  CHECK_THROWS_WITH(core::with_vars(catalog, {{"pressure", "5"}}),
                     ContainsSubstring("no such variable (this station has level, double)"));
   CHECK_THROWS_WITH(core::with_vars(catalog, {{"level", "high"}}), ContainsSubstring("a number, not \"high\""));
   const core::Station station{
@@ -466,6 +468,10 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   const char* argv[] = {"station", "--run", "--var", "level=5"};
   const auto o = core::parse_options(4, const_cast<char**>(argv), 51301);
   CHECK(o.vars == std::vector<std::pair<std::string, std::string>>{{"level", "5"}});
+  for (const char* length : {"0", "-1", "nan"}) {  // no length: a run until stopped is not asked for with one
+    const char* asks[] = {"station", "--run", "--duration", length};
+    CHECK_THROWS_WITH(core::parse_options(4, const_cast<char**>(asks), 51301), ContainsSubstring("a length above 0 s"));
+  }
 }
 
 TEST_CASE("a format 1 flow file's overrides make the headless starter, as the page applies them (#253)") {
@@ -499,6 +505,77 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   CHECK(core::run_starter(station, set, {{"level", "7"}}) == "done");
   CHECK_THAT(set.str(), ContainsSubstring(R"("v":7.0)"));
   CHECK_THROWS_WITH(core::flow_start(catalog, json{{"paperboat", 2}}), ContainsSubstring("newer"));
+}
+
+TEST_CASE("a headless run reads the subsystems a flow links to, and fills in their parameters, as the window does") {
+  namespace fs = std::filesystem;
+  static const auto catalog = tk::load_descriptor("domain = \"v\"\nimport = [\"base\", \"board\", \"math\"]\n");
+  const fs::path lab = fs::temp_directory_path() / "pb_test_linked_subsystems";
+  fs::remove_all(lab);
+  fs::create_directories(lab / "flows");
+  fs::create_directories(lab / "lib" / "parts");
+  fs::create_directories(lab / ".paperboat");
+  std::ofstream(lab / ".paperboat" / "hub.toml") << "id = \"h_furuta\"\n";
+  const auto put = [&](const fs::path& file, const std::string& text) {
+    std::ofstream(lab / file, std::ios::binary) << text;
+  };
+  // drive.pss: u * total, where total = torque * gear + 1 by default; gear is set in the file it holds by a link
+  put("lib/drive.pss", R"({"paperboat": 1, "kind": "subsystem", "name": "drive",
+    "params": [{"name": "torque", "type": "number", "value": 2}, {"name": "gear", "type": "number", "value": 3},
+               {"name": "total", "type": "number", "expr": "torque * gear + 1"}],
+    "flow": {"nodes": [{"id": "in1", "type": "inport"}, {"id": "out1", "type": "outport"}],
+      "edges": [{"from": ["in1", "y"], "to": ["g/in1", "outer"]}, {"from": ["g/out1", "outer"], "to": ["out1", "u"]}],
+      "groups": [{"id": "g", "kind": "subsystem", "nodes": [], "values": {"k": {"var": "total"}},
+                  "source": {"path": "parts/gain.pss"}}]}})");
+  const std::string gain = R"({"paperboat": 1, "kind": "subsystem", "name": "gain",
+    "params": [{"name": "k", "type": "number", "value": 1}],
+    "flow": {"nodes": [{"id": "in1", "type": "inport"}, {"id": "k", "type": "gain", "params": {"k": {"var": "k"}}},
+                       {"id": "out1", "type": "outport"}],
+      "edges": [{"from": ["in1", "y"], "to": ["k", "u"]}, {"from": ["k", "y"], "to": ["out1", "u"]}]}})";
+  put("lib/parts/gain.pss", gain);
+  json psf = json::parse(R"({"paperboat": 1, "station": {"name": "v"},
+    "variables": [{"name": "push", "type": "number", "value": 4}],
+    "flow": {"nodes": [{"id": "c", "type": "constant", "params": {"value": 1}}, {"id": "show", "type": "display"}],
+      "edges": [{"from": ["c", "y"], "to": ["arm/in1", "outer"]}, {"from": ["arm/out1", "outer"], "to": ["show", "in"]}],
+      "groups": [{"id": "arm", "kind": "subsystem", "label": "Arm drive", "nodes": [],
+                  "values": {"torque": {"var": "push"}}, "source": {"path": "../lib/drive.pss"}}]}})");
+  const auto run = [&](const json& flow) {
+    put("flows/swing.psf", flow.dump());
+    core::Station station{
+        .engine = "v", .catalog = &catalog, .run = {.mode = core::RunSettings::Mode::Once, .real_time = false}};
+    station.initial_psf = flow;
+    const auto page = core::native_page(station);
+    page->initial_flow = lab / "flows" / "swing.psf";
+    std::ostringstream out;
+    const auto status = core::run_starter(*page, out);
+    return status + "\n" + out.str();
+  };
+  // push * gear + 1, with the flow's own variable in the subsystem's parameter
+  CHECK_THAT(run(psf), ContainsSubstring(R"("v":13.0)") && ContainsSubstring("done"));
+
+  json& arm = psf["flow"]["groups"][0];
+  arm["values"] = {{"gear", 10}, {"ratio", 2}};  // a parameter the file no longer has is said, not passed over
+  CHECK_THAT(run(psf), ContainsSubstring(R"("v":21.0)") &&
+                           ContainsSubstring("left out groups.arm.ratio: ../lib/drive.pss has no parameter ratio"));
+
+  // a file that was moved is found by its sha256; without one, or outside the hub, the run says which isn't there
+  put("lib/other.pss", gain);
+  arm["values"] = {{"k", 5}};
+  arm["source"] = {{"path", "../lib/gone.pss"}};
+  CHECK_THROWS_WITH(run(psf), ContainsSubstring("the subsystem Arm drive (arm): ../lib/gone.pss isn't in this hub"));
+  fs::remove(lab / "lib" / "other.pss");
+  arm["source"]["sha256"] = tk::sha256_hex(gain);
+  CHECK_THAT(run(psf), ContainsSubstring(R"("v":5.0)"));
+  arm["source"] = {{"path", "../../gain.pss"}, {"sha256", tk::sha256_hex(gain)}};
+  CHECK_THROWS_WITH(run(psf), ContainsSubstring("../../gain.pss is outside this hub or folder"));
+  put("lib/loop.pss", R"({"paperboat": 1, "kind": "subsystem", "name": "loop", "flow": {"nodes": [], "edges": [],
+    "groups": [{"id": "again", "kind": "subsystem", "nodes": [], "source": {"path": "loop.pss"}}]}})");
+  arm["source"] = {{"path", "../lib/loop.pss"}};
+  CHECK_THROWS_WITH(run(psf), ContainsSubstring("loop.pss holds itself"));
+  put("lib/newer.pss", R"({"paperboat": 2})");
+  arm["source"] = {{"path", "../lib/newer.pss"}};
+  CHECK_THROWS_WITH(run(psf), ContainsSubstring("newer.pss: it was saved by a newer Simplicial"));
+  fs::remove_all(lab);
 }
 
 TEST_CASE("a format 1 flow file removes, changes and adds station objects, leaving out what doesn't fit (#253)") {
@@ -632,6 +709,48 @@ TEST_CASE("a malformed flow file is refused with a message, never an abort (#253
   const char* argv[] = {"station", "--run", "--psf", path.c_str()};
   CHECK(core::main(station, 4, const_cast<char**>(argv), 51301) == 2);
   std::filesystem::remove(file);
+}
+
+TEST_CASE("a flow file with a parameter its block doesn't have is refused, with the near name") {
+  static const auto catalog = tk::load_descriptor(R"(domain = "v"
+import = ["base", "math", "board"]
+[graph]
+nodes = [{ id = "c", type = "constant", params = { value = 1 } }, { id = "k", type = "gain", params = { k = 2 } },
+         { id = "show", type = "display" }]
+edges = [{ from = ["c", "y"], to = ["k", "u"] }, { from = ["k", "y"], to = ["show", "in"] }]
+)");
+  json psf = {{"paperboat", 1}, {"station", {{"name", "v"}}}, {"flow", json::parse(catalog.graph)}};
+  CHECK_NOTHROW(core::flow_start(catalog, psf));
+  psf["flow"]["nodes"][0]["params"] = {{"valeu", 3}};
+  CHECK_THROWS_WITH(core::flow_start(catalog, psf),
+                    ContainsSubstring("flow file: c (constant) has no parameter \"valeu\" (value?)"));
+  psf["flow"]["nodes"][0]["params"] = {{"temperature", 3}};
+  CHECK_THROWS_WITH(core::flow_start(catalog, psf),
+                    Catch::Matchers::EndsWith("c (constant) has no parameter \"temperature\""));
+  // a block this station doesn't offer is the run's to name
+  psf["flow"]["nodes"][0] = {{"id", "c"}, {"type", "nothing"}, {"params", {{"a", 1}}}};
+  CHECK_NOTHROW(core::flow_start(catalog, psf));
+}
+
+TEST_CASE("a flow file with the blocks Constant took over is read with Constant in their place") {
+  static const auto catalog = tk::load_descriptor("domain = \"v\"\nimport = [\"base\", \"math\"]\n", tk::builtins());
+  const auto read = [](json nodes) {
+    return core::flow_start(catalog,
+                            {{"paperboat", 1}, {"flow", {{"nodes", std::move(nodes)}, {"edges", json::array()}}}})
+        .graph["nodes"];
+  };
+  const auto node = [](const char* id, const char* type, json params) {
+    return json{{"id", id}, {"type", type}, {"params", std::move(params)}};
+  };
+  const json now = {node("n", "constant", {{"value", 5}}),
+                    node("m", "constant", {{"form", "matrix"}, {"value", "1 2; 3 4"}}),
+                    node("t", "constant", {{"form", "text"}, {"value", "hi"}}),
+                    node("b", "constant", {{"form", "boolean"}, {"value", false}})};
+  CHECK(read({node("n", "constant", {{"value", 5}}), node("m", "matrix_constant", {{"values", "1 2; 3 4"}}),
+              node("t", "text", {{"value", "hi"}}), node("b", "boolean", {{"value", false}})}) == now);
+  CHECK(read(now) == now);
+  CHECK_THROWS_WITH(read(json::array({node("m", "matrix_constant", {{"rows", "1 2"}})})),
+                    ContainsSubstring("flow file: m (constant) has no parameter \"rows\""));
 }
 
 TEST_CASE("a flow whose node id isn't a string fails with a message, never an abort (#297)") {

@@ -340,6 +340,19 @@ TEST_CASE("a system without feedthrough gets no inputs for g, as a run gives non
   CHECK(y[2] == 0.0);
 }
 
+TEST_CASE("an object that gives its outputs in read() alone gives them at the state asked for") {
+  Open open;
+  const int32_t s = system_of("latch");  // it starts at x = 1
+  for (const double x : {0.25, -3.0}) {
+    double y = 0;
+    REQUIRE(pb_system_g(s, 0, &x, nullptr, &y) == PB_OK);
+    CHECK(y == x);
+  }
+  double start = 0;  // its own state stayed where it was
+  REQUIRE(pb_system_start(s, &start) == PB_OK);
+  CHECK(start == 1.0);
+}
+
 TEST_CASE("a linear system gives its matrices exactly; another kind is an ODE") {
   Open open;
   const int32_t s = system_of("tank", R"({"tau": 4, "d": 0.5})");

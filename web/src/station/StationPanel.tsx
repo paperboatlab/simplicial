@@ -90,6 +90,7 @@ export function StationPanel({
             station={state.station}
             defs={state.objects}
             scene={sceneOf(state)}
+            meshes={state.meshes}
             view={state.view}
             grid={view.grid}
             mode={view.mode}

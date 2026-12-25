@@ -66,6 +66,16 @@ fs::path StationManager::user_stations_dir() {
   return fs::temp_directory_path() / "paperboat" / "stations";
 }
 
+namespace {
+// `path` whole and ending in the folder's name, which is what the station is called while it starts: `lab/` and `lab/.`
+// (a flow's station beside it) end in none, and `..` says another.
+fs::path ending_in_its_name(const fs::path& path) {
+  fs::path at = fs::absolute(path);
+  while ((at.filename().empty() || at.filename() == ".") && at.has_relative_path()) at = at.parent_path();
+  return at.filename() == ".." ? fs::weakly_canonical(at) : at;
+}
+}  // namespace
+
 fs::path StationManager::resolve_station_dir(const fs::path& path_or_domain) {
   auto is_valid_station_dir = [](const fs::path& p) {
     return fs::is_directory(p) &&
@@ -81,7 +91,7 @@ fs::path StationManager::resolve_station_dir(const fs::path& path_or_domain) {
 
   // Absolute: callers run tools from other folders (the packer runs in the repo root).
   if (fs::exists(p_check)) {
-    if (is_valid_station_dir(p_check) || fs::is_regular_file(p_check)) return fs::absolute(p_check);
+    if (is_valid_station_dir(p_check) || fs::is_regular_file(p_check)) return ending_in_its_name(p_check);
   }
 
   // The user's installed stations, a sibling folder, an installed toolkit's examples. Paperboat's examples are
@@ -275,7 +285,9 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
 
   // Determine port
   int port = opts.port;
-  StationManifest manifest = is_prebuilt_wb ? StationManifest{} : load_manifest(dir);
+  std::string manifest_error;
+  StationManifest manifest = is_prebuilt_wb ? StationManifest{} : load_manifest(dir, &manifest_error);
+  if (manifest.unknown_entry) return refused(manifest_error);
   if (port <= 0) {
     if (manifest.has_manifest && manifest.port > 0) {
       port = manifest.port;
@@ -676,6 +688,93 @@ bool StationManager::restart_station(const std::string& target, const StationRun
   return run_station(station_dir, run_opts) == 0;
 }
 
+namespace {
+
+// What a station.toml has (docs/stations.md), each entry with the kind of its value.
+using Entries = std::map<std::string, std::string_view, std::less<>>;
+const std::map<std::string, Entries, std::less<>> kManifest = {
+    {"station",
+     {{"format", "a whole number"},
+      {"name", "text"},
+      {"version", "text"},
+      {"engine", "text"},
+      {"language", "text"},
+      {"run", "text"},
+      {"port", "a whole number"},
+      {"descriptor", "text"},
+      {"toolkits", "a name or a list of names"},
+      {"toolkit", "a name or a list of names"},
+      {"solver", "text"},
+      {"native", "text"}}},  // read no more: packages that Articula 0.2 and 0.3 wrote have it
+    {"run",
+     {{"solver", "text"},
+      {"solver_options", "a table"},
+      {"duration", "a number"},
+      {"dt", "a number"},
+      {"speed", "a number"},
+      {"emit_every", "a whole number"},
+      {"mode", "text"}}},
+    {"test", {{"golden", "text"}}},
+    {"view",
+     {{"mode", "text"},
+      {"grid", "true or false"},
+      {"floor", "a number"},
+      {"camera", "a table"},
+      {"center", "a list"},
+      {"height", "a number"}}},
+};
+
+bool is_kind(const toml::node& v, std::string_view kind) {
+  if (kind == "text") return v.is_string();
+  if (kind == "a whole number") return v.is_integer();
+  if (kind == "a number") return v.is_number();
+  if (kind == "true or false") return v.is_boolean();
+  if (kind == "a table") return v.is_table();
+  return v.is_array() || (kind != "a list" && v.is_string());
+}
+
+std::string near_name(std::string_view name, const auto& known) {
+  std::vector<std::string> names;
+  for (const auto& [n, _] : known) names.push_back(n);
+  const std::string near = toolkit::nearest_name(name, names);
+  return near.empty() ? "" : " (" + near + "?)";
+}
+
+// The first entry of a station.toml that would do nothing: one it doesn't have, or a value of another kind, with its
+// line. Empty when there is none.
+std::string unknown_entry(const toml::table& doc) {
+  const bool cpp = doc["station"]["language"].value_or(std::string{}) == "cpp";
+  std::pair<toml::source_index, std::string> first;
+  const auto say = [&](const toml::key& key, const std::string& what) {
+    const auto line = key.source().begin.line;
+    if (first.second.empty() || line < first.first)
+      first = {line, "station.toml, line " + std::to_string(line) + ": " + what};
+  };
+  for (const auto& [table, node] : doc) {
+    const std::string at = "[" + std::string(table.str()) + "]";
+    const auto known = kManifest.find(table.str());
+    if (known == kManifest.end()) {
+      say(table, "unknown table " + at + near_name(table.str(), kManifest));
+      continue;
+    }
+    if (!node.is_table()) {
+      say(table, std::string(table.str()) + " is a table: " + at);
+      continue;
+    }
+    for (const auto& [key, value] : *node.as_table()) {
+      const std::string name(key.str());
+      const auto entry = known->second.find(name);
+      if (entry == known->second.end()) say(key, at + " has no \"" + name + "\"" + near_name(name, known->second));
+      else if (!is_kind(value, entry->second)) say(key, at + " " + name + " is " + std::string(entry->second));
+      else if (cpp && (known->first == "view" || (known->first == "run" && !name.starts_with("solver"))))
+        say(key, at + " " + name + " is a Python or Julia station's: a C++ station sets it in its code");
+    }
+  }
+  return first.second;
+}
+
+}  // namespace
+
 StationManifest StationManager::load_manifest(const fs::path& station_dir, std::string* error_msg) {
   StationManifest m;
   const fs::path manifest_path = station_dir / "station.toml";
@@ -731,6 +830,16 @@ StationManifest StationManager::load_manifest(const fs::path& station_dir, std::
 
     if (doc["test"].is_table()) {
       m.golden = doc["test"]["golden"].value_or(std::string{});
+    }
+
+    if (const std::string unknown = unknown_entry(doc); !unknown.empty()) {
+      m.unknown_entry = true;
+      if (error_msg) *error_msg = unknown;
+      return m;
+    }
+    if (const std::string mode = doc["run"]["mode"].value_or(std::string("clock")); mode != "clock" && mode != "once") {
+      if (error_msg) *error_msg = "station.toml [run]: mode is \"clock\" or \"once\", not \"" + mode + "\"";
+      return m;
     }
 
     if (doc["station"]["solver"].is_string()) {

@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <ranges>
 #include <set>
 
 #include "paperboat/toolkit/descriptor.hpp"
@@ -69,22 +70,25 @@ std::string kind_of(const json& v) {
   return "not a value";
 }
 
-// The closest of `names` to `name` (at most two edits away; a shared first letter breaks a
-// tie), or "" when none is close: the "(kp_x?)" of an unknown name.
 template <class Map>
 std::string nearest(std::string_view name, const Map& names) {
+  const auto keys = std::views::keys(names);
+  return nearest_name(name, {keys.begin(), keys.end()});
+}
+
+}  // namespace
+
+std::string nearest_name(std::string_view name, const std::vector<std::string>& names) {
   std::string best;
   std::size_t best_d = 3;
   bool best_first = false;
-  for (const auto& [other, _] : names) {
+  for (const auto& other : names) {
     const auto d = distance(name, other);
     const bool first = !name.empty() && !other.empty() && name[0] == other[0];
     if (d < best_d || (d == best_d && first && !best_first)) best = other, best_d = d, best_first = first;
   }
   return best;
 }
-
-}  // namespace
 
 bool is_reference(const json& value) { return value.is_object() && (value.contains("var") || value.contains("expr")); }
 

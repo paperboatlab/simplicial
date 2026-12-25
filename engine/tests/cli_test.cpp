@@ -399,6 +399,52 @@ TEST_CASE("StationManifest load_manifest validates schema and required fields") 
   fs::remove_all(tmp_dir, ec);
 }
 
+namespace {
+fs::path find_cli();  // below: the CLI built with these tests
+}  // namespace
+
+TEST_CASE("an entry that station.toml doesn't have is refused with its line, not passed over") {
+  const fs::path dir = fs::temp_directory_path() / "pb_test_manifest_entries";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const auto said = [&](const std::string& rest, const std::string& language = "python") {
+    std::ofstream(dir / "station.toml") << "[station]\nformat = 0\nname = \"tank\"\nlanguage = \"" << language
+                                        << "\"\nrun = \"station.py\"\n"
+                                        << rest;
+    std::string err;
+    const auto m = core::StationManager::load_manifest(dir, &err);
+    CHECK(m.has_manifest == err.empty());
+    CHECK(m.name == "tank");  // a hub still lists it by its name
+    return err;
+  };
+  const std::string all =
+      "port = 9000\ntoolkits = [\"control\"]\nsolver = \"rk4\"\n"
+      "[run]\nduration = 5\ndt = 0.01\nspeed = 2.0\nemit_every = 2\nmode = \"once\"\n"
+      "solver_options = { rtol = 1e-6 }\n[test]\ngolden = \"expected.json\"\n"
+      "[view]\nmode = \"2d\"\ncenter = [0, 1]\nheight = 3\n";
+  CHECK(said(all).empty());
+  CHECK(said("prot = 9000\n") == "station.toml, line 6: [station] has no \"prot\" (port?)");
+  CHECK(said("[run]\nduraton = 5\n") == "station.toml, line 7: [run] has no \"duraton\" (duration?)");
+  CHECK(said("[run]\nwhatever = 5\n") == "station.toml, line 7: [run] has no \"whatever\"");
+  CHECK(said("[rnu]\nduration = 5\n") == "station.toml, line 6: unknown table [rnu] (run?)");
+  CHECK(said("port = \"9000\"\n") == "station.toml, line 6: [station] port is a whole number");
+  CHECK(said("[run]\ndt = \"0.1\"\nduraton = 5\n") == "station.toml, line 7: [run] dt is a number");
+  CHECK_THAT(said("[run]\nmode = \"onec\"\n"), ContainsSubstring("mode is \"clock\" or \"once\", not \"onec\""));
+  // a C++ station's code sets these
+  CHECK(said("[run]\nsolver = \"rk4\"\n", "cpp").empty());
+  CHECK_THAT(said("[run]\nduration = 5\n", "cpp"), ContainsSubstring("line 7: [run] duration is a Python or Julia"));
+
+  // and its start says so
+  said("prot = 9000\n");
+  std::ofstream(dir / "station.py") << "";
+  std::ofstream(dir / "descriptor.toml") << "domain = \"tank\"\n";
+  const auto start = core::ProcessRunner::run_sync({find_cli().string(), "run", dir.string(), "--run"}, {}, {},
+                                                   std::chrono::seconds(30));
+  CHECK(start.exit_code == 1);
+  CHECK_THAT(start.stderr_text, ContainsSubstring("error: station.toml, line 6: [station] has no \"prot\" (port?)"));
+  fs::remove_all(dir);
+}
+
 TEST_CASE("StationManifest load_manifest validates solver setting in station.toml") {
   const fs::path tmp_dir = fs::temp_directory_path() / "pb_test_manifest_solver";
   std::error_code ec;
@@ -539,6 +585,32 @@ TEST_CASE("simplicial check says at once why a station exited, in its own words 
   CHECK_THAT(said, ContainsSubstring("error: paperboatd not found"));
   CHECK_THAT(said, !ContainsSubstring("an earlier check's station"));
   fs::remove_all(tmp_dir, ec);
+}
+
+TEST_CASE("simplicial check takes a descriptor entry that uses a block or an object of the station's own code") {
+  const fs::path dir = fs::temp_directory_path() / "pb_test_check_own_template";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir, ec);
+  std::ofstream(dir / "station.toml")
+      << "[station]\nformat = 0\nname = \"furuta\"\nlanguage = \"python\"\nrun = \"station.py\"\n";
+  std::ofstream(dir / "station.py") << "# never run: --fast starts nothing\n";
+  const auto check = [&](const std::string& own) {
+    std::ofstream(dir / "descriptor.toml") << "domain = \"furuta\"\nimport = [\"math\"]\n" + own;
+    return core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "check", dir.string(), "--fast"}, dir,
+                                         {{"PAPERBOAT_HOME", (dir / "home").string()}}, std::chrono::seconds(30));
+  };
+  // the block's plate and the object's label are the descriptor's, the rest is in the code
+  const auto own = check("[[blocks]]\nuse = \"furuta/encoder\"\nlabel = \"Encoder\"\n");
+  INFO(own.stdout_text << own.stderr_text);
+  CHECK(own.ok());
+  const auto object = check("[[objects]]\nuse = \"furuta/arm\"\nlabel = \"Arm\"\n");
+  INFO(object.stdout_text << object.stderr_text);
+  CHECK(object.ok());
+  const auto nobodys = check("[[blocks]]\nuse = \"mth/gain\"\n");  // no toolkit's, nor the station's
+  CHECK_FALSE(nobodys.ok());
+  CHECK_THAT(nobodys.stdout_text + nobodys.stderr_text, ContainsSubstring("no template \"mth/gain\""));
+  fs::remove_all(dir, ec);
 }
 
 TEST_CASE("a Mac's python3 that is Apple's stub is not run, and is missing when xcode-select -p fails") {
@@ -2119,6 +2191,11 @@ TEST_CASE("resolve_station_dir makes a relative station path absolute") {
   const auto dir = core::StationManager::resolve_station_dir(rel);
   CHECK(dir.is_absolute());
   CHECK(fs::equivalent(dir, rel));
+  // the folder's name is what the station is called while it starts, also when the path doesn't end in it (a flow in the
+  // station's own folder has it as ".")
+  fs::create_directories(rel / "flows");
+  for (const fs::path& at : {rel / "", rel / ".", rel / "." / "", rel / "flows" / ".."})
+    CHECK(core::StationManager::resolve_station_dir(at).filename() == "pb_rel_station");
   fs::remove_all(rel);
 }
 
@@ -2643,7 +2720,7 @@ TEST_CASE("paperboat open validates project file and station") {
   // what only a headless run does is refused without --run, not dropped
   const auto unrun = core::ProcessRunner::run_sync({cli.string(), "open", "x.psf", "--record", "runs"});
   CHECK(unrun.exit_code == 2);
-  CHECK(unrun.stderr_text.starts_with("error: --record and --no-build go with --run"));
+  CHECK(unrun.stderr_text.starts_with("error: --record, --no-build and --var go with --run"));
   // the usage names what open takes
   const auto usage = core::ProcessRunner::run_sync({cli.string(), "open"});
   CHECK(usage.exit_code == 2);
@@ -2690,6 +2767,27 @@ TEST_CASE("paperboat open validates project file and station") {
   std::getline(seen, record_seen);
   CHECK(record_seen == fs::absolute(record_dir).lexically_normal().string());
   CHECK(fs::is_directory(record_dir));
+
+  // --var is the station's to set over the flow's variables, and to refuse; one that is no name=value is refused here
+  script("for a; do printf '%s ' \"$a\"; done > seen.txt\necho '--var gian: no such variable (gain?)' >&2\nexit 2");
+  for (const std::vector<std::string>& verb : {std::vector<std::string>{"run"}, {"open", "--run"}}) {
+    std::vector<std::string> args{cli.string()};
+    args.insert(args.end(), verb.begin(), verb.end());
+    args.insert(args.end(), {valid_proj.string(), "--no-build", "--var", "gian=3", "--port",
+                             std::to_string(core::StationManager::find_free_port(23000, 23999))});
+    const auto with_var = core::ProcessRunner::run_sync(args);
+    INFO(with_var.stdout_text << with_var.stderr_text);
+    CHECK(with_var.exit_code == 2);
+    CHECK(with_var.stderr_text.find("--var gian: no such variable (gain?)") != std::string::npos);
+    std::ifstream given(station_dir / "seen.txt");
+    std::string line;
+    std::getline(given, line);
+    CHECK(line.find("--var gian=3") != std::string::npos);
+  }
+  const auto no_value =
+      core::ProcessRunner::run_sync({cli.string(), "run", valid_proj.string(), "--no-build", "--var", "gain"});
+  CHECK(no_value.exit_code == 2);
+  CHECK(no_value.stderr_text == "error: --var takes name=value, not gain\n");
 
   // --results is handed to the station as PAPERBOAT_RESULTS (simplicial#465), and `run <flow.psf>` runs it headless;
   // a run that never ends can't write one
@@ -2933,6 +3031,7 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
   // a Paperboat that says no build image's digest (0.5.0): the module's made-up image is current
   const UsePaperboat paperboat(fake_paperboat(hub.parent_path() / "pb_test_hub_66-paperboat", "no-podman"));
 
+  const fs::path home = hub / "home";  // the user's, with the stations they installed
   const auto flow = [&](const std::string& path) {
     const fs::path psf = hub / "flows" / "x.psf";
     std::ofstream(psf) << nlohmann::json{{"paperboat", 1},
@@ -2943,7 +3042,8 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
                               .dump();
     fs::remove(station / "ran.txt");
     return core::ProcessRunner::run_sync({cli.string(), "open", psf.string(), "--run", "--no-build", "--port",
-                                          std::to_string(core::StationManager::find_free_port(23000, 23999))});
+                                          std::to_string(core::StationManager::find_free_port(23000, 23999))},
+                                         {}, {{"HOME", home.string()}});
   };
 
   const auto at_path = flow("../stations/rig");
@@ -2955,6 +3055,20 @@ TEST_CASE("paperboat open --run finds a format-1 flow's station at its relative 
   fs::create_directories(hub / ".paperboat");
   const auto not_a_hub = flow("../stations/moved");
   CHECK(not_a_hub.exit_code != 0);
+
+  // still no hub: the station lying beside the flow is taken, as the window takes it, and not one installed once
+  const fs::path installed = home / ".paperboat" / "stations" / "rig";
+  fs::create_directories(installed.parent_path());
+  fs::copy(station, installed, fs::copy_options::recursive);
+  fs::rename(station, hub / "flows" / "rig");
+  const auto beside = flow("../stations/moved");
+  INFO(beside.stdout_text << beside.stderr_text);
+  CHECK(beside.exit_code == 0);
+  CHECK(fs::is_regular_file(hub / "flows" / "rig" / "ran.txt"));
+  CHECK_FALSE(fs::exists(installed / "ran.txt"));
+  fs::remove_all(home);
+  fs::remove(hub / "flows" / "rig" / "ran.txt");
+  fs::rename(hub / "flows" / "rig", station);
 
   // a stale path: the hub (the folder with a .paperboat/hub.toml) still has it
   std::ofstream(hub / ".paperboat" / "hub.toml") << "id = \"h_test\"\n";
@@ -3000,6 +3114,35 @@ TEST_CASE("the version and the usage paperboat shows name simplicial and every o
       CHECK(c.dump().find("--verbose") != std::string::npos);  // as the engine's own help lists it
     }
   CHECK(seen == 2);
+}
+
+TEST_CASE("an option that a command doesn't have is refused, not passed over") {
+  const fs::path cli = find_cli();
+  REQUIRE(fs::is_regular_file(cli));
+  const fs::path flow = fs::temp_directory_path() / "pb_test_options.psf";
+  std::ofstream(flow) << "{}";
+  const auto said = [&](std::vector<std::string> args) {
+    args.insert(args.begin(), cli.string());
+    const auto r = core::ProcessRunner::run_sync(args, {}, {}, std::chrono::seconds(30));
+    CHECK(r.exit_code == 2);
+    return r.stderr_text;
+  };
+  CHECK(said({"run", flow.string(), "--resutls", "x.pbr"}) == "error: run has no option --resutls (--results?)\n");
+  CHECK(said({"open", flow.string(), "--run", "--duration", "3"})
+            .starts_with("error: open has no option --duration (it takes --run, --port, "));
+  CHECK(said({"check", "--fsat"}) == "error: check has no option --fsat (--fast?)\n");
+  CHECK(said({"pack", "--out"}) == "error: pack --out needs a value\n");
+  // one that only a station's start takes, or a command's other form
+  CHECK(said({"run", flow.string(), "--clean"}).starts_with("error: run <flow.psf> has no option --clean ("));
+  CHECK(said({"start", "--clean"}) ==
+        "error: start without a station has no option --clean (it takes --port, --host, --daemon)\n");
+  fs::remove(flow);
+  // a value is not an option, whatever it begins with; and help is every command's
+  CHECK(said({"check", "--fast", "--json", "-x"}).starts_with("error: check has no option -x"));
+  CHECK(said({"pack", "--out", "-x", "--what"}).starts_with("error: pack has no option --what"));
+  const auto help = core::ProcessRunner::run_sync({cli.string(), "check", "--help"});
+  CHECK(help.exit_code == 0);
+  CHECK(help.stdout_text.starts_with("simplicial - "));
 }
 
 TEST_CASE("start, stop and restart are one command each, and run no longer aliases start") {

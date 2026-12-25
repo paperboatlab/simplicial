@@ -25,7 +25,8 @@ import type { RunSettings } from "./protocol.ts";
 import { REPLAY_SPEEDS, type Playback, type ReplayState } from "./replay.ts";
 import { digitsOf, RunLine, type ReplayControls } from "./ReplayBar.tsx";
 import { SPEEDS } from "./RunSettingsDialog.tsx";
-import { lengthText, parseLength } from "./runLength.ts";
+import { LENGTH_ASKED } from "./runLength.ts";
+import { RunLengthField } from "./RunLengthField.tsx";
 import { aheadOf, failureShown, fidelity, ownerOf, peekOf, stopsIn } from "./runNotch.ts";
 import { changed } from "./runSettings.ts";
 import { HELP } from "./docs.ts";
@@ -57,49 +58,34 @@ const setter =
  */
 function RunLength(p: Next & { speed?: boolean }) {
   const duration = p.value.duration ?? p.defaults.duration ?? 10;
-  const [draft, setDraft] = useState(lengthText(duration));
-  useEffect(() => setDraft(lengthText(duration)), [duration]);
-  const finite = useRef(duration || p.defaults.duration || 10); // what ∞ goes back to
-  if (duration > 0) finite.current = duration;
+  const [refused, setRefused] = useState(false);
   const set = setter(p);
-  const commit = () => {
-    const d = parseLength(draft);
-    if (d !== undefined) set({ duration: d });
-    else setDraft(lengthText(duration));
-  };
   return (
-    <span
-      className="run-options"
-      title="The next run's length and speed (the station's defaults until changed; ∞ runs until cancelled)"
-    >
-      for
-      <input
-        aria-label="Run length, s (∞: until cancelled)"
-        value={draft}
-        size={4}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && commit()}
-      />
-      s
-      <Key
-        size="sm"
-        kind="quiet"
-        className="run-forever"
-        aria-pressed={duration === 0}
-        aria-label="Run until cancelled"
-        title={duration === 0 ? `Back to ${finite.current} s` : "Run until cancelled (∞)"}
-        onClick={() => set({ duration: duration === 0 ? finite.current : 0 })}
+    <>
+      <span
+        className="run-options"
+        title="The next run's length and speed (the station's defaults until changed; ∞ runs until cancelled)"
       >
-        ∞
-      </Key>
-      {p.speed && (
-        <>
-          <label>at</label>
-          <RunSpeed defaults={p.defaults} value={p.value} onChange={p.onChange} />
-        </>
+        for
+        <RunLengthField
+          duration={duration}
+          whenFinite={p.defaults.duration}
+          onChange={(duration) => set({ duration })}
+          onRefused={setRefused}
+        />
+        {p.speed && (
+          <>
+            <label>at</label>
+            <RunSpeed defaults={p.defaults} value={p.value} onChange={p.onChange} />
+          </>
+        )}
+      </span>
+      {refused && (
+        <small className="field-error" role="alert">
+          {LENGTH_ASKED}
+        </small>
       )}
-    </span>
+    </>
   );
 }
 

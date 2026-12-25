@@ -54,7 +54,7 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     const { cmd, run, until, click, key } = page;
     const open = app.url("loop.psf");
     const flowHead = `document.querySelector(".pg-flow .sum")?.textContent ?? ""`;
-    const length = `document.querySelector('input[aria-label="Run length, s"]')?.value`;
+    const length = `document.querySelector('input[aria-label^="Run length"]')?.value`;
 
     // open: the flow on its station, empty
     await cmd("Page.navigate", { url: open });
@@ -108,7 +108,17 @@ test("open a flow, edit it, save it, reopen it; Manage runtimes…; Open example
     await click(".menubar .menu-title", "Run");
     await click(".menu .menu-item", "Run settings");
     await until("Run settings", length);
-    await run(`document.querySelector('input[aria-label="Run length, s"]').select()`);
+    // 0 is no length: refused with what to give, the length as it was
+    const before = await run<string>(length);
+    await run(`document.querySelector('input[aria-label^="Run length"]').select()`);
+    await cmd("Input.insertText", { text: "0" });
+    await key("Tab", "Tab", 9);
+    await until(
+      "the length to be asked for",
+      `document.querySelector(".run-settings .field-error")?.textContent === "Give a length above 0 s, or ∞ to run until cancelled"`,
+    );
+    assert.equal(await run(length), before);
+    await run(`document.querySelector('input[aria-label^="Run length"]').select()`);
     await cmd("Input.insertText", { text: "25" });
     await key("Tab", "Tab", 9);
     await key("Escape", "Escape", 27);

@@ -53,6 +53,10 @@
         "if": {
           "type": "string",
           "description": "Param id (a boolean); the port exists while it is on. Absent: always."
+        },
+        "matrix": {
+          "type": "boolean",
+          "description": "A signal port that carries a matrix. It doesn't join a number's input. Absent: false."
         }
       },
       "required": ["id", "type"],
@@ -747,11 +751,12 @@
           "$ref": "#/$defs/Vec3"
         },
         "color": {
-          "type": "string"
+          "type": "string",
+          "description": "A CSS colour. Absent on a mesh from a file (src): the file's own."
         },
         "src": {
           "type": "string",
-          "description": "An image's picture: a URL or a data: URL."
+          "description": "An image's picture: a URL or a data: URL. A mesh's file (STL, OBJ, PLY, GLB, glTF), from the station's folder: the page asks for it with file.get, and `scale` takes its numbers to the scene's."
         },
         "vertices": {
           "$ref": "#/$defs/NumberArray",
@@ -793,7 +798,7 @@
       },
       "required": ["id", "shape", "pos"],
       "additionalProperties": false,
-      "description": "One shape on the Station's scene. shape: box, sphere (size[0] = radius), cylinder (size[0] = radius, size[1] = length along y), line (pos to `to`), image (a size[0] x size[1] picture facing +z, from src) or mesh (triangles from vertices and indices, coloured by an optional field: values)."
+      "description": "One shape on the Station's scene. shape: box, sphere (size[0] = radius), cylinder (size[0] = radius, size[1] = length along y), line (pos to `to`), image (a size[0] x size[1] picture facing +z, from src) or mesh (triangles from vertices and indices, coloured by an optional field: values; or from the file src names)."
     },
     "View": {
       "description": "Camera hint sent with a scene. 2d: orthographic, looking down -z at center, height units tall.",
@@ -1098,6 +1103,10 @@
         "person": {
           "type": "string",
           "description": "Who this connection is among those who watch runs, as a run's by.person says it. Present: the station takes flow.watch."
+        },
+        "files": {
+          "type": "boolean",
+          "description": "The station answers file.get."
         }
       },
       "required": ["type", "protocol", "engine"],
@@ -1471,7 +1480,7 @@
               "offset": {
                 "type": "number",
                 "exclusiveMinimum": 0,
-                "description": "discrete: its hits' offset within the period, s (a block's own sample_offset; absent: 0)"
+                "description": "discrete: its first hit, s (a block's own sample_offset; absent: 0)"
               }
             },
             "required": ["kind"],
@@ -1506,11 +1515,11 @@
           "items": {
             "$ref": "#/$defs/VectorComponent"
           },
-          "description": "Labels and units for a vector sample, in vector order."
+          "description": "Labels and units for a vector sample, in vector order. With a number, one entry: the monitor computed it, so its unit is this one's, or none, and not its source's."
         },
         "port": {
           "type": "string",
-          "description": "The monitor's input this sample came in by, for one with several (a scope's a, b\u2026). Absent: in."
+          "description": "The monitor's input this sample came in by, for one with several (a scope's a, b\u2026). Absent: its one input."
         },
         "run": {
           "type": "string",
@@ -1717,6 +1726,52 @@
         }
       },
       "required": ["type", "flow"],
+      "additionalProperties": false
+    },
+    "file.get": {
+      "type": "object",
+      "description": "UI → station, only to a station whose hello says `files: true`: the bytes of a file that a mesh of the station names (Entity.src), or that such a file names beside itself. The station answers with `file`, a piece at a time.",
+      "properties": {
+        "type": {
+          "const": "file.get"
+        },
+        "name": {
+          "type": "string",
+          "description": "The file, from the station's folder, with /."
+        },
+        "at": {
+          "type": "number",
+          "description": "The first byte asked for: where the piece before ended. Absent: 0."
+        }
+      },
+      "required": ["type", "name"],
+      "additionalProperties": false
+    },
+    "file": {
+      "type": "object",
+      "description": "The answer to file.get. A piece of the file comes as a binary message: the length of this message as JSON (four bytes, the lowest first), this message, then the bytes. With `error` it comes as text.",
+      "properties": {
+        "type": {
+          "const": "file"
+        },
+        "name": {
+          "type": "string",
+          "description": "As file.get said it."
+        },
+        "at": {
+          "type": "number",
+          "description": "Where the piece begins in the file."
+        },
+        "size": {
+          "type": "number",
+          "description": "The whole file's bytes. Another one than the piece before said: the file was written meanwhile."
+        },
+        "error": {
+          "type": "string",
+          "description": "Why the page can't have the file, as a sentence about it (\"it isn't in the station's folder\")."
+        }
+      },
+      "required": ["type", "name"],
       "additionalProperties": false
     },
     "workspace": {
@@ -2066,7 +2121,8 @@
             "log",
             "toolkits.status",
             "analysis.result",
-            "engine.event"
+            "engine.event",
+            "file"
           ]
         }
       },
@@ -2447,6 +2503,18 @@
           "if": {
             "properties": {
               "type": {
+                "const": "file"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/file"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "engine.event"
               }
             }
@@ -2472,6 +2540,7 @@
             "run.speed",
             "input",
             "flow.watch",
+            "file.get",
             "station.restart",
             "toolkit.install",
             "toolkit.versions",
@@ -2542,6 +2611,18 @@
           },
           "then": {
             "$ref": "#/$defs/flow.watch"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "file.get"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/file.get"
           }
         },
         {
@@ -3160,11 +3241,12 @@
           "$ref": "#/$defs/Vec3"
         },
         "color": {
-          "type": "string"
+          "type": "string",
+          "description": "A CSS colour. Absent on a mesh from a file (src): the file's own."
         },
         "src": {
           "type": "string",
-          "description": "An image's picture: a URL or a data: URL."
+          "description": "An image's picture: a URL or a data: URL. A mesh's file (STL, OBJ, PLY, GLB, glTF), from the station's folder: the page asks for it with file.get, and `scale` takes its numbers to the scene's."
         },
         "vertices": {
           "$ref": "#/$defs/NumberArray",

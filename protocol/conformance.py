@@ -149,7 +149,7 @@ class Validator:
 
 
 class WebSocket:
-    """A client for text frames (RFC 6455), enough to talk to a station: no extensions, no TLS."""
+    """A client (RFC 6455), enough to talk to a station: it sends text, and takes text and bytes. No extensions, no TLS."""
 
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         self._r, self._w = reader, writer
@@ -165,8 +165,9 @@ class WebSocket:
         self._w.write(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
         await self._w.drain()
 
-    async def recv(self) -> str:
+    async def recv(self) -> "str | bytes":
         parts: list[bytes] = []
+        binary = False
         while True:
             b0, b1 = await self._r.readexactly(2)
             n = b1 & 0x7F
@@ -187,9 +188,11 @@ class WebSocket:
                 if (op == 0x0) != bool(parts):  # a continuation needs a message to continue; a new one must not interrupt
                     raise ConnectionError("station sent a continuation frame with no message before it" if op == 0x0
                                           else "station started a new message inside a fragmented one")
+                binary = binary or op == 0x2
                 parts.append(data)
                 if b0 & 0x80:
-                    return b"".join(parts).decode()
+                    whole = b"".join(parts)
+                    return whole if binary else whole.decode()
 
     async def close(self) -> None:
         try:

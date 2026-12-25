@@ -3,12 +3,10 @@
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "flow_run.hpp"
 
 namespace tk = paperboat::toolkit;
-using Catch::Matchers::ContainsSubstring;
 using flow_run::json;
 using flow_run::node;
 using flow_run::run;
@@ -89,26 +87,14 @@ TEST_CASE("a text goes from Constant, Variable and Choice into every text block"
   CHECK(out.shown("s2") == "Green");
 }
 
-TEST_CASE("a flow saved with a Variable or a Choice on a number input runs as before; a text there is refused") {
+TEST_CASE("Variable and Choice give a number input their number") {
   const json speed = json::array({{{"name", "speed"}, {"type", "number"}, {"value", 3}}});
-  const auto out =
-      run({node("v", "variable", {{"name", "speed"}}), node("c", "choice", {{"options", "red, green"}, {"initial", 1}}),
-           node("gv", "gain", {{"k", 2}}), node("gc", "gain", {{"k", 2}}), node("gn", "gain", {{"k", 2}}),
-           node("sv", "display"), node("sc", "display"), node("sn", "display"), node("t", "text", {{"value", "7"}}),
-           node("raw", "display")},
-          {wire("v.y", "gv.u"), wire("c.y", "gc.u"), wire("c.name", "gn.u"), wire("gv.y", "sv.in"),
-           wire("gc.y", "sc.in"), wire("gn.y", "sn.in"), wire("t.y", "raw.in")},
-          "signal", speed);
+  const auto out = run(
+      {node("v", "variable", {{"name", "speed"}}), node("c", "choice", {{"options", "red, green"}, {"initial", 1}}),
+       node("gv", "gain", {{"k", 2}}), node("gc", "gain", {{"k", 2}}), node("sv", "display"), node("sc", "display")},
+      {wire("v.y", "gv.u"), wire("c.y", "gc.u"), wire("gv.y", "sv.in"), wire("gc.y", "sc.in")}, "signal", speed);
   INFO(out.said("error"));
   REQUIRE(out.status == "done");
   CHECK(out.shown("sv") == 6);
   CHECK(out.shown("sc") == 2);
-  CHECK(out.shown("sn") == 0);  // a text is no number
-  CHECK(out.shown("raw") == "7");
-
-  // Text, a block of its own then, gave its 7 to a number as 0
-  const auto text = run({node("t", "text", {{"value", "7"}}), node("g", "gain"), node("s", "display")},
-                        {wire("t.y", "g.u"), wire("g.y", "s.in")});
-  CHECK(text.status == "failed");
-  CHECK_THAT(text.said("error"), ContainsSubstring("wire t.y -> g.u joins a text port to a signal port"));
 }

@@ -388,9 +388,15 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
   lift_elementwise(out, graph.at("edges"));
   // An instance may have no feedthrough where its type may (Block::feedthrough); not lanes of a
   // length known only at run time, which have no outputs to give before their first step.
-  for (auto& [id, node] : out.nodes)
-    if (node.block && node.def.feedthrough && node.lanes != std::optional<std::size_t>{0} && !node.block->feedthrough())
+  for (auto& [id, node] : out.nodes) {
+    if (!node.block || !node.def.feedthrough || node.lanes == std::optional<std::size_t>{0}) continue;
+    if (auto from = node.block->feedthrough_from()) {
       node.def.feedthrough = false;
+      node.reads_now = std::move(*from);
+    } else if (!node.block->feedthrough()) {
+      node.def.feedthrough = false;
+    }
+  }
 
   std::map<std::string, std::vector<std::string>> deps;
   for (const auto& e : graph.at("edges")) {
@@ -429,7 +435,9 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     // (an integrator, a delay) gives its outputs before it reads its inputs: a wire into
     // one doesn't make it wait, so a loop through it is allowed.
     // A Model with feedthrough (#256) is the exception: its outputs read this pass's inputs, so it waits for them.
-    const bool waits = dst.object ? dst.model && dst.model->feedthrough() : !dst.step && dst.def.feedthrough;
+    // So is a wire into an input a block without feedthrough reads now (its reset: Block::feedthrough_from).
+    const bool reads = dst.def.feedthrough || std::ranges::find(dst.reads_now, to.second) != dst.reads_now.end();
+    const bool waits = dst.object ? dst.model && dst.model->feedthrough() : !dst.step && reads;
     const bool src_out = src.commented && src.comment_mode == "out";
     const bool dst_out = dst.commented && dst.comment_mode == "out";
     if (!src_out && !dst_out && !src.step && waits && story(from.first) == story(to.first))
