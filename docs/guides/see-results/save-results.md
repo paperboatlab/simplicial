@@ -46,7 +46,7 @@ In the file, a signal has the name of the block that recorded it, and of the inp
 
 The file is a zip with a table of numbers in it, so any program that reads CSV can use it, also without Paperboat.
 
-Keys, tokens and passwords are written as `[removed]` where something gives them away: the word `password=` before them, for example, or the name of a variable, such as `api_token`. A password that nothing gives away stays, and a file from an earlier version of Simplicial may still hold all of them. When your flow has a password in it, look through the file before you share it.
+Keys, tokens and passwords are written as `[removed]` where something gives them away: the word `password=` before them, for example, or the name of a variable, such as `api_token`. A password that nothing gives away stays, and a simple one, such as a word without digits, can stay in a signal that shows it: [[reference/formats#results-files|File formats]] has the whole rule. A file from an earlier version of Simplicial may still hold all of them. When your flow has a password in it, look through the file before you share it.
 
 ## Troubleshooting
 

@@ -267,7 +267,7 @@ A `.pbr` file is a zip archive of plain text:
 What looks like a key, a token or a password is written as `[removed]` in all of these parts, and the last line of `log.csv` says how many there were. These are taken out:
 
 - what has a known form: a private key, a token of a service such as GitHub, the password in a web address, and what stands after `password=`, `token=` and the like;
-- a text whose name ends in `password`, `secret`, `token` or `api_key`: a variable, a param, a property, and every text of a block or an object with such an `id`. A param that takes its value from such a variable counts too;
+- a text whose name ends in `password`, `passwd`, `secret`, `token`, `api_key` or `apikey`, in capitals too: a variable, a param or a property, every text of a block or an object with such an `id`, and every param that takes its value from such a variable;
 - the same text wherever else it stands, also in a signal, in a message or in the middle of a longer text, if it has at least 8 characters with a letter and a digit among them.
 
 Anything else stays, also a password with no such form or name. Numbers, names, paths, units and times are never changed.
