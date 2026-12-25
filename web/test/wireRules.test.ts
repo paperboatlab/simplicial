@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Connection } from "@xyflow/react";
-import type { FlowNode } from "../src/flow/flowModel.ts";
-import { makeNode } from "../src/flow/flowModel.ts";
+import type { FlowNode, Wire } from "../src/flow/flowModel.ts";
+import { makeNode, makeWire } from "../src/flow/flowModel.ts";
 import { GHOST_IN, GHOST_OUT, portHandle, STORY_DEF } from "../src/flow/groups.ts";
-import { wireRules } from "../src/flow/wireRules.ts";
+import { isGhost, newPortType, wireRules } from "../src/flow/wireRules.ts";
 import type { BlockDef, PortDef } from "../src/protocol.ts";
 
 const def = (type: string, inputs: PortDef[], outputs: PortDef[]): BlockDef => ({
@@ -129,4 +129,66 @@ test("a subsystem's dashed + port takes any wire but a step, and only where In a
     wireRules(nodes, {}, false).refusal(wire("sine", "y", "sub", GHOST_IN)),
     "this station has no In and Out blocks (the engine's group package)",
   );
+});
+
+test("the canvas's check: null when the ports fit, words when not, none for a block wired to itself", () => {
+  assert.equal(rules.check(wire("sine", "y", "gain", "u")), null);
+  assert.equal(rules.check(wire("act", "next", "gain", "u")), "joins a step port to a signal port");
+  assert.equal(rules.check(wire("gain", "y", "gain", "u")), "");
+  // inside a collapsed group, it is the same block: no wire, and no words
+  assert.equal(
+    rules.check({ source: "gain", sourceHandle: "y", target: "group", targetHandle: portHandle("gain", "u") }),
+    "",
+  );
+});
+
+test("a wire to or from a dashed + port adds a port; any other wire doesn't", () => {
+  assert.equal(isGhost(wire("sine", "y", "sub", GHOST_IN)), true);
+  assert.equal(isGhost(wire("sub", GHOST_OUT, "scope", "a")), true);
+  assert.equal(isGhost(wire("sine", "y", "scope", "a")), false);
+});
+
+test("a new In takes its source's type; a new Out its reader's, a signal when the reader has no such port", () => {
+  const { defOf } = rules;
+  assert.equal(
+    newPortType(wire("camera", "img", "sub", GHOST_IN), () => "image", defOf),
+    "image",
+  );
+  assert.equal(
+    newPortType(wire("sub", GHOST_OUT, "scope", "s"), () => "wrong", defOf),
+    "signal",
+  );
+  assert.equal(
+    newPortType(wire("sub", GHOST_OUT, "act", "in"), () => "wrong", defOf),
+    "step",
+  );
+  assert.equal(
+    newPortType(wire("sub", GHOST_OUT, "other", "x"), () => "wrong", defOf),
+    "signal",
+  );
+});
+
+test("a physical port's wire is drawn as its net's, whatever it was loaded as; any other as its own type", () => {
+  const port = (id: string): PortDef => ({ id, type: "signal" });
+  const resistor: BlockDef = {
+    ...def("resistor", [port("p")], [port("n")]),
+    view: {
+      compact: true,
+      icon: {
+        g: [],
+        ports: [
+          { id: "p", class: "Pin", side: "left", at: 50 },
+          { id: "n", class: "Pin", side: "right", at: 50 },
+        ],
+      },
+    },
+  };
+  const physical = wireRules([makeNode(resistor, "r1", 0, 0), makeNode(resistor, "r2", 200, 0), ...nodes], {
+    Pin: { kind: "acausal", handle: "square", size: 8, weight: 1.2 },
+  });
+  const loaded = (source: string, sourceHandle: string, target: string, targetHandle: string): Wire =>
+    makeWire(wire(source, sourceHandle, target, targetHandle), "signal");
+  assert.equal(physical.drawnType(loaded("r1", "n", "r2", "p")), "net-12");
+  assert.equal(physical.drawnType(loaded("sine", "y", "gain", "u")), "signal");
+  assert.equal(physical.drawnType(makeWire(wire("act", "next", "act", "in"), "step")), "step");
 });

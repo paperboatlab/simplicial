@@ -264,7 +264,7 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
       word={word}
       card={card}
       connectors={connectors}
-      wires={iconWires.count.get(id)}
+      wires={iconWires.get(id)}
       live={live}
     />
   );

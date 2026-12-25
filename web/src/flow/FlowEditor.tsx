@@ -5,12 +5,11 @@ import {
   EmptyCanvas,
   useCanvasHotkeys,
   CanvasTools,
-  ConnectionLine,
+  CanvasWires,
   CANVAS_GESTURES,
-  nodeGeometry,
-  SNAP,
-  WireDragContext,
-  type Point,
+  useCanvasWires,
+  WireEdge,
+  wiresPerPort,
 } from "@paperboatlab/ui/canvas";
 import {
   Background,
@@ -23,6 +22,7 @@ import {
   useReactFlow,
   useStore,
   useStoreApi,
+  type Connection,
   type FitViewOptions,
   type OnEdgesChange,
   type OnNodesChange,
@@ -32,7 +32,6 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useReducer,
   useRef,
   useState,
   type Dispatch,
@@ -45,20 +44,7 @@ import { Block } from "./Block.tsx";
 import { flipBlock, rotateBlock } from "./blockEdits.ts";
 import { blockPages, pageNodes } from "./blockPages.ts";
 import { BLOCK_SIZE, useCardDrop, type Hint } from "./cardDrop.ts";
-import {
-  Branch,
-  CommentedOutContext,
-  ConnectorsContext,
-  GroupActions,
-  HotWire,
-  IconWires,
-  Lit,
-  Lock,
-  RunStates,
-  SetBends,
-  Vars,
-  WireRoutes,
-} from "./flowContexts.ts";
+import { ConnectorsContext, GroupActions, IconWires, Lock, RunStates, Vars } from "./flowContexts.ts";
 import { useFlowClipboard } from "./flowClipboard.ts";
 import { withBlock } from "./flowGraph.ts";
 import { useFlowGroups } from "./flowGroups.ts";
@@ -66,26 +52,25 @@ import { arrangeFlowNodes, clearWireBends } from "./flowLayout.ts";
 import { useFlowLevels } from "./flowLevels.ts";
 import type { SubsystemCard } from "./librarySearch.ts";
 import {
+  commentedOutIds,
+  connect,
   hasStepPorts,
   inForm,
   isBlock,
   markUses,
+  missingPorts,
   portType,
   type BlockNode,
   type FlowNode,
   type Wire,
 } from "./flowModel.ts";
-import { commentedOutIds, iconWireCounts, routeCache, wholePixels } from "./flowWires.ts";
 import { Boundary, GroupBox } from "./Groups.tsx";
 import { display, isFrame, isLevel, type GroupData, type GroupNode } from "./groups.ts";
-import { useLitWires } from "./litWires.ts";
 import { PORT_IN } from "./portBlocks.ts";
 import type { BlockAct } from "../menus.ts";
 import { SelectionDialog } from "./SelectionDialog.tsx";
 import { usePortDirections } from "./usePortDirections.ts";
-import { useWireDrag } from "./wireDrag.ts";
-import { wireRules } from "./wireRules.ts";
-import { WireEdge } from "./WireEdge.tsx";
+import { isGhost, newPortType, wireRules } from "./wireRules.ts";
 
 const nodeTypes = { block: Block, frame: GroupBox, boundary: Boundary };
 const edgeTypes = { wire: WireEdge };
@@ -178,7 +163,7 @@ export function FlowEditor({
     connectors,
     blocks.some((b) => b.type === PORT_IN),
   );
-  const { defOf, isValidConnection } = rules;
+  const { defOf } = rules;
   const shown = display(nodes, edges, (node, port, side) => portType(defOf(node), port, side) ?? "signal", level);
   const shownIds = new Set(shown.nodes.filter((n) => !n.hidden).map((n) => n.id));
   const { actions, stateOf, canGroup, canFrame, canStory, group } = useFlowGroups(
@@ -190,7 +175,6 @@ export function FlowEditor({
     setEdges,
     live,
   );
-  const { lit, follow, unlit } = useLitWires(edges);
   const { screenToFlowPosition, deleteElements, fitView } = useReactFlow();
 
   // ---- Fit once the cards have a size (an early fit measures one card and zooms to the cap), and again
@@ -257,9 +241,7 @@ export function FlowEditor({
     !lock,
   );
 
-  // ---- Drawing and moving wires; while one is dragged (#52), the port it would join is raised ----
-  const { wireDrag, handlers, branch } = useWireDrag(rules, setEdges, store, screenToFlowPosition, actions.addPort);
-  const iconWires = useMemo(() => iconWireCounts(nodes, edges), [nodes, edges]);
+  const iconWires = useMemo(() => wiresPerPort(edges), [edges]);
   usePortDirections(wrap);
 
   // ---- Several at once: Ctrl-drag on empty canvas draws a box; the dialog acts on it (#54) ----
@@ -401,179 +383,186 @@ export function FlowEditor({
     live,
     onSubsystem,
   );
-  const geometry = useStore((st) => wholePixels(nodeGeometry(st.nodeLookup)));
-  // `geometry` stands for the lookup, which React Flow changes in place
-  const routing = useRef(routeCache()).current;
-  const [, askAgain] = useReducer((n: number) => n + 1, 0);
-  const wireRoutes = routing.routes(store.getState().nodeLookup, shown.edges, geometry, askAgain);
-  const setBends = useMemo(
-    () =>
-      lock
-        ? null
-        : (id: string, bends: Point[]) =>
-            setEdges((ws) =>
-              ws.map((w) =>
-                w.id === id ? { ...w, data: { type: w.data?.type ?? "signal", ...w.data, points: bends } } : w,
-              ),
-            ),
-    [lock, setEdges],
-  );
+  // ---- The wires: the kit routes and draws them, pulls, branches and moves them; here, what that does to the flow ----
+  const commentedOut = useMemo(() => commentedOutIds(nodes), [nodes]);
+  const missing = useMemo(() => missingPorts(nodes, edges), [nodes, edges]);
+  const inserting = hint?.plan.kind === "insert" ? hint.plan.wire.id : null;
+  const make = (shownC: Connection) => {
+    const c = rules.real(shownC);
+    if (isGhost(c)) return actions.addPort(c, newPortType(c, rules.wireType, defOf));
+    setEdges((ws) => connect(ws, c, rules.wireType(c)));
+  };
+  const wires = useCanvasWires<Wire>({
+    edges: shown.edges,
+    followed: edges, // a closed group's blocks have the wires, not the group
+    wire: (w) => ({
+      kind: rules.drawnType(w),
+      bends: w.data?.points,
+      look: [
+        w.id === inserting && "lit",
+        (commentedOut.has(w.source) || commentedOut.has(w.target)) && "wire-commented",
+        (missing.has(`${w.source}:${w.sourceHandle}`) || missing.has(`${w.target}:${w.targetHandle}`)) &&
+          "wire-missing",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    }),
+    check: rules.check,
+    locked: !!lock,
+    make,
+    move: (old, shownC) => {
+      const c = rules.real(shownC);
+      if (isGhost(c)) {
+        setEdges((ws) => ws.filter((w) => w.id !== old.id));
+        return actions.addPort(c, old.data?.type ?? "signal");
+      }
+      setEdges((ws) =>
+        connect(
+          ws.filter((w) => w.id !== old.id),
+          c,
+          rules.wireType(c),
+        ),
+      );
+    },
+    bend: (edge, bends) =>
+      setEdges((ws) =>
+        ws.map((w) => (w.id === edge.id ? { ...w, data: { type: "signal", ...w.data, points: bends } } : w)),
+      ),
+    remove: (edge) => void deleteElements({ edges: [{ id: edge.id }] }),
+  });
   const box = wrap.current?.getBoundingClientRect();
   const rel = (x: number, y: number) => ({ x: x - (box?.left ?? 0), y: y - (box?.top ?? 0) });
-  const commentedOut = useMemo(() => commentedOutIds(nodes), [nodes]);
   const editable = !lock;
 
   return (
     <GroupActions.Provider value={{ ...actions, enter: go, stateOf, mask: onMask, locate: onLocate }}>
       <Lock.Provider value={lock}>
-        <HotWire.Provider value={hint?.plan.kind === "insert" ? hint.plan.wire.id : null}>
-          <Lit.Provider value={lit}>
-            <WireRoutes.Provider value={wireRoutes}>
-              <SetBends.Provider value={setBends}>
-                <Branch.Provider value={lock ? null : branch}>
-                  <ConnectorsContext.Provider value={connectors}>
-                    <IconWires.Provider value={iconWires}>
-                      <CommentedOutContext.Provider value={commentedOut}>
-                        <div
-                          className={`flow-canvas${lock ? " locked" : ""}`}
-                          data-wire-passes={routing.passes}
-                          ref={wrap}
-                          onMouseOver={follow}
-                          onMouseLeave={unlit}
-                          onDoubleClick={(e) => {
-                            // Empty canvas only: not a block, a wire, a port or a control.
-                            const t = e.target as Element;
-                            if (
-                              !lock &&
-                              !t.closest(
-                                ".react-flow__node, .react-flow__edge, .react-flow__handle, .react-flow__panel, .react-flow__minimap, button, input, select, textarea",
-                              )
-                            )
-                              onQuickAdd({ x: e.clientX, y: e.clientY });
-                          }}
-                          onDragOver={(e) => !lock && onDragOver(e)}
-                          onDragLeave={(e) =>
-                            !wrap.current?.contains(e.relatedTarget as globalThis.Node | null) && setHint(null)
-                          }
-                          onDrop={(e) => !lock && onDrop(e)}
-                        >
-                          <WireDragContext.Provider value={wireDrag}>
-                            <ReactFlow
-                              connectionLineComponent={ConnectionLine}
-                              nodes={paged(markUses(shown.nodes, nodes, hoverVar))}
-                              edges={shown.edges}
-                              nodeTypes={nodeTypes}
-                              edgeTypes={edgeTypes}
-                              onNodesChange={onNodesChange}
-                              onEdgesChange={onEdgesChange}
-                              {...(editable ? handlers : {})}
-                              nodesDraggable={editable}
-                              nodesConnectable={editable}
-                              edgesReconnectable={editable}
-                              isValidConnection={isValidConnection}
-                              connectionRadius={SNAP.connect}
-                              reconnectRadius={SNAP.reconnect}
-                              deleteKeyCode={null} // the canvas's own keys delete (useCanvasHotkeys), once, and not during a run
-                              multiSelectionKeyCode={["Control", "Meta"]}
-                              selectionKeyCode={["Control", "Meta"]} // Ctrl-drag on the canvas draws a box…
-                              selectionMode={SelectionMode.Partial} // …and picks every block it touches; a plain drag pans
-                              panActivationKeyCode={null} // Space belongs to the station (Key blocks)
-                              onNodeDoubleClick={(_, n) => isLevel(n as GroupNode) && go(n.id)}
-                              onNodeDragStart={() => setBusy(true)}
-                              onNodeDragStop={() => setBusy(false)}
-                              onSelectionDragStart={() => setBusy(true)}
-                              onSelectionDragStop={() => setBusy(false)}
-                              onSelectionStart={() => setBusy(true)}
-                              onSelectionEnd={() => setBusy(false)}
-                              zoomOnDoubleClick={false} // double-click is quick add
-                              minZoom={0.2}
-                              fitView
-                              fitViewOptions={fit}
-                              proOptions={{ hideAttribution: true }}
-                            >
-                              <Background variant={BackgroundVariant.Dots} gap={16} size={1.2} color="var(--dots)" />
-                              {level && (
-                                <LevelCrumbs
-                                  level={level}
-                                  path={path}
-                                  go={go}
-                                  lock={lock}
-                                  rename={(id, label) => actions.update(id, { label })}
-                                />
-                              )}
-                              {minimap && (
-                                <MiniMap
-                                  pannable
-                                  zoomable
-                                  ariaLabel="Overview of the flow: click or drag to move the view"
-                                  // Words, not colours, tell kinds apart: grey blocks, groups as outlines, the accent for running, red for failed.
-                                  nodeColor={(n) =>
-                                    n.type === "frame" && (n.data as GroupData).kind === "visual"
-                                      ? "transparent"
-                                      : states.failed.has(n.id)
-                                        ? "var(--danger)"
-                                        : states.active.has(n.id)
-                                          ? "var(--accent)"
-                                          : "var(--line-strong)"
-                                  }
-                                  nodeStrokeColor={(n) =>
-                                    states.failed.has(n.id)
-                                      ? "var(--danger)"
-                                      : states.active.has(n.id)
-                                        ? "var(--accent)"
-                                        : "var(--line-strong)"
-                                  }
-                                  nodeStrokeWidth={2}
-                                  nodeBorderRadius={2}
-                                  maskColor="color-mix(in srgb, var(--surface-sunken) 55%, transparent)"
-                                  maskStrokeColor="var(--line-ink)"
-                                  maskStrokeWidth={1}
-                                />
-                              )}
-                              {room && active && (
-                                <FlowPeers
-                                  key={JSON.stringify([room.session, level])}
-                                  room={room}
-                                  level={level}
-                                  wrap={wrap}
-                                  selection={[
-                                    ...shown.nodes.filter((n) => n.selected && !n.hidden).map((n) => n.id),
-                                    ...pickedWires.map((w) => "wire:" + w.id),
-                                  ]}
-                                />
-                              )}
-                              <CanvasTools gestures={GESTURES} fit={fit} open={help} onOpen={setHelp} />
-                              <SelectionDialog
-                                pickedNodes={pickedNodes}
-                                pickedBlocks={pickedBlocks}
-                                pickedWires={pickedWires}
-                                pickedFrames={pickedFrames}
-                                isVisible={many && !busy}
-                                roomAbove={roomAbove}
-                                allCommented={allCommented}
-                                kept={kept}
-                                canGroup={canGroup}
-                                canFrame={canFrame}
-                                canStory={canStory && stepFlow}
-                                lock={lock}
-                                toggleComment={toggleComment}
-                                removePicked={removePicked}
-                                group={(kind) => !lock && group(kind)}
-                                ungroup={(id) => !lock && actions.ungroup(id)}
-                              />
-                            </ReactFlow>
-                          </WireDragContext.Provider>
-                          {shown.nodes.length === 0 && <EmptyCanvas />}
-                          {hint && <DropHint hint={hint} rel={rel} />}
-                        </div>
-                      </CommentedOutContext.Provider>
-                    </IconWires.Provider>
-                  </ConnectorsContext.Provider>
-                </Branch.Provider>
-              </SetBends.Provider>
-            </WireRoutes.Provider>
-          </Lit.Provider>
-        </HotWire.Provider>
+        <CanvasWires wires={wires}>
+          <ConnectorsContext.Provider value={connectors}>
+            <IconWires.Provider value={iconWires}>
+              <div
+                className={`flow-canvas${lock ? " locked" : ""}`}
+                {...wires.canvas}
+                ref={wrap}
+                onDoubleClick={(e) => {
+                  // Empty canvas only: not a block, a wire, a port or a control.
+                  const t = e.target as Element;
+                  if (
+                    !lock &&
+                    !t.closest(
+                      ".react-flow__node, .react-flow__edge, .react-flow__handle, .react-flow__panel, .react-flow__minimap, button, input, select, textarea",
+                    )
+                  )
+                    onQuickAdd({ x: e.clientX, y: e.clientY });
+                }}
+                onDragOver={(e) => !lock && onDragOver(e)}
+                onDragLeave={(e) => !wrap.current?.contains(e.relatedTarget as globalThis.Node | null) && setHint(null)}
+                onDrop={(e) => !lock && onDrop(e)}
+              >
+                <ReactFlow
+                  nodes={paged(markUses(shown.nodes, nodes, hoverVar))}
+                  edges={shown.edges}
+                  nodeTypes={nodeTypes}
+                  edgeTypes={edgeTypes}
+                  onNodesChange={onNodesChange}
+                  onEdgesChange={onEdgesChange}
+                  {...wires.flow}
+                  nodesDraggable={editable}
+                  deleteKeyCode={null} // the canvas's own keys delete (useCanvasHotkeys), once, and not during a run
+                  multiSelectionKeyCode={["Control", "Meta"]}
+                  selectionKeyCode={["Control", "Meta"]} // Ctrl-drag on the canvas draws a box…
+                  selectionMode={SelectionMode.Partial} // …and picks every block it touches; a plain drag pans
+                  panActivationKeyCode={null} // Space belongs to the station (Key blocks)
+                  onNodeDoubleClick={(_, n) => isLevel(n as GroupNode) && go(n.id)}
+                  onNodeDragStart={() => setBusy(true)}
+                  onNodeDragStop={() => setBusy(false)}
+                  onSelectionDragStart={() => setBusy(true)}
+                  onSelectionDragStop={() => setBusy(false)}
+                  onSelectionStart={() => setBusy(true)}
+                  onSelectionEnd={() => setBusy(false)}
+                  zoomOnDoubleClick={false} // double-click is quick add
+                  minZoom={0.2}
+                  fitView
+                  fitViewOptions={fit}
+                  proOptions={{ hideAttribution: true }}
+                >
+                  <Background variant={BackgroundVariant.Dots} gap={16} size={1.2} color="var(--dots)" />
+                  {level && (
+                    <LevelCrumbs
+                      level={level}
+                      path={path}
+                      go={go}
+                      lock={lock}
+                      rename={(id, label) => actions.update(id, { label })}
+                    />
+                  )}
+                  {minimap && (
+                    <MiniMap
+                      pannable
+                      zoomable
+                      ariaLabel="Overview of the flow: click or drag to move the view"
+                      // Words, not colours, tell kinds apart: grey blocks, groups as outlines, the accent for running, red for failed.
+                      nodeColor={(n) =>
+                        n.type === "frame" && (n.data as GroupData).kind === "visual"
+                          ? "transparent"
+                          : states.failed.has(n.id)
+                            ? "var(--danger)"
+                            : states.active.has(n.id)
+                              ? "var(--accent)"
+                              : "var(--line-strong)"
+                      }
+                      nodeStrokeColor={(n) =>
+                        states.failed.has(n.id)
+                          ? "var(--danger)"
+                          : states.active.has(n.id)
+                            ? "var(--accent)"
+                            : "var(--line-strong)"
+                      }
+                      nodeStrokeWidth={2}
+                      nodeBorderRadius={2}
+                      maskColor="color-mix(in srgb, var(--surface-sunken) 55%, transparent)"
+                      maskStrokeColor="var(--line-ink)"
+                      maskStrokeWidth={1}
+                    />
+                  )}
+                  {room && active && (
+                    <FlowPeers
+                      key={JSON.stringify([room.session, level])}
+                      room={room}
+                      level={level}
+                      wrap={wrap}
+                      selection={[
+                        ...shown.nodes.filter((n) => n.selected && !n.hidden).map((n) => n.id),
+                        ...pickedWires.map((w) => "wire:" + w.id),
+                      ]}
+                    />
+                  )}
+                  <CanvasTools gestures={GESTURES} fit={fit} open={help} onOpen={setHelp} />
+                  <SelectionDialog
+                    pickedNodes={pickedNodes}
+                    pickedBlocks={pickedBlocks}
+                    pickedWires={pickedWires}
+                    pickedFrames={pickedFrames}
+                    isVisible={many && !busy}
+                    roomAbove={roomAbove}
+                    allCommented={allCommented}
+                    kept={kept}
+                    canGroup={canGroup}
+                    canFrame={canFrame}
+                    canStory={canStory && stepFlow}
+                    lock={lock}
+                    toggleComment={toggleComment}
+                    removePicked={removePicked}
+                    group={(kind) => !lock && group(kind)}
+                    ungroup={(id) => !lock && actions.ungroup(id)}
+                  />
+                </ReactFlow>
+                {shown.nodes.length === 0 && <EmptyCanvas />}
+                {hint && <DropHint hint={hint} rel={rel} />}
+              </div>
+            </IconWires.Provider>
+          </ConnectorsContext.Provider>
+        </CanvasWires>
       </Lock.Provider>
     </GroupActions.Provider>
   );
