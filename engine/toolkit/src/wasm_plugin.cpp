@@ -357,12 +357,9 @@ class Plugin {
       if (p.current_) p.current_->log(p.text(args, 2), p.text(args, 0));
     });
   }
-  static wasm_trap_t* on_progress(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*,
-                                  size_t) {
-    return guarded([&] {
-      Plugin& p = self(env);
-      if (p.current_) p.current_->progress(args[0].of.f64);
-    });
+  // taken and does nothing: a plugin built before imports it, and must keep loading
+  static wasm_trap_t* on_progress(void*, wasmtime_caller_t*, const wasmtime_val_t*, size_t, wasmtime_val_t*, size_t) {
+    return nullptr;
   }
   static wasm_trap_t* on_metric(void* env, wasmtime_caller_t*, const wasmtime_val_t* args, size_t, wasmtime_val_t*,
                                 size_t) {

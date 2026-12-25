@@ -190,16 +190,16 @@ int cmd_new(const std::vector<std::string_view>& args) {
   for (const auto& f : res.files) std::cout << "  " << f.generic_string() << '\n';
   std::cout << "\nNext steps:\n  cd " << shell_quote(where) << '\n';
   if (is_cpp) {
-    std::cout << "  simplicial build    compile it (CMake; the first build compiles the engine too)\n";
+    std::cout << "  paperboat build    compile it (CMake)\n";
   } else {
     std::cout << "  (nothing to compile: station." << (is_julia ? "jl" : "py") << " runs in a " << opts.language
-              << " runtime from paperboatd;\n   packages: paperboat package add " << opts.language
-              << " <package>, yours in every folder)\n";
+              << " runtime from paperboatd;\n   packages: paperboat addon add " << opts.language
+              << "-package <package>, yours in every folder)\n";
   }
-  std::cout << "  simplicial check    verify it: manifest, catalog, protocol smoke test, golden run\n"
-               "  simplicial run      build if needed, serve it on "
+  std::cout << "  paperboat check    verify it: manifest, catalog, protocol smoke test, golden run\n"
+               "  paperboat run      build if needed, and serve it on "
             << url
-            << " and open it in Simplicial\n"
+            << "\n"
                "Then make it yours: add blocks in domain/ (C++) or station.py / station.jl, use them in\n"
                "descriptor.toml's [graph], and update\n"
                "expected.json to what your starter graph should end with.\n";

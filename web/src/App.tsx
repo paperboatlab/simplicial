@@ -435,7 +435,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // The Board: its instruments are the monitor blocks; its layout the flow's (in the project: arranging is a change,
   // Save writes it in the .psf), else the station's.
   const { monitors, taps, tap } = useBoardWiring(nodes, edges, setNodes, setEdges, log);
-  const { layout, custom: saved, set: setBoard } = useBoardLayout(state.board);
+  const { layout, custom, set: setBoard } = useBoardLayout(state.board);
+  // a layout from an older file may still name a tile the protocol no longer has: the file keeps what it had
+  const saved = custom as StationFlow["board"];
   const [arranging, setArranging] = useState(false);
 
   // The workspace's file open in it, and the store every app shares.

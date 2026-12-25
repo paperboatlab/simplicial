@@ -51,6 +51,7 @@
 #include <toml++/toml.hpp>
 
 #include "paperboat/core/examples.hpp"
+#include "paperboat/core/hubs.hpp"
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/run.hpp"

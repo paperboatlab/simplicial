@@ -307,6 +307,7 @@ ObjectEntry object_from_template(const json& e, const std::string& at, const Reg
   ObjectEntry entry{.def = t->def, .from = t, .group = name.substr(0, name.find('/'))};
   entry.def.type = e.value("type", t->def.type);
   entry.def.label = e.value("label", t->def.label);
+  if (e.contains("label") && entry.def.block) entry.def.block->label = entry.def.label;  // its block stands for it
   entry.def.description = e.value("description", t->def.description);
   if (e.contains("view")) {
     if (!entry.def.block) throw DescriptorError(at + ": " + name + " has no linked block for view");
@@ -411,9 +412,11 @@ void load_board(const json& doc, Catalog& catalog) {
       const auto at = "board.decorations[" + integer_text(i) + "]";
       only_fields(e, {"kind", "text", "at", "span", "style", "tab"}, at);
       const std::string kind = e.contains("kind") && e["kind"].is_string() ? e["kind"].get<std::string>() : "";
-      if (kind != "section" && kind != "hline" && kind != "vline" && kind != "label" && kind != "console" &&
-          kind != "station" && kind != "controls")
-        throw DescriptorError(at + ": kind must be section, hline, vline, label, console, station or controls");
+      // two tiles that only ever said they weren't on the Board yet: a layout that still names one is told what to do
+      if (kind == "station" || kind == "controls")
+        throw DescriptorError(at + ": nothing draws a \"" + kind + "\" tile on the Board, take it out");
+      if (kind != "section" && kind != "hline" && kind != "vline" && kind != "label" && kind != "console")
+        throw DescriptorError(at + ": kind must be section, hline, vline, label or console");
       if (!e.contains("at")) throw DescriptorError(at + ": needs \"at\": [column, row]");
       check_at(e["at"], at);
       if (e["at"][0].get<int>() >= columns)
@@ -440,12 +443,10 @@ void load_board(const json& doc, Catalog& catalog) {
         throw DescriptorError(at + ": a separator needs a span: how many cells it runs");
       }
       if (e.contains("text")) {
-        if (line || kind == "console" || kind == "station" || kind == "controls" || !e["text"].is_string())
-          throw DescriptorError(at + (line                 ? ": a separator has no text"
-                                      : kind == "console"  ? ": the console has no text"
-                                      : kind == "station"  ? ": the station has no text"
-                                      : kind == "controls" ? ": the controls tile has no text"
-                                                           : ": text must be text"));
+        if (line || kind == "console" || !e["text"].is_string())
+          throw DescriptorError(at + (line                ? ": a separator has no text"
+                                      : kind == "console" ? ": the console has no text"
+                                                          : ": text must be text"));
         item["text"] = e["text"];
       } else if (kind == "label") {
         throw DescriptorError(at + ": a label needs its text");
@@ -475,10 +476,17 @@ void load_variables(const json& doc, Catalog& catalog) {
   for (std::size_t i = 0; i < list.size(); ++i) {
     json v = list[i];
     const auto at = "variables[" + integer_text(i) + "]";
-    only_fields(v,
-                {"name", "type", "value", "expr", "unit", "min", "max", "step", "whole", "options", "note", "group",
-                 "exposed", "dock", "tunable"},
-                at);
+    // where a control would show, which nothing ever drew: a file that still says so is told what to do
+    for (const char* key : {"exposed", "dock"})
+      if (v.is_object() && v.contains(key)) {
+        const std::string name = v.contains("name") && v["name"].is_string() ? v["name"].get<std::string>() : "";
+        throw DescriptorError(at + (name.empty() ? "" : " (" + name + ")") + ": nothing draws \"" + key +
+                              "\", take the line out");
+      }
+    only_fields(
+        v,
+        {"name", "type", "value", "expr", "unit", "min", "max", "step", "whole", "options", "note", "group", "tunable"},
+        at);
     if (!v.contains("type")) {
       const json& value = v.value("value", json());
       v["type"] = v.contains("expr") || value.is_number() ? "number" : value.is_boolean() ? "boolean" : "text";

@@ -11,8 +11,8 @@ import {
   peekBrowserLayout,
   readLayout,
   type Monitor,
+  type BoardLayout,
 } from "../src/board/boardLayout.ts";
-import type { BoardLayout } from "../src/protocol.ts";
 
 // the browser's storage, as the page has it
 const store = new Map<string, string>();

@@ -15,14 +15,11 @@ export const RunStates = createContext<{
   queued: ReadonlySet<string>;
   /** Reused from an earlier run (cached). */
   cached: ReadonlySet<string>;
-  /** How far a block's long step has got (node.progress). */
-  progress: Readonly<Record<string, number>>;
 }>({
   active: new Set(),
   failed: new Set(),
   queued: new Set(),
   cached: new Set(),
-  progress: {},
 });
 
 /** What the canvas knows of icon ports: the catalog's connectors, wires per port, ports whose wires dangle (`if` false). */

@@ -263,6 +263,17 @@ defaults = { k = -2 }
   CHECK(gain->make({{"k", 5}})->step(ctx, {{"u", 3}}).at("y") == 15);
 }
 
+TEST_CASE("an object's own label names its block on the Flow too") {
+  const auto named = tk::load_descriptor(
+      "domain = \"test\"\n[[objects]]\nuse = \"rig/slider\"\nlabel = \"Supply cart\"\n", rig::registry());
+  REQUIRE(named.find("slider"));
+  CHECK(named.find("slider")->def.label == "Supply cart");
+  // Without one, the block keeps the name its code gives it.
+  const auto plain = tk::load_descriptor("domain = \"test\"\n[[objects]]\nuse = \"rig/slider\"\n", rig::registry());
+  REQUIRE(plain.find("slider"));
+  CHECK(plain.find("slider")->def.label == "Slider");
+}
+
 TEST_CASE("a domain defines its blocks in code; its descriptor gets them without listing them") {
   const auto catalog = tk::load_descriptor("domain = \"test\"\n", test_registry());
   const auto* motor = catalog.find("motor");
@@ -372,15 +383,13 @@ decorations = [
   { kind = "vline", at = [3, 0], span = 2, tab = "Tuning" },
   { kind = "label", text = "Notes", at = [0, 4] },
   { kind = "console", at = [0, 5], span = [6, 3] },
-  { kind = "controls", at = [0, 8], span = [4, 3] },
 ]
 )",
                                            test_registry());
   const auto d = nlohmann::json::parse(tk::catalog_message(catalog))["board"];
   CHECK(d["tabs"] == nlohmann::json::array({"Run", "Tuning"}));
   CHECK(d["instruments"][0]["tab"] == "Run");
-  CHECK(d["decorations"].size() == 7);
-  CHECK(d["decorations"][6] == nlohmann::json{{"kind", "controls"}, {"at", {0, 8}}, {"span", {4, 3}}});
+  CHECK(d["decorations"].size() == 6);
   CHECK(d["decorations"][5] == nlohmann::json{{"kind", "console"}, {"at", {0, 5}}, {"span", {6, 3}}});
   CHECK(
       d["decorations"][0] ==
@@ -400,7 +409,7 @@ decorations = [
         ContainsSubstring(text));
   };
   fails_with("decorations = [{ kind = \"frame\", at = [0, 0] }]",
-             "kind must be section, hline, vline, label, console, station or controls");
+             "kind must be section, hline, vline, label or console");
   fails_with("decorations = [{ kind = \"label\", text = \"x\" }]", "needs \"at\"");
   fails_with("decorations = [{ kind = \"label\", at = [0, 0] }]", "a label needs its text");
   fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [6, 0] }]", "past the last of 6");
@@ -413,10 +422,11 @@ decorations = [
   fails_with("decorations = [{ kind = \"section\", at = [0, 0], span = [2, 2], style = \"note\" }]",
              "only a label has a style");
   fails_with("decorations = [{ kind = \"console\", at = [0, 0], text = \"x\" }]", "the console has no text");
-  fails_with("decorations = [{ kind = \"controls\", at = [0, 0], text = \"x\" }]", "the controls tile has no text");
   fails_with("decorations = [{ kind = \"console\", at = [0, 0], span = 3 }]", "[columns, rows]");
-  fails_with("decorations = [{ kind = \"station\", at = [0, 0], text = \"x\" }]", "the station has no text");
-  fails_with("decorations = [{ kind = \"station\", at = [0, 0], span = 3 }]", "[columns, rows]");
+  // the two tiles that never showed anything
+  for (const std::string kind : {"station", "controls"})
+    fails_with("decorations = [{ kind = \"" + kind + "\", at = [0, 0] }]",
+               "nothing draws a \"" + kind + "\" tile on the Board, take it out");
   fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [0, 0], style = \"big\" }]", "heading or note");
   fails_with("decorations = [{ kind = \"label\", text = \"x\", at = [0, 0], tab = \"Other\" }]",
              "tab must be one of board.tabs");

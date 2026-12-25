@@ -18,7 +18,7 @@ std::string packer_failure(const std::string& what, const ProcessResult& r) {
 }  // namespace
 
 PackResult StationManager::pack_station(const fs::path& path, const fs::path& out_path, bool /*fast*/,
-                                        const PackProgress& progress, bool bundle_deps, const PackMessage& message) {
+                                        const PackProgress& progress, const PackMessage& message) {
   PackResult res;
   const fs::path dir = resolve_station_dir(path);
   if (!fs::is_directory(dir)) {
@@ -50,7 +50,6 @@ PackResult StationManager::pack_station(const fs::path& path, const fs::path& ou
 
   std::vector<std::string> pack_args = {
       py_env.python_bin.string(), script.string(), "pack", "--dir", dir.string(), "--out", package_out.string()};
-  if (bundle_deps) pack_args.emplace_back("--bundle-deps");
   // A C++ station that runs natively (native_reason, as its start decides) has no module to build: packed without one,
   // with its reason in PACKAGE.json
   if (manifest.language == "cpp") res.native = native_reason(dir, manifest);
