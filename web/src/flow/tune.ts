@@ -153,7 +153,9 @@ export function tune(s: TuneState, a: TuneAction): TuneState {
       };
     }
     case "flow":
-      return s.plant ? { ...s, plant: null, swing: null, answer: null, tuned: null, ends: null, moved: false } : s;
+      return (s.plant || s.swing) && !s.measuring
+        ? { ...s, plant: null, swing: null, why: "", answer: null, tuned: null, ends: null, moved: false }
+        : s;
   }
 }
 

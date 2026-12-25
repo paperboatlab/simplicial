@@ -479,6 +479,32 @@ TEST_CASE("a loop that can't be tuned names the block that is the reason") {
   says(flow(json::array(), {}), "pid", "There is no PID \"pid\" in this flow");
 }
 
+TEST_CASE("an answer without a plant says whether measuring can give one") {
+  const auto measurable = [](const json& graph) {
+    const json answer = ask(graph, "pid");
+    INFO(answer.dump());
+    CHECK_FALSE(answer.contains("plant"));
+    return answer.value("measurable", false);
+  };
+  const json curved = loop(json::array({tf("plant", "1", "1 1"), node("x", "absolute")}), {{"plant.y", "x.u"}},
+                           "plant.u", "x.y");
+  CHECK(measurable(curved));
+  json open = curved;
+  open["edges"].erase(1);  // over a station's hardware no wire comes back
+  CHECK(measurable(open));
+  json unwired = curved;
+  unwired["edges"].erase(2);
+  CHECK_FALSE(measurable(unwired));
+  json off = curved;
+  for (auto& n : off["nodes"])
+    if (n["id"] == "pid") n["commented"] = true;
+  CHECK_FALSE(measurable(off));
+  json steps = curved;
+  steps["flow"] = "step";
+  CHECK_FALSE(measurable(steps));
+  CHECK_FALSE(ask(loop(json::array({tf("plant", "1", "1 1")}), {}, "plant.u", "plant.y"), "pid").contains("measurable"));
+}
+
 TEST_CASE("the set point jumps as it does in the flow, and what is measured is in its own units") {
   const auto of = [](const json& from, const Wires& more = {}, const json& pid = {{"kp", 1.0}}) {
     json graph = loop(json::array({tf("plant", "1", "1 1")}), more, "plant.u", "plant.y", pid);

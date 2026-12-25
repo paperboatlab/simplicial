@@ -243,8 +243,8 @@ test("gains kept in variables that can be moved during a run are asked about aga
 });
 
 test("Stop, and closing the window, end the swing", { skip: missing, timeout: 180_000 }, async (t) => {
-  // as slow as the clock: there is time to press Stop
-  const { a } = await opened(t, { ...tank, run: { duration: 2, speed: 1 } });
+  // as slow as the clock, and ten minutes to go before it swings: the run ends because it is told to
+  const { a } = await opened(t, { ...tank, run: { duration: 600, speed: 1 } });
   await fromBar(a);
   const key = (name: string) => tune(a).getByRole("button", { name, exact: true });
   await key("Measure").click();
@@ -259,6 +259,16 @@ test("Stop, and closing the window, end the swing", { skip: missing, timeout: 18
   await a.keyboard.press("Escape");
   await tune(a).waitFor({ state: "detached" });
   await a.locator(".run-status.status-running").waitFor({ state: "detached" });
+});
+
+test("Measure is there only for a plant that a run can measure", { skip: missing, timeout: 120_000 }, async (t) => {
+  const wires = tank.flow.edges.filter((e) => e.to.join(".") !== "controller.e");
+  const { a } = await opened(t, { ...tank, flow: { ...tank.flow, edges: wires } });
+  await fromBar(a);
+  await tune(a).getByText("Nothing is wired into the error e").waitFor();
+  assert.equal(await tune(a).getByRole("button", { name: /^Measure/ }).count(), 0);
+  assert.equal(await slider(a, "Push").count(), 0);
+  assert.doesNotMatch(await tune(a).innerText(), /can measure what it drives|then measures/);
 });
 
 test("during a run Measure swings in that run, and Stop ends only the swing", {

@@ -175,8 +175,8 @@ function useTune(p: Props, graph: Graph, takes: string) {
   const around = useMemo(() => roundOf(graph, p.id, p.variables), [graph, p.id, p.variables]);
   const measuredIn = useRef(new Set<string>());
   useEffect(() => {
-    if (state.plant && !measuredIn.current.has(around)) dispatch({ type: "flow" });
-  }, [around, state.plant]);
+    if (!measuredIn.current.has(around)) dispatch({ type: "flow" });
+  }, [around, state.plant, state.measuring]);
 
   return {
     state,
@@ -210,6 +210,8 @@ export function TuneWindow(p: Props) {
   const measuring = busy(s);
   const swinging = measuring || (!!s.swing?.t.length && !s.plant);
   const cannot = unread(s) && !swinging;
+  /** Measure is here: for a plant that can't be read and can be measured, and once it swung. */
+  const offered = swinging || (cannot && !!s.answer?.measurable);
   const plots = !cannot && !silent;
   useSeen(id, box, plots);
 
@@ -265,11 +267,11 @@ export function TuneWindow(p: Props) {
           <RemoveKey label="Close" onClick={p.onClose} />
         </header>
         <Plant s={s} silent={silent} again={!!p.whyNot && !p.run.going ? p.whyNot : ""} measure={measure} />
-        {!silent && (
+        {!silent && (plots || offered) && (
           <div className="tune-body">
             {plots && (swinging ? <Swing s={s} id={id} /> : <Loops s={s} id={id} limits={limits} />)}
             <div className="tune-side">
-              {swinging || cannot ? (
+              {offered ? (
                 <>
                   <Slider
                     label="Push"
@@ -321,8 +323,8 @@ export function TuneWindow(p: Props) {
             </>
           ) : swinging || cannot || silent ? (
             <>
-              <span className="tune-gains">{!silent && !p.run.going && startText(p.run)}</span>
-              {!silent && (
+              <span className="tune-gains">{!silent && offered && !p.run.going && startText(p.run)}</span>
+              {!silent && offered && (
                 <Key
                   kind="primary"
                   disabled={!p.run.going && !!p.whyNot}
@@ -442,6 +444,7 @@ function Plant({ s, silent, again, measure }: { s: TuneState; silent: boolean; a
   if (busy(s)) return <p>{say("simplicial.msg.tune-measuring", {}).title}.</p>;
   if (s.why && !s.plant) return <p>{say("simplicial.msg.tune-not-measured", { why: s.why }).detail}</p>;
   if (unread(s)) {
+    if (!s.answer?.measurable) return <p>{s.answer?.error}.</p>;
     const m = say("simplicial.msg.tune-unread", { why: s.answer?.error ?? "" });
     return <p>{m.detail}.</p>;
   }

@@ -11,6 +11,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <utility>
 #include <vector>
@@ -156,15 +157,17 @@ using Sent = std::vector<std::pair<int, json>>;
 flow_run::Result run(const json& graph, const json& settings, const Sent& sent, const core::Station& on = station()) {
   flow_run::Result out;
   int step = 0;
+  std::stop_source stop;  // a run that doesn't end by itself is cancelled: a test fails then, and doesn't hang
   const auto given = [&]() -> std::optional<json> {
     const int now = step++;
+    if (now > 100'000) stop.request_stop();
     for (const auto& [at, what] : sent)
       if (at == now) return json{{"measure", what}};
     return std::nullopt;
   };
   out.status = core::run(
-      "r", graph, nullptr, on, [&](const json& m) { out.messages.push_back(m); }, nullptr, {}, settings, nullptr,
-      given);
+      "r", graph, nullptr, on, [&](const json& m) { out.messages.push_back(m); }, nullptr, stop.get_token(), settings,
+      nullptr, given);
   return out;
 }
 
@@ -485,6 +488,38 @@ TEST_CASE("a PID that can't be measured says why, and the run is as it was") {
   says(off, "is commented out");
 }
 
+TEST_CASE("a run that is for a measuring alone ends with it: refused, or stopped") {
+  const json long_run = {{"duration", 1000}, {"dt", 0.05}};  // 20000 steps, were it to go on
+  const auto soon = [](const flow_run::Result& r, std::size_t samples) {
+    CHECK(r.status == "done");
+    CHECK(r.all("u").size() < samples);
+  };
+  json off = tank();
+  off["nodes"][2]["commented"] = true;
+  const auto refused = run(off, long_run, {{0, measure(kAlone)}});
+  CHECK_THAT(measured(refused).value("error", ""), ContainsSubstring("is commented out"));
+  soon(refused, 10);
+
+  const auto stopped = run(tank(), long_run, {{0, measure(kAlone)}, {100, nullptr}});
+  CHECK(measured(stopped)["error"] == "Stopped");
+  soon(stopped, 200);
+}
+
+TEST_CASE("in a Step flow a run that is for a measuring alone ends too") {
+  static const tk::Catalog with_steps = tk::load_descriptor(
+      "domain = \"t\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"board\", \"step\"]\n",
+      tk::builtins());
+  const core::Station on{
+      .engine = "t", .catalog = &with_steps, .run = {.dt = 0.01, .duration = 10, .real_time = false}};
+  json graph = tank();
+  graph["flow"] = "step";
+  graph["nodes"].push_back(node("listens", "when"));  // a hat that listens: the flow does not end by itself
+  const auto r = run(graph, {{"duration", 100}, {"dt", 0.05}}, {{0, measure(kAlone)}}, on);
+  CHECK_THAT(measured(r).value("error", ""), ContainsSubstring("This is a Step flow"));
+  CHECK(r.status == "done");
+  CHECK(r.all("u").size() < 10);
+}
+
 TEST_CASE("every form of the PID, and every solver, measures the same plant") {
   const json limits = {{"kp", 1.0}, {"ki", 0.5}, {"u_min", -5.0}, {"u_max", 5.0}};
   const auto plant = [](const json& pid, const json& settings) {
@@ -604,6 +639,19 @@ TEST_CASE("a session measures with a run of its own or during one, and always an
   session.on_message(start.dump());
   CHECK(answer("tune.measuring")["id"] == "m1");
   CHECK(answer("tune.measured").contains("plant"));
+  CHECK(answer("run.finished")["status"] == "done");
+
+  // a run that Measure started ends by itself when it is refused, and when Stop comes before the run has taken the ask
+  json unwired = tank();
+  unwired["edges"].erase(2);
+  start["graph"] = unwired;
+  start["settings"] = {{"duration", 0}, {"dt", 0.05}};  // no end of its own
+  session.on_message(start.dump());
+  CHECK_THAT(answer("tune.measured")["error"].get<std::string>(), ContainsSubstring("Nothing is wired"));
+  CHECK(answer("run.finished")["status"] == "done");
+  start["graph"] = tank();
+  session.on_message(start.dump());
+  session.on_message(R"({"type": "tune.stop"})");
   CHECK(answer("run.finished")["status"] == "done");
 
   start.erase("measure");

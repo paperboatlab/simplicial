@@ -544,18 +544,22 @@ void Run::measure_asked(const json& ask) {
     if (const auto last = measuring_->end("Stopped")) emit_(*last);
   measuring_.reset();
   const json& what = ask.at("measure");
-  if (what.is_null()) return;
-  try {
-    const bool alone = what.value("alone", false);
-    measuring_ = std::make_shared<Measuring>(g_, what, alone ? settings_.duration : ctx_.t);
-    only_measures_ =
-        alone || (only_measures_ && settings_.duration <= 0);  // one that has gone past its end has no other
-  } catch (const std::exception& err) {
-    json no = {
-        {"type", "tune.measured"}, {"id", what.value("id", "")}, {"pid", what.value("pid", "")}, {"error", err.what()}};
-    if (const auto* at = dynamic_cast<const toolkit::LoopError*>(&err)) no["block"] = at->block;
-    emit_(no);
+  // a run that was started to measure ends with its measuring: done, stopped or refused
+  only_measures_ = only_measures_ || (what.is_object() && what.value("alone", false));
+  if (what.is_object() && !what.value("stop", false)) {
+    try {
+      measuring_ = std::make_shared<Measuring>(g_, what, only_measures_ ? settings_.duration : ctx_.t);
+      return;
+    } catch (const std::exception& err) {
+      json no = {{"type", "tune.measured"},
+                 {"id", what.value("id", "")},
+                 {"pid", what.value("pid", "")},
+                 {"error", err.what()}};
+      if (const auto* at = dynamic_cast<const toolkit::LoopError*>(&err)) no["block"] = at->block;
+      emit_(no);
+    }
   }
+  if (only_measures_) settings_.duration = 0;  // nothing is left for the run to do (measured())
 }
 
 void Run::measure() {

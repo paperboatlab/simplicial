@@ -244,7 +244,7 @@ struct Session::State {
   std::filesystem::path folder = hub;  // the folder the page has open (`workspace`), "" for none: read by opened()
   std::optional<json> tuned;  // the list the UI sent during a run (#75), until the run takes it
   std::optional<double> speed;  // the speed the UI asked for during a run (run.speed, #219), until the run takes it
-  std::optional<json> measure;  // a tune.measure, or null for tune.stop, until the run takes it
+  std::optional<json> measure;  // a tune.measure, or for tune.stop null or {stop}, until the run takes it
   json measuring = json::object();  // the tune.measure that the run has no answer to yet: its id and pid
   std::shared_ptr<RunResults> results;  // the run's results (simplicial#465), told when something live feeds it
   int runs = 0;
@@ -1045,7 +1045,13 @@ void Session::State::Messages::tune_measure(const json& msg) {
     if (!stops) s.emit(not_measured(msg, "Nothing runs that this PID is in: start the run first"));
     return;
   }
+  // a run that was started to measure stays one, whatever is asked before it has taken that
+  const bool alone = s.measure && s.measure->is_object() && s.measure->value("alone", false);
   s.measure = stops ? json() : msg;
+  if (alone) {
+    if (stops) *s.measure = {{"stop", true}};
+    (*s.measure)["alone"] = true;
+  }
   if (stops) return;
   s.measuring = msg;
   if (s.results) s.results->live_input();  // its PID was moved during the run: its results aren't guaranteed
