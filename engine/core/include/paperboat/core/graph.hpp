@@ -72,6 +72,8 @@ struct Node {
   toolkit::Values* out = nullptr;
   std::vector<Wired> wired = {};
   const Loop* loop = nullptr;
+  // Its def says no feedthrough, but its outputs read these inputs (Block::feedthrough_from).
+  std::vector<std::string> reads_now = {};
   mutable toolkit::Values in = {};
   // What it samples, for a monitor or a block with an instrument (#258): its first series (Sample::series; input i of
   // a monitor that samples per input is series + i), and the output port wired into each of its inputs (null:

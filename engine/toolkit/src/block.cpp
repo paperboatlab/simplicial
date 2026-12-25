@@ -644,6 +644,10 @@ class Lanes final : public Block {
     return gathered(out);
   }
 
+  std::optional<std::vector<std::string>> feedthrough_from() const override {
+    return lanes_.empty() ? std::nullopt : lanes_.front()->feedthrough_from();
+  }
+
   // Its lanes have none (before they are made: one made to ask).
   bool feedthrough() const override {
     if (lanes_.empty()) {

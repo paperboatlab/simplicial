@@ -4,10 +4,12 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "continuous/matrix.hpp"
 #include "discrete/rate.hpp"
@@ -26,24 +28,37 @@ class DiscreteIntegrator final : public NumericBlock {  // inputs u, reset; outp
         y_(initial),
         out_(initial) {}
   void outputs_into(std::span<double> out) const override {  // before its first hit
-    out[0] = lower_ < upper_ ? std::clamp(out_, lower_, upper_) : out_;
+    out[0] = limited(out_);
   }
-  void step_into(const Context& ctx, Ports ports) override { ports.out[0] = step_u(ctx, ports.in[0], ports.in[1]); }
+  // forward gives the sum before this sample's input: a loop through u is no algebraic loop
+  std::optional<std::vector<std::string>> feedthrough_from() const override {
+    return forward_ ? std::optional<std::vector<std::string>>({"reset"}) : std::nullopt;
+  }
+  bool outputs_for_into(const Context& ctx, Ports ports) const override {
+    ports.out[0] = gives(ctx, ports.in[0], ports.in[1]);
+    return true;
+  }
+  void step_into(const Context& ctx, Ports ports) override {
+    const double u = ports.in[0], given = gives(ctx, u, ports.in[1]);
+    if (ports.in[1] > 0.5) {
+      y_ = initial_, prev_u_ = u;
+    } else if (sampler_.due(ctx.t)) {
+      y_ = limited(sum(ctx, u)), prev_u_ = u;
+    }
+    ports.out[0] = out_ = given;
+  }
 
  private:
-  double step_u(const Context& ctx, double u, double reset) {
-    if (reset > 0.5) {
-      y_ = out_ = initial_, prev_u_ = u;
-      return out_;
-    }
-    if (!sampler_.due(ctx.t)) return out_;  // hold between samples
+  double limited(double y) const { return lower_ < upper_ ? std::clamp(y, lower_, upper_) : y; }
+  // the sum with this sample's input
+  double sum(const Context& ctx, double u) const {
     const double T = sampler_.period > 0 ? sampler_.period : ctx.dt;
-    if (forward_) out_ = y_, y_ += T * u;  // gives the sum before this sample's input
-    else if (backward_) y_ += T * u, out_ = y_;
-    else y_ += T * (u + prev_u_) / 2, out_ = y_;
-    prev_u_ = u;
-    if (lower_ < upper_) y_ = std::clamp(y_, lower_, upper_), out_ = std::clamp(out_, lower_, upper_);
-    return out_;
+    return forward_ || backward_ ? y_ + T * u : y_ + T * (u + prev_u_) / 2;
+  }
+  double gives(const Context& ctx, double u, double reset) const {
+    if (reset > 0.5) return initial_;
+    if (!sampler_.comes(ctx.t)) return out_;  // hold between samples
+    return limited(forward_ ? y_ : sum(ctx, u));
   }
 
   std::string method_;
