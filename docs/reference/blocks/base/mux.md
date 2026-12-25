@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.mux"]
+---
+
 # Mux
 
 Join numbers into one vector.

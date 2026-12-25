@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.bessel"]
+---
+
 # Bessel
 
 Get the Bessel function of a number.

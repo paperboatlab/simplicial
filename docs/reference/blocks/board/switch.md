@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.switch"]
+---
+
 # Switch
 
 Switch something on and off by hand during a run.

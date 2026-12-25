@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.substring"]
+---
+
 # Substring
 
 Take a piece out of a text.

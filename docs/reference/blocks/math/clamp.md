@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.clamp"]
+---
+
 # Clamp
 
 Keep a number between two limits that can change.

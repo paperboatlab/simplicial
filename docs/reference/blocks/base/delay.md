@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.delay"]
+---
+
 # Delay
 
 Hold any value back for a fixed time.

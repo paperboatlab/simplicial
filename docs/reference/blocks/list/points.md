@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.points"]
+---
+
 # Points
 
 Join lists of coordinates into points.

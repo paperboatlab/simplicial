@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.or"]
+---
+
 # Or
 
 Test whether at least one of several conditions holds.

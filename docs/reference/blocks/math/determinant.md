@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.determinant"]
+---
+
 # Determinant
 
 Get the determinant of a square matrix.

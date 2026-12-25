@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.arithmetic"]
+---
+
 # Arithmetic
 
 Add, subtract, multiply, divide or raise two numbers.

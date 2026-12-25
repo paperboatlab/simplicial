@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.transfer-fn"]
+---
+
 # Transfer function
 
 Model a linear system by its transfer function.

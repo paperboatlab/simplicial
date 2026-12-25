@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.multiply"]
+---
+
 # Matrix multiply
 
 Multiply two matrices.

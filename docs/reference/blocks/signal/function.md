@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.function"]
+---
+
 # f(t)
 
 Compute any formula you type.

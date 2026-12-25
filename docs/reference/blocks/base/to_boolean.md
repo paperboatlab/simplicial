@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.to-boolean"]
+---
+
 # To Boolean
 
 Read any value as yes or no.

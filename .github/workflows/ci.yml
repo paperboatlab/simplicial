@@ -99,14 +99,14 @@ jobs:
       # the guide's pages of the built-in blocks (docs/reference/blocks) are made from the blocks' catalogs and the texts
       # beside their code: here, where paperboat-catalog is built, it fails when a page isn't what they make now, or a
       # block, port or param has no text. Skipped when nothing they are made of changed (package-lock.json: the kit,
-      # which draws the blocks; flowModel.ts: which ports a block has)
+      # which draws the blocks; flowModel.ts: which ports a block has; docs.ts: its help id)
       - id: pages
         if: ${{ !cancelled() && matrix.shard == 1 }}
         continue-on-error: true  # if it fails, its output is empty and the pages are checked
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.merge_group.base_sha }}
-        run: scripts/changed.sh "blocks=engine/toolkit,engine/tools,web/scripts,web/src/flow/flowModel.ts,docs/reference/blocks,package-lock.json,.github/workflows"
+        run: scripts/changed.sh "blocks=engine/toolkit,engine/tools,web/scripts,web/src/flow/flowModel.ts,web/src/docs.ts,docs/reference/blocks,package-lock.json,.github/workflows"
       - if: ${{ !cancelled() && matrix.shard == 1 && steps.pages.outputs.blocks != 'false' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: 22, cache: npm }

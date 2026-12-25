@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.speaker"]
+---
+
 # Speaker
 
 Play a signal as sound.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.lerp"]
+---
+
 # Lerp
 
 Get a value between two others.

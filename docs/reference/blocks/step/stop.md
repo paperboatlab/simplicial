@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.stop"]
+---
+
 # Stop
 
 End the whole run when a path arrives.

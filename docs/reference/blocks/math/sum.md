@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.sum"]
+---
+
 # Sum
 
 Add signals, or take them away.

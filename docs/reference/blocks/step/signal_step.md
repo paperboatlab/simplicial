@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.signal-step"]
+---
+
 # Signal → Step
 
 Start a path when a signal goes to 1, or back to 0.

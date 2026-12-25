@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.list-length"]
+---
+
 # List Length
 
 Count the items of a list.

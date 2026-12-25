@@ -10,12 +10,13 @@
 //   <package>/blocks/<type>.md    the block, with <type>-light.svg, <type>-dark.svg and its example files
 //   The paths are the Sphinx site's (`toolkits/<package>/blocks/<type>.html`), so pages keep their addresses.
 //
-// guideBlocks: the same pages in Simplicial's guide, docs/reference/blocks (docs:blocks).
+// guideBlocks: the same pages in Simplicial's guide, docs/reference/blocks (docs:blocks), a block's with its help id.
 //   index.md, <package>/index.md, <package>/<type>.md with its drawings and example files
 //
 // Pure but for `sourceOf` and the kit's stylesheet; toolkit-docs.ts writes the files.
 import fs from "node:fs";
 import path from "node:path";
+import { blockHelp } from "../src/docs.ts"; // the app's help ids: it opens a page by its id
 import { inForm } from "../src/flow/flowModel.ts"; // the app's, so a page has the ports the app shows
 import { blockSvg, defaults, defOf, type Theme } from "./blockDrawing.ts";
 import { blockText, type BlockText, type Line, sections } from "./blockText.ts";
@@ -113,11 +114,13 @@ const toctree = (paths: string[], info = "toctree") =>
 const hiddenToctree = (paths: string[]) => toctree(paths, "toctree hidden");
 const title = (b: CatalogBlock) => line(b.label || b.type);
 
-/** Where the pages are in the hub that is made, and how one of its texts links to a page of the guide. */
+/** Where the pages are in the hub that is made, and how one of its texts links to a page of the guide. `help`: the help
+ *  id of a block's page, by the block's type. */
 type Place = {
   blocks: (toolkit: string) => string;
   index: (toolkit: string) => string;
   guide: (page: string, words: string) => string;
+  help?: (type: string) => string;
 };
 const HUB: Place = {
   blocks: (t) => `${t}/blocks`,
@@ -130,6 +133,7 @@ const IN_GUIDE: Place = {
   blocks: (t) => `${GUIDE}/${t}`,
   index: (t) => `${GUIDE}/${t}/index`,
   guide: (page, words) => `[[${page}|${words}]]`,
+  help: blockHelp,
 };
 
 export type Options = {
@@ -404,7 +408,9 @@ class Pages {
     const examples = t.source?.examples?.(b.type) ?? new Map<string, string>();
     const files = { at: this.place.blocks(t.name), used: new Set<string>(), names: [...examples.keys()] };
     const prose = (s: string | undefined) => (s ? this.links(s, file, files) : "");
+    const help = this.place.help?.(b.type);
     const page = [
+      help ? `---\nhelp: ["${help}"]\n---` : "",
       `# ${title(b)}`,
       this.purpose(t, b),
       `![The ${title(b).replace(/[[\]\\]/g, "\\$&")} block](${b.type}-light.svg)`,

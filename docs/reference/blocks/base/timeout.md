@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.timeout"]
+---
+
 # Timeout
 
 Tell when a time has passed.

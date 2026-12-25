@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.state-space"]
+---
+
 # State space
 
 Model a linear system by its matrices, with several inputs and outputs.

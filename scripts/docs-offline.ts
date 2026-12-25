@@ -218,6 +218,11 @@ try {
     await at("reference/interface.html#flow-panel");
     await landed("#flow-panel");
   });
+  await step("a block's help id opens the block's page", async () => {
+    await page.goto(`${base}help/simplicial.block.state-space.html`);
+    await at("reference/blocks/continuous/state_space.html");
+    await doc.getByRole("heading", { name: "State space", level: 1 }).waitFor();
+  });
   await step("a message's help id lands on its section of Messages", async () => {
     const help: Record<string, string> = JSON.parse(fs.readFileSync(path.join(root, "reader/help.json"), "utf8")).help;
     const id = Object.keys(help).find((i) => i.startsWith("simplicial.msg."));

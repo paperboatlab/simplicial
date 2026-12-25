@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.step-signal"]
+---
+
 # Step → Signal
 
 Set a signal to a value when a path passes.

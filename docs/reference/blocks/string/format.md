@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.format"]
+---
+
 # Format
 
 Fill values into a sentence.

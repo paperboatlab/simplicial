@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.clock"]
+---
+
 # Clock
 
 Give the time of the run.

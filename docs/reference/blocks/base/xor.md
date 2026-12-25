@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.xor"]
+---
+
 # Xor
 
 Test whether exactly one of two conditions holds.

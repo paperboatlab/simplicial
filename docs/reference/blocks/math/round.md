@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.round"]
+---
+
 # Round
 
 Round a number to a whole one.

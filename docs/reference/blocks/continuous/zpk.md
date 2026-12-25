@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.zpk"]
+---
+
 # Zero-pole-gain
 
 Model a linear system by its zeros, poles and gain.

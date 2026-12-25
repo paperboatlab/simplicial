@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.erf"]
+---
+
 # Error Function
 
 Get the error function of a number.

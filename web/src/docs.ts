@@ -1,8 +1,8 @@
 // Simplicial's help ids and its way into the docs (paperboat-ui docs/export.md): every panel, page and dialog has a
 // stable id; F1 with the focus in one opens its page in the docs' Interface reference, else Simplicial's docs, and a
 // message's Learn more its entry in Messages, both at the docs of the version running (`next` for a build that isn't
-// a release: __DOCS__, web/scripts/build.ts). `npm run docs:export` writes INTERFACE and the catalogue
-// (messages.ts) to docs/export/help-ids.json.
+// a release: __DOCS__, web/scripts/build.ts). `npm run docs:export` writes INTERFACE, the built-in blocks' ids
+// (blockHelp) and the catalogue (messages.ts) to docs/export/help-ids.json.
 import { appDocs } from "@paperboatlab/ui";
 import type { HelpEntry } from "@paperboatlab/ui/export";
 import { MESSAGES } from "./messages.ts";
@@ -51,6 +51,10 @@ export const INTERFACE = [
   { id: "simplicial.dialog.review", kind: "dialog", title: "Changes that don't fit the station" },
   { id: "simplicial.dialog.server-gone", kind: "dialog", title: "Simplicial stopped" },
 ] as const satisfies readonly HelpEntry[];
+
+/** A built-in block's help id, by its type: on its page in the docs (`npm run docs:blocks` writes it there). A help id
+ *  has no `_` (the kit's HELP_ID, Malachite's too): `state_space` is `simplicial.block.state-space`. */
+export const blockHelp = (type: string) => `${APP}.block.${type.replaceAll("_", "-")}`;
 
 /** What F1 does, for its entry in Settings › Shortcuts and keys.json. */
 export const F1_DOES = "On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs";

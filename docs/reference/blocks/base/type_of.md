@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.type-of"]
+---
+
 # Type Of
 
 Tell what kind of value arrives.

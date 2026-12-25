@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.if"]
+---
+
 # If
 
 Choose between two values, or between two ways in a step flow.

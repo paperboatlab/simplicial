@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.pid"]
+---
+
 # PID
 
 Drive an error to zero with proportional, integral and derivative action.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.rate-transition"]
+---
+
 # Rate transition
 
 Hand a signal on to a part that works at another rate.

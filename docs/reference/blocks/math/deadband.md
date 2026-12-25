@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.deadband"]
+---
+
 # Deadband
 
 Ignore a signal while it is close to 0.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.aggregate"]
+---
+
 # Aggregate
 
 Get the sum, the mean, the smallest or the largest number of a list.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.matrix-constant"]
+---
+
 # Matrix
 
 Give a matrix that you type.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.and"]
+---
+
 # And
 
 Test whether all of several conditions hold.

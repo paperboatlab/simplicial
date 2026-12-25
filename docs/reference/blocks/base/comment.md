@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.comment"]
+---
+
 # Note
 
 Write a note on the canvas.

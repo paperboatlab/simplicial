@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.repeat"]
+---
+
 # Repeat
 
 Send a path round a loop a number of times.

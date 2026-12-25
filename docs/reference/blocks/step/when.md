@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.when"]
+---
+
 # When
 
 Start a path each time a condition begins to hold, or ends.

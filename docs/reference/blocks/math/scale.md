@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.scale"]
+---
+
 # Scale matrix
 
 Multiply a matrix by a number.

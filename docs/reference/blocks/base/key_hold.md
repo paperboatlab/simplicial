@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.key-hold"]
+---
+
 # Key Hold
 
 Tell for how long a key has been held down.

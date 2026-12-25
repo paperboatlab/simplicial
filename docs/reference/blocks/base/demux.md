@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.demux"]
+---
+
 # Demux
 
 Split a vector into numbers.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.concat"]
+---
+
 # Concat
 
 Join values into one text.

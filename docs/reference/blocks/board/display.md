@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.display"]
+---
+
 # Display
 
 Show the latest value of a signal.

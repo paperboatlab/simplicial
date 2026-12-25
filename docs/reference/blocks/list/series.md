@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.series"]
+---
+
 # Series
 
 Make a list of numbers with a fixed step.

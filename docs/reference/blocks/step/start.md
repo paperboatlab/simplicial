@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.start"]
+---
+
 # Start
 
 Start a path once, when the run begins.

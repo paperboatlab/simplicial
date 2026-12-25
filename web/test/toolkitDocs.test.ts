@@ -176,6 +176,18 @@ test("the guide's pages: links from its root, the contents, the example files be
   );
 });
 
+test("a block's page in the guide has the block's help id, which has no underscore; the toolkits' own docs have none", () => {
+  const made = guideBlocks([rig], {
+    themes: kitThemes(),
+    index: "# Blocks\n\n- `rig`\n",
+    elsewhere: () => "continuous",
+  });
+  assert.match(made.get("rig/tank_level.md")!, /^---\nhelp: \["simplicial\.block\.tank-level"\]\n---\n\n# Tank level/);
+  assert.match(made.get("rig/pump.md")!, /^---\nhelp: \["simplicial\.block\.pump"\]\n---\n\n# /);
+  assert.match(made.get("rig/index.md")!, /^# /, "a toolkit's page is no block's");
+  for (const [file, text] of hub) assert.doesNotMatch(String(text), /^help:/m, file);
+});
+
 test("a page has the ports the app shows: the one a path comes in by stays beside those a parameter counts", () => {
   const toolkit = garden(
     HOSE.replace("what comes in.", "what comes in.\n- `a`, `b`: what it adds.").replace(

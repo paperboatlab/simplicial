@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.in-range"]
+---
+
 # In Range
 
 Test whether a number lies between two limits.

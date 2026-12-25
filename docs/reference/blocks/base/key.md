@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.key"]
+---
+
 # Key
 
 Give 1 while a key is held down.

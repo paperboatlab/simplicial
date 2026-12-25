@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.to-series"]
+---
+
 # To series
 
 Record a signal in the results of the run.

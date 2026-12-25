@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.signal-switch"]
+---
+
 # Signal switch
 
 Pass one of two signals on, chosen by a third.

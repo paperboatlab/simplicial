@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.compare"]
+---
+
 # Compare
 
 Test how two numbers compare.

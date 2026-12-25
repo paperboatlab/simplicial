@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.saturation"]
+---
+
 # Saturation
 
 Keep a signal between a minimum and a maximum.

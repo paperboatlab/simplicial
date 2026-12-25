@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.sine"]
+---
+
 # Sine
 
 Make a smooth wave.

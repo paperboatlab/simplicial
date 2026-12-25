@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.inverse"]
+---
+
 # Inverse
 
 Get the inverse of a square matrix.

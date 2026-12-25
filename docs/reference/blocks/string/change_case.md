@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.change-case"]
+---
+
 # Change Case
 
 Write a text in capital or small letters.

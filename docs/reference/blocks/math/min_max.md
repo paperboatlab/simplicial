@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.min-max"]
+---
+
 # Min / Max
 
 Get the smallest or the largest of several numbers.

@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.step"]
+---
+
 # Step
 
 Jump from 0 to a value at a time.

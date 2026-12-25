@@ -1,3 +1,7 @@
+---
+help: ["simplicial.block.atan2"]
+---
+
 # Atan2
 
 Get the direction of a point from its coordinates.
