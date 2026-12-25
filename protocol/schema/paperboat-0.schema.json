@@ -68,6 +68,10 @@
             "id": {
               "type": "string"
             },
+            "if": {
+              "type": "string",
+              "description": "Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always."
+            },
             "type": {
               "const": "number"
             },
@@ -88,6 +92,10 @@
             "id": {
               "type": "string"
             },
+            "if": {
+              "type": "string",
+              "description": "Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always."
+            },
             "type": {
               "const": "boolean"
             },
@@ -104,6 +112,10 @@
             "id": {
               "type": "string"
             },
+            "if": {
+              "type": "string",
+              "description": "Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always."
+            },
             "type": {
               "enum": ["text", "key", "file", "variable", "matrix"]
             },
@@ -119,6 +131,10 @@
           "properties": {
             "id": {
               "type": "string"
+            },
+            "if": {
+              "type": "string",
+              "description": "Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always."
             },
             "type": {
               "const": "enum"
