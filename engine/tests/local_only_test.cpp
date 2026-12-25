@@ -159,6 +159,38 @@ Opened open_from(const std::string& url, const std::string& origin, const std::s
   return seen;
 }
 
+// Runs a command as a second user of this computer; empty when neither sudo nor podman makes one here.
+std::string another_user() {
+  for (const std::string as : {"sudo -n -u nobody ", "podman unshare setpriv --reuid=33 --clear-groups "})
+    if (std::system((as + "true >/dev/null 2>&1").c_str()) == 0) return as;
+  return "";
+}
+
+// What the server answers, until it closes, to a GET of `path` by the user that `as` makes ("": this one). A `socket`
+// is opened and, behind the handshake, closed.
+std::string asked_by(const std::string& as, int port, const std::string& path, bool socket = false) {
+  std::string bytes = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + std::to_string(port) + "\r\n";
+  if (socket)
+    bytes +=
+        "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "Sec-WebSocket-Version: 13\r\n\r\n" +
+        std::string("\x88\x80\0\0\0\0", 6);
+  else bytes += "Connection: close\r\n\r\n";
+  const fs::path tmp = fs::temp_directory_path() / ("pb_asked_by_" + std::to_string(::getpid()));
+  fs::create_directories(tmp);
+  std::ofstream(tmp / "bytes", std::ios::binary) << bytes;
+  const std::string talk = as + "bash -c 'exec 3<>/dev/tcp/127.0.0.1/" + std::to_string(port) +
+                           " && cat >&3 && cat <&3' < '" + (tmp / "bytes").string() + "' > '" +
+                           (tmp / "answer").string() + "'";
+  CHECK(std::system(talk.c_str()) == 0);
+  std::ifstream in(tmp / "answer", std::ios::binary);
+  std::string answer{std::istreambuf_iterator<char>(in), {}};
+  fs::remove_all(tmp);
+  return answer;
+}
+
+const std::string kAnothers = "This Simplicial belongs to another user of this computer.\n";
+
 }  // namespace
 
 TEST_CASE("a station's WebSocket takes a page on this computer or a program, not another site's page") {
@@ -194,6 +226,25 @@ TEST_CASE("a station's WebSocket takes a page on this computer or a program, not
     CHECK(status_of(port, route, here) == "HTTP/1.1 200 OK");
     CHECK(status_of(port, route, "evil.example:" + std::to_string(port)).starts_with("HTTP/1.1 403"));
   }
+}
+
+TEST_CASE("a station answers the user it runs as, and a second user of the computer with one sentence") {
+  const std::string as = another_user();
+  if (as.empty()) SKIP("neither sudo nor podman lets this be another user");
+  ix::initNetSystem();
+  static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
+  const int port = test_port();
+  core::Server server(station, port);
+  REQUIRE(server.start().empty());
+  CHECK(asked_by("", port, "/variables.remote").starts_with("HTTP/1.1 200 OK"));
+  const std::string refused = asked_by(as, port, "/variables.remote");
+  CHECK(refused.starts_with("HTTP/1.1 403"));
+  CHECK(refused.ends_with("\r\n\r\n" + kAnothers));
+  // its socket: no hello, nor the open flow
+  CHECK(asked_by("", port, "/", true).find("\"hello\"") != std::string::npos);
+  const std::string closed = asked_by(as, port, "/", true);
+  CHECK(closed.ends_with(kAnothers));
+  CHECK(closed.find("\"hello\"") == std::string::npos);
 }
 
 // A server gives each connection one answer and closes it. The answer says so: a client that keeps its connections
@@ -274,6 +325,42 @@ TEST_CASE("the page server answers its routes only to this computer's name, and 
   CHECK(open_from(share, "", "evil.example:" + std::to_string(port)).closed == 4403);
 
   core::ProcessRunner::kill_pid(pid);
+  fs::remove_all(root);
+}
+
+TEST_CASE("the page server answers the user it runs as, and a second user of the computer with one sentence") {
+  const std::string as = another_user();
+  if (as.empty()) SKIP("neither sudo nor podman lets this be another user");
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_whose_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  // on 127.0.0.1, as ever, and on every address (--host), where it is meant to be reached
+  for (const bool everywhere : {false, true}) {
+    INFO("everywhere " << everywhere);
+    const int port = test_port();
+    std::vector<std::string> start = {PAPERBOAT_TEST_CLI,   "web",      "start",      "--port",
+                                      std::to_string(port), "--folder", root.string()};
+    if (everywhere) start.insert(start.end(), {"--host", "0.0.0.0"});
+    const int pid = core::ProcessRunner::run_detached(
+        start, root, {{"PAPERBOAT_ROOT", root.string()}, {"PAPERBOAT_NO_SCRATCHPAD", "1"}, {"PAPERBOAT_BIN", "false"}},
+        root / "web.log");
+    REQUIRE(pid > 0);
+    for (int i = 0; i < 100 && status_of(port, "/", "127.0.0.1").empty(); ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    for (const std::string route : {"/", "/__paperboat/workspace"}) {
+      INFO(route);
+      CHECK(asked_by("", port, route).starts_with("HTTP/1.1 200 OK"));
+      const std::string answer = asked_by(as, port, route);
+      CHECK(answer.starts_with(everywhere ? "HTTP/1.1 200 OK" : "HTTP/1.1 403"));
+      CHECK(answer.ends_with("\r\n\r\n" + kAnothers) != everywhere);
+    }
+    CHECK(asked_by(as, port, "/__paperboat/share", true).ends_with(kAnothers) != everywhere);
+    core::ProcessRunner::kill_pid(pid);
+  }
   fs::remove_all(root);
 }
 

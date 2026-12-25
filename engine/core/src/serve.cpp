@@ -185,8 +185,9 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
   ix::initNetSystem();
   auto& s = *state_;
   s.server.setOnConnectionCallback(
-      guarded_http([&s](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>&) {
+      guarded_http([&s](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>& conn) {
         if (!station_access(request->headers)) return refuse(403, say("simplicial.msg.not-here"));
+        if (std::string no = not_ours(*conn, s.port); !no.empty()) return respond(403, "text/plain", std::move(no));
         const std::string path = decode(request->uri.substr(0, request->uri.find('?')));
         // the gateway's word that a session is over (paperboat#777): its runs stop now
         if (path == "/_paperboat/revoke" && request->method == "POST" && shared_station()) {
@@ -212,6 +213,7 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
     if (msg->type == ix::WebSocketMessageType::Open && !station_access(msg->openInfo.headers)) {
       ws.close(4403, "not from a page on this computer");  // no session: what it sends next goes nowhere
     } else if (msg->type == ix::WebSocketMessageType::Open) {
+      if (const std::string no = not_ours(*conn, s.port); !no.empty()) return ws.close(4403, no);
       // The session keeps its socket: a send of its still going out when the connection's thread is done has it. The
       // server listed it before this call.
       const auto clients = s.server.getClients();
