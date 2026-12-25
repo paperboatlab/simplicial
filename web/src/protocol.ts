@@ -20,6 +20,8 @@ export type PortDef = {
   components?: VectorComponent[];
   /** A signal port of an elementwise block: it also joins a vector port (the block runs element by element). Absent: false. */
   broadcast?: boolean;
+  /** Param id (a boolean); the port exists while it is on. Absent: always. */
+  if?: string;
 };
 
 /** A setting on a block, or a property of a station object. number and boolean reach the block as numbers (boolean: a checkbox, 1 or 0); text, key (a KeyboardEvent.code, picked by pressing it) and file (a path, relative to the descriptor) as text; enum (one of options, a dropdown) as its name (and to an expression, its index). */
@@ -148,6 +150,8 @@ export type IconPort = {
 /** A block's custom look: 1x1 (64x56), 2x1 or 1x2 plates only. */
 export type IconDef = {
   w?: 1 | 2;
+  /** Param id (a boolean); the plate is 2 cells wide while it is on: room for the ports it adds. */
+  wide_if?: string;
   h?: 1 | 2;
   g: Prim[];
   ports?: IconPort[];

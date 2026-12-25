@@ -56,6 +56,8 @@ struct PortDef {
   // A signal carrying a matrix (a rectangular Table). It is still a signal wire; this only
   // selects the matrix shape check and readout.
   bool matrix = false;
+  // The id of a boolean param (a switch): the port is there only while it is on. Empty: always.
+  std::string if_param = {};
 };
 
 // Why a wire may not join output `from` to input `to`, if it may not.
@@ -320,7 +322,8 @@ using KeySet = std::set<std::string, std::less<>>;               // KeyboardEven
 // The ports its params give a block (see ports_from, outputs_from): a count of inputs
 // ("inputs" = N), a template's placeholders ("template"), names ("names": one port per name,
 // the vector port on the other side gets one component per name; `units` gives their units
-// by position), else signs ("+-+"). Throws std::invalid_argument on bad names.
+// by position), else signs ("+-+"). Without the ports whose switch is off (PortDef::if_param).
+// Throws std::invalid_argument on bad names.
 BlockDef with_dynamic_ports(const BlockDef& def, const Values& params, const Config& text);
 
 // Why a value doesn't fit a declared vector or points port, if it doesn't. Used on block inputs
