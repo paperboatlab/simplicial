@@ -163,7 +163,7 @@ test("docs/export and the engine's header are as the code makes them, hold every
   assert.equal(f1?.command, "help.docs");
   assert.match(
     f1?.does ?? "",
-    /On a panel or dialog: its page in the Interface reference\. Elsewhere: Simplicial's docs/,
+    /^On a block: the block's page\. On a panel or dialog: its page in the Interface reference\. Elsewhere: Simplicial's docs$/,
   );
   const commands = JSON.parse(fs.readFileSync(path.join(dir, "commands.json"), "utf8")).commands as { id: string }[];
   assert.ok(commands.some((c) => c.id === "run.station") && commands.some((c) => c.id === "file.save"));

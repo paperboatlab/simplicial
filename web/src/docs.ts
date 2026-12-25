@@ -59,7 +59,8 @@ export const INTERFACE = [
 export const blockHelp = (type: string) => `${APP}.block.${type.replaceAll("_", "-")}`;
 
 /** What F1 does, for its entry in Settings › Shortcuts and keys.json. */
-export const F1_DOES = "On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs";
+export const F1_DOES =
+  "On a block: the block's page. On a panel or dialog: its page in the Interface reference. Elsewhere: Simplicial's docs";
 
 const docs = appDocs({
   app: APP,

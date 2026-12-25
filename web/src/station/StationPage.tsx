@@ -115,7 +115,11 @@ export function StationPage({
           />
         </ReactFlowProvider>
       ) : (
-        <p className="page-later">No station objects: this station draws its scene from code</p>
+        <p className="page-later">
+          {Object.keys(scene).length
+            ? "No station objects: this station draws its scene from code"
+            : "This station has no objects"}
+        </p>
       )}
     </div>
   );
