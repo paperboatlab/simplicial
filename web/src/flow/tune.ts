@@ -1,9 +1,11 @@
 // The Tune window's rules (TuneWindow.tsx draws them): where its sliders stand and what they ask of the station, the
 // answers as its table and its plots say them, and what Apply writes and where. Pure; web/test/tune.test.ts runs it.
 import { formatNumber } from "@paperboatlab/ui";
-import { captionValue, isRef } from "@paperboatlab/ui/canvas";
+import { captionValue, isRef, refersTo } from "@paperboatlab/ui/canvas";
 import { say } from "../messages.ts";
-import type { BlockDef, Graph, LoopPlant, ParamValue, ServerMsg, TunedLoop, Variables } from "../protocol.ts";
+import type { BlockDef, Graph, LoopPlant, ParamValue, ServerMsg, Station, TunedLoop, Variables } from "../protocol.ts";
+import { runTakes } from "../runNotch.ts";
+import { bindable } from "../variableEdits.ts";
 import { NOTE } from "./drawn.ts";
 import { type FlowNode, isBlock } from "./flowModel.ts";
 import { type GroupNode, isFrame } from "./groups.ts";
@@ -23,24 +25,85 @@ export const isPid = (def: BlockDef) =>
   def.outputs.some((p) => p.id === "u") &&
   PARAMS.every((id) => def.params.some((p) => p.id === id));
 
-// ── what a plant rests on ──
+// ── what it all belongs to ──
 
 /** A block no plant rests on: a Note, and one that only shows what it gets (a plot: a monitor without outputs). */
 export const onlyShows = (def: BlockDef) => def.type === NOTE || (def.kind === "monitor" && !def.outputs.length);
 
 /** What a plant rests on, round the PID `id`: the flow without the blocks `unseen` (onlyShows) and their wires, without
  *  notes on blocks or a card's unfolding, without a variable's words and its slider's ends, and whatever gains the PID
- *  has. Places are left out as a run leaves them out (runTakes). */
+ *  has. Of subsystems and stories: which blocks are in them and their settings, not how they look; a frame is only
+ *  drawn round blocks. Places are left out as a run leaves them out (runTakes). */
 export function plantRests(graph: Graph, variables: Variables, id: string, unseen: Set<string>): [Graph, Variables] {
   const nodes = graph.nodes
     .filter((n) => !unseen.has(n.id))
     .map(({ comment: _comment, unfolded: _unfolded, ...n }) =>
       n.id === id ? { ...n, params: { ...n.params, kp: 0, ki: 0, kd: 0 } } : n,
     );
+  const byId = new Map(graph.groups?.map((g) => [g.id, g]));
+  const home = (group: string | undefined): string | undefined => {
+    const g = group ? byId.get(group) : undefined;
+    return g?.kind === "visual" ? home(g.parent) : g?.id;
+  };
+  const groups = (graph.groups ?? [])
+    .filter((g) => g.kind !== "visual")
+    .map(({ id, kind, parent, values, params, release }) => ({
+      id,
+      kind,
+      parent: home(parent),
+      values,
+      params,
+      release,
+      nodes: (graph.groups ?? [])
+        .filter((g) => home(g.id) === id)
+        .flatMap((g) => g.nodes)
+        .filter((n) => !unseen.has(n))
+        .sort(),
+    }));
   return [
-    { ...graph, nodes, edges: graph.edges.filter((e) => !unseen.has(e.to[0])) },
+    { ...graph, nodes, edges: graph.edges.filter((e) => !unseen.has(e.to[0])), groups },
     variables.map(({ note: _note, group: _group, min: _min, max: _max, step: _step, ...v }) => v),
   ];
+}
+
+/** The flow as it stands round a PID, and what it runs on. */
+export type Stands = {
+  graph: Graph;
+  variables: Variables;
+  /** Julix's live ones, which a run takes under the flow's. */
+  julix: Variables;
+  /** The station's objects. */
+  station: Station | null | undefined;
+  /** How often the station has come back: each time it may run another build. */
+  build: number;
+  /** The blocks that only show (onlyShows). */
+  unseen: Set<string>;
+};
+
+/** The key that all the window holds belongs to: what plantRests keeps, every variable's value (one that can be moved
+ *  during a run too, and one of Julix's that something names), the station's objects and its build. With `pid`, the key
+ *  of its measured plant and of why there is none, whatever its gains; without, the key of an answer, which says what
+ *  the gains do. */
+export function keyOf(at: Stands, pid = ""): string {
+  const [rests, own] = plantRests(at.graph, at.variables, pid, at.unseen);
+  const objects = (at.station?.objects ?? []).map(({ pos: _pos, ...o }) => o);
+  const params = [...rests.nodes.map((n) => n.params), ...objects.map((o) => o.props)];
+  const names = (name: string) =>
+    params.some((of) => Object.values(of ?? {}).some((v) => refersTo(v, name))) ||
+    own.some((v) => v.expr !== undefined && refersTo({ expr: v.expr }, name));
+  const all = bindable(
+    own,
+    at.julix.filter((v) => names(v.name)),
+  );
+  return JSON.stringify([
+    at.build,
+    objects,
+    rests.groups,
+    runTakes(
+      rests,
+      all.map((v) => ({ ...v, tunable: false })),
+    ),
+  ]);
 }
 
 // ── the two sliders ──
@@ -50,6 +113,8 @@ export type Ends = { speed: [number, number]; damping: [number, number] };
 export type TuneState = {
   /** The last answer. */
   answer: Answer | null;
+  /** The key it was asked for (keyOf). */
+  answered: string;
   /** The tuned loop as it shows: the present one until a slider moves, when that one is stable. */
   tuned: TunedLoop | null;
   kind: Kind;
@@ -69,9 +134,12 @@ export type TuneState = {
   push: number;
   /** Why the last measuring gave no plant. */
   why: string;
+  /** The key of the flow that is said of. */
+  whyFor: string;
 };
 export const START: TuneState = {
   answer: null,
+  answered: "",
   tuned: null,
   kind: "PI",
   pd: false,
@@ -84,20 +152,22 @@ export const START: TuneState = {
   measuring: false,
   push: 0.5,
   why: "",
+  whyFor: "",
 };
 export type TuneAction =
   /** `moved`: it was asked for a place of the sliders, not for the gains as they are. `measured`: with a measured
-   *  plant. */
-  | { type: "answer"; answer: Answer; moved: boolean; measured?: boolean }
+   *  plant. `key`: of the flow it was asked about. */
+  | { type: "answer"; answer: Answer; moved: boolean; measured?: boolean; key: string }
   | { type: "speed" | "damping"; value: number }
   | { type: "kind"; kind: Kind }
   | { type: "push"; value: number }
   | { type: "measure" }
   | { type: "swing"; swing: Swinging }
-  | { type: "measured"; measured: Measured }
-  /** The flow round the PID changed: the measured plant, and its swing, are of the one before. A plant whose answer
-   *  isn't there yet was measured while the flow changed, and that is said. */
-  | { type: "flow" };
+  /** `key`: of the flow as it stands when the measuring ends. */
+  | { type: "measured"; measured: Measured; key: string }
+  /** The flow round the PID changed, to `key`: the measured plant, and its swing, are of the one before. A plant whose
+   *  answer isn't there yet was measured while the flow changed, and that is said. */
+  | { type: "flow"; key: string };
 
 const kindOf = (g: Gains): Kind => (!g.kd ? "PI" : g.ki ? "PID" : "PD");
 const same = (a: Gains, b: Gains) => GAINS.every((g) => a[g] === b[g]);
@@ -150,7 +220,7 @@ export function tune(s: TuneState, a: TuneAction): TuneState {
   switch (a.type) {
     case "answer":
       // asked with a measured plant that has gone meanwhile, or without the one that is here by now: not about it
-      return !!a.measured === !!s.plant ? answered(s, a.answer, a.moved) : s;
+      return !!a.measured === !!s.plant ? { ...answered(s, a.answer, a.moved), answered: a.key } : s;
     case "speed":
     case "damping":
       return { ...s, [a.type]: a.value, moved: true };
@@ -168,7 +238,7 @@ export function tune(s: TuneState, a: TuneAction): TuneState {
     case "measured": {
       const m = a.measured;
       const swing = s.swing && { ...s.swing, last: m.around === undefined ? s.swing.last : m };
-      if (!m.plant) return { ...s, measuring: false, swing, why: m.error ?? "" };
+      if (!m.plant) return { ...s, measuring: false, swing, why: m.error ?? "", whyFor: a.key };
       // its answers start afresh: another plant, so other places for the sliders
       return {
         ...s,
@@ -182,9 +252,11 @@ export function tune(s: TuneState, a: TuneAction): TuneState {
     }
     case "flow": {
       if (s.measuring || !(s.plant || s.swing)) return s;
+      // a swing that gave no plant goes alone: the answer is the station's word on the flow, not on the swing
+      if (!s.plant) return { ...s, swing: null };
       const changed = say("simplicial.msg.tune-flow-changed", {});
-      const why = s.plant && !s.answer ? `${changed.title}: ${changed.detail}` : s.why;
-      return { ...s, plant: null, swing: null, why, answer: null, tuned: null, ends: null, moved: false };
+      const said = s.answer ? {} : { why: `${changed.title}: ${changed.detail}`, whyFor: a.key };
+      return { ...s, ...said, plant: null, swing: null, answer: null, tuned: null, ends: null, moved: false };
     }
   }
 }

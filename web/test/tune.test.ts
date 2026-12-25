@@ -9,6 +9,7 @@ import {
   changes,
   isPid,
   keptAt,
+  keyOf,
   onlyShows,
   outputsShown,
   ownSpeed,
@@ -17,6 +18,7 @@ import {
   plantRests,
   plantText,
   rows,
+  type Stands,
   START,
   strengthAt,
   type Swinging,
@@ -72,12 +74,20 @@ const answer = (more: Partial<Answer>): Answer => ({
   ...more,
 });
 const after = (...actions: TuneAction[]) => actions.reduce(tune, START);
-const answers = (a: Answer, moved = false, measured = false): TuneAction => ({
+// `key`: of the flow it was asked about
+const answers = (a: Answer, moved = false, measured = false, key = "a"): TuneAction => ({
   type: "answer",
   answer: a,
   moved,
   measured,
+  key,
 });
+const ends = (measured: Partial<Extract<TuneAction, { type: "measured" }>["measured"]>, key = "a"): TuneAction => ({
+  type: "measured",
+  measured: { type: "tune.measured", id: "m", pid: "c", ...measured },
+  key,
+});
+const flows = (key: string): TuneAction => ({ type: "flow", key });
 
 test("the block is a PID by its ports and its params, whatever its type is called", () => {
   assert.equal(isPid(PID), true);
@@ -145,44 +155,84 @@ test("a plant that can't be read is measured, and its answers are a new start wi
   s = tune(tune(s, { type: "swing", swing: swing([1, 2]) }), { type: "swing", swing: swing([3]) });
   assert.deepEqual([s.measuring, s.swing?.t, s.swing?.last?.around], [true, [1, 2, 3], 1.5]);
   const measured = { num: [1], den: [1, 0.124], delay: 0, around: 1.5, held: 0.37 };
-  const got = tune(s, {
-    type: "measured",
-    measured: { type: "tune.measured", id: "m", pid: "c", plant: measured, fit: 99.9 },
-  });
+  const got = tune(s, ends({ plant: measured, fit: 99.9 }));
   assert.deepEqual([got.measuring, got.answer, got.ends], [false, null, null]);
   assert.deepEqual(asked(got), { plant: measured });
-  const other = tune(got, { type: "flow" });
+  const other = tune(got, flows("b"));
   assert.deepEqual([other.plant, other.swing], [null, null], "another flow round the PID: it is measured again");
-  assert.equal(tune(no, { type: "flow" }), no);
+  assert.equal(tune(no, flows("b")), no);
   // stopped, or out of its band: why, and what was seen stays
-  const why = tune(s, { type: "measured", measured: { type: "tune.measured", id: "m", pid: "c", error: "Stopped" } });
+  const why = tune(s, ends({ error: "Stopped" }));
   assert.deepEqual([why.measuring, why.plant, why.why, why.swing?.t.length], [false, null, "Stopped", 3]);
   assert.equal(tune(why, { type: "measure" }).why, "");
 });
 
 test("a change to the flow while it measured: why there is no plant stays, or is said", () => {
   const no = answers({ ...answer({ plant: undefined, now: undefined, new: undefined }), error: "x is not linear" });
-  const found: TuneAction = {
-    type: "measured",
-    measured: { type: "tune.measured", id: "m", pid: "c", plant: { ...plant, around: 1, held: 0 }, fit: 99 },
-  };
-  const stopped: TuneAction = {
-    type: "measured",
-    measured: { type: "tune.measured", id: "m", pid: "c", error: "Stopped" },
-  };
-  // stopped or failed: the station's words
-  const failed = after(no, { type: "measure" }, stopped, { type: "flow" });
-  assert.deepEqual([failed.why, failed.swing], ["Stopped", null]);
-  // it measured the flow before: thrown away, and said
-  const gone = after(no, { type: "measure" }, found, { type: "flow" });
+  const found = ends({ plant: { ...plant, around: 1, held: 0 }, fit: 99 });
+  // stopped or failed: the station's words, of the flow they were said in; the swing goes with its flow, and what the
+  // station last said of the flow stays
+  const failed = after(no, { type: "measure" }, ends({ error: "Stopped" }, "a"), flows("b"));
+  assert.deepEqual([failed.why, failed.whyFor, failed.swing], ["Stopped", "a", null]);
+  assert.equal(failed.answer?.error, "x is not linear");
+  // it measured the flow before: thrown away, and said of the flow as it is now
+  const gone = after(no, { type: "measure" }, found, flows("b"));
   assert.deepEqual([gone.plant, gone.swing], [null, null]);
-  assert.equal(gone.why, "The flow changed while it measured: measure the plant again");
+  assert.deepEqual([gone.why, gone.whyFor], ["The flow changed while it measured: measure the plant again", "b"]);
   // once its answer is there, a change is not one while it measured
   const seen = answers(answer({}), false, true);
-  assert.equal(after(no, { type: "measure" }, found, seen, { type: "flow" }).why, "");
+  assert.equal(after(no, { type: "measure" }, found, seen, flows("b")).why, "");
   // what was asked before the plant was there is not its answer, nor what was asked with it once it has gone
   assert.equal(after(no, { type: "measure" }, found, no).answer, null);
-  assert.equal(after(no, { type: "measure" }, found, { type: "flow" }, seen).answer, null);
+  assert.equal(after(no, { type: "measure" }, found, flows("b"), seen).answer, null);
+  // an answer is of the flow it was asked about
+  assert.equal(after(answers(answer({}), false, false, "b")).answered, "b");
+});
+
+test("what the window holds belongs to a key: of the flow, the station's objects and its build, not of looks", () => {
+  const graph: Graph = {
+    nodes: [
+      { id: "c", type: "pid", params: { kp: 1, ki: 0, kd: 0 } },
+      { id: "tank", type: "integrator" },
+      { id: "seen", type: "scope" },
+    ],
+    edges: [{ from: ["c", "u"], to: ["tank", "u"] }],
+    groups: [{ id: "g", kind: "subsystem", label: "Vessel", nodes: ["tank"], pos: [0, 0] }],
+  };
+  const object = { id: "o", type: "tiny", props: { k: 1 }, pos: [0, 0] as [number, number] };
+  const stands: Stands = {
+    ...{ graph, variables: [], julix: [], station: { objects: [object] }, build: 0 },
+    unseen: new Set(["seen"]),
+  };
+  const key = (more: Partial<Stands>, pid = "c") => keyOf({ ...stands, ...more }, pid);
+  const was = key({});
+  const group = (more: object) => ({ graph: { ...graph, groups: [{ ...graph.groups![0], ...more }] } });
+  const looks = [{ label: "Barrel" }, { pos: [40, 0] }, { collapsed: true }, { ports: { "tank::u": "top" } }];
+  for (const look of [...looks, { nodes: ["tank", "seen"] }]) assert.equal(key(group(look)), was, JSON.stringify(look));
+  const frame = { id: "f", kind: "visual" as const, label: "Round", nodes: ["tank"], parent: "g" };
+  const framed = { ...graph, groups: [{ ...graph.groups![0], nodes: [] }, frame] };
+  assert.equal(key({ graph: framed }), was, "a frame is only drawn round blocks");
+  assert.equal(key({ station: { objects: [{ ...object, pos: [9, 9] }] } }), was);
+  const others: Partial<Stands>[] = [
+    group({ nodes: [] }),
+    group({ values: { area: 2 } }),
+    { station: { objects: [{ ...object, props: { k: 3 } }] } },
+    { station: { objects: [] } },
+    { variables: [{ name: "level", type: "number", value: 1 }] },
+    { build: 1 },
+  ];
+  for (const other of others) assert.notEqual(key(other), was, JSON.stringify(other));
+  // one of Julix's that only an object of the station is bound to
+  const bound = { station: { objects: [{ ...object, props: { k: { var: "drag" } } }] } };
+  const live = (value: number) => key({ ...bound, julix: [{ name: "drag", type: "number", value }] });
+  assert.notEqual(live(2), live(3));
+  // the PID's gains count for an answer, not for what was measured
+  const tuned = { graph: { ...graph, nodes: [{ ...graph.nodes[0], params: { kp: 2 } }, ...graph.nodes.slice(1)] } };
+  assert.equal(
+    key({ graph: { ...graph, nodes: [{ ...graph.nodes[0], params: { kp: 3 } }, ...graph.nodes.slice(1)] } }),
+    key(tuned),
+  );
+  assert.notEqual(key(tuned, ""), key({}, ""));
 });
 
 test("a plant rests on no note, plot or card, and on no gain of its PID", () => {

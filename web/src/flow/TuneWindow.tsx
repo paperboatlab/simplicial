@@ -3,7 +3,7 @@
 // with them and with the present ones. A window over the Flow, not a dialog: the canvas pans, zooms and edits under it.
 // Nothing changes in the flow until Apply.
 import { formatNumber, Key, RemoveKey, Segmented, Slider, Tag } from "@paperboatlab/ui";
-import { isRef, refersTo } from "@paperboatlab/ui/canvas";
+import { isRef } from "@paperboatlab/ui/canvas";
 import { Plot2D, type PlotAxes, type PlotSeries } from "@paperboatlab/ui/plot";
 import { useReactFlow } from "@xyflow/react";
 import {
@@ -18,11 +18,19 @@ import {
   useState,
 } from "react";
 import { HELP } from "../docs.ts";
-import { linkedLock } from "../locks.ts";
+import { linkedLock, NO_CONNECTION } from "../locks.ts";
 import { say } from "../messages.ts";
-import { bindable } from "../variableEdits.ts";
-import type { ClientMsg, FlowType, Graph, Measure, ServerMsg, TunedLoop, Variable, Variables } from "../protocol.ts";
-import { runTakes } from "../runNotch.ts";
+import type {
+  ClientMsg,
+  FlowType,
+  Graph,
+  Measure,
+  ServerMsg,
+  Station,
+  TunedLoop,
+  Variable,
+  Variables,
+} from "../protocol.ts";
 import { toGraph } from "./flowGraph.ts";
 import { type FlowNode, isBlock, type Wire } from "./flowModel.ts";
 import { levelOf } from "./groups.ts";
@@ -33,15 +41,16 @@ import {
   type Axis,
   axisFor,
   changes,
+  keyOf,
   type Kind,
   labelsOf,
   onlyShows,
   outputsShown,
   padded,
   placeIn,
-  plantRests,
   plantText,
   rows,
+  type Stands,
   START,
   strengthAt,
   swingSpan,
@@ -66,6 +75,8 @@ type Props = {
   julix: Variables;
   /** What the variables come to (variables.values). */
   values: Readonly<Record<string, unknown>>;
+  /** The station's objects. */
+  station: Station | null | undefined;
   /** The flow as the station knows it (graph.run's flow_file). */
   file: string;
   connected: boolean;
@@ -91,40 +102,32 @@ type Props = {
 const SLOW_MS = 6000; // then the window says that there is no answer yet, and waits until there is more to ask
 let asks = 0; // ids of requests, one after the other over every window opened
 
-/** What an answer rests on: all a run takes, and every variable's value, one that can be moved during a run too, and
- *  one of Julix's that the flow names. */
-function takenBy(graph: Graph, variables: Variables, julix: Variables) {
-  const names = (name: string) =>
-    graph.nodes.some((n) => Object.values(n.params ?? {}).some((v) => refersTo(v, name))) ||
-    variables.some((v) => v.expr !== undefined && refersTo({ expr: v.expr }, name));
-  const all = bindable(
-    variables,
-    julix.filter((v) => names(v.name)),
-  );
-  return runTakes(
-    graph,
-    all.map((v) => ({ ...v, tunable: false })),
-  );
-}
-/** The flow round a PID: what its plant rests on, whatever gains the PID's own parameters have. */
-function roundOf(graph: Graph, nodes: FlowNode[], id: string, variables: Variables, julix: Variables) {
-  const unseen = new Set(nodes.filter((n) => isBlock(n) && onlyShows(n.data.def)).map((n) => n.id));
-  const [rests, own] = plantRests(graph, variables, id, unseen);
-  return takenBy(rests, own, julix);
-}
-
 /** Asks the station about the loop, one request at a time: an answer that is late asks again for what is wanted by then,
  *  and one that is slow holds no other request back, for it may never come. */
-function useTune(p: Props, graph: Graph, takes: string) {
+function useTune(p: Props, graph: Graph) {
   const [state, dispatch] = useReducer(tune, START);
+  // a station that comes back may run another build: nothing the window holds is said of it
+  const [link, setLink] = useState({ up: p.connected, build: 0 });
+  if (link.up !== p.connected) setLink({ up: p.connected, build: link.build + (p.connected ? 1 : 0) });
+  const unseen = useMemo(
+    () => new Set(p.nodes.filter((n) => isBlock(n) && onlyShows(n.data.def)).map((n) => n.id)),
+    [p.nodes],
+  );
+  const stands: Stands = useMemo(
+    () => ({ graph, variables: p.variables, julix: p.julix, station: p.station, build: link.build, unseen }),
+    [graph, p.variables, p.julix, p.station, link.build, unseen],
+  );
+  // of an answer, and of a measured plant and why there is none
+  const [answerKey, plantKey] = useMemo(() => [keyOf(stands), keyOf(stands, p.id)], [stands, p.id]);
   // "old": a station from before 0.16.0, which says that it doesn't know the question
   const [wait, setWait] = useState<"" | "slow" | "old">("");
-  const flight = useRef<{ id: string; moved: boolean; measured: boolean; slow?: boolean; timer: number } | null>(null);
+  type Flight = { id: string; key: string; moved: boolean; measured: boolean; slow?: boolean; timer: number };
+  const flight = useRef<Flight | null>(null);
   const measure = useRef(""); // the id of the measuring that goes on
   const late = useRef(false);
   const want = asked(state);
-  const now = useRef({ ...p, graph, want, moved: state.moved, plant: state.plant });
-  now.current = { ...p, graph, want, moved: state.moved, plant: state.plant };
+  const now = useRef({ ...p, graph, want, moved: state.moved, answerKey, plantKey });
+  now.current = { ...p, graph, want, moved: state.moved, answerKey, plantKey };
 
   const ask = useRef(() => {
     const at = now.current;
@@ -137,7 +140,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
       if (flight.current) flight.current.slow = true;
       if (late.current) ask();
     }, SLOW_MS);
-    flight.current = { id, moved: at.moved, measured: !!at.want.plant, timer };
+    flight.current = { id, key: at.answerKey, moved: at.moved, measured: !!at.want.plant, timer };
     at.send({
       type: "tune.request",
       id,
@@ -149,8 +152,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
     });
   }).current;
 
-  // `why` too: a measuring that gave no plant is asked about again
-  const wanted = JSON.stringify([want, takes, state.why]);
+  const wanted = JSON.stringify([want, answerKey]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `wanted` is all that the request holds
   useEffect(() => {
     if (!p.connected) {
@@ -160,7 +162,8 @@ function useTune(p: Props, graph: Graph, takes: string) {
       if (measure.current) {
         measure.current = "";
         const error = say("simplicial.msg.station-lost", { station: null }).title;
-        dispatch({ type: "measured", measured: { type: "tune.measured", id: "", pid: p.id, error } });
+        const lost = { type: "tune.measured" as const, id: "", pid: p.id, error };
+        dispatch({ type: "measured", measured: lost, key: now.current.plantKey });
       }
       return;
     }
@@ -172,10 +175,10 @@ function useTune(p: Props, graph: Graph, takes: string) {
       p.subscribe((m) => {
         if (m.type === "tune.result" && m.id === flight.current?.id) {
           window.clearTimeout(flight.current.timer);
-          const { moved, measured } = flight.current;
+          const { key, moved, measured } = flight.current;
           flight.current = null;
           setWait("");
-          dispatch({ type: "answer", answer: m, moved, measured });
+          dispatch({ type: "answer", answer: m, moved, measured, key });
           if (late.current) ask();
         } else if (m.type === "log" && m.text === "unknown message: tune.request") {
           window.clearTimeout(flight.current?.timer);
@@ -184,7 +187,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
         } else if (m.type === "tune.measuring" && m.id === measure.current) dispatch({ type: "swing", swing: m });
         else if (m.type === "tune.measured" && m.id === measure.current) {
           measure.current = "";
-          dispatch({ type: "measured", measured: m });
+          dispatch({ type: "measured", measured: m, key: now.current.plantKey });
         }
       }),
     [p.subscribe],
@@ -199,26 +202,26 @@ function useTune(p: Props, graph: Graph, takes: string) {
 
   // A measured plant is of the flow it was measured in, and of what Apply makes of that one, with its undo: any other
   // change drops it (a variable of Apply's may be used elsewhere too, which the person was told).
-  const around = useMemo(
-    () => roundOf(graph, p.nodes, p.id, p.variables, p.julix),
-    [graph, p.nodes, p.id, p.variables, p.julix],
-  );
   const measuredIn = useRef(new Set<string>());
   useEffect(() => {
-    if (!measuredIn.current.has(around)) dispatch({ type: "flow" });
-  }, [around, state.plant, state.measuring]);
+    if (!measuredIn.current.has(plantKey)) dispatch({ type: "flow", key: plantKey });
+  }, [plantKey, state.plant, state.measuring]);
 
   return {
     state,
     dispatch,
     silent: wait === "old",
     slow: wait === "slow",
+    /** The answer is for the flow as it stands. */
+    current: state.answered === answerKey,
+    /** Why there is no plant, when that was said of the flow as it stands. */
+    why: state.whyFor === plantKey ? state.why : "",
     /** Apply makes these of the flow round the PID. */
-    applies: (flows: string[]) => {
-      for (const flow of flows) measuredIn.current.add(flow);
+    applies: (flows: Pick<Stands, "graph" | "variables">[]) => {
+      for (const flow of flows) measuredIn.current.add(keyOf({ ...stands, ...flow }, p.id));
     },
     measure: () => {
-      measuredIn.current = new Set([around]);
+      measuredIn.current = new Set([plantKey]);
       const id = (measure.current = `measure-${++asks}`);
       dispatch({ type: "measure" });
       const m = { id, pid: p.id, strength: strengthAt(state.push) };
@@ -232,8 +235,7 @@ function useTune(p: Props, graph: Graph, takes: string) {
 export function TuneWindow(p: Props) {
   const { id, nodes, edges, variables } = p;
   const graph = useMemo(() => resolveMasks(toGraph(nodes, edges, p.flow)), [nodes, edges, p.flow]);
-  const takes = useMemo(() => takenBy(graph, variables, p.julix), [graph, variables, p.julix]);
-  const { state: s, dispatch, silent, slow, applies, measure, stop } = useTune(p, graph, takes);
+  const { state: s, dispatch, silent, slow, current, why, applies, measure, stop } = useTune(p, graph);
 
   const box = useRef<HTMLElement>(null);
   const has = useKeptFocus(box);
@@ -263,23 +265,27 @@ export function TuneWindow(p: Props) {
     kept.at === "variable" ? variables.filter((v) => v.name === kept.name).map(p.variableLock) : [],
   );
   const none = !!s.answer?.error && !s.answer.new;
-  const whyNot = !list.length
-    ? none
-      ? "No gains were found"
-      : "These are the gains it has"
-    : (editsFlow &&
-        (p.lock ||
-          linkedTo(
-            nodes,
-            list.map(({ kept }) => (kept.at === "mask" ? kept.group : kept.at === "param" ? id : "")),
-          ))) ||
-      held.find(Boolean) ||
-      "";
+  // what isn't answered yet may be another plant's gains
+  const out = !p.connected ? NO_CONNECTION : current ? "" : say("simplicial.msg.tune-waiting", {}).title;
+  const whyNot = out
+    ? out
+    : !list.length
+      ? none
+        ? "No gains were found"
+        : "These are the gains it has"
+      : (editsFlow &&
+          (p.lock ||
+            linkedTo(
+              nodes,
+              list.map(({ kept }) => (kept.at === "mask" ? kept.group : kept.at === "param" ? id : "")),
+            ))) ||
+        held.find(Boolean) ||
+        "";
   const apply = () => {
     const next = written(nodes, variables, id, list);
     const after = next.nodes === nodes ? graph : resolveMasks(toGraph(next.nodes, edges, p.flow));
     // one of the two can be there without the other for a moment, or after an undo
-    applies([graph, after].flatMap((g) => [variables, next.variables].map((v) => roundOf(g, nodes, id, v, p.julix))));
+    applies([graph, after].flatMap((g) => [variables, next.variables].map((v) => ({ graph: g, variables: v }))));
     if (next.nodes !== nodes) p.setNodes((ns) => written(ns, variables, id, list).nodes);
     if (next.variables !== variables) p.send({ type: "variables.set", variables: next.variables });
   };
@@ -304,7 +310,13 @@ export function TuneWindow(p: Props) {
           <span className="grow" />
           <RemoveKey label="Close" onClick={p.onClose} />
         </header>
-        <Plant s={s} silent={silent} again={!!p.whyNot && !p.run.going ? p.whyNot : ""} measure={measure} />
+        <Plant
+          s={s}
+          silent={silent}
+          why={offered ? why : ""}
+          again={p.whyNot && !p.run.going ? p.whyNot : ""}
+          measure={measure}
+        />
         {!silent && (plots || offered) && (
           <div className="tune-body">
             {plots && (swinging ? <Swing s={s} id={id} /> : <Loops s={s} id={id} limits={limits} />)}
@@ -470,7 +482,19 @@ function useSeen(id: string, box: { current: HTMLElement | null }, tall: boolean
 }
 
 /** What the PID drives, and how it is known; else why it isn't, and what can be done. */
-function Plant({ s, silent, again, measure }: { s: TuneState; silent: boolean; again: string; measure: () => void }) {
+function Plant({
+  s,
+  silent,
+  why,
+  again,
+  measure,
+}: {
+  s: TuneState;
+  silent: boolean;
+  why: string;
+  again: string;
+  measure: () => void;
+}) {
   if (silent) {
     const m = say("simplicial.msg.tune-silent", {});
     return (
@@ -480,9 +504,7 @@ function Plant({ s, silent, again, measure }: { s: TuneState; silent: boolean; a
     );
   }
   if (busy(s)) return <p>{say("simplicial.msg.tune-measuring", {}).title}.</p>;
-  // not over a plant that the flow gives: the change that dropped the measured one may have made it readable
-  if (s.why && !s.plant && !s.answer?.plant)
-    return <p>{say("simplicial.msg.tune-not-measured", { why: s.why }).detail}</p>;
+  if (why) return <p>{say("simplicial.msg.tune-not-measured", { why }).detail}</p>;
   if (unread(s)) {
     if (!s.answer?.measurable) return <p>{s.answer?.error}.</p>;
     const m = say("simplicial.msg.tune-unread", { why: s.answer?.error ?? "" });

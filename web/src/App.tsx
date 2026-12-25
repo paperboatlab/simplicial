@@ -2447,6 +2447,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                                 variables={state.variables}
                                 julix={live}
                                 values={state.varValues}
+                                station={state.station}
                                 file={flowPath}
                                 connected={state.connection === "open"}
                                 send={send}

@@ -8,8 +8,8 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import type { Page, WebSocketRoute } from "playwright-core";
 import type { StationFlow } from "../src/protocol.ts";
-import { missing, waitFor } from "./harness.ts";
-import { button, left, live, node, taken, windows } from "./liveFixture.ts";
+import { BUILD, missing, port, ROOT, spawnStation, stopAll, waitFor, waitForServer } from "./harness.ts";
+import { button, left, live, move, node, taken, windows } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
 type Nodes = StationFlow["flow"]["nodes"];
@@ -332,7 +332,7 @@ test("a note, a plot and a block's place change while it measures, and the plant
   await node(a, "seen").locator(".plate").first().click();
   await a.keyboard.press("Delete");
   await node(a, "seen").waitFor({ state: "detached" });
-  await plant.seen("the note and no plot", (r) => r.includes("empties by itself") && !r.includes('"seen"'));
+  await node(a, "words").getByText("A tank that empties by itself").waitFor();
   const from = await left(a, "target");
   const at = (await node(a, "target").locator(".plate").boundingBox())!;
   await a.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
@@ -772,4 +772,170 @@ test("a station from before Tune is called too old", { skip: missing, timeout: 1
   // and it holds nothing back: the next question goes
   await setVariable(a, "stiff", "0.6");
   await waitFor("the next question", () => asked === 2);
+});
+
+// ── what the window holds belongs to the flow, the station's objects and the station's build ──
+
+/** The test station with an object of its own (engine/tests/replacement-station): x' = u - k x, which no wire reads. */
+const TINY = path.join(BUILD, "tests/paperboat_replacement_station");
+const noTiny = missing || (!fs.existsSync(TINY) && "no replacement station (PAPERBOAT_BUILD_TESTS)");
+const tiny = flow(
+  [
+    { id: "target", type: "step", params: { at: 1, value: 1 }, pos: [0, 0] },
+    { id: "error", type: "sum", params: { signs: "+-" }, pos: [216, 0] },
+    { id: "controller", type: "pid", params: { kp: 1, ki: 0.5, u_min: -10, u_max: 10 }, pos: [440, 0] },
+    { id: "tiny-1", type: "tiny", pos: [636, 0] },
+  ],
+  [
+    ["target.y", "error.a"],
+    ["tiny-1.y", "error.b"],
+    ["error.y", "controller.e"],
+    ["controller.u", "tiny-1.u"],
+  ],
+  { station: { name: "tiny" }, run: { duration: 4, speed: 0 } },
+);
+
+/** That station started with its object's graph as the Station page, and a window on it. */
+async function onTiny(t: TestContext) {
+  const w = await windows(t, tiny);
+  const descriptor = path.join(w.folder, "tiny.toml");
+  const own = fs.readFileSync(path.join(ROOT, "engine/tests/replacement-station/descriptor.toml"), "utf8");
+  // with the Sum's toolkit, and the Station page showing the object's card
+  const ours = own
+    .replace('"continuous"]', '"continuous", "math"]')
+    .replace("[station]\n", '[station]\nview = "graph"\n');
+  fs.writeFileSync(descriptor, ours);
+  const at = await port();
+  const station = spawnStation(at, w.folder, w.env, TINY, ["--descriptor", descriptor]);
+  t.after(() => stopAll([station]));
+  await waitForServer(at);
+  await w.a.goto(`${w.base}/?station=ws://localhost:${at}&open=one:same.psf`);
+  await node(w.a, "controller").waitFor();
+  await taken(w.a);
+  t.after(() => assert.deepEqual(w.errors, []));
+  return w;
+}
+
+test("a station object's value changes: what was measured goes, and it is asked again", {
+  skip: noTiny,
+  timeout: 180_000,
+}, async (t) => {
+  const { a } = await onTiny(t);
+  await fromBar(a);
+  const measure = tune(a).getByRole("button", { name: "Measure", exact: true });
+  const measured = async () => {
+    await measure.click();
+    await tune(a)
+      .getByText(/measured: it explains/)
+      .waitFor();
+    await slider(a, "Speed").waitFor();
+  };
+  const gone = async () => {
+    await measure.waitFor();
+    assert.doesNotMatch(await tune(a).innerText(), /measured: it explains/);
+    assert.equal(await apply(a).count(), 0);
+  };
+  await measured();
+  await a.getByRole("button", { name: "Station", exact: true }).click();
+  const k = a.locator('.pg-station .react-flow__node[data-id="tiny-1"]').getByLabel("k", { exact: true });
+  await k.fill("3");
+  await k.press("Enter");
+  await a.getByRole("button", { name: "Flow", exact: true }).click();
+  await gone();
+});
+
+test("the station restarts: what was measured goes, for it may run another build", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { a } = await opened(t, tank);
+  await fromBar(a);
+  const measure = tune(a).getByRole("button", { name: "Measure", exact: true });
+  await measure.click();
+  await tune(a)
+    .getByText(/measured: it explains/)
+    .waitFor();
+  await a.locator(".menubar .menu-title").filter({ hasText: "Run" }).click();
+  await a.locator(".menu .menu-item").filter({ hasText: "Restart station" }).click();
+  await measure.waitFor({ timeout: 60_000 }); // the station starts again
+  assert.doesNotMatch(await tune(a).innerText(), /measured: it explains/);
+  assert.equal(await apply(a).count(), 0);
+});
+
+test("why there is no plant is said of the flow it was measured in, and only where Measure is offered", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { a } = await opened(t, { ...tank, run: { duration: 600, speed: 1 } });
+  await fromBar(a);
+  await tune(a).getByRole("button", { name: "Measure", exact: true }).click();
+  await tune(a).getByRole("button", { name: "Stop" }).click();
+  const stopped = tune(a).getByText("Stopped");
+  await stopped.waitFor();
+  await node(a, "controller").locator(".plate").click();
+  await a.keyboard.press(shortcut("/")); // comment the PID out
+  await tune(a)
+    .getByText(/is commented out/)
+    .waitFor();
+  assert.equal(await stopped.count(), 0);
+  assert.equal(
+    await tune(a)
+      .getByRole("button", { name: /^Measure/ })
+      .count(),
+    0,
+  );
+});
+
+test("Apply is grey until the station has answered for the flow as it is", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  let hold = false;
+  const kept: (() => void)[] = [];
+  const { a } = await between(
+    t,
+    () => true,
+    (m, page) => void (hold && m.includes('"tune.result"') ? kept.push(() => page.send(m)) : page.send(m)),
+  );
+  await fromBar(a);
+  await slider(a, "Speed").press("ArrowRight");
+  await waitFor("gains to apply", () => apply(a).isEnabled());
+  hold = true;
+  await node(a, "motor").locator(".plate").first().dblclick();
+  const den = node(a, "motor").locator('[aria-label="den"]');
+  await den.fill("1 12 40");
+  await den.press("Enter");
+  await waitFor("the answer on its way", () => kept.length === 1);
+  assert.ok(await apply(a).isDisabled());
+  assert.equal(await apply(a).getAttribute("title"), "The station hasn't answered yet");
+  hold = false;
+  kept[0]();
+  await waitFor("the answer", () => apply(a).isEnabled());
+});
+
+test("a frame renamed and folded, and a subsystem moved, keep what was measured", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { a } = await opened(t, {
+    ...tank,
+    flow: {
+      ...tank.flow,
+      groups: [
+        { id: "vessel", kind: "subsystem", label: "Vessel", nodes: ["tank", "outflow"], collapsed: true },
+        { id: "round", kind: "visual", label: "Asked", nodes: ["target", "error"] },
+      ],
+    },
+  });
+  await fromBar(a);
+  await tune(a).getByRole("button", { name: "Measure", exact: true }).click();
+  await slider(a, "Speed").waitFor();
+  const before = await left(a, "vessel");
+  await move(a, "vessel", 40, 60);
+  await waitFor("it moved", async () => (await left(a, "vessel")) !== before);
+  await node(a, "round").getByRole("textbox", { name: "Frame name" }).fill("What is asked");
+  await node(a, "round").getByRole("button", { name: "Collapse" }).click();
+  await a.waitForTimeout(600);
+  assert.match(await tune(a).innerText(), /measured: it explains/);
+  assert.equal(await slider(a, "Speed").count(), 1);
 });
