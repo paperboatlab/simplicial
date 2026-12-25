@@ -596,10 +596,17 @@ TEST_CASE("simplicial check takes a descriptor entry that uses a block or an obj
   std::ofstream(dir / "station.toml")
       << "[station]\nformat = 0\nname = \"furuta\"\nlanguage = \"python\"\nrun = \"station.py\"\n";
   std::ofstream(dir / "station.py") << "# never run: --fast starts nothing\n";
+  // no toolkits known, neither from Paperboat's list nor in this checkout: with some, a name that is none of them is
+  // no toolkit to install
+  const fs::path root = fs::temp_directory_path() / "pb_test_check_no_toolkits";
+  fs::create_directories(root / "engine" / "toolkit", ec);
+  std::ofstream(root / "commands.toml") << "";
   const auto check = [&](const std::string& own) {
     std::ofstream(dir / "descriptor.toml") << "domain = \"furuta\"\nimport = [\"math\"]\n" + own;
-    return core::ProcessRunner::run_sync({PAPERBOAT_TEST_CLI, "check", dir.string(), "--fast"}, dir,
-                                         {{"PAPERBOAT_HOME", (dir / "home").string()}}, std::chrono::seconds(30));
+    return core::ProcessRunner::run_sync(
+        {PAPERBOAT_TEST_CLI, "check", dir.string(), "--fast"}, dir,
+        {{"PAPERBOAT_HOME", (dir / "home").string()}, {"PAPERBOAT_BIN", "false"}, {"PAPERBOAT_ROOT", root.string()}},
+        std::chrono::seconds(30));
   };
   // the block's plate and the object's label are the descriptor's, the rest is in the code
   const auto own = check("[[blocks]]\nuse = \"furuta/encoder\"\nlabel = \"Encoder\"\n");
@@ -616,6 +623,7 @@ TEST_CASE("simplicial check takes a descriptor entry that uses a block or an obj
   CHECK_FALSE(block.ok());
   CHECK_THAT(block.stdout_text + block.stderr_text, ContainsSubstring("no template \"math/gan\""));
   fs::remove_all(dir, ec);
+  fs::remove_all(root, ec);
 }
 
 TEST_CASE("a Mac's python3 that is Apple's stub is not run, and is missing when xcode-select -p fails") {
