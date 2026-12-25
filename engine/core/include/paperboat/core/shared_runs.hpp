@@ -20,6 +20,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "paperboat/core/results.hpp"
 #include "paperboat/core/run_log.hpp"
 
 namespace paperboat::core {
@@ -127,6 +128,7 @@ class SharedRuns {
     RunLog log;
     nlohmann::json stopper = nullptr;
     std::optional<std::chrono::steady_clock::time_point> until;  // when it stops, its starter not being there
+    RunHold results = {};  // from its end on, for those who show it when its starter doesn't
   };
   struct Missed {  // where a connection fell behind
     std::string run;
@@ -137,6 +139,7 @@ class SharedRuns {
     std::string connection;  // that started it, and has it already
     RunLog log;
     std::uint64_t at = 0;  // the oldest goes first
+    RunHold results = {};
   };
 
   mutable std::mutex mutex_;  // never held while sending or waiting

@@ -56,7 +56,7 @@ void add_distribution(Registry& registry) {
             });
           },
           "The pdf, cdf or quantile of a normal, uniform or exponential distribution (Boost.Math).",
-          {.compact = true, .glyph = "cdf", .value = "{family}/{function}"}));
+          {.compact = true, .glyph = "{function}", .value = "{family}"}));
 }
 
 }  // namespace paperboat::toolkit::math
