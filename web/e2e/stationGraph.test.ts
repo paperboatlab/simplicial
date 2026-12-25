@@ -56,7 +56,7 @@ test("a station's graph fits when it is first seen, and when the window changes 
     web = await sv.server(path.join(tmp, "bench"), env);
     const page = await (await sv.open(tmp)).newPage();
     await page.goto(`http://127.0.0.1:${web}/?open=:tiny.pst`);
-    await page.getByRole("button", { name: "New blank flow" }).click();
+    await page.getByRole("button", { name: "New flow" }).click();
     await page.locator(".pg-flow .react-flow__node").first().waitFor();
     await page.keyboard.press("Alt+1");
     fits(await still(page), "first seen");

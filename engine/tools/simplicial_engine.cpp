@@ -856,6 +856,9 @@ std::string describe(const fs::path& dir) {
   return line;
 }
 
+// A column of a table gets as wide as its longest entry and two spaces, so none runs into the next.
+void widen(int& column, std::string_view entry) { column = std::max(column, static_cast<int>(entry.size()) + 2); }
+
 int cmd_stations(const std::vector<std::string_view>& args) {
   bool json_out = false;
   for (auto a : args) {
@@ -919,10 +922,8 @@ int cmd_stations(const std::vector<std::string_view>& args) {
     std::cout << "No stations found. Open an example (paperboat example list) or unpack a .pst.\n";
     return 0;
   }
-  // as wide as the longest name needs, so none runs into its type
-  std::size_t longest = 18;
-  for (const auto& name : order) longest = std::max(longest, name.size());
-  const int column = static_cast<int>(longest) + 2;
+  int column = 20;
+  for (const auto& name : order) widen(column, name);
   std::cout << std::left << std::setw(column) << "NAME" << std::setw(9) << "TYPE" << std::setw(7) << "PORT"
             << "DESCRIPTION\n";
   for (const auto& name : order) {
@@ -999,11 +1000,16 @@ int cmd_list(const std::vector<std::string_view>& args) {
     return 0;
   }
 
-  std::cout << std::left << std::setw(9) << "KIND" << std::setw(7) << "PORT" << std::setw(8) << "PID" << std::setw(22)
-            << "NAME" << std::setw(28) << "DETAIL" << "URL\n";
+  int name = 22, detail = 28;
+  for (const auto& it : items) {
+    widen(name, it.name);
+    widen(detail, it.detail);
+  }
+  std::cout << std::left << std::setw(9) << "KIND" << std::setw(7) << "PORT" << std::setw(8) << "PID" << std::setw(name)
+            << "NAME" << std::setw(detail) << "DETAIL" << "URL\n";
   for (const auto& it : items) {
     std::cout << std::left << std::setw(9) << it.kind << std::setw(7) << it.port << std::setw(8) << it.pid
-              << std::setw(22) << it.name << std::setw(28) << it.detail << it.url << '\n';
+              << std::setw(name) << it.name << std::setw(detail) << it.detail << it.url << '\n';
   }
   return 0;
 }
@@ -1030,13 +1036,18 @@ int cmd_status(const std::vector<std::string_view>& args) {
               << " `simplicial start <station>` starts one.\n";
     return 0;
   }
-  std::cout << std::left << std::setw(10) << "STATE" << std::setw(22) << "STAGE" << std::setw(7) << "PORT"
-            << std::setw(24) << "NAME" << "ELAPSED\n";
+  int stage = 22, name = 24;
+  for (const auto& b : list) {
+    widen(stage, b.value("stage", "-"));
+    widen(name, b.value("name", ""));
+  }
+  std::cout << std::left << std::setw(10) << "STATE" << std::setw(stage) << "STAGE" << std::setw(7) << "PORT"
+            << std::setw(name) << "NAME" << "ELAPSED\n";
   for (const auto& b : list) {
     std::ostringstream elapsed;
     if (b.contains("elapsed")) elapsed << std::fixed << std::setprecision(1) << b["elapsed"].get<double>() << " s";
-    std::cout << std::left << std::setw(10) << b.value("state", "") << std::setw(22) << b.value("stage", "-")
-              << std::setw(7) << b.value("port", 0) << std::setw(24) << b.value("name", "") << elapsed.str() << '\n';
+    std::cout << std::left << std::setw(10) << b.value("state", "") << std::setw(stage) << b.value("stage", "-")
+              << std::setw(7) << b.value("port", 0) << std::setw(name) << b.value("name", "") << elapsed.str() << '\n';
     if (b.contains("error")) std::cout << "  " << b["error"].get<std::string>() << '\n';
   }
   return 0;

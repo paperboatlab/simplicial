@@ -85,12 +85,12 @@ test("with no hub, a window with no station shows the page for Scratchpad", { sk
     assert.match(toolkits, /signal/);
     assert.doesNotMatch(toolkits, /\bgroup\b/, "group is the In and Out blocks every catalog has, no toolkit");
     await region.getByText("Open a folder or a hub to see the flows saved on Scratchpad.").waitFor();
-    for (const key of ["New blank flow", "Choose a station…", "Open .pst…", "Open folder…", "Open file…"])
+    for (const key of ["New flow", "Choose a station…", "Open .pst…", "Open folder…", "Open file…"])
       await region.getByRole("button", { name: key }).waitFor();
     assert.equal(await region.getByRole("button", { name: "Import a flow…" }).count(), 0, "importing is for a hub");
     assert.equal(await region.getByRole("button", { name: "Connect to a hub…" }).count(), 0, "no hub is known here");
-    // New blank flow: the starter on the Flow page; the page is gone, and the File menu knows a flow is open
-    await region.getByRole("button", { name: "New blank flow" }).click();
+    // New flow: the starter on the Flow page; the page is gone, and the File menu knows a flow is open
+    await region.getByRole("button", { name: "New flow" }).click();
     await page.locator(".pg-flow").waitFor();
     await region.waitFor({ state: "detached" });
   } finally {
@@ -263,7 +263,7 @@ test("the package opened again shows its page over the open flow, which is first
     await again.locator(".file-row, [role=treeitem]").filter({ hasText: "tiny.pst" }).first().click();
     await again.getByRole("button", { name: "Open", exact: true }).click();
     await region.waitFor();
-    await region.getByRole("button", { name: "New blank flow" }).click();
+    await region.getByRole("button", { name: "New flow" }).click();
     const unsaved = page.getByRole("dialog", { name: /^Save changes to speed-loop/ });
     await unsaved.waitFor();
     await unsaved.getByRole("button", { name: "Cancel" }).click();
@@ -373,7 +373,7 @@ test("a new flow saved in a hub with two packages of its station's name says whi
     const page = await (await sv.open(tmp)).newPage();
     await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
     await switchToPackageFromFiles(page);
-    await station(page, "tiny").getByRole("button", { name: "New blank flow" }).click();
+    await station(page, "tiny").getByRole("button", { name: "New flow" }).click();
     await page.locator(".pg-flow").waitFor();
     await page.keyboard.press(shortcut("s"));
     const save = page.getByRole("dialog", { name: "Save the flow as" });
