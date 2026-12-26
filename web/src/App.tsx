@@ -121,7 +121,7 @@ import {
   type Found,
 } from "./stations.ts";
 import { useCanvasSync } from "./flow/canvasSync.ts";
-import { goneNote, readReplaced } from "./flow/replaced.ts";
+import { asMatrices, goneNote, matrixNames, readReplaced, withMatrices } from "./flow/replaced.ts";
 import { useRunMarks } from "./flow/runMarks.ts";
 import type { FlowControls } from "./flow/FlowEditor.tsx";
 import { SavedAt } from "./flow/flowContexts.ts";
@@ -435,6 +435,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // The workspace's file open in it, and the store every app shares.
   // A flow is a child of its station (format 1, project.ts): it opens on it, found by its path, else by name (E1–E9 below).
   const [original, setOriginal] = useState<StationFlow | null>(null);
+  /** The open file's text variables that are matrix variables as it is read (flow/replaced.ts). */
+  const [retyped, setRetyped] = useState<string[]>([]);
   /** The open file as it was read, for a flow that has no `original`: one of format 0, or in a window without a station. */
   const read = useRef<StationFlow | StationFlow0>(undefined);
   const [file, setFile] = useState<OpenedFile | null>(null);
@@ -560,8 +562,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     at: OpenedFile | null,
     label = state.engine,
     browser = true,
-  ): { misfits: Misfit[]; browserBoard: boolean } => {
+  ): { misfits: Misfit[]; browserBoard: boolean; older: boolean } => {
     let misfits: Misfit[] = [];
+    let matrices: string[] = [];
     const key = keys.current.opened(at);
     if (WITHOUT) {
       openFlow({
@@ -573,9 +576,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       });
     } else {
       const o = onStarter(doc, state.starter, state.objects.length ? state.objects : null, label);
-      openFlow({ key, flow: o.flow, station: o.station, variables: o.variables, named: stationPath(at) });
+      matrices = matrixNames(o.variables, o.flow, o.station, state.blocks, state.objects);
+      const variables = asMatrices(o.variables, matrices);
+      openFlow({ key, flow: o.flow, station: o.station, variables, named: stationPath(at) });
       misfits = o.misfits;
     }
+    setRetyped(matrices);
     setKept(misfits);
     setRunSettings(doc.run ?? {});
     const board = openingLayout(
@@ -594,7 +600,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       notes.show(toast("simplicial.msg.board-unreadable", { name: at ? baseName(at.path) : "the flow" }));
     const changed = goneNote(doc.flow, state.blocks);
     if (changed) notes.show(news(changed));
-    return { misfits, browserBoard: board.fromBrowser };
+    return { misfits, browserBoard: board.fromBrowser, older: doc.paperboat === 0 || matrices.length > 0 };
   };
   // Whether the project is saved, and unsaved work kept for a reload.
   // (its station by name only: where the station is found is not an edit; a move is marked changed on open, E2)
@@ -617,6 +623,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     setBoard,
     scratchpad: GUEST && home?.name === "scratchpad" && !home.path,
     settings: { overrides: { ...changes.overrides, variables: undefined }, runSettings },
+    retyped,
     edited: () => (editedHere.current = Date.now()),
   });
   const { live: liveFlow } = sharing;
@@ -642,8 +649,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [theirs?.id, takes]);
   // the open file with its old blocks as this station's catalogue has them: what the canvas holds, and a save writes
   const asRead = useMemo(
-    () => original && { ...original, flow: readReplaced(original.flow, state.blocks) },
-    [original, state.blocks],
+    () => original && withMatrices({ ...original, flow: readReplaced(original.flow, state.blocks) }, retyped),
+    [original, state.blocks, retyped],
   );
   const localProject = useProject(
     state.engine,
@@ -780,16 +787,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const name = served.name ?? "the flow";
     guard((asked) => {
       drop(asked);
-      const { misfits, browserBoard } = load(served.psf, null);
+      const { misfits, browserBoard, older } = load(served.psf, null);
       launchFlow.current = true;
       project.opened(browserBoard);
       const v = versionNote(name, stationOf(served.psf), { name: state.engine }, misfits);
       notes.show(
-        v
-          ? shown(v)
-          : toast(served.psf.paperboat === 0 ? "simplicial.msg.flow-opened-old" : "simplicial.msg.flow-opened", {
-              name,
-            }),
+        v ? shown(v) : toast(older ? "simplicial.msg.flow-opened-old" : "simplicial.msg.flow-opened", { name }),
       );
     });
   });
@@ -963,7 +966,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const place = f && "found" in f ? f.found : null;
     const replace = (a: string | undefined) => {
       drop(a);
-      const { misfits, browserBoard } = load(doc, at, place ? named(place) : state.engine);
+      const { misfits, browserBoard, older } = load(doc, at, place ? named(place) : state.engine);
       if (root) read.current = disk;
       if (disk.paperboat === 1 && root && !WITHOUT) setOriginal(disk);
       if (GUEST && made.name === state.engine && !made.path && !made.version && !made.sha256) setRef(made);
@@ -980,7 +983,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         notes.show(
           moved
             ? shown(moved)
-            : toast(doc.paperboat === 0 ? "simplicial.msg.flow-opened-old" : "simplicial.msg.flow-opened", { name }),
+            : toast(older ? "simplicial.msg.flow-opened-old" : "simplicial.msg.flow-opened", { name }),
         );
       if (v) notes.show(shown(v)); // E3 says it opened, and what to look at
     };
@@ -1409,6 +1412,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       if (!ticket.current()) return false;
       if (anew) liveFlow?.discard(); // what it couldn't send is in the new file
       setOriginal(outgoing);
+      setRetyped([]);
       setRef(station);
       keys.current.saved(state.flow, { ...root, path });
       setFile({ ...root, path });
