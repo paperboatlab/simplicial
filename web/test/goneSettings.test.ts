@@ -64,13 +64,16 @@ test("a flow says once which blocks may compute otherwise, and nothing where non
     // in samples before and now: their solver and realize were never read
     node("transfer_fn-2", "transfer_fn", { domain: "z", realize: "tustin", solver: "cvode", sample_time: 0.1 }),
     node("filter-3", "filter", { solver: "cvode", sample_time: 0.1 }),
-    node("derivative-2", "derivative", { realize: "solver", sample_time: 0.1 }),
     // nothing saved at all
     node("derivative-4", "derivative", JSON.parse('{"sample_time":null,"start":null,"realize":null,"solver":""}')),
     node("filter-1", "filter", { realize: "tustin", sample_time: 0.1 }),
     node("filter-2", "filter", { realize: "solver", sample_time: 0.1 }),
   );
   assert.equal(goneNote(quiet, [...blocks, lag]), null);
+  // a Derivative on the run's solver started from zero, not from its first input: said, though the other blocks that
+  // had realize = solver compute as they did
+  const zero = node("derivative-2", "derivative", { realize: "solver", start: "zero", sample_time: 0.1 });
+  assert.equal(goneNote(graph(zero), blocks)?.detail, "It had realize = solver, which it has no more.");
   assert.deepEqual(goneNote(graph(node("state_space-1", "state_space", { solver: "cvode" })), blocks), {
     id: "simplicial.msg.block-changed",
     title: "State space 1 may compute otherwise now",

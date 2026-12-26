@@ -502,8 +502,9 @@ void load_variables(const json& doc, Catalog& catalog) {
 }
 
 // A block's settings that it has no more (BlockDef::gone_params), left out of what was saved with it. `said` takes one
-// line for a block, naming those that may have mattered: all but null, "", auto, 0, realize = solver, start = zero, and
-// the solver and realize of a block that works in samples and always did (flow/replaced.ts says the same on the page).
+// line for a block, naming those that may have mattered: all but null, "", auto, 0, start = zero, realize = solver where
+// the block computes as it did (it has a domain or a sample_time: a Derivative started from zero then), and the solver
+// and realize of a block that works in samples and always did (flow/replaced.ts says the same on the page).
 template <class Json>
 void drop_gone(Json& node, const BlockDef& def, std::vector<std::string>* said) {
   if (def.gone_params.empty() || !node.contains("params") || !node["params"].is_object()) return;
@@ -527,7 +528,8 @@ void drop_gone(Json& node, const BlockDef& def, std::vector<std::string>* said) 
   for (const auto& key : drop) {
     if (!params.erase(key)) continue;
     const Json& value = saved[key];
-    if (value.is_null() || value == "" || value == "auto" || value == 0 || (key == "realize" && value == "solver") ||
+    if (value.is_null() || value == "" || value == "auto" || value == 0 ||
+        (key == "realize" && value == "solver" && (has("domain") || has("sample_time"))) ||
         (key == "start" && value == "zero") || (key == "sample_time" && is("realize", "solver")) ||
         (samples && (key == "solver" || key == "realize")))
       continue;

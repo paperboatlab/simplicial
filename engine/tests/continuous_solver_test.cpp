@@ -414,7 +414,12 @@ TEST_CASE("an old flow with realize or start opens, names once what may matter, 
        {{"tau", 0.5}, {"realize", "tustin"}, {"start", "steady"}},
        {{"tau", 0.5}},
        "b.realize = tustin, b.start = steady"},
-      {"derivative", {{"realize", "solver"}, {"sample_time", 0.1}, {"start", "zero"}}, json::object(), ""},
+      // on the run's solver it started from zero, not from its first input: the others with realize = solver compute
+      // as they did
+      {"derivative",
+       {{"realize", "solver"}, {"sample_time", 0.1}, {"start", "zero"}},
+       json::object(),
+       "b.realize = solver"},
       {"derivative", {{"sample_time", 0.1}}, json::object(), "b.sample_time = 0.1"},
       {"derivative", {{"sample_time", 0}}, json::object(), ""},
       {"derivative", json::object(), json::object(), ""},

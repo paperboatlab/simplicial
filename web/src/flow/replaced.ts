@@ -5,8 +5,9 @@ import { say, type Said } from "../messages.ts";
 import type { BlockDef, Graph, GraphNode, ParamValue } from "../protocol.ts";
 
 /** A node without the settings its block has no more, and `had`: those of them that may have mattered. All may have,
- *  but null, "", auto, 0, realize = solver, start = zero, and the solver and realize of a block that works in samples
- *  and always did. */
+ *  but null, "", auto, 0, start = zero, realize = solver where the block computes as it did (it has a domain or a
+ *  sample_time: a Derivative started from zero then), and the solver and realize of a block that works in samples and
+ *  always did. */
 function withoutGone(node: GraphNode, def: BlockDef | undefined): { node: GraphNode; had: string } {
   const gone = def?.gone_params;
   const saved = node.params;
@@ -30,7 +31,7 @@ function withoutGone(node: GraphNode, def: BlockDef | undefined): { node: GraphN
     value === "" ||
     value === "auto" ||
     value === 0 ||
-    (id === "realize" && value === "solver") ||
+    (id === "realize" && value === "solver" && (has("domain") || has("sample_time"))) ||
     (id === "start" && value === "zero") ||
     (id === "sample_time" && realize === "solver") ||
     (samples && (id === "solver" || id === "realize"));
