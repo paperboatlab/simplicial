@@ -56,7 +56,7 @@ An entry that doesn't exist stops the station, and so does a value of the wrong 
 | `run` | A path | Must be there | The file with the code, such as `"station.py"`. In C++ it is the program that comes out, such as `"build/paperboat-tank"` |
 | `port` | A number | 51301 | Where the station answers. The window looks for stations at the ports 51301 to 51312 |
 | `descriptor` | A path | `"descriptor.toml"` | The other file |
-| `toolkits` | A name, or a list | None | Toolkits that only the code uses. Those in `descriptor.toml` count without this |
+| `toolkits` | A name, or a list | None | Toolkits that only the code uses. Those in `descriptor.toml` count without this. [[guides/stations/check-a-station\|A check]] fails on a name that Paperboat doesn't know |
 | `engine` | Such as `">=0.1"` | `">=0.1"` | What the station was made for. It is shown, and nothing is refused because of it |
 
 ### The run: `[run]`

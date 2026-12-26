@@ -1,6 +1,6 @@
 # Save results to a file
 
-A results file keeps the signals of a run, and with them everything that led to them: the flow as it ran, its variables and its run settings. Save one when you want to compare a run with a later one, work on the numbers in another program, or play a signal back into a flow. The file ends in `.pbr`, and other apps and programs can read it, too.
+A results file keeps the signals of a run, and with them everything that led to them: the flow as it ran, its variables and its run settings. Save one when you want to compare a run with a later one, work on the numbers in another program, or play a signal back into a flow. The file ends in `.pbr`, and other apps and programs can read it, too. Saving from the window goes through Paperboat, so it has to be running. A run doesn't need it.
 
 ![A dialog with the name of a file, switches for what it holds, and the key Save.](../../shots/simplicial-save-results-light.webp)
 
@@ -53,6 +53,8 @@ Keys, tokens and passwords are written as `[removed]` where something gives them
 | Problem | Cause and fix |
 | --- | --- |
 | **Save results…** is grey | Point at it to read why. Either there was no run yet, or a run is going on, or the window has no folder: choose {menu}`File > Open folder…` first. |
+| *Paperboat's results service doesn't answer: start or update Paperboat, then save again* | The window saves through Paperboat. The run's results are still kept: start or update Paperboat, and save again. |
+| *Update Paperboat to save the results of this station's runs* | Paperboat runs this station with an engine older than your Simplicial. [Update it](pb:paperboat/guides/install/update), start the station again and run the flow. |
 | *This run's results weren't kept* | They couldn't be written, for example because the disk is full. The Console says why. |
 | *This run's results aren't kept any more* | Simplicial keeps a run as long as a window shows it, and the last three of all others. Run the flow again. |
 | *A results file's name ends in .pbr* | Add the ending to the name. |

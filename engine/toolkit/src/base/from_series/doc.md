@@ -4,7 +4,7 @@ Play a recorded signal back.
 
 The From series block reads a series from a results file (`.pbr`) and gives it on its wire, at the same times as it was recorded. The file can come from a [[to_series]] block, from a saved run, from Julix, or from a table imported into one.
 
-Choose the file and the signal in the block's card. The rest is filled in for you: the names of the columns and the unit.
+Choose the file and the signal in the block's card. The rest is filled in for you: the names of the columns and the unit. The card reads a file of any size through Paperboat. When Paperboat doesn't answer, the card says so, and the run still reads the file.
 
 With `form` at `port` the block has one output, and a series with several columns comes out as a vector or a matrix. With `form` at `columns` it has one output for each column.
 
