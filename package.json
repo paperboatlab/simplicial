@@ -29,8 +29,8 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@paperboatlab/collab": "github:paperboatlab/paperboat-collab#b145188aa82c6a1c6fccb9d12b923d1f69333272",
-    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#e0fb334b11432e8acb9fcc476ac8e2c3232226fd",
+    "@paperboatlab/collab": "github:paperboatlab/paperboat-collab#105f6f41724ea4b00bd3975f32a23ab5c734676f",
+    "@paperboatlab/ui": "github:paperboatlab/paperboat-ui#0442e0e5a7e2e3b2c8a8679b687df6c187b38b98",
     "@types/node": "^22.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

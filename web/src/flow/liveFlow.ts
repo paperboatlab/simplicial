@@ -479,8 +479,9 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
     async save(station?: StationRef) {
       stationOnSave = station;
       try {
-        const { saved, movedOn } = alive ? await session.save() : { saved: false, movedOn: false };
-        if (!alive || !(saved || movedOn)) throw new Error(failure || why || "The live flow hasn't been saved yet.");
+        const { saved, movedOn, why: saveWhy } = alive ? await session.save() : { saved: false, movedOn: false };
+        if (!alive || !(saved || movedOn))
+          throw new Error(failure || saveWhy || why || "The live flow hasn't been saved yet.");
         if (station) baseline = { ...baseline, station };
         return !session.pending && !pending;
       } finally {
