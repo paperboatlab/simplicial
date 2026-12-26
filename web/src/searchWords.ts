@@ -32,6 +32,15 @@ export const COMMAND_WORDS: Readonly<Record<string, Words>> = {
   ),
   "block.subsystem": words("Puts what is picked into one block.", "group", "wrap", "collapse", "nest", "make a block"),
   "block.frame": words("Draws a box with a title round what is picked.", "group", "box", "area", "outline", "region"),
+  "block.tune": words(
+    "Finds a PID's gains by how fast and how calm its loop should be.",
+    "pidTuner",
+    "PID gains",
+    "autotune",
+    "relay test",
+    "controller design",
+    "Ziegler-Nichols",
+  ),
   "view.navigator": words("Shows one page at a time.", "one page", "single view", "view mode", "simple view"),
   "view.commander": words(
     "Shows Station and Flow side by side.",

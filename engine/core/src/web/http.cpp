@@ -7,6 +7,8 @@
 #include <map>
 #include <sstream>
 
+#include "paperboat/local/local.hpp"
+
 namespace paperboat::core::web {
 
 std::string content_type(const fs::path& file) {
@@ -22,6 +24,8 @@ std::string content_type(const fs::path& file) {
                                                            {".gif", "image/gif"},
                                                            {".webp", "image/webp"},
                                                            {".woff2", "font/woff2"},
+                                                           {".woff", "font/woff"},
+                                                           {".ttf", "font/ttf"},
                                                            {".wasm", "application/wasm"},
                                                            {".txt", "text/plain; charset=utf-8"}};
   auto it = types.find(file.extension().string());
@@ -44,12 +48,20 @@ ix::HttpResponsePtr respond(int status, const std::string& type, std::string bod
   headers["Cache-Control"] = "no-cache";
   static const std::map<int, std::string> reasons = {{200, "OK"},
                                                      {202, "Accepted"},
+                                                     {204, "No Content"},
+                                                     {206, "Partial Content"},
                                                      {302, "Found"},
+                                                     {304, "Not Modified"},
                                                      {400, "Bad Request"},
                                                      {403, "Forbidden"},
                                                      {404, "Not Found"},
                                                      {405, "Method Not Allowed"},
                                                      {409, "Conflict"},
+                                                     {412, "Precondition Failed"},
+                                                     {413, "Content Too Large"},
+                                                     {416, "Range Not Satisfiable"},
+                                                     {421, "Misdirected Request"},
+                                                     {422, "Unprocessable Content"},
                                                      {500, "Internal Server Error"},
                                                      {502, "Bad Gateway"},
                                                      {503, "Service Unavailable"}};
@@ -136,6 +148,11 @@ bool local_origin(const ix::WebSocketHttpHeaders& headers) {
 // not from another site's page (#136, #173, #175). A server here is for this computer only: a station listens on
 // 127.0.0.1, the page server there by default.
 bool this_computer(const ix::WebSocketHttpHeaders& headers) { return local_host(headers) && local_origin(headers); }
+
+std::string not_ours(ix::ConnectionState& conn, int port, std::optional<std::uint32_t> also) {
+  return local::refusal("Simplicial", conn.getRemoteIp(), static_cast<std::uint16_t>(conn.getRemotePort()), "127.0.0.1",
+                        static_cast<std::uint16_t>(port), also);
+}
 
 bool from_page(const ix::HttpRequestPtr& request) {
   return request->headers.find("X-Paperboat-Page") != request->headers.end();
@@ -232,6 +249,7 @@ GatewayContext gateway_context(const ix::HttpRequestPtr& request, const std::str
   ctx.person_color = parse_person_color(header_value(request->headers, "X-Paperboat-Person-Color"));
   ctx.base_path = safe_base_path(header_value(request->headers, "X-Paperboat-Base"));
   ctx.hub_base = safe_base_path(header_value(request->headers, "X-Paperboat-Hub-Base"));
+  ctx.may = header_value(request->headers, "X-Paperboat-Person-May");
   return ctx;
 }
 

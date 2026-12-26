@@ -472,6 +472,9 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   const char* stays[] = {"station", "--port", "51301", "--var", "level=5"};  // it would do nothing: no run is started
   CHECK_THROWS_WITH(core::parse_options(5, const_cast<char**>(stays), 51301),
                     ContainsSubstring("--var needs a run that ends"));
+  const char* timed[] = {"station", "--port", "51301", "--duration", "3"};  // nor would this
+  CHECK_THROWS_WITH(core::parse_options(5, const_cast<char**>(timed), 51301),
+                    ContainsSubstring("--duration needs a run that ends"));
   for (const char* length : {"0", "-1", "nan"}) {  // no length: a run until stopped is not asked for with one
     const char* asks[] = {"station", "--run", "--duration", length};
     CHECK_THROWS_WITH(core::parse_options(4, const_cast<char**>(asks), 51301), ContainsSubstring("a length above 0 s"));

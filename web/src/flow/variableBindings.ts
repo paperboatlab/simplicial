@@ -58,16 +58,19 @@ function resolved(flow: Graph, expanded?: Graph) {
   }).nodes;
 }
 
-// A restored document (including older autosaves) has no list of retired
-// names. Check the actual references, using the same scopes as a rename.
-export function checkSaveBindings(file: StationFlow, external: Variables = [], expanded?: Graph) {
+/** Each place that uses a name nothing defines, using the same scopes as a rename. */
+export function unbound(
+  file: Pick<StationFlow, "flow" | "variables" | "overrides">,
+  external: Variables = [],
+  expanded?: Graph,
+): { where: string; name: string }[] {
+  const found: { where: string; name: string }[] = [];
   const globals = new Set([...external, ...(file.variables ?? [])].map((v) => v.name));
   const { owner, local, byId } = scopes(file.flow.groups ?? [], expanded?.groups);
   function check(value: unknown, where: string, group?: string, except?: string) {
     if (!isRef(value)) return;
     for (const name of "var" in value ? [value.var] : parseInputs(value.expr)) {
-      if (!globals.has(name) && !local(group, name, except))
-        throw new Error(`${where} still uses "${name}". Define it or change the reference first.`);
+      if (!globals.has(name) && !local(group, name, except)) found.push({ where, name });
     }
   }
   for (const v of file.variables ?? []) if (v.expr !== undefined) check({ expr: v.expr }, v.name);
@@ -88,29 +91,66 @@ export function checkSaveBindings(file: StationFlow, external: Variables = [], e
   // Report a bad instance assignment at its editable field first.
   for (const n of resolved(file.flow, expanded))
     for (const [key, value] of Object.entries(n.params ?? {})) check(value, `${n.id}.${key}`);
+  return found;
 }
 
-export function renameFormula(expr: string, from: string, to?: string) {
-  if (to && refersTo({ expr }, to)) throw new Error(`A formula already uses "${to}". Choose another name.`);
+// A restored document (including older autosaves) has no list of retired
+// names. Check the actual references.
+export function checkSaveBindings(file: StationFlow, external: Variables = [], expanded?: Graph) {
+  const [first] = unbound(file, external, expanded);
+  if (first) throw new Error(`${first.where} still uses "${first.name}". Define it or change the reference first.`);
+}
+
+// A name that is used but that no variable has is free: what uses it is bound to the variable that takes it. `others`:
+// the variables it can stand for besides the flow's own (another app's live ones). With one of them the name is taken.
+const taken = (value: ParamValue, name: string | undefined, others: Variables) =>
+  !!name && others.some((v) => v.name === name) && refersTo(value, name);
+
+export function renameFormula(expr: string, from: string, to?: string, others: Variables = []) {
+  if (taken({ expr }, to, others)) throw new Error(`A formula already uses "${to}". Choose another name.`);
   if (to) return renameInFormula(expr, from, to);
   if (refersTo({ expr }, from)) throw new Error(`A formula still uses "${from}". Change it first.`);
   return expr;
 }
 
-export function renameDefinitions(list: Variables, from: string, to?: string): Variables {
-  return list.map((v) => ({
+/** Whether the formula of `name` comes back to itself through the formulas of `list`. */
+function circular(list: Variables, name: string) {
+  const formulas = new Map(list.map((v) => [v.name, v.expr]));
+  const next = new Set([name]);
+  for (const at of next) {
+    const expr = formulas.get(at);
+    for (const used of expr === undefined ? [] : parseInputs(expr)) {
+      if (used === name) return true;
+      next.add(used);
+    }
+  }
+  return false;
+}
+
+export function renameDefinitions(list: Variables, from: string, to?: string, others?: Variables): Variables {
+  const result = list.map((v) => ({
     ...v,
     name: v.name === from && to ? to : v.name,
-    ...(v.expr !== undefined ? { expr: renameFormula(v.expr, from, to) } : {}),
+    ...(v.expr !== undefined ? { expr: renameFormula(v.expr, from, to, others) } : {}),
   }));
+  // a name that no variable has is free to take, unless the variable's own formula leads back to it then
+  if (to && circular(result, to) && !circular(list, from))
+    throw new Error(`A formula already uses "${to}". Choose another name.`);
+  return result;
 }
 
 /** With no replacement, check that a removed variable has no remaining uses.
  * Mask declarations and defaults are part of the subsystem definition. */
-export function renameBindings(flow: Graph, from: string, to?: string, expanded?: Graph): Graph {
+export function renameBindings(
+  flow: Graph,
+  from: string,
+  to?: string,
+  expanded?: Graph,
+  others: Variables = [],
+): Graph {
   const { owner, local } = scopes(flow.groups ?? [], expanded?.groups);
   const binding = (value: ParamValue, id?: string, key?: string): ParamValue => {
-    if (to && refersTo(value, to) && !local(id, to, key))
+    if (taken(value, to, others) && !local(id, to!, key))
       throw new Error(`The flow already uses "${to}". Choose another name.`);
     if (!refersTo(value, from) || local(id, from, key)) return value;
     if (!to) throw new Error(`The flow still uses "${from}". Change its bindings first.`);

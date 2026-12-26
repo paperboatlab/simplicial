@@ -44,7 +44,7 @@ as `simplicial <command>` through `bin/simplicial`; its help and messages say so
 | `bin/simplicial` | The app's entry point: `paperboat app open` runs it, and it hands every command to the engine |
 | `commands.toml`, `addons.toml` | The commands and package kinds Simplicial adds to the `paperboat` command |
 | `scripts/` | Everything CI runs, runnable locally ([scripts/README.md](scripts/README.md)) |
-| `docs/` | The guide, its technical pages in `docs/technical/`: a Malachite hub (Markdown notes), exported by `malachite hub site` for the paperboatlab.org site and read in Malachite reader; `docs/export/` is generated from the code, `docs/reference/blocks/` from the blocks' catalogs and texts |
+| `docs/` | The guide, its technical pages in `docs/technical/`: a Malachite hub (Markdown notes), exported by `malachite hub site` for the paperboatlab.org site and beside the app's page, and read in Malachite reader; `docs/export/` is generated from the code, `docs/reference/blocks/` from the blocks' catalogs and texts |
 
 ## Data flow
 
@@ -67,7 +67,7 @@ as `simplicial <command>` through `bin/simplicial`; its help and messages say so
 2. The user edits a flow on the page. On Run the page sends `graph.run`. The engine resolves variables, builds the
    station objects, compiles the graph and runs it on a worker thread.
 3. The run streams `signal` samples and `scene.patch` updates back, and leaves a record; its samples and what made it
-   are written as a results file (`.pbr`) in the engine's cache as it goes (`results_sink.cpp`).
+   are written as a results file (`.pbr`) as it goes, by Paperboat's results service when it runs (`results_sink.cpp`).
 4. The page server answers plain HTTP on the same port for what is not a run: the workspace, files in hubs,
    examples, packages and toolkits. For most of these it asks the `paperboat` command.
 
@@ -88,7 +88,7 @@ includes a host header. The guide says more:
 | `paperboat::run` (run core) | `engine/core/` | `station.cpp`, `graph.cpp` (sorting, loops), `run.cpp` and `executors.cpp` (the run loop), `cache.cpp`, `analysis.cpp`, `sample.cpp`, `system.cpp` (the station ABI), `page.cpp` (what the page asks a station to compute), `flow_file.cpp` |
 | `paperboat::toolkit_host` (host) | `engine/toolkit/` | `installer.cpp` (toolkit and app installs), `platform.cpp`, `plugin.cpp` (optional toolkits as plugins), `wasm_plugin.cpp` (loads a toolkit's `<name>.plugin.wasm` on Wasmtime when the build has `PAPERBOAT_WASMTIME`), `self.cpp`, `update.cpp` |
 | `paperboat::toolkit_plugin_module` | `engine/toolkit/` | `plugin_module.cpp`: a toolkit built as a WebAssembly plugin, `<name>.plugin.wasm`, exporting the toolkit plugin ABI (`include/paperboat/plugin.h`; its wire format in `plugin_wire.cpp`, in the run core) |
-| `paperboat::core` (host) | `engine/core/` | `session.cpp` and `serve.cpp` (the `paperboat/0` session and a station's WebSocket and HTTP server), `web/` (the page server, `page_server.cpp`, with its routes by subject: `hub_routes.cpp`, `package_routes.cpp`, `station_routes.cpp`, `trash_routes.cpp`, `workspace_routes.cpp`; and `http.hpp`, what both servers' HTTP answers share), `mesh_files.cpp` (which files of a station a page may ask for with `file.get`, and their bytes), `record.cpp`, `results_sink.cpp` (every run's results file, spooled in the engine's cache: `results.hpp`), `process.cpp` and `process_win.cpp` (child processes), `station_manager/` (StationManager's functions, a file per subject: `ports.cpp`, `records.cpp` (running and starting stations' records, `status`), `builds.cpp` (C++ stations, the station host), `environments.cpp` (Python and Julia), `lifecycle.cpp` (finding, running, stopping a station), `web_app.cpp`, `check.cpp`, `package.cpp`; `common.hpp`, what they share), `remote.cpp` (Julia and Python stations), `hubs.cpp`, `workspace.cpp`, `examples.cpp`, `subsystems.cpp`, `main.cpp` (a station's command line) |
+| `paperboat::core` (host) | `engine/core/` | `session.cpp` and `serve.cpp` (the `paperboat/0` session and a station's WebSocket and HTTP server), `web/` (the page server, `page_server.cpp`, with its routes by subject: `hub_routes.cpp`, `package_routes.cpp`, `pbr_routes.cpp` (the page's requests about results files, passed on to Paperboat's results service), `station_routes.cpp`, `trash_routes.cpp`, `workspace_routes.cpp`; and `http.hpp`, what both servers' HTTP answers share), `mesh_files.cpp` (which files of a station a page may ask for with `file.get`, and their bytes), `record.cpp`, `results_sink.cpp` (every run's results file, among Simplicial's kept runs: `results.hpp`), `process.cpp` and `process_win.cpp` (child processes), `station_manager/` (StationManager's functions, a file per subject: `ports.cpp`, `records.cpp` (running and starting stations' records, `status`), `builds.cpp` (C++ stations, the station host), `environments.cpp` (Python and Julia), `lifecycle.cpp` (finding, running, stopping a station), `web_app.cpp`, `check.cpp`, `package.cpp`; `common.hpp`, what they share), `remote.cpp` (Julia and Python stations), `hubs.cpp`, `workspace.cpp`, `examples.cpp`, `subsystems.cpp`, `main.cpp` (a station's command line) |
 
 `paperboat::pbr` (host) is the `.pbr` container and its results kind (Paperboat's `docs/pbr/`): `pbr.hpp`
 (`Container`, `Writer`, `rewrite`, the number spelling, the CSV dialect, the canonical manifest, its own zip) and
@@ -100,6 +100,10 @@ wrote meanwhile is written over. In a live flow it is one more step of the sessi
 
 `paperboat::trash` (host) is the trash every Paperboat app writes, from the same commit's `src/trash`: Files' Delete, Restore
 and the Trash in `web/trash_routes.cpp`.
+
+`paperboat::local` (host), from the same commit's `src/local`, says whose program a connection within this computer is: the
+page server and a station's server answer only the user they run as (`web::not_ours`). A station started with `sudo` also
+answers the user who called it. Started with another `--host`, the page server answers whoever reaches it.
 
 A station's **module**, `station.wasm`, is its own code built with the run core for WebAssembly
 (`core/src/station_module.cpp` is its entry; `engine/cmake/StationModule.cmake` and `engine/cmake/station_module/`
@@ -212,4 +216,4 @@ on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` 
 | A CI step | the script in `scripts/` and `.github/workflows/ci.yml` |
 | The version | `package.json` and `engine/CMakeLists.txt` together (`scripts/check_version.py` checks them) |
 | A release | push a tag `v<version>`: [release.yml](.github/workflows/release.yml) packs it with `scripts/pack.sh` |
-| The docs | `docs/`, a Malachite hub (Markdown notes; `toctree` blocks for the contents, `help:` front matter for the help ids, `reference` blocks drawn from `docs/export/`), exported by `malachite hub site` (CI's `docs` job, then `scripts/docs-offline.ts`); a fix to the released version's docs goes on the `release` branch, as the [site's routine](https://github.com/paperboatlab/paperboatlab.github.io#release-branches-docs-fixes-after-a-release) says |
+| The docs | `docs/`, a Malachite hub (Markdown notes; `toctree` blocks for the contents, `help:` front matter for the help ids, `reference` blocks drawn from `docs/export/`), exported by `malachite hub site`: the page's build does it into `web/dist/docs`, which F1 reads (`web/scripts/build.ts`: the kit's `docsSite`, with the Malachite it names), and CI's `docs` job reads that offline (`scripts/docs-offline.ts`); a fix to the released version's docs goes on the `release` branch, as the [site's routine](https://github.com/paperboatlab/paperboatlab.github.io#release-branches-docs-fixes-after-a-release) says |

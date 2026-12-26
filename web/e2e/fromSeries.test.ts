@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { ResultsWriter } from "@paperboatlab/ui/pbr/node";
-import { missing, shot, startApp, tempDir, testEnv } from "./harness.ts";
+import { missingService, shot, startApp, tempDir, testEnv } from "./harness.ts";
 
 /** A results file with a held command and a position of three labelled elements, 21 samples each. */
 async function inputs(file: string) {
@@ -53,7 +53,7 @@ const outputs = `${NODE}.querySelectorAll(".react-flow__handle.source").length`;
 const fits = `[...${NODE}.querySelectorAll(".series-file .pb-results-picker, .series-file canvas")].every((e) => e.getBoundingClientRect().right <= ${NODE}.getBoundingClientRect().right + 1)`;
 
 for (const theme of ["light", "dark"]) {
-  test(`From series: a signal picked on its card, ${theme}`, { skip: missing, timeout: 120_000 }, async () => {
+  test(`From series: a signal picked on its card, ${theme}`, { skip: missingService, timeout: 120_000 }, async () => {
     const tmp = tempDir(`from-series-${theme}`);
     const folder = path.join(tmp, "flows"),
       home = path.join(tmp, "home");
@@ -61,7 +61,8 @@ for (const theme of ["light", "dark"]) {
     fs.mkdirSync(home);
     await inputs(path.join(folder, "inputs", "u.pbr"));
     fs.writeFileSync(path.join(folder, "from.psf"), JSON.stringify(FLOW));
-    const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+    const env = testEnv(tmp, { HOME: home, PAPERBOAT_RUNTIME_DIR: path.join(tmp, "run"), PAPERBOATD: "/nonexistent" });
+    const app = await startApp(tmp, { folder, env, service: true });
     const { page } = app;
     try {
       await page.cmd("Page.navigate", { url: app.url("from.psf") });

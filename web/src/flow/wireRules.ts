@@ -1,5 +1,5 @@
-// Which wires may join which ports on the Flow canvas, and what type a new wire takes. Made
-// afresh from the canvas's nodes on each render, like the canvas's other handlers.
+// Which wires may join which ports on the Flow canvas, what type a new wire takes, and the port one to a
+// subsystem's dashed + adds. Made afresh from the canvas's nodes on each render, like the canvas's other handlers.
 
 import type { Connection, IsValidConnection } from "@xyflow/react";
 import { connectError, netWireType, wireMismatch } from "@paperboatlab/ui/canvas";
@@ -13,6 +13,17 @@ export function mismatch(from: PortDef, to: PortDef): string | null {
   if (bad) return bad;
   return from.matrix && !to.matrix && (to.type ?? "signal") === "signal" ? "joins a matrix to a number's input" : null;
 }
+
+/** A wire to or from a subsystem's dashed + port (GHOST_IN, GHOST_OUT): it adds a port. */
+export const isGhost = (c: Connection) => c.targetHandle === GHOST_IN || c.sourceHandle === GHOST_OUT;
+
+/** The type of the port a wire to a dashed + port adds: into a new In, its source's; out of a new Out, its reader's. */
+export const newPortType = (
+  c: Connection,
+  wireType: (c: Connection) => string,
+  defOf: (id: string) => BlockDef | undefined,
+) =>
+  c.targetHandle === GHOST_IN ? wireType(c) : (portDef(defOf(c.target), c.targetHandle, "inputs")?.type ?? "signal");
 
 /** `portBlocks`: the catalog has In and Out, so a subsystem's dashed + port can add one. */
 export function wireRules(nodes: FlowNode[], connectors: Connectors, portBlocks = true) {
@@ -72,5 +83,17 @@ export function wireRules(nodes: FlowNode[], connectors: Connectors, portBlocks 
     const to = portDef(b, c.targetHandle, "inputs");
     return from && to ? mismatch(from, to) : null;
   };
-  return { defOf, real, wireType, isValidConnection, refusal };
+  // The same for the canvas's wires (the kit's useCanvasWires): null when the ports fit, else why not, "" for a block
+  // wired to itself, which gets no words.
+  const check = (shown: Connection): string | null => {
+    if (shown.source === shown.target) return "";
+    const c = real(shown);
+    return c.source === c.target ? (refusal(c) ?? "") : refusal(c);
+  };
+  // What a wire is drawn as. One on a physical port is a net's whatever it was made or loaded as: it has no direction.
+  const drawnType = (w: Wire) => {
+    const type = wireType(real(w as Connection));
+    return type.startsWith("net-") ? type : w.data?.type;
+  };
+  return { defOf, real, wireType, drawnType, isValidConnection, refusal, check };
 }

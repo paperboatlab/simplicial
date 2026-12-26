@@ -2,11 +2,11 @@
 // block) and the canvas (FlowEditor.tsx) with what it reads from the page: the last run's marks and the variables; View ›
 // Sample times over it.
 import { Key, Panel } from "@paperboatlab/ui";
-import type { ComponentProps, ContextType, MutableRefObject, RefObject } from "react";
+import type { ComponentProps, ContextType, MutableRefObject, ReactNode, RefObject } from "react";
 import { HELP } from "../docs.ts";
 import type { EngineState } from "../engine.ts";
 import { FlowEditor } from "./FlowEditor.tsx";
-import { Latest, OnBlocks, RunStates, Vars } from "./flowContexts.ts";
+import { Latest, OnBlocks, RunStates, Tune, Vars } from "./flowContexts.ts";
 import { canArrangeFlow } from "./flowLayout.ts";
 import { isBlock } from "./flowModel.ts";
 import { isPortType } from "./portBlocks.ts";
@@ -16,8 +16,8 @@ import { SampleTimes } from "./SampleTimes.tsx";
  *  side panel (Lookout); `file`: the file's name, and `where` it is; `taken`: the page has taken the flow as it opened,
  *  so `dirty` counts from there (on nobody's screen: the tests wait for it); `dirty`: it has changes not saved;
  *  `locked`: why it can't be edited ("" while it can); `onLibrary`: Add block; `body`, `mouse`: the canvas's box and the
- *  pointer over it (quick add's place); `runStates`, `onBlocks`, `latest`, `vars`: what it reads; `sampleTimes`: View ›
- *  Sample times, if on. */
+ *  pointer over it (quick add's place); `runStates`, `onBlocks`, `latest`, `vars`, `tune`: what it reads; `sampleTimes`:
+ *  View › Sample times, if on; `over`: a window over the canvas (Tune). */
 export function FlowPanel({
   inert,
   focus,
@@ -35,7 +35,9 @@ export function FlowPanel({
   onBlocks,
   latest,
   vars,
+  tune,
   sampleTimes,
+  over,
   ...editor
 }: ComponentProps<typeof FlowEditor> & {
   inert: boolean;
@@ -54,7 +56,9 @@ export function FlowPanel({
   onBlocks: ContextType<typeof OnBlocks>;
   latest: ContextType<typeof Latest>;
   vars: ContextType<typeof Vars>;
+  tune: ContextType<typeof Tune>;
   sampleTimes: EngineState["sampleTimes"] | undefined;
+  over?: ReactNode;
 }) {
   const { nodes, edges } = editor;
   const blockCount = nodes.filter((n) => isBlock(n) && !isPortType(n.data.def.type)).length;
@@ -113,12 +117,14 @@ export function FlowPanel({
             <OnBlocks.Provider value={onBlocks}>
               <Latest.Provider value={latest}>
                 <Vars.Provider value={vars}>
-                  <FlowEditor {...editor} />
+                  <Tune.Provider value={tune}>
+                    <FlowEditor {...editor}>{sampleTimes && <SampleTimes times={sampleTimes} />}</FlowEditor>
+                  </Tune.Provider>
                 </Vars.Provider>
               </Latest.Provider>
             </OnBlocks.Provider>
           </RunStates.Provider>
-          {sampleTimes && <SampleTimes times={sampleTimes} />}
+          {over}
         </div>
       </Panel>
     </div>

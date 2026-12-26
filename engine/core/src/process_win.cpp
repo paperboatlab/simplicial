@@ -600,4 +600,6 @@ std::string ProcessRunner::read_cmdline(int) {
   return {};
 }  // not available without WMI; callers treat empty as unknown
 
+bool ProcessRunner::any_uses(const std::filesystem::path&) { return false; }
+
 }  // namespace paperboat::core

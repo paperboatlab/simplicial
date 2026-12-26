@@ -605,6 +605,8 @@ class Waiting {
 
 }  // namespace
 
+void start_paperboatd() { ::close(open_control()); }
+
 std::vector<std::string> used_kinds() {
   std::vector<std::string> out;
   std::stringstream in(env("PAPERBOAT_USES"));
@@ -1055,6 +1057,8 @@ void RemoteRuntime::drop(const Instance& instance) noexcept {
 
 #else  // _WIN32: no runtimes yet (pb#438 phase 8)
 
+void start_paperboatd() { throw std::runtime_error("Windows has no paperboatd yet"); }
+
 struct RemoteRuntime::State {};
 RemoteRuntime::RemoteRuntime(std::string, fs::path, std::string, std::function<void(RemoteRuntime&)>,
                              std::chrono::seconds, int)
@@ -1313,6 +1317,13 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
     std::cerr << "error: " << dir.string() << " is a " << manifest.language << " station, not a Julia or Python one\n";
     return 1;
   }
+  Options asked;
+  try {
+    asked = parse_options(argc, argv, manifest.port);
+  } catch (const std::exception& e) {  // before the station's code is loaded; exit 2, as a C++ station's own main
+    std::cerr << "error: " << e.what() << '\n';
+    return 2;
+  }
   try {
     const fs::path descriptor = dir / manifest.descriptor;
     const std::string domain = tk::descriptor_domain(read_text(descriptor));
@@ -1329,7 +1340,6 @@ int host_remote_station(const fs::path& dir, int argc, char** argv, std::vector<
       if (start == "by-itself" && !StationManager::starts_by_itself(dir)) throw std::runtime_error(kStationWaits);
       if (start == "asked" && !started) StationManager::remember_start(dir);
     };
-    const Options asked = parse_options(argc, argv, manifest.port);
     const auto load_within =
         load_limit(manifest.language, asked.catalog, !asked.run && std::getenv(kWindowStartEnv) != nullptr);
     // a page waits for a station that serves: not for a headless run, nor for a listing of the blocks

@@ -51,6 +51,7 @@ import {
   watchVanished,
 } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
+import { HOST, skip as noStation } from "./stationFixture.ts";
 
 async function open(p: Page, url: string) {
   await p.goto(url);
@@ -606,6 +607,127 @@ for (const source of [false, true]) {
   });
 }
 
+test("direct writer refuses a rename into a loop, and takes one to a name that is free", {
+  skip: missing,
+}, async (t) => {
+  const seed = structuredClone(pairFlow);
+  seed.variables = [{ name: "kp", type: "number", expr: "kq / 5" }];
+  const { base, headers, file } = await servers(t, seed);
+  const bytes = fs.readFileSync(file);
+  const post = (body: object) =>
+    ask(base + "/__paperboat/hub/live?hub=one&path=same.psf", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ window: "writer", ...body }),
+    });
+  const { session, epoch, version, text } = await (await post({ route: "join" })).json();
+  const before = JSON.parse(text);
+  const renamed = (name: string) => {
+    const after = { ...before, variables: [{ ...before.variables[0], name }] };
+    return post({ route: "steps", session, epoch, version, batch: name, steps: [{ before, after }] });
+  };
+  assert.equal((await renamed("kq")).status, 422);
+  assert.deepEqual(fs.readFileSync(file), bytes);
+  assert.equal((await (await renamed("gain")).json()).version, version + 1);
+});
+
+test("direct writer keeps a variable that a station object in the file uses", { skip: missing }, async (t) => {
+  const seed = structuredClone(pairFlow);
+  seed.variables = [
+    { name: "piece", type: "text", value: "part.stl" },
+    { name: "gain", type: "number", value: 2 },
+    { name: "spare", type: "number", value: 1 },
+  ];
+  // one that the flow changed, and one that it added
+  seed.overrides = {
+    objects: { "tiny-1": { props: { mesh: { var: "piece" } } } },
+    added: [{ id: "tiny-2", type: "tiny", props: { k: { expr: "2 * gain" } } }],
+  };
+  const { base, headers, file } = await servers(t, seed);
+  const bytes = fs.readFileSync(file);
+  const post = (body: object) =>
+    ask(base + "/__paperboat/hub/live?hub=one&path=same.psf", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ window: "writer", ...body }),
+    });
+  const { session, epoch, version, text } = await (await post({ route: "join" })).json();
+  const before = JSON.parse(text);
+  const step = (batch: string, variables: object[]) =>
+    post({ route: "steps", session, epoch, version, batch, steps: [{ before, after: { ...before, variables } }] });
+  const [piece, gain, spare] = before.variables;
+  for (const [variables, why] of [
+    [
+      [{ ...piece, name: "part" }, gain, spare],
+      `The station uses "piece": rename it when this flow isn't edited live.`,
+    ],
+    [[piece, spare], `The station uses "gain": remove it when this flow isn't edited live.`],
+  ] as [object[], string][]) {
+    const answer = await step(why, variables);
+    assert.deepEqual([answer.status, (await answer.json()).why], [422, why]);
+    assert.deepEqual(fs.readFileSync(file), bytes);
+  }
+  assert.equal((await (await step("spare", [piece, gain, { ...spare, name: "other" }])).json()).version, version + 1);
+});
+
+test("in a live flow a variable that a station object uses keeps its name, and stays", {
+  skip: noStation,
+  timeout: 180_000,
+}, async (t) => {
+  const seed = structuredClone(pairFlow);
+  seed.station = { name: "tiny" };
+  seed.variables = [
+    { name: "piece", type: "text", value: "part.stl" },
+    { name: "spare", type: "number", value: 1 },
+  ];
+  seed.overrides = { objects: { "tiny-1": { props: { mesh: { var: "piece" } } } } };
+  seed.flow.nodes.push({ id: "tiny-1", type: "tiny", pos: [360, 220] });
+  const { a, b, disk } = await pair(t, seed, undefined, HOST);
+  const bytes = JSON.stringify(disk());
+  /** What the window says of the rename, and of the removal; the row keeps its name. */
+  async function refused() {
+    await row(a, "piece").click();
+    const name = a.locator(".vedit input").first();
+    await name.fill("part");
+    await a.locator(".vedit .field-error").waitFor();
+    assert.equal(
+      await a.locator(".vedit .field-error").textContent(),
+      `The station uses "piece": rename it when this flow isn't edited live.`,
+    );
+    await name.press("Enter");
+    await row(a, "piece").waitFor();
+    await a.locator('.vedit [aria-label="Remove piece"]').click();
+    await a.getByText(`The station uses "piece": remove it when this flow isn't edited live.`).first().waitFor();
+    await a.keyboard.press("Escape");
+    // nothing was sent: the session goes on, and the file and the other window are as they were
+    await a.waitForTimeout(500);
+    await live(a, 2);
+    await row(a, "piece").waitFor();
+    await row(b, "piece").waitFor();
+    assert.equal(JSON.stringify(disk()), bytes);
+  }
+  await refused();
+
+  // unbound on this window's Station page, which the flow doesn't share: its file still binds it
+  await a.keyboard.press("Alt+1");
+  await a.locator(".pg-station .seg button", { hasText: "Graph" }).click();
+  const object = a.locator('.pg-station .react-flow__node[data-id="tiny-1"]');
+  await object.locator(".param-bound").click();
+  await object.locator(".binding button", { hasText: "Unbind" }).click();
+  await object.locator(".param-bound").waitFor({ state: "detached" });
+  await a.keyboard.press("Alt+2");
+  await refused();
+
+  await rename(a, "spare", "other");
+  await row(b, "other").waitFor();
+  await live(a, 2);
+  assert.deepEqual(
+    disk().variables?.map((v) => v.name),
+    ["piece", "other"],
+  );
+  assert.deepEqual(disk().overrides, seed.overrides);
+});
+
 for (const replace of [false, true]) {
   test(`linked recovery after refusal preserves the submitted file on ${replace ? "Replace" : "Save as"}`, {
     skip: missing,
@@ -937,6 +1059,35 @@ test("rename, undo and redo save definitions, formulas and bindings in one revis
   await a.reload();
   await row(a, "changed").waitFor();
   await runBound(a);
+});
+
+test("a variable takes a name that the flow uses in both windows, and an undo leaves that name without one again", {
+  skip: missing,
+}, async (t) => {
+  const seed = structuredClone(pairFlow);
+  seed.variables = [{ name: "x", value: 52, type: "number" }];
+  seed.flow.nodes[0].params = { value: { var: "x" } };
+  seed.flow.nodes[2].params = { value: { var: "kq" } };
+  const { a, b, disk } = await pair(t, seed);
+  const before = disk();
+  const after = structuredClone(before);
+  assert.ok(after.variables);
+  after.variables[0].name = "kq";
+  after.flow.nodes[0].params = { value: { var: "kq" } };
+  await rename(a, "x", "kq");
+  await row(b, "kq").waitFor();
+  await live(a, 2);
+  assert.deepEqual(disk(), after);
+  for (const [key, name, doc] of [
+    [shortcut("z"), "x", before],
+    [shortcut("y"), "kq", after],
+    [shortcut("z"), "x", before],
+  ] as const) {
+    await a.keyboard.press(key);
+    await row(b, name).waitFor();
+    await live(a, 2);
+    assert.deepEqual(disk(), doc);
+  }
 });
 
 test("a rename merges with a concurrent move and conflicts with a competing rename", { skip: missing }, async (t) => {

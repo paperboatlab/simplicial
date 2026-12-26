@@ -33,7 +33,7 @@ test("two flows with a block of the same name: each one's run stays its own, and
   s = play(
     s,
     of("swing", { type: "node.state", node: "lamp", state: "failed" }),
-    of("swing", { type: "run.finished", run: "r1", status: "done", results: { spool: "s1" } as never }),
+    of("swing", { type: "run.finished", run: "r1", status: "done", results: { run: "s1" } as never }),
   );
 
   s = reduce(s, opened("balance"));
@@ -52,7 +52,7 @@ test("two flows with a block of the same name: each one's run stays its own, and
   assert.equal(s.latest.scope, 2);
   assert.deepEqual(s.failed, ["lamp"]);
   assert.equal(s.run?.id, "r1");
-  assert.equal(s.run?.results?.spool, "s1");
+  assert.equal(s.run?.results?.run, "s1");
 });
 
 test("a run goes on while another flow is on the canvas: it fills its own flow's run, and the canvas is left alone", () => {

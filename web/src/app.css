@@ -144,14 +144,12 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .flow-canvas .react-flow__node { font: var(--size-2xs) var(--font-sans); color: var(--text); }
 .flow-canvas.locked .react-flow__handle { cursor: default; }
 /* View › Sample times (#126): blocks outlined as Simulink colours them, a legend at the top right */
-.page-body:has(> .sample-legend) { position: relative; }
 .page-body { --sample-continuous: var(--text); --sample-constant: #c026d3;
   --sample-d1: var(--red); --sample-d2: #16a34a; --sample-d3: #2563eb; --sample-d4: #0891b2; --sample-d5: #ca8a04; }
 .sample-legend { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
   font-size: var(--size-2xs); color: var(--text); background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-sm); pointer-events: none; }
 .sample-legend span { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
 .sample-legend i { width: 10px; height: 10px; border-radius: 2px; }
-.wire-hit { fill: none; stroke: transparent; stroke-width: 14px; pointer-events: stroke; }
 /* a block with its ports in the search's line of help (BlockDrawing) */
 .block-drawing > rect { fill: var(--surface-raised); stroke: var(--line-strong); }
 .block-drawing > g > text { font-size: 11px; fill: var(--text-muted); }
@@ -163,6 +161,56 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 .selection-dialog .sel-what { padding: 0 8px; color: var(--text-muted); }
 .selection-dialog .sep { height: 16px; margin: 0 2px; }
 .selection-dialog .key.sm .pb-icon { width: 12px; height: 12px; }
+.selection-dialog .sel-tune[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) var(--tint), var(--surface-raised)); border-color: transparent; color: var(--accent-text); }
+/* Tune (TuneWindow.tsx): a window over the canvas, above the run's notch; the canvas is free around it. Its plots at the
+   left, the sliders and the table at the right; where the Flow is narrow, the sliders first and the plots under them.
+   What is between its head and its foot scrolls when there is no room */
+.page-body:has(> .tune-room) { position: relative; }
+.tune-room { position: absolute; inset: 0; z-index: 6; pointer-events: none; container-type: size; display: flex; align-items: flex-end; justify-content: center; padding: 0 12px 64px; }
+/* Commander's Flow is too short for it, over the Board: its room is the two together */
+.win[data-mode="commander"] .commander-board-split:has(.tune-room) { position: relative; }
+.win[data-mode="commander"] .commander-pages :is(.pg, .panel, .page-body):has(.tune-room) { position: static; }
+.dialog.tune { pointer-events: auto; box-sizing: border-box; width: 720px; max-width: 100%; max-height: calc(100cqh - 160px); padding: 16px 18px; gap: 10px; font-size: var(--size-sm); overflow: hidden; }
+.dialog.tune > * { flex: none; }
+.tune p { margin: 0; color: var(--text-muted); font-size: var(--size-sm); }
+.tune .tune-plant { display: flex; align-items: center; gap: var(--space-2); }
+.tune-plant > span { min-width: 0; overflow-wrap: anywhere; }
+.tune-plant .key { flex: none; }
+.tune-plant b { font: var(--size-xs) var(--font-mono); color: var(--text); }
+.dialog.tune > .tune-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; margin: 0 -18px; padding: 0 18px; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; }
+.dialog.tune.low > .tune-body { grid-template-columns: 220px; }
+.tune-plots { min-width: 0; min-height: 336px; display: flex; flex-direction: column; gap: 4px; }
+.tune-plot { margin: 0; }
+.tune-plot + .tune-plot { margin-top: -18px; position: relative; } /* its name in the room of the blank labels above */
+.tune-plot > div { display: flex; }
+.tune-plot .pb-plot2d-plot { cursor: default; }
+.tune-plot figcaption { display: flex; justify-content: space-between; align-items: center; font-size: var(--size-2xs); }
+.tune-plot figcaption b { font-weight: 500; }
+.tune-legend { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); }
+.tune-legend i { width: 16px; border-top: 2px solid color-mix(in srgb, var(--text-muted) 65%, var(--surface-raised)); }
+.tune-legend i.tuned { margin-left: 8px; border-color: var(--accent); }
+.tune-side { display: flex; flex-direction: column; gap: 12px; }
+.tune-side .seg { width: max-content; }
+.tune-facts { border-collapse: collapse; width: 100%; font-size: var(--size-xs); }
+.tune-facts th { text-align: left; font-weight: 400; color: var(--text-muted); padding: 3px 0; }
+.tune-facts td { text-align: right; font: var(--size-2xs) var(--font-mono); padding: 3px 0 3px 8px; white-space: nowrap; }
+.tune-facts td:not(:last-child) { color: var(--text-muted); }
+.tune-facts thead th { text-align: right; font-size: var(--size-meta); }
+.tune-facts thead th:last-child { color: var(--text); }
+.tune-facts tr + tr > *, .tune-facts tbody:not(:first-child) tr > * { border-top: 1px solid var(--line); }
+.tune-notes { display: grid; gap: 2px; }
+.tune .tune-notes p { font-size: var(--size-2xs); }
+.tune-foot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.tune-gains { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 16px; font: var(--size-xs) var(--font-mono); color: var(--text-muted); }
+.tune-gains b { font-weight: 500; color: var(--text); }
+@container (max-width: 620px) {
+  .dialog.tune { max-height: calc(100cqh - 88px); }
+  .dialog.tune > .tune-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  .tune-side { display: contents; }
+  .tune-body .seg, .tune-side > p, .tune-facts, .tune-plots { grid-column: 1 / -1; }
+  .tune-plots { order: 1; }
+  .tune-facts, .tune-side > p { order: 2; }
+}
 .sel-pop { min-width: 210px; }
 /* a bound param's binding, under the card's head: the variable, Show, Unbind */
 .binding { display: flex; align-items: center; gap: 6px; font: var(--size-2xs) var(--font-mono); color: var(--text-muted); }

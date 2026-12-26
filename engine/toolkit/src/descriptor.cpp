@@ -501,13 +501,35 @@ void load_variables(const json& doc, Catalog& catalog) {
   catalog.variables = out.dump();
 }
 
+// A block's settings that it has no more (BlockDef::gone_params), left out of what was saved with it. `dropped` takes
+// each that chose something: "auto" and an empty one are the same as not there.
+template <class Json>
+void drop_gone(Json& node, const BlockDef& def, std::vector<std::string>* dropped) {
+  if (!node.contains("params") || !node["params"].is_object()) return;
+  auto& params = node["params"];
+  for (const auto& param : def.gone_params) {
+    const auto it = params.find(param);
+    if (it == params.end()) continue;
+    const Json value = *it;
+    params.erase(it);
+    if (!dropped || value.is_null() || (value.is_string() && (value == "" || value == "auto"))) continue;
+    const std::string said = value.is_string() ? value.template get<std::string>()
+                             : value.is_object() && value.contains("var") && value["var"].is_string()
+                                 ? "the variable " + value["var"].template get<std::string>()
+                                 : value.dump();
+    const std::string id = node.contains("id") && node["id"].is_string() ? node["id"].template get<std::string>() : "";
+    dropped->push_back(id + "." + param + ": it had a " + param + " of its own (" + said + ") and uses the run's now");
+  }
+}
+
 // with_replaced, on either kind of JSON.
 template <class Json>
-void read_replaced(Json& graph, const Catalog& catalog) {
+void read_replaced(Json& graph, const Catalog& catalog, std::vector<std::string>* dropped = nullptr) {
   if (!graph.is_object() || !graph.contains("nodes") || !graph["nodes"].is_array()) return;
   for (auto& n : graph["nodes"]) {
     if (!n.is_object() || !n.contains("type") || !n["type"].is_string()) continue;
     const auto type = n["type"].template get<std::string>();
+    if (const auto* entry = catalog.find(type)) drop_gone(n, entry->def, dropped);
     // An entry of that type is the block meant; only its own list says what is saved with it.
     const auto* own = catalog.find(type);
     const CatalogEntry* now = nullptr;
@@ -1027,8 +1049,8 @@ Catalog load_descriptor_file(const std::filesystem::path& path, const Registry& 
   return catalog;
 }
 
-nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog) {
-  read_replaced(graph, catalog);
+nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog, std::vector<std::string>* dropped) {
+  read_replaced(graph, catalog, dropped);
   return graph;
 }
 
@@ -1174,6 +1196,7 @@ std::string catalog_message(const Catalog& catalog, int indent) {
       }
       block["replaces"] = std::move(replaces);
     }
+    if (!e.def.gone_params.empty()) block["gone_params"] = e.def.gone_params;
     blocks.push_back(std::move(block));
   }
   json msg = {{"type", "catalog"}, {"blocks", blocks}};

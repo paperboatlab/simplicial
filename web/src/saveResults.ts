@@ -1,8 +1,10 @@
-// Save results… (simplicial#466, the results format's stage 11): what the dialog offers and what it asks the engine to
-// write. The engine writes the file from the run's results as it kept them (every sample, nothing thinned:
-// results_sink.cpp, POST /__paperboat/results/save); the page only says which monitors, which time and whether the
-// flow's variables and the station's props go with them. Pure, so tested on its own.
+// Save results… (simplicial#466, the results format's stage 11): what the dialog offers and what it asks for. Paperboat's
+// results service writes the file (paperboat's docs/pbr/api.md 2.4) from the run's results as they were kept, every
+// sample, nothing thinned (results_sink.cpp); the page only says which monitors, which time and whether the flow's
+// variables and the station's props go with them.
+import { PbrServiceError, type PbrClient } from "@paperboatlab/ui/pbr";
 import type { RunState } from "./engine.ts";
+import { type MessageId, say, type Values } from "./messages.ts";
 
 /** What the dialog chose. `monitors`: null for every monitor; `range`: null for the whole run. */
 export type ResultsChoice = {
@@ -12,16 +14,67 @@ export type ResultsChoice = {
   parameters: boolean;
 };
 
-/** The route's body: the run's results by their name in the engine's cache, and what of them. `replace` says a file
- *  already there may be written over; without it the engine answers that the file exists and writes nothing. */
-export function saveBody(spool: string, c: ResultsChoice, replace = false) {
-  return {
-    run: spool,
-    ...(c.monitors ? { monitors: [...c.monitors] } : {}),
-    ...(c.range ? { range: [...roundRange(c.range)] } : {}),
-    parameters: c.parameters,
-    ...(replace ? { replace: true } : {}),
-  };
+/** A run's results among those Simplicial keeps (run.finished.results). */
+export type KeptRun = Pick<NonNullable<RunState["results"]>, "spool" | "run">;
+
+/** A refusal with its message's id, as hubs.ts has the engine's. */
+const refused = (id: MessageId, values?: Values): Error & { msg: string } =>
+  Object.assign(new Error(say(id, values).title), { msg: id });
+
+type Kept = ReturnType<PbrClient["open"]>;
+type KeptSignal = Awaited<ReturnType<Kept["signals"]>>["signals"][number];
+
+/** Whether one of `signals` has a sample in the range: a value beside the time in a row. A row alone is none: a table
+ *  that another monitor, left out, is on has that one's rows, these cells in them empty. */
+async function anySample(run: Kept, signals: readonly KeptSignal[], [from, to]: readonly [number, number]) {
+  for (const table of new Set(signals.map((s) => s.table))) {
+    const columns = (text: boolean) =>
+      signals.filter((s) => s.table === table && (s.type === "text") === text).flatMap((s) => s.columns);
+    const numbers = columns(false),
+      words = columns(true);
+    if (numbers.length)
+      for await (const { rows, columns: read } of run.rows({ table, columns: numbers, from, to }))
+        if (rows && read.some((c) => c.id !== "t" && (!c.missing || c.missing.includes(0)))) return true;
+    if (words.length) {
+      const csv = await run.csv({ table, columns: words, from, to }); // a header, then t,"a word",…: a missing cell is empty
+      if (/\n[^,\n]*,+[^,\n]/.test(csv)) return true;
+    }
+  }
+  return false;
+}
+
+/** Writes the run's results at `path` in the folder or hub that is open; a file already there only with `replace`. What
+ *  can't be done is thrown in the page's words, with its message's id where it is one of the catalogue's. */
+export async function writeResults(service: PbrClient, run: KeptRun, c: ResultsChoice, replace = false) {
+  const kept = service.spool(run.spool).open(run.run);
+  const range = c.range && roundRange(c.range);
+  try {
+    let signals: KeptSignal[] | undefined;
+    if (c.monitors || range) {
+      signals = (await kept.signals()).signals;
+      if (c.monitors) signals = signals.filter((s) => c.monitors!.some((m) => s.id === m || s.id.startsWith(`${m}.`)));
+      if (range && !(await anySample(kept, signals, range)))
+        throw refused("simplicial.msg.results-no-samples", { from: `${range[0]}`, to: `${range[1]}` });
+    }
+    const body = {
+      app: "simplicial",
+      ...(typeof __VERSION__ === "string" ? { app_version: __VERSION__ } : {}),
+      source: { spool: run.spool, run: run.run },
+      to: { path: c.path, over: replace },
+      ...(c.monitors ? { signals: signals!.map((s) => s.id) } : {}),
+      ...(range ? { range } : {}),
+      ...(c.parameters ? {} : { drop_parameters: ["variable", "prop"] }),
+    };
+    await service.subset(body);
+  } catch (e) {
+    if (!(e instanceof PbrServiceError)) throw e;
+    if (e.reason === "missing") throw refused("simplicial.msg.results-gone");
+    if ((e.reason as string) === "exists") throw refused("simplicial.msg.results-exists", { name: c.path });
+    if (e.status === 502)
+      throw new Error("Paperboat's results service doesn't answer: start or update Paperboat, then save again");
+    // what the disk said is of the file: "runs/motor.pbr: this folder is read-only"
+    throw new Error(e.message.startsWith(`${c.path}: `) ? `Couldn't save ${e.message}` : e.message);
+  }
 }
 
 /** The digits a range is said and saved to: two past its length's first (0.8 s long: three). */
@@ -49,6 +102,7 @@ export function whyNoResults(
   if (opts.running) return "A run is in progress: save its results when it ends";
   if (!run) return RUN_FIRST;
   if (!run.results) return "This run's results weren't kept";
+  if (!run.results.run) return "Update Paperboat to save the results of this station's runs"; // its host is an earlier one
   if (opts.readOnly) return opts.readOnly;
   if (!opts.root) return "Open a folder or hub to save into";
   return "";
