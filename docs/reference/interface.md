@@ -429,7 +429,7 @@ The dialog makes one file of several, for others to install. Choose the files in
 
 ## Save changes?
 
-This question comes before a changed flow is closed or replaced. **Save** writes it first, **Don't save** drops the changes, and **Cancel** goes back to the flow.
+This question comes before a changed flow is closed or replaced. **Save** writes it first, **Don't save** drops the changes, and **Cancel** goes back to the flow. Closing the window doesn't ask: see [[guides/organise/open-and-save#get-back-what-you-didn-t-save|Get back what you didn't save]].
 
 ## A flow and its station
 
