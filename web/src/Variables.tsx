@@ -21,7 +21,7 @@ import {
 import { badName, emptyOf } from "@paperboatlab/ui/canvas";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Variable, Variables as List } from "./protocol.ts";
-import { liveRows, newVariable, sourceLabel, withVariable } from "./variableEdits.ts";
+import { liveRows, newVariable, sourceLabel, variableLock, withVariable } from "./variableEdits.ts";
 import { HELP } from "./docs.ts";
 import { PAGES_MIN, VARS_W } from "./windowLayout.ts";
 
@@ -102,11 +102,11 @@ export function Variables({
     document.addEventListener("click", away, true);
     return () => document.removeEventListener("click", away, true);
   }, [ledTo]);
-  const fixed = (v: Variable) => !!readOnly || (locked && !v.tunable);
+  const fixed = (v: Variable) => !!variableLock(v, locked, readOnly);
   const groups = new Map<string, List>();
   for (const v of list) groups.set(v.group ?? "", [...(groups.get(v.group ?? "") ?? []), v]);
   const add = () => {
-    const v = newVariable(list);
+    const v = newVariable(list, live);
     onChange([...list, v]);
     setOpen(v.name);
   };
@@ -168,14 +168,10 @@ export function Variables({
                     selected={ledTo?.name === v.name}
                     open={open === v.name}
                     off={fixed(v)}
-                    why={readOnly || (fixed(v) ? "Not tunable: it changes after the run" : v.note)}
+                    why={variableLock(v, locked, readOnly) || v.note}
                     error={error?.at === v.name ? error.text : undefined}
                     onOpen={() => setOpen(open === v.name ? null : v.name)}
-                    // The kit's row takes a press in a Select's menu, drawn in document.body, for one elsewhere, and folds
-                    // before the menu gets it. The kit is to repair that: this line goes with the next kit pin.
-                    onDismiss={() => {
-                      if (!document.querySelector(".select-float")) setOpen(null);
-                    }}
+                    onDismiss={() => setOpen(null)}
                     onHover={(on) => onHover(on ? v.name : null)}
                   >
                     <Editor

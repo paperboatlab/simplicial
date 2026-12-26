@@ -14,6 +14,7 @@ import {
   type Workspace,
 } from "@paperboatlab/ui/workspace";
 import type { FileEntry, FileOpReason, Stamp, TrashItem } from "@paperboatlab/ui/files";
+import { pbrClient } from "@paperboatlab/ui/pbr";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import { offeredVersion, type Example } from "@paperboatlab/ui";
 import type { StationFlow, StationFlow0, SubsystemFile } from "./protocol.ts";
@@ -24,8 +25,9 @@ import type { Need } from "./needs.ts";
 import type { MakeDry as Dry } from "@paperboatlab/ui/packages";
 import type { ShelfPss } from "./flow/librarySearch.ts";
 import { docsUrl } from "./docs.ts";
-import { messageSpec } from "./messages.ts";
+import { messageSpec, say } from "./messages.ts";
 import type { PresenceResponse } from "./presence.ts";
+import { type KeptRun, type ResultsChoice, writeResults } from "./saveResults.ts";
 import { parseStartedStation, sharedStationStartUrl, type StartedStation, type Waiting } from "./stationRouting.ts";
 
 export { parseFlow };
@@ -61,6 +63,7 @@ export const rootOf = (
           ? { folder: w.root }
           : undefined;
 const key = (r: Root) => r.hub ?? `folder:${r.folder}`;
+export const sameRoot = (a: Root | undefined, b: Root | undefined) => !!a && !!b && key(a) === key(b);
 
 /** One hub as the page's server lists it. */
 export type ServedHub = {
@@ -127,6 +130,9 @@ export const PAGE_SERVER = GUEST ? `hub:${APP_BASE}` : "/";
 const served = (url: string, init?: RequestInit) =>
   serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER);
 
+/** Paperboat's results service, on the hub or folder that is open: every .pbr the page reads or writes. */
+export const resultsService = pbrClient({ base: "/__paperboat/pbr", fetch: (url, init) => served(String(url), init) });
+
 /** A refusal of the engine's as an Error: its words, and its message's id (X-Paperboat-Msg, web/http.cpp's refuse) with
  *  Learn more on its page, which the toast that says it (docs.ts failed) takes. */
 export async function refusal(r: Response): Promise<Error & { msg?: string; help?: string }> {
@@ -177,10 +183,8 @@ export const readPreview = (r: Root, path: string, signal: AbortSignal) =>
   ask(`/__paperboat/hub/preview${q(r, path)}`, { signal, headers: { "X-Paperboat-Page": "1" } });
 export const readFlow = async (r: Root, path: string): Promise<StationFlow | StationFlow0> =>
   parseFlow(await (await ask(`/__paperboat/hub/file${q(r, path)}`)).text());
-/** A subsystem file (#235), as `readFlow` and `writeFlow` a flow: the same route takes both; `pssFiles` reads them for
- *  the links in a flow (pssLinks.ts): a file's text, and every .pss in the hub or folder. */
-export const readPss = async (r: Root, path: string) =>
-  parsePss(await (await ask(`/__paperboat/hub/file${q(r, path)}`)).text());
+/** The subsystem files (#235) that the links in a flow are read from (pssLinks.ts), by the route that takes a flow: one's
+ *  text, and every .pss in the hub or folder. */
 export const pssFiles = (r: Root) => ({
   read: async (path: string) => (await ask(`/__paperboat/hub/file${q(r, path)}`)).text(),
   list: async () => (await listHub(r)).map((e) => e.path).filter((p) => p.endsWith(".pss")),
@@ -279,10 +283,13 @@ export const writeShot = async (r: Root, path: string, data: Blob) =>
     headers: { "X-Paperboat-Page": "1" },
     body: data,
   }));
-/** Save results… (simplicial#466): the engine writes a run's results, as it kept them, at `path` in the hub or folder
- *  (POST /__paperboat/results/save, hub_routes.cpp). The body is saveResults.ts' `saveBody`. */
-export const saveResults = async (r: Root, path: string, body: unknown) =>
-  void (await ask(`/__paperboat/results/save${q(r, path)}`, page(body)));
+/** Save results… (simplicial#466): a run's results, as they were kept, written into the hub or folder this window shows,
+ *  which must be the one its server has open: the service writes there and nowhere else. */
+export async function saveResults(r: Root, run: KeptRun, choice: ResultsChoice, replace: boolean) {
+  if (!GUEST && !sameRoot(rootOf((await getWorkspace()).workspace), r))
+    throw new Error(say("simplicial.msg.not-this-folder").title);
+  await writeResults(resultsService, run, choice, replace);
+}
 /** The apps, their installation status and the types each opens (`paperboat app list`, apps.toml `opens`); none without the CLI. */
 export async function listApps(): Promise<AppEntry[]> {
   try {

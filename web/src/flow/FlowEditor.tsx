@@ -35,6 +35,7 @@ import {
   useState,
   type Dispatch,
   type MutableRefObject,
+  type ReactNode,
   type SetStateAction,
 } from "react";
 import type { BlockDef, Connectors, ParamValue, ToolkitStatus } from "../protocol.ts";
@@ -43,7 +44,7 @@ import { Block } from "./Block.tsx";
 import { flipBlock, rotateBlock } from "./blockEdits.ts";
 import { blockPages, pageNodes } from "./blockPages.ts";
 import { BLOCK_SIZE, useCardDrop, type Hint } from "./cardDrop.ts";
-import { ConnectorsContext, GroupActions, Lock, RunStates, Vars } from "./flowContexts.ts";
+import { ConnectorsContext, GroupActions, Lock, RunStates, Tune, Vars } from "./flowContexts.ts";
 import { useFlowClipboard } from "./flowClipboard.ts";
 import { withBlock } from "./flowGraph.ts";
 import { useFlowGroups } from "./flowGroups.ts";
@@ -68,6 +69,7 @@ import { display, isFrame, isLevel, type GroupData, type GroupNode } from "./gro
 import { PORT_IN } from "./portBlocks.ts";
 import type { BlockAct } from "../menus.ts";
 import { SelectionDialog } from "./SelectionDialog.tsx";
+import { isPid } from "./tune.ts";
 import { usePortDirections } from "./usePortDirections.ts";
 import { isGhost, newPortType, wireRules } from "./wireRules.ts";
 
@@ -127,6 +129,8 @@ type Props = {
   onRefused: (why: string) => void;
   /** Room left round the flow when it is fitted (clear of the canvas tools and the run notch at its foot). */
   fit: FitViewOptions;
+  /** What lies over the canvas and stays on it: the sample times' legend. */
+  children?: ReactNode;
 };
 
 export function FlowEditor({
@@ -153,9 +157,11 @@ export function FlowEditor({
   onSubsystem,
   onRefused,
   fit,
+  children,
 }: Props) {
   const states = useContext(RunStates);
   const hoverVar = useContext(Vars).hover;
+  const tuning = useContext(Tune);
   const paged = useMemo(() => pageNodes(blockPages(toolkits)), [toolkits]);
   // ---- Levels (#68): a subsystem or story opens on the canvas; the way back is the breadcrumb ----
   const { level, go, path, up } = useFlowLevels(wanted, setLevel, nodes, setNodes, setEdges);
@@ -253,6 +259,7 @@ export function FlowEditor({
   const pickedFrames = pickedNodes.filter(isFrame);
   const kept = pickedNodes.filter((n) => isBlock(n) && n.data.def.linked).length; // linked blocks aren't deleted
   const many = pickedNodes.length > 0; // a block or group, with or without wires (wires alone have ×)
+  const pid = pickedNodes.length === 1 && pickedBlocks.length === 1 ? pickedBlocks[0] : undefined;
   const allCommented = pickedBlocks.length > 0 && pickedBlocks.every((b) => b.data.commented);
   // A story is one step of a Step flow: offered where a step block or a story is on the sheet.
   const stepFlow = nodes.some(
@@ -446,10 +453,19 @@ export function FlowEditor({
               {...wires.canvas}
               ref={wrap}
               onDoubleClick={(e) => {
-                // Empty canvas only: not a block, a wire, a port or a control.
+                // Empty canvas only: not a block, a wire, a port or a control, nor under the sample times'
+                // legend, which lets clicks through.
                 const t = e.target as Element;
+                const legend = wrap.current?.querySelector(".sample-legend")?.getBoundingClientRect();
+                const underIt =
+                  !!legend &&
+                  e.clientX >= legend.left &&
+                  e.clientX <= legend.right &&
+                  e.clientY >= legend.top &&
+                  e.clientY <= legend.bottom;
                 if (
                   !lock &&
+                  !underIt &&
                   !t.closest(
                     ".react-flow__node, .react-flow__edge, .react-flow__handle, .react-flow__panel, .react-flow__minimap, button, input, select, textarea",
                   )
@@ -552,6 +568,11 @@ export function FlowEditor({
                   canFrame={canFrame}
                   canStory={canStory && stepFlow}
                   lock={lock}
+                  tune={
+                    pid && !pid.data.missing && isPid(pid.data.def)
+                      ? { on: tuning.id === pid.id, toggle: () => tuning.toggle(pid.id) }
+                      : undefined
+                  }
                   toggleComment={toggleComment}
                   removePicked={removePicked}
                   group={(kind) => !lock && group(kind)}
@@ -560,6 +581,7 @@ export function FlowEditor({
               </ReactFlow>
               {shown.nodes.length === 0 && <EmptyCanvas />}
               {hint && <DropHint hint={hint} rel={rel} />}
+              {children}
             </div>
           </ConnectorsContext.Provider>
         </CanvasWires>

@@ -43,6 +43,7 @@ test("Run settings… opens, and says why it can't without a station", () => {
   const view = {
     mode: "navigator",
     page: "flow",
+    flowInView: true,
     station: true,
     hidden: () => false,
     focus: false,

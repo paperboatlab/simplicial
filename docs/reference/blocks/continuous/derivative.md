@@ -58,7 +58,6 @@ With a `tau` of 0.01 s the block gives 15.0 rad/s at 1 s, almost the motor's own
 | `realize` | `solver`, `tustin` | `tustin` |  | `tustin` works in samples, `solver` lets the solver integrate the filter. |
 | `sample_time` | number, `0` or more | `0` | s | Time between two samples with `tustin`. `0` is every clock step. |
 | `start` | `zero`, `steady` | `zero` |  | `zero` starts from an input of 0, `steady` from the first input. |
-| `solver` | `auto`, `rk4`, `rk45`, `rk2`, `euler`, `cvode`, `ida` | `auto` |  | With `realize` at `solver`: `auto` is the run's solver. Another one integrates this block alone, at the clock step. |
 
 ## Block characteristics
 

@@ -219,6 +219,8 @@ export type BlockDef = {
   forms?: Form[];
   /** The blocks that became a form of this one. Constant's: Boolean, Text and Matrix. */
   replaces?: Replaced[];
+  /** Settings the block had once and has no more. A flow saved with one is read without it. */
+  gone_params?: string[];
   /** The id of a text param that decides the inputs: one per sign character in it (+ adds, - or − subtracts; at most 26; none reads as ++), ids a, b, c… of the first input's type. Sum's signs. A param called names gives one input per name instead (Mux), see outputs_from. */
   ports_from?: string;
   /** The id of a text param whose expression's free names are the inputs: one per identifier in it (other than pi, e and built-in functions, in order of first appearance), of the first input's type. f(t)'s f. */
@@ -585,7 +587,7 @@ export type RunSettings = {
   refine?: number;
   /** With more than 0, a Scope or Graph logs a run on a clock at the multiples of this step only, s (#126, Simulink's 'produce specified output only'), the continuous signals evaluated there; refine is then unused. 0: at the major steps. */
   output_step?: number;
-  /** The run's solver: what a block or station object whose own solver is auto integrates with. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS. */
+  /** The run's solver: what the run integrates blocks and Models with, and what a toolkit's block or a station object whose own solver is auto uses. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS. */
   solver?: "rk4" | "rk45" | "rk2" | "euler" | "discrete" | "cvode" | "ida";
   /** The solvers this engine has (solve::names()), the default first. In hello.run only: the UI offers these and hides the rest. */
   solvers?: string[];
@@ -779,6 +781,59 @@ export type AnalysisDef = {
   group?: string;
 };
 
+/** A PID's loop with some gains, and how it answers from rest: its set point jumps, later a load comes. A number it doesn't have is null: a gain margin where the phase never gets to −180°, a time it doesn't take within the picture, every one of a loop that isn't stable. */
+export type TunedLoop = {
+  gains: {
+    kp: number;
+    ki: number;
+    kd: number;
+  };
+  stable: boolean;
+  /** rad/s */
+  crossover: number | null;
+  /** dB */
+  gain_margin: number | null;
+  /** degrees */
+  phase_margin: number | null;
+  /** From the jump to 90 % of it, s */
+  rise_time: number | null;
+  /** % of the jump */
+  overshoot: number | null;
+  /** From the jump until it stays within 2 % of it, s */
+  settling_time: number | null;
+  /** How far the load takes it off, in units of what is measured */
+  drop: number | null;
+  /** What it measures, at the answer's times `t`. It ends early where the loop runs away. */
+  y: number[];
+  /** What the PID gives, within its limits. */
+  u: number[];
+};
+
+/** Which PID's plant to measure, and how gently. */
+export type Measure = {
+  /** The caller's id, echoed in the answers. */
+  id: string;
+  /** The PID's node id. */
+  pid: string;
+  /** Times the push the station chooses: a tenth of the PID's limits, or what its output and its gains suggest. Absent: 1. */
+  strength?: number;
+  /** How far the measured value may go to each side of where it stands, in its own units. Absent: a quarter of it, or of its set point. */
+  band?: number;
+};
+
+/** num/den in descending powers of s, den's first 1, and a dead time in s: from the PID's output to what its error falls by. */
+export type LoopPlant = {
+  num: number[];
+  den: number[];
+  delay: number;
+  /** A measured plant's: how fast the swing was that it was measured with, rad/s. */
+  speed?: number;
+  /** Where what is measured stood then, in its own units: the answers start there. Absent: 0. */
+  around?: number;
+  /** What the PID gave there: its limits are as far away as they were from it. Absent: 0. */
+  held?: number;
+};
+
 /** Draw this primitive only while the block's latest value is on (a number above 0.5, or true), or only while it is not (off, and before any value). Absent: always. */
 export type When = "on" | "off";
 
@@ -959,10 +1014,12 @@ export type ServerMsg =
     integrated?: "none" | "clock" | "solver";
     /** Why a failed run failed, when its host knows better than any block (paperboat#301): Paperboat's station host says so when a station's module ran out of its memory or stopped. The run notch shows it. Absent: the run's logs say why. */
     error?: string;
-    /** Where the engine kept the run's results, every sample (simplicial#465), for Save results… (simplicial#466). Absent: they weren't kept. */
+    /** Where the run's results are kept, every sample (simplicial#465), for Save results… (simplicial#466). Absent: they weren't kept. */
     results?: {
-      /** The results' name in the engine's cache: what POST /__paperboat/results/save takes as `run`. */
+      /** Whose kept runs they are among, as Paperboat's results service names them: simplicial, and in a shared hub simplicial-<the share's name>. */
       spool: string;
+      /** Their name there: with spool, the source of the service's subset (Save results…), and what flow.watch says is shown. */
+      run: string;
       /** The run is covered by the bit-identity guarantee (a station's module, nothing live fed it). */
       guaranteed: boolean;
       /** Its tables: one per time base. */
@@ -1124,6 +1181,87 @@ export type ServerMsg =
     error?: string;
   }
   | {
+    type: "tune.result";
+    id: string;
+    pid: string;
+    plant?: LoopPlant;
+    /** [node, port]: the output that is compared with the set point. */
+    measured?: [string, string];
+    kind?: "PI" | "PID" | "PD";
+    /** How far the set point jumps, at 0 s: as it does in the flow when a Step or a Constant gives it, else a jump the PID's limits have room for. */
+    step?: number;
+    /** What comes on top of the PID's output from `load_at` on, against it. */
+    load?: number;
+    /** s */
+    load_at?: number;
+    /** The times of the loops' answers, s. */
+    t?: number[];
+    /** With the gains the PID has. Absent when a wire gives them and it isn't one number. */
+    now?: TunedLoop;
+    new?: TunedLoop;
+    /** Where no plant is given: whether a run can measure it (tune.measure). */
+    measurable?: boolean;
+    /** Why there are no new gains, for the person who asked. */
+    error?: string;
+    /** The block that is the reason. */
+    block?: string;
+  }
+  | {
+    type: "tune.measuring";
+    id: string;
+    pid: string;
+    /** [node, port]: the output that is compared with the set point. */
+    measured: [string, string];
+    /** Where the measured value stood, in its own units; so are band and swing. */
+    around: number;
+    /** The PID's output there. */
+    held: number;
+    /** How far the PID's output goes to each side of that. */
+    push: number;
+    /** How far the measured value may go to each side: the swing ends there. */
+    band: number;
+    /** How far it went to each side, in the last whole period. */
+    swing?: number;
+    /** How long that was, s. */
+    period?: number;
+    /** Periods that are over, */
+    done: number;
+    /** of so many. */
+    of: number;
+    /** The run's times, s, with at each */
+    t: number[];
+    /** what is measured */
+    y: number[];
+    /** and what the PID gave. */
+    u: number[];
+  }
+  | {
+    type: "tune.measured";
+    id: string;
+    pid: string;
+    /** [node, port]: the output that is compared with the set point. */
+    measured?: [string, string];
+    plant?: LoopPlant;
+    /** How much of the measured value's movement the plant gives back, %. */
+    fit?: number;
+    /** Where the measured value stood, in its own units; so are band and swing. */
+    around?: number;
+    /** The PID's output there. */
+    held?: number;
+    /** How far the PID's output goes to each side of that. */
+    push?: number;
+    /** How far the measured value may go to each side: the swing ends there. */
+    band?: number;
+    /** How far it went to each side, in the last whole period. */
+    swing?: number;
+    /** How long that was, s. */
+    period?: number;
+    /** Why there is no plant, for the person who asked. */
+    error?: string;
+    /** The block that is the reason. */
+    block?: string;
+  }
+  | {
     type: "engine.event";
     /** paperboatd's event: `event` is its name (`engine.starting`, `engine.started`, `engine.start_failed`, `engine.machine_missing`, `engine.machine_made`, `runtime.pulling`, `runtime.pull_failed`, `runtime.emulated`, `packages.native_only`, `runtime.started` with a `why_native`; `list.changed`: what a search can find has changed, so the page asks for the list again), the other fields are its own (docs/control.md of Paperboat). */
     event: {
@@ -1159,6 +1297,8 @@ export type ClientMsg =
     settings?: RunSettings;
     /** The variables the graph's and station's references use; absent: the last ones set. */
     variables?: Variables;
+    /** Measure a PID's plant with this run: as tune.measure, from where the run would have ended (its duration; at once without one). The run goes on until that is over, and ends. */
+    measure?: Measure;
   }
   | {
     type: "station.set";
@@ -1195,7 +1335,7 @@ export type ClientMsg =
     flow: string;
     /** The same flow by another name (Save, Save as): this connection's run goes with it. */
     renamed?: boolean;
-    /** The run that the page shows of this flow, by its results' name (run.finished's results.spool): they are kept as long as it says so. */
+    /** The run that the page shows of this flow, by its results' name (run.finished's results.run): they are kept as long as it says so. */
     results?: string;
   }
   | {
@@ -1246,6 +1386,41 @@ export type ClientMsg =
     options?: Record<string, unknown>;
     /** The variables its params use; absent: the last ones set. */
     variables?: Variables;
+  }
+  | {
+    type: "tune.request";
+    /** As analysis.request's. */
+    flow_file?: string;
+    /** The caller's id, echoed in the result: a newer request makes an older answer stale. */
+    id: string;
+    /** The PID's node id. */
+    pid: string;
+    /** The whole flow: the loop is found in it. */
+    graph: Graph;
+    /** Which gains to find. Absent: those the PID has. */
+    kind?: "PI" | "PID" | "PD";
+    /** How fast: where the loop crosses 1, rad/s. Absent: found from the plant. */
+    crossover?: number;
+    /** How calm, degrees. Absent: 60. One that the PID can't reach at this crossover gives the nearest it can. */
+    phase_margin?: number;
+    /** The plant as it was measured (tune.measured). Absent: as the wires have it. */
+    plant?: LoopPlant;
+    /** The variables its params use; absent: the last ones set. */
+    variables?: Variables;
+  }
+  | {
+    type: "tune.measure";
+    /** The caller's id, echoed in the answers. */
+    id: string;
+    /** The PID's node id. */
+    pid: string;
+    /** Times the push the station chooses: a tenth of the PID's limits, or what its output and its gains suggest. Absent: 1. */
+    strength?: number;
+    /** How far the measured value may go to each side of where it stands, in its own units. Absent: a quarter of it, or of its set point. */
+    band?: number;
+  }
+  | {
+    type: "tune.stop";
   }
   | {
     type: "workspace";

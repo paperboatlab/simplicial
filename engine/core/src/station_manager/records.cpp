@@ -119,6 +119,13 @@ void StationManager::unregister_running_station(int port) {
   fs::remove(p, ec);
 }
 
+void StationManager::unregister_own_station(int port) {
+  std::string text;
+  if (!read_record(runtime_record_path(port), text)) return;
+  const json doc = json::parse(text, nullptr, false);
+  if (doc.is_object() && doc.value("pid", json()) == platform::current_pid()) unregister_running_station(port);
+}
+
 std::vector<RunningStation> StationManager::list_running_stations() {
   std::vector<RunningStation> result;
   std::vector<int> found_ports;
@@ -261,12 +268,13 @@ RuntimeLock::RuntimeLock(const std::string& name, std::chrono::seconds wait) {
 #ifndef _WIN32
   fd_ = ::open((made_runtime_dir() / name).c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
   const auto until = std::chrono::steady_clock::now() + wait;
-  while (fd_ >= 0 && ::flock(fd_, LOCK_EX | LOCK_NB) != 0 && (errno == EWOULDBLOCK || errno == EINTR) &&
+  while (fd_ >= 0 && !(held_ = ::flock(fd_, LOCK_EX | LOCK_NB) == 0) && (errno == EWOULDBLOCK || errno == EINTR) &&
          std::chrono::steady_clock::now() < until)
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
 #else
   (void)name;
   (void)wait;
+  held_ = true;  // no lock here: nothing to wait for
 #endif
 }
 

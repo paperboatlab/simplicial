@@ -2,6 +2,8 @@
 
 #include "paperboat/core/executor.hpp"
 
+#include "measuring.hpp"
+
 #include <paperboat/toolkit/model.hpp>
 #include <paperboat/toolkit/number.hpp>
 #include <paperboat/toolkit/series_data.hpp>
@@ -325,14 +327,23 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
   const auto is_model = [](const StationItem& item) {
     return dynamic_cast<const toolkit::Model*>(item.instance.get()) != nullptr;
   };
-  // The solver advances Models and blocks whose `solver` is auto (a Lag, an Integrator): a station
-  // whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
+  // The solver advances Models, blocks with a state (an Integrator) and a toolkit's blocks whose `solver` is auto
+  // (a Lag): a station whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
   // picked in Run settings. Say so rather than change nothing silently.
-  const bool auto_block = std::ranges::any_of(g_.nodes, [](const auto& entry) {
+  // An element-wise block fed a vector whose length only the run knows steps itself, on the run's solver.
+  const auto by_lane = [](const Node& n) {
+    if (n.lanes != std::size_t{0}) return false;
+    try {
+      return n.entry->make(n.params, n.text)->states() > 0;
+    } catch (const std::exception&) {
+      return false;  // the block says it at its first step
+    }
+  };
+  const bool auto_block = std::ranges::any_of(g_.nodes, [&](const auto& entry) {
     const Node& n = entry.second;
     const auto text = n.text.find("solver");
     return !n.commented &&
-           ((n.block && n.block->states() > 0) ||
+           ((n.block && (n.block->states() > 0 || by_lane(n))) ||
             (std::ranges::any_of(n.def.params, [](const toolkit::ParamDef& p) { return p.id == "solver"; }) &&
              (text == n.text.end() || text->second.empty() || text->second == "auto")));
   });
@@ -438,6 +449,11 @@ void Run::fail(const std::string& node, const std::string& text) {
 
 std::string Run::finish(const std::string& as) {
   std::string status = as;
+  if (measuring_) {
+    if (const auto news = measuring_->news()) emit_(*news);
+    if (const auto last = measuring_->end("The run ended before the plant was measured")) emit_(*last);
+    measuring_.reset();
+  }
   end_recordings();  // and the samples a To series with a limit kept, done or not
   if (status == "done" && cache_ && evaluated_) {  // what the graph no longer has needn't be kept
     std::set<std::string, std::less<>> ids;
@@ -521,8 +537,51 @@ void Run::at_time(double t) {
   ++step_;
   if (keys_now_) keys_ = keys_now_();
   if (tune_now_)
-    if (const auto list = tune_now_()) tune(*list);
+    if (const auto given = tune_now_()) given->is_object() ? measure_asked(*given) : tune(*given);
+  if (!measuring_) return;
+  // a run that is for a measuring alone has no end of its own: that comes where the run would have ended
+  if (only_measures_ && settings_.duration > 0 && t >= settings_.duration - 1e-9 * std::max(1.0, settings_.duration))
+    settings_.duration = 0;
+  if (measuring_->move()) {
+    ++params_epoch_;
+    if (solver_) solver_->restart();
+  }
 }
+
+void Run::measure_asked(const json& ask) {
+  if (measuring_)
+    if (const auto last = measuring_->end("Stopped")) emit_(*last);
+  measuring_.reset();
+  const json& what = ask.at("measure");
+  // a run that was started to measure ends with its measuring: done, stopped or refused
+  only_measures_ = only_measures_ || (what.is_object() && what.value("alone", false));
+  if (what.is_object() && !what.value("stop", false)) {
+    try {
+      measuring_ = std::make_shared<Measuring>(g_, what, only_measures_ ? settings_.duration : ctx_.t);
+      return;
+    } catch (const std::exception& err) {
+      json no = {{"type", "tune.measured"},
+                 {"id", what.value("id", "")},
+                 {"pid", what.value("pid", "")},
+                 {"error", err.what()}};
+      if (const auto* at = dynamic_cast<const toolkit::LoopError*>(&err)) no["block"] = at->block;
+      emit_(no);
+    }
+  }
+  if (only_measures_) settings_.duration = 0;  // nothing is left for the run to do (measured())
+}
+
+void Run::measure() {
+  if (!measuring_) return;
+  measuring_->sample(ctx_.t, [this](const PortRef& from) {
+    const auto& out = outputs_of(g_.nodes.at(from.first));
+    const auto value = out.find(from.second);
+    const double* number = value == out.end() ? nullptr : std::get_if<double>(&value->second);
+    return number ? *number : std::numeric_limits<double>::quiet_NaN();
+  });
+}
+
+bool Run::measured() const { return only_measures_ && settings_.duration <= 0 && (!measuring_ || measuring_->over()); }
 
 void Run::live() {
   if (settings_.speed > 0 || !settings_.real_time) return;
@@ -812,11 +871,8 @@ void Run::sample_times() {
   if (settings_.solver == "discrete") {  // a Model may be a difference equation; a block with states integrates
     for (const auto& c : continuous_) {
       if (!c.block) continue;
-      const bool own =
-          std::ranges::find(c.block->def.params, "solver", &toolkit::ParamDef::id) != c.block->def.params.end();
       throw GraphError(c.block->id, "the run's solver \"discrete\" doesn't integrate it: choose " +
-                                        toolkit::solve::integrating_text() + " in the run settings" +
-                                        (own ? ", or a solver of its own for the block" : ""));
+                                        toolkit::solve::integrating_text() + " in the run settings");
     }
   }
   if (!continuous_.empty()) solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);
@@ -922,6 +978,8 @@ double Run::next_step(double t, double left) {
     }
     if (left > 0 && h > left) h = left;
   }
+  if (measuring_ && !measuring_->over())
+    h = std::min(h, settings_.dt);  // no solver's long step: its PID moves between two steps
   return to_breakpoint(t, h);
 }
 
@@ -2536,6 +2594,8 @@ void Run::end_recordings() {
 
 void Run::frame(const Samples& samples, std::optional<double> progress) {
   emit_samples(samples);
+  if (measuring_)
+    while (const auto news = measuring_->news()) emit_(*news);
   for (const auto& [node, list] : story_samples_) emit_samples(list);
   story_samples_.clear();
   // what the objects, the domain and the blocks draw, as JSON only when there is any (#258): most flows draw nothing

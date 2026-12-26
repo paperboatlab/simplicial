@@ -115,7 +115,8 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
       expect(n.is_object() && n.contains("id") && n["id"].is_string() && n.contains("type") && n["type"].is_string(),
              "\"flow.nodes\" has a node that is not an object with a text id and type");
     expect(edges.is_array(), "\"flow.edges\" is not a list");
-    start.graph = toolkit::with_replaced(flow, catalog);  // before its params are looked at: by the names they have now
+    // before its params are looked at: by the names they have now, without those their blocks have no more
+    start.graph = toolkit::with_replaced(flow, catalog, &start.misfits);
     expect_params(catalog, part(start.graph, "nodes", json::array()));
   }
   if (psf.contains("run") && psf["run"].is_object()) start.run = psf["run"];

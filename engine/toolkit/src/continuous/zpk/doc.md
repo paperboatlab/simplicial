@@ -45,7 +45,6 @@ The push comes at 0.5 s. The platform swings to 1.35 one second later and settle
 - `realize`: How a system in `s` is computed: integrated, or as a digital filter.
 - `sample_time` (`0` or more): Time between two samples, for `z` and `tustin`. `0` is every clock step.
 - `start`: `zero` starts at rest, `steady` in the steady state of the first input.
-- `solver`: `auto` is the run's solver. Another one integrates this block alone, at the clock step.
 
 ## Block characteristics
 

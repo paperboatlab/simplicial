@@ -247,9 +247,9 @@ endif()
 add_subdirectory(toolkit)
 add_subdirectory(core)
 # The .pbr container and its results kind (paperboat::pbr), the files of a folder opened and put in place beneath it
-# (paperboat::files, which it brings), and the trash (paperboat::trash); nothing in the run needs them. paperboat-devel's
-# libraries, built from paperboat's src/pbr and src/trash at PAPERBOAT_PBR_COMMIT (cmake/pins.cmake; its kinds from
-# paperboat's docs/pbr/kinds, its tests there too);
+# (paperboat::files, which it brings), the trash (paperboat::trash), and whose program a connection to a server is
+# (paperboat::local); nothing in the run needs them. paperboat-devel's libraries, built from paperboat's src/pbr, src/trash
+# and src/local at PAPERBOAT_PBR_COMMIT (cmake/pins.cmake; its kinds from paperboat's docs/pbr/kinds, its tests there too);
 # -DFETCHCONTENT_SOURCE_DIR_PAPERBOAT_SRC=<a paperboat checkout> builds another.
 if(NOT PAPERBOAT_CORE_ONLY)
   # miniz, which that commit's src/pbr declares too: declared here first, so that it comes from the kept copy
@@ -270,6 +270,7 @@ if(NOT PAPERBOAT_CORE_ONLY)
     target_compile_options(paperboat_pbr PRIVATE -Wno-error=shadow)
   endif()
   add_subdirectory(${paperboat_src_SOURCE_DIR}/src/trash ${paperboat_src_BINARY_DIR}-trash)
+  add_subdirectory(${paperboat_src_SOURCE_DIR}/src/local ${paperboat_src_BINARY_DIR}-local)
 endif()
 
 # Apple's libc++ up to the macOS 15 SDK (Xcode 16) still ships <stop_token> and std::jthread as
@@ -300,14 +301,16 @@ if(PAPERBOAT_INSTALL)
   # Shared, the libraries are the runtime's (the binary needs them); their link names and archives are the SDK's.
   set(_pb_installed paperboat_run paperboat_toolkit paperboat_solvers paperboat_warnings)
   if(NOT PAPERBOAT_CORE_ONLY)
-    list(APPEND _pb_installed paperboat_core paperboat_toolkit_host paperboat_files paperboat_pbr paperboat_trash)
+    list(APPEND _pb_installed paperboat_core paperboat_toolkit_host paperboat_files paperboat_pbr paperboat_trash
+         paperboat_local)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # The WebAssembly SDK (paperboat#300): what a station module links besides the run core, and the function
     # that builds one, so paperboat's build image builds a station without the engine's sources.
     list(APPEND _pb_installed paperboat_wasm_options paperboat_station_entry paperboat_toolkit_plugin_module)
     install(FILES cmake/StationModule.cmake cmake/station_module_about.cmake DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
-    install(FILES cmake/station_module/CMakeLists.txt DESTINATION ${PAPERBOAT_CMAKE_DIR}/station_module COMPONENT dev)
+    install(FILES cmake/station_module/CMakeLists.txt cmake/station_module/make_pch.sh cmake/station_module/with_pch.sh
+            DESTINATION ${PAPERBOAT_CMAKE_DIR}/station_module COMPONENT dev)
     # the optional toolkits for modules (paperboat#392): scripts/build_wasm_toolkits.sh builds them against this SDK
     install(FILES cmake/toolkit_module/CMakeLists.txt DESTINATION ${PAPERBOAT_CMAKE_DIR}/toolkit_module COMPONENT dev)
   endif()

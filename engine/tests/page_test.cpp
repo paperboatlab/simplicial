@@ -243,7 +243,7 @@ TEST_CASE("interactive and headless Page runs persist host-reported data sources
         .file = home / name, .bytes = bytes.size(), .sha256 = "sha256:" + pbr::sha256_hex(bytes)};
   };
   const auto result_for = [&](const std::string& path) {
-    const auto spool = home / "cache" / "simplicial" / "runs";
+    const auto spool = home / "cache" / "pbr" / "spool" / "simplicial";
     if (!std::filesystem::is_directory(spool)) return std::filesystem::path();
     for (const auto& entry : std::filesystem::directory_iterator(spool)) {
       if (!entry.path().filename().string().ends_with(".pbr")) continue;
@@ -344,6 +344,10 @@ TEST_CASE(
   // analysis.request: the page's answer
   session.on_message(json({{"type", "analysis.request"}, {"id", "r1"}, {"analysis", "x"}}).dump());
   CHECK(of_type("analysis.result").back()["result"] == "canned");
+  // a page of before tune.request takes it for an analysis it doesn't have
+  session.on_message(json({{"type", "tune.request"}, {"id", "t1"}, {"pid", "p"}}).dump());
+  CHECK(of_type("tune.result").back()["id"] == "t1");
+  CHECK_THAT(of_type("tune.result").back()["error"].get<std::string>(), ContainsSubstring("build it again"));
 
   // graph.run: on the page, live (paced), with the keys held down
   session.on_message(json({{"type", "input"}, {"key", "KeyW"}, {"down", true}}).dump());

@@ -565,11 +565,16 @@ def prepare_unpack_replacement(dest_dir: Path, stage: Path, keep_build: bool) ->
     return None
 
 
-def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
+def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool, own: bool = False) -> dict:
     if not pkg_path.is_file():
         return {"ok": False, "error": f"package file not found: {pkg_path}"}
     if dest_dir.is_symlink():
         return {"ok": False, "error": f"unpack destination is a symbolic link: {dest_dir}"}
+    # A start's own folder replaces only what an unpack made: a station that a person put there stays.
+    empty = dest_dir.is_dir() and next(dest_dir.iterdir(), None) is None
+    if own and dest_dir.exists() and not empty and not (dest_dir / STAMP).is_file():
+        return {"ok": False, "error": f"{dest_dir} wasn't unpacked from a .pst, so it stays as it is: "
+                                      "move it away, or give the package another file name"}
 
     try:
         zf = zipfile.ZipFile(pkg_path, "r")
@@ -644,7 +649,12 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool) -> dict:
                         }
 
             write_module_about(stage, module)
-            (stage / STAMP).write_text(json.dumps({"sha256": digest, "name": name, "version": version}))
+            stamped = {"sha256": digest, "name": name, "version": version}
+            if own:  # what says a start made this folder, and what it put there: an older version's can go (#858)
+                put = {p.relative_to(stage).as_posix(): sha256_file(p) for p in stage.rglob("*") if p.is_file()}
+                put.pop(STAMP, None)
+                stamped["own"] = {"folder": dest_dir.name, "files": put}
+            (stage / STAMP).write_text(json.dumps(stamped))
             # A rebuild of the same version keeps its build cache if the package has no build tree of its own.
             build = dest_dir / "build"
             keep_build = ((before.get("name"), before.get("version")) == (name, version)
@@ -771,6 +781,8 @@ def main():
     unpack_p.add_argument("--dir", type=Path, required=True, help="Target extraction directory")
     unpack_p.add_argument("--verify", action=argparse.BooleanOptionalAction, default=True,
                           help="Verify file and module checksums (default; --no-verify skips it)")
+    unpack_p.add_argument("--own", action="store_true",
+                          help="For a station's start: say in the folder that it was made for one, and replace no other")
 
     module_p = subparsers.add_parser("module")
     module_p.add_argument("--dir", type=Path, required=True, help="Station directory")
@@ -799,7 +811,7 @@ def main():
             print(json.dumps({"ok": False, "error": "missing package file"}))
             sys.exit(1)
         dest_dir = args.dir if args.dir.is_symlink() else args.dir.resolve()
-        res = cmd_unpack(pkg_file.resolve(), dest_dir, args.verify)
+        res = cmd_unpack(pkg_file.resolve(), dest_dir, args.verify, args.own)
     elif args.subcommand == "module":
         res = cmd_module(args.dir.resolve(), args.build, args.out.resolve() if args.out else None)
     elif args.subcommand == "toolkits":

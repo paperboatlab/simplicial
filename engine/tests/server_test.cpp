@@ -24,6 +24,7 @@
 #include <nlohmann/json.hpp>
 
 #include "paperboat/core/server.hpp"
+#include "paperboat/core/station_manager.hpp"
 #include "rig.hpp"
 
 namespace core = paperboat::core;
@@ -252,4 +253,34 @@ TEST_CASE("a closed connection's number is no other's while its thread may still
   page.reset();
   CHECK(::fcntl(ends[0], F_GETFD) == -1);
   ::close(ends[1]);
+}
+
+TEST_CASE("a station that can't take its port leaves the record of the station that runs there") {
+  ix::initNetSystem();
+  static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
+  const int port = 23000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  const auto record = core::StationManager::runtime_record_path(port);
+  // the station that runs there: something listens, and the record is another process's
+  const int taken = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in at{};
+  at.sin_family = AF_INET;
+  at.sin_port = htons(static_cast<uint16_t>(port));
+  at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  REQUIRE(::bind(taken, reinterpret_cast<const sockaddr*>(&at), sizeof at) == 0);
+  REQUIRE(::listen(taken, 1) == 0);
+  core::RunningStation other;
+  other.port = port;
+  other.pid = ::getppid();
+  core::StationManager::register_running_station(other);
+  {
+    core::Server server(station, port);
+    CHECK_FALSE(server.start().empty());
+  }
+  CHECK(std::filesystem::exists(record));
+  ::close(taken);
+  {
+    core::Server server(station, port);
+    REQUIRE(server.start().empty());
+  }
+  CHECK_FALSE(std::filesystem::exists(record));  // its own goes with it
 }

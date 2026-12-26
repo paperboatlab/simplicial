@@ -1,8 +1,8 @@
-// A param's row on a card: the kit's, whose Escape leaves the param as it was.
-import { ParamRow as KitRow } from "@paperboatlab/ui/canvas";
+// The row of a text that decides its block's ports: the kit's ParamRow, taking the text once it is finished.
+import { ParamRow } from "@paperboatlab/ui/canvas";
 import { type ComponentProps, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-type Row = ComponentProps<typeof KitRow>;
+type Row = ComponentProps<typeof ParamRow>;
 
 /** Runs `undo` at an Escape in a field of `box`, before anything else hears that key. The kit closes a floating card on
  *  it from `document`, so the field in it never does, and what is typed there would be taken as the field goes. An
@@ -24,30 +24,6 @@ function useEscape(box: RefObject<HTMLElement | null>, undo: () => void) {
     return () => window.removeEventListener("keydown", hear, true);
   }, [within, box]);
   return { onFocus: () => setWithin(true), onBlur: () => setWithin(false) };
-}
-
-/** The kit's row. A number or a matrix keeps its text until it is finished: Enter, or leaving the field, which a press
- *  outside a floating card does as well. */
-export function ParamRow({ onChange, ...row }: Row) {
-  const box = useRef<HTMLDivElement>(null);
-  const undone = useRef(false);
-  const keeps = !!row.vars && (row.def.type === "number" || row.def.type === "matrix");
-  const field = useEscape(box, () => {
-    undone.current = keeps;
-  });
-  return (
-    <div
-      ref={box}
-      style={{ display: "contents" }}
-      {...field}
-      onFocus={() => {
-        undone.current = false;
-        field.onFocus();
-      }}
-    >
-      <KitRow {...row} onChange={(v) => undone.current || onChange(v)} />
-    </div>
-  );
 }
 
 /** The row of a text that decides its block's ports: Sum's signs, Demux's names, a formula's inputs. It takes the text
@@ -86,7 +62,7 @@ export function PortsRow({ value, onChange, ...row }: Row) {
         if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLElement).blur();
       }}
     >
-      <KitRow {...row} value={text ?? value} onChange={(v) => type(String(v))} />
+      <ParamRow {...row} value={text ?? value} onChange={(v) => type(String(v))} />
     </div>
   );
 }

@@ -2,13 +2,14 @@
 // one card (the kit's, with the second edge behind it), its ports movable like a block's; a frame is a dashed
 // box round its blocks, or one card when collapsed; In and Out are where wires from outside a level come and go.
 import { Icon, Key, NumberField, Switch } from "@paperboatlab/ui";
-import { BlockCard, PortHandle, usePortLayout, WireDragContext } from "@paperboatlab/ui/canvas";
+import { BlockCard, ParamRow, PortHandle, usePortLayout, WireDragContext } from "@paperboatlab/ui/canvas";
 import { NodeResizer, Position, type NodeProps } from "@xyflow/react";
 import { useContext } from "react";
 import { Fragment } from "react";
+import { useBinding, useRound } from "./Binding.tsx";
 import { GroupActions, Lock, Vars } from "./flowContexts.ts";
+import type { ParamValue } from "../protocol.ts";
 import { outOfRange, paramDefOf } from "./pss.ts";
-import { ParamRow } from "./ParamRow.tsx";
 import { GHOST_IN, GHOST_OUT, SEP, STORY_DEF, type BoundaryNode, type GroupNode } from "./groups.ts";
 
 export function GroupBox(props: NodeProps<GroupNode>) {
@@ -56,7 +57,7 @@ function Frame({ id, data, selected }: NodeProps<GroupNode>) {
 }
 
 /** A subsystem or story from outside, or a collapsed frame: one card, its ports movable like a block's. */
-function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
+function Subsystem({ id, data, selected, parentId }: NodeProps<GroupNode>) {
   const { update, ungroup, enter, stateOf, mask, locate } = useContext(GroupActions);
   const lock = useContext(Lock);
   const vars = useContext(Vars);
@@ -73,6 +74,20 @@ function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
     name: (p) => data.ports?.names?.[p.id] ?? p.id.replace(SEP, "."),
   });
   const wiring = !!useContext(WireDragContext);
+  const maskOf = (name: string) => data.mask?.find((m) => m.name === name);
+  const valueOf = (name: string) => data.values?.[name] ?? maskOf(name)?.value;
+  const setValue = (name: string, v: ParamValue) => update(id, { values: { ...data.values, [name]: v } });
+  // A bound parameter's chip, as on a block's card: a click shows the binding (Show it, or Unbind).
+  const { binding, onBound, comesTo } = useBinding({
+    defs: data.mask?.map(paramDefOf) ?? [],
+    valueOf,
+    set: setValue,
+    lock,
+    parent: parentId,
+    round: useRound(),
+    label: (name) => maskOf(name)?.label || name,
+    formulaOf: (name) => maskOf(name)?.expr,
+  });
   const empty = inputs.length + outputs.length === 0;
   return (
     <BlockCard
@@ -157,6 +172,7 @@ function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
           </span>
         </>
       }
+      under={binding || undefined}
       ports={{
         top: ports.top,
         bottom: ports.bottom,
@@ -194,7 +210,7 @@ function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
         (story || !!data.mask?.length) && (
           <>
             {data.mask?.map((m, i) => {
-              const value = data.values?.[m.name] ?? m.value;
+              const value = valueOf(m.name) ?? m.value;
               const range = outOfRange(m, value);
               const heading = m.group && m.group !== data.mask![i - 1]?.group;
               return (
@@ -205,8 +221,10 @@ function Subsystem({ id, data, selected }: NodeProps<GroupNode>) {
                     label={m.label || m.name}
                     value={value}
                     disabled={!!lock}
+                    computed={comesTo(value)}
                     vars={vars.hints}
-                    onChange={(v) => update(id, { values: { ...data.values, [m.name]: v } })}
+                    onChange={(v) => setValue(m.name, v)}
+                    onBound={() => onBound(m.name)}
                   />
                   {range && (
                     <p className="param-range" role="alert">
