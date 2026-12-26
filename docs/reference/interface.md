@@ -1,5 +1,5 @@
 ---
-help: ["simplicial.page.start#start", "simplicial.panel.pages#pages", "simplicial.panel.station#station", "simplicial.panel.flow#flow", "simplicial.panel.board#board", "simplicial.panel.variables#variables", "simplicial.panel.run-controls#run-controls", "simplicial.panel.example-banner#example-banner", "simplicial.panel.needs#what-a-subsystem-needs", "simplicial.dialog.search#search-ctrl-k", "simplicial.dialog.settings#settings", "simplicial.dialog.about#about-simplicial", "simplicial.dialog.console#console", "simplicial.dialog.choose-station#choose-a-station", "simplicial.dialog.toolkits#toolkits", "simplicial.dialog.run-settings#run-settings", "simplicial.dialog.block-library#block-library", "simplicial.dialog.mask#parameters-of-a-subsystem", "simplicial.dialog.open#open-a-flow-or-a-station", "simplicial.dialog.open-from-hub#open-from-a-hub", "simplicial.dialog.save-to-hub#save-in-a-hub", "simplicial.dialog.open-subsystem#place-a-subsystem-file", "simplicial.dialog.find-station#find-the-station", "simplicial.dialog.open-folder#type-a-path", "simplicial.dialog.open-file#type-a-path", "simplicial.dialog.choose-folder#type-a-path", "simplicial.dialog.copy-example#copy-an-example", "simplicial.dialog.example-offer#install-an-example", "simplicial.dialog.make-package#make-a-package", "simplicial.dialog.app-switcher#switch-app", "simplicial.dialog.unsaved#save-changes", "simplicial.dialog.flow-station#a-flow-and-its-station", "simplicial.dialog.review#changes-that-dont-fit", "simplicial.dialog.server-gone#simplicial-stopped"]
+help: ["simplicial.page.start#start", "simplicial.panel.pages#pages", "simplicial.panel.station#station", "simplicial.panel.flow#flow", "simplicial.panel.board#board", "simplicial.panel.variables#variables", "simplicial.panel.run-controls#run-controls", "simplicial.panel.example-banner#example-banner", "simplicial.panel.needs#what-a-subsystem-needs", "simplicial.dialog.search#search-ctrl-k", "simplicial.dialog.settings#settings", "simplicial.dialog.about#about-simplicial", "simplicial.dialog.console#console", "simplicial.dialog.choose-station#choose-a-station", "simplicial.dialog.toolkits#toolkits", "simplicial.dialog.run-settings#run-settings", "simplicial.dialog.block-library#block-library", "simplicial.dialog.mask#parameters-of-a-subsystem", "simplicial.dialog.tune#tune-a-pid", "simplicial.dialog.open#open-a-flow-or-a-station", "simplicial.dialog.open-from-hub#open-from-a-hub", "simplicial.dialog.save-to-hub#save-in-a-hub", "simplicial.dialog.open-subsystem#place-a-subsystem-file", "simplicial.dialog.find-station#find-the-station", "simplicial.dialog.open-folder#type-a-path", "simplicial.dialog.open-file#type-a-path", "simplicial.dialog.choose-folder#type-a-path", "simplicial.dialog.copy-example#copy-an-example", "simplicial.dialog.example-offer#install-an-example", "simplicial.dialog.make-package#make-a-package", "simplicial.dialog.app-switcher#switch-app", "simplicial.dialog.unsaved#save-changes", "simplicial.dialog.flow-station#a-flow-and-its-station", "simplicial.dialog.review#changes-that-dont-fit", "simplicial.dialog.server-gone#simplicial-stopped"]
 ---
 
 # Interface
@@ -281,6 +281,24 @@ Here you decide which params of the blocks inside a subsystem or a story appear 
 
 Task: [[guides/write/save-a-subsystem|Reuse a subsystem]].
 
+## Tune a PID
+
+Finds the gains of a [[reference/blocks/continuous/pid|PID]] by how fast and how calm its loop should be. **Tune** opens it, in the bar over the PID you picked and on its card, and so does **Tune a PID** in {kbd}`Ctrl K`. You can move and zoom the canvas while it is open. Nothing changes in the flow until **Apply**.
+
+| Part | What it does |
+| --- | --- |
+| **Plant** | What the PID drives, read from the blocks in its loop |
+| The two plots | What is measured and what the PID gives, with the gains it has (**now**) and with the new ones (**tuned**): first the target jumps, then a load comes |
+| **PI**, **PID** | Without or with the derivative |
+| **Speed** | How soon the loop gets to its target |
+| **Damping** | How little it goes past the target. More of it also copes better with a plant that isn't quite the one here |
+| **Apply** | Writes the new gains into the PID. A gain that is a variable changes the variable, and the window says so before. {kbd}`Ctrl Z` takes it back |
+| **Measure** | When the plant can't be read, because a block in the loop isn't linear or the loop goes through hardware: the PID moves its output a little up and down during a run, within its limits, and Tune goes on with the plant it finds. When no run goes, it starts one, which ends after that |
+| **Push** | How far the PID moves its output for that |
+| **Stop** | Ends the measuring. The PID goes on with the gains it has |
+
+A PID with its gains on wires (**External gains**) has nothing to apply: the window shows the answer and says where the gains come from.
+
 ## What a subsystem needs
 
 A card over the Flow after you placed a subsystem whose toolkits you don't have, or have in another version. It lists them with the blocks that need them.
@@ -411,7 +429,7 @@ The dialog makes one file of several, for others to install. Choose the files in
 
 ## Save changes?
 
-This question comes before a changed flow is closed or replaced. **Save** writes it first, **Don't save** drops the changes, and **Cancel** goes back to the flow.
+This question comes before a changed flow is closed or replaced. **Save** writes it first, **Don't save** drops the changes, and **Cancel** goes back to the flow. Closing the window doesn't ask: see [[guides/organise/open-and-save#get-back-what-you-didn-t-save|Get back what you didn't save]].
 
 ## A flow and its station
 

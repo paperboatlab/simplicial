@@ -36,6 +36,13 @@ export const PANES: Record<Mode, Pane[]> = { navigator: ["r"], commander: ["bd",
 export const NO_STATION = "This station has no Station page";
 const NOTHING = "Select blocks on the Flow first";
 export const RUNNING = "A run is in progress";
+/** Why Undo and Redo do nothing, "" when they work: they know the Flow's changes only, so they wait for it to be in
+ *  view. */
+export const undoWaits = ({ flowInView, mode, page }: Pick<View, "flowInView" | "mode" | "page">) => {
+  if (flowInView) return "";
+  const why = "Undo takes back changes on the Flow. Show it first.";
+  return mode === "navigator" && page === "station" ? `${why} What you change on a station can't be undone.` : why;
+};
 
 /** What is done to the picked blocks: by key and in the dialog over them, and by name in Ctrl K. */
 export type BlockAct = "comment" | "bypass" | "subsystem" | "frame";
@@ -46,6 +53,8 @@ export type View = {
   /** The station has a Station page (hello.station.visible). */
   station: boolean;
   hidden: (p: Pane) => boolean;
+  /** The Flow is on the screen: not behind another page, nor folded away. */
+  flowInView: boolean;
   /** Focus mode is on (the kit's useFocusMode): every drawer of every view mode collapsed. */
   focus: boolean;
   console: boolean;
@@ -67,6 +76,8 @@ export type View = {
     paste: boolean;
     arrange: boolean;
     picked: boolean;
+    /** The one PID that is picked, or the only one of the flow: Tune is for it. */
+    pid?: string;
     /** What can be done to the picked blocks (FlowControls.can); absent without a canvas. */
     can?: Record<BlockAct, boolean>;
   };
@@ -120,6 +131,8 @@ export type Do = {
   /** Place a subsystem file (.pss) on the Flow (#235). */
   placePss: () => void;
   block: (act: BlockAct) => void;
+  /** The Tune window, for View.flow.pid. */
+  tune: () => void;
 };
 
 /**
@@ -173,8 +186,10 @@ export function registry(v: View, a: Do): Command[] {
   });
   const undoes = (what: "undo" | "redo", label: string, shortcut: string, run: () => void): Command => {
     const flows = edit(`edit.${what}`, label, "undo", shortcut, v.flow[what], `Nothing to ${what}`, run);
-    if (!v.files) return flows;
-    return { ...flows, label: v.files[what] || label, enabled: !!v.files[what], why: `Nothing to ${what} in Files` };
+    if (v.files)
+      return { ...flows, label: v.files[what] || label, enabled: !!v.files[what], why: `Nothing to ${what} in Files` };
+    const waits = undoWaits(v);
+    return waits ? { ...flows, enabled: false, why: waits } : flows;
   };
   const drawer = (p: Pane, label: string, shortcut?: string, chord?: Command["chord"]): Command => ({
     id: `view.${p}`,
@@ -230,6 +245,17 @@ export function registry(v: View, a: Do): Command[] {
       block("bypass", "Bypass", NOTHING, "Ctrl Shift Y"),
       block("subsystem", "Subsystem", "Pick blocks or groups in the same place (not some in a frame)"),
       block("frame", "Frame", "A frame goes round blocks on one level, not round groups"),
+      // it changes nothing by itself, so a run doesn't stop it
+      {
+        id: "block.tune",
+        label: "Tune a PID",
+        menu: "keys",
+        group: "block",
+        on: ["block"],
+        enabled: !!v.flow.pid,
+        why: "Pick one PID on the Flow first",
+        run: a.tune,
+      },
 
       ...MODES.map(
         (m): Command => ({
@@ -408,7 +434,7 @@ export function registry(v: View, a: Do): Command[] {
         run: a.runtimes,
       },
 
-      // F1 is the window's own key (docs.ts f1Key): the page of the panel or dialog with the focus, else the docs
+      // F1 is the window's own key (docs.ts f1Key): the page of the panel or dialog with the focus, else the docs window
       { id: "help.docs", label: "Docs", menu: "help", group: "docs", shortcut: "F1", keyDoes: F1_DOES, run: a.docs },
       {
         id: "help.keys",

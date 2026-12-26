@@ -1,6 +1,8 @@
-// StationManager, packing a station into a .pbpkg and unpacking one.
+// StationManager, packing a station into a .pbpkg and unpacking one, and removing the older versions unpacked.
 
 #include "common.hpp"
+
+#include "paperboat/toolkit/module_cache.hpp"  // sha256_hex
 
 namespace paperboat::core {
 
@@ -13,6 +15,59 @@ std::string packer_failure(const std::string& what, const ProcessResult& r) {
   const json said = json::parse(r.stdout_text, nullptr, false);
   if (said.is_object() && said.contains("error") && said["error"].is_string()) return said["error"].get<std::string>();
   return what + output_of(r);
+}
+
+// Whether `dir` is as the start that unpacked it left it (package_station.py, --own): its stamp says this very folder was
+// made for a start, so a copy or a renamed one is not, and it holds every file put there, unchanged and writable, and
+// nothing else but what running the station makes: Python's caches and the module's build folder.
+bool as_unpacked(const fs::path& dir) {
+  constexpr std::string_view kStamp = ".pst-stamp.json";
+  std::error_code ec;
+  if (!fs::is_regular_file(fs::symlink_status(dir / kStamp, ec))) return false;
+  std::ifstream stamp(dir / kStamp, std::ios::binary);
+  const json doc = json::parse(stamp, nullptr, /*allow_exceptions=*/false);
+  const json own = doc.is_object() ? doc.value("own", json()) : json();
+  if (!own.is_object() || own.value("folder", json()) != dir.filename().string()) return false;
+  const json files = own.value("files", json());
+  if (!files.is_object()) return false;
+  std::size_t found = 0;
+  for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+    const fs::file_status status = it->symlink_status(ec);
+    const std::string rel = it->path().lexically_relative(dir).generic_string();
+    // one made read-only is one a person keeps (an unpack over it is refused too)
+    const bool writable = (status.permissions() & fs::perms::owner_write) != fs::perms::none;
+    if (fs::is_directory(status)) {
+      if (it->path().filename() == "__pycache__" || rel == "build-wasm") it.disable_recursion_pending();
+      else if (!writable) return false;
+      continue;
+    }
+    if (rel == kStamp) continue;
+    if (!fs::is_regular_file(status) || !writable || !files.contains(rel)) return false;
+    std::ifstream in(it->path(), std::ios::binary);
+    if (!in) return false;
+    const std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (files[rel] != toolkit::sha256_hex(data)) return false;
+    ++found;
+  }
+  return !ec && found == files.size();
+}
+
+// Whether a station runs from `dir` or is starting from it, or any process works in it or names it: one that another
+// program started, with records of its own or none.
+bool in_use(const fs::path& dir) {
+  std::error_code ec;
+  const fs::path real = fs::weakly_canonical(dir, ec);
+  const auto within = [&](const fs::path& path) {
+    std::error_code each;
+    if (path.empty()) return false;
+    const fs::path rel = fs::weakly_canonical(path, each).lexically_relative(real);
+    return !rel.empty() && *rel.begin() != "..";
+  };
+  return std::ranges::any_of(StationManager::list_running_stations(),
+                             [&](const RunningStation& r) { return within(r.station_dir) || within(r.cwd); }) ||
+         std::ranges::any_of(StationManager::list_starting_stations(),
+                             [&](const StartingStation& s) { return s.state != "failed" && within(s.dir); }) ||
+         ProcessRunner::any_uses(dir);
 }
 
 }  // namespace
@@ -94,7 +149,7 @@ std::string StationManager::unpacked_digest(const fs::path& dir) {
 }
 
 UnpackResult StationManager::unpack_station(const fs::path& archive_in, const fs::path& dest_dir, bool verify,
-                                            const PackProgress& progress) {
+                                            const PackProgress& progress, bool own) {
   UnpackResult res;
   const fs::path archive_path = fs::absolute(archive_in);  // the packer runs in the repo root
   if (!fs::is_regular_file(archive_path)) {
@@ -115,6 +170,7 @@ UnpackResult StationManager::unpack_station(const fs::path& archive_in, const fs
   std::vector<std::string> args = {py_env.python_bin.string(), script.string(), "unpack",           "--pkg",
                                    archive_path.string(),      "--dir",         target_dir.string()};
   if (verify) args.push_back("--verify");
+  if (own) args.push_back("--own");
 
   auto unpack_proc = run_packer(args, repo_root, py_env.env, progress);
   if (!unpack_proc.ok()) {
@@ -155,6 +211,36 @@ UnpackResult StationManager::unpack_station(const fs::path& archive_in, const fs
   }
 
   return res;
+}
+
+std::vector<fs::path> StationManager::remove_older_versions(const fs::path& newest) {
+  std::vector<fs::path> removed;
+  const StationManifest now = load_manifest(newest);
+  if (now.name.empty()) return removed;
+  std::vector<fs::path> older;
+  std::error_code ec;
+  for (fs::directory_iterator it(user_stations_dir(), ec), end; !ec && it != end; it.increment(ec)) {
+    if (it->is_symlink(ec) || !it->is_directory(ec) || it->path().filename().string().starts_with(".")) continue;
+    const StationManifest was = load_manifest(it->path());
+    if (was.name == now.name && hubs::newer(now.version, was.version)) older.push_back(it->path());
+  }
+  std::ranges::sort(older);
+  for (const fs::path& dir : older) {
+    // a start of its .pst has this lock while it unpacks and reads it (#655): the folder stays with it
+    const RuntimeLock lock("unpack-" + dir.filename().string() + ".lock", std::chrono::seconds(0));
+    if (!lock.held() || !as_unpacked(dir) || in_use(dir)) continue;
+    const fs::path cache = examples::build_dir(dir).parent_path();  // its native build, named by the folder's path
+    // renamed first: never half a station under its name; what a kill leaves, the next unpack of that name clears
+    const fs::path gone =
+        dir.parent_path() / ("." + dir.filename().string() + ".old-" + std::to_string(platform::current_pid()));
+    fs::rename(dir, gone, ec);
+    if (ec) continue;
+    fs::remove(gone / "station.toml", ec);  // no station, however far the rest gets
+    fs::remove_all(gone, ec);
+    fs::remove_all(cache, ec);
+    removed.push_back(dir);
+  }
+  return removed;
 }
 
 }  // namespace paperboat::core

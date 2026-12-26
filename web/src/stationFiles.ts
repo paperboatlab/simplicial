@@ -1,7 +1,7 @@
 // The files a station's meshes are in, over its WebSocket, a piece at a time (protocol/README.md, Files): the only way
 // to them that a guest of a shared hub has too. One reader for each connection, so a station that starts again has its
 // files read again.
-import { MESH_LIMITS, meshFiles, type MeshFiles } from "@paperboatlab/ui/stage";
+import { checkMeshSize, meshFiles, type MeshFiles } from "@paperboatlab/ui/stage";
 import type { ClientMsg, ServerMsg } from "./protocol.ts";
 
 type FileMsg = Extract<ServerMsg, { type: "file" }>;
@@ -15,7 +15,8 @@ export function filePiece(data: ArrayBuffer): FilePiece {
 }
 
 export type StationFiles = {
-  /** A file whole, by its name in the station's folder. Fails with why the page can't have it, to follow "can't be opened: ". */
+  /** A file whole, by its name in the station's folder. Fails with why the page can't have it, to follow "can't be opened: ", or
+   *  with the kit's own words for one that is too large. */
   bring: (name: string) => Promise<Blob>;
   /** The station's answer. */
   heard: (piece: FilePiece) => void;
@@ -42,8 +43,7 @@ export function stationFiles(send: (m: ClientMsg) => void, answers: boolean): St
     do {
       const { error, size = 0, bytes } = await ask(name, at);
       if (error !== undefined) throw new Error(error);
-      if (size > MESH_LIMITS.bytes)
-        throw new Error(`it is ${Math.ceil(size / 1e6)} MB, and the limit is ${MESH_LIMITS.bytes / 1e6} MB`);
+      checkMeshSize(name, size);
       first ??= size;
       if (size !== first || (!bytes?.length && at < size)) throw new Error("it was written while it was read");
       if (bytes) pieces.push(bytes);

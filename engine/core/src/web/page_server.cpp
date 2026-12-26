@@ -189,6 +189,10 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   std::atomic<bool> launched = launch.empty();
   const fs::path root = fs::weakly_canonical(dir, ec);
   ix::HttpServer server(port, host);
+  // on another address (--host) it is meant to be reached: any program is answered there
+  const auto refused = [port, asks = from_here(host)](ix::ConnectionState& conn) {
+    return asks ? not_ours(conn, port) : std::string();
+  };
   // Julix's variables (server/share.ts) without a station: Julix finds this server by its record, as it finds a
   // station, and sends `variables.set` with its `source` on a WebSocket; the page reads them here
   // (/__paperboat/variables.remote) and hands them to its station, a later one too.
@@ -202,6 +206,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
                                                  json{{"source", live.label}, {"variables", live.merged}}.dump());
                                 }}};
   for (auto& route : hub_routes()) routes.push_back(std::move(route));
+  routes.push_back(pbr_route(port));
   routes.insert(routes.end(), {{"/__paperboat/stations", Match::exact, Guard::page, station_list, false},
                                {"/__paperboat/status", Match::exact, Guard::page, station_status, false},
                                {kToolkits, Match::exact, Guard::page, toolkit_list, true},
@@ -209,6 +214,8 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   server.setOnClientMessageCallback(
       guarded_ws([&](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
         const std::string& id = conn->getId();
+        if (msg->type == ix::WebSocketMessageType::Open)
+          if (const std::string no = refused(*conn); !no.empty()) return ws.close(4403, no);
         // Julix comes to the record's path; anything else is a page taking this server for its station: it isn't one, and
         // the close lets the page say so (Choose a station)
         if (msg->type == ix::WebSocketMessageType::Open && msg->openInfo.uri != kSharePath)
@@ -228,11 +235,17 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
             live.set(id, m.value("variables", json::array()), m["source"].get<std::string>());
         }
       }));
-  server.setOnConnectionCallback(guarded_http([&root, &routes, &launch, &launched](
+  server.setOnConnectionCallback(guarded_http([&root, &routes, &launch, &launched, &refused](
                                                   const ix::HttpRequestPtr& request,
                                                   const std::shared_ptr<ix::ConnectionState>& conn) {
+    if (std::string no = refused(*conn); !no.empty()) return respond(403, "text/plain", std::move(no));
     const GatewayContext gateway = gateway_context(request, conn->getRemoteIp());
-    if (gateway.rejected) return refuse(403, say("simplicial.msg.not-here"));
+    if (gateway.rejected) {
+      auto no = refuse(403, say("simplicial.msg.not-here"));
+      // this server goes by each person's right: the share that reads it here never starts it again for a change
+      no->headers["X-Paperboat-Rights"] = "1";
+      return no;
+    }
     std::string path = decode(request->uri.substr(0, request->uri.find('?')));
     // Loopback revocation endpoint for Paperboat's shared-hub gateway (paperboat#724).
     if (path == "/_paperboat/revoke") {
@@ -259,7 +272,11 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     fs::path file = fs::weakly_canonical(root / (path.size() > 1 ? path.substr(1) : "index.html"), e);
     const auto inside = file.lexically_relative(root);
     if (e || inside.empty() || *inside.begin() == "..") return refuse(404, say("simplicial.msg.not-found"));
-    if (!fs::is_regular_file(file)) file = root / "index.html";  // the app's own routes
+    if (!fs::is_regular_file(file)) {
+      // the docs beside the page (web/dist/docs) are files: a missing one is missing, not a route of the app's
+      if (*inside.begin() == "docs") return refuse(404, say("simplicial.msg.not-found"));
+      file = root / "index.html";  // the app's own routes
+    }
     std::ifstream in(file, std::ios::binary);
     if (!in) return refuse(404, say("simplicial.msg.not-found"));
     std::stringstream body;
@@ -285,6 +302,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     }
     return respond(200, content_type(file), text);
   }));
+  server.setCloseOnExec();  // no command keeps the port taken (serve.cpp)
   if (auto [ok, error] = server.listen(); !ok) {
     std::cerr << "error: cannot serve the web app on port " << port << ": " << error << '\n';
     return 1;

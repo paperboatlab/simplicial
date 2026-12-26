@@ -38,7 +38,7 @@ dx = -5
 [[mark]]
 kind = "number"
 n = 3
-on = { text = "New blank flow Ctrl N" }
+on = { text = "New flow Ctrl N" }
 place = "left"
 dx = -5
 

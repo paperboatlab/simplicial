@@ -3,7 +3,7 @@
 # provides only its descriptor, starters and own templates (GUIDELINES §6).
 
 # paperboat_run, the run core (#255): the station, the graph compiler, the cache, the run loop and its
-# executors, analyses. It builds for wasm32-wasip1 as well as natively, so it never touches a socket, a
+# executors, analyses, a PID's tuning. It builds for wasm32-wasip1 as well as natively, so it never touches a socket, a
 # process or a plugin; it reports through Emit. Everything else here is the native host, paperboat_core.
 add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
   src/station.cpp
@@ -12,6 +12,8 @@ add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
   src/run.cpp
   src/executors.cpp
   src/analysis.cpp
+  src/tuning.cpp
+  src/measuring.cpp
   src/sample.cpp
   src/system.cpp
   src/flow_file.cpp
@@ -57,6 +59,7 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/web/hub_routes.cpp
   src/web/live_flow.cpp
   src/web/package_routes.cpp
+  src/web/pbr_routes.cpp
   src/web/station_routes.cpp
   src/web/trash_routes.cpp
   src/web/workspace_routes.cpp
@@ -95,7 +98,8 @@ target_compile_definitions(paperboat_core PRIVATE PAPERBOAT_VERSION="${PAPERBOAT
 set_target_properties(paperboat_core PROPERTIES EXPORT_NAME core)
 target_link_libraries(paperboat_core
   PUBLIC paperboat::run paperboat::toolkit_host nlohmann_json::nlohmann_json
-  PRIVATE ixwebsocket $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_pbr paperboat_trash paperboat_warnings)
+  PRIVATE ixwebsocket $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_pbr paperboat_trash paperboat_local
+          paperboat_warnings)
 if(WIN32)
   target_link_libraries(paperboat_core PRIVATE ws2_32 iphlpapi)  # port checks in station_manager
 endif()

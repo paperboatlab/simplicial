@@ -45,9 +45,14 @@ A flow opens together with its station. When the window has another station, or 
 
 ## Get back what you didn't save
 
-Before a changed flow closes, Simplicial asks: **Save**, **Don't save** or **Cancel**.
+Before a flow with unsaved changes is closed or replaced from inside the window, Simplicial asks: **Save**, **Don't save** or **Cancel**. It asks when you:
 
-If the window closed without asking, after a crash or a power cut for example, your changes are kept all the same. Open the folder again, and the window asks *Restore your last session?* with the name of the flow. **Restore** brings the changes back, unsaved, so that you can look at them first. **Discard** drops them, and **Not now** asks again next time. They wait for up to 90 days.
+- choose {menu}`File > New flow`, {menu}`File > Close file` or {menu}`File > Close folder`
+- open another flow, folder or hub
+- go to another station
+- sign out of a shared hub, or let the Launcher take the window to another hub
+
+Closing the window doesn't ask, and neither does quitting the Launcher. Your changes are kept, as they are after a crash or a power cut. Open the folder again, and the window asks *Restore your last session?* with the name of the flow. **Restore** brings the changes back, unsaved, so that you can look at them first. **Discard** drops them, and **Not now** asks again next time. They wait for up to 90 days.
 
 ## Troubleshooting
 

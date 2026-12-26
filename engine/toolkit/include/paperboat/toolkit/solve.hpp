@@ -26,13 +26,10 @@
 #include <functional>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
-
-namespace paperboat::toolkit {
-struct ParamDef;  // block.hpp; the helper's definition is toolkit-only (solve_param.cpp)
-}  // namespace paperboat::toolkit
 
 namespace paperboat::toolkit::solve {
 
@@ -63,6 +60,14 @@ struct Defaults {
 };
 void set_defaults(Defaults defaults);
 const Defaults& defaults();
+
+// What a solver throws when it gives up because the equations, or the state itself, stopped being finite numbers: a run
+// says which block or object it was. `nan`: what gave out was no number at all (a root of a negative number), rather
+// than one past every number.
+struct NotFinite : std::runtime_error {
+  explicit NotFinite(const std::string& what, bool no_number = false) : std::runtime_error(what), nan(no_number) {}
+  bool nan;
+};
 
 class Solver {
  public:
@@ -140,9 +145,5 @@ void step(std::string_view solver, std::array<double, N>& x, double t, double dt
 // The solvers that integrate x' = f(t, x): names() without "discrete", and in words ("rk4, rk45, …").
 std::vector<std::string> integrating();
 std::string integrating_text();
-
-// An enum param or prop `solver` (choose one in the UI): "auto" (the run's) or one of integrating().
-// Defined in the toolkit (solve_param.cpp), not in paperboat::solvers.
-ParamDef param(std::string fallback = "auto");
 
 }  // namespace paperboat::toolkit::solve

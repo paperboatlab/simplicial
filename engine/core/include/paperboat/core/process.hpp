@@ -73,6 +73,10 @@ class ProcessRunner {
   // Read process command line from /proc/<pid>/cmdline.
   static std::string read_cmdline(int pid);
 
+  // Whether a process of this computer's (one this user may look at) works in `folder`, or names it or a file in it on
+  // its command line. False on Windows, which moves no folder that a process works in.
+  static bool any_uses(const std::filesystem::path& folder);
+
   // A command line's own child: run_stream without a process group of its own, so it can ask on the terminal and
   // Ctrl-C ends both. Nothing is forwarded or killed; returns when the child has ended and its output is closed.
   static int run_attached(const std::vector<std::string>& args, const std::filesystem::path& cwd = {},

@@ -28,8 +28,10 @@
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/series_file.hpp"
 #include "mesh_files.hpp"
+#include "web/page_server.hpp"
 
 #include <paperboat/toolkit/installer.hpp>
+#include <paperboat/toolkit/output.hpp>
 #include <paperboat/toolkit/platform.hpp>
 #include <paperboat/toolkit/variables.hpp>
 #include <paperboat/toolkit/wasm_plugin.hpp>
@@ -84,6 +86,11 @@ struct Claimed {
   ~Claimed() { runs.release(run); }
 };
 
+// The answer to a tune.measure that no run gives.
+json not_measured(const json& asked, const std::string& why) {
+  return {{"type", "tune.measured"}, {"id", asked.value("id", "")}, {"pid", asked.value("pid", "")}, {"error", why}};
+}
+
 // set_schema_keys's: read on every emit, so a flag first and the map only when one was given
 std::atomic<bool> g_schema_keys_set{false};
 std::mutex g_schema_keys_mutex;
@@ -122,6 +129,11 @@ bool shared_station() { return std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr
 std::filesystem::path shared_hub() {
   std::error_code ec;
   return shared_station() ? std::filesystem::current_path(ec) : std::filesystem::path();
+}
+// What a block's output_file asks on a shared station: it writes only where the hub's people may save.
+void save_as_guests_do(const std::filesystem::path& file) {
+  if (!web::guest_file_allowed(web::shared_folder(), file))
+    throw std::runtime_error("a shared hub does not save there; choose another folder of the hub");
 }
 // What this shared station's people may be told the host has. Asked for by the first who needs it, and again when a
 // package came or went (`again`); nobody waits for that one.
@@ -239,6 +251,8 @@ struct Session::State {
   std::filesystem::path folder = hub;  // the folder the page has open (`workspace`), "" for none: read by opened()
   std::optional<json> tuned;  // the list the UI sent during a run (#75), until the run takes it
   std::optional<double> speed;  // the speed the UI asked for during a run (run.speed, #219), until the run takes it
+  std::optional<json> measure;  // a tune.measure, or for tune.stop null or {stop}, until the run takes it
+  json measuring = json::object();  // the tune.measure that the run has no answer to yet: its id and pid
   std::shared_ptr<RunResults> results;  // the run's results (simplicial#465), told when something live feeds it
   int runs = 0;
   std::string next_run_id() { return member.runs ? member.runs->next_run() : "run-" + std::to_string(runs + 1); }
@@ -680,12 +694,14 @@ Session::~Session() = default;
 struct Session::State::Messages {
   State& state;
   void graph_run(const json& msg);
+  void unstarted(const json& run, const std::string& why);
   void station_set(const json& msg);
   void variables_set(const json& msg);
   void analysis_request(const json& msg);
   void workspace(const json& msg);
   void run_cancel(const json& msg);
   void run_speed(const json& msg);
+  void tune_measure(const json& msg);
   void input(const json& msg);
   void station_restart(const json& msg);
   void toolkit_change(const json& msg);
@@ -696,21 +712,30 @@ struct Session::State::Messages {
   void file_get(const json& msg);
 };
 
+// A run that is asked to measure and doesn't start says why, however it is left: a window waits for that answer.
+void Session::State::Messages::unstarted(const json& run, const std::string& why) {
+  if (const auto asked = run.find("measure"); asked != run.end() && asked->is_object())
+    state.emit(not_measured(*asked, why));
+}
+
 // A message that isn't what it says (a field of the wrong type) is refused, never fatal: an exception
 // that leaves this callback ends the station.
-void Session::State::Messages::graph_run(const json& msg) {
+void Session::State::Messages::graph_run(const json& msg) try {
   auto& s = state;
   const std::string type = msg.value("type", "");
   const bool shared = shared_station();
-  if (shared && s.live_run != 0) return;  // the existing Run control is now Stop
+  if (shared && s.live_run != 0) return unstarted(msg, "A run is in progress");  // the Run control is now Stop
   // Others watch the run of a saved flow that its page shows; such a flow has one run at a time.
   const std::string flow = msg.value("flow_file", "");
   const bool watched = s.member.runs && !flow.empty() && s.shown == flow;
-  if (watched && s.member.runs->busy(flow, s.member.connection)) return;  // it has one, somebody else's
+  const std::string theirs = "Somebody else is running this flow";
+  if (watched && s.member.runs->busy(flow, s.member.connection)) return unstarted(msg, theirs);
   if (!s.info.missing_imports.empty()) {
     std::string missing;
     for (const auto& m : s.info.missing_imports) missing += (missing.empty() ? "" : ", ") + m;
-    s.log(say("simplicial.msg.missing-toolkits", {{"toolkits", missing}}));
+    const Said lacking = say("simplicial.msg.missing-toolkits", {{"toolkits", missing}});
+    s.log(lacking);
+    unstarted(msg, lacking.what());
     s.emit({{"type", "run.finished"}, {"run", s.next_run_id()}, {"status", "failed"}});
     return;
   }
@@ -724,6 +749,7 @@ void Session::State::Messages::graph_run(const json& msg) {
     s.pressed.clear();  // presses from before this run don't count
     s.tuned.reset();  // nor changes to the variables from before it
     s.speed.reset();  // nor a speed asked of an earlier run
+    s.measure.reset();
   }
   run_variables = s.with_live(run_variables);  // the run takes Julix's values as they are now
   const std::string id = s.next_run_id();
@@ -732,6 +758,7 @@ void Session::State::Messages::graph_run(const json& msg) {
     std::optional<json> tuned;
     {
       std::lock_guard lock(s.mutex);
+      if (const auto ask = std::exchange(s.measure, std::nullopt)) return json{{"measure", *ask}};
       tuned = std::exchange(s.tuned, std::nullopt);
     }
     if (tuned) tuned = s.with_live(*tuned);
@@ -777,7 +804,7 @@ void Session::State::Messages::graph_run(const json& msg) {
                                       }};
     if (!s.member.runs->claim(flow, id, s.member.connection, stopper, std::move(controls))) {
       s.live_run.set(0);  // somebody else's got there first: this connection has no run
-      return;
+      return unstarted(msg, theirs);
     }
     claimed = std::make_unique<Claimed>(*s.member.runs, id);
   }
@@ -841,6 +868,12 @@ void Session::State::Messages::graph_run(const json& msg) {
     s.results = run_results;
     s.shown_run = {};  // the page shows this one now
     if (run_results && !s.keys.empty()) run_results->key_held();  // still down from before
+    if (msg.contains("measure")) {  // a run to measure a PID's plant: the swing comes where it would have ended
+      s.measuring = msg.at("measure");
+      s.measure = s.measuring;
+      (*s.measure)["alone"] = true;
+      if (run_results) run_results->live_input();  // and it isn't the flow's own
+    }
   }
   const json by = s.member.runs ? s.member.runs->who(s.member.connection) : json();
   auto turn = shared ? std::make_unique<SharedTurn>(by) : nullptr;
@@ -860,6 +893,14 @@ void Session::State::Messages::graph_run(const json& msg) {
     State::on_run = &stop;
     // A finished run as it is said: who stopped it, when someone did; then the flow is free.
     auto finish = [&s, &others, &claimed](json said) {
+      json unanswered;
+      {
+        std::lock_guard lock(s.mutex);
+        unanswered = std::exchange(s.measuring, json::object());
+        s.measure.reset();
+      }
+      if (unanswered.contains("id"))  // asked as the run ended, or its station's module is from before 0.16.0
+        s.emit(not_measured(unanswered, "The run ended before the plant was measured"));
       if (claimed) {
         if (const json who = s.member.runs->stopper(others); !who.is_null()) said["stopped_by"] = who;
       }
@@ -875,6 +916,8 @@ void Session::State::Messages::graph_run(const json& msg) {
     if (opened) reads.emplace(*opened);
     std::optional<HubOnly> inside;  // a shared hub's run takes its files from the hub alone
     if (!s.hub.empty()) inside.emplace(s.hub);
+    std::optional<toolkit::OutputRule> writes;  // and its blocks write only where the hub's people may save
+    if (shared_station()) writes.emplace(save_as_guests_do);
     bool results_said = false;
     auto emit = [&s, number, &record, &results, &results_said, &others, &flow, &by, &finish](const json& m) {
       // a block set variables (#166): later runs of this flow start from them
@@ -902,6 +945,13 @@ void Session::State::Messages::graph_run(const json& msg) {
           results_said = true;
           s.log("warn", "this run's results are not kept: " + results->error());
         }
+      }
+      if (m.value("type", "").starts_with("tune.")) {  // nobody else's who watches the run
+        if (m.value("type", "") == "tune.measured") {
+          std::lock_guard lock(s.mutex);
+          if (s.measuring.value("id", "") == m.value("id", "")) s.measuring = json::object();
+        }
+        return s.emit(m);
       }
       if (m.value("type", "") == "run.finished") {  // before the UI hears it: its next edit is not a tuning
         s.live_run.end(number);
@@ -941,6 +991,9 @@ void Session::State::Messages::graph_run(const json& msg) {
     s.page->run(id, graph, station, variables, settings, emit, sink, live, stop);
     s.live_run.end(number);  // a page that said no end
   });
+} catch (const std::exception& err) {
+  unstarted(msg, std::string("The run didn't start: ") + err.what());
+  throw;  // said as any message that is refused
 }
 
 void Session::State::Messages::station_set(const json& msg) {
@@ -1004,6 +1057,29 @@ void Session::State::Messages::variables_set(const json& msg) {
   }
 }
 
+// tune.measure and tune.stop: this connection's run takes them between two steps, as it takes a changed variable.
+// A tune.stop when the page shows another flow too: its window goes with its flow, and says Stop after the other's name.
+void Session::State::Messages::tune_measure(const json& msg) {
+  auto& s = state;
+  const bool stops = msg.value("type", "") == "tune.stop";
+  std::unique_lock lock(s.mutex);
+  if (s.live_run == 0 || (s.moved && !stops)) {
+    lock.unlock();
+    if (!stops) s.emit(not_measured(msg, "Nothing runs that this PID is in: start the run first"));
+    return;
+  }
+  // a run that was started to measure stays one, whatever is asked before it has taken that
+  const bool alone = s.measure && s.measure->is_object() && s.measure->value("alone", false);
+  s.measure = stops ? json() : msg;
+  if (alone) {
+    if (stops) *s.measure = {{"stop", true}};
+    (*s.measure)["alone"] = true;
+  }
+  if (stops) return;
+  s.measuring = msg;
+  if (s.results) s.results->live_input();  // its PID was moved during the run: its results aren't guaranteed
+}
+
 void Session::State::Messages::analysis_request(const json& msg) {
   auto& s = state;
   // Linear algebra on a handful of blocks: answered here, between socket messages.
@@ -1018,7 +1094,16 @@ void Session::State::Messages::analysis_request(const json& msg) {
   if (const auto opened = s.opened()) reads.emplace(*opened);
   json request = msg;
   request["graph"] = s.graph_with_flow_folder(msg);
-  s.emit(s.page->analyse(request, kept_station, s.with_live(kept_variables)));
+  // a window sends the variables it has, the flow's: Julix's go under them, as in a run
+  if (request.contains("variables")) request["variables"] = s.with_live(request["variables"]);
+  json answer = s.page->analyse(request, kept_station, s.with_live(kept_variables));
+  // tune.request comes here too. A station's module of before 0.16.0 takes it for an analysis it doesn't have.
+  if (msg.value("type", "") == "tune.request" && answer.value("type", "") != "tune.result")
+    answer = {{"type", "tune.result"},
+              {"id", msg.value("id", "")},
+              {"pid", msg.value("pid", "")},
+              {"error", "This station was built with a Simplicial that can't tune a PID yet: build it again"}};
+  s.emit(std::move(answer));
 }
 
 void Session::State::Messages::workspace(const json& msg) {
@@ -1224,6 +1309,9 @@ void Session::on_message(const std::string& text) try {
       {"station.set", {&State::Messages::station_set, true}},
       {"variables.set", {&State::Messages::variables_set, true}},  // with a `source` it is the host's
       {"analysis.request", {&State::Messages::analysis_request, true}},
+      {"tune.request", {&State::Messages::analysis_request, true}},
+      {"tune.measure", {&State::Messages::tune_measure, true}},
+      {"tune.stop", {&State::Messages::tune_measure, true}},
       {"workspace", {&State::Messages::workspace}},  // names a folder of the host's computer for a run to read
       {"run.cancel", {&State::Messages::run_cancel, true}},
       {"run.speed", {&State::Messages::run_speed, true}},
@@ -1248,6 +1336,8 @@ void Session::on_message(const std::string& text) try {
   }
   std::optional<HubOnly> inside;  // what a message has made or checked here, too
   if (!state_->hub.empty()) inside.emplace(state_->hub);
+  std::optional<toolkit::OutputRule> writes;
+  if (shared_station()) writes.emplace(save_as_guests_do);
   (State::Messages{*state_}.*message.handle)(msg);
 } catch (const std::exception& err) {
   state_->log(say("simplicial.msg.bad-message", {{"why", err.what()}}));

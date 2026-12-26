@@ -58,6 +58,7 @@ class Implicit : public Solver {
     f_ = &f;
     thrown_ = nullptr;
     error_.clear();
+    not_finite_ = false;
     struct Unset {
       const Deriv*& f;
       ~Unset() { f = nullptr; }
@@ -98,6 +99,8 @@ class Implicit : public Solver {
  protected:
   // The step SUNDIALS would try next.
   virtual double current_step() const = 0;
+  // The time its own steps have got to.
+  virtual double reached() const = 0;
   // Init (first) or reinit SUNDIALS at t from y_; set yp_ first if it needs it. A SUNDIALS flag.
   virtual int start(double t) = 0;
   // Integrate to `end` and stop there, y_ (and yp_) then holding the state at `end`. A SUNDIALS flag.
@@ -120,7 +123,12 @@ class Implicit : public Solver {
         throw std::runtime_error("the equations returned " + integer_text(dx.size()) + " values for a state of " +
                                  integer_text(n_));
       for (std::size_t i = 0; i < n_; ++i) {
-        if (!std::isfinite(dx[i])) return 1;
+        if (!std::isfinite(dx[i])) {
+          not_finite_ = true;
+          nan_ = std::isnan(dx[i]);
+          bad_t_ = t;
+          return 1;
+        }
         out[i] = dx[i];
       }
       return 0;
@@ -156,6 +164,8 @@ class Implicit : public Solver {
                       flag_name(flag) + ")";
     if (flag == -1)  // CV_TOO_MUCH_WORK, IDA_TOO_MUCH_WORK
       msg += ": more than max_steps " + integer_text(o_.max_steps) + " internal steps in one clock step";
+    // no smaller step got past where the equations weren't finite (a step that did means this is another trouble)
+    if (not_finite_ && !(reached() > bad_t_)) throw NotFinite(msg, nan_);
     throw std::runtime_error(msg);
   }
 
@@ -165,6 +175,7 @@ class Implicit : public Solver {
   SUNLinearSolver ls_ = nullptr;
   std::size_t n_ = 0;
   Options o_;
+  bool nan_ = false;  // the last value f gave that is no finite number was NaN
 
  private:
   // The step starts where the last one ended, from the state it left.
@@ -192,6 +203,8 @@ class Implicit : public Solver {
   mutable double offered_ = 0;  // what next_step() proposed, until the next step
   std::string error_;
   std::exception_ptr thrown_;
+  bool not_finite_ = false;  // f gave a value that is no finite number, in this step
+  double bad_t_ = 0;         // ... the latest such was asked at this time
 };
 
 std::string taken_name(char* name) {
@@ -250,6 +263,10 @@ class Cvode final : public Implicit {
     sunrealtype h = 0;
     return mem_ && CVodeGetCurrentStep(mem_, &h) == CV_SUCCESS ? h : 0;
   }
+  double reached() const override {
+    sunrealtype t = 0;
+    return mem_ && CVodeGetCurrentTime(mem_, &t) == CV_SUCCESS ? t : 0;
+  }
 
   void* mem_ = nullptr;
 };
@@ -276,7 +293,7 @@ class Ida final : public Implicit {
     if (const int flag = eval(t, y_, N_VGetArrayPointer(yp_)); flag != 0) {
       if (flag < 0) check(flag, "start");  // rethrows the equations' exception
       restart();
-      throw std::runtime_error("ida: the equations returned a value that isn't a number at t = " + number_text(t));
+      throw NotFinite("ida: the equations returned a value that isn't a number at t = " + number_text(t), nan_);
     }
     if (mem_) return IDAReInit(mem_, t, y_, yp_);
     mem_ = IDACreate(ctx_);
@@ -317,6 +334,10 @@ class Ida final : public Implicit {
   double current_step() const override {
     sunrealtype h = 0;
     return mem_ && IDAGetCurrentStep(mem_, &h) == IDA_SUCCESS ? h : 0;
+  }
+  double reached() const override {
+    sunrealtype t = 0;
+    return mem_ && IDAGetCurrentTime(mem_, &t) == IDA_SUCCESS ? t : 0;
   }
 
   void* mem_ = nullptr;

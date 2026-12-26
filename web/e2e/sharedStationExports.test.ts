@@ -214,6 +214,7 @@ esac
 
     await page.goto(address);
     await page.waitForFunction(() => document.title.includes("scratchpad"));
+    await page.locator(".menubar").waitFor();
 
     // Ctrl K keeps the hello-confirmed scratchpad when the older station catalogue is absent. A package
     // replacement after the search list loads is re-read before start, and the request pins the new digest.
@@ -720,18 +721,30 @@ test("live Save updates a shared PSF's station reference only to the exact visib
     if (hasAlias) assert.equal(rows.find((row) => row.path === "packages/zzz-alias.pst")?.station, undefined);
     const joined = await post({ route: "join" });
     assert.equal(joined.status, 200);
-    const session = (await joined.json()).session as string;
+    const { session, epoch, version } = (await joined.json()) as {
+      session: string;
+      epoch: number;
+      version: number;
+    };
     const savedReference = {
       name: "motor",
       version: "1",
       sha256: packageSha,
       path: "../packages/motor.pst",
     };
-    assert.equal((await post({ route: "save", session, station: savedReference })).status, 200);
+    assert.equal((await post({ route: "save", session, epoch, version, station: savedReference })).status, 200);
     assert.deepEqual(JSON.parse(fs.readFileSync(flowFile, "utf8")).station, savedReference);
     assert.equal((await post({ route: "here", session })).status, 200, "the live room stays joined after rebase");
     assert.equal(
-      (await post({ route: "save", session, station: { ...savedReference, sha256: digest("a") } })).status,
+      (
+        await post({
+          route: "save",
+          session,
+          epoch,
+          version,
+          station: { ...savedReference, sha256: digest("a") },
+        })
+      ).status,
       403,
       "a stale or unrelated digest cannot be persisted",
     );

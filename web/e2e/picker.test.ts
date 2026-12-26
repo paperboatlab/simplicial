@@ -32,7 +32,7 @@ import {
 const had = new Set<number>();
 async function pickerPorts() {
   const out: number[] = [];
-  for (let p = 51312; p > 51301; p--) {
+  for (let p = 51312; p >= 51301; p--) {
     if (had.has(p)) continue;
     const free = await new Promise<boolean>((ok) => {
       const s = net
@@ -209,7 +209,7 @@ async function start(t: string, o: { daemon?: boolean | "broken" | "none"; examp
   let page;
   if (!station) {
     await stop();
-    assert.fail("no station of ours on 51302–51312");
+    assert.fail("no station of ours on 51301–51312");
   }
   try {
     page = await connect(chromium);

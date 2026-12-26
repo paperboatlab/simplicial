@@ -268,8 +268,25 @@ TEST_CASE("a Julia and a Python station run out of process and leave no runtime 
       CHECK(status == "done");
       CHECK_THAT(last["result"], WithinAbs(6.0, 1e-9));              // a block: 2 × 3
       CHECK_THAT(last["plot"], WithinAbs(std::cos(2.0 * 1.0), 1e-3));  // a model: cos(2t), k = 4, at t = 1 s
+      CHECK_THAT(last["counted"], WithinAbs(100.0, 1e-9));  // "discrete": one more each of the 100 steps
+      CHECK_THAT(last["summed"], WithinAbs(3.0, 1e-9));     // beside it, an Integrator on the run's rk4
       CHECK(arm.is_object());
       CHECK_FALSE(arm.contains("color"));  // the station gives none: the file's own
+
+      // an object whose definition names a solver other than "discrete" isn't started, and is told why by name
+      const fs::path stale = home / "stale";
+      fs::remove_all(stale);
+      fs::copy(fixtures() / language, stale, fs::copy_options::recursive);
+      std::stringstream read;
+      read << std::ifstream(stale / "descriptor.toml").rdbuf();
+      std::string descriptor = read.str();
+      descriptor.replace(descriptor.find("objects = ["), 11, "objects = [{ id = \"old\", type = \"old\" }, ");
+      std::ofstream(stale / "descriptor.toml") << descriptor;
+      const auto refused = core::ProcessRunner::run_sync({engine().string(), "host", stale.string(), "--run"}, stale,
+                                                         env, std::chrono::minutes(10));
+      CHECK(refused.exit_code != 0);
+      CHECK_THAT(refused.stdout_text + refused.stderr_text,
+                 ContainsSubstring("old: invalid graph: the run's solver integrates it now: delete the word"));
 
       // The runtime ends with the station: shutdown, then the container goes (--rm).
       std::smatch found;

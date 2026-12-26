@@ -22,6 +22,7 @@
 #include <thread>
 #include <unistd.h>
 #ifdef __APPLE__
+#include <libproc.h>     // proc_listpids, proc_pidinfo
 #include <sys/sysctl.h>  // KERN_PROCARGS2
 #endif
 
@@ -542,6 +543,43 @@ std::string ProcessRunner::read_cmdline(int pid) {
   while (!cmd.empty() && cmd.back() == ' ') cmd.pop_back();
   return cmd;
 #endif
+}
+
+bool ProcessRunner::any_uses(const fs::path& folder) {
+  std::error_code ec;
+  const std::string named = folder.string(), real = fs::weakly_canonical(folder, ec).string();
+  // `path` or a file in it, not a neighbour whose name begins with its name
+  const auto names = [](const std::string& text, const std::string& path) {
+    for (auto at = text.find(path); !path.empty() && at != std::string::npos; at = text.find(path, at + 1))
+      if (const auto end = at + path.size(); end == text.size() || text[end] == '/' || text[end] == ' ') return true;
+    return false;
+  };
+  const auto uses = [&](int pid, const std::string& cwd) {
+    if (cwd == real || cwd.starts_with(real + "/")) return true;
+    const std::string cmd = read_cmdline(pid);
+    return names(cmd, named) || names(cmd, real);
+  };
+#ifdef __APPLE__
+  std::vector<pid_t> pids(
+      static_cast<std::size_t>(std::max(proc_listpids(PROC_ALL_PIDS, 0, nullptr, 0), 0)) / sizeof(pid_t) + 64);
+  const int got = proc_listpids(PROC_ALL_PIDS, 0, pids.data(), static_cast<int>(pids.size() * sizeof(pid_t)));
+  pids.resize(static_cast<std::size_t>(std::max(got, 0)) / sizeof(pid_t));
+  for (const pid_t pid : pids) {
+    proc_vnodepathinfo at{};
+    const bool read =
+        pid > 0 && proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &at, sizeof at) == static_cast<int>(sizeof at);
+    if (read && uses(pid, at.pvi_cdir.vip_path)) return true;
+  }
+#else
+  for (fs::directory_iterator it("/proc", ec), end; !ec && it != end; it.increment(ec)) {
+    const std::string name = it->path().filename().string();
+    const int pid = std::atoi(name.c_str());
+    if (pid <= 0) continue;
+    std::error_code gone;  // ended meanwhile, or another user's
+    if (uses(pid, fs::read_symlink(it->path() / "cwd", gone).string())) return true;
+  }
+#endif
+  return false;
 }
 
 }  // namespace paperboat::core

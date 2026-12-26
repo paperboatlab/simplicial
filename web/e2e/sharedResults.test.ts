@@ -77,7 +77,7 @@ test("a person in a shared hub saves a run's results, and another finds the file
   };
   const row = (p: Page, name: string) => p.locator(".hub-fly .file-row").filter({ hasText: name });
   const hostRuns = () => {
-    const spool = path.join(home, "cache/simplicial/runs");
+    const spool = path.join(home, "cache/pbr/spool/simplicial");
     return fs.existsSync(spool) ? fs.readdirSync(spool).sort() : [];
   };
   const kept = hostRuns();

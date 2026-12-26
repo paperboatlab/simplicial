@@ -52,8 +52,7 @@ struct Spinner final : tk::StationObject {
 // A mass on a spring as a Model (model.hpp): the run's solver advances it. x'' = force - k·x from
 // x0 at rest: unforced, x = x0·cos(√k t).
 struct Spring final : tk::Model {
-  explicit Spring(const tk::Values& p)
-      : Model({tk::get_or(p, "x0", 1), 0.0}, tk::get_text(p, "solver", "auto")), k(tk::get_or(p, "k", 1)) {}
+  explicit Spring(const tk::Values& p) : Model({tk::get_or(p, "x0", 1), 0.0}), k(tk::get_or(p, "k", 1)) {}
   tk::solve::State derivatives(double, const tk::solve::State& s, const tk::Values& in) const override {
     return {s[1], tk::get_or(in, "force") - k * s[0]};
   }

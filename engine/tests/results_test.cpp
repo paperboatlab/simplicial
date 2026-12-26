@@ -21,6 +21,7 @@
 
 #include <paperboat/pbr/results.hpp>
 
+#include "paperboat/core/process.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/series_file.hpp"
@@ -575,7 +576,7 @@ TEST_CASE(
     }
   }
   REQUIRE(finished.contains("results"));
-  CHECK(named(core::results_spool_dir() / finished["results"]["spool"].get<std::string>()) == levels);
+  CHECK(named(core::results_spool_dir() / finished["results"]["run"].get<std::string>()) == levels);
   fs::remove_all(root);
 }
 
@@ -735,13 +736,14 @@ TEST_CASE("a shared hub's runs are kept apart: twenty of them leave the host's l
     for (const auto& e : fs::directory_iterator(dir)) out.insert(e.path().filename().string());
     return out;
   };
-  const fs::path own = core::results_spool_dir();
+  const fs::path runs = home / "cache" / "pbr" / "spool", own = core::results_spool_dir();
+  CHECK(own == runs / "simplicial");
   for (std::size_t i = 0; i < core::kKeptRuns; ++i) run_into(core::results_spool_dir(), random_flow(1));
   const auto last = names(own);
   REQUIRE(last.size() == core::kKeptRuns);
   {
     const Env shared("PAPERBOAT_SHARE_HOME", share.string());
-    CHECK(core::results_spool_dir() == share / "cache" / "simplicial" / "runs");
+    CHECK(core::results_spool_dir() == runs / ("simplicial-" + share.filename().string()));
     for (int i = 0; i < 20; ++i) run_into(core::results_spool_dir(), random_flow(1));
     CHECK(names(core::results_spool_dir()).size() == core::kKeptRuns);
   }
@@ -750,6 +752,133 @@ TEST_CASE("a shared hub's runs are kept apart: twenty of them leave the host's l
   fs::remove_all(home);
   fs::remove_all(share);
 }
+
+#if !defined(_WIN32)
+namespace {
+
+// Paperboat's results service, $PBR_SERVICE (scripts/build_pbr_service.sh), where a run looks for it: its runs are kept
+// in `home`, this process's own or another
+struct Service {
+  fs::path run = fresh_dir("paperboat_results_service");
+  Env runtime{"PAPERBOAT_RUNTIME_DIR", run.string()};
+  int pid = 0;
+  explicit Service(const fs::path& home) {
+    const char* bin = std::getenv("PBR_SERVICE");
+    if (!bin || !*bin) SKIP("no results service: set PBR_SERVICE (scripts/build_pbr_service.sh)");
+    const fs::path socket = run / "pbr.sock";
+    pid = core::ProcessRunner::run_detached({bin, "--socket", socket.string()}, run,
+                                            {{"PAPERBOAT_HOME", home.string()}}, run / "log");
+    REQUIRE(pid > 0);
+    for (int i = 0; i < 200 && !fs::exists(socket); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    REQUIRE(fs::exists(socket));
+  }
+  void stop() {
+    if (pid > 0) core::ProcessRunner::kill_pid(pid);
+    pid = 0;
+  }
+  ~Service() {
+    stop();
+    fs::remove_all(run);
+  }
+};
+
+std::size_t runs_in(const fs::path& spool) {
+  std::error_code ec;
+  return static_cast<std::size_t>(std::distance(fs::directory_iterator(spool, ec), {}));
+}
+
+}  // namespace
+
+TEST_CASE("a run's results are the same whether Paperboat's results service writes them or the engine does (#542)") {
+  const fs::path home = fresh_dir("paperboat_results_home");
+  const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
+  const Service service(home);
+  const Ran asked = run_into({}, random_flow(7)), alone = run_into(home / "alone", random_flow(7));
+  CHECK(asked.folder.parent_path() == home / "cache" / "pbr" / "spool" / "simplicial");
+  const auto a = pbr::Results::open(asked.folder), b = pbr::Results::open(alone.folder);
+  CHECK(a.container.state == "complete");
+  for (const auto& [part, state] : a.check()) CHECK(state == "ok");
+  REQUIRE(a.tables.size() == b.tables.size());
+  std::set<std::string> parts, expected;
+  for (const auto& [name, part] : a.container.parts) parts.insert(name);
+  for (const auto& [name, part] : b.container.parts) expected.insert(name);
+  CHECK(parts == expected);
+  for (const auto& name : expected)
+    if (name.starts_with("tables/")) CHECK(part_hash(a, name) == part_hash(b, name));
+  CHECK(seed_of(a, "noise") == 7);
+  CHECK(a.parameters().size() == b.parameters().size());
+  CHECK(a.manifest().at("results").at("signal") == b.manifest().at("results").at("signal"));
+  CHECK(a.manifest().at("results").at("run").at("status").as_string() == "finished");
+  // it keeps as many runs as the engine alone
+  for (std::size_t i = 0; i <= core::kKeptRuns; ++i) run_into({}, random_flow(1));
+  CHECK(runs_in(core::results_spool_dir()) == core::kKeptRuns);
+  CHECK_FALSE(fs::exists(asked.folder));
+  fs::remove_all(home);
+}
+
+TEST_CASE("a run whose results service goes away keeps what it had, and says that the rest is lost (#542)") {
+  const fs::path home = fresh_dir("paperboat_results_home");
+  const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
+  Service service(home);
+  core::RunResults going({.run = "run-1", .engine = "rig", .guaranteed = true});
+  const auto sink = going.records();
+  const auto sample = [&](double t) {
+    sink(std::vector<core::Sample>{{.node = "scope-n", .port = "a", .t = t, .v = t}});
+  };
+  for (int i = 0; i < 5; ++i) sample(i * 0.1);
+  const fs::path folder = going.folder();
+  REQUIRE(fs::is_directory(folder));
+  service.stop();
+  for (int i = 5; i < 10; ++i) sample(i * 0.1);
+  going.add({{"type", "run.finished"}, {"run", "run-1"}, {"status", "done"}});
+  CHECK_FALSE(going.error().empty());
+  CHECK_FALSE(going.finished());
+  CHECK(fs::is_directory(folder));
+  CHECK(pbr::Results::open(folder).container.state == "writing");
+  fs::remove_all(home);
+}
+
+TEST_CASE("without a results service that keeps this home's runs the engine writes them itself (#542)") {
+  const fs::path home = fresh_dir("paperboat_results_home"), other = fresh_dir("paperboat_results_other");
+  const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
+  SECTION("none is there") {
+    const fs::path empty = fresh_dir("paperboat_results_service");
+    const Env runtime("PAPERBOAT_RUNTIME_DIR", empty.string());
+    for (std::size_t i = 0; i <= core::kKeptRuns; ++i) run_into({}, random_flow(1));
+    CHECK(runs_in(core::results_spool_dir()) == core::kKeptRuns);
+    fs::remove_all(empty);
+  }
+  SECTION("a file where its socket would be") {
+    const fs::path empty = fresh_dir("paperboat_results_service");
+    const Env runtime("PAPERBOAT_RUNTIME_DIR", empty.string());
+    write(empty / "pbr.sock", "");
+    CHECK(run_into({}, random_flow(1)).folder.parent_path() == core::results_spool_dir());
+    fs::remove_all(empty);
+  }
+  SECTION("the one that is there keeps another home's") {
+    const Service service(other);
+    CHECK(run_into({}, random_flow(1)).folder.parent_path() == core::results_spool_dir());
+    CHECK(runs_in(other / "cache" / "pbr" / "spool" / "simplicial") == 0);
+  }
+  CHECK(core::results_spool_dir() == home / "cache" / "pbr" / "spool" / "simplicial");
+  fs::remove_all(home);
+  fs::remove_all(other);
+}
+
+TEST_CASE("the runs an earlier Simplicial kept in a folder of its own go with the next run") {
+  const fs::path home = fresh_dir("paperboat_results_home");
+  const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", ""),
+      runtime("PAPERBOAT_RUNTIME_DIR", (home / "run").string());
+  const fs::path former = home / "cache" / "simplicial" / "runs";
+  run_into(former, random_flow(1));
+  REQUIRE(runs_in(former) == 1);
+  write(home / "cache" / "simplicial" / "examples" / "kept.txt", "an example's build");
+  run_into({}, random_flow(1));
+  CHECK_FALSE(fs::exists(former));
+  CHECK(fs::exists(home / "cache" / "simplicial" / "examples" / "kept.txt"));
+  fs::remove_all(home);
+}
+#endif
 
 // The kept bench run (engine/bench/results/pid-position.pbr): what `paperboat run --results` wrote of a station's
 // module in Paperboat's station host, kept for JulixBase.jl's cross-check. CI's station host check writes it again

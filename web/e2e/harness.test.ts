@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import net from "node:net";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
-import { browserEnd, cdpCalls, knowBrowser, port, sleep, stopAll, waitFor } from "./harness.ts";
+import { blockOf, BLOCKS, browserEnd, cdpCalls, knowBrowser, port, sleep, stopAll, waitFor } from "./harness.ts";
 
 test("a call the browser answers resolves with its answer; one it doesn't fails, naming it", async () => {
   const sent: string[] = [];
@@ -96,7 +96,7 @@ test("two test files side by side never get each other's ports, not even one who
     process.execPath,
     [
       "-e",
-      `Math.random = () => ${(Math.floor((mine - 20000) / 100) + 0.5) / 100};
+      `Math.random = () => ${(blockOf(mine) + 0.5) / BLOCKS};
        import(${JSON.stringify(new URL("./harness.ts", import.meta.url).href)})
          .then(async (h) => console.log("ports", await h.port(), await h.port(), await h.port()));
        setInterval(() => {}, 1000);`,
@@ -108,7 +108,6 @@ test("two test files side by side never get each other's ports, not even one who
     other.stdout.on("data", (d) => (said += d));
     await waitFor("the other's ports", () => /^ports( \d+){3}\n/m.test(said));
     const theirs = (said.match(/\d+/g) ?? []).map(Number);
-    const blockOf = (p: number) => Math.floor(p / 100);
     assert.ok(
       theirs.every((p) => blockOf(p) !== blockOf(mine)),
       `${theirs}, away from ours at ${mine}`,

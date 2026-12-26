@@ -635,7 +635,7 @@ struct TwoTanks final : paperboat::NumericModel {
 
 | Function | What it does |
 | --- | --- |
-| `NumericModel(initial, solver = "auto")` | The constructor takes the state at the beginning. `"auto"` is the solver of the run. With the name of another one, the object is solved on its own. |
+| `NumericModel(initial)`, `NumericModel(initial, "discrete")` | The constructor takes the state at the beginning. The solver of the run integrates the object. With `"discrete"` it works in steps: once each clock step, `derivatives_into` gives the next state. |
 | `derivatives_into(t, x, u, dx)` | Writes the rate of change of each number of the state `x`. `u` are the inputs of its block. |
 | `outputs_into(t, x, u, y)` | Writes the outputs of its block. `u` is 0 there, unless `feedthrough()` returns true. |
 | `feedthrough()` | Returns true when an output depends on the inputs of the same moment. Left out, it doesn't. |
@@ -808,7 +808,6 @@ rk4->step(x, ctx.t, ctx.dt, [](double, const paperboat::solve::State& s) {
 | `solve::step(name, x, t, dt, f)` | Does one step without a solver to keep. |
 | `solve::names()` | Returns the names of the solvers that there are. |
 | `solve::integrating()` | Returns those that integrate, which are all but `"discrete"`. |
-| `solve::param()` | Returns a param with which people choose one of these, or `"auto"`. |
 
 `solve::Options` has the fields `rtol`, `atol`, `min_step`, `max_step`, `max_steps` and `sub_steps`. [[reference/run-settings#options-of-the-solver|Run settings]] explains them.
 

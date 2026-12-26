@@ -1,12 +1,12 @@
 #pragma once
 
 // A station object that is a system of differential equations: give its state and its
-// equations, and a solver advances it each clock step. It still reads (its linked block's
+// equations, and the run's solver advances it. It still reads (its linked block's
 // outputs) and draws itself; it never steps by hand.
 //
 //   struct Mass final : paperboat::Model {
 //     explicit Mass(const paperboat::Values& p)
-//         : Model({paperboat::get_or(p, "x0"), 0.0}, paperboat::get_text(p, "solver", "auto")),
+//         : Model({paperboat::get_or(p, "x0"), 0.0}),
 //           k_(paperboat::get_or(p, "k")) {}
 //     paperboat::solve::State derivatives(double, const paperboat::solve::State& x,
 //                                         const paperboat::Values& in) const override {
@@ -37,10 +37,9 @@ struct StateDef {
 
 class Model : public StationObject {
  public:
-  // Its initial state, and the solver that advances it (solve::names(); "auto": the run's,
-  // with the run's options unless given).
-  explicit Model(solve::State initial, std::string_view solver = "auto");
-  Model(solve::State initial, std::string_view solver, solve::Options options);
+  // Its initial state. The run's solver integrates it, unless it says "discrete": it works in steps,
+  // x = derivatives(t, x, in) once each clock step. Any other word is refused (std::invalid_argument).
+  explicit Model(solve::State initial, std::string_view solver = {});
 
   // dx/dt at time t in state x, under the linked block's inputs (unwired ones absent).
   virtual solve::State derivatives(double t, const solve::State& x, const Values& in) const = 0;
@@ -59,17 +58,16 @@ class Model : public StationObject {
   // block's inputs and outputs (LinearModel's order). The default: not linear.
   virtual std::optional<LinearModel> linear() const { return std::nullopt; }
 
-  // Advances the state over the clock step with the solver; the inputs hold through it, and the solver starts afresh
-  // where they are others than in the step before.
+  // Advances the state over the clock step, where no run integrates it (a discrete one, or one in a Step flow): the
+  // inputs hold through it, and the solver starts afresh where they are others than in the step before.
   void step(const Context& ctx, const Values& in) override;
 
   // The state now.
   const solve::State& x() const { return x_; }
 
-  // Whether its solver is the run's ("auto"): the run then integrates it with the flow's other
-  // continuous states, evaluating continuous blocks at the solver's minor steps (#108).
-  // A Model that changes its own state (a bounce, a reset) does it through events, below: the run
-  // then never calls step().
+  // Whether the run integrates it (not discrete), with the flow's other continuous states, evaluating continuous
+  // blocks at the solver's minor steps (#108). A Model that changes its own state (a bounce, a reset) does it through
+  // events, below: the run then never calls step().
   bool follows_run() const { return follows_run_; }
 
   // Events (#114, as Simulink's zero crossings and CVODE's rootfinding): functions of time, state and inputs
@@ -77,8 +75,7 @@ class Model : public StationObject {
   // calls on_event with the event's index, the time and the state there, which it may change (a bounce
   // reverses a velocity), as it may change its discrete state (discrete(), below); the solver then starts
   // afresh. events() gives the same number of functions on every call (the station ABI's PB_EVENTS counts them
-  // once). None (the default): it has none. A Model on a solver of its own steps itself and has no events
-  // located.
+  // once). None (the default): it has none. A discrete Model steps itself and has no events located.
   virtual solve::State events(double /*t*/, const solve::State& /*x*/, const Values& /*in*/) const { return {}; }
   virtual void on_event(std::size_t /*which*/, double /*t*/, solve::State& /*x*/, const Values& /*in*/) {}
   // Its state, set by a run that integrates it (#108).
@@ -99,10 +96,6 @@ class Model : public StationObject {
   void restore_d(solve::State d) { d_ = std::move(d); }
   // Its discrete states' names and units, in d()'s order. The default: d1, d2… without units.
   virtual std::vector<StateDef> discrete_states() const;
-
-  // Change the solver advancing this model.
-  void set_solver(std::string_view solver);
-  void set_solver(std::string_view solver, solve::Options options);
 
   // Start the solver afresh, as after the equations change (a parameter tuned, a switch). The
   // implicit solvers otherwise keep the history of the equations they started with.

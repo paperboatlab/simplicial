@@ -6,14 +6,13 @@ import type { BlockDef, ParamDef, ParamValue, Variables } from "../protocol.ts";
 /** Whether a block's forms have settings of their own (the kinds of value a Constant holds). */
 export const hasOwnParams = (def: BlockDef) => !!def.forms?.some((f) => f.params?.length);
 
-/** What a matrix setting's card says of a row that isn't as long as the first, its rows counted from 1 as a run counts
- *  them ("row 2 has 1 column, expected 2"); "" for any other value. */
+/** What a matrix setting's card says of a row that isn't as long as the first ("row 2 has 1 column, expected 2");
+ *  "" for any other value. */
 export function raggedRow(value: ParamValue | undefined): string {
   if (typeof value !== "string") return "";
   const m = parseMatrixCells(matrixLiteral(value));
-  // the kit counts them from 0
   const at = "error" in m && /^row (\d+) has (\d+) columns, expected (\d+)$/.exec(m.error);
-  return at ? `row ${Number(at[1]) + 1} has ${at[2]} ${at[2] === "1" ? "column" : "columns"}, expected ${at[3]}` : "";
+  return at ? `row ${at[1]} has ${at[2]} ${at[2] === "1" ? "column" : "columns"}, expected ${at[3]}` : "";
 }
 
 /** `value`, set for `was`, as the setting `now` reads it; else `now`'s default. A bound one stays bound to a variable of

@@ -191,6 +191,8 @@ struct BlockDef {
   std::vector<Form> forms = {};
   // The blocks that became a form of this one (Constant's: Boolean, Text and Matrix).
   std::vector<Replaced> replaces = {};
+  // Settings it had once and has no more: what is saved with one is read without it, see with_replaced.
+  std::vector<std::string> gone_params = {};
   // The id of a text param that decides the inputs: one per sign character in it ("+-+": a, b,
   // c), see parse_signs. Empty: the inputs are the definition's. Sum's `signs`.
   std::string ports_from = {};

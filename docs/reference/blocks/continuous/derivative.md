@@ -20,7 +20,9 @@ $$
 
 An exact derivative would turn every small jump of a measurement into a spike. The filter takes about the time `tau` to follow a change: a short one follows faster, a long one lets less noise through.
 
-With `realize` at `tustin` the block works in samples: it takes its input at each clock step, or once every `sample_time`, and holds its output in between. With `solver` the run's solver integrates the filter between the clock steps too.
+The run's solver integrates the filter. It begins from the first input, so the block starts at 0 and gives no spike, whatever that value is.
+
+With the run's solver at `discrete` there is nothing to integrate it: take a [[reference/blocks/continuous/transfer_fn|Transfer function]] or a [[reference/blocks/continuous/zpk|Zero-pole-gain]] with `domain` at `z`.
 
 ## Examples
 
@@ -55,10 +57,6 @@ With a `tau` of 0.01 s the block gives 15.0 rad/s at 1 s, almost the motor's own
 | Parameter | Values | Default | Unit | Description |
 | --- | --- | --- | --- | --- |
 | `tau` | number, more than `0` | `0.01` | s | Time constant of the filter. Shorter follows faster and lets more noise through. |
-| `realize` | `solver`, `tustin` | `tustin` |  | `tustin` works in samples, `solver` lets the solver integrate the filter. |
-| `sample_time` | number, `0` or more | `0` | s | Time between two samples with `tustin`. `0` is every clock step. |
-| `start` | `zero`, `steady` | `zero` |  | `zero` starts from an input of 0, `steady` from the first input. |
-| `solver` | `auto`, `rk4`, `rk45`, `rk2`, `euler`, `cvode`, `ida` | `auto` |  | With `realize` at `solver`: `auto` is the run's solver. Another one integrates this block alone, at the clock step. |
 
 ## Block characteristics
 
@@ -67,11 +65,10 @@ With a `tau` of 0.01 s the block gives 15.0 rad/s at 1 s, almost the motor's own
 | Flows | Signal flows |
 | Signals | Element by element: a vector in gives a vector out |
 | Direct feedthrough | Yes |
-| Continuous states | None with `tustin`, 1 with `solver` |
+| Continuous states | 1 |
 
 ## Tips
 
-- A signal that doesn't start at 0 gives a spike in the first moment. Set `start` to `steady` to avoid it.
 - Where the signal comes out of an [[reference/blocks/continuous/integrator|Integrator]], take the Integrator's input: it is the exact derivative, without a filter.
 
 ## See also

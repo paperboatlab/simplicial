@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, ROOT, type Page, shot, startApp, STATION, tempDir, testEnv, waitFor } from "./harness.ts";
+import { missingService, ROOT, type Page, shot, startApp, STATION, tempDir, testEnv, waitFor } from "./harness.ts";
 import { shortcutModifier } from "./shortcuts.ts";
 
 const ALT = 1,
@@ -78,7 +78,7 @@ const flip = (page: Page, label: string) =>
 const THEMES = JSON.stringify({ version: 1, theme: "light", scale: 1 });
 
 test("Save results: the run's results saved and read back; the Scope's settings, zoom, cursors and trigger", {
-  skip: missing,
+  skip: missingService,
   timeout: 240_000,
 }, async () => {
   const tmp = tempDir("results");
@@ -88,7 +88,7 @@ test("Save results: the run's results saved and read back; the Scope's settings,
   fs.mkdirSync(home);
   fs.writeFileSync(path.join(folder, "motor.psf"), JSON.stringify(FLOW));
   fs.writeFileSync(path.join(home, "settings.json"), THEMES);
-  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }), service: true });
   const { page } = app;
   const { run, until, click } = page;
   try {
@@ -261,7 +261,7 @@ const focused = (page: Page) =>
   );
 
 test("Save results: the kit's parts in light and dark, a modal, and a taken name asks before it is replaced (#554)", {
-  skip: missing,
+  skip: missingService,
   timeout: 240_000,
 }, async () => {
   const tmp = tempDir("results-554");
@@ -273,7 +273,7 @@ test("Save results: the kit's parts in light and dark, a modal, and a taken name
   fs.writeFileSync(path.join(home, "settings.json"), THEMES);
   const taken = path.join(folder, "runs", "motor.pbr");
   fs.writeFileSync(taken, "an earlier run");
-  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }), service: true });
   const { page } = app;
   const { run, until, click } = page;
   try {
@@ -418,7 +418,7 @@ test("Save results: the kit's parts in light and dark, a modal, and a taken name
 // #574: a save that can't be done says why and stays open: no sample in the range asked for, beside the range; a folder
 // that can't be written to, with the file's name.
 test("Save results: a range with no sample and a read-only folder are said, and nothing is saved", {
-  skip: missing || (process.getuid?.() === 0 && "root writes into a read-only folder"),
+  skip: missingService || (process.getuid?.() === 0 && "root writes into a read-only folder"),
   timeout: 240_000,
 }, async () => {
   const tmp = tempDir("results-574");
@@ -431,7 +431,7 @@ test("Save results: a range with no sample and a read-only folder are said, and 
   const flow = { ...FLOW, board: undefined, run: { duration: 8, output_step: 1 } };
   fs.writeFileSync(path.join(folder, "motor.psf"), JSON.stringify(flow));
   fs.writeFileSync(path.join(home, "settings.json"), THEMES);
-  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }), service: true });
   const { page } = app;
   const { run, until, click } = page;
   // SIMPLICIAL_E2E_SHOTS=<folder>: the words, light and dark
@@ -510,7 +510,7 @@ test("Save results: a range with no sample and a read-only folder are said, and 
 // Every program's runs are kept in one place, the last three and those that go or are shown: the page says to a station
 // that has restarted which run it shows.
 test("Save results: a run the page shows is still there after the station restarts and three runs in a terminal", {
-  skip: missing,
+  skip: missingService,
   timeout: 240_000,
 }, async () => {
   const tmp = tempDir("results-kept");
@@ -520,7 +520,7 @@ test("Save results: a run the page shows is still there after the station restar
   fs.mkdirSync(home);
   fs.writeFileSync(path.join(folder, "motor.psf"), JSON.stringify({ ...FLOW, run: { duration: 0.5 } }));
   fs.writeFileSync(path.join(home, "settings.json"), THEMES);
-  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }), service: true });
   const { page } = app;
   const { run, until, click } = page;
   try {

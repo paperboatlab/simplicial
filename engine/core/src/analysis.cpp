@@ -29,6 +29,7 @@ std::vector<toolkit::PortRef> port_list(const json& list, const char* what) {
 }  // namespace
 
 json analyse(const json& msg, const Station& cfg, const json& station, const json& variables) {
+  if (msg.value("type", "") == "tune.request") return tune(msg, cfg, station, variables);
   const std::string id = msg.value("id", "");
   const std::string name = msg.value("analysis", "");
   json out = {{"type", "analysis.result"}, {"id", id}, {"analysis", name}};

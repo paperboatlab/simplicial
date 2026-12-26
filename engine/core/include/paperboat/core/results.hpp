@@ -1,8 +1,11 @@
 #pragma once
 
 // A run's results (simplicial#465, the results format's stage 10): every run spools them as it goes, a results file
-// (paperboat::pbr, Paperboat's docs/pbr/results.md) in the folder form in the engine's cache, the last kKeptRuns
+// (paperboat::pbr, Paperboat's docs/pbr/results.md) in the folder form among Simplicial's kept runs, the last kKeptRuns
 // kept; `paperboat run <flow> --results <file>` and `open --run --results` also get it zipped at <file>.
+//
+// Paperboat's results service writes it when it runs (docs/pbr/api.md 2.3), and so tells who watches the kept runs of
+// it; else this process does, with the same library, in the same folder: the same bytes.
 //
 //   RunResults results(start);                        // the folder .<name>.writing/ in results_spool_dir()
 //   page.run(..., emit_and(results.add), results.records(), ...);
@@ -37,10 +40,13 @@ inline constexpr std::size_t kKeptRuns = 3;  // the runs a cache keeps: older on
 
 // A shared hub's own folder in Paperboat's cache (PAPERBOAT_SHARE_HOME, from paperboat share); empty outside one.
 std::filesystem::path share_home();
-// Where runs spool: <PAPERBOAT_HOME>/cache/simplicial/runs, and in a shared hub the same under its own folder, so its
-// runs are apart from the host's and counted apart.
+// The app whose kept runs these are, as Paperboat's results service names it: simplicial, and in a shared hub
+// simplicial-<the name of its folder>, so its runs are apart from the host's and counted apart. `paperboat share` removes
+// them when it ends.
+std::string results_spool();
+// Where they are, the service's own folder: <PAPERBOAT_HOME>/cache/pbr/spool/<results_spool()>.
 std::filesystem::path results_spool_dir();
-// The folder there of the run whose results have this name (run.finished's results.spool); none for what is no name.
+// The folder there of the run whose results have this name (run.finished's results.run); none for what is no name.
 std::optional<std::filesystem::path> kept_run(std::string_view name);
 
 // A run's folder, held: no program clears it while this lives. Whoever writes, shows or reads the run holds it, any
@@ -89,7 +95,7 @@ struct ResultsStart {
   std::filesystem::path module = {};        // the station's module, hashed in [[component]]; "": none
   bool guaranteed = false;  // computed by a station module, nothing live fed it: the bit-identity guarantee
   std::filesystem::path target = {};  // --results: the .pbr written at the end too; "": none
-  std::filesystem::path spool = results_spool_dir();  // tests point it elsewhere
+  std::filesystem::path spool = {};  // a folder to spool in, by this process alone (tests); "": among the kept runs
 };
 
 // One run's results, as it goes. Takes every message the run emits (add) and its samples (records()); a run that sends
@@ -111,8 +117,8 @@ class RunResults {
   bool finished() const;
   // Once finished: each To series `file` that was not written, with its block and why. The results are kept.
   std::vector<std::string> warnings() const;
-  // Once finished, what run.finished tells the page of them (Save results…, simplicial#466): {spool (the folder's name
-  // in the spool, what /__paperboat/results/save takes), guaranteed, tables, signals}.
+  // Once finished, what run.finished tells the page of them (Save results…, simplicial#466): {spool (results_spool()),
+  // run (its name there), guaranteed, tables, signals}.
   json summary() const;
   const std::filesystem::path& folder() const;  // the spool's folder (its .writing name until finished)
   const std::string& error() const;  // why the results stopped, "" when they didn't

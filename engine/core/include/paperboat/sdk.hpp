@@ -57,7 +57,7 @@ using toolkit::StationObject;
 using toolkit::Step;
 
 // Domain code's tools: solvers (paperboat::solve::make("rk4")), a station object that is a
-// system of ODEs (Model: give derivatives(), it steps itself), and scene builders
+// system of ODEs (Model: give derivatives(), the run integrates it), and scene builders
 // (paperboat::scene::rect, circle, rod, spring…).
 namespace solve = toolkit::solve;
 namespace scene = toolkit::scene;

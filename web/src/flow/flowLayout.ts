@@ -149,7 +149,8 @@ export function arrangeFlowNodes(
     };
 
     const layoutNodes = new Map<string, LayoutNode>();
-    for (const n of direct) layoutNodes.set(n.id, { id: n.id, ...sizeOf(n) });
+    // with its place, so that a loop stays as it is drawn: the wire that goes back to the left is its way back
+    for (const n of direct) layoutNodes.set(n.id, { id: n.id, x: n.position.x, ...sizeOf(n) });
     const layoutEdges: LayoutEdge[] = [];
     const boundary = (dir: "in" | "out", id: string, port: string | null | undefined): string => {
       const label = `${id}.${port ?? ""}`;

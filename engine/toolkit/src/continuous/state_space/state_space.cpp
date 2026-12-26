@@ -19,16 +19,14 @@ namespace {
 
 class StateSpaceBlock : public Block {
  public:
-  StateSpaceBlock(StateSpace model, Vector x0, std::string domain, std::string solver_name)
-      : model_(std::move(model)), domain_(std::move(domain)), solver_name_(std::move(solver_name)), x_(std::move(x0)) {
-    if (domain_ == "s") solver_ = solve::make(solver_name_);
+  StateSpaceBlock(StateSpace model, Vector x0, std::string domain)
+      : model_(std::move(model)), domain_(std::move(domain)), x_(std::move(x0)) {
+    if (domain_ == "s") solver_ = solve::make();
   }
 
-  // Continuous form (#108, #126): in s on the run's solver, x is the run's to integrate, at its minor
-  // steps; step() then gives y and x at it. Without feedthrough (D = 0) a loop may pass through it.
-  std::size_t states() const override {
-    return domain_ == "s" && (solver_name_ == "auto" || solver_name_.empty()) ? model_.n : 0;
-  }
+  // Continuous form (#108, #126): in s, x is the run's to integrate, at its solver's minor steps;
+  // step() then gives y and x at it. Without feedthrough (D = 0) a loop may pass through it.
+  std::size_t states() const override { return domain_ == "s" ? model_.n : 0; }
   void integrated() override { integrated_ = true; }
   std::vector<double> state() const override { return x_; }
   void set_state(const std::vector<double>& x) override { x_ = x; }
@@ -44,7 +42,7 @@ class StateSpaceBlock : public Block {
     if (integrated_ || model_.n == 0) return out;
     if (domain_ == "z") {
       x_ = rate(x_, u);
-    } else {
+    } else {  // nothing integrates it (a host that steps it itself): the run's solver, over the step, its input held
       if (u != held_) solver_->restart();  // what it carries is for the input it had
       held_ = u;
       solve::State state = x_;
@@ -100,10 +98,9 @@ class StateSpaceBlock : public Block {
 
   StateSpace model_;
   std::string domain_;
-  std::string solver_name_;
   solve::State x_;
   std::unique_ptr<solve::Solver> solver_;
-  Vector held_;  // the input its own solver last held
+  Vector held_;  // the input it last held
   bool integrated_ = false;  // the run integrates x (integrated())
 };
 
@@ -117,14 +114,12 @@ void add_state_space(Registry& registry) {
        {.id = "C", .type = "matrix", .default_text = "1"},
        {.id = "D", .type = "matrix", .default_text = "0"},
        {.id = "x0", .type = "matrix", .default_text = ""},
-       {.id = "domain", .type = "enum", .default_text = "s", .options = {"s", "z"}},
-       solve::param()},
+       {.id = "domain", .type = "enum", .default_text = "s", .options = {"s", "z"}}},
       [](const Values& p, const Config& c) {
         StateSpace model = parse_state_space(p, c);
         Vector x0 = parse_initial_state(p, c, model.n);
         return std::make_unique<StateSpaceBlock>(std::move(model), std::move(x0),
-                                                 enum_text(p, c, "domain", {"s", "z"}, "s"),
-                                                 param_text(p, c, "solver", "auto"));
+                                                 enum_text(p, c, "domain", {"s", "z"}, "s"));
       },
       "A state-space model: x' = A x + B u and y = C x + D u for s, or x[k+1] = A x + B u and "
       "y = C x + D u for z. A is n x n, B n x m, C p x n, D p x m, and x0 is the initial state.");
@@ -133,6 +128,7 @@ void add_state_space(Registry& registry) {
   state_space.def.flows = {"signal"};
   state_space.def.elementwise = false;
   state_space.def.feedthrough = true;
+  state_space.def.gone_params = {"solver"};  // up to 0.15, a solver of its own
   apply_compact_view(state_space);
   registry.add(std::move(state_space));
 }

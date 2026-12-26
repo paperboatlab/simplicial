@@ -199,7 +199,7 @@ When a default says it all, there is a shorter form: `{"low": 0.3, "high": 0.5}`
 | `block` | dictionary | none | The block that stands for the object in a flow, with a `label`, `inputs` and `outputs`. Without it, the Station page draws the object and no flow can use it. |
 | `role` | `"body"`, `"joint"` | `"body"` | A joint is an object that connects others. |
 | `links` | list of names | none | The places for the objects that it connects, such as `["a", "b"]`. |
-| `solver` | name of a [[reference/run-settings#solver\|solver]] | `"auto"` | For a `"model"`: `"auto"` is the solver of the run. With another one, the object is solved on its own. A property with the name `solver` counts more. |
+| `solver` | `"discrete"` | none | For a `"model"` that works in steps: once each clock step, `derivatives` gives the next state. Without it, the [[reference/run-settings#solver\|solver]] of the run integrates the object. |
 
 ## Blocks
 

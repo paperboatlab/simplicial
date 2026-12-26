@@ -4,6 +4,8 @@ import { type FlowNode, isBlock } from "./flow/flowModel.ts";
 import { type GroupNode, isFrame, levelPath } from "./flow/groups.ts";
 
 export const LOCKED = "A run is in progress: cancel it to edit the flow";
+/** Why Tune can't measure in your run after a reload: the station takes that only from the window that started it. */
+export const NOT_STARTED_HERE = "This window didn't start the run: stop it to measure";
 /** Why nothing in an example's window can be edited or saved (paperboat#75): it opened where it is. */
 export const READ_ONLY = "An example is read-only: copy it to change it";
 

@@ -32,6 +32,7 @@ struct ToolkitEntry {
   bool installed = false;
   bool required = false;
   bool own = false;  // installed from a folder, its name in no list: only that folder updates it
+  bool listed = false;  // Paperboat's list names it
   std::string version;
   std::vector<std::string> versions;
   std::string default_version;
@@ -172,9 +173,10 @@ std::string plugin_build_tools_command(bool cmake, bool compiler, std::string_vi
 // The installed SDK next to this binary: <prefix>/lib*/cmake/Paperboat, or empty in a build tree (pb#177).
 std::filesystem::path sdk_dir();
 
-// Toolkit names required by a station folder: its station.toml's `toolkits` (or `toolkit`), toolkit_requirements.toml
-// (`toolkits`, `required`) and descriptor.toml's imports and templates, those of the `known` external toolkits (any,
-// when `known` is empty). The one reader of a station's toolkits, as paperboat's `module toolkits` reads them.
+// Toolkit names required by a station folder: its station.toml's `toolkits` (or `toolkit`) and
+// toolkit_requirements.toml (`toolkits`, `required`), and descriptor.toml's imports and templates, of these those of
+// the `known` external toolkits (any, when `known` is empty): a package there may be no toolkit's name, what the two
+// files name is meant as one. The one reader of a station's toolkits, as paperboat's `module toolkits` reads them.
 std::vector<std::string> load_toolkit_requirements(const std::filesystem::path& station_dir,
                                                    const std::vector<ToolkitEntry>& known = {});
 

@@ -5,6 +5,7 @@
 
 #include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -14,7 +15,9 @@
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <spawn.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -24,6 +27,7 @@
 #include <nlohmann/json.hpp>
 
 #include "paperboat/core/server.hpp"
+#include "paperboat/core/station_manager.hpp"
 #include "rig.hpp"
 
 namespace core = paperboat::core;
@@ -252,4 +256,64 @@ TEST_CASE("a closed connection's number is no other's while its thread may still
   page.reset();
   CHECK(::fcntl(ends[0], F_GETFD) == -1);
   ::close(ends[1]);
+}
+
+TEST_CASE("a station that can't take its port leaves the record of the station that runs there") {
+  ix::initNetSystem();
+  static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
+  const int port = 23000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  const auto record = core::StationManager::runtime_record_path(port);
+  // the station that runs there: something listens, and the record is another process's
+  const int taken = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in at{};
+  at.sin_family = AF_INET;
+  at.sin_port = htons(static_cast<uint16_t>(port));
+  at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  REQUIRE(::bind(taken, reinterpret_cast<const sockaddr*>(&at), sizeof at) == 0);
+  REQUIRE(::listen(taken, 1) == 0);
+  core::RunningStation other;
+  other.port = port;
+  other.pid = ::getppid();
+  core::StationManager::register_running_station(other);
+  {
+    core::Server server(station, port);
+    CHECK_FALSE(server.start().empty());
+  }
+  CHECK(std::filesystem::exists(record));
+  ::close(taken);
+  {
+    core::Server server(station, port);
+    REQUIRE(server.start().empty());
+  }
+  CHECK_FALSE(std::filesystem::exists(record));  // its own goes with it
+}
+
+// posix_spawn and a plain fork give a child every descriptor that isn't close-on-exec: a command that outlives the
+// station would keep its port taken, and the next station couldn't serve there.
+TEST_CASE("a command started while the station serves doesn't hold its port") {
+  ix::initNetSystem();
+  static const core::Station station{.engine = "test", .catalog = &rig::catalog()};
+  const int port = 21000 + static_cast<int>(std::chrono::steady_clock::now().time_since_epoch().count() % 900);
+  pid_t child = 0;
+  {
+    core::Server server(station, port);
+    REQUIRE(server.start().empty());
+    char sleep[] = "sleep", seconds[] = "30";
+    char* argv[] = {sleep, seconds, nullptr};
+    char* env[] = {nullptr};
+    REQUIRE(::posix_spawnp(&child, "sleep", nullptr, nullptr, argv, env) == 0);
+  }  // the station ends, the command goes on
+
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  const int reuse = 1;
+  ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(static_cast<uint16_t>(port));
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  CHECK(::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0);
+  CHECK(::listen(fd, 1) == 0);
+  ::close(fd);
+  ::kill(child, SIGKILL);
+  ::waitpid(child, nullptr, 0);
 }

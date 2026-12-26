@@ -264,6 +264,21 @@ TEST_CASE("cli: a station nobody asked to start loads nothing that has changed")
   CHECK((got.stdout_text + got.stderr_text).find("waits for you to start it") != std::string::npos);
 }
 
+TEST_CASE("cli: a Python station refuses an option it would drop, before its code is loaded") {
+  const Computer pc("options");
+  const fs::path dir = python_station(pc.root / "hub" / "tank");
+  write(dir / "descriptor.toml", "domain = \"tank\"\n");
+  write(dir / "server.py", "open('ran', 'w').write('yes')\n");
+  for (const auto& [option, value] : {std::pair{"--duration", "3"}, {"--var", "level=5"}}) {
+    const auto got = core::ProcessRunner::run_sync(
+        {PAPERBOAT_TEST_CLI, "host", dir.string(), "--port", "23976", option, value}, pc.root);
+    INFO(got.stdout_text << got.stderr_text);
+    CHECK(got.exit_code == 2);
+    CHECK(got.stderr_text.starts_with(std::string("error: ") + option + " needs a run that ends: "));
+    CHECK_FALSE(fs::exists(dir / "ran"));
+  }
+}
+
 // Restart station starts the station's own process again in its place, with the environment it had.
 TEST_CASE("cli: Restart station loads the code as it is now, also when opening a flow started the station") {
   const Computer pc("restart");

@@ -181,7 +181,7 @@ void SharedRuns::send(const std::string& run, const nlohmann::json& message,
   const std::uint64_t after = it->second.log.said();  // where one that does not take it goes on from
   it->second.log.add(message);
   if (const auto results = message.find("results"); results != message.end() && results->is_object())
-    if (const auto kept = kept_run(results->value("spool", ""))) it->second.results = RunHold(*kept);
+    if (const auto kept = kept_run(results->value("run", ""))) it->second.results = RunHold(*kept);
   post(run, it->second, text, after);
 }
 

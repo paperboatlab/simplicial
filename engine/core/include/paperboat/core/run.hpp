@@ -112,6 +112,12 @@ struct Station {
 // error that stopped it. `station` and `variables`: the session's, unless the request has its own.
 json analyse(const json& request, const Station& cfg, const json& station, const json& variables);
 
+// tune.request: the PID it names in the flow it holds, tuned for the plant it drives (toolkit/pid_tuning.hpp). The loop is
+// the one that closes around this PID: a loop inside it stays closed, one outside it is open at this PID's set point.
+// Returns the tune.result message: the plant, the gains and the loop's answers to a step now and with them, or why there
+// are none and which block is the reason. analyse() answers it too, so a station's module needs no other entry.
+json tune(const json& request, const Station& cfg, const json& station, const json& variables);
+
 using Emit = std::function<void(const json& message)>;
 using KeysNow = std::function<toolkit::KeySet()>;  // keys held down in the UI right now
 // The variables list the UI last sent, if it sent one since the last call (#75); read between steps.

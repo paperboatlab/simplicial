@@ -195,7 +195,7 @@ PB_API(pb_run_free) int32_t pb_run_free(int32_t run);
    - pb_page_show: the station as it shows with these variables: {"messages": [variables.values when report != 0,
      then the scene]}, or {"error", "kind": "variables" | "station", "at" (a variables error's place, or null)}.
    - pb_page_values: {"values"} (variables.values' values), or {"error", "kind": "variables", "at"}.
-   - pb_page_analyse: analysis.request's answer, the analysis.result message.
+   - pb_page_analyse: the answer to analysis.request (analysis.result), and to tune.request (tune.result).
    - pb_page_flow_start: {"graph", "station", "variables", "run" (or null), "misfits"}, or {"error"} for a file it can't
      read.
    Each returns null only when the call itself is refused (pb_error). */

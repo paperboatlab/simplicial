@@ -56,16 +56,19 @@ bool is_view(const std::string& rel) {
   return rel.starts_with(".paperboat/views/") && fs::path(rel).lexically_normal().generic_string() == rel;
 }
 
+trash::Refused hosts(const std::string& rel) {
+  return {rel + " is the host's: a package of this hub, a hub inside it, or a folder that holds one", "refused"};
+}
+
 // Refuses a Delete or a Restore at `rel` but where Files shows files: in the folder, never in a dot folder (`.paperboat`,
-// `.malachite`) or node_modules, never through a link. A guest neither in a package of the hub's own nor in a folder that
-// holds one.
+// `.malachite`) or node_modules, never through a link. A guest neither in a package of the hub's own or a hub inside it, nor
+// in a folder that holds one.
 void allow(const Ask& a, const fs::path& root, const std::string& rel) {
   if (!hubs::inside(root, rel)) throw trash::Refused(rel + " isn't in the files Simplicial shows here", "refused");
   if (through_link(root, rel)) throw trash::Refused(rel + " is reached through a link", "refused");
   if (examples::inside(root / rel))
     throw say("simplicial.msg.example-read-only", {{"name", fs::path(rel).filename().string()}});
-  if (a.gateway.active && !guest_move_allowed(root, rel))
-    throw trash::Refused(rel + " is the host's: a package of this hub, or a folder that holds one", "refused");
+  if (a.gateway.active && !guest_move_allowed(root, rel)) throw hosts(rel);
 }
 
 json put(const Ask& a, trash::Folder& bin, const json& body) {
@@ -86,6 +89,7 @@ json restore(const Ask& a, trash::Folder& bin, bool hub, const json& body) {
     if (through_link(bin.root(), was)) throw trash::Refused(was + " is reached through a link", "refused");
   } else if (entry != entries.end()) {
     allow(a, bin.root(), where);
+    if (a.gateway.active && holds_hub(bin.held(id))) throw hosts(was);
   }
   json out = bin.restore(id, where);  // which says so when the entry has gone
   came_back(bin.root(), id, was, out["path"]);

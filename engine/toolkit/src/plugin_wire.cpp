@@ -308,6 +308,7 @@ json def_json(const BlockDef& d) {
             {"sample_per_input", d.sample_per_input},
             {"forms", std::move(forms)},
             {"replaces", std::move(replaces)},
+            {"gone_params", d.gone_params},
             {"ports_from", d.ports_from},
             {"inputs_from", d.inputs_from},
             {"outputs_from", d.outputs_from},
@@ -344,6 +345,7 @@ BlockDef def_from_json(const json& j) {
     d.replaces.push_back({.name = r.at("name").get<std::string>(),
                           .form = r.at("form").get<std::string>(),
                           .params = r.at("params").get<std::map<std::string, std::string>>()});
+  d.gone_params = j.value("gone_params", std::vector<std::string>{});  // absent from a plugin built before it
   d.ports_from = j.at("ports_from").get<std::string>();
   d.inputs_from = j.at("inputs_from").get<std::string>();
   d.outputs_from = j.at("outputs_from").get<std::string>();

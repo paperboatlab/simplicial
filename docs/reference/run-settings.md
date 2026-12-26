@@ -27,7 +27,7 @@ The clock step says how often the blocks compute and the Scope takes a sample.
 
 ## Solver
 
-The solver computes the blocks and station objects that change all the time, also between two ticks of the clock. A block that has a `solver` of its own set to anything else than `auto` keeps that one.
+The solver computes the blocks and station objects that change all the time, also between two ticks of the clock. A station object that says `discrete` works in steps instead.
 
 | Setting | What it is | Name in a file |
 | --- | --- | --- |

@@ -222,10 +222,13 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     std::string stem = target.stem().string();
     fs::path dest = udir / stem;
     std::cout << "==> Unpacking package " << target.filename().string() << " to " << dest.string() << "…\n";
-    auto unpack_res = unpack_station(target, dest, /*verify=*/true, [](int files, int total, uint64_t bytes) {
-      std::cout << "\r    " << files << "/" << total << " files, " << bytes / (1 << 20) << " MiB"
-                << (files == total ? "\n" : "") << std::flush;
-    });
+    auto unpack_res = unpack_station(
+        target, dest, /*verify=*/true,
+        [](int files, int total, uint64_t bytes) {
+          std::cout << "\r    " << files << "/" << total << " files, " << bytes / (1 << 20) << " MiB"
+                    << (files == total ? "\n" : "") << std::flush;
+        },
+        /*own=*/true);
     if (!unpack_res.ok && unpack_res.errors.size() == 1 && unpack_res.errors.front().starts_with("It runs an FMU"))
       return refused(unpack_res.errors.front());  // fmu_refusal, naming the package
     if (!unpack_res.ok) {
@@ -256,6 +259,9 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
                                    [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
       if (!same) return refused("the selected package changed before it started; choose the current package again");
     }
+    // the versions before this one that an earlier start unpacked and nothing uses go (#858); a .pst brings one back
+    for (const fs::path& old : remove_older_versions(target))
+      std::cout << "==> Removed an older version that no station runs: " << old.string() << std::endl;
   }
 
   const fs::path dir = resolve_station_dir(target);

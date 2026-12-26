@@ -204,10 +204,10 @@ TEST_CASE("in a Step flow a block on the clock takes each sample once, and a sto
 }
 
 TEST_CASE("a station object that steps itself goes no further than the run when a crossing ends a step") {
-  // a mass pushed by a force that a sampled block gives, and a spring on a solver of its own
+  // a mass pushed by a force that a sampled block gives, and a spring
   const json station = {{"objects",
                          {{{"id", "mass"}, {"type", "slider"}, {"props", {{"mass", 2}, {"max_force", 9}}}},
-                          {{"id", "spring"}, {"type", "spring"}, {"props", {{"k", 4}, {"solver", "rk4"}}}}}}};
+                          {{"id", "spring"}, {"type", "spring"}, {"props", {{"k", 4}}}}}}};
   // and an Integrator over the mass's place, which reads it at the solver's steps
   const json nodes = {node("push", "constant", {{"value", 3}}),
                       node("mass", "slider"),

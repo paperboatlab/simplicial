@@ -2,7 +2,7 @@
 
 A machine fills bottles. It opens a valve for half a second, lets the foam settle, and does so again until the bottle is full. You build its sequence as a step flow, a flow that does one thing after another, and end with a button that fills one bottle for each press. It takes about 25 minutes.
 
-![A step flow with the block Pour outlined, and a Board with a button, a lamp and a plot that climbs in steps.](../shots/simplicial-filling-sequence-result-light.webp)
+![A step flow with the block that is running outlined, and a Board with a button, a lamp and a plot that climbs in steps.](../shots/simplicial-filling-sequence-result-light.webp)
 
 *The sequence at the end of this page. A press of the button (1) sends a path through the blocks (2); the volume (3) climbs portion by portion until the lamp (4) lights.*
 

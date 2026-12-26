@@ -6,12 +6,12 @@
 namespace paperboat::toolkit::continuous {
 
 void add_derivative(Registry& registry) {
-  add_designed(
-      registry, "derivative", "Derivative", {{.id = "tau", .default_value = 0.01, .unit = "s"}}, "tustin",
-      [](const Values& p, const Config&) -> DesignFn {
+  add_lti(
+      registry, "derivative", "Derivative", {{.id = "tau", .default_value = 0.01, .unit = "s"}},
+      [](const Values& p, const Config&) {
         const double tau = get_or(p, "tau", 0.01);
         if (tau <= 0) throw std::invalid_argument("tau: expected more than 0 (a derivative needs a filter)");
-        return [=](double) { return Design{{1.0, 0.0}, {tau, 1.0}}; };
+        return Design{.num = {1.0, 0.0}, .den = {tau, 1.0}, .from_input = true};
       },
       "The rate of change of its input, filtered: s / (tau s + 1).");
 }

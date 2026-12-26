@@ -261,6 +261,11 @@ Options parse_options(int argc, char** argv, int default_port) {
     throw std::invalid_argument(
         "--var needs a run that ends: add --run. In a station that stays, set the value in "
         "Variables, on its page");
+  // A station that stays runs as long as its page asks: this length would be read and dropped.
+  if (options.duration && !options.run)
+    throw std::invalid_argument(
+        "--duration needs a run that ends: add --run. In a station that stays, set the length in "
+        "Run settings, on its page");
   return options;
 }
 

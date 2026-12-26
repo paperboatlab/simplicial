@@ -76,7 +76,6 @@ With `limit` off the integral grows to 1.5 and first has to come back. A [[refer
 | Parameter | Values | Default | Description |
 | --- | --- | --- | --- |
 | `initial` | number | `0` | Output at the start and after a reset, moved inside the limits. |
-| `solver` | `auto`, `rk4`, `rk45`, `rk2`, `euler`, `cvode`, `ida` | `auto` | `auto` is the run's solver. Another one integrates this block alone, at the clock step. |
 | `limit` | on, off | off | Keeps the output between `lower` and `upper`. |
 | `lower` | number | `-1` | One of the two limits, used with `limit` on. |
 | `upper` | number | `1` | The other limit. The larger of the two is the upper one. |

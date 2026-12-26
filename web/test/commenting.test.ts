@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromGraph, toGraph } from "../src/flow/flowGraph.ts";
-import { commentedOutIds } from "../src/flow/flowWires.ts";
+import { commentedOutIds } from "../src/flow/flowModel.ts";
 import type { BlockDef, Graph } from "../src/protocol.ts";
 
 const gain: BlockDef = {

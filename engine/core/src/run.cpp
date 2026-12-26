@@ -2,6 +2,8 @@
 
 #include "paperboat/core/executor.hpp"
 
+#include "measuring.hpp"
+
 #include <paperboat/toolkit/model.hpp>
 #include <paperboat/toolkit/number.hpp>
 #include <paperboat/toolkit/series_data.hpp>
@@ -167,6 +169,45 @@ void validate_vector_outputs(const Node& node, const toolkit::Values& values) {
   }
 }
 
+constexpr std::string_view kNotFinite = "simplicial.msg.not-finite";
+constexpr std::string_view kNotANumber = "simplicial.msg.not-a-number";
+
+// A value that is no finite number reached a state of the solver's, and the run stops there (Run::end). `node` is where
+// it began (Run::origin_of); `said`, which of the page's messages says it and the line (Run::stopped_at).
+struct Unbounded : GraphError {
+  Unbounded(const std::string& began, const std::pair<std::string_view, std::string>& said)
+      : GraphError(began, said.second), msg(said.first) {}
+  std::string_view msg;
+};
+
+// Whether `test` holds of a number in `v` (a text or a handle has none).
+template <class Test>
+bool any_number(const toolkit::Value& v, Test test) {
+  if (const auto* x = std::get_if<double>(&v)) return test(*x);
+  if (const auto* x = std::get_if<toolkit::Vector>(&v)) return std::ranges::any_of(*x, test);
+  if (const auto* x = std::get_if<toolkit::Table>(&v))
+    return std::ranges::any_of(*x, [&](const auto& row) { return std::ranges::any_of(row, test); });
+  return false;
+}
+
+// A solver that picks its own steps.
+bool own_steps(std::string_view solver) { return solver == "rk45" || solver == "cvode" || solver == "ida"; }
+
+// Where the first of `x` that is not a finite number is; x.size() when all are.
+std::size_t first_unbounded(std::span<const double> x) {
+  return static_cast<std::size_t>(std::ranges::find_if_not(x, [](double v) { return std::isfinite(v); }) - x.begin());
+}
+
+// An element-wise block fed a list whose length only the run knows, with a state: it steps itself, on a solver.
+bool steps_itself_by_lane(const Node& n) {
+  if (n.lanes != std::size_t{0}) return false;
+  try {
+    return n.entry->make(n.params, n.text)->states() > 0;
+  } catch (const std::exception&) {
+    return false;  // the block says it at its first step
+  }
+}
+
 }  // namespace
 
 Calling::Calling(toolkit::Context& ctx, std::string_view node, std::string& failed) : ctx_(ctx), failed_(failed) {
@@ -308,7 +349,9 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
       }
     }
   } catch (const GraphError& err) {
-    fail(err.node, std::string("invalid graph: ") + err.what());
+    std::string_view why = err.what();  // some already start with the node's name, which fail() writes first
+    if (const std::string named = err.node + ": "; why.starts_with(named)) why.remove_prefix(named.size());
+    fail(err.node, "invalid graph: " + std::string(why));
     finish("failed");
     return false;
   } catch (const std::exception& err) {  // malformed JSON
@@ -325,14 +368,14 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
   const auto is_model = [](const StationItem& item) {
     return dynamic_cast<const toolkit::Model*>(item.instance.get()) != nullptr;
   };
-  // The solver advances Models and blocks whose `solver` is auto (a Lag, an Integrator): a station
-  // whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
+  // The solver advances Models, blocks with a state (an Integrator) and a toolkit's blocks whose `solver` is auto
+  // (a Lag): a station whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
   // picked in Run settings. Say so rather than change nothing silently.
-  const bool auto_block = std::ranges::any_of(g_.nodes, [](const auto& entry) {
+  const bool auto_block = std::ranges::any_of(g_.nodes, [&](const auto& entry) {
     const Node& n = entry.second;
     const auto text = n.text.find("solver");
     return !n.commented &&
-           ((n.block && n.block->states() > 0) ||
+           ((n.block && (n.block->states() > 0 || steps_itself_by_lane(n))) ||
             (std::ranges::any_of(n.def.params, [](const toolkit::ParamDef& p) { return p.id == "solver"; }) &&
              (text == n.text.end() || text->second.empty() || text->second == "auto")));
   });
@@ -419,7 +462,13 @@ std::string Run::end(const std::exception& error) {
   ctx_.node = {};
   if (dynamic_cast<const std::bad_alloc*>(&error))  // the run as a whole keeps too much: no block is at fault
     fail("", std::string(kOutOfMemory));
-  else if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
+  else if (const auto* lost = dynamic_cast<const Unbounded*>(&error)) fail(lost->node, lost->what(), lost->msg);
+  else if (const auto* gave_up = dynamic_cast<const toolkit::solve::NotFinite*>(&error); gave_up && !at.empty()) {
+    Origin from = origin_of(at, {});  // a block or object stepping itself
+    if (from.node == at) from.nan = gave_up->nan;
+    const Unbounded stop(from.node, stopped_at(from, ctx_.t + ctx_.dt));
+    fail(stop.node, stop.what(), stop.msg);
+  } else if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
     fail(err->node.empty() ? at : err->node, err->what());
   else  // a block found its inputs unusable, or failed: the run fails, never the station
     fail(at, error.what());
@@ -427,17 +476,23 @@ std::string Run::end(const std::exception& error) {
 }
 
 // An error, tagged with the block (or station object) at fault, which the UI marks.
-void Run::fail(const std::string& node, const std::string& text) {
-  json msg = log_msg("error", node.empty() ? text : node + ": " + text);
+void Run::fail(const std::string& node, const std::string& text, std::string_view msg) {
+  json line = log_msg("error", node.empty() ? text : node + ": " + text);
+  if (!msg.empty()) line["msg"] = msg;  // of the page's catalogue (web/src/messages.ts): its toast says it
   if (!node.empty()) {
-    msg["node"] = node;
+    line["node"] = node;
     node_state(node, "failed");
   }
-  emit_(msg);
+  emit_(line);
 }
 
 std::string Run::finish(const std::string& as) {
   std::string status = as;
+  if (measuring_) {
+    if (const auto news = measuring_->news()) emit_(*news);
+    if (const auto last = measuring_->end("The run ended before the plant was measured")) emit_(*last);
+    measuring_.reset();
+  }
   end_recordings();  // and the samples a To series with a limit kept, done or not
   if (status == "done" && cache_ && evaluated_) {  // what the graph no longer has needn't be kept
     std::set<std::string, std::less<>> ids;
@@ -521,8 +576,51 @@ void Run::at_time(double t) {
   ++step_;
   if (keys_now_) keys_ = keys_now_();
   if (tune_now_)
-    if (const auto list = tune_now_()) tune(*list);
+    if (const auto given = tune_now_()) given->is_object() ? measure_asked(*given) : tune(*given);
+  if (!measuring_) return;
+  // a run that is for a measuring alone has no end of its own: that comes where the run would have ended
+  if (only_measures_ && settings_.duration > 0 && t >= settings_.duration - 1e-9 * std::max(1.0, settings_.duration))
+    settings_.duration = 0;
+  if (measuring_->move()) {
+    ++params_epoch_;
+    if (solver_) solver_->restart();
+  }
 }
+
+void Run::measure_asked(const json& ask) {
+  if (measuring_)
+    if (const auto last = measuring_->end("Stopped")) emit_(*last);
+  measuring_.reset();
+  const json& what = ask.at("measure");
+  // a run that was started to measure ends with its measuring: done, stopped or refused
+  only_measures_ = only_measures_ || (what.is_object() && what.value("alone", false));
+  if (what.is_object() && !what.value("stop", false)) {
+    try {
+      measuring_ = std::make_shared<Measuring>(g_, what, only_measures_ ? settings_.duration : ctx_.t);
+      return;
+    } catch (const std::exception& err) {
+      json no = {{"type", "tune.measured"},
+                 {"id", what.value("id", "")},
+                 {"pid", what.value("pid", "")},
+                 {"error", err.what()}};
+      if (const auto* at = dynamic_cast<const toolkit::LoopError*>(&err)) no["block"] = at->block;
+      emit_(no);
+    }
+  }
+  if (only_measures_) settings_.duration = 0;  // nothing is left for the run to do (measured())
+}
+
+void Run::measure() {
+  if (!measuring_) return;
+  measuring_->sample(ctx_.t, [this](const PortRef& from) {
+    const auto& out = outputs_of(g_.nodes.at(from.first));
+    const auto value = out.find(from.second);
+    const double* number = value == out.end() ? nullptr : std::get_if<double>(&value->second);
+    return number ? *number : std::numeric_limits<double>::quiet_NaN();
+  });
+}
+
+bool Run::measured() const { return only_measures_ && settings_.duration <= 0 && (!measuring_ || measuring_->over()); }
 
 void Run::live() {
   if (settings_.speed > 0 || !settings_.real_time) return;
@@ -561,7 +659,7 @@ void Run::sample_times() {
   Ids continuous;  // nodes whose outputs change between sample hits
   Ids constant;  // nodes whose outputs never change during the run
   std::vector<std::string> discrete;  // what runs on the hits, in words
-  Ids states;  // the continuous states' nodes: auto Models' linked blocks, blocks with states
+  Ids states;  // the continuous states' nodes: integrated Models' linked blocks, blocks with states
   json kinds = json::object();  // run.sample_times: each node's resolved sample time
   const auto kind = [&](const std::string& id, std::string_view what) {
     kinds[id] = what == "discrete" ? json{{"kind", "discrete"}, {"period", settings_.dt}} : json{{"kind", what}};
@@ -578,7 +676,9 @@ void Run::sample_times() {
                                            [&](const toolkit::ParamDef& d) { return d.id == p && d.type == "number"; });
       return has ? toolkit::get_or(n.params, std::string(p), 0.0) : 0.0;
     };
-    const double ts = number("sample_time");
+    // where a block has the choice (Transfer function, Zero-pole-gain), sample_time is z's alone
+    const auto domain = n.text.find("domain");
+    const double ts = domain != n.text.end() && domain->second == "s" ? 0.0 : number("sample_time");
     if (!(ts > 0) || !std::isfinite(ts)) return std::nullopt;
     const double offset = number("sample_offset");  // its first hit, also when that is after a whole period
     if (!(offset >= 0) || !std::isfinite(offset)) throw GraphError(n.id, "sample_offset: expected 0 or more");
@@ -598,7 +698,7 @@ void Run::sample_times() {
       states.insert(item.id);
       kind(item.id, "continuous");
     } else {
-      discrete.push_back(item.id);  // it steps itself, or on a solver of its own, at the hits
+      discrete.push_back(item.id);  // it steps itself (a discrete Model, or any in a Step flow) at the hits
       kind(item.id, "discrete");
     }
   }
@@ -755,6 +855,25 @@ void Run::sample_times() {
         logged_.push_back(&g_.nodes.at(id));
     }
   }
+  lane_states_.clear();
+  for (const auto& id : all)
+    if (const Node& n = g_.nodes.at(id); !n.commented && n.block && steps_itself_by_lane(n)) lane_states_.push_back(&n);
+  if (settings_.solver == "discrete") {  // a Model may be a difference equation; a block with states integrates
+    for (const auto& id : all) {
+      const Node& n = g_.nodes.at(id);
+      if (n.commented || !n.block || (n.block->states() == 0 && !steps_itself_by_lane(n))) continue;
+      const std::string& type = n.def.type;
+      const auto has = [&](std::string_view param) {
+        return std::ranges::any_of(n.def.params, [&](const toolkit::ParamDef& p) { return p.id == param; });
+      };
+      std::string way;  // out of it, where the block has one of its own besides the run's solver
+      if (type == "transfer_fn" || type == "zpk" || type == "derivative")
+        way = ", or z in Transfer function or Zero-pole-gain";
+      else if (has("sample_time") && !has("domain")) way = ", or give it a sample_time";
+      throw GraphError(id, "the run's solver \"discrete\" doesn't integrate it: choose " +
+                               toolkit::solve::integrating_text() + " in the run settings" + way);
+    }
+  }
   continuous_blocks_ = !continuous.empty();
   hits_ = !discrete.empty();
   char clock[48];
@@ -808,16 +927,6 @@ void Run::sample_times() {
     }
     if (source.out_slot) source.mirror = true;  // read as a Value
     held_.push_back({.from = from});
-  }
-  if (settings_.solver == "discrete") {  // a Model may be a difference equation; a block with states integrates
-    for (const auto& c : continuous_) {
-      if (!c.block) continue;
-      const bool own =
-          std::ranges::find(c.block->def.params, "solver", &toolkit::ParamDef::id) != c.block->def.params.end();
-      throw GraphError(c.block->id, "the run's solver \"discrete\" doesn't integrate it: choose " +
-                                        toolkit::solve::integrating_text() + " in the run settings" +
-                                        (own ? ", or a solver of its own for the block" : ""));
-    }
   }
   if (!continuous_.empty()) solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);
   if (steps) return;
@@ -922,6 +1031,8 @@ double Run::next_step(double t, double left) {
     }
     if (left > 0 && h > left) h = left;
   }
+  if (measuring_ && !measuring_->over())
+    h = std::min(h, settings_.dt);  // no solver's long step: its PID moves between two steps
   return to_breakpoint(t, h);
 }
 
@@ -2076,6 +2187,12 @@ std::optional<std::string> Run::step_station() {
     item.instance->step(ctx_, linked != g_.nodes.end() && linked->second.object && !passive ? inputs_of(linked->second)
                                                                                             : toolkit::Values{});
     ctx_.node = {};
+    // a Model the run would integrate steps itself here (a Step flow), on a solver all the same
+    if (const auto* model = dynamic_cast<const toolkit::Model*>(item.instance.get()); model && model->follows_run())
+      if (first_unbounded(model->x()) < model->x().size()) {
+        const Origin from = origin_of(item.id, model->x());
+        throw Unbounded(from.node, stopped_at(from, ctx_.t + ctx_.dt));
+      }
   }
   return state_ ? state_->step(ctx_) : std::nullopt;
 }
@@ -2091,6 +2208,7 @@ void Run::advance_states() {
     if (!continuous_.empty()) {
       toolkit::solve::State x;
       states_into(x);
+      check_states(x, t0);
       toolkit::solve::State dx(x.size(), 0.0);
       derivatives_into(t0, x, dx);
       put_states(x);
@@ -2099,6 +2217,11 @@ void Run::advance_states() {
     ctx_.dt = 0;
     return;
   }
+  for (const Node* n : lane_states_)  // stepped in the pass, over this step: to its end
+    if (const auto x = n->block->state(); first_unbounded(x) < x.size()) {
+      const Origin from = origin_of(n->id, x);
+      throw Unbounded(from.node, stopped_at(from, t0 + ctx_.dt));
+    }
   // the step's ends, when it is logged inside (log_between) or has an event: empty while the run has no state
   auto& x0 = step_x0_;
   auto& x1 = step_x1_;
@@ -2108,18 +2231,38 @@ void Run::advance_states() {
   // Whether the last step's end gives the event functions at this step's start (#258), asked right after the pass:
   // the solver's stages below move the continuous blocks' outputs and the Models' states (std::nullopt: not asked)
   std::optional<bool> end_holds;
+  const auto rates = [this](double at, std::span<const double> s, std::span<double> dx) {
+    derivatives_into(at, s, dx);
+    if (first_unbounded(dx) < dx.size()) note_wild(s, dx);
+  };
   // the solver's f: the run's derivatives into its arrays (#258)
   // (on a solver whose last evaluation is at the step's end, it also keeps where it evaluated: memo_minor)
   const toolkit::solve::DerivInto f =
       solver_ && solver_->evaluates_at_end()
-          ? toolkit::solve::DerivInto([this](double at, std::span<const double> s, std::span<double> dx) {
-              derivatives_into(at, s, dx);
+          ? toolkit::solve::DerivInto([this, &rates](double at, std::span<const double> s, std::span<double> dx) {
+              rates(at, s, dx);
               memo_minor(at, s);
             })
-          : toolkit::solve::DerivInto(
-                [this](double at, std::span<const double> s, std::span<double> dx) { derivatives_into(at, s, dx); });
+          : toolkit::solve::DerivInto(rates);
+  // The solver over [from, from + h]. One that gives up on values that are no finite numbers (rk45, cvode, ida) ends
+  // the run too, where the last of them began.
+  const auto solve = [&](toolkit::solve::State& x, double from, double h) {
+    try {
+      solver_->step_into(x, from, h, f);
+    } catch (const toolkit::solve::NotFinite&) {
+      Origin origin;
+      if (latest_wild_) origin = wild_.at(*latest_wild_);
+      else if (past_) {  // no rate was wild at a finite state: the solver's own sum got past every number first
+        origin = origin_of(state_owner(*past_), {});
+        origin.nan = false;  // whatever that sum left there
+      } else throw;
+      ctx_.t = t0;
+      throw Unbounded(origin.node, stopped_at(origin, from + h));
+    }
+  };
   if (!continuous_.empty()) {
     states_into(x1);  // the step's start, then its end once the solver took it
+    check_states(x1, t0);
     // A held discrete output the continuous part reads changed at this hit: what the solver carries
     // (rk45's step, a BDF's history) was for the old one, so it starts afresh (Simulink's reset).
     const auto same = [](const std::optional<toolkit::Value>& a, const std::optional<toolkit::Value>& b) {
@@ -2160,7 +2303,7 @@ void Run::advance_states() {
     // the step's end, where crossings() looks next, for a solver whose last evaluation is there
     memo_t_ = t + ctx_.dt;
     memo_valid_ = false;
-    solver_->step_into(x1, t, ctx_.dt, f);
+    solve(x1, t, ctx_.dt);
     put_states(x1);
     ctx_.t = t;
   }
@@ -2211,7 +2354,7 @@ void Run::advance_states() {
         if (x0.empty()) return toolkit::solve::State{};
         solver_->restart();
         auto x = x0;
-        solver_->step_into(x, t0, s, f);
+        solve(x, t0, s);
         return x;
       };
       double lo = 0, hi = h;
@@ -2279,6 +2422,85 @@ void Run::advance_states() {
     ctx_.node = {};
   }
   ctx_.t = t0;
+}
+
+Run::Origin Run::origin_of(const std::string& id, std::span<const double> own) {
+  const auto unbounded = [](double v) { return !std::isfinite(v); };
+  const auto nan = [](double v) { return std::isnan(v); };
+  std::set<const Node*> seen;
+  auto node = g_.nodes.find(id);  // none: a station object no block is linked to
+  while (node != g_.nodes.end() && seen.insert(&node->second).second) {
+    auto from = g_.nodes.end();
+    for (const auto& w : node->second.wired) {
+      const auto source = g_.nodes.find(g_.wires.at({node->first, w.port->id}).first);
+      const auto& out = outputs_of(source->second);
+      if (const auto v = out.find(w.from_port); v != out.end() && any_number(v->second, unbounded)) {
+        from = source;
+        break;
+      }
+    }
+    if (from == g_.nodes.end()) break;
+    node = from;
+  }
+  Origin at{.node = node == g_.nodes.end() ? id : node->first};
+  at.state = std::ranges::any_of(continuous_, [&](const Continuous& c) { return c.block && c.block->id == at.node; }) ||
+             std::ranges::any_of(lane_states_, [&](const Node* n) { return n->id == at.node; }) ||
+             std::ranges::any_of(objects_, [&](const StationItem& o) {
+               const auto* model = dynamic_cast<const toolkit::Model*>(o.instance.get());
+               return o.id == at.node && model && model->follows_run();
+             });
+  if (at.node == id && std::ranges::any_of(own, unbounded)) at.nan = std::ranges::any_of(own, nan);
+  else if (node != g_.nodes.end())
+    at.nan = std::ranges::any_of(outputs_of(node->second), [&](const auto& o) { return any_number(o.second, nan); });
+  return at;
+}
+
+std::pair<std::string_view, std::string> Run::stopped_at(const Origin& from, double t) const {
+  const std::string when = "the run stopped at " + toolkit::number_text(t) + " s.";
+  const bool adaptive = own_steps(settings_.solver);
+  if (from.nan && adaptive)
+    return {kNotANumber, "it gave a value that isn't a number: " + when +
+                             " Look at what it computes there, as a root of a negative number."};
+  if (!from.state) return {kNotFinite, "its output is no longer finite: " + when};
+  return {kNotFinite, "its state is no longer finite: " + when +
+                          " The clock step may be too long for it: make it smaller" +
+                          (adaptive ? "." : ", or choose RK45 in Run settings.")};
+}
+
+void Run::note_wild(std::span<const double> x, std::span<const double> dx) {
+  // asked at a state that is itself past every number, it says nothing of where that began
+  if (const auto i = first_unbounded(x); i < x.size()) {
+    if (!past_) past_ = i;
+    return;
+  }
+  latest_wild_ = first_unbounded(dx);
+  // where it began is where it showed first; on a solver that tries again, where it showed last
+  for (auto i = *latest_wild_; i < dx.size(); ++i)
+    if (!std::isfinite(dx[i]) && (own_steps(settings_.solver) || !wild_.contains(i)))
+      wild_.insert_or_assign(i, origin_of(state_owner(i), dx.subspan(i, 1)));
+}
+
+void Run::check_states(std::span<const double> x, double t) {
+  if (const auto i = first_unbounded(x); i < x.size()) {
+    const auto noted = wild_.find(i);
+    const Origin from = noted != wild_.end() ? noted->second : origin_of(state_owner(i), x.subspan(i, 1));
+    throw Unbounded(from.node, stopped_at(from, t));
+  }
+  wild_.clear();
+  latest_wild_.reset();
+  past_.reset();
+}
+
+std::string Run::state_owner(std::size_t at) const {
+  for (const auto& c : continuous_) {
+    if (at >= c.size) {
+      at -= c.size;
+      continue;
+    }
+    if (c.block) return c.block->id;
+    return std::ranges::find_if(objects_, [&](const StationItem& o) { return o.instance.get() == c.model; })->id;
+  }
+  return {};
 }
 
 // Every continuous block evaluated at (t, x), then their zero crossings and the Models' events, in order;
@@ -2536,6 +2758,8 @@ void Run::end_recordings() {
 
 void Run::frame(const Samples& samples, std::optional<double> progress) {
   emit_samples(samples);
+  if (measuring_)
+    while (const auto news = measuring_->news()) emit_(*news);
   for (const auto& [node, list] : story_samples_) emit_samples(list);
   story_samples_.clear();
   // what the objects, the domain and the blocks draw, as JSON only when there is any (#258): most flows draw nothing

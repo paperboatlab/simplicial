@@ -875,6 +875,7 @@ static std::optional<std::vector<ToolkitEntry>> ask_paperboat(const fs::path& cl
     if (text(t, "kind") == "base") continue;  // built in: list_toolkits' first entry
     ToolkitEntry e;
     e.name = text(t, "name");
+    e.listed = true;
     if (!valid_toolkit_name(e.name)) {
       std::cerr << "simplicial: paperboat listed a toolkit named '" << e.name << "': not a package name, skipped\n";
       continue;
@@ -1178,22 +1179,25 @@ std::vector<std::string> load_toolkit_requirements(const fs::path& station_dir,
   // a built-in package (base, board, …) is never a toolkit to install, registry or none (#132)
   const auto packages = builtins().packages();
   std::vector<std::string> reqs;
-  auto add = [&](const std::string& name) {
+  auto need = [&](const std::string& name) {
     if (name.empty() || name == "builtin" || name == "__all__" || std::ranges::find(packages, name) != packages.end())
       return;
-    if (!known_names.empty() && !known_names.contains(name)) return;
     if (std::ranges::find(reqs, name) == reqs.end()) reqs.push_back(name);
   };
-  // a name, or a list of names or {name} tables
+  // a package the descriptor names, which may be no toolkit's name
+  auto add = [&](const std::string& name) {
+    if (known_names.empty() || known_names.contains(name)) need(name);
+  };
+  // a name, or a list of names or {name} tables, as the station names its toolkits
   const auto add_all = [&](const toml::node* node) {
     if (!node) return;
     if (const auto* arr = node->as_array()) {
       for (const auto& item : *arr) {
-        if (const auto s = item.value<std::string>()) add(*s);
-        else if (const auto* t = item.as_table()) add((*t)["name"].value_or(std::string{}));
+        if (const auto s = item.value<std::string>()) need(*s);
+        else if (const auto* t = item.as_table()) need((*t)["name"].value_or(std::string{}));
       }
     } else if (const auto s = node->value<std::string>()) {
-      add(*s);
+      need(*s);
     }
   };
 

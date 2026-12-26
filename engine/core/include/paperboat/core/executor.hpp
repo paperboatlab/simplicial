@@ -80,6 +80,8 @@ struct Rate {
   auto operator<=>(const Rate&) const = default;
 };
 
+class Measuring;
+
 class Run {
  public:
   // `cache`: where a run that evaluates once finds the outputs of earlier runs and keeps its
@@ -160,6 +162,10 @@ class Run {
   // Its two halves: what steps itself on the clock, and the continuous states over the step.
   std::optional<std::string> advance_station();
   void advance_states();
+  // After the pass of a clock step: a PID whose plant is being measured (tune.measure) takes its sample.
+  void measure();
+  // Whether this run was for a measuring alone (graph.run's `measure`), and that is over.
+  bool measured() const;
   // Sends samples, the scene's changes and the run's progress; waits to keep real time, at the
   // speed the UI asked for last (#219). The progress goes out when it moved visibly (#258): by a thousandth of the
   // run at least, or to its end; every frame of a run in real time.
@@ -210,11 +216,13 @@ class Run {
 
  private:
   std::string finish(const std::string& status);
-  void fail(const std::string& node, const std::string& text);
+  void fail(const std::string& node, const std::string& text, std::string_view msg = {});
   std::vector<const toolkit::Block*> blocks() const;
   // Takes a changed variables list (#75): each tunable variable's new value reaches the Variable
   // blocks and the number params bound to it, between two steps.
   void tune(const json& list);
+  // tune.measure and tune.stop, as they come with the variables ({"measure": …}, {"measure": null}).
+  void measure_asked(const json& ask);
   // Takes `next` (a variables list) as the run's: formulas follow, bound params change on
   // their blocks. A list the variables refuse is ignored with a warning.
   void apply_variables(const json& next);
@@ -413,6 +421,29 @@ class Run {
   // (Node::rate_period, Node::on_clock: discrete blocks at the clock's rate run at its hits only.)
   std::vector<Rate> rates_;
   std::optional<std::string> step_station();
+  // Whose state `at` is, of the solver's (states_into's order): its block's id, or its station object's.
+  std::string state_owner(std::size_t at) const;
+  // The blocks that step themselves in the pass, on a solver (a list whose length only the run knows).
+  std::vector<const Node*> lane_states_;
+  // Where a value that is no finite number began, on its way to a state (a block's or a station object's).
+  struct Origin {
+    std::string node;
+    bool state = false;  // it has a state of the solver's, or steps one
+    bool nan = false;  // what it gave is no number at all, rather than one past every number
+  };
+  // From `id`, upstream as long as an input that isn't finite comes in: the last block on that way, and a loop ends
+  // where it began. `own`: the value of `id`'s state, or of its rate of change, for when the way ends there.
+  Origin origin_of(const std::string& id, std::span<const double> own);
+  // The line of a run that stops there at `t`, and which of the page's messages says it.
+  std::pair<std::string_view, std::string> stopped_at(const Origin& from, double t) const;
+  // Notes where each state that gets a rate of change that is no finite number, evaluated at `x`, has it from.
+  void note_wild(std::span<const double> x, std::span<const double> dx);
+  // Stops the run on a state that is no finite number as the last step left it, each block's own step and each Model's
+  // events done with it (a limit holds it, an event resets it).
+  void check_states(std::span<const double> x, double t);
+  std::map<std::size_t, Origin> wild_;  // note_wild's, of the step that ran: by the state's place
+  std::optional<std::size_t> latest_wild_;  // ... the last such evaluation's first
+  std::optional<std::size_t> past_;  // ... a state an evaluation was asked at already past every number
   double station_t_ = 0;  // where what steps itself is (advance_station): ahead of the run when an event ended a step
   bool station_ahead() const;
   std::uint64_t step_ = 0;  // the major step the run is at (at_time): two of them can be at one hit (pass_over_into)
@@ -426,6 +457,8 @@ class Run {
   json changed(json patch);
   std::chrono::steady_clock::time_point last_lag_warn_{};
   toolkit::Context ctx_;
+  std::shared_ptr<Measuring> measuring_;  // measuring.hpp
+  bool only_measures_ = false;  // the run goes on past its duration, until it has measured
   json graph_given_;  // as the UI sent it, references and all (to resolve again when a variable is tuned)
   json station_given_;
   json variables_given_;  // the variables list now: the run's own, with each tunable one's latest value

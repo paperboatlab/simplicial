@@ -9,6 +9,7 @@ import {
   markUses,
   makeWire,
   missingDef,
+  missingPorts,
   resolveBlocks,
   syncLinked,
   withoutLooseWires,
@@ -186,4 +187,21 @@ test("hovering a variable marks the blocks that use it, and the subsystems they 
   );
   assert.equal(markUses(shown, nodes, null), shown);
   assert.equal(markUses(shown, nodes, "mass"), shown, "nothing uses it: the same nodes");
+});
+
+test("a port its `if` hides is missing while a wire ends there", () => {
+  const icon = {
+    g: [],
+    ports: [
+      { id: "u", class: "In", side: "left", at: 50 },
+      { id: "reset", class: "In", side: "top", at: 50, if: "external" },
+    ],
+  };
+  const def = { ...gain, view: { compact: true, icon } } as BlockDef;
+  const wire = (port: string) =>
+    makeWire({ source: "a", sourceHandle: "out", target: "b", targetHandle: port }, "signal");
+  const nodes = (external: boolean) => [{ ...makeNode(def, "b", 0, 0), data: { def, params: { external } } }];
+  assert.deepEqual([...missingPorts(nodes(false), [wire("reset")])], ["b:reset"]);
+  assert.deepEqual([...missingPorts(nodes(false), [wire("u")])], []);
+  assert.deepEqual([...missingPorts(nodes(true), [wire("reset")])], []);
 });

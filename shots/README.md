@@ -1,7 +1,7 @@
 # The pictures of the Simplicial guide
 
 `take.sh [<name>...]` takes the scenes beside it into `../docs/shots/`, in a shell that sourced a test copy's `env.sh`
-(see `PICTURES.md` of the picture tools). Taken with Simplicial 0.14.2. The block pages have their own pictures, not
+(see `PICTURES.md` of the picture tools). Taken with Simplicial 0.15.0. The block pages have their own pictures, not
 made here.
 
 Lines `take.sh` reads in a scene: `# corners <radius>` (a window cut at its border: clear what is outside),
@@ -29,7 +29,7 @@ inhome simplicial stop 51350
 - `python-julia-api-shapes`: the same, its `station.py` replaced by the code of the page's section *Shapes*.
 - `stations-tank`: the station of the page *Write a Python station*, run 120 s, view camera.
 - `python-tank-station-flow`: the finished station of the tutorial (`level.psf` lies in the scene's folder).
-- `create-a-station-first-run`: a fresh `paperboat new demo --python`, `visible = false` under `[station]`.
+- `create-a-station-first-run`: a fresh `paperboat new demo --python`, `visible = false` under `[station]` of its `descriptor.toml`.
 
 `install-toolkits-window` needs the toolkit `optimization` installed in the copy.
 

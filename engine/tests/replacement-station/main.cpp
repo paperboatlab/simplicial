@@ -36,14 +36,15 @@ class Tiny final : public paperboat::NumericModel {
 
 void add_tiny(paperboat::Registry& registry) {
   registry.add(paperboat::define_object<Tiny>(
-      "tiny", {.type = "tiny",
-               .label = "Tiny",
-               .props = {{.id = "k", .default_value = 1.0}, {.id = "mesh", .type = "text"}},
-               .block = paperboat::BlockDef{.type = "tiny",
-                                            .label = "Tiny",
-                                            .kind = paperboat::Kind::Source,
-                                            .inputs = {{.id = "u"}},
-                                            .outputs = {{.id = "y"}}}}));
+      "tiny",
+      {.type = "tiny",
+       .label = "Tiny",
+       .props = {{.id = "k", .default_value = 1.0}, {.id = "mesh", .type = "text"}, {.id = "held", .type = "boolean"}},
+       .block = paperboat::BlockDef{.type = "tiny",
+                                    .label = "Tiny",
+                                    .kind = paperboat::Kind::Source,
+                                    .inputs = {{.id = "u"}},
+                                    .outputs = {{.id = "y"}}}}));
 }
 
 }  // namespace

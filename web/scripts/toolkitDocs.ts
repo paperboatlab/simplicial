@@ -390,10 +390,17 @@ class Pages {
         : p.default === undefined || p.default === ""
           ? "empty"
           : code(String(p.default));
+    // a switch is on; a choice counts as on at any option but its first
+    const when = (id: string) => {
+      const of = all.find((x) => x.id === id)?.param;
+      return of?.type === "enum"
+        ? `${code(id)} at ${(of.options ?? []).slice(1).map(code).join(" or ")}`
+        : `${code(id)} on`;
+    };
     const columns: [string, (r: (typeof rows)[number]) => string][] = [
       ["Parameter", (r) => code(r.param.id)],
       ["Form", (r) => r.forms.map(code).join(", ")],
-      ["Only with", (r) => (r.param.if ? `${code(r.param.if)} on` : "")],
+      ["Only with", (r) => (r.param.if ? when(r.param.if) : "")],
       ["Values", values],
       ["Default", (r) => byDefault(r.param)],
       ["Unit", (r) => md(r.param.unit ?? "")],

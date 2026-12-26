@@ -49,8 +49,8 @@ fetch() {  # fetch <name> <commit>
   [ -f "$dir/engine/toolkit/$1/toolkit.toml" ] || fail "simplicial-toolkit-$1 at $2 has no engine/toolkit/$1"
 }
 fetch optimization 4fb48b07af4a0797471ce548675a433bfa3111fd
-fetch control 2683bf8346f6ea38716ce2775d3378432722e779
-fetch opencv 509bdabdfcbbf1dbe7736e626677b5aecbc47243
+fetch control fe4d53c10f7f49f5b2f4cc29138abca8297a24fd
+fetch opencv 4f10f17af38a421d8c3dca5f594e47ed28696dda
 BUILD_DIR="$top/toolkits" "${offline[@]}" scripts/build_wasm_toolkits.sh "$sdk" "$top/src/optimization/engine/toolkit/optimization" \
   "$top/src/control/engine/toolkit/control" "$top/src/opencv/engine/toolkit/opencv"
 for t in optimization control opencv; do

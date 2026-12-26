@@ -2,6 +2,7 @@
 version = 1
 app = "simplicial"
 name = "simplicial-install-toolkits-window"
+size = [1440, 342]
 
 [shots]
 query = "?open={folder}/motor-speed.psf"
@@ -31,7 +32,7 @@ click = { text = "Toolkits…" }
 sleep = 4
 
 [[step]]
-eval = "(()=>{const D=document.querySelector('[role=dialog]');const leaf=s=>[...D.querySelectorAll('*')].find(e=>!e.children.length&&e.textContent.trim()===s);const r=s=>{const e=leaf(s),b=(e.closest('button')||e).getBoundingClientRect();return b};const g=document.createRange();g.selectNodeContents(leaf('optimization'));const a=r('Add toolkits'),n=g.getBoundingClientRect(),k=r('Restart station');const P=[[a.right+28,a.top+a.height/2],[n.right+28,n.top+n.height/2],[k.left-22,k.top+k.height/2]];for(const [i,[x,y]] of P.entries()){const d=document.createElement('div');d.id='m'+(i+1);d.style.cssText=`position:fixed;z-index:99999;pointer-events:none;left:${x}px;top:${y+2}px;width:2px;height:2px`;D.appendChild(d);d.style.left=(x-(d.getBoundingClientRect().left-x))+'px';d.style.top=(y+2-(d.getBoundingClientRect().top-y-2))+'px';}})()"
+eval = "(()=>{document.querySelector('header').style.visibility='hidden';const D=document.querySelector('[role=dialog]');const leaf=s=>[...D.querySelectorAll('*')].find(e=>!e.children.length&&e.textContent.trim()===s);const r=s=>{const e=leaf(s),b=(e.closest('button')||e).getBoundingClientRect();return b};const g=document.createRange();g.selectNodeContents(leaf('optimization'));const a=r('Add toolkits'),n=g.getBoundingClientRect(),k=r('Restart station');const P=[[a.right+28,a.top+a.height/2],[n.right+28,n.top+n.height/2],[k.left-22,k.top+k.height/2]];for(const [i,[x,y]] of P.entries()){const d=document.createElement('div');d.id='m'+(i+1);d.style.cssText=`position:fixed;z-index:99999;pointer-events:none;left:${x}px;top:${y+2}px;width:2px;height:2px`;D.appendChild(d);d.style.left=(x-(d.getBoundingClientRect().left-x))+'px';d.style.top=(y+2-(d.getBoundingClientRect().top-y-2))+'px';}})()"
 
 [[mark]]
 kind = "number"

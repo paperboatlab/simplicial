@@ -24,7 +24,7 @@ click = { label = "Fit to view" }
 sleep = 1
 
 [[step]]
-click = { text = "PID" }
+click = { text = "PID", nth = 1 }
 
 [[step]]
 sleep = 0.5

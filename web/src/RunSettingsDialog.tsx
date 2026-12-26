@@ -1,6 +1,6 @@
 // Run › Run settings… (legacy's Solver settings, #196): how the next run goes, on the kit's Dialog with Settings' rows:
-// its length, speed and clock step, the solver every block and station object whose own is auto integrates with, and
-// that solver's options. A change applies as made, to the next run (speed: to this one too, as the run notch's); the
+// its length, speed and clock step, the solver that integrates the blocks and station objects (but one with another
+// of its own), and that solver's options. A change applies as made, to the next run (speed: to this one too, as the run notch's); the
 // flow keeps only what differs from the station's defaults (runSettings.ts), in its file.
 import { useState } from "react";
 import { Dialog, formatNumber, Key, NumberField, Select, SettingRow, SettingsSection } from "@paperboatlab/ui";

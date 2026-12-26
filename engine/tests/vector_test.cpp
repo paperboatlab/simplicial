@@ -91,7 +91,7 @@ TEST_CASE("Mux and Demux take their ports from names, with units by position") {
   // In a run, bad names fail on the block.
   Out out;
   CHECK(run({{"nodes", {node("m", "mux", {{"names", "a a"}})}}, {"edges", json::array()}}, out) == "failed");
-  CHECK_THAT(out.error(), ContainsSubstring("m: names: \"a\" is there twice"));
+  CHECK_THAT(out.error(), ContainsSubstring("m: invalid graph: names: \"a\" is there twice"));
 }
 
 TEST_CASE("an elementwise block's signal ports take a vector wire; others still refuse one") {
@@ -135,7 +135,7 @@ TEST_CASE("scalars broadcast into an elementwise block; vectors of two lengths f
   g["nodes"].push_back(node("m3", "mux", {{"names", "a b c"}}));
   g["edges"][1] = wire("m3", "y", "s", "b");
   CHECK(run(g, bad) == "failed");
-  CHECK_THAT(bad.error(), ContainsSubstring("s: input b gets a vector of 3 values, but a gets 2"));
+  CHECK_THAT(bad.error(), ContainsSubstring("s: invalid graph: input b gets a vector of 3 values, but a gets 2"));
 }
 
 TEST_CASE("an Integrator in a vector loop knows its length from the wires: one state per element") {

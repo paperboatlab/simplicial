@@ -10,6 +10,7 @@
 #include "common.hpp"
 #include "continuous/compact.hpp"
 #include "continuous/matrix.hpp"
+#include "paperboat/toolkit/plant_test.hpp"
 
 namespace paperboat::toolkit::continuous {
 namespace {
@@ -21,7 +22,8 @@ namespace {
 // kt (u − u_raw). A vector error runs one PID per element, as lanes.
 // With external_gains the inputs kp, ki and kd come after e, for a gain schedule; one with no wire keeps its setting. The
 // integral holds Σ ki e dt, so a gain that changes during the run leaves it as it is: only its slope changes.
-class Pid : public NumericBlock {  // input e (and kp, ki, kd), output u
+// While its plant is measured (HoldsOutput) it gives what it is told, and its integral stays where it was.
+class Pid : public NumericBlock, public HoldsOutput {  // input e (and kp, ki, kd), output u
  public:
   struct Gains {
     double kp = 0.0, ki = 0.0, kd = 0.0;
@@ -46,10 +48,11 @@ class Pid : public NumericBlock {  // input e (and kp, ki, kd), output u
     const double e = in[0];
     const Gains g = gains(in, wired_);  // the wires of the pass before: step_into comes first
     const double raw = continuous_raw(g, e);
-    dx[0] = integral_rate(g.ki * e, raw, limited(raw));
+    dx[0] = held_ ? 0.0 : integral_rate(g.ki * e, raw, limited(raw));
     dx[1] = o_.n > 0 ? o_.n * (e - w_) : 0.0;
   }
   void integrated() override { integrated_ = true; }
+  void hold(std::optional<double> u) override { held_ = u; }
 
   void step_into(const Context& ctx, Ports ports) override {
     wired_ = ports.wired_mask;
@@ -63,7 +66,7 @@ class Pid : public NumericBlock {  // input e (and kp, ki, kd), output u
     if (integrated_) {
       if (!prev_) w_ = e;  // no derivative kick on the first step, as the discrete form
       prev_ = e;
-      return limited(continuous_raw(g, e));
+      return held_ ? limited(*held_) : limited(continuous_raw(g, e));
     }
     // No previous error on the first step, so no derivative kick.
     if (prev_ && ctx.dt > 0) {
@@ -71,6 +74,7 @@ class Pid : public NumericBlock {  // input e (and kp, ki, kd), output u
       d_ = (tf * d_ + g.kd * (e - *prev_)) / (tf + ctx.dt);
     }
     prev_ = e;
+    if (held_) return limited(*held_);
     const double raw = g.kp * e + i_ + d_, u = limited(raw);
     i_ += integral_rate(g.ki * e, raw, u) * ctx.dt;  // forward Euler: this step's error counts from the next one
     return u;
@@ -130,6 +134,7 @@ class Pid : public NumericBlock {  // input e (and kp, ki, kd), output u
   double w_ = 0.0;            // the derivative filter's state, in continuous form
   bool integrated_ = false;   // the run integrates i_ and w_ (integrated())
   std::optional<double> prev_;
+  std::optional<double> held_;  // hold()
   std::uint64_t wired_ = 0;  // which inputs are, as the last step said
 };
 

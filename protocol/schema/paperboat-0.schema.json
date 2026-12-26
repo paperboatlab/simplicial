@@ -642,6 +642,13 @@
           },
           "description": "The blocks that became a form of this one. Constant's: Boolean, Text and Matrix."
         },
+        "gone_params": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Settings the block had once and has no more. A flow saved with one is read without it."
+        },
         "ports_from": {
           "type": "string",
           "description": "The id of a text param that decides the inputs: one per sign character in it (+ adds, - or \u2212 subtracts; at most 26; none reads as ++), ids a, b, c\u2026 of the first input's type. Sum's signs. A param called names gives one input per name instead (Mux), see outputs_from."
@@ -1421,11 +1428,15 @@
         },
         "results": {
           "type": "object",
-          "description": "Where the engine kept the run's results, every sample (simplicial#465), for Save results\u2026 (simplicial#466). Absent: they weren't kept.",
+          "description": "Where the run's results are kept, every sample (simplicial#465), for Save results\u2026 (simplicial#466). Absent: they weren't kept.",
           "properties": {
             "spool": {
               "type": "string",
-              "description": "The results' name in the engine's cache: what POST /__paperboat/results/save takes as `run`."
+              "description": "Whose kept runs they are among, as Paperboat's results service names them: simplicial, and in a shared hub simplicial-<the share's name>."
+            },
+            "run": {
+              "type": "string",
+              "description": "Their name there: with spool, the source of the service's subset (Save results\u2026), and what flow.watch says is shown."
             },
             "guaranteed": {
               "type": "boolean",
@@ -1442,7 +1453,7 @@
               "description": "Its signals: one per monitor input."
             }
           },
-          "required": ["spool", "guaranteed", "tables", "signals"],
+          "required": ["spool", "run", "guaranteed", "tables", "signals"],
           "additionalProperties": false
         },
         "keys": {
@@ -1677,6 +1688,10 @@
         "variables": {
           "$ref": "#/$defs/Variables",
           "description": "The variables the graph's and station's references use; absent: the last ones set."
+        },
+        "measure": {
+          "$ref": "#/$defs/Measure",
+          "description": "Measure a PID's plant with this run: as tune.measure, from where the run would have ended (its duration; at once without one). The run goes on until that is over, and ends."
         }
       },
       "required": ["type", "graph"],
@@ -1730,7 +1745,7 @@
         },
         "results": {
           "type": "string",
-          "description": "The run that the page shows of this flow, by its results' name (run.finished's results.spool): they are kept as long as it says so."
+          "description": "The run that the page shows of this flow, by its results' name (run.finished's results.run): they are kept as long as it says so."
         }
       },
       "required": ["type", "flow"],
@@ -2138,6 +2153,9 @@
             "log",
             "toolkits.status",
             "analysis.result",
+            "tune.result",
+            "tune.measuring",
+            "tune.measured",
             "engine.event",
             "file"
           ]
@@ -2496,6 +2514,42 @@
           "if": {
             "properties": {
               "type": {
+                "const": "tune.result"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/tune.result"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tune.measuring"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/tune.measuring"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tune.measured"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/tune.measured"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "file"
               }
             }
@@ -2541,6 +2595,9 @@
             "toolkit.update",
             "toolkit.uninstall",
             "analysis.request",
+            "tune.request",
+            "tune.measure",
+            "tune.stop",
             "workspace",
             "engine.machine"
           ]
@@ -2725,6 +2782,42 @@
           },
           "then": {
             "$ref": "#/$defs/analysis.request"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tune.request"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/tune.request"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tune.measure"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/tune.measure"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tune.stop"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/tune.stop"
           }
         },
         {
@@ -3347,7 +3440,7 @@
         "solver": {
           "type": "string",
           "enum": ["rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida"],
-          "description": "The run's solver: what a block or station object whose own solver is auto integrates with. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS."
+          "description": "The run's solver: what the run integrates blocks and Models with, and what a toolkit's block or a station object whose own solver is auto uses. cvode and ida (implicit, for stiff systems) need an engine built with SUNDIALS."
         },
         "solvers": {
           "type": "array",
@@ -4006,6 +4099,454 @@
         }
       },
       "required": ["type", "id", "analysis"],
+      "additionalProperties": false
+    },
+    "TunedLoop": {
+      "type": "object",
+      "description": "A PID's loop with some gains, and how it answers from rest: its set point jumps, later a load comes. A number it doesn't have is null: a gain margin where the phase never gets to −180°, a time it doesn't take within the picture, every one of a loop that isn't stable.",
+      "properties": {
+        "gains": {
+          "type": "object",
+          "properties": {
+            "kp": {
+              "type": "number"
+            },
+            "ki": {
+              "type": "number"
+            },
+            "kd": {
+              "type": "number"
+            }
+          },
+          "required": ["kp", "ki", "kd"],
+          "additionalProperties": false
+        },
+        "stable": {
+          "type": "boolean"
+        },
+        "crossover": {
+          "type": ["number", "null"],
+          "description": "rad/s"
+        },
+        "gain_margin": {
+          "type": ["number", "null"],
+          "description": "dB"
+        },
+        "phase_margin": {
+          "type": ["number", "null"],
+          "description": "degrees"
+        },
+        "rise_time": {
+          "type": ["number", "null"],
+          "description": "From the jump to 90 % of it, s"
+        },
+        "overshoot": {
+          "type": ["number", "null"],
+          "description": "% of the jump"
+        },
+        "settling_time": {
+          "type": ["number", "null"],
+          "description": "From the jump until it stays within 2 % of it, s"
+        },
+        "drop": {
+          "type": ["number", "null"],
+          "description": "How far the load takes it off, in units of what is measured"
+        },
+        "y": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "What it measures, at the answer's times `t`. It ends early where the loop runs away."
+        },
+        "u": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "What the PID gives, within its limits."
+        }
+      },
+      "required": [
+        "gains",
+        "stable",
+        "crossover",
+        "gain_margin",
+        "phase_margin",
+        "rise_time",
+        "overshoot",
+        "settling_time",
+        "drop",
+        "y",
+        "u"
+      ],
+      "additionalProperties": false
+    },
+    "tune.request": {
+      "type": "object",
+      "description": "Tune a PID of the flow for the plant it drives; the station answers with tune.result, outside any run. The loop is the one that closes around this PID: a loop inside it stays closed, one outside it is open at this PID's set point.",
+      "properties": {
+        "type": {
+          "const": "tune.request"
+        },
+        "flow_file": {
+          "type": "string",
+          "description": "As analysis.request's."
+        },
+        "id": {
+          "type": "string",
+          "description": "The caller's id, echoed in the result: a newer request makes an older answer stale."
+        },
+        "pid": {
+          "type": "string",
+          "description": "The PID's node id."
+        },
+        "graph": {
+          "$ref": "#/$defs/Graph",
+          "description": "The whole flow: the loop is found in it."
+        },
+        "kind": {
+          "enum": ["PI", "PID", "PD"],
+          "description": "Which gains to find. Absent: those the PID has."
+        },
+        "crossover": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How fast: where the loop crosses 1, rad/s. Absent: found from the plant."
+        },
+        "phase_margin": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180,
+          "description": "How calm, degrees. Absent: 60. One that the PID can't reach at this crossover gives the nearest it can."
+        },
+        "plant": {
+          "$ref": "#/$defs/LoopPlant",
+          "description": "The plant as it was measured (tune.measured). Absent: as the wires have it."
+        },
+        "variables": {
+          "$ref": "#/$defs/Variables",
+          "description": "The variables its params use; absent: the last ones set."
+        }
+      },
+      "required": ["type", "id", "pid", "graph"],
+      "additionalProperties": false
+    },
+    "Measure": {
+      "type": "object",
+      "description": "Which PID's plant to measure, and how gently.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The caller's id, echoed in the answers."
+        },
+        "pid": {
+          "type": "string",
+          "description": "The PID's node id."
+        },
+        "strength": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Times the push the station chooses: a tenth of the PID's limits, or what its output and its gains suggest. Absent: 1."
+        },
+        "band": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How far the measured value may go to each side of where it stands, in its own units. Absent: a quarter of it, or of its set point."
+        }
+      },
+      "required": ["id", "pid"],
+      "additionalProperties": false
+    },
+    "tune.measure": {
+      "type": "object",
+      "description": "During a run of this connection's: measure the plant a PID drives. The run goes on, and this PID alone swings its output a little around where it stands, for four periods, within its limits; then its gains go on. Answered with tune.measuring as it goes and tune.measured at the end. It ends early when the measured value leaves its band, at tune.stop and with the run. The flow isn't changed.",
+      "properties": {
+        "type": {
+          "const": "tune.measure"
+        },
+        "id": {
+          "type": "string",
+          "description": "The caller's id, echoed in the answers."
+        },
+        "pid": {
+          "type": "string",
+          "description": "The PID's node id."
+        },
+        "strength": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Times the push the station chooses: a tenth of the PID's limits, or what its output and its gains suggest. Absent: 1."
+        },
+        "band": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How far the measured value may go to each side of where it stands, in its own units. Absent: a quarter of it, or of its set point."
+        }
+      },
+      "required": ["type", "id", "pid"],
+      "additionalProperties": false
+    },
+    "tune.stop": {
+      "type": "object",
+      "description": "End the measuring now; the PID's gains go on at once.",
+      "properties": {
+        "type": {
+          "const": "tune.stop"
+        }
+      },
+      "required": ["type"],
+      "additionalProperties": false
+    },
+    "LoopPlant": {
+      "type": "object",
+      "description": "num/den in descending powers of s, den's first 1, and a dead time in s: from the PID's output to what its error falls by.",
+      "properties": {
+        "num": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "den": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "delay": {
+          "type": "number"
+        },
+        "speed": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "A measured plant's: how fast the swing was that it was measured with, rad/s."
+        },
+        "around": {
+          "type": "number",
+          "description": "Where what is measured stood then, in its own units: the answers start there. Absent: 0."
+        },
+        "held": {
+          "type": "number",
+          "description": "What the PID gave there: its limits are as far away as they were from it. Absent: 0."
+        }
+      },
+      "required": ["num", "den", "delay"],
+      "additionalProperties": false
+    },
+    "tune.result": {
+      "type": "object",
+      "description": "The answer to tune.request: the plant, the loop now and with new gains, or why there are none. With an error the parts it could still give are there.",
+      "properties": {
+        "type": {
+          "const": "tune.result"
+        },
+        "id": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "string"
+        },
+        "plant": {
+          "$ref": "#/$defs/LoopPlant"
+        },
+        "measured": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[node, port]: the output that is compared with the set point."
+        },
+        "kind": {
+          "enum": ["PI", "PID", "PD"]
+        },
+        "step": {
+          "type": "number",
+          "description": "How far the set point jumps, at 0 s: as it does in the flow when a Step or a Constant gives it, else a jump the PID's limits have room for."
+        },
+        "load": {
+          "type": "number",
+          "description": "What comes on top of the PID's output from `load_at` on, against it."
+        },
+        "load_at": {
+          "type": "number",
+          "description": "s"
+        },
+        "t": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "The times of the loops' answers, s."
+        },
+        "now": {
+          "$ref": "#/$defs/TunedLoop",
+          "description": "With the gains the PID has. Absent when a wire gives them and it isn't one number."
+        },
+        "new": {
+          "$ref": "#/$defs/TunedLoop"
+        },
+        "measurable": {
+          "type": "boolean",
+          "description": "Where no plant is given: whether a run can measure it (tune.measure)."
+        },
+        "error": {
+          "type": "string",
+          "description": "Why there are no new gains, for the person who asked."
+        },
+        "block": {
+          "type": "string",
+          "description": "The block that is the reason."
+        }
+      },
+      "required": ["type", "id", "pid"],
+      "additionalProperties": false
+    },
+    "tune.measuring": {
+      "type": "object",
+      "description": "A PID's plant is being measured: what is new since the last one, at most about 20 a second.",
+      "properties": {
+        "type": {
+          "const": "tune.measuring"
+        },
+        "id": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "string"
+        },
+        "measured": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[node, port]: the output that is compared with the set point."
+        },
+        "around": {
+          "type": "number",
+          "description": "Where the measured value stood, in its own units; so are band and swing."
+        },
+        "held": {
+          "type": "number",
+          "description": "The PID's output there."
+        },
+        "push": {
+          "type": "number",
+          "description": "How far the PID's output goes to each side of that."
+        },
+        "band": {
+          "type": "number",
+          "description": "How far the measured value may go to each side: the swing ends there."
+        },
+        "swing": {
+          "type": "number",
+          "description": "How far it went to each side, in the last whole period."
+        },
+        "period": {
+          "type": "number",
+          "description": "How long that was, s."
+        },
+        "done": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Periods that are over,"
+        },
+        "of": {
+          "type": "integer",
+          "description": "of so many."
+        },
+        "t": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "The run's times, s, with at each"
+        },
+        "y": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "what is measured"
+        },
+        "u": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "and what the PID gave."
+        }
+      },
+      "required": ["type", "id", "pid", "measured", "around", "held", "push", "band", "done", "of", "t", "y", "u"],
+      "additionalProperties": false
+    },
+    "tune.measured": {
+      "type": "object",
+      "description": "The measuring is over: the plant, for tune.request, or why there is none.",
+      "properties": {
+        "type": {
+          "const": "tune.measured"
+        },
+        "id": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "string"
+        },
+        "measured": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[node, port]: the output that is compared with the set point."
+        },
+        "plant": {
+          "$ref": "#/$defs/LoopPlant"
+        },
+        "fit": {
+          "type": "number",
+          "description": "How much of the measured value's movement the plant gives back, %."
+        },
+        "around": {
+          "type": "number",
+          "description": "Where the measured value stood, in its own units; so are band and swing."
+        },
+        "held": {
+          "type": "number",
+          "description": "The PID's output there."
+        },
+        "push": {
+          "type": "number",
+          "description": "How far the PID's output goes to each side of that."
+        },
+        "band": {
+          "type": "number",
+          "description": "How far the measured value may go to each side: the swing ends there."
+        },
+        "swing": {
+          "type": "number",
+          "description": "How far it went to each side, in the last whole period."
+        },
+        "period": {
+          "type": "number",
+          "description": "How long that was, s."
+        },
+        "error": {
+          "type": "string",
+          "description": "Why there is no plant, for the person who asked."
+        },
+        "block": {
+          "type": "string",
+          "description": "The block that is the reason."
+        }
+      },
+      "required": ["type", "id", "pid"],
       "additionalProperties": false
     },
     "When": {

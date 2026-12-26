@@ -2,8 +2,8 @@
 
 // The continuous blocks' compact plates, in one table: a glyph or a drawn view.icon (the 0..100,
 // 5-grid primitives of paperboat-shared icon.ts) and the caption's value. The registration
-// helpers (add_designed) and the blocks apply it, so a block
-// gets its plate by its type alone. Blocks not listed keep the full card.
+// helpers (add_lti) and the blocks apply it, so a block gets its plate by its type alone. Blocks
+// not listed keep the full card.
 #include <string_view>
 
 #include <nlohmann/json.hpp>

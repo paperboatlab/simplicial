@@ -24,6 +24,7 @@
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/said.hpp"
 #include "paperboat/core/server.hpp"
+#include "paperboat/core/station.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/subsystems.hpp"
 #include "paperboat/core/workspace.hpp"
@@ -175,9 +176,10 @@ Packages declared_packages(const fs::path& root) {
   for (const std::string& declared : *paths) {
     if (declared.empty()) continue;  // no path written: none named
     const fs::path abs = (root / declared).lexically_normal();
-    // as it is written and where a link leads (the folder need not be there: both are then the written one)
+    // As it is written and where a link leads (the folder need not be there: both are then the written one). The hub's
+    // root is no package of its own: Paperboat installs none that lies there.
     for (const auto& folder : {folder_key(abs, root.lexically_normal()), folder_key(canonical_or_normal(abs), base)})
-      if (folder) found.folders.push_back(*folder);
+      if (folder && !folder->empty()) found.folders.push_back(*folder);
   }
   return found;
 }
@@ -186,8 +188,55 @@ Packages declared_packages(const fs::path& root) {
 bool in_packages(const Packages& declared, const fs::path& rel) {
   const std::string rel_low = lower_ascii(rel.generic_string());
   if (under_dir(rel_low, "packages") || declared.unknown) return true;
-  return std::ranges::any_of(declared.folders,
-                             [&](const std::string& dir) { return dir.empty() || under_dir(rel_low, dir); });
+  return std::ranges::any_of(declared.folders, [&](const std::string& dir) { return under_dir(rel_low, dir); });
+}
+
+// Whether the folder `dir` is a hub, or nothing can say so: its .paperboat can't be looked into.
+bool is_hub(const fs::path& dir) {
+  std::error_code ec;
+  return fs::symlink_status(hub_toml(dir), ec).type() != fs::file_type::not_found;
+}
+
+// Whether `rel` is a hub inside the hub at `base`, or in one.
+bool in_inner_hub(const fs::path& base, const fs::path& rel) {
+  fs::path at = base;
+  return std::ranges::any_of(rel, [&](const fs::path& part) { return is_hub(at /= part); });
+}
+
+// The hubs in the folder `dir`, by their paths from it; and a folder there that can't be looked into, as nothing says what
+// is in it: that one alone, the walk goes on beside it ("." for `dir` itself). A link is none of its folders.
+std::vector<std::string> hubs_in(const fs::path& dir) {
+  std::vector<std::string> out;
+  for (std::vector<fs::path> left{dir}; !left.empty();) {
+    const fs::path folder = std::move(left.back());
+    left.pop_back();
+    std::error_code ec;
+    for (fs::directory_iterator at(folder, ec), end; !ec && at != end; at.increment(ec)) {
+      std::error_code gone;
+      if (at->path().filename().string().starts_with('.') ||
+          at->symlink_status(gone).type() != fs::file_type::directory)
+        continue;
+      if (is_hub(at->path())) out.push_back(at->path().lexically_relative(dir).generic_string());
+      else left.push_back(at->path());
+    }
+    if (ec && ec != std::errc::no_such_file_or_directory && ec != std::errc::not_a_directory)
+      out.push_back(folder.lexically_relative(dir).generic_string());
+  }
+  return out;
+}
+
+// hubs_in(root), which is looked for again after three seconds: a run is saved in many requests, and only the host makes a
+// hub inside the hub.
+std::vector<std::string> inner_hubs(const fs::path& root) {
+  using Clock = std::chrono::steady_clock;
+  static std::mutex lock;
+  static std::map<fs::path, std::pair<Clock::time_point, std::vector<std::string>>> found;  // by hub
+  const std::lock_guard guard(lock);
+  const auto known = found.find(root);
+  if (known != found.end() && Clock::now() - known->second.first < std::chrono::seconds(3)) return known->second.second;
+  auto now = hubs_in(root);
+  found[root] = {Clock::now(), now};
+  return now;
 }
 
 }  // namespace
@@ -204,6 +253,7 @@ bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write
   if (examples::inside(*at)) return false;
   // Reject symlinks anywhere along the requested path that point outside or to a hidden/package path.
   const Packages declared = write ? declared_packages(root) : Packages{};
+  const auto hosts = [&](const fs::path& place) { return in_packages(declared, place) || in_inner_hub(base, place); };
   std::error_code ec;
   fs::path walk = root;
   for (const auto& part : norm) {
@@ -211,18 +261,50 @@ bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write
     if (fs::is_symlink(fs::symlink_status(walk, ec))) {
       const fs::path target = canonical_or_normal(walk).lexically_relative(base);
       if (target.empty() || has_hidden_segment(target)) return false;
-      if (write && in_packages(declared, target)) return false;
+      if (write && hosts(target)) return false;
     }
   }
-  if (write && (in_packages(declared, norm) || in_packages(declared, real_rel))) return false;
-  return true;
+  return !write || !(hosts(norm) || hosts(real_rel));
+}
+
+bool holds_hub(const fs::path& at) {
+  std::error_code ec;
+  return !fs::is_symlink(fs::symlink_status(at, ec)) && (is_hub(at) || !hubs_in(at).empty());
+}
+
+fs::path shared_folder() {
+  const char* told = std::getenv("PAPERBOAT_STATION_ROOT");
+  std::error_code ec;
+  return told && *told ? fs::path(told) : fs::current_path(ec);
+}
+
+bool guest_file_allowed(const fs::path& root, const fs::path& file) {
+  const auto at = followed(file);  // where it leads: also a link to a file the write would make
+  if (!at) return false;
+  const fs::path base = canonical_or_normal(root);
+  const fs::path real = at->lexically_relative(base);
+  if (real.empty() || *real.begin() == "..") return false;
+  fs::path named = fs::absolute(file).lexically_normal().lexically_relative(root);  // a folder named on the way
+  if (named.empty() || *named.begin() == "..") named = real;
+  return guest_path_allowed(base, named.generic_string(), true) &&
+         guest_path_allowed(base, real.generic_string(), true);
 }
 
 bool guest_move_allowed(const fs::path& root, const std::string& rel) {
-  if (!guest_path_allowed(root, rel, true)) return false;
+  if (!guest_path_allowed(root, rel, true) || holds_hub(root / rel)) return false;
   const std::string rel_low = lower_ascii(fs::path(rel).lexically_normal().generic_string());
   return std::ranges::none_of(declared_packages(root).folders,
                               [&](const std::string& dir) { return under_dir(dir, rel_low); });
+}
+
+std::optional<std::vector<std::string>> guest_readonly(const fs::path& root) {
+  Packages declared = declared_packages(root);
+  if (declared.unknown) return std::nullopt;
+  std::vector<std::string> out = inner_hubs(root);
+  if (std::ranges::find(out, ".") != out.end()) return std::nullopt;
+  out.insert(out.end(), declared.folders.begin(), declared.folders.end());
+  out.emplace_back("packages");
+  return out;
 }
 
 files::Beneath beneath(const fs::path& root, const fs::path& file) {
@@ -237,11 +319,12 @@ fs::path shared_root(const GatewayContext& gateway) {
 }
 
 // Taken: a folder or a [packages] entry has the name. Refused: hub.toml names that folder (or one in it, or around it) as
-// a package's, can't be read, or packages/ is a link or a file.
+// a package's, can't be read, or packages/ is a link, a file or a hub of its own.
 PackagePlace place_for_package(const fs::path& root, const std::string& name) {
   std::error_code ec;
   const auto packages = fs::symlink_status(root / "packages", ec);
   if (packages.type() != fs::file_type::not_found && !fs::is_directory(packages)) return PackagePlace::refused;
+  if (is_hub(root / "packages")) return PackagePlace::refused;
   if (fs::symlink_status(root / "packages" / name, ec).type() != fs::file_type::not_found) return PackagePlace::taken;
   const Packages declared = declared_packages(root);
   if (declared.unknown) return PackagePlace::refused;
@@ -253,7 +336,7 @@ PackagePlace place_for_package(const fs::path& root, const std::string& name) {
   }
   const std::string rel = lower_ascii("packages/" + name);
   for (const std::string& dir : declared.folders)
-    if (dir.empty() || under_dir(rel, dir) || under_dir(dir, rel)) return PackagePlace::refused;
+    if (under_dir(rel, dir) || under_dir(dir, rel)) return PackagePlace::refused;
   return PackagePlace::free;
 }
 

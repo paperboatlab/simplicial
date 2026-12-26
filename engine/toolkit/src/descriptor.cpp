@@ -501,13 +501,56 @@ void load_variables(const json& doc, Catalog& catalog) {
   catalog.variables = out.dump();
 }
 
+// A block's settings that it has no more (BlockDef::gone_params), left out of what was saved with it. `said` takes one
+// line for a block, naming those that may have mattered: all but null, "", auto, 0, start = zero, realize = solver where
+// the block computes as it did (it has a domain or a sample_time: a Derivative started from zero then), and the solver
+// and realize of a block that works in samples and always did (flow/replaced.ts says the same on the page).
+template <class Json>
+void drop_gone(Json& node, const BlockDef& def, std::vector<std::string>* said) {
+  if (def.gone_params.empty() || !node.contains("params") || !node["params"].is_object()) return;
+  auto& params = node["params"];
+  const Json saved = params;
+  const auto is = [&](const char* id, const char* value) { return saved.contains(id) && saved[id] == value; };
+  const auto has = [&](const char* id) { return std::ranges::find(def.params, id, &ParamDef::id) != def.params.end(); };
+  // in samples, and always was: z, or a filter with a sample_time it didn't integrate
+  const Json every = saved.value("sample_time", Json()), realize = saved.value("realize", Json());
+  const bool samples = has("domain") ? is("domain", "z")
+                                     : has("sample_time") && every.is_number() && every > 0 &&
+                                           (realize.is_null() || (realize.is_string() && realize != "solver"));
+  std::vector<std::string> drop = def.gone_params;
+  // where realize goes, sample_time stays unless the block surely doesn't sample
+  if (saved.contains("realize") && std::ranges::find(def.gone_params, "realize") != def.gone_params.end() &&
+      (has("domain") ? !saved.contains("domain") || is("domain", "s") : is("realize", "solver")))
+    drop.push_back("sample_time");
+  const std::string id = node.contains("id") && node["id"].is_string() ? node["id"].template get<std::string>() : "";
+  std::string named;
+  int count = 0;
+  for (const auto& key : drop) {
+    if (!params.erase(key)) continue;
+    const Json& value = saved[key];
+    if (value.is_null() || value == "" || value == "auto" || value == 0 ||
+        (key == "realize" && value == "solver" && (has("domain") || has("sample_time"))) ||
+        (key == "start" && value == "zero") || (key == "sample_time" && is("realize", "solver")) ||
+        (samples && (key == "solver" || key == "realize")))
+      continue;
+    std::string shown = value.is_string() ? value.template get<std::string>() : value.dump();
+    for (const auto& [field, before] : {std::pair{"var", "the variable "}, std::pair{"expr", ""}})
+      if (value.is_object() && value.contains(field) && value[field].is_string())
+        shown = before + value[field].template get<std::string>();
+    named += (named.empty() ? "" : ", ") + id + "." + key + " = " + shown;
+    ++count;
+  }
+  if (said && count) said->push_back(named + ": the block has " + (count == 1 ? "it" : "them") + " no more");
+}
+
 // with_replaced, on either kind of JSON.
 template <class Json>
-void read_replaced(Json& graph, const Catalog& catalog) {
+void read_replaced(Json& graph, const Catalog& catalog, std::vector<std::string>* said = nullptr) {
   if (!graph.is_object() || !graph.contains("nodes") || !graph["nodes"].is_array()) return;
   for (auto& n : graph["nodes"]) {
     if (!n.is_object() || !n.contains("type") || !n["type"].is_string()) continue;
     const auto type = n["type"].template get<std::string>();
+    if (const auto* entry = catalog.find(type)) drop_gone(n, entry->def, said);
     // An entry of that type is the block meant; only its own list says what is saved with it.
     const auto* own = catalog.find(type);
     const CatalogEntry* now = nullptr;
@@ -1027,9 +1070,51 @@ Catalog load_descriptor_file(const std::filesystem::path& path, const Registry& 
   return catalog;
 }
 
-nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog) {
-  read_replaced(graph, catalog);
+nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog, std::vector<std::string>* said) {
+  read_replaced(graph, catalog, said);
   return graph;
+}
+
+void read_matrix_variables(const nlohmann::json& graph, const nlohmann::json& station, const Catalog& catalog,
+                           nlohmann::json& variables) {
+  std::set<std::string> matrices, others;  // the variables a matrix setting reads, and those anything else reads
+  const auto read = [&](const nlohmann::json& values, const std::vector<ParamDef>& defs) {
+    if (!values.is_object()) return;
+    for (const auto& [id, value] : values.items()) {
+      const auto def = std::ranges::find(defs, id, &ParamDef::id);
+      const std::string type = def == defs.end() ? std::string{} : def->type;
+      if (value.is_object() && value.contains("var") && value["var"].is_string())
+        (type == "matrix" ? matrices : others).insert(value["var"].get<std::string>());
+      else if (type == "variable" && value.is_string())  // a block that takes a variable by its name
+        others.insert(value.get<std::string>());
+    }
+  };
+  for (const auto& n : graph.value("nodes", nlohmann::json::array())) {
+    if (!n.contains("params") || !n["params"].is_object()) continue;
+    const auto* entry = catalog.find(n.value("type", std::string{}));
+    const auto form = n["params"].find("form");
+    const bool named = form != n["params"].end() && form->is_string();
+    read(n["params"], entry ? in_form(entry->def, named ? form->get<std::string>() : std::string{}).params
+                            : std::vector<ParamDef>{});
+  }
+  const auto objects =
+      station.is_object() ? station.value("objects", nlohmann::json::array()) : nlohmann::json::array();
+  for (const auto& o : objects) {
+    if (!o.contains("props")) continue;
+    const auto* entry = catalog.find_object(o.value("type", std::string{}));
+    read(o["props"], entry ? entry->def.props : std::vector<ParamDef>{});
+  }
+  for (auto& v : variables) {
+    const auto name = v.value("name", std::string{});
+    if (!matrices.contains(name) || others.contains(name) || !v.contains("value") || !v["value"].is_string() ||
+        v.value("type", std::string{"text"}) != "text")
+      continue;
+    try {
+      parse_matrix_rows(v["value"].get<std::string>(), name);
+      v["type"] = "matrix";
+    } catch (const std::invalid_argument&) {  // no matrix: the setting says so
+    }
+  }
 }
 
 std::optional<FlowMismatch> flow_mismatch(const nlohmann::json& graph, const Catalog& catalog) {
@@ -1174,6 +1259,7 @@ std::string catalog_message(const Catalog& catalog, int indent) {
       }
       block["replaces"] = std::move(replaces);
     }
+    if (!e.def.gone_params.empty()) block["gone_params"] = e.def.gone_params;
     blocks.push_back(std::move(block));
   }
   json msg = {{"type", "catalog"}, {"blocks", blocks}};

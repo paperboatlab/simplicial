@@ -81,6 +81,7 @@ const act = new Proxy({} as Do, { get: () => none });
 const view: View = {
   mode: "navigator",
   page: "flow",
+  flowInView: true,
   station: true,
   hidden: () => false,
   focus: false,

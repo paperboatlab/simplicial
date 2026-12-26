@@ -2,6 +2,7 @@
 // forms as its adapters by its linked block's ports. A Model in both forms gives the same bits.
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -21,7 +22,7 @@ namespace {
 // h'' = u − 9.81 until `stop` bounces, then u. Its outputs: h, v, bounces and h + u (feedthrough).
 struct PushedValues final : tk::Model {
   explicit PushedValues(const tk::Values& p)
-      : Model({tk::get_or(p, "h0", 1), 0.0}, tk::get_text(p, "solver", "auto")),
+      : Model({tk::get_or(p, "h0", 1), 0.0}, tk::get_text(p, "solver", "")),
         e(tk::get_or(p, "e", 0.8)),
         stop(tk::get_or(p, "stop", 1e9)) {
     discrete() = {0.0};
@@ -59,7 +60,7 @@ struct PushedValues final : tk::Model {
 // The same ball on numbers: u[0] is its input u; y is h, v, bounces, hu in its outputs' order.
 struct PushedNumbers final : tk::NumericModel {
   explicit PushedNumbers(const tk::Values& p)
-      : NumericModel({tk::get_or(p, "h0", 1), 0.0}, tk::get_text(p, "solver", "auto")),
+      : NumericModel({tk::get_or(p, "h0", 1), 0.0}, tk::get_text(p, "solver", "")),
         e(tk::get_or(p, "e", 0.8)),
         stop(tk::get_or(p, "stop", 1e9)) {
     discrete() = {0.0};
@@ -104,7 +105,7 @@ struct Seen {
 struct Wide final : tk::NumericModel {
   static constexpr std::size_t kInputs = 40;
   static inline Seen seen = {};
-  explicit Wide(const tk::Values& p) : NumericModel({0.0}, tk::get_text(p, "solver", "auto")) {}
+  explicit Wide(const tk::Values& p) : NumericModel({0.0}, tk::get_text(p, "solver", "")) {}
   static double sum(std::span<const double> u) {
     ++seen.calls;
     if (u.size() < kInputs) return ++seen.narrow, 0.0;
@@ -131,7 +132,7 @@ tk::ObjectDef wide() {
   for (std::size_t i = 0; i < Wide::kInputs; ++i) inputs.push_back({"u" + std::to_string(i)});
   return {.type = "wide",
           .label = "Wide",
-          .props = {{.id = "solver", .type = "text", .default_text = "auto"}},
+          .props = {{.id = "solver", .type = "text"}},
           .block =
               tk::BlockDef{.type = "wide",
                            .label = "Wide",
@@ -150,13 +151,74 @@ std::map<std::string, double> as_map(const tk::Values& values) {
   return out;
 }
 
+// Works in steps: one more each clock step.
+struct Counter final : tk::NumericModel {
+  explicit Counter(const tk::Values& p) : NumericModel({0.0}, tk::get_text(p, "solver", "discrete")) {}
+  void derivatives_into(double, std::span<const double> x, std::span<const double>,
+                        std::span<double> dx) const override {
+    dx[0] = x[0] + 1;
+  }
+  void outputs_into(double, std::span<const double> x, std::span<const double>, std::span<double> y) const override {
+    y[0] = x[0];
+  }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+// x' = 1000 x from 1: past the largest number within a second or so.
+struct Runaway final : tk::NumericModel {
+  explicit Runaway(const tk::Values& p) : NumericModel({1.0}, tk::get_text(p, "solver", "")) {}
+  void derivatives_into(double, std::span<const double> x, std::span<const double>,
+                        std::span<double> dx) const override {
+    dx[0] = 1000 * x[0];
+  }
+  void outputs_into(double, std::span<const double> x, std::span<const double>, std::span<double> y) const override {
+    y[0] = x[0];
+  }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+// A tank x' = -sqrt(x) from 1: empty at 2 s, where the root of what is left below zero is no number.
+struct Draining final : tk::NumericModel {
+  explicit Draining(const tk::Values& p) : NumericModel({1.0}, tk::get_text(p, "solver", "")) {}
+  void derivatives_into(double, std::span<const double> x, std::span<const double>,
+                        std::span<double> dx) const override {
+    dx[0] = -std::sqrt(x[0]);
+  }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+// x' is past every number below 0.5, from 0: its event, at 0.25, puts x to 1, where it rests.
+struct Caught final : tk::NumericModel {
+  explicit Caught(const tk::Values& p) : NumericModel({0.0}, tk::get_text(p, "solver", "")) {}
+  void derivatives_into(double, std::span<const double> x, std::span<const double>,
+                        std::span<double> dx) const override {
+    dx[0] = x[0] < 0.5 ? std::numeric_limits<double>::infinity() : 0.0;
+  }
+  std::size_t event_count() const override { return 1; }
+  void events_into(double, std::span<const double> x, std::span<const double>, std::span<double> g) const override {
+    g[0] = x[0] - 0.25;
+  }
+  void take_event(std::size_t, double, std::span<double> x, std::span<const double>) override { x[0] = 1; }
+  void outputs_into(double, std::span<const double> x, std::span<const double>, std::span<double> y) const override {
+    y[0] = x[0];
+  }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+tk::ObjectDef plain(const std::string& type) {
+  return {.type = type,
+          .label = type,
+          .props = {{.id = "solver", .type = "text"}},
+          .block = tk::BlockDef{.type = type, .label = type, .kind = tk::Kind::Source, .outputs = {{"y"}}}};
+}
+
 tk::ObjectDef pushed(const std::string& type) {
   return {.type = type,
           .label = "Pushed ball",
           .props = {{.id = "h0", .default_value = 1},
                     {.id = "e", .default_value = 0.8},
                     {.id = "stop", .default_value = 1e9},
-                    {.id = "solver", .type = "text", .default_text = "auto"}},
+                    {.id = "solver", .type = "text"}},
           .block = tk::BlockDef{.type = type,
                                 .label = "Pushed ball",
                                 .kind = tk::Kind::Source,
@@ -170,10 +232,24 @@ const tk::Catalog& catalog() {
     r.add(tk::define_object<PushedValues>("rig", pushed("pushed-values")));
     r.add(tk::define_object<PushedNumbers>("rig", pushed("pushed-numbers")));
     r.add(tk::define_object<Wide>("rig", wide()));
+    r.add(tk::define_object<Runaway>(
+        "rig",
+        {.type = "runaway",
+         .label = "Runaway",
+         .props = {{.id = "solver", .type = "text"}},
+         .block = tk::BlockDef{.type = "runaway", .label = "Runaway", .kind = tk::Kind::Source, .outputs = {{"y"}}}}));
+    r.add(tk::define_object<Draining>("rig", plain("draining")));
+    r.add(tk::define_object<Caught>("rig", plain("caught")));
+    r.add(tk::define_object<Counter>(
+        "rig",
+        {.type = "counter",
+         .label = "Counter",
+         .props = {{.id = "solver", .type = "text", .default_text = "discrete"}},
+         .block = tk::BlockDef{.type = "counter", .label = "Counter", .kind = tk::Kind::Source, .outputs = {{"n"}}}}));
     return r;
   }();
-  static const tk::Catalog c =
-      tk::load_descriptor("domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"board\"]\n", registry);
+  static const tk::Catalog c = tk::load_descriptor(
+      "domain = \"rig\"\nimport = [\"base\", \"math\", \"signal\", \"board\", \"step\"]\n", registry);
   return c;
 }
 
@@ -215,9 +291,9 @@ TEST_CASE("a NumericModel runs as the same Model on Values, bit for bit (#258)")
     REQUIRE(values.size() > 100);
     CHECK(numbers == values);
   }
-  // on a solver of its own it steps itself: step() and read(), its adapters, under the inputs it held
+  // one that works in steps steps itself: step() and read(), its adapters, under the inputs it held
   json own = props;
-  own["solver"] = "rk4";
+  own["solver"] = "discrete";
   const auto values = signals("pushed-values", own, {{"solver", "rk4"}});
   REQUIRE(values.size() > 100);
   CHECK(signals("pushed-numbers", own, {{"solver", "rk4"}}) == values);
@@ -275,7 +351,7 @@ TEST_CASE("an object reads 0 at each input that no block of the flow has (#864)"
            Case{"its block in a form with one input", json::array({sine, shown, linked("one")}),
                 json::array({pushed, plotted}), true},
        })
-    for (const char* solver : {"auto", "rk4"}) {  // the run's solver, and one of its own (the Values forms)
+    for (const char* solver : {"", "discrete"}) {  // integrated by the run, and stepping itself
       INFO(c.what << ", solver " << solver);
       Wide::seen = {};
       const json station = {{"objects", {{{"id", "wide"}, {"type", "wide"}, {"props", {{"solver", solver}}}}}}};
@@ -291,4 +367,97 @@ TEST_CASE("an object reads 0 at each input that no block of the flow has (#864)"
       CHECK((Wide::seen.first > 0) == c.pushed);
       if (c.pushed) CHECK(std::ranges::any_of(samples, [](double y) { return y > 0.1 && y < 7; }));
     }
+}
+
+TEST_CASE("an object that works in steps runs beside what rk4 integrates; one that names another solver is refused") {
+  const core::Station spec{.engine = "test", .catalog = &catalog(), .run = {.duration = 1, .real_time = false}};
+  const json graph = {{"nodes",
+                       {{{"id", "n"}, {"type", "counter"}},
+                        {{"id", "three"}, {"type", "constant"}, {"params", {{"value", 3}}}},
+                        {{"id", "sum"}, {"type", "integrator"}},
+                        {{"id", "steps"}, {"type", "graph"}},
+                        {{"id", "area"}, {"type", "graph"}}}},
+                      {"edges",
+                       {{{"from", {"n", "n"}}, {"to", {"steps", "in"}}},
+                        {{"from", {"three", "y"}}, {"to", {"sum", "u"}}},
+                        {{"from", {"sum", "y"}}, {"to", {"area", "in"}}}}}};
+  const auto run = [&](const json& props, std::map<std::string, double>& last, std::string& errors) {
+    const json station = {{"objects", {{{"id", "n"}, {"type", "counter"}, {"props", props}}}}};
+    return core::run("r", graph, station, spec,
+                     [&](const json& m) {
+                       if (m["type"] == "signal") last[m["node"].get<std::string>()] = m["v"].get<double>();
+                       if (m["type"] == "log" && m.value("level", "") == "error") errors += m.value("text", "") + "\n";
+                     },
+                     nullptr, {}, {{"solver", "rk4"}});
+  };
+  std::map<std::string, double> last;
+  std::string errors;
+  REQUIRE(run(json::object(), last, errors) == "done");
+  CHECK(last["steps"] == 100);  // x = x + 1 once each clock step
+  CHECK(std::abs(last["area"] - 3) < 1e-12);
+  CHECK(run({{"solver", "rk4"}}, last, errors) == "failed");
+  CHECK(errors == "n: invalid graph: the run's solver integrates it now: delete the word \"rk4\"\n");
+}
+
+TEST_CASE("an object whose state grows past every number ends the run, which names it") {
+  const core::Station spec{.engine = "test", .catalog = &catalog(), .run = {.duration = 5, .real_time = false}};
+  const json station = {{"objects", {{{"id", "plant"}, {"type", "runaway"}}}}};
+  const json alone = {{"nodes", json::array()}, {"edges", json::array()}};
+  // and in a Step flow, where an object steps itself, on a solver all the same
+  const json steps = {
+      {"nodes",
+       {{{"id", "start"}, {"type", "start"}}, {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 3}}}}}},
+      {"edges", {{{"from", {"start", "next"}}, {"to", {"wait", "in"}}}}}};
+  for (const json& graph : {alone, steps})
+    for (const char* solver : {"rk4", "rk45"}) {
+      std::string errors, node, said;
+      const auto status = core::run("r", graph, station, spec,
+                                    [&](const json& m) {
+                                      if (m["type"] != "log" || m.value("level", "") != "error") return;
+                                      errors += m.value("text", "") + "\n";
+                                      node += m.value("node", "");
+                                      said += m.value("msg", "");
+                                    },
+                                    nullptr, {}, {{"solver", solver}});
+      INFO(solver << " " << graph.dump() << " " << errors);
+      CHECK(status == "failed");
+      CHECK(errors.starts_with("plant: its state is no longer finite: the run stopped at "));
+      CHECK((errors.find("RK45") == std::string::npos) == (std::string(solver) == "rk45"));
+      CHECK(node == "plant");
+      CHECK(said == "simplicial.msg.not-finite");
+    }
+}
+
+TEST_CASE("an object an adaptive solver gives up on is told its value is no number, and one its event saves runs on") {
+  const core::Station spec{.engine = "test", .catalog = &catalog(), .run = {.duration = 5, .real_time = false}};
+  const json alone = {{"nodes", json::array()}, {"edges", json::array()}};
+  const json steps = {
+      {"nodes",
+       {{{"id", "start"}, {"type", "start"}}, {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 3}}}}}},
+      {"edges", {{{"from", {"start", "next"}}, {"to", {"wait", "in"}}}}}};
+  const auto run = [&](const std::string& type, const json& graph, const char* solver, std::string& errors,
+                       std::string& said) {
+    const json station = {{"objects", {{{"id", "plant"}, {"type", type}}}}};
+    return core::run("r", graph, station, spec,
+                     [&](const json& m) {
+                       if (m["type"] != "log" || m.value("level", "") != "error") return;
+                       errors += m.value("text", "") + "\n";
+                       said += m.value("msg", "");
+                     },
+                     nullptr, {}, {{"solver", solver}});
+  };
+  for (const json& graph : {alone, steps})
+    for (const char* solver : {"rk45", "cvode", "ida"}) {
+      std::string errors, said;
+      const auto status = run("draining", graph, solver, errors, said);
+      INFO(solver << " " << graph.dump() << " " << errors);
+      CHECK(status == "failed");
+      CHECK(errors.starts_with("plant: it gave a value that isn't a number: the run stopped at "));
+      CHECK(said == "simplicial.msg.not-a-number");
+    }
+  std::string errors, said;
+  const auto status = run("caught", alone, "rk4", errors, said);
+  INFO(errors);
+  CHECK(status == "done");
+  CHECK(errors.empty());
 }

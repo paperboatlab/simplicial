@@ -43,7 +43,7 @@ test("Julix's variables reach the page with no station, and a station started la
   let julix: WebSocket | undefined;
   const record = path.join(RECORDS, `station-${web}.json`);
   try {
-    const { cmd, run, until, mouse, key } = page;
+    const { cmd, run, until, mouse, key, click } = page;
 
     // Julix, as server/share.ts: the records of what runs (the page's server has one, a page's), a socket to it,
     // `variables.set` with its source. No station runs.
@@ -72,7 +72,10 @@ test("Julix's variables reach the page with no station, and a station started la
       JSON.stringify({
         type: "variables.set",
         source: "julix",
-        variables: [{ name: "k", type: "number", value: 2.5 }],
+        variables: [
+          { name: "k", type: "number", value: 2.5 },
+          { name: "x", type: "number", value: 1 },
+        ],
       }),
     );
 
@@ -137,6 +140,12 @@ test("Julix's variables reach the page with no station, and a station started la
     );
     assert.equal(await run<boolean>(`!!document.querySelector(".run-status.status-done")`), true);
     await until("the Display", `document.querySelector(".display output")?.textContent.trim() === "2.5"`);
+
+    // a new variable leaves Julix's names to Julix: its x stays the one that is used
+    await click(`.panel[aria-label="Variables"] .key`, "Variable");
+    const names = `[...document.querySelectorAll(".var-list .var-row-name b")].map((b) => b.textContent).join()`;
+    await until("the new variable", `${names}.split(",").length === 3`);
+    assert.equal(await run(names), "x_2,k,x");
 
     // Julix quits: the page's server drops its list, and the page takes it back from the station
     julix.close();

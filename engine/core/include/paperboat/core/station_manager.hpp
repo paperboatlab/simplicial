@@ -69,9 +69,12 @@ class RuntimeLock {
   ~RuntimeLock();
   RuntimeLock(const RuntimeLock&) = delete;
   RuntimeLock& operator=(const RuntimeLock&) = delete;
+  // Whether the lock is this one's: false when another held it for the whole of `wait`.
+  bool held() const { return held_; }
 
  private:
   int fd_ = -1;
+  bool held_ = false;
 };
 
 struct StationRunOptions {
@@ -193,6 +196,8 @@ class StationManager {
   static std::filesystem::path runtime_record_path(int port);
   static void register_running_station(const RunningStation& station);
   static void unregister_running_station(int port);
+  // The same, only for a record this process wrote: what a station does as it ends, also one that never got its port
+  static void unregister_own_station(int port);
   static std::vector<RunningStation> list_running_stations();
   static bool page_server_running();  // one with a record (RunningStation::page), so not one that has taken its away
   // Stations being started (runtime_dir()/starting-<pid>.json), dead or stale ones pruned: a record
@@ -340,9 +345,15 @@ class StationManager {
   // The digest of the export a folder in the user's stations was unpacked from, by the stamp unpack_station leaves; ""
   // for any other folder.
   static std::string unpacked_digest(const std::filesystem::path& dir);
+  // `own`: for a start, into the user's stations. It replaces only a folder that an unpack made, and says in the folder
+  // what it put there, by which remove_older_versions knows it.
   static UnpackResult unpack_station(const std::filesystem::path& archive_path,
                                      const std::filesystem::path& dest_dir = {}, bool verify = true,
-                                     const PackProgress& progress = {});
+                                     const PackProgress& progress = {}, bool own = false);
+  // Removes from the user's stations the folders of older versions of the station in `dir`, just unpacked (#858): only
+  // those that a start unpacked, that hold just what it put there and what running them makes, and that no station and
+  // no process works in. The folders removed.
+  static std::vector<std::filesystem::path> remove_older_versions(const std::filesystem::path& dir);
 };
 
 }  // namespace paperboat::core

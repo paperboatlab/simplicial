@@ -265,7 +265,10 @@ json Variables::value_for(const json& given, const ParamDef& def, std::string_vi
                     : def.type == "file"    ? var.type == "file" || var.type == "text"
                     : def.type == "matrix"  ? var.type == "matrix"
                                             : false;  // a key belongs to its block
-  if (!fits) throw VariableError(std::string(where), at + " is " + def.type + ", but " + name + " is a " + var.type);
+  if (!fits)
+    throw VariableError(std::string(where),
+                        at + " is " + def.type + ", but " + name + " is a " + var.type +
+                            (def.type == "matrix" && var.type == "text" ? ": make the variable a matrix" : ""));
   if (!def.unit.empty() && !var.unit.empty() && def.unit != var.unit)
     throw VariableError(std::string(where), at + " is in " + def.unit + ", but " + name + " is in " + var.unit);
   if (def.type == "enum" && def.option(var.value.get<std::string>()) < 0) {

@@ -97,14 +97,14 @@ TEST_CASE("a Key, Key Hold or Switch whose key the window keeps, or no key has, 
   for (const char* type : {"key", "key_hold", "switch"}) {
     for (const char* key : {"ctrl", "Control", "ControlLeft", "right ctrl", "cmd", "Command", "MetaRight", "Windows"}) {
       INFO(type << ": " << key);
-      CHECK(said(type, key) ==
-            "drive: key: \"" + std::string(key) + "\": Ctrl and Cmd are for the window's shortcuts, use another key");
+      CHECK(said(type, key) == "drive: invalid graph: key: \"" + std::string(key) +
+                                   "\": Ctrl and Cmd are for the window's shortcuts, use another key");
     }
-    CHECK(said(type, "btn") == "drive: key: \"btn\" is not a key like W, Space, Up or F5");
+    CHECK(said(type, "btn") == "drive: invalid graph: key: \"btn\" is not a key like W, Space, Up or F5");
     CHECK(said(type, "shift").empty());
   }
   CHECK(said("switch", "").empty());  // a Switch works without a key
-  CHECK(said("key", "") == "drive: key: \"\" is not a key like W, Space, Up or F5");
+  CHECK(said("key", "") == "drive: invalid graph: key: \"\" is not a key like W, Space, Up or F5");
 }
 
 TEST_CASE("board switch supports toggle and momentary modes") {
