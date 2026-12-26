@@ -596,6 +596,93 @@ test("Save as in a hub never replaces a flow that came in while its picker was o
   }
 });
 
+test("an import never replaces the flow another person saved while its picker was open, unless Replace was chosen", {
+  skip,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("page-import-two");
+  const sv = new Services();
+  const { hub } = makeHub(tmp, sv.env(tmp));
+  const env = sv.env(tmp, hubCli(tmp, [{ id: hubId, name: HUB, path: hub }]));
+  const gateway = "synthetic-gateway-token";
+  const downloads = (who: string) =>
+    fs.readFileSync(writeFlow(path.join(tmp, who), "rotor-check.psf", { name: "scratchpad" }), "utf8");
+  // each of the two has their own file of that name
+  const ownerText = downloads("owner").replace('"duration": 1', '"duration": 2');
+  const guestText = downloads("guest").replace('"duration": 1', '"duration": 3');
+  const file = path.join(hub, "flows/rotor-check.psf");
+  let web = 0;
+  try {
+    const scratch = await sv.scratchpad(hub, env);
+    web = await sv.server(hub, env);
+    const shared = await sv.server(hub, { ...env, PAPERBOAT_GATEWAY_TOKEN: gateway });
+    const owner = await (await sv.open(tmp)).newPage();
+    const guest = await (
+      await sv.open(tmp, {
+        viewport: { width: 1400, height: 900 },
+        extraHTTPHeaders: {
+          "X-Paperboat-Gateway": gateway,
+          "X-Paperboat-Hub-Id": hubId,
+          "X-Paperboat-Hub-Name": HUB,
+          "X-Paperboat-Session-Id": "synthetic-session",
+          "X-Paperboat-Person-Id": "synthetic-person",
+          "X-Paperboat-Person-Name": "Mira",
+          "X-Paperboat-Station": String(scratch),
+        },
+      })
+    ).newPage();
+    // a guest's socket goes through the share: here it is carried to the station by hand
+    await guest.routeWebSocket("**/ws/station/*", (page) => {
+      const engine = new WebSocket(`ws://localhost:${scratch}`);
+      const early: string[] = [];
+      page.onMessage((m) =>
+        engine.readyState === WebSocket.OPEN ? engine.send(String(m)) : void early.push(String(m)),
+      );
+      engine.onopen = () => {
+        for (const m of early) engine.send(m);
+      };
+      engine.onmessage = (e) => page.send(e.data as string);
+      engine.onclose = () => void page.close();
+      page.onClose(() => engine.close());
+    });
+    await owner.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
+    await guest.goto(`http://127.0.0.1:${shared}/`);
+    for (const page of [owner, guest]) {
+      await closeToStationPage(page);
+      await station(page, "Scratchpad").getByRole("button", { name: "Import a flow…" }).waitFor();
+    }
+    /** Import a flow… up to the picker, which has listed the hub. */
+    const pick = async (page: Page, text: string) => {
+      await page
+        .locator('input[type="file"][aria-label="Flow file to import"]')
+        .setInputFiles({ name: "rotor-check.psf", mimeType: "application/json", buffer: Buffer.from(text) });
+      const dialog = page.getByRole("dialog", { name: "Save the flow as" });
+      await dialog.locator('[role="treeitem"][data-path="flows"]').click();
+      return dialog;
+    };
+
+    // the guest's picker has listed the hub with the name free; then the owner imports a flow under it
+    const theirs = await pick(guest, guestText);
+    await theirs.getByRole("button", { name: "Save", exact: true }).waitFor();
+    await (await pick(owner, ownerText)).getByRole("button", { name: "Save", exact: true }).click();
+    await owner.getByText("Imported rotor-check").waitFor();
+    await theirs.getByRole("button", { name: "Save", exact: true }).click();
+    await guest.getByText("Can't import rotor-check.psf").waitFor();
+    await guest.getByText("flows/rotor-check.psf already exists").waitFor();
+    assert.equal(fs.readFileSync(file, "utf8"), ownerText, "the owner's flow is as it was");
+
+    // again: the guest's picker has the name now, says so, and Replace replaces it
+    const again = await pick(guest, guestText);
+    await again.getByText("rotor-check.psf is there: saving replaces it").waitFor();
+    await again.getByRole("button", { name: "Replace" }).click();
+    await guest.getByText("Imported rotor-check").waitFor();
+    assert.equal(fs.readFileSync(file, "utf8"), guestText);
+  } finally {
+    await sv.end(`http://127.0.0.1:${web}`, env, tmp);
+    removeTemp(tmp);
+  }
+});
+
 test("a shared session shows the same page: Scratchpad's flows, the hub's package and its flows newest first, Import", {
   skip,
   timeout: 300_000,
