@@ -39,6 +39,19 @@
       "fix": "The Console (Ctrl `) has the block's words; fix it and run again."
     },
     {
+      "id": "simplicial.msg.not-finite",
+      "level": "error",
+      "from": "page",
+      "title": "{block} is no longer finite",
+      "detail": "The run stopped at {t} s.",
+      "params": {
+        "block": "the block or object",
+        "t": "when"
+      },
+      "meaning": "A state the run's solver advances, of a block or a station object, grew past every number (or became none). The run stops at the first step after which it has.",
+      "fix": "The clock step may be too long for it: make it smaller, or choose RK45 in Run settings. Or what comes into it is infinite."
+    },
+    {
       "id": "simplicial.msg.others-run-failed",
       "level": "error",
       "from": "page",

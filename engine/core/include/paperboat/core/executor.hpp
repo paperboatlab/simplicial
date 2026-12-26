@@ -210,7 +210,7 @@ class Run {
 
  private:
   std::string finish(const std::string& status);
-  void fail(const std::string& node, const std::string& text);
+  void fail(const std::string& node, const std::string& text, std::string_view msg = {});
   std::vector<const toolkit::Block*> blocks() const;
   // Takes a changed variables list (#75): each tunable variable's new value reaches the Variable
   // blocks and the number params bound to it, between two steps.
@@ -413,6 +413,10 @@ class Run {
   // (Node::rate_period, Node::on_clock: discrete blocks at the clock's rate run at its hits only.)
   std::vector<Rate> rates_;
   std::optional<std::string> step_station();
+  // Whose state `at` is, of the solver's (states_into's order): its block's id, or its station object's.
+  std::string state_owner(std::size_t at) const;
+  // The blocks that step themselves in the pass, on a solver (a list whose length only the run knows).
+  std::vector<const Node*> lane_states_;
   double station_t_ = 0;  // where what steps itself is (advance_station): ahead of the run when an event ended a step
   bool station_ahead() const;
   std::uint64_t step_ = 0;  // the major step the run is at (at_time): two of them can be at one hit (pass_over_into)

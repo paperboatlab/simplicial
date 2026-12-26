@@ -11,6 +11,7 @@
 #include <variant>
 #include <vector>
 
+#include "paperboat/core/executor.hpp"
 #include "paperboat/core/page.hpp"
 #include "paperboat/core/run.hpp"
 #include "paperboat/toolkit/registry.hpp"
@@ -47,15 +48,16 @@ struct Ran {
   std::string status;
   std::map<std::string, std::vector<double>> seen, at;  // by scope, its value at each step and the step's time
   std::string errors, warnings;
+  std::string said;  // the message ids of the errors
 };
 
 // A run of `graph` over `duration` at 0.01 s steps, on the clock.
 Ran ran(const json& graph, const std::string& solver = "rk4", double duration = 1,
-        const tk::Catalog& blocks = catalog()) {
+        const tk::Catalog& blocks = catalog(), double dt = 0.01) {
   const core::Station station{
       .engine = "test",
       .catalog = &blocks,
-      .run = {.dt = 0.01, .duration = duration, .emit_every = 1, .real_time = false, .solver = solver}};
+      .run = {.dt = dt, .duration = duration, .emit_every = 1, .real_time = false, .solver = solver}};
   Ran out;
   const auto emit = [&](const json& m) {
     if (m.at("type") == "signal") {
@@ -63,7 +65,7 @@ Ran ran(const json& graph, const std::string& solver = "rk4", double duration = 
       out.at[m.at("node").get<std::string>()].push_back(m.at("t").get<double>());
     }
     if (m.at("type") != "log") return;
-    if (m.value("level", "") == "error") out.errors += m.value("text", "") + "\n";
+    if (m.value("level", "") == "error") out.errors += m.value("text", "") + "\n", out.said += m.value("msg", "");
     if (m.value("level", "") == "warn") out.warnings += m.value("text", "") + "\n";
   };
   out.status = core::run("r", graph, json{{"objects", json::array()}}, station, emit, nullptr, {});
@@ -451,4 +453,81 @@ TEST_CASE("an old flow with realize or start opens, names once what may matter, 
           (c.named.empty() ? std::vector<std::string>{} : std::vector{c.named + ": the block has " + no_more}));
     CHECK(opened(first.graph).misfits.empty());
   }
+}
+
+TEST_CASE("a state that grows past every number ends the run, which says whose it is and when") {
+  // the error of a run stopped for `id`, and the time it gives
+  const auto stopped = [](const Ran& r, const std::string& id) {
+    const std::string head = id + ": its state is no longer finite: the run stopped at ";
+    INFO(r.status << " " << r.errors);
+    REQUIRE(r.status == "failed");
+    REQUIRE(r.errors.starts_with(head));
+    CHECK(
+        r.errors.ends_with(" s. The clock step may be too long for it: make it smaller, or choose RK45 in Run "
+                           "settings. Or what comes into it is infinite.\n"));
+    CHECK(r.said == "simplicial.msg.not-finite");
+    return std::stod(r.errors.substr(head.size()));
+  };
+  // rk4 at a clock step of five times a time constant: each step multiplies the error by 13.7
+  const json lag = {{"num", "1"}, {"den", "0.01 1"}};
+  const json derivative = {{"nodes", {node("t", "ramp"), node("d", "derivative")}},
+                           {"edges", {edge("t", "y", "d", "u")}}};
+  const json transfer = {{"nodes", {node("one", "constant"), node("g", "transfer_fn", lag)}},
+                         {"edges", {edge("one", "y", "g", "u")}}};
+  const json listed = {
+      {"nodes", {node("l", "range", {{"start", 1}, {"stop", 2}, {"count", 2}}), node("g", "transfer_fn", lag)}},
+      {"edges", {edge("l", "y", "g", "u")}}};
+  for (const auto& [graph, id] : {std::pair{derivative, "d"}, {transfer, "g"}, {listed, "g"}}) {
+    const double t = stopped(ran(graph, "rk4", 60, catalog(), 0.05), id);
+    CHECK(t > 5);
+    CHECK(t < 20);
+    CHECK(ran(graph, "rk45", 60, catalog(), 0.05).status == "done");
+  }
+  // a list's block steps itself, on whichever solver
+  const json fast = {{"nodes",
+                      {node("l", "range", {{"start", 1}, {"stop", 2}, {"count", 2}}),
+                       node("g", "transfer_fn", {{"num", "1"}, {"den", "1 -1000"}})}},
+                     {"edges", {edge("l", "y", "g", "u")}}};
+  for (const char* solver : {"rk4", "rk45", "cvode", "ida"}) {
+    INFO(solver);
+    CHECK(stopped(ran(fast, solver, 5), "g") < 4);
+  }
+  // what comes in is infinite: the first step's end
+  const json infinite = {
+      {"nodes", {node("big", "constant", {{"value", 1e308}}), node("g", "gain", {{"k", 10}}), node("i", "integrator")}},
+      {"edges", {edge("big", "y", "g", "u"), edge("g", "y", "i", "u")}}};
+  CHECK(stopped(ran(infinite), "i") == 0.01);
+  // x' = 1000 x passes the largest number at 0.71 s: a solver with steps of its own gives up there, and says the same
+  const json runaway = {{"nodes", {node("i", "integrator", {{"initial", 1}}), node("g", "gain", {{"k", 1000}})}},
+                        {"edges", {edge("i", "y", "g", "u"), edge("g", "y", "i", "u")}}};
+  for (const char* solver : {"euler", "rk4", "rk45", "cvode", "ida"}) {
+    INFO(solver);
+    const double t = stopped(ran(runaway, solver, 5), "i");
+    CHECK(t > 0.5);
+    CHECK(t < 4);
+  }
+  // a signal may be what it likes, and a state that steps itself in samples is not the solver's
+  const json signal = {{"nodes",
+                        {node("big", "constant", {{"value", 1e308}}), node("g", "gain", {{"k", 10}}),
+                         node("y", "scope", {{"inputs", 1}})}},
+                       {"edges", {edge("big", "y", "g", "u"), edge("g", "y", "y", "a")}}};
+  const Ran loud = ran(signal);
+  REQUIRE(loud.status == "done");
+  CHECK(std::isinf(loud.seen.at("y").back()));
+  const json sampled = {
+      {"nodes",
+       {node("one", "constant"), node("g", "transfer_fn", {{"num", "1"}, {"den", "1 -1e200"}, {"domain", "z"}})}},
+      {"edges", {edge("one", "y", "g", "u")}}};
+  CHECK(ran(sampled).status == "done");
+  // the run taken a step at a time, as in the browser's station
+  const core::Station station{
+      .engine = "test", .catalog = &catalog(), .run = {.dt = 0.05, .duration = 60, .real_time = false}};
+  std::string said;
+  core::SteppedRun run("r", derivative, json{{"objects", json::array()}}, station, [&](const json& m) {
+    if (m.at("type") == "log" && m.value("level", "") == "error") said += m.value("msg", "");
+  });
+  while (run.step()) {
+  }
+  CHECK(run.status() == "failed");
+  CHECK(said == "simplicial.msg.not-finite");
 }

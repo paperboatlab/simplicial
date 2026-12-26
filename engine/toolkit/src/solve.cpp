@@ -191,7 +191,7 @@ class Rk45 final : public Arrays {
         norm += (e / scale) * (e / scale);
       }
       norm = n ? std::sqrt(norm / static_cast<double>(n)) : 0;
-      if (!std::isfinite(norm)) throw std::runtime_error("rk45: the equations returned a value that isn't a number");
+      if (!std::isfinite(norm)) throw NotFinite("rk45: the equations returned a value that isn't a number");
       // The next h: 0.9 of the size that would just meet the tolerance, within 0.2× to 5×.
       const double grow = norm == 0 ? 5.0 : std::clamp(0.9 * std::pow(norm, -0.2), 0.2, 5.0);
       if (norm <= 1) {

@@ -764,6 +764,11 @@
       "title": "The run failed"
     },
     {
+      "id": "simplicial.msg.not-finite",
+      "kind": "message",
+      "title": "{block} is no longer finite"
+    },
+    {
       "id": "simplicial.msg.others-run-failed",
       "kind": "message",
       "title": "{who}'s run failed"

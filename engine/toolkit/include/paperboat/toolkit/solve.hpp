@@ -26,6 +26,7 @@
 #include <functional>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -59,6 +60,12 @@ struct Defaults {
 };
 void set_defaults(Defaults defaults);
 const Defaults& defaults();
+
+// What a solver throws when it gives up because the equations, or the state itself, stopped being finite numbers: a run
+// says which block or object it was.
+struct NotFinite : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
 
 class Solver {
  public:

@@ -167,6 +167,21 @@ void validate_vector_outputs(const Node& node, const toolkit::Values& values) {
   }
 }
 
+constexpr std::string_view kNotFinite = "simplicial.msg.not-finite";
+
+// A state of the solver's that grew past every number: the run stops there, saying whose it is (Run::end).
+struct Unbounded : GraphError {
+  Unbounded(const std::string& owner, double t)
+      : GraphError(owner, "its state is no longer finite: the run stopped at " + toolkit::number_text(t) +
+                              " s. The clock step may be too long for it: make it smaller, or choose RK45 in Run "
+                              "settings. Or what comes into it is infinite.") {}
+};
+
+// Where the first of `x` that is not a finite number is; x.size() when all are.
+std::size_t first_unbounded(std::span<const double> x) {
+  return static_cast<std::size_t>(std::ranges::find_if_not(x, [](double v) { return std::isfinite(v); }) - x.begin());
+}
+
 // An element-wise block fed a list whose length only the run knows, with a state: it steps itself, on a solver.
 bool steps_itself_by_lane(const Node& n) {
   if (n.lanes != std::size_t{0}) return false;
@@ -431,6 +446,9 @@ std::string Run::end(const std::exception& error) {
   ctx_.node = {};
   if (dynamic_cast<const std::bad_alloc*>(&error))  // the run as a whole keeps too much: no block is at fault
     fail("", std::string(kOutOfMemory));
+  else if (const auto* lost = dynamic_cast<const Unbounded*>(&error)) fail(lost->node, lost->what(), kNotFinite);
+  else if (dynamic_cast<const toolkit::solve::NotFinite*>(&error) && !at.empty())  // a block or object stepping itself
+    fail(at, Unbounded(at, ctx_.t + ctx_.dt).what(), kNotFinite);
   else if (const auto* err = dynamic_cast<const GraphError*>(&error))  // a path looped, a Step flow without a hat…
     fail(err->node.empty() ? at : err->node, err->what());
   else  // a block found its inputs unusable, or failed: the run fails, never the station
@@ -439,13 +457,14 @@ std::string Run::end(const std::exception& error) {
 }
 
 // An error, tagged with the block (or station object) at fault, which the UI marks.
-void Run::fail(const std::string& node, const std::string& text) {
-  json msg = log_msg("error", node.empty() ? text : node + ": " + text);
+void Run::fail(const std::string& node, const std::string& text, std::string_view msg) {
+  json line = log_msg("error", node.empty() ? text : node + ": " + text);
+  if (!msg.empty()) line["msg"] = msg;  // of the page's catalogue (web/src/messages.ts): its toast says it
   if (!node.empty()) {
-    msg["node"] = node;
+    line["node"] = node;
     node_state(node, "failed");
   }
-  emit_(msg);
+  emit_(line);
 }
 
 std::string Run::finish(const std::string& as) {
@@ -769,6 +788,9 @@ void Run::sample_times() {
         logged_.push_back(&g_.nodes.at(id));
     }
   }
+  lane_states_.clear();
+  for (const auto& id : all)
+    if (const Node& n = g_.nodes.at(id); !n.commented && n.block && steps_itself_by_lane(n)) lane_states_.push_back(&n);
   if (settings_.solver == "discrete") {  // a Model may be a difference equation; a block with states integrates
     for (const auto& id : all) {
       const Node& n = g_.nodes.at(id);
@@ -2096,6 +2118,9 @@ std::optional<std::string> Run::step_station() {
     item.instance->step(ctx_, linked != g_.nodes.end() && linked->second.object && !passive ? inputs_of(linked->second)
                                                                                             : toolkit::Values{});
     ctx_.node = {};
+    // a Model the run would integrate steps itself here (a Step flow), on a solver all the same
+    if (const auto* model = dynamic_cast<const toolkit::Model*>(item.instance.get()); model && model->follows_run())
+      if (first_unbounded(model->x()) < model->x().size()) throw Unbounded(item.id, ctx_.t + ctx_.dt);
   }
   return state_ ? state_->step(ctx_) : std::nullopt;
 }
@@ -2119,6 +2144,8 @@ void Run::advance_states() {
     ctx_.dt = 0;
     return;
   }
+  for (const Node* n : lane_states_)
+    if (const auto x = n->block->state(); first_unbounded(x) < x.size()) throw Unbounded(n->id, t0);
   // the step's ends, when it is logged inside (log_between) or has an event: empty while the run has no state
   auto& x0 = step_x0_;
   auto& x1 = step_x1_;
@@ -2128,16 +2155,32 @@ void Run::advance_states() {
   // Whether the last step's end gives the event functions at this step's start (#258), asked right after the pass:
   // the solver's stages below move the continuous blocks' outputs and the Models' states (std::nullopt: not asked)
   std::optional<bool> end_holds;
+  // the first state whose rate of change was not a finite number in this step, for a solver that gives up on one
+  std::size_t wild = std::numeric_limits<std::size_t>::max();
+  const auto rates = [this, &wild](double at, std::span<const double> s, std::span<double> dx) {
+    derivatives_into(at, s, dx);
+    if (const auto i = first_unbounded(dx); i < dx.size()) wild = std::min(wild, i);
+  };
   // the solver's f: the run's derivatives into its arrays (#258)
   // (on a solver whose last evaluation is at the step's end, it also keeps where it evaluated: memo_minor)
   const toolkit::solve::DerivInto f =
       solver_ && solver_->evaluates_at_end()
-          ? toolkit::solve::DerivInto([this](double at, std::span<const double> s, std::span<double> dx) {
-              derivatives_into(at, s, dx);
+          ? toolkit::solve::DerivInto([this, &rates](double at, std::span<const double> s, std::span<double> dx) {
+              rates(at, s, dx);
               memo_minor(at, s);
             })
-          : toolkit::solve::DerivInto(
-                [this](double at, std::span<const double> s, std::span<double> dx) { derivatives_into(at, s, dx); });
+          : toolkit::solve::DerivInto(rates);
+  // The solver over [from, from + h]. One that gives up on values grown past every number (rk45, cvode, ida) ends
+  // the run as a fixed one does, whose state gets there.
+  const auto solve = [&](toolkit::solve::State& x, double from, double h) {
+    try {
+      solver_->step_into(x, from, h, f);
+    } catch (const toolkit::solve::NotFinite&) {
+      if (wild == std::numeric_limits<std::size_t>::max()) throw;
+      ctx_.t = t0;
+      throw Unbounded(state_owner(wild), from + h);
+    }
+  };
   if (!continuous_.empty()) {
     states_into(x1);  // the step's start, then its end once the solver took it
     // A held discrete output the continuous part reads changed at this hit: what the solver carries
@@ -2180,7 +2223,7 @@ void Run::advance_states() {
     // the step's end, where crossings() looks next, for a solver whose last evaluation is there
     memo_t_ = t + ctx_.dt;
     memo_valid_ = false;
-    solver_->step_into(x1, t, ctx_.dt, f);
+    solve(x1, t, ctx_.dt);
     put_states(x1);
     ctx_.t = t;
   }
@@ -2231,7 +2274,7 @@ void Run::advance_states() {
         if (x0.empty()) return toolkit::solve::State{};
         solver_->restart();
         auto x = x0;
-        solver_->step_into(x, t0, s, f);
+        solve(x, t0, s);
         return x;
       };
       double lo = 0, hi = h;
@@ -2283,6 +2326,11 @@ void Run::advance_states() {
       end_valid_ = true;
     }
   }
+  // Where the step ends, by the solver or at a crossing in it: the run goes no further on a state past every number.
+  const auto finite = [&](const toolkit::solve::State& x) {
+    if (const auto i = first_unbounded(x); i < x.size()) throw Unbounded(state_owner(i), t0 + ctx_.dt);
+  };
+  finite(x1);
   if (!logged_.empty()) {
     log_between(t0, ctx_.dt, x0, f0, x1);
     ctx_.t = t0;
@@ -2298,7 +2346,23 @@ void Run::advance_states() {
     item.model->set_x(x);
     ctx_.node = {};
   }
+  if (!events.empty()) {  // which may have changed them
+    states_into(x1);
+    finite(x1);
+  }
   ctx_.t = t0;
+}
+
+std::string Run::state_owner(std::size_t at) const {
+  for (const auto& c : continuous_) {
+    if (at >= c.size) {
+      at -= c.size;
+      continue;
+    }
+    if (c.block) return c.block->id;
+    return std::ranges::find_if(objects_, [&](const StationItem& o) { return o.instance.get() == c.model; })->id;
+  }
+  return {};
 }
 
 // Every continuous block evaluated at (t, x), then their zero crossings and the Models' events, in order;

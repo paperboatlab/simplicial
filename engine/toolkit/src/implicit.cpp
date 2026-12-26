@@ -58,6 +58,7 @@ class Implicit : public Solver {
     f_ = &f;
     thrown_ = nullptr;
     error_.clear();
+    not_finite_ = false;
     struct Unset {
       const Deriv*& f;
       ~Unset() { f = nullptr; }
@@ -120,7 +121,10 @@ class Implicit : public Solver {
         throw std::runtime_error("the equations returned " + integer_text(dx.size()) + " values for a state of " +
                                  integer_text(n_));
       for (std::size_t i = 0; i < n_; ++i) {
-        if (!std::isfinite(dx[i])) return 1;
+        if (!std::isfinite(dx[i])) {
+          not_finite_ = true;
+          return 1;
+        }
         out[i] = dx[i];
       }
       return 0;
@@ -156,6 +160,7 @@ class Implicit : public Solver {
                       flag_name(flag) + ")";
     if (flag == -1)  // CV_TOO_MUCH_WORK, IDA_TOO_MUCH_WORK
       msg += ": more than max_steps " + integer_text(o_.max_steps) + " internal steps in one clock step";
+    if (not_finite_) throw NotFinite(msg);  // no smaller step found the equations finite again
     throw std::runtime_error(msg);
   }
 
@@ -192,6 +197,7 @@ class Implicit : public Solver {
   mutable double offered_ = 0;  // what next_step() proposed, until the next step
   std::string error_;
   std::exception_ptr thrown_;
+  bool not_finite_ = false;  // f gave a value that is no number, in this step
 };
 
 std::string taken_name(char* name) {
@@ -276,7 +282,7 @@ class Ida final : public Implicit {
     if (const int flag = eval(t, y_, N_VGetArrayPointer(yp_)); flag != 0) {
       if (flag < 0) check(flag, "start");  // rethrows the equations' exception
       restart();
-      throw std::runtime_error("ida: the equations returned a value that isn't a number at t = " + number_text(t));
+      throw NotFinite("ida: the equations returned a value that isn't a number at t = " + number_text(t));
     }
     if (mem_) return IDAReInit(mem_, t, y_, yp_);
     mem_ = IDACreate(ctx_);
