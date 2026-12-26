@@ -189,6 +189,10 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   std::atomic<bool> launched = launch.empty();
   const fs::path root = fs::weakly_canonical(dir, ec);
   ix::HttpServer server(port, host);
+  // on another address (--host) it is meant to be reached: any program is answered there
+  const auto refused = [port, asks = from_here(host)](ix::ConnectionState& conn) {
+    return asks ? not_ours(conn, port) : std::string();
+  };
   // Julix's variables (server/share.ts) without a station: Julix finds this server by its record, as it finds a
   // station, and sends `variables.set` with its `source` on a WebSocket; the page reads them here
   // (/__paperboat/variables.remote) and hands them to its station, a later one too.
@@ -209,6 +213,8 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   server.setOnClientMessageCallback(
       guarded_ws([&](std::shared_ptr<ix::ConnectionState> conn, ix::WebSocket& ws, const ix::WebSocketMessagePtr& msg) {
         const std::string& id = conn->getId();
+        if (msg->type == ix::WebSocketMessageType::Open)
+          if (const std::string no = refused(*conn); !no.empty()) return ws.close(4403, no);
         // Julix comes to the record's path; anything else is a page taking this server for its station: it isn't one, and
         // the close lets the page say so (Choose a station)
         if (msg->type == ix::WebSocketMessageType::Open && msg->openInfo.uri != kSharePath)
@@ -228,9 +234,10 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
             live.set(id, m.value("variables", json::array()), m["source"].get<std::string>());
         }
       }));
-  server.setOnConnectionCallback(guarded_http([&root, &routes, &launch, &launched](
+  server.setOnConnectionCallback(guarded_http([&root, &routes, &launch, &launched, &refused](
                                                   const ix::HttpRequestPtr& request,
                                                   const std::shared_ptr<ix::ConnectionState>& conn) {
+    if (std::string no = refused(*conn); !no.empty()) return respond(403, "text/plain", std::move(no));
     const GatewayContext gateway = gateway_context(request, conn->getRemoteIp());
     if (gateway.rejected) return refuse(403, say("simplicial.msg.not-here"));
     std::string path = decode(request->uri.substr(0, request->uri.find('?')));

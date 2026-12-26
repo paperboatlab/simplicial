@@ -3,8 +3,10 @@
 // server is web/page_server.cpp; this file and web/ are the only ones that know sockets.
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -12,11 +14,18 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
+
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -41,6 +50,20 @@ extern const char* const kStationJs;  // web/station.js, embedded at build time
 using namespace web;
 
 namespace {
+
+// The user who called sudo, when this station runs as root: its page is in that user's browser, so it answers that
+// user too. Else none. The page server doesn't: as root it would write files for that user.
+std::optional<std::uint32_t> sudo_caller() {
+#ifndef _WIN32
+  const char* said = std::getenv("SUDO_UID");
+  if (::getuid() != 0 || ::geteuid() != 0 || !said) return std::nullopt;
+  const std::string_view text = said;
+  std::uint32_t user = 0;
+  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), user);
+  if (error == std::errc() && end == text.data() + text.size() && user != 0) return user;
+#endif
+  return std::nullopt;
+}
 
 // A station a hub is shared with: the gateway's token is in its environment.
 bool shared_station() { return std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr; }
@@ -90,6 +113,7 @@ struct Server::State {
   std::unique_ptr<Page> info_page;  // one more, for what the station is (its page's files, the running record)
   const PageInfo& station;
   int port;
+  const std::optional<std::uint32_t> caller = sudo_caller();
   ix::HttpServer server;  // also upgrades WebSocket connections, on the same port
   std::mutex mutex;  // never held while sending or waiting
   std::map<std::string, std::shared_ptr<Session>> sessions;  // by connection id; null while one is being made
@@ -185,8 +209,10 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
   ix::initNetSystem();
   auto& s = *state_;
   s.server.setOnConnectionCallback(
-      guarded_http([&s](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>&) {
+      guarded_http([&s](const ix::HttpRequestPtr& request, const std::shared_ptr<ix::ConnectionState>& conn) {
         if (!station_access(request->headers)) return refuse(403, say("simplicial.msg.not-here"));
+        if (std::string no = not_ours(*conn, s.port, s.caller); !no.empty())
+          return respond(403, "text/plain", std::move(no));
         const std::string path = decode(request->uri.substr(0, request->uri.find('?')));
         // the gateway's word that a session is over (paperboat#777): its runs stop now
         if (path == "/_paperboat/revoke" && request->method == "POST" && shared_station()) {
@@ -212,6 +238,7 @@ Server::Server(Pages pages, int port) : state_(std::make_unique<State>(std::move
     if (msg->type == ix::WebSocketMessageType::Open && !station_access(msg->openInfo.headers)) {
       ws.close(4403, "not from a page on this computer");  // no session: what it sends next goes nowhere
     } else if (msg->type == ix::WebSocketMessageType::Open) {
+      if (const std::string no = not_ours(*conn, s.port, s.caller); !no.empty()) return ws.close(4403, no);
       // The session keeps its socket: a send of its still going out when the connection's thread is done has it. The
       // server listed it before this call.
       const auto clients = s.server.getClients();
