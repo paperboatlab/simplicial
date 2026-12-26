@@ -8,6 +8,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import type { TestContext } from "node:test";
 import { findBrowser } from "./browser.ts";
 import { platformModifiers } from "./shortcuts.ts";
 
@@ -101,7 +102,8 @@ export function cdpCalls(send: (message: string) => void, ms = CMD_MS) {
 // then can't bind it, and clear of Paperboat's own (the page server's 30471, stations' 51301-51399, Squero's 592xx):
 // `web start` frees its port first, which would stop a running page server there.
 const PORTS = 20_000;
-const BLOCK = 100;
+const BLOCK = 200; // a file may have thirty tests of three ports
+const BLOCKS = 10_000 / BLOCK;
 const STARTED = 20; // at the end of a block, before the port that holds it: for the stations a page server starts
 const listen = (p: number) =>
   new Promise<net.Server | null>((ok) => {
@@ -114,9 +116,9 @@ const listen = (p: number) =>
 // test's station (#671). A page server chooses a port for a station it starts, and the station listens there a moment
 // later: the servers of two files both chose 51301, and one of the two stations never came up. So they choose in the block.
 async function claim() {
-  const from = Math.floor(Math.random() * 100);
-  for (let i = 0; i < 100; i++) {
-    const first = PORTS + ((from + i) % 100) * BLOCK;
+  const from = Math.floor(Math.random() * BLOCKS);
+  for (let i = 0; i < BLOCKS; i++) {
+    const first = PORTS + ((from + i) % BLOCKS) * BLOCK;
     const held = await listen(first + BLOCK - 1);
     held?.unref();
     if (held) return first;
@@ -332,6 +334,38 @@ export const listingPaperboat = (tmp: string, toolkits: string[]): string => {
   fs.writeFileSync(file, `#!/bin/sh\n[ "$*" = "toolkit list --json" ] || exit 1\necho '${json}'\n`, { mode: 0o755 });
   return file;
 };
+
+/** The token of a shared station (PAPERBOAT_STATION_TOKEN), which a person's gateway carries. */
+export const GATEWAY_TOKEN = "gateway-token";
+
+/** A hub's gateway as one person has it: what paperboat#777's adds to their connections to the station. */
+export async function gateway(t: TestContext, station: number, id: string, name: string, color: number) {
+  const open = new Set<net.Socket>();
+  const server = net.createServer((client) => {
+    const up = net.connect(station, "127.0.0.1");
+    for (const [one, other] of [
+      [client, up],
+      [up, client],
+    ]) {
+      open.add(one);
+      one.on("error", () => other.destroy());
+      one.on("close", () => other.destroy());
+    }
+    client.once("data", (head) => {
+      const who = `X-Paperboat-Station-Token: ${GATEWAY_TOKEN}\r\nX-Paperboat-Session-Id: ${id}\r\nX-Paperboat-Person-Name: ${name}\r\nX-Paperboat-Person-Color: ${color}\r\n`;
+      up.write(head.toString("latin1").replace("\r\n", `\r\n${who}`), "latin1");
+      client.pipe(up);
+    });
+    up.pipe(client);
+  });
+  const at = await port();
+  await new Promise<void>((done) => server.listen(at, "127.0.0.1", done));
+  t.after(() => {
+    server.close();
+    for (const s of open) s.destroy();
+  });
+  return at;
+}
 
 /** A station (the scratchpad unless `bin`) on `port`, in `folder`. */
 export const spawnStation = (

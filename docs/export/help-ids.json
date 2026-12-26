@@ -94,6 +94,11 @@
       "title": "A subsystem's parameters (its mask)"
     },
     {
+      "id": "simplicial.dialog.tune",
+      "kind": "dialog",
+      "title": "Tune a PID"
+    },
+    {
       "id": "simplicial.dialog.open",
       "kind": "dialog",
       "title": "Open a flow or a station"
@@ -977,6 +982,61 @@
       "id": "simplicial.msg.no-app-opens",
       "kind": "message",
       "title": "No app opens {name}"
+    },
+    {
+      "id": "simplicial.msg.tune-unread",
+      "kind": "message",
+      "title": "The plant can't be read from the flow"
+    },
+    {
+      "id": "simplicial.msg.tune-measuring",
+      "kind": "message",
+      "title": "The PID measures what it drives: it lets the measured value swing a little around where it stands"
+    },
+    {
+      "id": "simplicial.msg.tune-not-measured",
+      "kind": "message",
+      "title": "The plant wasn't measured"
+    },
+    {
+      "id": "simplicial.msg.tune-flow-changed",
+      "kind": "message",
+      "title": "The flow changed while it measured"
+    },
+    {
+      "id": "simplicial.msg.tune-run-older",
+      "kind": "message",
+      "title": "The flow changed since the run started"
+    },
+    {
+      "id": "simplicial.msg.tune-silent",
+      "kind": "message",
+      "title": "The station is too old for Tune"
+    },
+    {
+      "id": "simplicial.msg.tune-waiting",
+      "kind": "message",
+      "title": "The station hasn't answered yet"
+    },
+    {
+      "id": "simplicial.msg.tune-variable",
+      "kind": "message",
+      "title": "Apply changes {what}"
+    },
+    {
+      "id": "simplicial.msg.tune-variable-formula",
+      "kind": "message",
+      "title": "Apply replaces the formula of {what}"
+    },
+    {
+      "id": "simplicial.msg.tune-formula",
+      "kind": "message",
+      "title": "Apply replaces {formula}, which gives {gain}, with a number"
+    },
+    {
+      "id": "simplicial.msg.tune-gains-wired",
+      "kind": "message",
+      "title": "Its gains come over wires, from {where}"
     },
     {
       "id": "simplicial.msg.workspace-changed",

@@ -24,7 +24,17 @@ import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
 import { useBinding, useRound } from "./Binding.tsx";
 import { hasOwnParams, raggedRow, toForm } from "./forms.ts";
-import { ConnectorsContext, IconWires, Latest, Lock, OnBlocks, RunStates, SavedAt, Vars } from "./flowContexts.ts";
+import {
+  ConnectorsContext,
+  IconWires,
+  Latest,
+  Lock,
+  OnBlocks,
+  RunStates,
+  SavedAt,
+  Tune,
+  Vars,
+} from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isNote, Note } from "./Note.tsx";
@@ -32,6 +42,7 @@ import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
 import { PortsRow } from "./PortsRow.tsx";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
 import { SeriesParams } from "./SeriesParams.tsx";
+import { isPid } from "./tune.ts";
 
 /** A card's head: what it sits above its port body, so a plate's ports line up with the card's. */
 const HEAD = 28;
@@ -65,6 +76,7 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
   const iconWires = useContext(IconWires);
   const on = useContext(OnBlocks).has(id);
   const live = latest ? latest.value : on;
+  const tuning = useContext(Tune);
   const [noteOpen, setNoteOpen] = useState(false);
   // Ports that follow a param come and go, and all of them move as the block turns or unfolds: they are measured again.
   const portKey = [...def.inputs, ...def.outputs].map((p) => p.id).join(",");
@@ -221,6 +233,20 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
       onNote={() => setNoteOpen((o) => !o)}
       fold={hasPlate ? (unfolded ? "fold" : "unfold") : undefined}
       onFold={toggleUnfold}
+      keys={
+        !missing &&
+        isPid(data.def) && (
+          <button
+            type="button"
+            className="key quiet sm block-fold nodrag"
+            aria-pressed={tuning.id === id}
+            title="Find its gains by how fast and how calm the loop should be"
+            onClick={() => tuning.toggle(id)}
+          >
+            tune
+          </button>
+        )
+      }
       under={under || undefined}
       title={
         gone

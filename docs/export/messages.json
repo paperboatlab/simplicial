@@ -608,6 +608,123 @@
       "fix": "Install the app that does, from the Launcher's Apps."
     },
     {
+      "id": "simplicial.msg.tune-unread",
+      "level": "info",
+      "from": "page",
+      "title": "The plant can't be read from the flow",
+      "detail": "{why}. The PID can measure what it drives: while the flow runs, it lets the measured value swing a little around where it stands",
+      "params": {
+        "why": "why the plant can't be read"
+      },
+      "meaning": "Tune reads what the PID drives from the linear models of the blocks in its loop. One of them has none, or the loop closes over real hardware.",
+      "fix": "Press Measure. The PID moves its output a little up and down for four periods, and Tune goes on with the plant it finds."
+    },
+    {
+      "id": "simplicial.msg.tune-measuring",
+      "level": "info",
+      "from": "page",
+      "title": "The PID measures what it drives: it lets the measured value swing a little around where it stands",
+      "detail": "Nothing else in the flow changes. After four periods come Speed and Damping, as for any plant.",
+      "meaning": "The PID moves its output up and down within its limits. It stops by itself after four periods, or when the measured value goes too far, and its own gains go on.",
+      "fix": "Wait for the four periods, or press Stop."
+    },
+    {
+      "id": "simplicial.msg.tune-not-measured",
+      "level": "warning",
+      "from": "page",
+      "title": "The plant wasn't measured",
+      "detail": "{why}",
+      "params": {
+        "why": "why there is no plant"
+      },
+      "meaning": "The swing ended before there was enough to find the plant from. The PID has its own gains again.",
+      "fix": "Do what the reason says, with Push gentler or harder, and press Measure again."
+    },
+    {
+      "id": "simplicial.msg.tune-flow-changed",
+      "level": "warning",
+      "from": "page",
+      "title": "The flow changed while it measured",
+      "detail": "measure the plant again",
+      "meaning": "Something the plant rests on changed while the PID swung it, so what was measured is of the flow as it was before.",
+      "fix": "Press Measure."
+    },
+    {
+      "id": "simplicial.msg.tune-run-older",
+      "level": "warning",
+      "from": "page",
+      "title": "The flow changed since the run started",
+      "detail": "Stop the run, then measure again.",
+      "meaning": "The run that goes has the flow as it was when it started, so a measurement in it would be of that flow, not of the one on the screen.",
+      "fix": "Stop the run, then press Measure."
+    },
+    {
+      "id": "simplicial.msg.tune-silent",
+      "level": "warning",
+      "from": "page",
+      "title": "The station is too old for Tune",
+      "detail": "It is from before Simplicial 0.16.0: build it again",
+      "meaning": "The station finds the gains, and this one doesn't know the question.",
+      "fix": "Build the station again with today's Simplicial, or open the flow on another one."
+    },
+    {
+      "id": "simplicial.msg.tune-waiting",
+      "level": "info",
+      "from": "page",
+      "title": "The station hasn't answered yet",
+      "detail": "Tune waits for it",
+      "meaning": "The station finds the gains. It is busy, or its plant takes long to work through.",
+      "fix": "Wait, or close the window and open Tune again."
+    },
+    {
+      "id": "simplicial.msg.tune-variable",
+      "level": "info",
+      "from": "page",
+      "title": "Apply changes {what}",
+      "detail": "everything that uses it changes too",
+      "params": {
+        "what": "the variable"
+      },
+      "meaning": "The gain isn't a number in the PID: it comes from a variable, or from a parameter of the subsystem it is in.",
+      "fix": "To change this PID alone, type a number for the gain on its card first."
+    },
+    {
+      "id": "simplicial.msg.tune-variable-formula",
+      "level": "info",
+      "from": "page",
+      "title": "Apply replaces the formula of {what}",
+      "detail": "everything that uses it changes too",
+      "params": {
+        "what": "the variable"
+      },
+      "meaning": "The gain comes from a variable, or from a parameter of the subsystem the PID is in, that is a formula. Apply writes a number in its place.",
+      "fix": "To keep the formula, type a number for the gain on the PID's card first. Ctrl Z brings the formula back."
+    },
+    {
+      "id": "simplicial.msg.tune-formula",
+      "level": "info",
+      "from": "page",
+      "title": "Apply replaces {formula}, which gives {gain}, with a number",
+      "params": {
+        "formula": "the formula",
+        "gain": "the gain"
+      },
+      "meaning": "The gain is a formula, or a variable that isn't this flow's to change. Apply writes a number in its place.",
+      "fix": "Ctrl Z brings it back."
+    },
+    {
+      "id": "simplicial.msg.tune-gains-wired",
+      "level": "info",
+      "from": "page",
+      "title": "Its gains come over wires, from {where}",
+      "detail": "there is nothing to apply here",
+      "params": {
+        "where": "another block"
+      },
+      "meaning": "The PID has External gains on, so its gains are what its inputs kp, ki and kd get.",
+      "fix": "Change them where they come from, or turn External gains off."
+    },
+    {
       "id": "simplicial.msg.workspace-changed",
       "level": "done",
       "from": "page",

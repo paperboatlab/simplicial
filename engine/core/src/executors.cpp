@@ -87,6 +87,7 @@ class Steps final : public Executor {
     for (int k = 0;; ++k) {
       if (run.cancelled()) return "cancelled";
       run.at_time(t);
+      if (run.measured()) return "done";  // refused: a Step flow can't be measured, and the run was for that alone
       const Samples& samples = run.pass();  // the run's buffer: good until the next pass
 
       // Whether a path other than paths[skip] is in block `at`.

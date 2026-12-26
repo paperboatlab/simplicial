@@ -18,6 +18,7 @@
 
 #include <paperboat/toolkit/descriptor.hpp>
 #include <paperboat/toolkit/pid_tuning.hpp>
+#include <paperboat/toolkit/plant_test.hpp>
 #include <paperboat/toolkit/variables.hpp>
 
 namespace paperboat::core {
@@ -364,6 +365,7 @@ json loop_json(const toolkit::PidLoop& loop, double scale, const std::pair<doubl
 json tune(const json& msg, const Station& cfg, const json& station, const json& variables) {
   const std::string id = msg.value("pid", "");
   json out = {{"type", "tune.result"}, {"id", msg.value("id", "")}, {"pid", id}};
+  bool measurable = false;  // what a run needs to measure the plant (Measuring): a PID in a Signal flow, e wired
   try {
     const auto& catalog = *cfg.catalog;
     const json graph = msg.value("graph", json{{"nodes", json::array()}});
@@ -402,6 +404,8 @@ json tune(const json& msg, const Station& cfg, const json& station, const json& 
     const Node& pid = found->second;
     if (pid.commented) throw LoopError(id, name_of(pid) + " is commented out");
     if (pid.lanes) throw LoopError(id, name_of(pid) + " works on several errors at once, and a PID is tuned on one");
+    measurable = wired.contains({id, "e"}) && graph.value("flow", "") != "step" && !g.has_steps &&
+                 dynamic_cast<toolkit::HoldsOutput*>(pid.block.get());
 
     const Comparison compared = comparison_of(g, wired, pid, !given);
     const toolkit::LoopPlant plant = [&]() -> toolkit::LoopPlant {
@@ -474,6 +478,7 @@ json tune(const json& msg, const Station& cfg, const json& station, const json& 
   } catch (const std::exception& err) {
     out["error"] = err.what();
   }
+  if (measurable && !out.contains("plant")) out["measurable"] = true;
   return out;
 }
 

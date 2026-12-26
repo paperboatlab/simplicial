@@ -468,7 +468,8 @@ bool all_of_sign(const PidGains& g, double sign) { return g.kp * sign >= 0 && g.
 // The gains that give C(jw) = kp + kd a + j (kd b − ki/w) the size 1/|P(jw)| and the angle `turn` (rad), against the sign
 // of the plant; a + j b is what the derivative's filter leaves of jw. `share`: a PID's ki kd / kp².
 PidGains gains_turning(const LoopPlant& plant, PidKind kind, double n, double share, double w, double turn) {
-  const Complex c = std::polar(sign_of(plant) / std::abs(response(plant, w)), turn);
+  // std::polar takes no negative size (the standard leaves it open, and libc++ answers nan), so the sign goes in front
+  const Complex c = sign_of(plant) * std::polar(1.0 / std::abs(response(plant, w)), turn);
   const double x = c.real(), y = c.imag();
   if (kind == PidKind::PI) return {x, -y * w, 0.0};
   const double left = n > 0 ? n * n / (n * n + w * w) : 1.0, a = n > 0 ? left * w * w / n : 0.0, b = left * w;
@@ -481,7 +482,7 @@ PidGains gains_turning(const LoopPlant& plant, PidKind kind, double n, double sh
 }
 
 double turn_for(const LoopPlant& plant, double phase_margin, double w) {
-  return std::arg(std::polar(sign_of(plant), radians(phase_margin - 180.0)) / response(plant, w));
+  return std::arg(sign_of(plant) * std::polar(1.0, radians(phase_margin - 180.0)) / response(plant, w));
 }
 PidGains gains_at(const LoopPlant& plant, const PidAsk& ask, double n, double share, double w) {
   return gains_turning(plant, ask.kind, n, share, w, turn_for(plant, ask.phase_margin, w));

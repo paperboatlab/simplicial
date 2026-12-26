@@ -1,6 +1,6 @@
 // The selection dialog (#54): floats above the blocks and groups picked on the Flow canvas (below them at the
-// top of the canvas) and says in words what is picked, then Comment ▾ and Group ▾ (each a menu; what can't
-// apply stays, greyed, and says why) and Delete. Linked blocks stay, and it says so.
+// top of the canvas) and says in words what is picked, then Tune for one PID, Comment ▾ and Group ▾ (each a menu;
+// what can't apply stays, greyed, and says why) and Delete. Linked blocks stay, and it says so.
 import { Icon, Key, MenuKey, type MenuEntry } from "@paperboatlab/ui";
 import { NodeToolbar, Position } from "@xyflow/react";
 import type { GroupData, GroupNode } from "./groups.ts";
@@ -24,6 +24,8 @@ type Props = {
   canStory: boolean;
   /** Why nothing can change now (a run); "" when it can. */
   lock: string;
+  /** One PID is picked: open its Tune window, or close it. A run doesn't stop it, as opening it changes nothing. */
+  tune?: { on: boolean; toggle: () => void };
   toggleComment: (mode: "out" | "through") => void;
   removePicked: () => void;
   group: (kind: GroupData["kind"]) => void;
@@ -102,6 +104,18 @@ export function SelectionDialog(p: Props) {
     >
       <span className="sel-what">{summary}</span>
       <i className="sep" />
+      {p.tune && (
+        <Key
+          size="sm"
+          kind="quiet"
+          className="sel-tune"
+          aria-pressed={p.tune.on}
+          title="Find its gains by how fast and how calm the loop should be"
+          onClick={p.tune.toggle}
+        >
+          Tune
+        </Key>
+      )}
       {unfold("comment", "Comment")}
       {unfold("group", "Group")}
       <i className="sep" />

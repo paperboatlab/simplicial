@@ -108,8 +108,8 @@ export async function setValue(p: Page, id: string, value: string) {
   await p.keyboard.press("Escape");
 }
 
-/** `bin`: the station's program, the scratchpad by default. */
-export async function servers(t: TestContext, seed: StationFlow, bin?: string) {
+/** `more`: the station's environment on top of the servers'. `program`: its program, the scratchpad by default. */
+export async function servers(t: TestContext, seed: StationFlow, more: NodeJS.ProcessEnv = {}, program?: string) {
   const tmp = tempDir("live");
   const folder = path.join(tmp, "one"),
     other = path.join(tmp, "two");
@@ -147,7 +147,7 @@ echo '${JSON.stringify([
   const server = spawnServer(web, folder, env);
   const kids = [
     server,
-    spawnStation(station, folder, env, bin),
+    spawnStation(station, folder, { ...env, ...more }, program),
     spawnServer(second, other, testEnv(path.join(tmp, "separate"), records)),
   ];
   t.after(() => stopAll(kids).then(() => removeTemp(tmp)));
@@ -197,8 +197,8 @@ export async function run(p: Page) {
   }
 }
 
-export async function windows(t: TestContext, seed: StationFlow, station?: string) {
-  const running = await servers(t, seed, station);
+export async function windows(t: TestContext, seed: StationFlow, station: NodeJS.ProcessEnv = {}, program?: string) {
+  const running = await servers(t, seed, station, program);
   const [bin, args] = browser()!;
   const chrome = await chromium.launch({ executablePath: bin, args });
   t.after(() => chrome.close());
@@ -239,7 +239,7 @@ export async function draftDocument(p: Page): Promise<StationFlow> {
 }
 
 export async function pair(t: TestContext, seed = pairFlow, subsystem?: string, station?: string) {
-  const editors = await windows(t, seed, station);
+  const editors = await windows(t, seed, {}, station);
   if (subsystem) fs.writeFileSync(path.join(editors.folder, "part.pss"), subsystem);
   const { a, b, url, errors } = editors;
   await Promise.all(
