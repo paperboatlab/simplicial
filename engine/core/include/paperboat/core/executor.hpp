@@ -216,7 +216,7 @@ class Run {
 
  private:
   std::string finish(const std::string& status);
-  void fail(const std::string& node, const std::string& text);
+  void fail(const std::string& node, const std::string& text, std::string_view msg = {});
   std::vector<const toolkit::Block*> blocks() const;
   // Takes a changed variables list (#75): each tunable variable's new value reaches the Variable
   // blocks and the number params bound to it, between two steps.
@@ -421,6 +421,29 @@ class Run {
   // (Node::rate_period, Node::on_clock: discrete blocks at the clock's rate run at its hits only.)
   std::vector<Rate> rates_;
   std::optional<std::string> step_station();
+  // Whose state `at` is, of the solver's (states_into's order): its block's id, or its station object's.
+  std::string state_owner(std::size_t at) const;
+  // The blocks that step themselves in the pass, on a solver (a list whose length only the run knows).
+  std::vector<const Node*> lane_states_;
+  // Where a value that is no finite number began, on its way to a state (a block's or a station object's).
+  struct Origin {
+    std::string node;
+    bool state = false;  // it has a state of the solver's, or steps one
+    bool nan = false;  // what it gave is no number at all, rather than one past every number
+  };
+  // From `id`, upstream as long as an input that isn't finite comes in: the last block on that way, and a loop ends
+  // where it began. `own`: the value of `id`'s state, or of its rate of change, for when the way ends there.
+  Origin origin_of(const std::string& id, std::span<const double> own);
+  // The line of a run that stops there at `t`, and which of the page's messages says it.
+  std::pair<std::string_view, std::string> stopped_at(const Origin& from, double t) const;
+  // Notes where each state that gets a rate of change that is no finite number, evaluated at `x`, has it from.
+  void note_wild(std::span<const double> x, std::span<const double> dx);
+  // Stops the run on a state that is no finite number as the last step left it, each block's own step and each Model's
+  // events done with it (a limit holds it, an event resets it).
+  void check_states(std::span<const double> x, double t);
+  std::map<std::size_t, Origin> wild_;  // note_wild's, of the step that ran: by the state's place
+  std::optional<std::size_t> latest_wild_;  // ... the last such evaluation's first
+  std::optional<std::size_t> past_;  // ... a state an evaluation was asked at already past every number
   double station_t_ = 0;  // where what steps itself is (advance_station): ahead of the run when an event ended a step
   bool station_ahead() const;
   std::uint64_t step_ = 0;  // the major step the run is at (at_time): two of them can be at one hit (pass_over_into)

@@ -33,6 +33,48 @@ test("a run that ends in a fault names the block; done and cancelled say nothing
   assert.deepEqual(news(running, { ...running, run: { ...running.run, status: "cancelled" } }), []);
 });
 
+test("a run stopped on a state past every number says which block, when and what to do, in one toast", () => {
+  const was: EngineState = { ...initial, ...open, traces: new TraceStore(), sceneHistory: new ReplayStore() };
+  const started = reduce(was, { type: "run.started", run: "r3" });
+  const said = reduce(started, {
+    type: "log",
+    level: "error",
+    node: "d",
+    msg: "simplicial.msg.not-finite",
+    text: "d: its state is no longer finite: the run stopped at 13.65 s. The clock step may be too long for it.",
+  });
+  const failed = reduce(said, { type: "run.finished", run: "r3", status: "failed" });
+  // the error's line and the run's end come apart, or together: the run's toast alone says it, once
+  for (const pairs of [
+    [
+      [was, started],
+      [started, said],
+      [said, failed],
+    ],
+    [[was, failed]],
+    [[started, failed]],
+  ] as const) {
+    const toasts = pairs.flatMap(([a, b]) => news(a, b));
+    assert.deepEqual(
+      toasts.map((n) => [n.about, n.title, n.detail, n.state, n.msg]),
+      [["run", "d is no longer finite", "The run stopped at 13.65 s.", "failed", "simplicial.msg.not-finite"]],
+    );
+  }
+  // a solver with steps of its own that gives up on a value that is no number, said in its own words
+  const nan = reduce(started, {
+    type: "log",
+    level: "error",
+    node: "root",
+    msg: "simplicial.msg.not-a-number",
+    text: "root: it gave a value that isn't a number: the run stopped at 2 s. Look at what it computes there.",
+  });
+  const gave = news(started, reduce(nan, { type: "run.finished", run: "r3", status: "failed" }));
+  assert.deepEqual(
+    gave.map((n) => [n.about, n.title, n.detail, n.msg]),
+    [["run", "root gave a value that isn't a number", "The run stopped at 2 s.", "simplicial.msg.not-a-number"]],
+  );
+});
+
 test("a run lost with the station fails as well; a saved failed run opened does not", () => {
   const lost = news(running, { ...running, connection: "closed", run: { ...running.run, status: "failed" } });
   assert.deepEqual(
