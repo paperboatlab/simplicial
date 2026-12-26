@@ -11,6 +11,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <utility>
 #include <vector>
@@ -156,15 +157,17 @@ using Sent = std::vector<std::pair<int, json>>;
 flow_run::Result run(const json& graph, const json& settings, const Sent& sent, const core::Station& on = station()) {
   flow_run::Result out;
   int step = 0;
+  std::stop_source stop;  // a run that doesn't end by itself is cancelled: a test fails then, and doesn't hang
   const auto given = [&]() -> std::optional<json> {
     const int now = step++;
+    if (now > 100'000) stop.request_stop();
     for (const auto& [at, what] : sent)
       if (at == now) return json{{"measure", what}};
     return std::nullopt;
   };
   out.status = core::run(
-      "r", graph, nullptr, on, [&](const json& m) { out.messages.push_back(m); }, nullptr, {}, settings, nullptr,
-      given);
+      "r", graph, nullptr, on, [&](const json& m) { out.messages.push_back(m); }, nullptr, stop.get_token(), settings,
+      nullptr, given);
   return out;
 }
 
@@ -485,6 +488,38 @@ TEST_CASE("a PID that can't be measured says why, and the run is as it was") {
   says(off, "is commented out");
 }
 
+TEST_CASE("a run that is for a measuring alone ends with it: refused, or stopped") {
+  const json long_run = {{"duration", 1000}, {"dt", 0.05}};  // 20000 steps, were it to go on
+  const auto soon = [](const flow_run::Result& r, std::size_t samples) {
+    CHECK(r.status == "done");
+    CHECK(r.all("u").size() < samples);
+  };
+  json off = tank();
+  off["nodes"][2]["commented"] = true;
+  const auto refused = run(off, long_run, {{0, measure(kAlone)}});
+  CHECK_THAT(measured(refused).value("error", ""), ContainsSubstring("is commented out"));
+  soon(refused, 10);
+
+  const auto stopped = run(tank(), long_run, {{0, measure(kAlone)}, {100, nullptr}});
+  CHECK(measured(stopped)["error"] == "Stopped");
+  soon(stopped, 200);
+}
+
+TEST_CASE("in a Step flow a run that is for a measuring alone ends too") {
+  static const tk::Catalog with_steps = tk::load_descriptor(
+      "domain = \"t\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"board\", \"step\"]\n",
+      tk::builtins());
+  const core::Station on{
+      .engine = "t", .catalog = &with_steps, .run = {.dt = 0.01, .duration = 10, .real_time = false}};
+  json graph = tank();
+  graph["flow"] = "step";
+  graph["nodes"].push_back(node("listens", "when"));  // a hat that listens: the flow does not end by itself
+  const auto r = run(graph, {{"duration", 100}, {"dt", 0.05}}, {{0, measure(kAlone)}}, on);
+  CHECK_THAT(measured(r).value("error", ""), ContainsSubstring("This is a Step flow"));
+  CHECK(r.status == "done");
+  CHECK(r.all("u").size() < 10);
+}
+
 TEST_CASE("every form of the PID, and every solver, measures the same plant") {
   const json limits = {{"kp", 1.0}, {"ki", 0.5}, {"u_min", -5.0}, {"u_max", 5.0}};
   const auto plant = [](const json& pid, const json& settings) {
@@ -606,6 +641,19 @@ TEST_CASE("a session measures with a run of its own or during one, and always an
   CHECK(answer("tune.measured").contains("plant"));
   CHECK(answer("run.finished")["status"] == "done");
 
+  // a run that Measure started ends by itself when it is refused, and when Stop comes before the run has taken the ask
+  json unwired = tank();
+  unwired["edges"].erase(2);
+  start["graph"] = unwired;
+  start["settings"] = {{"duration", 0}, {"dt", 0.05}};  // no end of its own
+  session.on_message(start.dump());
+  CHECK_THAT(answer("tune.measured")["error"].get<std::string>(), ContainsSubstring("Nothing is wired"));
+  CHECK(answer("run.finished")["status"] == "done");
+  start["graph"] = tank();
+  session.on_message(start.dump());
+  session.on_message(R"({"type": "tune.stop"})");
+  CHECK(answer("run.finished")["status"] == "done");
+
   start.erase("measure");
   start["settings"] = {{"duration", 0}, {"dt", 0.05}};  // until it is stopped
   session.on_message(start.dump());
@@ -614,4 +662,110 @@ TEST_CASE("a session measures with a run of its own or during one, and always an
   session.on_message(R"({"type": "run.cancel"})");
   CHECK(answer("tune.measured").contains("error"));  // whether the run had taken it or not
   CHECK(answer("run.finished")["status"] == "cancelled");
+}
+
+TEST_CASE("a Stop counts when the page shows another flow by then") {
+  static const core::Station paced = [] {
+    core::Station out = station();
+    out.run.real_time = true;
+    return out;
+  }();
+  std::vector<json> sent;
+  std::mutex mutex;
+  std::condition_variable changed;
+  core::Session session(paced, [&](const std::string& text) {
+    std::lock_guard lock(mutex);
+    receive(sent, text);
+    changed.notify_all();
+  });
+  // as slow as the clock, with ten minutes to go before it swings
+  const json start = {{"type", "graph.run"},
+                      {"graph", tank()},
+                      {"settings", {{"duration", 600}, {"dt", 0.05}, {"speed", 1}}},
+                      {"measure", measure()}};
+  session.on_message(start.dump());
+  // a window that goes with its flow says Stop after the page has said which flow it shows now
+  session.on_message(R"({"type": "flow.watch", "flow": "other.psf"})");
+  session.on_message(R"({"type": "tune.stop"})");
+  std::unique_lock lock(mutex);
+  CHECK(changed.wait_for(lock, std::chrono::seconds(20), [&] {
+    return std::ranges::any_of(
+        sent, [](const json& m) { return m.value("type", "") == "run.finished" && m.value("status", "") == "done"; });
+  }));
+}
+
+TEST_CASE("a run that is asked to measure and doesn't start says why to whoever waits") {
+  static const core::Station paced = [] {
+    core::Station out = station();
+    out.run.real_time = true;
+    return out;
+  }();
+  // a connection of the station's: what it asks, and the answer to it
+  struct Window {
+    std::vector<json> sent;
+    std::mutex mutex;
+    std::condition_variable changed;
+    core::Session session;
+    Window(const core::Station& on, core::SharedRuns::Member member = {})
+        : session(
+              on,
+              [this](const std::string& text) {
+                std::lock_guard lock(mutex);
+                receive(sent, text);
+                changed.notify_all();
+              },
+              {}, {}, std::move(member)) {}
+    void say(const json& message) { session.on_message(message.dump()); }
+    std::string why() {
+      std::unique_lock lock(mutex);
+      const auto is = [](const json& m) { return m.value("type", "") == "tune.measured" && m.value("id", "") == "m1"; };
+      if (!changed.wait_for(lock, std::chrono::seconds(5), [&] { return std::ranges::any_of(sent, is); }))
+        return "no answer";
+      return std::ranges::find_if(sent, is)->value("error", "");
+    }
+  };
+  const json endless = {{"type", "graph.run"}, {"graph", tank()}, {"settings", {{"duration", 0}, {"dt", 0.05}}}};
+  json asks = endless;
+  asks["measure"] = measure();
+
+  SECTION("the station is missing toolkits") {
+    static const tk::Catalog lacking = [] {
+      tk::Catalog out = catalog();
+      out.missing_imports = {"elsewhere"};
+      return out;
+    }();
+    core::Station on = station();
+    on.catalog = &lacking;
+    Window window(on);
+    window.say(asks);
+    CHECK_THAT(window.why(), ContainsSubstring("elsewhere"));
+  }
+  SECTION("somebody else runs the flow") {
+    core::SharedRuns runs;
+    Window theirs(paced, {.runs = &runs, .connection = "a", .person = {}});
+    Window mine(paced, {.runs = &runs, .connection = "b", .person = {}});
+    for (Window* window : {&theirs, &mine}) window->say({{"type", "flow.watch"}, {"flow", "one.psf"}});
+    json run = endless;
+    run["flow_file"] = "one.psf";
+    theirs.say(run);
+    asks["flow_file"] = "one.psf";
+    mine.say(asks);
+    CHECK_THAT(mine.why(), ContainsSubstring("Somebody else is running this flow"));
+  }
+  SECTION("a shared station has this connection's run already") {
+    ::setenv("PAPERBOAT_STATION_TOKEN", "test", 1);
+    {
+      Window window(paced);
+      window.say(endless);
+      window.say(asks);
+      CHECK_THAT(window.why(), ContainsSubstring("A run is in progress"));
+    }
+    ::unsetenv("PAPERBOAT_STATION_TOKEN");
+  }
+  SECTION("the message isn't what it says") {
+    Window window(station());
+    asks["flow_file"] = 5;
+    window.say(asks);
+    CHECK_THAT(window.why(), ContainsSubstring("type"));
+  }
 }

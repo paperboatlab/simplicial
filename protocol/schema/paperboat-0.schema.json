@@ -4388,6 +4388,10 @@
         "new": {
           "$ref": "#/$defs/TunedLoop"
         },
+        "measurable": {
+          "type": "boolean",
+          "description": "Where no plant is given: whether a run can measure it (tune.measure)."
+        },
         "error": {
           "type": "string",
           "description": "Why there are no new gains, for the person who asked."

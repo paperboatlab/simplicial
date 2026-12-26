@@ -139,6 +139,11 @@ export function usedAnew(station: Station | null, old: Variables, list: Variable
   );
 }
 
+/** Why `v` can't be changed now, or "": nothing can (`readOnly`), or the list waits for a run and it isn't tunable. The
+ *  Variables card and Tune's Apply go by it. */
+export const variableLock = (v: Variable, locked: boolean, readOnly?: string) =>
+  readOnly || (locked && !v.tunable ? "Not tunable: it changes after the run" : "");
+
 /** A list with one variable changed: a rename also rewrites the formulas that use it. */
 export function withVariable(list: Variables, name: string, next: Variable): Variables {
   if (next.name !== name) return renameDefinitions(list, name, next.name);

@@ -759,7 +759,11 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   },
 };
 
+/** Answers the Tune window hears itself (subscribe): nothing of them is kept here. */
+const ELSEWHERE: ReadonlySet<string> = new Set(["tune.result", "tune.measuring", "tune.measured"]);
+
 export function reduce(s: EngineState, m: Action): EngineState {
+  if (ELSEWHERE.has(m.type)) return s;
   // own keys only: a type such as "constructor" is unknown, not Object's
   if (Object.hasOwn(handlers, m.type)) return (handlers[m.type] as (s: EngineState, m: Action) => EngineState)(s, m);
   const type = (m as { type?: unknown }).type;

@@ -116,6 +116,7 @@ import {
   renamedObjects,
   restoredObjects,
   usedAnew,
+  variableLock,
   withObjects,
 } from "./variableEdits.ts";
 import { Variables } from "./Variables.tsx";
@@ -143,6 +144,8 @@ import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { resolveMasks } from "./flow/pss.ts";
+import { isPid, type Took, unseenIn } from "./flow/tune.ts";
+import { TuneWindow } from "./flow/TuneWindow.tsx";
 import { MAKE_LABEL, MAKE_WHY } from "./make.ts";
 import { collapseLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
@@ -225,11 +228,11 @@ import {
   versionNote,
   type Note,
 } from "./stationLink.ts";
-import type { RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
+import type { Measure, RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
-import { editLock, linkedLock, READ_ONLY, whyNoRun } from "./locks.ts";
+import { editLock, linkedLock, NOT_STARTED_HERE, READ_ONLY, whyNoRun } from "./locks.ts";
 import { Review } from "./Review.tsx";
 import { QuickAdd } from "./QuickAdd.tsx";
 import { ProjectNotice } from "./ProjectNotice.tsx";
@@ -358,6 +361,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (library) void listSubsystems().then((s) => setShelf(subsystemCards(s)));
   }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null); // the group whose parameters (mask) are shown
+  const [tuneOf, setTuneOf] = useState<string | null>(null); // the PID whose Tune window is open
   const stationView = useStationView(state); // 3D or Graph, and the floor grid
   const station = state.stationView.visible !== false;
   const shownPage: Page = !station && page === "station" ? "flow" : page;
@@ -416,6 +420,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const starting = running && !someoneElses(going, state.person);
   const [askStop, setAskStop] = useState<{ run: string; ask: Ask } | null>(null);
   const editedHere = useRef(0); // when this window last sent an edit of a live flow
+  const took = useRef<Took>(undefined); // what this window's last run was given
   useEffect(() => setAskStop((asked) => (asked && asked.run === going?.id ? asked : null)), [going?.id]);
   // the workspace (a folder or a hub, the page's server's: hubs.ts), below; an example's (its URL, or its folder as the
   // server knows it: `example`) can't be edited or saved, only run (paperboat#75). Its banner offers Copy: the URL's
@@ -636,6 +641,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   });
   const { live: liveFlow } = sharing;
   const lock = editReason || liveFlow?.lock || (autoJoin && !liveFlow ? "Joining the live flow" : "");
+  // the Variables card waits for your run (a tunable one's value still changes), and takes nothing in an example
+  const varsLocked = starting || WITHOUT || example;
+  const varsReadOnly = example ? READ_ONLY : liveFlow?.lock || undefined;
   useCanvasSync(state, nodes, edges, setNodes, setEdges, fitFlow, !!liveFlow);
   // an edit of yours while another person's run goes is for the next one: said once for each run
   const theirs = running && someoneElses(going, state.person) ? going! : undefined;
@@ -1601,20 +1609,26 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (!(await switchTo(OPENING.start!, OPENING.open!, { use: true, asked: true }))) forgetRun(sessionStorage);
   };
   startNow.current = () => void startWaiting(false);
-  const run = () => {
+  /** Runs the flow; with `measure`, for the Tune window: one of its PIDs swings what it drives, and then the run ends. */
+  const runWith = (measure?: Measure) => {
     if (WAITS) return void startWaiting(true);
     if (whyNot || openingFlowLeases.current > 0) return;
     setStationPageOver(false); // a run is watched on the flow, not behind the station page
-    if (mode === "commander" && hid("bd")) fit.toggle("bd", false); // a run is watched on the Board
+    if (mode === "commander" && hid("bd") && !measure) fit.toggle("bd", false); // a run is watched on the Board
+    const graph = resolveMasks(toGraph(nodes, edges, state.loaded?.flow));
+    // the run has this for as long as it goes, whatever is edited here since: Tune measures no other in it
+    took.current = { graph, variables: state.variables, station: state.station, julix: live, unseen: unseenIn(nodes) };
     send({
       type: "graph.run",
       flow_file: !file && launchFlow.current ? undefined : stationPath(file),
-      graph: resolveMasks(toGraph(nodes, edges, state.loaded?.flow)),
+      graph,
       ...(state.station ? { station: state.station } : {}),
       ...(Object.keys(runSettings).length ? { settings: runSettings } : {}),
       variables: state.variables,
+      ...(measure ? { measure } : {}),
     });
   };
+  const run = () => runWith();
   // Run on a waiting station started it: the flow, now open on it, runs
   const [runAfter, setRunAfter] = useState(RUN_AFTER);
   useEffect(() => {
@@ -1743,6 +1757,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const astray = away && !(movedTo && !project.dirty) ? away : undefined;
 
   const picked = pickedOn(nodes);
+  // Tune is for the one PID that is picked, else for the flow's only one; its window goes with its PID and its flow
+  const pids = nodes.filter((n) => isBlock(n) && !n.data.missing && isPid(n.data.def));
+  const pickedNodes = nodes.filter((n) => n.selected);
+  const pid = pids.find((n) => pickedNodes.length === 1 && n.selected) ?? (pids.length === 1 ? pids[0] : undefined);
+  const tuning = useMemo(
+    () => ({ id: tuneOf, toggle: (id: string) => setTuneOf((was) => (was === id ? null : id)) }),
+    [tuneOf],
+  );
+  const tuned = !!tuneOf && pids.some((n) => n.id === tuneOf);
+  useEffect(() => {
+    if (tuneOf && !tuned) setTuneOf(null);
+  }, [tuneOf, tuned]);
+  useEffect(() => setTuneOf(null), [state.flow]);
   // The station page shows while the window has a station and no flow in front, or comes over the open flow
   // (stationPageOver); the File menu's "a file is open" is about the flow, not the page.
   const noFlow = booted && !WITHOUT && !pending && !file && !untitled;
@@ -1896,6 +1923,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           arrange: canArrangeFlow(nodes, level),
           picked: !lock && (nodes.some((n) => n.selected) || edges.some((e) => e.selected)),
           can: flow.current?.can,
+          pid: pid?.id,
         },
         files: filesUndo,
         board: arranging,
@@ -1936,6 +1964,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         sampleTimes: () => setSampleOverlay((on) => !on),
         placePss,
         block: (act) => flow.current?.act(act),
+        tune: () => {
+          if (!pid) return;
+          if (!flowInView) go("flow");
+          setTuneOf(pid.id);
+        },
       },
     ),
     ...(GUEST
@@ -2433,7 +2466,45 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           onBlocks={onBlocks}
                           latest={latest}
                           vars={vars}
+                          tune={tuning}
                           sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
+                          over={
+                            tuneOf &&
+                            tuned && (
+                              <TuneWindow
+                                key={tuneOf}
+                                id={tuneOf}
+                                nodes={nodes}
+                                edges={edges}
+                                flow={state.loaded?.flow}
+                                variables={state.variables}
+                                julix={live}
+                                values={state.varValues}
+                                station={state.station}
+                                file={flowPath}
+                                connected={state.connection === "open"}
+                                send={send}
+                                subscribe={subscribe}
+                                run={{
+                                  // your run, started by this window: one from before a reload takes no Measure
+                                  ...{
+                                    going: hears && !state.run?.by,
+                                    at: state.run?.simTime,
+                                    until: state.run?.duration,
+                                  },
+                                  next: Number(runSettings.duration ?? state.runDefaults.duration ?? 0),
+                                  took,
+                                }}
+                                whyNot={hears && state.run?.by ? NOT_STARTED_HERE : whyNot}
+                                start={runWith}
+                                lock={lock}
+                                variableLock={(v) => variableLock(v, varsLocked, varsReadOnly)}
+                                readOnly={example ? READ_ONLY : ""}
+                                setNodes={setNodes}
+                                onClose={() => setTuneOf(null)}
+                              />
+                            )
+                          }
                           blocks={state.blocks}
                           toolkits={state.toolkits}
                           connectors={state.connectors}
@@ -2497,8 +2568,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                 list={state.variables}
                 values={state.varValues}
                 error={state.varError}
-                locked={starting || WITHOUT || example}
-                readOnly={example ? READ_ONLY : liveFlow?.lock || undefined}
+                locked={varsLocked}
+                readOnly={varsReadOnly}
                 onHover={setHoverVar}
                 ledTo={ledTo}
                 onLeave={() => setLedTo(null)}

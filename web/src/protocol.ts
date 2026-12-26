@@ -1199,6 +1199,8 @@ export type ServerMsg =
     /** With the gains the PID has. Absent when a wire gives them and it isn't one number. */
     now?: TunedLoop;
     new?: TunedLoop;
+    /** Where no plant is given: whether a run can measure it (tune.measure). */
+    measurable?: boolean;
     /** Why there are no new gains, for the person who asked. */
     error?: string;
     /** The block that is the reason. */

@@ -76,6 +76,8 @@ export type View = {
     paste: boolean;
     arrange: boolean;
     picked: boolean;
+    /** The one PID that is picked, or the only one of the flow: Tune is for it. */
+    pid?: string;
     /** What can be done to the picked blocks (FlowControls.can); absent without a canvas. */
     can?: Record<BlockAct, boolean>;
   };
@@ -129,6 +131,8 @@ export type Do = {
   /** Place a subsystem file (.pss) on the Flow (#235). */
   placePss: () => void;
   block: (act: BlockAct) => void;
+  /** The Tune window, for View.flow.pid. */
+  tune: () => void;
 };
 
 /**
@@ -241,6 +245,17 @@ export function registry(v: View, a: Do): Command[] {
       block("bypass", "Bypass", NOTHING, "Ctrl Shift Y"),
       block("subsystem", "Subsystem", "Pick blocks or groups in the same place (not some in a frame)"),
       block("frame", "Frame", "A frame goes round blocks on one level, not round groups"),
+      // it changes nothing by itself, so a run doesn't stop it
+      {
+        id: "block.tune",
+        label: "Tune a PID",
+        menu: "keys",
+        group: "block",
+        on: ["block"],
+        enabled: !!v.flow.pid,
+        why: "Pick one PID on the Flow first",
+        run: a.tune,
+      },
 
       ...MODES.map(
         (m): Command => ({
