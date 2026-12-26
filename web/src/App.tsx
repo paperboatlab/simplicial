@@ -1390,13 +1390,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   throw new Error("This station has no visible .pst package in the hub. Open a package from Files.");
                 })();
         const next = original && !sameStationReference(original.station, place, path) ? station : undefined;
-        await sharing.save(next);
+        const all = await sharing.save(next);
         if (next && original) {
           setOriginal({ ...original, station: next });
           setRef(next);
         }
-      } else await sharing.save();
-      return null;
+        return all ? null : false;
+      }
+      return (await sharing.save()) ? null : false;
     }
     const ticket = project.beginSave();
     let uncertain = false;

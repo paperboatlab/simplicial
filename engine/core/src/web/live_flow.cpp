@@ -871,7 +871,10 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
       room.bytes = std::move(bytes);
       written(root, path, file);
     }
-    return reply(200, {{"saved", true}});
+    // Every step is written as it comes. The answer names the words the window asked for, as the page calls only that
+    // saved; past them (409) the newer words are in the file too, and the window reads them next.
+    if (request.value("version", json()) != room.version) return reply(409, {{"version", room.version}});
+    return reply(200, {{"session", room.session}, {"epoch", 1}, {"version", room.version}, {"saved", true}});
   }
   if (route != "steps" || request.at("epoch") != 1 || !request.at("version").is_number_unsigned()) return reply(400);
   if (request.at("version") > room.version) return reply(400);

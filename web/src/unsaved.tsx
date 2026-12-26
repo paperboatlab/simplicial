@@ -114,7 +114,7 @@ export function UnsavedAsk({
           }
           writing.then(
             (saved) => {
-              if (saved === false) return void u.cancel?.(); // the file changed or was replaced during Save
+              if (saved === false) return void u.cancel?.(); // the flow or its file changed during Save
               dirty.current = false;
               u.proceed();
             },
