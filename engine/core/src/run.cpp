@@ -169,6 +169,16 @@ void validate_vector_outputs(const Node& node, const toolkit::Values& values) {
   }
 }
 
+// An element-wise block fed a list whose length only the run knows, with a state: it steps itself, on a solver.
+bool steps_itself_by_lane(const Node& n) {
+  if (n.lanes != std::size_t{0}) return false;
+  try {
+    return n.entry->make(n.params, n.text)->states() > 0;
+  } catch (const std::exception&) {
+    return false;  // the block says it at its first step
+  }
+}
+
 }  // namespace
 
 Calling::Calling(toolkit::Context& ctx, std::string_view node, std::string& failed) : ctx_(ctx), failed_(failed) {
@@ -310,7 +320,9 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
       }
     }
   } catch (const GraphError& err) {
-    fail(err.node, std::string("invalid graph: ") + err.what());
+    std::string_view why = err.what();  // some already start with the node's name, which fail() writes first
+    if (const std::string named = err.node + ": "; why.starts_with(named)) why.remove_prefix(named.size());
+    fail(err.node, "invalid graph: " + std::string(why));
     finish("failed");
     return false;
   } catch (const std::exception& err) {  // malformed JSON
@@ -330,20 +342,11 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
   // The solver advances Models, blocks with a state (an Integrator) and a toolkit's blocks whose `solver` is auto
   // (a Lag): a station whose objects step themselves (x += v·dt) and no such block can't follow a solver or tolerance
   // picked in Run settings. Say so rather than change nothing silently.
-  // An element-wise block fed a vector whose length only the run knows steps itself, on the run's solver.
-  const auto by_lane = [](const Node& n) {
-    if (n.lanes != std::size_t{0}) return false;
-    try {
-      return n.entry->make(n.params, n.text)->states() > 0;
-    } catch (const std::exception&) {
-      return false;  // the block says it at its first step
-    }
-  };
   const bool auto_block = std::ranges::any_of(g_.nodes, [&](const auto& entry) {
     const Node& n = entry.second;
     const auto text = n.text.find("solver");
     return !n.commented &&
-           ((n.block && (n.block->states() > 0 || by_lane(n))) ||
+           ((n.block && (n.block->states() > 0 || steps_itself_by_lane(n))) ||
             (std::ranges::any_of(n.def.params, [](const toolkit::ParamDef& p) { return p.id == "solver"; }) &&
              (text == n.text.end() || text->second.empty() || text->second == "auto")));
   });
@@ -620,7 +623,7 @@ void Run::sample_times() {
   Ids continuous;  // nodes whose outputs change between sample hits
   Ids constant;  // nodes whose outputs never change during the run
   std::vector<std::string> discrete;  // what runs on the hits, in words
-  Ids states;  // the continuous states' nodes: auto Models' linked blocks, blocks with states
+  Ids states;  // the continuous states' nodes: integrated Models' linked blocks, blocks with states
   json kinds = json::object();  // run.sample_times: each node's resolved sample time
   const auto kind = [&](const std::string& id, std::string_view what) {
     kinds[id] = what == "discrete" ? json{{"kind", "discrete"}, {"period", settings_.dt}} : json{{"kind", what}};
@@ -637,7 +640,9 @@ void Run::sample_times() {
                                            [&](const toolkit::ParamDef& d) { return d.id == p && d.type == "number"; });
       return has ? toolkit::get_or(n.params, std::string(p), 0.0) : 0.0;
     };
-    const double ts = number("sample_time");
+    // where a block has the choice (Transfer function, Zero-pole-gain), sample_time is z's alone
+    const auto domain = n.text.find("domain");
+    const double ts = domain != n.text.end() && domain->second == "s" ? 0.0 : number("sample_time");
     if (!(ts > 0) || !std::isfinite(ts)) return std::nullopt;
     const double offset = number("sample_offset");  // its first hit, also when that is after a whole period
     if (!(offset >= 0) || !std::isfinite(offset)) throw GraphError(n.id, "sample_offset: expected 0 or more");
@@ -657,7 +662,7 @@ void Run::sample_times() {
       states.insert(item.id);
       kind(item.id, "continuous");
     } else {
-      discrete.push_back(item.id);  // it steps itself, or on a solver of its own, at the hits
+      discrete.push_back(item.id);  // it steps itself (a discrete Model, or any in a Step flow) at the hits
       kind(item.id, "discrete");
     }
   }
@@ -814,6 +819,22 @@ void Run::sample_times() {
         logged_.push_back(&g_.nodes.at(id));
     }
   }
+  if (settings_.solver == "discrete") {  // a Model may be a difference equation; a block with states integrates
+    for (const auto& id : all) {
+      const Node& n = g_.nodes.at(id);
+      if (n.commented || !n.block || (n.block->states() == 0 && !steps_itself_by_lane(n))) continue;
+      const std::string& type = n.def.type;
+      const auto has = [&](std::string_view param) {
+        return std::ranges::any_of(n.def.params, [&](const toolkit::ParamDef& p) { return p.id == param; });
+      };
+      std::string way;  // out of it, where the block has one of its own besides the run's solver
+      if (type == "transfer_fn" || type == "zpk" || type == "derivative")
+        way = ", or z in Transfer function or Zero-pole-gain";
+      else if (has("sample_time") && !has("domain")) way = ", or give it a sample_time";
+      throw GraphError(id, "the run's solver \"discrete\" doesn't integrate it: choose " +
+                               toolkit::solve::integrating_text() + " in the run settings" + way);
+    }
+  }
   continuous_blocks_ = !continuous.empty();
   hits_ = !discrete.empty();
   char clock[48];
@@ -867,13 +888,6 @@ void Run::sample_times() {
     }
     if (source.out_slot) source.mirror = true;  // read as a Value
     held_.push_back({.from = from});
-  }
-  if (settings_.solver == "discrete") {  // a Model may be a difference equation; a block with states integrates
-    for (const auto& c : continuous_) {
-      if (!c.block) continue;
-      throw GraphError(c.block->id, "the run's solver \"discrete\" doesn't integrate it: choose " +
-                                        toolkit::solve::integrating_text() + " in the run settings");
-    }
   }
   if (!continuous_.empty()) solver_ = toolkit::solve::make(settings_.solver, settings_.solver_options);
   if (steps) return;

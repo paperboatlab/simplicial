@@ -1241,13 +1241,12 @@ void RemoteRuntime::register_types(tk::Registry& registry, const std::string& pa
       const auto props = t.def.props;
       note_files(name, props);
       if (base == "model") {
-        const std::string fallback = definition.value("solver", "auto");
-        t.make = [this, name, props, fallback,
+        const std::string solver = definition.value("solver", "");
+        t.make = [this, name, props, solver,
                   block = t.def.block](const tk::Values& values) -> std::unique_ptr<tk::StationObject> {
           auto remote = std::make_unique<Remote>(*this, make(name, instance_params(props, values, {})), name);
           const json initial = remote->call("initial", json::array());
-          return std::make_unique<RemoteModel>(std::move(remote), initial.get<tk::solve::State>(),
-                                               tk::get_text(values, "solver", fallback), block);
+          return std::make_unique<RemoteModel>(std::move(remote), initial.get<tk::solve::State>(), solver, block);
         };
       } else {
         t.make = [this, name, props,

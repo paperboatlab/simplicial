@@ -20,7 +20,6 @@ set(PAPERBOAT_TOOLKIT_CORE_SOURCES
   # where a block may write a file, which a plugin's block asks too
   src/output.cpp
   # For domain code: solvers, Model (a station object of ODEs), scene builders.
-  src/solve_param.cpp
   src/model.cpp
   src/scene.cpp
   src/pid_tuning.cpp

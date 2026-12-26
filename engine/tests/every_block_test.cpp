@@ -107,7 +107,6 @@ const tk::Catalog& catalog() {
 
 // The settings a block needs for its others to matter in these runs.
 const std::map<std::string, json> needs = {
-    {"derivative", {{"realize", "solver"}}},
     {"fft", {{"size", "64"}}},
     {"from_series", {{"file", "a.pbr"}, {"signal", "u"}, {"form", "columns"}, {"columns", "p"}}},
     {"interval", {{"interval", 100}}},
@@ -377,7 +376,7 @@ TEST_CASE("a run's cvode or ida goes through the jumps of its input") {
       {"transfer_fn", {{"num", "1"}, {"den", "1 50"}}, -50, 1, 0},
       {"zpk", {{"zeros", ""}, {"poles", "-50"}, {"gain", 1}}, -50, 1, 0},
       {"state_space", {{"A", "-50"}, {"B", "1 0"}, {"C", "1"}, {"D", "0 0"}}, -50, 1, 0},
-      {"derivative", {{"tau", 0.02}, {"realize", "solver"}}, -50, -2500, 50},
+      {"derivative", {{"tau", 0.02}}, -50, -2500, 50},
       {"integrator", json::object(), 0, 1, 0},
   };
   for (const char* solver : {"cvode", "ida"}) {
@@ -389,7 +388,8 @@ TEST_CASE("a run's cvode or ida goes through the jumps of its input") {
         const auto y = through({{"id", "s"}, {"type", "feed"}, {"params", {{"n", n}, {"values", "waves"}}}},
                                {{"id", "b"}, {"type", c.type}, {"params", c.params}}, "u", 2, solver, true);
         const double e = std::exp(c.a * 0.01), of_u = c.a == 0 ? 0.01 : (e - 1) / c.a;
-        double x = 0, off = 0, size = 0;
+        // a Derivative starts in the steady state of its first input
+        double x = c.type == "derivative" ? -first_number(kept.at("u").at(0)) / c.a : 0, off = 0, size = 0;
         for (std::size_t k = 0; k < y.size(); ++k) {
           const double u = first_number(kept.at("u").at(k)), exact = c.c * x + c.d * u;
           off = std::max(off, std::abs(y[k] - exact));

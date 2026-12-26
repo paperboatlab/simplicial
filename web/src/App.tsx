@@ -133,7 +133,7 @@ import {
   type Found,
 } from "./stations.ts";
 import { useCanvasSync } from "./flow/canvasSync.ts";
-import { readReplaced, solverNote } from "./flow/replaced.ts";
+import { goneNote, readReplaced } from "./flow/replaced.ts";
 import { useRunMarks } from "./flow/runMarks.ts";
 import type { FlowControls } from "./flow/FlowEditor.tsx";
 import { SavedAt } from "./flow/flowContexts.ts";
@@ -614,8 +614,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     read.current = undefined;
     if (board.unreadable)
       notes.show(toast("simplicial.msg.board-unreadable", { name: at ? baseName(at.path) : "the flow" }));
-    const solvers = solverNote(doc.flow, state.blocks);
-    if (solvers) notes.show(news(solvers));
+    const changed = goneNote(doc.flow, state.blocks);
+    if (changed) notes.show(news(changed));
     return { misfits, browserBoard: board.fromBrowser };
   };
   // Whether the project is saved, and unsaved work kept for a reload.
