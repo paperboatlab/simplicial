@@ -1,8 +1,21 @@
 // Blocks that became a form of another: Boolean, Text and Matrix are Constant now. And settings a block had once, such
 // as a continuous block's own solver. What was saved with one is read as the block is now, by what the catalog has on it
-// (`replaces`, `gone_params`), as the engine reads it (descriptor.cpp, with_replaced).
+// (`replaces`, `gone_params`), as the engine reads it (descriptor.cpp, with_replaced). And the variables of settings
+// that hold a matrix, text before (read_matrix_variables there).
+import { inForm, isRef, parseMatrixCells } from "@paperboatlab/ui/canvas";
 import { say, type Said } from "../messages.ts";
-import type { BlockDef, Graph, GraphNode, ParamValue } from "../protocol.ts";
+import type {
+  BlockDef,
+  Graph,
+  GraphNode,
+  ObjectDef,
+  ParamDef,
+  ParamValue,
+  Station,
+  StationFlow,
+  Variables,
+} from "../protocol.ts";
+import { resolveMasks } from "./pss.ts";
 
 /** A node without the settings its block has no more, and `had`: those of them that may have mattered. All may have,
  *  but null, "", auto, 0, start = zero, realize = solver where the block computes as it did (it has a domain or a
@@ -94,4 +107,59 @@ export function goneNote(graph: Graph, blocks: BlockDef[]): Said | null {
   if (changed.length === 1) return say("simplicial.msg.block-changed", changed[0]!);
   const each = changed.map((c) => `${c.block} had ${c.had}`).join("; ");
   return say("simplicial.msg.blocks-changed", { count: changed.length, blocks: each });
+}
+
+/** The text variables that only matrix settings read, their text a matrix: they are matrix variables now. One that
+ *  anything else reads stays a text, and the setting refuses it. */
+export function matrixNames(
+  variables: Variables,
+  graph: Graph,
+  station: Station | null,
+  blocks: BlockDef[],
+  objects: ObjectDef[],
+): string[] {
+  const matrices = new Set<string>(),
+    others = new Set<string>();
+  const read = (values: object | undefined, defs: ParamDef[]) => {
+    for (const [id, value] of Object.entries(values ?? {})) {
+      const type = defs.find((p) => p.id === id)?.type;
+      if (isRef(value)) {
+        if ("var" in value) (type === "matrix" ? matrices : others).add(value.var);
+      } else if (type === "variable" && typeof value === "string") others.add(value); // a block that takes it by name
+    }
+  };
+  const defs = new Map(blocks.map((b) => [b.type, b]));
+  for (const n of resolveMasks(readReplaced(graph, blocks)).nodes) {
+    const def = defs.get(n.type);
+    read(n.params, def ? inForm(def, n.params ?? {}).params : []);
+  }
+  for (const o of station?.objects ?? []) read(o.props, objects.find((d) => d.type === o.type)?.props ?? []);
+  return variables
+    .filter((v) => (v.type ?? "text") === "text" && matrices.has(v.name) && !others.has(v.name))
+    .filter((v) => typeof v.value === "string" && !("error" in parseMatrixCells(v.value)))
+    .map((v) => v.name);
+}
+
+/** `variables` with the texts in `names` as matrix variables; the list itself where there are none. */
+export function asMatrices(variables: Variables, names: string[]): Variables {
+  const retyped = (v: Variables[number]) => (v.type ?? "text") === "text" && names.includes(v.name);
+  return variables.some(retyped) ? variables.map((v) => (retyped(v) ? { ...v, type: "matrix" } : v)) : variables;
+}
+
+/** A flow file with the variables in `names` as matrix variables: its own, and its changes to the station's. */
+export function withMatrices(file: StationFlow, names: string[]): StationFlow {
+  if (!names.length) return file;
+  const own = file.variables ?? [];
+  const changes = { ...file.overrides?.variables };
+  const theirs = names.filter((name) => !own.some((v) => v.name === name));
+  for (const name of theirs) {
+    const was = changes[name];
+    const fields = was === undefined ? {} : typeof was === "object" ? was : { value: was };
+    changes[name] = { ...fields, type: "matrix" };
+  }
+  return {
+    ...file,
+    ...(file.variables ? { variables: asMatrices(own, names) } : {}),
+    ...(theirs.length ? { overrides: { ...file.overrides, variables: changes } } : {}),
+  };
 }

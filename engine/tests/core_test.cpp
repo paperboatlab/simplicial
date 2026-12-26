@@ -514,6 +514,60 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   CHECK_THROWS_WITH(core::flow_start(catalog, json{{"paperboat", 2}}), ContainsSubstring("newer"));
 }
 
+TEST_CASE("a saved flow's text variable that only matrix settings read is a matrix variable as it is read") {
+  static const auto catalog = tk::load_descriptor(R"(domain = "v"
+import = ["base", "board"]
+[[variables]]
+name = "S"
+type = "text"
+value = "1 2; 3 4"
+)");
+  const auto variable = [](const char* name, const char* value, const char* type = "text") {
+    return json{{"name", name}, {"type", type}, {"value", value}};
+  };
+  const auto constant = [](const char* id, const char* form, const char* var) {
+    return json{{"id", id}, {"type", "constant"}, {"params", {{"form", form}, {"value", {{"var", var}}}}}};
+  };
+  const auto psf = [](json variables, json nodes) {
+    return json{{"paperboat", 1},
+                {"station", {{"name", "v"}}},
+                {"variables", std::move(variables)},
+                {"flow", {{"nodes", std::move(nodes)}, {"edges", json::array()}}}};
+  };
+  const auto types = [](const core::FlowStart& start) {
+    std::map<std::string, std::string> out;
+    for (const auto& v : start.variables) out[v["name"]] = v["type"];
+    return out;
+  };
+  // the station's S and the flow's M: matrices; a text that is none, one a text setting reads too and one a Variable
+  // block reads stay texts
+  const auto old = core::flow_start(
+      catalog, psf(json::array({variable("M", "[[5, 6], [7, 8]]"), variable("word", "fast"), variable("both", "1 2"),
+                                variable("named", "3 4")}),
+                   json::array({constant("s", "matrix", "S"),
+                                constant("m", "matrix", "M"),
+                                constant("w", "matrix", "word"),
+                                constant("b", "matrix", "both"),
+                                constant("t", "text", "both"),
+                                constant("n", "matrix", "named"),
+                                {{"id", "read"}, {"type", "variable"}, {"params", {{"name", "named"}}}}})));
+  CHECK(types(old) == std::map<std::string, std::string>{
+                          {"S", "matrix"}, {"M", "matrix"}, {"word", "text"}, {"both", "text"}, {"named", "text"}});
+  CHECK(old.misfits.empty());  // the numbers are the same: nothing to say
+  CHECK_THROWS_WITH(tk::resolve_graph(old.graph, catalog, tk::Variables(old.variables)),
+                    ContainsSubstring("w.value is matrix, but word is a text: make the variable a matrix"));
+  // as saved with the text form and with the new one, the blocks are given the same
+  const auto nodes = json::array({constant("s", "matrix", "S"), constant("m", "matrix", "M")});
+  const auto before = core::flow_start(catalog, psf(json::array({variable("M", "0.1 2e-3; 3 4")}), nodes));
+  auto saved = psf(json::array({variable("M", "0.1 2e-3; 3 4", "matrix")}), nodes);
+  saved["overrides"] = {{"variables", {{"S", {{"type", "matrix"}}}}}};
+  const auto after = core::flow_start(catalog, saved);
+  CHECK(after.misfits.empty());
+  CHECK(types(before) == types(after));
+  CHECK(tk::resolve_graph(before.graph, catalog, tk::Variables(before.variables)) ==
+        tk::resolve_graph(after.graph, catalog, tk::Variables(after.variables)));
+}
+
 TEST_CASE("a headless run reads the subsystems a flow links to, and fills in their parameters, as the window does") {
   namespace fs = std::filesystem;
   static const auto catalog = tk::load_descriptor("domain = \"v\"\nimport = [\"base\", \"board\", \"math\"]\n");

@@ -1075,6 +1075,48 @@ nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog, std::
   return graph;
 }
 
+void read_matrix_variables(const nlohmann::json& graph, const nlohmann::json& station, const Catalog& catalog,
+                           nlohmann::json& variables) {
+  std::set<std::string> matrices, others;  // the variables a matrix setting reads, and those anything else reads
+  const auto read = [&](const nlohmann::json& values, const std::vector<ParamDef>& defs) {
+    if (!values.is_object()) return;
+    for (const auto& [id, value] : values.items()) {
+      const auto def = std::ranges::find(defs, id, &ParamDef::id);
+      const std::string type = def == defs.end() ? std::string{} : def->type;
+      if (value.is_object() && value.contains("var") && value["var"].is_string())
+        (type == "matrix" ? matrices : others).insert(value["var"].get<std::string>());
+      else if (type == "variable" && value.is_string())  // a block that takes a variable by its name
+        others.insert(value.get<std::string>());
+    }
+  };
+  for (const auto& n : graph.value("nodes", nlohmann::json::array())) {
+    if (!n.contains("params") || !n["params"].is_object()) continue;
+    const auto* entry = catalog.find(n.value("type", std::string{}));
+    const auto form = n["params"].find("form");
+    const bool named = form != n["params"].end() && form->is_string();
+    read(n["params"], entry ? in_form(entry->def, named ? form->get<std::string>() : std::string{}).params
+                            : std::vector<ParamDef>{});
+  }
+  const auto objects =
+      station.is_object() ? station.value("objects", nlohmann::json::array()) : nlohmann::json::array();
+  for (const auto& o : objects) {
+    if (!o.contains("props")) continue;
+    const auto* entry = catalog.find_object(o.value("type", std::string{}));
+    read(o["props"], entry ? entry->def.props : std::vector<ParamDef>{});
+  }
+  for (auto& v : variables) {
+    const auto name = v.value("name", std::string{});
+    if (!matrices.contains(name) || others.contains(name) || !v.contains("value") || !v["value"].is_string() ||
+        v.value("type", std::string{"text"}) != "text")
+      continue;
+    try {
+      parse_matrix_rows(v["value"].get<std::string>(), name);
+      v["type"] = "matrix";
+    } catch (const std::invalid_argument&) {  // no matrix: the setting says so
+    }
+  }
+}
+
 std::optional<FlowMismatch> flow_mismatch(const nlohmann::json& graph, const Catalog& catalog) {
   if (!graph.is_object() || !graph.contains("flow")) return std::nullopt;
   const auto& f = graph.at("flow");
