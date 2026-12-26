@@ -10,6 +10,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "paperboat/toolkit/model.hpp"
@@ -381,6 +382,28 @@ TEST_CASE("a Model stepped on cvode or ida, as in a Step flow, goes through the 
     }
   }
   solve::set_defaults({});
+}
+
+TEST_CASE("cvode and ida forget a value that was no number once they have stepped past it") {
+  for (const char* name : {"cvode", "ida"}) {
+    if (!has(name)) SKIP("the engine is built without SUNDIALS");
+    INFO(name);
+    bool given = false;
+    const auto once = [&](double t, const State& s) {
+      if (t > 0 && !std::exchange(given, true)) return State(s.size(), std::nan(""));
+      return robertson(t, s);
+    };
+    State y = {1, 0, 0};
+    try {
+      solve::make(name, {.rtol = 1e-10, .max_steps = 100})->step(y, 0, 40, once);
+      FAIL("100 steps got to the end");
+    } catch (const solve::NotFinite& gave_up) {
+      FAIL("still said to be no number: " << gave_up.what());
+    } catch (const std::runtime_error& gave_up) {
+      CHECK_THAT(gave_up.what(), Catch::Matchers::ContainsSubstring("max_steps 100"));
+    }
+    CHECK(given);
+  }
 }
 
 TEST_CASE("cvode and ida say what's wrong (#217)") {

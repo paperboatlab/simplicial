@@ -26,6 +26,7 @@
 #include <functional>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -59,6 +60,14 @@ struct Defaults {
 };
 void set_defaults(Defaults defaults);
 const Defaults& defaults();
+
+// What a solver throws when it gives up because the equations, or the state itself, stopped being finite numbers: a run
+// says which block or object it was. `nan`: what gave out was no number at all (a root of a negative number), rather
+// than one past every number.
+struct NotFinite : std::runtime_error {
+  explicit NotFinite(const std::string& what, bool no_number = false) : std::runtime_error(what), nan(no_number) {}
+  bool nan;
+};
 
 class Solver {
  public:

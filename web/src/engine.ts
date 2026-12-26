@@ -53,6 +53,9 @@ export type RunState = {
   /** The last error it logged that names no block (a setting the station refused): the run notch says it when no
    *  block failed the run. */
   logged?: string;
+  /** A value that is no finite number stopped the run: the page's message of it, the block or station object where it
+   *  began, and when (the engine's log line): the run's toast says those. */
+  unbounded?: { msg: "simplicial.msg.not-finite" | "simplicial.msg.not-a-number"; block: string; t: string };
   /** Where the engine kept its results, every sample (run.finished.results): Save results… writes them from there. */
   results?: Extract<ServerMsg, { type: "run.finished" }>["results"];
   /** Who started it, on a watched run this connection didn't start: another person, or another window of the same one. */
@@ -704,8 +707,14 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       ...(m.msg ? { msg: m.msg } : {}),
       ...(m.run ? { run: m.run } : {}),
     });
-    // an error that names no block, while a run runs: why the run fails, if it does
-    const run = m.level === "error" && !m.node && s.run?.status === "running" ? { ...s.run, logged: m.text } : s.run;
+    // an error while a run runs, saying why it fails: one that names no block, or a value that is no finite number
+    let run = s.run;
+    if (m.level === "error" && run?.status === "running") {
+      const msg = m.msg === "simplicial.msg.not-finite" || m.msg === "simplicial.msg.not-a-number" ? m.msg : undefined;
+      const t = msg && /stopped at (\S+) s\./.exec(m.text)?.[1];
+      if (msg && m.node && t) run = { ...run, unbounded: { msg, block: m.node, t } };
+      else if (!m.node) run = { ...run, logged: m.text };
+    }
     return { ...s, logs, run };
   },
   "replay.start": (s) => {

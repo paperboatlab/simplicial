@@ -41,6 +41,27 @@ export const MESSAGES = msg([
     fix: "The Console (Ctrl `) has the block's words; fix it and run again.",
   },
   {
+    id: "simplicial.msg.not-finite",
+    level: "error",
+    from: "page",
+    title: "{block} is no longer finite",
+    detail: "The run stopped at {t} s.",
+    params: { block: "the block or object", t: "when" },
+    meaning:
+      "A state the run's solver advances, of a block or a station object, grew past every number (or became none). The run stops at the first step after which it has, and names the block where that began.",
+    fix: "A block or object with a state: the clock step may be too long for it, so make it smaller, or choose RK45 in Run settings; or what comes into it is infinite. One without, as a Gain or a division: look at what it computes there.",
+  },
+  {
+    id: "simplicial.msg.not-a-number",
+    level: "error",
+    from: "page",
+    title: "{block} gave a value that isn't a number",
+    detail: "The run stopped at {t} s.",
+    params: { block: "the block or object", t: "when" },
+    meaning: "RK45, CVODE or IDA gave up on a value that is no number, and the block named is where it began.",
+    fix: "Look at what the block computes there, as a root of a negative number.",
+  },
+  {
     id: "simplicial.msg.others-run-failed",
     level: "error",
     from: "page",
