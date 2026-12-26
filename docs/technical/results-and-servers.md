@@ -73,17 +73,21 @@ When a session ends, the next one can get the same ports. A window that was left
 
 A server refuses a request that names another server with the status 409, so a click in an old window can't change anything in a new session. A server that sends no id is never taken for another one.
 
+Both servers also answer only the programs of the user they run as: [[technical/page-server#whose-connection-it-is|Page server]] says how.
+
 Paperboat's station host can be newer than the Simplicial it works for. It then leaves out of every message what that Simplicial wouldn't understand. The host reads the known fields from `protocol/schema/paperboat-0.schema.json` of the installed version and hands them to `core::set_schema_keys`.
 
 ## Help ids and messages
 
-Each panel, dialog, block and message has a *help id*. {kbd}`F1` with the focus in a panel or on a block, and **Learn more** on a message, open the page of the guide that has the id:
+Each panel, dialog, block and message has a *help id*. {kbd}`F1` with the focus in a panel or on a block, and **Learn more** on a message, open the page of the guide that has the id, in a window over the app.
+
+The guide comes with the page. The build exports `docs/` into `web/dist/docs`, and the file `reader/help.json` there names the page and the section of each id. So the window shows the guide of its own version, without a connection. Each id also has an address on the website:
 
 ```text
 https://paperboatlab.org/docs/simplicial/next/help/simplicial.panel.flow.html
 ```
 
-In place of `next` a release has its own version, so its window opens the guide that belongs to it.
+In place of `next` a release has its own version.
 
 | Kind | Example | Declared in | Its place in the guide |
 | --- | --- | --- | --- |
