@@ -18,6 +18,7 @@ If you know Simulink, you know most of Simplicial already: blocks, wires, subsys
 | Dashboard blocks | The [[guides/see-results/use-the-board\|Board]] |
 | Stateflow chart, for a sequence of steps | A [[guides/write/write-a-step-flow\|step flow]] |
 | Model settings, solver pane | [[guides/run/change-run-settings\|Run settings]] |
+| PID Tuner | **Tune** on a PID: [[guides/run/tune-a-pid\|Tune a PID]] |
 | Sample time colours | {menu}`View > Sample times` |
 | To Workspace, From Workspace | [[guides/see-results/record-and-play-signals\|To series and From series]], with a results file |
 | `sim("model")` | `paperboat run` in a terminal: [[guides/run/run-from-the-command-line\|Run a flow from the terminal]] |
@@ -49,9 +50,11 @@ Most blocks have the name you know. These are called something else:
 | ode15s | CVODE |
 | Fixed-step size | **Clock step** |
 
+One solver computes the whole flow: no block and no station object has its own.
+
 ## What is different
 
-**The plant is usually outside the flow.** In Simulink a model holds everything. Here the thing you control can be a program of its own, the station, and many flows share it. A flow on built-in blocks alone works as well: it runs on the scratchpad.
+**The plant is usually outside the flow.** In Simulink a model holds everything. Here the thing you control can be a program of its own, the station, and many flows share it. A flow on built-in blocks alone works as well: it runs on the scratchpad. The [[tutorials/index#control-examples|control examples]] are finished loops to compare with.
 
 **A run is computed first and played back afterwards.** It doesn't move on the screen while it computes, unless you choose a speed. After the run you go back and forth in it, and the plots, the Board and the 3D scene follow. [[concepts/runs-and-results|Runs and results]] says more.
 

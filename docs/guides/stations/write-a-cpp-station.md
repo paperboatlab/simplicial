@@ -80,7 +80,7 @@ struct Tank final : paperboat::NumericModel {
 };
 ```
 
-A `NumericModel` is an object with equations, which the solver of the run integrates. `x` is its state, `u` its inputs. Simplicial calls these functions:
+A `NumericModel` is an object with equations, which the solver of the run integrates: an object doesn't choose one of its own. `x` is its state, `u` its inputs. Simplicial calls these functions:
 
 | Function | When | What it gives |
 | --- | --- | --- |
@@ -224,6 +224,7 @@ When the code throws an exception, the run stops, and the Console names the bloc
 
 | Problem | Cause and fix |
 | --- | --- |
+| *the run's solver integrates it now: delete the word "rk4"* | The object names a solver. Delete the word: [[guides/run/change-run-settings#flows-and-stations-that-choose-a-solver\|Flows and stations that choose a solver]]. |
 | *no block type "valv" in this catalog* | `descriptor.toml` uses a type that isn't registered, or a toolkit is missing from `import`. |
 | *tank (tank) has no input "infow"* | A wire in `descriptor.toml` names a port that the definition doesn't have. |
 | An output stays 0 | `get_or` gives 0 for a name that isn't among the parameters. Compare the spelling. |

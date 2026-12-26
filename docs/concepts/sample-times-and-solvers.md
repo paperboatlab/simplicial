@@ -6,7 +6,7 @@ A flow has no time of its own. A run gives it one: it moves a clock forward and 
 
 The clock of a run ticks every *clock step*, 0.01 s unless you change it. For a filter in software or a relay, that is all there is: it reads its inputs at a tick and holds its output until the next.
 
-A motor is different. Its speed changes all the time, also between two ticks. Such a block doesn't compute its output directly. It says how fast its state is changing now, and the *solver* adds that up over the step. Simplicial has several solvers. They differ in how carefully they follow the curve between two points.
+A motor is different. Its speed changes all the time, also between two ticks. Such a block doesn't compute its output directly. It says how fast its state is changing now, and the *solver* adds that up over the step. A run has one solver for all such blocks. Simplicial has several of them to choose from. They differ in how carefully they follow the curve between two points.
 
 ## What a step costs
 
@@ -20,7 +20,7 @@ Take the motor flow of [[getting-started|Getting started]] with `kp` 0.4 and `ki
 | Euler | 0.05 s | 181 | 55 |
 | Euler | 0.1 s | $10^{11}$ | the speed runs away |
 
-Euler looks at the slope once, at the start of a step, and goes straight on from there. RK4, the default, looks four times in each step and follows the bend. In the last row Euler's errors feed on themselves: the real motor settles, only the computed one explodes.
+Euler looks at the slope once, at the start of a step, and goes straight on from there. RK4, the default, looks four times in each step and follows the bend. In the last row Euler's errors feed on themselves: the real motor settles, only the computed one explodes. Over a long enough run its speed passes every number that a computer can hold. The run then stops and names the block where that began, here the Transfer function with the name `motor`: *motor is no longer finite. The run stopped at 301.4 s.*
 
 Two habits follow from this table. When a result looks wild, make the step smaller before you doubt the model. And when a number matters, run once more with half the step: if the number stays, the step was small enough.
 

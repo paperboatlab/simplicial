@@ -6,6 +6,16 @@ Every version of Simplicial has a page on GitHub that says what is new and what 
 
 A toolkit such as `control` has versions of its own. `paperboat toolkit list` prints the ones you have, and [[guides/run/install-toolkits|Install a toolkit]] shows how to update them.
 
+## What is gone in 0.16.0
+
+These things aren't there any more. If a flow, a station or a script of yours uses one of them, this is what to do:
+
+| Gone | What to do |
+| --- | --- |
+| The `solver` setting of Derivative, Integrator, State space, Transfer function and Zero-pole-gain, and `realize` and `start` of Derivative, Transfer function and Zero-pole-gain | A flow with them opens and runs, and names the blocks that may compute otherwise. Run it, look at them, and save it: [[guides/run/change-run-settings#flows-and-stations-that-choose-a-solver\|Flows and stations that choose a solver]] |
+| A solver of its own for a station's object, and in C++ `set_solver()` and `solve::param()` | Delete the word or the call, and build the station again. Only `discrete` remains |
+| `--duration` without `--run`, which a station read and didn't use | Leave the option out, or add `--run` |
+
 ## What is gone in 0.15.0
 
 These things aren't there any more. If a flow, a station or a script of yours uses one of them, this is what to do:

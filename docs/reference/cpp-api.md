@@ -833,7 +833,7 @@ The program is the station. It runs until you press {kbd}`Ctrl C`, and Simplicia
 | --- | --- |
 | `--run` | Runs the starting flow once, as fast as possible, prints its messages and ends. It exits with 1 when the run failed |
 | `--psf file.psf` | With `--run`: takes this flow in place of the starting flow |
-| `--duration 20` | With `--run`: sets the length of the run in seconds |
+| `--duration 20` | With `--run`: sets the length of the run in seconds. Without `--run` the program says so and doesn't start |
 | `--var opening=0.4` | With `--run`: sets a variable. It can stand there several times |
 | `--catalog` | Prints the types of the station and ends |
 | `--port 51310` | Takes another port. Simplicial looks for stations from 51301 to 51312 |
