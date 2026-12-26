@@ -49,7 +49,7 @@ export const MESSAGES = msg([
     params: { block: "the block or object", t: "when" },
     meaning:
       "A state the run's solver advances, of a block or a station object, grew past every number (or became none). The run stops at the first step after which it has, and names the block where that began.",
-    fix: "A block or object with a state: the clock step may be too long for it, so make it smaller, or choose RK45 in Run settings; or what comes into it is infinite. One without, as a Gain or a division: look at what it computes there.",
+    fix: "A block or object with a state: the clock step may be too long for it, so make it smaller, or choose RK45 in Run settings. One without, as a Gain or a division: look at what it computes there.",
   },
   {
     id: "simplicial.msg.not-a-number",

@@ -468,8 +468,7 @@ static double stopped(const Ran& r, const std::string& id, bool adaptive = false
   CHECK(r.said == "simplicial.msg.not-finite");
   return stopped_line(r, id, "its state is no longer finite",
                       std::string(" The clock step may be too long for it: make it smaller") +
-                          (adaptive ? "." : ", or choose RK45 in Run settings.") +
-                          " Or what comes into it is infinite.");
+                          (adaptive ? "." : ", or choose RK45 in Run settings."));
 }
 static double stateless(const Ran& r, const std::string& id) {
   CHECK(r.said == "simplicial.msg.not-finite");

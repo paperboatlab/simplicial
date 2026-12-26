@@ -2462,9 +2462,9 @@ std::pair<std::string_view, std::string> Run::stopped_at(const Origin& from, dou
     return {kNotANumber, "it gave a value that isn't a number: " + when +
                              " Look at what it computes there, as a root of a negative number."};
   if (!from.state) return {kNotFinite, "its output is no longer finite: " + when};
-  return {kNotFinite,
-          "its state is no longer finite: " + when + " The clock step may be too long for it: make it smaller" +
-              (adaptive ? "." : ", or choose RK45 in Run settings.") + " Or what comes into it is infinite."};
+  return {kNotFinite, "its state is no longer finite: " + when +
+                          " The clock step may be too long for it: make it smaller" +
+                          (adaptive ? "." : ", or choose RK45 in Run settings.")};
 }
 
 void Run::note_wild(std::span<const double> x, std::span<const double> dx) {
