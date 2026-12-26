@@ -1,6 +1,6 @@
 # paperboat_bench digests (3 s of each fixture): fixture solver fnv1a64 records
-block-chain rk4 522f38b5f70ca202 9009
-block-chain rk45 a088c1c08f621796 9009
+block-chain rk4 a1be4c894b235e44 9048
+block-chain rk45 6bee807ac466a2f1 1254
 discrete rk4 e1847aa55e0916ef 6002
 modelica-pid cvode d86f038e75d74e51 498
 modelica-pid rk4 873a63b473688b9f 6002

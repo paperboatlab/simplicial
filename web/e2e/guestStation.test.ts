@@ -306,6 +306,7 @@ esac
     });
     await page.goto(`http://127.0.0.1:${web}/`);
     await page.waitForFunction(() => document.title.includes("scratchpad"));
+    await page.locator(".menubar").waitFor();
     await page.keyboard.press(shortcut("k"));
     await page.locator(".search-box input").fill("tank");
     await page.getByRole("option", { name: /Station: tank 1/ }).click();
