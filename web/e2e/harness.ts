@@ -210,6 +210,9 @@ export async function connect(child: ChildProcess) {
   const calls = cdpCalls((m) => ws.send(m));
   ws.onmessage = (e) => {
     const m = JSON.parse(String(e.data));
+    // the browser's "Leave site?" (a reload with unsaved work) is left, as Playwright does by itself
+    if (m.method === "Page.javascriptDialogOpening" && m.params.type === "beforeunload")
+      void calls.cmd("Page.handleJavaScriptDialog", { accept: true });
     if (!calls.receive(m) && m.method === "Runtime.exceptionThrown")
       errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };

@@ -238,7 +238,7 @@ import { QuickAdd } from "./QuickAdd.tsx";
 import { ProjectNotice } from "./ProjectNotice.tsx";
 import { StationSplash } from "./StationSplash.tsx";
 import { WorkflowDialogs } from "./WorkflowDialogs.tsx";
-import { UnsavedAsk, useGuard } from "./unsaved.tsx";
+import { UnsavedAsk, useCloseAsk, useGuard } from "./unsaved.tsx";
 import { AboutWindow } from "./AboutWindow.tsx";
 import { Bar } from "./Bar.tsx";
 import { useStationStart } from "./stationStart.ts";
@@ -312,6 +312,8 @@ const placeFromRunning = (station: Running): Place => {
   };
 };
 
+/** A Save that wrote nothing, as the flow was changed or replaced meanwhile. */
+const CHANGED_IN_SAVE = "It changed while it was being saved.";
 /** The Flow fitted with room round it, clear of the canvas tools and the run notch at its foot. */
 const FIT: FitViewOptions = { padding: { top: "32px", left: "32px", right: "32px", bottom: "56px" }, maxZoom: 1.2 }; // clear of the canvas tools
 const BOARD_HEIGHT = 330,
@@ -772,9 +774,18 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     project.dirty && (!!file || untitled),
     liveFlow ? canonical([editedHere.current, changes.overrides, runSettings]) : localProject.work,
   );
+  const askedName = file ? fileName : "untitled.psf";
+  // the window closing with unsaved work: the flow is all that can be (the Board and the Station page write into it)
+  const atClose = useCloseAsk(project.dirty && (!!file || untitled), askedName, work, async () => {
+    const root = rootOf(file);
+    // a new flow: Save as… asks where, and the window waits for another go
+    if (!root || !file) return saveFileAs();
+    if ((await writeIn(root, file.path, true)) === false) throw new Error(CHANGED_IN_SAVE);
+  });
   /** Don't save, carried out: the flow is being replaced or left now, so its recovery copy and live draft go. */
   const drop = (asked: string | undefined) => {
     if (!stands(asked)) return;
+    atClose.gone();
     liveFlow?.discard();
     project.discard();
   };
@@ -789,6 +800,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const asks = dirty.current;
     const ok = await settled();
     if (ok && asks) {
+      atClose.going();
       const asked = work.current;
       window.removeEventListener("pagehide", appLeave.current);
       appLeave.current = () => drop(asked);
@@ -1739,7 +1751,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       free: !file && !untitled,
       dirty: () => dirty.current,
       save: async () => {
-        if ((await writeIn(of!, file!.path, true)) === false) throw new Error("It changed while it was being saved.");
+        if ((await writeIn(of!, file!.path, true)) === false) throw new Error(CHANGED_IN_SAVE);
       },
       close: closeFile,
       open: (path) => void openIn(here!, path),
@@ -2811,7 +2823,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           openPath={openPath}
         />
         <UnsavedAsk
-          name={file ? fileName : "untitled.psf"}
+          name={askedName}
           dirty={dirty}
           write={() => {
             const root = rootOf(file);
