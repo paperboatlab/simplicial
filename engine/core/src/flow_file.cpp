@@ -234,7 +234,9 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
 
 FlowStart flow_start(const toolkit::Catalog& catalog, const json& psf) {
   try {
-    return read_flow(catalog, psf);
+    FlowStart start = read_flow(catalog, psf);
+    if (!psf.is_null()) toolkit::read_matrix_variables(start.graph, start.station, catalog, start.variables);
+    return start;
   } catch (const json::exception& err) {  // a shape not checked above: still a message, never an abort
     throw std::invalid_argument(std::string("flow file: ") + err.what());
   }

@@ -122,6 +122,12 @@ std::string descriptor_domain(std::string_view toml_text);
 // block where one of them may have mattered: "<node>.<setting> = <value>, ...: the block has ... no more".
 nlohmann::json with_replaced(nlohmann::json graph, const Catalog& catalog, std::vector<std::string>* said = nullptr);
 
+// The settings that hold a matrix were text before. A text variable of a saved flow that only such settings read, its
+// text a matrix, is a matrix variable now; one that anything else reads stays a text, and the setting refuses it.
+// `graph` as with_replaced gives it, its groups' parameters filled in.
+void read_matrix_variables(const nlohmann::json& graph, const nlohmann::json& station, const Catalog& catalog,
+                           nlohmann::json& variables);
+
 // A sheet's flow type (#9) against its blocks: the graph's `flow` ("signal", "step"…) must be
 // one the catalog offers, and each block, one that works in its sheet: the graph's type, or a
 // Signal flow inside a story (a story runs its blocks as a Signal flow). A graph without `flow`
