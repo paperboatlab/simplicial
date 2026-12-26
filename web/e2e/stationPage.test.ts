@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
-import { port, removeTemp, ROOT, tempDir } from "./harness.ts";
+import { blockOf, port, removeTemp, ROOT, tempDir } from "./harness.ts";
 import { hubCli, listening, packStation, Services, sha256, skip, stop, waitFor, writeFlow } from "./stationFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
@@ -989,7 +989,7 @@ test("a flow opened while its station already runs is as it was saved", { skip, 
         await page.waitForFunction(() => document.title.startsWith("●"));
         // on a port of this file's own: another file's page server never starts a station there (harness.ts's port)
         const at = Number(/:(\d+)$/.exec(new URL(page.url()).searchParams.get("station") ?? "")?.[1]);
-        assert.equal(Math.floor(at / 100), Math.floor(web / 100), `the station started on ${at}`);
+        assert.equal(blockOf(at), blockOf(web), `the station started on ${at}`);
       } else {
         await page.getByText("Opened step.psf").waitFor();
         assert.doesNotMatch(await page.title(), /●/);

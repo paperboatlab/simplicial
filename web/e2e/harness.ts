@@ -103,7 +103,9 @@ export function cdpCalls(send: (message: string) => void, ms = CMD_MS) {
 // `web start` frees its port first, which would stop a running page server there.
 const PORTS = 20_000;
 const BLOCK = 200; // a file may have thirty tests of three ports
-const BLOCKS = 10_000 / BLOCK;
+export const BLOCKS = 10_000 / BLOCK;
+/** Which of the blocks, each one test file's, a port is in. */
+export const blockOf = (p: number) => Math.floor((p - PORTS) / BLOCK);
 const STARTED = 20; // at the end of a block, before the port that holds it: for the stations a page server starts
 const listen = (p: number) =>
   new Promise<net.Server | null>((ok) => {
