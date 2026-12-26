@@ -153,7 +153,7 @@ TEST_CASE("Range and Series make lists; a bad count fails on the block") {
 
   Out out;  // in a run, the block is named
   CHECK(run({{"nodes", {node("r", "range", {{"count", 1e9}})}}, {"edges", json::array()}}, out) == "failed");
-  CHECK_THAT(out.error(), ContainsSubstring("r: count must be a whole number from 0 to 1000000"));
+  CHECK_THAT(out.error(), ContainsSubstring("r: invalid graph: count must be a whole number from 0 to 1000000"));
 }
 
 TEST_CASE("List Length, Item and Aggregate on numbers, and on points in their points form") {

@@ -20,6 +20,16 @@ entities(s::Mass, id, z, x) = [
     Dict("id" => id * "/body", "shape" => "box", "pos" => [x[1], 0, z], "size" => [0.2, 0.2, 0.2]),
     Dict("id" => id * "/arm", "shape" => "mesh", "src" => "meshes/arm.stl", "pos" => [x[1], 0, z])]
 
+# Works in steps: one more each clock step.
+struct Count end
+initial(::Count) = [0.0]
+derivatives(::Count, t, x, inputs) = [x[1] + 1]
+read(::Count, x) = Dict("n" => x[1])
+for (name, solver) in (("count", "discrete"), ("old", "rk4"))  # "old" isn't started: the test puts it on the station
+    PaperboatRuntime.register(name, Count; definition = Dict(
+        "base" => "model", "label" => name, "solver" => solver, "block" => Dict("outputs" => ["n"])))
+end
+
 PaperboatRuntime.register("scale", Scale; definition = Dict(
     "label" => "Scale", "inputs" => ["u"], "outputs" => ["y"], "params" => [("gain", 1.0)]))
 PaperboatRuntime.register("mass", Mass; definition = Dict(

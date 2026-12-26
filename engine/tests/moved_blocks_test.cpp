@@ -303,17 +303,6 @@ TEST_CASE("Transfer function: sample_time holds the output between samples") {
   CHECK(ys[24] == 10.0);
 }
 
-TEST_CASE("Transfer function: start = steady begins at the steady state for the first input") {
-  for (const char* realize : {"solver", "tustin"}) {
-    auto lag =
-        make("continuous/transfer_fn", {{"num", "2"}, {"den", "1 1"}, {"realize", realize}, {"start", "steady"}});
-    for (int k = 0; k < 5; ++k)
-      CHECK_THAT(get_or(lag->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", 3.0}}), "y"), WithinAbs(6.0, 1e-9));
-  }
-  auto z = make("continuous/transfer_fn", {{"num", "0.5"}, {"den", "1 -0.5"}, {"domain", "z"}, {"start", "steady"}});
-  CHECK_THAT(get_or(z->step(Context{.t = 0, .dt = 0.01}, {{"u", 4.0}}), "y"), WithinAbs(4.0, 1e-12));
-}
-
 TEST_CASE("A strictly proper transfer function has no feedthrough: outputs() is what step() returns") {
   for (const Values& params :
        std::vector<Values>{{{"num", "2"}, {"den", "1 1"}}, {{"num", "0.5"}, {"den", "1 -0.5"}, {"domain", "z"}}}) {
@@ -325,9 +314,6 @@ TEST_CASE("A strictly proper transfer function has no feedthrough: outputs() is 
     }
   }
   CHECK(make("continuous/transfer_fn", {{"num", "1 0"}, {"den", "1 1"}})->feedthrough());  // biproper
-  CHECK(
-      make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 1"}, {"realize", "tustin"}})->feedthrough());  // Tustin
-  CHECK(make("continuous/transfer_fn", {{"num", "1"}, {"den", "1 1"}, {"start", "steady"}})->feedthrough());
 }
 
 TEST_CASE("A biproper transfer function gives outputs_for(u) without stepping") {

@@ -18,7 +18,6 @@ set(PAPERBOAT_TOOLKIT_CORE_SOURCES
   src/descriptor.cpp
   src/variables.cpp
   # For domain code: solvers, Model (a station object of ODEs), scene builders.
-  src/solve_param.cpp
   src/model.cpp
   src/scene.cpp
   # The toolkit plugin ABI's wire format (simplicial#412): a host's and a plugin module's, the same code.

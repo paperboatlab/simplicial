@@ -3233,10 +3233,9 @@ TEST_CASE(
         {{"from", {"ss", "y"}}, {"to", {"out", "u"}}},
         {{"from", {"out", "a"}}, {"to", {"g", "in"}}}}}};
   CHECK(worst(sample_run(ss, rk45(1e-9), 4), lag) < 1e-6);
-  // a Ramp's derivative through s/(τs + 1): 1 − e^(−t/τ) (realized on the solver; Tustin, its default, is discrete)
+  // a Ramp's derivative through s/(τs + 1): 1 − e^(−t/τ)
   const auto ramp = continuous_run(
-      json::array({{{"id", "r"}, {"type", "ramp"}},
-                   {{"id", "d"}, {"type", "derivative"}, {"params", {{"tau", 0.1}, {"realize", "solver"}}}}}),
+      json::array({{{"id", "r"}, {"type", "ramp"}}, {{"id", "d"}, {"type", "derivative"}, {"params", {{"tau", 0.1}}}}}),
       json::array({{{"from", {"r", "y"}}, {"to", {"d", "u"}}}}), "d", rk45(1e-9), 2);
   CHECK(worst(ramp, [](double t) { return 1 - std::exp(-t / 0.1); }) < 1e-5);
 }
