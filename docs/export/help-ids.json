@@ -94,6 +94,11 @@
       "title": "A subsystem's parameters (its mask)"
     },
     {
+      "id": "simplicial.dialog.tune",
+      "kind": "dialog",
+      "title": "Tune a PID"
+    },
+    {
       "id": "simplicial.dialog.open",
       "kind": "dialog",
       "title": "Open a flow or a station"
@@ -764,6 +769,16 @@
       "title": "The run failed"
     },
     {
+      "id": "simplicial.msg.not-finite",
+      "kind": "message",
+      "title": "{block} is no longer finite"
+    },
+    {
+      "id": "simplicial.msg.not-a-number",
+      "kind": "message",
+      "title": "{block} gave a value that isn't a number"
+    },
+    {
       "id": "simplicial.msg.others-run-failed",
       "kind": "message",
       "title": "{who}'s run failed"
@@ -834,9 +849,24 @@
       "title": "Opened {name}"
     },
     {
+      "id": "simplicial.msg.block-changed",
+      "kind": "message",
+      "title": "{block} may compute otherwise now"
+    },
+    {
+      "id": "simplicial.msg.blocks-changed",
+      "kind": "message",
+      "title": "{count} blocks may compute otherwise now"
+    },
+    {
       "id": "simplicial.msg.board-unreadable",
       "kind": "message",
       "title": "Opened {name} with the automatic Board"
+    },
+    {
+      "id": "simplicial.msg.wire-refused",
+      "kind": "message",
+      "title": "Couldn't wire those ports"
     },
     {
       "id": "simplicial.msg.station-waits",
@@ -967,6 +997,61 @@
       "id": "simplicial.msg.no-app-opens",
       "kind": "message",
       "title": "No app opens {name}"
+    },
+    {
+      "id": "simplicial.msg.tune-unread",
+      "kind": "message",
+      "title": "The plant can't be read from the flow"
+    },
+    {
+      "id": "simplicial.msg.tune-measuring",
+      "kind": "message",
+      "title": "The PID measures what it drives: it lets the measured value swing a little around where it stands"
+    },
+    {
+      "id": "simplicial.msg.tune-not-measured",
+      "kind": "message",
+      "title": "The plant wasn't measured"
+    },
+    {
+      "id": "simplicial.msg.tune-flow-changed",
+      "kind": "message",
+      "title": "The flow changed while it measured"
+    },
+    {
+      "id": "simplicial.msg.tune-run-older",
+      "kind": "message",
+      "title": "The flow changed since the run started"
+    },
+    {
+      "id": "simplicial.msg.tune-silent",
+      "kind": "message",
+      "title": "The station is too old for Tune"
+    },
+    {
+      "id": "simplicial.msg.tune-waiting",
+      "kind": "message",
+      "title": "The station hasn't answered yet"
+    },
+    {
+      "id": "simplicial.msg.tune-variable",
+      "kind": "message",
+      "title": "Apply changes {what}"
+    },
+    {
+      "id": "simplicial.msg.tune-variable-formula",
+      "kind": "message",
+      "title": "Apply replaces the formula of {what}"
+    },
+    {
+      "id": "simplicial.msg.tune-formula",
+      "kind": "message",
+      "title": "Apply replaces {formula}, which gives {gain}, with a number"
+    },
+    {
+      "id": "simplicial.msg.tune-gains-wired",
+      "kind": "message",
+      "title": "Its gains come over wires, from {where}"
     },
     {
       "id": "simplicial.msg.workspace-changed",
@@ -1216,12 +1301,12 @@
     {
       "id": "simplicial.msg.make-needs-permission",
       "kind": "message",
-      "title": "Packaging {file} needs host permission."
+      "title": "The host hasn't let you run code in this hub"
     },
     {
       "id": "simplicial.msg.pack-needs-permission",
       "kind": "message",
-      "title": "Packing {name} needs host permission."
+      "title": "The host hasn't let you run code in this hub"
     },
     {
       "id": "simplicial.msg.needs-permission",
@@ -1267,11 +1352,6 @@
       "id": "simplicial.msg.trash-failed",
       "kind": "message",
       "title": "{error}"
-    },
-    {
-      "id": "simplicial.msg.not-a-results-file",
-      "kind": "message",
-      "title": "not a .pbr in the hub or folder"
     },
     {
       "id": "simplicial.msg.results-gone",
@@ -1549,6 +1629,11 @@
       "title": "{card} is on {board} already"
     },
     {
+      "id": "kit.msg.board-cards-there",
+      "kind": "message",
+      "title": "{card} are on {board} already"
+    },
+    {
       "id": "kit.msg.board-card-removed",
       "kind": "message",
       "title": "{card} removed from {board}"
@@ -1577,6 +1662,36 @@
       "id": "kit.msg.board-file-bad",
       "kind": "message",
       "title": "{file}.toml isn't a Board file ({why}); {app} leaves it as it is"
+    },
+    {
+      "id": "kit.msg.hub-joined",
+      "kind": "message",
+      "title": "{name} has joined"
+    },
+    {
+      "id": "kit.msg.hub-invitation-not-made",
+      "kind": "message",
+      "title": "Couldn't make the invitation"
+    },
+    {
+      "id": "kit.msg.hub-invitation-not-changed",
+      "kind": "message",
+      "title": "Couldn't change the invitation"
+    },
+    {
+      "id": "kit.msg.hub-invitation-not-taken-back",
+      "kind": "message",
+      "title": "Couldn't take the invitation back"
+    },
+    {
+      "id": "kit.msg.hub-access-not-changed",
+      "kind": "message",
+      "title": "Couldn't change what {name} may do"
+    },
+    {
+      "id": "kit.msg.hub-not-removed",
+      "kind": "message",
+      "title": "Couldn't remove {name}"
     },
     {
       "id": "kit.msg.engine-starting",

@@ -14,7 +14,7 @@ Write the roots with spaces or commas between them. Complex roots come in pairs,
 
 `gain` is the factor $k$. Where the output settles follows from it and the roots: a pole at `-2` with a `gain` of 4 settles at $4/2 = 2$ times its input.
 
-With `domain` at `z` the roots are those of a digital filter. It is stable when every pole has a magnitude below 1.
+With `domain` at `s` the run's solver integrates the system, and the block starts at rest. With `domain` at `z` the roots are those of a digital filter. It is stable when every pole has a magnitude below 1.
 
 ## Examples
 
@@ -42,16 +42,13 @@ The push comes at 0.5 s. The platform swings to 1.35 one second later and settle
 - `poles`: Roots of the denominator, such as `-2` or `-1+3j -1-3j`.
 - `gain`: The factor $k$ in front of the roots.
 - `domain`: `s` for a continuous system, `z` for a sampled one.
-- `realize`: How a system in `s` is computed: integrated, or as a digital filter.
-- `sample_time` (`0` or more): Time between two samples, for `z` and `tustin`. `0` is every clock step.
-- `start`: `zero` starts at rest, `steady` in the steady state of the first input.
-- `solver`: `auto` is the run's solver. Another one integrates this block alone, at the clock step.
+- `sample_time` (`0` or more): For `z` only: the time between two samples. `0` is every clock step.
 
 ## Block characteristics
 
 - Signals: A list whose length only shows during the run is integrated once each clock step with its input held, which is less exact.
-- Direct feedthrough: except where there are more poles than zeros, `start` is `zero`, and neither `tustin` nor a `sample_time` is set
-- Continuous states: 1 for each pole; none in `z` or with `tustin`
+- Direct feedthrough: except where there are more poles than zeros and, in `z`, no `sample_time` is set
+- Continuous states: 1 for each pole; none in `z`
 
 ## See also
 

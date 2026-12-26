@@ -4,6 +4,7 @@
 import { addEdge, type Connection, type Edge, type Node } from "@xyflow/react";
 import {
   iconValid,
+  placeIconPorts,
   refersTo,
   type RotationDeg,
   iconEnd,
@@ -164,6 +165,30 @@ export function syncLinked(
     .map(([id, def], i) => makeNode(def, id, left + 220 * (i % 4), below + 150 * Math.floor(i / 4)));
   return kept.length === nodes.length && added.length === 0 ? nodes : [...kept, ...added];
 }
+
+/** Icon ports hidden by their `if` that still have wires, as "node:port": those wires are drawn as missing. */
+export function missingPorts(nodes: FlowNode[], wires: Wire[]): ReadonlySet<string> {
+  const wired = new Set(wires.flatMap((w) => [`${w.source}:${w.sourceHandle}`, `${w.target}:${w.targetHandle}`]));
+  return new Set(
+    nodes.filter(isBlock).flatMap((n) => {
+      const icon = n.data.def.view?.icon;
+      return iconValid(icon)
+        ? placeIconPorts(icon, n.data.params)
+            .filter((p) => p.hidden && wired.has(`${n.id}:${p.port.id}`))
+            .map((p) => `${n.id}:${p.port.id}`)
+        : [];
+    }),
+  );
+}
+
+/** Blocks commented out (not bypassed): their wires are drawn faded. */
+export const commentedOutIds = (nodes: FlowNode[]) =>
+  new Set(
+    nodes
+      .filter(isBlock)
+      .filter((n) => n.data.commented && n.data.commentMode !== "through")
+      .map((n) => n.id),
+  );
 
 export function makeWire(c: Connection, type: string): Wire {
   return {

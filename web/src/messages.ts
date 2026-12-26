@@ -41,6 +41,27 @@ export const MESSAGES = msg([
     fix: "The Console (Ctrl `) has the block's words; fix it and run again.",
   },
   {
+    id: "simplicial.msg.not-finite",
+    level: "error",
+    from: "page",
+    title: "{block} is no longer finite",
+    detail: "The run stopped at {t} s.",
+    params: { block: "the block or object", t: "when" },
+    meaning:
+      "A state the run's solver advances, of a block or a station object, grew past every number (or became none). The run stops at the first step after which it has, and names the block where that began.",
+    fix: "A block or object with a state: the clock step may be too long for it, so make it smaller, or choose RK45 in Run settings. One without, as a Gain or a division: look at what it computes there.",
+  },
+  {
+    id: "simplicial.msg.not-a-number",
+    level: "error",
+    from: "page",
+    title: "{block} gave a value that isn't a number",
+    detail: "The run stopped at {t} s.",
+    params: { block: "the block or object", t: "when" },
+    meaning: "RK45, CVODE or IDA gave up on a value that is no number, and the block named is where it began.",
+    fix: "Look at what the block computes there, as a root of a negative number.",
+  },
+  {
     id: "simplicial.msg.others-run-failed",
     level: "error",
     from: "page",
@@ -206,6 +227,26 @@ export const MESSAGES = msg([
     fix: "Save it when you are ready.",
   },
   {
+    id: "simplicial.msg.block-changed",
+    level: "warning",
+    from: "page",
+    title: "{block} may compute otherwise now",
+    detail: "It had {had}, which it has no more.",
+    params: { block: "the block", had: "the settings it had" },
+    meaning: "The flow was saved when the block had settings it has no more.",
+    fix: "Check the block's output and the solver in Run settings, then save the flow.",
+  },
+  {
+    id: "simplicial.msg.blocks-changed",
+    level: "warning",
+    from: "page",
+    title: "{count} blocks may compute otherwise now",
+    detail: "{blocks}.",
+    params: { count: "how many", blocks: "each block and what it had" },
+    meaning: "The flow was saved when these blocks had settings they have no more.",
+    fix: "Check the blocks' outputs and the solver in Run settings, then save the flow.",
+  },
+  {
     id: "simplicial.msg.board-unreadable",
     level: "warning",
     from: "page",
@@ -215,6 +256,17 @@ export const MESSAGES = msg([
     meaning:
       "The flow file's `board` is not a layout the Board can place (a size or a place that is not a number, a card that is not an object, text where a list belongs). The flow opened, with the Board in its automatic order; the file is not changed until you save it, and Save then writes the layout you arrange.",
     fix: "Arrange the Board and Save, or correct the `board` key in the .psf by hand.",
+  },
+  {
+    id: "simplicial.msg.wire-refused",
+    level: "warning",
+    from: "page",
+    title: "Couldn't wire those ports",
+    detail: "{why}",
+    params: { why: "what keeps them apart" },
+    meaning:
+      "A wire was let go on a port that doesn't take it: another type or unit, a physical port of another kind, or a step wire on a new port. Nothing changed.",
+    fix: "Let the wire go on a port that takes it, or put a block between the two that changes what differs.",
   },
   {
     id: "simplicial.msg.station-waits",
@@ -499,6 +551,120 @@ export const MESSAGES = msg([
     params: { name: "the file" },
     meaning: "No installed app opens files of this kind.",
     fix: "Install the app that does, from the Launcher's Apps.",
+  },
+
+  // ── the Tune window: what it says beside its numbers ──
+  {
+    id: "simplicial.msg.tune-unread",
+    level: "info",
+    from: "page",
+    title: "The plant can't be read from the flow",
+    detail:
+      "{why}. The PID can measure what it drives: while the flow runs, it lets the measured value swing a little around where it stands",
+    params: { why: "why the plant can't be read" },
+    meaning:
+      "Tune reads what the PID drives from the linear models of the blocks in its loop. One of them has none, or the loop closes over real hardware.",
+    fix: "Press Measure. The PID moves its output a little up and down for four periods, and Tune goes on with the plant it finds.",
+  },
+  {
+    id: "simplicial.msg.tune-measuring",
+    level: "info",
+    from: "page",
+    title: "The PID measures what it drives: it lets the measured value swing a little around where it stands",
+    detail: "Nothing else in the flow changes. After four periods come Speed and Damping, as for any plant.",
+    meaning:
+      "The PID moves its output up and down within its limits. It stops by itself after four periods, or when the measured value goes too far, and its own gains go on.",
+    fix: "Wait for the four periods, or press Stop.",
+  },
+  {
+    id: "simplicial.msg.tune-not-measured",
+    level: "warning",
+    from: "page",
+    title: "The plant wasn't measured",
+    detail: "{why}",
+    params: { why: "why there is no plant" },
+    meaning: "The swing ended before there was enough to find the plant from. The PID has its own gains again.",
+    fix: "Do what the reason says, with Push gentler or harder, and press Measure again.",
+  },
+  {
+    id: "simplicial.msg.tune-flow-changed",
+    level: "warning",
+    from: "page",
+    title: "The flow changed while it measured",
+    detail: "measure the plant again",
+    meaning:
+      "Something the plant rests on changed while the PID swung it, so what was measured is of the flow as it was before.",
+    fix: "Press Measure.",
+  },
+  {
+    id: "simplicial.msg.tune-run-older",
+    level: "warning",
+    from: "page",
+    title: "The flow changed since the run started",
+    detail: "Stop the run, then measure again.",
+    meaning:
+      "The run that goes has the flow as it was when it started, so a measurement in it would be of that flow, not of the one on the screen.",
+    fix: "Stop the run, then press Measure.",
+  },
+  {
+    id: "simplicial.msg.tune-silent",
+    level: "warning",
+    from: "page",
+    title: "The station is too old for Tune",
+    detail: "It is from before Simplicial 0.16.0: build it again",
+    meaning: "The station finds the gains, and this one doesn't know the question.",
+    fix: "Build the station again with today's Simplicial, or open the flow on another one.",
+  },
+  {
+    id: "simplicial.msg.tune-waiting",
+    level: "info",
+    from: "page",
+    title: "The station hasn't answered yet",
+    detail: "Tune waits for it",
+    meaning: "The station finds the gains. It is busy, or its plant takes long to work through.",
+    fix: "Wait, or close the window and open Tune again.",
+  },
+  {
+    id: "simplicial.msg.tune-variable",
+    level: "info",
+    from: "page",
+    title: "Apply changes {what}",
+    detail: "everything that uses it changes too",
+    params: { what: "the variable" },
+    meaning:
+      "The gain isn't a number in the PID: it comes from a variable, or from a parameter of the subsystem it is in.",
+    fix: "To change this PID alone, type a number for the gain on its card first.",
+  },
+  {
+    id: "simplicial.msg.tune-variable-formula",
+    level: "info",
+    from: "page",
+    title: "Apply replaces the formula of {what}",
+    detail: "everything that uses it changes too",
+    params: { what: "the variable" },
+    meaning:
+      "The gain comes from a variable, or from a parameter of the subsystem the PID is in, that is a formula. Apply writes a number in its place.",
+    fix: "To keep the formula, type a number for the gain on the PID's card first. Ctrl Z brings the formula back.",
+  },
+  {
+    id: "simplicial.msg.tune-formula",
+    level: "info",
+    from: "page",
+    title: "Apply replaces {formula}, which gives {gain}, with a number",
+    params: { formula: "the formula", gain: "the gain" },
+    meaning:
+      "The gain is a formula, or a variable that isn't this flow's to change. Apply writes a number in its place.",
+    fix: "Ctrl Z brings it back.",
+  },
+  {
+    id: "simplicial.msg.tune-gains-wired",
+    level: "info",
+    from: "page",
+    title: "Its gains come over wires, from {where}",
+    detail: "there is nothing to apply here",
+    params: { where: "another block" },
+    meaning: "The PID has External gains on, so its gains are what its inputs kp, ki and kd get.",
+    fix: "Change them where they come from, or turn External gains off.",
   },
 
   // ── the workspace, examples, hubs and the other apps ──
@@ -952,21 +1118,19 @@ export const MESSAGES = msg([
     id: "simplicial.msg.make-needs-permission",
     level: "error",
     from: "server",
-    title: "Packaging {file} needs host permission.",
-    params: { file: "a file" },
+    title: "The host hasn't let you run code in this hub",
     meaning:
-      "The host didn't let people in this hub run code, so a package holds .pss files only: anything else is something the host's install would run or load.",
-    fix: "Choose .pss files, or ask the host to share the hub with --run-code.",
+      "The host didn't let you run code in this hub, so a package you make holds .pss files only: anything else is something the host's install would run or load.",
+    fix: "Ask the host to allow it.",
   },
   {
     id: "simplicial.msg.pack-needs-permission",
     level: "error",
     from: "server",
-    title: "Packing {name} needs host permission.",
-    params: { name: "a package" },
+    title: "The host hasn't let you run code in this hub",
     meaning:
-      "The host didn't let people in this hub run code, and the package holds more than .pss files and its manifest.",
-    fix: "Ask the host to pack it, or to share the hub with --run-code.",
+      "The host didn't let you run code in this hub, and the package holds more than .pss files and its manifest.",
+    fix: "Ask the host to allow it.",
   },
   {
     id: "simplicial.msg.needs-permission",
@@ -974,7 +1138,7 @@ export const MESSAGES = msg([
     from: "server",
     title: "needs host permission",
     meaning: "Why a file is greyed in Make a package: packaging it takes the host's permission to run code.",
-    fix: "Choose .pss files, or ask the host to share the hub with --run-code.",
+    fix: "Ask the host to allow it.",
   },
   {
     id: "simplicial.msg.named-twice",
@@ -1018,7 +1182,7 @@ export const MESSAGES = msg([
     title: "{error}",
     params: { error: "why: not a file Files shows, reached through a link, or the host's own" },
     meaning:
-      "Files refused a Delete or a Restore, and nothing changed: it works on what it shows of the open folder or hub, never through a link, and in a shared hub never on the hub's own packages.",
+      "Files refused a Delete or a Restore, and nothing changed: it works on what it shows of the open folder or hub, never through a link, and in a shared hub never on the hub's own packages or a hub inside it.",
     fix: "Read the reason; a package of a shared hub is its host's to delete.",
   },
   {
@@ -1049,30 +1213,22 @@ export const MESSAGES = msg([
     fix: "Make room, or check the permissions of the folder and its trash, then try again.",
   },
   {
-    id: "simplicial.msg.not-a-results-file",
-    level: "error",
-    from: "server",
-    title: "not a .pbr in the hub or folder",
-    meaning: "Save results writes a results file (.pbr) into the hub or folder this window has open.",
-    fix: "Give a name ending in .pbr, in this hub or folder.",
-  },
-  {
     id: "simplicial.msg.results-gone",
     level: "error",
-    from: "server",
+    from: "page",
     title: "this run's results aren't kept any more",
     meaning:
-      "The engine keeps the results of the last three runs, every sample of them; this one has gone, or it wasn't kept.",
+      "Simplicial keeps the results of the last three runs, every sample of them; this one has gone, or it wasn't kept.",
     fix: "Run the flow again, then Save results….",
   },
   {
     id: "simplicial.msg.results-exists",
     level: "error",
-    from: "server",
+    from: "page",
     title: "{name} already exists",
     params: { name: "the file's name" },
     meaning:
-      "Save results never writes over a file unasked: the engine answers that the name is taken and writes nothing, and the page asks whether to replace it.",
+      "Save results never writes over a file unasked: while the name is taken nothing is written, and the page asks whether to replace the file.",
     fix: "Replace the file when asked, or give another name.",
   },
   {
@@ -1115,7 +1271,7 @@ export const MESSAGES = msg([
   {
     id: "simplicial.msg.results-no-samples",
     level: "error",
-    from: "server",
+    from: "page",
     title: "No samples between {from} and {to} s",
     params: { from: "the range's start", to: "its end" },
     meaning:

@@ -1,5 +1,5 @@
 // A run's results (results.hpp, simplicial#465): its samples, messages and what made it, written as they come into a
-// results file (paperboat::pbr) in the folder form in the engine's cache, and zipped where --results asks.
+// results file (paperboat::pbr) in the folder form among Simplicial's kept runs, and zipped where --results asks.
 #include "paperboat/core/examples.hpp"
 #include "paperboat/core/hubs.hpp"
 #include "paperboat/core/results.hpp"
@@ -39,6 +39,7 @@
 #endif
 
 #include <paperboat/pbr/results.hpp>
+#include <paperboat/pbr/service_writer.hpp>
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/platform.hpp>
 #include <paperboat/toolkit/self.hpp>
@@ -311,10 +312,13 @@ std::optional<FileHash> file_hash(const fs::path& path) {
 
 fs::path share_home() { return env("PAPERBOAT_SHARE_HOME"); }
 
-fs::path results_spool_dir() {
-  const fs::path share = share_home();
-  return (share.empty() ? toolkit::paperboat_home() : share) / "cache" / "simplicial" / "runs";
+std::string results_spool() {
+  std::string share = share_home().lexically_normal().filename().string();
+  std::ranges::transform(share, share.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return share.empty() ? "simplicial" : "simplicial-" + share;
 }
+
+fs::path results_spool_dir() { return toolkit::paperboat_home() / "cache" / "pbr" / "spool" / results_spool(); }
 
 std::optional<fs::path> kept_run(std::string_view name) {
   if (name.empty() || name.starts_with(".") || !name.ends_with(".pbr") ||
@@ -365,6 +369,36 @@ void clear_run(const fs::path& folder) {
   unlock_run(fd);
 }
 
+// Runs were kept in a folder of Simplicial's own before they were Paperboat's to keep: they go, but one that is shown.
+void clear_former_runs() {
+  const fs::path former = toolkit::paperboat_home() / "cache" / "simplicial" / "runs";
+  for (const auto& [name, run] : spooled(former)) clear_run(run);
+  std::error_code ec;
+  fs::remove(former, ec);
+}
+
+// A run written by Paperboat's results service, which keeps the number of runs too. None when it isn't running (a run
+// starts it for nobody), when it is of an earlier Paperboat, and when the runs it keeps are another home's.
+std::unique_ptr<pbr::RunWriter> by_service(const std::string& name, const fs::path& folder,
+                                           const pbr::Value& manifest) {
+  const fs::path socket = platform::runtime_dir() / "pbr.sock";
+  std::error_code ec;
+  if (!fs::exists(socket, ec)) return nullptr;
+  try {
+    const pbr::Client service(socket);
+    const json hello = json::parse(service.take({.route = "hello"}));
+    if (!hello.contains("features") || std::ranges::find(hello["features"], json("runs")) == hello["features"].end())
+      return nullptr;
+    auto w = std::make_unique<pbr::ServiceWriter>(
+        service, pbr::ServiceWriter::Place{.spool = results_spool(), .path = name, .keep = kKeptRuns}, manifest);
+    if (fs::is_directory(folder, ec)) return w;
+    w->abort();
+  } catch (const std::exception&) {
+    // this process writes it
+  }
+  return nullptr;
+}
+
 }  // namespace
 
 #if defined(_WIN32)
@@ -385,7 +419,7 @@ std::optional<fs::path> results_target_from_env() {
 struct RunResults::State {
   ResultsStart start;
   std::optional<FileHash> module;  // the station's module, by its hash
-  std::unique_ptr<pbr::ResultsWriter> w;
+  std::unique_ptr<pbr::RunWriter> w;
   fs::path folder, done_folder;
   RunHold hold;  // while it goes, and as long as its owner shows it
   std::string error;
@@ -407,7 +441,7 @@ struct RunResults::State {
   // A table: series sampled together, its row being filled
   struct Table {
     std::string id;
-    pbr::ResultsWriter::TableRows* rows = nullptr;
+    pbr::RunWriter::TableRows* rows = nullptr;
     std::vector<pbr::Datum> row;  // t, then every column
     std::vector<bool> filled;  // by series, in the order they joined
     bool open = false;
@@ -909,22 +943,13 @@ struct RunResults::State {
     if (flows.empty()) throw std::runtime_error("the flow is not saved, so it has no folder");
     const fs::path target = (flows / given).lexically_normal();  // an absolute `file` replaces the folder
     const bool shared = std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr;
-    fs::path root = hubs::hub_or_folder(flows);
-    if (shared) {
-      const std::string told = env("PAPERBOAT_STATION_ROOT");
-      root = told.empty() ? fs::current_path() : fs::path(told);
-    }
+    const fs::path root = shared ? web::shared_folder() : hubs::hub_or_folder(flows);
     const fs::path base = fs::canonical(root);
     const fs::path inside = fs::weakly_canonical(target).lexically_relative(base);
     if (inside.empty() || inside == "." || *inside.begin() == "..")
       throw std::runtime_error(shared ? "it is outside the shared folder" : "it is outside the hub");
     if (examples::inside(target)) throw std::runtime_error("the examples are read-only");
-    if (shared) {
-      fs::path named = target.lexically_relative(root);  // as written, so a link on the way is seen
-      if (named.empty() || *named.begin() == "..") named = inside;
-      if (!web::guest_path_allowed(base, named.generic_string(), true))
-        throw std::runtime_error("a shared hub does not save there");
-    }
+    if (shared && !web::guest_file_allowed(root, target)) throw std::runtime_error("a shared hub does not save there");
     if (!shared) return target;
     files::no_links_in(base);  // it is written beneath the shared folder, to the place that was checked
     return base / inside;
@@ -1112,13 +1137,22 @@ RunResults::RunResults(ResultsStart start) : state_(std::make_unique<State>()) {
   auto& s = *state_;
   s.start = std::move(start);
   s.module = file_hash(s.start.module);
-  std::error_code ec;
-  fs::create_directories(s.start.spool, ec);
-  if (ec) throw std::runtime_error("cannot make the results' folder " + s.start.spool.string() + ": " + ec.message());
+  const bool kept = s.start.spool.empty();
+  if (kept) {
+    s.start.spool = results_spool_dir();
+    clear_former_runs();
+  }
   const std::string name = spool_name(s.start.run);
   s.done_folder = s.start.spool / name;
   s.folder = s.start.spool / ("." + name + ".writing");
-  s.w = std::make_unique<pbr::ResultsWriter>(s.done_folder, s.manifest());
+  if (kept) s.w = by_service(name, s.folder, s.manifest());
+  const bool alone = !s.w;
+  if (alone) {
+    std::error_code ec;
+    fs::create_directories(s.start.spool, ec);
+    if (ec) throw std::runtime_error("cannot make the results' folder " + s.start.spool.string() + ": " + ec.message());
+    s.w = std::make_unique<pbr::ResultsWriter>(s.done_folder, s.manifest());
+  }
   s.hold = RunHold(s.folder);
   try {
     s.parameters();  // first: what its rows name is followed into the sources and run.json
@@ -1126,6 +1160,7 @@ RunResults::RunResults(ResultsStart start) : state_(std::make_unique<State>()) {
   } catch (const std::exception& err) {
     s.fail(err);
   }
+  if (!alone) return;
   // the last kKeptRuns, this one among them: older ones go, a crash's left folder too, but none that goes or is shown
   auto runs = spooled(s.start.spool);
   if (runs.size() > kKeptRuns)
@@ -1189,7 +1224,8 @@ bool RunResults::finished() const { return state_->finished; }
 json RunResults::summary() const {
   auto& s = *state_;
   std::lock_guard lock(s.mutex);
-  return {{"spool", s.done_folder.filename().string()},
+  return {{"spool", results_spool()},
+          {"run", s.done_folder.filename().string()},
           {"guaranteed", s.start.guaranteed && !s.live},
           {"tables", s.tables.size()},
           {"signals", s.series.size()}};

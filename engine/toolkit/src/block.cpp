@@ -398,7 +398,9 @@ bool works_in(const BlockDef& def, std::string_view flow) {
 }
 
 namespace {
+/** "a signal port", "an image port", "a port of any type". */
 std::string a_port(const std::string& type) {
+  if (type == "any") return "a port of any type";
   return std::string(std::string_view("aeiou").find(type.empty() ? 'x' : type[0]) != std::string_view::npos ? "an "
                                                                                                             : "a ") +
          type + " port";

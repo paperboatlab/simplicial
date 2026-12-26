@@ -115,7 +115,8 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
       expect(n.is_object() && n.contains("id") && n["id"].is_string() && n.contains("type") && n["type"].is_string(),
              "\"flow.nodes\" has a node that is not an object with a text id and type");
     expect(edges.is_array(), "\"flow.edges\" is not a list");
-    start.graph = toolkit::with_replaced(flow, catalog);  // before its params are looked at: by the names they have now
+    // before its params are looked at: by the names they have now, without those their blocks have no more
+    start.graph = toolkit::with_replaced(flow, catalog, &start.misfits);
     expect_params(catalog, part(start.graph, "nodes", json::array()));
   }
   if (psf.contains("run") && psf["run"].is_object()) start.run = psf["run"];
@@ -233,7 +234,9 @@ FlowStart read_flow(const toolkit::Catalog& catalog, const json& psf) {
 
 FlowStart flow_start(const toolkit::Catalog& catalog, const json& psf) {
   try {
-    return read_flow(catalog, psf);
+    FlowStart start = read_flow(catalog, psf);
+    if (!psf.is_null()) toolkit::read_matrix_variables(start.graph, start.station, catalog, start.variables);
+    return start;
   } catch (const json::exception& err) {  // a shape not checked above: still a message, never an abort
     throw std::invalid_argument(std::string("flow file: ") + err.what());
   }

@@ -8,6 +8,7 @@ import { applyOverrides, diff } from "../project.ts";
 import type { Notice } from "../projectSession.ts";
 import type { BlockDef, Connectors, Graph, StationFlow, StationRef, Variables } from "../protocol.ts";
 import { fromGraph, toFlow } from "./flowGraph.ts";
+import { asMatrices } from "./replaced.ts";
 import { type FlowNode, type Wire, withoutLooseWires, wireEnd, withSizes } from "./flowModel.ts";
 import {
   applyEdit,
@@ -39,6 +40,8 @@ type Options = View & {
   setBoard: (layout: StationFlow["board"]) => void;
   scratchpad: boolean;
   starter: Variables;
+  /** The file's text variables that are matrix variables as it is read (replaced.ts). */
+  retyped: string[];
   setVariables: (variables: Variables) => void;
   setNodes: (nodes: FlowNode[]) => void;
   setEdges: (edges: Wire[]) => void;
@@ -304,7 +307,7 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
     if (g.board !== undefined && !readLayout(g.board)) throw Error("Invalid Board layout. Reopen this flow.");
     const next = expanded(g.flow);
     const station = applyOverrides(starter, { variables: g.variableOverrides }, null, "");
-    const variables = [...station.variables, ...(g.variables ?? [])];
+    const variables = asMatrices([...station.variables, ...(g.variables ?? [])], o.retyped);
     previous = asView(asGraph(next), variables, g.board);
     if (!same(g.board, view.board)) o.setBoard(g.board);
     if (!same(variables, view.variables)) o.setVariables(variables);
@@ -471,12 +474,16 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
         reject(e);
       }
     },
+    /** True when all this window shows is in the file. False when what was there as Save was asked for is, and words
+     *  typed since are still on their way. Rejects when the file didn't take it. */
     async save(station?: StationRef) {
       stationOnSave = station;
       try {
-        if (!alive || !(await session.save()).saved || session.pending || pending || !alive)
-          throw new Error(failure || why || "The live flow hasn't been saved yet.");
+        const { saved, movedOn, why: saveWhy } = alive ? await session.save() : { saved: false, movedOn: false };
+        if (!alive || !(saved || movedOn))
+          throw new Error(failure || saveWhy || why || "The live flow hasn't been saved yet.");
         if (station) baseline = { ...baseline, station };
+        return !session.pending && !pending;
       } finally {
         stationOnSave = undefined;
       }
@@ -594,7 +601,7 @@ export function useLiveFlow(o: Options) {
     },
     async save(station?: StationRef) {
       if (otherChanges) throw new Error("Use Save as to keep changes outside the Flow canvas and variables.");
-      await live?.save(station);
+      return live ? live.save(station) : true;
     },
     history: {
       canUndo: !!live?.history.past.length,

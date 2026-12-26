@@ -472,6 +472,9 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   const char* stays[] = {"station", "--port", "51301", "--var", "level=5"};  // it would do nothing: no run is started
   CHECK_THROWS_WITH(core::parse_options(5, const_cast<char**>(stays), 51301),
                     ContainsSubstring("--var needs a run that ends"));
+  const char* timed[] = {"station", "--port", "51301", "--duration", "3"};  // nor would this
+  CHECK_THROWS_WITH(core::parse_options(5, const_cast<char**>(timed), 51301),
+                    ContainsSubstring("--duration needs a run that ends"));
   for (const char* length : {"0", "-1", "nan"}) {  // no length: a run until stopped is not asked for with one
     const char* asks[] = {"station", "--run", "--duration", length};
     CHECK_THROWS_WITH(core::parse_options(4, const_cast<char**>(asks), 51301), ContainsSubstring("a length above 0 s"));
@@ -509,6 +512,60 @@ edges = [{ from = ["c", "y"], to = ["show", "in"] }]
   CHECK(core::run_starter(station, set, {{"level", "7"}}) == "done");
   CHECK_THAT(set.str(), ContainsSubstring(R"("v":7.0)"));
   CHECK_THROWS_WITH(core::flow_start(catalog, json{{"paperboat", 2}}), ContainsSubstring("newer"));
+}
+
+TEST_CASE("a saved flow's text variable that only matrix settings read is a matrix variable as it is read") {
+  static const auto catalog = tk::load_descriptor(R"(domain = "v"
+import = ["base", "board"]
+[[variables]]
+name = "S"
+type = "text"
+value = "1 2; 3 4"
+)");
+  const auto variable = [](const char* name, const char* value, const char* type = "text") {
+    return json{{"name", name}, {"type", type}, {"value", value}};
+  };
+  const auto constant = [](const char* id, const char* form, const char* var) {
+    return json{{"id", id}, {"type", "constant"}, {"params", {{"form", form}, {"value", {{"var", var}}}}}};
+  };
+  const auto psf = [](json variables, json nodes) {
+    return json{{"paperboat", 1},
+                {"station", {{"name", "v"}}},
+                {"variables", std::move(variables)},
+                {"flow", {{"nodes", std::move(nodes)}, {"edges", json::array()}}}};
+  };
+  const auto types = [](const core::FlowStart& start) {
+    std::map<std::string, std::string> out;
+    for (const auto& v : start.variables) out[v["name"]] = v["type"];
+    return out;
+  };
+  // the station's S and the flow's M: matrices; a text that is none, one a text setting reads too and one a Variable
+  // block reads stay texts
+  const auto old = core::flow_start(
+      catalog, psf(json::array({variable("M", "[[5, 6], [7, 8]]"), variable("word", "fast"), variable("both", "1 2"),
+                                variable("named", "3 4")}),
+                   json::array({constant("s", "matrix", "S"),
+                                constant("m", "matrix", "M"),
+                                constant("w", "matrix", "word"),
+                                constant("b", "matrix", "both"),
+                                constant("t", "text", "both"),
+                                constant("n", "matrix", "named"),
+                                {{"id", "read"}, {"type", "variable"}, {"params", {{"name", "named"}}}}})));
+  CHECK(types(old) == std::map<std::string, std::string>{
+                          {"S", "matrix"}, {"M", "matrix"}, {"word", "text"}, {"both", "text"}, {"named", "text"}});
+  CHECK(old.misfits.empty());  // the numbers are the same: nothing to say
+  CHECK_THROWS_WITH(tk::resolve_graph(old.graph, catalog, tk::Variables(old.variables)),
+                    ContainsSubstring("w.value is matrix, but word is a text: make the variable a matrix"));
+  // as saved with the text form and with the new one, the blocks are given the same
+  const auto nodes = json::array({constant("s", "matrix", "S"), constant("m", "matrix", "M")});
+  const auto before = core::flow_start(catalog, psf(json::array({variable("M", "0.1 2e-3; 3 4")}), nodes));
+  auto saved = psf(json::array({variable("M", "0.1 2e-3; 3 4", "matrix")}), nodes);
+  saved["overrides"] = {{"variables", {{"S", {{"type", "matrix"}}}}}};
+  const auto after = core::flow_start(catalog, saved);
+  CHECK(after.misfits.empty());
+  CHECK(types(before) == types(after));
+  CHECK(tk::resolve_graph(before.graph, catalog, tk::Variables(before.variables)) ==
+        tk::resolve_graph(after.graph, catalog, tk::Variables(after.variables)));
 }
 
 TEST_CASE("a headless run reads the subsystems a flow links to, and fills in their parameters, as the window does") {
@@ -3233,10 +3290,9 @@ TEST_CASE(
         {{"from", {"ss", "y"}}, {"to", {"out", "u"}}},
         {{"from", {"out", "a"}}, {"to", {"g", "in"}}}}}};
   CHECK(worst(sample_run(ss, rk45(1e-9), 4), lag) < 1e-6);
-  // a Ramp's derivative through s/(τs + 1): 1 − e^(−t/τ) (realized on the solver; Tustin, its default, is discrete)
+  // a Ramp's derivative through s/(τs + 1): 1 − e^(−t/τ)
   const auto ramp = continuous_run(
-      json::array({{{"id", "r"}, {"type", "ramp"}},
-                   {{"id", "d"}, {"type", "derivative"}, {"params", {{"tau", 0.1}, {"realize", "solver"}}}}}),
+      json::array({{{"id", "r"}, {"type", "ramp"}}, {{"id", "d"}, {"type", "derivative"}, {"params", {{"tau", 0.1}}}}}),
       json::array({{{"from", {"r", "y"}}, {"to", {"d", "u"}}}}), "d", rk45(1e-9), 2);
   CHECK(worst(ramp, [](double t) { return 1 - std::exp(-t / 0.1); }) < 1e-5);
 }

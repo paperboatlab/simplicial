@@ -1,7 +1,7 @@
 import { canvas, type Canvas } from "@paperboatlab/collab/canvas";
 import type { Adapter } from "@paperboatlab/collab/session";
 import { collapseLinks, insideOf, outerLinks } from "./pssLinks.ts";
-import { renameBindings, renameDefinitions, renameFormula } from "./variableBindings.ts";
+import { renameBindings, renameDefinitions, renameFormula, unbound } from "./variableBindings.ts";
 import type { Graph, GraphEdge, GraphGroup, GraphNode, Overrides, StationFlow } from "../protocol.ts";
 
 // One step includes the canvas and the definitions its bindings use. Identity is
@@ -10,7 +10,9 @@ import type { Graph, GraphEdge, GraphGroup, GraphNode, Overrides, StationFlow } 
 export type LiveDocument = Pick<StationFlow, "flow" | "variables" | "board"> & {
   variableOverrides?: Overrides["variables"];
 };
-export type Edit = { before: LiveDocument; after: LiveDocument };
+/** `undo`: it takes one of our own steps back. A variable that took a name the flow already used leaves it again, so
+ *  what used that name is without a variable, as it was. No other edit may do that. */
+export type Edit = { before: LiveDocument; after: LiveDocument; undo?: true };
 export const wireId = (e: GraphEdge) => JSON.stringify([e.from, e.to]);
 export const canonical = (x: unknown): string =>
   JSON.stringify(x, (_, v) =>
@@ -278,20 +280,34 @@ function renamed(doc: LiveDocument, from: string, to?: string, linked?: Graph): 
   };
 }
 
+function isRename(before: LiveDocument, after: LiveDocument, from: string, to: string, linked?: Graph) {
+  try {
+    return same(renamed(before, from, to, linked), after);
+  } catch {
+    return false;
+  }
+}
+
 // A rename is one gesture. Derive its complete result independently of what
 // was submitted, including local bindings that must stay exactly as they were.
-function checkBindings(before: LiveDocument, after: LiveDocument, linked?: Graph) {
+// The undo of one that met its new name in use is that rename, read backwards.
+function checkBindings({ before, after, undo }: Edit, linked?: Graph) {
   const gone = removed(before, after);
   const added = removed(after, before);
   if (gone.length && added.length) {
     const [from] = gone,
       [to] = added;
-    if (gone.length !== 1 || added.length !== 1 || !same(renamed(before, from, to, linked), after))
+    const one = gone.length === 1 && added.length === 1;
+    if (one && undo && isRename(after, before, to, from, linked)) return { from, to };
+    if (!one || !same(renamed(before, from, to, linked), after))
       throw new Error("The rename conflicts with another change. Check the variable and its bindings.");
     return { from, to };
   }
-  for (const name of gone) renamed(after, name, undefined, linked);
+  if (!undo) for (const name of gone) renamed(after, name, undefined, linked);
 }
+
+const unboundIn = ({ flow, variables, variableOverrides }: LiveDocument, linked?: Graph) =>
+  unbound({ flow, variables, overrides: { variables: variableOverrides } }, [], linked);
 
 // Each ordinary history entry pairs the editable graph with its file records.
 // Neither the expanded defaults nor React Flow's parent-first order are edits.
@@ -370,8 +386,9 @@ export function recoveryEdits(before: LiveDocument, after: LiveDocument, linked?
   return [{ before, after }];
 }
 
-export function applyEdit({ before, after }: Edit, onto: LiveDocument, strict = true, linked?: Graph): LiveDocument {
-  const rename = checkBindings(before, after, linked);
+export function applyEdit(edit: Edit, onto: LiveDocument, strict = true, linked?: Graph): LiveDocument {
+  const { before, after } = edit;
+  const rename = checkBindings(edit, linked);
   if (rename && !strict) return renamed(onto, rename.from, rename.to, linked);
   const { flow: from, board: oldBoard, variableOverrides: prev, ...oldDefinitions } = before;
   const { flow: to, board: newBoard, variableOverrides: next, ...definitions } = after;
@@ -407,9 +424,15 @@ export function applyEdit({ before, after }: Edit, onto: LiveDocument, strict = 
   if (strict) {
     // On rebase and undo, the projected edit must still be a complete
     // rename. A peer may have introduced a use that we don't own.
-    checkBindings(onto, result, linked);
-    // A pending binding can also reintroduce a name a peer removed.
-    for (const name of removed(before, result)) renamed(result, name, undefined, linked);
+    checkBindings({ ...edit, before: onto, after: result }, linked);
+    // A pending binding can also reintroduce a name a peer removed. Only what
+    // was without its variable on either side may be so in the result.
+    const gone = new Set(removed(before, result));
+    if (gone.size) {
+      const was = new Set([...unboundIn(after, linked), ...unboundIn(onto, linked)].map(canonical));
+      const lost = unboundIn(result, linked).find((u) => gone.has(u.name) && !was.has(canonical(u)));
+      if (lost) throw new Error(`${lost.where} still uses "${lost.name}". Change its bindings first.`);
+    }
   }
   return result;
 }
@@ -435,19 +458,17 @@ export function flowAdapter(
     apply: (g, edit) =>
       guarded(() => {
         if (!same(g, edit.before)) conflict();
-        checkBindings(g, edit.after, linked);
+        checkBindings(edit, linked);
         check(edit.after.flow);
         return edit.after;
       }),
     rebase: (local, peer) =>
       guarded(() => {
         const merged = applyEdit(local, peer.after, true, linked);
-        checkBindings(local.after, merged, linked);
+        const theirs = { ...peer, before: local.after, after: merged };
+        checkBindings(theirs, linked);
         check(merged.flow);
-        return [
-          { before: peer.after, after: merged },
-          { before: local.after, after: merged },
-        ];
+        return [{ ...local, before: peer.after, after: merged }, theirs];
       }),
   };
 }
@@ -474,7 +495,7 @@ export class FlowHistory {
 
   add(edit: Edit) {
     this.current = edit.after;
-    this.past = [...this.past.slice(-99), { before: edit.after, after: edit.before }];
+    this.past = [...this.past.slice(-99), { before: edit.after, after: edit.before, undo: true }];
     this.future = [];
   }
   peer(graph: LiveDocument) {
@@ -514,8 +535,13 @@ export class FlowHistory {
         continue;
       }
       this.current = after;
-      (redo ? this.past : this.future).push({ before: after, after: current });
-      return { before: current, after };
+      const [back, step]: Edit[] = [
+        { before: after, after: current },
+        { before: current, after },
+      ];
+      (redo ? back : step).undo = true;
+      (redo ? this.past : this.future).push(back);
+      return step;
     }
     return null;
   }

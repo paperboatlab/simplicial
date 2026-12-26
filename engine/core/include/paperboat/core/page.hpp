@@ -106,7 +106,7 @@ class Page {
   virtual std::vector<json> show(const json& station, const json& variables, bool report) = 0;
   // What `variables` come to: variables.values' values. Throws PageError (variables).
   virtual json values(const json& variables) = 0;
-  // analysis.request's answer (analyse(), run.hpp).
+  // The answer to analysis.request, and to tune.request (analyse(), run.hpp).
   virtual json analyse(const json& request, const json& station, const json& variables) = 0;
   // A flow file's start (flow_start(), above).
   virtual FlowStart flow_start(const json& psf) = 0;

@@ -3,6 +3,7 @@
 // was, still unsaved. And the question is asked only for a flow that changed: one is not taken for the flow before it.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { chromium, type Page } from "playwright-core";
@@ -109,9 +110,47 @@ const fire = (p: Page) =>
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
   });
 
+// A window as the Launcher makes it (paperboat#698): the page says its unsaved files, and how to save them.
+type Told = Window & { files: string[]; save: () => Promise<unknown>; paperboatWindow: object };
+const inWindow = (p: Page) =>
+  p.addInitScript(() => {
+    const w = window as unknown as Told;
+    w.files = [];
+    w.paperboatWindow = {
+      platform: "linux",
+      minimize() {},
+      toggleMaximize() {},
+      close() {},
+      onMaximized: () => () => {},
+      unsaved(files: string[], save?: () => Promise<unknown>) {
+        w.files = files;
+        if (save) w.save = save;
+      },
+    };
+  });
+const named = (p: Page) => p.evaluate(() => (window as unknown as Told).files);
+const names = (p: Page, file: string) => p.waitForFunction((f) => (window as unknown as Told).files.join() === f, file);
+/** The question's Save: "" once the page says it is done, else why not. */
+const saveAll = (p: Page) =>
+  p.evaluate(() =>
+    (window as unknown as Told).save().then(
+      () => "",
+      (e: Error) => e.message,
+    ),
+  );
+/** The browser's own "Leave site?" (and any other dialog of its own) that `p` puts up from now on, each left. */
+const leaveAsks = (p: Page) => {
+  const asked: string[] = [];
+  p.on("dialog", (d) => {
+    asked.push(d.type());
+    void d.accept();
+  });
+  return asked;
+};
+
 /** A hub with `same.psf` (open, its variable `hold`) and `more.psf` (`other`); `tiny`: also the test station's package,
  *  and `tiny.psf`, a flow on it. `holding`: `same.psf`'s settle timer is kept, so the page has not recorded it yet. */
-async function editor(t: TestContext, o: { tiny?: boolean; holding?: boolean } = {}) {
+async function editor(t: TestContext, o: { tiny?: boolean; holding?: boolean; window?: boolean; other?: string } = {}) {
   const tmp = tempDir("asked");
   const folder = path.join(tmp, "one");
   fs.mkdirSync(folder);
@@ -121,7 +160,22 @@ async function editor(t: TestContext, o: { tiny?: boolean; holding?: boolean } =
   // Only hub discovery is a fixture.
   const cli = path.join(tmp, "paperboat");
   const list = JSON.stringify([{ id: "one", path: folder }]);
-  fs.writeFileSync(cli, `#!/bin/sh\n[ "$*" = "hub list --json" ] || exit 1\necho '${list}'\n`, { mode: 0o755 });
+  // `other`: and a Malachite at that address, which a click on its file goes to
+  const apps = JSON.stringify([
+    { name: "malachite", label: "Malachite", installed: {}, opens: ["md"] },
+    { name: "simplicial", label: "Simplicial", installed: {}, opens: ["psf", "pst"] },
+  ]);
+  const other = o.other
+    ? `"settings --json") echo '{"version":1,"otherFiles":"app"}' ;;
+  "app list --json") echo '${apps}' ;;
+  "app open "*) echo '{"url":"${o.other}"}' ;;`
+    : "";
+  if (o.other) fs.writeFileSync(path.join(folder, "step.md"), "# Step\n");
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh\ncase "$*" in\n  "hub list --json") echo '${list}' ;;\n  ${other}\n  *) exit 1 ;;\nesac\n`,
+    { mode: 0o755 },
+  );
   const sv = new Services();
   const env = testEnv(tmp, {
     PAPERBOAT_BIN: cli,
@@ -146,6 +200,7 @@ async function editor(t: TestContext, o: { tiny?: boolean; holding?: boolean } =
   p.on("pageerror", (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
   if (o.holding) await holdSettling(p);
+  if (o.window) await inWindow(p);
   await p.goto(`${base}/?station=ws://localhost:${station}&open=one:same.psf`);
   if (o.holding) {
     await row(p, "hold").waitFor();
@@ -279,6 +334,7 @@ test("a flow on another station asks once too; a station that doesn't start keep
   skip: noOtherStation,
 }, async (t) => {
   const { p, onDisk } = await editor(t, { tiny: true });
+  const asked = leaveAsks(p);
   await rename(p, "hold", "changed");
   await unsaved(p).waitFor();
   const start = "**/__paperboat/station/start?*";
@@ -304,6 +360,7 @@ test("a flow on another station asks once too; a station that doesn't start keep
   await p.locator(".pg-flow .fname").filter({ hasText: "tiny.psf" }).waitFor({ timeout: 60000 });
   await p.locator(".pg-flow [data-taken]").waitFor();
   assert.equal(await button(p, "Don't save").count(), 0, "asked a second time");
+  assert.deepEqual(asked, [], "the browser asked about the reload the answer brought");
   assert.doesNotMatch(await recovery(p), /changed/);
   assert.equal(onDisk(), "hold");
 });
@@ -428,4 +485,72 @@ test("unsaved work of a window opened on a file is kept beside the older one, ea
   await p.reload();
   await p.locator(".pg-flow [data-taken]").waitFor();
   assert.equal(await button(p, "Restore").count(), 0);
+});
+
+test("the window hears which flow is unsaved, and saves it when asked (paperboat#698)", {
+  skip: missing,
+}, async (t) => {
+  const { p, file, onDisk } = await editor(t, { window: true });
+  assert.deepEqual(await named(p), []);
+  await rename(p, "hold", "changed");
+  await names(p, "same.psf");
+  // a save that fails says why, and the flow is still unsaved
+  fs.chmodSync(file, 0o444);
+  assert.match(await saveAll(p), /read.only/i);
+  assert.deepEqual(await named(p), ["same.psf"]);
+  assert.equal(onDisk(), "hold");
+  fs.chmodSync(file, 0o644);
+  assert.equal(await saveAll(p), "");
+  await names(p, "");
+  assert.equal(onDisk(), "changed");
+  // a new flow has no place yet: Save opens Save as…, and the flow stays unsaved until it is written there
+  await p.keyboard.press(shortcut("n"));
+  await p.locator(".pg-flow .fname").filter({ hasText: "untitled.psf" }).waitFor();
+  assert.deepEqual(await named(p), []);
+  await button(p, "Variable").click();
+  await p.keyboard.press("Escape");
+  await names(p, "untitled.psf");
+  assert.equal(await saveAll(p), "");
+  const as = p.getByRole("dialog");
+  await as.getByRole("textbox").last().waitFor();
+  assert.deepEqual(await named(p), ["untitled.psf"]);
+  await as.getByRole("textbox").last().fill("new.psf");
+  await as.getByRole("textbox").last().press("Enter");
+  await names(p, "");
+  const written = path.join(path.dirname(file), "new.psf");
+  assert.ok(fs.existsSync(written));
+  // edited live in its hub, the server saves it: once a change is there, no file is named
+  await button(p, "Edit live").click();
+  await p.getByText("Live · saved", { exact: true }).waitFor();
+  await button(p, "Variable").click();
+  await waitFor(
+    "the live change",
+    () => (JSON.parse(fs.readFileSync(written, "utf8")) as StationFlow).variables!.length === 2,
+  );
+  await names(p, "");
+});
+
+test("a tab asks before it closes on unsaved work, and not again once Don't save leads to another app", {
+  skip: missing,
+}, async (t) => {
+  const malachite = http.createServer((_q, r) => r.end("<!doctype html><title>Malachite</title>"));
+  await new Promise<void>((r) => malachite.listen(0, "127.0.0.1", r));
+  t.after(() => void malachite.close());
+  const there = `http://127.0.0.1:${(malachite.address() as { port: number }).port}`;
+  const { p, onDisk } = await editor(t, { other: there });
+  const asked = leaveAsks(p);
+  await rename(p, "hold", "changed");
+  await unsaved(p).waitFor();
+  await p.reload();
+  assert.deepEqual(asked, ["beforeunload"]);
+  // and offers the work back afterwards, as before: restored, it is unsaved again
+  await offered(p, "same.psf").waitFor();
+  await button(p, "Restore").click();
+  await shows(p, "changed");
+  await unsaved(p).waitFor();
+  await pick(p, "step.md");
+  await button(p, "Don't save").click();
+  await p.waitForURL((url) => url.href.startsWith(there));
+  assert.deepEqual(asked, ["beforeunload"], "the browser asked after the answer");
+  assert.equal(onDisk(), "hold");
 });

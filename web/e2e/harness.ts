@@ -8,6 +8,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import type { TestContext } from "node:test";
 import { findBrowser } from "./browser.ts";
 import { platformModifiers } from "./shortcuts.ts";
 
@@ -101,7 +102,10 @@ export function cdpCalls(send: (message: string) => void, ms = CMD_MS) {
 // then can't bind it, and clear of Paperboat's own (the page server's 30471, stations' 51301-51399, Squero's 592xx):
 // `web start` frees its port first, which would stop a running page server there.
 const PORTS = 20_000;
-const BLOCK = 100;
+const BLOCK = 200; // a file may have thirty tests of three ports
+export const BLOCKS = 10_000 / BLOCK;
+/** Which of the blocks, each one test file's, a port is in. */
+export const blockOf = (p: number) => Math.floor((p - PORTS) / BLOCK);
 const STARTED = 20; // at the end of a block, before the port that holds it: for the stations a page server starts
 const listen = (p: number) =>
   new Promise<net.Server | null>((ok) => {
@@ -114,9 +118,9 @@ const listen = (p: number) =>
 // test's station (#671). A page server chooses a port for a station it starts, and the station listens there a moment
 // later: the servers of two files both chose 51301, and one of the two stations never came up. So they choose in the block.
 async function claim() {
-  const from = Math.floor(Math.random() * 100);
-  for (let i = 0; i < 100; i++) {
-    const first = PORTS + ((from + i) % 100) * BLOCK;
+  const from = Math.floor(Math.random() * BLOCKS);
+  for (let i = 0; i < BLOCKS; i++) {
+    const first = PORTS + ((from + i) % BLOCKS) * BLOCK;
     const held = await listen(first + BLOCK - 1);
     held?.unref();
     if (held) return first;
@@ -208,6 +212,9 @@ export async function connect(child: ChildProcess) {
   const calls = cdpCalls((m) => ws.send(m));
   ws.onmessage = (e) => {
     const m = JSON.parse(String(e.data));
+    // the browser's "Leave site?" (a reload with unsaved work) is left, as Playwright does by itself
+    if (m.method === "Page.javascriptDialogOpening" && m.params.type === "beforeunload")
+      void calls.cmd("Page.handleJavaScriptDialog", { accept: true });
     if (!calls.receive(m) && m.method === "Runtime.exceptionThrown")
       errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
@@ -333,6 +340,38 @@ export const listingPaperboat = (tmp: string, toolkits: string[]): string => {
   return file;
 };
 
+/** The token of a shared station (PAPERBOAT_STATION_TOKEN), which a person's gateway carries. */
+export const GATEWAY_TOKEN = "gateway-token";
+
+/** A hub's gateway as one person has it: what paperboat#777's adds to their connections to the station. */
+export async function gateway(t: TestContext, station: number, id: string, name: string, color: number) {
+  const open = new Set<net.Socket>();
+  const server = net.createServer((client) => {
+    const up = net.connect(station, "127.0.0.1");
+    for (const [one, other] of [
+      [client, up],
+      [up, client],
+    ]) {
+      open.add(one);
+      one.on("error", () => other.destroy());
+      one.on("close", () => other.destroy());
+    }
+    client.once("data", (head) => {
+      const who = `X-Paperboat-Station-Token: ${GATEWAY_TOKEN}\r\nX-Paperboat-Session-Id: ${id}\r\nX-Paperboat-Person-Name: ${name}\r\nX-Paperboat-Person-Color: ${color}\r\n`;
+      up.write(head.toString("latin1").replace("\r\n", `\r\n${who}`), "latin1");
+      client.pipe(up);
+    });
+    up.pipe(client);
+  });
+  const at = await port();
+  await new Promise<void>((done) => server.listen(at, "127.0.0.1", done));
+  t.after(() => {
+    server.close();
+    for (const s of open) s.destroy();
+  });
+  return at;
+}
+
 /** A station (the scratchpad unless `bin`) on `port`, in `folder`. */
 export const spawnStation = (
   port: number,
@@ -341,6 +380,18 @@ export const spawnStation = (
   bin = STATION,
   args: string[] = [],
 ) => spawn(bin, ["--port", String(port), ...args], { cwd: folder, env, stdio: "ignore" });
+
+/** Paperboat's results service, `paperboat-pbr` (scripts/build_pbr_service.sh builds it and prints this variable), and why a
+ *  test that needs it is skipped. */
+const PBR_SERVICE = process.env.PBR_SERVICE ?? "";
+export const missingService =
+  missing || (fs.existsSync(PBR_SERVICE) ? false : "no results service (scripts/build_pbr_service.sh)");
+/** The service as paperboatd starts it, on `env`'s PAPERBOAT_RUNTIME_DIR: the page server's requests find it there. */
+function spawnService(env: NodeJS.ProcessEnv) {
+  const socket = path.join(env.PAPERBOAT_RUNTIME_DIR!, "pbr.sock");
+  fs.mkdirSync(path.dirname(socket), { recursive: true });
+  return spawn(PBR_SERVICE, ["--socket", socket], { env, stdio: "ignore" });
+}
 
 /** A page server (`simplicial-engine web start`) on `port`, on `folder`. */
 export const spawnServer = (port: number, folder: string, env: NodeJS.ProcessEnv) =>
@@ -439,8 +490,8 @@ export type App = Awaited<ReturnType<typeof startApp>>;
 /**
  * The app as a test drives it: a station (the scratchpad, or `station.bin` with `station.args`; none with
  * `station: false`) and the page server on `folder`, both in `env` (`testEnv(tmp)` by default; the server in
- * `serverEnv` when given), and a browser on about:blank once the server answers. The page is not opened: the test
- * navigates to `app.url(...)`.
+ * `serverEnv` when given; with `service`, Paperboat's results service too), and a browser on about:blank once the
+ * server answers. The page is not opened: the test navigates to `app.url(...)`.
  * `stop()` ends them all and deletes `tmp`; a failed start does too. `end()` only ends them, for a test that looks at
  * what they left.
  */
@@ -451,12 +502,14 @@ export async function startApp(
     env?: NodeJS.ProcessEnv;
     serverEnv?: NodeJS.ProcessEnv;
     station?: false | { bin?: string; args?: string[] };
+    service?: boolean;
   },
 ) {
   const env = o.env ?? testEnv(tmp);
   const [station, web] = [await port(), await port()];
   const kids: ChildProcess[] = [];
   if (o.station !== false) kids.push(spawnStation(station, o.folder, env, o.station?.bin, o.station?.args));
+  if (o.service) kids.push(spawnService(o.serverEnv ?? env));
   kids.push(spawnServer(web, o.folder, o.serverEnv ?? env));
   const chromium = spawnBrowser(tmp);
   kids.push(chromium);
@@ -479,6 +532,10 @@ export async function startApp(
   try {
     page = await connect(chromium);
     await waitForServer(web);
+    if (o.service) {
+      const socket = path.join((o.serverEnv ?? env).PAPERBOAT_RUNTIME_DIR!, "pbr.sock");
+      await waitFor("the results service", () => fs.existsSync(socket));
+    }
   } catch (e) {
     await stop();
     throw e;

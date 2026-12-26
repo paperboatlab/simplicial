@@ -10,6 +10,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "paperboat/toolkit/model.hpp"
@@ -87,10 +88,6 @@ TEST_CASE("solvers say what's wrong") {
   State x = {1, 2};
   CHECK_THROWS_WITH(solve::step("rk4", x, 0, 0.1, [](double, const State&) { return State{1}; }),
                     Catch::Matchers::ContainsSubstring("returned 1 values for a state of 2"));
-  const ParamDef p = solve::param();
-  CHECK(p.type == "enum");
-  CHECK(p.default_text == "auto");  // the run's solver (Run menu), unless one is picked
-  CHECK(p.options.size() == solve::names().size());  // auto, and all but discrete
   CHECK_THROWS_WITH(solve::make("rk4", {.sub_steps = 0}), Catch::Matchers::ContainsSubstring("sub_steps"));
   CHECK_THROWS_WITH(solve::make("rk45", {.min_step = 0.1, .max_step = 0.01}),
                     Catch::Matchers::ContainsSubstring("min_step"));
@@ -171,7 +168,7 @@ namespace {
 // A mass on a spring, as a domain would write it.
 class Mass final : public Model {
  public:
-  explicit Mass(std::string_view solver) : Model({1.0, 0.0}, solver) {}
+  explicit Mass(std::string_view solver = {}) : Model({1.0, 0.0}, solver) {}
   State derivatives(double, const State& x, const Values& in) const override {
     return {x[1], get_or(in, "force") - 4 * x[0]};
   }
@@ -181,18 +178,19 @@ class Mass final : public Model {
 
 }  // namespace
 
-TEST_CASE("a Model steps itself with its solver") {
-  Mass m("rk4");
+TEST_CASE("a Model steps with the run's solver, and takes no name of its own") {
+  Mass m;
   Context ctx{.t = 0, .dt = 0.01};
   for (int k = 0; k < 100; ++k, ctx.t += ctx.dt) m.step(ctx, {});
   CHECK_THAT(get_or(m.read(), "x"), WithinAbs(std::cos(2.0), 1e-8));  // ω = 2, t = 1
   m.restart();  // the equations may have changed: the solver starts afresh
   CHECK_THAT(get_or(m.read(), "x"), WithinAbs(std::cos(2.0), 1e-8));
   // A force held through the step: equilibrium at force / k.
-  Mass pushed("rk45");
+  Mass pushed;
   for (int k = 0; k < 2000; ++k) pushed.step(ctx, {{"force", 2.0}});
   CHECK(std::abs(get_or(pushed.read(), "x") - 0.5) <= 0.5 + 1e-9);  // swings about 0.5, never past 0 or 1
-  CHECK_THROWS(Mass("magic"));
+  CHECK_THROWS_WITH(Mass("rk4"), "the run's solver integrates it now: delete the word \"rk4\"");
+  CHECK_THROWS(Mass("auto"));
 }
 
 namespace {
@@ -357,10 +355,10 @@ TEST_CASE("cvode and ida start afresh when the state changed between steps (#217
   }
 }
 
-TEST_CASE("a Model on its own cvode or ida goes through the jumps of its inputs") {
+TEST_CASE("a Model stepped on cvode or ida, as in a Step flow, goes through the jumps of its inputs") {
   // x' = -50 x + u, u held over each step: exactly e^(-50 h) x + (1 - e^(-50 h)) / 50 u at its end
   struct Lag final : Model {
-    explicit Lag(std::string_view solver) : Model({0.0}, solver) {}
+    Lag() : Model({0.0}) {}
     State derivatives(double, const State& x, const Values& in) const override { return {get_or(in, "u") - 50 * x[0]}; }
     Values read() const override { return {{"x", x()[0]}}; }
     std::vector<Entity> entities(const std::string&, double) const override { return {}; }
@@ -370,7 +368,8 @@ TEST_CASE("a Model on its own cvode or ida goes through the jumps of its inputs"
     if (!has(name)) SKIP("the engine is built without SUNDIALS");
     for (int wave = 0; wave < 6; ++wave) {
       INFO(name << ", wave " << wave);
-      Lag lag(name);
+      solve::set_defaults({name, {}});
+      Lag lag;
       double x = 0, off = 0;
       for (int k = 0; k < 200; ++k) {
         const bool rest = k >= 40 + 10 * wave && k < 70 + 10 * wave;
@@ -381,6 +380,29 @@ TEST_CASE("a Model on its own cvode or ida goes through the jumps of its inputs"
       }
       CHECK(off < 1e-4 * 0.03);  // of the largest x
     }
+  }
+  solve::set_defaults({});
+}
+
+TEST_CASE("cvode and ida forget a value that was no number once they have stepped past it") {
+  for (const char* name : {"cvode", "ida"}) {
+    if (!has(name)) SKIP("the engine is built without SUNDIALS");
+    INFO(name);
+    bool given = false;
+    const auto once = [&](double t, const State& s) {
+      if (t > 0 && !std::exchange(given, true)) return State(s.size(), std::nan(""));
+      return robertson(t, s);
+    };
+    State y = {1, 0, 0};
+    try {
+      solve::make(name, {.rtol = 1e-10, .max_steps = 100})->step(y, 0, 40, once);
+      FAIL("100 steps got to the end");
+    } catch (const solve::NotFinite& gave_up) {
+      FAIL("still said to be no number: " << gave_up.what());
+    } catch (const std::runtime_error& gave_up) {
+      CHECK_THAT(gave_up.what(), Catch::Matchers::ContainsSubstring("max_steps 100"));
+    }
+    CHECK(given);
   }
 }
 
@@ -412,7 +434,7 @@ TEST_CASE("cvode and ida say what's wrong (#217)") {
   if (has("cvode")) {
     solve::set_defaults({"cvode", {.rtol = 1e-9, .atol = 1e-12}});
     CHECK(solve::make()->name() == "cvode");
-    Mass m("auto");
+    Mass m;
     Context ctx{.t = 0, .dt = 0.01};
     for (int k = 0; k < 100; ++k, ctx.t += ctx.dt) m.step(ctx, {});
     CHECK_THAT(get_or(m.read(), "x"), WithinAbs(std::cos(2.0), 1e-6));

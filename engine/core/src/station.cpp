@@ -14,6 +14,7 @@ namespace fs = std::filesystem;
 constexpr double kLane = 1.2;  // m between station objects in depth, so they don't overlap
 
 thread_local const HubOnly* g_hub_only = nullptr;
+}  // namespace
 
 // Where opening `path` would end: every link followed, one to a file that isn't there too (a write would follow it),
 // which weakly_canonical leaves as it is written. None: links that go round, or one that can't be read.
@@ -45,7 +46,6 @@ std::optional<fs::path> followed(const fs::path& path) {
   }
   return at;
 }
-}  // namespace
 
 HubOnly::HubOnly(const fs::path& hub) : hub_(followed(hub).value_or(hub)), outer_(g_hub_only) { g_hub_only = this; }
 HubOnly::~HubOnly() { g_hub_only = outer_; }
@@ -87,7 +87,11 @@ StationObjects make_station(const json& station, const toolkit::Catalog& catalog
         props[p.id] = text;
       }
     }
-    out.push_back({.id = id, .entry = entry, .instance = entry->make(props)});
+    try {
+      out.push_back({.id = id, .entry = entry, .instance = entry->make(props)});
+    } catch (const std::exception& err) {  // which object it is
+      throw GraphError(id, id + ": " + err.what());
+    }
   }
   // Links ({"slot": "other id"}), once every object exists: each slot the type declares,
   // each target an object of this station.

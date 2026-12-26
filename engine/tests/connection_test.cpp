@@ -25,8 +25,8 @@ TEST_CASE("wire_mismatch: types, any, steps and units") {
   CHECK(why({"y", "any"}, {"u", "image"}) == "ok");  // any gives any value
   CHECK(why({"y", "points"}, {"u", "any"}) == "ok");  // any takes any value
   CHECK(why({"next", "step"}, {"in", "step"}) == "ok");
-  CHECK(why({"next", "step"}, {"u", "any"}) == "joins a step port to an any port");  // never a step
-  CHECK(why({"y", "any"}, {"in", "step"}) == "joins an any port to a step port");
+  CHECK(why({"next", "step"}, {"u", "any"}) == "joins a step port to a port of any type");  // never a step
+  CHECK(why({"y", "any"}, {"in", "step"}) == "joins a port of any type to a step port");
   CHECK(why({"x", "signal", "m"}, {"u", "signal", "m"}) == "ok");
   CHECK(why({"x", "signal", "m"}, {"force", "signal", "N"}) == "carries m into a port in N");
   CHECK(why({"x", "signal", "m"}, {"u"}) == "ok");  // a port without a unit takes any
