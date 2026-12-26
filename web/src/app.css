@@ -150,7 +150,6 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
   font-size: var(--size-2xs); color: var(--text); background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-sm); pointer-events: none; }
 .sample-legend span { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
 .sample-legend i { width: 10px; height: 10px; border-radius: 2px; }
-.wire-hit { fill: none; stroke: transparent; stroke-width: 14px; pointer-events: stroke; }
 /* a block with its ports in the search's line of help (BlockDrawing) */
 .block-drawing > rect { fill: var(--surface-raised); stroke: var(--line-strong); }
 .block-drawing > g > text { font-size: 11px; fill: var(--text-muted); }

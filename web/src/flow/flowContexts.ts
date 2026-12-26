@@ -5,7 +5,7 @@ import { createContext } from "react";
 import type { Connectors, Variables } from "../protocol.ts";
 import type { GroupData } from "./groups.ts";
 import type { FlowPlace } from "./seriesFile.ts";
-import type { Anchor, Point as WirePoint, VarHint, WireRoute } from "@paperboatlab/ui/canvas";
+import type { VarHint } from "@paperboatlab/ui/canvas";
 
 /** What the last run said about blocks (`node.state`): where a Step flow is, which failed. */
 export const RunStates = createContext<{
@@ -22,32 +22,13 @@ export const RunStates = createContext<{
   cached: new Set(),
 });
 
-/** What the canvas knows of icon ports: the catalog's connectors, wires per port, ports whose wires dangle (`if` false). */
+/** What the canvas knows of icon ports: the catalog's connectors. */
 export const ConnectorsContext = createContext<Connectors>({});
-export const IconWires = createContext<{
-  count: ReadonlyMap<string, Record<string, number>>;
-  missing: ReadonlySet<string>;
-}>({ count: new Map(), missing: new Set() });
 
-/** The wire a dragged card would be inserted into, if any (drawn thicker). */
-export const HotWire = createContext<string | null>(null);
 /** The blocks whose latest value in the run is on (above 0.5, or true): a compact plate's live icon (a lit Lamp). */
 export const OnBlocks = createContext<ReadonlySet<string>>(new Set());
 /** A block's latest value in the run, or the one at a replay's playhead: what a Display's plate says. */
 export const Latest = createContext<(block: string) => unknown>(() => undefined);
-/** The wires to follow (#55): those of the hovered wire, port or block. null: nothing is hovered. */
-export const Lit = createContext<ReadonlySet<string> | null>(null);
-/** Whole-canvas routed wire geometries computed in one pass. */
-export const WireRoutes = createContext<Map<string, WireRoute> | null>(null);
-export const CommentedOutContext = createContext<ReadonlySet<string>>(new Set());
-/** A branch pulled out of a wire (Ctrl-drag or right-drag on it): start one; the one being drawn. null when locked. */
-export const Branch = createContext<{
-  start: (wire: string, output: Anchor, from: WirePoint) => void;
-  line: { wire: string; from: WirePoint; to: WirePoint } | null;
-} | null>(null);
-/** Save a wire's dragged bends; null when the canvas is locked (wires don't move). */
-export const SetBends = createContext<((id: string, bends: WirePoint[]) => void) | null>(null);
-
 /** Where the open flow is saved: From series reads its file from there. null for one not saved in a hub or folder. */
 export const SavedAt = createContext<FlowPlace | null>(null);
 

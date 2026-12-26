@@ -24,17 +24,7 @@ import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
 import { useBinding, useRound } from "./Binding.tsx";
 import { hasOwnParams, raggedRow, toForm } from "./forms.ts";
-import {
-  ConnectorsContext,
-  IconWires,
-  Latest,
-  Lock,
-  OnBlocks,
-  RunStates,
-  SavedAt,
-  Tune,
-  Vars,
-} from "./flowContexts.ts";
+import { ConnectorsContext, Latest, Lock, OnBlocks, RunStates, SavedAt, Tune, Vars } from "./flowContexts.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isNote, Note } from "./Note.tsx";
@@ -73,7 +63,6 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
   const def = inForm(data.def, params);
   const word = runWord(states, id);
   const connectors = useContext(ConnectorsContext);
-  const iconWires = useContext(IconWires);
   const on = useContext(OnBlocks).has(id);
   const live = latest ? latest.value : on;
   const tuning = useContext(Tune);
@@ -287,7 +276,6 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
       word={word}
       card={card}
       connectors={connectors}
-      wires={iconWires.count.get(id)}
       live={live}
     />
   );
