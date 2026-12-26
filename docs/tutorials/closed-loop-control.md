@@ -99,8 +99,10 @@ The motor passes 90 rad/s after 0.41 s, sooner than with the gain of 0.1, and do
 
 Press {kbd}`Ctrl S` to save the flow.
 
+A PID can also find its gains by itself: press **Tune** on it, and choose how fast and how calm the loop should be. [[guides/run/tune-a-pid|Tune a PID]] shows it.
+
 ## See also
 
-- **Topics:** [[guides/write/use-variables|Use variables]] (also while the flow runs), [[guides/run/run-from-the-command-line|Run a flow from the terminal]] (for many gains in a row), [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]]
+- **Topics:** [[guides/run/tune-a-pid|Tune a PID]], [[guides/write/use-variables|Use variables]] (also while the flow runs), [[guides/run/run-from-the-command-line|Run a flow from the terminal]] (for many gains in a row), [[guides/see-results/plot-with-the-scope|Plot signals with the Scope]]
 - **Blocks:** [[reference/blocks/continuous/pid|PID]], [[reference/blocks/continuous/transfer_fn|Transfer function]], [[reference/blocks/math/sum|Sum]]
 - **Tutorials:** [[tutorials/python-tank-station|Make a tank station in Python]]
