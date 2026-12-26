@@ -211,8 +211,22 @@ test("F1 on a block: its page, when the docs of this version have one", {
      *  gives the keys back. */
     const f1 = async (where: string, what: string) => {
       await settled();
+      // Re-opening the same page without a #heading makes DocsWindow call location.replace(url), reloading the iframe
+      // asynchronously. Mark the previous document so we wait for the new one's onLoad (which attaches the iframe's F1
+      // listener) instead of matching the stale document and losing the closing F1 mid-reload.
+      const reloads = await run<boolean>(
+        `(() => { const f = document.querySelector(".pb-docs-frame"), w = f?.contentWindow;
+          if (!w || !f.contentDocument?.getElementById("pb-app-look")) return false;
+          const now = w.location.pathname + w.location.hash;
+          if (now !== ${JSON.stringify(where)} || now.includes("#")) return false;
+          w.__pbOldDocs = true;
+          return true; })()`,
+      );
       await key("F1", "F1", 112);
-      await until(`${what}: the docs window at ${where}`, `(${AT}) === ${JSON.stringify(where)}`);
+      await until(
+        `${what}: the docs window at ${where}`,
+        `${reloads ? '!document.querySelector(".pb-docs-frame")?.contentWindow?.__pbOldDocs && ' : ""}(${AT}) === ${JSON.stringify(where)}`,
+      );
       await key("F1", "F1", 112);
       await until("the docs window closed", `document.querySelector(".pb-docs-window").classList.contains("closed")`);
     };

@@ -214,6 +214,7 @@ esac
 
     await page.goto(address);
     await page.waitForFunction(() => document.title.includes("scratchpad"));
+    await page.locator(".menubar").waitFor();
 
     // Ctrl K keeps the hello-confirmed scratchpad when the older station catalogue is absent. A package
     // replacement after the search list loads is re-read before start, and the request pins the new digest.

@@ -296,6 +296,7 @@ for (const access of ["edit", "look"] as const)
       const listed = page.waitForResponse("**/api/launcher/list");
       await page.goto(`http://127.0.0.1:${web}/`);
       await page.waitForFunction(() => document.title.includes("scratchpad"));
+      await page.locator(".menubar").waitFor();
       await listed;
       await page.keyboard.press("Control+k");
       for (const word of ["kalman", "control", "articula", "thesis", "install"]) {

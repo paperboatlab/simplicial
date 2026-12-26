@@ -101,6 +101,7 @@ esac
     });
     await page.goto(`http://127.0.0.1:${web}/`);
     await page.waitForFunction(() => document.title.includes("scratchpad"));
+    await page.locator(".menubar").waitFor();
     const choose = async (name: string) => {
       await page.keyboard.press(shortcut("k"));
       await page.locator(".search-box input").fill("copy example");
