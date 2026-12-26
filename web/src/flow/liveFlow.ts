@@ -471,12 +471,15 @@ function start(o: Options, original: StationFlow, key: string, render: () => voi
         reject(e);
       }
     },
+    /** True when all this window shows is in the file. False when what was there as Save was asked for is, and words
+     *  typed since are still on their way. Rejects when the file didn't take it. */
     async save(station?: StationRef) {
       stationOnSave = station;
       try {
-        if (!alive || !(await session.save()).saved || session.pending || pending || !alive)
-          throw new Error(failure || why || "The live flow hasn't been saved yet.");
+        const { saved, movedOn } = alive ? await session.save() : { saved: false, movedOn: false };
+        if (!alive || !(saved || movedOn)) throw new Error(failure || why || "The live flow hasn't been saved yet.");
         if (station) baseline = { ...baseline, station };
+        return !session.pending && !pending;
       } finally {
         stationOnSave = undefined;
       }
@@ -594,7 +597,7 @@ export function useLiveFlow(o: Options) {
     },
     async save(station?: StationRef) {
       if (otherChanges) throw new Error("Use Save as to keep changes outside the Flow canvas and variables.");
-      await live?.save(station);
+      return live ? live.save(station) : true;
     },
     history: {
       canUndo: !!live?.history.past.length,
