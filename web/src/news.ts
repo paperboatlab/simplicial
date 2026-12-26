@@ -35,8 +35,11 @@ function ended(run: NonNullable<FlowRun["run"]>, of: { failed: string[] }, now: 
       : of.failed.length
         ? `${of.failed[0]} failed`
         : "The station stopped it";
-    // a state past every number has words of its own, with what to do about it
-    if (!theirs && !lost && run.unbounded) return toast("simplicial.msg.not-finite", run.unbounded);
+    // a value that is no finite number has words of its own, with what to do about it
+    if (!theirs && !lost && run.unbounded) {
+      const { msg, ...where } = run.unbounded;
+      return toast(msg, where);
+    }
     if (!theirs) return toast("simplicial.msg.run-failed", { why });
     return lost ? undefined : toast("simplicial.msg.others-run-failed", { who: theirs, why });
   }
@@ -145,10 +148,9 @@ export function news(was: Seen, now: Seen, restarts = true): News[] {
     before = was.logs ?? [];
   if (logs !== before && !goingRun(now) && !goingRun(was)) {
     // of the lines since, not only the last one: a restart's "connection lost" may have come right after it
-    // (a state past every number is the run's news, told above)
-    const last = logs.findLast(
-      (l) => l.level === "error" && l.msg && l.msg !== "simplicial.msg.not-finite" && !before.includes(l),
-    );
+    // (a value that is no finite number is the run's news, told above)
+    const told = ["simplicial.msg.not-finite", "simplicial.msg.not-a-number"];
+    const last = logs.findLast((l) => l.level === "error" && l.msg && !told.includes(l.msg) && !before.includes(l));
     if (last?.msg) out.push({ about: "engine", ...engineSaid(last.msg, last.text) });
   }
   return out;

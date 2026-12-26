@@ -2,6 +2,7 @@
 // forms as its adapters by its linked block's ports. A Model in both forms gives the same bits.
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -176,6 +177,41 @@ struct Runaway final : tk::NumericModel {
   std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
 };
 
+// A tank x' = -sqrt(x) from 1: empty at 2 s, where the root of what is left below zero is no number.
+struct Draining final : tk::NumericModel {
+  explicit Draining(const tk::Values& p) : NumericModel({1.0}, tk::get_text(p, "solver", "")) {}
+  void derivatives_into(double, std::span<const double> x, std::span<const double>,
+                        std::span<double> dx) const override {
+    dx[0] = -std::sqrt(x[0]);
+  }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+// x' is past every number below 0.5, from 0: its event, at 0.25, puts x to 1, where it rests.
+struct Caught final : tk::NumericModel {
+  explicit Caught(const tk::Values& p) : NumericModel({0.0}, tk::get_text(p, "solver", "")) {}
+  void derivatives_into(double, std::span<const double> x, std::span<const double>,
+                        std::span<double> dx) const override {
+    dx[0] = x[0] < 0.5 ? std::numeric_limits<double>::infinity() : 0.0;
+  }
+  std::size_t event_count() const override { return 1; }
+  void events_into(double, std::span<const double> x, std::span<const double>, std::span<double> g) const override {
+    g[0] = x[0] - 0.25;
+  }
+  void take_event(std::size_t, double, std::span<double> x, std::span<const double>) override { x[0] = 1; }
+  void outputs_into(double, std::span<const double> x, std::span<const double>, std::span<double> y) const override {
+    y[0] = x[0];
+  }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+tk::ObjectDef plain(const std::string& type) {
+  return {.type = type,
+          .label = type,
+          .props = {{.id = "solver", .type = "text"}},
+          .block = tk::BlockDef{.type = type, .label = type, .kind = tk::Kind::Source, .outputs = {{"y"}}}};
+}
+
 tk::ObjectDef pushed(const std::string& type) {
   return {.type = type,
           .label = "Pushed ball",
@@ -202,6 +238,8 @@ const tk::Catalog& catalog() {
          .label = "Runaway",
          .props = {{.id = "solver", .type = "text"}},
          .block = tk::BlockDef{.type = "runaway", .label = "Runaway", .kind = tk::Kind::Source, .outputs = {{"y"}}}}));
+    r.add(tk::define_object<Draining>("rig", plain("draining")));
+    r.add(tk::define_object<Caught>("rig", plain("caught")));
     r.add(tk::define_object<Counter>(
         "rig",
         {.type = "counter",
@@ -384,7 +422,42 @@ TEST_CASE("an object whose state grows past every number ends the run, which nam
       INFO(solver << " " << graph.dump() << " " << errors);
       CHECK(status == "failed");
       CHECK(errors.starts_with("plant: its state is no longer finite: the run stopped at "));
+      CHECK((errors.find("RK45") == std::string::npos) == (std::string(solver) == "rk45"));
       CHECK(node == "plant");
       CHECK(said == "simplicial.msg.not-finite");
     }
+}
+
+TEST_CASE("an object an adaptive solver gives up on is told its value is no number, and one its event saves runs on") {
+  const core::Station spec{.engine = "test", .catalog = &catalog(), .run = {.duration = 5, .real_time = false}};
+  const json alone = {{"nodes", json::array()}, {"edges", json::array()}};
+  const json steps = {
+      {"nodes",
+       {{{"id", "start"}, {"type", "start"}}, {{"id", "wait"}, {"type", "wait"}, {"params", {{"seconds", 3}}}}}},
+      {"edges", {{{"from", {"start", "next"}}, {"to", {"wait", "in"}}}}}};
+  const auto run = [&](const std::string& type, const json& graph, const char* solver, std::string& errors,
+                       std::string& said) {
+    const json station = {{"objects", {{{"id", "plant"}, {"type", type}}}}};
+    return core::run("r", graph, station, spec,
+                     [&](const json& m) {
+                       if (m["type"] != "log" || m.value("level", "") != "error") return;
+                       errors += m.value("text", "") + "\n";
+                       said += m.value("msg", "");
+                     },
+                     nullptr, {}, {{"solver", solver}});
+  };
+  for (const json& graph : {alone, steps})
+    for (const char* solver : {"rk45", "cvode", "ida"}) {
+      std::string errors, said;
+      const auto status = run("draining", graph, solver, errors, said);
+      INFO(solver << " " << graph.dump() << " " << errors);
+      CHECK(status == "failed");
+      CHECK(errors.starts_with("plant: it gave a value that isn't a number: the run stopped at "));
+      CHECK(said == "simplicial.msg.not-a-number");
+    }
+  std::string errors, said;
+  const auto status = run("caught", alone, "rk4", errors, said);
+  INFO(errors);
+  CHECK(status == "done");
+  CHECK(errors.empty());
 }

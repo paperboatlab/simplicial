@@ -769,6 +769,11 @@
       "title": "{block} is no longer finite"
     },
     {
+      "id": "simplicial.msg.not-a-number",
+      "kind": "message",
+      "title": "{block} gave a value that isn't a number"
+    },
+    {
       "id": "simplicial.msg.others-run-failed",
       "kind": "message",
       "title": "{who}'s run failed"

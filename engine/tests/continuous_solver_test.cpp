@@ -455,57 +455,83 @@ TEST_CASE("an old flow with realize or start opens, names once what may matter, 
   }
 }
 
-TEST_CASE("a state that grows past every number ends the run, which says whose it is and when") {
-  // the error of a run stopped for `id`, and the time it gives
-  const auto stopped = [](const Ran& r, const std::string& id) {
-    const std::string head = id + ": its state is no longer finite: the run stopped at ";
-    INFO(r.status << " " << r.errors);
-    REQUIRE(r.status == "failed");
-    REQUIRE(r.errors.starts_with(head));
-    CHECK(
-        r.errors.ends_with(" s. The clock step may be too long for it: make it smaller, or choose RK45 in Run "
-                           "settings. Or what comes into it is infinite.\n"));
-    CHECK(r.said == "simplicial.msg.not-finite");
-    return std::stod(r.errors.substr(head.size()));
-  };
-  // rk4 at a clock step of five times a time constant: each step multiplies the error by 13.7
-  const json lag = {{"num", "1"}, {"den", "0.01 1"}};
-  const json derivative = {{"nodes", {node("t", "ramp"), node("d", "derivative")}},
-                           {"edges", {edge("t", "y", "d", "u")}}};
-  const json transfer = {{"nodes", {node("one", "constant"), node("g", "transfer_fn", lag)}},
+// The error of a run stopped at `id`, and the time it gives: of a block with a state, else of one without.
+static double stopped_line(const Ran& r, const std::string& id, const std::string& what, const std::string& after) {
+  const std::string head = id + ": " + what + ": the run stopped at ";
+  INFO(r.status << " " << r.errors);
+  REQUIRE(r.status == "failed");
+  REQUIRE(r.errors.starts_with(head));
+  CHECK(r.errors.ends_with(" s." + after + "\n"));
+  return std::stod(r.errors.substr(head.size()));
+}
+static double stopped(const Ran& r, const std::string& id, bool adaptive = false) {
+  CHECK(r.said == "simplicial.msg.not-finite");
+  return stopped_line(r, id, "its state is no longer finite",
+                      std::string(" The clock step may be too long for it: make it smaller") +
+                          (adaptive ? "." : ", or choose RK45 in Run settings.") +
+                          " Or what comes into it is infinite.");
+}
+static double stateless(const Ran& r, const std::string& id) {
+  CHECK(r.said == "simplicial.msg.not-finite");
+  CHECK(r.errors.find("clock step") == std::string::npos);
+  return stopped_line(r, id, "its output is no longer finite", "");
+}
+
+// rk4 at a clock step of five times a time constant: each step multiplies the error by 13.7
+static const json kShortLag = {{"num", "1"}, {"den", "0.01 1"}};
+static const json kDerivativeOfRamp = {{"nodes", {node("t", "ramp"), node("d", "derivative")}},
+                                       {"edges", {edge("t", "y", "d", "u")}}};
+
+TEST_CASE("a state that grows past every number ends the run, which says where it began and when") {
+  const json transfer = {{"nodes", {node("one", "constant"), node("g", "transfer_fn", kShortLag)}},
                          {"edges", {edge("one", "y", "g", "u")}}};
   const json listed = {
-      {"nodes", {node("l", "range", {{"start", 1}, {"stop", 2}, {"count", 2}}), node("g", "transfer_fn", lag)}},
+      {"nodes", {node("l", "range", {{"start", 1}, {"stop", 2}, {"count", 2}}), node("g", "transfer_fn", kShortLag)}},
       {"edges", {edge("l", "y", "g", "u")}}};
-  for (const auto& [graph, id] : {std::pair{derivative, "d"}, {transfer, "g"}, {listed, "g"}}) {
+  for (const auto& [graph, id] : {std::pair{kDerivativeOfRamp, "d"}, {transfer, "g"}, {listed, "g"}}) {
     const double t = stopped(ran(graph, "rk4", 60, catalog(), 0.05), id);
     CHECK(t > 5);
     CHECK(t < 20);
     CHECK(ran(graph, "rk45", 60, catalog(), 0.05).status == "done");
   }
-  // a list's block steps itself, on whichever solver
-  const json fast = {{"nodes",
-                      {node("l", "range", {{"start", 1}, {"stop", 2}, {"count", 2}}),
-                       node("g", "transfer_fn", {{"num", "1"}, {"den", "1 -1000"}})}},
-                     {"edges", {edge("l", "y", "g", "u")}}};
-  for (const char* solver : {"rk4", "rk45", "cvode", "ida"}) {
-    INFO(solver);
-    CHECK(stopped(ran(fast, solver, 5), "g") < 4);
-  }
-  // what comes in is infinite: the first step's end
+  // what a derivative gives is past every number while its own state is not yet: it is where that began, not the block
+  // that integrates it
+  const json followed = {{"nodes", {node("t", "ramp"), node("d", "derivative"), node("i", "integrator")}},
+                         {"edges", {edge("t", "y", "d", "u"), edge("d", "y", "i", "u")}}};
+  CHECK(stopped(ran(followed, "rk4", 60, catalog(), 0.05), "d") < 20);
+  // ... and a gain between them is where it began, which has no state: nothing about the clock step
+  const json amplified = {{"nodes",
+                           {node("one", "constant"), node("f", "transfer_fn", kShortLag),
+                            node("g", "gain", {{"k", 1000}}), node("i", "integrator")}},
+                          {"edges", {edge("one", "y", "f", "u"), edge("f", "y", "g", "u"), edge("g", "y", "i", "u")}}};
+  CHECK(stateless(ran(amplified, "rk4", 60, catalog(), 0.05), "g") < 20);
+  // a division by zero, at the first step
+  const json divided = {{"nodes",
+                         {node("one", "constant"), node("zero", "constant", {{"value", 0}}),
+                          node("q", "arithmetic", {{"op", "/"}}), node("i", "integrator")}},
+                        {"edges", {edge("one", "y", "q", "a"), edge("zero", "y", "q", "b"), edge("q", "y", "i", "u")}}};
+  CHECK(stateless(ran(divided), "q") == 0.01);
+  // what comes in is infinite: the first step's end, at the block that made it so
   const json infinite = {
       {"nodes", {node("big", "constant", {{"value", 1e308}}), node("g", "gain", {{"k", 10}}), node("i", "integrator")}},
       {"edges", {edge("big", "y", "g", "u"), edge("g", "y", "i", "u")}}};
-  CHECK(stopped(ran(infinite), "i") == 0.01);
-  // x' = 1000 x passes the largest number at 0.71 s: a solver with steps of its own gives up there, and says the same
+  CHECK(stateless(ran(infinite), "g") == 0.01);
+  // x' = 1000 x passes the largest number at 0.71 s: what the gain gives goes first, and a solver with steps of its
+  // own gives up there and says the same. RK45's own sum of stages can pass it first: then the state is what went.
   const json runaway = {{"nodes", {node("i", "integrator", {{"initial", 1}}), node("g", "gain", {{"k", 1000}})}},
                         {"edges", {edge("i", "y", "g", "u"), edge("g", "y", "i", "u")}}};
   for (const char* solver : {"euler", "rk4", "rk45", "cvode", "ida"}) {
     INFO(solver);
-    const double t = stopped(ran(runaway, solver, 5), "i");
+    const Ran r = ran(runaway, solver, 5);
+    const double t =
+        std::string(solver) == "rk45" && r.errors.starts_with("i: ") ? stopped(r, "i", true) : stateless(r, "g");
     CHECK(t > 0.5);
     CHECK(t < 4);
   }
+  // a loop all past every number ends where it began: x' = x from 1e308 passes it in one step of a second
+  const json lost = {{"nodes", {node("i", "integrator", {{"initial", 1e308}}), node("g", "gain")}},
+                     {"edges", {edge("i", "y", "g", "u"), edge("g", "y", "i", "u")}}};
+  CHECK(stopped(ran(lost, "rk4", 5, catalog(), 1.0), "i") == 1);
   // a signal may be what it likes, and a state that steps itself in samples is not the solver's
   const json signal = {{"nodes",
                         {node("big", "constant", {{"value", 1e308}}), node("g", "gain", {{"k", 10}}),
@@ -523,11 +549,60 @@ TEST_CASE("a state that grows past every number ends the run, which says whose i
   const core::Station station{
       .engine = "test", .catalog = &catalog(), .run = {.dt = 0.05, .duration = 60, .real_time = false}};
   std::string said;
-  core::SteppedRun run("r", derivative, json{{"objects", json::array()}}, station, [&](const json& m) {
+  core::SteppedRun run("r", kDerivativeOfRamp, json{{"objects", json::array()}}, station, [&](const json& m) {
     if (m.at("type") == "log" && m.value("level", "") == "error") said += m.value("msg", "");
   });
   while (run.step()) {
   }
   CHECK(run.status() == "failed");
   CHECK(said == "simplicial.msg.not-finite");
+}
+
+TEST_CASE("a block that steps itself says the time an integrated one does") {
+  // a list's block steps itself, on whichever solver
+  const json pole = {{"num", "1"}, {"den", "1 -1000"}};
+  const json fast = {
+      {"nodes", {node("l", "range", {{"start", 1}, {"stop", 1}, {"count", 1}}), node("g", "transfer_fn", pole)}},
+      {"edges", {edge("l", "y", "g", "u")}}};
+  const json integrated = {{"nodes", {node("one", "constant"), node("g", "transfer_fn", pole)}},
+                           {"edges", {edge("one", "y", "g", "u")}}};
+  CHECK(stopped(ran(fast, "rk4", 5), "g") == stopped(ran(integrated, "rk4", 5), "g"));
+  for (const char* solver : {"rk45", "cvode", "ida"}) {
+    INFO(solver);
+    CHECK(stopped(ran(fast, solver, 5), "g", true) < 4);
+    CHECK(stopped(ran(integrated, solver, 5), "g", true) < 4);
+  }
+}
+
+TEST_CASE("a limit holds the state of what is fed an infinite number, and that run goes on") {
+  const json limited = {
+      {"nodes",
+       {node("big", "constant", {{"value", 1e308}}), node("g", "gain", {{"k", 10}}),
+        node("i", "integrator", {{"limit", true}, {"lower", -1}, {"upper", 1}}), node("y", "scope", {{"inputs", 1}})}},
+      {"edges", {edge("big", "y", "g", "u"), edge("g", "y", "i", "u"), edge("i", "y", "y", "a")}}};
+  for (const char* solver : {"euler", "rk4"}) {
+    const Ran held = ran(limited, solver);
+    INFO(solver << " " << held.errors);
+    REQUIRE(held.status == "done");
+    CHECK(held.seen.at("y").back() == 1);
+  }
+}
+
+TEST_CASE("a solver with steps of its own says when what it gave up on is no number at all") {
+  // a tank x' = -sqrt(x) that runs empty
+  const json tank = {{"nodes",
+                      {node("x", "integrator", {{"initial", 1}}), node("half", "constant", {{"value", 0.5}}),
+                       node("root", "arithmetic", {{"op", "^"}}), node("out", "gain", {{"k", -1}})}},
+                     {"edges",
+                      {edge("x", "y", "root", "a"), edge("half", "y", "root", "b"), edge("root", "y", "out", "u"),
+                       edge("out", "y", "x", "u")}}};
+  for (const char* solver : {"rk45", "cvode", "ida"}) {
+    INFO(solver);
+    const Ran empty = ran(tank, solver, 5);
+    CHECK(empty.said == "simplicial.msg.not-a-number");
+    const double t = stopped_line(empty, "root", "it gave a value that isn't a number",
+                                  " Look at what it computes there, as a root of a negative number.");
+    CHECK(t > 1.5);
+    CHECK(t < 3);
+  }
 }

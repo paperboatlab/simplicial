@@ -60,6 +60,19 @@ test("a run stopped on a state past every number says which block, when and what
       [["run", "d is no longer finite", "The run stopped at 13.65 s.", "failed", "simplicial.msg.not-finite"]],
     );
   }
+  // a solver with steps of its own that gives up on a value that is no number, said in its own words
+  const nan = reduce(started, {
+    type: "log",
+    level: "error",
+    node: "root",
+    msg: "simplicial.msg.not-a-number",
+    text: "root: it gave a value that isn't a number: the run stopped at 2 s. Look at what it computes there.",
+  });
+  const gave = news(started, reduce(nan, { type: "run.finished", run: "r3", status: "failed" }));
+  assert.deepEqual(
+    gave.map((n) => [n.about, n.title, n.detail, n.msg]),
+    [["run", "root gave a value that isn't a number", "The run stopped at 2 s.", "simplicial.msg.not-a-number"]],
+  );
 });
 
 test("a run lost with the station fails as well; a saved failed run opened does not", () => {
