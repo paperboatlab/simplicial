@@ -943,22 +943,13 @@ struct RunResults::State {
     if (flows.empty()) throw std::runtime_error("the flow is not saved, so it has no folder");
     const fs::path target = (flows / given).lexically_normal();  // an absolute `file` replaces the folder
     const bool shared = std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr;
-    fs::path root = hubs::hub_or_folder(flows);
-    if (shared) {
-      const std::string told = env("PAPERBOAT_STATION_ROOT");
-      root = told.empty() ? fs::current_path() : fs::path(told);
-    }
+    const fs::path root = shared ? web::shared_folder() : hubs::hub_or_folder(flows);
     const fs::path base = fs::canonical(root);
     const fs::path inside = fs::weakly_canonical(target).lexically_relative(base);
     if (inside.empty() || inside == "." || *inside.begin() == "..")
       throw std::runtime_error(shared ? "it is outside the shared folder" : "it is outside the hub");
     if (examples::inside(target)) throw std::runtime_error("the examples are read-only");
-    if (shared) {
-      fs::path named = target.lexically_relative(root);  // as written, so a link on the way is seen
-      if (named.empty() || *named.begin() == "..") named = inside;
-      if (!web::guest_path_allowed(base, named.generic_string(), true))
-        throw std::runtime_error("a shared hub does not save there");
-    }
+    if (shared && !web::guest_file_allowed(root, target)) throw std::runtime_error("a shared hub does not save there");
     if (!shared) return target;
     files::no_links_in(base);  // it is written beneath the shared folder, to the place that was checked
     return base / inside;

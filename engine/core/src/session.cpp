@@ -28,8 +28,10 @@
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/series_file.hpp"
 #include "mesh_files.hpp"
+#include "web/page_server.hpp"
 
 #include <paperboat/toolkit/installer.hpp>
+#include <paperboat/toolkit/output.hpp>
 #include <paperboat/toolkit/platform.hpp>
 #include <paperboat/toolkit/variables.hpp>
 #include <paperboat/toolkit/wasm_plugin.hpp>
@@ -127,6 +129,11 @@ bool shared_station() { return std::getenv("PAPERBOAT_STATION_TOKEN") != nullptr
 std::filesystem::path shared_hub() {
   std::error_code ec;
   return shared_station() ? std::filesystem::current_path(ec) : std::filesystem::path();
+}
+// What a block's output_file asks on a shared station: it writes only where the hub's people may save.
+void save_as_guests_do(const std::filesystem::path& file) {
+  if (!web::guest_file_allowed(web::shared_folder(), file))
+    throw std::runtime_error("a shared hub does not save there; choose another folder of the hub");
 }
 // What this shared station's people may be told the host has. Asked for by the first who needs it, and again when a
 // package came or went (`again`); nobody waits for that one.
@@ -909,6 +916,8 @@ void Session::State::Messages::graph_run(const json& msg) try {
     if (opened) reads.emplace(*opened);
     std::optional<HubOnly> inside;  // a shared hub's run takes its files from the hub alone
     if (!s.hub.empty()) inside.emplace(s.hub);
+    std::optional<toolkit::OutputRule> writes;  // and its blocks write only where the hub's people may save
+    if (shared_station()) writes.emplace(save_as_guests_do);
     bool results_said = false;
     auto emit = [&s, number, &record, &results, &results_said, &others, &flow, &by, &finish](const json& m) {
       // a block set variables (#166): later runs of this flow start from them
@@ -1327,6 +1336,8 @@ void Session::on_message(const std::string& text) try {
   }
   std::optional<HubOnly> inside;  // what a message has made or checked here, too
   if (!state_->hub.empty()) inside.emplace(state_->hub);
+  std::optional<toolkit::OutputRule> writes;
+  if (shared_station()) writes.emplace(save_as_guests_do);
   (State::Messages{*state_}.*message.handle)(msg);
 } catch (const std::exception& err) {
   state_->log(say("simplicial.msg.bad-message", {{"why", err.what()}}));

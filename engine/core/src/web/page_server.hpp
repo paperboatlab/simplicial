@@ -35,6 +35,11 @@ fs::path opened_root();
 bool guest_path_allowed(const fs::path& root, const std::string& rel, bool write);
 // Whether the file or folder `at` is a hub or holds one, or a folder that can't be looked into. A link holds nothing.
 bool holds_hub(const fs::path& at);
+// The folder a shared hub's station shares: PAPERBOAT_STATION_ROOT, else the one it was started in.
+fs::path shared_folder();
+// Whether a shared station may write `file`, a block's or a run's: where a guest may save in `root`, both by the name as
+// written and where its links lead.
+bool guest_file_allowed(const fs::path& root, const fs::path& file);
 // Whether a guest may take `rel` away, with all that is in it: where they may write, and no folder that holds a package or
 // a hub.
 bool guest_move_allowed(const fs::path& root, const std::string& rel);
