@@ -304,6 +304,8 @@ Server::~Server() { stop(); }
 const std::string& Server::engine() const { return state_->station.engine; }
 
 std::string Server::start() {
+  // no command keeps the port taken: not one started with every open descriptor, nor one that it starts
+  state_->server.setCloseOnExec();
   if (auto [ok, error] = state_->server.listen(); !ok) return error;
   state_->server.start();
 

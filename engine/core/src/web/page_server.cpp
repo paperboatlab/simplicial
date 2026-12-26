@@ -302,6 +302,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     }
     return respond(200, content_type(file), text);
   }));
+  server.setCloseOnExec();  // no command keeps the port taken (serve.cpp)
   if (auto [ok, error] = server.listen(); !ok) {
     std::cerr << "error: cannot serve the web app on port " << port << ": " << error << '\n';
     return 1;
