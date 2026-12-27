@@ -8,7 +8,10 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
    Variables are one surface; the pages sit in the bay between them */
 .win { height: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: var(--bar-height) minmax(0, 1fr); padding: 0 0 var(--gutter); }
 .frame .page-rail { background: none; border-color: transparent; }
-.win > .splash-stage { grid-column: 1 / -1; }
+/* the splash and what can be done under it, one column in the middle: a long reason pushes the keys down, never
+   under one another */
+.win > .splash-col { grid-column: 1 / -1; display: grid; align-content: safe center; justify-items: center; min-height: 0; overflow: auto; }
+.splash-col > .splash-stage { height: auto; }
 /* the bar is the kit's (.win > .bar): the lockup, the menus, the open file centred, the right end */
 .bar { grid-column: 1 / -1; }
 .bar .menubar { margin-left: var(--space-2); }
@@ -325,7 +328,7 @@ input.port-pill-name:focus { outline: 2px solid var(--focus); }
 .fit code { font: var(--size-xs) var(--font-mono); color: var(--text); }
 .fit small { grid-column: 1; font-size: var(--size-2xs); color: var(--text-muted); }
 .fit > :last-child { grid-row: 1 / 3; grid-column: 2; }
-.splash-more { position: fixed; left: 50%; top: calc(50% + 120px); transform: translateX(-50%); z-index: 5; }
+.splash-more { margin-top: var(--space-3); }
 .splash-stage:has(~ .splash-waits) .splash-say { color: var(--text); }  /* a station that waits is no failure */
 
 /* the one file workflow: the station page in the bay's card while no file is open; the Flow's head names the file (no

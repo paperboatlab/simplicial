@@ -75,6 +75,60 @@ test("a slow station start shows Podman and runtime phases, then clears on failu
   }
 });
 
+test("a station that didn't start: the way on without it lies under Retry and Show log, not on them", async () => {
+  const tmp = tempDir("station-failed-layout");
+  const folder = path.join(tmp, "project");
+  const runtime = path.join(tmp, "runtime");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(runtime);
+  fs.writeFileSync(path.join(folder, "a.psf"), "{}");
+  const env = testEnv(tmp, { PAPERBOAT_RUNTIME_DIR: runtime });
+  const app = await startApp(tmp, { folder, env, station: false });
+  try {
+    await app.page.cmd("Emulation.setDeviceMetricsOverride", {
+      width: 900,
+      height: 705,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const error = "cannot listen on the port: SocketServer::listen() error calling bind at address 127.0.0.1 : ";
+    const now = Date.now();
+    fs.writeFileSync(
+      path.join(runtime, `starting-${process.pid}.json`),
+      JSON.stringify({
+        name: "station-start-fixture",
+        dir: folder,
+        port: app.station,
+        pid: process.pid,
+        state: "failed",
+        stage: "starting",
+        started_at_ms: now,
+        updated_at_ms: now,
+        error: `${error}Address already in use`,
+      }),
+    );
+    const url = new URL(app.url());
+    url.searchParams.set("open", ":a.psf");
+    url.searchParams.set("start", JSON.stringify({ folder, path: "." }));
+    await app.page.run(`location.href = ${JSON.stringify(url.href)}`);
+    await app.page.until(
+      "the failure and its keys",
+      `[...document.querySelectorAll(".splash-stage .key, .splash-more .key")].length === 3`,
+    );
+    // whichever of the three keys another one lies over
+    const covered = await app.page.run(`(() => {
+      const keys = [...document.querySelectorAll(".splash-stage .key, .splash-more .key")];
+      const boxes = keys.map((k) => [k.textContent.trim(), k.getBoundingClientRect()]);
+      return boxes.filter(([name, a]) =>
+        boxes.some(([other, b]) => name !== other && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom),
+      ).map(([name]) => name);
+    })()`);
+    assert.deepEqual(covered, []);
+  } finally {
+    await app.stop();
+  }
+});
+
 test("Choose a station stays open, with the address typed so far, while the page asks for a station again", async () => {
   const tmp = tempDir("station-asks");
   const folder = path.join(tmp, "project");
