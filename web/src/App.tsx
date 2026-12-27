@@ -205,6 +205,7 @@ import {
   type Running,
   type Root,
   type HubEntry,
+  type Served,
 } from "./hubs.ts";
 import {
   apartNote,
@@ -501,11 +502,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       (r) => {
         setWs(r.workspace);
         setUserHome(r.home);
-        // an example's window (`paperboat example open`: its folder, no station named): the example is a station folder, and
-        // opens on it, as a window on a .psf opens on the flow's: its station running already, else started
-        const at = r.workspace?.kind === "folder" && r.workspace.example ? r.workspace.root : "";
-        if (BARE && at) void openExampleStation(at).then((ok) => ok || setPending(false));
-        else if (BARE) void stationOfFolder(r.workspace).then((at) => at === "goes" || setPending(false));
+        if (BARE) void openBare(r.workspace).then((goes) => goes || setPending(false));
       },
       () => {
         setWs((w) => w ?? null); // no answer: as with none open
@@ -742,7 +739,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     notes.show(failure(id, err, params));
   };
   // the window on another station, or on its flow without one (stationSwitch.ts)
-  const { switchTo, openExampleStation, openFolderStation, without, afresh } = stationSwitch(failed, beginOpeningFlow);
+  const { switchTo, openExampleFlow, openExampleStation, openFolderStation, without, afresh } = stationSwitch(
+    failed,
+    beginOpeningFlow,
+  );
   /** The folder or hub just opened, when it is itself a station: the window goes to it, or says that it waits. */
   const stationOfFolder = async (opened: Workspace | null): Promise<"goes" | "waits" | undefined> => {
     const root = rootOf(opened);
@@ -761,6 +761,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       });
     });
     return goes ? "goes" : waits ? "waits" : undefined;
+  };
+  /** A window with no station or flow named (`paperboat app open`, `example open`, `example copy --open`). An example, or
+   *  a copy of one, opens its flow; an example that is a station, or a folder that is one, goes to that station: an
+   *  example's running already, else started, as a window on a .psf does with the flow's. True when the window goes. */
+  const openBare = async (opened: Served["workspace"]): Promise<boolean> => {
+    if (opened?.kind === "folder") {
+      if (await openExampleFlow(opened.root)) return true;
+      if (opened.example) return openExampleStation(opened.root);
+    }
+    return (await stationOfFolder(opened)) === "goes";
   };
   // the examples, and opening one: one of a package you don't have offered first, with the package to install
   const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, exampleOfferAdapter, offerKey } =

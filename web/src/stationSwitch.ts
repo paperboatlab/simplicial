@@ -1,6 +1,6 @@
 // The window on another station: the page loads itself again on it (started first when it isn't running), the flow to
-// open on it in the address (stationLink.ts's toSearch); an example's window on its folder's station; a flow opened
-// without a station.
+// open on it in the address (stationLink.ts's toSearch); an example's window on its flow, or on its folder's station; a
+// flow opened without a station.
 import { baseName, reloadAt } from "@paperboatlab/ui/workspace";
 import {
   APP_BASE,
@@ -8,6 +8,7 @@ import {
   findStation,
   listedAt,
   listHub,
+  readPreview,
   rootOf,
   startStation,
   type OpenedFile,
@@ -16,7 +17,7 @@ import {
   type Which,
 } from "./hubs.ts";
 import type { MessageId, Values } from "./messages.ts";
-import { startOf, toSearch } from "./stationLink.ts";
+import { exampleFlow, startOf, toSearch } from "./stationLink.ts";
 import type { Waiting } from "./stationRouting.ts";
 import { keepWhy } from "./waits.ts";
 
@@ -151,5 +152,25 @@ export function stationSwitch(
   const without = (at: OpenedFile, leaving?: () => void) => reopen(at, true, leaving);
   /** Open the flow as a new window does, on its own station: from a window that has none. */
   const afresh = (at: OpenedFile, leaving?: () => void) => reopen(at, false, leaving);
-  return { switchTo, openExampleStation, openFolderStation, without, afresh };
+  /** A window on an example's folder `at`, or on a copy of it (its example.toml at the top). One that is no station
+   *  itself opens its flow as a new window does, on the station the flow names: the scratchpad, or a package beside it.
+   *  True when the window goes. */
+  const openExampleFlow = async (at: string): Promise<boolean> => {
+    const root = { folder: at };
+    const rows = await listHub(root).catch(() => []);
+    const has = (path: string) => rows.some((r) => r.path === path);
+    if (!has("example.toml") || has("station.toml")) return false;
+    const manifest = await readPreview(root, "example.toml", AbortSignal.timeout(10_000)).then(
+      (r) => r.text(),
+      () => "",
+    );
+    const path = exampleFlow(
+      rows.map((r) => r.path),
+      manifest,
+    );
+    if (!path) return false;
+    afresh({ ...root, path });
+    return true;
+  };
+  return { switchTo, openExampleFlow, openExampleStation, openFolderStation, without, afresh };
 }
