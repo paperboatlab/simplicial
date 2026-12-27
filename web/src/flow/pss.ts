@@ -101,17 +101,6 @@ export function exposeAs(params: Variables, v: Variable): Variables {
   return params.some((p) => p.name === v.name) ? params : [...params, asParam(v)];
 }
 
-/** `flow` with every use of `name` replaced by its value `value` (the file no longer refers to it). */
-export function inlineAs(flow: Graph, name: string, value: number | boolean | string): Graph {
-  const fix = (ps: Record<string, ParamValue> | undefined) =>
-    ps && Object.fromEntries(Object.entries(ps).map(([k, p]) => [k, inlineRef(p, name, value)]));
-  return {
-    ...flow,
-    nodes: flow.nodes.map((n) => (n.params ? { ...n, params: fix(n.params) } : n)),
-    ...(flow.groups ? { groups: flow.groups.map((g) => (g.values ? { ...g, values: fix(g.values) } : g)) } : {}),
-  };
-}
-
 /** `params` with every formula default's use of `name` replaced by its value `value`. */
 export function inlineDefault(params: Variables, name: string, value: number | boolean | string): Variables {
   return params.map((p) => {
