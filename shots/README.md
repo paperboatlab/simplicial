@@ -23,6 +23,7 @@ inhome simplicial stop 51350
 
 `<id>` by scene: the example the scene's address names, except:
 
+- `examples-pendulum`: the packed station of `ctl-05-pendulum`, `pendulum.pst`; its flow is not run before the picture.
 - `examples-airfoil`: a copy of `07-airfoil-cfd-python` with `alpha`'s `value` set to 14.0 in `descriptor.toml`, and
   numpy added (`paperboat package add python numpy`).
 - `python-julia-api-card`: the water station in Python from the start files.
@@ -34,7 +35,7 @@ inhome simplicial stop 51350
 `install-toolkits-window` needs the toolkit `optimization` installed in the copy, and no other toolkit.
 
 The scenes in `ctl/`, `tune-motor` and `tune-tank` copy their flows from the control examples, `$PBD/ex/ctl-…`, and need
-the toolkit `control`. The flows run on the scratchpad, without a station of their own.
+the toolkit `control`. All but the pendulum's run on the scratchpad, without a station of their own.
 
 ## Scenes
 
@@ -59,6 +60,7 @@ The names are without `simplicial-`. Folders are beside this file; the pages are
 | examples-motor-position | `ctl/motor-position` | tutorials/index.md |  |
 | examples-motor-speed | `ctl/motor-speed` | tutorials/index.md |  |
 | examples-pantograph | `panto/flows` | tutorials/index.md |  |
+| examples-pendulum | `ctl/pendulum` | tutorials/index.md | station by hand (below) |
 | examples-robot | `py/flows` | tutorials/index.md | station by hand (below) |
 | examples-rover-lander | `py/flows` | tutorials/index.md | station by hand (below) |
 | examples-smart-thermostat | `py/flows` | tutorials/index.md | station by hand (below) |

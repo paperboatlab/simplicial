@@ -1,0 +1,37 @@
+version = 1
+app = "simplicial"
+name = "simplicial-examples-pendulum"
+size = [1500, 900]
+
+[shots]
+query = "?station=ws://localhost:51350&open={folder}/1-state-feedback.psf"
+
+[shots.crop]
+on = { css = "#cropbox" }
+pad = 0
+
+[open]
+launch = "simplicial"
+folder = "ctl/pendulum"
+wait = { css = ".react-flow__node", nth = 1 }
+
+[[step]]
+sleep = 6
+
+[[step]]
+click = { label = "Station", nth = 1 }
+
+[[step]]
+sleep = 4
+
+[[step]]
+eval = "(()=>{const c=[...document.querySelectorAll('[data-help=\"simplicial.panel.station\"] canvas')].sort((a,b)=>b.clientWidth-a.clientWidth)[0],r=c.getBoundingClientRect();for(let i=0;i<9;i++)c.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-120,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));})()"
+
+[[step]]
+sleep = 3
+
+[[step]]
+eval = "(()=>{const c=[...document.querySelectorAll('[data-help=\"simplicial.panel.station\"] canvas')].sort((a,b)=>b.clientWidth-a.clientWidth)[0],r=c.getBoundingClientRect();const d=document.createElement('div');d.id='cropbox';d.style.cssText=`position:fixed;pointer-events:none;left:${r.left+r.width/2-400}px;top:${r.top+r.height/2-250}px;width:800px;height:500px`;document.body.appendChild(d);})()"
+
+[[step]]
+sleep = 1

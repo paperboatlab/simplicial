@@ -47,18 +47,11 @@ Five examples each show a method of control. They need the toolkit `control`, wh
 
 A control example has its flows as files. When the window asks for a station, choose **scratchpad**, and open a flow from the list of files, {kbd}`Ctrl Shift E`.
 
-> [!note] Picture: simplicial-examples-pendulum
-> **Place:** table *Control examples*, column 2, the second row of pictures, above **Control 05**.
-> **Shows:** the result of the example.
-> **State:** a copy of `ctl-05-pendulum`, `1-state-feedback.psf` open, not run.
-> **Crop:** the 3D view of the Station page, 16:10.
-> **Alt:** A cart on a rail with a pendulum standing on it, in 3D.
-
 | ![A plot of a motor's speed that reaches 1 with a small overshoot and dips when the load comes.](../shots/simplicial-examples-motor-speed-light.webp) | ![A plot of a motor's position that reaches its target without overshoot and hardly moves when the load comes.](../shots/simplicial-examples-motor-position-light.webp) | ![A plot of a tank's level that goes up and down between 0.9 and 1.1 m.](../shots/simplicial-examples-tank-level-light.webp) |
 | --- | --- | --- |
 | **Control 01 Motor Speed** | **Control 02 Motor Position** | **Control 03 Tank Level** |
 | A PI holds the speed of a DC motor, with the gains that [[guides/run/tune-a-pid\|Tune]] finds. A Lead-lag feeds the load forward. | The position of the same motor, under one PID and then under two loops, one inside the other. | A tank's level held by a valve that is only open or shut, and then by a PI. |
-| ![A plot of a temperature that swings widely around its set point.](../shots/simplicial-examples-heater-dead-time-light.webp) |  |  |
+| ![A plot of a temperature that swings widely around its set point.](../shots/simplicial-examples-heater-dead-time-light.webp) | ![A cart on a rail with a pendulum standing on it, in 3D.](../shots/simplicial-examples-pendulum-light.webp) |  |
 | **Control 04 Heater with a Dead Time** | **Control 05 Pendulum on a Cart** | |
 | A sensor far down a pipe: a PI alone never settles, and a Smith predictor does. | A pendulum held upright by state feedback, designed in [Julix](pb:julix/index), and then with a Kalman filter. |  |
 
