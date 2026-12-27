@@ -12,6 +12,7 @@ import { asMatrices } from "./replaced.ts";
 import { type FlowNode, type Wire, withoutLooseWires, wireEnd, withSizes } from "./flowModel.ts";
 import {
   applyEdit,
+  carry,
   expandGraph,
   canonical,
   type Edit,
@@ -126,6 +127,11 @@ class GraphSession extends DocumentSession<LiveDocument, Edit> {
 
   get hasUnconfirmedEdits() {
     return this.live.unconfirmed.length > 0;
+  }
+
+  /** Our own steps the server hasn't confirmed, as they stand over the others'. */
+  get steps() {
+    return this.live.unconfirmed.map((x) => x.change);
   }
 }
 
@@ -269,7 +275,9 @@ function start(o: Options, original: StationFlow, render: () => void, calls: Cal
       }
       if (moving) return { status: 503, body: null };
       if (answer.status === 503 && typeof answer.body?.shared === "boolean") {
-        if (alive && route !== "leave") {
+        // (a block being dragged is put down first: where it lands is one of the words that go along)
+        if (alive && route !== "leave" && dragging()) await new Promise<void>((done) => afterDrag.push(done));
+        if (alive && route !== "leave" && !moving) {
           moving = true;
           render();
           calls.elsewhere(answer.body.shared);
@@ -447,21 +455,33 @@ function start(o: Options, original: StationFlow, render: () => void, calls: Cal
     },
     shared: atShare,
     reject,
-    /** The file as it is on `disk`, with what this window has on top of it: the words the session hadn't confirmed, and
-     *  with `settings` also the run settings and overrides of `view`. Throws when the two can't be put together. */
-    carried(disk: StationFlow, view: StationFlow, settings: boolean): StationFlow {
-      const words = session.state,
-        base = session.confirmedDocument,
-        theirs = shared(disk);
-      // (the file has them already when only the answer was lost)
-      const merged =
-        same(base, words) || same(theirs, words)
-          ? theirs
-          : applyEdit({ before: base, after: words }, theirs, false, known);
-      const doc = documentOf(disk, merged);
-      if (!settings) return doc;
+    /** What the window goes on from, and what it shows, when it leaves this live flow: the steps the server hadn't
+     *  confirmed go on the file as it is on `disk`. A file that can't be read (it is in the trash, say), or can't take
+     *  them, is taken as the window last had it confirmed: its words stay, and a Save finds out what the file is by then.
+     *  With `settings` also the run settings and overrides of `view`. */
+    carried(
+      disk: StationFlow | undefined,
+      view: StationFlow,
+      settings: boolean,
+    ): { base: StationFlow; doc: StationFlow } {
+      let base = disk,
+        merged: LiveDocument | undefined;
+      if (disk)
+        try {
+          const theirs = shared(disk);
+          merged = same(theirs, session.state) ? theirs : carry(session.steps, theirs, known);
+          check(merged.flow);
+        } catch {
+          merged = undefined;
+        }
+      if (!base || !merged) {
+        base = documentOf(baseline, session.confirmedDocument);
+        merged = session.state;
+      }
+      const doc = documentOf(base, merged);
+      if (!settings) return { base, doc };
       const overrides = { ...view.overrides, variables: merged.variableOverrides };
-      return { ...doc, run: view.run, overrides };
+      return { base, doc: { ...doc, run: view.run, overrides } };
     },
     settings,
     history,
@@ -634,7 +654,8 @@ export function useLiveFlow(o: Options) {
     live,
     join,
     dirty: live?.dirty || !!otherChanges,
-    carried: (disk: StationFlow, view: StationFlow) => live!.carried(disk, view, !!otherChanges),
+    /** This flow's live session, to leave it by: its file, and what goes along (`carried`). */
+    carried: (disk: StationFlow | undefined, view: StationFlow) => live!.carried(disk, view, !!otherChanges),
     /** The window goes on without this live flow, and keeps no draft of it: it has its words. */
     leave() {
       live?.discard();

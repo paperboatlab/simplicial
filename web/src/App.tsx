@@ -147,7 +147,7 @@ import { resolveMasks } from "./flow/pss.ts";
 import { isPid, type Took, unseenIn } from "./flow/tune.ts";
 import { TuneWindow } from "./flow/TuneWindow.tsx";
 import { MAKE_LABEL, MAKE_WHY } from "./make.ts";
-import { collapseLinks } from "./flow/pssLinks.ts";
+import { collapseLinks, resolveLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
 import { fileItems, NO_STATION, PAGES, PANES, registry, RUNNING, type Page, type Pane } from "./menus.ts";
@@ -184,6 +184,8 @@ import {
   openApps,
   packagePlan,
   paperboatList,
+  postPresence,
+  pssFiles,
   readFlow,
   rootOf,
   sameRoot,
@@ -263,7 +265,7 @@ import { folderOf } from "@paperboatlab/ui/hub";
 import { useSharedHub, HubPeople } from "@paperboatlab/ui/workspace";
 import { DocsWindow } from "@paperboatlab/ui/reader";
 import { People } from "./People.tsx";
-import { useHubPresence, filePeopleMap } from "./presence.ts";
+import { useHubPresence, filePeopleMap, WINDOW_ID } from "./presence.ts";
 import { useHubFiles } from "./hubFiles.tsx";
 import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
 import { stationSwitch } from "./stationSwitch.ts";
@@ -641,8 +643,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // a guest's window always works in the live flow, and the host's while the hub is shared
   const autoJoin = !!((GUEST || atShare) && original && file?.hub && file.hub === ws?.hub && !example && !WITHOUT);
   // A share of the hub started or ended while the flow was live (the host's window): it goes on from the file, which has
-  // every step that was confirmed, and what the window has on top of it is its unsaved changes.
-  const [carry, setCarry] = useState<{ at: OpenedFile; disk: StationFlow; doc: StationFlow }>();
+  // every step that was confirmed, and what the window has on top of it is its unsaved changes. `base`: what it goes on
+  // from, as a file has it; `doc`: what it shows over that, when the two aren't the same.
+  const [carry, setCarry] = useState<{ at: OpenedFile; base: StationFlow; doc?: StationFlow }>();
   const fileNow = useRef(file);
   fileNow.current = file;
   const viewNow = useRef<StationFlow>(undefined);
@@ -675,25 +678,51 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   });
   const { live: liveFlow } = sharing;
   const carryOn = async (now: boolean) => {
-    const at = file,
-      root = rootOf(at);
-    if (!at || !root || !liveFlow) return;
+    const mine = liveFlow,
+      root = rootOf(file);
+    if (!mine || !root) return;
     // what is being typed is taken as its field is left, before the field is locked
     (document.activeElement as HTMLElement | null)?.blur();
+    const read = (path: string) =>
+      readFlow(root, path).then(
+        (f) => (f.paperboat === 1 ? f : undefined),
+        () => undefined,
+      );
+    let from: OpenedFile, at: OpenedFile, disk: StationFlow | undefined;
+    do {
+      from = at = mine.file;
+      disk = await read(at.path);
+      // renamed or moved before this window heard of it
+      const to =
+        !disk && at.hub
+          ? (await postPresence(at.hub, { window: WINDOW_ID, flow: at.path }).catch(() => null))?.away?.moved
+          : undefined;
+      if (to && (disk = await read(to))) at = { ...at, path: to };
+    } while (mine.file !== from); // (renamed while it was read)
+    if (fileNow.current !== from) return; // another flow has been opened meanwhile
     try {
-      const disk = await readFlow(root, at.path);
-      if (fileNow.current !== at) return; // another flow has been opened meanwhile
-      if (disk.paperboat !== 1) throw new Error("The file changed. Open it again.");
-      const doc = sharing.carried(disk, viewNow.current!);
+      const { base, doc } = sharing.carried(disk, viewNow.current!);
+      // a flow file has the links of its subsystems; the canvas has their blocks, as when a flow is opened
+      const placed = async (f: StationFlow) => ({
+        ...f,
+        flow: (await resolveLinks(f.flow, at.path, pssFiles(root)).catch(() => ({ graph: f.flow }))).graph,
+      });
+      const shown = await placed(base);
+      const over = canonical(doc) === canonical(base) ? undefined : await placed(doc);
+      if (fileNow.current !== from) return;
       sharing.leave();
       setAtShare(now);
-      load(disk, at);
-      read.current = disk;
-      setOriginal(disk);
+      if (at !== from) keys.current.saved(state.flow, at);
+      load(shown, at);
+      read.current = base;
+      setOriginal(base);
       project.opened();
-      setCarry({ at, disk, doc });
+      setCarry({ at, base, doc: over });
     } catch (e) {
-      liveFlow.reject(e);
+      // the canvas stays as it is, for the window to work on
+      sharing.leave();
+      setAtShare(now);
+      failed("simplicial.msg.not-opened", e, { name: baseName(at.path) });
     }
   };
   const lock =
@@ -777,10 +806,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (carry) {
       if (carry.at === file && !localProject.canJoin()) return; // first the file as it is, taken as saved
       setCarry(undefined);
-      if (carry.at !== file || canonical(carry.doc) === canonical(carry.disk)) return;
+      if (carry.at !== file || !carry.doc) return;
       load(carry.doc, file);
-      setOriginal(carry.disk);
-    } else if (autoJoin && !liveFlow && !editReason && localProject.canJoin()) sharing.join();
+      // (a Save goes over that file and no other)
+      read.current = carry.base;
+      setOriginal(carry.base);
+    } else if (autoJoin && !away && !liveFlow && !editReason && localProject.canJoin()) sharing.join();
   });
   const { history } = project;
   /** The flow is saved: the browser's old Board layout it took, if any, has found its home. */

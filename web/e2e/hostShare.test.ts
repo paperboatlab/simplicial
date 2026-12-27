@@ -25,7 +25,7 @@ import {
   waitFor,
   waitForServer,
 } from "./harness.ts";
-import { button, live, move, node, setValue, taken } from "./liveFixture.ts";
+import { button, handle, live, move, node, setValue, subsystem, taken, wires } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
 /** The Paperboat source the engine was built from: the checkout the configure was told to take, or the pinned one. */
@@ -241,6 +241,55 @@ async function addBlock(p: Page) {
   await waitFor("the new block", async () => (await blocks(p).count()) === before + 1);
 }
 
+const drop = async (p: Page, id: string) => {
+  await node(p, id).locator(".plate").click();
+  await p.keyboard.press("Delete");
+};
+/** Where a block is on the canvas, in the flow's own measure. */
+const place = (p: Page, id: string) =>
+  node(p, id).evaluate((n) => {
+    const at = new DOMMatrix(getComputedStyle(n).transform);
+    return [Math.round(at.e), Math.round(at.f)];
+  });
+/** As the host renames a file in Malachite: the file, and the hub's log of it. */
+function renameFlow(root: string, to: string) {
+  fs.renameSync(path.join(root, "flow.psf"), path.join(root, to));
+  const event = { time: new Date().toISOString(), actor: "Host", action: "file.moved", target: to };
+  const log = path.join(root, ".paperboat/log/host", `${event.time.slice(0, 7)}.jsonl`);
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  fs.appendFileSync(log, `${JSON.stringify({ ...event, details: { from: "flow.psf" } })}\n`);
+}
+/** From now on the host page's live requests that `held` picks wait for `release()`. With `lost`, the first `steps` among
+ *  them reaches the share first, and its answer never reaches the page. */
+async function holding(p: Page, held: (route: string) => boolean, lost = false) {
+  let release!: () => void;
+  const released = new Promise<void>((done) => (release = done));
+  let first = lost;
+  await p.route("**/__paperboat/hub/live*", async (route) => {
+    const what = route.request().postDataJSON().route as string;
+    if (!held(what)) return route.continue();
+    if (first && what === "steps") {
+      first = false;
+      await route.fetch();
+      await released;
+      return route.abort().catch(() => {});
+    }
+    await released;
+    await route.continue().catch(() => {});
+  });
+  return release;
+}
+/** A shared hub with the host and two guests in its flow. */
+async function together(w: Awaited<ReturnType<typeof lab>>) {
+  const end = await w.share();
+  const host = await w.host();
+  const [ada, bo] = [await w.guest("Ada"), await w.guest("Bo")];
+  await Promise.all([host, ada, bo].map((p) => live(p, 3)));
+  return { end, host, ada, bo };
+}
+/** The host's window is on its own server again, and the canvas takes their hand. */
+const own = (p: Page) => button(p, "Edit live").waitFor();
+
 test("host and two guests draw in one flow at once: every window and the file end the same, with everybody's pointer", {
   skip,
   timeout: 120_000,
@@ -427,6 +476,156 @@ for (const [signal, how] of [
     await host.locator(".pg-flow .dirty").waitFor({ state: "detached" });
   });
 
+test("a share that ends over a change of a block a guest deleted keeps the block and its wire, unsaved", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const { end, host, ada } = await together(w);
+  const release = await holding(host, (route) => route === "steps");
+  await setValue(host, "a", "101");
+  await drop(ada, "a");
+  await waitFor("the block gone from the file", () => !w.disk().flow.nodes.some((n) => n.id === "a"));
+  await end("SIGTERM");
+  release();
+  await own(host);
+  await shows(host, "a", 101);
+  assert.equal(await wires(host).count(), 1);
+  await host.locator(".pg-flow .dirty").waitFor();
+  await type(host, "c", "303");
+  await host.keyboard.press(shortcut("s"));
+  await inFile(() => w.values(), { a: 101, b: 2, c: 303 });
+  assert.equal(w.disk().flow.edges.length, 1);
+});
+
+test("a share that ends over changes it had written already finds nothing to clash", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const { end, host, ada } = await together(w);
+  const release = await holding(host, () => true, true);
+  await addBlock(host); // written, and the answer lost
+  await drop(host, "c"); // never sent
+  await waitFor("the new block in the file", () => w.disk().flow.nodes.length === 5);
+  await setValue(ada, "b", "202");
+  await inFile(() => w.values(), { a: 1, b: 202, c: 3 });
+  await end("SIGTERM");
+  release();
+  await own(host);
+  await shows(host, "b", 202);
+  assert.equal(await blocks(host).count(), 4);
+  await host.locator(".pg-flow .dirty").waitFor();
+  assert.equal(await button(host, "Live conflict").count(), 0);
+  await host.keyboard.press(shortcut("s"));
+  await inFile(() => w.values(), { a: 1, b: 202 });
+  assert.equal(w.disk().flow.nodes.length, 4);
+});
+
+test("a share that ends while a block is dragged leaves it where it is put down", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const { end, host } = await together(w);
+  const release = await holding(host, (route) => route === "steps");
+  await setValue(host, "b", "102"); // on its way: its answer comes while the block is in the hand
+  const box = (await handle(host, "c").boundingBox())!;
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  const was = await place(host, "c");
+  await host.mouse.move(x, y);
+  await host.mouse.down();
+  await host.mouse.move(x + 60, y, { steps: 4 });
+  await end("SIGTERM");
+  release();
+  await host.waitForTimeout(2000);
+  await host.mouse.move(x + 200, y + 40, { steps: 4 });
+  const put = await place(host, "c");
+  assert.ok(put[0]! > was[0]!, "the block is still in the hand");
+  await host.mouse.up();
+  await own(host);
+  await shows(host, "b", 102);
+  assert.deepEqual(await place(host, "c"), put);
+  if (await host.locator(".pg-flow .dirty").count()) await host.keyboard.press(shortcut("s"));
+  await waitFor("the block's place in the file", () => {
+    const at = w.disk().flow.nodes.find((n) => n.id === "c")!.pos!;
+    return Math.abs(at[0] - put[0]!) <= 1 && Math.abs(at[1] - put[1]!) <= 1;
+  });
+  assert.equal(w.values().b, 102);
+});
+
+test("a share that ends with the open flow in the trash leaves the window on it, with Restore", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const { end, host, ada } = await together(w);
+  await setValue(host, "a", "101");
+  await inFile(() => w.values(), { a: 101, b: 2, c: 3 });
+  await ada.locator(".ws-well").click();
+  await ada.locator(".hub-fly .file-row").filter({ hasText: "flow.psf" }).focus();
+  await ada.keyboard.press("Delete");
+  await waitFor("the flow in the trash", () => !fs.existsSync(path.join(w.root, "flow.psf")));
+  const banner = host.getByText("Moved to the trash", { exact: true });
+  await banner.waitFor();
+  await end("SIGTERM");
+  await button(host, "Joining…").waitFor({ state: "detached" });
+  await button(host, "Live · saved").waitFor({ state: "detached" });
+  await type(host, "c", "303");
+  await banner.waitFor();
+  await host.getByRole("button", { name: "Restore", exact: true }).click();
+  await banner.waitFor({ state: "detached" });
+  await shows(host, "a", 101);
+  await host.keyboard.press(shortcut("s"));
+  await inFile(() => w.values(), { a: 101, b: 2, c: 303 });
+  await host.locator(".pg-flow .dirty").waitFor({ state: "detached" });
+});
+
+test("a share that ends right after a rename the window hasn't heard of leaves it on the renamed flow", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const { end, host } = await together(w);
+  await setValue(host, "a", "101");
+  await inFile(() => w.values(), { a: 101, b: 2, c: 3 });
+  // the host's page hears nothing while the flow is renamed and the share ends
+  let release!: () => void;
+  const released = new Promise<void>((done) => (release = done));
+  await host.route("**/__paperboat/hub/**", async (route) => {
+    await released;
+    await route.continue().catch(() => {});
+  });
+  renameFlow(w.root, "renamed.psf");
+  await end("SIGTERM");
+  release();
+  await own(host);
+  await waitFor("the new name", () => host.url().includes("renamed.psf"));
+  await type(host, "c", "303");
+  await host.keyboard.press(shortcut("s"));
+  await inFile(() => w.values("renamed.psf"), { a: 101, b: 2, c: 303 });
+  assert.equal(fs.existsSync(path.join(w.root, "flow.psf")), false, "no file came back under the old name");
+});
+
+test("a share that ends leaves a linked subsystem's blocks in place", { skip, timeout: 120_000 }, async (t) => {
+  const w = await lab(t);
+  fs.writeFileSync(path.join(w.root, "part.pss"), subsystem);
+  const group = {
+    id: "inner",
+    kind: "subsystem",
+    nodes: [],
+    pos: [320, 240],
+    source: { name: "part", path: "part.pss" },
+  };
+  fs.writeFileSync(path.join(w.root, "flow.psf"), JSON.stringify({ ...seed, flow: { ...seed.flow, groups: [group] } }));
+  const { end, host } = await together(w);
+  await end("SIGTERM");
+  await own(host);
+  await handle(host, "inner").dblclick();
+  await node(host, "inner/y").waitFor();
+});
+
 test("the host renames the open file: a guest's next word is in the renamed one", {
   skip,
   timeout: 120_000,
@@ -439,12 +638,7 @@ test("the host renames the open file: a guest's next word is in the renamed one"
   await setValue(host, "a", "101");
   await shows(ada, "a", 101);
   await shows(bo, "a", 101);
-  // as the host renames a file in Malachite: the file, and the hub's log of it
-  fs.renameSync(path.join(w.root, "flow.psf"), path.join(w.root, "renamed.psf"));
-  const event = { time: new Date().toISOString(), actor: "Host", action: "file.moved", target: "renamed.psf" };
-  const log = path.join(w.root, ".paperboat/log/host", `${event.time.slice(0, 7)}.jsonl`);
-  fs.mkdirSync(path.dirname(log), { recursive: true });
-  fs.appendFileSync(log, `${JSON.stringify({ ...event, details: { from: "flow.psf" } })}\n`);
+  renameFlow(w.root, "renamed.psf");
   await setValue(ada, "b", "202");
   await inFile(() => w.values("renamed.psf"), { a: 101, b: 202, c: 3 });
   assert.equal(fs.existsSync(path.join(w.root, "flow.psf")), false, "no file came back under the old name");

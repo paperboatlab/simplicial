@@ -1030,36 +1030,12 @@ ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& r
 
 }  // namespace
 
-ix::HttpResponsePtr hub_presence(const Ask& a) {
-  if (a.request->method != "POST" || !from_page(a.request)) return reply(403);
-  const auto hub = query(a.request->uri, "hub");
-  if (hub.empty() || !query(a.request->uri, "folder").empty()) return reply(403);
-  const auto request = json::parse(a.request->body, nullptr, false);
-  if (!request.is_object()) return reply(400);
-  const auto window = request.value("window", "");
-  if (window.empty() || window.size() > 128) return reply(400);
-  const auto action = request.value("action", "heartbeat");
-  const auto root = canonical_or_normal(a.root);
-  // while the hub is shared, the host is among its people, at the share
-  if (!a.gateway.active) {
-    {
-      std::lock_guard lock(workspace_lock);
-      if (!has_open(hub, root)) return reply(403);
-    }
-    if (const auto share = share_of(root, false)) {
-      auto answer = pass_to_share(*share, a.request);
-      if (answer->statusCode != 503) {
-        // the page joins the open flow there, when a guest may write it
-        const auto flow = request.value("flow", json());
-        json out = json::parse(answer->body, nullptr, false);
-        if (answer->statusCode != 200 || !out.is_object()) return answer;
-        out["shared"] = flow.is_string() && flow.get_ref<const std::string&>().ends_with(".psf") &&
-                        guest_path_allowed(root, flow.get<std::string>(), true);
-        return reply(200, out);
-      }
-    }
-  }
+namespace {
 
+// The windows of a hub as this server has them: who has what open, and where the file a window had open went.
+ix::HttpResponsePtr presence_here(const Ask& a, const json& request, const std::string& hub, const fs::path& root) {
+  const auto window = request.value("window", "");
+  const auto action = request.value("action", "heartbeat");
   std::scoped_lock lock(file_writer, workspace_lock);
   if (!has_open(hub, root)) return reply(403);
   expire();
@@ -1144,6 +1120,38 @@ ix::HttpResponsePtr hub_presence(const Ask& a) {
   json out = {{"self", {{"actor", who.actor}, {"name", who.name}, {"color", who.color}}},
               {"participants", std::move(participants)}};
   if (!away.is_null()) out["away"] = std::move(away);
+  return reply(200, out);
+}
+
+}  // namespace
+
+ix::HttpResponsePtr hub_presence(const Ask& a) {
+  if (a.request->method != "POST" || !from_page(a.request)) return reply(403);
+  const auto hub = query(a.request->uri, "hub");
+  if (hub.empty() || !query(a.request->uri, "folder").empty()) return reply(403);
+  const auto request = json::parse(a.request->body, nullptr, false);
+  if (!request.is_object()) return reply(400);
+  const auto window = request.value("window", "");
+  if (window.empty() || window.size() > 128) return reply(400);
+  const auto root = canonical_or_normal(a.root);
+  if (a.gateway.active) return presence_here(a, request, hub, root);
+  {
+    std::lock_guard lock(workspace_lock);
+    if (!has_open(hub, root)) return reply(403);
+  }
+  // Here too while the hub is shared: this server goes on knowing the open file, to say where it went once the share ends
+  const auto here = presence_here(a, request, hub, root);
+  // while the hub is shared, the host is among its people, at the share
+  const auto share = share_of(root, false);
+  if (!share) return here;
+  auto answer = pass_to_share(*share, a.request);
+  if (answer->statusCode == 503) return here;
+  // the page joins the open flow there, when a guest may write it
+  const auto flow = request.value("flow", json());
+  json out = json::parse(answer->body, nullptr, false);
+  if (answer->statusCode != 200 || !out.is_object()) return answer;
+  out["shared"] = flow.is_string() && flow.get_ref<const std::string&>().ends_with(".psf") &&
+                  guest_path_allowed(root, flow.get<std::string>(), true);
   return reply(200, out);
 }
 
