@@ -787,9 +787,8 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
       << "  \"package make needy\") echo '{\"name\":\"needy\",\"folder\":\"/x/needy\",\"files\":[],\"addons\":[],"
          "\"unpackaged\":[{\"kind\":\"toolkit\",\"name\":\"lab-blocks\",\"why\":\"in no package\"}]}' ;;\n"
       // a Paperboat before 0.17.0
-      << "  \"package make older\") case \"$*\" in *--needs*) echo '{\"error\":\"no --needs here\","
-         "\"msg\":\"paperboat.msg.unknown-flag\"}'; exit 2 ;; esac;\n"
-      << "    echo '{\"name\":\"older\",\"folder\":\"/x/older\",\"files\":[],\"addons\":[]}' ;;\n"
+      << "  \"package make older\") echo '{\"error\":\"no --needs here\",\"msg\":\"paperboat.msg.unknown-flag\"}'; "
+         "exit 2 ;;\n"
       << "  \"package make unwell\") echo '{\"name\":\"unwell\",\"folder\":\"" << (root / "out" / "unwell").string()
       << "\",\"files\":1,\"hub\":null}' ;;\n"
       << "  \"package make given\") echo '{\"name\":\"given\",\"folder\":\"/x/given\",\"files\":[],\"addons\":[],\"installed\":{\"name\":\"given\",\"version\":\"2.0.0\",\"source\":\"index:paperboat-index\",\"hub\":null}}' ;;\n"
@@ -854,10 +853,11 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
   CHECK(needy.value("needs", json()) == rows);
   CHECK(needy.value("unpackaged", json()) ==
         json::array({{{"kind", "toolkit"}, {"name", "lab-blocks"}, {"why", "in no package"}}}));
-  // one that can't be told makes the package all the same
-  const json older = needing("older");
-  CHECK(older.value("folder", "") == "/x/older");
-  CHECK(older.value("needs", json()) == rows);
+  // one that can't be told: says which Paperboat can
+  const std::string older = answer_of(port, "POST", "/__paperboat/package/make",
+                                      R"({"name":"older","files":["lib/pump.pss","lib/valve.pss"],"dry":true})");
+  CHECK(older.starts_with("HTTP/1.1 502"));
+  CHECK(body_of(older).find("install Paperboat 0.17.0 or newer") != std::string::npos);
   // the make: into the folder typed, with the licence
   const std::string make = answer_of(port, "POST", "/__paperboat/package/make",
                                      json{{"name", "mytools"},
@@ -959,7 +959,6 @@ TEST_CASE("the page server makes a package from the folder's files, installs it 
                      "package make given " + tank + " --dry-run --json",
                      "package make needy " + pump + " " + valve + " --dry-run --json" + needs,
                      "package make older " + pump + " " + valve + " --dry-run --json" + needs,
-                     "package make older " + pump + " " + valve + " --dry-run --json",
                      "package make mytools " + tank + " " + level + " --to " + out + " --license CC-BY-4.0 --json",
                      "package make taken " + tank + " --to " + out + " --json",
                      "package install --from " + made + " --json",

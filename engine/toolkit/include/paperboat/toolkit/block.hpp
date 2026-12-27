@@ -274,10 +274,6 @@ SeriesColumns parse_series_columns(std::string_view text);
 // Scans `text` for {placeholder} tokens, skipping escaped {{ and }}, returning unique names.
 std::vector<std::string> parse_placeholders(std::string_view text);
 
-// The definition with the inputs its `ports_from` param (`text`) gives: ids a, b, c… of the
-// first input's type. `def` itself if it has no `ports_from`.
-BlockDef with_signs(const BlockDef& def, std::string_view text);
-
 // The definition with the inputs its `inputs_from` expression param (`text`) gives: one per
 // free name in `text`, in order of first appearance, of the first input's type. `def` itself
 // if it has no `inputs_from`.

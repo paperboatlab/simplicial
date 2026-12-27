@@ -947,19 +947,6 @@ i	refs/tags/v0.1.0+build.5
   CHECK_FALSE(tk::parse_version("0.1.0-a..b"));
 }
 
-TEST_CASE("a version range is the leading numbers of a version, prereleases included") {
-  CHECK(tk::version_in_range("0.1.0-alpha.2", "0.1"));
-  CHECK(tk::version_in_range("0.1.7", "0.1"));
-  CHECK(tk::version_in_range("v0.1.7", "0"));
-  CHECK(tk::version_in_range("0.1.2-rc.1", "0.1.2"));
-  CHECK_FALSE(tk::version_in_range("0.2.0", "0.1"));
-  CHECK_FALSE(tk::version_in_range("1.1.0", "0.1"));
-  CHECK_FALSE(tk::version_in_range("dev", "0.1"));
-  CHECK(tk::valid_version_range("0.1"));
-  CHECK_FALSE(tk::valid_version_range("0.1.x"));
-  CHECK_FALSE(tk::valid_version_range(""));
-}
-
 TEST_CASE("optional imports in descriptor ignore missing packages and clean starters") {
   const std::string toml = R"(
 domain = "test"

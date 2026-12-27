@@ -108,11 +108,6 @@ struct ReleaseVersion {
 // "0.1.0", "v0.1.0-alpha.2"; nullopt for anything else (a branch name, build metadata).
 std::optional<ReleaseVersion> parse_version(std::string_view text);
 
-// A range is the leading numbers of a version: "0" (0.x.y), "0.1" (0.1.x) or "0.1.2". A version is in it
-// when those numbers match; its prereleases count too ("0.1.0-alpha.2" is in "0.1").
-bool valid_version_range(std::string_view range);
-bool version_in_range(std::string_view version, std::string_view range);
-
 // Parse git tags output (e.g. from git ls-remote --tags --refs) into semantic versions, newest first.
 // Releases only, unless `include_prereleases`.
 std::vector<std::string> parse_release_tags(std::string_view ls_remote_output, bool include_prereleases = false);

@@ -364,7 +364,7 @@ def built_too_old(station_dir: Path, found: tuple[Path, dict] | str | None, min_
     return found
 
 
-# The oldest Paperboat this Simplicial runs C++ stations with (StationManager::kMinPaperboat)
+# The oldest Paperboat this Simplicial runs C++ stations with
 MIN_PAPERBOAT = "0.6.0"
 
 
