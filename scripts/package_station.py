@@ -598,6 +598,12 @@ def cmd_unpack(pkg_path: Path, dest_dir: Path, verify: bool, own: bool = False) 
         for member in namelist:
             if member.startswith("/") or member.startswith("\\") or ".." in member.split("/"):
                 return {"ok": False, "error": f"malicious entry in package: {member}"}
+        # the files PACKAGE.json lists are read back from the unpacked folder: each is one of the package's own
+        own_files = {m.filename for m in zf.infolist() if not m.is_dir()} - {"PACKAGE.json"}
+        for item in pkg_meta.get("files", []):
+            path = item.get("path") if isinstance(item, dict) else None
+            if not isinstance(path, str) or path not in own_files or Path(path).anchor or ".." in Path(path).parts:
+                return {"ok": False, "error": f"PACKAGE.json lists a file that is not one of the package's: {path}"}
 
         digest = sha256_file(pkg_path)
         stamp = dest_dir / STAMP
@@ -712,7 +718,7 @@ def module_error(module, stage: Path) -> str | None:
     if not isinstance(module, dict) or not isinstance(module.get("path"), str) or not isinstance(module.get("sha256"), str):
         return "PACKAGE.json's module needs a path and a sha256"
     rel = module["path"]
-    if rel.startswith(("/", "\\")) or ".." in rel.replace("\\", "/").split("/"):
+    if rel.startswith(("/", "\\")) or Path(rel).anchor or ".." in rel.replace("\\", "/").split("/"):
         return f"PACKAGE.json's module has a bad path: {rel}"
     target = stage / rel
     if not target.is_file():
