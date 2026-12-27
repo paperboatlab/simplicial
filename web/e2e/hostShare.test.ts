@@ -294,13 +294,17 @@ test("a share that starts over an unsaved change asks the host to save, and then
   await host.keyboard.press(shortcut("s"));
   await live(host, 1);
   await inFile(() => w.values(), { a: 101, b: 2, c: 3 });
-  const ada = await w.guest("Ada");
-  await live(ada, 2);
-  await shows(ada, "a", 101);
+  const [ada, bo] = [await w.guest("Ada"), await w.guest("Bo")];
+  for (const p of [ada, bo]) {
+    await live(p, 3);
+    await shows(p, "a", 101);
+  }
   await setValue(ada, "b", "202");
+  await setValue(bo, "c", "303");
   await shows(host, "b", 202);
+  await shows(host, "c", 303);
   await shows(host, "a", 101);
-  await inFile(() => w.values(), { a: 101, b: 202, c: 3 });
+  await inFile(() => w.values(), { a: 101, b: 202, c: 303 });
 });
 
 test("a share that starts while the host types in their own live flow takes them in, with every word", {
@@ -315,14 +319,18 @@ test("a share that starts while the host types in their own live flow takes them
   await addBlock(host);
   const enter = await typing(host, "b", "102");
   await w.share();
-  const ada = await w.guest("Ada");
-  await live(ada, 2); // the host's window is in the share's flow
+  const [ada, bo] = [await w.guest("Ada"), await w.guest("Bo")];
+  await live(ada, 3); // the host's window is in the share's flow
+  await live(bo, 3);
   await enter();
-  await shows(ada, "a", 101);
-  await shows(ada, "b", 102);
-  await waitFor("the host's block in the guest's window", async () => (await blocks(ada).count()) === 5);
+  for (const p of [ada, bo]) {
+    await shows(p, "a", 101);
+    await shows(p, "b", 102);
+    await waitFor("the host's block in the guest's window", async () => (await blocks(p).count()) === 5);
+  }
   await setValue(ada, "c", "203");
   await shows(host, "c", 203);
+  await shows(bo, "c", 203);
   await inFile(() => w.values(), { a: 101, b: 102, c: 203 });
   assert.equal(w.disk().flow.nodes.length, 5);
 });
@@ -335,11 +343,11 @@ test("a share that starts while the host types in a window that isn't live yet k
   const host = await w.host();
   const enter = await typing(host, "b", "102");
   await w.share();
-  const ada = await w.guest("Ada");
-  await live(ada, 2);
+  const [ada, bo] = [await w.guest("Ada"), await w.guest("Bo")];
+  await live(ada, 3);
+  await live(bo, 3);
   await enter();
-  await shows(ada, "b", 102);
-  await shows(host, "b", 102);
+  for (const p of [host, ada, bo]) await shows(p, "b", 102);
   await inFile(() => w.values(), { a: 1, b: 102, c: 3 });
 });
 
@@ -356,15 +364,16 @@ test("a share that starts during the host's run leaves it going, and the window 
   await host.keyboard.press(shortcut("r"));
   await host.locator(".run-status.status-running").waitFor();
   await w.share();
-  const ada = await w.guest("Ada");
+  const [ada, bo] = [await w.guest("Ada"), await w.guest("Bo")];
   await button(host, "Edit live").click();
   await host.getByText("Save this flow and stop any run before joining.").waitFor();
   await host.keyboard.press("Escape");
   await host.locator(".run-status.status-running").waitFor();
   await host.locator(".run-status.status-done").waitFor({ timeout: 30_000 });
-  await live(host, 2);
+  await live(host, 3);
   await setValue(ada, "b", "202");
   await shows(host, "b", 202);
+  await shows(bo, "b", 202);
 });
 
 test("a host who opens the app once the share runs is in its flow, with what the guests did", {
@@ -373,16 +382,20 @@ test("a host who opens the app once the share runs is in its flow, with what the
 }, async (t) => {
   const w = await lab(t);
   await w.share();
-  const ada = await w.guest("Ada");
-  await live(ada, 1);
+  const [ada, bo] = [await w.guest("Ada"), await w.guest("Bo")];
+  await live(ada, 2);
+  await live(bo, 2);
   await setValue(ada, "b", "202");
-  await inFile(() => w.values(), { a: 1, b: 202, c: 3 });
+  await setValue(bo, "c", "303");
+  await inFile(() => w.values(), { a: 1, b: 202, c: 303 });
   const host = await w.host();
-  await live(host, 2);
+  await live(host, 3);
   await shows(host, "b", 202);
+  await shows(host, "c", 303);
   await setValue(host, "a", "101");
   await shows(ada, "a", 101);
-  await inFile(() => w.values(), { a: 101, b: 202, c: 3 });
+  await shows(bo, "a", 101);
+  await inFile(() => w.values(), { a: 101, b: 202, c: 303 });
 });
 
 for (const [signal, how] of [
@@ -393,10 +406,11 @@ for (const [signal, how] of [
     const w = await lab(t);
     const end = await w.share();
     const host = await w.host();
-    const ada = await w.guest("Ada");
-    await Promise.all([live(host, 2), live(ada, 2)]);
+    const [ada, bo] = [await w.guest("Ada"), await w.guest("Bo")];
+    await Promise.all([host, ada, bo].map((p) => live(p, 3)));
     await setValue(host, "a", "101");
     await shows(ada, "a", 101);
+    await shows(bo, "a", 101);
     const enter = await typing(host, "b", "102");
     await end(signal);
     await enter();
@@ -420,10 +434,11 @@ test("the host renames the open file: a guest's next word is in the renamed one"
   const w = await lab(t);
   await w.share();
   const host = await w.host();
-  const ada = await w.guest("Ada");
-  await Promise.all([live(host, 2), live(ada, 2)]);
+  const [ada, bo] = [await w.guest("Ada"), await w.guest("Bo")];
+  await Promise.all([host, ada, bo].map((p) => live(p, 3)));
   await setValue(host, "a", "101");
   await shows(ada, "a", 101);
+  await shows(bo, "a", 101);
   // as the host renames a file in Malachite: the file, and the hub's log of it
   fs.renameSync(path.join(w.root, "flow.psf"), path.join(w.root, "renamed.psf"));
   const event = { time: new Date().toISOString(), actor: "Host", action: "file.moved", target: "renamed.psf" };
@@ -434,11 +449,13 @@ test("the host renames the open file: a guest's next word is in the renamed one"
   await inFile(() => w.values("renamed.psf"), { a: 101, b: 202, c: 3 });
   assert.equal(fs.existsSync(path.join(w.root, "flow.psf")), false, "no file came back under the old name");
   await shows(host, "b", 202);
+  await shows(bo, "b", 202);
   await setValue(host, "c", "303");
   await shows(ada, "c", 303);
+  await shows(bo, "c", 303);
   await inFile(() => w.values("renamed.psf"), { a: 101, b: 202, c: 303 });
-  await Promise.all([live(host, 2), live(ada, 2)]);
-  for (const p of [host, ada]) await waitFor("the new name", () => p.url().includes("renamed.psf"));
+  await Promise.all([host, ada, bo].map((p) => live(p, 3)));
+  for (const p of [host, ada, bo]) await waitFor("the new name", () => p.url().includes("renamed.psf"));
 });
 
 test("without --run-code the host still runs the shared flow, on their own station", {
@@ -448,10 +465,12 @@ test("without --run-code the host still runs the shared flow, on their own stati
   const w = await lab(t);
   await w.share();
   const host = await w.host();
-  const ada = await w.guest("Ada");
-  await Promise.all([live(host, 2), live(ada, 2)]);
+  const [ada, bo] = [await w.guest("Ada"), await w.guest("Bo")];
+  await Promise.all([host, ada, bo].map((p) => live(p, 3)));
   await setValue(ada, "a", "202");
+  await setValue(bo, "b", "303");
   await shows(host, "a", 202);
+  await shows(host, "b", 303);
   await host.locator('.run-player button[aria-label="Run"]:enabled').waitFor();
   await host.keyboard.press(shortcut("r"));
   await host.locator(".run-status.status-done").waitFor();
