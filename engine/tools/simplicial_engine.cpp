@@ -1407,8 +1407,7 @@ int cmd_update(const std::vector<std::string_view>& args) {
     if (deps) step("npm ci", {"npm", "ci"}, root);
     if (deps || touched(changed, "apps/cli/")) step("npm run build:cli", {"npm", "run", "build:cli"}, root);
     step("cmake --build",
-         {platform::cmake_command(running_build_dir(root)), "--build", running_build_dir(root).string(), "--parallel"},
-         root);
+         tk::cmake_build_command(platform::cmake_command(running_build_dir(root)), running_build_dir(root)), root);
   }
 
   // 3. toolkits: each one that moved on, rebuilt into the engine

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <mutex>
 #include <random>
 #include <string_view>
@@ -21,6 +22,7 @@ extern char** environ;
 #endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>  // _NSGetExecutablePath
+#include <mach/mach.h>    // host_statistics64
 #endif
 
 namespace paperboat::platform {
@@ -80,6 +82,26 @@ fs::path home_dir() {
   const char* v = std::getenv("HOME");
 #endif
   return v && *v ? fs::path(v) : fs::path{};
+}
+
+std::uint64_t free_memory_mb() {
+#ifdef _WIN32
+  MEMORYSTATUSEX m{};
+  m.dwLength = sizeof(m);
+  return GlobalMemoryStatusEx(&m) ? m.ullAvailPhys >> 20 : 0;
+#elif defined(__APPLE__)
+  vm_statistics64_data_t vm{};
+  mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+  if (host_statistics64(mach_host_self(), HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&vm), &count) != KERN_SUCCESS)
+    return 0;
+  const std::uint64_t pages = std::uint64_t{vm.free_count} + vm.inactive_count;  // the inactive ones are given back
+  return (pages * static_cast<std::uint64_t>(sysconf(_SC_PAGESIZE))) >> 20;
+#else
+  std::ifstream in("/proc/meminfo");
+  for (std::string key; in >> key; in.ignore(std::numeric_limits<std::streamsize>::max(), '\n'))
+    if (std::uint64_t kb = 0; key == "MemAvailable:") return in >> kb ? kb >> 10 : 0;
+  return 0;
+#endif
 }
 
 fs::path new_temp_dir(const std::string& prefix) {
