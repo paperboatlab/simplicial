@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Graph } from "../src/protocol.ts";
-import { buildPss, exposeAs, inlineAs, inlineDefault, outsideRefs, parsePss, PSS_FORMAT } from "../src/flow/pss.ts";
+import { buildPss, exposeAs, inlineDefault, outsideRefs, parsePss, PSS_FORMAT } from "../src/flow/pss.ts";
 
 const inside: Graph = {
   nodes: [
@@ -88,7 +88,7 @@ test("a nested .pss's values keep the rule too", () => {
   ]);
 });
 
-test("the fixes: expose it as a parameter, or use its value", () => {
+test("the fix: expose it as a parameter", () => {
   const params = exposeAs([], {
     name: "kd_live",
     type: "number",
@@ -99,12 +99,6 @@ test("the fixes: expose it as a parameter, or use its value", () => {
   });
   assert.deepEqual(params, [{ name: "kd_live", type: "number", value: 0.15, unit: "s", min: 0 }]);
   assert.equal(exposeAs(params, { name: "kd_live", type: "number", value: 9 }), params);
-  const inlined = inlineAs(inside, "valve_max", 1);
-  assert.deepEqual(inlined.nodes[1].params, { upper: { expr: "(1) * 2 + sin(pi)" }, lower: 0 });
-  assert.deepEqual(
-    outsideRefs(inlineAs(inlined, "kd_live", 0.15), [{ name: "kp", type: "number", value: 2 }], known, () => false),
-    [],
-  );
 });
 
 test("a parameter's formula default keeps the rule too: only the file's other parameters", () => {
