@@ -25,6 +25,7 @@
 
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -572,6 +573,56 @@ TEST_CASE("installing a toolkit rebuilds the host, and a broken host build fails
   CHECK(recovered.ok);
   CHECK(list_toolkits(fixture.root, fixture.station)[1].installed);
 
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("a toolkit's build runs one compiler a core, no more than half the free memory holds, never none") {
+  using paperboat::toolkit::compile_jobs;
+  CHECK(compile_jobs(20, 32000) == 20);
+  CHECK(compile_jobs(20, 14 * 1024) == 14);  // a compiler for each 512 MB of half of what is free
+  CHECK(compile_jobs(20, 9 * 1024) == 9);
+  CHECK(compile_jobs(20, 9000) == 8);
+  CHECK(compile_jobs(8, 16000) == 8);
+  CHECK(compile_jobs(8, 2048) == 2);
+  CHECK(compile_jobs(8, 1536) == 1);
+  CHECK(compile_jobs(8, 100) == 1);
+  CHECK(compile_jobs(8, 0) == 1);      // the system does not say: one at a time
+  CHECK(compile_jobs(0, 32000) == 1);  // nor how many cores
+  CHECK(paperboat::platform::free_memory_mb() > 0);
+}
+
+TEST_CASE("installing a toolkit builds with a job count, behind what the person is doing") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_build_jobs";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const ToolkitEntry entry = registry().front();
+  const Fixture fixture = make_fixture(tmp, entry);
+  const stand_in::UsePaperboat listing(stand_in::paperboat(tmp / "listing", fixture.tables));
+  // the cmake the host's build folder was made with: it notes how nice it runs and what it is asked
+  const fs::path cmake = tmp / "bin" / "cmake", calls = tmp / "calls", build = tmp / "host-build";
+  write_file(cmake, "#!/bin/sh\necho \"$(ps -o ni= -p $$) $*\" >> '" + calls.string() + "'\n");
+  fs::permissions(cmake, fs::perms::owner_all);
+  write_file(build / "CMakeCache.txt", "CMAKE_COMMAND:INTERNAL=" + cmake.string() + "\n");
+  HostBuild host;
+  host.build_dir = build;
+  const auto installed = install_toolkit(entry.name, "local", fixture.root, host, {});
+  CAPTURE(installed.message);
+  REQUIRE(installed.ok);
+
+  std::istringstream lines(read_file(calls));
+  std::string configure, compile;
+  std::getline(lines, configure);
+  REQUIRE(std::getline(lines, compile));
+  CAPTURE(compile);
+  std::istringstream words(compile);
+  int niceness = 0, jobs = 0;
+  std::string flag, dir, parallel;
+  REQUIRE(words >> niceness >> flag >> dir >> parallel >> jobs);
+  CHECK(niceness >= std::min(::getpriority(PRIO_PROCESS, 0) + 10, 19));  // macOS goes to 20
+  CHECK(flag == "--build");
+  CHECK(parallel == "--parallel");
+  CHECK(jobs >= 1);
+  CHECK(jobs <= static_cast<int>(std::max(std::thread::hardware_concurrency(), 1U)));
   fs::remove_all(tmp, ec);
 }
 
