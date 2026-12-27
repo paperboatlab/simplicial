@@ -154,9 +154,6 @@ inline constexpr const char* kSupervisedEnv = "PAPERBOAT_STATION_SUPERVISED";
 // station says it in its hello (`native`), and the page's run notch shows it.
 inline constexpr const char* kNativeEnv = "PAPERBOAT_STATION_NATIVE";
 
-// `--port N` from the command line, or `fallback` (parse_options reads every option).
-int port_arg(int argc, char** argv, int fallback);
-
 // Serve the protocol on ws://127.0.0.1:port until the process ends. Returns non-zero if
 // it can't listen.
 int serve(const Station& station, int port);
