@@ -113,13 +113,9 @@ Most blocks are small plates with a picture. A double-click opens the card of th
 
 Two blocks say more on the canvas itself. A [[reference/blocks/board/display|Display]] shows its last value on the plate, or the value of the moment that you replay. A [[reference/blocks/base/comment|Note]] is its text and has no card: double-click it to write.
 
-> [!note] Picture: simplicial-interface-block-card
-> **Shows:** the card of a PID, with the key **tune** in its head.
-> **State:** as the scene `interface-block-card` takes it: the PID `controller` of `tune-live.psf`, its card open, `kp` and `ki` bound to variables.
-> **Labels:** 1 the note key; 2 *fn*; 3 **unfold**; 4 the param `kd`; 5 the variable name in `kp`; 6 **tune**.
-> **Crop:** the card and the plate under it, as before.
-> **Alt:** The card of a PID with its params, two of them with the name of a variable, and the keys unfold and tune in its head.
-> **Caption:** The card of a PID. Its `kp` takes the value of a variable (5).
+![The card of a PID with its params, two of them with the name of a variable, and the keys unfold and tune in its head.](../shots/simplicial-interface-block-card-light.webp)
+
+*The card of a PID. Its `kp` takes the value of a variable (5).*
 
 | Part | What it does |
 | --- | --- |

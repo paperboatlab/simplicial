@@ -2,13 +2,9 @@
 
 **Tune** finds the gains of a [[reference/blocks/continuous/pid|PID]] from two questions: how fast should the loop be, and how calm? A window over the Flow shows at once what the loop would do with new gains, beside what it does with the present ones. Nothing changes in the flow until you press **Apply**.
 
-> [!note] Picture: simplicial-tune-a-pid-window
-> **Shows:** the Tune window over the motor's flow, with the present answer and a faster one side by side.
-> **State:** a copy of the example `ctl-01-motor-speed`, `motor-speed.psf` open; the PID picked, **Tune**; **PID** chosen; **Speed** and **Damping** moved right until **tuned** reads 0.2 s, 11 %, 0.85 s, 0.068, 73°.
-> **Labels:** 1 the line *Plant*, 2 the two plots, 3 the sliders, 4 the table, 5 **Apply**.
-> **Crop:** the Tune window.
-> **Alt:** The Tune window of the block pi: the plant, two plots with the present and the new answer, two sliders, a table and the key Apply.
-> **Caption:** The plant (1), how the loop answers now and tuned (2), how fast and how calm (3), the numbers (4), and **Apply** (5).
+![The Tune window of the block pi: the plant, two plots with the present and the new answer, two sliders, a table and the key Apply.](../../shots/simplicial-tune-a-pid-window-light.webp)
+
+*The plant (1), how the loop answers now and tuned (2), how fast and how calm (3), the numbers (4), and **Apply** (5).*
 
 ## Open the window
 
@@ -76,13 +72,9 @@ The window says:
 
 The foot reads *runs 400 s, then measures, then stops*: the run goes its own length first, so that the level stands still by then. Press **Measure**. The valve now steps between 0.5 and 0.7, and the level follows it up and down. This is a *relay test* after Åström and Hägglund.
 
-> [!note] Picture: simplicial-tune-a-pid-measure
-> **Shows:** the Tune window while the PID swings the level of the tank.
-> **State:** a copy of the example `ctl-03-tank-level`, `2-pi.psf` with a run speed of 10×; the PID picked, **Tune**, **Measure**, until the foot reads *period 3 of 4*.
-> **Labels:** 1 the level, 2 the valve, 3 **Around**, **Swing** and **Period**, 4 **Stop**.
-> **Crop:** the Tune window.
-> **Alt:** The Tune window while it measures: the level goes up and down around 1, the valve switches between two values.
-> **Caption:** The level swings (1) as the valve steps up and down (2). The numbers fill in as the periods pass (3), and **Stop** (4) ends it.
+![The Tune window while it measures: the level goes up and down around 1, the valve switches between two values.](../../shots/simplicial-tune-a-pid-measure-light.webp)
+
+*The level swings (1) as the valve steps up and down (2). The numbers fill in as the periods pass (3), and **Stop** (4) ends it.*
 
 The level goes from 0.9 to 1.1 m, once every 163 s of the flow, and after four periods the window reads *Plant 0.025 / (s + 0.004999), measured: it explains 99.9 % of the swing*. The measuring takes about 10 minutes of the flow's time, after the 400 s. A run that computes [[guides/run/run-and-replay|as fast as it can]] is through in seconds; at **1×**, or with hardware, you wait as long as the flow does.
 

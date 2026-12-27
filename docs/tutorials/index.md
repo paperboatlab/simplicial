@@ -47,34 +47,6 @@ Five examples each show a method of control. They need the toolkit `control`, wh
 
 A control example has its flows as files. When the window asks for a station, choose **scratchpad**, and open a flow from the list of files, {kbd}`Ctrl Shift E`.
 
-> [!note] Picture: simplicial-examples-motor-speed
-> **Place:** table *Control examples*, column 1.
-> **Shows:** the result of the example.
-> **State:** a copy of the example `ctl-01-motor-speed`, `motor-speed.psf` open, run.
-> **Crop:** the speed plot on the Board, 16:10.
-> **Alt:** A plot of a motor's speed that reaches 1 with a small overshoot and dips when the load comes.
-
-> [!note] Picture: simplicial-examples-motor-position
-> **Place:** table *Control examples*, column 2.
-> **Shows:** the result of the example.
-> **State:** a copy of `ctl-02-motor-position`, `2-cascade.psf` open, run.
-> **Crop:** the position plot on the Board, 16:10.
-> **Alt:** A plot of a motor's position that reaches its target without overshoot and hardly moves when the load comes.
-
-> [!note] Picture: simplicial-examples-tank-level
-> **Place:** table *Control examples*, column 3.
-> **Shows:** the result of the example.
-> **State:** a copy of `ctl-03-tank-level`, `1-on-off.psf` open, run.
-> **Crop:** the level plot on the Board, 16:10.
-> **Alt:** A plot of a tank's level that goes up and down between 0.9 and 1.1 m.
-
-> [!note] Picture: simplicial-examples-heater-dead-time
-> **Place:** table *Control examples*, column 1, the second row of pictures, above **Control 04**.
-> **Shows:** the result of the example.
-> **State:** a copy of `ctl-04-heater-dead-time`, `1-pi.psf` open, run.
-> **Crop:** the temperature plot on the Board, 16:10.
-> **Alt:** A plot of a temperature that swings widely around its set point.
-
 > [!note] Picture: simplicial-examples-pendulum
 > **Place:** table *Control examples*, column 2, the second row of pictures, above **Control 05**.
 > **Shows:** the result of the example.
@@ -82,9 +54,11 @@ A control example has its flows as files. When the window asks for a station, ch
 > **Crop:** the 3D view of the Station page, 16:10.
 > **Alt:** A cart on a rail with a pendulum standing on it, in 3D.
 
-| **Control 01 Motor Speed** | **Control 02 Motor Position** | **Control 03 Tank Level** |
+| ![A plot of a motor's speed that reaches 1 with a small overshoot and dips when the load comes.](../shots/simplicial-examples-motor-speed-light.webp) | ![A plot of a motor's position that reaches its target without overshoot and hardly moves when the load comes.](../shots/simplicial-examples-motor-position-light.webp) | ![A plot of a tank's level that goes up and down between 0.9 and 1.1 m.](../shots/simplicial-examples-tank-level-light.webp) |
 | --- | --- | --- |
+| **Control 01 Motor Speed** | **Control 02 Motor Position** | **Control 03 Tank Level** |
 | A PI holds the speed of a DC motor, with the gains that [[guides/run/tune-a-pid\|Tune]] finds. A Lead-lag feeds the load forward. | The position of the same motor, under one PID and then under two loops, one inside the other. | A tank's level held by a valve that is only open or shut, and then by a PI. |
+| ![A plot of a temperature that swings widely around its set point.](../shots/simplicial-examples-heater-dead-time-light.webp) |  |  |
 | **Control 04 Heater with a Dead Time** | **Control 05 Pendulum on a Cart** | |
 | A sensor far down a pipe: a PI alone never settles, and a Smith predictor does. | A pendulum held upright by state feedback, designed in [Julix](pb:julix/index), and then with a Kalman filter. |  |
 
