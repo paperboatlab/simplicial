@@ -13,6 +13,7 @@
 set(PAPERBOAT_TOOLKIT_CORE_SOURCES
   src/block.cpp
   src/bases.cpp
+  src/code.cpp
   src/expression.cpp
   src/registry.cpp
   src/descriptor.cpp

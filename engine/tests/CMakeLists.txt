@@ -73,7 +73,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     set_tests_properties(abitest_plugin_wasm_${_fn} PROPERTIES PASS_REGULAR_EXPRESSION "(^|\n)${_answer}\n")  # after Wasmtime's --invoke warning
   endforeach()
 endif()
+# A flow written as a program (core/codegen.hpp), built with this computer's compiler and run: not in a WebAssembly build.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+  add_executable(paperboat_codegen_tests codegen_test.cpp)
+  target_link_libraries(paperboat_codegen_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
+  target_compile_definitions(paperboat_codegen_tests
+    PRIVATE PAPERBOAT_CXX="${CMAKE_CXX_COMPILER}" PAPERBOAT_CODEGEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/codegen"
+            PAPERBOAT_PROGRAM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../core/program")
+endif()
 if(PAPERBOAT_CORE_ONLY)
+  if(TARGET paperboat_codegen_tests)
+    add_test(NAME paperboat_codegen_tests COMMAND paperboat_codegen_tests --reporter compact)
+  endif()
   add_test(NAME paperboat_plugin_module_tests COMMAND paperboat_plugin_module_tests --reporter compact)
   # One ctest for the whole binary: discovering the cases would run the emulator at build time. The compact
   # reporter names a failed case on one line, readable in CI's log at a glance.
@@ -82,6 +93,7 @@ if(PAPERBOAT_CORE_ONLY)
 endif()
 include(Catch)
 catch_discover_tests(paperboat_core_tests)
+catch_discover_tests(paperboat_codegen_tests)
 catch_discover_tests(paperboat_plugin_module_tests)
 endif()
 
@@ -112,7 +124,7 @@ endif()
 file(GLOB core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../toolkit/include/paperboat/toolkit/*.hpp")
 list(FILTER core_boundary_files EXCLUDE REGEX "/(installer|platform|self|update|plugin)\\.hpp$")
 # Keep in step with paperboat_run's headers and scripts/nan_lint.py's CORE_RUN_HEADERS.
-foreach(header IN ITEMS run graph executor station cache sample system)
+foreach(header IN ITEMS run graph executor station cache sample system codegen)
   list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/core/${header}.hpp")
 endforeach()
 list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/system.h")  # the station ABI

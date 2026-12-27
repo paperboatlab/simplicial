@@ -1,0 +1,66 @@
+#pragma once
+
+// How a block becomes C++: a flow is written as a program (paperboat/core/codegen.hpp) from what its blocks write here.
+// A block type gets its code by setting Template::code, beside `make`. It is called once for each block of that type in
+// a flow, with the block's Code, and writes that block's lines through it. A definition in TOML on a C++ parent (a Step
+// on signal/generator) has its parent's. A block type without code is not in programs.
+//
+//     t.code = [](Code& c) { c.out("y", c.value("k") + " * " + c.in("u")); };
+//
+// What a flow file says never goes into the program as it is (a file may come from someone else, and the program is
+// built on the reader's computer). A block writes its own C++ and what Code gives it, never the text of a setting: a
+// number goes in through value() or literal(), a choice as the block's own C++ for each choice it declares.
+
+#include <cstddef>
+#include <string>
+#include <string_view>
+
+#include "paperboat/toolkit/block.hpp"
+
+namespace paperboat::toolkit {
+
+// One block of a flow, for its type's code. A refusal is a std::exception saying why: "has no form for a text".
+class Code {
+ public:
+  virtual ~Code() = default;
+
+  // The block as the flow has it, variables resolved: its numbers, and its other settings' texts, to read and never to
+  // copy into the program.
+  virtual const Values& params() const = 0;
+  virtual const Config& config() const = 0;
+  // How many numbers of it the run's solver integrates (Block::states).
+  virtual std::size_t states() const = 0;
+
+  // What feeds input `port`, as C++: a name, or 0.0f when nothing does.
+  virtual std::string in(std::string_view port) const = 0;
+  virtual bool wired(std::string_view port) const = 0;
+  // Number setting `param` as a value of the program, which can be changed while it runs: its name.
+  virtual std::string value(std::string_view param) = 0;
+  // What the block gives at `port` is its setting `param` itself: a value of the program under the block's own name.
+  virtual void value_out(std::string_view port, std::string_view param) = 0;
+  // Which of the choices the block declares for `param` the flow has: its place among them. Refused when it is none
+  // of them, so a block's C++ for a choice is its own.
+  virtual std::size_t choice(std::string_view param) const = 0;
+
+  // What the block gives at `port`, as a line in its place in the step.
+  virtual void out(std::string_view port, const std::string& expression) = 0;
+  // An object the block keeps, named after it, declared at the top as `type name(arguments);`: its name.
+  virtual std::string object(std::string_view type, const std::string& arguments) = 0;
+  // The i-th number the solver integrates for this block, and how fast it moves: "x[2]", "dx[2]". Both are zero at
+  // the start.
+  virtual std::string state(std::size_t i) const = 0;
+  virtual std::string derivative(std::size_t i) const = 0;
+  // A line after every block's output: what moves the states, which may read blocks that come later.
+  virtual void after(const std::string& line) = 0;
+
+  // The time at the step's start: what a jump reads, which holds through the step.
+  virtual std::string step_time() = 0;
+  // The flag that is true once a step and false where the solver asks in between, for a block that samples: it moves
+  // on only then. Empty in a program that integrates nothing, where every line runs once a step.
+  virtual std::string sampling() = 0;
+};
+
+// `x` as a float literal of C++: 1.0f, 1e-07f, INFINITY.
+std::string literal(double x);
+
+}  // namespace paperboat::toolkit

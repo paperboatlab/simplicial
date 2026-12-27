@@ -13,7 +13,7 @@ void add_derivative(Registry& registry) {
         if (tau <= 0) throw std::invalid_argument("tau: expected more than 0 (a derivative needs a filter)");
         return Design{.num = {1.0, 0.0}, .den = {tau, 1.0}, .from_input = true};
       },
-      "The rate of change of its input, filtered: s / (tau s + 1).");
+      "The rate of change of its input, filtered: s / (tau s + 1).", false);
 }
 
 }  // namespace paperboat::toolkit::continuous

@@ -302,10 +302,41 @@ inline Design in_domain(Coefficients num, Coefficients den, const Values& p, con
   return {std::move(num), std::move(den), domain, sample_time};
 }
 
+// `a * x` as a term of a sum in the program, `sum` so far: nothing for a of 0, no `1.0f *` for 1.
+inline void add_term(std::string& sum, double a, const std::string& x) {
+  if (a == 0) return;
+  const std::string term = std::abs(a) == 1 ? x : literal(std::abs(a)) + " * " + x;
+  if (sum.empty()) sum = a < 0 ? "-" + term : term;
+  else sum += (a < 0 ? " - " : " + ") + term;
+}
+
+// An Lti in s in the program: y = C x + D u, and x' = A x + B u for the run's solver, as Lti works them out.
+inline void lti_code(Code& c, const Design& d) {
+  c.choice("domain");
+  if (d.domain != "s") throw std::invalid_argument("works in z, which a program can't yet");
+  const LinearModel m = *Lti(d).linearize({});
+  const std::size_t n = m.states;
+  const std::string u = c.in("u");
+  std::string y;
+  for (std::size_t i = 0; i < n; ++i) add_term(y, m.C[i], c.state(i));
+  add_term(y, m.D[0], u);
+  // with no state the run holds it between its samples, which only a program without a solver does by itself
+  if (n == 0 && !c.sampling().empty()) throw std::invalid_argument("has no state: use a Gain");
+  c.out("y", y.empty() ? "0.0f" : y);
+  for (std::size_t i = 0; i < n; ++i) {
+    std::string dx;
+    add_term(dx, m.B[i], u);
+    for (std::size_t j = 0; j < n; ++j) add_term(dx, m.A[i * n + j], c.state(j));
+    c.after(c.derivative(i) + " = " + (dx.empty() ? "0.0f" : dx) + ";");
+  }
+}
+
 // Registers a block that is one Lti, made from its params. A vector signal gets one per element. A strictly proper one
-// updated each step has no feedthrough (Lti::feedthrough), so a loop may close through it.
+// updated each step has no feedthrough (Lti::feedthrough), so a loop may close through it. `in_programs`: false for one
+// lti_code doesn't write (a Derivative starts from its first input).
 inline void add_lti(Registry& registry, std::string type, std::string label, std::vector<ParamDef> params,
-                    std::function<Design(const Values&, const Config&)> design, std::string description) {
+                    std::function<Design(const Values&, const Config&)> design, std::string description,
+                    bool in_programs = true) {
   auto t = make_template(
       "continuous", std::move(type), std::move(label), {"u"}, {"y"}, std::move(params),
       [design](const Values& p, const Config& c) { return std::make_unique<Lti>(design(p, c)); },
@@ -317,6 +348,7 @@ inline void add_lti(Registry& registry, std::string type, std::string label, std
   t.def.gone_params = {"solver", "realize", "start"};
   if (std::ranges::find(t.def.params, "sample_time", &ParamDef::id) == t.def.params.end())
     t.def.gone_params.push_back("sample_time");  // the Derivative's, which worked in samples
+  if (in_programs) t.code = [design](Code& c) { lti_code(c, design(c.params(), c.config())); };
   apply_compact_view(t);
   registry.add(std::move(t));
 }

@@ -41,6 +41,11 @@ void add_constant(Registry& registry) {
     else if (form == "matrix") value = parse_matrix_rows(text.at("value"), "value");
     return std::make_unique<Stateless>([value](const Context&, const Values&) { return Values{{"y", value}}; });
   };
+  // a text or a matrix is no number: refused before this is asked
+  t.code = [](Code& c) {
+    if (c.config().at("form") == "boolean") c.out("y", c.value("value") + " != 0.0f ? 1.0f : 0.0f");
+    else c.value_out("y", "value");
+  };
   registry.add(std::move(t));
 }
 
