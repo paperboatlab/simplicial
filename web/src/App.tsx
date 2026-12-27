@@ -698,7 +698,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     } while (mine.file !== from); // (renamed while it was read)
     if (fileNow.current !== from) return; // another flow has been opened meanwhile
     try {
-      const { base, doc } = sharing.carried(disk, viewNow.current!);
+      const { base, doc } = await sharing.carried(disk, viewNow.current!);
       // a flow file has the links of its subsystems; the canvas has their blocks, as when a flow is opened
       const placed = async (f: StationFlow) => ({
         ...f,

@@ -459,16 +459,18 @@ function start(o: Options, original: StationFlow, render: () => void, calls: Cal
      *  confirmed go on the file as it is on `disk`. A file that can't be read (it is in the trash, say), or can't take
      *  them, is taken as the window last had it confirmed: its words stay, and a Save finds out what the file is by then.
      *  With `settings` also the run settings and overrides of `view`. */
-    carried(
+    async carried(
       disk: StationFlow | undefined,
       view: StationFlow,
       settings: boolean,
-    ): { base: StationFlow; doc: StationFlow } {
+    ): Promise<{ base: StationFlow; doc: StationFlow }> {
       let base = disk,
         merged: LiveDocument | undefined;
       if (disk)
         try {
           const theirs = shared(disk);
+          // (a subsystem file another window placed: its inside, which the check needs)
+          await readLinks(theirs.flow);
           merged = same(theirs, session.state) ? theirs : carry(session.steps, theirs, known);
           check(merged.flow);
         } catch {

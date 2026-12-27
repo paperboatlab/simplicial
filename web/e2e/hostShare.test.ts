@@ -40,7 +40,7 @@ const skip =
   missing ||
   (fs.existsSync(path.join(source(), "node_modules/@paperboat/client"))
     ? false
-    : `no paperboat share (npm ci --ignore-scripts in ${source()})`);
+    : `no paperboat share (npm ci --workspace=@paperboat/share in ${source()})`);
 
 const HUB = { id: "h_lab", name: "Furuta Lab" };
 const CODE = "j".repeat(25);
@@ -513,9 +513,10 @@ test("a share that ends over changes it had written already finds nothing to cla
   await end("SIGTERM");
   release();
   await own(host);
+  // (dirty once the window has what it had on top of the file again)
+  await host.locator(".pg-flow .dirty").waitFor();
   await shows(host, "b", 202);
   assert.equal(await blocks(host).count(), 4);
-  await host.locator(".pg-flow .dirty").waitFor();
   assert.equal(await button(host, "Live conflict").count(), 0);
   await host.keyboard.press(shortcut("s"));
   await inFile(() => w.values(), { a: 1, b: 202 });
@@ -601,7 +602,7 @@ test("a share that ends right after a rename the window hasn't heard of leaves i
   await end("SIGTERM");
   release();
   await own(host);
-  await waitFor("the new name", () => host.url().includes("renamed.psf"));
+  await waitFor("the new name", async () => (await host.title()).includes("renamed"));
   await type(host, "c", "303");
   await host.keyboard.press(shortcut("s"));
   await inFile(() => w.values("renamed.psf"), { a: 101, b: 2, c: 303 });
@@ -650,6 +651,21 @@ test("the host renames the open file: a guest's next word is in the renamed one"
   await inFile(() => w.values("renamed.psf"), { a: 101, b: 202, c: 303 });
   await Promise.all([host, ada, bo].map((p) => live(p, 3)));
   for (const p of [host, ada, bo]) await waitFor("the new name", () => p.url().includes("renamed.psf"));
+});
+
+test("a rename keeps what a guest is typing", { skip, timeout: 120_000 }, async (t) => {
+  const w = await lab(t);
+  const { host, ada } = await together(w);
+  // the guest's page hears of the rename by its presence before its live flow does
+  const release = await holding(ada, () => true);
+  const enter = await typing(ada, "b", "202");
+  renameFlow(w.root, "renamed.psf");
+  await ada.waitForTimeout(2500);
+  release();
+  await enter();
+  await inFile(() => w.values("renamed.psf"), { a: 1, b: 202, c: 3 });
+  assert.equal(fs.existsSync(path.join(w.root, "flow.psf")), false, "no file came back under the old name");
+  await shows(host, "b", 202);
 });
 
 test("without --run-code the host still runs the shared flow, on their own station", {

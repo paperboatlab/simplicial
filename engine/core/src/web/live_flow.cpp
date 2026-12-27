@@ -250,14 +250,18 @@ void follow_moved(const fs::path& root) {
 // Where the file a window has open went: {"trash": <the entry that has it>}, whichever app put it there, {"moved": <its
 // path now>} or {"lost": true}; null while that isn't known. A `guest` hears of no place they can't read. Under
 // workspace_lock.
-json whereabouts(const fs::path& root, PresenceWindow& w, bool guest) {
+json whereabouts(const fs::path& root, const std::string& window, PresenceWindow& w, bool guest) {
   if (!w.moved.empty()) return {{"moved", w.moved}};
   const auto bin = trash_of(current_workspace, "");
   std::error_code ec;
   if (!w.trash.empty() && fs::exists(bin.dir() / w.trash / "trashed.json", ec)) return {{"trash", w.trash}};
   // (after the trash: the log is read only for a file that went some other way)
-  if (const auto to = moved_to(root, w.had); to && (!guest || guest_path_allowed(root, *to, false)))
-    return {{"moved", *to}};
+  if (const auto to = moved_to(root, w.had); to && (!guest || guest_path_allowed(root, *to, false))) {
+    // A live flow follows by itself. Told here too, its page would open the file anew, over what is being typed
+    const bool live =
+        std::ranges::any_of(rooms, [&](const auto& room) { return room.second.windows.contains(window); });
+    return live ? json() : json{{"moved", *to}};
+  }
   const auto now = Clock::now();
   // another program that saves by taking the file away and making it again leaves the place empty for a moment
   if (++w.missed > 2 && now - w.sought < std::chrono::seconds(5)) return {{"lost", true}};
@@ -1098,7 +1102,7 @@ ix::HttpResponsePtr presence_here(const Ask& a, const json& request, const std::
     own.moved.clear();
     own.missed = 0;
   } else if (!candidate.empty()) {
-    away = whereabouts(root, own, who.is_guest);
+    away = whereabouts(root, window, own, who.is_guest);
   }
 
   json participants = json::array();
