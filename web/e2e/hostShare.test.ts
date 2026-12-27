@@ -1,0 +1,459 @@
+// The host's own window beside a real `paperboat share` of its hub: while the share runs, the window's live flow and
+// presence are the share's, so there is one live copy of the file. The share is the one in the Paperboat source the
+// engine is built from (engine/cmake/pins.cmake), with its dependencies installed; Malachite is not under test.
+import assert from "node:assert/strict";
+import { type ChildProcess, spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { type TestContext, test } from "node:test";
+import { chromium, type Page } from "playwright-core";
+import type { StationFlow } from "../src/protocol.ts";
+import {
+  BUILD,
+  ENGINE,
+  STATION,
+  browser,
+  exited,
+  missing,
+  port,
+  removeTemp,
+  spawnServer,
+  spawnStation,
+  stopAll,
+  tempDir,
+  testEnv,
+  waitFor,
+  waitForServer,
+} from "./harness.ts";
+import { button, live, move, node, setValue, taken } from "./liveFixture.ts";
+import { shortcut } from "./shortcuts.ts";
+
+/** The Paperboat source the engine was built from: the checkout the configure was told to take, or the pinned one. */
+function source() {
+  const cache = path.join(BUILD, "CMakeCache.txt");
+  const told =
+    fs.existsSync(cache) &&
+    /^FETCHCONTENT_SOURCE_DIR_PAPERBOAT_SRC:\w+=(.+)$/m.exec(fs.readFileSync(cache, "utf8"))?.[1];
+  return told || path.join(BUILD, "_deps/paperboat_src-src");
+}
+const skip =
+  missing ||
+  (fs.existsSync(path.join(source(), "node_modules/@paperboat/client"))
+    ? false
+    : `no paperboat share (npm ci --ignore-scripts in ${source()})`);
+
+const HUB = { id: "h_lab", name: "Furuta Lab" };
+const CODE = "j".repeat(25);
+const seed: StationFlow = {
+  paperboat: 1,
+  station: { name: "scratchpad" },
+  run: { duration: 0.1 },
+  flow: {
+    nodes: [
+      { id: "a", type: "constant", params: { value: 1 }, pos: [0, 0] },
+      { id: "b", type: "constant", params: { value: 2 }, pos: [0, 180] },
+      { id: "c", type: "constant", params: { value: 3 }, pos: [0, 360] },
+      { id: "d", type: "display", pos: [320, 0] },
+    ],
+    edges: [{ from: ["a", "y"], to: ["d", "in"] }],
+  },
+};
+
+/** A hub with one flow, its host's page server and station, and a browser. `share` starts `paperboat share` of it. */
+async function lab(t: TestContext) {
+  const tmp = tempDir("host-share");
+  const root = path.join(tmp, HUB.name);
+  const home = path.join(tmp, "home");
+  const run = path.join(tmp, "run");
+  const put = (file: string, text: string, mode = 0o644) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text, { mode });
+  };
+  fs.mkdirSync(run, { mode: 0o700 });
+  put(path.join(root, ".paperboat/hub.toml"), `schema = 3\nid = "${HUB.id}"\nname = "${HUB.name}"\n`);
+  put(path.join(root, "flow.psf"), JSON.stringify(seed));
+  // what the share takes of Malachite, and a Simplicial installed where it looks: this build's two programs
+  const malachite = path.join(home, "apps/malachite/server");
+  put(
+    path.join(malachite, "hub.ts"),
+    `export const peek = () => (${JSON.stringify(HUB)});\nexport const exampleAbove = () => undefined;\n`,
+  );
+  put(
+    path.join(malachite, "shareCode.ts"),
+    `export const ensureCode = () => "${CODE}";\nexport const readCode = ensureCode;\n` +
+      `export const spoken = (code: string) => code;\nexport const codeFile = () => "code";\n`,
+  );
+  put(
+    path.join(malachite, "main.ts"),
+    `import http from "node:http";\nhttp.createServer((q, r) => r.writeHead(403, { "x-paperboat-rights": "1" }).end())` +
+      `.listen(Number(process.argv[process.argv.indexOf("--port") + 1]), "127.0.0.1");\n`,
+  );
+  const bin = path.join(home, "apps/simplicial/bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.symlinkSync(ENGINE, path.join(bin, "simplicial-engine"));
+  fs.symlinkSync(STATION, path.join(bin, "paperboat-scratchpad"));
+  const cli = path.join(tmp, "paperboat");
+  put(
+    cli,
+    `#!/bin/sh
+case "$*" in
+  "hub list --json") echo '${JSON.stringify([{ ...HUB, path: root }])}' ;;
+  "settings --json") echo '{}' ;;
+  *) echo '[]' ;;
+esac
+`,
+    0o755,
+  );
+  const env = testEnv(tmp, { PAPERBOAT_BIN: cli, PAPERBOAT_RUNTIME_DIR: run });
+  const web = await port(),
+    station = await port(),
+    shareAt = await port();
+  const kids: ChildProcess[] = [spawnServer(web, root, env), spawnStation(station, root, env)];
+  const [chromeBin, args] = browser()!;
+  const chrome = await chromium.launch({ executablePath: chromeBin, args });
+  const errors: string[] = [];
+  t.after(async () => {
+    await chrome.close();
+    await stopAll(kids);
+    removeTemp(tmp);
+    assert.deepEqual(errors, []);
+  });
+  await waitForServer(web);
+
+  const origin = `http://127.0.0.1:${shareAt}`,
+    base = `/h/${HUB.id}`;
+  /** `paperboat share` of the hub, once it takes people in. */
+  async function share(...flags: string[]) {
+    const child = spawn(process.execPath, [path.join(source(), "apps/share/src/main.ts"), root, ...flags], {
+      cwd: tmp,
+      env: { ...env, PAPERBOAT_SHARE_PORT: String(shareAt) },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    kids.push(child);
+    let said = "";
+    for (const out of [child.stdout, child.stderr]) out.on("data", (d) => (said += d));
+    try {
+      await waitFor("the share", () => said.includes("Developer code"), 40_000);
+    } catch {
+      assert.fail(`the share didn't start:\n${said}`);
+    }
+    return async (signal: "SIGTERM" | "SIGKILL") => {
+      child.kill(signal);
+      await exited(child, 40_000);
+      assert.ok(child.exitCode !== null || child.signalCode !== null, "the share didn't end");
+    };
+  }
+  async function window(url: string, cookie?: { name: string; value: string; url: string }) {
+    const context = await chrome.newContext({ viewport: { width: 1440, height: 900 } });
+    if (cookie) await context.addCookies([cookie]);
+    const p = await context.newPage();
+    p.setDefaultTimeout(15_000);
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.goto(url);
+    await node(p, "a").waitFor();
+    await taken(p);
+    return p;
+  }
+  return {
+    root,
+    share,
+    /** The host's own window, on their own page server and station. */
+    host: () => window(`http://127.0.0.1:${web}/?open=${HUB.id}:flow.psf&station=ws://localhost:${station}`),
+    /** A guest's window: signed in at the share, their flow joins by itself. */
+    async guest(name: string) {
+      const r = await fetch(`${origin}${base}/auth/sign-in`, {
+        method: "POST",
+        redirect: "manual",
+        headers: { origin, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ code: CODE, name, next: "" }),
+      });
+      const [pair] = r.headers.getSetCookie()[0]!.split(";");
+      const at = pair!.indexOf("=");
+      const cookie = { name: pair!.slice(0, at), value: pair!.slice(at + 1), url: `${origin}${base}/` };
+      return window(`${origin}${base}/simplicial/?open=${HUB.id}:flow.psf`, cookie);
+    },
+    disk: (file = "flow.psf"): StationFlow => JSON.parse(fs.readFileSync(path.join(root, file), "utf8")),
+    /** The constants' values in the file. */
+    values(file = "flow.psf") {
+      const nodes = this.disk(file).flow.nodes;
+      return Object.fromEntries(
+        nodes.filter((n) => n.type === "constant").map((n) => [n.id, (n.params as { value: number }).value]),
+      );
+    },
+  };
+}
+
+const shows = (p: Page, id: string, value: number) =>
+  waitFor(`${id} to read ${value}`, async () => (await node(p, id).innerText()).split(/\s+/).includes(String(value)));
+const inFile = (what: () => object, expected: object) =>
+  waitFor(`the file to have ${JSON.stringify(expected)}`, () => {
+    assert.deepEqual(what(), expected);
+    return true;
+  });
+/** A value typed into `id`'s field and not yet entered: what enters it, where the field wasn't left for the window
+ *  already (a window that changes servers takes what is typed). */
+async function typing(p: Page, id: string, value: string) {
+  await node(p, id).locator(".plate").dblclick();
+  const field = node(p, id).locator('[aria-label="value"]');
+  await field.fill(value);
+  return async () => {
+    if (await field.count()) {
+      assert.equal(await field.inputValue(), value, "what was typed is still in the field");
+      await field.press("Enter");
+    }
+    await p.keyboard.press("Escape");
+  };
+}
+/** Types a value into `id`'s field, opening it again if the window locked it under the typing (it changes servers). */
+async function type(p: Page, id: string, value: string) {
+  for (let left = 3; ; left--)
+    try {
+      await node(p, id).locator(".plate").dblclick({ timeout: 4000 });
+      const field = node(p, id).locator('[aria-label="value"]');
+      await field.fill(value, { timeout: 2000 });
+      await field.press("Enter", { timeout: 2000 });
+      return await p.keyboard.press("Escape");
+    } catch (error) {
+      if (!left) throw error;
+    }
+}
+const blocks = (p: Page) => p.locator(".pg-flow .react-flow__node");
+async function addBlock(p: Page) {
+  const before = await blocks(p).count();
+  const palette = p.locator(".tk-block");
+  // (opened again if the window changed servers under it)
+  for (let left = 3; ; left--) {
+    await p.locator(".pg-flow .key").filter({ hasText: "Add block" }).click();
+    try {
+      await palette.first().waitFor({ timeout: 4000 });
+      break;
+    } catch (error) {
+      if (!left) throw error;
+      await p.keyboard.press("Escape");
+    }
+  }
+  await p.keyboard.type("sine");
+  await p
+    .locator(".tk-block[aria-selected=true] b")
+    .filter({ hasText: /^Sine$/ })
+    .waitFor();
+  await p.keyboard.press("Enter");
+  await waitFor("the new block", async () => (await blocks(p).count()) === before + 1);
+}
+
+test("host and two guests draw in one flow at once: every window and the file end the same, with everybody's pointer", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  await w.share("--run-code");
+  const host = await w.host();
+  const [ada, bo] = [await w.guest("Ada"), await w.guest("Bo")];
+  const all = [host, ada, bo];
+  await Promise.all(all.map((p) => live(p, 3)));
+  await Promise.all([setValue(host, "a", "101"), setValue(ada, "b", "202"), setValue(bo, "c", "303")]);
+  await move(bo, "d", 0, 120);
+  await inFile(() => w.values(), { a: 101, b: 202, c: 303 });
+  await waitFor("the moved block in the file", () => w.disk().flow.nodes.find((n) => n.id === "d")!.pos![1] > 0);
+  for (const p of all) {
+    await shows(p, "a", 101);
+    await shows(p, "b", 202);
+    await shows(p, "c", 303);
+    await live(p, 3);
+  }
+  // (the window that moved it keeps its fraction of a pixel; the file and the others have it whole)
+  const height = (p: Page) => node(p, "d").evaluate((n) => Math.round(new DOMMatrix(getComputedStyle(n).transform).f));
+  await waitFor("every window to have the block in one place", async () => {
+    const at = await Promise.all(all.map(height));
+    return at[0]! > 0 && new Set(at).size === 1;
+  });
+  for (const p of all) await p.mouse.move(900, 500);
+  const pointers = (p: Page) => p.locator(".flow-peer-pointer").allTextContents();
+  for (const p of all) await waitFor("the two others' pointers", async () => (await pointers(p)).length === 2);
+  const names = await Promise.all(all.map(pointers));
+  assert.deepEqual(names[0]!.sort(), ["Ada", "Bo"]);
+  assert.ok(names[1]!.includes("Bo") && !names[1]!.includes("Ada"), `Ada sees ${names[1]!.join(", ")}`);
+  assert.ok(names[2]!.includes("Ada") && !names[2]!.includes("Bo"), `Bo sees ${names[2]!.join(", ")}`);
+});
+
+test("a share that starts over an unsaved change asks the host to save, and then they are in its flow", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const host = await w.host();
+  await setValue(host, "a", "101");
+  await host.locator(".pg-flow .dirty").waitFor();
+  await w.share();
+  await host.waitForTimeout(3000); // the window looks for a share every second
+  await button(host, "Edit live").click();
+  await host.getByText("Save this flow and stop any run before joining.").waitFor();
+  await shows(host, "a", 101);
+  assert.equal(w.values().a, 1, "nothing was written without Save");
+  await host.keyboard.press("Escape");
+  await host.keyboard.press(shortcut("s"));
+  await live(host, 1);
+  await inFile(() => w.values(), { a: 101, b: 2, c: 3 });
+  const ada = await w.guest("Ada");
+  await live(ada, 2);
+  await shows(ada, "a", 101);
+  await setValue(ada, "b", "202");
+  await shows(host, "b", 202);
+  await shows(host, "a", 101);
+  await inFile(() => w.values(), { a: 101, b: 202, c: 3 });
+});
+
+test("a share that starts while the host types in their own live flow takes them in, with every word", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const host = await w.host();
+  await button(host, "Edit live").click();
+  await live(host, 1);
+  await setValue(host, "a", "101");
+  await addBlock(host);
+  const enter = await typing(host, "b", "102");
+  await w.share();
+  const ada = await w.guest("Ada");
+  await live(ada, 2); // the host's window is in the share's flow
+  await enter();
+  await shows(ada, "a", 101);
+  await shows(ada, "b", 102);
+  await waitFor("the host's block in the guest's window", async () => (await blocks(ada).count()) === 5);
+  await setValue(ada, "c", "203");
+  await shows(host, "c", 203);
+  await inFile(() => w.values(), { a: 101, b: 102, c: 203 });
+  assert.equal(w.disk().flow.nodes.length, 5);
+});
+
+test("a share that starts while the host types in a window that isn't live yet keeps the word", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const host = await w.host();
+  const enter = await typing(host, "b", "102");
+  await w.share();
+  const ada = await w.guest("Ada");
+  await live(ada, 2);
+  await enter();
+  await shows(ada, "b", 102);
+  await shows(host, "b", 102);
+  await inFile(() => w.values(), { a: 1, b: 102, c: 3 });
+});
+
+test("a share that starts during the host's run leaves it going, and the window joins when it has ended", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  fs.writeFileSync(path.join(w.root, "flow.psf"), JSON.stringify({ ...w.disk(), run: { duration: 15, speed: 1 } }));
+  const host = await w.host();
+  await button(host, "Edit live").click();
+  await live(host, 1);
+  await host.locator('.run-player button[aria-label="Run"]:enabled').waitFor();
+  await host.keyboard.press(shortcut("r"));
+  await host.locator(".run-status.status-running").waitFor();
+  await w.share();
+  const ada = await w.guest("Ada");
+  await button(host, "Edit live").click();
+  await host.getByText("Save this flow and stop any run before joining.").waitFor();
+  await host.keyboard.press("Escape");
+  await host.locator(".run-status.status-running").waitFor();
+  await host.locator(".run-status.status-done").waitFor({ timeout: 30_000 });
+  await live(host, 2);
+  await setValue(ada, "b", "202");
+  await shows(host, "b", 202);
+});
+
+test("a host who opens the app once the share runs is in its flow, with what the guests did", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  await w.share();
+  const ada = await w.guest("Ada");
+  await live(ada, 1);
+  await setValue(ada, "b", "202");
+  await inFile(() => w.values(), { a: 1, b: 202, c: 3 });
+  const host = await w.host();
+  await live(host, 2);
+  await shows(host, "b", 202);
+  await setValue(host, "a", "101");
+  await shows(ada, "a", 101);
+  await inFile(() => w.values(), { a: 101, b: 202, c: 3 });
+});
+
+for (const [signal, how] of [
+  ["SIGTERM", "stopped"],
+  ["SIGKILL", "killed"],
+] as const)
+  test(`a share that is ${how} while the host types takes no word of theirs`, { skip, timeout: 150_000 }, async (t) => {
+    const w = await lab(t);
+    const end = await w.share();
+    const host = await w.host();
+    const ada = await w.guest("Ada");
+    await Promise.all([live(host, 2), live(ada, 2)]);
+    await setValue(host, "a", "101");
+    await shows(ada, "a", 101);
+    const enter = await typing(host, "b", "102");
+    await end(signal);
+    await enter();
+    await type(host, "c", "103");
+    await addBlock(host);
+    await button(host, "Edit live").waitFor(); // on its own server again
+    await shows(host, "a", 101);
+    await shows(host, "b", 102);
+    await shows(host, "c", 103);
+    assert.equal(await blocks(host).count(), 5);
+    if (await host.locator(".pg-flow .dirty").count()) await host.keyboard.press(shortcut("s"));
+    await inFile(() => w.values(), { a: 101, b: 102, c: 103 });
+    await waitFor("the new block in the file", () => w.disk().flow.nodes.length === 5);
+    await host.locator(".pg-flow .dirty").waitFor({ state: "detached" });
+  });
+
+test("the host renames the open file: a guest's next word is in the renamed one", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  await w.share();
+  const host = await w.host();
+  const ada = await w.guest("Ada");
+  await Promise.all([live(host, 2), live(ada, 2)]);
+  await setValue(host, "a", "101");
+  await shows(ada, "a", 101);
+  // as the host renames a file in Malachite: the file, and the hub's log of it
+  fs.renameSync(path.join(w.root, "flow.psf"), path.join(w.root, "renamed.psf"));
+  const event = { time: new Date().toISOString(), actor: "Host", action: "file.moved", target: "renamed.psf" };
+  const log = path.join(w.root, ".paperboat/log/host", `${event.time.slice(0, 7)}.jsonl`);
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  fs.appendFileSync(log, `${JSON.stringify({ ...event, details: { from: "flow.psf" } })}\n`);
+  await setValue(ada, "b", "202");
+  await inFile(() => w.values("renamed.psf"), { a: 101, b: 202, c: 3 });
+  assert.equal(fs.existsSync(path.join(w.root, "flow.psf")), false, "no file came back under the old name");
+  await shows(host, "b", 202);
+  await setValue(host, "c", "303");
+  await shows(ada, "c", 303);
+  await inFile(() => w.values("renamed.psf"), { a: 101, b: 202, c: 303 });
+  await Promise.all([live(host, 2), live(ada, 2)]);
+  for (const p of [host, ada]) await waitFor("the new name", () => p.url().includes("renamed.psf"));
+});
+
+test("without --run-code the host still runs the shared flow, on their own station", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  await w.share();
+  const host = await w.host();
+  const ada = await w.guest("Ada");
+  await Promise.all([live(host, 2), live(ada, 2)]);
+  await setValue(ada, "a", "202");
+  await shows(host, "a", 202);
+  await host.locator('.run-player button[aria-label="Run"]:enabled').waitFor();
+  await host.keyboard.press(shortcut("r"));
+  await host.locator(".run-status.status-done").waitFor();
+  await shows(host, "d", 202);
+});

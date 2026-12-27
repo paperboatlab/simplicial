@@ -1,6 +1,7 @@
 // The page server is the sole writer for a live flow. The canvas and its
 // variable definitions share a revision. The remaining fields stay on the server.
 #include "live_flow.hpp"
+#include "live_share.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -11,6 +12,7 @@
 #include <fstream>
 #include <map>
 #include <limits>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <vector>
@@ -177,13 +179,85 @@ bool touch_presence(const fs::path& root, const std::string& window, const Actor
 // `rel` is `path`, or in the folder `path`.
 bool in_path(const std::string& rel, const std::string& path) { return rel == path || rel.starts_with(path + "/"); }
 
+// Where the hub's log says the flow at `rel` went, when a rename or a move, of it or of a folder it was in, took it from
+// there (Paperboat's apps log theirs). Nothing: something is at `rel`, or it went another way (the trash, another
+// program).
+std::optional<std::string> moved_to(const fs::path& root, const std::string& rel) {
+  std::error_code ec;
+  if (fs::symlink_status(root / rel, ec).type() != fs::file_type::not_found) return std::nullopt;
+  // every computer that writes the hub has its own file for each month: the last two months of all of them
+  std::vector<fs::path> files;
+  std::set<std::string> months;
+  for (fs::directory_iterator machine(root / ".paperboat" / "log", ec), end; !ec && machine != end;
+       machine.increment(ec)) {
+    std::error_code why;
+    for (fs::directory_iterator month(machine->path(), why); !why && month != end; month.increment(why))
+      if (month->path().extension() == ".jsonl") {
+        files.push_back(month->path());
+        months.insert(month->path().filename().string());
+      }
+  }
+  if (months.empty()) return std::nullopt;
+  const std::string since = months.size() > 1 ? *std::next(months.rbegin()) : *months.begin();
+  const auto text = [](const json& from, const char* key) {
+    const auto found = from.find(key);
+    return found != from.end() && found->is_string() ? found->get<std::string>() : std::string();
+  };
+  std::vector<std::pair<std::string, json>> events;  // by time
+  for (const auto& file : files) {
+    if (file.filename().string() < since) continue;
+    std::ifstream in(file, std::ios::binary);
+    for (std::string line; std::getline(in, line);) {
+      if (line.find("\"file.") == std::string::npos) continue;
+      auto event = json::parse(line, nullptr, false);
+      if (event.is_object()) events.emplace_back(text(event, "time"), std::move(event));
+    }
+  }
+  std::ranges::stable_sort(events, {}, &std::pair<std::string, json>::first);
+  std::string at = rel;  // empty: gone another way
+  for (const auto& [time, event] : events) {
+    const std::string action = text(event, "action"), target = text(event, "target");
+    const auto details = event.find("details");
+    const std::string from = details != event.end() && details->is_object() ? text(*details, "from") : std::string();
+    if (!at.empty() && action == "file.moved" && !from.empty() && in_path(at, from))
+      at = target + at.substr(from.size());
+    else if (!at.empty() && action == "file.trashed" && in_path(at, target)) at.clear();
+    // a file at `rel` again since: what came before it isn't this file's
+    if (target == rel) at = action == "file.trashed" || action == "file.deleted" ? std::string() : rel;
+  }
+  if (at.empty() || at == rel || !at.ends_with(".psf") || !hubs::inside(root, at) ||
+      !fs::is_regular_file(root / at, ec))
+    return std::nullopt;
+  return at;
+}
+
+// A flow renamed or moved goes on under its new name: its session, its steps and the windows that have it open.
+void follow_moved(const fs::path& root) {
+  std::vector<std::pair<fs::path, fs::path>> gone;
+  for (const auto& [file, room] : rooms) {
+    const std::string rel = file.lexically_relative(root).generic_string();
+    if (rel.starts_with("..")) continue;  // another hub's
+    if (const auto to = moved_to(root, rel)) gone.emplace_back(file, root / *to);
+  }
+  for (const auto& [from, to] : gone) {
+    if (rooms.contains(to)) continue;
+    auto room = rooms.extract(from);
+    room.key() = to;
+    rooms.insert(std::move(room));
+  }
+}
+
 // Where the file a window has open went: {"trash": <the entry that has it>}, whichever app put it there, {"moved": <its
-// path now>} or {"lost": true}; null while that isn't known. Under workspace_lock.
-json whereabouts(PresenceWindow& w) {
+// path now>} or {"lost": true}; null while that isn't known. A `guest` hears of no place they can't read. Under
+// workspace_lock.
+json whereabouts(const fs::path& root, PresenceWindow& w, bool guest) {
   if (!w.moved.empty()) return {{"moved", w.moved}};
   const auto bin = trash_of(current_workspace, "");
   std::error_code ec;
   if (!w.trash.empty() && fs::exists(bin.dir() / w.trash / "trashed.json", ec)) return {{"trash", w.trash}};
+  // (after the trash: the log is read only for a file that went some other way)
+  if (const auto to = moved_to(root, w.had); to && (!guest || guest_path_allowed(root, *to, false)))
+    return {{"moved", *to}};
   const auto now = Clock::now();
   // another program that saves by taking the file away and making it again leaves the place empty for a moment
   if (++w.missed > 2 && now - w.sought < std::chrono::seconds(5)) return {{"lost", true}};
@@ -686,6 +760,12 @@ bool take_in(FlowRoom& room, const std::string& disk) try {
 ix::HttpResponsePtr in_room(const Ask& a, const json& request, const fs::path& root, const std::string& path,
                             const fs::path& file, const ActorIdentity& who, bool& overtaken);
 
+// Whether this window has the hub `hub` open, at `root`. Under workspace_lock.
+bool has_open(const std::string& hub, const fs::path& root) {
+  return current_workspace.is_object() && current_workspace.value("hub", "") == hub &&
+         canonical_or_normal(current_workspace.value("root", "")) == root;
+}
+
 }  // namespace
 
 bool editing_live(const fs::path& file) {
@@ -721,18 +801,33 @@ ix::HttpResponsePtr live_flow(const Ask& a) {
   const auto window = request.value("window", "");
   if (window.empty() || window.size() > 128) return reply(400);
 
+  const auto root = canonical_or_normal(a.root);
+  // While the hub is shared, the host's window works at the share, beside the guests: it has the live copy. The page says
+  // where its session is (`shared`); one that is at the other end by now is told to go there.
+  if (!a.gateway.active) {
+    {
+      std::lock_guard lock(workspace_lock);
+      if (!has_open(hub, root)) return reply(403);
+    }
+    const auto share = share_of(root, route == "join");
+    const bool there = share && guest_path_allowed(root, path, true);
+    if (there != (request.value("shared", json()) == true)) return reply(503, {{"shared", there}});
+    if (there) return pass_to_share(*share, a.request);
+  }
+
   // The workspace can switch in another window. Keep it fixed through the
   // final file check and rename, including a retry or a poll.
   std::scoped_lock lock(file_writer, workspace_lock);
-  const auto root = canonical_or_normal(a.root);
-  if (!current_workspace.is_object() || current_workspace.value("hub", "") != hub ||
-      canonical_or_normal(current_workspace.value("root", "")) != root)
-    return reply(403);
+  if (!has_open(hub, root)) return reply(403);
   if (a.gateway.active && !guest_path_allowed(root, path, true)) return reply(403);
   const auto at = hubs::inside(root, path);
   if (!at || at->extension() != ".psf" || *at != root / path || examples::inside(*at)) return reply(403);
   const auto& file = *at;
   expire();
+  follow_moved(root);
+  // renamed or moved: the page goes on under the new name
+  if (const auto to = moved_to(root, path); to && (!a.gateway.active || guest_path_allowed(root, *to, true)))
+    return reply(409, {{"moved", *to}});
   const ActorIdentity who = actor_of(a, root);
   if (const auto wit = hub_windows.find(root); wit != hub_windows.end()) {
     if (const auto existing = wit->second.find(window);
@@ -944,12 +1039,29 @@ ix::HttpResponsePtr hub_presence(const Ask& a) {
   const auto window = request.value("window", "");
   if (window.empty() || window.size() > 128) return reply(400);
   const auto action = request.value("action", "heartbeat");
+  const auto root = canonical_or_normal(a.root);
+  // while the hub is shared, the host is among its people, at the share
+  if (!a.gateway.active) {
+    {
+      std::lock_guard lock(workspace_lock);
+      if (!has_open(hub, root)) return reply(403);
+    }
+    if (const auto share = share_of(root, false)) {
+      auto answer = pass_to_share(*share, a.request);
+      if (answer->statusCode != 503) {
+        // the page joins the open flow there, when a guest may write it
+        const auto flow = request.value("flow", json());
+        json out = json::parse(answer->body, nullptr, false);
+        if (answer->statusCode != 200 || !out.is_object()) return answer;
+        out["shared"] = flow.is_string() && flow.get_ref<const std::string&>().ends_with(".psf") &&
+                        guest_path_allowed(root, flow.get<std::string>(), true);
+        return reply(200, out);
+      }
+    }
+  }
 
   std::scoped_lock lock(file_writer, workspace_lock);
-  const auto root = canonical_or_normal(a.root);
-  if (!current_workspace.is_object() || current_workspace.value("hub", "") != hub ||
-      canonical_or_normal(current_workspace.value("root", "")) != root)
-    return reply(403);
+  if (!has_open(hub, root)) return reply(403);
   expire();
   const ActorIdentity who = actor_of(a, root);
   if (const auto wit = hub_windows.find(root); wit != hub_windows.end()) {
@@ -1010,7 +1122,7 @@ ix::HttpResponsePtr hub_presence(const Ask& a) {
     own.moved.clear();
     own.missed = 0;
   } else if (!candidate.empty()) {
-    away = whereabouts(own);
+    away = whereabouts(root, own, who.is_guest);
   }
 
   json participants = json::array();
