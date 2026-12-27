@@ -211,6 +211,14 @@ export const startOf = (p: Place, root?: Root): Which | null =>
       ? { ...root, path: p.path }
       : { name: p.name, version: p.version };
 
+/** The flow an example opens, of the `paths` in its folder: the one its example.toml (`manifest`) names first, in a
+ *  check's command say (a comment names none), else its first flow at the top, else its first. */
+export function exampleFlow(paths: readonly string[], manifest: string): string | undefined {
+  const flows = paths.filter((p) => p.endsWith(".psf"));
+  const named = [...manifest.replace(/^\s*#.*$/gm, "").matchAll(/["']([^"'\n]+\.psf)["']/g)].map((m) => m[1]);
+  return named.find((p) => flows.includes(p)) ?? flows.find((p) => !p.includes("/")) ?? flows[0];
+}
+
 /** The page's address after a station switch: the station, the file to open on it (`<hub>:<path>`; no hub: in the
  *  folder the page's server works in), whether to take it on this station whatever it names (`use`), what started the station. */
 export type Opening = {

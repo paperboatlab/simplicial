@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   apartNote,
+  exampleFlow,
   exportedAgain,
   fromSearch,
   lookedList,
@@ -427,4 +428,21 @@ test("the command that shares an unpackaged station: its path as one word, and o
   assert.equal(command("$HOME and it's"), "paperboat pack '$HOME and it'\\''s'");
   assert.equal(command("-x"), "paperboat pack ./-x");
   assert.equal(packCommand("stations/py", [{ path: "stations/py/main.py", kind: "file" }]), undefined);
+});
+
+test("an example opens the flow its example.toml names, else its first", () => {
+  const paths = ["README.md", "example.toml", "flows/a.psf", "1-pid.psf", "2-cascade.psf"];
+  assert.equal(exampleFlow(paths, ""), "1-pid.psf");
+  assert.equal(
+    exampleFlow(paths, 'run = ["python3", "run.py", "2-cascade.psf"]\nrun = ["x", "1-pid.psf"]\n'),
+    "2-cascade.psf",
+  );
+  assert.equal(exampleFlow(paths, "flow = 'flows/a.psf'\n"), "flows/a.psf");
+  // a comment names none, nor a flow that isn't there
+  assert.equal(
+    exampleFlow(paths, '# was "2-cascade.psf"\ndescription = "like gone.psf"\nrun = ["gone.psf"]\n'),
+    "1-pid.psf",
+  );
+  assert.equal(exampleFlow(["example.toml", "flows/b.psf", "flows/c.psf"], ""), "flows/b.psf");
+  assert.equal(exampleFlow(["example.toml", "pendulum.pst"], ""), undefined);
 });
