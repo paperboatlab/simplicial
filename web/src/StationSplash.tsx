@@ -50,7 +50,7 @@ export function StationSplash({
   const since = start.loadingSince;
   const loading = useMemo(() => since !== null && <LoadingDetail since={since} url={url} />, [since, url]);
   return (
-    <>
+    <div className="splash-col">
       <Splash
         app="simplicial"
         ready={ready}
@@ -87,6 +87,6 @@ export function StationSplash({
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }
