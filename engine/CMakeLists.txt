@@ -327,8 +327,8 @@ if(PAPERBOAT_INSTALL)
   install(EXPORT PaperboatTargets NAMESPACE paperboat:: DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)
   configure_package_config_file(cmake/PaperboatConfig.cmake.in ${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfig.cmake
                                 INSTALL_DESTINATION ${PAPERBOAT_CMAKE_DIR})
-  # 0.x: a station asking for 0.1 builds against any newer 0.x (their C++ API only adds), never against 1.x
-  # (SameMajorVersion; tests/sdk_version_test.cmake). 0.1 stations (the template, Articula's exports) build on 0.2.
+  # A station asking for x.y builds against any newer x (0.x: their C++ API only adds), never against the next major
+  # (SameMajorVersion; tests/sdk_version_test.cmake). `simplicial new` asks for its own major version's .0.
   write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfigVersion.cmake COMPATIBILITY SameMajorVersion)
   install(FILES ${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/PaperboatConfigVersion.cmake
           DESTINATION ${PAPERBOAT_CMAKE_DIR} COMPONENT dev)

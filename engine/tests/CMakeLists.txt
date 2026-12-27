@@ -326,6 +326,14 @@ add_test(NAME sdk_websocket
           -DCXX=${CMAKE_CXX_COMPILER} "-DGENERATOR=${CMAKE_GENERATOR}" -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} -DCONFIG=$<CONFIG>
           -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_websocket_test.cmake)
 
+# A new station builds against an SDK that says 1.0.0, and one made before 1.0 is told what to change (#811).
+if(TARGET simplicial-engine)
+  add_test(NAME sdk_new_station
+    COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DCXX=${CMAKE_CXX_COMPILER} -DMAJOR=${PROJECT_VERSION_MAJOR}
+            -DCOMPATIBILITY=${_pb_version_rule} -DENGINE=$<TARGET_FILE_NAME:simplicial-engine> -DCONFIG=$<CONFIG>
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk_new_station_test.cmake)
+endif()
+
 # The Values deprecation reaches a station built against the installed SDK (#329): its warning is at the station's line.
 add_test(NAME sdk_station_values_deprecation
   COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/deprecation-station
