@@ -248,16 +248,3 @@ export function runSpan(traces: TraceStore, scene: ReplayStore): [number, number
   if (!a || !b) return a ?? b;
   return [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
 }
-
-/** A scalar or vector value as a wire probe or readout writes it. */
-export function formatProbe(v: number | number[] | unknown): string {
-  const one = (x: number) =>
-    Number.isFinite(x)
-      ? Math.abs(x) >= 1e4 || (x !== 0 && Math.abs(x) < 1e-3)
-        ? x.toExponential(2)
-        : x.toFixed(3)
-      : "–";
-  if (typeof v === "number") return one(v);
-  if (Array.isArray(v)) return `[${v.map((x) => (typeof x === "number" ? one(x) : String(x))).join(", ")}]`;
-  return v === undefined ? "" : String(v);
-}
