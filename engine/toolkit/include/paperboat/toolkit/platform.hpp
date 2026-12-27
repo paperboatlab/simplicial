@@ -2,6 +2,7 @@
 
 // The few operating-system facts the engine and the CLI ask for, the same on Linux and Windows.
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -14,6 +15,7 @@ int current_pid();
 bool is_tty(int fd);                   // 0 stdin, 1 stdout, 2 stderr
 std::filesystem::path exe_path();      // the running executable, or empty
 std::filesystem::path home_dir();      // $HOME or %USERPROFILE%, or empty
+std::uint64_t free_memory_mb();        // the memory a program can still take, in MiB; 0 when the system does not say
 // A new folder under the temporary one, <prefix><random>, that only this user opens: never one that was there, so never
 // one somebody else made or linked. Empty when none can be made. The caller removes it.
 std::filesystem::path new_temp_dir(const std::string& prefix);

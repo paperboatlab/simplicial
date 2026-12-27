@@ -186,7 +186,7 @@ ToolkitResult rebuild_host(const HostBuild& host, const fs::path& root, const To
     return {false, "cmake configure failed" + (last.empty() ? "" : ": " + last)};
   }
   if (log) log("info", "building…");
-  std::vector<std::string> build = {cmake, "--build", bld.string()};
+  std::vector<std::string> build = cmake_build_command(cmake, bld);
 #ifdef _WIN32
   // Programs of this build that are running (this paperboat.exe, the scratchpad the console
   // started) cannot be overwritten on Windows, but they can be renamed: move them aside so the
@@ -360,6 +360,21 @@ std::vector<int> leading_numbers(std::string_view s, std::size_t max) {
 }
 
 }  // namespace
+
+int compile_jobs(unsigned cores, std::uint64_t free_mb) {
+  constexpr std::uint64_t kCompilerMb = 512;  // the largest of control's takes about 450 MB
+  return static_cast<int>(std::clamp<std::uint64_t>(free_mb / kCompilerMb, 1, std::max(cores, 1U)));
+}
+
+std::vector<std::string> cmake_build_command(const std::string& cmake, const fs::path& dir) {
+  std::vector<std::string> command;
+#ifndef _WIN32
+  if (runnable("nice")) command = {"nice", "-n", "10"};
+#endif
+  const int jobs = compile_jobs(std::thread::hardware_concurrency(), platform::free_memory_mb());
+  command.insert(command.end(), {cmake, "--build", dir.string(), "--parallel", std::to_string(jobs)});
+  return command;
+}
 
 int run_command(const std::vector<std::string>& args, const fs::path& cwd, const ToolkitLog& log,
                 std::string* last_line, std::string* all_output) {
@@ -1668,7 +1683,7 @@ ToolkitResult build_plugin(const ToolkitEntry& entry, const std::vector<ToolkitE
   };
   std::string out;
   if (run_cmd(configure, project, {}, &last, &out) != 0) return {false, "cmake configure failed:\n" + tail(out)};
-  if (run_cmd({cmake, "--build", bld.string(), "--parallel"}, project, {}, &last, &out) != 0)
+  if (run_cmd(cmake_build_command(cmake, bld), project, {}, &last, &out) != 0)
     return {false, "cmake build failed:\n" + tail(out)};
 
   return {true, "built"};

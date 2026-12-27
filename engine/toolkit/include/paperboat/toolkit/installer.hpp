@@ -5,6 +5,7 @@
 // toolkit_requirements.toml (or import/use them in descriptor.toml).
 
 #include <compare>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -22,6 +23,13 @@ namespace paperboat::toolkit {
 // each other's files. Hold this before configuring or building (the installer does, and so does
 // every station build), so an install and a restart-triggered rebuild never overlap.
 std::unique_lock<std::mutex> lock_build();
+
+// How many compilers a toolkit's build runs at once: one a core, no more than the free memory holds, never none.
+int compile_jobs(unsigned cores, std::uint64_t free_mb);
+
+// `cmake --build <dir>` as a toolkit's build runs it: compile_jobs at once, behind what the person is doing. A bare
+// `--parallel` starts one compiler per file with Make, which takes all of a computer's memory.
+std::vector<std::string> cmake_build_command(const std::string& cmake, const std::filesystem::path& dir);
 
 struct ToolkitEntry {
   std::string name;
