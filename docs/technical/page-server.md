@@ -28,7 +28,7 @@ A refusal has its words in the body and the id of the message in the header `X-P
 
 ## Whose connection it is
 
-The page server answers the programs of the user it runs as, and nobody else on the same computer. It asks the system whose program is at the other end of each connection, before it answers a request or opens a socket. Another user gets one sentence, *This Simplicial belongs to another user of this computer.* When the system doesn't say whose a connection is, the server refuses it too, and its log says why.
+The page server answers the programs of the user it runs as, on Linux those of root too (macOS doesn't show them), and nobody else on the same computer. It asks the system whose program is at the other end of each connection, before it answers a request or opens a socket. Another user gets one sentence, *This Simplicial belongs to another user of this computer.* When the system doesn't say whose a connection is, the server refuses it too, and its log says why.
 
 A [[concepts/flows-and-stations|station's]] own server does the same. A station that was started with `sudo` also answers the user who called `sudo`. A page server started with `sudo` answers root's programs only.
 
