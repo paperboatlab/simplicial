@@ -25,8 +25,8 @@ function write(dir: string, files: Record<string, string>) {
   }
 }
 
-/** A stand-in `paperboat` whose one example is `folder`, of the examples in `root`. */
-function exampleCli(tmp: string, root: string, folder: string) {
+/** A stand-in `paperboat` whose one example is `folder`, of the examples in `root`; `hubs`: the hubs it knows. */
+function exampleCli(tmp: string, root: string, folder: string, hubs: object[] = []) {
   const cli = path.join(tmp, "paperboat");
   const example = { id: "simplicial/00-lab", app: "simplicial", name: "00 Lab", path: folder, root };
   fs.writeFileSync(
@@ -34,7 +34,8 @@ function exampleCli(tmp: string, root: string, folder: string) {
     `#!/bin/sh
 case "$*" in
   "example list --json") echo '${JSON.stringify([example])}' ;;
-  "hub list --json" | "app list") echo '[]' ;;
+  "hub list --json") echo '${JSON.stringify(hubs)}' ;;
+  "app list") echo '[]' ;;
   "settings --json") echo '{}' ;;
   *) exit 1 ;;
 esac
@@ -120,6 +121,77 @@ test("an example that is a station goes to its station, not to a flow", {
     await page.locator(".pg-flow").waitFor();
     assert.equal(at().get("open"), null);
     assert.match(at().get("start") ?? "", /"path":"scratchpad"/);
+  } finally {
+    await sv.end(`http://127.0.0.1:${web}`, env, tmp);
+    removeTemp(tmp);
+  }
+});
+
+/** A hub named Furuta Lab at `dir`, and the stand-in `paperboat` that knows it. */
+function labHub(tmp: string) {
+  const dir = path.join(tmp, "hub");
+  write(dir, { ".paperboat/hub.toml": 'schema = 3\nid = "lab"\nname = "Furuta Lab"\n' });
+  const { cli } = exampleCli(tmp, path.join(tmp, "examples"), "", [{ id: "lab", name: "Furuta Lab", path: dir }]);
+  return { dir, cli };
+}
+
+test("a copy of an example inside a hub opens its flow, in the hub's window", {
+  skip: missing,
+  timeout: 180_000,
+}, async () => {
+  const tmp = tempDir("open-in-hub");
+  const sv = new Services();
+  const hub = labHub(tmp);
+  const folder = path.join(hub.dir, "mine", "00-lab");
+  const toml = 'name = "00 Lab"\n[[check]]\nrun = ["paperboat", "run", "2-second.psf"]\n';
+  write(folder, { "example.toml": toml, ...flows });
+  const env = sv.env(tmp, hub.cli);
+  let web = 0;
+  try {
+    const scratch = await sv.scratchpad(tmp, env);
+    web = await sv.server(folder, env); // as `paperboat example copy --open` starts it: on the copy
+    const page = await (await sv.open(tmp)).newPage();
+    await page.goto(`http://127.0.0.1:${web}/`);
+    await openFlow(page, "2-second.psf");
+    assert.equal(new URL(page.url()).searchParams.get("station"), `ws://localhost:${scratch}`);
+    const served = await page.evaluate(async () =>
+      (await fetch("/__paperboat/workspace", { headers: { "X-Paperboat-Page": "1" } })).json(),
+    );
+    assert.equal((served as { workspace: { kind: string } }).workspace.kind, "hub");
+    assert.equal(await page.getByRole("dialog", { name: "Choose a station" }).count(), 0);
+  } finally {
+    await sv.end(`http://127.0.0.1:${web}`, env, tmp);
+    removeTemp(tmp);
+  }
+});
+
+test("a copy of a station example inside a hub offers to start its station, as in a plain folder", {
+  skip: missing,
+  timeout: 240_000,
+}, async () => {
+  const tmp = tempDir("station-in-hub");
+  const sv = new Services();
+  const hub = labHub(tmp);
+  const folder = path.join(hub.dir, "scratchpad"); // a folder named so is the one the engine doesn't build
+  write(folder, {
+    "example.toml": 'name = "00 Lab"\n',
+    "CMakeLists.txt": "",
+    "station.toml": `[station]\nformat = 0\nname = "scratchpad"\nversion = "0.1.0"\nlanguage = "cpp"\nrun = ${JSON.stringify(STATION)}\n`,
+  });
+  const env = sv.env(tmp, hub.cli);
+  let web = 0;
+  try {
+    await sv.scratchpad(tmp, env);
+    web = await sv.server(folder, env);
+    const page = await (await sv.open(tmp)).newPage();
+    await page.goto(`http://127.0.0.1:${web}/`);
+    const note = page.locator(".toast").filter({ hasText: "scratchpad waits for you to start it" });
+    await note.waitFor();
+    await note.getByRole("button", { name: "Start station" }).click();
+    await page.getByRole("region", { name: /the station$/ }).waitFor({ timeout: 60_000 });
+    const at = new URL(page.url()).searchParams.get("station");
+    assert.ok(at);
+    sv.hostPorts.add(Number(new URL(at).port));
   } finally {
     await sv.end(`http://127.0.0.1:${web}`, env, tmp);
     removeTemp(tmp);

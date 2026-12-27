@@ -267,6 +267,7 @@ import { People } from "./People.tsx";
 import { useHubPresence, filePeopleMap } from "./presence.ts";
 import { useHubFiles } from "./hubFiles.tsx";
 import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
+import type { Waiting } from "./stationRouting.ts";
 import { stationSwitch } from "./stationSwitch.ts";
 import { askRun, changedFiles, forgetRun, takeRun, waitsShort, whyFor } from "./waits.ts";
 import { useFileNeeds } from "./fileNeeds.tsx";
@@ -274,7 +275,11 @@ import { useSubsystemFiles } from "./flow/subsystemFiles.tsx";
 import { useLayout, usePage, useWorkflow } from "./state/page.tsx";
 
 /** What the address asks for (stationLink.ts): the station, a flow to open on it (`?open=`), or the flow without one. */
-const requested = fromSearch(location.search);
+const address = fromSearch(location.search);
+/** A folder inside the hub, which the window opens as a window on that folder does: a copy of an example there. The
+ *  page server names it as it names a file, with a slash at its end (`?open=:<folder>/`). */
+const INSIDE = address.open && !address.open.hub && address.open.path.endsWith("/") ? address.open.path : "";
+const requested = INSIDE ? { ...address, open: undefined } : address;
 const stationPort = document.documentElement.dataset.station;
 const OPENING = GUEST
   ? {
@@ -744,11 +749,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     beginOpeningFlow,
   );
   /** The folder or hub just opened, when it is itself a station: the window goes to it, or says that it waits. */
-  const stationOfFolder = async (opened: Workspace | null): Promise<"goes" | "waits" | undefined> => {
+  const stationOfFolder = async (opened: Workspace | null, inside = ""): Promise<"goes" | "waits" | undefined> => {
     const root = rootOf(opened);
     if (GUEST || !opened || !root) return;
     let waits = false;
-    const goes = await openFolderStation(root, PORT, (station, { changed, out }, start) => {
+    const tell = (station: string, { changed, out }: Waiting, start: () => void) => {
       waits = true;
       const why = out
         ? `. ${out} is a link that leads out of its folder`
@@ -756,21 +761,25 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           ? `. Station changed: ${changedFiles(changed)}`
           : "";
       notes.show({
-        ...toast("simplicial.msg.folder-station-waits", { name: opened.name, station, why }),
+        ...toast("simplicial.msg.folder-station-waits", {
+          name: inside ? baseName(inside.slice(0, -1)) : opened.name,
+          station,
+          why,
+        }),
         actions: [{ label: "Start station", primary: true, run: start }],
       });
-    });
+    };
+    const goes = await openFolderStation(root, PORT, tell, inside);
     return goes ? "goes" : waits ? "waits" : undefined;
   };
   /** A window with no station or flow named (`paperboat app open`, `example open`, `example copy --open`). An example, or
    *  a copy of one, opens its flow; an example that is a station, or a folder that is one, goes to that station: an
    *  example's running already, else started, as a window on a .psf does with the flow's. True when the window goes. */
   const openBare = async (opened: Served["workspace"]): Promise<boolean> => {
-    if (opened?.kind === "folder") {
-      if (await openExampleFlow(opened.root)) return true;
-      if (opened.example) return openExampleStation(opened.root);
-    }
-    return (await stationOfFolder(opened)) === "goes";
+    const root = rootOf(opened);
+    if (root && (INSIDE || opened?.kind === "folder") && (await openExampleFlow(root, INSIDE))) return true;
+    if (opened?.kind === "folder" && opened.example) return openExampleStation(opened.root);
+    return (await stationOfFolder(opened, INSIDE)) === "goes";
   };
   // the examples, and opening one: one of a package you don't have offered first, with the package to install
   const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, exampleOfferAdapter, offerKey } =
