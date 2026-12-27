@@ -6,7 +6,10 @@
 
 *The plant (1), how the loop answers now and tuned (2), how fast and how calm (3), the numbers (4), and **Apply** (5).*
 
-With **PID** the lower plot begins with a peak of more than 3000 V: the derivative answers the jump of the target at once, with a voltage that no real motor gets. For a real motor, give the PID the limits of its supply as `u_min` and `u_max` before you tune (with -24 and 24 the plot stops at 24 V, and at the same places of the sliders **tuned** reads 0.38 s, 7.4 % and 0.049 where it read 0.2 s, 11 % and 0.068), or filter the derivative with `n` (at 20 rad/s the peak is about 110 V, the overshoot 6.1 %, and the gains come out smaller).
+With **PID** the lower plot begins with a peak of more than 3000 V: the derivative answers the jump of the target at once, with a voltage that no real motor gets. There are two ways to keep it down:
+
+- Give the PID the limits of the supply, `u_min` and `u_max`, before you tune. With -24 and 24 the plot stays within 24 V. At the same places of the sliders, the motor is then at 90 % after 0.38 s and goes 7.4 % past.
+- Filter the derivative with `n`. At 20 rad/s the peak is about 110 V and the overshoot 6.1 %, with smaller gains.
 
 ## Open the window
 
