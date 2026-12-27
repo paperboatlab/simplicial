@@ -576,13 +576,15 @@ TEST_CASE("installing a toolkit rebuilds the host, and a broken host build fails
   fs::remove_all(tmp, ec);
 }
 
-TEST_CASE("a toolkit's build runs one compiler a core, no more than the free memory holds, never none") {
+TEST_CASE("a toolkit's build runs one compiler a core, no more than half the free memory holds, never none") {
   using paperboat::toolkit::compile_jobs;
   CHECK(compile_jobs(20, 32000) == 20);
-  CHECK(compile_jobs(20, 9000) == 17);  // a compiler for each 512 MB
+  CHECK(compile_jobs(20, 14 * 1024) == 14);  // a compiler for each 512 MB of half of what is free
+  CHECK(compile_jobs(20, 9 * 1024) == 9);
+  CHECK(compile_jobs(20, 9000) == 8);
   CHECK(compile_jobs(8, 16000) == 8);
-  CHECK(compile_jobs(8, 2048) == 4);
-  CHECK(compile_jobs(8, 1023) == 1);
+  CHECK(compile_jobs(8, 2048) == 2);
+  CHECK(compile_jobs(8, 1536) == 1);
   CHECK(compile_jobs(8, 100) == 1);
   CHECK(compile_jobs(8, 0) == 1);      // the system does not say: one at a time
   CHECK(compile_jobs(0, 32000) == 1);  // nor how many cores

@@ -363,7 +363,8 @@ std::vector<int> leading_numbers(std::string_view s, std::size_t max) {
 
 int compile_jobs(unsigned cores, std::uint64_t free_mb) {
   constexpr std::uint64_t kCompilerMb = 512;  // the largest of control's takes about 450 MB
-  return static_cast<int>(std::clamp<std::uint64_t>(free_mb / kCompilerMb, 1, std::max(cores, 1U)));
+  const std::uint64_t counted = free_mb / 2;  // the other half stays for what the person is doing meanwhile
+  return static_cast<int>(std::clamp<std::uint64_t>(counted / kCompilerMb, 1, std::max(cores, 1U)));
 }
 
 std::vector<std::string> cmake_build_command(const std::string& cmake, const fs::path& dir) {
