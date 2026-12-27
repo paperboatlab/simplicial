@@ -543,6 +543,46 @@ void drop_gone(Json& node, const BlockDef& def, std::vector<std::string>* said) 
   if (said && count) said->push_back(named + ": the block has " + (count == 1 ? "it" : "them") + " no more");
 }
 
+// A block that replaces the type a saved node has, and what that type was to it.
+struct Replacing {
+  const CatalogEntry* entry = nullptr;
+  const Replaced* was = nullptr;
+};
+
+// Which of them `node` is, where two blocks replace one type (two toolkits' "save"): the first with the ports its wires
+// are on and its settings, else the first with those ports, else the first.
+template <class Json>
+Replacing meant(const Json& graph, const Json& node, const std::vector<Replacing>& all) {
+  if (all.size() == 1) return all.front();
+  const auto id = node.value("id", Json());
+  std::set<std::string> inputs, outputs;
+  if (graph.contains("edges") && graph["edges"].is_array())
+    for (const auto& e : graph["edges"])
+      for (const auto& [end, ports] : {std::pair{"to", &inputs}, std::pair{"from", &outputs}}) {
+        if (!e.is_object() || !e.contains(end)) continue;
+        const auto& at = e[end];
+        if (at.is_array() && at.size() == 2 && at[0] == id && at[1].is_string())
+          ports->insert(at[1].template get<std::string>());
+      }
+  const auto has = [](const auto& list, const std::string& name) {
+    return std::ranges::any_of(list, [&](const auto& one) { return one.id == name; });
+  };
+  const auto wired = [&](const Replacing& r) {
+    return std::ranges::all_of(inputs, [&](const std::string& port) { return has(r.entry->def.inputs, port); }) &&
+           std::ranges::all_of(outputs, [&](const std::string& port) { return has(r.entry->def.outputs, port); });
+  };
+  const auto set = [&](const Replacing& r) {
+    if (!node.contains("params") || !node["params"].is_object()) return true;
+    for (const auto& [param, value] : node["params"].items())
+      if (!has(r.entry->def.params, param)) return false;
+    return true;
+  };
+  for (const auto& r : all)
+    if (wired(r) && set(r)) return r;
+  const auto first = std::ranges::find_if(all, wired);
+  return first == all.end() ? all.front() : *first;
+}
+
 // with_replaced, on either kind of JSON.
 template <class Json>
 void read_replaced(Json& graph, const Catalog& catalog, std::vector<std::string>* said = nullptr) {
@@ -553,13 +593,13 @@ void read_replaced(Json& graph, const Catalog& catalog, std::vector<std::string>
     if (const auto* entry = catalog.find(type)) drop_gone(n, entry->def, said);
     // An entry of that type is the block meant; only its own list says what is saved with it.
     const auto* own = catalog.find(type);
-    const CatalogEntry* now = nullptr;
-    const Replaced* was = nullptr;
+    std::vector<Replacing> all;
     for (const auto& entry : catalog.entries)
-      if (!was && (!own || own == &entry))
+      if (!own || own == &entry)
         for (const auto& r : entry.def.replaces)
-          if (r.type() == type) now = &entry, was = &r;
-    if (!was) continue;
+          if (r.type() == type) all.push_back({&entry, &r});
+    if (all.empty()) continue;
+    const auto [now, was] = meant(graph, n, all);
     n["type"] = now->def.type;
     if (!n.contains("params") || !n["params"].is_object()) n["params"] = Json::object();
     auto& params = n["params"];
@@ -568,7 +608,7 @@ void read_replaced(Json& graph, const Catalog& catalog, std::vector<std::string>
       if (!params.contains(id)) params[id] = params[before];
       params.erase(before);
     }
-    if (!params.contains("form")) params["form"] = was->form;
+    if (!was->form.empty() && !params.contains("form")) params["form"] = was->form;
   }
 }
 
@@ -908,6 +948,13 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
       std::erase(imports, builtin);
       imports.insert(imports.begin(), builtin);
     }
+  // A toolkit is a package that doesn't come with the engine, and isn't the station's own. Two of them may each have a
+  // block of one type (opencv's and meshop's "save"): both are kept, and named after their toolkit below.
+  const auto shipped = builtins().packages();
+  const auto toolkit = [&](const std::string& package) {
+    return package != catalog.domain && std::ranges::find(shipped, package) == shipped.end();
+  };
+  std::vector<std::size_t> of_toolkits;  // the entries imported whole from one
   for (const auto& package : imports) {
     const auto templates = registry.package(package);
     const auto station = registry.objects(package);
@@ -930,8 +977,10 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
           // nan-ok: names only, no number
           std::cerr << package << "'s " << t->def.type << " is built in now: the engine's is used (" << t->name
                     << " is skipped)\n";
-        continue;
+        const auto other = static_cast<std::size_t>(had - catalog.entries.data());
+        if (!toolkit(package) || had->group == package || !std::ranges::binary_search(of_toolkits, other)) continue;
       }
+      if (toolkit(package)) of_toolkits.push_back(catalog.entries.size());
       catalog.entries.push_back({.def = t->def, .from = t, .config = t->config, .group = package});
     }
     for (const StationTemplate* t : station) {
@@ -943,6 +992,25 @@ Catalog load_descriptor(std::string_view toml_text, const Registry& registry, co
       catalog.connectors[c->name] = c->def;
     }
     for (const AnalysisTemplate* a : analyses) catalog.analyses.push_back(a);
+  }
+  // "save" of two toolkits is "opencv_save" and "meshop_save", and what was saved as "save" is read as the one it was
+  // (read_replaced). Each toolkit block also reads what was saved under its toolkit's name for it, so a flow made with
+  // both opens where only one of them is.
+  std::map<std::string, int> named;
+  for (const auto& e : catalog.entries) ++named[e.def.type];
+  for (const std::size_t i : of_toolkits) {
+    auto& def = catalog.entries[i].def;
+    const std::string package = catalog.entries[i].group, type = def.type;
+    auto before = def.replaces;
+    before.push_back({.name = package + "/" + type});
+    if (named[type] > 1) {
+      def.type = package + "_" + type;
+      def.replaces.push_back(before.back());
+    }
+    for (auto& r : before) {
+      r.name = package + "/" + package + "_" + r.type();
+      if (r.type() != def.type) def.replaces.push_back(std::move(r));
+    }
   }
   // A block that took over one of an imported package's comes along without its own package: a station with math and
   // not base still sets a matrix, with Constant.
