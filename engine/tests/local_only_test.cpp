@@ -345,6 +345,55 @@ TEST_CASE(
   fs::remove_all(root);
 }
 
+// A copy of an example inside a hub (`paperboat example copy --open`) gets a server started on the copy, whose window is
+// the hub's: the first page load is told the copy's folder, with a slash, as it is told a file (web/src/App.tsx).
+TEST_CASE("a copy of an example inside a hub takes the first page load to its folder, and no other folder does") {
+  ix::initNetSystem();
+  const fs::path root = fs::temp_directory_path() / ("pb_copy_in_hub_" + std::to_string(::getpid()));
+  fs::remove_all(root);
+  fs::create_directories(root / "web" / "dist");
+  fs::create_directories(root / "engine" / "toolkit");
+  fs::create_directories(root / "hub" / "mine" / "a copy");
+  fs::create_directories(root / "hub" / "notes");
+  std::ofstream(root / "commands.toml") << "";
+  std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
+  std::ofstream(root / "hub" / "mine" / "a copy" / "example.toml") << "name = \"Lab\"\n";
+  const fs::path cli = root.string() + "-paperboat";  // not in a folder it serves
+  std::ofstream(cli) << "#!/bin/sh\n[ \"$1 $2\" = \"hub list\" ] && echo '[{\"id\":\"lab\",\"name\":\"Lab\",\"path\":\""
+                     << (root / "hub").string() << "\"}]'\n";
+  fs::permissions(cli, fs::perms::owner_all);
+  const std::string browser = "Accept: text/html\r\n";
+  const auto first_load = [&](const fs::path& folder) {
+    const int port = test_port();
+    const int pid = core::ProcessRunner::run_detached(
+        {PAPERBOAT_TEST_CLI, "web", "start", "--port", std::to_string(port), "--folder", folder.string()}, root,
+        {{"PAPERBOAT_ROOT", root.string()},
+         {"PAPERBOAT_NO_SCRATCHPAD", "1"},
+         {"PAPERBOAT_BIN", cli.string()},
+         {"PAPERBOAT_HOME", (root / "home").string()},
+         {"PAPERBOAT_RUNTIME_DIR", (root / "run").string()}},
+        root / "web.log");
+    REQUIRE(pid > 0);
+    for (int i = 0; i < 100 && !connects(port); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    REQUIRE(connects(port));
+    const std::string first = get_with(port, "/", browser);
+    const std::string again = get_with(port, "/", browser);
+    CHECK(again.starts_with("HTTP/1.1 200"));  // once
+    core::ProcessRunner::kill_pid(pid);
+    return first;
+  };
+
+  const std::string copy = first_load(root / "hub" / "mine" / "a copy");
+  CHECK(copy.starts_with("HTTP/1.1 302"));
+  CHECK(copy.find("Location: /?open=%3Amine/a%20copy/\r\n") != std::string::npos);
+  CHECK(first_load(root / "hub" / "notes").starts_with("HTTP/1.1 200"));  // a folder of the hub that is no example
+  std::ofstream(root / "hub" / "example.toml") << "name = \"Lab\"\n";
+  CHECK(first_load(root / "hub").starts_with("HTTP/1.1 200"));  // a hub that is an example: its window is the hub's
+
+  fs::remove_all(root);
+  fs::remove(cli);
+}
+
 TEST_CASE("web start --daemon says when what it started refused --open, and succeeds once the page is served") {
   ix::initNetSystem();
   const fs::path root = fs::temp_directory_path() / ("pb_daemon_" + std::to_string(::getpid()));
