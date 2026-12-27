@@ -185,6 +185,13 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
       return 1;
     }
     launch = "/?open=" + web::percent_encoded(":" + *rel);
+  } else if (!folder.empty() && current_workspace.value("kind", "") == "hub") {
+    // A copy of an example inside a hub (`paperboat example copy --open`): the window is the hub's, so the page is told
+    // the copy's folder as it is told a file, with a slash at its end, and opens it as a window on that folder does.
+    constexpr std::string_view kManifest = "example.toml";
+    const auto rel = hubs::path_in(fs::path(current_workspace.value("root", "")), fs::absolute(folder, ec) / kManifest);
+    if (rel && rel->size() > kManifest.size())  // the hub itself may be an example: a window on it is the hub's
+      launch = "/?open=" + web::percent_encoded(":" + rel->substr(0, rel->size() - kManifest.size()));
   }
   std::atomic<bool> launched = launch.empty();
   const fs::path root = fs::weakly_canonical(dir, ec);
