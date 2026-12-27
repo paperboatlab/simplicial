@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { type TestContext, test } from "node:test";
 import { chromium, type Page } from "playwright-core";
@@ -64,12 +65,12 @@ async function lab(t: TestContext) {
   const tmp = tempDir("host-share");
   const root = path.join(tmp, HUB.name);
   const home = path.join(tmp, "home");
-  const run = path.join(tmp, "run");
+  // the share's socket goes in here, and a socket's path is 103 bytes at most: not under this test's long folder
+  const run = fs.mkdtempSync(path.join(os.tmpdir(), "s-"));
   const put = (file: string, text: string, mode = 0o644) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text, { mode });
   };
-  fs.mkdirSync(run, { mode: 0o700 });
   put(path.join(root, ".paperboat/hub.toml"), `schema = 3\nid = "${HUB.id}"\nname = "${HUB.name}"\n`);
   put(path.join(root, "flow.psf"), JSON.stringify(seed));
   // what the share takes of Malachite, and a Simplicial installed where it looks: this build's two programs
@@ -116,6 +117,7 @@ esac
     await chrome.close();
     await stopAll(kids);
     removeTemp(tmp);
+    removeTemp(run);
     assert.deepEqual(errors, []);
   });
   await waitForServer(web);
