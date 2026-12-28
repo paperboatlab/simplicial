@@ -44,7 +44,6 @@ bool at_this_computer(const fs::path& seat) {
     if (line == mine) return true;
   return false;
 }
-#endif
 
 // The station's account, when a udev rule and a shell take it as it is; else empty.
 std::string account() {
@@ -54,11 +53,12 @@ std::string account() {
       std::ranges::all_of(name, [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '-' || c == '.'; });
   return plain ? name : std::string();
 }
+#endif
 
 // The command that lets this account use the board: a rule for exactly its numbers, which udev applies at once and
 // again whenever the board is plugged in. Who sits at the computer gets it as such; over ssh, or without logind, the
 // account is named as the port's owner.
-Hindrance no_right(const FoundBoard& board, const ComputerPlaces& at) {
+Hindrance no_right(const FoundBoard& board, [[maybe_unused]] const ComputerPlaces& at) {
   Hindrance out{"rights", "Your account may not use " + board.path, {}};
 #ifndef __APPLE__
   const std::string vendor = board.usb.substr(0, 4), product = board.usb.substr(5);

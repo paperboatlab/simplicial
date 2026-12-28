@@ -46,6 +46,14 @@ json flow_of(const json& k = 2.0) {
           {"flow", "signal"}};
 }
 
+// What the state says when no port is there; a Mac may also ask whether the accessory may connect.
+#ifdef __APPLE__
+const std::string kNoBoard =
+    "No Uno R3 is plugged in; check the cable, many only charge, and press Allow if the Mac asks";
+#else
+const std::string kNoBoard = "No Uno R3 is plugged in; check the cable, many only charge";
+#endif
+
 struct Rig {
   fake_board::Package package;
   std::shared_ptr<fake_board::Board> board = std::make_shared<fake_board::Board>();
@@ -173,8 +181,7 @@ TEST_CASE("A board's state says what is plugged in, and takes a flow's port only
   CHECK(rig.all("target.state").size() == before);
   rig.plugged.clear();
   REQUIRE(rig.until([&] { return rig.all("target.state").back()["plugged"] == false; }));
-  CHECK(rig.all("target.state").back()["refused"] ==
-        json({{"why", "unplugged"}, {"text", "No Uno R3 is plugged in; check the cable, many only charge"}}));
+  CHECK(rig.all("target.state").back()["refused"] == json({{"why", "unplugged"}, {"text", kNoBoard}}));
   rig.plugged = {{"/dev/ttyUSB0", "1a86:7523", "USB serial (CH340)"}};  // a copy, which isn't found by itself
   REQUIRE(rig.until([&] {
     const json last = rig.all("target.state").back();
@@ -392,8 +399,7 @@ TEST_CASE("A board job that can't be done is refused in one sentence, with why")
   };
   SECTION("no board") {
     rig.plugged.clear();
-    CHECK(refused() ==
-          json({{"why", "unplugged"}, {"text", "No Uno R3 is plugged in; check the cable, many only charge"}}));
+    CHECK(refused() == json({{"why", "unplugged"}, {"text", kNoBoard}}));
   }
   SECTION("a flow's port that is none of this computer's") {
     job.port = "/dev/sda";

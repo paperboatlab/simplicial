@@ -131,3 +131,25 @@ TEST_CASE("The braille line's command leaves every other line of the rules as it
   CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == other + "#" + kTakes);
 }
 #endif
+
+#ifdef __APPLE__
+#include <unistd.h>
+
+TEST_CASE("On a Mac a port without a right to it has its sentence and no command") {
+  namespace fs = std::filesystem;
+  namespace core = paperboat::core;
+  const fs::path folder = paperboat::platform::new_temp_dir("pb-board-access-");
+  const core::FoundBoard board{(folder / "cu.usbmodem1").string(), "1a86:7523", "USB serial (CH340)"};
+  std::ofstream(board.path) << "";
+  CHECK_FALSE(core::in_the_way(board));
+  if (::geteuid() != 0) {
+    fs::permissions(board.path, fs::perms::none);
+    const auto found = core::in_the_way(board);
+    REQUIRE(found);
+    CHECK(found->why == "rights");
+    CHECK(found->text == "Your account may not use " + board.path);
+    CHECK(found->command.empty());
+  }
+  fs::remove_all(folder);
+}
+#endif
