@@ -46,6 +46,8 @@ const AVOID: NotchAvoid[] = [
  *  shrinks from 140 to 64 px, #299): the fidelity (Run settings is under ⋯ too); then the time's length and the keys'
  *  words; then the time and the speed (under ⋯). */
 const DROPS = ["fidelity", "short", "tight"];
+/** On a board: the well's words go last, its dot stays. */
+const BOARD_DROPS = [...DROPS, "words"];
 
 type Next = { defaults: RunSettings; value: RunSettings; onChange: (v: RunSettings) => void };
 /** Only what changed from the station's defaults goes with the run. */
@@ -261,7 +263,7 @@ export function RunNotch(p: RunNotchProps) {
         openOn={opens.current}
         avoid={AVOID}
         peek={peek}
-        drops={DROPS}
+        drops={target ? BOARD_DROPS : DROPS}
       >
         {/* Esc closes the notch while it is open (the kit handles it); only a closed notch leaves Esc to stop a run */}
         <span className="run-player" data-own-keys>
