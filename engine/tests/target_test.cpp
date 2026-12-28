@@ -133,6 +133,28 @@ TEST_CASE("a target file says what a board is and how its programs are built") {
   CHECK(bare.pins.analog.empty());
 }
 
+TEST_CASE("a target file may give the line a written program says in its head") {
+  const std::string said = uno_with("mhz = 16", "mhz = 16\nnotice = \"For noncommercial use only.\"");
+  CHECK(tk::read_target(said, "arduino", "uno").notice == "For noncommercial use only.");
+  CHECK(tk::read_target(kUno, "arduino", "uno").notice.empty());
+  CHECK_THROWS_WITH(tk::read_target(uno_with("mhz = 16", "mhz = 16\nnotice = 3"), "arduino", "uno"),
+                    ContainsSubstring("notice must be a text"));
+}
+
+TEST_CASE("a target file may name a small and a fast way to build") {
+  std::string both = uno_with("[library]", "[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\n\n[library]");
+  const std::string flag = "\"-I{library}\"";
+  both.replace(both.find(flag), flag.size(), flag + ", \"{optimize}\"");
+  const tk::Target uno = tk::read_target(both, "arduino", "uno");
+  CHECK(uno.optimize.small == "-Os");
+  CHECK(uno.optimize.fast == "-O3");
+  CHECK(tk::read_target(kUno, "arduino", "uno").optimize.small.empty());
+
+  std::string within = both;
+  within.replace(within.find("\"{optimize}\""), 12, "\"-f{optimize}\"");
+  CHECK_THROWS_WITH(tk::read_target(within, "arduino", "uno"), ContainsSubstring("{optimize} stands alone"));
+}
+
 TEST_CASE("a target file that says something else is refused") {
   const std::vector<std::pair<std::string, std::string>> cases = {
       {uno_with("flash = 32256", "flash = 0"), "flash"},
@@ -151,6 +173,9 @@ TEST_CASE("a target file that says something else is refused") {
       {uno_with("\"{elf}\"]", "\"{home}\"]"), "placeholder"},
       {uno_with("\"rcs\", \"{archive}\", \"{objects}\"", "\"rcs{objects}\", \"{archive}\""), "stands alone"},
       {uno_with("interrupt =", "serial ="), "unknown field \"serial\""},
+      {uno_with("\"-I{library}\"", "\"-I{library}\", \"{optimize}\""), "placeholder"},  // without [optimize]
+      {uno_with("[library]", "[optimize]\nsmall = \"-Os\"\n\n[library]"), "optimize.fast"},
+      {uno_with("[library]", "[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\nwide = 1\n\n[library]"), "wide"},
       {uno_with("why = \"Wired on the board\"", ""), "pins.taken.why"},
       {uno_with("of = \"pwm\"", "of = \"servo\""), "pins.taken.of"},
       {uno_with("pins = [\"2\"]", "pins = []"), "pins.taken.pins"},
@@ -192,6 +217,33 @@ TEST_CASE("the targets listed are those of installed packages, the first folder'
   CHECK(targets.front().dir == first.path / "arduino");
   REQUIRE(broken.size() == 1);
   CHECK_THAT(broken.front(), ContainsSubstring("arduino/targets/broken.toml: "));
+}
+
+TEST_CASE("target files are read again only when one changed, and a broken one is said once") {
+  const Folder folder("cache");
+  folder.write("arduino/toolkit.toml", "");
+  folder.write("arduino/targets/uno.toml", kUno);
+  folder.write("arduino/targets/broken.toml", "name = 1");
+  tk::TargetCache cache;
+  std::vector<std::string> said;
+  const auto ids = [&] {
+    std::vector<std::string> out;
+    for (const auto& t : cache.read({folder.path}, &said)) out.push_back(t.id);
+    return out;
+  };
+  CHECK(ids() == std::vector<std::string>{"arduino/uno"});
+  CHECK(ids() == std::vector<std::string>{"arduino/uno"});
+  CHECK(said.size() == 1);
+  folder.write("arduino/targets/nano.toml", kUno);  // read again, the broken one not said again
+  CHECK(ids() == std::vector<std::string>{"arduino/nano", "arduino/uno"});
+  CHECK(said.size() == 1);
+  folder.write("arduino/targets/broken.toml", kUno);  // mended
+  CHECK(ids().size() == 3);
+  folder.write("arduino/targets/broken.toml", "name = 1");  // and broken again
+  CHECK(ids().size() == 2);
+  CHECK(said.size() == 2);
+  std::filesystem::remove_all(folder.path / "arduino");
+  CHECK(ids().empty());
 }
 
 TEST_CASE("a flow's run settings say which board it runs on") {

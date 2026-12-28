@@ -120,6 +120,7 @@ struct Parts {
   std::vector<std::string> counters;  // of the blocks' own sample times: a line each at a step's start
   std::vector<std::pair<std::string, std::string>> settings;  // VALUES[i]: (node, setting)
   std::vector<std::string> value_names;
+  std::vector<float> value_starts;           // VALUES[i] when the program starts
   std::size_t states = 0;                    // how many numbers the program's solver integrates
   std::map<std::size_t, std::string> starts;  // what each of them is at the start, where that isn't zero
   bool reads_seconds = false, reads_time = false, reads_sample = false, again = false;
@@ -417,6 +418,7 @@ class BlockCode final : public toolkit::Code {
     parts_.values.push_back("static float " + name + " = " + toolkit::literal(number) + ";" + comment);
     parts_.settings.emplace_back(node_.id, setting);
     parts_.value_names.push_back(name);
+    parts_.value_starts.push_back(static_cast<float>(number));
   }
 
   const Node& node_;
@@ -676,10 +678,14 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     throw ProgramError("", "the flow shows " + toolkit::integer_text(signals.size()) + " signals, and the " +
                                board->target.short_name + " sends at most " +
                                toolkit::integer_text(board->target.signals));
+  if (parts.settings.size() > 255)  // the line names a value in one byte
+    throw ProgramError("", "the flow has " + toolkit::integer_text(parts.settings.size()) +
+                               " numbers a board can change while it runs, and the most is 255");
 
   const std::string dt = toolkit::literal(settings.dt);
   std::string head = "// Made by Simplicial from " + (name.empty() ? std::string("a flow") : comment_text(name)) +
-                     ".\n"
+                     ".\n" +
+                     (board && !board->target.notice.empty() ? "// " + comment_text(board->target.notice) + "\n" : "") +
                      "#include \"simplicial.h\"       // the board's: timer and computer\n"
                      "#include \"simplicial_math.h\"  // what the blocks call\n\n"
                      "const float DT = " +
@@ -740,14 +746,16 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   // the program's own number, which the board tells the computer: the same whatever its values are
   std::string names_only;
   for (const auto& value : parts.value_names) names_only += value + " ";
+  const std::uint32_t id = hash(head + names_only + body + steps + frame);
   char program[24];
-  std::snprintf(program, sizeof program, "0x%08lxUL",
-                static_cast<unsigned long>(hash(head + names_only + body + steps + frame)));
+  std::snprintf(program, sizeof program, "0x%08lxUL", static_cast<unsigned long>(id));
   body += std::string("const uint32_t PROGRAM = ") + program + ";\n\n";
 
   return {.sketch = head + values + body + steps + frame,
           .signals = std::move(signals),
-          .values = std::move(parts.settings)};
+          .values = std::move(parts.settings),
+          .starts = std::move(parts.value_starts),
+          .id = id};
 }
 
 }  // namespace paperboat::core

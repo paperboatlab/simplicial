@@ -729,8 +729,19 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   },
 };
 
-/** Answers the Tune window hears itself (subscribe): nothing of them is kept here. */
-const ELSEWHERE: ReadonlySet<string> = new Set(["tune.result", "tune.measuring", "tune.measured"]);
+/** What a station says that this state keeps nothing of, and the Console says nothing of: the Tune window hears its
+ *  answers and the notices `engine.event` as listeners (engineNotices.ts), `file` is taken before it comes here, a run's
+ *  seeds and recorded series are its results file's, and the page asks for no analysis. */
+const ELSEWHERE: ReadonlySet<string> = new Set([
+  "analysis.result",
+  "engine.event",
+  "file",
+  "run.recorded",
+  "run.seeds",
+  "tune.measured",
+  "tune.measuring",
+  "tune.result",
+]);
 
 export function reduce(s: EngineState, m: Action): EngineState {
   if (ELSEWHERE.has(m.type)) return s;
