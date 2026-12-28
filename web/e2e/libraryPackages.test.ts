@@ -79,7 +79,10 @@ test("a package's blocks: its label as their heading, found by its name and its 
     await box.locator("input").fill("water");
     await box.locator(".search-row").filter({ hasText: "Soil probe" }).waitFor();
     await box.locator(".search-row").filter({ hasText: "Greenhouse fan" }).waitFor();
-    assert.match((await box.locator(".search-group").allTextContents()).join(), /Water and Air/, open);
+    // quick add heads them with the package's label; Ctrl K says it on each block's row
+    const label =
+      open === "/" ? box.locator(".search-group") : box.locator(".search-row").filter({ hasText: "Soil probe" });
+    assert.match((await label.allTextContents()).join(), /Water and Air/, open);
     await box.locator("input").fill("moisture");
     await box.locator(".search-row").filter({ hasText: "Soil probe" }).waitFor();
     await a.keyboard.press("Escape");
