@@ -12,6 +12,7 @@ import {
   BUILD,
   browser,
   ENGINE,
+  endsWithUs,
   missing,
   port,
   ROOT,
@@ -117,7 +118,9 @@ esac
 
 /** The page server with no folder: a window opened with nothing (`simplicial`, no argument). */
 export const spawnBareServer = (web: number, cwd: string, env: NodeJS.ProcessEnv) =>
-  spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1"], { cwd, env, stdio: "ignore" });
+  endsWithUs(
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1"], { cwd, env, stdio: "ignore" }),
+  );
 
 /** Ends `child` (SIGTERM, SIGKILL after 5 s) and waits for it. */
 export async function stop(child: ChildProcess | undefined) {

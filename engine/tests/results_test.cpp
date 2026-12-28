@@ -467,6 +467,36 @@ TEST_CASE("a secret that a variable holds stays out of the block that reads it")
   fs::remove_all(root);
 }
 
+TEST_CASE("a results file names its sources from the hub of the folder it is saved to (#1014)") {
+  const fs::path root = fresh_dir("paperboat_results_source_hub");
+  const fs::path hub = root / "hub", flow = hub / "flows" / "swing.psf", station_dir = hub / "stations" / "rig";
+  write(hub / ".paperboat" / "hub.toml", "");
+  write(root / "other" / ".paperboat" / "hub.toml", "");
+  write(station_dir / "descriptor.toml", "name = \"rig\"\n");
+  const json graph = json::parse(rig::catalog().graph);
+  write(flow, json{{"paperboat", 1}, {"graph", graph}}.dump(2) + "\n");
+  // what the results file at `target` names the flow, and whether it names the station as `station`
+  const auto named = [&](const fs::path& target, const std::string& station) {
+    const Ran ran = run_into(root / "spool", graph, station_dir, flow, target);
+    REQUIRE(ran.status == "done");
+    const auto r = pbr::Results::open(target);
+    bool found = false;
+    for (const auto& s : r.manifest().at("source").items())
+      found = found || s.string_or("path") == station + "/descriptor.toml";
+    CHECK(found);
+    REQUIRE(r.primary_source() != nullptr);
+    return r.primary_source()->string_or("path");
+  };
+  CHECK(named(hub / "runs" / "swing.pbr", "stations/rig") == "flows/swing.psf");
+  CHECK(named(hub / "swing.pbr", "stations/rig") == "flows/swing.psf");
+  // outside every hub: from the folder the file is in, and by their names what isn't under it
+  CHECK(named(root / "swing.pbr", "hub/stations/rig") == "hub/flows/swing.psf");
+  CHECK(named(root / "elsewhere" / "swing.pbr", "rig") == "swing.psf");
+  // in another hub than the flow's
+  CHECK(named(root / "other" / "runs" / "swing.pbr", "rig") == "swing.psf");
+  fs::remove_all(root);
+}
+
 TEST_CASE("parameters.csv records the value a variable or a formula gave, not the reference") {
   const fs::path spool = fresh_dir("paperboat_results_references");
   json graph = json::parse(rig::catalog().graph);
@@ -759,10 +789,11 @@ namespace {
 // Paperboat's results service, $PBR_SERVICE (scripts/build_pbr_service.sh), where a run looks for it: its runs are kept
 // in `home`, this process's own or another
 struct Service {
-  fs::path run = fresh_dir("paperboat_results_service");
-  Env runtime{"PAPERBOAT_RUNTIME_DIR", run.string()};
+  fs::path run;  // its socket's folder, one for each `home`: cases run side by side under `ctest -j`
+  Env runtime;
   int pid = 0;
-  explicit Service(const fs::path& home) {
+  explicit Service(const fs::path& home)
+      : run(fresh_dir(home.filename().string() + "_run")), runtime("PAPERBOAT_RUNTIME_DIR", run.string()) {
     const char* bin = std::getenv("PBR_SERVICE");
     if (!bin || !*bin) SKIP("no results service: set PBR_SERVICE (scripts/build_pbr_service.sh)");
     const fs::path socket = run / "pbr.sock";
@@ -790,7 +821,7 @@ std::size_t runs_in(const fs::path& spool) {
 }  // namespace
 
 TEST_CASE("a run's results are the same whether Paperboat's results service writes them or the engine does (#542)") {
-  const fs::path home = fresh_dir("paperboat_results_home");
+  const fs::path home = fresh_dir("paperboat_results_same");
   const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
   const Service service(home);
   const Ran asked = run_into({}, random_flow(7)), alone = run_into(home / "alone", random_flow(7));
@@ -817,7 +848,7 @@ TEST_CASE("a run's results are the same whether Paperboat's results service writ
 }
 
 TEST_CASE("a run whose results service goes away keeps what it had, and says that the rest is lost (#542)") {
-  const fs::path home = fresh_dir("paperboat_results_home");
+  const fs::path home = fresh_dir("paperboat_results_gone");
   const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
   Service service(home);
   core::RunResults going({.run = "run-1", .engine = "rig", .guaranteed = true});
@@ -839,17 +870,17 @@ TEST_CASE("a run whose results service goes away keeps what it had, and says tha
 }
 
 TEST_CASE("without a results service that keeps this home's runs the engine writes them itself (#542)") {
-  const fs::path home = fresh_dir("paperboat_results_home"), other = fresh_dir("paperboat_results_other");
+  const fs::path home = fresh_dir("paperboat_results_alone"), other = fresh_dir("paperboat_results_other");
   const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
   SECTION("none is there") {
-    const fs::path empty = fresh_dir("paperboat_results_service");
+    const fs::path empty = fresh_dir("paperboat_results_empty");
     const Env runtime("PAPERBOAT_RUNTIME_DIR", empty.string());
     for (std::size_t i = 0; i <= core::kKeptRuns; ++i) run_into({}, random_flow(1));
     CHECK(runs_in(core::results_spool_dir()) == core::kKeptRuns);
     fs::remove_all(empty);
   }
   SECTION("a file where its socket would be") {
-    const fs::path empty = fresh_dir("paperboat_results_service");
+    const fs::path empty = fresh_dir("paperboat_results_empty");
     const Env runtime("PAPERBOAT_RUNTIME_DIR", empty.string());
     write(empty / "pbr.sock", "");
     CHECK(run_into({}, random_flow(1)).folder.parent_path() == core::results_spool_dir());
@@ -866,7 +897,7 @@ TEST_CASE("without a results service that keeps this home's runs the engine writ
 }
 
 TEST_CASE("the runs an earlier Simplicial kept in a folder of its own go with the next run") {
-  const fs::path home = fresh_dir("paperboat_results_home");
+  const fs::path home = fresh_dir("paperboat_results_former");
   const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", ""),
       runtime("PAPERBOAT_RUNTIME_DIR", (home / "run").string());
   const fs::path former = home / "cache" / "simplicial" / "runs";

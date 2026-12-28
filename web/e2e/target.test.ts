@@ -55,7 +55,19 @@ async function opened(t: TestContext, seed: StationFlow, targets = [UNO]) {
 
 test("without a board, Run settings is as it was", { skip: missing, timeout: 120_000 }, async (t) => {
   const { a, board, errors } = await opened(t, pairFlow, []);
+  // a window too short for all of it: the dialog opens at its head, with the key that has the focus in sight
+  await a.setViewportSize({ width: 1280, height: 480 });
   await settings(a);
+  assert.ok(await dialog(a).evaluate((d) => d.scrollHeight > d.clientHeight), "it scrolls");
+  assert.equal(await dialog(a).evaluate((d) => d.scrollTop), 0);
+  assert.ok(
+    await dialog(a).evaluate((d) => {
+      const has = document.activeElement!.getBoundingClientRect(),
+        box = d.getBoundingClientRect();
+      return d.contains(document.activeElement) && has.top >= box.top && has.bottom <= box.bottom;
+    }),
+    "the focus is in sight",
+  );
   assert.deepEqual(await groups(a), ["Time", "Output", "Solver"]);
   assert.ok(await select(a, "Speed").isEnabled());
   await menu(a, "Solver");
