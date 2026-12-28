@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import path from "node:path";
 import { test } from "node:test";
 import {
@@ -26,25 +25,6 @@ import {
   waitFor,
   waitForServer,
 } from "./harness.ts";
-
-/** The ports the picker looks on (51301–51312) that nothing listens on, the last first: the owner's scratchpad may hold
- *  51301. Not one an earlier test here had: its connections wait out TIME-WAIT, which Node's check (SO_REUSEADDR) passes
- *  and a station's bind doesn't. */
-const had = new Set<number>();
-async function pickerPorts() {
-  const out: number[] = [];
-  for (let p = 51312; p >= 51301; p--) {
-    if (had.has(p)) continue;
-    const free = await new Promise<boolean>((ok) => {
-      const s = net
-        .createServer()
-        .once("error", () => ok(false))
-        .listen(p, "127.0.0.1", () => s.close(() => ok(true)));
-    });
-    if (free) out.push(p);
-  }
-  return out;
-}
 
 /** paperboatd: $PAPERBOATD, else on PATH; "" when it isn't installed. */
 const PAPERBOATD =
@@ -143,19 +123,10 @@ async function start(t: string, o: { daemon?: boolean | "broken" | "none"; examp
       throw e;
     }
   }
-  // our station: on the first of those ports it binds (another test's may have taken one since), saying hello
-  let station = 0;
-  for (const p of await pickerPorts()) {
-    had.add(p);
-    const kid = spawnStation(p, folder, env);
-    kids.push(kid);
-    for (let i = 0; i < 120 && kid.exitCode === null && !(await hello(`ws://127.0.0.1:${p}`)); i++) await sleep(250);
-    if (kid.exitCode === null && (await hello(`ws://127.0.0.1:${p}`))) {
-      station = p;
-      break;
-    }
-    kid.kill();
-  }
+  // our station, on a port of this file's own (harness.ts): any program of this computer may hold one of the picker's,
+  // 51301–51312
+  const station = await port();
+  kids.push(spawnStation(station, folder, env));
   // an example: a C++ station folder, its program the built scratchpad (named so, the engine builds no other), or a
   // python one (the remote test station's, its runtime from our paperboatd)
   const example = path.join(tmp, "examples", o.example === "python" ? "remote-python" : "scratchpad");
@@ -210,14 +181,16 @@ async function start(t: string, o: { daemon?: boolean | "broken" | "none"; examp
     fs.rmSync(tmp, { recursive: true, force: true });
   };
   let page;
-  if (!station) {
-    await stop();
-    assert.fail("no station of ours on 51301–51312");
-  }
   try {
+    await waitFor("our station", () => hello(`ws://127.0.0.1:${station}`), 30_000);
     page = await connect(chromium);
+    // the picker finds it as a station this page used before (stations.ts keeps those, and asks them too)
+    await page.cmd("Page.addScriptToEvaluateOnNewDocument", {
+      source: `if (location.protocol === "http:" && !localStorage.getItem("simplicial.stations"))
+        localStorage.setItem("simplicial.stations", '["ws://localhost:${station}"]')`,
+    });
   } catch (e) {
-    await stop();
+    await stop(page);
     throw e;
   }
   const base = `http://127.0.0.1:${web}`;
