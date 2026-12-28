@@ -12,6 +12,7 @@ import {
   Segmented,
   Select,
   Switch,
+  TextField,
   VariableGroup,
   VariableList,
   VariableRow,
@@ -19,7 +20,7 @@ import {
   valueText,
 } from "@paperboatlab/ui";
 import { badName, emptyOf } from "@paperboatlab/ui/canvas";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Variable, Variables as List } from "./protocol.ts";
 import { liveRows, newVariable, sourceLabel, variableLock, withVariable } from "./variableEdits.ts";
 import { HELP } from "./docs.ts";
@@ -87,6 +88,9 @@ export function Variables({
   liveFrom?: string;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  // the list as it is now: an open row's text is also taken as the row goes, after somebody else changed it
+  const now = useRef(list);
+  now.current = list;
   const leave = useRef(onLeave);
   leave.current = onLeave;
   useEffect(() => {
@@ -180,8 +184,9 @@ export function Variables({
                       renameError={renameError}
                       locked={fixed(v)}
                       onChange={(next) => {
+                        if (!now.current.some((x) => x.name === v.name)) return;
                         const rename = next.name !== v.name ? { from: v.name, to: next.name } : undefined;
-                        onChange(withVariable(list, v.name, next), rename);
+                        onChange(withVariable(now.current, v.name, next), rename);
                         if (rename) setOpen(next.name);
                       }}
                       onRemove={() => {
@@ -223,12 +228,6 @@ export function Variables({
     </Panel>
   );
 }
-
-/** The keys of a field that is taken as it is left: Enter leaves it, Escape as it was. */
-const finish = (e: KeyboardEvent<HTMLInputElement>) => {
-  if (e.key === "Escape") e.currentTarget.value = e.currentTarget.defaultValue;
-  if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-};
 
 /** An open row: its name, type, value (or a number's or boolean's formula), unit, tunable; Remove. */
 function Editor({
@@ -307,13 +306,12 @@ function Editor({
       <label>
         <span>{formula ? "ƒ" : "value"}</span>
         {formula ? (
-          <input
+          <TextField
             className="well mono sm"
-            defaultValue={v.expr}
-            key={`f${v.name}:${v.expr}`}
+            value={v.expr ?? ""}
+            key={`f${v.name}`}
             placeholder="kp / 5"
-            onBlur={(e) => set({ expr: e.target.value })}
-            onKeyDown={finish}
+            onDone={(expr) => set({ expr })}
           />
         ) : v.type === "number" ? (
           <NumberField
@@ -336,45 +334,42 @@ function Editor({
             options={(v.options ?? []).map((o) => ({ value: o, label: o }))}
           />
         ) : (
-          <input
+          <TextField
             className="well mono sm"
-            defaultValue={String(v.value ?? "")}
+            value={String(v.value ?? "")}
             key={`v${v.name}${v.type}`}
             placeholder={v.type === "matrix" ? "1 0; 0 1" : ""}
-            onBlur={(e) => set({ value: e.target.value })}
-            onKeyDown={finish}
+            onDone={(value) => set({ value })}
           />
         )}
       </label>
       {v.type === "enum" && (
         <label>
           <span>options</span>
-          <input
+          <TextField
             className="well mono sm"
-            defaultValue={(v.options ?? []).join(", ")}
+            value={(v.options ?? []).join(", ")}
             key={`o${v.name}`}
             placeholder="slow, fast"
-            onBlur={(e) => {
-              const options = e.target.value
+            onDone={(text) => {
+              const options = text
                 .split(",")
                 .map((o) => o.trim())
                 .filter(Boolean);
               if (options.length) set({ options, value: options.includes(String(v.value)) ? v.value : options[0] });
             }}
-            onKeyDown={finish}
           />
         </label>
       )}
       {v.type === "number" && (
         <label>
           <span>unit</span>
-          <input
+          <TextField
             className="well mono sm"
-            defaultValue={v.unit ?? ""}
+            value={v.unit ?? ""}
             key={`u${v.name}`}
             placeholder="m, N, rad"
-            onBlur={(e) => set({ unit: e.target.value.trim() || undefined })}
-            onKeyDown={finish}
+            onDone={(unit) => set({ unit: unit.trim() || undefined })}
           />
         </label>
       )}
