@@ -13,6 +13,7 @@ import {
   tempDir,
   testEnv,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 
 test("a shared hub's name shows and hides the files; its icon's hub window has what the hub holds and Sign out", {
@@ -27,7 +28,7 @@ test("a shared hub's name shows and hides the files; its icon's hub window has w
     path.join(folder, "one.psf"),
     `${JSON.stringify({ paperboat: 1, station: { name: "scratchpad" }, flow: { nodes: [], edges: [] } })}\n`,
   );
-  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  const hubs = JSON.stringify(makeHubs([{ id: "one", name: "Shared hub", path: folder }]));
   fs.writeFileSync(
     cli,
     `#!/bin/sh

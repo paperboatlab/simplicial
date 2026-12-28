@@ -1,12 +1,11 @@
 // Settings (REBRAND "Settings"): the kit's window, File › Settings… or Ctrl , (Help › Keyboard shortcuts, Ctrl /, opens it
 // on Shortcuts). General: the theme every Paperboat app shares; Simplicial: Station (the one this window is on), Runs
-// (its run defaults, Run settings…) and Canvas (the Flow's minimap); Hub, while the workspace is one: its name and folder, the File menu's Switch and
-// Close (its own settings are Malachite's); Shortcuts: the registry's keys by menu, then the Flow canvas's. No Editor:
-// Simplicial has no editor pane.
+// (its run defaults, Run settings…) and Canvas (the Flow's minimap); Hub, while the workspace is one: the kit's page of
+// the open hub, its keys the File menu's Switch and Close; Shortcuts: the registry's keys by menu, then the Flow
+// canvas's. No Editor: Simplicial has no editor pane.
 import {
   AppSettings,
   GeneralSettings,
-  Icon,
   Key,
   Settings,
   SettingRow,
@@ -17,6 +16,7 @@ import {
   type SettingsPage,
 } from "@paperboatlab/ui";
 import { Keys } from "@paperboatlab/ui/canvas";
+import { OpenHubSettings } from "@paperboatlab/ui/hub";
 import { tilde, type SharedSettings, type Workspace } from "@paperboatlab/ui/workspace";
 import { GESTURES } from "./flow/FlowEditor.tsx";
 import { MENUS } from "./menus.ts";
@@ -74,6 +74,8 @@ export function SettingsWindow({
 }) {
   const cmd = (id: string) => commands.find((c) => c.id === id);
   const hub = workspace?.kind === "hub" ? workspace : null;
+  const connect = cmd("file.connect"),
+    closeHub = cmd("file.closeWorkspace");
   const pages: SettingsPage[] = [
     {
       id: "general",
@@ -116,24 +118,16 @@ export function SettingsWindow({
             label: "Hub",
             icon: "hub",
             body: (
-              <div className="hub-settings">
-                <SettingsSection title="The hub">
-                  <SettingRow label="Hub" hint="Simplicial's workspace: Open and Save as work in it">
-                    <span className="well">{hub.name}</span>
-                    <Run c={cmd("file.connect")} label="Switch hub…" />
-                  </SettingRow>
-                  <SettingRow label="Folder" hint="Where its files are">
-                    <span className="well wide" title={hub.root}>
-                      <Icon name="folder" />
-                      <span>{`\u200e${tilde(hub.root, home)}`}</span>
-                    </span>
-                    <Run c={cmd("file.closeWorkspace")} />
-                  </SettingRow>
-                </SettingsSection>
-                <p className="settings-note">
-                  The hub's own settings (its name, author, history) are set in the Launcher, or in Malachite.
-                </p>
-              </div>
+              <OpenHubSettings
+                name={hub.name}
+                path={hub.root}
+                shown={tilde(hub.root, home)}
+                onSwitch={connect && (() => connect.run())}
+                switchOff={connect && !isEnabled(connect) ? connect.why : undefined}
+                onClose={() => closeHub?.run()}
+                closeOff={closeHub && !isEnabled(closeHub) ? closeHub.why : undefined}
+                hints={{ name: "Simplicial's workspace: Open and Save as work in it", folder: "Where its files are" }}
+              />
             ),
           } satisfies SettingsPage,
         ]

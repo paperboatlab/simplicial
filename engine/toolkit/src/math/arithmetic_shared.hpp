@@ -18,6 +18,11 @@ inline void add_pointwise(Registry& registry, Template t) {
   registry.add(std::move(t));
 }
 
+inline void add_pointwise(Registry& registry, Template t, decltype(Template::code) code) {
+  t.code = std::move(code);
+  add_pointwise(registry, std::move(t));
+}
+
 // A random block's seed: the `seed` param when it is given (not 0), else one drawn from the machine, never 0, so the
 // flow run again with the seed it reports (Block::seed) draws the same numbers.
 inline std::uint64_t random_seed(double given) {

@@ -20,6 +20,7 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 
 export const STATION_SOURCE = path.join(ROOT, "engine/tests/replacement-station");
@@ -103,7 +104,7 @@ export function hubCli(tmp: string, hubs: { id: string; name: string; path: stri
     cli,
     `#!/bin/sh
 case "$*" in
-  "hub list --json") echo '${JSON.stringify(hubs)}' ;;
+  "hub list --json") echo '${JSON.stringify(makeHubs(hubs))}' ;;
   "settings --json") echo '{}' ;;
   "app list") echo '[]' ;;
   *) exit 1 ;;

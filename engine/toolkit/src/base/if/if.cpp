@@ -38,6 +38,7 @@ void add_if(Registry& registry) {
     return std::make_unique<Branch>([](const Values& in, const Values&) { return holds(in, "cond"); }, p);
   };
   t.def.cacheable = true;  // a pure function of its params and inputs (a run-once reuses it)
+  t.code = [](Code& c) { c.out("y", holds(c, "cond") + " ? " + c.in("a") + " : " + c.in("b")); };
   // One arm that picks one of two contacts, moved by the condition (dashed). A Step-flow If keeps its card.
   t.def.view = {
       .compact = true,

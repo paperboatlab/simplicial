@@ -157,9 +157,8 @@ TEST_CASE("an example opened where it is stays out of Recent; its folder says it
   REQUIRE(list.size() == 1);
   CHECK(list[0]["path"] == (dir / "mine").generic_string());
 
-  CHECK(ws::place_of(tiny, json::array())["example"] ==
-        json{{"id", ""}, {"name", "00-tiny"}});  // no id from an older CLI
-  CHECK_FALSE(ws::place_of(dir / "mine", json::array()).contains("example"));
+  CHECK(ws::place_of(tiny)["example"] == json{{"id", ""}, {"name", "00-tiny"}});  // no id from an older CLI
+  CHECK_FALSE(ws::place_of(dir / "mine").contains("example"));
 
   // Malachite's hub list naming an example's hub (as it did for the ones it opened): not one of the user's
   const fs::path cli = dir / "paperboat";
@@ -234,10 +233,12 @@ TEST_CASE("the platform says where examples are: `root` from example list, the s
   CHECK_FALSE(ex::inside(repo / "simplicial" / "00-tiny"));
   CHECK_FALSE(ex::inside(dir / "home" / "cache" / "examples" / "simplicial" / "01-x"));
   CHECK_FALSE(ex::inside(dir / "mine"));
-  CHECK(ws::place_of(tiny, json::array())["example"] == json{{"id", "simplicial/00-tiny"}, {"name", "00 Tiny"}});
-  CHECK(ws::place_of(tiny / "flows", json::array())["example"]["id"] == "simplicial/00-tiny");
-  CHECK(ws::place_of(root / "simplicial" / "07-not-listed-yet", json::array())["example"]["id"] == "");
-  CHECK_FALSE(ws::place_of(dir / "mine", json::array()).contains("example"));
+  CHECK(ws::place_of(tiny)["example"] == json{{"id", "simplicial/00-tiny"}, {"name", "00 Tiny"}});
+  write(root / "hubs" / "lab" / ".paperboat" / "hub.toml", "id = \"h_lab\"\n");  // an example's hub is not the user's
+  CHECK(ws::place_of(root / "hubs" / "lab")["kind"] == "folder");
+  CHECK(ws::place_of(tiny / "flows")["example"]["id"] == "simplicial/00-tiny");
+  CHECK(ws::place_of(root / "simplicial" / "07-not-listed-yet")["example"]["id"] == "");
+  CHECK_FALSE(ws::place_of(dir / "mine").contains("example"));
   CHECK_FALSE(ex::opened());  // no PAPERBOAT_EXAMPLE: not opened as one
 
   // `paperboat example open` started this process: PAPERBOAT_EXAMPLE, its folder from the list (a station the server
@@ -251,7 +252,7 @@ TEST_CASE("the platform says where examples are: `root` from example list, the s
   CHECK_FALSE(ex::inside(elsewhere));
   ex::opened_at(elsewhere);
   CHECK(ex::inside(elsewhere / "loop.psf"));
-  CHECK(ws::place_of(elsewhere, json::array())["example"] == json{{"id", "simplicial/00-tiny"}, {"name", "00 Tiny"}});
+  CHECK(ws::place_of(elsewhere)["example"] == json{{"id", "simplicial/00-tiny"}, {"name", "00 Tiny"}});
   CHECK_FALSE(ex::inside(dir / "mine"));
   ws::remember("folder", elsewhere);
   CHECK(ws::recent()["recent"].empty());

@@ -39,7 +39,6 @@ import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isNote, Note } from "./Note.tsx";
 import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
-import { PortsRow } from "./PortsRow.tsx";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
 import { SeriesParams } from "./SeriesParams.tsx";
 import { isPid } from "./tune.ts";
@@ -179,7 +178,6 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
   const typed = hasOwnParams(data.def);
   const portTexts = [def.ports_from, def.inputs_from, def.outputs_from, def.series_from];
   const row = (p: ParamDef) => {
-    const Row = p.type === "text" && portTexts.includes(p.id) ? PortsRow : ParamRow;
     const kind = typed && p.id === "form";
     // the value its plate shows: a text on as many lines as it needs, a matrix with its cells under its rows
     const shown = def.view?.shows === p.id;
@@ -189,7 +187,10 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
     const toBoard = typeof params[p.id] === "object" ? undefined : boardLive(id, p.id);
     return (
       <Fragment key={p.id}>
-        <Row
+        <ParamRow
+          // a text that decides the block's ports is taken when it is finished: each key on the way could take a port
+          // away, and its wire with it
+          waits={p.type === "text" && portTexts.includes(p.id)}
           def={p}
           label={kind ? "type" : undefined}
           value={params[p.id]}
