@@ -28,6 +28,10 @@ struct Computer {
   }
 };
 
+// What a block for hardware calls, here doing nothing.
+inline void outputPin(uint8_t) {}
+inline void digitalOut(uint8_t, bool) {}
+
 extern Timer timer;
 extern Computer computer;
 void setup();

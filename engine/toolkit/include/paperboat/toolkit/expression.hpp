@@ -31,6 +31,9 @@ class Expression {
   // The same as C++ on float numbers for a program (code.hpp), each variable written as `names` has it, in the order
   // of variables(). Beyond math.h it calls what simplicial_math.h has.
   std::string cpp(std::span<const std::string> names) const;
+  // True when the value changes with variable `name` only where a comparison of it flips, and stays between: as a
+  // Step's and a Square's do with t.
+  bool only_compares(std::string_view name) const;
   // True for a name an expression gives its own meaning: pi, e, a function (sin, clamp…).
   static bool is_builtin(std::string_view name);
   // The free variable names `text` uses (identifiers other than pi, e and functions), in

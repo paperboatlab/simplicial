@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <list>
 #include <map>
 #include <set>
 #include <sstream>
@@ -21,6 +22,7 @@
 #include "flow_run.hpp"
 #include "paperboat/core/codegen.hpp"
 #include "paperboat/core/executor.hpp"
+#include "paperboat/toolkit/plugin_wire.hpp"
 
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
@@ -42,7 +44,9 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"f", "a > b && !(a <= -0.5) || b >= 2 ? clamp(b, -0.5, 0.5) + sign(a) : frac(b) + floor(a) + ceil(b)"}},
       {{"f", "exp(-a*a) + sqrt(abs(b)) + tanh(a) + atan2(a, b + 3) + log(abs(a) + 1) + log10(abs(b) + 1) + cos(a)"}},
       {{"f", "tan(b/3) + asin(clamp(a/3,-1,1)) + acos(clamp(b/3,-1,1)) + atan(a) + sinh(b) + cosh(a) + sin(b)"}},
-      {{"f", "pow(abs(a), 1.5) + mod(a, 0.7) + pi * e - round(a * 3) + (a == 0) + (b != 0)"}}}},
+      {{"f", "pow(abs(a), 1.5) + mod(a, 0.7) + pi * e - round(a * 3) + (a == 0) + (b != 0)"}},
+      {{"f", "sin(2 * pi * t) + 0.5 * t"}},
+      {{"f", "a * cos(b) + max(t, 1)"}}}},
     {"transfer_fn", {{{"num", "2"}, {"den", "1 0.8 4"}}, {{"num", "1 2"}, {"den", "1 3"}}, {{"den", "0.2 1"}}}},
     {"pid",
      {{{"kp", 2}, {"ki", 3}},
@@ -71,6 +75,12 @@ const std::map<std::string, std::vector<json>> kVariants = {
     {"and", {{{"inputs", 3}}, {{"inputs", 1}}}},
     {"or", {{{"inputs", 3}}}},
     {"variable", {{{"name", "on"}}}},
+    {"sine", {{{"amplitude", 2}, {"frequency", 3}, {"phase", 0.5}, {"offset", -0.2}}}},
+    {"ramp", {{{"start", 0.35}, {"slope", -2}}}},
+    // its edges, and a Pulse's, on steps: one between two steps comes a step later on a board
+    {"square", {{{"amplitude", 0.7}, {"frequency", 2.5}}, {{"frequency", 25}}}},
+    {"pulse", {{{"amplitude", 3}, {"period", 0.4}, {"width", 30}, {"delay", 0.1}}, {{"period", 0.04}}}},
+    {"ease", {{{"shape", "in"}}, {{"shape", "out"}}, {{"shape", "linear"}}}},
 };
 
 // What a block type needs to be made at all: in every variant, under the variant's own settings.
@@ -98,11 +108,12 @@ using Rows = std::vector<std::vector<double>>;
 // whole unless `crossings`: it would end one where a Saturation crosses a limit inside a loop, which no board can, and
 // that difference is tried on its own below. A block with a limit or a switching point is compared like every other.
 Rows simulate(const json& graph, const core::RunSettings& settings, const core::Program& program, const json& variables,
-              bool crossings = false) {
+              bool crossings = false, const tk::Catalog* own = nullptr) {
   std::map<std::string, std::vector<double>> shown;
   std::string errors;
   auto spec = station();
   spec.run = settings;
+  if (own) spec.catalog = own;
   const std::stop_source stop;
   core::Run run(
       "r", spec, settings,
@@ -284,6 +295,8 @@ TEST_CASE("A program reads as the flow does: its values, then a line for each bl
 const float DT = 0.01f;  // s, one step
 
 // values you can change while it runs
+static float target_at = 0.2f;
+static float target_value = 1.0f;
 static float knob = 0.5f;
 static float controller_kp = 2.0f;
 static float controller_ki = 5.0f;
@@ -293,13 +306,13 @@ static float volts_k = 1.5f;
 static simplicial::Pid controller_state(0.0f, -3.0f, 3.0f, simplicial::CLAMP, 1.0f);
 static float state[3];  // what the solver integrates
 
-static float* const VALUES[] = {&knob, &controller_kp, &controller_ki, &controller_kd, &volts_k};
+static float* const VALUES[] = {&target_at, &target_value, &knob, &controller_kp, &controller_ki, &controller_kd, &volts_k};
 static float SIGNALS[3];  // 0: motor, 1: controller, 2: volts
 const uint32_t PROGRAM = )" + program.sketch.substr(program.sketch.find("0x"), 12) +
                               R"(;
 
 static void blocks(float seconds, float* x, float* dx, bool sample) {
-  const float target = seconds >= 0.2f ? 1.0f : 0.0f;
+  const float target = simplicial::past(seconds) >= target_at ? target_value : 0.0f;
   const float motor = 2.0f * x[0];
   const float wanted = target + knob;
   const float error = wanted - motor;
@@ -318,7 +331,7 @@ void step(float seconds) {
 }
 
 void setup() {
-  computer.begin(PROGRAM, VALUES, 5, SIGNALS, 3);
+  computer.begin(PROGRAM, VALUES, 7, SIGNALS, 3);
   timer.every(DT);
 }
 
@@ -326,9 +339,13 @@ void loop() {
   if (timer.due()) step(timer.seconds());
 }
 )");
-  CHECK(program.values ==
-        std::vector<std::pair<std::string, std::string>>{
-            {"knob", "value"}, {"controller", "kp"}, {"controller", "ki"}, {"controller", "kd"}, {"volts", "k"}});
+  CHECK(program.values == std::vector<std::pair<std::string, std::string>>{{"target", "at"},
+                                                                           {"target", "value"},
+                                                                           {"knob", "value"},
+                                                                           {"controller", "kp"},
+                                                                           {"controller", "ki"},
+                                                                           {"controller", "kd"},
+                                                                           {"volts", "k"}});
 }
 
 TEST_CASE("A value a computer changes is the value of that block's setting") {
@@ -343,8 +360,46 @@ TEST_CASE("A value a computer changes is the value of that block's setting") {
        build_and_run(program, 200, std::to_string(at - program.values.begin()) + " 0.25"), program, spec.run.dt);
 }
 
-TEST_CASE("Each block with code gives in a program what it gives in the simulation") {
-  std::set<std::string> tried;
+namespace {
+
+// Whether an input takes something's place when wired: a setting's, or the run's time (`t`).
+bool takes_over(const core::Node& it, const tk::PortDef& port) {
+  return port.id == "t" || std::ranges::find(it.def.params, port.id, &tk::ParamDef::id) != it.def.params.end();
+}
+
+// A block of `type` with `params`, its ports as `it` has them: each input fed (a jump, a rise the solver integrates, a
+// constant), but for one that takes something's place unless `wired`, and each output into something the solver
+// integrates, so the block is asked between two steps too (but not a division, which starts by 0 here: the run stops at
+// what is no number), with a Scope on each.
+json alone(const core::Node& it, const std::string& type, const json& params, bool wired) {
+  json graph = flow({node("jump", "step", {{"at", 0.5}, {"value", -0.7}}), node("go", "step", {{"at", 0.2}}),
+                     node("rise", "transfer_fn", {{"num", "1.5"}, {"den", "0.3 1"}}),
+                     node("flat", "constant", {{"value", 0.4}}), node("it", type, params)},
+                    {wire("go.y", "rise.u")});
+  const std::vector<std::string> feeds = {"rise.y", "jump.y", "flat.y"};
+  for (std::size_t i = 0; i < it.def.inputs.size(); ++i)
+    if (wired || !takes_over(it, it.def.inputs[i]))
+      graph["edges"].push_back(wire(feeds[i % feeds.size()], "it." + it.def.inputs[i].id));
+  const std::string op = params.value("op", "");
+  const bool integrated = op != "/" && op != "%";
+  std::vector<std::string> outputs;
+  for (const auto& port : it.def.outputs) {
+    outputs.push_back("it." + port.id);
+    if (!integrated) continue;
+    const std::string after = "after_" + port.id;
+    graph["nodes"].push_back(node(after, "transfer_fn", {{"den", "0.1 1"}}));
+    graph["edges"].push_back(wire("it." + port.id, after + ".u"));
+    outputs.push_back(after + ".y");
+  }
+  watch(graph, outputs);
+  return graph;
+}
+
+// Each block type with code, with its defaults and its variants, as `tried(graph)`. An input named as a setting takes
+// its place when wired, and a `t` the run's time: tried both ways, so the setting is a value too.
+template <class F>
+std::set<std::string> each_block(F&& tried) {
+  std::set<std::string> types;
   for (const auto& entry : catalog().entries) {
     if (!entry.from || !entry.from->code) continue;
     const std::string type = entry.def.type;
@@ -357,43 +412,82 @@ TEST_CASE("Each block with code gives in a program what it gives in the simulati
       core::StationObjects objects;
       const auto ports = core::prepare_graph(flow({node("it", type, params)}, json::array()), catalog(), objects);
       const auto& it = ports.nodes.at("it");
-      // an input named as a setting takes its place when wired: tried both ways, so the setting is a value too
-      const auto setting = [&](const tk::PortDef& port) {
-        return std::ranges::find(it.def.params, port.id, &tk::ParamDef::id) != it.def.params.end();
-      };
       for (const bool wired : {true, false}) {
-        if (!wired && std::ranges::none_of(it.def.inputs, setting)) continue;
-        INFO(type << " " << params.dump() << (wired ? "" : ", its settings not wired"));
-        tried.insert(type);
-        // something to feed each input with: a jump, a rise the solver integrates, a constant
-        json graph = flow({node("jump", "step", {{"at", 0.5}, {"value", -0.7}}), node("go", "step", {{"at", 0.2}}),
-                           node("rise", "transfer_fn", {{"num", "1.5"}, {"den", "0.3 1"}}),
-                           node("flat", "constant", {{"value", 0.4}}), node("it", type, params)},
-                          {wire("go.y", "rise.u")});
-        const std::vector<std::string> feeds = {"rise.y", "jump.y", "flat.y"};
-        for (std::size_t i = 0; i < it.def.inputs.size(); ++i)
-          if (wired || !setting(it.def.inputs[i]))
-            graph["edges"].push_back(wire(feeds[i % feeds.size()], "it." + it.def.inputs[i].id));
-        // and each output into something the solver integrates, so the block is asked between two steps too (but
-        // not a division, which starts by 0 here: the run stops at what is no number)
-        const std::string op = params.value("op", "");
-        const bool integrated = op != "/" && op != "%";
-        std::vector<std::string> outputs;
-        for (const auto& port : it.def.outputs) {
-          if (!integrated) {
-            outputs.push_back("it." + port.id);
-            continue;
-          }
-          const std::string after = "after_" + port.id;
-          graph["nodes"].push_back(node(after, "transfer_fn", {{"den", "0.1 1"}}));
-          graph["edges"].push_back(wire("it." + port.id, after + ".u"));
-          outputs.insert(outputs.end(), {"it." + port.id, after + ".y"});
-        }
-        watch(graph, outputs);
-        compare(graph, nullptr, kVariables);
+        if (!wired &&
+            std::ranges::none_of(it.def.inputs, [&](const tk::PortDef& port) { return takes_over(it, port); }))
+          continue;
+        INFO(type << " " << params.dump() << (wired ? "" : ", its settings and t not wired"));
+        types.insert(type);
+        tried(alone(it, type, params, wired));
       }
     }
   }
+  return types;
+}
+
+// The catalog with every block's code noted and done again, as a plugin module's is (plugin_wire.hpp).
+const tk::Catalog& through_a_plugin() {
+  static std::list<tk::Template> noted;
+  static const tk::Catalog all = [] {
+    tk::Catalog out = catalog();
+    for (auto& entry : out.entries) {
+      if (!entry.from || !entry.from->code) continue;
+      const tk::Template* own = entry.from;
+      noted.push_back(*own);
+      noted.back().code = [own](tk::Code& block) {
+        const std::string request = tk::plugin_wire::code_request(own->name, block);
+        tk::plugin_wire::Reader in(request);
+        CHECK(in.text() == own->name);
+        tk::plugin_wire::write_code(tk::plugin_wire::note_code(*own, in), block);
+      };
+      entry.from = &noted.back();
+    }
+    return out;
+  }();
+  return all;
+}
+
+// A lamp, as a package's block for hardware: a line of setup() and one that runs once a step.
+struct Lamp final : tk::Block {
+  explicit Lamp(const tk::Values&) {}
+  tk::Values step(const tk::Context&, const tk::Values& in) override {
+    y = tk::get_or(in, "u");
+    return outputs();
+  }
+  tk::Values outputs() const override { return {{"y", y}}; }
+  double y = 0;
+};
+
+const tk::Catalog& with_lamp() {
+  static const tk::Registry registry = [] {
+    tk::Registry r = tk::builtins();
+    auto lamp = tk::define_block<Lamp>(
+        "f",
+        {.type = "lamp",
+         .label = "Lamp pin",
+         .inputs = {{"u"}},
+         .outputs = {{"y"}},
+         .params = {{.id = "pin", .type = "enum", .default_text = "13", .options = {"13", "12"}, .pins = "digital"}}});
+    lamp.code = [](tk::Code& c) {
+      const std::string pin = c.choice("pin") == 0 ? "13" : "12";
+      c.setup("outputPin(" + pin + ");");
+      c.out("y", c.in("u"));
+      const std::string sample = c.sampling();
+      c.after((sample.empty() ? std::string() : "if (" + sample + ") ") + "digitalOut(" + pin + ", " + c.in("u") +
+              " > 0.5f);");
+    };
+    r.add(std::move(lamp));
+    return r;
+  }();
+  static const tk::Catalog all =
+      tk::load_descriptor("domain = \"f\"\nimport = [\"base\", \"signal\", \"continuous\", \"board\"]\n", registry);
+  return all;
+}
+
+}  // namespace
+
+TEST_CASE("Each block with code gives in a program what it gives in the simulation") {
+  const auto tried = each_block([](const json& graph) { compare(graph, nullptr, kVariables); });
   // the first blocks, and what comes with their parents
   for (const char* type : {"constant", "step", "gain", "sum", "saturation", "pid", "transfer_fn"})
     CHECK(tried.contains(type));
@@ -404,7 +498,42 @@ TEST_CASE("Each block with code gives in a program what it gives in the simulati
         "atan2",         "hypot",     "compare",    "in_range",   "and",        "or",         "not",
         "xor",           "if",        "to_boolean", "variable"})
     CHECK(tried.contains(type));
+  for (const char* type : {"sine", "ramp", "square", "pulse", "clock", "function", "ease"}) CHECK(tried.contains(type));
   for (const auto& [type, _] : kVariants) CHECK(tried.contains(type));
+}
+
+TEST_CASE("A block's code gives the same program through a plugin's line") {
+  auto spec = station();
+  auto plugin = spec;
+  plugin.catalog = &through_a_plugin();
+  const auto tried = each_block([&](const json& graph) {
+    const auto own = core::write_program(spec, graph, spec.run, nullptr, kVariables);
+    const auto through = core::write_program(plugin, graph, spec.run, nullptr, kVariables);
+    CHECK(through.sketch == own.sketch);
+    CHECK(through.values == own.values);
+  });
+  CHECK(tried.contains("pid"));
+}
+
+TEST_CASE("A block for hardware has its line of setup(), and once a step its own") {
+  auto spec = station();
+  spec.catalog = &with_lamp();
+  const auto with = [&](const std::string& pin) {
+    json graph = flow({node("go", "step", {{"at", 0.2}}), node("rise", "transfer_fn", {{"num", "1"}, {"den", "0.3 1"}}),
+                       node("it", "lamp", {{"pin", pin}})},
+                      {wire("go.y", "rise.u"), wire("rise.y", "it.u")});
+    watch(graph, {"it.y"});
+    return core::write_program(spec, graph, spec.run);
+  };
+  const auto program = with("13");
+  CHECK(program.sketch.find("void setup() {\n  outputPin(13);\n  computer.begin(") != std::string::npos);
+  CHECK(program.sketch.find("\n  if (sample) digitalOut(13, rise > 0.5f);\n") != std::string::npos);
+  // another pin is another program, though only setup() and the block's own line say it
+  CHECK(with("12").sketch.substr(with("12").sketch.find("0x"), 12) !=
+        program.sketch.substr(program.sketch.find("0x"), 12));
+  const auto built = build_and_run(program, 100);
+  REQUIRE(built.size() == 101);  // the step at 0 and each of the 100 after it
+  CHECK(built.back().at(0) > 0.9);
 }
 
 // What the walk above doesn't feed its blocks: a signal that is negative, zero and positive, halves to round, angles
@@ -500,6 +629,52 @@ TEST_CASE("A Variable's value is one of the program, which a computer changes by
   refused("word", "the variable \"word\" is no number, which a program can't yet");
 }
 
+// Waves into a loop: each solver asks them at its own points, and a jump holds from the step it falls on.
+TEST_CASE("Waves are read where the solver asks, and a jump holds through its step") {
+  json graph =
+      flow({node("wave", "sine", {{"frequency", 3}}), node("blink", "square", {{"frequency", 2.5}}),
+            node("tick", "pulse", {{"period", 0.3}, {"delay", 0.1}, {"width", 40}}),
+            node("up", "ramp", {{"start", 0.5}}), node("own", "function", {{"f", "cos(5 * t)"}}), node("now", "clock"),
+            node("late", "step", {{"at", 0.7}}), node("shape", "ease"), node("in", "sum", {{"signs", "+++++++-"}}),
+            node("slow", "gain", {{"k", 0.5}}), node("motor", "transfer_fn", {{"num", "2"}, {"den", "0.2 1"}})},
+           {wire("wave.y", "in.a"), wire("blink.y", "in.b"), wire("tick.y", "in.c"), wire("up.y", "in.d"),
+            wire("own.y", "in.e"), wire("now.t", "slow.u"), wire("slow.y", "shape.t"), wire("shape.y", "in.f"),
+            wire("late.y", "in.g"), wire("motor.y", "in.h"), wire("in.y", "motor.u")});
+  watch(graph, {"motor.y", "in.y", "blink.y", "tick.y", "late.y", "shape.y"});
+  for (const json& settings : {json{{"solver", "euler"}}, json{{"solver", "rk2"}}, json{{"solver", "rk4"}},
+                               json{{"solver", "rk4"}, {"sub_steps", 3}}, json{{"solver", "rk4"}, {"dt", 0.002}}}) {
+    INFO(settings.dump());
+    const auto program = compare(graph, settings);
+    CHECK(program.sketch.find("static void blocks(float seconds, float time, float* x") != std::string::npos);
+  }
+}
+
+// A station's own blocks on signal/generator: what jumps reads a time a rounding past the step, so that the jump is
+// taken where the run takes it however it is written; what also moves between its jumps is refused.
+TEST_CASE("A station's own wave is read past its jump, or refused when it also moves between jumps") {
+  const auto own = tk::load_descriptor(
+      "domain = \"f\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"board\"]\n"
+      "[[blocks]]\nuse = \"signal/generator\"\ntype = \"after\"\nparams = { at = 1 }\n"
+      "config = { f = \"t > at ? 1 : 0\", break_at = \"at\" }\n"
+      "[[blocks]]\nuse = \"signal/generator\"\ntype = \"rises\"\nparams = { at = 1 }\n"
+      "config = { f = \"t >= at ? t : 0\", break_at = \"at\" }\n",
+      tk::builtins());
+  auto spec = station();
+  spec.catalog = &own;
+  json graph = flow({node("on", "after", {{"at", 0.5}}), node("tank", "transfer_fn", {{"den", "0.1 1"}})},
+                    {wire("on.y", "tank.u")});
+  watch(graph, {"on.y", "tank.y"});
+  const auto program = core::write_program(spec, graph, spec.run);
+  same(simulate(graph, spec.run, program, nullptr, false, &own), build_and_run(program, 200), program, spec.run.dt);
+
+  try {
+    core::write_program(spec, flow({node("up", "rises")}, {}), spec.run);
+    FAIL("written");
+  } catch (const core::ProgramError& err) {
+    CHECK(std::string(err.what()) == "up: jumps and moves between its jumps, which a program can't yet");
+  }
+}
+
 TEST_CASE("A block commented out is not in the program, and one bypassed passes its input on") {
   json graph =
       flow({node("go", "step", {{"at", 0.3}}), node("off", "gain", {{"k", 3}}), node("over", "gain", {{"k", 7}}),
@@ -592,8 +767,6 @@ TEST_CASE("A flow that can't be a program is refused, by the block's name, befor
   CHECK(refusal(flow({go, node("late", "delay")}, {wire("go.y", "late.in")})) == "late: Delay can't run on a board");
   CHECK(refusal(flow({node("note", "constant", {{"form", "text"}})}, {})) ==
         "note: gives what is no number, which a program can't yet");
-  CHECK(refusal(flow({node("wave", "sine")}, {})) ==
-        "wave: reads the time between two steps, which a program can't yet");
   CHECK(refusal(flow({node("many", "constant", {{"form", "matrix"}, {"value", "1; 2"}}), node("twice", "gain")},
                      {wire("many.y", "twice.u")})) != "");
   CHECK(refusal(flow({go, node("sampled", "transfer_fn", {{"domain", "z"}})}, {wire("go.y", "sampled.u")})) ==
