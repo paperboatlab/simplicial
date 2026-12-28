@@ -332,8 +332,6 @@ inline void lti_code(Code& c, const Design& d) {
   if (d.domain != "s") throw std::invalid_argument("works in z, which a program can't yet");
   const LinearModel m = *Lti(d).linearize({});
   const std::size_t n = m.states;
-  // behind a list the run steps it on its own, its input held, which is not what the program's solver would do
-  if (c.states() != n) throw std::invalid_argument("follows a list, which a program can't yet");
   // with no state the run holds it between its samples, which only a program without a solver does by itself
   if (n == 0 && !c.sampling().empty()) throw std::invalid_argument("has no state: use a Gain");
   std::vector<std::string> x;

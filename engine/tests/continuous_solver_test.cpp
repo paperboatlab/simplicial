@@ -53,7 +53,7 @@ struct Ran {
 
 // A run of `graph` over `duration` at 0.01 s steps, on the clock.
 Ran ran(const json& graph, const std::string& solver = "rk4", double duration = 1,
-        const tk::Catalog& blocks = catalog(), double dt = 0.01) {
+        const tk::Catalog& blocks = catalog(), double dt = 0.01, const json& variables = nullptr) {
   const core::Station station{
       .engine = "test",
       .catalog = &blocks,
@@ -68,7 +68,7 @@ Ran ran(const json& graph, const std::string& solver = "rk4", double duration = 
     if (m.value("level", "") == "error") out.errors += m.value("text", "") + "\n", out.said += m.value("msg", "");
     if (m.value("level", "") == "warn") out.warnings += m.value("text", "") + "\n";
   };
-  out.status = core::run("r", graph, json{{"objects", json::array()}}, station, emit, nullptr, {});
+  out.status = core::run("r", graph, json{{"objects", json::array()}}, station, emit, nullptr, {}, nullptr, variables);
   return out;
 }
 
@@ -241,6 +241,16 @@ TEST_CASE("State space's one output reads as a list of one, and several outputs 
     CHECK(largest_gap(r.seen.at(scope), r.seen.at("see")) == 0);
   }
   CHECK(r.seen.at("see_count") == std::vector<double>(r.seen.at("see").size(), 1.0));
+
+  // and so does a list input read the number a Variable gives
+  const Ran level =
+      ran({{"nodes",
+            {node("v", "variable", {{"name", "level"}}), node("item", "item"), node("see", "scope", {{"inputs", 1}})}},
+           {"edges", {edge("v", "y", "item", "list"), edge("item", "y", "see", "a")}}},
+          "rk4", 1, catalog(), 0.01, json::array({{{"name", "level"}, {"type", "number"}, {"value", 2}}}));
+  INFO(level.errors);
+  REQUIRE(level.status == "done");
+  CHECK(level.seen.at("see") == std::vector<double>(101, 2.0));
 
   // two outputs, however C is written: a list, which a number's input doesn't take
   for (const char* c : {"5; 1", "[[5], [1]]", "[5\n1]"}) {

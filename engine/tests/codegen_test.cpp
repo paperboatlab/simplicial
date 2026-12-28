@@ -890,7 +890,7 @@ TEST_CASE("A PID that only samples feed is one line, and gives what the simulati
 // State space's one output is a number, so a PID behind it is integrated with it, and an Integrator or a Compare reads it
 TEST_CASE("What follows State space's one output is in the program as behind any block") {
   for (const json& pid : {json{{"kp", 2}, {"ki", 4}}, json{{"kp", 2}, {"ki", 4}, {"kd", 0.1}, {"n", 20}},
-                          json{{"kp", 2}, {"ki", 4}, {"kd", 0.05}, {"u_min", -0.6}, {"u_max", 0.6}}}) {
+                          json{{"kp", 2}, {"ki", 4}, {"kd", 0.05}, {"n", 30}, {"u_min", -0.6}, {"u_max", 0.6}}}) {
     INFO(pid.dump());
     json graph =
         flow({node("want", "step", {{"at", 0.2}}), node("error", "sum", {{"signs", "+-"}}),
@@ -986,9 +986,8 @@ TEST_CASE("What the continuous and discrete blocks can't have in a program is re
     return refusal(flow({go, model, it}, {wire("go.y", "model.u"), wire("model.x", input)}));
   };
   // the states are a list, which a program doesn't give, however many there are
-  CHECK(behind_x(node("lag", "transfer_fn"), "lag.u") == "lag: follows a list, which a program can't yet");
-  CHECK(behind_x(node("rate", "derivative"), "rate.u") == "rate: follows a list, which a program can't yet");
-  CHECK(behind_x(node("twice", "gain"), "twice.u") == "twice: reads model's x, which a program can't yet");
+  CHECK(behind_x(node("lag", "transfer_fn"), "lag.u") == "lag: takes a vector, which a program can't yet");
+  CHECK(behind_x(node("twice", "gain"), "twice.u") == "twice: takes a vector, which a program can't yet");
   CHECK(refusal(flow({model, node("see", "scope", {{"inputs", 1}})}, {wire("model.x", "see.a")})) ==
         "see: reads model's x, which a program can't yet");
   CHECK(refusal(flow({node("model", "state_space", {{"domain", "z"}})}, {})) ==
