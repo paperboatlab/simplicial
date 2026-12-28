@@ -173,7 +173,7 @@ void shell(const std::string& command, const std::filesystem::path& log) {
   REQUIRE(status == 0);
 }
 
-// The program built as an Arduino builds it (gnu++11) and as C++17, warnings as errors and no C++ library, then run for
+// The program built as the tools that open a kept sketch build it (gnu++11) and as C++17, warnings as errors and no C++ library, then run for
 // `steps` steps. `changed`: values a computer writes before the first step, as "place number …".
 Rows build_and_run(const core::Program& program, long steps, const std::string& changed = {}) {
   const std::filesystem::path codegen = PAPERBOAT_CODEGEN_DIR;
@@ -188,7 +188,7 @@ Rows build_and_run(const core::Program& program, long steps, const std::string& 
       " -O2 -ffp-contract=off -Wall -Wextra -Werror -Wno-unused-variable -Wdouble-promotion -nostdinc++ -I" +
       quoted(codegen) + " -I" + quoted(PAPERBOAT_PROGRAM_DIR);
   for (const char* standard : {"c++17", "gnu++11"})
-    shell(cxx + " -std=" + standard + " -include " + quoted(codegen / "arduino.h") + " -c " +
+    shell(cxx + " -std=" + standard + " -include " + quoted(codegen / "board_names.h") + " -c " +
               quoted(dir / "sketch.cpp") + " -o " + quoted(dir / "sketch.o"),
           dir / "log");
   shell(quoted(PAPERBOAT_CXX) + " -I" + quoted(codegen) + " " + quoted(dir / "sketch.o") + " " +
@@ -222,7 +222,16 @@ void same(const Rows& simulated, const Rows& program, const core::Program& of, d
 }
 
 // `graph` written, built and run, against its simulation.
-core::Program compare(const json& graph, const json& settings = nullptr, const json& variables = nullptr) {
+tk::Target a_board(std::size_t signals) {
+  tk::Target board;
+  board.short_name = "Mk2";
+  board.signals = signals;
+  board.step = {.min = 0.001, .max = 60, .unit = 0.001, .run_max = 60};
+  return board;
+}
+
+core::Program compare(const json& graph, const json& settings = nullptr, const json& variables = nullptr,
+                      const core::ProgramBoard* board = nullptr) {
   auto spec = station();
   auto run = spec.run;
   if (!settings.is_null()) {
@@ -230,7 +239,7 @@ core::Program compare(const json& graph, const json& settings = nullptr, const j
     run.solver_options.sub_steps = settings.value("sub_steps", run.solver_options.sub_steps);
     run.dt = settings.value("dt", run.dt);
   }
-  const auto program = core::write_program(spec, graph, run, nullptr, variables, "a test flow");
+  const auto program = core::write_program(spec, graph, run, nullptr, variables, "a test flow", board);
   const auto steps = std::lround(run.duration / run.dt);
   REQUIRE_FALSE(program.signals.empty());
   same(simulate(graph, run, program, variables), build_and_run(program, steps), program, run.dt);
@@ -554,14 +563,6 @@ core::Program on_pins(const json& graph, const core::RunSettings& settings, cons
 bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 
 // A board with a step from 1 ms to a minute in whole ms, which sends `signals` signals.
-tk::Target a_board(std::size_t signals) {
-  tk::Target board;
-  board.short_name = "Uno R3";
-  board.signals = signals;
-  board.step = {.min = 0.001, .max = 60, .unit = 0.001, .run_max = 60};
-  return board;
-}
-
 const tk::Catalog& with_lamp() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
@@ -620,6 +621,19 @@ TEST_CASE("A block's code gives the same program through a plugin's line") {
     CHECK(through.values == own.values);
   });
   CHECK(tried.contains("pid"));
+}
+
+TEST_CASE("No block is given a name that its board's file keeps for the board's C++") {
+  const auto spec = station();
+  const json graph = flow({node("millis", "constant", {{"value", 1.0}}), node("seen", "scope", {{"inputs", 1}})},
+                          {wire("millis.y", "seen.a")});
+  tk::Target target = a_board(2);
+  const core::ProgramBoard board{.target = target};
+  const auto written = [&] { return core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &board).sketch; };
+  CHECK(written().find("static float millis = 1.0f;") != std::string::npos);
+  CHECK(written().find("millis_block") == std::string::npos);
+  target.library.reserved = {"millis"};
+  CHECK(written().find("millis_block") != std::string::npos);
 }
 
 TEST_CASE("A block for hardware has its line of setup(), and once a step its own") {
@@ -961,7 +975,12 @@ TEST_CASE("Names of a flow that are no C++ names, or stand twice, get names that
                     wire("gain 1.y", "bend.a")};
   watch(graph, {"gain 1.y", "state_2.u", "gain-1_state.y", "whole.y", "long.y", "size.y", "bend.y"});
   for (const auto& output : outputs) watch(graph, {output});
-  compare(graph);
+  // for a board whose headers define what board_names.h does, as its target's file says
+  tk::Target target = a_board(200);
+  target.library.reserved = {"min", "max",  "abs",  "constrain", "round",      "radians", "degrees", "sq",
+                             "bit", "word", "byte", "boolean",   "interrupts", "pinMode", "millis",  "delay"};
+  const core::ProgramBoard board{.target = target};
+  compare(graph, nullptr, nullptr, &board);
 }
 
 TEST_CASE("What a flow file says never gets into the program as it is") {
@@ -1007,16 +1026,16 @@ TEST_CASE("What a flow file says never gets into the program as it is") {
 
 TEST_CASE("The head of a program says the line its board's package gives, on one line of its own") {
   auto spec = station();
-  tk::Target uno = a_board(28);
-  uno.notice = "For noncommercial use only.\nint bad; \\";
-  const core::ProgramBoard board{.target = uno};
+  tk::Target mk = a_board(28);
+  mk.notice = "For noncommercial use only.\nint bad; \\";
+  const core::ProgramBoard board{.target = mk};
   const auto written = [&] {
     return core::write_program(spec, motor_loop(), spec.run, nullptr, nullptr, "motor.psf", &board).sketch;
   };
   CHECK(
       written().starts_with("// Made by Simplicial from motor.psf.\n"
                             "// For noncommercial use only. int bad;  \n#include \"simplicial.h\""));
-  uno.notice.clear();
+  mk.notice.clear();
   CHECK(written().starts_with("// Made by Simplicial from motor.psf.\n#include \"simplicial.h\""));
 }
 
@@ -1105,15 +1124,15 @@ TEST_CASE("Loops, bypassed blocks and blocks commented out, among what only feed
 }
 
 TEST_CASE("A flow that asks more of a board than it has is refused in one sentence") {
-  tk::Target uno = a_board(2);
-  uno.step.run_max = 0.5;
-  uno.pins = {.analog = {"A0", "A1"},
-              .digital = {"2", "3", "4"},
-              .pwm = {"3", "9"},
-              .interrupt = {"2", "3"},
-              .taken = {{.pins = {"9"}, .why = "A Servo takes their timer", .of = "pwm", .by = "two"},
-                        {.pins = {"4"}, .why = "Wired on the board"}}};
-  const core::ProgramBoard run{.target = uno}, upload{.target = uno, .upload = true};
+  tk::Target mk = a_board(2);
+  mk.step.run_max = 0.5;
+  mk.pins = {.analog = {"A0", "A1"},
+             .digital = {"2", "3", "4"},
+             .pwm = {"3", "9"},
+             .interrupt = {"2", "3"},
+             .taken = {{.pins = {"9"}, .why = "A Servo takes their timer", .of = "pwm", .by = "two"},
+                       {.pins = {"4"}, .why = "Wired on the board"}}};
+  const core::ProgramBoard run{.target = mk}, upload{.target = mk, .upload = true};
   const auto spec = pin_station();
   const auto said = [&](const json& graph, double dt, const core::ProgramBoard& board) {
     auto settings = spec.run;
@@ -1130,17 +1149,17 @@ TEST_CASE("A flow that asks more of a board than it has is refused in one senten
 
   // the clock step
   CHECK(said(one, 0.0005, run) ==
-        "the Uno R3 takes a clock step of 0.001 to 60 s in whole 0.001 s, and this flow's is 0.0005 s");
+        "the Mk2 takes a clock step of 0.001 to 60 s in whole 0.001 s, and this flow's is 0.0005 s");
   CHECK(said(one, 0.0015, upload) != "");
   CHECK(said(one, 61, upload) != "");
-  CHECK(said(one, 0.5, run) == "in a run the Uno R3 takes a clock step under 0.5 s, and this flow's is 0.5 s");
+  CHECK(said(one, 0.5, run) == "in a run the Mk2 takes a clock step under 0.5 s, and this flow's is 0.5 s");
   CHECK(said(one, 0.499, run) == "");
   CHECK(said(one, 60, upload) == "");
 
   // pins
-  CHECK(said(flow({node("in", "sense", {{"pin", "A7"}})}, {}), 0.01, run) == "in: the Uno R3 has no analog pin A7");
-  CHECK(said(flow({node("out", "drive", {{"pin", "4"}})}, {}), 0.01, run) == "out: the Uno R3 has no PWM pin 4");
-  CHECK(said(flow({node("it", "two", {{"a", "4"}})}, {}), 0.01, run) == "it: the Uno R3 has no interrupt pin 4");
+  CHECK(said(flow({node("in", "sense", {{"pin", "A7"}})}, {}), 0.01, run) == "in: the Mk2 has no analog pin A7");
+  CHECK(said(flow({node("out", "drive", {{"pin", "4"}})}, {}), 0.01, run) == "out: the Mk2 has no PWM pin 4");
+  CHECK(said(flow({node("it", "two", {{"a", "4"}})}, {}), 0.01, run) == "it: the Mk2 has no interrupt pin 4");
   CHECK(said(flow({node("it", "two", {{"b", "4"}})}, {}), 0.01, run) == "it: pin 4 isn't free: Wired on the board");
   CHECK(said(flow({node("it", "two", {{"a", "2"}, {"b", "2"}})}, {}), 0.01, run) ==
         "it: two of its settings are pin 2");
@@ -1155,7 +1174,7 @@ TEST_CASE("A flow that asks more of a board than it has is refused in one senten
   watch(shown, {"in.y", "in.y"});
   CHECK(said(shown, 0.01, run) == "");
   watch(shown, {"in.y"});
-  CHECK(said(shown, 0.01, run) == "the flow shows 3 signals, and the Uno R3 sends at most 2");
+  CHECK(said(shown, 0.01, run) == "the flow shows 3 signals, and the Mk2 sends at most 2");
 }
 
 TEST_CASE("A flow with more numbers than a board's line can name is no program") {

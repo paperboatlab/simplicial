@@ -207,11 +207,11 @@ export type FlowType = "signal" | "step" | "state" | "model";
 export type TargetDef = {
   /** "<package>/<name>": run.on takes it. */
   id: string;
-  /** What it is called (Arduino Uno R3). */
+  /** What it is called (Rover Mk2). */
   name: string;
-  /** In a few letters (Uno R3). */
+  /** In a few letters (Mk2). */
   short: string;
-  /** The USB ids of the board itself, "2341:0043". */
+  /** The USB ids of the board itself, "1209:0001". */
   usb: string[];
   /** Room for a program, bytes. */
   flash: number;
@@ -1215,7 +1215,7 @@ export type ServerMsg =
   | {
     type: "toolkits.status";
     toolkits: ToolkitStatus[];
-    /** What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart. Absent: an install or removal this station ran. */
+    /** What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart or say that the station starts again by itself. Absent: an install or removal this station ran and doesn't start again for. */
     changed?: {
       /** The toolkits, and the packages' subsystems, installed or updated, each at its new version. */
       added: ToolkitChange[];
@@ -1229,6 +1229,8 @@ export type ServerMsg =
       } | null;
       /** Where the change was made: launcher, terminal, an app's name. */
       from: string;
+      /** The station takes a toolkit this installed or updated and starts again by itself: at once, or when no run of it goes. Absent: it doesn't. */
+      restart?: "now" | "after-runs";
     };
   }
   | {
@@ -1369,6 +1371,8 @@ export type ServerMsg =
       flash: number;
       ram: number;
     };
+    /** While sending: how much of the send is done, as the sender's own output says. Absent where the target's file doesn't say how to read it. */
+    sent?: number;
     /** The longest step the board took since the target.state before, µs. */
     step_us?: number;
     /** The steps of this run that started late. */

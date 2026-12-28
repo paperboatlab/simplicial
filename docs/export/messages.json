@@ -163,7 +163,7 @@
         "from": "where the change started"
       },
       "meaning": "Toolkits were installed, updated or removed (from the Launcher, the terminal or another app).",
-      "fix": "Restart the station when it offers, to load the new blocks."
+      "fix": "Nothing where the notice says its blocks come; else press Restart station where it is offered."
     },
     {
       "id": "simplicial.msg.toolkit-installed",
@@ -177,8 +177,8 @@
         "what": "what it means for the station",
         "from": "where the change started"
       },
-      "meaning": "A toolkit was installed; a station that uses it loads it when it starts.",
-      "fix": "Restart the station when it offers."
+      "meaning": "A toolkit was installed; its blocks come by themselves, in a moment or when the run ends.",
+      "fix": "Nothing where the notice says its blocks come; else press Restart station where it is offered."
     },
     {
       "id": "simplicial.msg.toolkit-updated",
@@ -192,8 +192,8 @@
         "what": "what it means for the station",
         "from": "where the change started"
       },
-      "meaning": "A toolkit was updated; a running station keeps the blocks it loaded until it restarts.",
-      "fix": "Restart the station when it offers."
+      "meaning": "A toolkit was updated; the blocks stay as they were until the new ones come, by themselves once no run goes.",
+      "fix": "Nothing where the notice says its blocks come; else press Restart station where it is offered."
     },
     {
       "id": "simplicial.msg.toolkit-removed",

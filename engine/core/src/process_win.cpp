@@ -465,7 +465,8 @@ ProcessResult ProcessRunner::run_sync(const std::vector<std::string>& args, cons
 }
 
 int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::path& cwd, const Env& env,
-                              ProcessOutputCallback on_output, std::stop_token stop, bool background) {
+                              ProcessOutputCallback on_output, std::stop_token stop, bool background,
+                              ProcessOutputCallback on_chunk) {
   if (args.empty()) return -1;
   Child child;
   if (!spawn_piped(args, cwd, env, child)) return -1;
@@ -500,6 +501,7 @@ int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::pa
       },
       [&](int stream, std::string_view chunk) {
         const auto at = static_cast<std::size_t>(stream);
+        if (on_chunk) on_chunk(names[at], chunk);
         line_bufs[at].append(chunk);
         process_buffer_lines(line_bufs[at], names[at], on_output);
       },

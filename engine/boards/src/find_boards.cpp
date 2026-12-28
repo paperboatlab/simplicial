@@ -15,20 +15,13 @@ namespace paperboat::core {
 
 namespace fs = std::filesystem;
 
-std::string board_chip(std::uint16_t vendor, std::uint16_t product) {
+std::string serial_chip(std::uint16_t vendor, std::uint16_t product) {
   struct Known {
     std::uint16_t vendor, product;
     const char* chip;
   };
-  // Arduino's own numbers are from the boards.txt of its AVR core 1.8.8; the last lines are the USB serial chips of
-  // the Nano and of copies, which don't say what is behind them
+  // the USB serial chips that stand between a computer and many small boards: none says what is behind it
   static const Known known[] = {
-      {0x2341, 0x0043, "Arduino Uno R3"},      {0x2341, 0x0001, "Arduino Uno"},
-      {0x2341, 0x0243, "Arduino Uno R3"},      {0x2341, 0x006A, "Arduino Uno R3"},
-      {0x2A03, 0x0043, "Arduino Uno"},         {0x2341, 0x0062, "Arduino Uno Mini"},
-      {0x2341, 0x0010, "Arduino Mega 2560"},   {0x2341, 0x0042, "Arduino Mega 2560 R3"},
-      {0x2341, 0x0210, "Arduino Mega 2560"},   {0x2341, 0x0242, "Arduino Mega 2560 R3"},
-      {0x2A03, 0x0010, "Arduino Mega 2560"},   {0x2A03, 0x0042, "Arduino Mega 2560 R3"},
       {0x1A86, 0x7523, "USB serial (CH340)"},  {0x1A86, 0x5523, "USB serial (CH341)"},
       {0x1A86, 0x55D4, "USB serial (CH9102)"}, {0x0403, 0x6001, "USB serial (FT232R)"},
       {0x10C4, 0xEA60, "USB serial (CP210x)"}, {0x067B, 0x2303, "USB serial (PL2303)"},
@@ -40,13 +33,12 @@ std::string board_chip(std::uint16_t vendor, std::uint16_t product) {
 
 namespace {
 
-// Adds what has these numbers at `path`, when it is known.
+// Adds the port at `path` with these numbers: a board's own, which only a package knows, or a serial chip's.
 void found(std::vector<FoundBoard>& out, const std::string& path, unsigned vendor, unsigned product) {
-  const std::string chip = board_chip(static_cast<std::uint16_t>(vendor), static_cast<std::uint16_t>(product));
-  if (chip.empty() || path.empty()) return;
+  if (path.empty() || (vendor == 0 && product == 0)) return;
   char usb[10];
   std::snprintf(usb, sizeof usb, "%04x:%04x", vendor & 0xFFFFu, product & 0xFFFFu);
-  out.push_back({path, usb, chip});
+  out.push_back({path, usb, serial_chip(static_cast<std::uint16_t>(vendor), static_cast<std::uint16_t>(product))});
 }
 
 }  // namespace

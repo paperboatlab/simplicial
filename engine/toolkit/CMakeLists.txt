@@ -160,9 +160,25 @@ add_library(paperboat::toolkit ALIAS paperboat_toolkit)
 target_compile_features(paperboat_toolkit PUBLIC cxx_std_20)
 # The version a toolkit plugin is built against (plugin.hpp's PAPERBOAT_PLUGIN_ABI), in its own compile.
 target_compile_definitions(paperboat_toolkit PUBLIC PAPERBOAT_SDK_VERSION="${PAPERBOAT_VERSION}")
+# And a mark of these headers, which declare what the engine and a plugin pass each other: within one version they
+# can change, and a plugin built on the earlier ones must be refused, not run.
+file(GLOB_RECURSE _pb_headers CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/*.hpp")
+list(SORT _pb_headers)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_pb_headers})
+set(_pb_text "")
+foreach(_pb_header IN LISTS _pb_headers)
+  file(READ "${_pb_header}" _pb_one)
+  string(APPEND _pb_text "${_pb_one}")
+endforeach()
+string(REPLACE "\r" "" _pb_text "${_pb_text}")  # the same mark from a checkout with Windows line ends
+string(SHA256 _pb_mark "${_pb_text}")
+string(SUBSTRING "${_pb_mark}" 0 8 PAPERBOAT_SDK_HEADERS)
+# In a header of its own, so that a new mark recompiles only what includes plugin.hpp.
+configure_file(src/sdk_headers.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/include/paperboat/toolkit/sdk_headers.hpp" @ONLY)
 
 target_include_directories(paperboat_toolkit
-  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
   PRIVATE src)
 # Third-party headers the built-in blocks compile in. SYSTEM: their warnings are not ours.
 target_include_directories(paperboat_toolkit SYSTEM PRIVATE
