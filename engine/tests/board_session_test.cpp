@@ -269,6 +269,16 @@ TEST_CASE("A run writes, builds, sends and follows the board, and what it shows 
   CHECK(signals.front()["v"] == 0.5);
   CHECK(signals.front()["port"] == "a");
   for (const json& s : signals) CHECK(s["t"].get<double>() <= 0.055);  // none beyond the run's duration
+  // how far it is, as a run on this computer says it: the page's clock is the run's length times this
+  const std::vector<json> progress = rig.all("run.progress");
+  REQUIRE(!progress.empty());
+  double far = 0;
+  for (const json& p : progress) {
+    CHECK(p["run"] == "run-7");
+    CHECK(p["fraction"].get<double>() >= far);
+    far = p["fraction"].get<double>();
+  }
+  CHECK(far == 1.0);
   CHECK(rig.board->stops >= 1);  // the outputs go off
   CHECK(rig.console.empty());
   CHECK(fs::exists(rig.package.flows / "motor_speed" / "motor_speed.ino"));
