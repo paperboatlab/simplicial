@@ -13,6 +13,29 @@ inline float larger(float a, float b) { return a < b ? b : a; }
 inline float limit(float x, float lo, float hi) { return smaller(larger(x, lo), hi); }
 inline float sign(float x) { return x > 0.0f ? 1.0f : x < 0.0f ? -1.0f : 0.0f; }
 inline float frac(float x) { return x - floorf(x); }
+// The Clamp block: between a and b, whichever way round they are.
+inline float clamp(float x, float a, float b) { return a > b ? limit(x, b, a) : limit(x, a, b); }
+inline float deadband(float x, float width) { return fabsf(x) > width ? (x > 0.0f ? x - width : x + width) : 0.0f; }
+// The Map Range block: x from [in_lo, in_hi] to [out_lo, out_hi], out_lo for an empty range; `clamped` keeps it inside.
+inline float map_range(float x, float in_lo, float in_hi, float out_lo, float out_hi, bool clamped) {
+  if (in_lo == in_hi) return out_lo;
+  const float t = (x - in_lo) / (in_hi - in_lo);
+  return out_lo + (clamped ? limit(t, 0.0f, 1.0f) : t) * (out_hi - out_lo);
+}
+inline float wrap_angle(float a) { return atan2f(sinf(a), cosf(a)); }  // into [-pi, pi]
+
+// A choice made where a step starts (`sample`) and held while the solver asks inside it.
+class Held {
+ public:
+  explicit Held(bool at_start) : on_(at_start) {}
+  bool operator()(bool sample, bool now) {
+    if (sample) on_ = now;
+    return on_;
+  }
+
+ private:
+  bool on_;
+};
 
 enum Windup { NO_WINDUP, CLAMP, BACK_CALC };
 

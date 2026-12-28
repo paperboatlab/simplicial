@@ -12,8 +12,10 @@
 namespace paperboat::toolkit::base {
 
 void add_not(Registry& registry) {
-  add_test(registry, "not", "Not", {"u"}, {}, [](const Values& in, const Values&) { return !holds(in, "u"); },
-           "Holds when its input doesn't.", {.compact = true, .glyph = "¬"});
+  add_test(
+      registry, "not", "Not", {"u"}, {}, [](const Values& in, const Values&) { return !holds(in, "u"); },
+      [](Code& c) { return "!(" + holds(c, "u") + ")"; }, "Holds when its input doesn't.",
+      {.compact = true, .glyph = "¬"});
 }
 
 }  // namespace paperboat::toolkit::base
