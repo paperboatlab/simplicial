@@ -11,6 +11,7 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -153,6 +154,7 @@ struct Board {
   std::uint16_t late = 0;
   std::uint8_t stops_by_itself = sbp::RUNNING;  // not RUNNING: at the third signals, why
   std::vector<std::pair<int, float>> sets;
+  std::set<std::uint32_t> lost;  // the steps whose signals the line had no room for
   int signals_sent = 0, stops = 0;
 
   std::string program_text() const { return text_of(sketch); }
@@ -204,7 +206,7 @@ struct Board {
       std::memcpy(&bits, &v, 4);
       put32(body, bits);
     }
-    say(body);
+    if (!lost.contains(step)) say(body);
     step += static_cast<std::uint32_t>(every);
     if (++signals_sent == 3 && stops_by_itself != sbp::RUNNING) {
       running = false;

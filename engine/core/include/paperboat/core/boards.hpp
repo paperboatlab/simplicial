@@ -35,6 +35,8 @@ struct BoardsHost {
   std::function<std::vector<toolkit::Target>()> targets;  // those of the installed packages
   std::function<std::shared_ptr<void>()> counted;  // held by each job from its start until it is over
   std::function<std::shared_ptr<void>()> sending;  // held while a program is being sent: nothing may cut that off
+  // A run's program is written: the settings its results keep, which may not be those asked. Before its run.started.
+  std::function<void(const std::string& run, json settings)> written;
 };
 
 // The boards of one session: one job at a time.

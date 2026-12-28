@@ -126,6 +126,17 @@ json tuned(json list, const json& sent) {
   return list;
 }
 
+// What the results of a run on a board keep as its settings: those its program is written with, and the board. A board
+// keeps real time and has nothing between its steps.
+json results_settings(const RunSettings& written, const std::string& on) {
+  json settings = settings_json(written);
+  settings["on"] = on;
+  settings["speed"] = 1;
+  settings.erase("refine");
+  settings.erase("output_step");
+  return settings;
+}
+
 }  // namespace
 
 struct BoardSession::State {
@@ -293,6 +304,7 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
     phase_is("writing");
     const ProgramBoard board{.target = target, .upload = job.kind == BoardJob::Kind::upload};
     program = write_program(*job.spec, job.graph, settings, job.station, job.variables, job.name, &board);
+    if (job.kind == BoardJob::Kind::run && host.written) host.written(job.id, results_settings(settings, job.on));
   }
 
   const std::vector<FoundBoard> boards = named(host.boards(), targets);
