@@ -137,6 +137,7 @@ the Board ([engine/toolkit/README.md](engine/toolkit/README.md)).
 | `hubs.ts`, `MakePackage.tsx`, `make.ts`, `needs.ts` | The page server's HTTP routes: workspace, hubs, examples, packages, a flow's missing toolkits |
 | `traces.ts`, `replay.ts`, `ReplayBar.tsx` | Each monitor's history, and replaying a run's scene |
 | `RunNotch.tsx`, `runNotch.ts`, `runLength.ts`, `RunSettingsDialog.tsx`, `runSettings.ts` | Starting and stopping a run, its length and its solver settings |
+| `target.ts`, `TargetSettings.tsx`, `useTargetWatch.ts` | A flow on a board: Run settings' Target and Code, and how the board stands (`target.watch`) |
 | `Review.tsx` | E4's review: a file's changes that don't fit the station it opens on, each kept or removed |
 | `locks.ts` | Why the flow can't be edited (a run, no station, an example, inside a linked group) or run, in the page's words (pure, tested) |
 | `splash.ts` | What the splash says while the window waits for its station: installing toolkits, a failed start, connecting (pure, tested) |

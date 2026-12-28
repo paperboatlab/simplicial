@@ -163,7 +163,7 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
     // `paperboat example open` started this server: its folder is that example (paperboat/docs/apps.md)
     if (const char* id = std::getenv("PAPERBOAT_EXAMPLE"); id && *id) examples::opened_at(fs::absolute(folder, ec));
     platform::keep_tools_out_of(fs::absolute(folder, ec));  // before anything runs a tool for it
-    const json at = workspace::place_of(fs::absolute(folder, ec), hubs::known(paperboat_cli()));
+    const json at = workspace::place_of(fs::absolute(folder, ec));
     if (at.contains("problem")) {  // a hub whose hub.toml can't be read
       std::cerr << "error: " << at["problem"].get<std::string>() << '\n';
       return 1;

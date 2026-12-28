@@ -45,6 +45,7 @@ void add_variable(Registry& registry) {
   // Reads a variable through Context::variable, which the run records: a run-once reuses it
   // while that variable holds the same value.
   t.def.cacheable = true;
+  t.code = [](Code& c) { c.variable_out("y", "name"); };
   registry.add(std::move(t));
 }
 
