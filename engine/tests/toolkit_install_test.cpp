@@ -364,8 +364,8 @@ TEST_CASE("a toolkit of your own, that paperboat's list doesn't name, installs f
   const auto built_in = install("math", folder("math", "name = \"math\"\nversion = \"0.1.0\"\n"));
   CHECK(built_in.message.find("built into Simplicial") != std::string::npos);
   CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "math"));
-  const auto dashed = install("my-filters", folder("dashed", "name = \"my-filters\"\nversion = \"0.1.0\"\n"));
-  CHECK(dashed.message.find("needs a name of a-z, 0-9 and _") != std::string::npos);
+  const auto spaced = install("my filters", folder("spaced", "name = \"my filters\"\nversion = \"0.1.0\"\n"));
+  CHECK(spaced.message.find("needs a name of a-z, 0-9, - and _") != std::string::npos);
 
   // a good one installs, with what it requires first, and is listed as yours
   const std::string mine = folder("mine", "name = \"filters\"\nversion = \"0.1.0\"\nneeds = [\"meshop\"]\n");
@@ -405,6 +405,54 @@ TEST_CASE("a toolkit of your own, that paperboat's list doesn't name, installs f
   const auto unread = install("filters", mine);
   CHECK_FALSE(unread.ok);
   CHECK(unread.message.find("no toolkit list from paperboat") != std::string::npos);
+  fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("a toolkit of your own may have - or _ in its name: install, list, update, needs and remove") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_names";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path root = tmp / "repo";
+  // the index lists one toolkit, with its repository: with none, no list was read and no name is known to be free
+  const stand_in::UsePaperboat listing(stand_in::paperboat(
+      tmp / "listing",
+      "[[toolkits]]\nname = \"meshop\"\nkind = \"optional\"\nrepo = \"https://example.invalid/meshop.git\"\n"));
+  const auto logger = [](std::string_view, std::string_view) {};
+  const auto install = [&](const std::string& name, const std::string& manifest) {
+    write_file(tmp / name / "toolkit.toml", "name = \"" + name + "\"\n" + manifest);
+    write_file(tmp / name / "CMakeLists.txt", "add_library(paperboat_fixture_own INTERFACE)\n");
+    return install_toolkit(name, "", root, no_rebuild(), logger, (tmp / name).string());
+  };
+  const auto find = [&](const std::string& name) {
+    const auto listed = list_toolkits(root, {});
+    const auto it = std::ranges::find(listed, name, &ToolkitEntry::name);
+    return it == listed.end() ? ToolkitEntry{} : *it;
+  };
+
+  for (const std::string name : {"my-filters", "my_gates"}) {
+    CAPTURE(name);
+    const auto r = install(name, "version = \"0.1.0\"\n");
+    CAPTURE(r.message);
+    REQUIRE(r.ok);
+    CHECK(find(name).installed);
+    CHECK(find(name).own);
+    CHECK(install(name, "version = \"0.2.0\"\n").ok);  // the folder again, as an update
+    CHECK(find(name).installed);
+  }
+  // one that requires both
+  const auto more = install("more-blocks", "version = \"0.1.0\"\nneeds = [\"my-filters\", \"my_gates\"]\n");
+  CAPTURE(more.message);
+  REQUIRE(more.ok);
+  CHECK(find("more-blocks").needs == std::vector<std::string>{"my-filters", "my_gates"});
+  for (const std::string name : {"my-filters", "my_gates"})
+    CHECK(uninstall_toolkit(name, root, no_rebuild(), logger).message ==
+          "toolkit \"" + name + "\" is required by \"more-blocks\": uninstall that first");
+  for (const std::string name : {"more-blocks", "my-filters", "my_gates"}) {
+    CAPTURE(name);
+    CHECK(uninstall_toolkit(name, root, no_rebuild(), logger).ok);
+    CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / name));
+    CHECK(find(name).name.empty());
+  }
   fs::remove_all(tmp, ec);
 }
 

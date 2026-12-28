@@ -116,6 +116,8 @@ export type EngineState = {
   toolkits: ToolkitStatus[];
   /** The last toolkit change made anywhere (paperboat#258; toolkits.status' `changed`): a new object for each. */
   toolkitChange?: ToolkitChanged;
+  /** The station said it starts again by itself for a toolkit, and hasn't come back yet. */
+  restartDue?: boolean;
   /** The flow types a sheet may be (from hello, #9); absent: an older station that doesn't say. */
   flows?: FlowType[];
   /** The station hears the folder the page has open (hello.workspace: the scratchpad's, simplicial#412). */
@@ -493,6 +495,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       toolkits: m.toolkits ?? s.toolkits,
       flows: m.flows,
       workspace: m.workspace,
+      restartDue: false,
       logs,
     };
   },
@@ -502,7 +505,8 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       const had = t.versions ? undefined : s.toolkits.find((x) => x.name === t.name);
       return had?.versions ? { ...t, versions: had.versions, default: had.default } : t;
     });
-    return { ...s, toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
+    const due = m.changed?.restart ? { restartDue: true } : {};
+    return { ...s, toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}), ...due };
   },
   catalog: (s, m) => {
     return {

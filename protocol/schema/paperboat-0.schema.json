@@ -1781,7 +1781,7 @@
         },
         "changed": {
           "type": "object",
-          "description": "What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart. Absent: an install or removal this station ran.",
+          "description": "What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart or say that the station starts again by itself. Absent: an install or removal this station ran and doesn't start again for.",
           "properties": {
             "added": {
               "type": "array",
@@ -1807,6 +1807,10 @@
             "from": {
               "type": "string",
               "description": "Where the change was made: launcher, terminal, an app's name."
+            },
+            "restart": {
+              "enum": ["now", "after-runs"],
+              "description": "The station takes a toolkit this installed or updated and starts again by itself: at once, or when no run of it goes. Absent: it doesn't."
             }
           },
           "required": ["added", "removed", "package", "from"],

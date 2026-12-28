@@ -141,9 +141,13 @@ const naming = (dir: string) =>
     .filter((line) => line.includes(dir))
     .map((line) => Number.parseInt(line, 10));
 
+/** Whether the process `pid` runs (one that ended and waits to be reaped doesn't). */
+const runs = (pid: number) =>
+  /^\s*[^Z\s]/.test(spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout);
+
 // A run ended from outside reaches no `finally`. A memory cap's SIGKILL takes the runner or a test file's own process.
 for (const killed of ["the runner", "a test file's process"])
-  test(`a browser goes with its run: ${killed} killed with SIGKILL`, {
+  test(`a browser, a station and a page server go with their run: ${killed} killed with SIGKILL`, {
     skip: process.platform === "win32" ? "no ps" : !browser() && "no Chromium",
     timeout: 90_000,
   }, async () => {
@@ -156,17 +160,20 @@ for (const killed of ["the runner", "a test file's process"])
       env: { ...env, HELD: told },
       stdio: "ignore",
     });
-    let held: { pid: number; dir: string } | undefined;
+    let held: { pid: number; dir: string; others: number[] } | undefined;
     try {
       await waitFor("the held browser", () => fs.existsSync(told), 60_000);
-      held = JSON.parse(fs.readFileSync(told, "utf8")) as { pid: number; dir: string };
-      assert.ok(naming(held.dir).length, "its browser runs");
+      held = JSON.parse(fs.readFileSync(told, "utf8")) as { pid: number; dir: string; others: number[] };
+      const { dir, others } = held;
+      assert.ok(naming(dir).length, "its browser runs");
+      assert.ok(others.every(runs), "its station and page server run");
       process.kill(killed === "the runner" ? runner.pid! : held.pid, "SIGKILL");
-      for (let i = 0; i < 100 && naming(held.dir).length; i++) await sleep(100);
-      assert.deepEqual(naming(held.dir), [], "no process of the browser stays");
+      const left = () => [...naming(dir), ...others.filter(runs)];
+      for (let i = 0; i < 100 && left().length; i++) await sleep(100);
+      assert.deepEqual(left(), [], "no process of the browser, the station or the page server stays");
     } finally {
       runner.kill("SIGKILL");
-      for (const pid of held ? [held.pid, ...naming(held.dir)] : [])
+      for (const pid of held ? [held.pid, ...held.others, ...naming(held.dir)] : [])
         try {
           process.kill(pid, "SIGKILL");
         } catch {

@@ -15,6 +15,7 @@
 #include <string_view>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 
 #include "paperboat/core/guest_list.hpp"
 #include "paperboat/core/module_sources.hpp"
@@ -163,6 +164,14 @@ std::optional<json> for_guest(const json& event) {
   return out;
 }
 
+// A station that takes a toolkit just installed starts again by itself, once no run of it goes.
+std::mutex g_due_mutex;
+// guarded by it:
+std::optional<std::filesystem::path> g_due;  // a start that waits for the runs: whose program is built first ("": none)
+bool g_starting = false;  // a start is under way, by itself or asked for
+bool g_asked = false;  // somebody asked for it: it waits for no run
+void restart_if_due();
+
 // The number of a connection's run that is going, else 0. All of a station's are counted: a restart would end each.
 class RunNumber {
  public:
@@ -179,10 +188,50 @@ class RunNumber {
   static bool any() { return going_ > 0; }
 
  private:
-  static void count(int was, int now) { going_ += (now != 0 ? 1 : 0) - (was != 0 ? 1 : 0); }
+  static void count(int was, int now) {
+    if ((going_ += (now != 0 ? 1 : 0) - (was != 0 ? 1 : 0)) == 0) restart_if_due();
+  }
   std::atomic<int> number_{0};
   static inline std::atomic<int> going_{0};
 };
+
+// The station's process started again, its program built first (`dir` "": only relaunched). A start by itself waits for
+// a run that began meanwhile; one somebody asked for doesn't, whichever of the two was under way first.
+void start_again(std::filesystem::path dir, std::chrono::milliseconds wait) {
+  std::thread([dir = std::move(dir), wait] {
+    std::this_thread::sleep_for(wait);
+    if (!dir.empty() && std::filesystem::is_regular_file(dir / "CMakeLists.txt")) {
+      std::string err;
+      StationManager::ensure_built(dir, false, false, &err);
+    }
+    if (std::unique_lock lock(g_due_mutex); !g_asked && RunNumber::any()) {  // at that run's end, then
+      g_due = dir;
+      g_starting = false;
+      lock.unlock();
+      return restart_if_due();  // it may be over already
+    }
+    static std::mutex once;
+    std::lock_guard going(once);
+    {
+      std::lock_guard lock(g_due_mutex);
+      g_starting = g_asked = false;  // nothing is built twice any more: the process goes now
+    }
+    restart_process();
+  }).detach();
+}
+
+void restart_if_due() {
+  std::filesystem::path dir;
+  {
+    std::lock_guard lock(g_due_mutex);
+    if (!g_due || g_starting || RunNumber::any()) return;
+    g_starting = true;
+    dir = std::move(*g_due);
+    g_due.reset();
+  }
+  // after what says so has gone to the pages
+  start_again(std::move(dir), std::chrono::milliseconds(500));
+}
 }  // namespace
 
 void Session::packages_changed() {
@@ -214,15 +263,15 @@ struct Session::State {
   const PageInfo& info;
   Send send;
   Session::Remote remote;  // variables.set from a live client (Julix): the server shares them
-  Session::Live live;      // what the live client last sent, as the server keeps it
+  Session::Live live;  // what the live client last sent, as the server keeps it
   SharedRuns::Member member;  // its place among those who see each other's runs
   const std::shared_ptr<MeshFiles> meshes;  // the files the station's meshes are in (file.get)
   // Read and written on the socket's thread, as `moved` says to the run's:
   std::optional<std::string> shown;  // the flow the page shows (flow.watch); none from a page that doesn't say
   RunHold shown_run;  // the run the page shows, when it says one (flow.watch): of this station before it restarted
-  std::string run_flow;              // the flow of this connection's last run (graph.run's flow_file)
-  std::string run_id;                // and that run
-  std::atomic<bool> moved{false};    // the page shows another flow than its run's: that run takes nothing from it
+  std::string run_flow;  // the flow of this connection's last run (graph.run's flow_file)
+  std::string run_id;  // and that run
+  std::atomic<bool> moved{false};  // the page shows another flow than its run's: that run takes nothing from it
   // The flow's variables and, under the names it doesn't use, the live client's (never while holding `mutex`:
   // the server's lock is taken).
   json with_live(const json& own) const { return toolkit::with_live(own, live ? live() : json::array()); }
@@ -278,8 +327,8 @@ struct Session::State {
   std::condition_variable_any inbox_wake;
   std::deque<SharedRuns::Outgoing> inbox;
   std::size_t waiting = 0;  // bytes of the messages in it and in flight
-  bool missed = false;      // one was not taken: to be said once all that waits has gone
-  std::jthread poster;      // started with the first message, under `inbox_mutex`
+  bool missed = false;  // one was not taken: to be said once all that waits has gone
+  std::jthread poster;  // started with the first message, under `inbox_mutex`
   bool post(SharedRuns::Outgoing given) {
     std::lock_guard lock(inbox_mutex);
     if (given.text) {
@@ -670,6 +719,31 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
   if (!s.info.initial_psf.is_null() && s.info.initial_psf.is_object()) {
     s.emit({{"type", "psf.load"}, {"name", s.info.initial_psf_name}, {"psf", s.info.initial_psf}});
   }
+}
+
+std::string Session::restart_for(const PageInfo& info, const json& change) {
+  const auto toolkits = [&](const char* key) {
+    std::set<std::string> names;
+    for (const auto& t : change.value(key, json::array()))
+      if (t.value("kind", "toolkit") != "subsystem-library") names.insert(t.value("name", ""));
+    return names;
+  };
+  const auto added = toolkits("added");
+  if (added.empty()) return "";  // the blocks of one that only went stay until the station starts again
+  bool takes = info.opened_folder;  // the scratchpad imports every toolkit there is
+  const auto removed = toolkits("removed");
+  for (const auto& name : toolkit::load_toolkit_requirements(info.dir)) {
+    if (added.contains(name)) takes = true;
+    else if (removed.contains(name)) return "";  // it couldn't start again without it
+  }
+  if (!takes) return "";
+  {
+    std::lock_guard lock(g_due_mutex);
+    g_due = info.rebuilds ? info.dir : std::filesystem::path();
+  }
+  const bool busy = RunNumber::any();
+  if (!busy) restart_if_due();
+  return busy ? "after-runs" : "now";
 }
 
 void Session::toolkits_changed(const json& change) {
@@ -1206,14 +1280,12 @@ void Session::State::Messages::station_restart(const json& /*msg*/) {
   const auto dir = s.info.rebuilds ? s.info.dir : std::filesystem::path();  // a station host's page only relaunches
   if (const auto module = station_module_path(); !s.info.rebuilds && module_is_behind(module, s.info.dir))
     s.log(say("simplicial.msg.module-behind", {{"command", module_build_command(module, s.info.dir)}}));
-  std::thread([dir] {
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    if (!dir.empty() && std::filesystem::is_regular_file(dir / "CMakeLists.txt")) {
-      std::string err;
-      StationManager::ensure_built(dir, false, false, &err);
-    }
-    restart_process();
-  }).detach();
+  {
+    std::lock_guard lock(g_due_mutex);
+    g_asked = true;
+    if (std::exchange(g_starting, true)) return;  // the one under way is it
+  }
+  start_again(dir, std::chrono::milliseconds(50));
 }
 
 void Session::State::Messages::toolkit_change(const json& msg) {
@@ -1244,6 +1316,20 @@ void Session::State::Messages::toolkit_change(const json& msg) {
       s.busy_action.clear();
     }
     s.emit_toolkits();
+    if (type != "toolkit.install" || !res.ok) return;
+    // told like one from anywhere else where the station starts again by itself for it
+    const json toolkits = s.current_toolkits();
+    std::string installed;
+    for (const auto& t : toolkits)
+      if (t.value("name", "") == name) installed = t.value("version", "");
+    json change = {{"added", json::array({{{"kind", "toolkit"}, {"name", name}, {"version", installed}}})},
+                   {"removed", json::array()},
+                   {"package", nullptr},
+                   {"from", "simplicial"}};
+    if (const auto when = Session::restart_for(s.info, change); !when.empty()) {
+      change["restart"] = when;
+      s.emit({{"type", "toolkits.status"}, {"toolkits", toolkits}, {"changed", change}});
+    }
   });
 }
 

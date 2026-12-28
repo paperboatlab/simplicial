@@ -84,7 +84,7 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   assert.deepEqual(board.asked[0], { type: "target.watch", on: UNO.id });
   // no Output: a board sends what it measures once a step
   assert.deepEqual(await groups(a), ["Target", "Time", "Solver", "Code"]);
-  await row(a, "Runs on").getByText("32 KB for the program, 2 KB of memory").waitFor();
+  await row(a, "Runs on").getByText("32 KB for the program, 2 KB of memory, 16 MHz").waitFor();
 
   // Automatic says the port it took: of the two, the one that says it is a board
   await select(a, "Port").getByText("Automatic").waitFor();
