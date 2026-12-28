@@ -111,6 +111,8 @@ struct BoardSession::State {
   };
   std::optional<Running> running;
   std::vector<std::pair<std::uint8_t, float>> pending;  // values to send
+  std::optional<json> latest;  // the flow's variables, when they changed since the job under way was taken
+  std::mutex apply_mutex;      // one change of them at a time, so that the newest is the last to be sent
   std::condition_variable_any wake;
   std::mutex say_mutex;  // one target.state at a time, so that the last one said is the newest
   std::jthread watcher;
@@ -121,6 +123,7 @@ struct BoardSession::State {
   void job_of(const BoardJob& job, std::stop_token stop);
   void follow(const BoardJob& job, const toolkit::Target& target, Program program, const std::string& path,
               std::stop_token stop);
+  void send_variables();
   void phase_is(const char* now) {
     {
       std::lock_guard lock(mutex);
@@ -302,6 +305,7 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
     stats.reset();
   }
   publish(on, port, nullptr, false);
+  send_variables();  // what changed while the program was written, built and sent
 
   double reached = 0;
   std::uint32_t step_us = 0, late = 0;
@@ -319,12 +323,14 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
     }
   };
   link.on_stopped = [&](const BoardStopped& s) { ended = s; };
+  bool restarted = false;
+  link.on_restarted = [&] { restarted = true; };
   link.go(every_for(dt, !signals.empty()));
 
   const auto went = line.now();
   auto told = went;
   bool there = true;
-  while (!stop.stop_requested() && !ended) {
+  while (!stop.stop_requested() && !ended && !restarted) {
     std::vector<std::pair<std::uint8_t, float>> send;
     {
       std::lock_guard lock(mutex);
@@ -355,15 +361,59 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
     while (!ended && line.now() - stopping < 500ms && link.poll(20ms)) {
     }
   }
-  const bool failed = !there || by_board;
+  const bool failed = !there || by_board || restarted;
   host.emit({{"type", "run.finished"}, {"run", id}, {"status", cancelled ? "cancelled" : failed ? "failed" : "done"}});
   if (cancelled) return;
   if (!there) throw BoardRefusal("lost", lost);
+  if (restarted)
+    throw BoardRefusal("stopped", "the " + target.short_name +
+                                      " started again in the middle of the run: does what hangs on it take more "
+                                      "current than USB gives?");
   if (by_board && ended->why == sbp::LATE)
     throw BoardRefusal("stopped", "a step started late, and the flow's Late step is Stop: the board stopped");
   if (by_board)
     throw BoardRefusal("stopped", ended->why == sbp::LOST ? "the board didn't hear the computer, and stopped"
                                                           : "the board stopped by itself");
+}
+
+// What the flow's variables make of the running program, against what the board has. Nothing while no run follows it
+// yet: the run sends it as it starts.
+void BoardSession::State::send_variables() {
+  std::lock_guard one(apply_mutex);
+  std::unique_lock lock(mutex);
+  if (!running || !latest) return;
+  const Running now = *running;
+  const json list = *latest;
+  lock.unlock();
+
+  RunSettings settings = now.job.settings;
+  if (varies(settings.solver)) settings.solver = varies(now.job.spec->run.solver) ? "rk4" : now.job.spec->run.solver;
+  Program next;
+  try {
+    const ProgramBoard board{.target = now.target};
+    next = write_program(*now.job.spec, now.job.graph, settings, now.job.station, tuned(now.job.variables, list),
+                         now.job.name, &board);
+  } catch (const std::exception& e) {
+    host.log("warn", std::string("the board keeps its values: ") + e.what());
+    return;
+  }
+
+  lock.lock();
+  if (!running || running->program.values != next.values || next.values.size() != running->program.starts.size()) {
+    lock.unlock();
+    host.log("warn", "the board takes this change with the next Run or Upload");
+    return;
+  }
+  // what the flow says now that it didn't before: what target.set changed stays
+  for (std::size_t i = 0; i < next.starts.size(); ++i)
+    if (next.starts[i] != running->program.starts[i])
+      pending.emplace_back(static_cast<std::uint8_t>(i), next.starts[i]);
+  running->program.starts = next.starts;
+  const bool other = next.id != running->program.id && next.id != running->warned;
+  if (other) running->warned = next.id;
+  lock.unlock();
+  // a setting that is written into the program changed with them
+  if (other) host.log("warn", "part of this change needs the next Run or Upload");
 }
 
 BoardSession::BoardSession(BoardHost host) : state_(std::make_unique<State>(std::move(host))) {}
@@ -408,6 +458,7 @@ void BoardSession::start(BoardJob job) {
     s.on = job.on;
     s.port = job.port;
     s.phase = "ready";
+    s.latest.reset();
   }
   s.worker = std::jthread([&s, job = std::move(job)](std::stop_token stop) mutable { s.work(std::move(job), stop); });
 }
@@ -447,40 +498,12 @@ bool BoardSession::set(const std::string& node, const std::string& setting, doub
 
 void BoardSession::variables(const json& list) {
   State& s = *state_;
-  std::unique_lock lock(s.mutex);
-  if (!s.running) return;
-  State::Running now = *s.running;
-  lock.unlock();
-
-  RunSettings settings = now.job.settings;
-  if (varies(settings.solver)) settings.solver = varies(now.job.spec->run.solver) ? "rk4" : now.job.spec->run.solver;
-  Program next;
-  try {
-    const ProgramBoard board{.target = now.target};
-    next = write_program(*now.job.spec, now.job.graph, settings, now.job.station, tuned(now.job.variables, list),
-                         now.job.name, &board);
-  } catch (const std::exception& e) {
-    s.host.log("warn", std::string("the board keeps its values: ") + e.what());
-    return;
+  {
+    std::lock_guard lock(s.mutex);
+    if (!s.working) return;
+    s.latest = list;
   }
-
-  lock.lock();
-  if (!s.running || s.running->program.values != next.values ||
-      next.values.size() != s.running->program.starts.size()) {
-    lock.unlock();
-    s.host.log("warn", "the board takes this change with the next Run or Upload");
-    return;
-  }
-  // what the flow says now that it didn't before: what target.set changed stays
-  for (std::size_t i = 0; i < next.starts.size(); ++i)
-    if (next.starts[i] != s.running->program.starts[i])
-      s.pending.emplace_back(static_cast<std::uint8_t>(i), next.starts[i]);
-  s.running->program.starts = next.starts;
-  const bool other = next.id != s.running->program.id && next.id != s.running->warned;
-  if (other) s.running->warned = next.id;
-  lock.unlock();
-  // a setting that is written into the program changed with them
-  if (other) s.host.log("warn", "part of this change needs the next Run or Upload");
+  s.send_variables();
 }
 
 }  // namespace paperboat::core

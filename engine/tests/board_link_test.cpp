@@ -142,6 +142,26 @@ TEST_CASE("What a board doesn't answer is sent again, and a run is kept alive") 
   CHECK(!link.poll(milliseconds(10)));
 }
 
+TEST_CASE("A board that starts again in a run is not told to go a second time") {
+  Silent port;
+  core::BoardLink link(port);
+  int restarted = 0;
+  link.on_restarted = [&] { ++restarted; };
+  const Bytes waiting = {sbp::HELLO, sbp::VERSION, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0};
+  link.go(1);
+  port.comes(waiting);  // sent before our go arrived: go again
+  REQUIRE(link.poll(milliseconds(1)));
+  CHECK(port.count(sbp::GO) == 2);
+  CHECK(restarted == 0);
+  port.comes({sbp::SIGNALS, 0, 0, 0, 0, 0, 0, 0, 0});  // the first step
+  REQUIRE(link.poll(milliseconds(1)));
+  port.comes(waiting);
+  port.comes(waiting);
+  for (int i = 0; i < 20; ++i) REQUIRE(link.poll(milliseconds(100)));
+  CHECK(restarted == 1);
+  CHECK(port.count(sbp::GO) == 2);
+}
+
 TEST_CASE("What a board says is read") {
   Silent port;
   core::BoardLink link(port);

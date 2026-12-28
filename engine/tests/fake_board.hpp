@@ -137,7 +137,7 @@ struct Board {
   fs::path sketch;  // tools/program.cpp
   std::mutex mutex;
   std::deque<std::uint8_t> out;
-  int every = 0, opens = 0;
+  int every = 0, opens = 0, goes = 0;
   std::uint32_t step = 0;
   bool running = false, gone = false;
   std::uint16_t late = 0;
@@ -170,10 +170,15 @@ struct Board {
     put32(body, program());
     put32(body, 0);
     put32(body, 0);
-    for (const std::uint8_t b : {std::uint8_t{0}, std::uint8_t{sbp::RUNNING}, std::uint8_t{10}, std::uint8_t{0},
-                                 std::uint8_t{0}, std::uint8_t{0}})
+    for (const std::uint8_t b : {std::uint8_t{running ? sbp::FLAG_STEPPING : 0}, std::uint8_t{sbp::RUNNING},
+                                 std::uint8_t{10}, std::uint8_t{0}, std::uint8_t{0}, std::uint8_t{0}})
       body.push_back(b);
     say(body);
+  }
+  // As after its reset button, or a supply that dipped: not stepping, and it says so until it is told to go.
+  void restart() {
+    running = false;
+    hello();
   }
   void frame() {
     std::vector<std::uint8_t> body = {sbp::SIGNALS};
@@ -200,6 +205,7 @@ struct Board {
   void take(const std::uint8_t* body) {
     if (body[0] == sbp::ASK) hello();
     if (body[0] == sbp::GO) {
+      ++goes;
       every = body[1];
       if (!running) step = 0, signals_sent = 0;
       running = true;

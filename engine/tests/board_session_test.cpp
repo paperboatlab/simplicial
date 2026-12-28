@@ -53,14 +53,18 @@ struct Rig {
   std::mutex mutex;
   std::vector<json> said;
   std::vector<std::string> console;
+  std::function<void(const json&)> heard;  // called as a message goes to the page, on the thread that says it
   std::unique_ptr<core::BoardSession> session;
 
   Rig() {
     board->sketch = package.tools / "program.cpp";
     core::BoardHost host;
     host.emit = [this](const json& m) {
-      std::lock_guard lock(mutex);
-      said.push_back(m);
+      {
+        std::lock_guard lock(mutex);
+        said.push_back(m);
+      }
+      if (heard) heard(m);
     };
     host.log = [this](const std::string&, const std::string& text) {
       std::lock_guard lock(mutex);
@@ -116,6 +120,7 @@ struct Rig {
   }
   json done() {  // the last state, once nothing is under way
     REQUIRE(until([&] { return !session->busy(); }));
+    session->stop();  // the session is free a moment before its thread has said that state
     const std::vector<json> states = all("target.state");
     REQUIRE(!states.empty());
     return states.back();
@@ -217,6 +222,31 @@ TEST_CASE("A number changes while the board runs, from its block or from the flo
   CHECK_FALSE(rig.session->set("one", "value", 1.0));
 }
 
+TEST_CASE("A variable changed while the program is built reaches the board as the run starts") {
+  Rig rig;
+  const json variables = json::parse(R"([{"name":"g","type":"number","value":3,"tunable":true}])");
+  core::BoardJob job = rig.job(core::BoardJob::Kind::run, flow_of({{"var", "g"}}));
+  job.variables = variables;
+  job.settings.duration = 0;
+  rig.heard = [&](const json& m) {
+    if (m["type"] != "target.state" || m["state"] != "building") return;
+    json next = variables;
+    next[0]["value"] = 5;
+    rig.session->variables(next);
+  };
+  rig.session->start(job);
+  REQUIRE(rig.until([&] {
+    std::lock_guard lock(rig.board->mutex);
+    return !rig.board->sets.empty();
+  }));
+  {
+    std::lock_guard lock(rig.board->mutex);
+    CHECK(rig.board->sets == std::vector<std::pair<int, float>>{{1, 5.0f}});
+  }
+  rig.session->stop();
+  CHECK(rig.console.empty());
+}
+
 TEST_CASE("An upload leaves the board running alone, remembered until it is ended") {
   Rig rig;
   rig.session->start(rig.job(core::BoardJob::Kind::upload));
@@ -307,6 +337,24 @@ TEST_CASE("What ends a run on the board is said") {
     const json last = rig.done();
     CHECK(last["refused"]["why"] == "stopped");
     CHECK(rig.all("run.finished").back()["status"] == "failed");
+  }
+  SECTION("the board started again") {
+    rig.session->start(job);
+    REQUIRE(rig.until([&] { return !rig.all("signal").empty(); }));
+    {
+      std::lock_guard lock(rig.board->mutex);
+      rig.board->restart();
+    }
+    const json last = rig.done();
+    CHECK(last["refused"] == json({{"why", "stopped"},
+                                   {"text",
+                                    "the Uno R3 started again in the middle of the run: does what hangs on it "
+                                    "take more current than USB gives?"}}));
+    CHECK(rig.all("run.finished").back()["status"] == "failed");
+    std::lock_guard lock(rig.board->mutex);
+    CHECK(rig.board->goes == 1);  // not told to go again
+    CHECK(rig.board->stops == 1);
+    CHECK_FALSE(rig.board->running);
   }
   SECTION("the cable out") {
     rig.session->start(job);

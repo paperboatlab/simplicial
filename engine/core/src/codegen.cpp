@@ -499,6 +499,9 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     throw ProgramError("", "the flow shows " + toolkit::integer_text(signals.size()) + " signals, and the " +
                                board->target.short_name + " sends at most " +
                                toolkit::integer_text(board->target.signals));
+  if (parts.settings.size() > 255)  // the line names a value in one byte
+    throw ProgramError("", "the flow has " + toolkit::integer_text(parts.settings.size()) +
+                               " numbers a board can change while it runs, and the most is 255");
 
   const std::string dt = toolkit::literal(settings.dt);
   std::string head = "// Made by Simplicial from " + (name.empty() ? std::string("a flow") : comment_text(name)) +

@@ -336,6 +336,7 @@ struct Session::State {
   }
   std::atomic<bool> closed{false};  // the socket closed: sends are dropped
   std::mutex toolkit_mutex;
+  toolkit::TargetCache target_files;
   std::string busy_toolkit;
   std::string busy_action;
   std::jthread toolkit_task;
@@ -612,7 +613,7 @@ struct Session::State {
     std::vector<std::filesystem::path> folders = toolkit::plugin_dirs();
     folders.push_back(toolkit::toolkits_dir(repo_root()));
     std::vector<std::string> broken;
-    auto targets = toolkit::installed_targets(folders, &broken);
+    auto targets = target_files.read(folders, &broken);  // a watched board asks every second
     for (const auto& why : broken) log("warn", why);
     return targets;
   }

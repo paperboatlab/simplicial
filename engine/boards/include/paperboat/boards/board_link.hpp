@@ -66,6 +66,7 @@ class BoardLink {
   std::function<void(const BoardHello&)> on_hello;
   std::function<void(const BoardSignals&)> on_signals;
   std::function<void(const BoardStopped&)> on_stopped;
+  std::function<void()> on_restarted;  // the board started again after it had stepped: this run is over
 
   // Reads what came and calls the functions above, keeps the board's run alive, and sends again what wasn't
   // answered. Call it at least every 100 ms. False when the port is gone.
