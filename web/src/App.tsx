@@ -83,6 +83,7 @@ import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import { BoardPanel } from "./board/BoardPanel.tsx";
 import { dropBrowserLayout, openingLayout, useBoardLayout } from "./board/boardLayout.ts";
+import { boardPicture } from "./board/boardPicture.ts";
 import { monitorIdsOf, useBoardWiring } from "./board/boardWiring.ts";
 import { consoleLines, goingRun, nameOf, someoneElses, useEngine } from "./engine.ts";
 import { flowKeys } from "./flowRuns.ts";
@@ -166,8 +167,9 @@ import { useProject } from "./projectSession.ts";
 import { SETTING_PAGES, SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
-import { useTargetWatch } from "./useTargetWatch.ts";
+import { ENGINE } from "./runSettings.ts";
 import { targetOf } from "./target.ts";
+import { useTargetWatch } from "./useTargetWatch.ts";
 import { programKey, runsAlone, wellOf } from "./targetRun.ts";
 import type { TargetControls } from "./TargetWell.tsx";
 import { useLeft } from "./useLeft.ts";
@@ -2650,6 +2652,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                               : undefined
                           }
                           locked={lock}
+                          board={targetOf(state.targets, runSettings.on)}
                           onLibrary={() => open("library")}
                           body={flowBody}
                           mouse={mouse}
@@ -2743,6 +2746,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                       onBlock={showBlock}
                       taps={taps}
                       onTap={tap}
+                      picture={boardPicture(
+                        targetOf(state.targets, runSettings.on),
+                        state.target,
+                        nodes,
+                        runSettings.dt ?? state.runDefaults.dt ?? ENGINE.dt,
+                      )}
                       saveResults={{
                         why: resultsWhy,
                         run: (monitor, range) => askResults({ monitor, range }),

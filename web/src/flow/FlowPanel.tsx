@@ -2,13 +2,21 @@
 // block) and the canvas (FlowEditor.tsx) with what it reads from the page: the last run's marks and the variables; View ›
 // Sample times over it.
 import { Key, Panel } from "@paperboatlab/ui";
-import type { ComponentProps, ContextType, MutableRefObject, ReactNode, RefObject } from "react";
+import {
+  useMemo,
+  type ComponentProps,
+  type ContextType,
+  type MutableRefObject,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { HELP } from "../docs.ts";
 import type { EngineState } from "../engine.ts";
 import { FlowEditor } from "./FlowEditor.tsx";
-import { Latest, OnBlocks, RunStates, Tune, Vars } from "./flowContexts.ts";
+import { Latest, OnBlocks, Pins, RunStates, Tune, Vars } from "./flowContexts.ts";
 import { canArrangeFlow } from "./flowLayout.ts";
 import { isBlock } from "./flowModel.ts";
+import { type Held, heldPins } from "./pins.ts";
 import { isPortType } from "./portBlocks.ts";
 import { SampleTimes } from "./SampleTimes.tsx";
 
@@ -62,6 +70,13 @@ export function FlowPanel({
 }) {
   const { nodes, edges } = editor;
   const blockCount = nodes.filter((n) => isBlock(n) && !isPortType(n.data.def.type)).length;
+  // the pins the blocks hold, told to their cards only when one changes
+  const { board } = editor;
+  const onPins = JSON.stringify([heldPins(nodes), [...new Set(nodes.filter(isBlock).map((n) => n.data.def.type))]]);
+  const pins = useMemo(() => {
+    const [held, types] = JSON.parse(onPins) as [Held[], string[]];
+    return { board, held, types: new Set(types) };
+  }, [board, onPins]);
   return (
     <div className="pg pg-flow" inert={inert}>
       <Panel
@@ -118,7 +133,9 @@ export function FlowPanel({
               <Latest.Provider value={latest}>
                 <Vars.Provider value={vars}>
                   <Tune.Provider value={tune}>
-                    <FlowEditor {...editor}>{sampleTimes && <SampleTimes times={sampleTimes} />}</FlowEditor>
+                    <Pins.Provider value={pins}>
+                      <FlowEditor {...editor}>{sampleTimes && <SampleTimes times={sampleTimes} />}</FlowEditor>
+                    </Pins.Provider>
                   </Tune.Provider>
                 </Vars.Provider>
               </Latest.Provider>
