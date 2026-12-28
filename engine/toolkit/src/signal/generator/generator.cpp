@@ -127,19 +127,33 @@ class Expression final : public NumericBlock {
 // f(t) in a program. Its number settings are values of the program, its choices stand as their numbers, its inputs
 // are what feeds them. t is what feeds its input `t`, else the run's: where the solver asks, and where f jumps
 // (break_at) the step's, which holds through the step as the run holds it.
+// On the run's clock a definition may say what to count in whole steps instead, so that a float's seconds don't get
+// coarse after days: `program` is f over its params and `cycle`, the place from 0 to 1 in a period that repeats
+// `per_second` times a second, or `on`, whether the run has reached `on_from`.
 void write_code(Code& c) {
   const auto setting = [&](const std::string& key) {
     const auto found = c.config().find(key);
     return found == c.config().end() ? std::string() : found->second;
   };
-  const std::string text = setting("f");
+  const bool counts = !setting("program").empty() && !c.wired("t");
+  const std::string text = setting(counts ? "program" : "f");
   const toolkit::Expression f(text, toolkit::Expression::free_names(text));
   std::vector<std::string> names;
   for (const auto& name : f.variables()) {
-    if (const auto param = c.params().find(name); param != c.params().end())
+    if (const auto param = c.params().find(name); param != c.params().end()) {
       // a choice is in the config too, under its number here
       names.push_back(c.config().contains(name) ? literal(get_or(c.params(), name)) : c.value(name));
-    else if (name != "t" || c.wired("t")) names.push_back(c.in(name));
+    } else if (counts && name == "cycle") {
+      const std::string wave = c.object("simplicial::Wave", "DT");
+      c.each_step(wave + ".step(" + c.value(setting("per_second")) + ");");
+      // a jump holds through the step, a smooth wave is read where the solver asks
+      if (!setting("break_at").empty()) names.push_back("simplicial::past(" + wave + ".at())");
+      else names.push_back(wave + ".at(" + (c.integrates() ? c.into() : std::string()) + ")");
+    } else if (counts && name == "on") {
+      const std::string reached = c.object("simplicial::Reached", "DT");
+      c.each_step(reached + ".step(" + c.value(setting("on_from")) + ");");
+      names.push_back(reached + ".on()");
+    } else if (name != "t" || c.wired("t")) names.push_back(c.in(name));
     else if (setting("break_at").empty() || !setting("corner_at").empty()) names.push_back(c.time());
     else if (!f.only_compares("t"))
       throw std::invalid_argument("jumps and moves between its jumps, which a program can't yet");

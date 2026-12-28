@@ -17,6 +17,7 @@
 
 #include <unistd.h>  // mkdtemp, where a Mac declares it
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -217,9 +218,10 @@ void shell(const std::string& command, const std::filesystem::path& log) {
   REQUIRE(status == 0);
 }
 
-// The program built as the tools that open a kept sketch build it (gnu++11) and as C++17, warnings as errors and no C++ library, then run for
-// `steps` steps. `changed`: values a computer writes before the first step, as "place number …".
-Rows build_and_run(const core::Program& program, long steps, const std::string& changed = {}) {
+// The program built as the tools that open a kept sketch build it (gnu++11) and as C++17, warnings as errors and no C++
+// library, then run for `steps` steps. `changed`: values a computer writes before the first step, as "place number …".
+// `from`: the first step whose values come back; the ones before it run all the same.
+Rows build_and_run(const core::Program& program, long steps, const std::string& changed = {}, long from = 0) {
   const std::filesystem::path codegen = PAPERBOAT_CODEGEN_DIR;
   std::string name = (std::filesystem::temp_directory_path() / "paperboat-codegen-XXXXXX").string();
   REQUIRE(mkdtemp(name.data()));
@@ -238,7 +240,8 @@ Rows build_and_run(const core::Program& program, long steps, const std::string& 
   shell(quoted(PAPERBOAT_CXX) + " -I" + quoted(codegen) + " " + quoted(dir / "sketch.o") + " " +
             quoted(codegen / "board.cpp") + " -o " + quoted(dir / "program"),
         dir / "log");
-  shell(quoted(dir / "program") + " " + std::to_string(steps) + " " + changed, dir / "out");
+  shell(quoted(dir / "program") + " " + std::to_string(from) + ":" + std::to_string(steps) + " " + changed,
+        dir / "out");
   Rows rows;
   std::ifstream out(dir / "out");
   for (std::string line; std::getline(out, line);) {
@@ -379,6 +382,7 @@ static float controller_ki = 5.0f;
 static float controller_kd = 0.0f;
 static float volts_k = 1.5f;
 
+static simplicial::Reached target_state(DT);
 static simplicial::Pid controller_state(0.0f, -3.0f, 3.0f, simplicial::CLAMP, 1.0f);
 static float state[3];  // what the solver integrates
 
@@ -387,8 +391,8 @@ static float SIGNALS[3];  // 0: motor, 1: controller, 2: volts
 const uint32_t PROGRAM = )" + program.sketch.substr(program.sketch.find("0x"), 12) +
                               R"(;
 
-static void blocks(float seconds, float* x, float* dx, bool sample) {
-  const float target = simplicial::past(seconds) >= target_at ? target_value : 0.0f;
+static void blocks(float, float* x, float* dx, bool sample) {
+  const float target = target_state.on() != 0.0f ? target_value : 0.0f;
   const float motor = 2.0f * x[0];
   const float wanted = target + knob;
   const float error = wanted - motor;
@@ -403,6 +407,7 @@ static void blocks(float seconds, float* x, float* dx, bool sample) {
 }
 
 void step(float seconds) {
+  target_state.step(target_at);
   simplicial::rk4<3>(blocks, seconds, DT, state);
 }
 
@@ -823,7 +828,64 @@ TEST_CASE("Waves are read where the solver asks, and a jump holds through its st
                                json{{"solver", "rk4"}, {"sub_steps", 3}}, json{{"solver", "rk4"}, {"dt", 0.002}}}) {
     INFO(settings.dump());
     const auto program = compare(graph, settings);
-    CHECK(program.sketch.find("static void blocks(float seconds, float time, float* x") != std::string::npos);
+    CHECK(program.sketch.find("static void blocks(float seconds, float into, float* x") != std::string::npos);
+  }
+}
+
+// A float's seconds are coarse after days, so what repeats or jumps counts whole steps: after 30 days, and where the
+// board's count of milliseconds starts again (2^32 ms, 49.7 days), a program gives what it gave in its first minute.
+TEST_CASE("Waves and jumps are as fine after a month as at the start, and nothing jumps as the milliseconds wrap") {
+  const double dt = 0.05, month = 30 * 86400.0, wrap = 4294967.296, pi = 3.14159265358979323846;
+  const double late = month + 0.5;  // a Step this far into the run
+  json graph =
+      flow({node("wave", "sine", {{"frequency", 0.5}, {"amplitude", 2}, {"phase", 0.5}, {"offset", 1}}),
+            node("blink", "square", {{"frequency", 2.5}}),
+            node("tick", "pulse", {{"period", 0.6}, {"delay", 0.2}, {"width", 50}}),
+            node("later", "step", {{"at", late}}), node("now", "clock"), node("odd", "sine", {{"frequency", 0.123456}}),
+            node("lag", "transfer_fn", {{"num", "1"}, {"den", "0.2 1"}})},
+           {wire("wave.y", "lag.u")});
+  watch(graph, {"wave.y", "blink.y", "tick.y", "later.y", "now.t", "odd.y", "lag.y"});
+  auto spec = station();
+  auto run = spec.run;
+  run.solver = "rk4";
+  run.dt = dt;
+  const auto program = core::write_program(spec, graph, run);
+  const auto shown = [&](int i) {  // the i-th watched one's place in a row
+    const auto found =
+        std::ranges::find(program.signals, std::pair<std::string, std::string>{"watch-" + std::to_string(7 + i), "a"});
+    REQUIRE(found != program.signals.end());
+    return static_cast<std::size_t>(found - program.signals.begin());
+  };
+  const std::size_t wave = shown(0), blink = shown(1), tick = shown(2), later = shown(3), now = shown(4),
+                    odd = shown(5), lag = shown(6);
+
+  // The wave, the square, the pulse and what the integrator makes of the wave repeat every 6 s, 120 steps. In the
+  // first minute, after the lag has settled:
+  const long round = 120, first = 10 * round;
+  const auto start = build_and_run(program, first + round - 1, {}, first);
+  REQUIRE(start.size() == static_cast<std::size_t>(round));
+  for (const double about : {month, wrap}) {
+    INFO("about " << about << " s");
+    const long at = std::lround(about / dt), from = at - 300;
+    const auto rows = build_and_run(program, at + 300, {}, from);
+    REQUIRE(rows.size() == 601);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+      const long k = from + static_cast<long>(i);
+      const double t = static_cast<double>(k) * dt;
+      INFO("step " << k);
+      const auto& same_place = start[static_cast<std::size_t>((k - first) % round)];
+      for (const std::size_t signal : {wave, blink, tick, lag})
+        CHECK(rows[i][signal] == Catch::Approx(same_place[signal]).margin(2e-6));
+      CHECK(rows[i][wave] == Catch::Approx(1 + 2 * std::sin(2 * pi * 0.5 * t + 0.5)).margin(2e-6));
+      CHECK(rows[i][blink] == (std::fmod(2.5 * t + 1e-7, 1.0) < 0.5 ? 1 : -1));
+      CHECK(rows[i][tick] == (std::fmod((t - 0.2) / 0.6 + 1e-7, 1.0) < 0.5 ? 1 : 0));
+      CHECK(rows[i][later] == (t + 1e-7 >= late ? 1 : 0));
+      // the clock is a float of seconds, a quarter or half a second apart by now: no jump, at the wrap either
+      CHECK(std::abs(rows[i][now] - t) <= 0.5);
+      // a frequency of no whole steps and of more decimals than a thousandth: as a float has it, and never a jump
+      CHECK(std::abs(rows[i][odd]) <= 1.0);
+      if (i > 0) CHECK(std::abs(rows[i][odd] - rows[i - 1][odd]) <= 1.01 * 2 * pi * 0.123456 * dt);
+    }
   }
 }
 

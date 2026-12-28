@@ -35,7 +35,7 @@ constexpr std::string_view kTaken =
     "return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true "
     "try typedef typeid typename typeof union unsigned using virtual void volatile while xor xor_eq "
     // the program
-    "setup loop step blocks timer computer stopAll seconds sample state x dx main simplicial "
+    "setup loop step blocks timer computer stopAll seconds into time sample state x dx main simplicial "
     // math.h, stdlib.h, string.h
     "acos asin atan atan2 cbrt ceil copysign cos cosh drem erf erfc exp exp10 exp2 expm1 fabs fdim finite floor fma "
     "fmax fmin fmod frexp gamma hypot ilogb isfinite isinf isnan j0 j1 jn ldexp lgamma llrint llround log log10 log1p "
@@ -116,7 +116,7 @@ struct Parts {
   std::vector<float> value_starts;           // VALUES[i] when the program starts
   std::size_t states = 0;                    // how many numbers the program's solver integrates
   std::map<std::size_t, std::string> starts;  // what each of them is at the start, where that isn't zero
-  bool reads_seconds = false, reads_time = false, reads_sample = false, again = false;
+  bool reads_seconds = false, reads_time = false, reads_into = false, reads_sample = false, again = false;
 };
 
 // How a block stands in a program that integrates.
@@ -375,6 +375,9 @@ class BlockCode final : public toolkit::Code {
     for (std::size_t at = 0; (at = inner.find('\n', at)) != std::string::npos; at += 3) inner.insert(at + 1, "  ");
     parts_.after.push_back("  if (" + place_.hit + ") {\n    " + inner + "\n  }");
   }
+  void each_step(const std::string& line) override {
+    parts_.counters.push_back(place_.hit.empty() ? "  " + line : "  if (" + place_.hit + ") " + line);
+  }
   void setup(const std::string& line) override { parts_.setup.push_back("  " + line); }
   std::string step_time() override {
     parts_.reads_seconds = true;
@@ -382,8 +385,13 @@ class BlockCode final : public toolkit::Code {
   }
   std::string time() override {
     if (!integrates_) return step_time();  // nothing is asked between two steps
-    parts_.reads_time = true;
+    parts_.reads_seconds = parts_.reads_time = true;
     return "time";
+  }
+  std::string into() override {
+    if (!integrates_) return "0.0f";
+    parts_.reads_into = true;
+    return "into";
   }
   std::string sampling() override {
     if (!integrates_) return {};
@@ -691,6 +699,12 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   if (!parts.values.empty()) values = "// values you can change while it runs\n" + joined(parts.values) + "\n";
 
   std::string body = joined(parts.objects);
+  std::string now = "timer.seconds()";
+  if (parts.reads_seconds) {  // the board's count of milliseconds starts again after 49.7 days: counted on from there
+    const std::string run_time = names.take("run_time");
+    body += "static simplicial::RunTime " + run_time + ";\n";
+    now = run_time + "(" + now + ")";
+  }
   if (integrated > 0) {
     std::string starts;
     if (!parts.starts.empty())
@@ -714,12 +728,14 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   std::string steps;
   if (integrated > 0) {
     // the solver asks this at its points: x for what is integrated there, dx for how fast it moves
-    steps += "static void blocks(" + seconds + (parts.reads_time ? ", float time" : "") + ", float* x, float* dx, " +
-             (parts.reads_sample ? "bool sample" : "bool") + ") {\n" + joined(parts.lines);
+    const bool between = parts.reads_time || parts.reads_into;
+    steps += "static void blocks(" + seconds + (between ? ", float into" : "") + ", float* x, float* dx, " +
+             (parts.reads_sample ? "bool sample" : "bool") + ") {\n" +
+             (parts.reads_time ? "  const float time = seconds + into;\n" : "") + joined(parts.lines);
     if (parts.again) steps += "  bool again = false;\n";
     steps += joined(parts.after);
     if (parts.again)
-      steps += std::string("  if (again) blocks(seconds") + (parts.reads_time ? ", time" : "") + ", x, dx, false);\n";
+      steps += std::string("  if (again) blocks(seconds") + (between ? ", into" : "") + ", x, dx, false);\n";
     steps += "}\n\n";
     const auto parts_of_step = settings.solver_options.sub_steps;
     steps += "void step(float seconds) {\n" + joined(parts.counters) + "  simplicial::" + solver + "<" +
@@ -738,7 +754,8 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
                             (board && board->upload ? ", ALONE" : "") + ");\n  timer.every(DT" +
                             (settings.stop_when_late ? ", STOP_WHEN_LATE" : "") +
                             ");\n}\n\n"
-                            "void loop() {\n  if (timer.due()) step(timer.seconds());\n}\n";
+                            "void loop() {\n  if (timer.due()) step(" +
+                            now + ");\n}\n";
 
   // the program's own number, which the board tells the computer: the same whatever its values are
   std::string names_only;

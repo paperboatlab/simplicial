@@ -73,6 +73,8 @@ class Code {
   // A line after every block's output: what moves the states, which may read blocks that come later. It may be several
   // lines of C++, each after the first indented by its own two spaces or more.
   virtual void after(const std::string& line) = 0;
+  // A line at the start of every step, before any block's line: what moves on an object that counts the steps.
+  virtual void each_step(const std::string& line) = 0;
   // A line of setup(), before the computer is met and the first step is timed: what a pin or a sensor needs once.
   virtual void setup(const std::string& line) = 0;
 
@@ -80,6 +82,9 @@ class Code {
   virtual std::string step_time() = 0;
   // The time where the solver asks, between two steps too: what a wave reads.
   virtual std::string time() = 0;
+  // How far into the step the solver asks, s: 0.0f in a program that integrates nothing. It stays fine however long
+  // the run, as a time in a float does not.
+  virtual std::string into() = 0;
   // The flag that is true once a step and false where the solver asks in between, for a block that samples: it moves
   // on only then. Empty in a program that integrates nothing, where every line runs once a step.
   virtual std::string sampling() = 0;

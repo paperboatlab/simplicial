@@ -71,9 +71,11 @@ class Noting final : public Code {
   std::string again() override { return mark('r'); }
   std::string by_samples(const std::string&) override { return {}; }  // the built-in PID's alone
   void after(const std::string& line) override { note({"after", line}); }
+  void each_step(const std::string& line) override { note({"each_step", line}); }
   void setup(const std::string& line) override { note({"setup", line}); }
   std::string step_time() override { return mark('t'); }
   std::string time() override { return mark('T'); }
+  std::string into() override { return mark('I'); }
   std::string sampling() override { return integrates_ ? mark('a') : std::string(); }
 
  private:
@@ -114,6 +116,7 @@ std::string filled(const std::string& text, Code& block, const std::vector<std::
     if (kind == 'i') out += block.in(about);
     else if (kind == 't') out += block.step_time();
     else if (kind == 'T') out += block.time();
+    else if (kind == 'I') out += block.into();
     else if (kind == 'a') out += block.sampling();
     else if (kind == 'r') out += block.again();
     else if (kind == 'n' && number_in(about) < got.size()) out += got[number_in(about)];
@@ -163,6 +166,7 @@ void write_code(const json& notes, Code& block) {
     else if (what == "out") gave = block.out(name(note, 1), text(note, 2));
     else if (what == "object") gave = block.object(name(note, 1), text(note, 2));
     else if (what == "after") block.after(text(note, 1));
+    else if (what == "each_step") block.each_step(text(note, 1));
     else if (what == "state_starts") {
       const std::size_t i = number_in(name(note, 1));
       if (i >= block.states()) unreadable();
