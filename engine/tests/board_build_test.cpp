@@ -1,6 +1,7 @@
 // A board's program: written into a folder with what it includes, built and sent by the target's commands, and kept
 // beside its flow. The tools here are scripts that say what they were given.
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -36,14 +37,18 @@ min = 0.001
 max = 60.0
 unit = 0.001
 
+[optimize]
+small = "-Os"
+fast = "-O3"
+
 [library]
 folder = "board"
 main = "simplicial_main.cpp"
 
 [commands]
-compile = ["{avr-gcc}/bin/avr-g++", "-I{library}", "-c", "{source}", "-o", "{object}"]
+compile = ["{avr-gcc}/bin/avr-g++", "{optimize}", "-I{library}", "-c", "{source}", "-o", "{object}"]
 archive = ["{avr-gcc}/bin/avr-gcc-ar", "rcs", "{archive}", "{objects}"]
-link = ["{avr-gcc}/bin/avr-g++", "{objects}", "{archive}", "-o", "{elf}"]
+link = ["{avr-gcc}/bin/avr-g++", "{optimize}", "{objects}", "{archive}", "-o", "{elf}"]
 image = ["{avr-gcc}/bin/avr-objcopy", "-O", "ihex", "{elf}", "{image}"]
 size = ["{avr-gcc}/bin/avr-size", "{elf}"]
 send = ["{avrdude}/bin/avrdude", "-P", "{port}", "-U", "flash:w:{image}:i"]
@@ -119,11 +124,11 @@ exit 0
     for (std::string line; std::getline(in, line);) out.push_back(line);
     return out;
   }
-  core::BoardImage build(const std::string& sketch) {
+  core::BoardImage build(const std::string& sketch, core::BoardWay way = core::BoardWay::small) {
     fs::remove_all(folder);
     fs::create_directories(folder);
     core::write_board_folder(target, sketch, folder);
-    return core::build_board(target, core::board_tools(target, tools), folder, log);
+    return core::build_board(target, core::board_tools(target, tools), folder, way, log);
   }
 };
 
@@ -157,13 +162,33 @@ TEST_CASE("A board's program is built with the target's commands, in a folder th
   // the library's own are archived; the program and main are linked as they are, with the archive after them
   CHECK(calls[3] ==
         "avr-gcc-ar rcs " + (board.folder / "board.a").string() + " " + (board.folder / "simplicial_core.o").string());
-  CHECK(calls[4] == "avr-g++ " + (board.folder / "program.o").string() + " " +
+  CHECK(calls[4] == "avr-g++ -Os " + (board.folder / "program.o").string() + " " +
                         (board.folder / "simplicial_main.o").string() + " " + (board.folder / "board.a").string() +
                         " -o " + (board.folder / "program.elf").string());
 
   core::send_board(board.target, core::board_tools(board.target, board.tools), image.image, "/dev/ttyACM0", board.log);
   CHECK(board.calls().back() == "avrdude -P /dev/ttyACM0 -U flash:w:" + image.image.string() + ":i");
   CHECK(board.said.empty());
+}
+
+TEST_CASE("The way a program is built is what stands for {optimize} in the target's commands") {
+  Board board;
+  const auto flags = [&](const std::string& flag) {
+    const std::vector<std::string> calls = board.calls();
+    return std::ranges::count_if(calls, [&](const std::string& c) { return c.starts_with("avr-g++ " + flag + " "); });
+  };
+  board.build("", core::BoardWay::small);
+  CHECK(flags("-Os") == 4);  // three to compile and the link
+  CHECK(flags("-O3") == 0);
+  board.build("", core::BoardWay::fast);
+  CHECK(flags("-O3") == 4);
+
+  // a file without the table builds with what its commands say
+  std::string plain = kUno;
+  for (const std::string cut : {"[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\n", "\"{optimize}\", "})
+    for (std::size_t at; (at = plain.find(cut)) != std::string::npos;) plain.erase(at, cut.size());
+  board.target = tk::read_target(plain, "blocks-for-arduino", "uno-r3", board.package);
+  CHECK(board.build("", core::BoardWay::fast).flash == 1020);
 }
 
 TEST_CASE("A board's program that can't be built or sent is refused, and says why") {

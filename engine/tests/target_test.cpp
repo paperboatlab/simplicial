@@ -133,6 +133,20 @@ TEST_CASE("a target file says what a board is and how its programs are built") {
   CHECK(bare.pins.analog.empty());
 }
 
+TEST_CASE("a target file may name a small and a fast way to build") {
+  std::string both = uno_with("[library]", "[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\n\n[library]");
+  const std::string flag = "\"-I{library}\"";
+  both.replace(both.find(flag), flag.size(), flag + ", \"{optimize}\"");
+  const tk::Target uno = tk::read_target(both, "arduino", "uno");
+  CHECK(uno.optimize.small == "-Os");
+  CHECK(uno.optimize.fast == "-O3");
+  CHECK(tk::read_target(kUno, "arduino", "uno").optimize.small.empty());
+
+  std::string within = both;
+  within.replace(within.find("\"{optimize}\""), 12, "\"-f{optimize}\"");
+  CHECK_THROWS_WITH(tk::read_target(within, "arduino", "uno"), ContainsSubstring("{optimize} stands alone"));
+}
+
 TEST_CASE("a target file that says something else is refused") {
   const std::vector<std::pair<std::string, std::string>> cases = {
       {uno_with("flash = 32256", "flash = 0"), "flash"},
@@ -151,6 +165,9 @@ TEST_CASE("a target file that says something else is refused") {
       {uno_with("\"{elf}\"]", "\"{home}\"]"), "placeholder"},
       {uno_with("\"rcs\", \"{archive}\", \"{objects}\"", "\"rcs{objects}\", \"{archive}\""), "stands alone"},
       {uno_with("interrupt =", "serial ="), "unknown field \"serial\""},
+      {uno_with("\"-I{library}\"", "\"-I{library}\", \"{optimize}\""), "placeholder"},  // without [optimize]
+      {uno_with("[library]", "[optimize]\nsmall = \"-Os\"\n\n[library]"), "optimize.fast"},
+      {uno_with("[library]", "[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\nwide = 1\n\n[library]"), "wide"},
       {uno_with("why = \"Wired on the board\"", ""), "pins.taken.why"},
       {uno_with("of = \"pwm\"", "of = \"servo\""), "pins.taken.of"},
       {uno_with("pins = [\"2\"]", "pins = []"), "pins.taken.pins"},

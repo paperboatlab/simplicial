@@ -31,6 +31,9 @@ BoardTools board_tools(const toolkit::Target& target, const std::filesystem::pat
 // The program, the library's files and simplicial_math.h, written into `folder`, which is there and empty.
 void write_board_folder(const toolkit::Target& target, const std::string& sketch, const std::filesystem::path& folder);
 
+// The way a program is built: what {optimize} in the target's commands stands for, where its file says.
+enum class BoardWay { small, fast };
+
 struct BoardImage {
   std::filesystem::path image;
   std::size_t flash = 0, ram = 0;  // what it takes of the board's, bytes
@@ -39,7 +42,7 @@ struct BoardImage {
 // Builds what write_board_folder wrote into `folder`. Refuses "build" and "size". A stop ends the command under way,
 // and the build refuses: the caller, who asked for it, says nothing of that.
 BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, const std::filesystem::path& folder,
-                       const BoardLog& log, std::stop_token stop = {});
+                       BoardWay way, const BoardLog& log, std::stop_token stop = {});
 
 // Sends a built program to the board at `port`, one that this computer lists as a serial port. Refuses "send".
 void send_board(const toolkit::Target& target, const BoardTools& tools, const std::filesystem::path& image,

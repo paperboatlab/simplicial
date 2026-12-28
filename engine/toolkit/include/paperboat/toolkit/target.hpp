@@ -80,6 +80,10 @@ struct Target {
   struct Commands {
     std::vector<std::string> compile = {}, archive = {}, link = {}, image = {}, size = {}, send = {};
   } commands;
+  // What {optimize} in the compile and link commands stands for, to build small or fast; empty: the file says neither.
+  struct Optimize {
+    std::string small = {}, fast = {};
+  } optimize;
   std::filesystem::path dir;  // the package's folder
 };
 

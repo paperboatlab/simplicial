@@ -153,12 +153,14 @@ void write_board_folder(const toolkit::Target& target, const std::string& sketch
     throw BoardRefusal("build", "the program couldn't be written: is the disk full?");
 }
 
-BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, const fs::path& folder,
+BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, const fs::path& folder, BoardWay way,
                        const BoardLog& log, std::stop_token stop) {
-  std::map<std::string, std::string> places = {{"library", folder.string()},
-                                               {"archive", (folder / "board.a").string()},
-                                               {"elf", (folder / "program.elf").string()},
-                                               {"image", (folder / "program.hex").string()}};
+  std::map<std::string, std::string> places = {
+      {"optimize", way == BoardWay::fast ? target.optimize.fast : target.optimize.small},
+      {"library", folder.string()},
+      {"archive", (folder / "board.a").string()},
+      {"elf", (folder / "program.elf").string()},
+      {"image", (folder / "program.hex").string()}};
   for (const auto& [name, at] : tools) places[name] = at.string();
 
   const std::string no_build = "the program couldn't be built for the " + target.short_name + ": see the Console";
