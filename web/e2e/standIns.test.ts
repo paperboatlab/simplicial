@@ -2,10 +2,10 @@
 // the stand-in marked. With a stand-in board between the page and a real station (boardStation.ts).
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
-import type { BlockDef } from "../src/protocol.ts";
+import type { BlockDef, StationFlow } from "../src/protocol.ts";
 import { standInBoard, UNO } from "./boardStation.ts";
 import { missing } from "./harness.ts";
-import { initial, node, type StationFlow, taken, windows } from "./liveFixture.ts";
+import { initial, node, taken, windows } from "./liveFixture.ts";
 
 /** A block for a pin: its input only takes what stands in for the pin in a simulation. */
 const KNOB: BlockDef = {
