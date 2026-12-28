@@ -119,6 +119,13 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"sample_time", 0.01}},
       {{"sample_time", 0.05}},
       {{"sample_time", 0.05}, {"sample_offset", 0.02}, {"initial", 2}}}},
+    {"rate_transition",
+     {{{"sample_time", 0.01}},
+      {{"sample_time", 0.05}, {"initial", 2}},
+      {{"sample_time", 0.05}, {"sample_offset", 0.02}, {"initial", -1}},
+      {{"mode", "delay"}, {"sample_time", 0}},
+      {{"mode", "delay"}, {"sample_time", 0.05}, {"initial", 0.5}},
+      {{"mode", "delay"}, {"sample_time", 0.03}, {"sample_offset", 0.07}, {"initial", 2}}}},
     {"discrete_integrator",
      {{{"method", "backward"}},
       {{"sample_time", 0.05}},
@@ -643,8 +650,8 @@ TEST_CASE("Each block with code gives in a program what it gives in the simulati
         "xor",           "if",        "to_boolean", "variable"})
     CHECK(tried.contains(type));
   for (const char* type : {"sine", "ramp", "square", "pulse", "clock", "function", "ease"}) CHECK(tried.contains(type));
-  for (const char* type :
-       {"integrator", "state_space", "derivative", "unit_delay", "zoh", "discrete_integrator", "relay"})
+  for (const char* type : {"integrator", "state_space", "derivative", "unit_delay", "zoh", "rate_transition",
+                           "discrete_integrator", "relay"})
     CHECK(tried.contains(type));
   for (const auto& [type, _] : kVariants) CHECK(tried.contains(type));
 }
@@ -982,17 +989,21 @@ TEST_CASE("Blocks with sample times of their own and nothing else hold between t
 
 // Discrete blocks in a loop with a motor: each moves once a step, and holds while the solver asks inside one.
 TEST_CASE("Discrete blocks inside a loop move once a step") {
-  json graph = flow(
-      {node("want", "constant", {{"value", 1}}), node("hold", "zoh", {{"sample_time", 0.02}}),
-       node("error", "sum", {{"signs", "+-"}}), node("sum-up", "discrete_integrator", {{"method", "trapezoid"}}),
-       node("motor", "transfer_fn", {{"den", "0.3 1"}}), node("seen", "unit_delay"),
-       node("near", "sum", {{"signs", "+-"}}),
-       node("switch", "relay", {{"on_at", 0.05}, {"off_at", -0.05}, {"on_value", 2}, {"off_value", -2}}),
-       node("tank", "transfer_fn", {{"den", "0.2 1"}})},
-      {wire("want.y", "error.a"), wire("motor.y", "hold.u"), wire("hold.y", "error.b"), wire("error.y", "sum-up.u"),
-       wire("sum-up.y", "motor.u"), wire("motor.y", "seen.u"), wire("want.y", "near.a"), wire("tank.y", "near.b"),
-       wire("near.y", "switch.u"), wire("switch.y", "tank.u")});
-  watch(graph, {"motor.y", "sum-up.y", "seen.y", "switch.y", "tank.y"});
+  json graph =
+      flow({node("want", "constant", {{"value", 1}}), node("hold", "zoh", {{"sample_time", 0.02}}),
+            node("error", "sum", {{"signs", "+-"}}), node("sum-up", "discrete_integrator", {{"method", "trapezoid"}}),
+            node("motor", "transfer_fn", {{"den", "0.3 1"}}), node("seen", "unit_delay"),
+            node("near", "sum", {{"signs", "+-"}}),
+            node("switch", "relay", {{"on_at", 0.05}, {"off_at", -0.05}, {"on_value", 2}, {"off_value", -2}}),
+            node("tank", "transfer_fn", {{"den", "0.2 1"}}),
+            // a loop between rates that closes through a Rate transition's delay alone
+            node("left", "sum", {{"signs", "+-"}}), node("some", "gain", {{"k", 0.4}}),
+            node("slow", "rate_transition", {{"mode", "delay"}, {"sample_time", 0.03}})},
+           {wire("want.y", "error.a"), wire("motor.y", "hold.u"), wire("hold.y", "error.b"),
+            wire("error.y", "sum-up.u"), wire("sum-up.y", "motor.u"), wire("motor.y", "seen.u"),
+            wire("want.y", "near.a"), wire("tank.y", "near.b"), wire("near.y", "switch.u"), wire("switch.y", "tank.u"),
+            wire("want.y", "left.a"), wire("slow.y", "left.b"), wire("left.y", "some.u"), wire("some.y", "slow.u")});
+  watch(graph, {"motor.y", "sum-up.y", "seen.y", "switch.y", "tank.y", "slow.y"});
   for (const json& settings : kSolvers) {
     INFO(settings.dump());
     compare(graph, settings);
