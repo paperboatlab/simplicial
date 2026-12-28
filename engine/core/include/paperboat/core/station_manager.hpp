@@ -177,6 +177,7 @@ struct UnpackResult {
   std::string version;
   int file_count = 0;
   std::vector<std::string> errors;
+  bool unverified = false;  // it unpacked, and the check of what came out failed: `errors` are the check's
 };
 
 class StationManager {

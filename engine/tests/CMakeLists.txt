@@ -195,6 +195,7 @@ add_executable(paperboat_tests
   shared_guest_test.cpp
   subsystems_test.cpp
   target_test.cpp
+  board_build_test.cpp
 )
 target_link_libraries(paperboat_tests
   PRIVATE paperboat::toolkit paperboat::core paperboat::pbr nlohmann_json::nlohmann_json tomlplusplus::tomlplusplus

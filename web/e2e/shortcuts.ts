@@ -16,8 +16,9 @@ export function shortcut(key: string, platform: NodeJS.Platform = process.platfo
   return `${shortcutModifier(platform).key}+${key}`;
 }
 
-/** Convert the CDP Control bit used by existing tests to the Meta bit on macOS. */
-export function platformModifiers(modifiers: number, platform: NodeJS.Platform = process.platform): number {
-  if (platform !== "darwin" || (modifiers & 2) === 0) return modifiers;
+/** Convert the CDP Control bit used by existing tests to the Meta bit on macOS. Not for ` (the kit's
+ *  MAC_CONTROL_KEYS): ⌘ ` is the system's there, so the Console's key stays Control. */
+export function platformModifiers(modifiers: number, platform: NodeJS.Platform = process.platform, key = ""): number {
+  if (platform !== "darwin" || (modifiers & 2) === 0 || key === "`") return modifiers;
   return (modifiers & ~2) | 4;
 }

@@ -425,7 +425,8 @@ bool check_catalog(StationCheck& c) {
       res.warnings.push_back("domain defines its blocks in code: " + msg);
       catalog_success = true;
     } else if ((msg.find("no block type") != std::string::npos || msg.find("no template") != std::string::npos ||
-                msg.find("no station template") != std::string::npos) &&
+                msg.find("no station template") != std::string::npos ||
+                msg.find("no station object type") != std::string::npos) &&
                is_domain_type(c.dir, res.domain, quoted_type(msg))) {
       std::string why;
       const bool counted = count_from_station(c, why);
@@ -664,9 +665,10 @@ CheckResult StationManager::check_station(const fs::path& path, bool fast, const
     const fs::path unpacked = temp_cleaner.dir / ("pb_check_" + target.stem().string());
     auto u_res = unpack_station(target, unpacked, /*verify=*/true);
     if (!u_res.ok) {
-      // an FMU's refusal as it is (fmu_refusal), naming the package
+      // an FMU's refusal (fmu_refusal, naming the package) and what the check of the unpacked folder found, as they are
       const bool fmu = u_res.errors.size() == 1 && u_res.errors.front().starts_with("It runs an FMU");
-      res.errors.push_back(fmu ? u_res.errors.front() : "failed to unpack archive for verification");
+      if (fmu || u_res.unverified) res.errors = u_res.errors;
+      else res.errors.push_back("failed to unpack archive for verification");
       return res;
     }
     target = unpacked;
