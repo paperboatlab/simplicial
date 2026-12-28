@@ -82,6 +82,17 @@ void add_pulse(Registry& registry) {
     if (!(width >= 0 && width <= 100)) throw std::invalid_argument("width: expected 0 to 100 (% of the period)");
     return std::make_unique<Pulse>(get_or(p, "amplitude", 1.0), period, width, get_or(p, "delay"));
   };
+  // on or off where a step starts, held through it, as the run holds its mode: a wired t is read there
+  t.code = [](Code& c) {
+    const std::string amplitude = c.value("amplitude"), period = c.value("period"), width = c.value("width");
+    const std::string delay = c.value("delay");
+    const bool wired = c.wired("t");
+    const std::string at = wired ? c.in("t") : "simplicial::past(" + c.step_time() + ")";
+    std::string on = "simplicial::pulse(" + at + ", " + delay + ", " + period + ", " + width + ")";
+    if (const std::string when = c.sampling(); wired && !when.empty())
+      on = c.object("simplicial::Held", "false") + "(" + when + ", " + on + ")";
+    c.out("y", on + " ? " + amplitude + " : 0.0f");
+  };
   registry.add(std::move(t));
 }
 

@@ -178,6 +178,7 @@ class Plugin {
     if (!plugin) throw std::runtime_error("not a toolkit plugin module (no pb_plugin_* exports)");
     if (wasmtime_func_t f; find("pb_plugin_result_slot", f))
       slot_ = static_cast<uint32_t>(scalar(f, {}));  // one call per op
+    if (wasmtime_func_t f; find("pb_plugin_code", f)) code_ = f;
     const int32_t abi = scalar(abi_, {});
     if (abi != PB_PLUGIN_ABI)
       // nan-ok: ints
@@ -193,6 +194,15 @@ class Plugin {
   json catalog() {
     std::lock_guard lock(mutex_);
     status(scalar(catalog_, {}));
+    return json::parse(result());
+  }
+
+  bool writes_code() const { return code_.has_value(); }
+
+  // What a template's code writes for a block (wire::code_request), as notes (wire::write_code).
+  json code(const std::string& request) {
+    std::lock_guard lock(mutex_);
+    status(with_input(*code_, request, {}));
     return json::parse(result());
   }
 
@@ -406,6 +416,7 @@ class Plugin {
   uint32_t in_ = 0;
   size_t in_capacity_ = 0;
   std::optional<uint32_t> slot_;  // pb_plugin_result_slot's address, when the module has it
+  std::optional<wasmtime_func_t> code_;  // pb_plugin_code, when the module has it
   const Context* current_ = nullptr;
   std::mutex mutex_;
 };
@@ -703,6 +714,8 @@ std::vector<std::string> load_wasm_plugin(Registry& registry, const fs::path& wa
     }
     if (j.at("checks").get<bool>())
       t.check = [plugin, name](const BlockDef& def, const Config& config) { plugin->check_def(name, def, config); };
+    if (j.value("code", false) && plugin->writes_code())
+      t.code = [plugin, name](Code& block) { wire::write_code(plugin->code(wire::code_request(name, block)), block); };
     registry.add(std::move(t));
     added.push_back(name);
   }

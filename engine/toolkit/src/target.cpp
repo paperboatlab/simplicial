@@ -54,9 +54,10 @@ std::size_t count_of(const toml::table& in, std::string_view key) {
   return static_cast<std::size_t>(*value);
 }
 
-double seconds_of(const toml::table& in, std::string_view key) {
+// The number above 0 at `key`, which `at` says where it is.
+double above_0(const toml::table& in, std::string_view key, const std::string& at) {
   const auto value = in[key].value<double>();
-  if (!value || !std::isfinite(*value) || *value <= 0) refuse("step." + std::string(key) + " must be a number above 0");
+  if (!value || !std::isfinite(*value) || *value <= 0) refuse(at + std::string(key) + " must be a number above 0");
   return *value;
 }
 
@@ -141,7 +142,8 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   } catch (const toml::parse_error& err) {
     refuse("not valid TOML: line " + integer_text(err.source().begin.line) + ": " + std::string(err.description()));
   }
-  only(doc, {"name", "short", "usb", "flash", "ram", "signals", "tools", "step", "pins", "library", "commands"}, "");
+  only(doc, {"name", "short", "usb", "flash", "ram", "mhz", "signals", "tools", "step", "pins", "library", "commands"},
+       "");
   t.name = text_of(doc, "name", "");
   t.short_name = text_of(doc, "short", "");
   for (std::string id : texts_of(doc, "usb", "")) {
@@ -156,13 +158,16 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   t.flash = count_of(doc, "flash");
   t.ram = count_of(doc, "ram");
   t.signals = count_of(doc, "signals");
+  if (doc.contains("mhz")) t.mhz = above_0(doc, "mhz", "");
   t.tools = texts_of(doc, "tools", "");
   if (t.tools.empty() || !std::ranges::all_of(t.tools, plain)) refuse("tools must name the package's tool parts");
 
   const auto& step = table_of(doc, "step");
   only(step, {"min", "max", "unit", "run_max"}, "step.");
-  t.step = {.min = seconds_of(step, "min"), .max = seconds_of(step, "max"), .unit = seconds_of(step, "unit")};
-  t.step.run_max = step.contains("run_max") ? seconds_of(step, "run_max") : t.step.max;
+  t.step = {.min = above_0(step, "min", "step."),
+            .max = above_0(step, "max", "step."),
+            .unit = above_0(step, "unit", "step.")};
+  t.step.run_max = step.contains("run_max") ? above_0(step, "run_max", "step.") : t.step.max;
   if (t.step.max < t.step.min) refuse("step.max is below step.min");
 
   if (doc.contains("pins")) t.pins = pins_of(table_of(doc, "pins"));
@@ -196,20 +201,23 @@ nlohmann::json target_json(const Target& t) {
     if (!entry.by.empty()) one["by"] = entry.by;
     taken.push_back(std::move(one));
   }
-  return {{"id", t.id},
-          {"name", t.name},
-          {"short", t.short_name},
-          {"usb", t.usb},
-          {"flash", t.flash},
-          {"ram", t.ram},
-          {"signals", t.signals},
-          {"step", {{"min", t.step.min}, {"max", t.step.max}, {"unit", t.step.unit}, {"run_max", t.step.run_max}}},
-          {"pins",
-           {{"analog", t.pins.analog},
-            {"digital", t.pins.digital},
-            {"pwm", t.pins.pwm},
-            {"interrupt", t.pins.interrupt},
-            {"taken", std::move(taken)}}}};
+  nlohmann::json out = {
+      {"id", t.id},
+      {"name", t.name},
+      {"short", t.short_name},
+      {"usb", t.usb},
+      {"flash", t.flash},
+      {"ram", t.ram},
+      {"signals", t.signals},
+      {"step", {{"min", t.step.min}, {"max", t.step.max}, {"unit", t.step.unit}, {"run_max", t.step.run_max}}},
+      {"pins",
+       {{"analog", t.pins.analog},
+        {"digital", t.pins.digital},
+        {"pwm", t.pins.pwm},
+        {"interrupt", t.pins.interrupt},
+        {"taken", std::move(taken)}}}};
+  if (t.mhz > 0) out["mhz"] = t.mhz;
+  return out;
 }
 
 }  // namespace paperboat::toolkit

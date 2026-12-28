@@ -367,6 +367,7 @@ json template_json(const Template& t) {
           {"extendable", t.extendable},
           {"abstract", t.abstract},
           {"checks", static_cast<bool>(t.check)},
+          {"code", static_cast<bool>(t.code)},
           {"makes", t.make        ? "block"
                     : t.make_step ? "step"
                                   : ""}};
