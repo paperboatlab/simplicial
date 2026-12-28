@@ -155,7 +155,7 @@ class NumericModel : public Model {
   }
 
   // The adapters: Model's Values forms, by the port ids below. read() is its outputs at the end of its last step(),
-  // under the inputs that step held.
+  // under the inputs that step held, or where read_at() says.
   solve::State derivatives(double t, const solve::State& x, const Values& in) const final;
   Values outputs(double t, const solve::State& x, const Values& in) const final;
   solve::State events(double t, const solve::State& x, const Values& in) const final;
@@ -172,13 +172,20 @@ class NumericModel : public Model {
   const std::vector<std::string>& input_ids() const { return inputs_; }
   const std::vector<std::string>& output_ids() const { return outputs_; }
 
+  // The time its state is at and its inputs there, for read(). A run that integrates it never steps it, and gives
+  // them before it reads it (#973).
+  void read_at(double t, std::span<const double> u) {
+    t_ = t;
+    held_.assign(u.begin(), u.end());
+  }
+
  private:
   std::vector<double> numbers_of(const Values& in) const;
   Values values_of(std::span<const double> y) const;
 
   std::vector<std::string> inputs_, outputs_;
-  std::vector<double> held_;  // the inputs its last step() held, for read()
-  double t_ = 0.0;            // the end of its last step()
+  std::vector<double> held_;  // the inputs its last step() held, or read_at()'s, for read()
+  double t_ = 0.0;            // the end of its last step(), or read_at()'s
 };
 
 }  // namespace paperboat::toolkit
