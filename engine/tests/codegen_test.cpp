@@ -102,7 +102,12 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"limit", true}, {"lower", 0.3}, {"upper", -0.2}, {"initial", 2}}}},
     {"state_space",
      {{{"A", "-2"}, {"B", "3"}, {"C", "1.5"}, {"D", "0.5"}, {"x0", "0.2"}},
-      {{"A", "0 1; -4 -1.2"}, {"B", "0; 4"}, {"C", "1 0"}, {"x0", "0.5; -1"}}}},
+      {{"A", "0 1; -4 -1.2"}, {"B", "0; 4"}, {"C", "1 0"}, {"x0", "0.5; -1"}},
+      // in z: one state; states written in place; a row that reads what an earlier one was; a state that stays
+      {{"domain", "z"}, {"A", "0.9"}, {"B", "0.1"}, {"C", "2"}, {"x0", "0.5"}},
+      {{"domain", "z"}, {"A", "1 0.1; 0 1"}, {"B", "0.005; 0.1"}, {"C", "1 0"}, {"D", "0.5"}, {"x0", "0.2; -0.3"}},
+      {{"domain", "z"}, {"A", "0.8 0.3; -0.3 0.8"}, {"B", "0; 0.2"}, {"C", "1 0.5"}, {"x0", "0.5; -0.5"}},
+      {{"domain", "z"}, {"A", "1 0; 0.05 0.5"}, {"B", "0; 0.5"}, {"C", "0 1"}, {"x0", "1; 0"}}}},
     {"derivative", {{{"tau", 0.1}}, {{"tau", 0.03}}}},
     // sample times of their own: whole numbers of the 10 ms step, and offsets that leave steps before the first hit
     {"zoh",
@@ -1024,6 +1029,25 @@ TEST_CASE("A Transfer function in z keeps a float an order, and none for coeffic
                                "  }\n"));
 }
 
+TEST_CASE("A State space in z moves its states in place, keeping aside only what a later row reads") {
+  const auto written = [](const std::string& A) {
+    json graph = flow(
+        {node("go", "step"), node("model", "state_space", {{"domain", "z"}, {"A", A}, {"B", "0; 1"}, {"C", "1 0"}})},
+        {wire("go.y", "model.u")});
+    watch(graph, {"model.y"});
+    auto spec = station();
+    return core::write_program(spec, graph, spec.run).sketch;
+  };
+  CHECK_THAT(written("1 0.5; 0 1"), ContainsSubstring("  model_state = model_state + 0.5f * model_state_2;\n"
+                                                      "  model_state_2 = go + model_state_2;\n"));
+  CHECK_THAT(written("0.5 -0.25; 0.25 0.5"),
+             ContainsSubstring("  {\n"
+                               "    const float model_state_next_ = 0.5f * model_state - 0.25f * model_state_2;\n"
+                               "    model_state_2 = go + 0.25f * model_state + 0.5f * model_state_2;\n"
+                               "    model_state = model_state_next_;\n"
+                               "  }\n"));
+}
+
 TEST_CASE("What the continuous and discrete blocks can't have in a program is refused by the block's name") {
   const json go = node("go", "step");
   const json model = node("model", "state_space", {{"A", "-1"}});
@@ -1035,8 +1059,6 @@ TEST_CASE("What the continuous and discrete blocks can't have in a program is re
   CHECK(behind_x(node("twice", "gain"), "twice.u") == "twice: takes a vector, which a program can't yet");
   CHECK(refusal(flow({model, node("see", "scope", {{"inputs", 1}})}, {wire("model.x", "see.a")})) ==
         "see: reads model's x, which a program can't yet");
-  CHECK(refusal(flow({node("model", "state_space", {{"domain", "z"}})}, {})) ==
-        "model: works in z, which a program can't yet");
   CHECK(refusal(flow({node("model", "state_space", {{"B", "1 1"}, {"D", "0 0"}})}, {})) ==
         "model: takes more than one input or gives more than one output, which a program can't yet");
   CHECK(refusal(flow({node("model", "state_space", {{"C", "1; 2"}})}, {})) ==

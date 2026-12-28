@@ -327,6 +327,18 @@ inline void linear_code(Code& c, const std::vector<double>& A, const std::vector
   }
 }
 
+// The lines that move a z block's states, as one after(): once a step where the solver asks in between, and in braces
+// where they are several there, or `scoped` says they declare something.
+inline void after_moves(Code& c, const std::vector<std::string>& lines, bool scoped) {
+  if (lines.empty()) return;
+  const std::string when = c.sampling();
+  const bool braces = scoped || (!when.empty() && lines.size() > 1);
+  std::string moves;
+  for (const auto& line : lines) moves += (moves.empty() ? "" : braces ? "\n    " : "\n  ") + line;
+  if (braces) moves = "{\n    " + moves + "\n  }";
+  c.after(when.empty() ? moves : "if (" + when + ") " + moves);
+}
+
 // An Lti in z in the program, as step_discrete works it out: y = b0 u + s0, then s_i = b_{i+1} u + s_{i+1} - a_{i+1} y.
 // A coefficient of 0 is no term, 1 is no multiplication, and a last state that both its coefficients leave at 0 is none.
 inline void z_code(Code& c, const ProperTransfer& tf) {
@@ -339,19 +351,15 @@ inline void z_code(Code& c, const ProperTransfer& tf) {
   add_term(y, tf.num[0], u);
   if (n > 0) add_term(y, 1, s[0]);
   const std::string given = c.out("y", y.empty() ? "0.0f" : y);
-  if (n == 0) return;
-  const std::string when = c.sampling(), indent = when.empty() || n == 1 ? "\n  " : "\n    ";
-  std::string moves;
+  std::vector<std::string> moves;
   for (std::size_t i = 0; i < n; ++i) {
     std::string next;
     add_term(next, tf.num[i + 1], u);
     if (i + 1 < n) add_term(next, 1, s[i + 1]);
     add_term(next, -tf.den[i + 1], given);
-    moves += (i ? indent : "") + s[i] + " = " + next + ";";
+    moves.push_back(s[i] + " = " + next + ";");
   }
-  if (when.empty()) c.after(moves);
-  else if (n == 1) c.after("if (" + when + ") " + moves);
-  else c.after("if (" + when + ") {\n    " + moves + "\n  }");
+  after_moves(c, moves, false);
 }
 
 // An Lti in the program, as Lti works it out.
