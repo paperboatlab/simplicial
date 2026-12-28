@@ -1362,10 +1362,6 @@ export type ClientMsg =
     name: string;
   }
   | {
-    type: "toolkit.update";
-    name: string;
-  }
-  | {
     type: "toolkit.uninstall";
     name: string;
   }

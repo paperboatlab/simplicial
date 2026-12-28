@@ -8,7 +8,6 @@ import { runRouter } from "./flowRuns.ts";
 import { ReplayStore, runSpan, type Playback, type ReplayState } from "./replay.ts";
 import { type FilePiece, filePiece, type StationFiles, stationFiles, stationMeshes } from "./stationFiles.ts";
 import type {
-  AnalysisDef,
   BlockDef,
   ClientMsg,
   Connectors,
@@ -16,7 +15,6 @@ import type {
   Entity,
   FlowType,
   Graph,
-  MonitorState,
   ObjectDef,
   Person,
   RunSettings,
@@ -121,8 +119,6 @@ export type EngineState = {
   objects: ObjectDef[];
   /** The station's default Board layout (from catalog), if it shipped one. */
   board?: BoardLayout;
-  /** What the imported toolkits can analyse outside the flows (catalog, pb#370). */
-  analyses: AnalysisDef[];
   entities: Record<string, Entity>;
   /** What reads the files its meshes are in, for whoever draws the scene; another one for each connection. */
   meshes?: MeshFiles;
@@ -179,10 +175,6 @@ export type EngineState = {
   queued: string[];
   /** Blocks the last run reused from an earlier one (node.state cached). */
   cached: string[];
-  /** Each block's metric series (#17): points [x, y] in arrival order, at most MAX_METRIC_POINTS. */
-  metrics: Record<string, Record<string, MetricSeries>>;
-  /** What each monitor says (monitor.state), by its input (`in` when it has one): what a Lamp shows. */
-  monitorStates: Record<string, Record<string, MonitorReading>>;
   /** What each To series has kept (series.state): its tile's count and last value. */
   series: Record<string, SeriesState>;
   /** Console lines; `node` is the block (or station object) that wrote it or failed, `flow` the flow it is on. */
@@ -210,8 +202,6 @@ const RUN_FIELDS = [
   "failed",
   "queued",
   "cached",
-  "metrics",
-  "monitorStates",
   "series",
 ] as const;
 export type FlowRun = Pick<EngineState, (typeof RUN_FIELDS)[number]>;
@@ -227,7 +217,6 @@ export const initial: EngineState = {
   blocks: [],
   connectors: {},
   objects: [],
-  analyses: [],
   entities: {},
   view: { mode: "3d" },
   loaded: null,
@@ -254,8 +243,6 @@ export const initial: EngineState = {
   failed: [],
   queued: [],
   cached: [],
-  metrics: {},
-  monitorStates: {},
   series: {},
   logs: [],
   flow: "",
@@ -307,12 +294,8 @@ export const consoleLines = (logs: EngineState["logs"], flow: string): EngineSta
   logs.map((l) => (l.flow === undefined || l.flow === flow ? l : { ...l, node: undefined }));
 
 export type SignalMsg = Extract<ServerMsg, { type: "signal" }>;
-export type MetricSeries = { points: [number, number][]; unit?: string };
-export type MonitorReading = { state: MonitorState; t: number; v?: number };
 export type SeriesState = { name: string; kept: number; t: number; v?: number | null | (number | null)[] };
 
-/** Max points kept per metric series (the oldest go first). */
-export const MAX_METRIC_POINTS = 2000;
 /** What a replay control asks for (#284): the app's own, not the station's. */
 export type ReplayAction =
   | { type: "replay.start" }
@@ -348,18 +331,6 @@ export type Action =
 
 /** Max Console lines kept in memory. */
 export const MAX_LOGS = 200;
-
-/**
- * Return all toolkits that are required by the current station or by missing blocks in the
- * open graph/project and are not currently installed.
- */
-export function missingRequiredToolkits(
-  toolkits: ToolkitStatus[],
-  missingBlockTypes: Iterable<string> = [],
-): ToolkitStatus[] {
-  const missingTypes = new Set(missingBlockTypes);
-  return toolkits.filter((t) => !t.installed && (t.required || !!t.blocks?.some((type) => missingTypes.has(type))));
-}
 
 /** The word for what the last run says of a block, if anything: failed, running, queued, cached (done says nothing). */
 export function runWord(
@@ -512,7 +483,6 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       connectors: m.connectors ?? {},
       objects: m.objects ?? [],
       board: m.board,
-      analyses: m.analyses ?? [],
     };
   },
   scene: (s, m) => {
@@ -624,8 +594,6 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       failed: [],
       queued: [],
       cached: [],
-      metrics: {},
-      monitorStates: {},
       series: {},
       sampleTimes: {}, // the run's come in run.sample_times; a run with none (a run-once) leaves none
     };
@@ -681,18 +649,9 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       failed,
     };
   },
-  metric: (s, m) => {
-    const series = s.metrics[m.node] ?? {};
-    const before = series[m.series]?.points ?? [];
-    const points: [number, number][] = [...before.slice(-(MAX_METRIC_POINTS - 1)), [m.x, m.y]];
-    const one: MetricSeries = m.unit ? { points, unit: m.unit } : { points };
-    return { ...s, metrics: { ...s.metrics, [m.node]: { ...series, [m.series]: one } } };
-  },
-  "monitor.state": (s, m) => {
-    const reading: MonitorReading = m.v === undefined ? { state: m.state, t: m.t } : { state: m.state, t: m.t, v: m.v };
-    const ports = { ...s.monitorStates[m.node], [m.port ?? "in"]: reading };
-    return { ...s, monitorStates: { ...s.monitorStates, [m.node]: ports } };
-  },
+  // the page shows nothing of these two
+  metric: (s) => s,
+  "monitor.state": (s) => s,
   "series.state": (s, m) => {
     const state: SeriesState = { name: m.name, kept: m.kept, t: m.t, v: m.v };
     return { ...s, series: { ...s.series, [m.node]: state } };

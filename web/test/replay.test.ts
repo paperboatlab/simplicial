@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ReplayStore, formatProbe, thinNote } from "../src/replay.ts";
+import { ReplayStore, thinNote } from "../src/replay.ts";
 import type { EntityPatch } from "../src/protocol.ts";
 
 test("station history puts the scene back at any time (#284)", () => {
@@ -19,13 +19,6 @@ test("station history puts the scene back at any time (#284)", () => {
   assert.equal(h.moved, true);
   h.reset();
   assert.equal(h.moved, false);
-});
-
-test("wire probes read a scalar or a vector", () => {
-  assert.equal(formatProbe(1.23456), "1.235");
-  assert.equal(formatProbe([1, 2.5]), "[1.000, 2.500]");
-  assert.equal(formatProbe(0.000123), "1.23e-4");
-  assert.equal(formatProbe(undefined), "");
 });
 
 /** A store with every frame, to compare a thinned one with. */

@@ -473,16 +473,6 @@ std::unique_lock<std::mutex> lock_build() {
   return std::unique_lock<std::mutex>(builds);
 }
 
-bool valid_version_range(std::string_view range) { return !leading_numbers(range, 3).empty(); }
-
-bool version_in_range(std::string_view version, std::string_view range) {
-  const auto v = parse_version(version);
-  const auto r = leading_numbers(range, 3);
-  if (!v || r.empty()) return false;
-  const int parts[] = {v->major, v->minor, v->patch};
-  return std::equal(r.begin(), r.end(), parts);
-}
-
 std::vector<std::string> parse_release_tags(std::string_view ls_remote_output, bool include_prereleases) {
   std::istringstream stream{std::string(ls_remote_output)};
   std::vector<ReleaseVersion> parsed;
