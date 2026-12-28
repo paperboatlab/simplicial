@@ -765,12 +765,17 @@ Values with_enums(const BlockDef& def, Values values, const Config& text) {
 std::unique_ptr<Block> CatalogEntry::make(const Values& params, const Config& text) const {
   if (!from) throw std::logic_error("\"" + def.type + "\" is a linked block: its station object acts for it");
   if (!from->make) throw std::logic_error("\"" + def.type + "\" is a step block: use make()");
-  const BlockDef shape = in_form(def, text);
-  const Config t = resolve_text(shape, config, text);
-  const Values resolved = with_enums(shape, resolve(shape, params), t);
+  const auto [resolved, t] = settings(params, text);
   auto block = from->make(resolved, t);
   if (block) set_instance_ports(*block, def, resolved, t);  // as this entry's instance has them (#258)
   return block;
+}
+
+std::pair<Values, Config> CatalogEntry::settings(const Values& params, const Config& text) const {
+  const BlockDef shape = in_form(def, text);
+  Config t = resolve_text(shape, config, text);
+  Values resolved = with_enums(shape, resolve(shape, params), t);
+  return {std::move(resolved), std::move(t)};
 }
 
 std::unique_ptr<Step> CatalogEntry::make_step(const Values& params, const Config& text) const {

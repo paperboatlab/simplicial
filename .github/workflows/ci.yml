@@ -189,6 +189,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: 22, cache: npm }
       - run: npm ci && npm run build
+      # the `paperboat share` of web/e2e/hostShare.test.ts, from the Paperboat source this build has
+      - run: npm ci --workspace=@paperboat/share
+        working-directory: engine/build/_deps/paperboat_src-src
       - run: npm run e2e
         env:
           E2E_SHARD: ${{ matrix.shard }}/2

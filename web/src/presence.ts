@@ -4,7 +4,7 @@
 import { people as groupPeople, type Participant } from "@paperboatlab/collab/presence";
 import type { FilePerson } from "@paperboatlab/ui/files";
 import { filePeople, peopleRows, type PeopleMenuRow } from "@paperboatlab/ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { postPresence } from "./hubs.ts";
 
 /** One stable window identifier per browser tab, shared by hub presence and live flow editing. */
@@ -30,6 +30,8 @@ export type PresenceResponse = {
   self: { actor: string; name: string; color: number };
   participants: ServerParticipant[];
   away?: Away;
+  /** The host's window while the hub is shared: the open flow is live at the share, where its windows join it. */
+  shared?: boolean;
 };
 
 export type HubPresence = {
@@ -75,8 +77,9 @@ export const peopleMenuRows = (people: readonly HubPresence[]): PeopleMenuRow[] 
 export const filePeopleMap = (people: readonly HubPresence[]): Readonly<Record<string, readonly FilePerson[]>> =>
   filePeople(inFiles(people));
 
-/** Poll hub-wide presence while a hub workspace is open, and send clean leave on pagehide: who is here, and where the
- *  open flow went when it isn't in its place. */
+/** Poll hub-wide presence while a hub workspace is open, and send clean leave on pagehide: who is here, where the open
+ *  flow went when it isn't in its place, and whether it is live at a share of the hub (`setShared`: a live request was
+ *  told otherwise before the next poll). */
 export function useHubPresence({
   hub,
   flow,
@@ -85,7 +88,7 @@ export function useHubPresence({
   hub: string | undefined;
   flow: string | null;
   intervalMs?: number;
-}): { people: HubPresence[]; away: Away | undefined } {
+}): { people: HubPresence[]; away: Away | undefined; shared: boolean; setShared: (shared: boolean) => void } {
   const [snapshot, setSnapshot] = useState<{ hub: string; flow: string | null; data: PresenceResponse }>();
   useEffect(() => {
     if (!hub) return;
@@ -115,10 +118,16 @@ export function useHubPresence({
     window.addEventListener("pagehide", onHide);
     return () => window.removeEventListener("pagehide", onHide);
   }, [hub]);
-  if (!snapshot || snapshot.hub !== hub) return { people: [], away: undefined };
-  const { self, participants, away } = snapshot.data;
+  const setShared = useCallback(
+    (shared: boolean) => setSnapshot((s) => s && { ...s, data: { ...s.data, shared } }),
+    [],
+  );
+  if (!snapshot || snapshot.hub !== hub) return { people: [], away: undefined, shared: false, setShared };
+  const { self, participants, away, shared } = snapshot.data;
   return {
     people: buildPresence(self.actor, flow, participants),
     away: snapshot.flow === flow ? away : undefined,
+    shared: snapshot.flow === flow && !!shared,
+    setShared,
   };
 }

@@ -2295,7 +2295,7 @@ void Run::advance_states() {
     if (changed) solver_->restart();
     const double t = ctx_.t;
     x0 = x1;
-    if (crossings_ && continuous_blocks_) end_holds = end_crossings_hold(t, x0);
+    if (!whole_steps_ && crossings_ && continuous_blocks_) end_holds = end_crossings_hold(t, x0);
     if (!logged_.empty()) {  // for the logging between the step's ends (log_between) alone
       f0 = derivatives(t, x0);
       put_states(x0);
@@ -2311,7 +2311,7 @@ void Run::advance_states() {
   // step there, located by bisection.
   auto& events = step_events_;  // (continuous_ index, its event) at the step's end
   events.clear();
-  if (crossings_ && continuous_blocks_) {
+  if (!whole_steps_ && crossings_ && continuous_blocks_) {
     // Watching changes nothing the run computes: a story's outputs (no pass outside it gives them again) are
     // put back after.
     std::vector<std::pair<Node*, toolkit::Values>> kept;

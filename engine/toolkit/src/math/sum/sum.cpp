@@ -26,6 +26,17 @@ void add_sum(Registry& registry) {
       },
       "Adds its inputs, each with its sign: + or −.", {.compact = true, .glyph = "plus", .icon = plus_icon()});
   sum.def.ports_from = "signs";
+  sum.code = [](Code& c) {
+    const auto text = c.config().find("signs");
+    const auto signs = parse_signs(text == c.config().end() ? "" : text->second);
+    std::string y;
+    for (std::size_t i = 0; i < signs.size(); ++i) {
+      const std::string term = c.in(std::string(1, static_cast<char>('a' + i)));
+      if (i == 0) y = (signs[i] < 0 ? "-" : "") + term;
+      else y += (signs[i] < 0 ? " - " : " + ") + term;
+    }
+    c.out("y", y);
+  };
   add_pointwise(registry, std::move(sum));
 }
 

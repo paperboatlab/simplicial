@@ -17,6 +17,7 @@ add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
   src/sample.cpp
   src/system.cpp
   src/flow_file.cpp
+  src/codegen.cpp
   src/page.cpp
 )
 add_library(paperboat::run ALIAS paperboat_run)
@@ -58,6 +59,7 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/web/page_state.cpp
   src/web/hub_routes.cpp
   src/web/live_flow.cpp
+  src/web/live_share.cpp
   src/web/package_routes.cpp
   src/web/pbr_routes.cpp
   src/web/station_routes.cpp
@@ -99,7 +101,7 @@ set_target_properties(paperboat_core PROPERTIES EXPORT_NAME core)
 target_link_libraries(paperboat_core
   PUBLIC paperboat::run paperboat::toolkit_host nlohmann_json::nlohmann_json
   PRIVATE ixwebsocket $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_pbr paperboat_trash paperboat_local
-          paperboat_warnings)
+          paperboat_shares paperboat_warnings)
 if(WIN32)
   target_link_libraries(paperboat_core PRIVATE ws2_32 iphlpapi)  # port checks in station_manager
 endif()
