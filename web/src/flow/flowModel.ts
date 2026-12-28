@@ -81,8 +81,16 @@ export type Wire = Edge<{ type: string; points?: WirePoint[] }, "wire">;
 
 export { inForm };
 
-/** A block's ports as they are now (a magic block's: its form's). */
-export const portsOf = (n: BlockNode) => inForm(n.data.def, n.data.params);
+/** A block's ports as they are now: a magic block's are its form's, and a text setting may give the outputs their
+ *  unit (BlockDef.unit_from). */
+export const portsOf = (n: BlockNode) => {
+  const def = inForm(n.data.def, n.data.params);
+  const from = n.data.def.unit_from; // a form has the block's own settings: inForm's type has no unit_from
+  if (!from) return def;
+  const given = n.data.params[from];
+  const unit = typeof given === "string" ? given : "";
+  return { ...def, outputs: def.outputs.map((p) => ({ ...p, unit })) };
+};
 
 export const portDef = (def: BlockDef | undefined, port: string | null | undefined, side: "inputs" | "outputs") =>
   def?.[side].find((p) => p.id === port);

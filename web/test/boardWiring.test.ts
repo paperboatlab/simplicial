@@ -142,6 +142,26 @@ test("a monitor's unit is its source's, but its own when it declares an output o
   assert.equal(sourcesOf(shown, [1, 2], [{ id: "x" }, { id: "v" }]).in.unit, "rad", "a vector's labels are its own");
 });
 
+test("a Slider's output carries the unit typed into it, so what reads it shows that unit", () => {
+  const slider: BlockDef = {
+    ...display,
+    type: "slider",
+    inputs: [],
+    params: [{ id: "unit", type: "text", default: "" }],
+    outputs: [{ id: "y", type: "signal" }],
+    unit_from: "unit",
+  };
+  const wires = [makeWire({ source: "speed", sourceHandle: "y", target: "shown", targetHandle: "in" }, "signal")];
+  const read = (unit: string) => {
+    const speed = makeNode(slider, "speed", 0, 0);
+    speed.data.params = { unit };
+    return monitorsOf([speed, makeNode(display, "shown", 100, 0)], wires);
+  };
+  assert.equal(read("rpm").shown.sources?.in.unit, "rpm");
+  assert.equal(read("").shown.sources?.in.unit, undefined);
+  assert.equal(sourcesOf(read("rpm").speed, 1).y?.unit, undefined, "a control has no input to name");
+});
+
 test("a saved flow's monitors are the blocks whose type is one, before its canvas exists", () => {
   const graph = {
     nodes: [
