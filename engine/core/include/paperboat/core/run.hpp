@@ -52,9 +52,15 @@ struct RunSettings {
   // between the step's ends); or, with `output_step` > 0, at its multiples only.
   int refine = 1;
   double output_step = 0.0;
+  // A board the flow runs on, with the settings for that (a flow's run.on and beside it). Read from a flow; nothing
+  // acts on them yet.
+  std::string on = {};          // "<package>/<target>" (toolkit/target.hpp); empty: this computer
+  std::string port = {};        // the board's serial port; empty: the board that is plugged in (Automatic)
+  bool stop_when_late = false;  // run.late "stop", else "count"
+  bool keep = false;            // keep the written program beside the flow
 };
 
-// `base` with a graph.run's `settings` on top (duration, dt, speed, solver, solver_options:
+// `base` with a graph.run's `settings` on top (duration, dt, speed, solver, solver_options, on, port, late, keep:
 // the ones given, over base's; never mode). Throws std::invalid_argument for a value out of range.
 RunSettings with_overrides(RunSettings base, const json& settings);
 // As hello.run announces them: mode, duration, dt, speed, solver, solver_options.

@@ -1187,6 +1187,7 @@ std::string catalog_message(const Catalog& catalog, int indent) {
       if (p.broadcast) port["broadcast"] = true;
       if (!p.if_param.empty()) port["if"] = p.if_param;
       if (p.matrix) port["matrix"] = true;
+      if (p.stand_in) port["stand_in"] = true;
       if (!p.components.empty()) {
         json components = json::array();
         for (const auto& component : p.components) {
@@ -1211,6 +1212,7 @@ std::string catalog_message(const Catalog& catalog, int indent) {
       else out.push_back({{"id", p.id}, {"type", p.type}, {"default", p.default_text}});
       if (!p.unit.empty()) out.back()["unit"] = p.unit;
       if (!p.if_param.empty()) out.back()["if"] = p.if_param;
+      if (!p.pins.empty()) out.back()["pins"] = p.pins;
     }
     return out;
   };

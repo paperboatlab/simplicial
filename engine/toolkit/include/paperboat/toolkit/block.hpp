@@ -61,6 +61,9 @@ struct PortDef {
   bool matrix = false;
   // The id of a boolean param (a switch): the port is there only while it is on. Empty: always.
   std::string if_param = {};
+  // A port that counts only in a simulation (a pin block's stand-in: the signal of a model in place of the pin), drawn
+  // dashed. On this computer it is a port like any other.
+  bool stand_in = false;
 };
 
 // Why a wire may not join output `from` to input `to`, if it may not.
@@ -101,6 +104,9 @@ struct ParamDef {
   std::string unit = {};                  // a number's unit ("N", "m", "rad"…), shown in the UI; "" none
   // The id of a boolean param (a switch): the UI shows this one only while it is on. Off, it keeps its value.
   std::string if_param = {};
+  // An enum whose choices are pins of a board: which of a target's lists holds them ("analog", "digital", "pwm" or
+  // "interrupt"), so that the UI can grey the ones the board doesn't have or can't give here. "": no pin.
+  std::string pins = {};
 
   bool is_number() const { return type == "number" || type == "boolean"; }
   // An enum's choice by name, or -1.

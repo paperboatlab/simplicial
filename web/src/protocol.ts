@@ -24,6 +24,8 @@ export type PortDef = {
   if?: string;
   /** A signal port that carries a matrix. It doesn't join a number's input. Absent: false. */
   matrix?: boolean;
+  /** An input of a block for hardware that only feeds its stand-in (what the block simulates when the flow runs on this computer). On a board it takes nothing, and blocks that only feed it are left out of the program. Absent: false. */
+  stand_in?: boolean;
 };
 
 /** A setting on a block, or a property of a station object. number and boolean reach the block as numbers (boolean: a checkbox, 1 or 0); text, key (a KeyboardEvent.code, picked by pressing it) and file (a path, relative to the descriptor) as text; enum (one of options, a dropdown) as its name (and to an expression, its index). */
@@ -54,6 +56,8 @@ export type ParamDef = {
   type: "enum";
   default: string;
   options: string[];
+  /** Its choices are pins of a board: the list of TargetDef.pins that holds them. Absent: no pin. */
+  pins?: "analog" | "digital" | "pwm" | "interrupt";
 };
 
 /** ink = --text, muted = --line-strong, signal = --signal (live state only). */
@@ -198,6 +202,49 @@ export type Connectors = Record<string, ConnectorDef>;
 
 /** What a sheet is (#9): a Signal flow (values flow one way), a Step flow (control passes along step wires), a State flow (transitions between states) or a Model flow (acausal physical connections). */
 export type FlowType = "signal" | "step" | "state" | "model";
+
+/** A board a flow can be built for, as a package declares it (targets/<name>.toml). */
+export type TargetDef = {
+  /** "<package>/<name>": run.on takes it. */
+  id: string;
+  /** What it is called (Arduino Uno R3). */
+  name: string;
+  /** In a few letters (Uno R3). */
+  short: string;
+  /** The USB ids of the board itself, "2341:0043". */
+  usb: string[];
+  /** Room for a program, bytes. */
+  flash: number;
+  /** Memory, bytes. */
+  ram: number;
+  /** The most signals a program sends back: what a Scope can show of it. */
+  signals: number;
+  /** The steps it can take, s. A step is a whole number of `unit`. */
+  step: {
+    min: number;
+    max: number;
+    unit: number;
+    /** The longest step of a run the station follows: a step has to be shorter. */
+    run_max: number;
+  };
+  /** What a pin setting may name: a setting's `pins` says which list. */
+  pins: {
+    analog: string[];
+    digital: string[];
+    pwm: string[];
+    interrupt: string[];
+    /** Pins that can't be had, whatever the lists say. */
+    taken: ({
+      pins: string[];
+      /** Why, in a few words, for the person. */
+      why: string;
+      /** Only that list loses them. Absent: every one. */
+      of?: "analog" | "digital" | "pwm" | "interrupt";
+      /** Only while the flow has a block of this type. Absent: always. */
+      by?: string;
+    })[];
+  };
+};
 
 export type BlockDef = {
   type: string;
@@ -591,6 +638,14 @@ export type RunSettings = {
   solver?: "rk4" | "rk45" | "rk2" | "euler" | "discrete" | "cvode" | "ida";
   /** The solvers this engine has (solve::names()), the default first. In hello.run only: the UI offers these and hides the rest. */
   solvers?: string[];
+  /** Where the flow runs: a target's id (catalog.targets). Absent: on this computer. */
+  on?: string;
+  /** The board's serial port (/dev/ttyACM0, COM3), with `on`. Absent: the board that is found by itself. */
+  port?: string;
+  /** On a board, what a step that starts late does: count, it is counted and the run goes on (the default); stop, the board stops. */
+  late?: "count" | "stop";
+  /** On a board, the program that is written is also kept beside the flow file. */
+  keep?: boolean;
   /** The run's solver options (#196); each left out keeps the station's. */
   solver_options?: {
     /** Relative tolerance (rk45, cvode, ida). */
@@ -919,6 +974,8 @@ export type ServerMsg =
     board?: BoardLayout;
     /** What the imported toolkits can analyse outside the flows (pb#370): offered on a subsystem or a selection. */
     analyses?: AnalysisDef[];
+    /** The boards a flow can be built for, from the packages this computer has: run.on takes one's id. */
+    targets?: TargetDef[];
   }
   | {
     type: "scene";
@@ -1284,6 +1341,50 @@ export type ServerMsg =
     size?: number;
     /** Why the page can't have the file, as a sentence about it ("it isn't in the station's folder"). */
     error?: string;
+  }
+  | {
+    type: "target.state";
+    /** The target's id. */
+    on: string;
+    /** ready: nothing under way. writing, building, sending: the program is on its way. running: the board runs it and the station follows, with run.started, signal and run.finished as for any run. */
+    state: "ready" | "writing" | "building" | "sending" | "running";
+    /** A board is plugged in: the port setting's, or one found by itself. */
+    plugged: boolean;
+    /** That board's port. */
+    port?: string;
+    /** This computer's serial ports, for the Port setting. */
+    ports?: {
+      port: string;
+      /** The board's name, or its chip's. */
+      name: string;
+      /** Found by itself: port can be left out. */
+      board: boolean;
+    }[];
+    /** When the station last left a program running alone on this board, Unix time, s. Absent: it has not, or has ended it since. */
+    uploaded?: number;
+    /** What the last program built takes, bytes (of TargetDef.flash and ram). */
+    size?: {
+      flash: number;
+      ram: number;
+    };
+    /** The longest step the board took since the target.state before, µs. */
+    step_us?: number;
+    /** The steps of this run that started late. */
+    late?: number;
+    /** The settings target.set changes while this program runs. Any other change takes another target.run or target.upload. */
+    live?: {
+      node: string;
+      setting: string;
+    }[];
+    /** Why what was asked wasn't done, or what was under way ended. Absent: nothing to say. */
+    refused?: {
+      /** block: a block can't run on a board; flow: the flow or its run settings can't: a loop, a vector, a rate, the solver, the step, too many signals; package: the target's package isn't here; tools: a tool of the package is missing; unplugged: no board is plugged in; busy: another program holds the port; rights: this account may not use the port; size: the program doesn't fit on the board; build: the build failed; the tool's lines are log messages; send: sending it failed; the tool's lines are log messages; stopped: the board stopped by itself: a step started late, with late "stop"; lost: the line to the board went (the cable out); host: a shared hub's board is its host's alone. */
+      why: "block" | "flow" | "package" | "tools" | "unplugged" | "busy" | "rights" | "size" | "build" | "send" | "stopped" | "lost" | "host";
+      /** One sentence for the person. */
+      text: string;
+      /** The block it is about, when it is one block's. */
+      node?: string;
+    };
   };
 
 /** Every message the UI sends. */
@@ -1429,4 +1530,46 @@ export type ClientMsg =
   }
   | {
     type: "engine.machine";
+  }
+  | {
+    type: "target.watch";
+    /** The target's id. Empty: the page shows no board. */
+    on: string;
+    /** As RunSettings.port. */
+    port?: string;
+  }
+  | {
+    type: "target.run";
+    /** As graph.run.flow_file. */
+    flow_file?: string;
+    graph: Graph;
+    station?: Station;
+    settings?: RunSettings;
+    /** As graph.run.variables. */
+    variables?: Variables;
+  }
+  | {
+    type: "target.upload";
+    /** As graph.run.flow_file. */
+    flow_file?: string;
+    graph: Graph;
+    station?: Station;
+    settings?: RunSettings;
+    /** As graph.run.variables. */
+    variables?: Variables;
+  }
+  | {
+    type: "target.end";
+    /** The target's id. */
+    on: string;
+    /** As RunSettings.port. */
+    port?: string;
+  }
+  | {
+    type: "target.set";
+    /** The block's id. */
+    node: string;
+    /** The setting's id. */
+    setting: string;
+    value: number;
   };

@@ -57,6 +57,10 @@
         "matrix": {
           "type": "boolean",
           "description": "A signal port that carries a matrix. It doesn't join a number's input. Absent: false."
+        },
+        "stand_in": {
+          "type": "boolean",
+          "description": "An input of a block for hardware that only feeds its stand-in (what the block simulates when the flow runs on this computer). On a board it takes nothing, and blocks that only feed it are left out of the program. Absent: false."
         }
       },
       "required": ["id", "type"],
@@ -151,6 +155,11 @@
               "items": {
                 "type": "string"
               }
+            },
+            "pins": {
+              "type": "string",
+              "enum": ["analog", "digital", "pwm", "interrupt"],
+              "description": "Its choices are pins of a board: the list of TargetDef.pins that holds them. Absent: no pin."
             }
           }
         }
@@ -580,6 +589,135 @@
     "FlowType": {
       "enum": ["signal", "step", "state", "model"],
       "description": "What a sheet is (#9): a Signal flow (values flow one way), a Step flow (control passes along step wires), a State flow (transitions between states) or a Model flow (acausal physical connections)."
+    },
+    "TargetDef": {
+      "description": "A board a flow can be built for, as a package declares it (targets/<name>.toml).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "\"<package>/<name>\": run.on takes it."
+        },
+        "name": {
+          "type": "string",
+          "description": "What it is called (Arduino Uno R3)."
+        },
+        "short": {
+          "type": "string",
+          "description": "In a few letters (Uno R3)."
+        },
+        "usb": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The USB ids of the board itself, \"2341:0043\"."
+        },
+        "flash": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Room for a program, bytes."
+        },
+        "ram": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Memory, bytes."
+        },
+        "signals": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The most signals a program sends back: what a Scope can show of it."
+        },
+        "step": {
+          "type": "object",
+          "description": "The steps it can take, s. A step is a whole number of `unit`.",
+          "properties": {
+            "min": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "max": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "unit": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "run_max": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The longest step of a run the station follows: a step has to be shorter."
+            }
+          },
+          "required": ["min", "max", "unit", "run_max"],
+          "additionalProperties": false
+        },
+        "pins": {
+          "type": "object",
+          "description": "What a pin setting may name: a setting's `pins` says which list.",
+          "properties": {
+            "analog": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "digital": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "pwm": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "interrupt": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "taken": {
+              "type": "array",
+              "description": "Pins that can't be had, whatever the lists say.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "pins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "why": {
+                    "type": "string",
+                    "description": "Why, in a few words, for the person."
+                  },
+                  "of": {
+                    "type": "string",
+                    "enum": ["analog", "digital", "pwm", "interrupt"],
+                    "description": "Only that list loses them. Absent: every one."
+                  },
+                  "by": {
+                    "type": "string",
+                    "description": "Only while the flow has a block of this type. Absent: always."
+                  }
+                },
+                "required": ["pins", "why"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["analog", "digital", "pwm", "interrupt", "taken"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "name", "short", "usb", "flash", "ram", "signals", "step", "pins"],
+      "additionalProperties": false
     },
     "BlockDef": {
       "type": "object",
@@ -1152,6 +1290,13 @@
           "description": "What the imported toolkits can analyse outside the flows (pb#370): offered on a subsystem or a selection.",
           "items": {
             "$ref": "#/$defs/AnalysisDef"
+          }
+        },
+        "targets": {
+          "type": "array",
+          "description": "The boards a flow can be built for, from the packages this computer has: run.on takes one's id.",
+          "items": {
+            "$ref": "#/$defs/TargetDef"
           }
         }
       },
@@ -1826,6 +1971,255 @@
       "required": ["type"],
       "additionalProperties": false
     },
+    "target.watch": {
+      "description": "The page shows a board: the station answers with target.state, and sends it again whenever that changes, until the next target.watch.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "target.watch"
+        },
+        "on": {
+          "type": "string",
+          "description": "The target's id. Empty: the page shows no board."
+        },
+        "port": {
+          "type": "string",
+          "description": "As RunSettings.port."
+        }
+      },
+      "required": ["type", "on"],
+      "additionalProperties": false
+    },
+    "target.run": {
+      "description": "Write the flow as a program for settings.on, build it, send it to the board and follow it there. Answered with target.state, whose `refused` says why it can't be done. run.cancel stops it at any point.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "target.run"
+        },
+        "flow_file": {
+          "type": "string",
+          "description": "As graph.run.flow_file."
+        },
+        "graph": {
+          "$ref": "#/$defs/Graph"
+        },
+        "station": {
+          "$ref": "#/$defs/Station"
+        },
+        "settings": {
+          "$ref": "#/$defs/RunSettings"
+        },
+        "variables": {
+          "$ref": "#/$defs/Variables",
+          "description": "As graph.run.variables."
+        }
+      },
+      "required": ["type", "graph"],
+      "additionalProperties": false
+    },
+    "target.upload": {
+      "description": "As target.run, but the board is then left to run the program by itself.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "target.upload"
+        },
+        "flow_file": {
+          "type": "string",
+          "description": "As graph.run.flow_file."
+        },
+        "graph": {
+          "$ref": "#/$defs/Graph"
+        },
+        "station": {
+          "$ref": "#/$defs/Station"
+        },
+        "settings": {
+          "$ref": "#/$defs/RunSettings"
+        },
+        "variables": {
+          "$ref": "#/$defs/Variables",
+          "description": "As graph.run.variables."
+        }
+      },
+      "required": ["type", "graph"],
+      "additionalProperties": false
+    },
+    "target.end": {
+      "description": "End the program a board runs by itself: its outputs go off.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "target.end"
+        },
+        "on": {
+          "type": "string",
+          "description": "The target's id."
+        },
+        "port": {
+          "type": "string",
+          "description": "As RunSettings.port."
+        }
+      },
+      "required": ["type", "on"],
+      "additionalProperties": false
+    },
+    "target.set": {
+      "description": "A number of a block changed while the board runs the flow: one of target.state's `live` settings.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "target.set"
+        },
+        "node": {
+          "type": "string",
+          "description": "The block's id."
+        },
+        "setting": {
+          "type": "string",
+          "description": "The setting's id."
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "required": ["type", "node", "setting", "value"],
+      "additionalProperties": false
+    },
+    "target.state": {
+      "description": "How a board stands: sent for target.watch, for target.run, target.upload and target.end, and again whenever it changes.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "target.state"
+        },
+        "on": {
+          "type": "string",
+          "description": "The target's id."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["ready", "writing", "building", "sending", "running"],
+          "description": "ready: nothing under way. writing, building, sending: the program is on its way. running: the board runs it and the station follows, with run.started, signal and run.finished as for any run."
+        },
+        "plugged": {
+          "type": "boolean",
+          "description": "A board is plugged in: the port setting's, or one found by itself."
+        },
+        "port": {
+          "type": "string",
+          "description": "That board's port."
+        },
+        "ports": {
+          "type": "array",
+          "description": "This computer's serial ports, for the Port setting.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "port": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "description": "The board's name, or its chip's."
+              },
+              "board": {
+                "type": "boolean",
+                "description": "Found by itself: port can be left out."
+              }
+            },
+            "required": ["port", "name", "board"],
+            "additionalProperties": false
+          }
+        },
+        "uploaded": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When the station last left a program running alone on this board, Unix time, s. Absent: it has not, or has ended it since."
+        },
+        "size": {
+          "type": "object",
+          "description": "What the last program built takes, bytes (of TargetDef.flash and ram).",
+          "properties": {
+            "flash": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ram": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["flash", "ram"],
+          "additionalProperties": false
+        },
+        "step_us": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The longest step the board took since the target.state before, µs."
+        },
+        "late": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The steps of this run that started late."
+        },
+        "live": {
+          "type": "array",
+          "description": "The settings target.set changes while this program runs. Any other change takes another target.run or target.upload.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "node": {
+                "type": "string"
+              },
+              "setting": {
+                "type": "string"
+              }
+            },
+            "required": ["node", "setting"],
+            "additionalProperties": false
+          }
+        },
+        "refused": {
+          "type": "object",
+          "description": "Why what was asked wasn't done, or what was under way ended. Absent: nothing to say.",
+          "properties": {
+            "why": {
+              "type": "string",
+              "enum": [
+                "block",
+                "flow",
+                "package",
+                "tools",
+                "unplugged",
+                "busy",
+                "rights",
+                "size",
+                "build",
+                "send",
+                "stopped",
+                "lost",
+                "host"
+              ],
+              "description": "block: a block can't run on a board; flow: the flow or its run settings can't: a loop, a vector, a rate, the solver, the step, too many signals; package: the target's package isn't here; tools: a tool of the package is missing; unplugged: no board is plugged in; busy: another program holds the port; rights: this account may not use the port; size: the program doesn't fit on the board; build: the build failed; the tool's lines are log messages; send: sending it failed; the tool's lines are log messages; stopped: the board stopped by itself: a step started late, with late \"stop\"; lost: the line to the board went (the cable out); host: a shared hub's board is its host's alone."
+            },
+            "text": {
+              "type": "string",
+              "description": "One sentence for the person."
+            },
+            "node": {
+              "type": "string",
+              "description": "The block it is about, when it is one block's."
+            }
+          },
+          "required": ["why", "text"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["type", "on", "state", "plugged"],
+      "additionalProperties": false
+    },
     "run.seeds": {
       "description": "When a run starts (simplicial#465): the seed each random block draws from, the one it was given or, given 0, the one it drew, so a results file keeps it ([[seed]]) and the run again with that seed draws the same numbers. Sent only when the flow has one. The page needs nothing of it.",
       "type": "object",
@@ -2157,11 +2551,24 @@
             "tune.measuring",
             "tune.measured",
             "engine.event",
-            "file"
+            "file",
+            "target.state"
           ]
         }
       },
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "target.state"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/target.state"
+          }
+        },
         {
           "if": {
             "properties": {
@@ -2599,11 +3006,76 @@
             "tune.measure",
             "tune.stop",
             "workspace",
-            "engine.machine"
+            "engine.machine",
+            "target.watch",
+            "target.run",
+            "target.upload",
+            "target.end",
+            "target.set"
           ]
         }
       },
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "target.watch"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/target.watch"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "target.run"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/target.run"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "target.upload"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/target.upload"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "target.end"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/target.end"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "target.set"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/target.set"
+          }
+        },
         {
           "if": {
             "properties": {
@@ -3448,6 +3920,23 @@
             "type": "string"
           },
           "description": "The solvers this engine has (solve::names()), the default first. In hello.run only: the UI offers these and hides the rest."
+        },
+        "on": {
+          "type": "string",
+          "description": "Where the flow runs: a target's id (catalog.targets). Absent: on this computer."
+        },
+        "port": {
+          "type": "string",
+          "description": "The board's serial port (/dev/ttyACM0, COM3), with `on`. Absent: the board that is found by itself."
+        },
+        "late": {
+          "type": "string",
+          "enum": ["count", "stop"],
+          "description": "On a board, what a step that starts late does: count, it is counted and the run goes on (the default); stop, the board stops."
+        },
+        "keep": {
+          "type": "boolean",
+          "description": "On a board, the program that is written is also kept beside the flow file."
         },
         "solver_options": {
           "type": "object",

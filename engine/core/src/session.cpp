@@ -33,6 +33,8 @@
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/output.hpp>
 #include <paperboat/toolkit/platform.hpp>
+#include <paperboat/toolkit/plugin.hpp>
+#include <paperboat/toolkit/target.hpp>
 #include <paperboat/toolkit/variables.hpp>
 #include <paperboat/toolkit/wasm_plugin.hpp>
 
@@ -598,6 +600,19 @@ struct Session::State {
         told.push_back(std::move(t));
     return told;
   }
+  // The targets a flow can be built for: those of the packages the station's computer has
+  json current_targets() {
+    std::vector<std::filesystem::path> folders = toolkit::plugin_dirs();
+    folders.push_back(toolkit::toolkits_dir(repo_root()));
+    std::vector<std::string> broken;
+    const auto targets = toolkit::installed_targets(folders, &broken);
+    for (const auto& why : broken) log("warn", why);
+    json all = json::array();
+    auto named = guests_toolkits();
+    for (const auto& t : targets)
+      if (!shared_station() || named(t.id.substr(0, t.id.find('/')))) all.push_back(toolkit::target_json(t));
+    return all;
+  }
   void emit_toolkits(std::string_view busy_name = {}, std::string_view busy_state = {}, bool fetch_versions = false) {
     emit({{"type", "toolkits.status"}, {"toolkits", current_toolkits(busy_name, busy_state, fetch_versions)}});
   }
@@ -638,7 +653,9 @@ Session::Session(std::unique_ptr<Page> page, Send send, Remote remote, Live live
     hello["person"] = s.member.runs->join(s.member.connection, s.member.person,
                                           [&s](SharedRuns::Outgoing out) { return s.post(std::move(out)); });
   s.emit(hello);
-  s.emit(parts.catalog);
+  json catalog = parts.catalog;
+  if (json targets = s.current_targets(); !targets.empty()) catalog["targets"] = std::move(targets);
+  s.emit(catalog);
   try {
     s.show(s.station, s.variables, !s.variables.empty());  // checked at load: the starters resolve against the defaults
   } catch (const std::exception& err) {
