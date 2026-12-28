@@ -14,6 +14,7 @@ import {
   ENGINE,
   STATION,
   browser,
+  endsWithUs,
   exited,
   missing,
   port,
@@ -126,11 +127,13 @@ esac
     base = `/h/${HUB.id}`;
   /** `paperboat share` of the hub, once it takes people in. */
   async function share(...flags: string[]) {
-    const child = spawn(process.execPath, [path.join(source(), "apps/share/src/main.ts"), root, ...flags], {
-      cwd: tmp,
-      env: { ...env, PAPERBOAT_SHARE_PORT: String(shareAt) },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const child = endsWithUs(
+      spawn(process.execPath, [path.join(source(), "apps/share/src/main.ts"), root, ...flags], {
+        cwd: tmp,
+        env: { ...env, PAPERBOAT_SHARE_PORT: String(shareAt) },
+        stdio: ["ignore", "pipe", "pipe"],
+      }),
+    );
     kids.push(child);
     let said = "";
     for (const out of [child.stdout, child.stderr]) out.on("data", (d) => (said += d));
