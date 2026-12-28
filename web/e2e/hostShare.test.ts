@@ -508,8 +508,8 @@ test("a share that ends over changes it had written already finds nothing to cla
   const { end, host, ada } = await together(w);
   const release = await holding(host, () => true, true);
   await addBlock(host); // written, and the answer lost
-  await drop(host, "c"); // never sent
   await waitFor("the new block in the file", () => w.disk().flow.nodes.length === 5);
+  await drop(host, "c"); // never sent
   await setValue(ada, "b", "202");
   await inFile(() => w.values(), { a: 1, b: 202, c: 3 });
   await end("SIGTERM");
