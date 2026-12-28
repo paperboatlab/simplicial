@@ -168,6 +168,28 @@ void add_pid(Registry& registry) {
       "external_gains adds inputs for kp, ki and kd.");
   for (const char* gain : {"kp", "ki", "kd"}) pid.def.inputs.push_back({.id = gain, .if_param = "external_gains"});
   pid.def.elementwise = true;  // a vector error: one controller per element, run as lanes
+  // simplicial::Pid (simplicial_math.h) is the class above, in the program's numbers
+  pid.code = [](Code& c) {
+    static constexpr const char* kWindup[] = {"simplicial::NO_WINDUP", "simplicial::CLAMP", "simplicial::BACK_CALC"};
+    const Values& p = c.params();
+    const bool external = get_or(p, "external_gains") != 0;
+    if (external && c.wired("kd") && get_or(p, "n") <= 0)
+      throw std::invalid_argument("kd by wire needs a derivative filter: set n above 0");
+    const auto gain = [&](const std::string& id) { return external && c.wired(id) ? c.in(id) : c.value(id); };
+    const std::string law =
+        c.object("simplicial::Pid", literal(get_or(p, "n")) + ", " + literal(get_or(p, "u_min")) + ", " +
+                                        literal(get_or(p, "u_max")) + ", " + kWindup[c.choice("anti_windup")] + ", " +
+                                        literal(get_or(p, "kt", 1.0)));
+    const std::string e = c.in("e"), kp = gain("kp"), ki = gain("ki"), kd = gain("kd");
+    if (c.states() == 0) {  // kd with no filter: it samples, as above
+      const std::string when = c.sampling();
+      c.out("u", law + ".step(" + (when.empty() ? "" : when + ", ") + e + ", " + kp + ", " + ki + ", " + kd + ", DT)");
+      return;
+    }
+    const std::string x = "&" + c.state(0);
+    c.out("u", law + ".out(" + e + ", " + x + ", " + kp + ", " + kd + ")");
+    c.after(law + ".rates(" + e + ", " + x + ", " + kp + ", " + ki + ", " + kd + ", &" + c.derivative(0) + ");");
+  };
   apply_compact_view(pid);
   registry.add(std::move(pid));
 }

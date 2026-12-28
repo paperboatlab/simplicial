@@ -1,0 +1,111 @@
+// What a program Simplicial writes from a flow calls: its blocks' math and the solvers with fixed steps, on float,
+// C++11 and no standard library. Nothing here knows a board. Each works as its block in Simplicial does, so that the
+// program gives what the simulation gives.
+#pragma once
+
+#include <math.h>
+#include <stdint.h>
+
+namespace simplicial {
+
+inline float smaller(float a, float b) { return b < a ? b : a; }
+inline float larger(float a, float b) { return a < b ? b : a; }
+inline float limit(float x, float lo, float hi) { return smaller(larger(x, lo), hi); }
+inline float sign(float x) { return x > 0.0f ? 1.0f : x < 0.0f ? -1.0f : 0.0f; }
+inline float frac(float x) { return x - floorf(x); }
+
+enum Windup { NO_WINDUP, CLAMP, BACK_CALC };
+
+// The PID block. n: the derivative filter's bandwidth (0: none). lo < hi: the output's limits.
+class Pid {
+ public:
+  Pid(float n, float lo, float hi, Windup windup, float kt) : n_(n), lo_(lo), hi_(hi), kt_(kt), windup_(windup) {}
+
+  // Integrated by the solver: x[0] is the integral of ki e, x[1] the derivative filter's state.
+  float out(float e, float* x, float kp, float kd) {
+    if (!started_) x[1] = e;  // no derivative kick at the start
+    started_ = true;
+    return limited(raw(e, x, kp, kd));
+  }
+  void rates(float e, const float* x, float kp, float ki, float kd, float* dx) const {
+    const float wanted = raw(e, x, kp, kd);
+    dx[0] = rate(ki * e, wanted, limited(wanted));
+    dx[1] = n_ > 0.0f ? n_ * (e - x[1]) : 0.0f;
+  }
+
+  // kd with no filter has no continuous form: it samples, and holds its output until the next sample.
+  float step(float e, float kp, float ki, float kd, float dt) {
+    if (started_) d_ = kd * (e - previous_) / dt;
+    started_ = true;
+    previous_ = e;
+    const float wanted = kp * e + i_ + d_, u = limited(wanted);
+    i_ += rate(ki * e, wanted, u) * dt;
+    return u;
+  }
+  float step(bool sample, float e, float kp, float ki, float kd, float dt) {
+    if (sample) u_ = step(e, kp, ki, kd, dt);
+    return u_;
+  }
+
+ private:
+  float raw(float e, const float* x, float kp, float kd) const {
+    return kp * e + x[0] + (n_ > 0.0f ? kd * n_ * (e - x[1]) : 0.0f);
+  }
+  float limited(float u) const { return lo_ >= hi_ ? u : u < lo_ ? lo_ : hi_ < u ? hi_ : u; }
+  // ki e, less what the anti-windup takes while the limits hold u at other than wanted.
+  float rate(float ki_e, float wanted, float u) const {
+    if (u == wanted) return ki_e;
+    if (windup_ == CLAMP && (wanted - u) * ki_e > 0.0f) return 0.0f;  // e drives it further in
+    return windup_ == BACK_CALC ? ki_e + kt_ * (u - wanted) : ki_e;
+  }
+
+  float n_, lo_, hi_, kt_;
+  Windup windup_;
+  bool started_ = false;
+  float i_ = 0.0f, d_ = 0.0f, previous_ = 0.0f, u_ = 0.0f;
+};
+
+// The blocks of a program that integrates: x is what they keep, dx gets how fast it moves. `sample` is true once a
+// step, where it starts, and false where the solver asks in between; `seconds` is the step's time all through it.
+typedef void (*Blocks)(float seconds, float* x, float* dx, bool sample);
+
+// The solvers, over one step of dt in `sub_steps` parts, as Simplicial's of the same name.
+template <int N>
+void euler(Blocks blocks, float seconds, float dt, float* x, int sub_steps = 1) {
+  const float h = dt / static_cast<float>(sub_steps);
+  float k1[N];
+  for (int j = 0; j < sub_steps; ++j) {
+    blocks(seconds, x, k1, j == 0);
+    for (int i = 0; i < N; ++i) x[i] += h * k1[i];
+  }
+}
+
+template <int N>
+void rk2(Blocks blocks, float seconds, float dt, float* x, int sub_steps = 1) {
+  const float h = dt / static_cast<float>(sub_steps);
+  float k1[N], k2[N], at[N];
+  for (int j = 0; j < sub_steps; ++j) {
+    blocks(seconds, x, k1, j == 0);
+    for (int i = 0; i < N; ++i) at[i] = x[i] + h * k1[i];
+    blocks(seconds, at, k2, false);
+    for (int i = 0; i < N; ++i) x[i] += h / 2 * (k1[i] + k2[i]);
+  }
+}
+
+template <int N>
+void rk4(Blocks blocks, float seconds, float dt, float* x, int sub_steps = 1) {
+  const float h = dt / static_cast<float>(sub_steps);
+  float k1[N], k2[N], k3[N], k4[N], at[N];
+  for (int j = 0; j < sub_steps; ++j) {
+    blocks(seconds, x, k1, j == 0);
+    for (int i = 0; i < N; ++i) at[i] = x[i] + h / 2 * k1[i];
+    blocks(seconds, at, k2, false);
+    for (int i = 0; i < N; ++i) at[i] = x[i] + h / 2 * k2[i];
+    blocks(seconds, at, k3, false);
+    for (int i = 0; i < N; ++i) at[i] = x[i] + h * k3[i];
+    blocks(seconds, at, k4, false);
+    for (int i = 0; i < N; ++i) x[i] += h / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+  }
+}
+
+}  // namespace simplicial

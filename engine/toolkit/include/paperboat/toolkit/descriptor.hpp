@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "paperboat/toolkit/block.hpp"
@@ -33,6 +34,9 @@ struct CatalogEntry {
   // one of the two (make() on a step template, make_step() on a signal one).
   // `text` holds text params ("key" params) by id; missing ones take their defaults.
   std::unique_ptr<Block> make(const Values& params = {}, const Config& text = {}) const;
+  // What make() gives its template for them: every number param (an enum as its place in its options) and the config
+  // with every text param. Throws std::invalid_argument for an enum that is none of its options.
+  std::pair<Values, Config> settings(const Values& params = {}, const Config& text = {}) const;
   std::unique_ptr<Step> make_step(const Values& params = {}, const Config& text = {}) const;
 };
 

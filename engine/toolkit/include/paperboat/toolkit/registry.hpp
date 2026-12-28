@@ -12,6 +12,7 @@
 
 #include "paperboat/toolkit/analysis.hpp"
 #include "paperboat/toolkit/block.hpp"
+#include "paperboat/toolkit/code.hpp"
 #include "paperboat/toolkit/model.hpp"
 #include "paperboat/toolkit/station.hpp"
 
@@ -35,6 +36,8 @@ struct Template {
   // a Step flow's path (one with step ports).
   std::function<std::unique_ptr<Block>(const Values& params, const Config& config)> make;
   std::function<std::unique_ptr<Step>(const Values& params, const Config& config)> make_step;
+  // Its C++, for a flow written as a program (code.hpp). None: the block is not in programs.
+  std::function<void(Code& code)> code;
 };
 
 // A station template: a reusable station object type, such as "opencv/image".

@@ -1,0 +1,389 @@
+#include "paperboat/core/codegen.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <optional>
+#include <set>
+#include <stop_token>
+
+#include "paperboat/core/executor.hpp"
+#include "paperboat/core/graph.hpp"
+#include "paperboat/toolkit/code.hpp"
+#include "paperboat/toolkit/descriptor.hpp"
+#include "paperboat/toolkit/number.hpp"
+
+namespace paperboat::core {
+namespace {
+
+// Names the program gives no block: C++'s words, what the program itself and the board's library are called, and
+// what Arduino, avr-libc and math.h define, where a macro would be replaced and a second global would not build.
+// A name without a small letter (PI, SREG, PORTB) is put in small letters instead, as those are macros.
+constexpr std::string_view kTaken =
+    // C++
+    "alignas alignof and and_eq asm auto bitand bitor bool break case catch char class co_await co_return co_yield "
+    "compl concept const consteval constexpr constinit const_cast continue decltype default delete do double "
+    "dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable namespace "
+    "new noexcept not not_eq nullptr operator or or_eq private protected public register reinterpret_cast requires "
+    "return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true "
+    "try typedef typeid typename typeof union unsigned using virtual void volatile while xor xor_eq "
+    // the program and the board's library
+    "setup loop step blocks timer computer stopAll seconds sample state x dx main simplicial analogIn digitalIn "
+    "digitalOut pwmOut inputPin outputPin pwmPin Encoder Servo Distance "
+    // Arduino
+    "abs constrain round radians degrees sq bit bitRead bitSet bitClear bitToggle bitWrite word byte boolean lowByte "
+    "highByte interrupts noInterrupts clockCyclesPerMicrosecond clockCyclesToMicroseconds microsecondsToClockCycles "
+    "digitalPinToPort digitalPinToBitMask digitalPinToTimer digitalPinToInterrupt analogPinToChannel "
+    "portOutputRegister portInputRegister portModeRegister cli sei pinMode digitalWrite digitalRead analogRead "
+    "analogWrite analogReference millis micros delay delayMicroseconds pulseIn pulseInLong shiftOut shiftIn "
+    "attachInterrupt detachInterrupt tone noTone random randomSeed map makeWord init initVariant yield Serial String "
+    // math.h, stdlib.h, string.h
+    "acos asin atan atan2 cbrt ceil copysign cos cosh drem erf erfc exp exp10 exp2 expm1 fabs fdim finite floor fma "
+    "fmax fmin fmod frexp gamma hypot ilogb isfinite isinf isnan j0 j1 jn ldexp lgamma llrint llround log log10 log1p "
+    "log2 logb lrint lround modf nan nearbyint nextafter nexttoward pow pow10 remainder remquo rint roundeven scalb "
+    "scalbln scalbn signbit signgam significand sin sincos sinh sqrt tan tanh tgamma trunc y0 y1 yn "
+    "acosf asinf atanf atan2f ceilf cosf expf fabsf floorf fmodf powf sinf sqrtf tanf "
+    "atof atoi atol calloc exit free index labs malloc memcpy memset qsort rand realloc rindex srand strcat strcmp "
+    "strcpy strlen strncpy strtod strtol time";
+
+class Names {
+ public:
+  Names() {
+    for (std::size_t from = 0; from < kTaken.size();) {
+      const std::size_t to = std::min(kTaken.find(' ', from), kTaken.size());
+      taken_.emplace(kTaken.substr(from, to - from));
+      from = to + 1;
+    }
+  }
+  // `wanted`, or when something has it already, `wanted_2`, `wanted_3`…
+  std::string take(const std::string& wanted) {
+    std::string name = wanted;
+    for (int i = 2; !taken_.insert(name).second; ++i) name = wanted + "_" + toolkit::integer_text(i);
+    return name;
+  }
+  // A C++ name for a block or a port of the flow's: letters, digits and _ of its name, else "block".
+  std::string of(std::string_view id) const {
+    std::string out;
+    bool small = false;
+    for (const char c : id) {
+      const bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+      small = small || (c >= 'a' && c <= 'z');
+      if (letter || (c >= '0' && c <= '9')) out += c;
+      else if (!out.empty() && out.back() != '_') out += '_';  // never two: "__" is the compiler's
+    }
+    while (!out.empty() && out.back() == '_') out.pop_back();
+    if (out.empty()) return "block";
+    if (out.front() >= '0' && out.front() <= '9') out = "b_" + out;
+    if (!small)
+      for (char& c : out)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    // stdint.h's names end in _t; DT, PROGRAM and the rest of the program's capitals can't come out of the above
+    if (taken_initially(out) || out.ends_with("_t")) out += "_block";
+    return out;
+  }
+
+ private:
+  static bool taken_initially(std::string_view name) {
+    const std::string word = " " + std::string(name) + " ";
+    return (" " + std::string(kTaken) + " ").find(word) != std::string::npos;
+  }
+  std::set<std::string, std::less<>> taken_;
+};
+
+// Text of the flow's for a // comment: nothing that ends the line, joins the next one to it (\, or ??/ in C++11), or
+// turns the direction the line is shown in.
+std::string comment_text(std::string_view text) {
+  std::string out;
+  for (std::size_t i = 0; i < text.size();) {
+    const auto c = static_cast<unsigned char>(text[i]);
+    const std::size_t bytes = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+    const std::string_view one = text.substr(i, bytes);
+    i += bytes;
+    if (bytes == 1) out += c < 0x20 || c == 0x7F || c == '\\' || c == '?' ? ' ' : static_cast<char>(c);
+    else if (!one.starts_with("\xC2") && !one.starts_with("\xE2\x80") && !one.starts_with("\xE2\x81") &&
+             one != "\xEF\xBB\xBF")  // C1 controls, U+2000…U+207F (separators, direction marks), the byte order mark
+      out += one;
+  }
+  return out;
+}
+
+// What the blocks write, in the program's parts.
+struct Parts {
+  std::vector<std::string> values, objects, lines, after;
+  std::vector<std::pair<std::string, std::string>> settings;  // VALUES[i]: (node, setting)
+  std::vector<std::string> value_names;
+  std::size_t states = 0;
+  bool reads_seconds = false, reads_sample = false;
+};
+
+// A run's graph, with each output's name and what feeds each input.
+struct Flow {
+  const Graph& g;
+  std::map<PortRef, std::string> names;  // of the program's blocks' outputs
+
+  static bool out_of_run(const Node& n) { return n.commented && n.comment_mode == "out"; }
+  static bool passes(const Node& n) { return n.commented && n.comment_mode == "through"; }
+
+  // The output whose value the input `to` reads: through bypassed blocks, none from a block commented out.
+  std::optional<PortRef> source(const PortRef& to) const {
+    const auto wire = g.wires.find(to);
+    if (wire == g.wires.end()) return std::nullopt;
+    const Node& from = g.nodes.at(wire->second.first);
+    if (out_of_run(from)) return std::nullopt;
+    if (!passes(from)) return wire->second;
+    // as Run::give_outputs: the input of the same name, "in" for "out", or the only one for the only one
+    const auto has = [&](std::string_view port) {
+      return std::ranges::find(from.def.inputs, port, &toolkit::PortDef::id) != from.def.inputs.end();
+    };
+    const std::string& port = wire->second.second;
+    if (has(port)) return source({from.id, port});
+    if (port == "out" && has("in")) return source({from.id, "in"});
+    if (from.def.inputs.size() == 1 && from.def.outputs.size() == 1)
+      return source({from.id, from.def.inputs.front().id});
+    return std::nullopt;
+  }
+};
+
+class BlockCode final : public toolkit::Code {
+ public:
+  // `integrates`: the program has a solver, so a line may be asked in between two steps.
+  BlockCode(const Node& node, const Flow& flow, Names& names, Parts& parts, bool integrates)
+      : node_(node), flow_(flow), names_(names), parts_(parts), integrates_(integrates), first_state_(parts.states) {
+    std::tie(params_, config_) = node.entry->settings(node.params, node.text);
+    states_ = node.block->states();
+    parts_.states += states_;
+  }
+
+  const toolkit::Values& params() const override { return params_; }
+  const toolkit::Config& config() const override { return config_; }
+  std::size_t states() const override { return states_; }
+
+  std::string in(std::string_view port) const override {
+    const auto from = flow_.source({node_.id, std::string(port)});
+    return from ? flow_.names.at(*from) : "0.0f";
+  }
+  bool wired(std::string_view port) const override { return flow_.source({node_.id, std::string(port)}).has_value(); }
+
+  std::string value(std::string_view param) override {
+    const std::string setting(param);
+    auto& name = values_[setting];
+    if (name.empty()) {
+      name = names_.take(base() + "_" + names_.of(param));
+      declare(name, setting, "");
+    }
+    return name;
+  }
+  void value_out(std::string_view port, std::string_view param) override {
+    declare(flow_.names.at({node_.id, std::string(port)}), std::string(param), comment());
+  }
+  std::size_t choice(std::string_view param) const override {
+    const auto def = std::ranges::find(node_.def.params, param, &toolkit::ParamDef::id);
+    const double at = toolkit::get_or(params_, param, -1);
+    if (def == node_.def.params.end() || !(at >= 0 && at < static_cast<double>(def->options.size())))
+      throw std::invalid_argument(std::string(param) + " is none of its choices");
+    return static_cast<std::size_t>(at);
+  }
+
+  void out(std::string_view port, const std::string& expression) override {
+    const std::string& name = flow_.names.at({node_.id, std::string(port)});
+    parts_.lines.push_back("  const float " + name + " = " + expression + ";" + comment());
+  }
+  std::string object(std::string_view type, const std::string& arguments) override {
+    std::string name = names_.take(base() + "_state");
+    parts_.objects.push_back("static " + std::string(type) + " " + name + "(" + arguments + ");");
+    return name;
+  }
+  std::string state(std::size_t i) const override { return "x[" + toolkit::integer_text(first_state_ + i) + "]"; }
+  std::string derivative(std::size_t i) const override { return "dx[" + toolkit::integer_text(first_state_ + i) + "]"; }
+  void after(const std::string& line) override { parts_.after.push_back("  " + line); }
+  std::string step_time() override {
+    parts_.reads_seconds = true;
+    return "seconds";
+  }
+  std::string sampling() override {
+    if (!integrates_) return {};
+    parts_.reads_sample = true;
+    return "sample";
+  }
+
+ private:
+  std::string base() const { return names_.of(node_.id); }
+  // "  // <the block's name>" where the program's name for it isn't its own with _ for the punctuation
+  std::string comment() const {
+    const auto port = node_.def.outputs.empty() ? std::string() : node_.def.outputs.front().id;
+    const auto name = flow_.names.find({node_.id, port});
+    std::string plain = node_.id;
+    std::ranges::replace(plain, '-', '_');
+    return name == flow_.names.end() || name->second == plain ? std::string() : "  // " + comment_text(node_.id);
+  }
+  void declare(const std::string& name, const std::string& setting, const std::string& comment) {
+    parts_.values.push_back("static float " + name + " = " + toolkit::literal(toolkit::get_or(params_, setting)) + ";" +
+                            comment);
+    parts_.settings.emplace_back(node_.id, setting);
+    parts_.value_names.push_back(name);
+  }
+
+  const Node& node_;
+  const Flow& flow_;
+  Names& names_;
+  Parts& parts_;
+  bool integrates_;
+  toolkit::Values params_;
+  toolkit::Config config_;
+  std::size_t states_ = 0, first_state_ = 0;
+  std::map<std::string, std::string> values_;
+};
+
+std::string joined(const std::vector<std::string>& lines) {
+  std::string out;
+  for (const auto& line : lines) out += line + "\n";
+  return out;
+}
+
+// FNV-1a, 32 bits.
+std::uint32_t hash(std::string_view text) {
+  std::uint32_t h = 2166136261U;
+  for (const char c : text) h = (h ^ static_cast<unsigned char>(c)) * 16777619U;
+  return h;
+}
+
+}  // namespace
+
+Program write_program(const Station& spec, const json& graph, const RunSettings& settings, const json& station,
+                      const json& variables, std::string_view name) {
+  if (settings.mode != RunSettings::Mode::Clock) throw ProgramError("", "a program runs on the clock");
+
+  // the flow as a run has it: variables resolved, blocks made, in order, and what it refuses
+  std::string said, about;
+  const Emit emit = [&](const json& m) {
+    if (said.empty() && m.value("type", "") == "log" && m.value("level", "") == "error") {
+      said = m.value("text", "");
+      about = m.value("node", "");
+    }
+  };
+  const std::stop_source stop;
+  Run run("program", spec, settings, emit, [] { return toolkit::KeySet{}; }, stop.get_token());
+  if (!run.start(graph, station, variables)) throw ProgramError(about, said);
+  const Graph& g = run.graph();
+
+  if (g.has_steps) throw ProgramError("", "a Step flow can't be a program yet");
+  if (!g.loops.empty()) {
+    const Loop& loop = g.loops.begin()->second;
+    std::string through;
+    for (const auto& id : loop.blocks) through += (through.empty() ? "" : ", ") + id;
+    throw ProgramError(loop.blocks.front(), "an algebraic loop (" + through + ") can't be in a program");
+  }
+
+  Flow flow{.g = g, .names = {}};
+  Names names;
+  std::vector<const Node*> blocks, monitors;
+  std::size_t states = 0;
+  for (const auto& id : g.order) {
+    const Node& n = g.nodes.at(id);
+    if (Flow::out_of_run(n) || Flow::passes(n)) continue;
+    const auto refuse = [&](const std::string& why) { throw ProgramError(id, id + ": " + why); };
+    if (n.object) refuse("acts on a station object, which is on this computer");
+    if (n.lanes) refuse("takes a vector, which a program can't yet");
+    if (n.rate_period > 0) refuse("has a sample time of its own: a program has one, the clock step");
+    if (!n.block) {
+      monitors.push_back(&n);  // what a Scope shows stays on the computer; its input goes out to it
+      continue;
+    }
+    if (!n.entry->from || !n.entry->from->code) refuse(n.def.label + " can't run on a board");
+    if (std::ranges::any_of(n.def.outputs, [](const toolkit::PortDef& p) { return p.type != "signal" || p.matrix; }))
+      refuse("gives what is no number, which a program can't yet");
+    for (const auto& port : n.def.outputs) {
+      const std::string base = names.of(id);
+      flow.names[{id, port.id}] = names.take(n.def.outputs.size() == 1 ? base : base + "_" + names.of(port.id));
+    }
+    states += n.block->states();
+    blocks.push_back(&n);
+  }
+  const std::string& solver = settings.solver;
+  if (states > 0 && solver != "euler" && solver != "rk2" && solver != "rk4")
+    throw ProgramError("", "a program needs a solver with fixed steps (Euler, RK2 or RK4): " + solver + " isn't one");
+
+  Parts parts;
+  for (const Node* n : blocks) {
+    try {
+      BlockCode code(*n, flow, names, parts, states > 0);
+      n->entry->from->code(code);
+    } catch (const std::exception& err) {
+      throw ProgramError(n->id, n->id + ": " + err.what());
+    }
+  }
+
+  std::vector<std::pair<std::string, std::string>> signals;
+  std::string shown;  // SIGNALS' comment
+  for (const Node* n : monitors)
+    for (const auto& port : n->def.inputs) {
+      const auto from = flow.source({n->id, port.id});
+      if (!from) continue;
+      const std::string& value = flow.names.at(*from);
+      const std::string index = toolkit::integer_text(signals.size());
+      parts.after.push_back(std::string(states > 0 ? "  if (sample) " : "  ") + "SIGNALS[" + index + "] = " + value +
+                            ";");
+      shown += (shown.empty() ? "" : ", ") + index + ": " + value;
+      signals.emplace_back(n->id, port.id);
+      parts.reads_sample = parts.reads_sample || states > 0;
+    }
+
+  const std::string dt = toolkit::literal(settings.dt);
+  std::string head = "// Made by Simplicial from " + (name.empty() ? std::string("a flow") : comment_text(name)) +
+                     ".\n"
+                     "#include \"simplicial.h\"       // the board's: timer and computer\n"
+                     "#include \"simplicial_math.h\"  // what the blocks call\n\n"
+                     "const float DT = " +
+                     dt + ";  // s, one step\n\n";
+  std::string values;
+  if (!parts.values.empty()) values = "// values you can change while it runs\n" + joined(parts.values) + "\n";
+
+  std::string body = joined(parts.objects);
+  if (states > 0) body += "static float state[" + toolkit::integer_text(states) + "];  // what the solver integrates\n";
+  if (!body.empty()) body += "\n";
+  if (!parts.settings.empty()) {
+    body += "static float* const VALUES[] = {";
+    for (std::size_t i = 0; i < parts.value_names.size(); ++i) body += (i ? ", &" : "&") + parts.value_names[i];
+    body += "};\n";
+  }
+  if (!signals.empty())
+    body += "static float SIGNALS[" + toolkit::integer_text(signals.size()) + "];  // " + shown + "\n";
+
+  const std::string seconds = parts.reads_seconds ? "float seconds" : "float";
+  std::string steps;
+  if (states > 0) {
+    // the solver asks this at its points: x for what is integrated there, dx for how fast it moves
+    steps += "static void blocks(" + seconds + ", float* x, float* dx, " +
+             (parts.reads_sample ? "bool sample" : "bool") + ") {\n" + joined(parts.lines) + joined(parts.after) +
+             "}\n\n";
+    const auto parts_of_step = settings.solver_options.sub_steps;
+    steps += "void step(float seconds) {\n  simplicial::" + solver + "<" + toolkit::integer_text(states) +
+             ">(blocks, seconds, DT, state" + (parts_of_step > 1 ? ", " + toolkit::integer_text(parts_of_step) : "") +
+             ");\n}\n\n";
+  } else {
+    steps += "void step(" + seconds + ") {\n" + joined(parts.lines) + joined(parts.after) + "}\n\n";
+  }
+
+  // the program's own number, which the board tells the computer: the same whatever its values are
+  std::string names_only;
+  for (const auto& value : parts.value_names) names_only += value + " ";
+  char program[24];
+  std::snprintf(program, sizeof program, "0x%08lxUL",
+                static_cast<unsigned long>(hash(head + names_only + body + steps)));
+  body += std::string("const uint32_t PROGRAM = ") + program + ";\n\n";
+
+  const auto list = [](const char* array, std::size_t n) {
+    return (n ? std::string(array) : std::string("nullptr")) + ", " + toolkit::integer_text(n);
+  };
+  const std::string frame = "void setup() {\n  computer.begin(PROGRAM, " + list("VALUES", parts.settings.size()) +
+                            ", " + list("SIGNALS", signals.size()) +
+                            ");\n  timer.every(DT);\n}\n\n"
+                            "void loop() {\n  if (timer.due()) step(timer.seconds());\n}\n";
+
+  return {.sketch = head + values + body + steps + frame,
+          .signals = std::move(signals),
+          .values = std::move(parts.settings)};
+}
+
+}  // namespace paperboat::core

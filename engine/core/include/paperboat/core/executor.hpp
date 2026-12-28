@@ -108,6 +108,10 @@ class Run {
   std::string end(const std::string& status);
   std::string end(const std::exception& error);
 
+  // For the tests of programs (codegen.hpp), before go(): no step ends early at a zero crossing, as no board's can,
+  // so that a simulation and a program differ by their numbers alone. Nothing sets it but a test.
+  void keep_whole_steps() { whole_steps_ = true; }
+
   // ---- For executors ----
   Graph& graph() { return g_; }
   const StationObjects& station() const { return objects_; }
@@ -369,6 +373,7 @@ class Run {
     return s != story_of_node_.end() && !s->second->active();
   }
   bool crossings_ = true;
+  bool whole_steps_ = false;  // keep_whole_steps()
   static constexpr std::size_t kNoModel = static_cast<std::size_t>(-1);
   std::vector<std::pair<std::size_t, std::size_t>> crossing_owner_;
   std::vector<double> rest_side_;  // the side each function was on before the last event left it at zero (0: none)
