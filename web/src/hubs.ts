@@ -3,6 +3,7 @@
 // `paperboat hub list --json` (Malachite's command: no Malachite, no hub); a workspace's tree and its .psf files from
 // /__paperboat/hub/files and /hub/file, by `hub=<id>` or `folder=<absolute path>` (engine/core/src/web/hub_routes.cpp). The
 // store every Paperboat app shares (recent.json, settings.json under $PAPERBOAT_HOME) is read and written there too.
+import { hubGoneWords } from "@paperboatlab/ui/gone-words";
 import {
   browserSettingsIO,
   serverFetch,
@@ -127,8 +128,35 @@ export const stem = (path: string) => path.slice(path.lastIndexOf("/") + 1).repl
 // Shared servers may be temporarily unreachable. Keep the kit's server ID guard, but
 // use a logical key so a network outage doesn't trigger the local port shutdown probe.
 export const PAGE_SERVER = GUEST ? `hub:${APP_BASE}` : "/";
-const served = (url: string, init?: RequestInit) =>
-  serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER);
+// Somebody the host takes out of the shared hub is told by Paperboat's answer to every request of theirs from then on:
+// 401, {gone: {by}} (paperboat-ui#822). A guest's page asks every second (presence.ts), so it hears at once; from then
+// on the window answers for the host's computer, which is asked nothing more.
+let takenBy: string | undefined;
+const waiting = new Set<(by: string) => void>();
+/** Who took this guest out of the hub, once somebody has. */
+export const takenOutBy = () => takenBy;
+/** Calls `on` with who took this guest out of the hub, once somebody has. */
+export function onTakenOut(on: (by: string) => void) {
+  if (takenBy !== undefined) on(takenBy);
+  waiting.add(on);
+  return () => void waiting.delete(on);
+}
+async function served(url: string, init?: RequestInit): Promise<Response> {
+  if (takenBy !== undefined) return new Response(hubGoneWords(takenBy).join(" "), { status: 401 });
+  const r = await serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER);
+  if (GUEST && r.status === 401 && takenBy === undefined) {
+    const body = (await r
+      .clone()
+      .json()
+      .catch(() => null)) as { gone?: { by?: unknown } } | null;
+    const by = body?.gone?.by;
+    if (typeof by === "string" && takenBy === undefined) {
+      takenBy = by;
+      for (const on of waiting) on(by);
+    }
+  }
+  return r;
+}
 
 /** Paperboat's results service, on the hub or folder that is open: every .pbr the page reads or writes. */
 export const resultsService = pbrClient({ base: "/__paperboat/pbr", fetch: (url, init) => served(String(url), init) });

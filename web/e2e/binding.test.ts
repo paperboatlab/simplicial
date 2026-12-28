@@ -102,6 +102,7 @@ test("Unbind keeps the variable's value and Show leads to it, on a block's card"
       const c = card(id);
       await mouse(c.plate, 2);
       await until(`${id}'s ${param}, bound`, c.name(param));
+      await settled(); // the canvas may still be gliding after Fit
       await mouse(c.name(param));
       await until(`what ${param} is bound to`, c.line);
       return c;

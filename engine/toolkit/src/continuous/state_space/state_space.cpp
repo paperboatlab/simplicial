@@ -10,7 +10,9 @@
 
 #include "common.hpp"
 #include "continuous/compact.hpp"
+#include "continuous/lti.hpp"
 #include "continuous/matrix.hpp"
+#include "paperboat/toolkit/code.hpp"
 #include "paperboat/toolkit/solve.hpp"
 #include "paperboat/toolkit/number.hpp"
 
@@ -129,6 +131,19 @@ void add_state_space(Registry& registry) {
   state_space.def.elementwise = false;
   state_space.def.feedthrough = true;
   state_space.def.gone_params = {"solver"};  // up to 0.15, a solver of its own
+  state_space.code = [](Code& c) {
+    if (c.choice("domain") != 0) throw std::invalid_argument("works in z, which a program can't yet");
+    const StateSpace model = parse_state_space(c.params(), c.config());
+    if (model.m != 1 || model.p != 1)
+      throw std::invalid_argument("takes more than one input or gives more than one output, which a program can't yet");
+    const Vector x0 = parse_initial_state(c.params(), c.config(), model.n);
+    std::vector<std::string> x;
+    for (std::size_t i = 0; i < model.n; ++i) {
+      x.push_back(c.state(i));
+      if (x0[i] != 0) c.state_starts(i, literal(x0[i]));
+    }
+    linear_code(c, model.A.values, model.B.values, model.C.values, model.D.values[0], x);
+  };
   apply_compact_view(state_space);
   registry.add(std::move(state_space));
 }
