@@ -199,7 +199,7 @@ if(NOT PAPERBOAT_CORE_ONLY)
   target_link_libraries(paperboat_toolkit_host
     PUBLIC paperboat::toolkit
     PRIVATE ${CMAKE_DL_LIBS}  # plugin.cpp's dlopen
-    PRIVATE $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_warnings)
+    PRIVATE $<BUILD_INTERFACE:tomlplusplus::tomlplusplus> paperboat_pbr paperboat_warnings)
   if(WIN32)
     target_link_libraries(paperboat_toolkit_host PRIVATE advapi32 user32)
   endif()

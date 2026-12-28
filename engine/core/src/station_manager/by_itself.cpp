@@ -13,7 +13,7 @@
 #include "common.hpp"
 
 #include "paperboat/core/workspace.hpp"
-#include "paperboat/toolkit/module_cache.hpp"  // sha256_hex
+#include "paperboat/pbr/pbr.hpp"  // sha256_hex
 
 #include <set>
 
@@ -167,7 +167,7 @@ class Inputs {
     std::ifstream in(at, std::ios::binary);
     if (!in) return false;
     const std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    files_[rel] = toolkit::sha256_hex(data);
+    files_[rel] = pbr::sha256_hex(data);
     return true;
   }
 

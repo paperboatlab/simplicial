@@ -1349,11 +1349,4 @@ json load_json(const std::filesystem::path& path) {
   return json::parse(in);
 }
 
-int port_arg(int argc, char** argv, int fallback) {
-  for (int i = 1; i + 1 < argc; ++i) {
-    if (std::string(argv[i]) == "--port") return std::stoi(argv[i + 1]);
-  }
-  return fallback;
-}
-
 }  // namespace paperboat::core

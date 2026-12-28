@@ -2,7 +2,7 @@
 
 #include "common.hpp"
 
-#include "paperboat/toolkit/module_cache.hpp"  // sha256_hex
+#include "paperboat/pbr/pbr.hpp"  // sha256_hex
 
 namespace paperboat::core {
 
@@ -46,7 +46,7 @@ bool as_unpacked(const fs::path& dir) {
     std::ifstream in(it->path(), std::ios::binary);
     if (!in) return false;
     const std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (files[rel] != toolkit::sha256_hex(data)) return false;
+    if (files[rel] != pbr::sha256_hex(data)) return false;
     ++found;
   }
   return !ec && found == files.size();

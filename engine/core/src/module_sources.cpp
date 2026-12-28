@@ -7,7 +7,7 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
-#include <paperboat/toolkit/module_cache.hpp>
+#include <paperboat/pbr/pbr.hpp>
 
 namespace paperboat::core {
 
@@ -41,7 +41,7 @@ bool module_is_behind(const fs::path& module, const fs::path& station_dir) {
   if (ec && ec != std::errc::no_such_file_or_directory) return false;
   std::ranges::sort(files);
   std::string lines;
-  for (const auto& file : files) lines += file + ' ' + toolkit::sha256_hex(read_file(station_dir / file)) + '\n';
+  for (const auto& file : files) lines += file + ' ' + pbr::sha256_hex(read_file(station_dir / file)) + '\n';
 
   // the toolkits it was built with: another version of one is another module, but no change of this station's code
   std::vector<std::pair<std::string, std::string>> toolkits;
@@ -56,7 +56,7 @@ bool module_is_behind(const fs::path& module, const fs::path& station_dir) {
     }
   std::ranges::sort(toolkits);
   for (const auto& [name, rest] : toolkits) lines += "toolkit/" + name + ' ' + rest + '\n';
-  return toolkit::sha256_hex(lines) != built["sources"].get<std::string>();
+  return pbr::sha256_hex(lines) != built["sources"].get<std::string>();
 }
 
 std::string module_build_command(const fs::path& module, const fs::path& station_dir) {
