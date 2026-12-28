@@ -1,5 +1,5 @@
-// A program for a board: written into a folder with what it includes, built by the target's own commands, sent to the
-// board, and kept beside its flow when the flow says so.
+// A program for a board: written into a folder with the files it includes, built by the target's own commands, sent to
+// the board, and kept beside its flow when the flow says so. What the program is made from is nothing to this.
 #pragma once
 
 #include <cstddef>
@@ -26,10 +26,13 @@ using BoardLog = std::function<void(const std::string& line)>;
 // The folder of each tool the target calls, <tools_dir>/<name>, where Paperboat's installer puts them. Refuses
 // "tools", naming the first that isn't there.
 using BoardTools = std::map<std::string, std::filesystem::path>;
+// What the caller writes beside a program, by name: the board's commands have no place for Simplicial's own folder.
+using BoardFiles = std::map<std::string, std::string>;
 BoardTools board_tools(const toolkit::Target& target, const std::filesystem::path& tools_dir);
 
-// The program, the library's files and simplicial_math.h, written into `folder`, which is there and empty.
-void write_board_folder(const toolkit::Target& target, const std::string& sketch, const std::filesystem::path& folder);
+// The program, the library's files and `own`, written into `folder`, which is there and empty.
+void write_board_folder(const toolkit::Target& target, const std::string& sketch, const BoardFiles& own,
+                        const std::filesystem::path& folder);
 
 // The way a program is built: what {optimize} in the target's commands stands for, where its file says.
 enum class BoardWay { small, fast };
@@ -48,10 +51,10 @@ BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, c
 void send_board(const toolkit::Target& target, const BoardTools& tools, const std::filesystem::path& image,
                 const std::string& port, const BoardLog& log, std::stop_token stop = {});
 
-// Keep the sketch: writes <beside>/<name>/<name>.ino with the library and simplicial_math.h, `name` made from the
-// flow's, and returns the .ino's path. It writes into no folder but one it wrote, and over no sketch a person has
-// changed since: refuses "flow".
-std::filesystem::path keep_sketch(const toolkit::Target& target, const std::string& sketch,
+// Keep the sketch: writes <beside>/<name>/<name>.ino with the library and `own`, `name` made from the flow's, and
+// returns the .ino's path. It writes into no folder but one it wrote, and over no sketch a person has changed since:
+// refuses "flow".
+std::filesystem::path keep_sketch(const toolkit::Target& target, const std::string& sketch, const BoardFiles& own,
                                   const std::filesystem::path& beside, const std::string& flow_name);
 
 }  // namespace paperboat::core

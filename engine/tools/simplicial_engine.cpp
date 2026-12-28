@@ -28,6 +28,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "paperboat/board_run/board_session.hpp"
 #include "paperboat/core/hubs.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/process.hpp"
@@ -2067,6 +2068,7 @@ int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 #endif
   core::StationManager::set_registry_extension(add_optional_packages);
+  core::use_boards();  // a Julia or Python station's flows can run on a board (`host`)
   // started in a hub (the app's page server is, by the Launcher): no tool comes from it
   std::error_code cwd_error;
   platform::keep_tools_out_of_hub_at(fs::current_path(cwd_error));

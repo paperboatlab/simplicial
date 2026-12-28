@@ -11,11 +11,16 @@
 #include <thread>
 #include <utility>
 
-#include "paperboat/core/board_build.hpp"
+#include "paperboat/boards/board_build.hpp"
 #include "paperboat/core/codegen.hpp"
+#include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
+#include "paperboat/toolkit/self.hpp"
 
 namespace paperboat::core {
+
+extern const char* const kSimplicialMath;  // core/program/simplicial_math.h
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -27,6 +32,9 @@ constexpr const char* kNothing =
 
 // How a board's program is built: small, as long as nobody chooses.
 constexpr BoardWay kWay = BoardWay::small;
+
+// What a program includes of Simplicial's, written beside it.
+BoardFiles own_files() { return {{"simplicial_math.h", kSimplicialMath}}; }
 
 // The solvers whose steps vary: a board steps only every clock step.
 bool varies(const std::string& solver) { return solver == "rk45" || solver == "cvode" || solver == "ida"; }
@@ -233,12 +241,12 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
   const std::string path = board->path;
   const BoardTools tools = board_tools(target, host.tools);
   if (job.kind != BoardJob::Kind::end && job.settings.keep && !job.beside.empty())
-    keep_sketch(target, program.sketch, job.beside, job.name);
+    keep_sketch(target, program.sketch, own_files(), job.beside, job.name);
 
   const BuildFolder folder;
   const BoardLog log = [this](const std::string& line) { host.log("error", line); };
   phase_is("building");
-  write_board_folder(target, program.sketch, folder.at);
+  write_board_folder(target, program.sketch, own_files(), folder.at);
   const BoardImage image = build_board(target, tools, folder.at, kWay, log, stop);
   {
     std::lock_guard lock(mutex);
@@ -512,6 +520,18 @@ void BoardSession::variables(const json& list) {
     s.latest = list;
   }
   s.send_variables();
+}
+
+void use_boards() {
+  set_boards([](BoardsHost session) -> std::unique_ptr<Boards> {
+    BoardHost host;
+    static_cast<BoardsHost&>(host) = std::move(session);
+    host.boards = [] { return find_boards(); };
+    host.open = [](const std::string& path) { return open_serial(path); };
+    host.tools = toolkit::paperboat_home() / "tools";
+    host.remembered = toolkit::paperboat_home() / "cache" / "simplicial" / "boards.json";
+    return std::make_unique<BoardSession>(std::move(host));
+  });
 }
 
 }  // namespace paperboat::core

@@ -34,8 +34,8 @@ as `simplicial <command>` through `bin/simplicial`; its help and messages say so
 | `engine/` | The C++20 engine: libraries, binaries, tests and the benchmark ([engine/README.md](engine/README.md)) |
 | `engine/toolkit/` | The station SDK, the descriptor loader, variables and expressions, solvers, the built-in toolkits, installers |
 | `engine/core/` | Stations, the graph compiler and run loop, the station ABI, the `paperboat/0` server, records, processes |
-| `engine/boards/` | The computer's end of a board's serial line and the boards plugged in; built into `paperboat::core` for now |
-| `engine/board_run/` | A page's `target.*` on a board: writes the flow, builds, sends and follows; in `paperboat::core` for now |
+| `engine/boards/` | The computer's end of a board: the package's tools over a folder of files, the serial line, the boards plugged in |
+| `engine/board_run/` | A page's `target.*` on a board: writes the flow as a program, gives it to `boards/` and follows the run |
 | `engine/tools/` | `simplicial-engine`, `paperboat-catalog`, `paperboat-toolkit`, and `new`'s templates (`templates/`) |
 | `engine/scratchpad/` | The scratchpad station: the built-in toolkits and no domain |
 | `engine/cmake/` | Vendored dependencies (SUNDIALS, pocketfft, Boost.Math) and the CMake for station modules and toolkit plugins |
@@ -91,6 +91,8 @@ includes a host header. The guide says more:
 | `paperboat::toolkit_host` (host) | `engine/toolkit/` | `installer.cpp` (toolkit and app installs), `platform.cpp`, `plugin.cpp` (optional toolkits as plugins), `wasm_plugin.cpp` (loads a toolkit's `<name>.plugin.wasm` on Wasmtime when the build has `PAPERBOAT_WASMTIME`), `self.cpp`, `update.cpp` |
 | `paperboat::toolkit_plugin_module` | `engine/toolkit/` | `plugin_module.cpp`: a toolkit built as a WebAssembly plugin, `<name>.plugin.wasm`, exporting the toolkit plugin ABI (`include/paperboat/plugin.h`; its wire format in `plugin_wire.cpp`, in the run core) |
 | `paperboat::core` (host) | `engine/core/` | `session.cpp` and `serve.cpp` (the `paperboat/0` session and a station's WebSocket and HTTP server), `web/` (the page server, `page_server.cpp`, with its routes by subject: `hub_routes.cpp`, `package_routes.cpp`, `pbr_routes.cpp` (the page's requests about results files, passed on to Paperboat's results service), `station_routes.cpp`, `trash_routes.cpp`, `workspace_routes.cpp`; and `http.hpp`, what both servers' HTTP answers share), `mesh_files.cpp` (which files of a station a page may ask for with `file.get`, and their bytes), `record.cpp`, `results_sink.cpp` (every run's results file, among Simplicial's kept runs: `results.hpp`), `process.cpp` and `process_win.cpp` (child processes), `station_manager/` (StationManager's functions, a file per subject: `ports.cpp`, `records.cpp` (running and starting stations' records, `status`), `builds.cpp` (C++ stations, the station host), `environments.cpp` (Python and Julia), `lifecycle.cpp` (finding, running, stopping a station), `web_app.cpp`, `check.cpp`, `package.cpp`; `common.hpp`, what they share), `remote.cpp` (Julia and Python stations), `hubs.cpp`, `workspace.cpp`, `examples.cpp`, `subsystems.cpp`, `main.cpp` (a station's command line) |
+| `paperboat::boards` (host) | `engine/boards/` | `board_build.cpp` (a target's commands over a program's folder, Keep the sketch), `board_link.cpp` (the line's protocol), `serial_port.cpp`, `find_boards.cpp`. It knows no flow |
+| `paperboat::board_run` (host) | `engine/board_run/` | `board_session.cpp`: `target.*` for one session (`core/include/paperboat/core/boards.hpp`). A program that serves pages links it and calls `use_boards()` |
 
 `paperboat::pbr` (host) is the `.pbr` container and its results kind (Paperboat's `docs/pbr/`): `pbr.hpp`
 (`Container`, `Writer`, `rewrite`, the number spelling, the CSV dialect, the canonical manifest, its own zip) and
@@ -181,7 +183,8 @@ on conditions: the page's `until` and `settled` (nothing moving), and `waitFor` 
    Julia or Python station implements only its blocks, steps, objects and models (`remote.cpp`).
 5. **Dependencies point one way.** `engine/toolkit` never depends on `engine/core`; the run core never depends on the
    host, a process, a plugin or the OS; only `serve.cpp` and `web/` touch WebSockets. A run emits through a callback and a
-   records sink.
+   records sink. Neither core nor the run core links a board's libraries, and `engine/boards` knows no flow
+   (`engine/cmake/direction.cmake` checks it at every configure).
 6. **The NaN rule.** The run core never reads a NaN's sign or payload: compare with `toolkit::same_number`, print
    with `toolkit::number_text`. `scripts/nan_lint.py` checks it.
 7. **Variables are resolved before construction.** No `Block` or `StationObject` exists before its `{"var"}` and

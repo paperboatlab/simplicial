@@ -11,7 +11,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "fake_board.hpp"
-#include "paperboat/core/board_build.hpp"
+#include "paperboat/boards/board_build.hpp"
 
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
@@ -24,6 +24,8 @@ using fake_board::kUno;
 using fake_board::text_of;
 using fake_board::write;
 
+const core::BoardFiles kOwn = {{"simplicial_math.h", "namespace simplicial {}\n"}};  // what a caller writes beside
+
 struct Board : fake_board::Package {
   tk::Target target = Package::target();
   std::vector<std::string> said;
@@ -32,7 +34,7 @@ struct Board : fake_board::Package {
   core::BoardImage build(const std::string& sketch, core::BoardWay way = core::BoardWay::small) {
     fs::remove_all(folder);
     fs::create_directories(folder);
-    core::write_board_folder(target, sketch, folder);
+    core::write_board_folder(target, sketch, kOwn, folder);
     return core::build_board(target, core::board_tools(target, tools), folder, way, log);
   }
 };
@@ -149,7 +151,7 @@ TEST_CASE("A board's program that can't be built or sent is refused, and says wh
 TEST_CASE("Keep the sketch writes it beside the flow, and over nothing but its own") {
   Board board;
   const auto keep = [&](const std::string& sketch, const std::string& flow) {
-    return core::keep_sketch(board.target, sketch, board.flows, flow);
+    return core::keep_sketch(board.target, sketch, kOwn, board.flows, flow);
   };
 
   const fs::path ino = keep("// one\n", "motor speed");

@@ -246,6 +246,10 @@ else()
 endif()
 add_subdirectory(toolkit)
 add_subdirectory(core)
+if(NOT PAPERBOAT_CORE_ONLY)
+  add_subdirectory(boards)
+  add_subdirectory(board_run)
+endif()
 # The .pbr container and its results kind (paperboat::pbr), the files of a folder opened and put in place beneath it
 # (paperboat::files, which it brings), the trash (paperboat::trash), whose program a connection to a server is
 # (paperboat::local), and the running share of a hub (paperboat::shares); nothing in the run needs them. paperboat-devel's libraries, built from paperboat's src/pbr, src/trash
@@ -313,8 +317,8 @@ if(PAPERBOAT_INSTALL)
   # Shared, the libraries are the runtime's (the binary needs them); their link names and archives are the SDK's.
   set(_pb_installed paperboat_run paperboat_toolkit paperboat_solvers paperboat_warnings)
   if(NOT PAPERBOAT_CORE_ONLY)
-    list(APPEND _pb_installed paperboat_core paperboat_toolkit_host paperboat_files paperboat_pbr paperboat_trash
-         paperboat_local paperboat_shares)
+    list(APPEND _pb_installed paperboat_core paperboat_boards paperboat_board_run paperboat_toolkit_host paperboat_files
+         paperboat_pbr paperboat_trash paperboat_local paperboat_shares)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # The WebAssembly SDK (paperboat#300): what a station module links besides the run core, and the function
@@ -452,3 +456,4 @@ option(PAPERBOAT_BUILD_BENCH "Build paperboat_bench, the engine's benchmark (eng
 if(PAPERBOAT_BUILD_BENCH)
   add_subdirectory(bench)
 endif()
+include(cmake/direction.cmake)  # who may link whom, once every target is there

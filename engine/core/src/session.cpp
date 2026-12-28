@@ -25,7 +25,7 @@
 #include "paperboat/core/station.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/cache.hpp"
-#include "paperboat/board_run/board_session.hpp"
+#include "paperboat/core/boards.hpp"
 #include "paperboat/core/record.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/series_file.hpp"
@@ -170,9 +170,15 @@ std::optional<json> for_guest(const json& event) {
 std::mutex g_due_mutex;
 std::optional<std::filesystem::path> g_due;  // guarded by it: the folder whose program is built first ("": none)
 std::atomic<bool> g_starting{false};         // such a start is under way
+void restart_if_due();
 // Shared while a program is being sent to a board: a restart, asked for or not, waits for the send's end.
 std::shared_mutex g_sending;
-void restart_if_due();
+
+// What makes a session's boards, when the program gave one (set_boards).
+MakeBoards& boards_maker() {
+  static MakeBoards make;
+  return make;
+}
 
 // The number of a connection's run that is going, else 0. All of a station's are counted: a restart would end each.
 class RunNumber {
@@ -238,6 +244,8 @@ void restart_if_due() {
 void Session::packages_changed() {
   if (shared_station()) guest_list(/*again=*/true);
 }
+
+void set_boards(MakeBoards make) { boards_maker() = std::move(make); }
 
 void set_schema_keys(SchemaKeys keys) {
   std::lock_guard lock(g_schema_keys_mutex);
@@ -484,9 +492,10 @@ struct Session::State {
   }};
   struct Messages;  // the page's messages' handlers (on_message)
 
-  // The board of target.* (board_session.hpp), made for the first of them.
-  std::unique_ptr<BoardSession> board;
-  BoardSession& the_board();
+  // The boards of target.* (boards.hpp), made for the first of them; none in a program that gave none (set_boards).
+  std::unique_ptr<Boards> board;
+  Boards* the_board();
+  void no_board(const json& msg, const char* why, const char* text);  // a target.state that refuses `msg`
 
   std::jthread run;  // declared last: destroyed (stopped and joined) before the rest
 
@@ -1290,16 +1299,14 @@ void Session::State::Messages::run_speed(const json& msg) {
   s.speed = asked;
 }
 
-BoardSession& Session::State::the_board() {
-  if (board) return *board;
-  BoardHost host;
+Boards* Session::State::the_board() {
+  if (board) return board.get();
+  MakeBoards& make = boards_maker();
+  if (!make) return nullptr;
+  BoardsHost host;
   host.emit = [this](const json& m) { emit(m); };
   host.log = [this](const std::string& level, const std::string& text) { log(level, text); };
   host.targets = [this] { return installed_targets(); };
-  host.boards = [] { return find_boards(); };
-  host.open = [](const std::string& path) { return open_serial(path); };
-  host.tools = toolkit::paperboat_home() / "tools";
-  host.remembered = toolkit::paperboat_home() / "cache" / "simplicial" / "boards.json";
   // A board's job counts as a run while it is under way, so that a station that starts again by itself waits for it
   // (#1001): the restart would end a run on the board, and cut a program that is being sent in half.
   host.counted = [] {
@@ -1308,31 +1315,37 @@ BoardSession& Session::State::the_board() {
     return std::shared_ptr<void>(job);
   };
   host.sending = [] { return std::shared_ptr<void>(std::make_shared<std::shared_lock<std::shared_mutex>>(g_sending)); };
-  board = std::make_unique<BoardSession>(std::move(host));
-  return *board;
+  board = make(std::move(host));
+  return board.get();
+}
+
+void Session::State::no_board(const json& msg, const char* why, const char* text) {
+  emit({{"type", "target.state"},
+        {"on", msg.value("on", msg.value(json::json_pointer("/settings/on"), std::string()))},
+        {"state", "ready"},
+        {"plugged", false},
+        {"refused", {{"why", why}, {"text", text}}}});
 }
 
 bool Session::State::Messages::boards_allowed(const json& msg) {
   if (!shared_station()) return true;
-  state.emit({{"type", "target.state"},
-              {"on", msg.value("on", msg.value(json::json_pointer("/settings/on"), std::string()))},
-              {"state", "ready"},
-              {"plugged", false},
-              {"refused",
-               {{"why", "host"},
-                {"text", "The board is plugged into the host's computer: only the host can run a flow on it."}}}});
+  state.no_board(msg, "host", "The board is plugged into the host's computer: only the host can run a flow on it.");
   return false;
 }
 
 void Session::State::Messages::target_watch(const json& msg) {
   if (!boards_allowed(msg)) return;
-  state.the_board().watch(msg.value("on", ""), msg.value("port", ""));
+  const std::string on = msg.value("on", "");
+  if (Boards* boards = state.the_board()) boards->watch(on, msg.value("port", ""));
+  else if (!on.empty()) state.no_board(msg, "flow", "this station can't run a flow on a board");
 }
 
 // target.run, target.upload and target.end.
 void Session::State::Messages::target_job(const json& msg) {
   auto& s = state;
   if (!boards_allowed(msg)) return;
+  Boards* const boards = s.the_board();
+  if (!boards) return s.no_board(msg, "flow", "this station can't run a flow on a board");  // nothing else stops
   const std::string type = msg.value("type", "");
   BoardJob job;
   job.kind = type == "target.run"      ? BoardJob::Kind::run
@@ -1376,7 +1389,7 @@ void Session::State::Messages::target_job(const json& msg) {
     s.run.request_stop();
     s.run.join();
   }
-  s.the_board().start(std::move(job));
+  boards->start(std::move(job));
 }
 
 void Session::State::Messages::target_set(const json& msg) {

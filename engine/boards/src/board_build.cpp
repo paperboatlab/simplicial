@@ -1,4 +1,4 @@
-#include "paperboat/core/board_build.hpp"
+#include "paperboat/boards/board_build.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -17,13 +17,9 @@ namespace files = paperboat::files;
 
 namespace paperboat::core {
 
-extern const char* const kSimplicialMath;  // core/program/simplicial_math.h
-
 namespace {
 
 constexpr std::string_view kProgram = "program.cpp";
-// What the program includes of Simplicial's: the board's commands have no place for Simplicial's own folder.
-constexpr std::string_view kMath = "simplicial_math.h";
 // At most this many of a failed command's lines go to the Console.
 constexpr std::size_t kLines = 200;
 
@@ -142,15 +138,17 @@ BoardTools board_tools(const toolkit::Target& target, const fs::path& tools_dir)
   return out;
 }
 
-void write_board_folder(const toolkit::Target& target, const std::string& sketch, const fs::path& folder) {
+void write_board_folder(const toolkit::Target& target, const std::string& sketch, const BoardFiles& own,
+                        const fs::path& folder) {
   const std::vector<fs::path> library = library_of(target);
   std::error_code ec;
   for (const fs::path& file : library) {
     fs::copy_file(file, folder / file.filename(), ec);
     if (ec) throw BoardRefusal("build", "the program couldn't be written: " + ec.message());
   }
-  if (!write_text(folder / kProgram, sketch) || !write_text(folder / kMath, kSimplicialMath))
-    throw BoardRefusal("build", "the program couldn't be written: is the disk full?");
+  bool written = write_text(folder / kProgram, sketch);
+  for (const auto& [name, text] : own) written = written && write_text(folder / name, text);
+  if (!written) throw BoardRefusal("build", "the program couldn't be written: is the disk full?");
 }
 
 BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, const fs::path& folder, BoardWay way,
@@ -219,8 +217,8 @@ void send_board(const toolkit::Target& target, const BoardTools& tools, const fs
                      "the program couldn't be sent to the " + target.short_name + " at " + port + ": see the Console");
 }
 
-fs::path keep_sketch(const toolkit::Target& target, const std::string& sketch, const fs::path& beside,
-                     const std::string& flow_name) {
+fs::path keep_sketch(const toolkit::Target& target, const std::string& sketch, const BoardFiles& own,
+                     const fs::path& beside, const std::string& flow_name) {
   const std::vector<fs::path> library = library_of(target);
   const std::string name = sketch_name(flow_name), file = name + ".ino";
   const std::string turn_off = ": rename it, or turn Keep the sketch off";
@@ -237,7 +235,7 @@ fs::path keep_sketch(const toolkit::Target& target, const std::string& sketch, c
       throw BoardRefusal("flow", name + "/" + file + " isn't as Simplicial wrote it" + turn_off);
     }
     for (const fs::path& from : library) folder.in(from.filename().string()).put(text_of(from));
-    folder.in(std::string(kMath)).put(kSimplicialMath);
+    for (const auto& [own_name, text] : own) folder.in(own_name).put(text);
     ino.put(std::string(kKept) + hash_of(sketch) + "\n" + sketch);
     return ino.at();
   } catch (const files::Error& e) {
