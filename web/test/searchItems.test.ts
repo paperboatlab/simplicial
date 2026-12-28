@@ -137,7 +137,7 @@ test("a block of a toolkit installed since the station started waits for its res
     row("block:control/pid"), // the station has it
     row("block:meshop/mesh", { package: "meshop", installed: false }),
     row("block:rig/lift", { package: "rig" }),
-    row("package:control", { kind: "package" }),
+    row("package:control", { kind: "package", label: "Control design", alias: ["regulator"] }),
   ];
   const at = { blocks: [def("pid", "control")], toolkits: [], every: true, guest: false };
   const waits = waitingBlocks(rows, at);
@@ -148,8 +148,8 @@ test("a block of a toolkit installed since the station started waits for its res
   const [kalman] = waits;
   assert.equal(kalman.label, "Kalman filter");
   assert.equal(kalman.description, "Estimates a state.");
-  assert.equal(kalman.alias?.[0], "estimator");
-  assert.equal(kalman.group, "control");
+  assert.deepEqual(kalman.alias?.slice(0, 3), ["estimator", "Control design", "regulator"]);
+  assert.equal(kalman.group, "Control design");
   assert.deepEqual(
     [kalman.disabled, kalman.why, kalman.first],
     [true, "The station loads it when it starts again", "run.restart"],

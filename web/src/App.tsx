@@ -141,7 +141,7 @@ import { SavedAt } from "./flow/flowContexts.ts";
 import { FlowPanel } from "./flow/FlowPanel.tsx";
 import { selectOnly, shownLevel } from "./flow/pickBlock.ts";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
-import { subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
+import { packageNames, subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
 import { toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { resolveMasks } from "./flow/pss.ts";
@@ -2190,7 +2190,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       ),
     }),
   };
-  const blockList = blockItems(blocks, placing);
   // Ctrl K lists stations from this station's local catalogue or the shared hub's running stations and visible packages.
   const chooseStation = (station: Found) =>
     guard((asked) => {
@@ -2244,6 +2243,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     openExample: (id) => void openAnExample(id),
     offerExample,
   });
+  const packages = useMemo(
+    () => packageNames(fromPaperboat.rows, state.toolkits),
+    [fromPaperboat.rows, state.toolkits],
+  );
+  const blockList = blockItems(blocks, { ...placing, names: packages });
   // a toolkit installed while the page is open: its blocks can be found before the station has them
   const waiting = waitingBlocks(fromPaperboat.rows, {
     blocks: state.blocks,
@@ -2866,6 +2870,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             blocks={blocks}
             toolkits={state.toolkits}
             subsystems={shelf}
+            names={packages}
             onClose={() => close("library")}
             onToolkits={() => {
               close("library");
