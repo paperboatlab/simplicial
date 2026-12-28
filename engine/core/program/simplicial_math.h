@@ -1,3 +1,4 @@
+// GPL-3.0-only, or under a commercial licence from Paperboat Lab
 // What a program Simplicial writes from a flow calls: its blocks' math and the solvers with fixed steps, on float,
 // C++11 and no standard library. Nothing here knows a board. Each works as its block in Simplicial does, so that the
 // program gives what the simulation gives.

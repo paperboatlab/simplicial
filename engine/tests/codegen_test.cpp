@@ -288,6 +288,8 @@ TEST_CASE("A program reads as the flow does: its values, then a line for each bl
   auto spec = station();
   const auto program = core::write_program(spec, motor_loop(), spec.run, nullptr, nullptr, "motor.psf");
   CHECK(program.sketch == R"(// Made by Simplicial from motor.psf.
+// The library this program calls (simplicial.h, simplicial_math.h and the files beside them) is GPL-3.0-only,
+// or under a commercial licence from Paperboat Lab.
 #include "simplicial.h"       // the board's: timer and computer
 #include "simplicial_math.h"  // what the blocks call
 
