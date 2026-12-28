@@ -26,7 +26,7 @@ export function TargetSection({
         label="Runs on"
         hint={
           board
-            ? `${kilobytes(board.flash)} for the program, ${kilobytes(board.ram)} of memory`
+            ? `${kilobytes(board.flash)} for the program, ${kilobytes(board.ram)} of memory${board.mhz ? `, ${board.mhz} MHz` : ""}`
             : value.on
               ? "No package here has this board"
               : "Simulates the flow; a stand-in takes the place of the hardware"

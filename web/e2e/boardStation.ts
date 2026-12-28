@@ -12,6 +12,7 @@ export const UNO: TargetDef = {
   usb: ["2341:0043"],
   flash: 32256,
   ram: 2048,
+  mhz: 16,
   signals: 6,
   step: { min: 0.001, max: 60, unit: 0.001, run_max: 0.5 },
   pins: {
