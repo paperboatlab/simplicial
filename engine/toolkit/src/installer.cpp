@@ -1102,6 +1102,48 @@ std::vector<Target> installed_targets(const std::vector<fs::path>& folders, std:
 }
 
 namespace {
+// What installed_targets would read, by name, time and size: asked without opening a file.
+std::string targets_stamp(const std::vector<fs::path>& folders) {
+  std::string out;
+  std::error_code ec;
+  for (const auto& folder : folders) {
+    std::vector<std::string> lines;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+      if (!ready(it->path())) continue;
+      std::error_code tec;
+      for (fs::directory_iterator f(it->path() / "targets", tec), none; !tec && f != none; f.increment(tec)) {
+        if (f->path().extension() != ".toml") continue;
+        std::error_code sec;
+        // as a long long: Apple's count is 128 bits wide, which to_string doesn't take
+        const auto time = static_cast<long long>(fs::last_write_time(f->path(), sec).time_since_epoch().count());
+        const auto size = fs::file_size(f->path(), sec);
+        lines.push_back(f->path().string() + " " + std::to_string(time) + " " + std::to_string(size));
+      }
+    }
+    std::ranges::sort(lines);
+    for (const auto& line : lines) out += line + "\n";
+    out += "\n";  // the folders' order says whose package wins
+  }
+  return out;
+}
+}  // namespace
+
+std::vector<Target> TargetCache::read(const std::vector<fs::path>& folders, std::vector<std::string>* newly_broken) {
+  std::string stamp = targets_stamp(folders);
+  std::lock_guard lock(mutex_);
+  if (stamp != stamp_) {
+    std::vector<std::string> broken;
+    targets_ = installed_targets(folders, &broken);
+    if (newly_broken)
+      for (const auto& why : broken)
+        if (std::ranges::find(broken_, why) == broken_.end()) newly_broken->push_back(why);
+    broken_ = std::move(broken);
+    stamp_ = std::move(stamp);
+  }
+  return targets_;
+}
+
+namespace {
 bool web_part_name(std::string_view n) {
   return !n.empty() && std::isalnum(static_cast<unsigned char>(n.front())) && std::ranges::all_of(n, [](char c) {
     return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_';

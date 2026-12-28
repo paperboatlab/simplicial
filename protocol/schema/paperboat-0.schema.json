@@ -2207,7 +2207,7 @@
                 "lost",
                 "host"
               ],
-              "description": "block: a block can't run on a board; flow: the flow or its run settings can't: a loop, a vector, a rate, the solver, the step, too many signals; package: the target's package isn't here; tools: a tool of the package is missing; unplugged: no board is plugged in; busy: another program holds the port; rights: this account may not use the port; size: the program doesn't fit on the board; build: the build failed; the tool's lines are log messages; send: sending it failed; the tool's lines are log messages; stopped: the board stopped by itself: a step started late, with late \"stop\"; lost: the line to the board went (the cable out); host: a shared hub's board is its host's alone."
+              "description": "block: a block can't run on a board; flow: the flow or its run settings can't: a loop, a vector, a rate, the solver, the step, too many signals or numbers; package: the target's package isn't here; tools: a tool of the package is missing; unplugged: no board is plugged in; busy: another program holds the port; rights: this account may not use the port; size: the program doesn't fit on the board; build: the build failed; the tool's lines are log messages; send: sending it failed; the tool's lines are log messages; stopped: the board stopped by itself: a step started late, with late \"stop\", or it started again in the middle of a run; lost: the line to the board went (the cable out); host: a shared hub's board is its host's alone."
             },
             "text": {
               "type": "string",

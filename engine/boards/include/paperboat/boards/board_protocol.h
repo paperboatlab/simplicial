@@ -1,0 +1,114 @@
+// The line between the computer and a board. The board's side includes the same file from its library, which its
+// package brings (Blocks for Arduino, board/simplicial_protocol.h): a change goes to both, with a new VERSION.
+//
+// A frame is COBS(type, payload, CRC-16) and a zero byte. COBS leaves no zero inside a frame, so a reader that
+// missed bytes finds its feet at the next zero. The CRC (CCITT, start 0xFFFF) throws away what noise changed.
+// Numbers are little-endian; a float is IEEE 754 single.
+#pragma once
+#include <stdint.h>
+#ifdef __AVR__
+#include <util/crc16.h>
+#endif
+
+namespace sbp {
+
+const uint8_t VERSION = 1;
+const uint32_t BAUD = 500000;  // exact on a 16 MHz AVR; 115200 is 2.1 % off there
+
+// board to computer
+const uint8_t HELLO = 'H';    // u8 version, u32 program, u32 ran_ms, u32 ran_before_ms, u8 flags, u8 why, u16 dt_ms,
+                              // u8 values, u8 signals
+const uint8_t SIGNALS = 'S';  // u32 step, u16 late steps, u16 the longest step in µs since the last one, f32 × signals
+const uint8_t STOPPED = 'E';  // u8 why, u32 step
+const uint8_t ACK = 'A';  // u8 seq
+// computer to board
+const uint8_t ASK = '?';  // say hello
+const uint8_t GO = 'G';  // u8 every: start stepping, and send the signals of every Nth step (0: none)
+const uint8_t SET = 'V';  // u8 seq, u8 index, f32 value
+const uint8_t STOP = 'X';  // every output off
+const uint8_t ALIVE = 'L';  // the computer is there
+
+// why the board is not stepping
+const uint8_t RUNNING = 0, BY_COMPUTER = 1, LATE = 2, LOST = 3, BY_PROGRAM = 4;
+
+const uint8_t FLAG_ALONE = 1, FLAG_STEPPING = 2;
+
+const uint16_t LOST_MS = 500;  // a run switches everything off when it hasn't heard the computer this long
+const uint16_t ALIVE_EVERY_MS = 100;
+const uint8_t MAX_SIGNALS = 28;  // two such signal frames fit the board's send buffer of 256 bytes
+
+inline uint16_t crc_add(uint16_t crc, uint8_t b) {
+#ifdef __AVR__
+  return _crc_xmodem_update(crc, b);
+#else
+  crc ^= static_cast<uint16_t>(b << 8);
+  for (uint8_t i = 0; i < 8; ++i) crc = static_cast<uint16_t>(crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1);
+  return crc;
+#endif
+}
+
+// Writes the frame of `body` (type and payload) into `out`, which holds `frame_size(n)` bytes. Returns its length.
+inline uint16_t frame_size(uint16_t n) { return static_cast<uint16_t>(n + 2 + (n + 2) / 254 + 2); }
+
+inline uint16_t frame(const uint8_t* body, uint16_t n, uint8_t* out) {
+  uint16_t crc = 0xFFFF;
+  for (uint16_t i = 0; i < n; ++i) crc = crc_add(crc, body[i]);
+  const uint8_t tail[2] = {static_cast<uint8_t>(crc & 0xFF), static_cast<uint8_t>(crc >> 8)};
+  uint16_t code_at = 0, at = 1;
+  uint8_t code = 1;
+  for (uint16_t i = 0; i < n + 2; ++i) {
+    const uint8_t b = i < n ? body[i] : tail[i - n];
+    if (b != 0) {
+      out[at++] = b;
+      ++code;
+    }
+    if (b == 0 || code == 0xFF) {
+      out[code_at] = code;
+      code_at = at++;
+      code = 1;
+    }
+  }
+  out[code_at] = code;
+  out[at++] = 0;
+  return at;
+}
+
+// Takes the line's bytes one at a time. `feed` returns the length of `body` (type and payload) when a good frame
+// ends, and 0 otherwise. A frame longer than N is dropped whole.
+template <uint16_t N>
+struct Reader {
+  uint8_t body[N];
+  uint16_t at = 0;
+  uint8_t left = 0;  // bytes left in this COBS block
+  bool zero = false, skip = false;
+
+  uint16_t feed(uint8_t b) {
+    if (b == 0) {
+      uint16_t n = 0;
+      if (!skip && left == 0 && at >= 3) {
+        uint16_t crc = 0xFFFF;
+        for (uint16_t i = 0; i + 2 < at; ++i) crc = crc_add(crc, body[i]);
+        if (body[at - 2] == (crc & 0xFF) && body[at - 1] == (crc >> 8)) n = static_cast<uint16_t>(at - 2);
+      }
+      at = 0, left = 0, zero = false, skip = false;
+      return n;
+    }
+    if (skip) return 0;
+    if (left == 0) {  // b is a block's code
+      if (zero) push(0);
+      left = static_cast<uint8_t>(b - 1);
+      zero = b != 0xFF;
+    } else {
+      push(b);
+      --left;
+    }
+    return 0;
+  }
+
+  void push(uint8_t b) {
+    if (at < N) body[at++] = b;
+    else skip = true;
+  }
+};
+
+}  // namespace sbp

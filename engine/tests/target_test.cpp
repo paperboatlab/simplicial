@@ -219,6 +219,33 @@ TEST_CASE("the targets listed are those of installed packages, the first folder'
   CHECK_THAT(broken.front(), ContainsSubstring("arduino/targets/broken.toml: "));
 }
 
+TEST_CASE("target files are read again only when one changed, and a broken one is said once") {
+  const Folder folder("cache");
+  folder.write("arduino/toolkit.toml", "");
+  folder.write("arduino/targets/uno.toml", kUno);
+  folder.write("arduino/targets/broken.toml", "name = 1");
+  tk::TargetCache cache;
+  std::vector<std::string> said;
+  const auto ids = [&] {
+    std::vector<std::string> out;
+    for (const auto& t : cache.read({folder.path}, &said)) out.push_back(t.id);
+    return out;
+  };
+  CHECK(ids() == std::vector<std::string>{"arduino/uno"});
+  CHECK(ids() == std::vector<std::string>{"arduino/uno"});
+  CHECK(said.size() == 1);
+  folder.write("arduino/targets/nano.toml", kUno);  // read again, the broken one not said again
+  CHECK(ids() == std::vector<std::string>{"arduino/nano", "arduino/uno"});
+  CHECK(said.size() == 1);
+  folder.write("arduino/targets/broken.toml", kUno);  // mended
+  CHECK(ids().size() == 3);
+  folder.write("arduino/targets/broken.toml", "name = 1");  // and broken again
+  CHECK(ids().size() == 2);
+  CHECK(said.size() == 2);
+  std::filesystem::remove_all(folder.path / "arduino");
+  CHECK(ids().empty());
+}
+
 TEST_CASE("a flow's run settings say which board it runs on") {
   const core::RunSettings base{.duration = 10, .real_time = false};
   CHECK(core::with_overrides(base, json::object()).on.empty());
