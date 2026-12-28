@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "discrete/rate.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 namespace paperboat::toolkit::discrete {
 namespace {
@@ -34,6 +35,8 @@ void add_zoh(Registry& registry) {
       "Samples its input every sample_time and holds it: what a digital controller sees.");
   t.def.elementwise = true;
   t.def.view = {.compact = true, .glyph = "ZOH", .value = "{sample_time} s"};
+  // the program runs this line at the block's hits only and holds what it gave (code.hpp)
+  t.code = [](Code& c) { c.out("y", c.in("u")); };
   registry.add(std::move(t));
 }
 

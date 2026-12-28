@@ -10,7 +10,9 @@
 
 #include "common.hpp"
 #include "continuous/compact.hpp"
+#include "continuous/lti.hpp"
 #include "continuous/matrix.hpp"
+#include "paperboat/toolkit/code.hpp"
 #include "paperboat/toolkit/solve.hpp"
 #include "paperboat/toolkit/number.hpp"
 
@@ -34,11 +36,11 @@ class StateSpaceBlock : public Block {
   bool feedthrough() const override {
     return std::ranges::any_of(model_.D.values, [](double d) { return d != 0; });
   }
-  Values outputs() const override { return {{"y", output(x_, Vector(model_.m, 0.0))}, {"x", x_}}; }
+  Values outputs() const override { return {{"y", y(x_, Vector(model_.m, 0.0))}, {"x", x_}}; }
 
   Values step(const Context& ctx, const Values& in) override {
     const Vector u = input(in);
-    Values out = {{"y", output(x_, u)}, {"x", x_}};  // at this step's time, before x is advanced
+    Values out = {{"y", y(x_, u)}, {"x", x_}};  // at this step's time, before x is advanced
     if (integrated_ || model_.n == 0) return out;
     if (domain_ == "z") {
       x_ = rate(x_, u);
@@ -87,6 +89,13 @@ class StateSpaceBlock : public Block {
     return dx;
   }
 
+  // a number where there is one output, else a list (rows_from)
+  Value y(const Vector& x, const Vector& u) const {
+    Vector all = output(x, u);
+    if (all.size() == 1) return all.front();
+    return all;
+  }
+
   Vector output(const Vector& x, const Vector& u) const {
     Vector y(model_.p, 0.0);
     for (std::size_t r = 0; r < model_.p; ++r) {
@@ -124,11 +133,25 @@ void add_state_space(Registry& registry) {
       "A state-space model: x' = A x + B u and y = C x + D u for s, or x[k+1] = A x + B u and "
       "y = C x + D u for z. A is n x n, B n x m, C p x n, D p x m, and x0 is the initial state.");
   state_space.def.inputs = {{.id = "u", .type = "signal", .broadcast = true}};  // a list, or a number for one input
-  state_space.def.outputs = {numbers_port("y"), numbers_port("x")};
+  state_space.def.outputs = {{.id = "y", .type = "signal", .broadcast = true}, numbers_port("x")};
+  state_space.def.rows_from = "C";  // y is a number with one output, else a list
   state_space.def.flows = {"signal"};
   state_space.def.elementwise = false;
   state_space.def.feedthrough = true;
   state_space.def.gone_params = {"solver"};  // up to 0.15, a solver of its own
+  state_space.code = [](Code& c) {
+    if (c.choice("domain") != 0) throw std::invalid_argument("works in z, which a program can't yet");
+    const StateSpace model = parse_state_space(c.params(), c.config());
+    if (model.m != 1 || model.p != 1)
+      throw std::invalid_argument("takes more than one input or gives more than one output, which a program can't yet");
+    const Vector x0 = parse_initial_state(c.params(), c.config(), model.n);
+    std::vector<std::string> x;
+    for (std::size_t i = 0; i < model.n; ++i) {
+      x.push_back(c.state(i));
+      if (x0[i] != 0) c.state_starts(i, literal(x0[i]));
+    }
+    linear_code(c, model.A.values, model.B.values, model.C.values, model.D.values[0], x);
+  };
   apply_compact_view(state_space);
   registry.add(std::move(state_space));
 }

@@ -278,6 +278,8 @@ export type BlockDef = {
   outputs_from?: string;
   /** The id of a text param naming a series' elements ("x v a"; a matrix's rows split by ";") that shapes the outputs, in the unit of the `unit` param: a form with no output gets one port per element; else the first output is a number, a vector with those components, or a matrix. From series' columns. */
   series_from?: string;
+  /** The id of a matrix param with a row for each number of the first output: with one row the output is as the block declares it, with several it is a list of numbers. State space's C. */
+  rows_from?: string;
   /** It works element by element: its signal ports take vectors too (they are marked broadcast), scalars broadcast, and with any vector in, its outputs are vectors of that length, one instance per element. Absent: false. */
   elementwise?: boolean;
   /** false: its outputs this step don't depend on its inputs this step (an integrator, a delay), so a feedback loop may pass through it. Absent: true. */
@@ -1380,7 +1382,7 @@ export type ServerMsg =
     }[];
     /** Why what was asked wasn't done, or what was under way ended. Absent: nothing to say. */
     refused?: {
-      /** block: a block can't run on a board; flow: the flow or its run settings can't: a loop, a vector, a rate, the solver, the step, too many signals; package: the target's package isn't here; tools: a tool of the package is missing; unplugged: no board is plugged in; busy: another program holds the port; rights: this account may not use the port; size: the program doesn't fit on the board; build: the build failed; the tool's lines are log messages; send: sending it failed; the tool's lines are log messages; stopped: the board stopped by itself: a step started late, with late "stop"; lost: the line to the board went (the cable out); host: a shared hub's board is its host's alone. */
+      /** block: a block can't run on a board; flow: the flow or its run settings can't: a loop, a vector, a rate, the solver, the step, too many signals or numbers; package: the target's package isn't here; tools: a tool of the package is missing; unplugged: no board is plugged in; busy: another program holds the port; rights: this account may not use the port; size: the program doesn't fit on the board; build: the build failed; the tool's lines are log messages; send: sending it failed; the tool's lines are log messages; stopped: the board stopped by itself: a step started late, with late "stop", or it started again in the middle of a run; lost: the line to the board went (the cable out); host: a shared hub's board is its host's alone. */
       why: "block" | "flow" | "package" | "tools" | "unplugged" | "busy" | "rights" | "size" | "build" | "send" | "stopped" | "lost" | "host";
       /** One sentence for the person. */
       text: string;

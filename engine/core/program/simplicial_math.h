@@ -1,3 +1,5 @@
+// GPL-3.0-only, as Simplicial. Additional permission under section 7 of the GNU GPL version 3: what Simplicial writes
+// for a board, this file included, may be used, changed and passed on under the terms of that board's package.
 // What a program Simplicial writes from a flow calls: its blocks' math and the solvers with fixed steps, on float,
 // C++11 and no standard library. Nothing here knows a board. Each works as its block in Simplicial does, so that the
 // program gives what the simulation gives.
@@ -63,9 +65,13 @@ class Pid {
     dx[1] = n_ > 0.0f ? n_ * (e - x[1]) : 0.0f;
   }
 
-  // kd with no filter has no continuous form: it samples, and holds its output until the next sample.
+  // Sampled, where it has no continuous form (kd with no filter) or follows a list: it holds its output until the next
+  // sample. The derivative's filter is backward Euler.
   float step(float e, float kp, float ki, float kd, float dt) {
-    if (started_) d_ = kd * (e - previous_) / dt;
+    if (started_) {
+      const float tf = n_ > 0.0f ? 1.0f / n_ : 0.0f;
+      d_ = (tf * d_ + kd * (e - previous_)) / (tf + dt);
+    }
     started_ = true;
     previous_ = e;
     const float wanted = kp * e + i_ + d_, u = limited(wanted);
@@ -76,6 +82,8 @@ class Pid {
     if (sample) u_ = step(e, kp, ki, kd, dt);
     return u_;
   }
+
+  float own[2] = {0.0f, 0.0f};  // x of out() and rates(), for one fed by samples (euler(), rk2(), rk4() below)
 
  private:
   float raw(float e, const float* x, float kp, float kd) const {
@@ -93,6 +101,91 @@ class Pid {
   Windup windup_;
   bool started_ = false;
   float i_ = 0.0f, d_ = 0.0f, previous_ = 0.0f, u_ = 0.0f;
+};
+
+// The Integrator's rate: its input, but 0 at a limit the input pushes against. A solver's trial point past the limit
+// goes on at the input.
+inline float limited_rate(float x, float u, float a, float b) {
+  return (x == larger(a, b) && u > 0.0f) || (x == smaller(a, b) && u < 0.0f) ? 0.0f : u;
+}
+// The Discrete integrator's limits: from lo to hi where lo < hi, else none.
+inline float bounded(float x, float lo, float hi) { return lo < hi ? limit(x, lo, hi) : x; }
+
+// An Integrator's reset: true where it turns on.
+class Rising {
+ public:
+  explicit Rising(bool high) : was_(high) {}
+  bool operator()(bool high) {
+    const bool rose = high && !was_;
+    was_ = high;
+    return rose;
+  }
+
+ private:
+  bool was_;
+};
+
+// The Derivative's state: at the first step where its first input leaves it at rest, so that the output doesn't jump.
+class FromInput {
+ public:
+  explicit FromInput(bool started) : started_(started) {}
+  float operator()(float& x, float steady) {
+    if (!started_) x = steady;
+    started_ = true;
+    return x;
+  }
+
+ private:
+  bool started_;
+};
+
+// The Discrete integrator's sum: what it has, what it would have with this step's input (backward takes it whole,
+// trapezoidal the mean of it and the one before), and what it keeps.
+class Accumulator {
+ public:
+  explicit Accumulator(float initial) : y_(initial), before_(0.0f) {}
+  float sum() const { return y_; }
+  float backward(float u, float dt) const { return y_ + dt * u; }
+  float trapezoid(float u, float dt) const { return y_ + dt * (u + before_) / 2; }
+  void keep(float y, float u) {
+    y_ = y;
+    before_ = u;
+  }
+
+ private:
+  float y_, before_;
+};
+
+// The Relay block: on once u reaches on_at, off once it falls to off_at, off at the start. It switches where a step
+// starts (`sample`).
+class Relay {
+ public:
+  explicit Relay(bool on) : on_(on) {}
+  bool operator()(bool sample, float u, float on_at, float off_at) {
+    if (sample) {
+      if (u >= on_at) on_ = true;
+      else if (u <= off_at) on_ = false;
+    }
+    return on_;
+  }
+
+ private:
+  bool on_;
+};
+
+// A block with a sample time of its own, a whole number of steps: step() once a step, and `now` is true at the steps
+// the block is run at, the step `first` and every `every` steps after it.
+class Every {
+ public:
+  bool now;
+  Every(uint32_t every, uint32_t first) : now(false), every_(every), left_(first) {}
+  void step() {
+    now = left_ == 0;
+    left_ = now ? every_ - 1 : left_ - 1;
+  }
+
+ private:
+  uint32_t every_, left_;
 };
 
 // The blocks of a program that integrates: x is what they keep, dx gets how fast it moves. `sample` is true once a
@@ -153,7 +246,36 @@ void rk4(F blocks, float seconds, float dt, float* x, int sub_steps) {
   }
 }
 
+// One PID fed by samples: its two numbers move over the step with its inputs held.
+struct Own {
+  const Pid* law;
+  float e, kp, ki, kd;
+};
+inline void ask(const Own& pid, float, float, float* x, float* dx, bool) {
+  pid.law->rates(pid.e, x, pid.kp, pid.ki, pid.kd, dx);
+}
+
 }  // namespace detail
+
+// A PID fed by samples, in one line: what it gives now, its numbers then moved over the step by the solver.
+inline float euler(Pid& law, float e, float kp, float ki, float kd, float dt, int sub_steps = 1) {
+  const float u = law.out(e, law.own, kp, kd);
+  const detail::Own own = {&law, e, kp, ki, kd};
+  detail::euler<2>(own, 0.0f, dt, law.own, sub_steps);
+  return u;
+}
+inline float rk2(Pid& law, float e, float kp, float ki, float kd, float dt, int sub_steps = 1) {
+  const float u = law.out(e, law.own, kp, kd);
+  const detail::Own own = {&law, e, kp, ki, kd};
+  detail::rk2<2>(own, 0.0f, dt, law.own, sub_steps);
+  return u;
+}
+inline float rk4(Pid& law, float e, float kp, float ki, float kd, float dt, int sub_steps = 1) {
+  const float u = law.out(e, law.own, kp, kd);
+  const detail::Own own = {&law, e, kp, ki, kd};
+  detail::rk4<2>(own, 0.0f, dt, law.own, sub_steps);
+  return u;
+}
 
 template <int N>
 void euler(Blocks blocks, float seconds, float dt, float* x, int sub_steps = 1) {
