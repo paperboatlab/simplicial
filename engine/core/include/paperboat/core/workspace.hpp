@@ -35,14 +35,11 @@ nlohmann::json settings(const std::string& cli);
 /** When and how big settings.json is now ("" when there is none): a change to it changes this. */
 std::string settings_stamp();
 
-// The workspace a folder is: the hub whose folder holds it (`hubs` as hubs::known gives them), else the folder
+// The workspace a folder is: the nearest hub around it, by that folder's own hub.toml (hubs::of), else the folder
 // itself: {kind: "folder" | "hub", root, name, hub?, example?} (`example`: {id, name} in an example, which is
-// read-only; `id` "" when the platform names none: examples.hpp). With `problem`, what `hub list` says of a hub whose
-// hub.toml can't be read: it is a hub, never a plain folder, and isn't opened (paperboat#751).
-nlohmann::json place_of(const std::filesystem::path& dir, const nlohmann::json& hubs);
-
-// The same of the hub `h` (one of hubs::known) in `root`.
-nlohmann::json hub_place(const nlohmann::json& h, const std::filesystem::path& root);
+// read-only; `id` "" when the platform names none: examples.hpp). With `problem`, why a hub's hub.toml can't be read:
+// it is a hub, never a plain folder, and isn't opened (paperboat#751).
+nlohmann::json place_of(const std::filesystem::path& dir);
 
 // A path as typed: ~ and ~/… are the home folder; empty when it isn't absolute.
 std::filesystem::path typed(const std::string& path);

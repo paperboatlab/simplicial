@@ -3,6 +3,7 @@
 #include "paperboat/core/workspace.hpp"
 
 #include "paperboat/core/examples.hpp"
+#include "paperboat/core/hubs.hpp"
 #include "paperboat/core/process.hpp"
 
 #include <chrono>
@@ -115,21 +116,17 @@ std::string settings_stamp() {
   return ec ? "" : std::to_string(ns) + ":" + std::to_string(fs::file_size(f, ec));
 }
 
-json hub_place(const json& h, const fs::path& root) {
-  json out = {
-      {"kind", "hub"}, {"root", root.string()}, {"name", h.value("name", root.filename().string())}, {"hub", h["id"]}};
-  if (h.contains("problem")) out["problem"] = h["problem"];
-  return out;
-}
-
-json place_of(const fs::path& dir, const json& hubs) {
+json place_of(const fs::path& dir) {
   std::error_code ec;
   const fs::path at = fs::weakly_canonical(dir, ec);
-  for (const auto& h : hubs) {
-    const fs::path root = fs::weakly_canonical(fs::path(h.value("path", "")), ec);
-    if (root.empty()) continue;
-    const auto in = at.lexically_relative(root);
-    if (!in.empty() && *in.begin() != "..") return hub_place(h, root);
+  // the nearest folder around it that is a hub; one in an example is read-only, not one of the user's
+  for (fs::path d = at; !d.empty(); d = d.parent_path()) {
+    if (const auto h = examples::inside(d) ? std::nullopt : hubs::of(d)) {
+      json out = {{"kind", "hub"}, {"root", d.string()}, {"name", (*h)["name"]}, {"hub", (*h)["id"]}};
+      if (h->contains("problem")) out["problem"] = (*h)["problem"];
+      return out;
+    }
+    if (d == d.parent_path()) break;
   }
   json out = {{"kind", "folder"}, {"root", at.string()}, {"name", at.filename().string()}};
   // an example's folder (read-only): its id and name for the page's banner and Copy, "" when only its place says so
