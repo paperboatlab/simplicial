@@ -623,6 +623,11 @@
           "minimum": 1,
           "description": "Memory, bytes."
         },
+        "mhz": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Its clock rate, MHz. Absent: not said."
+        },
         "signals": {
           "type": "integer",
           "minimum": 1,
@@ -647,7 +652,7 @@
             "run_max": {
               "type": "number",
               "exclusiveMinimum": 0,
-              "description": "The longest step of a run the station follows: a step has to be shorter."
+              "description": "A step of a run the station follows has to be shorter than this; the same as max: a run takes every step the board does."
             }
           },
           "required": ["min", "max", "unit", "run_max"],

@@ -217,6 +217,8 @@ export type TargetDef = {
   flash: number;
   /** Memory, bytes. */
   ram: number;
+  /** Its clock rate, MHz. Absent: not said. */
+  mhz?: number;
   /** The most signals a program sends back: what a Scope can show of it. */
   signals: number;
   /** The steps it can take, s. A step is a whole number of `unit`. */
@@ -224,7 +226,7 @@ export type TargetDef = {
     min: number;
     max: number;
     unit: number;
-    /** The longest step of a run the station follows: a step has to be shorter. */
+    /** A step of a run the station follows has to be shorter than this; the same as max: a run takes every step the board does. */
     run_max: number;
   };
   /** What a pin setting may name: a setting's `pins` says which list. */
