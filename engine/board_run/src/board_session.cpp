@@ -253,8 +253,11 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
     if (opened.error == PortError::missing) throw BoardRefusal("unplugged", "no board is at " + path + " any more");
     throw BoardRefusal("send", path + " didn't open: " + opened.why);
   }
-  phase_is("sending");
-  send_board(target, tools, image.image, path, log);  // never stopped midway: half a program is none
+  {
+    const std::shared_ptr<void> held = host.sending ? host.sending() : nullptr;
+    phase_is("sending");
+    send_board(target, tools, image.image, path, log);  // never stopped midway: half a program is none
+  }
 
   json remember = uploads(host.remembered);
   if (job.kind == BoardJob::Kind::upload) remember[job.on + " " + path] = std::time(nullptr);

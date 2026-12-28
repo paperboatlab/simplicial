@@ -56,6 +56,7 @@ struct Rig {
   std::vector<std::string> console;
   std::function<void(const json&)> heard;  // called as a message goes to the page, on the thread that says it
   std::atomic<int> counted{0}, ran_out{0};  // jobs counted now, and how often the last one stopped being
+  std::atomic<int> sending{0};              // programs being sent now
   std::unique_ptr<core::BoardSession> session;
 
   Rig() {
@@ -85,6 +86,10 @@ struct Rig {
       return std::shared_ptr<void>(nullptr, [this](void*) {
         if (--counted == 0) ++ran_out;
       });
+    };
+    host.sending = [this] {
+      ++sending;
+      return std::shared_ptr<void>(nullptr, [this](void*) { --sending; });
     };
     host.tools = package.tools;
     host.remembered = package.root / "boards.json";
@@ -279,6 +284,22 @@ TEST_CASE("Each board job is counted from its start until it is over, and one th
   rig.done();
   CHECK(rig.counted == 0);
   CHECK(rig.ran_out == 3);  // not between the two
+}
+
+TEST_CASE("A program being sent is said to be, for as long as the send takes") {
+  Rig rig;
+  std::vector<std::pair<std::string, int>> seen;
+  rig.heard = [&](const json& m) {
+    if (m["type"] == "target.state") seen.emplace_back(m["state"].get<std::string>(), rig.sending.load());
+  };
+  for (const auto kind : {core::BoardJob::Kind::upload, core::BoardJob::Kind::end}) {
+    seen.clear();
+    rig.session->start(rig.job(kind));
+    rig.done();
+    CHECK(rig.sending == 0);
+    for (const auto& [state, held] : seen) CHECK(held == (state == "sending" ? 1 : 0));
+    CHECK(std::ranges::count(seen, std::pair<std::string, int>{"sending", 1}) == 1);
+  }
 }
 
 TEST_CASE("An upload leaves the board running alone, remembered until it is ended") {

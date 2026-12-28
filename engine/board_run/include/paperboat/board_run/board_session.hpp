@@ -27,6 +27,7 @@ struct BoardHost {
   std::filesystem::path tools;  // <paperboat home>/tools
   std::filesystem::path remembered;  // where the uploads are kept, a JSON file
   std::function<std::shared_ptr<void>()> counted;  // held by each job from its start until it is over
+  std::function<std::shared_ptr<void>()> sending;  // held while a program is being sent: nothing may cut that off
 };
 
 struct BoardJob {

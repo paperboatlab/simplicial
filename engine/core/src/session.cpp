@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <shared_mutex>
 #include <string_view>
 #include <thread>
 #include <unordered_map>
@@ -169,6 +170,8 @@ std::optional<json> for_guest(const json& event) {
 std::mutex g_due_mutex;
 std::optional<std::filesystem::path> g_due;  // guarded by it: the folder whose program is built first ("": none)
 std::atomic<bool> g_starting{false};         // such a start is under way
+// Shared while a program is being sent to a board: a restart, asked for or not, waits for the send's end.
+std::shared_mutex g_sending;
 void restart_if_due();
 
 // The number of a connection's run that is going, else 0. All of a station's are counted: a restart would end each.
@@ -213,7 +216,8 @@ void start_again(std::filesystem::path dir, std::chrono::milliseconds wait, bool
     }
     static std::mutex once;
     std::lock_guard lock(once);
-    g_starting = false;  // nothing is built twice any more: the process goes now
+    std::unique_lock no_send(g_sending);  // half a program on a board is none
+    g_starting = false;                   // nothing is built twice any more: the process goes now
     restart_process();
   }).detach();
 }
@@ -1303,6 +1307,7 @@ BoardSession& Session::State::the_board() {
     job->set(1);
     return std::shared_ptr<void>(job);
   };
+  host.sending = [] { return std::shared_ptr<void>(std::make_shared<std::shared_lock<std::shared_mutex>>(g_sending)); };
   board = std::make_unique<BoardSession>(std::move(host));
   return *board;
 }
