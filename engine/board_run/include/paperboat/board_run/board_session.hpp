@@ -8,9 +8,11 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "paperboat/boards/board_access.hpp"
 #include "paperboat/boards/board_link.hpp"
 #include "paperboat/core/boards.hpp"
 
@@ -23,6 +25,10 @@ struct BoardHost : BoardsHost {
   std::function<OpenedPort(const std::string& path)> open;
   std::filesystem::path tools;  // <paperboat home>/tools
   std::filesystem::path remembered;  // where the uploads are kept, a JSON file
+  // what stands between the person and a board (boards/board_access.hpp); unset: nothing does
+  std::function<std::optional<Hindrance>(const FoundBoard&)> in_the_way;
+  std::function<std::optional<Hindrance>(const std::vector<FoundBoard>&)> without_port;
+  std::function<std::string(const std::string& path)> holder;  // the program that has a port open
 };
 
 class BoardSession final : public Boards {

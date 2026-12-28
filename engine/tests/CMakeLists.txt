@@ -196,6 +196,7 @@ add_executable(paperboat_tests
   subsystems_test.cpp
   target_test.cpp
   board_build_test.cpp
+  board_access_test.cpp
   board_link_test.cpp
   board_session_test.cpp
 )
