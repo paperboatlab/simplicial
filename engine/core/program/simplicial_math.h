@@ -49,34 +49,11 @@ inline uint32_t times_mod(uint32_t a, uint32_t b, uint32_t m) {
   }
   return sum;
 }
-// The `n` whole steps of dt in `seconds`, 0 or more, and the part `rest` of the next one. In whole ms where the step
-// is, as a board's is: exact for any time a float holds, which a float's seconds / dt is not after days.
-inline void steps_to(float seconds, float dt, uint32_t& n, float& rest) {
-  float ms, nearest;
-  if (whole(dt * 1000.0f, ms) && ms >= 1.0f && seconds < 4e6f) {
-    const float s = floorf(seconds);
-    float part = (seconds - s) * 1000.0f;
-    if (fabsf(part - (nearest = floorf(part + 0.5f))) < 0.001f) part = nearest;
-    const uint32_t all = static_cast<uint32_t>(s) * 1000 + static_cast<uint32_t>(part);
-    const uint32_t every = static_cast<uint32_t>(ms);
-    n = all / every;
-    rest = (static_cast<float>(all % every) + (part - floorf(part))) / ms;
-    return;
-  }
-  const float q = seconds / dt;
-  rest = 0.0f;
-  if (!whole(q, nearest)) {
-    nearest = floorf(q);
-    rest = q - nearest;
-  }
-  n = nearest < 4e9f ? static_cast<uint32_t>(nearest) : 0xFFFFFFFFUL;
-}
-
 // A wave's place in its period: `at_` of `of_` equal parts of it, moved by `by_` parts a step. Exact for a period of
 // whole steps, a frequency to a thousandth of a Hz or a period to the microsecond; else as close as a float has it.
 class Wave {
  public:
-  explicit Wave(float dt) : dt_(dt) {}
+  explicit constexpr Wave(float dt) : dt_(dt) {}
 
   // Moves on by the step that ends here, for a wave `hz` times a second: the first is where the run starts.
   void step(float hz) {
@@ -113,13 +90,10 @@ class Wave {
   }
   // The place, from 0 to 1 and past it for a time `into` s after the step, where a solver asks in between.
   float at(float into = 0.0f) const { return place_ + hz_ * into; }
-  // Where the wave was `seconds` into the run, to compare with at().
-  float where(float seconds) const {
-    uint32_t n;
-    float rest;
-    steps_to(fabsf(seconds), dt_, n, rest);
-    const float place = static_cast<float>(times_mod(n, by_, of_)) * scale_ + rest * dt_ * hz_;
-    return seconds < 0.0f ? -place : place;
+  // Back to the start of its period, where it is next stepped from.
+  void restart() {
+    at_ = 0;
+    started_ = false;
   }
 
  private:
@@ -143,53 +117,52 @@ class Wave {
   bool started_ = false;
 };
 
-// Whether the run is at `at` s or past it, by the count of its steps: a jump that falls on a step is at that step,
-// however long the run.
+// Whether the run is at `at` s or past it, counted in whole seconds and microseconds: a jump that falls on a step is
+// at that step, however long the run.
 class Reached {
  public:
-  explicit Reached(float dt) : dt_(dt) {}
+  explicit constexpr Reached(float dt) : dt_(dt) {}
   void step(float at) {
-    if (started_ && steps_ != 0xFFFFFFFFUL) ++steps_;
+    if (started_)
+      for (us_ += static_cast<uint32_t>(dt_ * 1e6f + 0.5f); us_ >= 1000000; us_ -= 1000000) ++s_;
     started_ = true;
-    if (at != given_) {
-      given_ = at;
-      first_ = 0;  // the first step at `at` or past it
-      if (at > 0.0f) {
-        float rest;
-        steps_to(at, dt_, first_, rest);
-        if (rest > 0.0f && first_ != 0xFFFFFFFFUL) ++first_;
-      }
-    }
+    const float whole_s = floorf(at);
+    since_ = (static_cast<float>(s_) - whole_s) + (static_cast<float>(us_) - (at - whole_s) * 1e6f) * 1e-6f;
   }
-  bool on() const { return steps_ >= first_; }
+  bool on() const { return since_ > -1.5e-6f; }  // to within a rounding of `at`
+  float since() const { return since_; }         // how long ago `at` was, s: negative before it
 
  private:
-  float dt_, given_ = NAN;
-  uint32_t steps_ = 0, first_ = 0;
+  float dt_, since_ = 0.0f;
+  uint32_t s_ = 0, us_ = 0;
   bool started_ = false;
 };
 
 // The Pulse block on the run's clock: on for `width` % of each `period` from `delay` on.
 class Pulses {
  public:
-  explicit Pulses(float dt) : wave_(dt), from_(dt) {}
+  explicit constexpr Pulses(float dt) : wave_(dt), from_(dt) {}
   void step(float delay, float period, float width) {
-    wave_.step_period(period);
     from_.step(delay);
-    if (delay != delay_ || period != period_) {
+    if (delay != delay_) {  // the pulses start at another time: counted from there
       delay_ = delay;
-      period_ = period;
-      start_ = wave_.where(delay);
+      wave_.restart();
+      running_ = false;
     }
-    on_ = from_.on() && frac(past(wave_.at() - start_)) < width / 100.0f;
+    on_ = false;
+    if (!from_.on()) return;
+    wave_.step_period(period);
+    if (!running_) start_ = frac(larger(0.0f, from_.since()) / period);  // how far in the first step is
+    running_ = true;
+    on_ = frac(past(wave_.at() + start_)) < width / 100.0f;
   }
   bool on() const { return on_; }
 
  private:
   Wave wave_;
   Reached from_;
-  float delay_ = NAN, period_ = NAN, start_ = 0.0f;
-  bool on_ = false;
+  float delay_ = NAN, start_ = 0.0f;
+  bool running_ = false, on_ = false;
 };
 
 // The run's time for a program that reads it. timer.seconds() starts again at 0 after 49.7 days (2^32 ms): this counts
