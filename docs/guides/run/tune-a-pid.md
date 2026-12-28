@@ -22,13 +22,7 @@ The window lies over the Flow. You can still move, zoom and edit the canvas unde
 Simplicial can work out what the PID drives, the *plant*, from the blocks in its loop, as long as they are linear. The speed of a DC motor is such a plant. Take the example **Control 01 Motor Speed**:
 
 1. [[guides/run/install-toolkits|Install the toolkit]] `control`, which the flow uses for one block.
-2. An example is read-only, so make a copy, and open its flow. In a terminal, in a folder of yours:
-
-```sh
-paperboat example copy simplicial/ctl-01-motor-speed --to .
-paperboat open ctl-01-motor-speed/motor-speed.psf
-```
-
+2. Press {kbd}`Ctrl K`, type `motor speed` and choose **Open example: Control 01 Motor Speed**. An example is read-only, so press the key on the line above the flow: it makes a copy in a folder of yours, which opens in a new window.
 3. Click the PID and press **Tune**.
 
 The window has the title **Tune** with the name of the block, `pi`, and reads *Plant 2 / (s² + 12s + 20.02), read from the flow*. Below it are two plots. The upper one, `shaft`, is the speed of the motor, the lower one, `pi`, is what the PID gives, in volts. In both, first the target jumps, and later a *load* comes: a push against the PID, added to what it gives. The example's gains are already good ones, so the columns **now** and **tuned** say the same, and **Apply** is grey.
@@ -64,12 +58,7 @@ The loop that is tuned is the one that closes round this PID. A loop inside it s
 
 ## Measure a plant that can't be read
 
-A tank that drains by the square root of its level isn't linear, and real hardware has no equation in the flow at all. The PID then measures what it drives. The example **Control 03 Tank Level** has such a tank. Copy it, open the flow with the PI, click the PID and press **Tune**:
-
-```sh
-paperboat example copy simplicial/ctl-03-tank-level --to .
-paperboat open ctl-03-tank-level/2-pi.psf
-```
+A tank that drains by the square root of its level isn't linear, and real hardware has no equation in the flow at all. The PID then measures what it drives. The example **Control 03 Tank Level** has such a tank. Make a copy of it in the same way, and open the flow with the PI, `2-pi.psf`, from the list of files, {kbd}`Ctrl Shift E`. Then click the PID and press **Tune**.
 
 The window says:
 

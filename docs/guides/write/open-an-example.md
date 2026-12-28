@@ -29,7 +29,7 @@ The copy is a folder with everything the example is made of: the code of its sta
 
 Now nothing is locked. For example, set `pole_length` to `2` under **Variables** and run the flow: with the longer pole, the cart has to run 0.42 m.
 
-A control example on the built-in blocks has no station of its own, in the example and in your copy. When the window asks for a station, choose **scratchpad**, and open a flow from the list of files, {kbd}`Ctrl Shift E`.
+A control example on the built-in blocks has no station of its own, so there is nothing to start: the copy opens on its flow, ready to change. When the example has two flows, the second one is in the list of files, {kbd}`Ctrl Shift E`.
 
 Press {kbd}`Ctrl S` and save the flow in the folder of the copy, for example as `long-pole.psf`. From then on you open this file, and its station starts by itself:
 

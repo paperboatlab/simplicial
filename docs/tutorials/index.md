@@ -45,7 +45,7 @@ The examples in C++ are 02, 08, 09 and 10; the others are in Python. A C++ examp
 
 Five examples each show a method of control. They need the toolkit `control`, which `paperboat package install control` installs: [[guides/run/install-toolkits|Install a toolkit]]. Each has a `README.md` with its numbers and something to try, which comes with your copy. Four are flows on the built-in blocks and the toolkit, and the pendulum brings a station of its own.
 
-A control example has its flows as files. When the window asks for a station, choose **scratchpad**, and open a flow from the list of files, {kbd}`Ctrl Shift E`.
+A control example opens on its first flow. Numbers 02 to 05 have a second one, which you open from the list of files, {kbd}`Ctrl Shift E`.
 
 | ![A plot of a motor's speed that reaches 1 with a small overshoot and dips when the load comes.](../shots/simplicial-examples-motor-speed-light.webp) | ![A plot of a motor's position that reaches its target without overshoot and hardly moves when the load comes.](../shots/simplicial-examples-motor-position-light.webp) | ![A plot of a tank's level that goes up and down between 0.9 and 1.1 m.](../shots/simplicial-examples-tank-level-light.webp) |
 | --- | --- | --- |
