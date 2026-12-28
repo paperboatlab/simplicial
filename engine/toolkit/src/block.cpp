@@ -300,13 +300,6 @@ BlockDef with_dynamic_ports(const BlockDef& def, const Values& params, const Con
   return out;
 }
 
-BlockDef with_signs(const BlockDef& def, std::string_view text) {
-  if (def.ports_from.empty()) return def;
-  Config cfg;
-  cfg[def.ports_from] = std::string(text);
-  return with_dynamic_ports(def, {}, cfg);
-}
-
 BlockDef with_inputs(const BlockDef& def, std::string_view text) {
   if (def.inputs_from.empty()) return def;
   BlockDef out = def;

@@ -15,9 +15,6 @@
 
 namespace paperboat::toolkit {
 
-// FIPS 180-4 SHA-256, as lowercase hex
-std::string sha256_hex(std::string_view data);
-
 namespace module_cache {
 
 namespace fs = std::filesystem;

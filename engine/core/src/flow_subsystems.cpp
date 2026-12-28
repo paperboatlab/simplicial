@@ -13,7 +13,7 @@
 #include <utility>
 
 #include "paperboat/core/hubs.hpp"
-#include "paperboat/toolkit/module_cache.hpp"  // sha256_hex
+#include "paperboat/pbr/pbr.hpp"  // sha256_hex
 
 namespace paperboat::core {
 
@@ -183,7 +183,7 @@ std::string moved_to(const fs::path& root, const std::string& sha256) {
     const std::string path = text(entry, "path");
     if (text(entry, "kind") != "file" || !path.ends_with(".pss")) continue;
     if (++read_so_far > 100) break;
-    if (toolkit::sha256_hex(read(root, path)) != sha256) continue;
+    if (pbr::sha256_hex(read(root, path)) != sha256) continue;
     if (!found.empty()) return {};
     found = path;
   }
