@@ -157,6 +157,26 @@ esac
     await taken(p);
     return p;
   }
+  /** What the host's People tab asks for `name`, by the socket the share keeps for their apps. */
+  async function person(name: string, method: "DELETE" | "PATCH", body?: object) {
+    const shares = path.join(run, "shares");
+    const socketPath = path.join(shares, fs.readdirSync(shares).find((f) => f.endsWith(".sock"))!);
+    const ask = (method: string, url: string, sent?: string) =>
+      new Promise<string>((done, failed) => {
+        const headers = { "content-type": "application/json" };
+        http
+          .request({ socketPath, method, path: url, headers }, (r) => {
+            let said = "";
+            r.on("data", (d) => (said += d)).on("end", () =>
+              r.statusCode! < 300 ? done(said) : failed(new Error(`${method} ${url}: ${r.statusCode} ${said}`)),
+            );
+          })
+          .on("error", failed)
+          .end(sent);
+      });
+    const { people } = JSON.parse(await ask("GET", "/auth/people")) as { people: { id: string; name: string }[] };
+    await ask(method, `/auth/people/${people.find((p) => p.name === name)!.id}`, body && JSON.stringify(body));
+  }
   return {
     root,
     share,
@@ -175,26 +195,10 @@ esac
       const cookie = { name: pair!.slice(0, at), value: pair!.slice(at + 1), url: `${origin}${base}/` };
       return window(`${origin}${base}/simplicial/?open=${HUB.id}:flow.psf`, cookie);
     },
-    /** The host takes `name` out of the hub, as their People tab does: by the socket the share keeps for their apps. */
-    async takeOut(name: string) {
-      const shares = path.join(run, "shares");
-      const socketPath = path.join(shares, fs.readdirSync(shares).find((f) => f.endsWith(".sock"))!);
-      const ask = (method: string, url: string) =>
-        new Promise<string>((done, failed) => {
-          const headers = { "content-type": "application/json" };
-          http
-            .request({ socketPath, method, path: url, headers }, (r) => {
-              let said = "";
-              r.on("data", (d) => (said += d)).on("end", () =>
-                r.statusCode! < 300 ? done(said) : failed(new Error(`${method} ${url}: ${r.statusCode} ${said}`)),
-              );
-            })
-            .on("error", failed)
-            .end();
-        });
-      const { people } = JSON.parse(await ask("GET", "/auth/people")) as { people: { id: string; name: string }[] };
-      await ask("DELETE", `/auth/people/${people.find((p) => p.name === name)!.id}`);
-    },
+    /** The host takes `name` out of the hub, as their People tab does. */
+    takeOut: (name: string) => person(name, "DELETE"),
+    /** The host changes what `name` may do, as their People tab does: the share cuts that person's connections. */
+    may: (name: string, may: "edit" | "run") => person(name, "PATCH", { may }),
     disk: (file = "flow.psf"): StationFlow => JSON.parse(fs.readFileSync(path.join(root, file), "utf8")),
     /** The constants' values in the file. */
     values(file = "flow.psf") {
@@ -777,4 +781,40 @@ test("somebody the host takes out is told so, and takes along what they had type
   await ada.locator(".hub-fly").waitFor();
   await new Promise((done) => setTimeout(done, 1500));
   assert.deepEqual(asked, [], "the host's computer is asked nothing more");
+});
+
+test("a guest's run goes on when the host changes what they may do", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  fs.writeFileSync(path.join(w.root, "flow.psf"), JSON.stringify({ ...w.disk(), run: { duration: 10, speed: 1 } }));
+  await w.share("--run-code");
+  const ada = await w.guest("Ada");
+  await live(ada, 1);
+  await ada.locator('.run-player button[aria-label="Run"]:enabled').waitFor();
+  await ada.keyboard.press(shortcut("r"));
+  await ada.locator(".run-status.status-running").waitFor();
+  // the page has the run again within a second or two: a failure said in between is noted as it is drawn
+  await ada.evaluate(() => {
+    const note = () => {
+      if (
+        document.querySelector(".run-status.status-failed") ||
+        document.body.textContent!.includes("went away mid-run")
+      )
+        document.documentElement.dataset.saidFailed = "";
+    };
+    new MutationObserver(note).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+  });
+  // the flow needs no right to run code: losing it cuts the guest's connections, and nothing else
+  const back = ada.waitForEvent("websocket");
+  await w.may("Ada", "edit");
+  await back;
+  await ada.locator(".run-status.status-done").waitFor({ timeout: 30_000 });
+  assert.equal(await ada.locator("html[data-said-failed]").count(), 0, "the run was never said to have failed");
 });

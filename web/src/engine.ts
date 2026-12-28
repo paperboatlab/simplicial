@@ -60,6 +60,10 @@ export type RunState = {
   unbounded?: { msg: "simplicial.msg.not-finite" | "simplicial.msg.not-a-number"; block: string; t: string };
   /** Where the engine kept its results, every sample (run.finished.results): Save results… writes them from there. */
   results?: Extract<ServerMsg, { type: "run.finished" }>["results"];
+  /** The station goes on with it when a connection that watches it goes: it said which flow it is of (flow.watch). */
+  outlives?: boolean;
+  /** This connection went while it ran: the station says it again once the window is back, or runs it no more. */
+  cut?: boolean;
   /** Who started it, on a watched run this connection didn't start: another person, or another window of the same one. */
   by?: Person;
   /** Waiting: whose run is right before it. */
@@ -331,7 +335,10 @@ export type Action =
   /** A run's message, for the flow that asked for the run (flowRuns.ts). */
   | { type: "flow.message"; flow: string; msg: ServerMsg | SignalsAction }
   | { type: "reset" }
-  | { type: "connection"; value: EngineState["connection"] }
+  /** `kept`: a shared hub's station, which holds a run for a person whose connection goes. */
+  | { type: "connection"; value: EngineState["connection"]; kept?: boolean }
+  /** What a lost connection left running and nothing has said since runs no more. */
+  | { type: "run.gone" }
   | { type: "meshes"; meshes: MeshFiles }
   /** The page's own edit of what the station keeps without sending back. */
   | { type: "edit"; station?: Station; variables?: Variables }
@@ -425,11 +432,14 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   connection: (s, m) => {
     if (m.value !== "closed") return { ...s, connection: m.value };
     if (s.connection === "open") {
-      // Lost an open connection: a run in flight won't report back.
+      // Lost an open connection: a run in flight won't report back. A shared hub's station holds the run of the flow on
+      // the canvas, when others may watch it, and says it again to its person once they are back (SharedRuns, 30 s): the
+      // host changing what a guest may do cuts their connections, and the run goes on.
       const lost = (run: RunState | null) => (run?.status === "running" ? { ...run, status: "failed" as const } : run);
       const others = eachRun(s.others, (r) => ({ ...r, run: lost(r.run) }));
+      const run = m.kept && s.run?.status === "running" && s.run.outlives ? { ...s.run, cut: true } : lost(s.run);
       const logs = pushLog(s.logs, { level: "warn", text: "connection lost, reconnecting…" });
-      return { ...s, connection: "closed", run: lost(s.run), others, logs, target: null };
+      return { ...s, connection: "closed", run, others, logs, target: null };
     }
     if (s.connection === "connecting" && s.logs.at(-1)?.text !== "waiting for station, reconnecting…") {
       return {
@@ -439,6 +449,15 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       };
     }
     return { ...s, connection: "closed" };
+  },
+  "run.gone": (s) => {
+    const gone = (run: RunState | null) =>
+      run?.cut && run.status === "running" ? { ...run, status: "failed" as const } : run;
+    const run = gone(s.run);
+    const others = eachRun(s.others, (r) => ({ ...r, run: gone(r.run) }));
+    return run === s.run && Object.entries(others).every(([flow, r]) => r.run === s.others[flow]!.run)
+      ? s
+      : { ...s, run, others };
   },
   meshes: (s, m) => ({ ...s, meshes: m.meshes }),
   hello: (s, m) => {
@@ -574,6 +593,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       waiting: true,
       ...(m.by ? { by: m.by } : {}),
       ...(m.after ? { after: m.after } : {}),
+      ...(m.flow === undefined ? {} : { outlives: true }),
     },
   }),
   "run.starter": (s, m) => {
@@ -596,6 +616,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
         simTime: 0,
         duration: m.duration,
         ...(m.by ? { by: m.by } : {}),
+        ...(m.flow === undefined ? {} : { outlives: true }),
       },
       traceVersion: s.traceVersion + 1,
       latest: {},
@@ -741,6 +762,10 @@ export function reduce(s: EngineState, m: Action): EngineState {
 }
 
 const RETRY_MS = 1000;
+/** How long a shared station runs a flow after the person who runs it has gone (SharedRuns' grace). */
+const HELD_MS = 30_000;
+/** How long a station that is back has to say a run it still holds. */
+const SAID_MS = 5_000;
 
 /**
  * One WebSocket to a station that speaks protocol v0. Reconnects when the station
@@ -818,9 +843,19 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
       dispatch({ type: "flow.message", flow: pendingFlow, msg: { type: "signals", list } });
     };
     let greeted = false;
+    // A run that a lost connection left going has as long as the station holds it to come back, and, once the station
+    // is back, a moment to be said again.
+    let away = false; // from the loss to the next hello
+    let unsaid: number | undefined;
+    const goneAfter = (ms: number) => {
+      window.clearTimeout(unsaid);
+      unsaid = window.setTimeout(() => dispatch({ type: "run.gone" }), ms);
+    };
     const again = () => {
       if (stopped) return;
-      dispatch({ type: "connection", value: "closed" });
+      dispatch({ type: "connection", value: "closed", kept: GUEST });
+      if (!away) goneAfter(HELD_MS);
+      away = true;
       retry = window.setTimeout(connect, RETRY_MS);
     };
     // Live variables from Julix come on the WebSocket: the station sends them as a client opens and whenever
@@ -854,6 +889,8 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
           }
           if (msg.type === "hello") {
             greeted = true;
+            if (away) goneAfter(SAID_MS);
+            away = false;
             me.current = msg.person;
             router.current.hello(msg.person);
             if (named.current || kept.current.has(shown.current)) showing();
@@ -911,6 +948,7 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
       stopped = true;
       if (frame !== undefined) cancelAnimationFrame(frame);
       window.clearTimeout(retry);
+      window.clearTimeout(unsaid);
       const ws = socket.current;
       if (ws?.readyState === WebSocket.CONNECTING) {
         // Closing a connecting socket logs a browser warning; close it once it is open.
