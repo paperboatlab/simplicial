@@ -152,11 +152,8 @@ Rows simulate(const json& graph, const core::RunSettings& settings, const core::
       [&](const json& m) {
         if (m["type"] == "signal") {
           const double t = m["t"].get<double>(), k = std::round(t / settings.dt);
-          // a list of one number (State space's y, and what is worked out from it) shows as that number
           if (std::abs(t - k * settings.dt) <= 1e-9 * std::max(1.0, t))
-            shown[m["node"].get<std::string>()].emplace_back(
-                static_cast<std::size_t>(k),
-                (m["v"].is_array() && m["v"].size() == 1 ? m["v"][0] : m["v"]).get<double>());
+            shown[m["node"].get<std::string>()].emplace_back(static_cast<std::size_t>(k), m["v"].get<double>());
         }
         if (m["type"] == "log" && m["level"] == "error") errors += m["text"].get<std::string>() + "\n";
       },
@@ -429,8 +426,7 @@ json alone(const core::Node& it, const std::string& type, const json& params, bo
   for (const auto& port : it.def.outputs) {
     if (port.id == "x" && type == "state_space") continue;  // a program doesn't give them
     outputs.push_back("it." + port.id);
-    // (not a list, State space's y: what follows it is stepped on its own, which a program can't yet)
-    if (!integrated || port.type == "numbers") continue;
+    if (!integrated) continue;
     const std::string after = "after_" + port.id;
     graph["nodes"].push_back(node(after, "transfer_fn", {{"den", "0.1 1"}}));
     graph["edges"].push_back(wire("it." + port.id, after + ".u"));
@@ -891,19 +887,20 @@ TEST_CASE("A PID that only samples feed is one line, and gives what the simulati
   CHECK(compare(followed).sketch.find("controller_state.rates(") != std::string::npos);
 }
 
-// State space gives a list of one number, and a PID behind it is worked out sample by sample in the run, its derivative
-// filtered as a sampled one's is: the program does the same.
-TEST_CASE("A PID behind State space samples, as the run has it") {
+// State space's one output is a number, so a PID behind it is integrated with it, and an Integrator or a Compare reads it
+TEST_CASE("What follows State space's one output is in the program as behind any block") {
   for (const json& pid : {json{{"kp", 2}, {"ki", 4}}, json{{"kp", 2}, {"ki", 4}, {"kd", 0.1}, {"n", 20}},
                           json{{"kp", 2}, {"ki", 4}, {"kd", 0.05}, {"u_min", -0.6}, {"u_max", 0.6}}}) {
     INFO(pid.dump());
     json graph =
         flow({node("want", "step", {{"at", 0.2}}), node("error", "sum", {{"signs", "+-"}}),
-              node("controller", "pid", pid), node("model", "state_space", {{"A", "-5"}, {"B", "1"}, {"C", "5"}})},
+              node("controller", "pid", pid), node("model", "state_space", {{"A", "-5"}, {"B", "1"}, {"C", "5"}}),
+              node("area", "integrator"), node("over", "compare"), node("kept", "unit_delay")},
              {wire("want.y", "error.a"), wire("model.y", "error.b"), wire("error.y", "controller.e"),
-              wire("controller.u", "model.u")});
-    watch(graph, {"model.y", "controller.u"});
-    CHECK(compare(graph).sketch.find("controller_state.step(sample, ") != std::string::npos);
+              wire("controller.u", "model.u"), wire("model.y", "area.u"), wire("model.y", "over.a"),
+              wire("model.y", "kept.u")});
+    watch(graph, {"model.y", "controller.u", "area.y", "over.y", "kept.y"});
+    CHECK(compare(graph).sketch.find("controller_state.rates(") != std::string::npos);
   }
 }
 
@@ -985,23 +982,20 @@ TEST_CASE("Discrete blocks inside a loop move once a step") {
 TEST_CASE("What the continuous and discrete blocks can't have in a program is refused by the block's name") {
   const json go = node("go", "step");
   const json model = node("model", "state_space", {{"A", "-1"}});
-  const auto behind = [&](const json& it, const std::string& input) {
-    return refusal(flow({go, model, it}, {wire("go.y", "model.u"), wire("model.y", input)}));
+  const auto behind_x = [&](const json& it, const std::string& input) {
+    return refusal(flow({go, model, it}, {wire("go.y", "model.u"), wire("model.x", input)}));
   };
-  CHECK(behind(node("lag", "transfer_fn"), "lag.u") == "lag: follows a list, which a program can't yet");
-  CHECK(behind(node("rate", "derivative"), "rate.u") == "rate: follows a list, which a program can't yet");
-  CHECK(behind(node("kept", "unit_delay"), "kept.u") == "kept: takes model's y, a list, which a program can't yet");
-  // the run refuses these itself
-  CHECK(behind(node("total", "integrator"), "total.u") != "");
-  CHECK(behind(node("under", "compare"), "under.a") != "");
-
-  // a block that works element by element has the list's one number
-  CHECK(behind(node("twice", "gain"), "twice.u") == "");
+  // the states are a list, which a program doesn't give, however many there are
+  CHECK(behind_x(node("lag", "transfer_fn"), "lag.u") == "lag: follows a list, which a program can't yet");
+  CHECK(behind_x(node("rate", "derivative"), "rate.u") == "rate: follows a list, which a program can't yet");
+  CHECK(behind_x(node("twice", "gain"), "twice.u") == "twice: reads model's x, which a program can't yet");
   CHECK(refusal(flow({model, node("see", "scope", {{"inputs", 1}})}, {wire("model.x", "see.a")})) ==
         "see: reads model's x, which a program can't yet");
   CHECK(refusal(flow({node("model", "state_space", {{"domain", "z"}})}, {})) ==
         "model: works in z, which a program can't yet");
   CHECK(refusal(flow({node("model", "state_space", {{"B", "1 1"}, {"D", "0 0"}})}, {})) ==
+        "model: takes more than one input or gives more than one output, which a program can't yet");
+  CHECK(refusal(flow({node("model", "state_space", {{"C", "1; 2"}})}, {})) ==
         "model: takes more than one input or gives more than one output, which a program can't yet");
 }
 

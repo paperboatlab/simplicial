@@ -479,26 +479,6 @@ double nearest_step(const Graph& g, double dt, const ProgramBoard* board) {
   return best;
 }
 
-// The outputs that are a list of one number: State space's, and what a block that works element by element makes of
-// one (the run makes it lanes of a length it only knows as it runs).
-std::set<PortRef> lists(const Graph& g, const Flow& flow) {
-  std::set<PortRef> out;
-  for (bool more = true; more;) {
-    more = false;
-    for (const auto& [id, n] : g.nodes) {
-      if (!is_program_block(n)) continue;
-      const bool from_one = n.lanes && std::ranges::any_of(n.def.inputs, [&](const toolkit::PortDef& p) {
-                              const auto from = flow.source({id, p.id});
-                              return from && out.contains(*from);
-                            });
-      for (const auto& port : n.def.outputs)
-        if (port.type == "numbers" || (from_one && port.type == "vector"))
-          more = out.insert({id, port.id}).second || more;
-    }
-  }
-  return out;
-}
-
 // The PIDs that only samples feed, with nothing integrated behind them: each can move its own two numbers over the
 // step, its inputs held (Code::by_samples). `kinds`: the run's sample times (run.sample_times).
 std::set<std::string> pids_fed_by_samples(const Graph& g, const Flow& flow, const json& kinds) {
@@ -591,7 +571,6 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   Flow flow{.g = g, .names = {}};
   Names names;
   std::vector<const Node*> blocks, monitors;
-  const std::set<PortRef> listed = lists(g, flow);
   const std::set<std::string> own = pids_fed_by_samples(g, flow, kinds);
   std::size_t states = 0, integrated = 0;
   for (const auto& id : g.order) {
@@ -599,16 +578,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     if (!is_program_block(n)) continue;
     const auto refuse = [&](const std::string& why) { throw ProgramError(id, id + ": " + why); };
     if (n.object) refuse("acts on a station object, which is on this computer");
-    bool takes_list = false;
-    for (const auto& port : n.def.inputs) {
-      const auto from = flow.source({id, port.id});
-      if (!from || !listed.contains(*from)) continue;
-      takes_list = true;
-      // a block that works element by element, or takes a list or a number, has the list's one number
-      if (n.block && !n.lanes && !port.broadcast)
-        refuse("takes " + from->first + "'s " + from->second + ", a list, which a program can't yet");
-    }
-    if (n.lanes && !takes_list) refuse("takes a vector, which a program can't yet");
+    if (n.lanes) refuse("takes a vector, which a program can't yet");
     if (!n.block) {
       if (n.rate_period > 0 && (n.rate_period != settings.dt || n.rate_offset != 0))
         refuse("has a sample time of its own: a program has one, the clock step");
@@ -627,9 +597,10 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
                (step > 0 ? ": a step of " + toolkit::number_text(step) + " s would do" : std::string()));
       }
     }
-    // "any" is what an If or a Variable gives: a number, as all a block with code gives, or the block refuses
-    if (std::ranges::any_of(n.def.outputs, [&](const toolkit::PortDef& p) {
-          const bool number = p.type == "signal" || p.type == "any" || listed.contains({id, p.id});
+    // "any" is what an If or a Variable gives: a number, as all a block with code gives, or the block refuses. A list
+    // (State space's x) is not given: reading it is refused below.
+    if (std::ranges::any_of(n.def.outputs, [](const toolkit::PortDef& p) {
+          const bool number = p.type == "signal" || p.type == "any" || p.type == "numbers";
           return !number || p.matrix;
         }))
       refuse("gives what is no number, which a program can't yet");

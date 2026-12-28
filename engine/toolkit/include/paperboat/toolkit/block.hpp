@@ -214,6 +214,9 @@ struct BlockDef {
   // the `unit` param: where the definition (its form) has no output, one per element; else its first output is a
   // number, a vector or a matrix as they are. From series' `columns`.
   std::string series_from = {};
+  // The id of a matrix param with a row for each number of the first output: with one row that is the number it is
+  // declared as, with several a list. State space's `C`.
+  std::string rows_from = {};
   // The block works on numbers one at a time and the engine lifts it to vectors: its signal
   // ports also take a vector wire; scalars broadcast; with any vector in, it runs as N
   // instances ("lanes", one per element, each with its own state) and its outputs are vectors
