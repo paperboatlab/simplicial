@@ -2,6 +2,7 @@
 // end, and each refusal.
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -54,6 +55,7 @@ struct Rig {
   std::vector<json> said;
   std::vector<std::string> console;
   std::function<void(const json&)> heard;  // called as a message goes to the page, on the thread that says it
+  std::atomic<int> counted{0}, ran_out{0};  // jobs counted now, and how often the last one stopped being
   std::unique_ptr<core::BoardSession> session;
 
   Rig() {
@@ -77,6 +79,12 @@ struct Rig {
       opened.error = open_as;
       if (open_as == core::PortError::none) opened.port = std::make_unique<fake_board::Port>(board);
       return opened;
+    };
+    host.counted = [this] {
+      ++counted;
+      return std::shared_ptr<void>(nullptr, [this](void*) {
+        if (--counted == 0) ++ran_out;
+      });
     };
     host.tools = package.tools;
     host.remembered = package.root / "boards.json";
@@ -245,6 +253,32 @@ TEST_CASE("A variable changed while the program is built reaches the board as th
   }
   rig.session->stop();
   CHECK(rig.console.empty());
+}
+
+TEST_CASE("Each board job is counted from its start until it is over, and one that takes another's place overlaps it") {
+  Rig rig;
+  std::vector<int> at_building_and_sending;
+  rig.heard = [&](const json& m) {
+    if (m["type"] == "target.state" && (m["state"] == "building" || m["state"] == "sending"))
+      at_building_and_sending.push_back(rig.counted);
+  };
+  for (const auto kind : {core::BoardJob::Kind::upload, core::BoardJob::Kind::end}) {
+    rig.session->start(rig.job(kind));
+    rig.done();
+    CHECK(rig.counted == 0);
+  }
+  CHECK(at_building_and_sending == std::vector<int>{1, 1, 1, 1});
+  CHECK(rig.ran_out == 2);
+
+  core::BoardJob forever = rig.job(core::BoardJob::Kind::run);
+  forever.settings.duration = 0;
+  rig.session->start(forever);
+  REQUIRE(rig.until([&] { return !rig.all("signal").empty(); }));
+  CHECK(rig.counted == 1);  // while it runs
+  rig.session->start(rig.job(core::BoardJob::Kind::upload));
+  rig.done();
+  CHECK(rig.counted == 0);
+  CHECK(rig.ran_out == 3);  // not between the two
 }
 
 TEST_CASE("An upload leaves the board running alone, remembered until it is ended") {

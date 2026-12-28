@@ -1296,6 +1296,13 @@ BoardSession& Session::State::the_board() {
   host.open = [](const std::string& path) { return open_serial(path); };
   host.tools = toolkit::paperboat_home() / "tools";
   host.remembered = toolkit::paperboat_home() / "cache" / "simplicial" / "boards.json";
+  // A board's job counts as a run while it is under way, so that a station that starts again by itself waits for it
+  // (#1001): the restart would end a run on the board, and cut a program that is being sent in half.
+  host.counted = [] {
+    auto job = std::make_shared<RunNumber>();
+    job->set(1);
+    return std::shared_ptr<void>(job);
+  };
   board = std::make_unique<BoardSession>(std::move(host));
   return *board;
 }

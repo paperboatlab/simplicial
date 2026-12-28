@@ -26,6 +26,7 @@ struct BoardHost {
   std::function<OpenedPort(const std::string& path)> open;
   std::filesystem::path tools;  // <paperboat home>/tools
   std::filesystem::path remembered;  // where the uploads are kept, a JSON file
+  std::function<std::shared_ptr<void>()> counted;  // held by each job from its start until it is over
 };
 
 struct BoardJob {

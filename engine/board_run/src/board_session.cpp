@@ -450,6 +450,8 @@ void BoardSession::watch(const std::string& on, const std::string& port) {
 
 void BoardSession::start(BoardJob job) {
   State& s = *state_;
+  // taken before the job under way ends: between the two there is no moment with neither
+  std::shared_ptr<void> counted = s.host.counted ? s.host.counted() : nullptr;
   s.worker.request_stop();
   if (s.worker.joinable()) s.worker.join();
   {
@@ -460,7 +462,10 @@ void BoardSession::start(BoardJob job) {
     s.phase = "ready";
     s.latest.reset();
   }
-  s.worker = std::jthread([&s, job = std::move(job)](std::stop_token stop) mutable { s.work(std::move(job), stop); });
+  s.worker = std::jthread([&s, job = std::move(job), counted = std::move(counted)](std::stop_token stop) mutable {
+    s.work(std::move(job), stop);
+    counted.reset();
+  });
 }
 
 bool BoardSession::cancel() {
