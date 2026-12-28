@@ -844,6 +844,21 @@ TEST_CASE("What a flow file says never gets into the program as it is") {
   CHECK(refusal(with("gain", {{"k", "1; system()"}})) != "");
 }
 
+TEST_CASE("The head of a program says the line its board's package gives, on one line of its own") {
+  auto spec = station();
+  tk::Target uno = a_board(28);
+  uno.notice = "For noncommercial use only.\nint bad; \\";
+  const core::ProgramBoard board{.target = uno};
+  const auto written = [&] {
+    return core::write_program(spec, motor_loop(), spec.run, nullptr, nullptr, "motor.psf", &board).sketch;
+  };
+  CHECK(
+      written().starts_with("// Made by Simplicial from motor.psf.\n"
+                            "// For noncommercial use only. int bad;  \n#include \"simplicial.h\""));
+  uno.notice.clear();
+  CHECK(written().starts_with("// Made by Simplicial from motor.psf.\n#include \"simplicial.h\""));
+}
+
 TEST_CASE("A flow that can't be a program is refused, by the block's name, before anything is built") {
   const json go = node("go", "step");
   CHECK(refusal(flow({go, node("late", "delay")}, {wire("go.y", "late.in")})) == "late: Delay can't run on a board");

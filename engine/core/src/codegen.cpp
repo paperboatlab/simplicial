@@ -500,7 +500,8 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
 
   const std::string dt = toolkit::literal(settings.dt);
   std::string head = "// Made by Simplicial from " + (name.empty() ? std::string("a flow") : comment_text(name)) +
-                     ".\n"
+                     ".\n" +
+                     (board && !board->target.notice.empty() ? "// " + comment_text(board->target.notice) + "\n" : "") +
                      "#include \"simplicial.h\"       // the board's: timer and computer\n"
                      "#include \"simplicial_math.h\"  // what the blocks call\n\n"
                      "const float DT = " +
