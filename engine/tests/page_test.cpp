@@ -680,6 +680,47 @@ TEST_CASE("a toolkit the station takes restarts it by itself, at once or when no
   std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("a restart somebody asked for while the station starts by itself waits for no run") {
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::vector<std::string> events;
+  int relaunches = 0;
+  core::set_restart_handler([&] {
+    std::lock_guard lock(mutex);
+    ++relaunches;
+    changed.notify_all();
+  });
+  const auto await = [&](const auto& seen) {
+    std::unique_lock lock(mutex);
+    return changed.wait_for(lock, std::chrono::seconds(10), seen);
+  };
+  Asked asked;
+  asked.hold = true;
+  core::Session session(std::make_unique<CannedPage>(asked), [&](const std::string& text) {
+    const auto m = json::parse(text);
+    std::lock_guard lock(mutex);
+    events.push_back(m.value("type", ""));
+    changed.notify_all();
+  });
+  core::PageInfo scratchpad;
+  scratchpad.opened_folder = true;
+  scratchpad.rebuilds = false;
+  const json installed = {{"added", json::array({{{"kind", "toolkit"}, {"name", "boards"}, {"version", "1.0.0"}}})}};
+  // the start by itself is under way; the key is pressed, and a run begins before the process is relaunched
+  REQUIRE(core::Session::restart_for(scratchpad, installed) == "now");
+  session.on_message(json{{"type", "station.restart"}}.dump());
+  session.on_message(json{{"type", "graph.run"}, {"graph", {{"nodes", json::array()}}}}.dump());
+  REQUIRE(await([&] { return std::ranges::find(events, "run.started") != events.end(); }));
+  CHECK(await([&] { return relaunches >= 1; }));
+  {
+    std::lock_guard lock(asked.mutex);
+    asked.hold = false;
+    asked.changed.notify_all();
+  }
+  REQUIRE(await([&] { return std::ranges::find(events, "run.finished") != events.end(); }));
+  core::set_restart_handler(nullptr);
+}
+
 TEST_CASE("shared station runs wait in order and a cancelled waiter never enters the page") {
   struct Shared {
     Shared() { setenv("PAPERBOAT_STATION_TOKEN", "test", 1); }

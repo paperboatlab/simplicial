@@ -36,7 +36,7 @@ export function useBlockAfterInstall(o: {
     verb: "add",
     doing: "Adding…",
     does: "adds the block",
-    also: "The station starts again before that.",
+    also: "Its blocks come in a moment.",
     icon: "a-flow",
     run: (row) => {
       const type = typeOf(row);

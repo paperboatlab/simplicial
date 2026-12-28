@@ -427,3 +427,6 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 .series-note { margin: 0; font: var(--size-2xs) var(--font-sans); color: var(--text-muted); }
 .series-note.warn { color: var(--text); }
 .series-signal { margin: 0; font: var(--size-2xs) var(--font-mono); }
+
+/* a block only a simulation has, while the flow runs on a board (flow/standIns.ts) */
+.react-flow__node.sim-only { opacity: 0.32; transition: opacity 180ms; }

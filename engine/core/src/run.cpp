@@ -503,6 +503,9 @@ std::string Run::finish(const std::string& as) {
   if (status == "done") {
     if (state_)
       if (auto summary = state_->summary()) emit_(log_msg("info", *summary));
+    // A NumericModel the run integrated was never stepped: it is read where its state is, under its inputs there
+    for (const auto& c : continuous_)
+      if (c.numeric) c.numeric->read_at(states_t_, model_inputs(c));
     for (const auto& item : objects_) {
       try {
         if (auto values = format_values(item.instance->read()); !values.empty())
@@ -2216,6 +2219,7 @@ void Run::advance_states() {
       ctx_.t = t0;
     }
     ctx_.dt = 0;
+    states_t_ = t0;
     return;
   }
   for (const Node* n : lane_states_)  // stepped in the pass, over this step: to its end
@@ -2423,6 +2427,7 @@ void Run::advance_states() {
     ctx_.node = {};
   }
   ctx_.t = t0;
+  states_t_ = t0 + ctx_.dt;  // an event may have ended the step sooner
 }
 
 Run::Origin Run::origin_of(const std::string& id, std::span<const double> own) {

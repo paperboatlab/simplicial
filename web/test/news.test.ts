@@ -180,8 +180,8 @@ test("a toolkit this station uses, updated anywhere: Restart station or Later; t
 
 test("a toolkit the station starts again for by itself: said so, with no key, now or at the run's end", () => {
   for (const [restart, said] of [
-    ["now", "starts again to load it"],
-    ["after-runs", "starts again when the run ends, to load it"],
+    ["now", "its blocks come in a moment"],
+    ["after-runs", "its blocks come when the run ends"],
   ]) {
     const [n] = news(cart, {
       ...cart,
@@ -189,7 +189,7 @@ test("a toolkit the station starts again for by itself: said so, with no key, no
     });
     assert.deepEqual(
       { detail: n.detail, restart: n.restart, state: n.state },
-      { detail: `the station "cart" ${said} · from the Launcher`, restart: undefined, state: "done" },
+      { detail: `${said} · from the Launcher`, restart: undefined, state: "done" },
     );
   }
 });
