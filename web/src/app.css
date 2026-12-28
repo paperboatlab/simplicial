@@ -93,14 +93,18 @@ body { background: var(--surface-ground); color: var(--text); font: var(--size-s
 /* narrower still (960 px at 125 %): the time without its length, Run and Stop by their glyphs, a narrower speed */
 :where(.notch-content[data-drop~="short"]) .run-player .run-time i, :where(.notch-content[data-drop~="short"]) .run-player .run-word { display: none; }
 :where(.notch-content[data-drop~="short"]) .run-player .select-wrap { min-width: 58px; }
-/* a flow on a board (TargetWell.tsx): our drawing of it, its name gone in a narrow room with the keys' words */
+/* a flow on a board (TargetWell.tsx): our drawing of it, its name gone in a narrow room with the keys' words; narrower
+   still, how it stands is its dot */
 .target-art { width: 22px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
 .target-art .plug { fill: var(--surface-sunken); }
 .target-art .pins { stroke: var(--accent); stroke-width: 1.4; }
 .target-art .chip { fill: currentColor; stroke: none; }
 :where(.notch-content[data-drop~="short"]) .run-player .pb-notch-well-name { display: none; }
+:where(.notch-content[data-drop~="words"]) .run-player .target-says { display: none; }
 /* one width in every state, so nothing moves: Run and Stop take the same room, and so do Upload and End it */
-.run-player:has(> .pb-notch-well) > .key.primary, .run-player .pb-notch-well > .key { min-width: 80px; justify-content: center; }
+.run-player:has(> .pb-notch-well) > .key.primary, .run-player .pb-notch-well > .key { justify-content: center; }
+.run-player .pb-notch-well > .key { min-width: 52px; }
+:where(.notch-content:not([data-drop~="short"])) .run-player:has(> .pb-notch-well) > .key.primary, :where(.notch-content:not([data-drop~="short"])) .run-player .pb-notch-well > .key { min-width: 80px; }
 /* narrowest (960 px at 125 %): no time (the key at rest has it), the speed under ⋯ */
 :where(.notch-content[data-drop~="tight"]) .run-player .run-time, :where(.notch-content[data-drop~="tight"]) .run-player > .sep:first-of-type { display: none; }
 :where(.notch-content[data-drop~="tight"]) .run-player .run-speed { display: none; }

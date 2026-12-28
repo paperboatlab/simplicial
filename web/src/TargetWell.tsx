@@ -40,7 +40,7 @@ export function TargetWell({ time, ...p }: TargetControls & { /** The run's time
       title={`${def.name}${p.port ? ` on ${p.port}` : ""}. Opens the target in Run settings`}
       onOpen={p.onSettings}
       state={well.state}
-      says={p.live ? <NotchTime value={time.toFixed(1)} unit="s" /> : well.says}
+      says={<span className="target-says">{p.live ? <NotchTime value={time.toFixed(1)} unit="s" /> : well.says}</span>}
       progress={well.progress}
     >
       {p.alone && !well.busy ? (
@@ -56,6 +56,7 @@ export function TargetWell({ time, ...p }: TargetControls & { /** The run's time
         <Key
           size="sm"
           icon="arrow-up"
+          aria-label="Upload"
           disabled={!!p.cantUpload}
           title={
             p.cantUpload ||
@@ -65,7 +66,7 @@ export function TargetWell({ time, ...p }: TargetControls & { /** The run's time
           }
           onClick={p.onUpload}
         >
-          Upload
+          <span className="run-word">Upload</span>
         </Key>
       )}
     </NotchWell>

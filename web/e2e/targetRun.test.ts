@@ -162,6 +162,40 @@ test("a refusal is one sentence over the flow, and one about a block picks it", 
   assert.deepEqual(errors, []);
 });
 
+test("on a board the run controls fit a narrow window, 960×600 at 125 %, in every view", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { a, board, errors } = await opened(t);
+  await a.setViewportSize({ width: 768, height: 480 });
+  const fits = () =>
+    a.locator(".notch-content").evaluate(async (c) => {
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      const room = (c.parentElement as Element).getBoundingClientRect(),
+        box = c.getBoundingClientRect();
+      return c.scrollWidth <= c.clientWidth + 1 && box.left >= room.left - 0.5 && box.right <= room.right + 0.5;
+    });
+  const views = a.locator(".modes [role=radio]");
+  for (let view = 0; view < (await views.count()); view++) {
+    await views.nth(view).click();
+    // in Navigator each page in turn; the other views show both
+    for (const page of view ? [""] : ["Alt+2", "Alt+3"]) {
+      if (page) await a.keyboard.press(page);
+      for (const [state, more] of [
+        ["ready", { plugged: true, uploaded: undefined }],
+        ["not plugged in", { plugged: false, uploaded: undefined }],
+        ["uploaded", { plugged: true, uploaded: new Date(2026, 11, 28, 20, 31).getTime() / 1000 }],
+      ] as const) {
+        board.now(more);
+        await a.mouse.move(2, 2);
+        await controls(a);
+        assert.ok(await fits(), `${state}, view ${view} ${page}`);
+      }
+    }
+  }
+  assert.deepEqual(errors, []);
+});
+
 // a shared hub: the gateway's headers and the station are fixtures, as in guestStation.test.ts
 test("in a shared hub a guest sees the board, and only the host can run a flow on it", {
   skip: missing,
