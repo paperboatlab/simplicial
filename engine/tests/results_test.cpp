@@ -21,6 +21,7 @@
 
 #include <paperboat/pbr/results.hpp>
 
+#include "paperboat/core/boards.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/run.hpp"
@@ -577,6 +578,65 @@ TEST_CASE(
   }
   REQUIRE(finished.contains("results"));
   CHECK(named(core::results_spool_dir() / finished["results"]["run"].get<std::string>()) == levels);
+  fs::remove_all(root);
+}
+
+TEST_CASE("a session keeps the results of a run that its boards only say, with the settings they give for it") {
+  const fs::path root = fresh_dir("paperboat_results_said");
+  const Env home("PAPERBOAT_HOME", (root / "home").string());
+
+  // boards that say what a run on one says, and nothing of a board
+  struct Saying final : core::Boards {
+    core::BoardsHost host;
+    explicit Saying(core::BoardsHost h) : host(std::move(h)) {}
+    void watch(const std::string&, const std::string&) override {}
+    void start(core::BoardJob job) override {
+      host.written(job.id, {{"solver", "rk4"}, {"on", job.on}});
+      host.emit({{"type", "run.started"}, {"run", job.id}});
+      for (const double t : {0.0, 0.01, 0.03}) host.emit({{"type", "signal"}, {"node", "shows"}, {"t", t}, {"v", t}});
+      host.emit({{"type", "run.finished"}, {"run", job.id}, {"status", "done"}});
+    }
+    bool cancel() override { return false; }
+    void stop() override {}
+    bool busy() const override { return false; }
+    std::string run() const override { return {}; }
+    bool set(const std::string&, const std::string&, double) override { return false; }
+    void variables(const json&) override {}
+  };
+  core::set_boards([](core::BoardsHost host) { return std::make_unique<Saying>(std::move(host)); });
+
+  tk::Registry registry = rig::registry();
+  const auto catalog = tk::load_descriptor(
+      "domain = \"rig\"\nimport = [\"board\"]\n[graph]\nnodes = [{ id = \"shows\", type = \"display\" }]\n", registry);
+  const core::Station station{.engine = "rig", .catalog = &catalog};
+
+  std::mutex mutex;
+  json finished;
+  {
+    core::Session session(station, [&](const std::string& text) {
+      const json m = json::parse(text, nullptr, false);
+      const std::lock_guard lock(mutex);
+      if (m.is_object() && m.value("type", "") == "run.finished") finished = m;
+    });
+    session.on_message(json{{"type", "target.run"},
+                            {"graph", json::parse(catalog.graph)},
+                            {"settings", {{"on", "maker/board"}, {"solver", "rk45"}}}}
+                           .dump());
+    for (int i = 0; i < 500; ++i) {
+      if (const std::lock_guard lock(mutex); !finished.is_null()) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+  }
+  core::set_boards({});
+
+  REQUIRE(finished.contains("results"));
+  CHECK(finished["results"]["guaranteed"] == false);
+  const auto kept = pbr::Results::open(core::results_spool_dir() / finished["results"]["run"].get<std::string>());
+  const auto& solver = kept.manifest().at("results").at("solver");
+  CHECK(solver.string_or("on") == "maker/board");
+  CHECK(solver.string_or("name") == "rk4");
+  REQUIRE(kept.tables.size() == 1);
+  CHECK(kept.columns(kept.tables.front()->string_or("id")).front().values.size() == 3);
   fs::remove_all(root);
 }
 

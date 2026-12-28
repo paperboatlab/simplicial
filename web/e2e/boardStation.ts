@@ -69,6 +69,8 @@ export async function standInBoard(page: Page, station: number, targets: TargetD
   });
   return {
     asked,
+    /** Says anything else a station would, such as a run of the board's. */
+    send: (message: ServerMsg) => at?.send(JSON.stringify(message)),
     /** Says how the board stands from now on, as a station does by itself when something changes. */
     now(change: Partial<typeof PLUGGED>) {
       stands = { ...stands, ...change };

@@ -14,10 +14,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <paperboat/pbr/results.hpp>
 
 #include "fake_board.hpp"
 #include "flow_run.hpp"
 #include "paperboat/board_run/board_session.hpp"
+#include "paperboat/core/results.hpp"
 
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
@@ -54,6 +56,7 @@ struct Rig {
   std::mutex mutex;
   std::vector<json> said;
   std::vector<std::string> console;
+  std::function<void(const std::string&, json)> written;  // called with the settings a run's program is written with
   std::function<void(const json&)> heard;  // called as a message goes to the page, on the thread that says it
   std::atomic<int> counted{0}, ran_out{0};  // jobs counted now, and how often the last one stopped being
   std::atomic<int> sending{0};              // programs being sent now
@@ -74,6 +77,9 @@ struct Rig {
       console.push_back(text);
     };
     host.targets = [this] { return std::vector<tk::Target>{package.target()}; };
+    host.written = [this](const std::string& run, json settings) {
+      if (written) written(run, std::move(settings));
+    };
     host.boards = [this] { return plugged; };
     host.open = [this](const std::string&) {
       core::OpenedPort opened;
@@ -202,6 +208,56 @@ TEST_CASE("A run writes, builds, sends and follows the board, and what it shows 
   CHECK(rig.console.empty());
   CHECK(fs::exists(rig.package.flows / "motor_speed" / "motor_speed.ino"));
   CHECK(rig.package.calls().back().starts_with("avrdude -P /dev/ttyACM0 "));
+}
+
+TEST_CASE("A run on the board keeps its results, which name the board and hold only what it sent") {
+  Rig rig;
+  std::vector<json> page;
+  std::vector<std::string> warned;
+  core::MessageResults results([&](const json& m) { page.push_back(m); },
+                               [&](const std::string& why) { warned.push_back(why); });
+  rig.heard = [&](const json& m) { results.says(m); };
+  rig.written = [&](const std::string& run, json settings) { results.written(run, std::move(settings)); };
+  rig.board->lost = {2};
+  core::BoardJob job = rig.job(core::BoardJob::Kind::run);
+  job.settings.solver = "rk45";  // the program steps with a solver of fixed steps, and the file says that one
+  results.next({.run = job.id,
+                .engine = "test",
+                .graph = job.graph,
+                .settings = core::settings_json(job.settings),
+                .spool = rig.package.root / "kept"});
+  rig.session->start(job);
+  rig.done();
+
+  std::vector<double> sent;
+  json finished;
+  for (const json& m : page) {
+    if (m["type"] == "signal") sent.push_back(m["t"]);
+    if (m["type"] == "run.finished") finished = m;
+  }
+  REQUIRE(finished.contains("results"));
+  CHECK(finished["results"]["guaranteed"] == false);
+  CHECK(finished["results"]["signals"] == 1);
+  CHECK(warned.empty());
+
+  const auto kept =
+      paperboat::pbr::Results::open(rig.package.root / "kept" / finished["results"]["run"].get<std::string>());
+  const auto& solver = kept.manifest().at("results").at("solver");
+  CHECK(solver.string_or("on") == job.on);
+  CHECK(solver.string_or("name") == "rk4");
+  CHECK(solver.at("speed").as_int() == 1);
+  CHECK_FALSE(solver.contains("refine"));
+  CHECK_FALSE(solver.contains("output_step"));
+  REQUIRE(kept.tables.size() == 1);
+  const auto columns = kept.columns(kept.tables.front()->string_or("id"));
+  REQUIRE(columns.size() == 2);
+  std::vector<double> times;
+  for (const auto& t : columns.front().values) times.push_back(std::get<double>(t));
+  CHECK(times == sent);
+  // the step whose signals the board left out is no row: nothing stands in for it
+  REQUIRE(times.size() > 3);
+  CHECK(times[1] == 0.01);
+  CHECK(times[2] == 3 * 0.01);
 }
 
 TEST_CASE("A number changes while the board runs, from its block or from the flow's variables") {

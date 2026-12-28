@@ -155,3 +155,22 @@ test("a flow that names a board this station lacks says so", { skip: missing, ti
   assert.deepEqual(await groups(a), ["Time", "Output", "Solver"]);
   assert.deepEqual(errors, []);
 });
+
+test("Save results after a run on a board says which board computed them", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a, board, errors } = await opened(t, { ...pairFlow, run: { on: UNO.id } });
+  await waitFor("the page to watch the board", () => board.asked.length === 1);
+  // a run of the board's, as the station says one: it starts while its program is on the way there
+  board.now({ state: "sending" });
+  board.send({ type: "run.started", run: "board-1", duration: 5 });
+  board.now({ state: "running" });
+  const results = { spool: "simplicial", run: "board-1", guaranteed: false, tables: 1, signals: 1 };
+  board.send({ type: "run.finished", run: "board-1", status: "done", results });
+  board.now({ state: "ready" });
+  await a.locator('.run-state[data-status="done"]').waitFor({ state: "attached" });
+  await a.keyboard.press(shortcut("Alt+s"));
+  await a.locator(".save-run").getByText("settings, run on the Uno R3, Simplicial", { exact: false }).waitFor();
+  assert.deepEqual(errors, []);
+});

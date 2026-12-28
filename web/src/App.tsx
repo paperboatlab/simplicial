@@ -2771,6 +2771,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             monitors={Object.keys(monitors)}
             flowPath={file?.path}
             fidelity={fidelity(runSettings, state.runDefaults)}
+            board={targetOf(state.targets, state.run.board ?? "")?.short ?? state.run.board}
             ask={resultsAsk}
             onSave={writeResults}
             onClose={() => setResultsAsk(null)}

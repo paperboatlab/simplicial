@@ -319,6 +319,27 @@ struct Session::State {
   std::optional<json> measure;  // a tune.measure, or for tune.stop null or {stop}, until the run takes it
   json measuring = json::object();  // the tune.measure that the run has no answer to yet: its id and pid
   std::shared_ptr<RunResults> results;  // the run's results (simplicial#465), told when something live feeds it
+  // What a run's results start from, whoever computes it; its settings and whether it is guaranteed are the caller's.
+  ResultsStart results_start(const json& msg, const std::string& id, const json& station_now,
+                             const json& variables_now) {
+    ResultsStart start{.run = id,
+                       .engine = info.engine,
+                       .station_dir = info.dir,
+                       .graph = msg.value("graph", json::object()),
+                       .station = station_now,
+                       .variables = variables_now,
+                       .toolkit_root = repo_root(),
+                       .module = station_module_path()};
+    try {
+      start.toolkits = current_toolkits();
+      start.uses = toolkits_used(loaded, start.graph, start.station);
+    } catch (...) {
+      // its results are still worth keeping without the toolkits
+    }
+    if (const json graph = graph_with_flow_folder(msg); graph.is_object() && graph.contains("flow_dir"))
+      start.flow_dir = graph.value("flow_dir", "");
+    return start;
+  }
   int runs = 0;
   std::string next_run_id() { return member.runs ? member.runs->next_run() : "run-" + std::to_string(runs + 1); }
   RunNumber live_run;
@@ -497,6 +518,9 @@ struct Session::State {
   }};
   struct Messages;  // the page's messages' handlers (on_message)
 
+  // What the boards say goes through here: the results of a run on one. Before `board`, which says it to its end.
+  MessageResults board_results{[this](const json& m) { emit(m); },
+                               [this](const std::string& why) { log("warn", why); }};
   // The boards of target.* (boards.hpp), made for the first of them; none in a program that gave none (set_boards).
   std::unique_ptr<Boards> board;
   Boards* the_board();
@@ -958,30 +982,15 @@ void Session::State::Messages::graph_run(const json& msg) try {
   // Its results (simplicial#465): every run spools them in the engine's cache, the last few kept.
   std::shared_ptr<RunResults> run_results;
   try {
-    ResultsStart start{.run = id,
-                       .engine = s.info.engine,
-                       .station_dir = s.info.dir,
-                       .graph = msg.value("graph", json::object()),
-                       .station = run_station,
-                       .variables = run_variables,
-                       .toolkit_root = s.repo_root(),
-                       .module = station_module_path(),
-                       // computed by a station's module (a page that never rebuilds: Paperboat's station host), with
-                       // nothing from a live client
-                       .guaranteed = !s.info.rebuilds && (!s.live || s.live().empty())};
+    ResultsStart start = s.results_start(msg, id, run_station, run_variables);
+    // computed by a station's module (a page that never rebuilds: Paperboat's station host), with nothing from a live
+    // client
+    start.guaranteed = !s.info.rebuilds && (!s.live || s.live().empty());
     try {
       start.settings = settings_json(with_overrides(s.info.run, msg.value("settings", json())));
     } catch (...) {
       start.settings = msg.value("settings", json::object());  // an invalid setting fails the run, said by it
     }
-    try {
-      start.toolkits = s.current_toolkits();
-      start.uses = toolkits_used(s.loaded, start.graph, start.station);
-    } catch (...) {
-      // its results are still worth keeping without the toolkits
-    }
-    if (const json graph = s.graph_with_flow_folder(msg); graph.is_object() && graph.contains("flow_dir"))
-      start.flow_dir = graph.value("flow_dir", "");
     run_results = std::make_shared<RunResults>(std::move(start));
   } catch (const std::exception& err) {
     s.log("warn", std::string("this run's results are not kept: ") + err.what());
@@ -1309,7 +1318,8 @@ Boards* Session::State::the_board() {
   MakeBoards& make = boards_maker();
   if (!make) return nullptr;
   BoardsHost host;
-  host.emit = [this](const json& m) { emit(m); };
+  host.emit = [this](const json& m) { board_results.says(m); };
+  host.written = [this](const std::string& id, json settings) { board_results.written(id, std::move(settings)); };
   host.log = [this](const std::string& level, const std::string& text) { log(level, text); };
   host.targets = [this] { return installed_targets(); };
   // A board's job counts as a run while it is under way, so that a station that starts again by itself waits for it
@@ -1389,6 +1399,15 @@ void Session::State::Messages::target_job(const json& msg) {
     ++s.runs;
     s.run_flow = msg.value("flow_file", "");
     s.moved = s.shown && *s.shown != s.run_flow;
+    if (job.kind == BoardJob::Kind::run) {
+      try {
+        ResultsStart start = s.results_start(msg, job.id, job.station, job.variables);
+        start.settings = settings_json(job.settings);
+        s.board_results.next(std::move(start));
+      } catch (const std::exception& err) {
+        s.log("warn", std::string("this run's results are not kept: ") + err.what());
+      }
+    }
   }
   if (s.run.joinable()) {  // one thing at a time: a simulation stops
     s.run.request_stop();
