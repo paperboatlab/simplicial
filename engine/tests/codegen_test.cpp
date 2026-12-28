@@ -1026,6 +1026,18 @@ TEST_CASE("A sample time that is no whole number of steps is refused, with the s
                                         {wire("go.y", "a.u"), wire("go.y", "b.u")}),
                                    {{"dt", 0.04}});
   CHECK(both.ends_with("which is no whole number of 0.04 s steps: a step of 0.05 s would do"));
+
+  // for a board, a step it takes: 12.5 ms is no whole number of its milliseconds
+  auto spec = station();
+  const tk::Target uno = a_board(2);
+  const core::ProgramBoard board{.target = uno};
+  try {
+    core::write_program(spec, flow({go, node("hold", "zoh", {{"sample_time", 0.025}})}, {wire("go.y", "hold.u")}),
+                        spec.run, nullptr, nullptr, {}, &board);
+    FAIL("12.5 ms was taken");
+  } catch (const core::ProgramError& err) {
+    CHECK(std::string(err.what()).ends_with("0.01 s steps: a step of 0.005 s would do"));
+  }
 }
 
 TEST_CASE("A block commented out is not in the program, and one bypassed passes its input on") {

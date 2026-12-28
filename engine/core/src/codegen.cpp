@@ -443,8 +443,8 @@ std::optional<std::uint32_t> steps_in(double t, double dt) {
 }
 
 // The clock step nearest `dt` that the sample times and offsets of the flow's blocks are all whole numbers of, among
-// those a person can type: 0 when there is none.
-double nearest_step(const Graph& g, double dt) {
+// those a person can type and `board`, if there is one, takes: 0 when there is none.
+double nearest_step(const Graph& g, double dt, const ProgramBoard* board) {
   std::vector<double> times;
   std::int64_t common = 0;  // ns, what all of them are whole numbers of
   for (const auto& [id, n] : g.nodes) {
@@ -456,6 +456,15 @@ double nearest_step(const Graph& g, double dt) {
     }
   }
   if (common <= 0) return 0;
+  const auto would_do = [&](double step) {
+    if (!std::ranges::all_of(times, [&](double t) { return steps_in(t, step).has_value(); })) return false;
+    try {
+      if (board) check_step(board->target, step, board->upload);
+    } catch (const ProgramError&) {
+      return false;
+    }
+    return true;
+  };
   const double near = std::max(1.0, std::round(static_cast<double>(common) / 1e9 / dt));
   double best = 0;
   for (const double by : {1.0, -1.0})  // the parts of `common` near dt and shorter, then the longer ones
@@ -463,7 +472,7 @@ double nearest_step(const Graph& g, double dt) {
       // as the sentence says it: one whose six digits don't hold it is no step a person can type
       const double step =
           std::strtod(toolkit::number_text(static_cast<double>(common) / ((near + by * tried) * 1e9)).c_str(), nullptr);
-      if (!std::ranges::all_of(times, [&](double t) { return steps_in(t, step).has_value(); })) continue;
+      if (!would_do(step)) continue;
       if (best == 0 || std::abs(step - dt) < std::abs(best - dt)) best = step;
       break;
     }
@@ -611,7 +620,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
       const auto every = steps_in(n.rate_period, settings.dt), first = steps_in(n.rate_offset, settings.dt);
       if (!every || *every == 0 || !first) {
         const bool period = !every || *every == 0;
-        const double step = nearest_step(g, settings.dt);
+        const double step = nearest_step(g, settings.dt, board);
         refuse(std::string("has a sample ") + (period ? "time" : "offset") + " of " +
                toolkit::number_text(period ? n.rate_period : n.rate_offset, 12) + " s, which is no whole number of " +
                toolkit::number_text(settings.dt, 12) + " s steps" +
