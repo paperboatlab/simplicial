@@ -209,7 +209,15 @@ class BlockCode final : public toolkit::Code {
 
   void out(std::string_view port, const std::string& expression) override {
     const std::string& name = flow_.names.at({node_.id, std::string(port)});
-    parts_.lines.push_back("  const float " + name + " = " + expression + ";" + comment());
+    std::string value = expression;
+    // the run works such a block out at each step and holds it while the solver asks inside one
+    if (node_.on_clock && integrates_) {
+      value = names_.take(name + "_held");
+      parts_.objects.push_back("static float " + value + ";");
+      parts_.lines.push_back("  if (sample) " + value + " = " + expression + ";");
+      parts_.reads_sample = true;
+    }
+    parts_.lines.push_back("  const float " + name + " = " + value + ";" + comment());
   }
   std::string object(std::string_view type, const std::string& arguments) override {
     std::string name = names_.take(base() + "_state");

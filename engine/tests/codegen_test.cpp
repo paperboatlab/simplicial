@@ -374,8 +374,21 @@ TEST_CASE("Each block with code gives in a program what it gives in the simulati
         for (std::size_t i = 0; i < it.def.inputs.size(); ++i)
           if (wired || !setting(it.def.inputs[i]))
             graph["edges"].push_back(wire(feeds[i % feeds.size()], "it." + it.def.inputs[i].id));
+        // and each output into something the solver integrates, so the block is asked between two steps too (but
+        // not a division, which starts by 0 here: the run stops at what is no number)
+        const std::string op = params.value("op", "");
+        const bool integrated = op != "/" && op != "%";
         std::vector<std::string> outputs;
-        for (const auto& port : it.def.outputs) outputs.push_back("it." + port.id);
+        for (const auto& port : it.def.outputs) {
+          if (!integrated) {
+            outputs.push_back("it." + port.id);
+            continue;
+          }
+          const std::string after = "after_" + port.id;
+          graph["nodes"].push_back(node(after, "transfer_fn", {{"den", "0.1 1"}}));
+          graph["edges"].push_back(wire("it." + port.id, after + ".u"));
+          outputs.insert(outputs.end(), {"it." + port.id, after + ".y"});
+        }
         watch(graph, outputs);
         compare(graph, nullptr, kVariables);
       }
@@ -453,6 +466,17 @@ TEST_CASE("A Signal switch inside a loop holds its choice through a step") {
   watch(graph, {"motor.y", "pick.y"});
   const auto program = compare(graph);
   CHECK(program.sketch.find("simplicial::Held") != std::string::npos);
+}
+
+// The run works a logic block out at each step only, so in a loop it holds through the solver's points.
+TEST_CASE("A logic block inside a loop holds through a step, as the run holds it") {
+  json graph =
+      flow({node("high", "constant", {{"value", 1}}), node("level", "constant", {{"value", 0.5}}),
+            node("under", "compare", {{"op", "<"}}), node("motor", "transfer_fn", {{"num", "1"}, {"den", "0.05 1"}})},
+           {wire("motor.y", "under.a"), wire("level.y", "under.b"), wire("under.y", "motor.u")});
+  watch(graph, {"motor.y", "under.y"});
+  const auto program = compare(graph);
+  CHECK(program.sketch.find("if (sample) under_held = ") != std::string::npos);
 }
 
 TEST_CASE("A Variable's value is one of the program, which a computer changes by its variable's name") {
