@@ -393,6 +393,88 @@ struct Lamp final : tk::Block {
   double y = 0;
 };
 
+// Two pins of a board with a model in their place in a simulation: what goes in comes out, on the pin's stand-in or
+// from it.
+template <bool Writes>
+struct PinStandIn final : tk::Block {
+  explicit PinStandIn(const tk::Values&) {}
+  tk::Values step(const tk::Context&, const tk::Values& in) override {
+    y = tk::get_or(in, Writes ? "u" : "sim");
+    return outputs();
+  }
+  tk::Values outputs() const override { return {{Writes ? "sim" : "y", y}}; }
+  double y = 0;
+};
+
+const tk::Catalog& with_pins() {
+  static const tk::Registry registry = [] {
+    tk::Registry r = tk::builtins();
+    const auto pin = [](std::string id, std::string pins, std::vector<std::string> options) {
+      return tk::ParamDef{.id = std::move(id),
+                          .type = "enum",
+                          .default_text = options.front(),
+                          .options = options,
+                          .pins = std::move(pins)};
+    };
+    auto sense = tk::define_block<PinStandIn<false>>("f", {.type = "sense",
+                                                           .label = "Analog pin",
+                                                           .inputs = {{.id = "sim", .stand_in = true}},
+                                                           .outputs = {{"y"}},
+                                                           .params = {pin("pin", "analog", {"A0", "A1", "A7"})}});
+    sense.code = [](tk::Code& c) {
+      // its stand-in has no wire in a program: one that had it would not build
+      c.out("y", c.wired("sim") ? c.in("sim") + " + no_such" : "analogIn(" + std::to_string(c.choice("pin")) + ")");
+    };
+    r.add(std::move(sense));
+    auto drive = tk::define_block<PinStandIn<true>>("f", {.type = "drive",
+                                                          .label = "PWM pin",
+                                                          .inputs = {{"u"}},
+                                                          .outputs = {{.id = "sim", .stand_in = true}},
+                                                          .params = {pin("pin", "pwm", {"3", "9", "4"})}});
+    drive.code = [](tk::Code& c) {
+      static const char* const pins[] = {"3", "9", "4"};
+      c.out("sim", c.in("u"));
+      const std::string sample = c.sampling();
+      c.after((sample.empty() ? std::string() : "if (" + sample + ") ") + "pwmOut(" + pins[c.choice("pin")] + ", " +
+              c.in("u") + ");");
+    };
+    r.add(std::move(drive));
+    auto two = tk::define_block<PinStandIn<false>>(
+        "f", {.type = "two",
+              .label = "Two pins",
+              .inputs = {{.id = "sim", .stand_in = true}},
+              .outputs = {{"y"}},
+              .params = {pin("a", "interrupt", {"2", "3", "4"}), pin("b", "digital", {"3", "2", "4"})}});
+    two.code = [](tk::Code& c) { c.out("y", "0.0f"); };
+    r.add(std::move(two));
+    return r;
+  }();
+  static const tk::Catalog all = tk::load_descriptor(
+      "domain = \"f\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"board\"]\n", registry);
+  return all;
+}
+
+core::Station pin_station() {
+  auto spec = station();
+  spec.catalog = &with_pins();
+  return spec;
+}
+
+core::Program on_pins(const json& graph, const core::RunSettings& settings, const core::ProgramBoard* board = nullptr) {
+  return core::write_program(pin_station(), graph, settings, nullptr, nullptr, {}, board);
+}
+
+bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+
+// A board with a step from 1 ms to a minute in whole ms, which sends `signals` signals.
+tk::Target a_board(std::size_t signals) {
+  tk::Target board;
+  board.short_name = "Uno R3";
+  board.signals = signals;
+  board.step = {.min = 0.001, .max = 60, .unit = 0.001, .run_max = 60};
+  return board;
+}
+
 const tk::Catalog& with_lamp() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
@@ -564,4 +646,138 @@ TEST_CASE("A flow that can't be a program is refused, by the block's name, befor
   // with nothing to integrate the solver doesn't matter
   CHECK(refusal(flow({go}, {}), {{"solver", "rk45"}}) == "");
   CHECK(refusal(flow({go, node("after", "wait")}, {})) != "");
+}
+
+TEST_CASE("What only feeds a stand-in is left out of the program") {
+  // the program's drive through a model of the motor into the pin that reads it back: a gain alone would be an
+  // algebraic loop in the simulation, and is none on the board
+  const json nodes = {node("go", "step", {{"at", 0.2}}),
+                      node("error", "sum", {{"signs", "+-"}}),
+                      node("out", "drive"),
+                      node("boost", "gain", {{"k", 0.5}}),
+                      node("motor", "transfer_fn", {{"num", "1"}, {"den", "0.5 1"}}),
+                      node("back", "sense")};
+  const json edges = {wire("go.y", "error.a"),    wire("back.y", "error.b"),  wire("error.y", "out.u"),
+                      wire("out.sim", "boost.u"), wire("boost.y", "motor.u"), wire("motor.y", "back.sim")};
+  json graph = flow(nodes, edges);
+  watch(graph, {"back.y", "error.y"});
+  const auto spec = pin_station();
+  const auto program = on_pins(graph, spec.run);
+  CHECK_FALSE(has(program.sketch, "boost"));
+  CHECK_FALSE(has(program.sketch, "motor"));
+  CHECK_FALSE(has(program.sketch, "state["));  // the model's states aren't the program's
+  CHECK(has(program.sketch, "const float back = analogIn(0);"));
+  CHECK(has(program.sketch, "const float error = go - back;"));
+  CHECK(has(program.sketch, "pwmOut(3, error);"));
+  const auto built = build_and_run(program, 100);
+  REQUIRE(built.size() == 101);
+  CHECK(built.back() == std::vector<double>{0.25, 0.75});
+
+  // so the model's states ask for no solver
+  auto adaptive = spec.run;
+  adaptive.solver = "rk45";
+  CHECK_NOTHROW(on_pins(graph, adaptive));
+
+  // a feedthrough model: an algebraic loop for the simulation, none for the program
+  json direct = flow({nodes[0], nodes[1], nodes[2], nodes[3], nodes[5]},
+                     {edges[0], edges[1], edges[2], edges[3], wire("boost.y", "back.sim")});
+  watch(direct, {"back.y"});
+  CHECK_FALSE(has(on_pins(direct, spec.run).sketch, "boost"));
+
+  // a Scope on the model keeps it, as its output then leads to something that stays
+  json watched = graph;
+  watch(watched, {"motor.y"});
+  const auto with_model = on_pins(watched, spec.run);
+  CHECK(has(with_model.sketch, "motor"));
+  CHECK(has(with_model.sketch, "boost"));
+}
+
+TEST_CASE("Loops, bypassed blocks and blocks commented out, among what only feeds a stand-in") {
+  json graph = flow(
+      {node("back", "sense"), node("model_a", "transfer_fn", {{"num", "1"}, {"den", "1 1"}}),
+       node("model_b", "gain", {{"k", -1}}), node("thru", "gain"), node("off", "gain"), node("alone", "transfer_fn"),
+       node("again", "gain")},
+      // a model that is a loop of its own, into the stand-in through a bypassed block, with a commented one on the side;
+      // and a loop that feeds nothing
+      {wire("model_a.y", "model_b.u"), wire("model_b.y", "model_a.u"), wire("model_a.y", "thru.u"),
+       wire("thru.y", "back.sim"), wire("model_a.y", "off.u"), wire("alone.y", "again.u"), wire("again.y", "alone.u")});
+  graph["nodes"][3]["commented"] = true;
+  graph["nodes"][3]["comment_mode"] = "through";
+  graph["nodes"][4]["commented"] = true;
+  watch(graph, {"back.y"});
+  const auto spec = pin_station();
+  const auto program = on_pins(graph, spec.run);
+  CHECK_FALSE(has(program.sketch, "model_a"));
+  CHECK_FALSE(has(program.sketch, "model_b"));
+  CHECK(has(program.sketch, "alone"));
+  CHECK(has(program.sketch, "again"));
+}
+
+TEST_CASE("A flow that asks more of a board than it has is refused in one sentence") {
+  tk::Target uno = a_board(2);
+  uno.step.run_max = 0.5;
+  uno.pins = {.analog = {"A0", "A1"},
+              .digital = {"2", "3", "4"},
+              .pwm = {"3", "9"},
+              .interrupt = {"2", "3"},
+              .taken = {{.pins = {"9"}, .why = "A Servo takes their timer", .of = "pwm", .by = "two"},
+                        {.pins = {"4"}, .why = "Wired on the board"}}};
+  const core::ProgramBoard run{.target = uno}, upload{.target = uno, .upload = true};
+  const auto spec = pin_station();
+  const auto said = [&](const json& graph, double dt, const core::ProgramBoard& board) {
+    auto settings = spec.run;
+    settings.dt = dt;
+    try {
+      on_pins(graph, settings, &board);
+    } catch (const core::ProgramError& err) {
+      return std::string(err.what());
+    }
+    return std::string();
+  };
+  const json one = flow({node("in", "sense")}, {});
+  CHECK(said(one, 0.01, run) == "");
+
+  // the clock step
+  CHECK(said(one, 0.0005, run) ==
+        "the Uno R3 takes a clock step of 0.001 to 60 s in whole 0.001 s, and this flow's is 0.0005 s");
+  CHECK(said(one, 0.0015, upload) != "");
+  CHECK(said(one, 61, upload) != "");
+  CHECK(said(one, 0.5, run) == "in a run the Uno R3 takes a clock step under 0.5 s, and this flow's is 0.5 s");
+  CHECK(said(one, 0.499, run) == "");
+  CHECK(said(one, 60, upload) == "");
+
+  // pins
+  CHECK(said(flow({node("in", "sense", {{"pin", "A7"}})}, {}), 0.01, run) == "in: the Uno R3 has no analog pin A7");
+  CHECK(said(flow({node("out", "drive", {{"pin", "4"}})}, {}), 0.01, run) == "out: the Uno R3 has no PWM pin 4");
+  CHECK(said(flow({node("it", "two", {{"a", "4"}})}, {}), 0.01, run) == "it: the Uno R3 has no interrupt pin 4");
+  CHECK(said(flow({node("it", "two", {{"b", "4"}})}, {}), 0.01, run) == "it: pin 4 isn't free: Wired on the board");
+  CHECK(said(flow({node("it", "two", {{"a", "2"}, {"b", "2"}})}, {}), 0.01, run) ==
+        "it: two of its settings are pin 2");
+  CHECK(said(flow({node("out", "drive"), node("it", "two")}, {}), 0.01, run) == "it: pin 3 is used by out");
+  // taken only while the flow has the block that takes it
+  CHECK(said(flow({node("out", "drive", {{"pin", "9"}})}, {}), 0.01, run) == "");
+  CHECK(said(flow({node("out", "drive", {{"pin", "9"}}), node("it", "two")}, {}), 0.01, run) ==
+        "out: pin 9 isn't free: A Servo takes their timer");
+
+  // signals
+  json shown = one;
+  watch(shown, {"in.y", "in.y"});
+  CHECK(said(shown, 0.01, run) == "");
+  watch(shown, {"in.y"});
+  CHECK(said(shown, 0.01, run) == "the flow shows 3 signals, and the Uno R3 sends at most 2");
+}
+
+TEST_CASE("How a program starts its steps follows the run's settings and whether it is uploaded") {
+  const json graph = flow({node("in", "sense")}, {});
+  auto spec = pin_station();
+  CHECK(has(on_pins(graph, spec.run).sketch, "\n  timer.every(DT);\n}"));
+  CHECK_FALSE(has(on_pins(graph, spec.run).sketch, "ALONE"));
+  auto late = spec.run;
+  late.stop_when_late = true;
+  tk::Target any = a_board(28);
+  any.pins.analog = {"A0"};
+  const core::ProgramBoard upload{.target = any, .upload = true};
+  const auto program = on_pins(graph, late, &upload);
+  CHECK(has(program.sketch, ", nullptr, 0, ALONE);\n  timer.every(DT, STOP_WHEN_LATE);\n}"));
+  CHECK(build_and_run(program, 3).size() == 4);
 }

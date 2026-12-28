@@ -24,7 +24,7 @@ export type PortDef = {
   if?: string;
   /** A signal port that carries a matrix. It doesn't join a number's input. Absent: false. */
   matrix?: boolean;
-  /** An input of a block for hardware that only feeds its stand-in (what the block simulates when the flow runs on this computer). On a board it takes nothing, and blocks that only feed it are left out of the program. Absent: false. */
+  /** A port that counts only in a simulation; a block with one is a block for hardware. An input takes what stands in for the pin on this computer (a model's signal): on a board it takes nothing, and blocks that only feed it are left out of the program. An output gives a model what goes to the pin. Absent: false. */
   stand_in?: boolean;
 };
 

@@ -8,6 +8,11 @@
 //   timer.every(DT), timer.due(), timer.seconds()   the steps: the due one's time is its number times DT
 //   computer.begin(PROGRAM, VALUES, n, SIGNALS, m)  what the computer watches and changes: the library sends SIGNALS
 //                                                   after each step and writes into *VALUES[i] between two
+//
+// A port marked stand_in (toolkit/block.hpp) counts only in a simulation, and a block with one is a block for
+// hardware. The program has no wire into a stand-in input, and none of the blocks that only feed one: the blocks for
+// hardware, the monitors and the blocks with no wire from their outputs stay, as does a block with a wire, not into a
+// stand-in input, to one that stays; of the others, those that lead to a stand-in input are left out.
 
 #include <stdexcept>
 #include <string>
@@ -16,6 +21,7 @@
 #include <vector>
 
 #include "paperboat/core/run.hpp"
+#include "paperboat/toolkit/target.hpp"
 
 namespace paperboat::core {
 
@@ -31,9 +37,18 @@ struct ProgramError : std::runtime_error {
   std::string node;  // empty: the flow as a whole
 };
 
+// The board a program is for. What it can't take is refused here, before anything is built: a clock step it doesn't
+// have, a pin it doesn't have or can't give, one pin used twice, and more signals than it sends.
+struct ProgramBoard {
+  const toolkit::Target& target;
+  bool upload = false;  // it runs alone: it waits for no computer, and its step may be longer than a run's
+};
+
 // The program of `graph`, a flow as graph.run takes it, with `station`'s scene and the flow's `variables`, stepped as
-// `settings` say (dt, solver, sub-steps). `name` is what the program says it was made from. Throws ProgramError.
+// `settings` say (dt, solver, sub-steps, what a late step does). `name` is what the program says it was made from.
+// Throws ProgramError.
 Program write_program(const Station& spec, const json& graph, const RunSettings& settings,
-                      const json& station = nullptr, const json& variables = nullptr, std::string_view name = {});
+                      const json& station = nullptr, const json& variables = nullptr, std::string_view name = {},
+                      const ProgramBoard* board = nullptr);
 
 }  // namespace paperboat::core
