@@ -196,7 +196,7 @@ TEST_CASE("the examples come from paperboat example list; none without it; open 
 }
 
 TEST_CASE("Paperboat's list as it answers; none without Paperboat, or from one that has no list") {
-  const fs::path dir = fs::temp_directory_path() / "pb_hubs_list";
+  const fs::path dir = fs::temp_directory_path() / "pb_hubs_paperboat_list";
   fs::remove_all(dir);
   const fs::path cli = dir / "paperboat";
   const nlohmann::json rows =
