@@ -65,10 +65,8 @@ function toolkitNews(c: Change, now: Seen, restarts: boolean): News {
   const missing = (now.toolkits ?? [])
     .filter((t) => t.required && c.removed.some((r) => r.name === t.name) && !c.added.some((a) => a.name === t.name))
     .map((t) => t.name);
-  // the station takes it and starts again by itself (the engine's restart_for)
-  const itself = c.restart
-    ? `${station} starts again ${c.restart === "after-runs" ? "when the run ends, to load it" : "to load it"}`
-    : "";
+  // the station takes it and starts again by itself (the engine's restart_for): what a person waits for is the blocks
+  const itself = c.restart ? `its blocks come ${c.restart === "after-runs" ? "when the run ends" : "in a moment"}` : "";
   const detail = itself
     ? itself
     : missing.length
