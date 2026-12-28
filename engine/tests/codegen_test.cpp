@@ -1,4 +1,4 @@
-// A flow written as a program (core/codegen.hpp): built with this computer's compiler and run, it gives what the
+// A flow written as a program (codegen/codegen.hpp): built with this computer's compiler and run, it gives what the
 // simulation gives, block for block and step for step. Every block type with code is tried here on its own, so a new
 // one needs no test of its own: a line in kVariants for each setting that changes its program is enough.
 
@@ -22,7 +22,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "flow_run.hpp"
-#include "paperboat/core/codegen.hpp"
+#include "paperboat/codegen/codegen.hpp"
 #include "paperboat/core/executor.hpp"
 #include "paperboat/toolkit/plugin_wire.hpp"
 

@@ -73,13 +73,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     set_tests_properties(abitest_plugin_wasm_${_fn} PROPERTIES PASS_REGULAR_EXPRESSION "(^|\n)${_answer}\n")  # after Wasmtime's --invoke warning
   endforeach()
 endif()
-# A flow written as a program (core/codegen.hpp), built with this computer's compiler and run: not in a WebAssembly build.
+# A flow written as a program (codegen/codegen.hpp), built with this computer's compiler and run: not in a WebAssembly build.
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
   add_executable(paperboat_codegen_tests codegen_test.cpp)
-  target_link_libraries(paperboat_codegen_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
+  target_link_libraries(paperboat_codegen_tests PRIVATE paperboat::codegen Catch2::Catch2WithMain paperboat_warnings)
   target_compile_definitions(paperboat_codegen_tests
     PRIVATE PAPERBOAT_CXX="${CMAKE_CXX_COMPILER}" PAPERBOAT_CODEGEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/codegen"
-            PAPERBOAT_PROGRAM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../core/program")
+            PAPERBOAT_PROGRAM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../codegen/program")
 endif()
 if(PAPERBOAT_CORE_ONLY)
   if(TARGET paperboat_codegen_tests)
@@ -120,16 +120,17 @@ else()
 endif()
 
 # The run core reaches no host header (#255): paperboat_run's, paperboat_toolkit's and paperboat_solvers' sources
-# and the run's headers.
+# and the run's headers, and the same of paperboat_codegen, which needs no host either.
 file(GLOB core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../toolkit/include/paperboat/toolkit/*.hpp")
 list(FILTER core_boundary_files EXCLUDE REGEX "/(installer|platform|self|update|plugin)\\.hpp$")
 # Keep in step with paperboat_run's headers and scripts/nan_lint.py's CORE_RUN_HEADERS.
-foreach(header IN ITEMS run graph executor station cache sample system codegen)
+foreach(header IN ITEMS run graph executor station cache sample system)
   list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/core/${header}.hpp")
 endforeach()
 list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/include/paperboat/system.h")  # the station ABI
+list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../codegen/include/paperboat/codegen/codegen.hpp")
 list(APPEND core_boundary_files "${CMAKE_CURRENT_SOURCE_DIR}/../core/src/station_module.cpp")  # a module's entry (WASI only)
-foreach(target IN ITEMS paperboat_run paperboat_toolkit paperboat_solvers)
+foreach(target IN ITEMS paperboat_run paperboat_codegen paperboat_toolkit paperboat_solvers)
   get_target_property(target_sources ${target} SOURCES)
   get_target_property(target_dir ${target} SOURCE_DIR)
   foreach(source IN LISTS target_sources)
@@ -323,7 +324,7 @@ endif()
 set(PAPERBOAT_TEST_WASM_PLUGINS "" CACHE PATH "A folder with abitest.plugin.wasm, for paperboat_wasm_plugin_tests")
 add_executable(paperboat_wasm_plugin_tests wasm_plugin_test.cpp plugins/abi_native.cpp)
 target_compile_definitions(paperboat_wasm_plugin_tests PRIVATE PAPERBOAT_TEST_WASM_PLUGINS="${PAPERBOAT_TEST_WASM_PLUGINS}")
-target_link_libraries(paperboat_wasm_plugin_tests PRIVATE paperboat::core paperboat::pbr tomlplusplus::tomlplusplus Catch2::Catch2WithMain paperboat_warnings)
+target_link_libraries(paperboat_wasm_plugin_tests PRIVATE paperboat::core paperboat::codegen paperboat::pbr tomlplusplus::tomlplusplus Catch2::Catch2WithMain paperboat_warnings)
 if(PAPERBOAT_WASMTIME)  # the hostile modules' cases build their WAT with Wasmtime's wat2wasm
   target_compile_definitions(paperboat_wasm_plugin_tests PRIVATE PAPERBOAT_HAS_WASMTIME)
   target_include_directories(paperboat_wasm_plugin_tests SYSTEM PRIVATE "${PAPERBOAT_WASMTIME}/include")

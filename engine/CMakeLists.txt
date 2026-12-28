@@ -246,6 +246,9 @@ else()
 endif()
 add_subdirectory(toolkit)
 add_subdirectory(core)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")  # a program is built on the computer the board is plugged into
+  add_subdirectory(codegen)
+endif()
 if(NOT PAPERBOAT_CORE_ONLY)
   add_subdirectory(boards)
   add_subdirectory(board_run)
@@ -317,7 +320,7 @@ if(PAPERBOAT_INSTALL)
   # Shared, the libraries are the runtime's (the binary needs them); their link names and archives are the SDK's.
   set(_pb_installed paperboat_run paperboat_toolkit paperboat_solvers paperboat_warnings)
   if(NOT PAPERBOAT_CORE_ONLY)
-    list(APPEND _pb_installed paperboat_core paperboat_boards paperboat_board_run paperboat_toolkit_host paperboat_files
+    list(APPEND _pb_installed paperboat_core paperboat_codegen paperboat_boards paperboat_board_run paperboat_toolkit_host paperboat_files
          paperboat_pbr paperboat_trash paperboat_local paperboat_shares)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
@@ -335,7 +338,7 @@ if(PAPERBOAT_INSTALL)
           ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT dev
           LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT runtime NAMELINK_COMPONENT dev
           RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
-  install(DIRECTORY core/include/ boards/include/ board_run/include/ toolkit/include/
+  install(DIRECTORY core/include/ codegen/include/ boards/include/ board_run/include/ toolkit/include/
           ${CMAKE_CURRENT_BINARY_DIR}/toolkit/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} COMPONENT dev)
   if(NOT PAPERBOAT_CORE_ONLY)
     install(DIRECTORY ${paperboat_src_SOURCE_DIR}/include/paperboat/pbr ${paperboat_src_SOURCE_DIR}/include/paperboat/files

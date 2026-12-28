@@ -32,8 +32,8 @@ from pathlib import Path
 # paperboat_toolkit_host's and paperboat_run's sources (engine/toolkit/CMakeLists.txt, engine/core/CMakeLists.txt)
 # and with the boundary test's header list (engine/tests/CMakeLists.txt, run_core_reaches_no_host).
 HOST_FILES = {"installer", "platform", "self", "update", "plugin"}
-CORE_RUN_SOURCES = {"station", "graph", "cache", "run", "executors", "analysis", "tuning", "sample", "system", "station_module", "codegen"}
-CORE_RUN_HEADERS = {"run", "graph", "executor", "station", "cache", "sample", "system", "codegen"}
+CORE_RUN_SOURCES = {"station", "graph", "cache", "run", "executors", "analysis", "tuning", "sample", "system", "station_module"}
+CORE_RUN_HEADERS = {"run", "graph", "executor", "station", "cache", "sample", "system"}
 
 RULES: list[tuple[str, re.Pattern[str]]] = [
     ("signbit reads a NaN's sign", re.compile(r"\bsignbit\s*\(")),
@@ -61,6 +61,8 @@ def run_core_files(root: Path) -> list[Path]:
     for name in sorted(CORE_RUN_HEADERS):
         files.append(engine / "core" / "include" / "paperboat" / "core" / f"{name}.hpp")
     files.append(engine / "core" / "include" / "paperboat" / "system.h")  # the station ABI
+    files.append(engine / "codegen" / "src" / "codegen.cpp")  # the values of a program are a run's
+    files.append(engine / "codegen" / "include" / "paperboat" / "codegen" / "codegen.hpp")
     for base in (engine / "toolkit" / "src", engine / "toolkit" / "include" / "paperboat" / "toolkit"):
         for path in sorted(base.rglob("*")):
             if path.suffix not in {".cpp", ".hpp", ".h"} or path.stem in HOST_FILES and path.parent == base:

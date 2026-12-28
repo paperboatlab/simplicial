@@ -63,7 +63,7 @@ struct PortDef {
   std::string if_param = {};
   // A port that counts only in a simulation, drawn dashed, and a block with one is a block for hardware: a pin block's
   // input takes a model's signal in place of the pin, its output gives a model what goes to the pin. On this computer
-  // it is a port like any other; what a board's program leaves of it is in core/codegen.hpp.
+  // it is a port like any other; what a board's program leaves of it is in codegen/codegen.hpp.
   bool stand_in = false;
 };
 

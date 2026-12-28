@@ -1,4 +1,4 @@
-#include "paperboat/core/codegen.hpp"
+#include "paperboat/codegen/codegen.hpp"
 
 #include <algorithm>
 #include <cmath>
