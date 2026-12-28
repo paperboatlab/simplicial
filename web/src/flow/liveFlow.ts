@@ -79,7 +79,8 @@ function documentOf(original: StationFlow, { flow, variables, board, variableOve
 }
 const draftKey = (root: string | undefined, hub: string | undefined, path: string | undefined) =>
   canonical(["live-flow", root, hub, path]);
-const selected = <T extends { id: string; selected?: boolean }>(items: T[], old: T[]) => {
+/** `items`, with those selected that were among `old`. */
+export const selected = <T extends { id: string; selected?: boolean }>(items: T[], old: T[]) => {
   const keys = new Set(old.filter((n) => n.selected).map((n) => n.id));
   return items.map((n) => (keys.has(n.id) ? { ...n, selected: true } : n));
 };
