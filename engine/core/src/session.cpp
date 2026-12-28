@@ -694,7 +694,7 @@ Session::~Session() = default;
 struct Session::State::Messages {
   State& state;
   void graph_run(const json& msg);
-  void unstarted(const json& run, const std::string& why);
+  void unstarted(const json& request, const std::string& why);
   void station_set(const json& msg);
   void variables_set(const json& msg);
   void analysis_request(const json& msg);
@@ -713,8 +713,8 @@ struct Session::State::Messages {
 };
 
 // A run that is asked to measure and doesn't start says why, however it is left: a window waits for that answer.
-void Session::State::Messages::unstarted(const json& run, const std::string& why) {
-  if (const auto asked = run.find("measure"); asked != run.end() && asked->is_object())
+void Session::State::Messages::unstarted(const json& request, const std::string& why) {
+  if (const auto asked = request.find("measure"); asked != request.end() && asked->is_object())
     state.emit(not_measured(*asked, why));
 }
 
@@ -1130,8 +1130,8 @@ void Session::State::Messages::flow_watch(const json& msg) {
     if (s.member.runs) s.member.runs->rename(s.run_id, flow);
   }
   s.shown = flow;
-  const auto run = kept_run(msg.value("results", ""));
-  s.shown_run = run ? RunHold(*run) : RunHold();
+  const auto kept = kept_run(msg.value("results", ""));
+  s.shown_run = kept ? RunHold(*kept) : RunHold();
   s.moved = flow != s.run_flow;
   if (s.member.runs) s.member.runs->watch(s.member.connection, flow);
 }
