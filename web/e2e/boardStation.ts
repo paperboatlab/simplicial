@@ -2,7 +2,7 @@
 // between the page and a real station and says what a station with a board would. It adds the board to the catalog,
 // keeps what the page asks about it from the station, and answers as the test has it stand.
 import type { Page, WebSocketRoute } from "playwright-core";
-import type { ClientMsg, ServerMsg, TargetDef } from "../src/protocol.ts";
+import type { BlockDef, ClientMsg, ServerMsg, TargetDef } from "../src/protocol.ts";
 import type { TargetState } from "../src/target.ts";
 
 export const UNO: TargetDef = {
@@ -36,8 +36,9 @@ export const PLUGGED: Omit<TargetState, "type" | "on"> = {
 
 type Asked = Extract<ClientMsg, { type: `target.${string}` | "run.cancel" }>;
 
-/** Puts the boards `targets` between `page` and the station on `station`. Call before the page is opened. */
-export async function standInBoard(page: Page, station: number, targets: TargetDef[] = [UNO]) {
+/** Puts the boards `targets` between `page` and the station on `station`, and the blocks `more` into its catalog. Call
+ *  before the page is opened. */
+export async function standInBoard(page: Page, station: number, targets: TargetDef[] = [UNO], more: BlockDef[] = []) {
   /** What the page asked about a board, in order, and each Stop. */
   const asked: Asked[] = [];
   let at: WebSocketRoute | undefined;
@@ -63,7 +64,9 @@ export async function standInBoard(page: Page, station: number, targets: TargetD
     server.onMessage((m) => {
       if (typeof m !== "string" || !targets.length) return socket.send(m);
       const message = JSON.parse(m) as ServerMsg;
-      socket.send(message.type === "catalog" ? JSON.stringify({ ...message, targets }) : m);
+      socket.send(
+        message.type === "catalog" ? JSON.stringify({ ...message, targets, blocks: [...message.blocks, ...more] }) : m,
+      );
     });
   });
   return {

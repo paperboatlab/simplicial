@@ -38,7 +38,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import type { BlockDef, Connectors, ParamValue, ToolkitStatus } from "../protocol.ts";
+import type { BlockDef, Connectors, ParamValue, TargetDef, ToolkitStatus } from "../protocol.ts";
 import { FlowPeers, type Room } from "./FlowPeers.tsx";
 import { Block } from "./Block.tsx";
 import { flipBlock, rotateBlock } from "./blockEdits.ts";
@@ -71,10 +71,13 @@ import type { BlockAct } from "../menus.ts";
 import { SelectionDialog } from "./SelectionDialog.tsx";
 import { isPid } from "./tune.ts";
 import { usePortDirections } from "./usePortDirections.ts";
+import { freePins } from "./pins.ts";
+import { faded, isStandIn, onlySimulated } from "./standIns.ts";
 import { isGhost, newPortType, wireRules } from "./wireRules.ts";
 
 const nodeTypes = { block: Block, frame: GroupBox, boundary: Boundary };
 const edgeTypes = { wire: WireEdge };
+const NONE: ReadonlySet<string> = new Set();
 const NO_CONNECTORS: Connectors = {};
 
 /** What the menus and quick add do on the canvas: the same actions as its keys and the selection dialog. */
@@ -118,6 +121,8 @@ type Props = {
   setLevel: (level: string | null) => void;
   /** Why the flow can't be edited now (a run); "" while it can. */
   lock: string;
+  /** The board the flow runs on. Absent: this computer. */
+  board?: TargetDef;
   controls: MutableRefObject<FlowControls | null>;
   /** Quick add: at a point on the screen (a double-click on empty canvas), else at the cursor (`/`). */
   onQuickAdd: (at?: { x: number; y: number }) => void;
@@ -152,6 +157,7 @@ export function FlowEditor({
   level: wanted,
   setLevel,
   lock,
+  board,
   controls,
   onQuickAdd,
   onMask = () => {},
@@ -356,7 +362,9 @@ export function FlowEditor({
   const place = (def: BlockDef, screen: { x: number; y: number }, params?: Record<string, ParamValue>) => {
     if (lock) return;
     const at = screenToFlowPosition(screen);
-    setNodes((ns) => withBlock(ns, def, { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 }, level, live, params)[0]);
+    const spot = { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 };
+    // a block for a pin comes on one nothing else has
+    setNodes((ns) => withBlock(ns, def, spot, level, live, { ...freePins(def, ns, board), ...params })[0]);
   };
   controls.current = {
     copy: () => void copySelected(false),
@@ -397,6 +405,8 @@ export function FlowEditor({
   // ---- The wires: the kit routes and draws them, pulls, branches and moves them; here, what that does to the flow ----
   const commentedOut = useMemo(() => commentedOutIds(nodes), [nodes]);
   const missing = useMemo(() => missingPorts(nodes, edges), [nodes, edges]);
+  // on a board, the blocks that only feed stand-ins are faded: its program has none of them
+  const simulated = useMemo(() => (board ? onlySimulated(nodes, edges) : NONE), [board, nodes, edges]);
   const inserting = hint?.plan.kind === "insert" ? hint.plan.wire.id : null;
   const make = (shownC: Connection) => {
     const c = rules.real(shownC);
@@ -411,7 +421,8 @@ export function FlowEditor({
       bends: w.data?.points,
       look: [
         w.id === inserting && "lit",
-        (commentedOut.has(w.source) || commentedOut.has(w.target)) && "wire-commented",
+        [w.source, w.target].some((n) => commentedOut.has(n) || simulated.has(n)) && "wire-commented",
+        isStandIn(w, defOf) && "wire-stand-in",
         (missing.has(`${w.source}:${w.sourceHandle}`) || missing.has(`${w.target}:${w.targetHandle}`)) &&
           "wire-missing",
       ]
@@ -480,7 +491,7 @@ export function FlowEditor({
               onDrop={(e) => !lock && onDrop(e)}
             >
               <ReactFlow
-                nodes={paged(markUses(shown.nodes, nodes, hoverVar))}
+                nodes={faded(paged(markUses(shown.nodes, nodes, hoverVar)), simulated, board?.short ?? "")}
                 edges={shown.edges}
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
