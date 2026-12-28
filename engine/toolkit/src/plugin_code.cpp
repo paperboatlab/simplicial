@@ -49,6 +49,7 @@ class Noting final : public Code {
   bool wired(std::string_view port) const override { return wired_.contains(port); }
   std::string value(std::string_view param) override { return mark('n', note({"value", param})); }
   void value_out(std::string_view port, std::string_view param) override { note({"value_out", port, param}); }
+  void variable_out(std::string_view port, std::string_view param) override { note({"variable_out", port, param}); }
   std::size_t choice(std::string_view param) const override {
     const auto def = std::ranges::find(def_.params, param, &ParamDef::id);
     const double at = get_or(params_, std::string(param), -1);
@@ -65,6 +66,7 @@ class Noting final : public Code {
   void after(const std::string& line) override { note({"after", line}); }
   void setup(const std::string& line) override { note({"setup", line}); }
   std::string step_time() override { return mark('t'); }
+  std::string time() override { return mark('T'); }
   std::string sampling() override { return integrates_ ? mark('a') : std::string(); }
 
  private:
@@ -104,6 +106,7 @@ std::string filled(const std::string& text, Code& block, const std::vector<std::
     const std::string_view about = std::string_view(text).substr(open + 2, close - open - 2);
     if (kind == 'i') out += block.in(about);
     else if (kind == 't') out += block.step_time();
+    else if (kind == 'T') out += block.time();
     else if (kind == 'a') out += block.sampling();
     else if (kind == 'n' && number_in(about) < got.size()) out += got[number_in(about)];
     else if (kind == 's' && number_in(about) < block.states()) out += block.state(number_in(about));
@@ -148,6 +151,7 @@ void write_code(const json& notes, Code& block) {
     std::string gave;
     if (what == "value") gave = block.value(name(note, 1));
     else if (what == "value_out") block.value_out(name(note, 1), name(note, 2));
+    else if (what == "variable_out") block.variable_out(name(note, 1), name(note, 2));
     else if (what == "out") block.out(name(note, 1), text(note, 2));
     else if (what == "object") gave = block.object(name(note, 1), text(note, 2));
     else if (what == "after") block.after(text(note, 1));

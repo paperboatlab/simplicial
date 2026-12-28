@@ -28,7 +28,8 @@ namespace paperboat::core {
 struct Program {
   std::string sketch;  // setup(), loop() and what they call
   std::vector<std::pair<std::string, std::string>> signals;  // SIGNALS[i]: what this monitor's input shows (node, port)
-  std::vector<std::pair<std::string, std::string>> values;  // VALUES[i]: this block's number setting (node, setting)
+  // VALUES[i]: this block's number setting (node, setting). A Variable's is (node, "name"): the variable of that name.
+  std::vector<std::pair<std::string, std::string>> values;
 };
 
 // Why a flow is no program. what() names the block when it is about one (`node`).

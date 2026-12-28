@@ -25,6 +25,7 @@
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/sample.hpp"
 #include "paperboat/core/server.hpp"
+#include "paperboat/pbr/pbr.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/module_cache.hpp"
@@ -687,17 +688,15 @@ TEST_CASE("the precompile cache's key and header are paperboat's (docs/runtime.m
   CHECK(mc::cpu_key("x86_64", "sse2  avx2 fpu sse2") == "x86_64-bf17f8520e471888");
   CHECK(mc::cpu_features("processor\t: 0\nflags\t\t: fpu sse2\n\nprocessor\t: 1\nflags\t\t: other\n") == "fpu sse2");
   CHECK(mc::cpu_features("processor\t: 0\nFeatures\t: fp asimd\n") == "fp asimd");
-  CHECK(tk::sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-  CHECK(tk::sha256_hex(std::string(1000, 'a')) == "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3");
-  const mc::Key k{"48.0.11", "x86_64-bf17f8520e471888", tk::sha256_hex("module")};
+  const mc::Key k{"48.0.11", "x86_64-bf17f8520e471888", paperboat::pbr::sha256_hex("module")};
   CHECK(mc::file("/c", k) == fs::path("/c/48.0.11/x86_64-bf17f8520e471888") / (k.sha256 + ".cwasm"));
   CHECK(mc::header(k, "abc") == "paperboat-cwasm 1\nwasmtime 48.0.11\ncpu x86_64-bf17f8520e471888\nmodule " + k.sha256 +
-                                    "\npayload " + tk::sha256_hex("abc") + "\nbytes 3\n\n");
+                                    "\npayload " + paperboat::pbr::sha256_hex("abc") + "\nbytes 3\n\n");
   CHECK(mc::payload(mc::header(k, "abc") + "abc", k) == std::optional<std::string_view>("abc"));
   CHECK_FALSE(mc::payload(mc::header(k, "abc") + "ab", k));   // torn
   CHECK_FALSE(mc::payload(mc::header(k, "abc") + "abd", k));  // flipped
   CHECK_FALSE(mc::payload(mc::header(k, "abc") + "abc",
-                          mc::Key{"48.0.11", k.cpu, tk::sha256_hex("other")}));  // another module's
+                          mc::Key{"48.0.11", k.cpu, paperboat::pbr::sha256_hex("other")}));  // another module's
   CHECK_THROWS(mc::file("/c", mc::Key{"../x", k.cpu, k.sha256}));
 }
 

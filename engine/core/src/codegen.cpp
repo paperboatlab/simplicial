@@ -15,6 +15,7 @@
 #include "paperboat/toolkit/code.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/number.hpp"
+#include "paperboat/toolkit/variables.hpp"
 
 namespace paperboat::core {
 namespace {
@@ -45,7 +46,8 @@ constexpr std::string_view kTaken =
     "fmax fmin fmod frexp gamma hypot ilogb isfinite isinf isnan j0 j1 jn ldexp lgamma llrint llround log log10 log1p "
     "log2 logb lrint lround modf nan nearbyint nextafter nexttoward pow pow10 remainder remquo rint roundeven scalb "
     "scalbln scalbn signbit signgam significand sin sincos sinh sqrt tan tanh tgamma trunc y0 y1 yn "
-    "acosf asinf atanf atan2f ceilf cosf expf fabsf floorf fmodf powf sinf sqrtf tanf "
+    "acosf asinf atanf atan2f ceilf cosf coshf expf fabsf floorf fmodf hypotf log10f logf powf roundf sinf sinhf sqrtf "
+    "tanf tanhf truncf "
     "atof atoi atol calloc exit free index labs malloc memcpy memset qsort rand realloc rindex srand strcat strcmp "
     "strcpy strlen strncpy strtod strtol time";
 
@@ -116,7 +118,7 @@ struct Parts {
   std::vector<std::pair<std::string, std::string>> settings;  // VALUES[i]: (node, setting)
   std::vector<std::string> value_names;
   std::size_t states = 0;
-  bool reads_seconds = false, reads_sample = false;
+  bool reads_seconds = false, reads_time = false, reads_sample = false;
 };
 
 // A run's graph, with each output's name and what feeds each input.
@@ -260,8 +262,15 @@ void check_pins(const toolkit::Target& board, const std::vector<const Node*>& bl
 class BlockCode final : public toolkit::Code {
  public:
   // `integrates`: the program has a solver, so a line may be asked in between two steps.
-  BlockCode(const Node& node, const Flow& flow, Names& names, Parts& parts, bool integrates)
-      : node_(node), flow_(flow), names_(names), parts_(parts), integrates_(integrates), first_state_(parts.states) {
+  // `variables`: the run's, by name.
+  BlockCode(const Node& node, const Flow& flow, Names& names, Parts& parts, const json& variables, bool integrates)
+      : node_(node),
+        flow_(flow),
+        names_(names),
+        parts_(parts),
+        variables_(variables),
+        integrates_(integrates),
+        first_state_(parts.states) {
     std::tie(params_, config_) = node.entry->settings(node.params, node.text);
     states_ = node.block->states();
     parts_.states += states_;
@@ -284,12 +293,25 @@ class BlockCode final : public toolkit::Code {
     auto& name = values_[setting];
     if (name.empty()) {
       name = names_.take(base() + "_" + names_.of(param));
-      declare(name, setting, "");
+      declare(name, setting, toolkit::get_or(params_, setting), "");
     }
     return name;
   }
   void value_out(std::string_view port, std::string_view param) override {
-    declare(flow_.names.at({node_.id, std::string(port)}), std::string(param), comment());
+    const std::string setting(param);
+    declare(flow_.names.at({node_.id, std::string(port)}), setting, toolkit::get_or(params_, setting), comment());
+  }
+  void variable_out(std::string_view port, std::string_view param) override {
+    const std::string setting(param);
+    const auto text = config_.find(setting);
+    const std::string name = text == config_.end() ? std::string() : text->second;
+    if (name.empty()) throw std::invalid_argument("pick a variable: its name is empty");
+    const auto found = variables_.find(name);
+    if (found == variables_.end()) throw std::invalid_argument("no variable called \"" + name + "\"");
+    if (!found->is_number() && !found->is_boolean())
+      throw std::invalid_argument("the variable \"" + name + "\" is no number, which a program can't yet");
+    const double number = found->is_boolean() ? (found->get<bool>() ? 1.0 : 0.0) : found->get<double>();
+    declare(flow_.names.at({node_.id, std::string(port)}), setting, number, comment());
   }
   std::size_t choice(std::string_view param) const override {
     const auto def = std::ranges::find(node_.def.params, param, &toolkit::ParamDef::id);
@@ -301,7 +323,15 @@ class BlockCode final : public toolkit::Code {
 
   void out(std::string_view port, const std::string& expression) override {
     const std::string& name = flow_.names.at({node_.id, std::string(port)});
-    parts_.lines.push_back("  const float " + name + " = " + expression + ";" + comment());
+    std::string value = expression;
+    // the run works such a block out at each step and holds it while the solver asks inside one
+    if (node_.on_clock && integrates_) {
+      value = names_.take(name + "_held");
+      parts_.objects.push_back("static float " + value + ";");
+      parts_.lines.push_back("  if (sample) " + value + " = " + expression + ";");
+      parts_.reads_sample = true;
+    }
+    parts_.lines.push_back("  const float " + name + " = " + value + ";" + comment());
   }
   std::string object(std::string_view type, const std::string& arguments) override {
     std::string name = names_.take(base() + "_state");
@@ -315,6 +345,11 @@ class BlockCode final : public toolkit::Code {
   std::string step_time() override {
     parts_.reads_seconds = true;
     return "seconds";
+  }
+  std::string time() override {
+    if (!integrates_) return step_time();  // nothing is asked between two steps
+    parts_.reads_time = true;
+    return "time";
   }
   std::string sampling() override {
     if (!integrates_) return {};
@@ -332,9 +367,9 @@ class BlockCode final : public toolkit::Code {
     std::ranges::replace(plain, '-', '_');
     return name == flow_.names.end() || name->second == plain ? std::string() : "  // " + comment_text(node_.id);
   }
-  void declare(const std::string& name, const std::string& setting, const std::string& comment) {
-    parts_.values.push_back("static float " + name + " = " + toolkit::literal(toolkit::get_or(params_, setting)) + ";" +
-                            comment);
+  // A value of the program, `number` at the start, which a computer changes as this block's `setting`.
+  void declare(const std::string& name, const std::string& setting, double number, const std::string& comment) {
+    parts_.values.push_back("static float " + name + " = " + toolkit::literal(number) + ";" + comment);
     parts_.settings.emplace_back(node_.id, setting);
     parts_.value_names.push_back(name);
   }
@@ -343,6 +378,7 @@ class BlockCode final : public toolkit::Code {
   const Flow& flow_;
   Names& names_;
   Parts& parts_;
+  const json& variables_;
   bool integrates_;
   toolkit::Values params_;
   toolkit::Config config_;
@@ -399,6 +435,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     throw ProgramError(loop.blocks.front(), "an algebraic loop (" + through + ") can't be in a program");
   }
 
+  const json by_name = toolkit::Variables(variables).values();  // the run took them, so they hold
   Flow flow{.g = g, .names = {}};
   Names names;
   std::vector<const Node*> blocks, monitors;
@@ -415,7 +452,10 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
       continue;
     }
     if (!n.entry->from || !n.entry->from->code) refuse(n.def.label + " can't run on a board");
-    if (std::ranges::any_of(n.def.outputs, [](const toolkit::PortDef& p) { return p.type != "signal" || p.matrix; }))
+    // "any" is what an If or a Variable gives: a number, as all a block with code gives, or the block refuses
+    if (std::ranges::any_of(n.def.outputs, [](const toolkit::PortDef& p) {
+          return (p.type != "signal" && p.type != "any") || p.matrix;
+        }))
       refuse("gives what is no number, which a program can't yet");
     for (const auto& port : n.def.outputs) {
       const std::string base = names.of(id);
@@ -432,7 +472,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   Parts parts;
   for (const Node* n : blocks) {
     try {
-      BlockCode code(*n, flow, names, parts, states > 0);
+      BlockCode code(*n, flow, names, parts, by_name, states > 0);
       n->entry->from->code(code);
     } catch (const std::exception& err) {
       throw ProgramError(n->id, n->id + ": " + err.what());
@@ -483,7 +523,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   std::string steps;
   if (states > 0) {
     // the solver asks this at its points: x for what is integrated there, dx for how fast it moves
-    steps += "static void blocks(" + seconds + ", float* x, float* dx, " +
+    steps += "static void blocks(" + seconds + (parts.reads_time ? ", float time" : "") + ", float* x, float* dx, " +
              (parts.reads_sample ? "bool sample" : "bool") + ") {\n" + joined(parts.lines) + joined(parts.after) +
              "}\n\n";
     const auto parts_of_step = settings.solver_options.sub_steps;

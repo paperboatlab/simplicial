@@ -6,6 +6,6 @@ project(paperboat_sdk_websocket LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Paperboat 0.1 CONFIG REQUIRED)
+find_package(Paperboat CONFIG REQUIRED)
 add_executable(sdk_websocket main.cpp)
 target_link_libraries(sdk_websocket PRIVATE paperboat::core ixwebsocket::ixwebsocket)

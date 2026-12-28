@@ -34,7 +34,11 @@ void add_round(Registry& registry) {
             });
           },
           "Rounds u to an integer using the chosen mode.",
-          {.compact = true, .glyph = "staircase", .value = "{mode}", .icon = staircase_icon()}));
+          {.compact = true, .glyph = "staircase", .value = "{mode}", .icon = staircase_icon()}),
+      [](Code& c) {
+        static constexpr const char* kRounds[] = {"roundf(", "floorf(", "ceilf(", "truncf("};
+        c.out("y", kRounds[c.choice("mode")] + c.in("u") + ")");
+      });
 }
 
 }  // namespace paperboat::toolkit::math
