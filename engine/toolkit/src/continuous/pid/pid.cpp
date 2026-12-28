@@ -186,6 +186,10 @@ void add_pid(Registry& registry) {
       c.out("u", law + ".step(" + (when.empty() ? "" : when + ", ") + e + ", " + kp + ", " + ki + ", " + kd + ", DT)");
       return;
     }
+    if (const std::string line = c.by_samples(law + ", " + e + ", " + kp + ", " + ki + ", " + kd); !line.empty()) {
+      c.out("u", line);
+      return;
+    }
     const std::string x = "&" + c.state(0);
     c.out("u", law + ".out(" + e + ", " + x + ", " + kp + ", " + kd + ")");
     c.after(law + ".rates(" + e + ", " + x + ", " + kp + ", " + ki + ", " + kd + ", &" + c.derivative(0) + ");");
