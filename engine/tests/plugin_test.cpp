@@ -15,7 +15,8 @@ TEST_CASE("plugins: one that matches registers, another ABI is refused, a packag
     } else {
       CHECK(l.name == "badabi");
       CHECK_FALSE(l.ok);
-      CHECK(l.message.find("paperboat 0.0.0, libnope") != std::string::npos);
+      CHECK(l.message.find("built for paperboat " PAPERBOAT_SDK_VERSION " (headers 00000000), ") == 0);
+      CHECK(l.message.find("; rebuild it: simplicial toolkit update badabi") != std::string::npos);
     }
   }
   CHECK(r.find("plugintest/one") != nullptr);
