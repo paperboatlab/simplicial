@@ -24,8 +24,17 @@ async function settings(p: Page) {
   await dialog(p).waitFor();
 }
 
-async function pick(p: Page, label: string, item: string) {
+/** Opens the well `label`'s menu. It closes on a scroll that moves its well, and a scroll is told of a frame later: the
+ *  one that brings the well into view is over first. */
+async function menu(p: Page, label: string) {
+  await select(p, label).scrollIntoViewIfNeeded();
+  await p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   await select(p, label).click();
+  await items(p).first().waitFor();
+}
+
+async function pick(p: Page, label: string, item: string) {
+  await menu(p, label);
   await items(p).filter({ hasText: item }).first().click();
   await p.locator(".select-menu").waitFor({ state: "detached" });
 }
@@ -49,7 +58,7 @@ test("without a board, Run settings is as it was", { skip: missing, timeout: 120
   await settings(a);
   assert.deepEqual(await groups(a), ["Time", "Output", "Solver"]);
   assert.ok(await select(a, "Speed").isEnabled());
-  await select(a, "Solver").click();
+  await menu(a, "Solver");
   assert.equal(await items(a).and(a.locator('[aria-disabled="true"]')).count(), 0);
   assert.deepEqual(board.asked, []);
   assert.deepEqual(errors, []);
@@ -63,6 +72,8 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   await settings(a);
   // a station that lists a board offers it, and a flow that names none is as it was
   assert.deepEqual(await groups(a), ["Target", "Time", "Output", "Solver"]);
+  // it opens at its head, with Target in sight
+  assert.equal(await dialog(a).evaluate((d) => d.scrollTop), 0);
   assert.equal(await select(a, "Runs on").textContent(), "This computer");
   await row(a, "Runs on").getByText("Simulates the flow; a stand-in takes the place of the hardware").waitFor();
   assert.ok(await select(a, "Speed").isEnabled());
@@ -71,12 +82,13 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   await pick(a, "Runs on", UNO.name);
   await waitFor("the page to watch the board", () => board.asked.length === 1);
   assert.deepEqual(board.asked[0], { type: "target.watch", on: UNO.id });
-  assert.deepEqual(await groups(a), ["Target", "Time", "Output", "Solver", "Code"]);
+  // no Output: a board sends what it measures once a step
+  assert.deepEqual(await groups(a), ["Target", "Time", "Solver", "Code"]);
   await row(a, "Runs on").getByText("32 KB for the program, 2 KB of memory").waitFor();
 
   // Automatic says the port it took: of the two, the one that says it is a board
   await select(a, "Port").getByText("Automatic").waitFor();
-  await select(a, "Port").click();
+  await menu(a, "Port");
   await items(a).filter({ hasText: "Automatic" }).getByText("/dev/ttyACM0").waitFor();
   await items(a).filter({ hasText: "/dev/ttyUSB0" }).getByText("USB serial").waitFor();
   await a.keyboard.press("Escape");
@@ -86,7 +98,7 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   assert.equal(await select(a, "Speed").textContent(), "real time");
   await row(a, "Speed").getByText("The Uno R3 runs in real time").waitFor();
   assert.equal(await select(a, "Solver").textContent(), "RK4");
-  await select(a, "Solver").click();
+  await menu(a, "Solver");
   const varying = items(a).filter({ hasText: "RK45" });
   assert.equal(await varying.getAttribute("aria-disabled"), "true");
   assert.equal(await varying.getAttribute("title"), "Its steps vary, and the Uno R3 needs fixed ones");
@@ -101,12 +113,12 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   await step(a, "0.01");
   await clock.getByText("One step every 10 ms on the Uno R3").waitFor();
   board.now({ step_us: 300 });
-  await clock.getByText("One step every 10 ms on the Uno R3. This flow takes 0.3 ms of it").waitFor();
+  await clock.getByText("One step every 10 ms on the Uno R3. This flow needs about 0.3 ms of it").waitFor();
 
   await pick(a, "Port", "/dev/ttyUSB0");
   await waitFor("the page to watch that port", () => board.asked.length === 2);
   assert.deepEqual(board.asked[1], { type: "target.watch", on: UNO.id, port: "/dev/ttyUSB0" });
-  await dialog(a).getByRole("button", { name: "Stop", exact: true }).click();
+  await dialog(a).getByRole("radio", { name: "Stop", exact: true }).click();
   await row(a, "Late step").getByText("A step that takes too long switches every output off").waitFor();
   await dialog(a).getByRole("switch", { name: "Keep the sketch" }).click();
   await row(a, "Keep the sketch")
@@ -117,14 +129,8 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   await dialog(a).waitFor({ state: "detached" });
   await a.keyboard.press(shortcut("s"));
   await waitFor("the file to name the board", () => disk().run?.on === UNO.id);
-  assert.deepEqual(disk().run, {
-    duration: 0.1,
-    dt: 0.01,
-    on: UNO.id,
-    port: "/dev/ttyUSB0",
-    late: "stop",
-    keep: true,
-  });
+  // the step is the station's own, so the flow doesn't keep it
+  assert.deepEqual(disk().run, { duration: 0.1, on: UNO.id, port: "/dev/ttyUSB0", late: "stop", keep: true });
 
   // back on this computer the flow keeps nothing of the board, and the page stops watching it
   await settings(a);
@@ -136,7 +142,7 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   await a.keyboard.press("Escape");
   await a.keyboard.press(shortcut("s"));
   await waitFor("the file to forget the board", () => disk().run?.on === undefined);
-  assert.deepEqual(disk().run, { duration: 0.1, dt: 0.01 });
+  assert.deepEqual(disk().run, { duration: 0.1 });
   assert.deepEqual(errors, []);
 });
 

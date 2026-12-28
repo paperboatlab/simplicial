@@ -57,6 +57,8 @@ export function RunSettingsDialog({
 }) {
   const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));
   const [refused, setRefused] = useState(false); // the length typed is none
+  // With Target at its head the dialog starts there: its first key is in its foot, and focus there scrolled Target away.
+  const [first] = useState(() => (targets.length || value.on ? 'button[aria-label="Runs on"]' : undefined));
   // with a board as the target the flow runs there: real time, fixed steps
   const onBoard = !!value.on;
   const board = targetOf(targets, value.on);
@@ -82,6 +84,7 @@ export function RunSettingsDialog({
       title="Run settings"
       tags={[name]}
       className="run-settings"
+      focus={first}
       wide
       onClose={onClose}
       actions={
@@ -164,7 +167,7 @@ export function RunSettingsDialog({
               ) : (
                 hint(
                   board
-                    ? `One step every ${seconds(dt)} on the ${short}${state?.step_us === undefined ? "" : `. This flow takes ${seconds(state.step_us / 1e6)} of it`}`
+                    ? `One step every ${seconds(dt)} on the ${short}${state?.step_us === undefined ? "" : `. This flow needs about ${seconds(state.step_us / 1e6)} of it`}`
                     : "How often blocks run and monitors sample",
                   value.dt,
                   defaults.dt ?? ENGINE.dt,
@@ -184,7 +187,8 @@ export function RunSettingsDialog({
           </SettingRow>
         </SettingsSection>
       )}
-      {clock && (
+      {/* a board sends what it measures once a step: these only shape how this computer logs a run */}
+      {clock && !onBoard && (
         <SettingsSection title="Output">
           <SettingRow
             label="Refine"
