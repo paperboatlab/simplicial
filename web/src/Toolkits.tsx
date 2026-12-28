@@ -99,8 +99,7 @@ export function Toolkits({
             actions: [
               {
                 label: RESTART_LABEL,
-                title:
-                  restartWhy || "A removed toolkit's blocks go with it; after an install the station does this itself",
+                title: restartWhy || "A removed toolkit's blocks go with it; an installed one's come by themselves",
                 disabled: !!restartWhy,
                 run: () => {
                   onClose();

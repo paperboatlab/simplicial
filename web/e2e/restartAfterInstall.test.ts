@@ -78,7 +78,7 @@ test("an installed toolkit starts the station again by itself, or when the run e
     await until("the block added", `${nodes} === 2`);
 
     installed("1.0.0");
-    await until("what the page says", says("starts again to load it"));
+    await until("what the page says", says("its blocks come in a moment"));
     await app.shot("restart-itself");
     await waitFor("the station started again", () => stations === 2, 60_000);
     // back: a run starts, of the flow as it was
@@ -90,7 +90,7 @@ test("an installed toolkit starts the station again by itself, or when the run e
     assert.equal(await js<number>(nodes), 2);
 
     installed("1.1.0");
-    await until("what the page says", says("starts again when the run ends, to load it"));
+    await until("what the page says", says("its blocks come when the run ends"));
     await app.shot("restart-after-run");
     await new Promise((r) => setTimeout(r, 3000));
     assert.equal(stations, 2, "a station that runs is left alone");
