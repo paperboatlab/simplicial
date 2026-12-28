@@ -57,6 +57,15 @@ class Code {
   // the start.
   virtual std::string state(std::size_t i) const = 0;
   virtual std::string derivative(std::size_t i) const = 0;
+  // What it is at the start, where that isn't zero: C++ that reads values and nothing the program works out.
+  virtual void state_starts(std::size_t i, const std::string& expression) = 0;
+  // A flag an `after` line sets to true when it changed a state where a step starts: the blocks are then asked once
+  // more, so that what the solver takes first is read from the state as it now is.
+  virtual std::string again() = 0;
+  // For the PID, when nothing but samples feeds it and nothing integrated follows it: the call that gives its output
+  // and moves its two numbers over the step by the run's solver, its inputs held. `arguments` are the object that
+  // keeps them (simplicial_math.h's Pid) and the inputs. Empty when the PID is among what the solver integrates.
+  virtual std::string by_samples(const std::string& arguments) = 0;
   // A line after every block's output: what moves the states, which may read blocks that come later.
   virtual void after(const std::string& line) = 0;
   // A line of setup(), before the computer is met and the first step is timed: what a pin or a sensor needs once.
