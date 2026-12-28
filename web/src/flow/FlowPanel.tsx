@@ -6,7 +6,7 @@ import type { ComponentProps, ContextType, MutableRefObject, ReactNode, RefObjec
 import { HELP } from "../docs.ts";
 import type { EngineState } from "../engine.ts";
 import { FlowEditor } from "./FlowEditor.tsx";
-import { Latest, OnBlocks, RunStates, Tune, Vars } from "./flowContexts.ts";
+import { Latest, OnBlocks, RunStates, Tune, Vars, BoardLive } from "./flowContexts.ts";
 import { canArrangeFlow } from "./flowLayout.ts";
 import { isBlock } from "./flowModel.ts";
 import { isPortType } from "./portBlocks.ts";
@@ -36,6 +36,7 @@ export function FlowPanel({
   latest,
   vars,
   tune,
+  boardLive,
   sampleTimes,
   over,
   ...editor
@@ -57,6 +58,7 @@ export function FlowPanel({
   latest: ContextType<typeof Latest>;
   vars: ContextType<typeof Vars>;
   tune: ContextType<typeof Tune>;
+  boardLive: ContextType<typeof BoardLive>;
   sampleTimes: EngineState["sampleTimes"] | undefined;
   over?: ReactNode;
 }) {
@@ -118,7 +120,9 @@ export function FlowPanel({
               <Latest.Provider value={latest}>
                 <Vars.Provider value={vars}>
                   <Tune.Provider value={tune}>
-                    <FlowEditor {...editor}>{sampleTimes && <SampleTimes times={sampleTimes} />}</FlowEditor>
+                    <BoardLive.Provider value={boardLive}>
+                      <FlowEditor {...editor}>{sampleTimes && <SampleTimes times={sampleTimes} />}</FlowEditor>
+                    </BoardLive.Provider>
                   </Tune.Provider>
                 </Vars.Provider>
               </Latest.Provider>

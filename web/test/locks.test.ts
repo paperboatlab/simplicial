@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FlowNode } from "../src/flow/flowModel.ts";
-import { editLock, LOCKED, linkedLock, READ_ONLY, whyNoRun } from "../src/locks.ts";
+import { editLock, LOCKED, linkedLock, ON_BOARD, READ_ONLY, TO_BOARD, whyNoRun } from "../src/locks.ts";
 
 const block = (id: string, missing = false) =>
   ({ id, type: "block", position: { x: 0, y: 0 }, data: { missing } }) as unknown as FlowNode;
@@ -24,6 +24,12 @@ test("editing: a run locks it first, then no station, then an example; else it i
     editLock({ running: false, noStation: true, example: false, waits: true }),
     /starts with your first run/,
   );
+});
+
+test("editing: a flow on a board waits for a new Run, said before the run's own lock", () => {
+  const at = { noStation: false, example: false };
+  assert.equal(editLock({ ...at, running: true, board: "running" }), ON_BOARD);
+  assert.equal(editLock({ ...at, running: false, board: "sending" }), TO_BOARD);
 });
 
 test("inside a linked group, at any depth, the blocks are its file's", () => {

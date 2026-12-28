@@ -457,7 +457,18 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [state.workspace, state.connection, ws?.root, send]);
   const example = !!EXAMPLE || !!ws?.example;
   const opened = EXAMPLE ?? (ws?.example?.id ? { id: ws.example.id, name: ws.example.name, to: undefined } : null);
-  const editReason = editLock({ running: starting, noStation: WITHOUT, example, waits: WAITS });
+  // this window's flow is on a board, running there or on its way: what runs is what was sent
+  const onBoard =
+    !GUEST && well?.busy ? (boardState?.state === "running" ? ("running" as const) : ("sending" as const)) : undefined;
+  const editReason = editLock({ running: starting, noStation: WITHOUT, example, waits: WAITS, board: onBoard });
+  // while it runs there, the numbers its program can take go to it as they are set
+  const boardLive = useMemo(() => {
+    const live = !GUEST && !example && boardState?.state === "running" ? boardState.live : undefined;
+    return (node: string, setting: string) =>
+      live?.some((l) => l.node === node && l.setting === setting)
+        ? (value: number) => send({ type: "target.set", node, setting, value })
+        : undefined;
+  }, [boardState, example, send]);
   // The Flow canvas: its blocks and wires (what a run sends), the level open on it, undo, and what its menus do.
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Wire>([]);
@@ -742,7 +753,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const lock =
     editReason || liveFlow?.lock || (carry || (GUEST && autoJoin && !liveFlow) ? "Joining the live flow" : "");
   // the Variables card waits for your run (a tunable one's value still changes), and takes nothing in an example
-  const varsLocked = starting || WITHOUT || example;
+  const varsLocked = starting || !!onBoard || WITHOUT || example;
   const varsReadOnly = example ? READ_ONLY : liveFlow?.lock || undefined;
   useCanvasSync(state, nodes, edges, setNodes, setEdges, fitFlow, !!liveFlow);
   // an edit of yours while another person's run goes is for the next one: said once for each run
@@ -2654,6 +2665,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           latest={latest}
                           vars={vars}
                           tune={tuning}
+                          boardLive={boardLive}
                           sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
                           over={
                             tuneOf &&
