@@ -43,6 +43,8 @@ test("a clock step the board can't take is refused with why", () => {
   assert.equal(stepRefusal(uno, 61), whole);
   // an upload takes it, a run can't: it would not hear the board in time
   assert.equal(stepRefusal(uno, 0.5), "A run's step has to be shorter than 500 ms: Upload takes this one");
+  // a board with no shorter limit for a run takes its longest step in one too
+  assert.equal(stepRefusal({ ...uno, step: { ...uno.step, run_max: 60 } }, 60), "");
 });
 
 test("the Port setting offers Automatic, this computer's ports, and the flow's own when it is gone", () => {

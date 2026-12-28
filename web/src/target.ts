@@ -28,8 +28,10 @@ export function stepRefusal({ short, step }: TargetDef, dt: number): string {
   const units = dt / step.unit;
   if (dt < step.min - 1e-12 || dt > step.max + 1e-12 || Math.abs(units - Math.round(units)) > 1e-6)
     return `The ${short} takes steps of ${seconds(step.min)} to ${seconds(step.max)}, in multiples of ${seconds(step.unit)}`;
-  // a run stays with the board and hears it between two steps: it needs a shorter one than an upload
-  if (dt >= step.run_max) return `A run's step has to be shorter than ${seconds(step.run_max)}: Upload takes this one`;
+  // a run stays with the board and hears it between two steps: it may need a shorter one than an upload (where the two
+  // limits are one, a run takes every step the board does)
+  if (step.run_max < step.max && dt >= step.run_max)
+    return `A run's step has to be shorter than ${seconds(step.run_max)}: Upload takes this one`;
   return "";
 }
 
