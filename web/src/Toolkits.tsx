@@ -2,7 +2,7 @@
 // Simplicial its toolkits, Articula the Modelica libraries"), from legacy's Toolkits.tsx. The engine is the runtime, the
 // installed toolkits the environment, the toolkits paperboat lists from its package index the registry; installing,
 // updating and removing are the station's (`toolkit.install`, `toolkit.uninstall`; `toolkits.status` says how it goes,
-// the Console what it printed), and a restart of the station picks the blocks up.
+// the Console what it printed). After an install the station starts again by itself and has the blocks.
 import { HostOnly, newerRelease, PackagePanel, PackageWindow } from "@paperboatlab/ui/packages";
 import { useEffect, useState } from "react";
 import { GUEST } from "./hubs.ts";
@@ -99,7 +99,8 @@ export function Toolkits({
             actions: [
               {
                 label: RESTART_LABEL,
-                title: restartWhy || "Its blocks come with a restart, after installing or removing",
+                title:
+                  restartWhy || "A removed toolkit's blocks go with it; after an install the station does this itself",
                 disabled: !!restartWhy,
                 run: () => {
                   onClose();

@@ -159,6 +159,11 @@ test("a block of a toolkit installed since the station started waits for its res
     [theirs.disabled, theirs.why, theirs.first],
     [true, "The station loads it when the host starts it again", undefined],
   );
+  // a station that said it starts again by itself: nothing to do first, for its host or a guest
+  const [later] = waitingBlocks(rows, { ...at, due: "after-runs" });
+  assert.deepEqual([later.why, later.first], ["The station loads it when the run ends", undefined]);
+  const [soon] = waitingBlocks(rows, { ...at, guest: true, due: "now" });
+  assert.deepEqual([soon.why, soon.first], ["The station is starting again to load it", undefined]);
   // a station of one's own loads the toolkits it imports, whatever else is installed
   const control = { name: "control", repo: "", installed: true, required: true };
   assert.deepEqual(

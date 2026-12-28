@@ -609,6 +609,77 @@ TEST_CASE("a station isn't restarted while a run goes on it, whoever's it is") {
   core::set_restart_handler(nullptr);
 }
 
+TEST_CASE("a toolkit the station takes restarts it by itself, at once or when no run goes") {
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::vector<std::string> events;
+  int relaunches = 0;
+  core::set_restart_handler([&] {
+    std::lock_guard lock(mutex);
+    ++relaunches;
+    changed.notify_all();
+  });
+  const auto await = [&](const auto& seen) {
+    std::unique_lock lock(mutex);
+    return changed.wait_for(lock, std::chrono::seconds(10), seen);
+  };
+  const auto heard = [&](const std::string& event) {
+    return await([&] { return std::ranges::find(events, event) != events.end(); });
+  };
+  const auto kit = [](const std::string& kind, const std::string& name) {
+    return json::array({{{"kind", kind}, {"name", name}, {"version", "1.0.0"}}});
+  };
+  const json installed = {{"added", kit("toolkit", "boards")}, {"removed", json::array()}};
+
+  core::PageInfo scratchpad;  // it imports every toolkit there is
+  scratchpad.opened_folder = true;
+  scratchpad.rebuilds = false;
+  // another station takes only what its files name
+  const auto dir = std::filesystem::temp_directory_path() / "paperboat-takes-test";
+  std::filesystem::create_directories(dir);
+  std::ofstream(dir / "station.toml") << "[station]\nname = \"rig\"\ntoolkits = [\"boards\", \"motors\"]\n";
+  core::PageInfo rig, other;
+  rig.dir = dir;
+  rig.rebuilds = other.rebuilds = false;
+
+  // nothing to start again for: a toolkit it doesn't take, one that only went, a package's subsystems, or an install
+  // that leaves the station without one it needs
+  CHECK(core::Session::restart_for(other, installed).empty());
+  CHECK(core::Session::restart_for(scratchpad, {{"added", json::array()}, {"removed", installed["added"]}}).empty());
+  CHECK(core::Session::restart_for(scratchpad, {{"added", kit("subsystem-library", "boards")}}).empty());
+  CHECK(
+      core::Session::restart_for(rig, {{"added", installed["added"]}, {"removed", kit("toolkit", "motors")}}).empty());
+
+  CHECK(core::Session::restart_for(rig, installed) == "now");
+  CHECK(await([&] { return relaunches == 1; }));
+
+  Asked asked;
+  asked.hold = true;
+  core::Session session(std::make_unique<CannedPage>(asked), [&](const std::string& text) {
+    const auto m = json::parse(text);
+    std::lock_guard lock(mutex);
+    events.push_back(m.value("type", "") + m.value("status", ""));
+    changed.notify_all();
+  });
+  session.on_message(json{{"type", "graph.run"}, {"graph", {{"nodes", json::array()}}}}.dump());
+  REQUIRE(heard("run.started"));
+  CHECK(core::Session::restart_for(scratchpad, installed) == "after-runs");
+  std::this_thread::sleep_for(std::chrono::milliseconds(800));  // longer than a start by itself waits
+  {
+    std::lock_guard lock(mutex);
+    CHECK(relaunches == 1);
+  }
+  {
+    std::lock_guard lock(asked.mutex);
+    asked.hold = false;
+    asked.changed.notify_all();
+  }
+  REQUIRE(heard("run.finisheddone"));
+  CHECK(await([&] { return relaunches == 2; }));
+  core::set_restart_handler(nullptr);
+  std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("shared station runs wait in order and a cancelled waiter never enters the page") {
   struct Shared {
     Shared() { setenv("PAPERBOAT_STATION_TOKEN", "test", 1); }
