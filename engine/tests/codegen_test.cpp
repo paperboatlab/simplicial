@@ -42,7 +42,9 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"f", "a > b && !(a <= -0.5) || b >= 2 ? clamp(b, -0.5, 0.5) + sign(a) : frac(b) + floor(a) + ceil(b)"}},
       {{"f", "exp(-a*a) + sqrt(abs(b)) + tanh(a) + atan2(a, b + 3) + log(abs(a) + 1) + log10(abs(b) + 1) + cos(a)"}},
       {{"f", "tan(b/3) + asin(clamp(a/3,-1,1)) + acos(clamp(b/3,-1,1)) + atan(a) + sinh(b) + cosh(a) + sin(b)"}},
-      {{"f", "pow(abs(a), 1.5) + mod(a, 0.7) + pi * e - round(a * 3) + (a == 0) + (b != 0)"}}}},
+      {{"f", "pow(abs(a), 1.5) + mod(a, 0.7) + pi * e - round(a * 3) + (a == 0) + (b != 0)"}},
+      {{"f", "sin(2 * pi * t) + 0.5 * t"}},
+      {{"f", "a * cos(b) + max(t, 1)"}}}},
     {"transfer_fn", {{{"num", "2"}, {"den", "1 0.8 4"}}, {{"num", "1 2"}, {"den", "1 3"}}, {{"den", "0.2 1"}}}},
     {"pid",
      {{{"kp", 2}, {"ki", 3}},
@@ -77,7 +79,6 @@ const std::map<std::string, std::vector<json>> kVariants = {
     {"square", {{{"amplitude", 0.7}, {"frequency", 2.5}}, {{"frequency", 25}}}},
     {"pulse", {{{"amplitude", 3}, {"period", 0.4}, {"width", 30}, {"delay", 0.1}}, {{"period", 0.04}}}},
     {"ease", {{{"shape", "in"}}, {{"shape", "out"}}, {{"shape", "linear"}}}},
-    {"function", {{{"f", "sin(2 * pi * t) + 0.5 * t"}}, {{"f", "a * cos(b) + max(t, 1)"}}}},
 };
 
 // What a block type needs to be made at all: in every variant, under the variant's own settings.
