@@ -60,7 +60,10 @@ export function wellOf(def: TargetDef, state: TargetState | null, guest: boolean
   if (!state) return { state: "away", says: "", busy: false, why };
   if (state.state === "running") return { state: "busy", says: "", busy: true, why };
   if (state.state !== "ready") {
-    const [says, progress] = ON_ITS_WAY[state.state];
+    const [says, mark] = ON_ITS_WAY[state.state];
+    // a send that says how far it is takes the line the rest of the way, from where Building leaves it
+    const from = ON_ITS_WAY.building[1];
+    const progress = state.state === "sending" && state.sent !== undefined ? from + (1 - from) * state.sent : mark;
     return { state: "busy", says, progress, busy: true, why };
   }
   if (blocked && blocked.why !== "unplugged")
