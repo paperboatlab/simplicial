@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -109,63 +108,6 @@ inline void render_banner(bool animated = true) {
     std::cout << w6 << w7 << "\n" << std::flush;
   }
 }
-
-/**
- * Reusable terminal spinner utilizing the Paperboat 5-dot water ripple.
- * Animates the wave crest across the dots in signal orange while a task runs.
- */
-class WaveSpinner {
- public:
-  explicit WaveSpinner(std::string message = "") : message_(std::move(message)) {}
-  ~WaveSpinner() { stop(); }
-
-  void start(std::string msg = "") {
-    if (!msg.empty()) message_ = std::move(msg);
-    if (running_ || !platform::is_tty(1)) return;
-    running_ = true;
-    thread_ = std::thread([this]() {
-      int step = 0;
-      const std::string ORANGE = "\033[38;2;255;106;48m";
-      const std::string BRIGHT = "\033[1;38;2;255;160;100m";
-      const std::string RST = "\033[0m";
-
-      while (running_) {
-        std::string frame = "  ";
-        for (int d = 0; d < 5; ++d) {
-          if (d > 0) frame += " ";
-          if (d == step) {
-            frame += BRIGHT + "▀▀" + RST;
-          } else {
-            frame += ORANGE + "▄▄" + RST;
-          }
-        }
-        std::cout << "\r" << frame << "  " << message_ << "   " << std::flush;
-        step = (step + 1) % 5;
-        std::this_thread::sleep_for(std::chrono::milliseconds(90));
-      }
-    });
-  }
-
-  void stop(bool ok = true, std::string_view final_msg = "") {
-    if (!running_) return;
-    running_ = false;
-    if (thread_.joinable()) thread_.join();
-    if (platform::is_tty(1)) {
-      std::cout << "\r\033[2K";
-      if (!final_msg.empty()) {
-        std::cout << (ok ? "  \033[32m✓\033[0m " : "  \033[31m✗\033[0m ") << final_msg << '\n';
-      }
-      std::cout << std::flush;
-    }
-  }
-
-  void set_message(std::string msg) { message_ = std::move(msg); }
-
- private:
-  std::string message_;
-  std::atomic<bool> running_{false};
-  std::thread thread_;
-};
 
 inline std::vector<std::string> parse_command_line(std::string_view line) {
   std::vector<std::string> tokens;

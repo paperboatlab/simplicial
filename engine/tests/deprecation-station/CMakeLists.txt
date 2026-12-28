@@ -6,7 +6,7 @@ project(paperboat_deprecation_station LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Paperboat 0.1 CONFIG REQUIRED)
+find_package(Paperboat CONFIG REQUIRED)
 
 foreach(source IN ITEMS values_block values_model numeric)
   add_library(${source} OBJECT ${source}.cpp)

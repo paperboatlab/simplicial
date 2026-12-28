@@ -147,7 +147,7 @@ import { resolveMasks } from "./flow/pss.ts";
 import { isPid, type Took, unseenIn } from "./flow/tune.ts";
 import { TuneWindow } from "./flow/TuneWindow.tsx";
 import { MAKE_LABEL, MAKE_WHY } from "./make.ts";
-import { collapseLinks } from "./flow/pssLinks.ts";
+import { collapseLinks, resolveLinks } from "./flow/pssLinks.ts";
 import { canArrangeFlow } from "./flow/flowLayout.ts";
 import { isBlock, type FlowNode, type Wire } from "./flow/flowModel.ts";
 import { fileItems, NO_STATION, PAGES, PANES, registry, RUNNING, type Page, type Pane } from "./menus.ts";
@@ -185,6 +185,8 @@ import {
   openApps,
   packagePlan,
   paperboatList,
+  postPresence,
+  pssFiles,
   readFlow,
   rootOf,
   sameRoot,
@@ -265,7 +267,7 @@ import { folderOf } from "@paperboatlab/ui/hub";
 import { useSharedHub, HubPeople } from "@paperboatlab/ui/workspace";
 import { DocsWindow } from "@paperboatlab/ui/reader";
 import { People } from "./People.tsx";
-import { useHubPresence, filePeopleMap } from "./presence.ts";
+import { useHubPresence, filePeopleMap, WINDOW_ID } from "./presence.ts";
 import { useHubFiles } from "./hubFiles.tsx";
 import { apartFrom, downloadable, saveName, writtenRef } from "./saving.ts";
 import type { Waiting } from "./stationRouting.ts";
@@ -630,7 +632,27 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   // Whether the project is saved, and unsaved work kept for a reload.
   // (its station by name only: where the station is found is not an edit; a move is marked changed on open, E2)
-  const autoJoin = !!(GUEST && original && file?.hub && file.hub === ws?.hub && !example && !WITHOUT);
+  // `away`: the open flow isn't in its place any more (it went to the trash in another window, or another app).
+  // `atShare`: it is live at a running share of the hub (the host's window).
+  const hub = ws?.hub;
+  const {
+    people,
+    away,
+    shared: atShare,
+    setShared: setAtShare,
+  } = useHubPresence({
+    hub,
+    flow: hub && file?.hub === hub ? file.path : null,
+  });
+  // a guest's window always works in the live flow, and the host's while the hub is shared
+  const autoJoin = !!((GUEST || atShare) && original && file?.hub && file.hub === ws?.hub && !example && !WITHOUT);
+  // A share of the hub started or ended while the flow was live (the host's window): it goes on from the file, which has
+  // every step that was confirmed, and what the window has on top of it is its unsaved changes. `base`: what it goes on
+  // from, as a file has it; `doc`: what it shows over that, when the two aren't the same.
+  const [carry, setCarry] = useState<{ at: OpenedFile; base: StationFlow; doc?: StationFlow }>();
+  const fileNow = useRef(file);
+  fileNow.current = file;
+  const viewNow = useRef<StationFlow>(undefined);
   const sharing = useLiveFlow({
     file,
     original,
@@ -651,9 +673,64 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     settings: { overrides: { ...changes.overrides, variables: undefined }, runSettings },
     retyped,
     edited: () => (editedHere.current = Date.now()),
+    shared: atShare,
+    moved: (to) => {
+      keys.current.saved(state.flow, to);
+      setFile(to);
+    },
+    elsewhere: (now) => void carryOn(now),
   });
   const { live: liveFlow } = sharing;
-  const lock = editReason || liveFlow?.lock || (autoJoin && !liveFlow ? "Joining the live flow" : "");
+  const carryOn = async (now: boolean) => {
+    const mine = liveFlow,
+      root = rootOf(file);
+    if (!mine || !root) return;
+    // what is being typed is taken as its field is left, before the field is locked
+    (document.activeElement as HTMLElement | null)?.blur();
+    const read = (path: string) =>
+      readFlow(root, path).then(
+        (f) => (f.paperboat === 1 ? f : undefined),
+        () => undefined,
+      );
+    let from: OpenedFile, at: OpenedFile, disk: StationFlow | undefined;
+    do {
+      from = at = mine.file;
+      disk = await read(at.path);
+      // renamed or moved before this window heard of it
+      const to =
+        !disk && at.hub
+          ? (await postPresence(at.hub, { window: WINDOW_ID, flow: at.path }).catch(() => null))?.away?.moved
+          : undefined;
+      if (to && (disk = await read(to))) at = { ...at, path: to };
+    } while (mine.file !== from); // (renamed while it was read)
+    if (fileNow.current !== from) return; // another flow has been opened meanwhile
+    try {
+      const { base, doc } = await sharing.carried(disk, viewNow.current!);
+      // a flow file has the links of its subsystems; the canvas has their blocks, as when a flow is opened
+      const placed = async (f: StationFlow) => ({
+        ...f,
+        flow: (await resolveLinks(f.flow, at.path, pssFiles(root)).catch(() => ({ graph: f.flow }))).graph,
+      });
+      const shown = await placed(base);
+      const over = canonical(doc) === canonical(base) ? undefined : await placed(doc);
+      if (fileNow.current !== from) return;
+      sharing.leave();
+      setAtShare(now);
+      if (at !== from) keys.current.saved(state.flow, at);
+      load(shown, at);
+      read.current = base;
+      setOriginal(base);
+      project.opened();
+      setCarry({ at, base, doc: over });
+    } catch (e) {
+      // the canvas stays as it is, for the window to work on
+      sharing.leave();
+      setAtShare(now);
+      failed("simplicial.msg.not-opened", e, { name: baseName(at.path) });
+    }
+  };
+  const lock =
+    editReason || liveFlow?.lock || (carry || (GUEST && autoJoin && !liveFlow) ? "Joining the live flow" : "");
   // the Variables card waits for your run (a tunable one's value still changes), and takes nothing in an example
   const varsLocked = starting || WITHOUT || example;
   const varsReadOnly = example ? READ_ONLY : liveFlow?.lock || undefined;
@@ -726,10 +803,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     example,
   );
   const project = liveFlow ? { ...localProject, dirty: sharing.dirty } : localProject;
+  viewNow.current = project.view;
   // Wait for this file’s initial projection before attaching the connector.
   // Never publish the previous canvas or an unresolved local recovery as a new edit.
   useEffect(() => {
-    if (autoJoin && !liveFlow && !editReason && localProject.canJoin()) sharing.join();
+    if (carry) {
+      if (carry.at === file && !localProject.canJoin()) return; // first the file as it is, taken as saved
+      setCarry(undefined);
+      if (carry.at !== file || !carry.doc) return;
+      load(carry.doc, file);
+      // (a Save goes over that file and no other)
+      read.current = carry.base;
+      setOriginal(carry.base);
+    } else if (autoJoin && !away && !liveFlow && !editReason && localProject.canJoin()) sharing.join();
   });
   const { history } = project;
   /** The flow is saved: the browser's old Board layout it took, if any, has found its home. */
@@ -1738,10 +1824,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   // the hub's files (the well's Files key: the kit's flyout over the bay) and its other apps (Switch app…, Alt A),
   // paperboat-ui#129: hubFiles.tsx
-  const hub = ws?.hub;
   const sharedView = useSharedHub(GUEST ? "simplicial" : undefined, file?.path ?? null);
-  // `away`: the open flow isn't in its place any more (it went to the trash in another window, or another app)
-  const { people, away } = useHubPresence({ hub, flow: hub && file?.hub === hub ? file.path : null });
   const filePeople = useMemo(() => filePeopleMap(people), [people]);
   const here = rootOf(ws),
     of = rootOf(file);
@@ -2488,12 +2571,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           live={!!liveFlow}
                           room={
                             liveFlow?.room && file?.hub
-                              ? { hub: file.hub, path: file.path, session: liveFlow.room }
+                              ? { hub: file.hub, path: file.path, session: liveFlow.room, shared: liveFlow.shared }
                               : undefined
                           }
                           sharing={
                             original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT && !astray
-                              ? sharing.control(project, autoJoin)
+                              ? sharing.control(project, GUEST && autoJoin)
                               : undefined
                           }
                           locked={lock}

@@ -603,7 +603,7 @@ export type BlockView = {
 export type Replaced = {
   /** The type it had. */
   type: string;
-  /** The form it is now. */
+  /** The form it is now; empty where the block is now that block itself. */
   form: string;
   /** Its settings that have another id now, by the old one. */
   params?: Record<string, string>;
@@ -1460,10 +1460,6 @@ export type ClientMsg =
   }
   | {
     type: "toolkit.versions";
-    name: string;
-  }
-  | {
-    type: "toolkit.update";
     name: string;
   }
   | {
