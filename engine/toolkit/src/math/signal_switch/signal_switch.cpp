@@ -54,6 +54,16 @@ void add_signal_switch(Registry& registry) {
       .value = "{threshold}",
       .icon = nlohmann::json::parse(
           R"({"w":1,"h":1,"g":[{"t":"line","p":[[10,25],[40,25]]},{"t":"line","p":[[10,75],[40,75]]},{"t":"line","p":[[40,25],[70,50],[90,50]]},{"t":"line","p":[[10,50],[30,50]],"stroke":"muted","weight":"thin"}]})")};
+  // the run holds which input it passes while the solver asks inside a step, so the program does
+  t.code = [](Code& c) {
+    const std::size_t criterion = c.choice("criterion");
+    std::string passes = c.in("u2");
+    if (criterion == 2) passes += " != 0.0f";
+    else passes += (criterion == 1 ? " > " : " >= ") + c.value("threshold");
+    if (const std::string when = c.sampling(); !when.empty())
+      passes = c.object("simplicial::Held", "false") + "(" + when + ", " + passes + ")";
+    c.out("y", passes + " ? " + c.in("u1") + " : " + c.in("u3"));
+  };
   add_pointwise(registry, std::move(t));
 }
 

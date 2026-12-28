@@ -13,8 +13,10 @@
 namespace paperboat::toolkit::base {
 
 using Test = std::function<bool(const Values& in, const Values& params)>;
+using Truth = std::function<std::string(Code& code)>;  // the test as C++, a condition
 
 inline bool holds(const Values& in, std::string_view id) { return get_or(in, id) > 0; }
+inline std::string holds(const Code& code, std::string_view id) { return code.in(id) + " > 0.0f"; }  // the same in C++
 
 class LogicValue final : public Block {
  public:
@@ -51,7 +53,7 @@ inline std::vector<Form> forms(std::initializer_list<const char*> inputs) {
 }
 
 inline void add_test(Registry& registry, const std::string& type, const std::string& label,
-                     std::initializer_list<const char*> inputs, std::vector<ParamDef> params, Test test,
+                     std::initializer_list<const char*> inputs, std::vector<ParamDef> params, Test test, Truth truth,
                      std::string description, View view = {}, std::string ports_from = {}) {
   Template t;
   t.name = "base/" + type;
@@ -62,6 +64,7 @@ inline void add_test(Registry& registry, const std::string& type, const std::str
   t.make = [test](const Values& p, const Config&) { return std::make_unique<LogicValue>(test, p); };
   t.make_step = [test](const Values& p, const Config&) { return std::make_unique<Branch>(test, p); };
   t.def.cacheable = true;  // a pure function of its params and inputs (a run-once reuses it)
+  t.code = [truth](Code& c) { c.out("y", truth(c) + " ? 1.0f : 0.0f"); };
   registry.add(std::move(t));
 }
 

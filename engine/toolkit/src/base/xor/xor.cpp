@@ -12,9 +12,11 @@
 namespace paperboat::toolkit::base {
 
 void add_xor(Registry& registry) {
-  add_test(registry, "xor", "Xor", {"a", "b"}, {},
-           [](const Values& in, const Values&) { return holds(in, "a") ^ holds(in, "b"); },
-           "Holds when exactly one of a or b holds.", {.compact = true, .glyph = "=1"});
+  add_test(
+      registry, "xor", "Xor", {"a", "b"}, {},
+      [](const Values& in, const Values&) { return holds(in, "a") ^ holds(in, "b"); },
+      [](Code& c) { return "(" + holds(c, "a") + ") != (" + holds(c, "b") + ")"; },
+      "Holds when exactly one of a or b holds.", {.compact = true, .glyph = "=1"});
 }
 
 }  // namespace paperboat::toolkit::base

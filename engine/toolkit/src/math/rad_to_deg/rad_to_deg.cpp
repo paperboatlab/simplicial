@@ -19,7 +19,8 @@ void add_rad_to_deg(Registry& registry) {
                                   return Values{{"y", get_or(in, "u") * (180.0 / std::numbers::pi)}};
                                 });
                               },
-                              "Converts an angle from radians to degrees.", {.compact = true, .glyph = "rad→°"}));
+                              "Converts an angle from radians to degrees.", {.compact = true, .glyph = "rad→°"}),
+                [](Code& c) { c.out("y", c.in("u") + " * " + literal(180.0 / std::numbers::pi)); });
 }
 
 }  // namespace paperboat::toolkit::math

@@ -59,6 +59,10 @@ void add_to_boolean(Registry& registry) {
   to_bool.def.view = {.compact = true, .glyph = "?0/1"};
   to_bool.make = [](const Values&, const Config&) { return std::make_unique<ToBoolean>(); };
   to_bool.def.cacheable = true;  // a pure function of its params and inputs (a run-once reuses it)
+  to_bool.code = [](Code& c) {  // a number that isn't 0 and isn't NaN, as above
+    const std::string in = c.in("in");
+    c.out("y", c.wired("in") ? in + " > 0.0f || " + in + " < 0.0f ? 1.0f : 0.0f" : "0.0f");
+  };
   registry.add(std::move(to_bool));
 }
 
