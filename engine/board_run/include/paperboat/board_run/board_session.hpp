@@ -41,6 +41,9 @@ struct BoardJob {
   const Station* spec = nullptr;  // null: this station can't write a program
 };
 
+// The settings a board's program is written with: one of fixed steps, where the flow's solver takes steps that vary.
+RunSettings on_board(RunSettings settings, const RunSettings& station);
+
 class BoardSession {
  public:
   explicit BoardSession(BoardHost host);

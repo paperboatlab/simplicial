@@ -13,9 +13,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <paperboat/pbr/results.hpp>
 
 #include "fake_board.hpp"
 #include "flow_run.hpp"
+#include "paperboat/board_run/board_results.hpp"
 #include "paperboat/board_run/board_session.hpp"
 
 namespace core = paperboat::core;
@@ -189,6 +191,49 @@ TEST_CASE("A run writes, builds, sends and follows the board, and what it shows 
   CHECK(rig.console.empty());
   CHECK(fs::exists(rig.package.flows / "motor_speed" / "motor_speed.ino"));
   CHECK(rig.package.calls().back().starts_with("avrdude -P /dev/ttyACM0 "));
+}
+
+TEST_CASE("A run on the board keeps its results, which name the board and hold only what it sent") {
+  Rig rig;
+  std::vector<json> page;
+  std::vector<std::string> warned;
+  core::BoardResults results([&](const json& m) { page.push_back(m); },
+                             [&](const std::string& why) { warned.push_back(why); });
+  rig.heard = [&](const json& m) { results.says(m); };
+  rig.board->lost = {2};
+  core::BoardJob job = rig.job(core::BoardJob::Kind::run);
+  job.settings.solver = "rk45";  // the program steps with a solver of fixed steps, and the file says that one
+  results.next({.engine = "test", .graph = job.graph, .spool = rig.package.root / "kept"}, job);
+  rig.session->start(job);
+  rig.done();
+
+  std::vector<double> sent;
+  json finished;
+  for (const json& m : page) {
+    if (m["type"] == "signal") sent.push_back(m["t"]);
+    if (m["type"] == "run.finished") finished = m;
+  }
+  REQUIRE(finished.contains("results"));
+  CHECK(finished["results"]["guaranteed"] == false);
+  CHECK(finished["results"]["signals"] == 1);
+  CHECK(warned.empty());
+
+  const auto kept =
+      paperboat::pbr::Results::open(rig.package.root / "kept" / finished["results"]["run"].get<std::string>());
+  const auto& solver = kept.manifest().at("results").at("solver");
+  CHECK(solver.string_or("on") == "blocks-for-arduino/uno-r3");
+  CHECK(solver.string_or("name") == "rk4");
+  CHECK(solver.at("speed").as_int() == 1);
+  REQUIRE(kept.tables.size() == 1);
+  const auto columns = kept.columns(kept.tables.front()->string_or("id"));
+  REQUIRE(columns.size() == 2);
+  std::vector<double> times;
+  for (const auto& t : columns.front().values) times.push_back(std::get<double>(t));
+  CHECK(times == sent);
+  // the step whose signals the board left out is no row: nothing stands in for it
+  REQUIRE(times.size() > 3);
+  CHECK(times[1] == 0.01);
+  CHECK(times[2] == 3 * 0.01);
 }
 
 TEST_CASE("A number changes while the board runs, from its block or from the flow's variables") {

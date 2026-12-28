@@ -60,6 +60,8 @@ export type RunState = {
   unbounded?: { msg: "simplicial.msg.not-finite" | "simplicial.msg.not-a-number"; block: string; t: string };
   /** Where the engine kept its results, every sample (run.finished.results): Save results… writes them from there. */
   results?: Extract<ServerMsg, { type: "run.finished" }>["results"];
+  /** The board that computed it, by its target's id (Save results… names it); absent: this computer did. */
+  board?: string;
   /** Who started it, on a watched run this connection didn't start: another person, or another window of the same one. */
   by?: Person;
   /** Waiting: whose run is right before it. */
@@ -595,6 +597,8 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
         startedAt: Date.now(),
         simTime: 0,
         duration: m.duration,
+        // a board's run starts while its program is on its way there; a computer's never does
+        ...(s.target && s.target.state !== "ready" ? { board: s.target.on } : {}),
         ...(m.by ? { by: m.by } : {}),
       },
       traceVersion: s.traceVersion + 1,

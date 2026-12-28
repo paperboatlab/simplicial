@@ -87,6 +87,11 @@ json tuned(json list, const json& sent) {
 
 }  // namespace
 
+RunSettings on_board(RunSettings settings, const RunSettings& station) {
+  if (varies(settings.solver)) settings.solver = varies(station.solver) ? "rk4" : station.solver;
+  return settings;
+}
+
 struct BoardSession::State {
   explicit State(BoardHost h) : host(std::move(h)) {}
 
@@ -218,8 +223,7 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
     program.sketch = kNothing;
   } else {
     if (!job.spec) throw BoardRefusal("flow", "this station can't run a flow on a board");
-    RunSettings settings = job.settings;
-    if (varies(settings.solver)) settings.solver = varies(job.spec->run.solver) ? "rk4" : job.spec->run.solver;
+    const RunSettings settings = on_board(job.settings, job.spec->run);
     phase_is("writing");
     const ProgramBoard board{.target = target, .upload = job.kind == BoardJob::Kind::upload};
     program = write_program(*job.spec, job.graph, settings, job.station, job.variables, job.name, &board);
@@ -386,8 +390,7 @@ void BoardSession::State::send_variables() {
   const json list = *latest;
   lock.unlock();
 
-  RunSettings settings = now.job.settings;
-  if (varies(settings.solver)) settings.solver = varies(now.job.spec->run.solver) ? "rk4" : now.job.spec->run.solver;
+  const RunSettings settings = on_board(now.job.settings, now.job.spec->run);
   Program next;
   try {
     const ProgramBoard board{.target = now.target};

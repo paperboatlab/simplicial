@@ -95,6 +95,7 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   ../boards/src/board_link.cpp
   ../boards/src/serial_port.cpp
   ../boards/src/find_boards.cpp
+  ../board_run/src/board_results.cpp
   ../board_run/src/board_session.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/station_js.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/simplicial_math_h.cpp

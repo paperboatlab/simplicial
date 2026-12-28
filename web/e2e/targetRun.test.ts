@@ -137,6 +137,27 @@ test("Run, Upload and End it on a board, the well saying how it stands, at one w
   assert.deepEqual(errors, []);
 });
 
+test("Save results after a run on a board says which board computed them", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a, board, errors } = await opened(t);
+  await controls(a);
+  await says(a).getByText("Ready").waitFor();
+  await key(a, "Run").click();
+  await waitFor("the page to send the flow", () => board.asked.some((m) => m.type === "target.run"));
+  board.now({ state: "sending" });
+  board.send({ type: "run.started", run: "board-1", duration: 5 });
+  board.now({ state: "running" });
+  const results = { spool: "simplicial", run: "board-1", guaranteed: false, tables: 1, signals: 1 };
+  board.send({ type: "run.finished", run: "board-1", status: "done", results });
+  board.now({ state: "ready" });
+  await says(a).getByText("Ready").waitFor();
+  await a.keyboard.press("Control+Alt+s");
+  await a.locator(".dialog").getByText("settings, run on the Uno R3, Simplicial", { exact: false }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
 test("a refusal is one sentence over the flow, and one about a block picks it", {
   skip: missing,
   timeout: 120_000,
