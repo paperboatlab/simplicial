@@ -278,6 +278,8 @@ export type BlockDef = {
   outputs_from?: string;
   /** The id of a text param naming a series' elements ("x v a"; a matrix's rows split by ";") that shapes the outputs, in the unit of the `unit` param: a form with no output gets one port per element; else the first output is a number, a vector with those components, or a matrix. From series' columns. */
   series_from?: string;
+  /** The id of a text param whose text is the unit of the outputs. A Slider's unit. */
+  unit_from?: string;
   /** It works element by element: its signal ports take vectors too (they are marked broadcast), scalars broadcast, and with any vector in, its outputs are vectors of that length, one instance per element. Absent: false. */
   elementwise?: boolean;
   /** false: its outputs this step don't depend on its inputs this step (an integrator, a delay), so a feedback loop may pass through it. Absent: true. */
@@ -1427,9 +1429,13 @@ export type ClientMsg =
   }
   | {
     type: "input";
+    /** A KeyboardEvent.code, or what a block of the run's Board is called by: a Switch's id, a Choice's button ("<id>:<place>"), a Slider's or a Knob's id. */
     key: string;
-    down: boolean;
-    /** The run the key is for, when this connection shows it and did not start it: its starter's alone. */
+    /** A key or a button went down (true) or up. */
+    down?: boolean;
+    /** In place of `down`: what the Slider or Knob called `key` is set to. The run takes it at its next step and holds it to the block's From, To and Step. */
+    value?: number;
+    /** The run it is for, when this connection shows it and did not start it: its starter's alone. */
     run?: string;
   }
   | {

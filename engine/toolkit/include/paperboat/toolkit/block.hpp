@@ -214,6 +214,8 @@ struct BlockDef {
   // the `unit` param: where the definition (its form) has no output, one per element; else its first output is a
   // number, a vector or a matrix as they are. From series' `columns`.
   std::string series_from = {};
+  // The id of a text param whose text is the unit of the outputs. A Slider's `unit`.
+  std::string unit_from = {};
   // The block works on numbers one at a time and the engine lifts it to vectors: its signal
   // ports also take a vector wire; scalars broadcast; with any vector in, it runs as N
   // instances ("lanes", one per element, each with its own state) and its outputs are vectors

@@ -314,9 +314,19 @@
       "title": "Display"
     },
     {
+      "id": "simplicial.block.gauge",
+      "kind": "block",
+      "title": "Gauge"
+    },
+    {
       "id": "simplicial.block.graph",
       "kind": "block",
       "title": "Graph"
+    },
+    {
+      "id": "simplicial.block.knob",
+      "kind": "block",
+      "title": "Knob"
     },
     {
       "id": "simplicial.block.lamp",
@@ -324,9 +334,19 @@
       "title": "Lamp"
     },
     {
+      "id": "simplicial.block.level",
+      "kind": "block",
+      "title": "Level"
+    },
+    {
       "id": "simplicial.block.scope",
       "kind": "block",
       "title": "Scope"
+    },
+    {
+      "id": "simplicial.block.slider",
+      "kind": "block",
+      "title": "Slider"
     },
     {
       "id": "simplicial.block.speaker",
