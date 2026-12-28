@@ -331,7 +331,7 @@ if(PAPERBOAT_INSTALL)
           ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT dev
           LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT runtime NAMELINK_COMPONENT dev
           RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
-  install(DIRECTORY core/include/ toolkit/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} COMPONENT dev)
+  install(DIRECTORY core/include/ boards/include/ board_run/include/ toolkit/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} COMPONENT dev)
   if(NOT PAPERBOAT_CORE_ONLY)
     install(DIRECTORY ${paperboat_src_SOURCE_DIR}/include/paperboat/pbr ${paperboat_src_SOURCE_DIR}/include/paperboat/files
             DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/paperboat COMPONENT dev)

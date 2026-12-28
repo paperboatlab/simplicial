@@ -34,6 +34,8 @@ as `simplicial <command>` through `bin/simplicial`; its help and messages say so
 | `engine/` | The C++20 engine: libraries, binaries, tests and the benchmark ([engine/README.md](engine/README.md)) |
 | `engine/toolkit/` | The station SDK, the descriptor loader, variables and expressions, solvers, the built-in toolkits, installers |
 | `engine/core/` | Stations, the graph compiler and run loop, the station ABI, the `paperboat/0` server, records, processes |
+| `engine/boards/` | The computer's end of a board's serial line and the boards plugged in; built into `paperboat::core` for now |
+| `engine/board_run/` | A page's `target.*` on a board: writes the flow, builds, sends and follows; in `paperboat::core` for now |
 | `engine/tools/` | `simplicial-engine`, `paperboat-catalog`, `paperboat-toolkit`, and `new`'s templates (`templates/`) |
 | `engine/scratchpad/` | The scratchpad station: the built-in toolkits and no domain |
 | `engine/cmake/` | Vendored dependencies (SUNDIALS, pocketfft, Boost.Math) and the CMake for station modules and toolkit plugins |

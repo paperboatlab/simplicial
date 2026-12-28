@@ -18,6 +18,7 @@
 #include <unistd.h>  // mkdtemp, where a Mac declares it
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "flow_run.hpp"
 #include "paperboat/core/codegen.hpp"
@@ -1127,6 +1128,21 @@ TEST_CASE("What a flow file says never gets into the program as it is") {
   CHECK(refusal(with("gain", {{"k", "1; system()"}})) != "");
 }
 
+TEST_CASE("The head of a program says the line its board's package gives, on one line of its own") {
+  auto spec = station();
+  tk::Target uno = a_board(28);
+  uno.notice = "For noncommercial use only.\nint bad; \\";
+  const core::ProgramBoard board{.target = uno};
+  const auto written = [&] {
+    return core::write_program(spec, motor_loop(), spec.run, nullptr, nullptr, "motor.psf", &board).sketch;
+  };
+  CHECK(
+      written().starts_with("// Made by Simplicial from motor.psf.\n"
+                            "// For noncommercial use only. int bad;  \n#include \"simplicial.h\""));
+  uno.notice.clear();
+  CHECK(written().starts_with("// Made by Simplicial from motor.psf.\n#include \"simplicial.h\""));
+}
+
 TEST_CASE("A flow that can't be a program is refused, by the block's name, before anything is built") {
   const json go = node("go", "step");
   CHECK(refusal(flow({go, node("late", "delay")}, {wire("go.y", "late.in")})) == "late: Delay can't run on a board");
@@ -1263,6 +1279,16 @@ TEST_CASE("A flow that asks more of a board than it has is refused in one senten
   CHECK(said(shown, 0.01, run) == "");
   watch(shown, {"in.y"});
   CHECK(said(shown, 0.01, run) == "the flow shows 3 signals, and the Uno R3 sends at most 2");
+}
+
+TEST_CASE("A flow with more numbers than a board's line can name is no program") {
+  auto spec = station();
+  json nodes = json::array();
+  for (int i = 0; i < 255; ++i) nodes.push_back(node("c" + std::to_string(i), "constant", {{"value", 1.0}}));
+  CHECK(core::write_program(spec, flow(nodes, {}), spec.run).values.size() == 255);
+  nodes.push_back(node("one-more", "constant", {{"value", 1.0}}));
+  CHECK_THROWS_WITH(core::write_program(spec, flow(nodes, {}), spec.run),
+                    "the flow has 256 numbers a board can change while it runs, and the most is 255");
 }
 
 TEST_CASE("How a program starts its steps follows the run's settings and whether it is uploaded") {
