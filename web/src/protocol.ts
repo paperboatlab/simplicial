@@ -24,7 +24,7 @@ export type PortDef = {
   if?: string;
   /** A signal port that carries a matrix. It doesn't join a number's input. Absent: false. */
   matrix?: boolean;
-  /** An input of a block for hardware that only feeds its stand-in (what the block simulates when the flow runs on this computer). On a board it takes nothing, and blocks that only feed it are left out of the program. Absent: false. */
+  /** A port that counts only in a simulation; a block with one is a block for hardware. An input takes what stands in for the pin on this computer (a model's signal): on a board it takes nothing, and blocks that only feed it are left out of the program. An output gives a model what goes to the pin. Absent: false. */
   stand_in?: boolean;
 };
 
@@ -217,6 +217,8 @@ export type TargetDef = {
   flash: number;
   /** Memory, bytes. */
   ram: number;
+  /** Its clock rate, MHz. Absent: not said. */
+  mhz?: number;
   /** The most signals a program sends back: what a Scope can show of it. */
   signals: number;
   /** The steps it can take, s. A step is a whole number of `unit`. */
@@ -224,7 +226,7 @@ export type TargetDef = {
     min: number;
     max: number;
     unit: number;
-    /** The longest step of a run the station follows: a step has to be shorter. */
+    /** A step of a run the station follows has to be shorter than this; the same as max: a run takes every step the board does. */
     run_max: number;
   };
   /** What a pin setting may name: a setting's `pins` says which list. */
