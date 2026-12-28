@@ -1,12 +1,16 @@
 // End to end: two windows edit one hub flow with subsystems in it. A subsystem is moved, edited inside, made and taken
 // apart in one window while the other works on, and one linked to a .pss file is placed in one and seen in both.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
 import type { StationFlow } from "../src/protocol.ts";
 import { missing, waitFor } from "./harness.ts";
 import {
   button,
+  gate,
   handle,
   left,
   live,
@@ -124,5 +128,81 @@ test("a subsystem file placed in one window is in the other, with its inside", {
   await together(a, b);
 
   await a.keyboard.press(shortcut("z"));
+  await together(a, b);
+});
+
+test("a linked file that changed gets its new sum by a Save, from either of two windows", {
+  skip: missing,
+}, async (t) => {
+  const sum = (text: string) => createHash("sha256").update(text).digest("hex");
+  const before = "0".repeat(64); // the file as it was when the flow was saved
+  const seed = structuredClone(pairFlow);
+  seed.flow.groups = [
+    {
+      id: "part",
+      kind: "subsystem",
+      nodes: [],
+      pos: [-24, 400],
+      source: { name: "part", path: "part.pss", sha256: before },
+    },
+  ];
+  const { a, b, disk, folder, url, fresh } = await pair(t, seed, subsystem);
+  const written = (at = disk()) => at.flow.groups![0].source!.sha256;
+  await together(a, b);
+  assert.equal(written(), before, "nobody saved: the file is as it was");
+
+  // a copy of the live flow has the file as its window found it
+  const c = await fresh();
+  await c.goto(url);
+  await node(c, "x").waitFor();
+  await taken(c);
+  await button(c, "Edit live").click();
+  await live(c, 3);
+  await c.locator(".menubar .menu-title").getByText("File", { exact: true }).click();
+  await c.locator(".menu .menu-item").getByText("Save as…").click();
+  await c.getByLabel("File name", { exact: true }).fill("copy");
+  await button(c, "Save").click();
+  await c.locator(".toast").filter({ hasText: "Saved copy.psf" }).waitFor();
+  assert.equal(written(JSON.parse(fs.readFileSync(path.join(folder, "copy.psf"), "utf8"))), sum(subsystem));
+  assert.equal(written(), before);
+  await c.context().close();
+  await together(a, b);
+
+  // b hears nothing of a's Save before its own: the same source from both is no clash
+  const held = gate();
+  await b.route("**/__paperboat/hub/live?*", async (route) => {
+    if (route.request().postDataJSON().route === "here") await held.promise;
+    await route.continue();
+  });
+  await a.keyboard.press(shortcut("s"));
+  await waitFor("the new sum", () => written() === sum(subsystem));
+  await b.keyboard.press(shortcut("s"));
+  await b.locator(".toast").filter({ hasText: "Saved same.psf" }).waitFor();
+  held.resolve();
+  await b.unroute("**/__paperboat/hub/live?*");
+  await together(a, b);
+
+  // Undo takes back what a did, never the sum
+  const from = await left(b, "part");
+  await move(a, "part", 60, 40);
+  await waitFor("its new place", async () => (await left(b, "part")) > from);
+  await a.keyboard.press(shortcut("z"));
+  await waitFor("its old place", async () => (await left(b, "part")) === from);
+  await together(a, b);
+  assert.equal(written(), sum(subsystem));
+
+  // the file changes again; b opens the flow anew and saves, and a, which had the old one, takes the new inside
+  const next = subsystem.replace('"name":"hold",', '"name":"hold","label":"Held",');
+  assert.notEqual(next, subsystem);
+  fs.writeFileSync(path.join(folder, "part.pss"), next);
+  await b.goto(url);
+  await node(b, "x").waitFor();
+  await taken(b);
+  await button(b, "Edit live").click();
+  await live(b, 2);
+  assert.equal(written(), sum(subsystem));
+  await b.keyboard.press(shortcut("s"));
+  await waitFor("the newer sum", () => written() === sum(next));
+  await node(a, "part").locator(".param-label").filter({ hasText: "Held" }).waitFor();
   await together(a, b);
 });

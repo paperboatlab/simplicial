@@ -26,7 +26,7 @@ import {
   topology,
   unknownLinks,
 } from "./liveGraph.ts";
-import { collapseLinks, resolveLinks, under } from "./pssLinks.ts";
+import { collapseLinks, resolveLinks, under, withSources } from "./pssLinks.ts";
 import { wireRules } from "./wireRules.ts";
 
 type View = { board?: StationFlow["board"]; nodes: FlowNode[]; edges: Wire[]; variables: Variables };
@@ -500,7 +500,7 @@ function start(o: Options, original: StationFlow, render: () => void, calls: Cal
         board: _board,
         ...extra
       } = baseline;
-      return { ...extra, ...doc, flow: failure ? collapseLinks(doc.flow) : session.state.flow };
+      return { ...extra, ...doc, flow: failure ? collapseLinks(doc.flow) : withSources(session.state.flow, doc.flow) };
     },
     get dirty() {
       return pending || !!failure;
@@ -576,6 +576,12 @@ function start(o: Options, original: StationFlow, render: () => void, calls: Cal
     /** True when all this window shows is in the file. False when what was there as Save was asked for is, and words
      *  typed since are still on their way. Rejects when the file didn't take it. */
     async save(station?: StationRef) {
+      // A linked file this window found changed or moved is nobody's edit until a Save: sent then, and no step of Undo's.
+      if (alive && !session.recovery) {
+        const before = session.state;
+        const flow = withSources(before.flow, asGraph(view));
+        if (flow !== before.flow) send({ before, after: { ...before, flow } });
+      }
       stationOnSave = station;
       try {
         const { saved, movedOn, why: saveWhy } = alive ? await session.save() : { saved: false, movedOn: false };
