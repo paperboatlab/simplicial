@@ -101,7 +101,8 @@ Target::Pins pins_of(const toml::table& in) {
 }
 
 // One command: a program of one of the tools and its arguments, with no placeholder but `places` and the tools.
-std::vector<std::string> command_of(const toml::table& in, std::string_view key, Names places,
+std::vector<std::string> command_of(const toml::table& in, std::string_view key,
+                                    const std::vector<std::string_view>& places,
                                     const std::vector<std::string>& tools) {
   const std::string at = "commands." + std::string(key);
   std::vector<std::string> words = texts_of(in, key, "commands.");
@@ -118,7 +119,8 @@ std::vector<std::string> command_of(const toml::table& in, std::string_view key,
       const std::string name = to == std::string::npos ? "" : word.substr(from + 1, to - from - 1);
       if (std::ranges::find(places, name) == places.end() && std::ranges::find(tools, name) == tools.end())
         refuse(at + ": \"" + word + "\" has a placeholder it can't fill");
-      if (name == "objects" && word != "{objects}") refuse(at + ": {objects} stands alone");
+      if ((name == "objects" || name == "optimize") && word != "{" + name + "}")
+        refuse(at + ": {" + name + "} stands alone");
     }
   return words;
 }
@@ -142,7 +144,9 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   } catch (const toml::parse_error& err) {
     refuse("not valid TOML: line " + integer_text(err.source().begin.line) + ": " + std::string(err.description()));
   }
-  only(doc, {"name", "short", "usb", "flash", "ram", "mhz", "signals", "tools", "step", "pins", "library", "commands"},
+  only(doc,
+       {"name", "short", "usb", "flash", "ram", "mhz", "signals", "tools", "step", "pins", "library", "commands",
+        "optimize", "notice"},
        "");
   t.name = text_of(doc, "name", "");
   t.short_name = text_of(doc, "short", "");
@@ -159,6 +163,7 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   t.ram = count_of(doc, "ram");
   t.signals = count_of(doc, "signals");
   if (doc.contains("mhz")) t.mhz = above_0(doc, "mhz", "");
+  if (doc.contains("notice")) t.notice = text_of(doc, "notice", "");
   t.tools = texts_of(doc, "tools", "");
   if (t.tools.empty() || !std::ranges::all_of(t.tools, plain)) refuse("tools must name the package's tool parts");
 
@@ -182,11 +187,20 @@ Target read_target(std::string_view toml_text, const std::string& package, const
       refuse("library.main must be a file of library.folder");
   }
 
+  std::vector<std::string_view> compile = {"source", "object", "library"}, link = {"objects", "archive", "elf"};
+  if (doc.contains("optimize")) {
+    const auto& optimize = table_of(doc, "optimize");
+    only(optimize, {"small", "fast"}, "optimize.");
+    t.optimize = {.small = text_of(optimize, "small", "optimize."), .fast = text_of(optimize, "fast", "optimize.")};
+    compile.push_back("optimize");
+    link.push_back("optimize");
+  }
+
   const auto& commands = table_of(doc, "commands");
   only(commands, {"compile", "archive", "link", "image", "size", "send"}, "commands.");
-  t.commands = {.compile = command_of(commands, "compile", {"source", "object", "library"}, t.tools),
+  t.commands = {.compile = command_of(commands, "compile", compile, t.tools),
                 .archive = command_of(commands, "archive", {"archive", "objects"}, t.tools),
-                .link = command_of(commands, "link", {"objects", "archive", "elf"}, t.tools),
+                .link = command_of(commands, "link", link, t.tools),
                 .image = command_of(commands, "image", {"elf", "image"}, t.tools),
                 .size = command_of(commands, "size", {"elf"}, t.tools),
                 .send = command_of(commands, "send", {"image", "port"}, t.tools)};

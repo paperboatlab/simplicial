@@ -339,7 +339,7 @@ test("a note, a plot and a block's place change while it measures, and the plant
   await node(a, "words").locator(".flow-note").dblclick();
   const words = a.getByRole("textbox", { name: "Text of the note" });
   await words.fill("A tank that empties by itself");
-  await words.press("Control+Enter");
+  await words.press(shortcut("Enter"));
   await node(a, "seen").locator(".plate").first().click();
   await a.keyboard.press("Delete");
   await node(a, "seen").waitFor({ state: "detached" });
