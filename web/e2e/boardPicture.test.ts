@@ -56,7 +56,7 @@ const DEFS: BlockDef[] = [
     kind: "function",
     inputs: [],
     outputs: [],
-    params: [{ id: "pin", type: "enum", default: "D3", options: ["D2", "D3"], pins: "pwm" }],
+    params: [{ id: "pin", type: "text", default: "D3", pins: "pwm" }],
     view: { compact: true },
   },
 ];

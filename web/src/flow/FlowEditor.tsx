@@ -123,6 +123,8 @@ type Props = {
   lock: string;
   /** The board the flow runs on. Absent: this computer. */
   board?: TargetDef;
+  /** The board whose pins the settings list (target.ts pinBoardOf). Absent: none to go by. */
+  pinBoard?: TargetDef;
   controls: MutableRefObject<FlowControls | null>;
   /** Quick add: at a point on the screen (a double-click on empty canvas), else at the cursor (`/`). */
   onQuickAdd: (at?: { x: number; y: number }) => void;
@@ -158,6 +160,7 @@ export function FlowEditor({
   setLevel,
   lock,
   board,
+  pinBoard,
   controls,
   onQuickAdd,
   onMask = () => {},
@@ -364,7 +367,7 @@ export function FlowEditor({
     const at = screenToFlowPosition(screen);
     const spot = { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 };
     // a block for a pin comes on one nothing else has
-    setNodes((ns) => withBlock(ns, def, spot, level, live, { ...freePins(def, ns, board), ...params })[0]);
+    setNodes((ns) => withBlock(ns, def, spot, level, live, { ...freePins(def, ns, pinBoard), ...params })[0]);
   };
   controls.current = {
     copy: () => void copySelected(false),

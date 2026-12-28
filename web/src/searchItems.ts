@@ -33,9 +33,12 @@ export const pickedOn = (nodes: FlowNode[]): Picked | undefined => {
   return { kind: "block", name: on.length > 1 ? `${on.length} blocks` : isBlock(n) ? n.data.def.label : n.data.label };
 };
 
-/** The catalog's blocks a person can add (not a station object's), by toolkit. */
-export const addableBlocks = (blocks: BlockDef[]) =>
-  blocks.filter((b) => !b.linked).sort((a, b) => (a.group ?? "").localeCompare(b.group ?? ""));
+/** The catalog's blocks a person can add (not a station object's), by toolkit. Those of a board's pins only where a
+ *  board's package is installed (`boards`): a flow that has them opens and runs without one. */
+export const addableBlocks = (blocks: BlockDef[], boards: boolean) =>
+  blocks
+    .filter((b) => !b.linked && (boards || b.group !== "pins"))
+    .sort((a, b) => (a.group ?? "").localeCompare(b.group ?? ""));
 
 /** The params a row adds its block with, where they aren't its defaults. */
 type Params = Record<string, ParamValue>;

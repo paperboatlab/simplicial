@@ -1,10 +1,13 @@
-// The pins of a board as blocks' settings name them (a setting's `pins`): who has one, why one can't be had, and a free
-// one for a new block. Which pins a board has and which are taken comes from its target file. Pure; web/test/pins.test.ts.
+// The pins of a board as blocks' settings name them (a setting's `pins`): what a setting's list offers, who has a pin,
+// why one can't be had, and a free one for a new block. Which pins a board has and which are taken comes from its target
+// file, and from nowhere else. Pure; web/test/pins.test.ts.
 import type { BlockDef, ParamDef, ParamValue, TargetDef } from "../protocol.ts";
 import { type FlowNode, isBlock } from "./flowModel.ts";
 
 type PinList = NonNullable<Extract<ParamDef, { pins?: unknown }>["pins"]>;
-type PinParam = Extract<ParamDef, { type: "enum" }> & { pins: PinList };
+/** A setting that names a pin: a text, and which of a board's lists holds it. */
+export type PinParam = ParamDef & { pins: PinList; default: string };
+export const isPinParam = (p: ParamDef): p is PinParam => "pins" in p && !!p.pins;
 
 /** What a list says of a pin, beside it: who has it, or why it can't be picked. */
 export type PinNote = { meta?: string; disabled?: boolean; why?: string };
@@ -13,21 +16,30 @@ export type PinNote = { meta?: string; disabled?: boolean; why?: string };
 export type Held = { pin: string; block: string; setting: string; label: string };
 
 const pinParams = (def: BlockDef, params: Record<string, ParamValue>) =>
-  def.params.filter(
-    (p): p is PinParam =>
-      p.type === "enum" && !!p.pins && (!p.if || !!(params[p.if] ?? def.params.find((q) => q.id === p.if)?.default)),
-  );
+  def.params
+    .filter(isPinParam)
+    .filter((p) => !p.if || !!(params[p.if] ?? def.params.find((q) => q.id === p.if)?.default));
 
 /** The pins the flow's blocks are on, but those of blocks commented out: they aren't in a program. */
 export function heldPins(nodes: FlowNode[]): Held[] {
   return nodes.filter(isBlock).flatMap(({ id, data }) =>
     data.commented && data.commentMode !== "through"
       ? []
-      : pinParams(data.def, data.params).map((p) => {
+      : pinParams(data.def, data.params).flatMap((p) => {
           const set = data.params[p.id];
-          return { pin: typeof set === "string" ? set : p.default, block: id, setting: p.id, label: data.def.label };
+          const pin = typeof set === "string" ? set : p.default;
+          return pin ? [{ pin, block: id, setting: p.id, label: data.def.label }] : [];
         }),
   );
+}
+
+/**
+ * The pins a setting's list offers: those of the board's list, and the one it holds where that isn't among them (its
+ * note says why). Without a board to go by, only the one it holds.
+ */
+export function pinOptions(list: PinList, set: string, board?: TargetDef): string[] {
+  const offered = board?.pins[list] ?? [];
+  return !set || offered.includes(set) ? offered : [...offered, set];
 }
 
 /**
@@ -57,16 +69,21 @@ export function pinNote(
   return { meta: who, disabled: true, why: `${who[0].toUpperCase()}${who.slice(1)} uses it` };
 }
 
-/** The pin settings of a new `def` block that need another pin than its own default, as nothing else has it. */
+/** The pins a new `def` block gets on `board`: for each of its pin settings one that nothing else has, its own default
+ *  first; the board's first where all are had. Without a board to go by, none. */
 export function freePins(def: BlockDef, nodes: FlowNode[], board?: TargetDef): Record<string, string> {
+  if (!board) return {};
   const types = new Set([...nodes.filter(isBlock).map((n) => n.data.def.type), def.type]);
   const held = heldPins(nodes);
-  const moved: Record<string, string> = {};
+  const given: Record<string, string> = {};
   for (const p of pinParams(def, {})) {
     const at = { block: "", setting: p.id, list: p.pins };
-    const free = [p.default, ...p.options].find((pin) => !pinNote(pin, at, held, types, board).disabled);
-    if (free !== undefined && free !== p.default) moved[p.id] = free;
-    held.push({ pin: free ?? p.default, block: "", setting: p.id, label: def.label });
+    const pin =
+      [p.default, ...board.pins[p.pins]].find((pin) => pin && !pinNote(pin, at, held, types, board).disabled) ??
+      board.pins[p.pins][0];
+    if (!pin) continue;
+    if (pin !== p.default) given[p.id] = pin;
+    held.push({ pin, block: "", setting: p.id, label: def.label });
   }
-  return moved;
+  return given;
 }

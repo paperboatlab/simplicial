@@ -6,7 +6,7 @@ import type { BlockDef, ClientMsg, ServerMsg, TargetDef } from "../src/protocol.
 import type { TargetState } from "../src/target.ts";
 
 export const UNO: TargetDef = {
-  id: "blocks-for-arduino/uno-r3",
+  id: "toolkit-for-arduino/uno-r3",
   name: "Arduino Uno R3",
   short: "Uno R3",
   usb: ["2341:0043"],
@@ -63,7 +63,7 @@ export async function standInBoard(page: Page, station: number, targets: TargetD
       }
     });
     server.onMessage((m) => {
-      if (typeof m !== "string" || !targets.length) return socket.send(m);
+      if (typeof m !== "string" || (!targets.length && !more.length)) return socket.send(m);
       const message = JSON.parse(m) as ServerMsg;
       socket.send(
         message.type === "catalog" ? JSON.stringify({ ...message, targets, blocks: [...message.blocks, ...more] }) : m,

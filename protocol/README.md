@@ -346,9 +346,9 @@ one line that a written program says in its head. A flow says where it runs in i
 absent: this computer), `port` (absent: the board that is found by itself), `late` (`count` or `stop`) and `keep`. A
 port that counts only in a simulation says `"stand_in": true`, and a block with one is a block for hardware. Such an
 input takes what stands in for the pin on this computer: on a board it takes nothing, and blocks that only feed it are
-not in the program. Such an output gives a model what goes to the pin. A setting whose choices are pins says which of
-the target's lists holds them (`"pins": "pwm"`); the target's `pins.taken` says which pins can't be had, why, and
-whether only while the flow has a block of some type.
+not in the program. Such an output gives a model what goes to the pin. A text setting that names a pin of the board says
+which of the target's lists holds the ones to offer (`"pins": "pwm"`); the target's `pins.taken` says which pins can't
+be had, why, and whether only while the flow has a block of some type.
 
 The page says which board it shows with `target.watch` and hears how it stands in `target.state`, again at every
 change. `target.run` and `target.upload` go through `writing`, `building` and `sending`; `run.cancel` stops them. While

@@ -160,11 +160,6 @@
               "items": {
                 "type": "string"
               }
-            },
-            "pins": {
-              "type": "string",
-              "enum": ["analog", "digital", "pwm", "interrupt"],
-              "description": "Its choices are pins of a board: the list of TargetDef.pins that holds them. Absent: no pin."
             }
           }
         }
