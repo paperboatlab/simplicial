@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Graph, TargetDef } from "../src/protocol.ts";
 import type { TargetState } from "../src/target.ts";
-import { clockTime, HOSTS, programKey, runsAlone, wellOf } from "../src/targetRun.ts";
+import { clockTime, HOSTS, programKey, runsAlone, wellOf, overFlow } from "../src/targetRun.ts";
 
 const uno = { id: "kit/uno", short: "Uno R3" } as TargetDef;
 const stands = (more: Partial<TargetState> = {}): TargetState => ({
@@ -59,6 +59,10 @@ test("what of the computer stands in the way is said at the board, until it work
   assert.deepEqual([none.says, none.why], ["Not plugged in", cable.text]);
   const left = wellOf(uno, stands({ plugged: false, uploaded: 1, refused: cable }), false);
   assert.deepEqual([left.state, left.why], ["holds", cable.text]);
+  // only an unplugged board with nothing to run stays off the line over the flow
+  assert.equal(overFlow(cable), false);
+  assert.equal(overFlow({ ...cable, command: "sudo true" }), true);
+  assert.equal(overFlow(rights), true);
   // another refusal is about what was asked, not the board
   assert.equal(wellOf(uno, stands({ refused: { why: "build", text: "The build failed" } }), false).says, "Ready");
   assert.equal(wellOf(uno, stands({ refused: rights }), true).why, HOSTS);

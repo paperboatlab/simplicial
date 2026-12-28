@@ -244,8 +244,15 @@ test("a port this account may not use: said at the board and at Port, with the c
   await port.getByRole("button", { name: "Copy" }).waitFor();
   await a.keyboard.press("Escape");
 
+  // the cable out: said at the board and at Port, with no line over the flow to stand there for good
+  const cable = "No Uno R3 is plugged in; check the cable, many only charge";
+  board.now({ plugged: false, ports: [], refused: { why: "unplugged", text: cable } });
+  await says(a).getByText("Not plugged in").waitFor();
+  assert.equal(await key(a, "Run").getAttribute("title"), cable);
+  assert.equal(await a.locator(".pb-banner").count(), 0);
+
   // it works now: the station says so by itself
-  board.now({ refused: undefined });
+  board.now({ plugged: true, ports: PLUGGED.ports, refused: undefined });
   await banner.waitFor({ state: "detached" });
   await controls(a);
   await says(a).getByText("Ready").waitFor();

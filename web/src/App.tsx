@@ -170,7 +170,7 @@ import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
 import { targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
-import { programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
+import { overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
 import type { TargetControls } from "./TargetWell.tsx";
 import { useLeft } from "./useLeft.ts";
 import { solverOf } from "./runSettings.ts";
@@ -2552,7 +2552,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   />
                 )}
                 {needsNotices}
-                {refused && (!refusedNode || nodes.some((n) => n.id === refusedNode)) && (
+                {refused && overFlow(refused) && (!refusedNode || nodes.some((n) => n.id === refusedNode)) && (
                   <Banner
                     icon="error"
                     keys={

@@ -35,6 +35,11 @@ export function inTheWay(state: TargetState | null) {
   return refused && ["unplugged", "rights", "busy"].includes(refused.why) ? refused : null;
 }
 
+/** Whether what the station refuses stands over the flow too. A board that just isn't plugged in is said at the board
+ *  and at Port alone: that line would stand for as long as nobody plugs one in. */
+export const overFlow = (refused: NonNullable<TargetState["refused"]>) =>
+  refused.why !== "unplugged" || !!refused.command;
+
 /** A board's state as a guest of a shared hub is shown it. They aren't at the board's computer, so they aren't offered
  *  the command that clears the way there. */
 export function withoutCommand(state: TargetState | null): TargetState | null {
