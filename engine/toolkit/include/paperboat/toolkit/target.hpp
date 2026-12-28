@@ -1,0 +1,98 @@
+#pragma once
+
+// A board a flow can run on: a package's targets/<name>.toml, named "<package>/<name>" by a flow's run.on. Another board
+// is another file. The engine reads it and tells the page of it (catalog.targets).
+//
+//   name = "Arduino Uno R3"
+//   short = "Uno R3"
+//   usb = ["2341:0043"]           # a board with one of these numbers is this target, so it is found without asking
+//   flash = 32256                 # bytes a program may take
+//   ram = 2048                    # bytes of memory
+//   signals = 28                  # signals a running program can send to the computer
+//   tools = ["avr-gcc"]           # the package's parts of kind "tool", each in <Paperboat's folder>/tools/<name>/
+//
+//   [step]                        # seconds: the clock step a program may have, a whole number of `unit`
+//   min = 0.001
+//   max = 60.0
+//   unit = 0.001
+//   run_max = 0.5                 # optional: in a Run (not an Upload) a step is shorter than this
+//
+//   [pins]                        # optional: what a pin block may be put on
+//   analog = ["A0"]
+//   digital = ["2", "3", "9"]
+//   pwm = ["3", "9"]
+//   interrupt = ["2", "3"]
+//
+//   [[pins.taken]]                # pins that can't be had, and why, as the UI says it
+//   pins = ["9"]
+//   why = "A Servo takes their timer"
+//   of = "pwm"                    # optional: only that list loses them
+//   by = "servo"                  # optional: only while the flow has a block of that type
+//
+//   [library]                     # the board's C++, which the written program calls (simplicial.h)
+//   folder = "lib"                # its headers and sources, inside the package
+//   main = "simplicial_main.cpp"  # optional: a source only this build needs, not a kept sketch
+//
+//   [commands]                    # how a program is built and sent, each a program of one of the tools and its
+//   compile = [...]               # arguments: {source} {object} {library}
+//   archive = [...]               # {archive} {objects}: the library's objects
+//   link = [...]                  # {objects} {archive} {elf}
+//   image = [...]                 # {elf} {image}: what is sent
+//   size = [...]                  # {elf}: it prints GNU size's "text data bss" table
+//   send = [...]                  # {image} {port}
+//
+// "{avr-gcc}" in a command is that tool's folder. "{objects}" stands alone and becomes one argument for each file.
+
+#include <cstddef>
+#include <filesystem>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+namespace paperboat::toolkit {
+
+struct Target {
+  std::string id;          // "<package>/<name>"
+  std::string name;        // "Arduino Uno R3"
+  std::string short_name;  // "Uno R3"
+  std::vector<std::string> usb;  // "2341:0043", in small letters
+  std::size_t flash = 0, ram = 0, signals = 0;
+  struct Step {
+    double min = 0, max = 0, unit = 0, run_max = 0;
+  } step;
+  struct Taken {
+    std::vector<std::string> pins = {};
+    std::string why = {}, of = {}, by = {};  // of: "" every list; by: "" always
+  };
+  struct Pins {
+    std::vector<std::string> analog = {}, digital = {}, pwm = {}, interrupt = {};
+    std::vector<Taken> taken = {};
+  } pins;
+  std::vector<std::string> tools;
+  struct Library {
+    std::string folder = {}, main = {};
+  } library;
+  struct Commands {
+    std::vector<std::string> compile = {}, archive = {}, link = {}, image = {}, size = {}, send = {};
+  } commands;
+  std::filesystem::path dir;  // the package's folder
+};
+
+struct TargetError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+// The target `name` of `package`, whose folder is `dir`, from its file's text. Throws TargetError, saying what is wrong.
+Target read_target(std::string_view toml_text, const std::string& package, const std::string& name,
+                   const std::filesystem::path& dir = {});
+
+// What the page is told of it (the protocol's TargetDef).
+nlohmann::json target_json(const Target& target);
+
+// Whether `id` can name a target: "<package>/<name>", each of letters, digits, _ and -.
+bool is_target_id(std::string_view id);
+
+}  // namespace paperboat::toolkit
