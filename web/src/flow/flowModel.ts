@@ -15,7 +15,7 @@ import {
   type Point as WirePoint,
 } from "@paperboatlab/ui/canvas";
 import type { GroupNode } from "./groups.ts";
-import { readerOf } from "./replaced.ts";
+import { readerOf, wiredPorts } from "./replaced.ts";
 import type { BlockDef, Connectors, GraphNode, ObjectDef, ParamValue, Station } from "../protocol.ts";
 
 /**
@@ -279,10 +279,15 @@ export function missingDef(
 export function resolveBlocks(nodes: FlowNode[], edges: Wire[], blocks: BlockDef[]): FlowNode[] {
   const defs = new Map(blocks.map((b) => [b.type, b]));
   const read = readerOf(blocks);
+  const ends = edges.map((w) => ({
+    from: [w.source, w.sourceHandle ?? ""] as [string, string],
+    to: [w.target, w.targetHandle ?? ""] as [string, string],
+  }));
   let changed = false;
   const out = nodes.map((n): FlowNode => {
     if (!isBlock(n)) return n;
-    const { type, params = {} } = read({ id: n.id, type: n.data.def.type, params: n.data.params });
+    const saved = { id: n.id, type: n.data.def.type, params: n.data.params };
+    const { type, params = {} } = read(saved, wiredPorts(ends, n.id));
     const def = defs.get(type);
     if (def === n.data.def || (!def && n.data.missing)) return n;
     changed = true;

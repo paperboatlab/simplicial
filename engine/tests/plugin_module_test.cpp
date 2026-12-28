@@ -201,6 +201,7 @@ struct Written final : tk::Code {
   void after(const std::string& line) override { said.push_back("after " + line); }
   void setup(const std::string& line) override { said.push_back("setup " + line); }
   std::string step_time() override { return "seconds"; }
+  std::string time() override { return "time"; }
   std::string sampling() override { return "sample"; }
 
   tk::BlockDef def_;

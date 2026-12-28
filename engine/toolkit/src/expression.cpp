@@ -345,7 +345,18 @@ std::string as_number(const Node& n, std::span<const std::string> names, int at_
   }
 }
 
+bool compared_only(const Node& n, std::size_t variable) {
+  if (n.op == Op::Variable) return n.index != variable;
+  if (n.op >= Op::Lt && n.op <= Op::Ne) return true;
+  return std::ranges::all_of(n.kids, [&](const Ptr& kid) { return compared_only(*kid, variable); });
+}
+
 }  // namespace
+
+bool Expression::only_compares(std::string_view name) const {
+  const auto at = std::ranges::find(variables_, name);
+  return at == variables_.end() || compared_only(*root_, static_cast<std::size_t>(at - variables_.begin()));
+}
 
 std::string Expression::cpp(std::span<const std::string> names) const { return as_number(*root_, names, kIf); }
 

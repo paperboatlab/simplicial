@@ -66,6 +66,7 @@ class Noting final : public Code {
   void after(const std::string& line) override { note({"after", line}); }
   void setup(const std::string& line) override { note({"setup", line}); }
   std::string step_time() override { return mark('t'); }
+  std::string time() override { return mark('T'); }
   std::string sampling() override { return integrates_ ? mark('a') : std::string(); }
 
  private:
@@ -105,6 +106,7 @@ std::string filled(const std::string& text, Code& block, const std::vector<std::
     const std::string_view about = std::string_view(text).substr(open + 2, close - open - 2);
     if (kind == 'i') out += block.in(about);
     else if (kind == 't') out += block.step_time();
+    else if (kind == 'T') out += block.time();
     else if (kind == 'a') out += block.sampling();
     else if (kind == 'n' && number_in(about) < got.size()) out += got[number_in(about)];
     else if (kind == 's' && number_in(about) < block.states()) out += block.state(number_in(about));
