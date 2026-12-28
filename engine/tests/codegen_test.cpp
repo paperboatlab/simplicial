@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <list>
 #include <map>
 #include <set>
 #include <sstream>
@@ -21,6 +22,7 @@
 #include "flow_run.hpp"
 #include "paperboat/core/codegen.hpp"
 #include "paperboat/core/executor.hpp"
+#include "paperboat/toolkit/plugin_wire.hpp"
 
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
@@ -318,8 +320,31 @@ TEST_CASE("A value a computer changes is the value of that block's setting") {
        build_and_run(program, 200, std::to_string(at - program.values.begin()) + " 0.25"), program, spec.run.dt);
 }
 
-TEST_CASE("Each block with code gives in a program what it gives in the simulation") {
-  std::set<std::string> tried;
+namespace {
+
+// A block of `type` with `params`, something to feed each input with (a jump, a rise the solver integrates, a constant)
+// and a Scope on each output.
+json alone(const std::string& type, const json& params) {
+  json graph = flow({node("jump", "step", {{"at", 0.5}, {"value", -0.7}}), node("go", "step", {{"at", 0.2}}),
+                     node("rise", "transfer_fn", {{"num", "1.5"}, {"den", "0.3 1"}}),
+                     node("flat", "constant", {{"value", 0.4}}), node("it", type, params)},
+                    {wire("go.y", "rise.u")});
+  core::StationObjects objects;
+  const auto ports = core::prepare_graph(flow({node("it", type, params)}, json::array()), catalog(), objects);
+  const auto& it = ports.nodes.at("it");
+  const std::vector<std::string> feeds = {"rise.y", "jump.y", "flat.y"};
+  for (std::size_t i = 0; i < it.def.inputs.size(); ++i)
+    graph["edges"].push_back(wire(feeds[i % feeds.size()], "it." + it.def.inputs[i].id));
+  std::vector<std::string> outputs;
+  for (const auto& port : it.def.outputs) outputs.push_back("it." + port.id);
+  watch(graph, outputs);
+  return graph;
+}
+
+// Each block type with code, with its defaults and its variants, as `tried(type, params)`.
+template <class F>
+std::set<std::string> each_block(F&& tried) {
+  std::set<std::string> types;
   for (const auto& entry : catalog().entries) {
     if (!entry.from || !entry.from->code) continue;
     const std::string type = entry.def.type;
@@ -328,28 +353,115 @@ TEST_CASE("Each block with code gives in a program what it gives in the simulati
       variants.insert(variants.end(), more->second.begin(), more->second.end());
     for (const auto& params : variants) {
       INFO(type << " " << params.dump());
-      tried.insert(type);
-      // something to feed each input with: a jump, a rise the solver integrates, a constant
-      json graph = flow({node("jump", "step", {{"at", 0.5}, {"value", -0.7}}), node("go", "step", {{"at", 0.2}}),
-                         node("rise", "transfer_fn", {{"num", "1.5"}, {"den", "0.3 1"}}),
-                         node("flat", "constant", {{"value", 0.4}}), node("it", type, params)},
-                        {wire("go.y", "rise.u")});
-      core::StationObjects objects;
-      const auto ports = core::prepare_graph(flow({node("it", type, params)}, json::array()), catalog(), objects);
-      const auto& it = ports.nodes.at("it");
-      const std::vector<std::string> feeds = {"rise.y", "jump.y", "flat.y"};
-      for (std::size_t i = 0; i < it.def.inputs.size(); ++i)
-        graph["edges"].push_back(wire(feeds[i % feeds.size()], "it." + it.def.inputs[i].id));
-      std::vector<std::string> outputs;
-      for (const auto& port : it.def.outputs) outputs.push_back("it." + port.id);
-      watch(graph, outputs);
-      compare(graph);
+      types.insert(type);
+      tried(type, params);
     }
   }
+  return types;
+}
+
+// The catalog with every block's code noted and done again, as a plugin module's is (plugin_wire.hpp).
+const tk::Catalog& through_a_plugin() {
+  static std::list<tk::Template> noted;
+  static const tk::Catalog all = [] {
+    tk::Catalog out = catalog();
+    for (auto& entry : out.entries) {
+      if (!entry.from || !entry.from->code) continue;
+      const tk::Template* own = entry.from;
+      noted.push_back(*own);
+      noted.back().code = [own](tk::Code& block) {
+        const std::string request = tk::plugin_wire::code_request(own->name, block);
+        tk::plugin_wire::Reader in(request);
+        CHECK(in.text() == own->name);
+        tk::plugin_wire::write_code(tk::plugin_wire::note_code(*own, in), block);
+      };
+      entry.from = &noted.back();
+    }
+    return out;
+  }();
+  return all;
+}
+
+// A lamp, as a package's block for hardware: a line of setup() and one that runs once a step.
+struct Lamp final : tk::Block {
+  explicit Lamp(const tk::Values&) {}
+  tk::Values step(const tk::Context&, const tk::Values& in) override {
+    y = tk::get_or(in, "u");
+    return outputs();
+  }
+  tk::Values outputs() const override { return {{"y", y}}; }
+  double y = 0;
+};
+
+const tk::Catalog& with_lamp() {
+  static const tk::Registry registry = [] {
+    tk::Registry r = tk::builtins();
+    auto lamp = tk::define_block<Lamp>(
+        "f",
+        {.type = "lamp",
+         .label = "Lamp pin",
+         .inputs = {{"u"}},
+         .outputs = {{"y"}},
+         .params = {{.id = "pin", .type = "enum", .default_text = "13", .options = {"13", "12"}, .pins = "digital"}}});
+    lamp.code = [](tk::Code& c) {
+      const std::string pin = c.choice("pin") == 0 ? "13" : "12";
+      c.setup("outputPin(" + pin + ");");
+      c.out("y", c.in("u"));
+      const std::string sample = c.sampling();
+      c.after((sample.empty() ? std::string() : "if (" + sample + ") ") + "digitalOut(" + pin + ", " + c.in("u") +
+              " > 0.5f);");
+    };
+    r.add(std::move(lamp));
+    return r;
+  }();
+  static const tk::Catalog all =
+      tk::load_descriptor("domain = \"f\"\nimport = [\"base\", \"signal\", \"continuous\", \"board\"]\n", registry);
+  return all;
+}
+
+}  // namespace
+
+TEST_CASE("Each block with code gives in a program what it gives in the simulation") {
+  const auto tried = each_block([](const std::string& type, const json& params) { compare(alone(type, params)); });
   // the first blocks, and what comes with their parents
   for (const char* type : {"constant", "step", "gain", "sum", "saturation", "pid", "transfer_fn"})
     CHECK(tried.contains(type));
   for (const auto& [type, _] : kVariants) CHECK(tried.contains(type));
+}
+
+TEST_CASE("A block's code gives the same program through a plugin's line") {
+  auto spec = station();
+  auto plugin = spec;
+  plugin.catalog = &through_a_plugin();
+  const auto tried = each_block([&](const std::string& type, const json& params) {
+    const json graph = alone(type, params);
+    const auto own = core::write_program(spec, graph, spec.run);
+    const auto through = core::write_program(plugin, graph, spec.run);
+    CHECK(through.sketch == own.sketch);
+    CHECK(through.values == own.values);
+  });
+  CHECK(tried.contains("pid"));
+}
+
+TEST_CASE("A block for hardware has its line of setup(), and once a step its own") {
+  auto spec = station();
+  spec.catalog = &with_lamp();
+  const auto with = [&](const std::string& pin) {
+    json graph = flow({node("go", "step", {{"at", 0.2}}), node("rise", "transfer_fn", {{"num", "1"}, {"den", "0.3 1"}}),
+                       node("it", "lamp", {{"pin", pin}})},
+                      {wire("go.y", "rise.u"), wire("rise.y", "it.u")});
+    watch(graph, {"it.y"});
+    return core::write_program(spec, graph, spec.run);
+  };
+  const auto program = with("13");
+  CHECK(program.sketch.find("void setup() {\n  outputPin(13);\n  computer.begin(") != std::string::npos);
+  CHECK(program.sketch.find("\n  if (sample) digitalOut(13, rise > 0.5f);\n") != std::string::npos);
+  // another pin is another program, though only setup() and the block's own line say it
+  CHECK(with("12").sketch.substr(with("12").sketch.find("0x"), 12) !=
+        program.sketch.substr(program.sketch.find("0x"), 12));
+  const auto built = build_and_run(program, 100);
+  REQUIRE(built.size() == 101);  // the step at 0 and each of the 100 after it
+  CHECK(built.back().at(0) > 0.9);
 }
 
 TEST_CASE("A block commented out is not in the program, and one bypassed passes its input on") {

@@ -30,6 +30,10 @@ class Code {
   virtual const Config& config() const = 0;
   // How many numbers of it the run's solver integrates (Block::states).
   virtual std::size_t states() const = 0;
+  // Its ports and settings, as it has them.
+  virtual const BlockDef& def() const = 0;
+  // Whether the program integrates: the solver then asks some lines between two steps (sampling()).
+  virtual bool integrates() const = 0;
 
   // What feeds input `port`, as C++: a name, or 0.0f when nothing does.
   virtual std::string in(std::string_view port) const = 0;
@@ -52,6 +56,8 @@ class Code {
   virtual std::string derivative(std::size_t i) const = 0;
   // A line after every block's output: what moves the states, which may read blocks that come later.
   virtual void after(const std::string& line) = 0;
+  // A line of setup(), before the computer is met and the first step is timed: what a pin or a sensor needs once.
+  virtual void setup(const std::string& line) = 0;
 
   // The time at the step's start: what a jump reads, which holds through the step.
   virtual std::string step_time() = 0;
