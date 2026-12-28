@@ -35,6 +35,7 @@ name = "Arduino Uno R3"
 short = "Uno R3"
 usb = ["2341:0043", "2A03:0043"]
 flash = 32256
+mhz = 16
 ram = 2048
 signals = 28
 tools = ["avr-gcc", "avrdude"]
@@ -114,25 +115,28 @@ TEST_CASE("a target file says what a board is and how its programs are built") {
 
   const json told = json::parse(R"({
     "id": "arduino/uno", "name": "Arduino Uno R3", "short": "Uno R3", "usb": ["2341:0043", "2a03:0043"],
-    "flash": 32256, "ram": 2048, "signals": 28,
+    "flash": 32256, "ram": 2048, "mhz": 16, "signals": 28,
     "step": {"min": 0.001, "max": 60.0, "unit": 0.001, "run_max": 0.5},
     "pins": {"analog": ["A0"], "digital": ["2", "3"], "pwm": ["3"], "interrupt": ["2", "3"],
              "taken": [{"pins": ["3"], "why": "A Servo takes their timer", "of": "pwm", "by": "servo"},
                        {"pins": ["2"], "why": "Wired on the board"}]}})");
   CHECK(tk::target_json(uno) == told);
 
-  // without them: no run limit of its own, and no pins
+  // without them: no run limit of its own, no clock rate to say, and no pins
   std::string less = uno_with("run_max = 0.5", "");
+  less.erase(less.find("mhz = 16\n"), 9);
   const auto pins = less.find("[pins]");
   less.erase(pins, less.find("[library]") - pins);
   const tk::Target bare = tk::read_target(less, "arduino", "uno");
   CHECK(bare.step.run_max == 60.0);
+  CHECK_FALSE(tk::target_json(bare).contains("mhz"));
   CHECK(bare.pins.analog.empty());
 }
 
 TEST_CASE("a target file that says something else is refused") {
   const std::vector<std::pair<std::string, std::string>> cases = {
       {uno_with("flash = 32256", "flash = 0"), "flash"},
+      {uno_with("mhz = 16", "mhz = 0"), "mhz must be a number above 0"},
       {uno_with("signals = 28", "signals = 28\nwires = 3"), "unknown field \"wires\""},
       {uno_with("\"2341:0043\"", "\"2341\""), "usb"},
       {uno_with("unit = 0.001", "unit = -1"), "step.unit"},
