@@ -16,6 +16,8 @@
 #include <system_error>
 #include <vector>
 
+#include <toml++/toml.hpp>
+
 #include "paperboat/core/examples.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/station_manager.hpp"
@@ -520,6 +522,43 @@ json files(const fs::path& root) {
   json out = json::array();
   walk(root, root, "", out, case_blind(root));
   return out;
+}
+
+std::optional<json> of(const fs::path& folder) {
+  const fs::path file = folder / ".paperboat" / "hub.toml";
+  std::error_code ec;
+  if (fs::status(file, ec).type() == fs::file_type::not_found) return std::nullopt;
+  json hub = {{"id", ""}, {"name", folder.filename().string()}, {"path", folder.string()}};
+  const auto unread = [&](const std::string& why) {
+    hub["problem"] = file.string() + " can't be read: " + why;
+    return hub;
+  };
+  if (ec) return unread(ec.message());
+  std::ifstream in(file, std::ios::binary);
+  if (!in) return unread("it can't be opened");
+  const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  if (text.find_first_not_of(" \t\r\n") == std::string::npos) return unread("the file is empty");
+  std::string id, name;
+  try {
+    const toml::table doc = toml::parse(text);
+    id = doc["id"].value_or(std::string());
+    name = doc["name"].value_or(std::string());
+  } catch (const toml::parse_error& e) {
+    // not strict TOML: its own `id` and `name` lines, up to the first [table], as Paperboat and Malachite read it
+    static const std::regex kLine(R"re(\s*(id|name)\s*=\s*"([^"\\]*)"\s*(#[\s\S]*)?)re");  // a CR may end it
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+      if (const auto at = line.find_first_not_of(" \t"); at != std::string::npos && line[at] == '[') break;
+      std::smatch m;
+      if (std::regex_match(line, m, kLine)) (m[1] == "id" ? id : name) = m[2];
+    }
+    if (id.empty())
+      return unread("line " + std::to_string(e.source().begin.line) + ": " + std::string(e.description()));
+  }
+  if (id.empty()) return std::nullopt;  // a folder with settings of its own is no hub
+  hub["id"] = id;
+  if (!name.empty()) hub["name"] = name;
+  return hub;
 }
 
 fs::path hub_or_folder(const fs::path& folder) {

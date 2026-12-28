@@ -30,6 +30,13 @@ void add_min_max(Registry& registry) {
                                "Selects the minimum or maximum among inputs.",
                                {.compact = true, .glyph = "{mode}", .value = "{mode}"});
   min_max.def.ports_from = "inputs";
+  min_max.code = [](Code& c) {
+    const std::string of = c.choice("mode") == 0 ? "simplicial::smaller(" : "simplicial::larger(";
+    const int n = std::clamp(static_cast<int>(get_or(c.params(), "inputs", 2.0)), 1, 26);
+    std::string y = c.in("a");
+    for (int i = 1; i < n; ++i) y = of + y + ", " + c.in(std::string(1, static_cast<char>('a' + i))) + ")";
+    c.out("y", y);
+  };
   add_pointwise(registry, std::move(min_max));
 }
 

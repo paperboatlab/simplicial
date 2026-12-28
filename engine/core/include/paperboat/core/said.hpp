@@ -30,6 +30,7 @@ inline constexpr Message all[] = {
     {"simplicial.msg.not-found", "not found"},
     {"simplicial.msg.no-hub-or-folder", "no such hub or folder"},
     {"simplicial.msg.hub-gone", "no such hub, or its folder is gone"},
+    {"simplicial.msg.hub-unreadable", "{why}"},
     {"simplicial.msg.no-folder", "no such folder"},
     {"simplicial.msg.hubs-here-only", "hubs are only for this computer"},
     {"simplicial.msg.not-here", "only for this computer: ask by its name (localhost or 127.0.0.1), from its own pages"},

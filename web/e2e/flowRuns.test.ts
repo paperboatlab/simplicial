@@ -18,6 +18,7 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 
 /** A step into an integrator, its output on a Scope, a Display and a Lamp: after `seconds` they read
@@ -68,7 +69,7 @@ test("two flows with blocks of the same name: each shows its own run, opened aga
   fs.writeFileSync(path.join(hub, "balance.psf"), JSON.stringify(flow(-1, 3)));
   fs.writeFileSync(
     cli,
-    `#!/bin/sh\n[ "$*" = "hub list --json" ] || exit 1\necho '${JSON.stringify([{ id: "lab", name: "Lab", path: hub }])}'\n`,
+    `#!/bin/sh\n[ "$*" = "hub list --json" ] || exit 1\necho '${JSON.stringify(makeHubs([{ id: "lab", name: "Lab", path: hub }]))}'\n`,
     { mode: 0o755 },
   );
   const env = testEnv(tmp, { PAPERBOAT_BIN: cli });

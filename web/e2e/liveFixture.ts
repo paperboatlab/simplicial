@@ -15,6 +15,7 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 import { shortcut } from "./shortcuts.ts";
 
@@ -127,10 +128,12 @@ export async function servers(t: TestContext, seed: StationFlow, more: NodeJS.Pr
     cli,
     `#!/bin/sh
 [ "$*" = "hub list --json" ] || exit 1
-echo '${JSON.stringify([
-      { id: "one", path: folder },
-      { id: "two", path: other },
-    ])}'
+echo '${JSON.stringify(
+      makeHubs([
+        { id: "one", path: folder },
+        { id: "two", path: other },
+      ]),
+    )}'
 `,
     { mode: 0o755 },
   );
