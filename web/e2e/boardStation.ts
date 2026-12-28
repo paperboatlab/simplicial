@@ -34,12 +34,12 @@ export const PLUGGED: Omit<TargetState, "type" | "on"> = {
   ],
 };
 
-type Asked = Extract<ClientMsg, { type: `target.${string}` }>;
+type Asked = Extract<ClientMsg, { type: `target.${string}` | "run.cancel" }>;
 
 /** Puts the boards `targets` between `page` and the station on `station`, and the blocks `more` into its catalog. Call
  *  before the page is opened. */
 export async function standInBoard(page: Page, station: number, targets: TargetDef[] = [UNO], more: BlockDef[] = []) {
-  /** What the page asked about a board, in order. */
+  /** What the page asked about a board, in order, and each Stop. */
   const asked: Asked[] = [];
   let at: WebSocketRoute | undefined;
   let watched = "";
@@ -52,6 +52,8 @@ export async function standInBoard(page: Page, station: number, targets: TargetD
     const server = socket.connectToServer();
     socket.onMessage((m) => {
       const message = typeof m === "string" ? (JSON.parse(m) as ClientMsg) : null;
+      // a Stop goes on to the station too, which has nothing under way
+      if (message?.type === "run.cancel") asked.push(message);
       if (!message?.type.startsWith("target.")) return server.send(m);
       asked.push(message as Asked);
       if (message.type === "target.watch") {
@@ -69,6 +71,8 @@ export async function standInBoard(page: Page, station: number, targets: TargetD
   });
   return {
     asked,
+    /** Says anything else a station would, such as a run of the board's. */
+    send: (message: ServerMsg) => at?.send(JSON.stringify(message)),
     /** Says how the board stands from now on, as a station does by itself when something changes. */
     now(change: Partial<typeof PLUGGED>) {
       stands = { ...stands, ...change };
