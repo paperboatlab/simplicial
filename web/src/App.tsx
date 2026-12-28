@@ -166,6 +166,7 @@ import { useProject } from "./projectSession.ts";
 import { SETTING_PAGES, SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
+import { useTargetWatch } from "./useTargetWatch.ts";
 import { SaveResultsDialog, type SaveResultsAsk } from "./SaveResultsDialog.tsx";
 import { savedText, whyNoResults, type ResultsChoice } from "./saveResults.ts";
 import { fidelity, runTakes } from "./runNotch.ts";
@@ -377,6 +378,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const station = state.stationView.visible !== false;
   const shownPage: Page = !station && page === "station" ? "flow" : page;
   const [runSettings, setRunSettings] = useState<RunSettings>({});
+  useTargetWatch(send, state.connection === "open", state.targets.length > 0, runSettings.on, runSettings.port);
   const [booted, setBooted] = useState(WITHOUT); // the splash has handed over (at once without a station)
   const [retrying, setRetrying] = useState(false); // the first try found no station
   useEffect(() => {
@@ -2794,6 +2796,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             onClose={() => close("runSettings")}
             name={state.engine || undefined}
             integrated={state.run?.integrated}
+            targets={state.targets}
+            target={state.target}
+            flowName={file ? stem(file.path) : undefined}
           />
         )}
         {settings && (
