@@ -910,6 +910,15 @@ export const MESSAGES = msg([
     fix: "Connect to it again from its folder, or remove it from the list.",
   },
   {
+    id: "simplicial.msg.hub-unreadable",
+    level: "error",
+    from: "server",
+    title: "{why}",
+    params: { why: "the hub's hub.toml can't be read" },
+    meaning: "The folder is a hub whose .paperboat/hub.toml can't be read, so it isn't opened.",
+    fix: "Repair the file it names, or wait for its drive to load it, then open the hub again.",
+  },
+  {
     id: "simplicial.msg.no-folder",
     level: "error",
     from: "server",

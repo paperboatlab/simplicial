@@ -567,3 +567,15 @@ export async function shot(page: Page, name: string) {
   fs.mkdirSync(shots, { recursive: true });
   fs.writeFileSync(path.join(shots, `${name}.png`), Buffer.from(result?.data ?? "", "base64"));
 }
+
+/** Each of `hubs` as a hub on disk: `.paperboat/hub.toml` in its folder, where the engine takes a hub's id and name (a
+ *  stand-in's `hub list` only says where a hub is). A file a test wrote itself stays. */
+export function makeHubs<T extends { id: string; name?: string; path: string }>(hubs: T[]) {
+  for (const { id, name, path: folder } of hubs) {
+    const file = path.join(folder, ".paperboat", "hub.toml");
+    if (fs.existsSync(file)) continue;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `id = "${id}"\n${name ? `name = "${name}"\n` : ""}`);
+  }
+  return hubs;
+}
