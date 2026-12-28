@@ -1530,7 +1530,8 @@ TEST_CASE("a newer .pst removes the older versions that a start unpacked and not
 
 TEST_CASE(
     "a C++ station starts in paperboat-station from its module: a current one with no podman or docker (paperboat#301)") {
-  const fs::path root = fs::temp_directory_path() / ("pb_start_in_host_" + std::to_string(::getpid()));
+  const fs::path root =
+      fs::weakly_canonical(fs::temp_directory_path()) / ("pb_start_in_host_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
   const fs::path src = root / "dc-motor";
@@ -1718,7 +1719,8 @@ TEST_CASE("a station started from an unpacked package's folder is listed with th
 }
 
 TEST_CASE("a read-only C++ station builds and keeps its module in the cache, not in its folder", "[station]") {
-  const fs::path root = fs::temp_directory_path() / ("pb_module_read_only_" + std::to_string(::getpid()));
+  const fs::path root =
+      fs::weakly_canonical(fs::temp_directory_path()) / ("pb_module_read_only_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
   const fs::path src = root / "opt-01";
@@ -1789,7 +1791,8 @@ TEST_CASE("a read-only C++ station builds and keeps its module in the cache, not
 
 TEST_CASE(
     "a C++ station that needs an optional toolkit starts from its module when the build image carries it, else natively, saying why (paperboat#392)") {
-  const fs::path root = fs::temp_directory_path() / ("pb_start_toolkit_native_" + std::to_string(::getpid()));
+  const fs::path root =
+      fs::weakly_canonical(fs::temp_directory_path()) / ("pb_start_toolkit_native_" + std::to_string(::getpid()));
   std::error_code ec;
   fs::remove_all(root, ec);
   // a checkout with the opencv toolkit installed, which paperboat lists as optional
