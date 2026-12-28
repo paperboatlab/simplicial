@@ -1,7 +1,8 @@
 # The installed SDK's version rule (PaperboatConfigVersion.cmake): a station asking for find_package(Paperboat 0.1)
-# (every C++ template and Articula export from 0.1) still configures against a newer 0.x SDK, since 0.2's C++ API
-# only adds to 0.1's (simplicial#295's review); a newer major or an older SDK refuses. COMPATIBILITY: the value
-# engine/CMakeLists.txt passes to write_basic_package_version_file, read from it by the ctest that runs this.
+# (Articula's exports, and `simplicial new`'s before it asked for its own major version) still configures against a newer
+# 0.x SDK, since 0.2's C++ API only adds to 0.1's (simplicial#295's review); a newer major or an older SDK refuses.
+# COMPATIBILITY: the value engine/CMakeLists.txt passes to write_basic_package_version_file, read from it by the ctest
+# that runs this.
 if(NOT DEFINED COMPATIBILITY OR NOT DEFINED OUT)
   message(FATAL_ERROR "sdk_version_test.cmake needs COMPATIBILITY and OUT")
 endif()
@@ -26,6 +27,7 @@ check(0.1.8 0.1 TRUE)
 check(0.3.1 0.2 TRUE)
 check(0.1.8 0.2 FALSE)   # a 0.2 station needs 0.2's additions
 check(1.0.0 0.1 FALSE)   # a new major may break it
+check(1.2.0 1.0 TRUE)    # what a 1.x `simplicial new` writes, on a later 1.x
 if(failures)
   message(FATAL_ERROR "the SDK's version rule (${COMPATIBILITY}):${failures}")
 endif()

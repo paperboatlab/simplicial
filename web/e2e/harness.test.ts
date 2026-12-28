@@ -2,10 +2,26 @@
 // the calls in flight when it closes. A hang there kept a timed-out test's station, server and browser alive and the
 // whole e2e step running until CI cancelled it (simplicial main at 4bb3783).
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import net from "node:net";
+import path from "node:path";
 import { test } from "node:test";
-import { spawn } from "node:child_process";
-import { blockOf, BLOCKS, browserEnd, cdpCalls, knowBrowser, port, sleep, stopAll, waitFor } from "./harness.ts";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  blockOf,
+  BLOCKS,
+  browser,
+  browserEnd,
+  cdpCalls,
+  knowBrowser,
+  port,
+  removeTemp,
+  ROOT,
+  sleep,
+  stopAll,
+  tempDir,
+  waitFor,
+} from "./harness.ts";
 
 test("a call the browser answers resolves with its answer; one it doesn't fails, naming it", async () => {
   const sent: string[] = [];
@@ -116,3 +132,46 @@ test("two test files side by side never get each other's ports, not even one who
     await stopAll([other]);
   }
 });
+
+/** The processes whose arguments name `dir`: a browser's, by its profile. */
+const naming = (dir: string) =>
+  spawnSync("ps", ["-A", "-ww", "-o", "pid=,args="], { encoding: "utf8", maxBuffer: 1 << 26 })
+    .stdout.split("\n")
+    .filter((line) => line.includes(dir))
+    .map((line) => Number.parseInt(line, 10));
+
+// A run ended from outside reaches no `finally`. A memory cap's SIGKILL takes the runner or a test file's own process.
+for (const killed of ["the runner", "a test file's process"])
+  test(`a browser goes with its run: ${killed} killed with SIGKILL`, {
+    skip: process.platform === "win32" ? "no ps" : !browser() && "no Chromium",
+    timeout: 90_000,
+  }, async () => {
+    const scratch = tempDir("harness-killed");
+    const told = path.join(scratch, "held.json");
+    // a run of its own, not a part of this one
+    const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+    const fixture = path.join(import.meta.dirname, "heldBrowserFixture.ts");
+    const runner = spawn(process.execPath, ["--import", path.join(ROOT, "web/scripts/kit.ts"), "--test", fixture], {
+      env: { ...env, HELD: told },
+      stdio: "ignore",
+    });
+    let held: { pid: number; dir: string } | undefined;
+    try {
+      await waitFor("the held browser", () => fs.existsSync(told), 60_000);
+      held = JSON.parse(fs.readFileSync(told, "utf8")) as { pid: number; dir: string };
+      assert.ok(naming(held.dir).length, "its browser runs");
+      process.kill(killed === "the runner" ? runner.pid! : held.pid, "SIGKILL");
+      for (let i = 0; i < 100 && naming(held.dir).length; i++) await sleep(100);
+      assert.deepEqual(naming(held.dir), [], "no process of the browser stays");
+    } finally {
+      runner.kill("SIGKILL");
+      for (const pid of held ? [held.pid, ...naming(held.dir)] : [])
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          /* gone already */
+        }
+      await sleep(300);
+      for (const dir of [scratch, held?.dir]) if (dir) removeTemp(dir);
+    }
+  });

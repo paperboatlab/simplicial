@@ -152,6 +152,16 @@ const browsers = new Map<ChildProcess, { said: () => string; port: () => number 
 export const knowBrowser = (child: ChildProcess, said: () => string, port = () => 0) =>
   void browsers.set(child, { said, port });
 
+// `node --test` runs each file in a process of its own, which goes on when its runner is killed (by a memory cap, say).
+// The file's browsers end then, as their pipes close (spawnBrowser), and each test's `finally` stops the rest. The
+// process itself stays: ending it would leave its stations and page servers running.
+if (process.env.NODE_TEST_CONTEXT) {
+  const runner = process.ppid;
+  setInterval(() => {
+    if (process.ppid !== runner) for (const child of browsers.keys()) child.stdio[3]?.destroy();
+  }, 500).unref();
+}
+
 // what a browser's message carries of its stderr: the first words (where a FATAL line is) and the last (the end of a
 // stack dump), when it said more than both
 const SAID_HEAD = 2000;
@@ -422,6 +432,8 @@ export function spawnBrowser(tmp: string) {
       ...(process.platform === "darwin" ? ["--use-angle=swiftshader"] : ["--disable-gpu"]),
       ...(process.env.CI ? ["--no-sandbox"] : []),
       "--remote-debugging-port=0",
+      // the browser ends when this pipe closes, so with the test's process, however that ends
+      "--remote-debugging-pipe",
       `--user-data-dir=${profile}`,
       "--no-first-run",
       // macOS: Chrome's cookies are sealed with a key from the login keychain, which the sandbox's HOME hasn't got, so
@@ -430,7 +442,7 @@ export function spawnBrowser(tmp: string) {
       "about:blank",
     ],
     // stderr is kept (not ignored): Chromium says why it can't start there, e.g. "Socket path too long"
-    { stdio: ["ignore", "ignore", "pipe"] },
+    { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] }, // the last two: the pipe's ends, the browser's fds 3 and 4
   );
   // the first words are kept as well as the last: the FATAL line is the first of a long stack dump
   let first = "";

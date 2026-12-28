@@ -7,6 +7,7 @@ import { say, type Said } from "../messages.ts";
 import type {
   BlockDef,
   Graph,
+  GraphEdge,
   GraphNode,
   ObjectDef,
   ParamDef,
@@ -58,22 +59,39 @@ function withoutGone(node: GraphNode, def: BlockDef | undefined): { node: GraphN
   };
 }
 
+/** The ports of a node that wires are on. */
+export type Wired = { inputs: string[]; outputs: string[] };
+
+export function wiredPorts(edges: GraphEdge[], id: string): Wired {
+  return {
+    inputs: edges.filter((e) => e.to[0] === id).map((e) => e.to[1]),
+    outputs: edges.filter((e) => e.from[0] === id).map((e) => e.from[1]),
+  };
+}
+
+const hasPorts = (def: BlockDef, { inputs, outputs }: Wired) =>
+  inputs.every((port) => def.inputs.some((p) => p.id === port)) &&
+  outputs.every((port) => def.outputs.some((p) => p.id === port));
+const hasSettings = (def: BlockDef, node: GraphNode) =>
+  Object.keys(node.params ?? {}).every((id) => def.params.some((p) => p.id === id));
+
 /** How this catalog reads a saved node: as it is, without the settings its block has no more, or as the block that took
- *  its place. A type the catalog has is that block, whatever another says it replaces. */
-export function readerOf(blocks: BlockDef[]): (node: GraphNode) => GraphNode {
+ *  its place. A type the catalog has is that block, whatever another says it replaces. Where two blocks replace one
+ *  type (two toolkits' "save"), it is the one with the ports the node's wires are on, and then with its settings. */
+export function readerOf(blocks: BlockDef[]): (node: GraphNode, wired?: Wired) => GraphNode {
   const defs = new Map(blocks.map((b) => [b.type, b]));
   const here = new Set(blocks.map((b) => b.type));
-  const table = new Map(
-    blocks.flatMap((b) =>
-      (b.replaces ?? [])
-        .filter((was) => was.type === b.type || !here.has(was.type))
-        .map((was) => [was.type, { ...was, now: b.type }] as const),
-    ),
-  );
-  return (saved_node) => {
+  const table = new Map<string, { def: BlockDef; form: string; params?: Record<string, string> }[]>();
+  for (const def of blocks)
+    for (const was of def.replaces ?? [])
+      if (was.type === def.type || !here.has(was.type))
+        table.set(was.type, [...(table.get(was.type) ?? []), { def, form: was.form, params: was.params }]);
+  return (saved_node, wired = { inputs: [], outputs: [] }) => {
     const { node } = withoutGone(saved_node, defs.get(saved_node.type));
-    const was = table.get(node.type);
-    if (!was) return node;
+    const all = table.get(node.type);
+    if (!all) return node;
+    const wires = all.filter((w) => hasPorts(w.def, wired));
+    const was = wires.find((w) => hasSettings(w.def, node)) ?? wires[0] ?? all[0]!;
     const saved = node.params ?? {};
     const params = Object.fromEntries(
       Object.entries(saved).flatMap(([id, value]) => {
@@ -81,13 +99,14 @@ export function readerOf(blocks: BlockDef[]): (node: GraphNode) => GraphNode {
         return now !== id && now in saved ? [] : [[now, value]];
       }),
     );
-    return { ...node, type: was.now, params: { form: was.form, ...params } };
+    return { ...node, type: was.def.type, params: was.form ? { form: was.form, ...params } : params };
   };
 }
 
 /** A saved graph as this catalog reads it; the graph itself where nothing in it was replaced or is gone. */
 export function readReplaced(graph: Graph, blocks: BlockDef[]): Graph {
-  const nodes = graph.nodes.map(readerOf(blocks));
+  const read = readerOf(blocks);
+  const nodes = graph.nodes.map((n) => read(n, wiredPorts(graph.edges, n.id)));
   return nodes.every((n, i) => n === graph.nodes[i]) ? graph : { ...graph, nodes };
 }
 

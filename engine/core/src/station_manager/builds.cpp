@@ -63,6 +63,40 @@ fs::path StationManager::scratchpad_binary(const fs::path& root) {
   return {};
 }
 
+namespace {
+
+// CMake refuses a station written for an older major version of the SDK than this one (a 0.x station on a 1.x SDK) in
+// words about package files. The same in plain ones, with the line to change; empty for every other failure.
+std::string asks_older_sdk(const std::string& output) {
+  std::istringstream in(output);  // CMake wraps its messages: read them as one line of words
+  std::string text, word;
+  while (in >> word) text += word + ' ';
+  // what follows `head`, up to `end`; empty when there is no `head`
+  const auto after = [&](std::string_view head, char end, std::size_t from = 0) {
+    const auto at = text.find(head, from);
+    if (at == std::string::npos) return std::string();
+    return text.substr(at + head.size(), text.find(end, at + head.size()) - at - head.size());
+  };
+  constexpr std::string_view kRefused = R"(package "Paperboat" that is compatible with requested version ")";
+  const std::string asked = after(kRefused, '"');
+  const std::string sdk = after("PaperboatConfig.cmake, version: ", ' ');
+  const int major = std::atoi(sdk.c_str());
+  if (asked.empty() || sdk.empty() || std::atoi(asked.c_str()) >= major) return {};
+  // "CMake Error at CMakeLists.txt:13 (find_package):", the last one before the refusal
+  const auto error = text.rfind("CMake Error at ", text.find(kRefused));
+  const std::string line = error == std::string::npos ? "CMakeLists.txt" : after("CMake Error at ", ' ', error);
+  return line + " asks for find_package(Paperboat " + asked + "), and this SDK is " + sdk + ": change " + asked +
+         " to " + std::to_string(major) + ".0 there";
+}
+
+// CMake's words for a step that failed, after `step`; ours for a station written for an older SDK.
+std::string step_failure(std::string_view step, const ProcessResult& r) {
+  if (std::string why = asks_older_sdk(r.stdout_text + r.stderr_text); !why.empty()) return why;
+  return std::string(step) + cmake_failure(r);
+}
+
+}  // namespace
+
 bool StationManager::ensure_built(const fs::path& station_dir, bool clean, bool verbose, std::string* error_msg,
                                   double* elapsed_seconds,
                                   const std::function<void(std::string_view stage)>& on_stage) {
@@ -163,7 +197,8 @@ bool StationManager::ensure_built(const fs::path& station_dir, bool clean, bool 
     }
     auto config_res = ProcessRunner::run_sync(config_cmd, build_dir.parent_path());
     if (!config_res.ok()) {
-      if (error_msg) *error_msg = "cmake configure failed: " + cmake_failure(config_res);
+      fs::remove(cmake_dir / "CMakeCache.txt", ec);  // else the next build skips this step, and finds nothing to build
+      if (error_msg) *error_msg = step_failure("cmake configure failed: ", config_res);
       return false;
     }
   }
@@ -173,7 +208,7 @@ bool StationManager::ensure_built(const fs::path& station_dir, bool clean, bool 
   auto build_res = ProcessRunner::run_sync(
       {platform::cmake_command(cmake_dir), "--build", cmake_dir.string(), "--config", "Release"});
   if (!build_res.ok()) {
-    if (error_msg) *error_msg = "cmake build failed: " + cmake_failure(build_res);
+    if (error_msg) *error_msg = step_failure("cmake build failed: ", build_res);
     return false;
   }
 
