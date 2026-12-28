@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "paperboat/plugin.h"
+#include "paperboat/toolkit/code.hpp"
 #include "paperboat/toolkit/plugin_wire.hpp"
 #include "paperboat/toolkit/registry.hpp"
 
@@ -163,6 +164,76 @@ TEST_CASE("plugin module: its catalog is the toolkit's templates") {
   CHECK(by.at("abitest/tank").at("checks") == true);
   CHECK(by.at("abitest/tank").at("config") == json{{"label", "hi"}});
   CHECK(wire::template_from_json(by.at("abitest/tank")).def.sample_time == "0.1");
+}
+
+namespace {
+
+// A block's Code as a generator has it, keeping what is written to it.
+struct Written final : tk::Code {
+  Written(tk::BlockDef def, tk::Values params) : def_(std::move(def)), params_(std::move(params)) {}
+  const tk::Values& params() const override { return params_; }
+  const tk::Config& config() const override { return config_; }
+  std::size_t states() const override { return 0; }
+  const tk::BlockDef& def() const override { return def_; }
+  bool integrates() const override { return true; }
+  std::string in(std::string_view port) const override { return "in_" + std::string(port); }
+  bool wired(std::string_view) const override { return true; }
+  std::string value(std::string_view param) override {
+    said.push_back("value " + std::string(param));
+    return "it_" + std::string(param);
+  }
+  void value_out(std::string_view port, std::string_view param) override {
+    said.push_back("value_out " + std::string(port) + " " + std::string(param));
+  }
+  void variable_out(std::string_view port, std::string_view param) override {
+    said.push_back("variable_out " + std::string(port) + " " + std::string(param));
+  }
+  std::size_t choice(std::string_view) const override { return 0; }
+  void out(std::string_view port, const std::string& expression) override {
+    said.push_back("out " + std::string(port) + " = " + expression);
+  }
+  std::string object(std::string_view type, const std::string& arguments) override {
+    said.push_back("object " + std::string(type) + "(" + arguments + ")");
+    return "it_state";
+  }
+  std::string state(std::size_t i) const override { return "x[" + std::to_string(i) + "]"; }
+  std::string derivative(std::size_t i) const override { return "dx[" + std::to_string(i) + "]"; }
+  void after(const std::string& line) override { said.push_back("after " + line); }
+  void setup(const std::string& line) override { said.push_back("setup " + line); }
+  std::string step_time() override { return "seconds"; }
+  std::string time() override { return "time"; }
+  std::string sampling() override { return "sample"; }
+
+  tk::BlockDef def_;
+  tk::Values params_;
+  tk::Config config_;
+  std::vector<std::string> said;
+};
+
+int32_t code(const std::string& request) {
+  return pb_plugin_code(reinterpret_cast<const uint8_t*>(request.data()), request.size());
+}
+
+}  // namespace
+
+TEST_CASE("plugin module: a template's code writes through the module what it writes natively") {
+  const tk::Template& amplify = *native().find("abitest/amplify");
+  Written own(amplify.def, {{"k", 2.0}});
+  amplify.code(own);
+  Written through(amplify.def, {{"k", 2.0}});
+  REQUIRE(code(wire::code_request(amplify.name, through)) == PB_PLUGIN_OK);
+  wire::write_code(json::parse(result()), through);
+  CHECK(through.said == own.said);
+  CHECK(through.said.size() == 5);
+
+  const Written jump(native().find("abitest/jump")->def, {});
+  CHECK(code(wire::code_request("abitest/jump", jump)) == PB_PLUGIN_E_FAILED);
+  CHECK(std::string(pb_plugin_error()) == "abitest/jump has no code");
+  CHECK(pb_plugin_code(nullptr, 4) == PB_PLUGIN_E_ARGUMENT);
+
+  // notes a host can't read are refused, not guessed at
+  for (const char* notes : {R"([["paint"]])", R"([["out", "y", "\u0001n7\u0002"]])", R"([["out", "y", "\u0001x"]])"})
+    CHECK_THROWS_AS(wire::write_code(json::parse(notes), through), std::runtime_error);
 }
 
 TEST_CASE("plugin module: a template's check runs in the module") {
