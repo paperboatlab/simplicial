@@ -57,8 +57,9 @@ export function RunSettingsDialog({
 }) {
   const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));
   const [refused, setRefused] = useState(false); // the length typed is none
-  // With Target at its head the dialog starts there: its first key is in its foot, and focus there scrolled Target away.
-  const [first] = useState(() => (targets.length || value.on ? 'button[aria-label="Runs on"]' : undefined));
+  // The dialog opens at its head, on Target's first key or else the ×: left to itself the focus goes to a key in the
+  // foot, and a short window scrolls down to it.
+  const [first] = useState(() => (targets.length || value.on ? 'button[aria-label="Runs on"]' : ".dialog-head button"));
   // with a board as the target the flow runs there: real time, fixed steps
   const onBoard = !!value.on;
   const board = targetOf(targets, value.on);

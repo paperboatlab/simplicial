@@ -92,6 +92,9 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/station_manager/package.cpp
   src/remote.cpp
   src/board_build.cpp
+  ../boards/src/board_link.cpp
+  ../boards/src/serial_port.cpp
+  ../boards/src/find_boards.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/station_js.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/simplicial_math_h.cpp
 )
@@ -100,7 +103,9 @@ add_library(paperboat::core ALIAS paperboat_core)
 target_sources(paperboat_toolkit_host PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/${PAPERBOAT_PROCESS_SOURCE})
 target_include_directories(paperboat_toolkit_host PRIVATE include)
 
-target_include_directories(paperboat_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+# boards/: the computer's end of a board's line, which becomes a library of its own that core doesn't link
+target_include_directories(paperboat_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../boards/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 # A run record says which paperboat wrote it (#277); the tools use the same project version.
 target_compile_definitions(paperboat_core PRIVATE PAPERBOAT_VERSION="${PAPERBOAT_VERSION}")
 set_target_properties(paperboat_core PROPERTIES EXPORT_NAME core)
@@ -110,5 +115,7 @@ target_link_libraries(paperboat_core
           paperboat_shares paperboat_warnings)
 if(WIN32)
   target_link_libraries(paperboat_core PRIVATE ws2_32 iphlpapi)  # port checks in station_manager
+elseif(APPLE)
+  target_link_libraries(paperboat_core PRIVATE "-framework CoreFoundation" "-framework IOKit")  # find_boards
 endif()
 
