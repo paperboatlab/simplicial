@@ -170,7 +170,7 @@ import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
 import { targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
-import { programKey, runsAlone, wellOf } from "./targetRun.ts";
+import { programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
 import type { TargetControls } from "./TargetWell.tsx";
 import { useLeft } from "./useLeft.ts";
 import { solverOf } from "./runSettings.ts";
@@ -416,7 +416,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const running = !!going;
   // the board the flow is for, if its station lists it; a program on its way there is under way as a run is
   const board = targetOf(state.targets, runSettings.on);
-  const boardState = board && state.target?.on === board.id ? state.target : null;
+  const target = GUEST ? withoutCommand(state.target) : state.target;
+  const boardState = board && target?.on === board.id ? target : null;
   const well = board && wellOf(board, boardState, GUEST);
   const underway = running || !!well?.busy;
   // why the station can't be restarted now, in the Run menu, Ctrl K, Toolkits… and on a changed toolkit's notice: a
@@ -2870,7 +2871,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             name={state.engine || undefined}
             integrated={state.run?.integrated}
             targets={state.targets}
-            target={state.target}
+            target={target}
             flowName={file ? stem(file.path) : undefined}
             copy={notes.copy}
           />

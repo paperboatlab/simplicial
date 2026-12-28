@@ -280,12 +280,14 @@ esac
     });
     const a = await context.newPage();
     const asked: string[] = [];
+    let stands = (_more: object) => {};
     await a.routeWebSocket("**/ws/station/*", (socket) => {
       socket.onMessage((data) => {
         const message = JSON.parse(String(data)) as ClientMsg;
         asked.push(message.type);
-        if (message.type === "target.watch")
-          socket.send(JSON.stringify({ type: "target.state", on: message.on, ...PLUGGED }));
+        if (message.type !== "target.watch") return;
+        stands = (more) => socket.send(JSON.stringify({ type: "target.state", on: message.on, ...PLUGGED, ...more }));
+        stands({});
       });
       for (const message of [
         {
@@ -325,6 +327,19 @@ esac
       asked.filter((type) => /^(target\.(run|upload|end|set))$/.test(type)),
       [],
     );
+
+    // the host's computer stands in the way: the guest reads why, and gets no command to type on their own
+    const text = "Your account may not use /dev/ttyACM0";
+    stands({ refused: { why: "rights", text, command: "sudo true" } });
+    await says(a).getByText("No access").waitFor();
+    const banner = a.locator(".pb-banner").filter({ hasText: text });
+    await banner.waitFor();
+    assert.equal(await banner.locator("code").count(), 0);
+    assert.equal(await banner.getByRole("button", { name: "Copy" }).count(), 0);
+    await a.locator(".menubar .menu-title").filter({ hasText: /^Run$/ }).click();
+    await a.locator(".menu .menu-item").filter({ hasText: "Run settings" }).click();
+    await a.locator(".run-settings").getByText(text).waitFor();
+    assert.equal(await a.locator(".run-settings code.board-command").count(), 0);
     await context.close();
   } finally {
     await chrome?.close();

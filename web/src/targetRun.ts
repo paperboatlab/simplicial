@@ -32,6 +32,14 @@ export const clockTime = (seconds: number) =>
 export const inTheWay = (state: TargetState | null) =>
   state?.state === "ready" && (state.refused?.why === "rights" || state.refused?.why === "busy") ? state.refused : null;
 
+/** A board's state as a guest of a shared hub is shown it. They aren't at the board's computer, so they aren't offered
+ *  the command that clears the way there. */
+export function withoutCommand(state: TargetState | null): TargetState | null {
+  if (!state?.refused?.command) return state;
+  const { command: _command, ...refused } = state.refused;
+  return { ...state, refused };
+}
+
 /** How the board's well stands. `state`: what the station last said of this board, null until it has. A guest of a
  *  shared hub sees it, and can't use it. */
 export function wellOf(def: TargetDef, state: TargetState | null, guest: boolean): Well {
