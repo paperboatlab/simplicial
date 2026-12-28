@@ -24,7 +24,8 @@ import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
 import { useBinding, useRound } from "./Binding.tsx";
 import { hasOwnParams, raggedRow, toForm } from "./forms.ts";
-import { ConnectorsContext, Latest, Lock, OnBlocks, RunStates, SavedAt, Tune, Vars } from "./flowContexts.ts";
+import { ConnectorsContext, Latest, Lock, OnBlocks, Pins, RunStates, SavedAt, Tune, Vars } from "./flowContexts.ts";
+import { pinNote } from "./pins.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isNote, Note } from "./Note.tsx";
@@ -66,6 +67,7 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
   const on = useContext(OnBlocks).has(id);
   const live = latest ? latest.value : on;
   const tuning = useContext(Tune);
+  const pins = useContext(Pins);
   const [noteOpen, setNoteOpen] = useState(false);
   // Ports that follow a param come and go, and all of them move as the block turns or unfolds: they are measured again.
   const portKey = [...def.inputs, ...def.outputs].map((p) => p.id).join(",");
@@ -175,6 +177,12 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
       <Fragment key={p.id}>
         <Row
           def={p}
+          {...(p.type === "enum" && p.pins
+            ? {
+                choice: (pin: string) =>
+                  pinNote(pin, { block: id, setting: p.id, list: p.pins! }, pins.held, pins.types, pins.board),
+              }
+            : {})}
           label={kind ? "type" : undefined}
           value={params[p.id]}
           disabled={missing || !!lock}

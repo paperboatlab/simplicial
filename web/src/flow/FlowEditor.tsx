@@ -71,6 +71,7 @@ import type { BlockAct } from "../menus.ts";
 import { SelectionDialog } from "./SelectionDialog.tsx";
 import { isPid } from "./tune.ts";
 import { usePortDirections } from "./usePortDirections.ts";
+import { freePins } from "./pins.ts";
 import { faded, isStandIn, onlySimulated } from "./standIns.ts";
 import { isGhost, newPortType, wireRules } from "./wireRules.ts";
 
@@ -359,7 +360,9 @@ export function FlowEditor({
   const place = (def: BlockDef, screen: { x: number; y: number }, params?: Record<string, ParamValue>) => {
     if (lock) return;
     const at = screenToFlowPosition(screen);
-    setNodes((ns) => withBlock(ns, def, { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 }, level, live, params)[0]);
+    const spot = { x: at.x - BLOCK_SIZE.w / 2, y: at.y - 16 };
+    // a block for a pin comes on one nothing else has
+    setNodes((ns) => withBlock(ns, def, spot, level, live, { ...freePins(def, ns, board), ...params })[0]);
   };
   controls.current = {
     copy: () => void copySelected(false),
