@@ -11,6 +11,7 @@ test("browser shortcuts use Command on macOS and Control on other systems", () =
   });
   assert.equal(shortcut("r", "darwin"), "Meta+r");
   assert.equal(platformModifiers(3, "darwin"), 5, "keep Alt while converting Control to Meta");
+  assert.equal(platformModifiers(2, "darwin", "`"), 2, "the Console's key stays Control: ⌘ ` is the system's");
 
   assert.deepEqual(shortcutModifier("linux"), {
     key: "Control",

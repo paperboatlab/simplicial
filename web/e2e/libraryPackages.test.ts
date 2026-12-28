@@ -6,6 +6,7 @@ import { test } from "node:test";
 import type { BlockDef, ServerMsg } from "../src/protocol.ts";
 import { missing } from "./harness.ts";
 import { pairFlow, taken, windows } from "./liveFixture.ts";
+import { shortcut } from "./shortcuts.ts";
 
 const GROUP = "greenhouse-kit";
 const row = (id: string, label: string, more: object) => ({
@@ -71,7 +72,7 @@ test("a package's blocks: its label as their heading, found by its name and its 
   await library.waitFor({ state: "detached" });
 
   // quick add at the pointer, and Ctrl K
-  for (const open of ["/", "Control+k"]) {
+  for (const open of ["/", shortcut("k")]) {
     const canvas = a.locator(".pg-flow .react-flow__pane");
     await canvas.hover({ position: { x: 300, y: 300 } });
     await a.keyboard.press(open);
