@@ -113,14 +113,26 @@ int run_cmd(const std::vector<std::string>& args, const fs::path& cwd, const Too
   return core::ProcessRunner::run_stream(args, cwd, {{"GIT_TERMINAL_PROMPT", "0"}}, line, {}, /*background=*/true);
 }
 
+// A toolkit's name as C++ and a shell take it: its `-` as `_` (the namespace and register_<name> of its plugin, the
+// words in an environment variable's name).
+static std::string word_name(std::string_view name) {
+  std::string word(name);
+  std::ranges::replace(word, '-', '_');
+  return word;
+}
+
+static std::string env_name(std::string_view name) {
+  std::string upper = word_name(name);
+  std::ranges::transform(upper, upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+  return upper;
+}
+
 // An explicit `source` wins. Otherwise the per-toolkit env override, then the general override,
 // then the manifest's suggested repo. The last is only a convenience for an explicit install;
 // check/launch never call this.
 std::string resolve_repo_url(const ToolkitEntry& entry, std::string_view source) {
   if (!source.empty()) return std::string(source);
-  std::string upper = entry.name;
-  std::ranges::transform(upper, upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-  const std::string env_key = "PAPERBOAT_TOOLKIT_REPO_" + upper;
+  const std::string env_key = "PAPERBOAT_TOOLKIT_REPO_" + env_name(entry.name);
   if (const char* v = std::getenv(env_key.c_str()); v && *v) return v;
   if (const char* v = std::getenv("PAPERBOAT_TOOLKIT_REPO"); v && *v) return v;
   return entry.repo;
@@ -579,9 +591,9 @@ static std::vector<fs::path> paperboat_clis() {
   return out;
 }
 
-// A toolkit's name is a package name, as paperboat's CLI checks it: it becomes a folder (toolkit_dir), so never `..`.
+// A toolkit's name is a package name (`-`), or one of your own (`_` too): it becomes a folder (toolkit_dir), so never `..`.
 static bool valid_toolkit_name(std::string_view n) {
-  static const std::regex re(R"([a-z0-9][a-z0-9-]{0,63})");
+  static const std::regex re(R"([a-z0-9][a-z0-9_-]{0,63})");
   return std::regex_match(n.begin(), n.end(), re);
 }
 
@@ -1000,8 +1012,8 @@ static std::optional<ToolkitEntry> folder_entry(std::string_view name, const fs:
   const std::string named = manifest["name"].value_or(std::string{});
   if (named.empty()) return refuse("has no name");
   if (named != name) return refuse("names it \"" + named + "\": install it under that name");
-  static const std::regex identifier(R"([a-z][a-z0-9_]{0,63})");  // it names the toolkit's C++ namespace
-  if (!std::regex_match(named, identifier)) return refuse("needs a name of a-z, 0-9 and _, a letter first");
+  static const std::regex identifier(R"([a-z][a-z0-9_-]{0,63})");  // as word_name, the toolkit's C++ namespace
+  if (!std::regex_match(named, identifier)) return refuse("needs a name of a-z, 0-9, - and _, a letter first");
   const auto packages = builtins().packages();
   if (std::ranges::find(packages, named) != packages.end())
     return refuse("takes the name of a package built into Simplicial: give yours another");
@@ -1402,10 +1414,8 @@ ToolkitResult install_files(const ToolkitEntry& entry, std::string_view requeste
   // The source is explicit (--repo/--path), an env override, or the manifest's suggestion.
   const std::string source_text = resolve_repo_url(entry, source);
   if (source_text.empty()) {
-    std::string upper = entry.name;
-    std::ranges::transform(upper, upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     return {false, "no source for toolkit \"" + entry.name +
-                       "\": pass --repo <url> or --path <dir>, or set PAPERBOAT_TOOLKIT_REPO_" + upper};
+                       "\": pass --repo <url> or --path <dir>, or set PAPERBOAT_TOOLKIT_REPO_" + env_name(entry.name)};
   }
   const fs::path source_path(source_text);
   const bool local = fs::is_directory(source_path);
@@ -1713,9 +1723,10 @@ ToolkitResult build_plugin(const ToolkitEntry& entry, const std::vector<ToolkitE
        << " PROPERTIES IMPORTED_LOCATION \\\"$<TARGET_FILE:" << plugin << ">\\\"\n"
        << "    INTERFACE_INCLUDE_DIRECTORIES \\\"" << (dir / "include").generic_string() << ";${_incs}\\\"\n"
        << "    INTERFACE_LINK_LIBRARIES \\\"paperboat::toolkit" << reqs << ";${_libs}\\\")\nendif()\n\")\n";
+    const std::string word = word_name(entry.name);
     std::ofstream(project / "plugin.cpp")
         << "#include <paperboat/toolkit/plugin.hpp>\n#include <paperboat/toolkit/" << entry.name
-        << ".hpp>\nPAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::" << entry.name << "::register_" << entry.name << ")\n";
+        << ".hpp>\nPAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::" << word << "::register_" << word << ")\n";
   }
   const fs::path bld = project / "build";
   const std::string cmake = platform::cmake_command(bld);

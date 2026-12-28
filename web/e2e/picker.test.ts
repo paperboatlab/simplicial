@@ -10,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import {
   connect,
+  endsWithUs,
   ENGINE,
   missing,
   ROOT,
@@ -128,10 +129,12 @@ async function start(t: string, o: { daemon?: boolean | "broken" | "none"; examp
       o.daemon === "broken"
         ? { PAPERBOAT_BACKENDS: "podman", PATH: `${stub}${path.delimiter}${process.env.PATH}` }
         : {};
-    daemon = spawn(PAPERBOATD, ["--socket", path.join(run, "control.sock"), "--state", path.join(run, "state")], {
-      env: { ...process.env, ...broken, PAPERBOAT_RUNTIME_DIR: run },
-      stdio: "ignore",
-    });
+    daemon = endsWithUs(
+      spawn(PAPERBOATD, ["--socket", path.join(run, "control.sock"), "--state", path.join(run, "state")], {
+        env: { ...process.env, ...broken, PAPERBOAT_RUNTIME_DIR: run },
+        stdio: "ignore",
+      }),
+    );
     try {
       await waitFor("our paperboatd's socket", () => fs.existsSync(path.join(run, "control.sock")), 20_000);
     } catch (e) {

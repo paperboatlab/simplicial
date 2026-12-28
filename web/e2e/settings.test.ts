@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { ENGINE, PAGE, port } from "./harness.ts";
+import { ENGINE, endsWithUs, PAGE, port } from "./harness.ts";
 
 const missing = !fs.existsSync(ENGINE)
   ? "no engine build (cmake --build engine/build)"
@@ -39,11 +39,13 @@ test("settings: the file as it is, a patch through the CLI, held until it change
   const web = await port(),
     base = `http://127.0.0.1:${web}`;
   const env = { ...process.env, PAPERBOAT_HOME: home, PAPERBOAT_BIN: cli, PAPERBOAT_NO_SCRATCHPAD: "1" };
-  const server = spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
-    cwd: folder,
-    env,
-    stdio: "ignore",
-  });
+  const server = endsWithUs(
+    spawn(ENGINE, ["web", "start", "--port", String(web), "--host", "127.0.0.1", "--folder", folder], {
+      cwd: folder,
+      env,
+      stdio: "ignore",
+    }),
+  );
   try {
     for (let i = 0; i < 100; i++) {
       if (

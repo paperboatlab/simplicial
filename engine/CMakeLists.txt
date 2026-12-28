@@ -370,8 +370,9 @@ foreach(manifest IN LISTS optional_toolkit_manifests)
     # hosts load at runtime (toolkit/plugin.hpp) instead of linking the toolkit in.
     if(PAPERBOAT_SHARED_LIBS AND TARGET paperboat_toolkit_${toolkit_name} AND NOT TARGET paperboat_plugin_${toolkit_name})
       set(plugin_cpp "${CMAKE_CURRENT_BINARY_DIR}/toolkit/${toolkit_name}/plugin.cpp")
+      string(REPLACE "-" "_" word "${toolkit_name}")  # as C++ takes the name
       file(WRITE "${plugin_cpp}" "#include <paperboat/toolkit/plugin.hpp>\n#include <paperboat/toolkit/${toolkit_name}.hpp>\n"
-                                 "PAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::${toolkit_name}::register_${toolkit_name})\n")
+                                 "PAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::${word}::register_${word})\n")
       add_library(paperboat_plugin_${toolkit_name} SHARED "${plugin_cpp}")
       target_link_libraries(paperboat_plugin_${toolkit_name} PRIVATE paperboat_toolkit_${toolkit_name})
       set_target_properties(paperboat_plugin_${toolkit_name} PROPERTIES
