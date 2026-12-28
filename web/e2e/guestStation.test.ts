@@ -16,6 +16,7 @@ import {
   tempDir,
   testEnv,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 import { shortcut } from "./shortcuts.ts";
 
@@ -24,7 +25,7 @@ test("in a shared hub the host's station commands are greyed with why", { skip: 
     folder = path.join(tmp, "hub"),
     cli = path.join(tmp, "paperboat");
   fs.mkdirSync(folder, { recursive: true });
-  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  const hubs = JSON.stringify(makeHubs([{ id: "one", name: "Shared hub", path: folder }]));
   fs.writeFileSync(
     cli,
     `#!/bin/sh
@@ -164,7 +165,7 @@ for (const [where, at, command] of [
       path.join(folder, at, "swing.psf"),
       `${JSON.stringify({ paperboat: 1, station: { name: "furuta", path: "." }, flow: { nodes: [], edges: [] } })}\n`,
     );
-    const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+    const hubs = JSON.stringify(makeHubs([{ id: "one", name: "Shared hub", path: folder }]));
     fs.writeFileSync(
       cli,
       `#!/bin/sh
@@ -248,7 +249,7 @@ test("in a shared hub a package the share can't run says who can", { skip: missi
     folder = path.join(tmp, "hub"),
     cli = path.join(tmp, "paperboat");
   fs.mkdirSync(folder, { recursive: true });
-  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  const hubs = JSON.stringify(makeHubs([{ id: "one", name: "Shared hub", path: folder }]));
   fs.writeFileSync(
     cli,
     `#!/bin/sh

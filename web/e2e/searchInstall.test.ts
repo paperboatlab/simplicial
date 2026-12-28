@@ -21,6 +21,7 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 import { skipScratch, TOOLKITS } from "./solverStation.ts";
 
@@ -261,6 +262,7 @@ for (const access of ["edit", "look"] as const)
       PAPERBOAT_GATEWAY_TOKEN: token,
       ...(access === "look" ? { PAPERBOAT_EXAMPLE: "lab/one" } : {}),
     });
+    makeHubs([{ id: "one", name: "Shared hub", path: s.folder }]);
     const kids = [spawnServer(web, s.folder, env)];
     let chrome: Awaited<ReturnType<typeof chromium.launch>> | undefined;
     try {
