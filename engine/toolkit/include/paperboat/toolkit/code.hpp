@@ -7,6 +7,9 @@
 //
 //     t.code = [](Code& c) { c.out("y", c.value("k") + " * " + c.in("u")); };
 //
+// A block with a sample time of its own is written as any other: the program runs what it writes with out() and after()
+// at its hits only, and holds its outputs between them. Its step is then that sample time, not DT.
+//
 // What a flow file says never goes into the program as it is (a file may come from someone else, and the program is
 // built on the reader's computer). A block writes its own C++ and what Code gives it, never the text of a setting: a
 // number goes in through value() or literal(), a choice as the block's own C++ for each choice it declares.

@@ -1,9 +1,12 @@
 #include "paperboat/core/codegen.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <stop_token>
@@ -113,6 +116,7 @@ std::string comment_text(std::string_view text) {
 // What the blocks write, in the program's parts.
 struct Parts {
   std::vector<std::string> values, objects, lines, after, setup;
+  std::vector<std::string> counters;  // of the blocks' own sample times: a line each at a step's start
   std::vector<std::pair<std::string, std::string>> settings;  // VALUES[i]: (node, setting)
   std::vector<std::string> value_names;
   std::size_t states = 0;                    // how many numbers the program's solver integrates
@@ -125,6 +129,7 @@ struct Place {
   bool held = false;     // the run works it out at each step and holds it while the solver asks inside one
   std::string solver;    // for a block whose states move by themselves (by_samples): the solver, else empty
   std::size_t parts = 1;  // of the step, for that solver
+  std::string hit;        // for a block with a sample time of its own: true at the steps it is run at, else empty
 };
 
 // A run's graph, with each output's name and what feeds each input.
@@ -227,11 +232,15 @@ class BlockCode final : public toolkit::Code {
     const std::string& name = flow_.names.at({node_.id, std::string(port)});
     std::string value = expression;
     given_.emplace(port);
-    if (place_.held && integrates_) {
+    if (!place_.hit.empty() || (place_.held && integrates_)) {
+      std::string when = place_.hit;
+      if (integrates_) {
+        when = when.empty() ? "sample" : "sample && " + when;
+        parts_.reads_sample = true;
+      }
       value = names_.take(name + "_held");
-      parts_.objects.push_back("static float " + value + ";");
-      parts_.lines.push_back("  if (sample) " + value + " = " + expression + ";");
-      parts_.reads_sample = true;
+      parts_.objects.push_back("static float " + value + starts(port) + ";");
+      parts_.lines.push_back("  if (" + when + ") " + value + " = " + expression + ";");
     }
     parts_.lines.push_back("  const float " + name + " = " + value + ";" + comment());
   }
@@ -254,7 +263,9 @@ class BlockCode final : public toolkit::Code {
     return "simplicial::" + place_.solver + "(" + arguments + ", DT" +
            (place_.parts > 1 ? ", " + toolkit::integer_text(place_.parts) : "") + ")";
   }
-  void after(const std::string& line) override { parts_.after.push_back("  " + line); }
+  void after(const std::string& line) override {
+    parts_.after.push_back(place_.hit.empty() ? "  " + line : "  if (" + place_.hit + ") {\n    " + line + "\n  }");
+  }
   void setup(const std::string& line) override { parts_.setup.push_back("  " + line); }
   std::string step_time() override {
     parts_.reads_seconds = true;
@@ -273,6 +284,15 @@ class BlockCode final : public toolkit::Code {
 
  private:
   std::string base() const { return names_.of(node_.id); }
+  // " = <number>" for a held output that shows something before the block's first hit, as Run::give_initial has it
+  std::string starts(std::string_view port) const {
+    const bool from_start =
+        !node_.def.feedthrough ||
+        std::ranges::find(node_.def.params, "initial", &toolkit::ParamDef::id) != node_.def.params.end();
+    if (place_.hit.empty() || node_.rate_offset <= 0 || !from_start) return {};
+    const double first = toolkit::get_or(node_.block->outputs(), port);
+    return first == 0 ? std::string() : " = " + toolkit::literal(first);
+  }
   // "  // <the block's name>" where the program's name for it isn't its own with _ for the punctuation
   std::string comment() const {
     const auto port = node_.def.outputs.empty() ? std::string() : node_.def.outputs.front().id;
@@ -303,6 +323,41 @@ class BlockCode final : public toolkit::Code {
 };
 
 bool is_program_block(const Node& n) { return !Flow::out_of_run(n) && !Flow::passes(n); }
+
+// How many steps of `dt` s `t` s is, when it is a whole number of them, within the times' rounding as the run's hits.
+std::optional<std::uint32_t> steps_in(double t, double dt) {
+  const double k = t / dt, n = std::round(k);
+  if (std::abs(k - n) < 1e-9 * std::max(1.0, k) && n <= 4e9) return static_cast<std::uint32_t>(n);
+  return std::nullopt;
+}
+
+// The clock step nearest `dt` that the sample times and offsets of the flow's blocks are all whole numbers of, among
+// those a person can type: 0 when there is none.
+double nearest_step(const Graph& g, double dt) {
+  std::vector<double> times;
+  std::int64_t common = 0;  // ns, what all of them are whole numbers of
+  for (const auto& [id, n] : g.nodes) {
+    if (!is_program_block(n) || !n.block || n.rate_period <= 0) continue;
+    for (const double t : {n.rate_period, n.rate_offset}) {
+      if (t > 1e9) return 0;
+      times.push_back(t);
+      common = std::gcd(common, static_cast<std::int64_t>(std::llround(t * 1e9)));
+    }
+  }
+  if (common <= 0) return 0;
+  const double near = std::max(1.0, std::round(static_cast<double>(common) / 1e9 / dt));
+  double best = 0;
+  for (const double by : {1.0, -1.0})  // the parts of `common` near dt and shorter, then the longer ones
+    for (int tried = 0; tried < 10000 && near + by * tried >= 1; ++tried) {
+      // as the sentence says it: one whose six digits don't hold it is no step a person can type
+      const double step =
+          std::strtod(toolkit::number_text(static_cast<double>(common) / ((near + by * tried) * 1e9)).c_str(), nullptr);
+      if (!std::ranges::all_of(times, [&](double t) { return steps_in(t, step).has_value(); })) continue;
+      if (best == 0 || std::abs(step - dt) < std::abs(best - dt)) best = step;
+      break;
+    }
+  return best;
+}
 
 // The outputs that are a list of one number: State space's, and what a block that works element by element makes of
 // one (the run makes it lanes of a length it only knows as it runs).
@@ -425,13 +480,24 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
         refuse("takes " + from->first + "'s " + from->second + ", a list, which a program can't yet");
     }
     if (n.lanes && !takes_list) refuse("takes a vector, which a program can't yet");
-    if (n.rate_period > 0 && (n.rate_period != settings.dt || n.rate_offset != 0))
-      refuse("has a sample time of its own: a program has one, the clock step");
     if (!n.block) {
+      if (n.rate_period > 0 && (n.rate_period != settings.dt || n.rate_offset != 0))
+        refuse("has a sample time of its own: a program has one, the clock step");
       monitors.push_back(&n);  // what a Scope shows stays on the computer; its input goes out to it
       continue;
     }
     if (!n.entry->from || !n.entry->from->code) refuse(n.def.label + " can't run on a board");
+    if (n.rate_period > 0) {  // the program counts its steps (simplicial::Every), so it is a whole number of them
+      const auto every = steps_in(n.rate_period, settings.dt), first = steps_in(n.rate_offset, settings.dt);
+      if (!every || *every == 0 || !first) {
+        const bool period = !every || *every == 0;
+        const double step = nearest_step(g, settings.dt);
+        refuse(std::string("has a sample ") + (period ? "time" : "offset") + " of " +
+               toolkit::number_text(period ? n.rate_period : n.rate_offset, 12) + " s, which is no whole number of " +
+               toolkit::number_text(settings.dt, 12) + " s steps" +
+               (step > 0 ? ": a step of " + toolkit::number_text(step) + " s would do" : std::string()));
+      }
+    }
     // "any" is what an If or a Variable gives: a number, as all a block with code gives, or the block refuses
     if (std::ranges::any_of(n.def.outputs, [&](const toolkit::PortDef& p) {
           const bool number = p.type == "signal" || p.type == "any" || listed.contains({id, p.id});
@@ -452,11 +518,29 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
 
   Parts parts;
   std::set<PortRef> given;
+  std::map<std::pair<std::uint32_t, std::uint32_t>, std::string> counters;  // (every, first) → its name
   for (const Node* n : blocks) {
     const bool moves_itself = own.contains(n->id);
+    std::string hit;
+    if (n->rate_period > 0) {
+      const std::uint32_t every = *steps_in(n->rate_period, settings.dt);
+      const std::uint32_t first = *steps_in(n->rate_offset, settings.dt);
+      if (every > 1 || first > 0) {  // else it is run at every step, as one with no sample time of its own
+        auto& counter = counters[{every, first}];
+        if (counter.empty()) {
+          counter = names.take("every_" + toolkit::integer_text(every) +
+                               (first > 0 ? "_from_" + toolkit::integer_text(first) : std::string()));
+          parts.objects.push_back("static simplicial::Every " + counter + "(" + toolkit::integer_text(every) + ", " +
+                                  toolkit::integer_text(first) + ");");
+          parts.counters.push_back("  " + counter + ".step();");
+        }
+        hit = counter + ".now";
+      }
+    }
     const Place place{.held = n->on_clock || n->rate_period > 0 || moves_itself,
                       .solver = moves_itself ? solver : std::string(),
-                      .parts = static_cast<std::size_t>(std::max<int>(settings.solver_options.sub_steps, 1))};
+                      .parts = static_cast<std::size_t>(std::max<int>(settings.solver_options.sub_steps, 1)),
+                      .hit = hit};
     try {
       BlockCode code(*n, flow, names, parts, by_name, integrated > 0, place);
       n->entry->from->code(code);
@@ -530,11 +614,12 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
       steps += std::string("  if (again) blocks(seconds") + (parts.reads_time ? ", time" : "") + ", x, dx, false);\n";
     steps += "}\n\n";
     const auto parts_of_step = settings.solver_options.sub_steps;
-    steps += "void step(float seconds) {\n  simplicial::" + solver + "<" + toolkit::integer_text(integrated) +
-             ">(blocks, seconds, DT, state" + (parts_of_step > 1 ? ", " + toolkit::integer_text(parts_of_step) : "") +
-             ");\n}\n\n";
+    steps += "void step(float seconds) {\n" + joined(parts.counters) + "  simplicial::" + solver + "<" +
+             toolkit::integer_text(integrated) + ">(blocks, seconds, DT, state" +
+             (parts_of_step > 1 ? ", " + toolkit::integer_text(parts_of_step) : "") + ");\n}\n\n";
   } else {
-    steps += "void step(" + seconds + ") {\n" + joined(parts.lines) + joined(parts.after) + "}\n\n";
+    steps +=
+        "void step(" + seconds + ") {\n" + joined(parts.counters) + joined(parts.lines) + joined(parts.after) + "}\n\n";
   }
 
   const auto list = [](const char* array, std::size_t n) {
