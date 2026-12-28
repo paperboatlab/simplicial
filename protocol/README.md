@@ -167,6 +167,11 @@ A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `na
   // one port per element; else the first output is a number, a vector with those components, or a
   // matrix. From series' "columns".
   "series_from": "columns",
+  // optional: the id of a matrix param with a row for each number of the first output (State
+  // space's "C"). With one row the output is as the block declares it; with several it is a list of
+  // numbers. A value that reads a variable leaves the port as declared in the UI, which has no
+  // values there; the engine has them and takes the port from the value.
+  "rows_from": "C",
   // optional: the block works element by element (Gain, Sum, Integrator, PID…). Its signal
   // ports carry "broadcast": true and also join a vector port. With a vector in, the station
   // runs it once per element and its outputs are vectors of that length; with numbers, as

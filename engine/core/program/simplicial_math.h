@@ -173,6 +173,21 @@ class Relay {
   bool on_;
 };
 
+// A block with a sample time of its own, a whole number of steps: step() once a step, and `now` is true at the steps
+// the block is run at, the step `first` and every `every` steps after it.
+class Every {
+ public:
+  bool now;
+  Every(uint32_t every, uint32_t first) : now(false), every_(every), left_(first) {}
+  void step() {
+    now = left_ == 0;
+    left_ = now ? every_ - 1 : left_ - 1;
+  }
+
+ private:
+  uint32_t every_, left_;
+};
+
 // The blocks of a program that integrates: x is what they keep, dx gets how fast it moves. `sample` is true once a
 // step, where it starts, and false where the solver asks in between; `seconds` is the step's time all through it.
 typedef void (*Blocks)(float seconds, float* x, float* dx, bool sample);

@@ -327,13 +327,46 @@ inline void linear_code(Code& c, const std::vector<double>& A, const std::vector
   }
 }
 
-// An Lti in s in the program, as Lti works it out.
+// The lines that move a z block's states, as one after(): once a step where the solver asks in between, and in braces
+// where they are several there, or `scoped` says they declare something.
+inline void after_moves(Code& c, const std::vector<std::string>& lines, bool scoped) {
+  if (lines.empty()) return;
+  const std::string when = c.sampling();
+  const bool braces = scoped || (!when.empty() && lines.size() > 1);
+  std::string moves;
+  for (const auto& line : lines) moves += (moves.empty() ? "" : braces ? "\n    " : "\n  ") + line;
+  if (braces) moves = "{\n    " + moves + "\n  }";
+  c.after(when.empty() ? moves : "if (" + when + ") " + moves);
+}
+
+// An Lti in z in the program, as step_discrete works it out: y = b0 u + s0, then s_i = b_{i+1} u + s_{i+1} - a_{i+1} y.
+// A coefficient of 0 is no term, 1 is no multiplication, and a last state that both its coefficients leave at 0 is none.
+inline void z_code(Code& c, const ProperTransfer& tf) {
+  std::size_t n = tf.order;
+  while (n > 0 && tf.num[n] == 0 && tf.den[n] == 0) --n;
+  std::vector<std::string> s;
+  for (std::size_t i = 0; i < n; ++i) s.push_back(c.object("float", "0.0f"));
+  const std::string u = c.in("u");
+  std::string y;
+  add_term(y, tf.num[0], u);
+  if (n > 0) add_term(y, 1, s[0]);
+  const std::string given = c.out("y", y.empty() ? "0.0f" : y);
+  std::vector<std::string> moves;
+  for (std::size_t i = 0; i < n; ++i) {
+    std::string next;
+    add_term(next, tf.num[i + 1], u);
+    if (i + 1 < n) add_term(next, 1, s[i + 1]);
+    add_term(next, -tf.den[i + 1], given);
+    moves.push_back(s[i] + " = " + next + ";");
+  }
+  after_moves(c, moves, false);
+}
+
+// An Lti in the program, as Lti works it out.
 inline void lti_code(Code& c, const Design& d) {
-  if (d.domain != "s") throw std::invalid_argument("works in z, which a program can't yet");
+  if (d.domain == "z") return z_code(c, proper_transfer(d.num, d.den));
   const LinearModel m = *Lti(d).linearize({});
   const std::size_t n = m.states;
-  // behind a list the run steps it on its own, its input held, which is not what the program's solver would do
-  if (c.states() != n) throw std::invalid_argument("follows a list, which a program can't yet");
   // with no state the run holds it between its samples, which only a program without a solver does by itself
   if (n == 0 && !c.sampling().empty()) throw std::invalid_argument("has no state: use a Gain");
   std::vector<std::string> x;

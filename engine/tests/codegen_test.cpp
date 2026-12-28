@@ -28,6 +28,7 @@
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
 using core::json;
+using Catch::Matchers::ContainsSubstring;
 using flow_run::node;
 using flow_run::wire;
 
@@ -48,7 +49,18 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"f", "pow(abs(a), 1.5) + mod(a, 0.7) + pi * e - round(a * 3) + (a == 0) + (b != 0)"}},
       {{"f", "sin(2 * pi * t) + 0.5 * t"}},
       {{"f", "a * cos(b) + max(t, 1)"}}}},
-    {"transfer_fn", {{{"num", "2"}, {"den", "1 0.8 4"}}, {{"num", "1 2"}, {"den", "1 3"}}, {{"den", "0.2 1"}}}},
+    // in z: with and without a direct term, a last state both coefficients leave at 0, no state at all, and sample
+    // times of their own
+    {"transfer_fn",
+     {{{"num", "2"}, {"den", "1 0.8 4"}},
+      {{"num", "1 2"}, {"den", "1 3"}},
+      {{"den", "0.2 1"}},
+      {{"domain", "z"}, {"num", "0.1"}, {"den", "1 -0.9"}},
+      {{"domain", "z"}, {"num", "0.02 0.04 0.02"}, {"den", "1 -1.56 0.64"}},
+      {{"domain", "z"}, {"num", "0.5 0.2 0.1 0"}, {"den", "1 -0.3 0.02 0"}},
+      {{"domain", "z"}, {"num", "3"}, {"den", "1"}},
+      {{"domain", "z"}, {"num", "0.2"}, {"den", "1 -0.8"}, {"sample_time", 0.05}},
+      {{"domain", "z"}, {"num", "0.3 0.1"}, {"den", "1 -0.6"}, {"sample_time", 0.03}}}},
     {"pid",
      {{{"kp", 2}, {"ki", 3}},
       {{"kp", 2}, {"ki", 3}, {"kd", 0.1}, {"n", 20}},
@@ -58,7 +70,9 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"kp", 4}, {"ki", 8}, {"u_min", -0.5}, {"u_max", 0.5}, {"anti_windup", "none"}},
       {{"ki", 2}, {"kd", 0.1}, {"u_min", -1}, {"u_max", 1}},
       {{"kp", 1}, {"ki", 1}, {"kd", 0.1}, {"n", 20}, {"external_gains", true}}}},
-    {"zpk", {{{"zeros", "-2"}, {"poles", "-1 -3+2j -3-2j"}, {"gain", 4}}}},
+    {"zpk",
+     {{{"zeros", "-2"}, {"poles", "-1 -3+2j -3-2j"}, {"gain", 4}},
+      {{"domain", "z"}, {"zeros", "0.5"}, {"poles", "0.8 0.6+0.2j 0.6-0.2j"}, {"gain", 0.1}}}},
     {"arithmetic", {{{"op", "-"}}, {{"op", "*"}}, {{"op", "/"}}, {{"op", "%"}}, {{"op", "^"}}}},
     {"round", {{{"mode", "floor"}}, {{"mode", "ceil"}}, {{"mode", "truncate"}}}},
     {"min_max", {{{"mode", "max"}}, {{"inputs", 3}}, {{"mode", "max"}, {"inputs", 4}}, {{"inputs", 1}}}},
@@ -88,11 +102,36 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"limit", true}, {"lower", 0.3}, {"upper", -0.2}, {"initial", 2}}}},
     {"state_space",
      {{{"A", "-2"}, {"B", "3"}, {"C", "1.5"}, {"D", "0.5"}, {"x0", "0.2"}},
-      {{"A", "0 1; -4 -1.2"}, {"B", "0; 4"}, {"C", "1 0"}, {"x0", "0.5; -1"}}}},
+      {{"A", "0 1; -4 -1.2"}, {"B", "0; 4"}, {"C", "1 0"}, {"x0", "0.5; -1"}},
+      // in z: one state; states written in place; a row that reads what an earlier one was; a state that stays
+      {{"domain", "z"}, {"A", "0.9"}, {"B", "0.1"}, {"C", "2"}, {"x0", "0.5"}},
+      {{"domain", "z"}, {"A", "1 0.1; 0 1"}, {"B", "0.005; 0.1"}, {"C", "1 0"}, {"D", "0.5"}, {"x0", "0.2; -0.3"}},
+      {{"domain", "z"}, {"A", "0.8 0.3; -0.3 0.8"}, {"B", "0; 0.2"}, {"C", "1 0.5"}, {"x0", "0.5; -0.5"}},
+      {{"domain", "z"}, {"A", "1 0; 0.05 0.5"}, {"B", "0; 0.5"}, {"C", "0 1"}, {"x0", "1; 0"}}}},
     {"derivative", {{{"tau", 0.1}}, {{"tau", 0.03}}}},
-    {"unit_delay", {{{"initial", 2}}, {{"sample_time", 0.01}}}},
+    // sample times of their own: whole numbers of the 10 ms step, and offsets that leave steps before the first hit
+    {"zoh",
+     {{{"sample_time", 0.01}},
+      {{"sample_time", 0.01}, {"sample_offset", 0.02}},
+      {{"sample_time", 0.03}, {"sample_offset", 0.07}}}},
+    {"unit_delay",
+     {{{"initial", 2}},
+      {{"sample_time", 0.01}},
+      {{"sample_time", 0.05}},
+      {{"sample_time", 0.05}, {"sample_offset", 0.02}, {"initial", 2}}}},
+    {"rate_transition",
+     {{{"sample_time", 0.01}},
+      {{"sample_time", 0.05}, {"initial", 2}},
+      {{"sample_time", 0.05}, {"sample_offset", 0.02}, {"initial", -1}},
+      {{"mode", "delay"}, {"sample_time", 0}},
+      {{"mode", "delay"}, {"sample_time", 0.05}, {"initial", 0.5}},
+      {{"mode", "delay"}, {"sample_time", 0.03}, {"sample_offset", 0.07}, {"initial", 2}}}},
     {"discrete_integrator",
      {{{"method", "backward"}},
+      {{"sample_time", 0.05}},
+      {{"method", "backward"}, {"sample_time", 0.2}, {"lower", -0.1}, {"upper", 0.2}},
+      {{"method", "trapezoid"}, {"sample_time", 0.04}, {"sample_offset", 0.03}, {"initial", 0.4}},
+      {{"lower", 0.1}, {"upper", 0.2}, {"sample_time", 0.02}, {"sample_offset", 0.06}},
       {{"method", "trapezoid"}, {"initial", 0.4}},
       {{"lower", -0.1}, {"upper", 0.2}},
       {{"method", "backward"}, {"lower", -0.1}, {"upper", 0.2}, {"initial", 1}}}},
@@ -101,8 +140,7 @@ const std::map<std::string, std::vector<json>> kVariants = {
 };
 
 // What a block type needs to be made at all: in every variant, under the variant's own settings.
-const std::map<std::string, json> kNeeded = {{"variable", {{"name", "level"}}},
-                                             {"zoh", {{"sample_time", 0.01}}}};  // the program's clock step
+const std::map<std::string, json> kNeeded = {{"variable", {{"name", "level"}}}};
 
 const json kVariables = json::array({{{"name", "level"}, {"type", "number"}, {"value", 0.35}},
                                      {{"name", "on"}, {"type", "boolean"}, {"value", true}},
@@ -125,9 +163,12 @@ using Rows = std::vector<std::vector<double>>;
 // The simulation's: what each of the program's signals (a monitor's input) showed at each step. The run keeps its steps
 // whole unless `crossings`: it would end one where a Saturation crosses a limit inside a loop, which no board can, and
 // that difference is tried on its own below. A block with a limit or a switching point is compared like every other.
+// A signal shows nothing before the first hit of a block that gives nothing until then (a Zero-order hold with a
+// sample_offset): the board sends 0, what a block reads there. `between`: a flow of blocks with sample times of their
+// own alone, which the run steps from hit to hit: a signal then shows at the steps between what it showed last.
 Rows simulate(const json& graph, const core::RunSettings& settings, const core::Program& program, const json& variables,
-              bool crossings = false, const tk::Catalog* own = nullptr) {
-  std::map<std::string, std::vector<double>> shown;
+              bool crossings = false, const tk::Catalog* own = nullptr, bool between = false) {
+  std::map<std::string, std::vector<std::pair<std::size_t, double>>> shown;  // (step, value)
   std::string errors;
   auto spec = station();
   spec.run = settings;
@@ -138,10 +179,8 @@ Rows simulate(const json& graph, const core::RunSettings& settings, const core::
       [&](const json& m) {
         if (m["type"] == "signal") {
           const double t = m["t"].get<double>(), k = std::round(t / settings.dt);
-          // a list of one number (State space's y, and what is worked out from it) shows as that number
           if (std::abs(t - k * settings.dt) <= 1e-9 * std::max(1.0, t))
-            shown[m["node"].get<std::string>()].push_back(
-                (m["v"].is_array() && m["v"].size() == 1 ? m["v"][0] : m["v"]).get<double>());
+            shown[m["node"].get<std::string>()].emplace_back(static_cast<std::size_t>(k), m["v"].get<double>());
         }
         if (m["type"] == "log" && m["level"] == "error") errors += m["text"].get<std::string>() + "\n";
       },
@@ -152,8 +191,13 @@ Rows simulate(const json& graph, const core::RunSettings& settings, const core::
   REQUIRE(status == "done");
   Rows rows(static_cast<std::size_t>(std::lround(settings.duration / settings.dt)) + 1);
   for (const auto& [monitor, port] : program.signals) {
-    REQUIRE(shown[monitor].size() == rows.size());
-    for (std::size_t k = 0; k < rows.size(); ++k) rows[k].push_back(shown[monitor][k]);
+    const auto& at = shown[monitor];
+    REQUIRE_FALSE(at.empty());
+    if (!between) REQUIRE(at.size() == rows.size() - at.front().first);  // a sample at each step from its first on
+    for (std::size_t k = 0, i = 0; k < rows.size(); ++k) {
+      while (i + 1 < at.size() && at[i + 1].first <= k) ++i;
+      rows[k].push_back(k < at.front().first ? 0.0 : at[i].second);
+    }
   }
   return rows;
 }
@@ -275,7 +319,10 @@ json motor_loop(const json& pid = {{"kp", 2}, {"ki", 5}, {"u_min", -3}, {"u_max"
 std::string refusal(const json& graph, const json& settings = nullptr, const json& variables = nullptr) {
   auto spec = station();
   auto run = spec.run;
-  if (!settings.is_null()) run.solver = settings.value("solver", run.solver);
+  if (!settings.is_null()) {
+    run.solver = settings.value("solver", run.solver);
+    run.dt = settings.value("dt", run.dt);
+  }
   try {
     core::write_program(spec, graph, run, nullptr, variables);
   } catch (const core::ProgramError& err) {
@@ -415,8 +462,7 @@ json alone(const core::Node& it, const std::string& type, const json& params, bo
   for (const auto& port : it.def.outputs) {
     if (port.id == "x" && type == "state_space") continue;  // a program doesn't give them
     outputs.push_back("it." + port.id);
-    // (not a list, State space's y: what follows it is stepped on its own, which a program can't yet)
-    if (!integrated || port.type == "numbers") continue;
+    if (!integrated) continue;
     const std::string after = "after_" + port.id;
     graph["nodes"].push_back(node(after, "transfer_fn", {{"den", "0.1 1"}}));
     graph["edges"].push_back(wire("it." + port.id, after + ".u"));
@@ -572,7 +618,8 @@ const tk::Catalog& with_lamp() {
          .label = "Lamp pin",
          .inputs = {{"u"}},
          .outputs = {{"y"}},
-         .params = {{.id = "pin", .type = "enum", .default_text = "13", .options = {"13", "12"}, .pins = "digital"}}});
+         .params = {{.id = "pin", .type = "enum", .default_text = "13", .options = {"13", "12"}, .pins = "digital"},
+                    {.id = "sample_time", .default_value = 0.0, .unit = "s"}}});
     lamp.code = [](tk::Code& c) {
       const std::string pin = c.choice("pin") == 0 ? "13" : "12";
       c.setup("outputPin(" + pin + ");");
@@ -604,8 +651,8 @@ TEST_CASE("Each block with code gives in a program what it gives in the simulati
         "xor",           "if",        "to_boolean", "variable"})
     CHECK(tried.contains(type));
   for (const char* type : {"sine", "ramp", "square", "pulse", "clock", "function", "ease"}) CHECK(tried.contains(type));
-  for (const char* type :
-       {"integrator", "state_space", "derivative", "unit_delay", "zoh", "discrete_integrator", "relay"})
+  for (const char* type : {"integrator", "state_space", "derivative", "unit_delay", "zoh", "rate_transition",
+                           "discrete_integrator", "relay"})
     CHECK(tried.contains(type));
   for (const auto& [type, _] : kVariants) CHECK(tried.contains(type));
 }
@@ -639,13 +686,14 @@ TEST_CASE("No block is given a name that its board's file keeps for the board's 
 TEST_CASE("A block for hardware has its line of setup(), and once a step its own") {
   auto spec = station();
   spec.catalog = &with_lamp();
-  const auto with = [&](const std::string& pin) {
+  const auto lit = [](const std::string& pin, double sample_time) {
     json graph = flow({node("go", "step", {{"at", 0.2}}), node("rise", "transfer_fn", {{"num", "1"}, {"den", "0.3 1"}}),
-                       node("it", "lamp", {{"pin", pin}})},
+                       node("it", "lamp", {{"pin", pin}, {"sample_time", sample_time}})},
                       {wire("go.y", "rise.u"), wire("rise.y", "it.u")});
     watch(graph, {"it.y"});
-    return core::write_program(spec, graph, spec.run);
+    return graph;
   };
+  const auto with = [&](const std::string& pin) { return core::write_program(spec, lit(pin, 0), spec.run); };
   const auto program = with("13");
   CHECK(program.sketch.find("void setup() {\n  outputPin(13);\n  computer.begin(") != std::string::npos);
   CHECK(program.sketch.find("\n  if (sample) digitalOut(13, rise > 0.5f);\n") != std::string::npos);
@@ -655,6 +703,15 @@ TEST_CASE("A block for hardware has its line of setup(), and once a step its own
   const auto built = build_and_run(program, 100);
   REQUIRE(built.size() == 101);  // the step at 0 and each of the 100 after it
   CHECK(built.back().at(0) > 0.9);
+
+  // with a sample time of its own, what it writes runs at its hits, though its code asks nothing about them
+  const auto slow = core::write_program(spec, lit("13", 0.05), spec.run);
+  CHECK(slow.sketch.find("static simplicial::Every every_5(5, 0);") != std::string::npos);
+  CHECK(slow.sketch.find("\n  if (sample && every_5.now) it_held = rise;\n") != std::string::npos);
+  CHECK(slow.sketch.find("\n  if (every_5.now) {\n    if (sample) digitalOut(13, rise > 0.5f);\n  }\n") !=
+        std::string::npos);
+  same(simulate(lit("13", 0.05), spec.run, slow, nullptr, false, spec.catalog), build_and_run(slow, 200), slow,
+       spec.run.dt);
 }
 
 // What the walk above doesn't feed its blocks: a signal that is negative, zero and positive, halves to round, angles
@@ -871,65 +928,205 @@ TEST_CASE("A PID that only samples feed is one line, and gives what the simulati
   CHECK(compare(followed).sketch.find("controller_state.rates(") != std::string::npos);
 }
 
-// State space gives a list of one number, and a PID behind it is worked out sample by sample in the run, its derivative
-// filtered as a sampled one's is: the program does the same.
-TEST_CASE("A PID behind State space samples, as the run has it") {
+// State space's one output is a number, so a PID behind it is integrated with it, and an Integrator or a Compare reads it
+TEST_CASE("What follows State space's one output is in the program as behind any block") {
   for (const json& pid : {json{{"kp", 2}, {"ki", 4}}, json{{"kp", 2}, {"ki", 4}, {"kd", 0.1}, {"n", 20}},
-                          json{{"kp", 2}, {"ki", 4}, {"kd", 0.05}, {"u_min", -0.6}, {"u_max", 0.6}}}) {
+                          json{{"kp", 2}, {"ki", 4}, {"kd", 0.05}, {"n", 30}, {"u_min", -0.6}, {"u_max", 0.6}}}) {
     INFO(pid.dump());
     json graph =
         flow({node("want", "step", {{"at", 0.2}}), node("error", "sum", {{"signs", "+-"}}),
-              node("controller", "pid", pid), node("model", "state_space", {{"A", "-5"}, {"B", "1"}, {"C", "5"}})},
+              node("controller", "pid", pid), node("model", "state_space", {{"A", "-5"}, {"B", "1"}, {"C", "5"}}),
+              node("area", "integrator"), node("over", "compare"), node("kept", "unit_delay")},
              {wire("want.y", "error.a"), wire("model.y", "error.b"), wire("error.y", "controller.e"),
-              wire("controller.u", "model.u")});
-    watch(graph, {"model.y", "controller.u"});
-    CHECK(compare(graph).sketch.find("controller_state.step(sample, ") != std::string::npos);
+              wire("controller.u", "model.u"), wire("model.y", "area.u"), wire("model.y", "over.a"),
+              wire("model.y", "kept.u")});
+    watch(graph, {"model.y", "controller.u", "area.y", "over.y", "kept.y"});
+    CHECK(compare(graph).sketch.find("controller_state.rates(") != std::string::npos);
   }
+}
+
+// Blocks with sample times of their own that are whole numbers of steps: the program counts the steps, so each is run
+// where the run has its hits and holds what it gave between them. A reset between two hits isn't seen by either.
+TEST_CASE("A block with a sample time of its own runs at its hits, as the run has it") {
+  json graph = flow({node("want", "step", {{"at", 0.2}}), node("error", "sum", {{"signs", "+-"}}),
+                     node("hold", "zoh", {{"sample_time", 0.02}}), node("controller", "pid", {{"kp", 2}, {"ki", 3}}),
+                     node("motor", "transfer_fn", {{"den", "0.3 1"}}), node("wave", "sine", {{"frequency", 2}}),
+                     node("tenth", "zoh"), node("again", "zoh"),  // two at one rate: one count
+                     node("later", "zoh", {{"sample_time", 0.03}, {"sample_offset", 0.07}}),
+                     node("before", "unit_delay", {{"sample_time", 0.04}, {"sample_offset", 0.06}, {"initial", 0.5}}),
+                     node("half", "gain", {{"k", 0.5}}), node("round", "sum"),
+                     node("kept", "unit_delay", {{"sample_time", 0.05}, {"initial", 1}}),
+                     node("hit", "pulse", {{"period", 0.5}, {"delay", 0.31}, {"width", 4}}),
+                     node("missed", "pulse", {{"period", 0.5}, {"delay", 0.33}, {"width", 4}}),
+                     node("put-back", "discrete_integrator",
+                          {{"sample_time", 0.05}, {"sample_offset", 0.02}, {"method", "trapezoid"}, {"initial", 0.25}}),
+                     node("runs-on", "discrete_integrator",
+                          {{"sample_time", 0.05}, {"sample_offset", 0.02}, {"method", "backward"}, {"initial", 0.25}}),
+                     node("every", "unit_delay", {{"sample_time", 0.01}})},
+                    {wire("want.y", "error.a"), wire("motor.y", "error.b"), wire("error.y", "hold.u"),
+                     wire("hold.y", "controller.e"), wire("controller.u", "motor.u"), wire("wave.y", "tenth.u"),
+                     wire("motor.y", "again.u"), wire("wave.y", "later.u"), wire("wave.y", "before.u"),
+                     wire("kept.y", "half.u"), wire("half.y", "round.a"), wire("want.y", "round.b"),
+                     wire("round.y", "kept.u"), wire("wave.y", "put-back.u"), wire("hit.y", "put-back.reset"),
+                     wire("wave.y", "runs-on.u"), wire("missed.y", "runs-on.reset"), wire("wave.y", "every.u")});
+  watch(graph, {"motor.y", "hold.y", "controller.u", "tenth.y", "again.y", "later.y", "before.y", "kept.y",
+                "put-back.y", "runs-on.y", "every.y"});
+  for (const json& settings : kSolvers) {
+    INFO(settings.dump());
+    compare(graph, settings);
+  }
+  auto spec = station();
+  const auto program = core::write_program(spec, graph, spec.run);
+  for (const char* counter : {"every_2(2, 0)", "every_10(10, 0)", "every_3_from_7(3, 7)", "every_4_from_6(4, 6)",
+                              "every_5(5, 0)", "every_5_from_2(5, 2)"}) {
+    const std::string line = std::string("static simplicial::Every ") + counter + ";";
+    CHECK(program.sketch.find(line) != std::string::npos);
+    CHECK(program.sketch.find(line) == program.sketch.rfind(line));
+  }
+  CHECK(program.sketch.find("every_1(") == std::string::npos);  // at the clock step: every step, nothing to count
+}
+
+// With nothing but such blocks the run steps from hit to hit: the program's steps between them show what is held.
+TEST_CASE("Blocks with sample times of their own and nothing else hold between their hits") {
+  json graph =
+      flow({node("one", "constant", {{"value", 1}}),
+            node("total", "discrete_integrator", {{"sample_time", 0.1}, {"sample_offset", 0.05}, {"initial", 0.5}}),
+            node("seen", "unit_delay", {{"sample_time", 0.1}, {"sample_offset", 0.05}, {"initial", -1}}),
+            node("held", "zoh", {{"sample_time", 0.2}, {"sample_offset", 0.1}})},
+           {wire("one.y", "total.u"), wire("total.y", "seen.u"), wire("total.y", "held.u")});
+  watch(graph, {"total.y", "seen.y", "held.y"});
+  auto spec = station();
+  const auto program = core::write_program(spec, graph, spec.run);
+  same(simulate(graph, spec.run, program, nullptr, false, nullptr, true), build_and_run(program, 200), program,
+       spec.run.dt);
 }
 
 // Discrete blocks in a loop with a motor: each moves once a step, and holds while the solver asks inside one.
 TEST_CASE("Discrete blocks inside a loop move once a step") {
-  json graph = flow(
-      {node("want", "constant", {{"value", 1}}), node("hold", "zoh", {{"sample_time", 0.01}}),
-       node("error", "sum", {{"signs", "+-"}}), node("sum-up", "discrete_integrator", {{"method", "trapezoid"}}),
-       node("motor", "transfer_fn", {{"den", "0.3 1"}}), node("seen", "unit_delay"),
-       node("near", "sum", {{"signs", "+-"}}),
-       node("switch", "relay", {{"on_at", 0.05}, {"off_at", -0.05}, {"on_value", 2}, {"off_value", -2}}),
-       node("tank", "transfer_fn", {{"den", "0.2 1"}})},
-      {wire("want.y", "error.a"), wire("motor.y", "hold.u"), wire("hold.y", "error.b"), wire("error.y", "sum-up.u"),
-       wire("sum-up.y", "motor.u"), wire("motor.y", "seen.u"), wire("want.y", "near.a"), wire("tank.y", "near.b"),
-       wire("near.y", "switch.u"), wire("switch.y", "tank.u")});
-  watch(graph, {"motor.y", "sum-up.y", "seen.y", "switch.y", "tank.y"});
+  json graph =
+      flow({node("want", "constant", {{"value", 1}}), node("hold", "zoh", {{"sample_time", 0.02}}),
+            node("error", "sum", {{"signs", "+-"}}), node("sum-up", "discrete_integrator", {{"method", "trapezoid"}}),
+            node("motor", "transfer_fn", {{"den", "0.3 1"}}), node("seen", "unit_delay"),
+            node("near", "sum", {{"signs", "+-"}}),
+            node("switch", "relay", {{"on_at", 0.05}, {"off_at", -0.05}, {"on_value", 2}, {"off_value", -2}}),
+            node("tank", "transfer_fn", {{"den", "0.2 1"}}),
+            // a loop between rates that closes through a Rate transition's delay alone
+            node("left", "sum", {{"signs", "+-"}}), node("some", "gain", {{"k", 0.4}}),
+            node("slow", "rate_transition", {{"mode", "delay"}, {"sample_time", 0.03}})},
+           {wire("want.y", "error.a"), wire("motor.y", "hold.u"), wire("hold.y", "error.b"),
+            wire("error.y", "sum-up.u"), wire("sum-up.y", "motor.u"), wire("motor.y", "seen.u"),
+            wire("want.y", "near.a"), wire("tank.y", "near.b"), wire("near.y", "switch.u"), wire("switch.y", "tank.u"),
+            wire("want.y", "left.a"), wire("slow.y", "left.b"), wire("left.y", "some.u"), wire("some.y", "slow.u")});
+  watch(graph, {"motor.y", "sum-up.y", "seen.y", "switch.y", "tank.y", "slow.y"});
   for (const json& settings : kSolvers) {
-    if (settings.contains("dt")) continue;  // the hold's sample time is the step
     INFO(settings.dump());
     compare(graph, settings);
   }
 }
 
+TEST_CASE("A Transfer function in z keeps a float an order, and none for coefficients of 0") {
+  const auto written = [](const json& params) {
+    json graph = flow({node("go", "step"), node("model", "transfer_fn", params)}, {wire("go.y", "model.u")});
+    watch(graph, {"model.y"});
+    auto spec = station();
+    return core::write_program(spec, graph, spec.run).sketch;
+  };
+  const std::string two = written({{"domain", "z"}, {"num", "1 0 0.5"}, {"den", "1 -1 0.25"}});
+  CHECK_THAT(two, ContainsSubstring("const float model = go + model_state;\n"));
+  CHECK_THAT(two, ContainsSubstring("  model_state = model_state_2 + model;\n"
+                                    "  model_state_2 = 0.5f * go - 0.25f * model;\n"));
+  // z^2 + 0.5 z over z^2 - 0.3 z: the second state stays 0
+  CHECK_THAT(written({{"domain", "z"}, {"num", "1 0.5 0"}, {"den", "1 -0.3 0"}}), !ContainsSubstring("model_state_2"));
+  // at a sample time of its own, its states move at its hits, once though the solver asks in between
+  json graph = flow(
+      {node("go", "step"),
+       node("model", "transfer_fn", {{"domain", "z"}, {"num", "1 0 0.5"}, {"den", "1 -1 0.25"}, {"sample_time", 0.05}}),
+       node("motor", "transfer_fn", {{"den", "0.3 1"}})},
+      {wire("go.y", "model.u"), wire("model.y", "motor.u")});
+  watch(graph, {"motor.y"});
+  auto spec = station();
+  CHECK_THAT(core::write_program(spec, graph, spec.run).sketch,
+             ContainsSubstring("  if (every_5.now) {\n"
+                               "    if (sample) {\n"
+                               "      model_state = model_state_2 + model;\n"
+                               "      model_state_2 = 0.5f * go - 0.25f * model;\n"
+                               "    }\n"
+                               "  }\n"));
+}
+
+TEST_CASE("A State space in z moves its states in place, keeping aside only what a later row reads") {
+  const auto written = [](const std::string& A) {
+    json graph = flow(
+        {node("go", "step"), node("model", "state_space", {{"domain", "z"}, {"A", A}, {"B", "0; 1"}, {"C", "1 0"}})},
+        {wire("go.y", "model.u")});
+    watch(graph, {"model.y"});
+    auto spec = station();
+    return core::write_program(spec, graph, spec.run).sketch;
+  };
+  CHECK_THAT(written("1 0.5; 0 1"), ContainsSubstring("  model_state = model_state + 0.5f * model_state_2;\n"
+                                                      "  model_state_2 = go + model_state_2;\n"));
+  CHECK_THAT(written("0.5 -0.25; 0.25 0.5"),
+             ContainsSubstring("  {\n"
+                               "    const float model_state_next_ = 0.5f * model_state - 0.25f * model_state_2;\n"
+                               "    model_state_2 = go + 0.25f * model_state + 0.5f * model_state_2;\n"
+                               "    model_state = model_state_next_;\n"
+                               "  }\n"));
+}
+
 TEST_CASE("What the continuous and discrete blocks can't have in a program is refused by the block's name") {
   const json go = node("go", "step");
   const json model = node("model", "state_space", {{"A", "-1"}});
-  const auto behind = [&](const json& it, const std::string& input) {
-    return refusal(flow({go, model, it}, {wire("go.y", "model.u"), wire("model.y", input)}));
+  const auto behind_x = [&](const json& it, const std::string& input) {
+    return refusal(flow({go, model, it}, {wire("go.y", "model.u"), wire("model.x", input)}));
   };
-  CHECK(behind(node("lag", "transfer_fn"), "lag.u") == "lag: follows a list, which a program can't yet");
-  CHECK(behind(node("rate", "derivative"), "rate.u") == "rate: follows a list, which a program can't yet");
-  CHECK(behind(node("kept", "unit_delay"), "kept.u") == "kept: takes model's y, a list, which a program can't yet");
-  // the run refuses these itself
-  CHECK(behind(node("total", "integrator"), "total.u") != "");
-  CHECK(behind(node("under", "compare"), "under.a") != "");
-
-  // a block that works element by element has the list's one number
-  CHECK(behind(node("twice", "gain"), "twice.u") == "");
+  // the states are a list, which a program doesn't give, however many there are
+  CHECK(behind_x(node("lag", "transfer_fn"), "lag.u") == "lag: takes a vector, which a program can't yet");
+  CHECK(behind_x(node("twice", "gain"), "twice.u") == "twice: takes a vector, which a program can't yet");
   CHECK(refusal(flow({model, node("see", "scope", {{"inputs", 1}})}, {wire("model.x", "see.a")})) ==
         "see: reads model's x, which a program can't yet");
-  CHECK(refusal(flow({node("model", "state_space", {{"domain", "z"}})}, {})) ==
-        "model: works in z, which a program can't yet");
   CHECK(refusal(flow({node("model", "state_space", {{"B", "1 1"}, {"D", "0 0"}})}, {})) ==
         "model: takes more than one input or gives more than one output, which a program can't yet");
-  CHECK(refusal(flow({go, node("hold", "zoh")}, {wire("go.y", "hold.u")})) ==
-        "hold: has a sample time of its own: a program has one, the clock step");
+  CHECK(refusal(flow({node("model", "state_space", {{"C", "1; 2"}})}, {})) ==
+        "model: takes more than one input or gives more than one output, which a program can't yet");
+}
+
+// A sample time or an offset of a block's own that is no whole number of steps: the sentence names the step that would
+// do for every block of the flow, the one nearest the flow's own.
+TEST_CASE("A sample time that is no whole number of steps is refused, with the step that would do") {
+  const json go = node("go", "step");
+  const auto held = [&](const json& params, const json& settings = nullptr) {
+    return refusal(flow({go, node("hold", "zoh", params)}, {wire("go.y", "hold.u")}), settings);
+  };
+  CHECK(held(json::object()) == "");  // 0.1 s at a step of 0.01 s
+  CHECK(held({{"sample_time", 0.025}}) ==
+        "hold: has a sample time of 0.025 s, which is no whole number of 0.01 s steps: a step of 0.0125 s would do");
+  CHECK(held({{"sample_offset", 0.005}}) ==
+        "hold: has a sample offset of 0.005 s, which is no whole number of 0.01 s steps: a step of 0.005 s would do");
+  CHECK(held({{"sample_time", 0.002}}) ==
+        "hold: has a sample time of 0.002 s, which is no whole number of 0.01 s steps: a step of 0.002 s would do");
+  // a Transfer function's in z too, which a run takes at any time
+  CHECK(refusal(flow({go, node("model", "transfer_fn", {{"domain", "z"}, {"sample_time", 0.025}})},
+                     {wire("go.y", "model.u")})) ==
+        "model: has a sample time of 0.025 s, which is no whole number of 0.01 s steps: a step of 0.0125 s would do");
+  // 0.1 / 3 would be nearer, but nobody can type it
+  CHECK(held(json::object(), {{"dt", 0.03}}) ==
+        "hold: has a sample time of 0.1 s, which is no whole number of 0.03 s steps: a step of 0.025 s would do");
+  const std::string both = refusal(flow({go, node("a", "zoh"), node("b", "zoh", {{"sample_time", 0.15}})},
+                                        {wire("go.y", "a.u"), wire("go.y", "b.u")}),
+                                   {{"dt", 0.04}});
+  CHECK(both.ends_with("which is no whole number of 0.04 s steps: a step of 0.05 s would do"));
+
+  // for a board, a step it takes: 12.5 ms is no whole number of its milliseconds
+  auto spec = station();
+  const tk::Target uno = a_board(2);
+  const core::ProgramBoard board{.target = uno};
+  try {
+    core::write_program(spec, flow({go, node("hold", "zoh", {{"sample_time", 0.025}})}, {wire("go.y", "hold.u")}),
+                        spec.run, nullptr, nullptr, {}, &board);
+    FAIL("12.5 ms was taken");
+  } catch (const core::ProgramError& err) {
+    CHECK(std::string(err.what()).ends_with("0.01 s steps: a step of 0.005 s would do"));
+  }
 }
 
 TEST_CASE("A block commented out is not in the program, and one bypassed passes its input on") {
@@ -1046,8 +1243,6 @@ TEST_CASE("A flow that can't be a program is refused, by the block's name, befor
         "note: gives what is no number, which a program can't yet");
   CHECK(refusal(flow({node("many", "constant", {{"form", "matrix"}, {"value", "1; 2"}}), node("twice", "gain")},
                      {wire("many.y", "twice.u")})) != "");
-  CHECK(refusal(flow({go, node("sampled", "transfer_fn", {{"domain", "z"}})}, {wire("go.y", "sampled.u")})) ==
-        "sampled: works in z, which a program can't yet");
   CHECK(refusal(flow({node("first", "sum"), node("second", "gain")},
                      {wire("first.y", "second.u"), wire("second.y", "first.a")}))
             .find("an algebraic loop (") != std::string::npos);

@@ -108,11 +108,9 @@ TEST_CASE("State space in z updates x[k+1] = A x[k] + B u[k]") {
   auto model = make("continuous/state_space", {{"A", "1"}, {"B", "1"}, {"C", "1"}, {"D", "0"}, {"domain", "z"}});
   for (int k = 0; k < 4; ++k) {
     const Values values = model->step(Context{.t = 0.0, .dt = 1.0}, {{"u", Vector{1.0}}});
-    const Vector* y = get_vector(values, "y");
     const Vector* x = get_vector(values, "x");
-    REQUIRE(y != nullptr);
     REQUIRE(x != nullptr);
-    CHECK_THAT((*y)[0], WithinAbs(k, 1e-12));
+    CHECK_THAT(get_or(values, "y", -1), WithinAbs(k, 1e-12));  // one output: a number
     CHECK_THAT((*x)[0], WithinAbs(k, 1e-12));
   }
 }
@@ -122,15 +120,12 @@ TEST_CASE("State space takes a 2x2 model and a zero D") {
                     {{"A", "[[0, 1], [0, 0]]"}, {"B", "[[0], [1]]"}, {"C", "1 0"}, {"D", "0"}, {"domain", "s"}});
   model->step(Context{.t = 0.0, .dt = 0.1}, {{"u", Vector{1.0}}});
   const Values values = model->outputs();  // after the step
-  const Vector* y = get_vector(values, "y");
   const Vector* x = get_vector(values, "x");
-  REQUIRE(y != nullptr);
   REQUIRE(x != nullptr);
-  REQUIRE(y->size() == 1);
   REQUIRE(x->size() == 2);
   CHECK_THAT((*x)[0], WithinAbs(0.005, 1e-9));
   CHECK_THAT((*x)[1], WithinAbs(0.1, 1e-9));
-  CHECK_THAT((*y)[0], WithinAbs(0.005, 1e-9));
+  CHECK_THAT(get_or(values, "y", -1), WithinAbs(0.005, 1e-9));
 }
 
 TEST_CASE("State space starts from x0") {
@@ -262,7 +257,8 @@ TEST_CASE("Transfer function and state space: their ports, feedthrough, and an s
   CHECK(state_space.inputs[0].id == "u");
   CHECK(state_space.inputs[0].type == "signal");  // a list, or one number
   CHECK(state_space.inputs[0].broadcast);
-  CHECK(state_space.outputs[0].type == "numbers");
+  CHECK(state_space.outputs[0].type == "signal");  // a number with one output, else a list
+  CHECK(state_space.outputs[0].broadcast);
   CHECK(builtins().find("continuous/transfer_fn")->def.feedthrough);
   CHECK(state_space.feedthrough);
 
@@ -276,9 +272,8 @@ TEST_CASE("Transfer function and state space: their ports, feedthrough, and an s
   auto model = make("continuous/state_space", {{"A", "0"}, {"B", "1"}, {"C", "1"}, {"D", "0"}, {"domain", "s"}});
   for (int k = 0; k < 100; ++k) model->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", Vector{1.0}}});
   const Values last = model->outputs();
-  REQUIRE(get_vector(last, "y") != nullptr);
   REQUIRE(get_vector(last, "x") != nullptr);
-  CHECK_THAT((*get_vector(last, "y"))[0], WithinAbs(1.0, 1e-3));
+  CHECK_THAT(get_or(last, "y", -1), WithinAbs(1.0, 1e-3));
   CHECK_THAT((*get_vector(last, "x"))[0], WithinAbs(1.0, 1e-3));
 }
 
