@@ -58,6 +58,7 @@ import {
 import { checkSaveBindings, renameDefinitions, renameBindings } from "./flow/variableBindings.ts";
 import { canonical } from "./flow/liveGraph.ts";
 import { useLiveFlow } from "./flow/liveFlow.ts";
+import { keepPlace } from "./keptPlace.ts";
 import { engineListen, forGuest, listListen, makeMachine } from "./engineNotices.ts";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
 import {
@@ -650,6 +651,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const [carry, setCarry] = useState<{ at: OpenedFile; base: StationFlow; doc?: StationFlow }>();
   const fileNow = useRef(file);
   fileNow.current = file;
+  // the person's place, kept while the window changes servers (keptPlace.ts); `opened`: the last load it was put on
+  const theirPlace = useRef<{ kept: ReturnType<typeof keepPlace>; opened: number }>(undefined);
   const viewNow = useRef<StationFlow>(undefined);
   const sharing = useLiveFlow({
     file,
@@ -684,7 +687,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       root = rootOf(file);
     if (!mine || !root) return;
     // what is being typed is taken as its field is left, before the field is locked
-    (document.activeElement as HTMLElement | null)?.blur();
+    theirPlace.current = { kept: keepPlace(nodes, edges), opened: state.opened };
     const read = (path: string) =>
       readFlow(root, path).then(
         (f) => (f.paperboat === 1 ? f : undefined),
@@ -805,6 +808,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // Wait for this file’s initial projection before attaching the connector.
   // Never publish the previous canvas or an unresolved local recovery as a new edit.
   useEffect(() => {
+    const held = theirPlace.current;
+    // (after the canvas took the loaded flow, above)
+    if (held && held.opened !== state.opened) {
+      held.opened = state.opened;
+      held.kept.pick(setNodes, setEdges);
+    }
     if (carry) {
       if (carry.at === file && !localProject.canJoin()) return; // first the file as it is, taken as saved
       setCarry(undefined);
@@ -814,6 +823,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       read.current = carry.base;
       setOriginal(carry.base);
     } else if (autoJoin && !away && !liveFlow && !editReason && localProject.canJoin()) sharing.join();
+    else if (held && !liveFlow?.lock) {
+      theirPlace.current = undefined;
+      held.kept.back();
+    }
   });
   const { history } = project;
   /** The flow is saved: the browser's old Board layout it took, if any, has found its home. */
