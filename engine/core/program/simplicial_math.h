@@ -1,4 +1,5 @@
-// GPL-3.0-only, or under a commercial licence from Paperboat Lab
+// GPL-3.0-only, as Simplicial. Additional permission under section 7 of the GNU GPL version 3: what Simplicial writes
+// for a board, this file included, may be used, changed and passed on under the terms of that board's package.
 // What a program Simplicial writes from a flow calls: its blocks' math and the solvers with fixed steps, on float,
 // C++11 and no standard library. Nothing here knows a board. Each works as its block in Simplicial does, so that the
 // program gives what the simulation gives.

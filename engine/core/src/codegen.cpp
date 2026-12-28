@@ -500,10 +500,8 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
 
   const std::string dt = toolkit::literal(settings.dt);
   std::string head = "// Made by Simplicial from " + (name.empty() ? std::string("a flow") : comment_text(name)) +
-                     ".\n"
-                     "// The library this program calls (simplicial.h, simplicial_math.h and the files beside them) is "
-                     "GPL-3.0-only,\n"
-                     "// or under a commercial licence from Paperboat Lab.\n"
+                     ".\n" +
+                     (board && !board->target.notice.empty() ? "// " + comment_text(board->target.notice) + "\n" : "") +
                      "#include \"simplicial.h\"       // the board's: timer and computer\n"
                      "#include \"simplicial_math.h\"  // what the blocks call\n\n"
                      "const float DT = " +

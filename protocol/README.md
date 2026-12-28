@@ -336,13 +336,14 @@ Articula, the OpenModelica editor, talks to its own server over `articula/0`, a 
 A flow can run on a board instead of on this computer: a station writes it as a program, builds it and sends it. A
 package declares each board it knows in `targets/<name>.toml`, with the commands of the package's own tools that build
 and send a program; `catalog.targets` lists those this computer has. A file's `[optimize]` table may name what
-`{optimize}` stands for in its compile and link commands, `small` and `fast`: a station builds small. A flow says
-where it runs in its run settings: `on` (a target's id; absent: this computer), `port` (absent: the board that is
-found by itself), `late` (`count` or `stop`) and `keep`. A port that counts only in a simulation says `"stand_in":
-true`, and a block with one is a block for hardware. Such an input takes what stands in for the pin on this computer:
-on a board it takes nothing, and blocks that only feed it are not in the program. Such an output gives a model what
-goes to the pin. A setting whose choices are pins says which of the target's lists holds them (`"pins": "pwm"`); the
-target's `pins.taken` says which pins can't be had, why, and whether only while the flow has a block of some type.
+`{optimize}` stands for in its compile and link commands, `small` and `fast`: a station builds small. Its `notice` is
+one line that a written program says in its head. A flow says where it runs in its run settings: `on` (a target's id;
+absent: this computer), `port` (absent: the board that is found by itself), `late` (`count` or `stop`) and `keep`. A
+port that counts only in a simulation says `"stand_in": true`, and a block with one is a block for hardware. Such an
+input takes what stands in for the pin on this computer: on a board it takes nothing, and blocks that only feed it are
+not in the program. Such an output gives a model what goes to the pin. A setting whose choices are pins says which of
+the target's lists holds them (`"pins": "pwm"`); the target's `pins.taken` says which pins can't be had, why, and
+whether only while the flow has a block of some type.
 
 The page says which board it shows with `target.watch` and hears how it stands in `target.state`, again at every
 change. `target.run` and `target.upload` go through `writing`, `building` and `sending`; `run.cancel` stops them. A

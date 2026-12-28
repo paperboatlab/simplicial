@@ -84,6 +84,7 @@ struct Target {
   struct Optimize {
     std::string small = {}, fast = {};
   } optimize;
+  std::string notice;         // the line a written program says in its head; empty: the file says none
   std::filesystem::path dir;  // the package's folder
 };
 

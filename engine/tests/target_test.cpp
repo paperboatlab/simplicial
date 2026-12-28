@@ -133,6 +133,14 @@ TEST_CASE("a target file says what a board is and how its programs are built") {
   CHECK(bare.pins.analog.empty());
 }
 
+TEST_CASE("a target file may give the line a written program says in its head") {
+  const std::string said = uno_with("mhz = 16", "mhz = 16\nnotice = \"For noncommercial use only.\"");
+  CHECK(tk::read_target(said, "arduino", "uno").notice == "For noncommercial use only.");
+  CHECK(tk::read_target(kUno, "arduino", "uno").notice.empty());
+  CHECK_THROWS_WITH(tk::read_target(uno_with("mhz = 16", "mhz = 16\nnotice = 3"), "arduino", "uno"),
+                    ContainsSubstring("notice must be a text"));
+}
+
 TEST_CASE("a target file may name a small and a fast way to build") {
   std::string both = uno_with("[library]", "[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\n\n[library]");
   const std::string flag = "\"-I{library}\"";

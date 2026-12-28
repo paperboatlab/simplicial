@@ -288,8 +288,6 @@ TEST_CASE("A program reads as the flow does: its values, then a line for each bl
   auto spec = station();
   const auto program = core::write_program(spec, motor_loop(), spec.run, nullptr, nullptr, "motor.psf");
   CHECK(program.sketch == R"(// Made by Simplicial from motor.psf.
-// The library this program calls (simplicial.h, simplicial_math.h and the files beside them) is GPL-3.0-only,
-// or under a commercial licence from Paperboat Lab.
 #include "simplicial.h"       // the board's: timer and computer
 #include "simplicial_math.h"  // what the blocks call
 
@@ -843,6 +841,21 @@ TEST_CASE("What a flow file says never gets into the program as it is") {
   refused("transfer_fn", {{"den", "1; system()"}}, "den");
   refused("transfer_fn", {{"domain", "q"}}, "domain is ");
   CHECK(refusal(with("gain", {{"k", "1; system()"}})) != "");
+}
+
+TEST_CASE("The head of a program says the line its board's package gives, on one line of its own") {
+  auto spec = station();
+  tk::Target uno = a_board(28);
+  uno.notice = "For noncommercial use only.\nint bad; \\";
+  const core::ProgramBoard board{.target = uno};
+  const auto written = [&] {
+    return core::write_program(spec, motor_loop(), spec.run, nullptr, nullptr, "motor.psf", &board).sketch;
+  };
+  CHECK(
+      written().starts_with("// Made by Simplicial from motor.psf.\n"
+                            "// For noncommercial use only. int bad;  \n#include \"simplicial.h\""));
+  uno.notice.clear();
+  CHECK(written().starts_with("// Made by Simplicial from motor.psf.\n#include \"simplicial.h\""));
 }
 
 TEST_CASE("A flow that can't be a program is refused, by the block's name, before anything is built") {
