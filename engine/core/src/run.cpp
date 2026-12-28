@@ -8,6 +8,7 @@
 #include <paperboat/toolkit/number.hpp>
 #include <paperboat/toolkit/series_data.hpp>
 #include <paperboat/toolkit/solve.hpp>
+#include <paperboat/toolkit/target.hpp>
 #include <paperboat/toolkit/variables.hpp>
 
 #include <algorithm>
@@ -2911,6 +2912,26 @@ RunSettings with_overrides(RunSettings base, const json& settings) {
     if (!v.is_number_integer() || v.get<long long>() < 1 || v.get<long long>() > 1000)
       throw std::invalid_argument("run setting refine must be a whole number, 1 to 1000");
     base.refine = v.get<int>();
+  }
+  if (settings.contains("on")) {
+    const auto& v = settings.at("on");
+    if (!v.is_string() || !toolkit::is_target_id(v.get<std::string>()))
+      throw std::invalid_argument("run setting on must be \"<package>/<target>\"");
+    base.on = v.get<std::string>();
+  }
+  if (settings.contains("port")) {
+    const auto& v = settings.at("port");
+    if (!v.is_string() || v.get<std::string>().empty()) throw std::invalid_argument("run setting port must be a port");
+    base.port = v.get<std::string>();
+  }
+  if (settings.contains("late")) {
+    const auto& v = settings.at("late");
+    if (v != "count" && v != "stop") throw std::invalid_argument("run setting late must be \"count\" or \"stop\"");
+    base.stop_when_late = v == "stop";
+  }
+  if (settings.contains("keep")) {
+    if (!settings.at("keep").is_boolean()) throw std::invalid_argument("run setting keep must be true or false");
+    base.keep = settings.at("keep").get<bool>();
   }
   if (settings.contains("solver")) {
     if (!settings.at("solver").is_string()) throw std::invalid_argument("run setting solver must be a string");

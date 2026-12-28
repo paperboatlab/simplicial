@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <functional>
 #include <iostream>
 #include <map>
@@ -1074,6 +1075,31 @@ fs::path toolkits_dir(const fs::path& root) {
 }
 
 fs::path toolkit_dir(const fs::path& root, std::string_view name) { return toolkits_dir(root) / std::string(name); }
+
+std::vector<Target> installed_targets(const std::vector<fs::path>& folders, std::vector<std::string>* broken) {
+  std::vector<Target> out;
+  std::set<std::string> had;
+  std::error_code ec;
+  for (const auto& folder : folders)
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+      const std::string package = it->path().filename().string();
+      const fs::path targets = it->path() / "targets";
+      std::error_code tec;
+      if (!ready(it->path()) || !had.insert(package).second || !fs::is_directory(targets, tec)) continue;
+      for (fs::directory_iterator f(targets, tec); !tec && f != end; f.increment(tec)) {
+        if (f->path().extension() != ".toml") continue;
+        try {
+          std::ifstream in(f->path(), std::ios::binary);
+          const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+          out.push_back(read_target(text, package, f->path().stem().string(), it->path()));
+        } catch (const TargetError& err) {
+          if (broken) broken->push_back(package + "/targets/" + f->path().filename().string() + ": " + err.what());
+        }
+      }
+    }
+  std::ranges::sort(out, {}, &Target::id);
+  return out;
+}
 
 namespace {
 bool web_part_name(std::string_view n) {
