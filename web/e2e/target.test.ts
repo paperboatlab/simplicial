@@ -126,6 +126,8 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   await clock.getByText("One step every 10 ms on the Uno R3").waitFor();
   board.now({ step_us: 300 });
   await clock.getByText("One step every 10 ms on the Uno R3. This flow needs about 0.3 ms of it").waitFor();
+  board.now({ step_us: 300, late: 3 });
+  await clock.getByText("about 0.3 ms of it. 3 steps started late").waitFor();
 
   await pick(a, "Port", "/dev/ttyUSB0");
   await waitFor("the page to watch that port", () => board.asked.length === 2);
