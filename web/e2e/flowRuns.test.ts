@@ -20,6 +20,7 @@ import {
   waitForServer,
   makeHubs,
 } from "./harness.ts";
+import { shortcut } from "./shortcuts.ts";
 
 /** A step into an integrator, its output on a Scope, a Display and a Lamp: after `seconds` they read
  *  `value` × (`seconds` − 0.5). */
@@ -104,7 +105,7 @@ test("two flows with blocks of the same name: each shows its own run, opened aga
   // all along: only Run says it is there.
   const run = async () => {
     await waitFor("Run to be offered", () => runKey.isEnabled(), 10_000, 50);
-    await page.keyboard.press("Control+r");
+    await page.keyboard.press(shortcut("r"));
   };
   const until = async (what: string, check: (b: Awaited<ReturnType<typeof board>>) => boolean) => {
     let seen: Awaited<ReturnType<typeof board>> | undefined;

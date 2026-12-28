@@ -177,7 +177,8 @@ struct Station {
   int pid = -1;
 
   static fs::path fresh() {
-    const fs::path at = fs::temp_directory_path() / ("pb-shared-station-" + std::to_string(::getpid()));
+    const fs::path at =
+        fs::weakly_canonical(fs::temp_directory_path()) / ("pb-shared-station-" + std::to_string(::getpid()));
     fs::remove_all(at);
     fs::create_directories(at);
     return at;

@@ -65,12 +65,13 @@ test("the message of a call the browser left says how its process ended, and wha
 });
 
 test("stopAll ends every process, one that ignores SIGTERM too, and returns once they have ended", async () => {
-  const node = (code: string) => spawn(process.execPath, ["-e", code], { stdio: "ignore" });
-  const kids = [
-    node("setInterval(() => {}, 1000)"),
-    node("process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"),
-  ];
-  await sleep(300); // its SIGTERM handler set
+  const deaf = spawn(
+    process.execPath,
+    ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('deaf')"],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  );
+  const kids = [spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }), deaf];
+  await new Promise((said) => deaf.stdout.once("data", said)); // its handler is set, however slowly it started
   await stopAll(kids);
   assert.deepEqual(
     kids.map((k) => k.signalCode),
