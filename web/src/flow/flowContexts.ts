@@ -41,6 +41,11 @@ export const Pins = createContext<{ board?: TargetDef; held: readonly Held[]; ty
 
 /** Why the flow can't be edited now (a run is in progress); "" while it can. */
 export const Lock = createContext("");
+/** While a board runs the flow: what sends it a new number for a block's setting, for the settings its program can
+ *  take then (`target.state.live`); the others, as the rest of the flow, wait for a new Run. */
+export const BoardLive = createContext<(block: string, setting: string) => ((value: number) => void) | undefined>(
+  () => undefined,
+);
 /**
  * The station's variables and what they come to: a bound param's chip says its value; `show` leads to one in the
  * Variables card, or to the subsystem (`group`) whose parameter it is;

@@ -140,7 +140,7 @@ the Board ([engine/toolkit/README.md](engine/toolkit/README.md)).
 | `target.ts`, `TargetSettings.tsx`, `useTargetWatch.ts` | A flow on a board: Run settings' Target and Code, and how the board stands (`target.watch`) |
 | `targetRun.ts`, `TargetWell.tsx`, `useLeft.ts` | The run controls of a flow on a board: its well, Run, Upload and End it, and what was left running there |
 | `Review.tsx` | E4's review: a file's changes that don't fit the station it opens on, each kept or removed |
-| `locks.ts` | Why the flow can't be edited (a run, no station, an example, inside a linked group) or run, in the page's words (pure, tested) |
+| `locks.ts` | Why the flow can't be edited (a run, a board that has it, no station, an example, inside a linked group) or run, in the page's words (pure, tested) |
 | `splash.ts` | What the splash says while the window waits for its station: installing toolkits, a failed start, connecting (pure, tested) |
 | `StationSplash.tsx` | The window while it waits for its station: the kit's Splash in `splash.ts`'s words, Install for the toolkits the start failed for, Open without a station |
 | `stationStart.ts` | `useStationStart`: while the window waits for its station, its start polled: failed and why, the toolkits it failed for, and installing them |

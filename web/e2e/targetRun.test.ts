@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { chromium, type Page } from "playwright-core";
+import { ON_BOARD, TO_BOARD } from "../src/locks.ts";
 import type { ClientMsg, StationFlow } from "../src/protocol.ts";
 import { PLUGGED, standInBoard, UNO } from "./boardStation.ts";
 import {
@@ -159,6 +160,51 @@ test("a refusal is one sentence over the flow, and one about a block picks it", 
   assert.equal(await held.getByRole("button").count(), 0);
   board.now({ refused: undefined });
   await held.waitFor({ state: "detached" });
+  assert.deepEqual(errors, []);
+});
+
+test("while the board runs, its program's numbers go to it as they are set; the rest waits for a new Run", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a, board, errors } = await opened(t);
+  const asked = (type: string) => board.asked.filter((m) => m.type === type);
+  const add = a.locator(".pg-flow").getByRole("button", { name: "Add block" });
+  const why = () => add.locator("..").getAttribute("title");
+  const value = async (id: string) => {
+    await node(a, id).locator(".plate").dblclick();
+    return node(a, id).locator('[aria-label="value"]');
+  };
+  await controls(a);
+  await says(a).getByText("Ready").waitFor();
+  await key(a, "Run").click();
+  await waitFor("the page to send the flow", () => asked("target.run").length === 1);
+  board.now({ state: "building" });
+  await says(a).getByText("Building").waitFor();
+  assert.ok(await add.isDisabled());
+  assert.equal(await why(), TO_BOARD);
+
+  board.send({ type: "run.started", run: "board-1", duration: 5 });
+  board.now({ state: "running", live: [{ node: "x", setting: "value" }] });
+  await says(a).locator(".notch-time").waitFor();
+  assert.ok(await add.isDisabled());
+  assert.equal(await why(), ON_BOARD);
+  const live = await value("x");
+  assert.ok(await live.isEnabled());
+  await live.fill("40");
+  assert.equal(asked("target.set").length, 0, "nothing goes while it is being typed");
+  await live.press("Enter");
+  await waitFor("the page to send the number", () => asked("target.set").length === 1);
+  assert.deepEqual(asked("target.set")[0], { type: "target.set", node: "x", setting: "value", value: 40 });
+  await a.keyboard.press("Escape");
+  assert.ok(await (await value("y")).isDisabled(), "a setting the program can't take now");
+  await a.keyboard.press("Escape");
+
+  board.send({ type: "run.finished", run: "board-1", status: "cancelled" });
+  board.now({ state: "ready", live: undefined });
+  await add.and(a.locator(":enabled")).waitFor();
+  assert.equal(await (await value("x")).inputValue(), "40", "the flow has the number too");
+  assert.equal(asked("target.set").length, 1);
   assert.deepEqual(errors, []);
 });
 

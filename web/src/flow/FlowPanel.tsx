@@ -13,7 +13,7 @@ import {
 import { HELP } from "../docs.ts";
 import type { EngineState } from "../engine.ts";
 import { FlowEditor } from "./FlowEditor.tsx";
-import { Latest, OnBlocks, Pins, RunStates, Tune, Vars } from "./flowContexts.ts";
+import { BoardLive, Latest, OnBlocks, Pins, RunStates, Tune, Vars } from "./flowContexts.ts";
 import { canArrangeFlow } from "./flowLayout.ts";
 import { isBlock } from "./flowModel.ts";
 import { type Held, heldPins } from "./pins.ts";
@@ -44,6 +44,7 @@ export function FlowPanel({
   latest,
   vars,
   tune,
+  boardLive,
   sampleTimes,
   over,
   ...editor
@@ -65,6 +66,7 @@ export function FlowPanel({
   latest: ContextType<typeof Latest>;
   vars: ContextType<typeof Vars>;
   tune: ContextType<typeof Tune>;
+  boardLive: ContextType<typeof BoardLive>;
   sampleTimes: EngineState["sampleTimes"] | undefined;
   over?: ReactNode;
 }) {
@@ -133,9 +135,11 @@ export function FlowPanel({
               <Latest.Provider value={latest}>
                 <Vars.Provider value={vars}>
                   <Tune.Provider value={tune}>
-                    <Pins.Provider value={pins}>
-                      <FlowEditor {...editor}>{sampleTimes && <SampleTimes times={sampleTimes} />}</FlowEditor>
-                    </Pins.Provider>
+                    <BoardLive.Provider value={boardLive}>
+                      <Pins.Provider value={pins}>
+                        <FlowEditor {...editor}>{sampleTimes && <SampleTimes times={sampleTimes} />}</FlowEditor>
+                      </Pins.Provider>
+                    </BoardLive.Provider>
                   </Tune.Provider>
                 </Vars.Provider>
               </Latest.Provider>

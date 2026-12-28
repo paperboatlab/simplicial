@@ -24,7 +24,18 @@ import { STATION_WAITS } from "../locks.ts";
 import type { ParamDef, ParamValue } from "../protocol.ts";
 import { useBinding, useRound } from "./Binding.tsx";
 import { hasOwnParams, raggedRow, toForm } from "./forms.ts";
-import { ConnectorsContext, Latest, Lock, OnBlocks, Pins, RunStates, SavedAt, Tune, Vars } from "./flowContexts.ts";
+import {
+  BoardLive,
+  ConnectorsContext,
+  Latest,
+  Lock,
+  OnBlocks,
+  Pins,
+  RunStates,
+  SavedAt,
+  Tune,
+  Vars,
+} from "./flowContexts.ts";
 import { pinNote } from "./pins.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
@@ -54,10 +65,14 @@ function LiveFace(props: NodeProps<BlockNode>) {
   return <BlockFace {...props} latest={{ value: useContext(Latest)(props.id) }} />;
 }
 
+/** A setting that takes a number only: no variable is offered while its field sends to a board. */
+const NO_VARS: never[] = [];
+
 function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode> & { latest?: { value: unknown } }) {
   const { updateNodeData, setNodes, getNode } = useReactFlow<BlockNode, Wire>();
   const states = useContext(RunStates);
   const lock = useContext(Lock);
+  const boardLive = useContext(BoardLive);
   const vars = useContext(Vars);
   const { params, missing, commented, commentMode, comment, unfolded } = data;
   const def = inForm(data.def, params);
@@ -171,6 +186,8 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
     const shown = def.view?.shows === p.id;
     const note = !def.inputs.length && !def.outputs.length; // words to read, whole
     const ragged = p.type === "matrix" ? raggedRow(params[p.id]) : "";
+    // a number the program on a board can take as it runs: one of its own, which a variable's isn't
+    const toBoard = typeof params[p.id] === "object" ? undefined : boardLive(id, p.id);
     return (
       <Fragment key={p.id}>
         <ParamRow
@@ -186,13 +203,17 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
             : {})}
           label={kind ? "type" : undefined}
           value={params[p.id]}
-          disabled={missing || !!lock}
+          disabled={missing || (!!lock && !toBoard)}
           computed={comesTo(params[p.id])}
-          vars={vars.hints}
+          vars={toBoard ? NO_VARS : vars.hints}
           lines={shown || note}
-          onChange={(v) =>
-            kind ? updateNodeData(id, { params: toForm(data.def, params, String(v), vars.list) }) : setParam(p.id, v)
-          }
+          onChange={(v) => {
+            if (kind) return updateNodeData(id, { params: toForm(data.def, params, String(v), vars.list) });
+            // binding it to a variable is another program: it takes a new Run
+            if (toBoard && typeof v !== "number") return;
+            toBoard?.(v as number);
+            setParam(p.id, v);
+          }}
           onBound={() => onBound(p.id)}
         />
         {shown && p.type === "matrix" && (
