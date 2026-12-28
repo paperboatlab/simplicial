@@ -19,7 +19,7 @@ Default address: `ws://localhost:51301`.
 | `type`         | Fields                                      | Sent                         |
 | -------------- | ------------------------------------------- | ---------------------------- |
 | `hello`        | `protocol: "paperboat/0"`, `engine: string`, `station?: { view: "scene" \| "graph" \| "web", page?: string, visible?: boolean, orientation?: "cube" \| "axes" }`, `run?: RunSettings` (its defaults), `toolkits?: ToolkitStatus[]` (without `versions` and `default`: `toolkit.versions` asks for them), `flows?: FlowType[]` (the flow types a sheet may be, #9), `server?: string` (who it is: new each start, kept by a restart; a page that hears another on its address stops, #395), `files?: true` (the station answers `file.get`), `person?: string` (who this connection is among those who watch runs; present: the station takes `flow.watch`, see [Watching runs](#watching-runs)). A station host may leave out, from any message, the keys an older engine's schema refuses (`core::set_schema_keys`) | on connect. A station whose `view` is `web` is drawn as `scene`: its own page (`station.page`) isn't shown (#860) |
-| `catalog`      | `blocks: BlockDef[]`, `connectors?: Connectors` (see below), `objects?`, `board?` | on connect                   |
+| `catalog`      | `blocks: BlockDef[]`, `connectors?: Connectors` (see below), `objects?`, `board?`, `targets?: TargetDef[]` (the boards a flow can be built for, see [Boards](#boards)) | on connect                   |
 | `scene`        | `entities: Entity[]`, `view?: View`         | on connect, and on reset     |
 | `graph.load`   | `graph: { flow?, nodes, edges }`            | on connect (starter graph), after `station.load` and `variables.load`: the starter is complete once it is here |
 | `station.load` | `station: Station`                          | on connect, before `graph.load`, if the station has a starter (its descriptor's `[station]`) |
@@ -48,6 +48,7 @@ Default address: `ws://localhost:51301`.
 | `tune.result` | `id: string`, `pid: string`, `plant?: { num, den, delay }`, `measured?: [node, port]` (what is compared with the set point), `kind?: "PI" \| "PID" \| "PD"`, `step?`, `load?`, `load_at?: number` (from rest, the set point jumps by `step`; at `load_at` a load comes on the PID's output), `t?: number[]`, `now?`, `new?` (a loop: its `gains`, `stable`, `crossover`, `gain_margin`, `phase_margin`, the numbers of its answer `rise_time`, `overshoot`, `settling_time`, `drop`, and at the times `t` what it measures, `y`, and what the PID gives, `u`), `error?: string`, `block?: string` | the answer to `tune.request`: the plant the PID drives, the loop with the gains it has and with new ones, its limits, filter and anti-windup in both; or why there are none and the block that is the reason |
 | `tune.measuring` | `id: string`, `pid: string`, `measured: [node, port]`, `around: number` (where the measured value stood), `held: number` (the PID's output there), `push: number` (how far that goes to each side), `band: number` (how far the measured value may go), `swing?`, `period?: number` (of the last whole period), `done`, `of: number` (periods), `t`, `y`, `u: number[]` (the new points: what is measured and what the PID gave) | while a PID's plant is measured (`tune.measure`), at most ~20 a second |
 | `tune.measured` | `id: string`, `pid: string`, `plant?: { num, den, delay, speed, around, held }`, `fit?: number` (how much of the movement the plant gives back, %), the numbers of `tune.measuring`, `error?: string`, `block?: string` | the measuring is over, once per `tune.measure`: the plant, for `tune.request`, or why there is none (the measured value left its band, `tune.stop`, the run ended, the PID is at its limit) |
+| `target.state` | `on: string`, `state: "ready" \| "writing" \| "building" \| "sending" \| "running"`, `plugged: boolean`, `port?`, `ports?: { port, name, board }[]`, `uploaded?: number`, `size?: { flash, ram }`, `step_us?`, `late?`, `live?: { node, setting }[]`, `refused?: { why, text, node? }` | how a board stands, see [Boards](#boards) |
 
 ## UI → Station
 
@@ -71,6 +72,11 @@ Default address: `ws://localhost:51301`.
 | `tune.request` | `id: string`, `pid: string` (the PID's node id), `graph` (the whole flow), `kind?: "PI" \| "PID" \| "PD"` (absent: the gains it has), `crossover?: number` (how fast, rad/s; absent: found from the plant), `phase_margin?: number` (how calm, degrees; absent: 60; one the PID can't reach gives the nearest it can), `plant?: { num, den, delay, speed?, around?, held? }` (as `tune.measured` gave it: the answers start where it stood, `around` with the PID giving `held`, and the set point jumps by about a quarter of `around`; absent: as the wires have it, from 0), `variables?`. Answered with `tune.result`, outside any run. The loop is the one around this PID: a loop inside it stays closed, one outside it is open at this PID's set point |
 | `tune.measure` | `id: string`, `pid: string`, `strength?: number` (times the push the station chooses, a tenth of the PID's limits; absent: 1), `band?: number` (how far the measured value may go to each side of where it stands; absent: a quarter of it, or of its set point). During this connection's run: this PID alone swings its output a little around where it stands, for four periods and within its limits, and then its gains go on. Answered with `tune.measuring` and `tune.measured` |
 | `tune.stop` | — (ends the measuring; the PID's gains go on at once) |
+| `target.watch` | `on: string` (a target's id; empty: the page shows no board), `port?: string` |
+| `target.run` | as `graph.run`: `graph`, `flow_file?`, `station?`, `settings?`, `variables?`; `settings.on` says which board |
+| `target.upload` | as `target.run`; the board is then left to run the program by itself |
+| `target.end` | `on: string`, `port?: string` (ends the program a board runs by itself) |
+| `target.set` | `node: string`, `setting: string`, `value: number` (one of `target.state.live`, while the board runs) |
 
 ## Files
 
@@ -190,6 +196,7 @@ A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `na
 // RunSettings: hello.run (the station's defaults) and graph.run.settings (this run's
 // changes; any but mode). A value out of range fails the run with a log, not the station.
 // duration: 0 means run indefinitely until cancelled, a Stop block, or every path ending.
+// on, port, late, keep: the board it runs on instead (see Boards). Absent: this computer.
 { "mode": "clock", "duration": 10, "dt": 0.01, "speed": 1 }   // mode: clock | once; speed: times real time, 0 as fast as it can
 { "solver": "rk45", "solvers": ["rk4", "rk45", "rk2", "euler", "discrete"] }
 // solver: hello.run's default and graph.run.settings' override; solvers: what this engine has,
@@ -323,6 +330,25 @@ Built-in class table:
 ## Articula's protocol
 
 Articula, the OpenModelica editor, talks to its own server over `articula/0`, a separate WebSocket protocol that isn't part of `paperboat/0`. Its operations are in Articula's [ARCHITECTURE.md](https://github.com/paperboatlab/articula/blob/main/ARCHITECTURE.md) and its `server/src/server.cpp`.
+
+## Boards
+
+A flow can run on a board instead of on this computer: a station writes it as a program, builds it and sends it. A
+package declares each board it knows in `targets/<name>.toml`, with the commands of the package's own tools that
+build and send a program; `catalog.targets` lists those this computer has. A flow says where it runs in its run
+settings: `on` (a target's id; absent: this computer), `port` (absent: the board that is found by itself), `late`
+(`count` or `stop`) and `keep`. An input of a block for hardware that only feeds what stands in for it on this
+computer says `"stand_in": true`: on a board it takes nothing, and blocks that only feed it are not in the program.
+A setting whose choices are pins says which of the target's lists holds them (`"pins": "pwm"`); the target's
+`pins.taken` says which pins can't be had, why, and whether only while the flow has a block of some type.
+
+The page says which board it shows with `target.watch` and hears how it stands in `target.state`, again at every
+change. `target.run` and `target.upload` go through `writing`, `building` and `sending`; `run.cancel` stops them. A
+run that the station follows is `running`, with `run.started`, `signal` and `run.finished` as any run; an upload ends
+in `ready` with `uploaded`. While a board runs a program, `target.set` changes the numbers `live` lists; any other
+change takes another `target.run`. What can't be done is `refused`: one sentence, the reason as `why`, and the block
+it is about, when it is one's. The C++ engine lists targets and reads the run settings; it does not answer the
+`target.*` messages yet.
 
 ## Station objects
 
