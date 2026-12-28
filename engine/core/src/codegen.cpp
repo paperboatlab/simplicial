@@ -1,9 +1,11 @@
 #include "paperboat/core/codegen.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stop_token>
@@ -112,11 +114,11 @@ std::string comment_text(std::string_view text) {
 
 // What the blocks write, in the program's parts.
 struct Parts {
-  std::vector<std::string> values, objects, lines, after;
+  std::vector<std::string> values, objects, lines, after, setup;
   std::vector<std::pair<std::string, std::string>> settings;  // VALUES[i]: (node, setting)
   std::vector<std::string> value_names;
   std::size_t states = 0;
-  bool reads_seconds = false, reads_sample = false;
+  bool reads_seconds = false, reads_time = false, reads_sample = false;
 };
 
 // A run's graph, with each output's name and what feeds each input.
@@ -127,8 +129,10 @@ struct Flow {
   static bool out_of_run(const Node& n) { return n.commented && n.comment_mode == "out"; }
   static bool passes(const Node& n) { return n.commented && n.comment_mode == "through"; }
 
-  // The output whose value the input `to` reads: through bypassed blocks, none from a block commented out.
-  std::optional<PortRef> source(const PortRef& to) const {
+  // The output whose value the input `to` reads: through bypassed blocks, none from a block commented out. `stands_in`
+  // is set when it gets there through a stand-in input.
+  std::optional<PortRef> source(const PortRef& to, bool* stands_in = nullptr) const {
+    if (stands_in && stand_in_input(to)) *stands_in = true;
     const auto wire = g.wires.find(to);
     if (wire == g.wires.end()) return std::nullopt;
     const Node& from = g.nodes.at(wire->second.first);
@@ -139,13 +143,121 @@ struct Flow {
       return std::ranges::find(from.def.inputs, port, &toolkit::PortDef::id) != from.def.inputs.end();
     };
     const std::string& port = wire->second.second;
-    if (has(port)) return source({from.id, port});
-    if (port == "out" && has("in")) return source({from.id, "in"});
+    if (has(port)) return source({from.id, port}, stands_in);
+    if (port == "out" && has("in")) return source({from.id, "in"}, stands_in);
     if (from.def.inputs.size() == 1 && from.def.outputs.size() == 1)
-      return source({from.id, from.def.inputs.front().id});
+      return source({from.id, from.def.inputs.front().id}, stands_in);
     return std::nullopt;
   }
+
+  bool stand_in_input(const PortRef& port) const {
+    const auto node = g.nodes.find(port.first);
+    if (node == g.nodes.end()) return false;
+    const auto def = std::ranges::find(node->second.def.inputs, port.second, &toolkit::PortDef::id);
+    return def != node->second.def.inputs.end() && def->stand_in;
+  }
 };
+
+// `graph`, which `g` was made from, as a board has it: without the wires into stand-in inputs, and without the blocks
+// that only feed those (codegen.hpp). None: there is nothing to take out.
+std::optional<json> without_simulation(const Graph& g, const json& graph) {
+  const Flow flow{.g = g, .names = {}};
+  struct Wire {
+    std::string from, to;
+    bool stand_in;
+  };
+  std::vector<Wire> wires;  // as the program would have them: through bypassed blocks, none into one commented out
+  std::set<std::string> fed;  // blocks with a wire from their outputs
+  bool stands_in = false;
+  for (const auto& [id, n] : g.nodes) {
+    if (Flow::out_of_run(n) || Flow::passes(n)) continue;
+    for (const auto& port : n.def.inputs) {
+      bool through = false;
+      if (const auto from = flow.source({id, port.id}, &through)) {
+        wires.push_back({from->first, id, through});
+        fed.insert(from->first);
+        stands_in = stands_in || through;
+      }
+    }
+  }
+  if (!stands_in) return std::nullopt;
+
+  const auto for_hardware = [](const Node& n) {
+    return std::ranges::any_of(n.def.inputs, &toolkit::PortDef::stand_in) ||
+           std::ranges::any_of(n.def.outputs, &toolkit::PortDef::stand_in);
+  };
+  // back along the wires until nothing more is added
+  const auto grow = [&](std::set<std::string>& set, const auto& takes) {
+    for (bool more = true; more;) {
+      more = false;
+      for (const Wire& w : wires)
+        if (takes(w) && set.insert(w.from).second) more = true;
+    }
+  };
+  std::set<std::string> kept, left;
+  for (const auto& [id, n] : g.nodes)
+    if (for_hardware(n) || !fed.contains(id)) kept.insert(id);
+  grow(kept, [&](const Wire& w) { return !w.stand_in && kept.contains(w.to); });
+  grow(left, [&](const Wire& w) { return !kept.contains(w.from) && (w.stand_in || left.contains(w.to)); });
+
+  json out = graph, nodes = json::array(), edges = json::array();
+  for (const auto& node : graph.at("nodes"))
+    if (!left.contains(node.at("id").get<std::string>())) nodes.push_back(node);
+  for (const auto& edge : graph.at("edges")) {
+    const PortRef to{edge.at("to")[0].get<std::string>(), edge.at("to")[1].get<std::string>()};
+    if (!left.contains(edge.at("from")[0].get<std::string>()) && !left.contains(to.first) && !flow.stand_in_input(to))
+      edges.push_back(edge);
+  }
+  out["nodes"] = std::move(nodes);
+  out["edges"] = std::move(edges);
+  return out;
+}
+
+// The clock step is one the board has.
+void check_step(const toolkit::Target& board, double dt, bool upload) {
+  const auto& step = board.step;
+  const double units = dt / step.unit;
+  const auto seconds = [](double s) { return toolkit::number_text(s) + " s"; };
+  if (dt < step.min * (1 - 1e-9) || dt > step.max * (1 + 1e-9) || std::abs(units - std::round(units)) > 1e-6)
+    throw ProgramError("", "the " + board.short_name + " takes a clock step of " + toolkit::number_text(step.min) +
+                               " to " + seconds(step.max) + " in whole " + seconds(step.unit) +
+                               ", and this flow's is " + seconds(dt));
+  if (!upload && step.run_max < step.max && dt >= step.run_max * (1 - 1e-9))
+    throw ProgramError("", "in a run the " + board.short_name + " takes a clock step under " + seconds(step.run_max) +
+                               ", and this flow's is " + seconds(dt));
+}
+
+// Each pin a block is put on is one the board has and can give here, and no two settings have the same one.
+void check_pins(const toolkit::Target& board, const std::vector<const Node*>& blocks) {
+  std::set<std::string> types;
+  for (const Node* n : blocks) types.insert(n->def.type);
+  std::map<std::string, std::string> used;  // a pin: the block on it
+  for (const Node* n : blocks) {
+    const auto [params, config] = n->entry->settings(n->params, n->text);
+    for (const auto& p : n->def.params) {
+      if (p.pins.empty() || (!p.if_param.empty() && toolkit::get_or(params, p.if_param) == 0)) continue;
+      const double at = toolkit::get_or(params, p.id, -1);
+      if (!(at >= 0 && at < static_cast<double>(p.options.size()))) continue;  // the block's own code refuses it
+      const std::string& pin = p.options[static_cast<std::size_t>(at)];
+      const auto refuse = [&](const std::string& why) { throw ProgramError(n->id, n->id + ": " + why); };
+      const auto& pins = p.pins == "analog"    ? board.pins.analog
+                         : p.pins == "digital" ? board.pins.digital
+                         : p.pins == "pwm"     ? board.pins.pwm
+                                               : board.pins.interrupt;
+      if (std::ranges::find(pins, pin) == pins.end()) {
+        const std::string kind = p.pins == "digital" ? "" : (p.pins == "pwm" ? "PWM" : p.pins) + " ";
+        refuse("the " + board.short_name + " has no " + kind + "pin " + pin);
+      }
+      for (const auto& taken : board.pins.taken)
+        if (std::ranges::find(taken.pins, pin) != taken.pins.end() && (taken.of.empty() || taken.of == p.pins) &&
+            (taken.by.empty() || types.contains(taken.by)))
+          refuse("pin " + pin + " isn't free: " + taken.why);
+      if (const auto [other, fresh] = used.emplace(pin, n->id); !fresh)
+        refuse(other->second == n->id ? "two of its settings are pin " + pin
+                                      : "pin " + pin + " is used by " + other->second);
+    }
+  }
+}
 
 class BlockCode final : public toolkit::Code {
  public:
@@ -167,6 +279,8 @@ class BlockCode final : public toolkit::Code {
   const toolkit::Values& params() const override { return params_; }
   const toolkit::Config& config() const override { return config_; }
   std::size_t states() const override { return states_; }
+  const toolkit::BlockDef& def() const override { return node_.def; }
+  bool integrates() const override { return integrates_; }
 
   std::string in(std::string_view port) const override {
     const auto from = flow_.source({node_.id, std::string(port)});
@@ -227,9 +341,15 @@ class BlockCode final : public toolkit::Code {
   std::string state(std::size_t i) const override { return "x[" + toolkit::integer_text(first_state_ + i) + "]"; }
   std::string derivative(std::size_t i) const override { return "dx[" + toolkit::integer_text(first_state_ + i) + "]"; }
   void after(const std::string& line) override { parts_.after.push_back("  " + line); }
+  void setup(const std::string& line) override { parts_.setup.push_back("  " + line); }
   std::string step_time() override {
     parts_.reads_seconds = true;
     return "seconds";
+  }
+  std::string time() override {
+    if (!integrates_) return step_time();  // nothing is asked between two steps
+    parts_.reads_time = true;
+    return "time";
   }
   std::string sampling() override {
     if (!integrates_) return {};
@@ -282,7 +402,7 @@ std::uint32_t hash(std::string_view text) {
 }  // namespace
 
 Program write_program(const Station& spec, const json& graph, const RunSettings& settings, const json& station,
-                      const json& variables, std::string_view name) {
+                      const json& variables, std::string_view name, const ProgramBoard* board) {
   if (settings.mode != RunSettings::Mode::Clock) throw ProgramError("", "a program runs on the clock");
 
   // the flow as a run has it: variables resolved, blocks made, in order, and what it refuses
@@ -294,11 +414,20 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     }
   };
   const std::stop_source stop;
-  Run run("program", spec, settings, emit, [] { return toolkit::KeySet{}; }, stop.get_token());
-  if (!run.start(graph, station, variables)) throw ProgramError(about, said);
-  const Graph& g = run.graph();
+  const auto started = [&](const json& flow_graph) {
+    auto run =
+        std::make_unique<Run>("program", spec, settings, emit, [] { return toolkit::KeySet{}; }, stop.get_token());
+    if (!run->start(flow_graph, station, variables)) throw ProgramError(about, said);
+    return run;
+  };
+  auto run = started(graph);
+  if (run->graph().has_steps) throw ProgramError("", "a Step flow can't be a program yet");
+  // what only a simulation has is taken out, and the rest is made again: in its own order, with its own loops
+  const auto board_graph = without_simulation(run->graph(), graph);
+  if (board_graph) run = started(*board_graph);
+  const Graph& g = run->graph();
+  if (board) check_step(board->target, settings.dt, board->upload);
 
-  if (g.has_steps) throw ProgramError("", "a Step flow can't be a program yet");
   if (!g.loops.empty()) {
     const Loop& loop = g.loops.begin()->second;
     std::string through;
@@ -335,6 +464,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     states += n.block->states();
     blocks.push_back(&n);
   }
+  if (board) check_pins(board->target, blocks);
   const std::string& solver = settings.solver;
   if (states > 0 && solver != "euler" && solver != "rk2" && solver != "rk4")
     throw ProgramError("", "a program needs a solver with fixed steps (Euler, RK2 or RK4): " + solver + " isn't one");
@@ -363,6 +493,10 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
       signals.emplace_back(n->id, port.id);
       parts.reads_sample = parts.reads_sample || states > 0;
     }
+  if (board && signals.size() > board->target.signals)
+    throw ProgramError("", "the flow shows " + toolkit::integer_text(signals.size()) + " signals, and the " +
+                               board->target.short_name + " sends at most " +
+                               toolkit::integer_text(board->target.signals));
 
   const std::string dt = toolkit::literal(settings.dt);
   std::string head = "// Made by Simplicial from " + (name.empty() ? std::string("a flow") : comment_text(name)) +
@@ -389,7 +523,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   std::string steps;
   if (states > 0) {
     // the solver asks this at its points: x for what is integrated there, dx for how fast it moves
-    steps += "static void blocks(" + seconds + ", float* x, float* dx, " +
+    steps += "static void blocks(" + seconds + (parts.reads_time ? ", float time" : "") + ", float* x, float* dx, " +
              (parts.reads_sample ? "bool sample" : "bool") + ") {\n" + joined(parts.lines) + joined(parts.after) +
              "}\n\n";
     const auto parts_of_step = settings.solver_options.sub_steps;
@@ -400,21 +534,23 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     steps += "void step(" + seconds + ") {\n" + joined(parts.lines) + joined(parts.after) + "}\n\n";
   }
 
+  const auto list = [](const char* array, std::size_t n) {
+    return (n ? std::string(array) : std::string("nullptr")) + ", " + toolkit::integer_text(n);
+  };
+  const std::string frame = "void setup() {\n" + joined(parts.setup) + "  computer.begin(PROGRAM, " +
+                            list("VALUES", parts.settings.size()) + ", " + list("SIGNALS", signals.size()) +
+                            (board && board->upload ? ", ALONE" : "") + ");\n  timer.every(DT" +
+                            (settings.stop_when_late ? ", STOP_WHEN_LATE" : "") +
+                            ");\n}\n\n"
+                            "void loop() {\n  if (timer.due()) step(timer.seconds());\n}\n";
+
   // the program's own number, which the board tells the computer: the same whatever its values are
   std::string names_only;
   for (const auto& value : parts.value_names) names_only += value + " ";
   char program[24];
   std::snprintf(program, sizeof program, "0x%08lxUL",
-                static_cast<unsigned long>(hash(head + names_only + body + steps)));
+                static_cast<unsigned long>(hash(head + names_only + body + steps + frame)));
   body += std::string("const uint32_t PROGRAM = ") + program + ";\n\n";
-
-  const auto list = [](const char* array, std::size_t n) {
-    return (n ? std::string(array) : std::string("nullptr")) + ", " + toolkit::integer_text(n);
-  };
-  const std::string frame = "void setup() {\n  computer.begin(PROGRAM, " + list("VALUES", parts.settings.size()) +
-                            ", " + list("SIGNALS", signals.size()) +
-                            ");\n  timer.every(DT);\n}\n\n"
-                            "void loop() {\n  if (timer.due()) step(timer.seconds());\n}\n";
 
   return {.sketch = head + values + body + steps + frame,
           .signals = std::move(signals),

@@ -60,7 +60,7 @@
         },
         "stand_in": {
           "type": "boolean",
-          "description": "An input of a block for hardware that only feeds its stand-in (what the block simulates when the flow runs on this computer). On a board it takes nothing, and blocks that only feed it are left out of the program. Absent: false."
+          "description": "A port that counts only in a simulation; a block with one is a block for hardware. An input takes what stands in for the pin on this computer (a model's signal): on a board it takes nothing, and blocks that only feed it are left out of the program. An output gives a model what goes to the pin. Absent: false."
         }
       },
       "required": ["id", "type"],
@@ -623,6 +623,11 @@
           "minimum": 1,
           "description": "Memory, bytes."
         },
+        "mhz": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Its clock rate, MHz. Absent: not said."
+        },
         "signals": {
           "type": "integer",
           "minimum": 1,
@@ -647,7 +652,7 @@
             "run_max": {
               "type": "number",
               "exclusiveMinimum": 0,
-              "description": "The longest step of a run the station follows: a step has to be shorter."
+              "description": "A step of a run the station follows has to be shorter than this; the same as max: a run takes every step the board does."
             }
           },
           "required": ["min", "max", "unit", "run_max"],
