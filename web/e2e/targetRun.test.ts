@@ -153,7 +153,7 @@ test("Save results after a run on a board says which board computed them", {
   board.send({ type: "run.finished", run: "board-1", status: "done", results });
   board.now({ state: "ready" });
   await says(a).getByText("Ready").waitFor();
-  await a.keyboard.press("Control+Alt+s");
+  await a.keyboard.press(shortcut("Alt+s"));
   await a.locator(".dialog").getByText("settings, run on the Uno R3, Simplicial", { exact: false }).waitFor();
   assert.deepEqual(errors, []);
 });
