@@ -8,6 +8,7 @@
 //   usb = ["2341:0043"]           # a board with one of these numbers is this target, so it is found without asking
 //   flash = 32256                 # bytes a program may take
 //   ram = 2048                    # bytes of memory
+//   mhz = 16                      # optional: its clock rate, which the page says
 //   signals = 28                  # signals a running program can send to the computer
 //   tools = ["avr-gcc"]           # the package's parts of kind "tool", each in <Paperboat's folder>/tools/<name>/
 //
@@ -60,6 +61,7 @@ struct Target {
   std::string short_name;  // "Uno R3"
   std::vector<std::string> usb;  // "2341:0043", in small letters
   std::size_t flash = 0, ram = 0, signals = 0;
+  double mhz = 0;  // its clock rate; 0: the file says none
   struct Step {
     double min = 0, max = 0, unit = 0, run_max = 0;
   } step;

@@ -205,6 +205,30 @@ struct Caught final : tk::NumericModel {
   std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
 };
 
+// Its outputs are the time, its input, and a state that counts the same time (x' = 1).
+struct Timer final : tk::NumericModel {
+  explicit Timer(const tk::Values& p) : NumericModel({0.0}, tk::get_text(p, "solver", "")) {}
+  void derivatives_into(double, std::span<const double>, std::span<const double>, std::span<double> dx) const override {
+    dx[0] = 1;
+  }
+  void outputs_into(double t, std::span<const double> x, std::span<const double> u,
+                    std::span<double> y) const override {
+    y[0] = t;
+    y[1] = u[0];
+    y[2] = x[0];
+  }
+  bool feedthrough() const override { return true; }
+  std::vector<tk::Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+// Ends a run once it is 0.1 s on.
+struct Bell final : tk::DomainState {
+  std::optional<std::string> step(const tk::Context& ctx) override {
+    if (ctx.t + ctx.dt < 0.1 - 1e-9) return std::nullopt;
+    return "the bell rang";
+  }
+};
+
 tk::ObjectDef plain(const std::string& type) {
   return {.type = type,
           .label = type,
@@ -238,6 +262,14 @@ const tk::Catalog& catalog() {
          .label = "Runaway",
          .props = {{.id = "solver", .type = "text"}},
          .block = tk::BlockDef{.type = "runaway", .label = "Runaway", .kind = tk::Kind::Source, .outputs = {{"y"}}}}));
+    r.add(tk::define_object<Timer>("rig", {.type = "timer",
+                                           .label = "Timer",
+                                           .props = {{.id = "solver", .type = "text"}},
+                                           .block = tk::BlockDef{.type = "timer",
+                                                                 .label = "Timer",
+                                                                 .kind = tk::Kind::Source,
+                                                                 .inputs = {{"u"}},
+                                                                 .outputs = {{"time"}, {"fed"}, {"x"}}}}));
     r.add(tk::define_object<Draining>("rig", plain("draining")));
     r.add(tk::define_object<Caught>("rig", plain("caught")));
     r.add(tk::define_object<Counter>(
@@ -460,4 +492,40 @@ TEST_CASE("an object an adaptive solver gives up on is told its value is no numb
   INFO(errors);
   CHECK(status == "done");
   CHECK(errors.empty());
+}
+
+// The lines a run logs at its end for its objects, of one that a sine of amplitude 6 feeds and one the flow lacks.
+std::vector<std::string> readout(const json& settings, double duration, bool bell = false) {
+  std::vector<std::string> out;
+  core::Station spec{.engine = "test", .catalog = &catalog(), .run = {.duration = duration, .real_time = false}};
+  if (bell) spec.state = [] { return std::make_unique<Bell>(); };
+  const json station = {{"objects",
+                         {{{"id", "fed"}, {"type", "timer"}, {"props", json::object()}},
+                          {{"id", "alone"}, {"type", "timer"}, {"props", json::object()}}}}};
+  const json graph = {{"nodes",
+                       {{{"id", "fed"}, {"type", "timer"}},
+                        {{"id", "push"}, {"type", "sine"}, {"params", {{"amplitude", 6}, {"frequency", 1}}}}}},
+                      {"edges", {{{"from", {"push", "y"}}, {"to", {"fed", "u"}}}}}};
+  REQUIRE(core::run(
+              "r", graph, station, spec,
+              [&](const json& m) {
+                if (m["type"] != "log") return;
+                const auto text = m["text"].get<std::string>();
+                if (text.starts_with("fed: ") || text.starts_with("alone: ")) out.push_back(text);
+              },
+              nullptr, {}, settings) == "done");
+  return out;
+}
+
+TEST_CASE("a NumericModel reads out at the end of a run at the time and inputs there") {
+  for (const char* solver : {"rk4", "rk45"}) {
+    CAPTURE(solver);
+    CHECK(readout({{"solver", solver}}, 0.25) ==
+          std::vector<std::string>{"fed: fed = 6, time = 0.25, x = 0.25", "alone: fed = 0, time = 0.25, x = 0.25"});
+  }
+  // a run that its station ends early: where the states are, a step past the last pass
+  const auto lines = readout({{"solver", "rk4"}}, 1, true);
+  REQUIRE(lines.size() == 2);
+  CHECK(lines[1] == "alone: fed = 0, time = 0.1, x = 0.1");
+  CHECK(lines[0].ends_with("time = 0.1, x = 0.1"));
 }

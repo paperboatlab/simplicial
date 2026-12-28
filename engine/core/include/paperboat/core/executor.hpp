@@ -449,6 +449,7 @@ class Run {
   std::map<std::size_t, Origin> wild_;  // note_wild's, of the step that ran: by the state's place
   std::optional<std::size_t> latest_wild_;  // ... the last such evaluation's first
   std::optional<std::size_t> past_;  // ... a state an evaluation was asked at already past every number
+  double states_t_ = 0;  // the time the continuous states are at: the end of the last advance_states()
   double station_t_ = 0;  // where what steps itself is (advance_station): ahead of the run when an event ended a step
   bool station_ahead() const;
   std::uint64_t step_ = 0;  // the major step the run is at (at_time): two of them can be at one hit (pass_over_into)
