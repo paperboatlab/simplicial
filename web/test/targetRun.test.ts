@@ -33,6 +33,11 @@ test("the well says how the board stands", () => {
   );
   const [writing = 0, building = 0, sending = 0] = ways.map((w) => w.progress);
   assert.ok(0 < writing && writing < building && building < sending, "the line grows");
+  // a sender that says how far it is moves it: on from Building's place, to the end
+  const sent = (part: number) => wellOf(uno, stands({ state: "sending", sent: part }), false).progress;
+  assert.deepEqual([sent(0), sent(1)], [building, 1]);
+  assert.ok(Math.abs((sent(0.5) ?? 0) - (building + 1) / 2) < 1e-9);
+  assert.equal(wellOf(uno, stands({ state: "building", sent: 0.5 }), false).progress, building, "only while sending");
   assert.deepEqual(wellOf(uno, stands({ state: "running" }), false), { state: "busy", says: "", busy: true, why: "" });
 });
 
