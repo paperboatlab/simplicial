@@ -28,7 +28,7 @@ const fromWords = (f: string) =>
  *  nothing: it may go on, and is said again when the station is back. */
 function ended(run: NonNullable<FlowRun["run"]>, of: { failed: string[] }, now: Seen): ToastNews | undefined {
   const theirs = someoneElses(run, now.person) ? nameOf(run.by!) : undefined;
-  const lost = now.connection !== "open";
+  const lost = run.cut || now.connection !== "open";
   if (run.status === "failed") {
     const why = lost
       ? "The station went away mid-run"

@@ -262,7 +262,8 @@ import {
   startedOtherNotice,
 } from "./flowNotices.ts";
 import { useWorkspace } from "./workspace.ts";
-import { GUEST, APP_BASE, hubData, hubPage } from "./hubs.ts";
+import { GUEST, APP_BASE, hubData, hubPage, onTakenOut } from "./hubs.ts";
+import { TakenOut } from "./TakenOut.tsx";
 import { GoneBanner } from "@paperboatlab/ui/files";
 import { folderOf } from "@paperboatlab/ui/hub";
 import { useSharedHub, HubPeople } from "@paperboatlab/ui/workspace";
@@ -345,6 +346,23 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // a toolkit changed anywhere (paperboat#258): Restart station loads its new blocks
   const restartStation = useCallback(() => send({ type: "station.restart" }), [send]);
   useNews(state, notes.show, GUEST ? undefined : restartStation);
+  // who took this guest out of the hub, once the host has: nothing more of theirs goes anywhere
+  const [takenBy, setTakenBy] = useState<string>();
+  const [saidSo, setSaidSo] = useState(false); // the message about it was closed
+  useEffect(
+    () =>
+      onTakenOut((by) => {
+        // what is being typed is taken first, to be in what they can keep
+        (document.activeElement as HTMLElement | null)?.blur();
+        setTakenBy(by);
+      }),
+    [],
+  );
+  // what the window was still trying ("Lost the station · reconnecting…") is over then
+  useEffect(() => {
+    if (takenBy === undefined) return;
+    for (const t of notes.toasts) if (t.state === "working") notes.dismiss(t.id);
+  }, [takenBy, notes.toasts, notes.dismiss]);
   // every app's settings ($PAPERBOAT_HOME/settings.json through the kit's schema), live: a change anywhere shows here
   const [shared, set] = useSettings(settingsIO, loaded);
   const theme = shared.theme;
@@ -732,11 +750,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       failed("simplicial.msg.not-opened", e, { name: baseName(at.path) });
     }
   };
+  const out = takenBy === undefined ? "" : "Taken out of this hub";
   const lock =
-    editReason || liveFlow?.lock || (carry || (GUEST && autoJoin && !liveFlow) ? "Joining the live flow" : "");
+    out || editReason || liveFlow?.lock || (carry || (GUEST && autoJoin && !liveFlow) ? "Joining the live flow" : "");
   // the Variables card waits for your run (a tunable one's value still changes), and takes nothing in an example
   const varsLocked = starting || WITHOUT || example;
-  const varsReadOnly = example ? READ_ONLY : liveFlow?.lock || undefined;
+  const varsReadOnly = example ? READ_ONLY : out || liveFlow?.lock || undefined;
   useCanvasSync(state, nodes, edges, setNodes, setEdges, fitFlow, !!liveFlow);
   // an edit of yours while another person's run goes is for the next one: said once for each run
   const theirs = running && someoneElses(going, state.person) ? going! : undefined;
@@ -2375,6 +2394,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         <HelpScope id={HELP["server-gone"]}>
           <ServerGone app="Simplicial" url={URL_ ? [PAGE_SERVER, URL_] : PAGE_SERVER} />
         </HelpScope>
+        {takenBy !== undefined && !saidSo && (
+          <TakenOut by={takenBy} download={sharing.keepDraft()} onClose={() => setSaidSo(true)} />
+        )}
         <Bar
           people={
             sharedView ? (
@@ -2579,7 +2601,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           }
                           sharing={
                             original && file?.hub && ws?.hub === file.hub && !example && !WITHOUT && !astray
-                              ? sharing.control(project, GUEST && autoJoin)
+                              ? takenBy === undefined
+                                ? sharing.control(project, GUEST && autoJoin)
+                                : { label: "Taken out", title: out, click: () => setSaidSo(false) }
                               : undefined
                           }
                           locked={lock}
