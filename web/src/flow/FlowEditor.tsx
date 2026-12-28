@@ -38,7 +38,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
-import type { BlockDef, Connectors, ParamValue, ToolkitStatus } from "../protocol.ts";
+import type { BlockDef, Connectors, ParamValue, TargetDef, ToolkitStatus } from "../protocol.ts";
 import { FlowPeers, type Room } from "./FlowPeers.tsx";
 import { Block } from "./Block.tsx";
 import { flipBlock, rotateBlock } from "./blockEdits.ts";
@@ -118,8 +118,8 @@ type Props = {
   setLevel: (level: string | null) => void;
   /** Why the flow can't be edited now (a run); "" while it can. */
   lock: string;
-  /** The short name of the board the flow runs on. Absent: this computer. */
-  board?: string;
+  /** The board the flow runs on. Absent: this computer. */
+  board?: TargetDef;
   controls: MutableRefObject<FlowControls | null>;
   /** Quick add: at a point on the screen (a double-click on empty canvas), else at the cursor (`/`). */
   onQuickAdd: (at?: { x: number; y: number }) => void;
@@ -485,7 +485,7 @@ export function FlowEditor({
               onDrop={(e) => !lock && onDrop(e)}
             >
               <ReactFlow
-                nodes={faded(paged(markUses(shown.nodes, nodes, hoverVar)), simulated, board ?? "")}
+                nodes={faded(paged(markUses(shown.nodes, nodes, hoverVar)), simulated, board?.short ?? "")}
                 edges={shown.edges}
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}

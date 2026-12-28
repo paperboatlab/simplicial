@@ -2581,7 +2581,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                               : undefined
                           }
                           locked={lock}
-                          board={targetOf(state.targets, runSettings.on)?.short}
+                          board={targetOf(state.targets, runSettings.on)}
                           onLibrary={() => open("library")}
                           body={flowBody}
                           mouse={mouse}
