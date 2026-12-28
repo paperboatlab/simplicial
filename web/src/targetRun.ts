@@ -28,6 +28,10 @@ const ON_ITS_WAY = {
 export const clockTime = (seconds: number) =>
   new Date(seconds * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
+/** What of the computer's stands between the station and a board that is there: the port's rights, another program. */
+export const inTheWay = (state: TargetState | null) =>
+  state?.state === "ready" && (state.refused?.why === "rights" || state.refused?.why === "busy") ? state.refused : null;
+
 /** How the board's well stands. `state`: what the station last said of this board, null until it has. A guest of a
  *  shared hub sees it, and can't use it. */
 export function wellOf(def: TargetDef, state: TargetState | null, guest: boolean): Well {
@@ -38,6 +42,14 @@ export function wellOf(def: TargetDef, state: TargetState | null, guest: boolean
     const [says, progress] = ON_ITS_WAY[state.state];
     return { state: "busy", says, progress, busy: true, why };
   }
+  const blocked = inTheWay(state);
+  if (blocked)
+    return {
+      state: "away",
+      says: blocked.why === "busy" ? "Port busy" : "No access",
+      busy: false,
+      why: why || blocked.text,
+    };
   if (state.uploaded) return { state: "holds", says: `Uploaded ${clockTime(state.uploaded)}`, busy: false, why };
   if (!state.plugged) return { state: "away", says: "Not plugged in", busy: false, why };
   return { state: "ready", says: "Ready", busy: false, why };

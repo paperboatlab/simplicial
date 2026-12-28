@@ -1384,6 +1384,8 @@ export type ServerMsg =
       text: string;
       /** The block it is about, when it is one block's. */
       node?: string;
+      /** The command for the station's computer that clears the way, as it is typed, when one is needed. Absent: none. */
+      command?: string;
     };
   };
 

@@ -442,3 +442,5 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 
 /* a block only a simulation has, while the flow runs on a board (flow/standIns.ts) */
 .react-flow__node.sim-only { opacity: 0.32; transition: opacity 180ms; }
+/* the command that clears the way to a board: its own line, to select or copy */
+.board-command { display: block; margin-top: 4px; font: var(--size-meta) var(--font-mono); user-select: all; overflow-wrap: anywhere; }

@@ -162,6 +162,45 @@ test("a refusal is one sentence over the flow, and one about a block picks it", 
   assert.deepEqual(errors, []);
 });
 
+test("a port this account may not use: said at the board and at Port, with the command to copy, until it works", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a, board, errors } = await opened(t);
+  await a.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await controls(a);
+  await says(a).getByText("Ready").waitFor();
+  const text = "Your account may not use /dev/ttyACM0",
+    command = "sudo sh /usr/share/paperboat/allow-board.sh 2341 0043";
+  board.now({ refused: { why: "rights", text, command } });
+  await says(a).getByText("No access").waitFor();
+  assert.equal(await key(a, "Run").getAttribute("title"), text);
+  assert.ok((await key(a, "Run").isDisabled()) && (await key(a, "Upload").isDisabled()));
+  const banner = a.locator(".pb-banner").filter({ hasText: text });
+  await banner.locator("code").getByText(command).waitFor();
+  await banner.getByRole("button", { name: "Copy" }).click();
+  await waitFor(
+    "the command on the clipboard",
+    async () => (await a.evaluate(() => navigator.clipboard.readText())) === command,
+  );
+
+  await a.locator(".menubar .menu-title").filter({ hasText: /^Run$/ }).click();
+  await a.locator(".menu .menu-item").filter({ hasText: "Run settings" }).click();
+  const port = a.locator(".run-settings .set-row").filter({ has: a.locator(".sl").getByText("Port", { exact: true }) });
+  await port.getByText(text).waitFor();
+  await port.locator("code").getByText(command).waitFor();
+  await port.getByRole("button", { name: "Copy" }).waitFor();
+  await a.keyboard.press("Escape");
+
+  // it works now: the station says so by itself
+  board.now({ refused: undefined });
+  await banner.waitFor({ state: "detached" });
+  await controls(a);
+  await says(a).getByText("Ready").waitFor();
+  assert.ok(await key(a, "Run").isEnabled());
+  assert.deepEqual(errors, []);
+});
+
 test("on a board the run controls fit a narrow window, 960×600 at 125 %, in every view", {
   skip: missing,
   timeout: 180_000,

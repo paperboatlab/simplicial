@@ -2548,10 +2548,15 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                         <Key size="sm" onClick={() => flow.current?.remove(refusedNode)}>
                           Take it out
                         </Key>
+                      ) : refused.command ? (
+                        <Key size="sm" onClick={() => notes.copy(refused.command!, "Command")}>
+                          Copy
+                        </Key>
                       ) : undefined
                     }
                   >
                     {refused.text}
+                    {refused.command && <code className="board-command">{refused.command}</code>}
                   </Banner>
                 )}
                 {showStart && (
@@ -2867,6 +2872,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             targets={state.targets}
             target={state.target}
             flowName={file ? stem(file.path) : undefined}
+            copy={notes.copy}
           />
         )}
         {settings && (

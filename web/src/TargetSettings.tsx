@@ -1,8 +1,9 @@
 // Run settings' two groups for a board (simplicial#229): Target, where the flow runs and on which port, and Code, what
 // the program that goes to the board does. They show once the station lists a board, or the flow names one.
-import { Segmented, Select, SettingRow, SettingsSection, Switch } from "@paperboatlab/ui";
+import { Key, Segmented, Select, SettingRow, SettingsSection, Switch } from "@paperboatlab/ui";
 import type { RunSettings, TargetDef } from "./protocol.ts";
 import { kilobytes, portChoices, targetOf, type TargetState } from "./target.ts";
+import { inTheWay } from "./targetRun.ts";
 
 type Props = { value: RunSettings; set: (change: RunSettings) => void };
 
@@ -11,15 +12,19 @@ export function TargetSection({
   set,
   targets,
   state,
+  copy,
 }: Props & {
   targets: TargetDef[];
   /** How the flow's board stands (target.state). */
   state: TargetState | null;
+  /** Puts a command on the clipboard. */
+  copy?: (text: string, what: string) => void;
 }) {
   if (!targets.length && !value.on) return null;
   const board = targetOf(targets, value.on);
   const short = board?.short ?? "board";
   const ports = state?.ports ?? [];
+  const blocked = inTheWay(state);
   return (
     <SettingsSection title="Target">
       <SettingRow
@@ -52,9 +57,23 @@ export function TargetSection({
         <SettingRow
           label="Port"
           hint={
-            !value.port && ports.length && !ports.some((p) => p.board)
-              ? "Automatic only takes a board that says itself what it is"
-              : `Automatic takes the ${short} that is plugged in`
+            blocked ? (
+              <>
+                {blocked.text}
+                {blocked.command && (
+                  <>
+                    <code className="board-command">{blocked.command}</code>
+                    <Key size="sm" onClick={() => copy?.(blocked.command!, "Command")}>
+                      Copy
+                    </Key>
+                  </>
+                )}
+              </>
+            ) : !value.port && ports.length && !ports.some((p) => p.board) ? (
+              "Automatic only takes a board that says itself what it is"
+            ) : (
+              `Automatic takes the ${short} that is plugged in`
+            )
           }
         >
           <Select

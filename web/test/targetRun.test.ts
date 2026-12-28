@@ -44,6 +44,16 @@ test("a program left running: when it was, with the board out too", () => {
   assert.deepEqual([out.state, out.says, out.why], ["holds", "Uploaded 20:31", "No Uno R3 is plugged in"]);
 });
 
+test("what of the computer stands in the way is said at the board, until it works", () => {
+  const rights = { why: "rights" as const, text: "Your account may not use /dev/ttyACM0" };
+  const no = wellOf(uno, stands({ refused: rights }), false);
+  assert.deepEqual([no.state, no.says, no.why], ["away", "No access", rights.text]);
+  const busy = wellOf(uno, stands({ refused: { why: "busy", text: "Another program holds the port" } }), false);
+  assert.deepEqual([busy.says, busy.why], ["Port busy", "Another program holds the port"]);
+  // another refusal is about what was asked, not the board
+  assert.equal(wellOf(uno, stands({ refused: { why: "build", text: "The build failed" } }), false).says, "Ready");
+  assert.equal(wellOf(uno, stands({ refused: rights }), true).why, HOSTS);
+});
 test("a guest sees the board and can't use it", () => {
   const w = wellOf(uno, stands(), true);
   assert.deepEqual([w.state, w.says, w.why], ["ready", "Ready", HOSTS]);
