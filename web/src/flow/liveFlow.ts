@@ -652,10 +652,20 @@ export function useLiveFlow(o: Options) {
   const step = (redo: boolean) => {
     if (!o.locked) live?.step(redo);
   };
+  /** Saves what isn't saved yet of this flow as a file of its own; nothing to call when all of it is. */
+  const keepDraft = () => {
+    const draft = storedDraft(key);
+    if (!draft) return;
+    return () => {
+      const text = JSON.stringify(draft.document, null, 2);
+      download(`${stem(o.file?.path ?? "flow")}-draft.psf`, new Blob([text], { type: "application/json" }));
+    };
+  };
 
   return {
     live,
     join,
+    keepDraft,
     dirty: live?.dirty || !!otherChanges,
     /** This flow's live session, to leave it by: its file, and what goes along (`carried`). */
     carried: (disk: StationFlow | undefined, view: StationFlow) => live!.carried(disk, view, !!otherChanges),
@@ -673,15 +683,8 @@ export function useLiveFlow(o: Options) {
           title: live.detail,
           click: () => {
             const actions: Notice["actions"] = [];
-            const draft = storedDraft(key);
-            if (draft)
-              actions.push({
-                label: "Download draft",
-                run: () => {
-                  const text = JSON.stringify(draft.document, null, 2);
-                  download(`${stem(o.file?.path ?? "flow")}-draft.psf`, new Blob([text], { type: "application/json" }));
-                },
-              });
+            const run = keepDraft();
+            if (run) actions.push({ label: "Download draft", run });
             project.tell({
               title: live.label,
               text: [live.detail, "Use Save as to keep other changes in a separate file."],
