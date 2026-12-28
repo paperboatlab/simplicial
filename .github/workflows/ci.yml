@@ -381,6 +381,42 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-station-host-${{ github.sha }}
 
+  # the engine and its tests built with Clang, warnings as errors: a Mac builds with Clang and builds only at a release,
+  # which a warning GCC doesn't give would stop. Build only, the tests run with GCC above, so without optimising:
+  # Clang's warnings are the same and a build takes half the time (NDEBUG stays, as in a release). A slow job
+  clang:
+    name: Engine with Clang
+    if: ${{ startsWith(github.head_ref, 'together/') || (github.event_name != 'pull_request' && github.event_name != 'merge_group') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CC: clang
+      CXX: clang++
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build ccache
+      - id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-clang-${{ github.sha }}
+          restore-keys: ccache-clang-
+      - uses: ./.github/actions/cmake-downloads
+      - run: clang++ --version
+      - run: >-
+          scripts/build.sh -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WERROR=ON -DPAPERBOAT_WASMTIME="$(scripts/wasmtime.sh)"
+          -DCMAKE_CXX_FLAGS_RELEASE="-O0 -DNDEBUG" -DCMAKE_C_FLAGS_RELEASE="-O0 -DNDEBUG"
+      - if: ${{ !cancelled() }}
+        run: ccache -s
+      - if: ${{ always() && github.ref == 'refs/heads/main' && steps.ccache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-clang-${{ github.sha }}
+
   # paperboat check on a bare host: Fedora's python3 and nothing pip installs (#57). On a pull request or a queue entry
   # only when the engine, CMake or packaging changed (a skipped job reports success); if `changes` fails it runs anyway.
   check:
