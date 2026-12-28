@@ -3331,7 +3331,7 @@
         },
         "form": {
           "type": "string",
-          "description": "The form it is now."
+          "description": "The form it is now; empty where the block is now that block itself."
         },
         "params": {
           "type": "object",

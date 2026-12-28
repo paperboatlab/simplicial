@@ -25,6 +25,7 @@
 #include "paperboat/core/server.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/toolkit/installer.hpp"
+#include "paperboat/toolkit/platform.hpp"
 #include "page_post.hpp"
 
 namespace core = paperboat::core;
@@ -230,6 +231,27 @@ std::string read(const fs::path& file) {
   return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
+// The computer's paperboatd, where it has one, started by the test so that it ends with it, and its paperboat-pbr too:
+// a station that loads asks for a runtime, and the engine would start a daemon that stays.
+struct Daemon {
+  int pid = 0;
+  explicit Daemon(const fs::path& root) {
+    std::string program = paperboat::platform::tool_env("PAPERBOATD");
+    if (program.empty()) program = paperboat::platform::find_tool("paperboatd").string();
+    if (program.empty()) return;
+    const fs::path socket = paperboat::platform::runtime_dir() / "control.sock";  // where the station looks for it
+    pid =
+        core::ProcessRunner::run_detached({program, "--socket", socket.string(), "--state", (root / "state").string()},
+                                          root, {}, root / "paperboatd.log");
+    for (int i = 0; i < 200 && !fs::exists(socket); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  ~Daemon() {
+    if (pid > 0) core::ProcessRunner::kill_pid(pid, SIGTERM, 10000);
+  }
+  Daemon(const Daemon&) = delete;
+  Daemon& operator=(const Daemon&) = delete;
+};
+
 }  // namespace
 
 TEST_CASE("cli: a start nobody asked for leaves a station that waits alone") {
@@ -287,6 +309,7 @@ TEST_CASE("cli: Restart station loads the code as it is now, also when opening a
   StationManager::remember_start(dir);
   write(dir / "server.py", "print('edited since')\n");
   CHECK_FALSE(StationManager::starts_by_itself(dir));
+  const Daemon daemon(pc.root);
   core::remember_args({PAPERBOAT_TEST_CLI, "host", dir.string(), "--port", "23979"});
   setenv("PAPERBOAT_START", "by-itself", 1);
   const pid_t station = ::fork();

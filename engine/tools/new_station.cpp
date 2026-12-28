@@ -45,12 +45,20 @@ std::string identifier(std::string name) {
   return name;
 }
 
+// The SDK a new C++ station asks for: this engine's major version, so every later release of it builds the station
+// (PaperboatConfigVersion.cmake: SameMajorVersion).
+std::string sdk_asked() {
+  const std::string_view version = PAPERBOAT_VERSION;
+  return std::string(version.substr(0, version.find('.'))) + ".0";
+}
+
 std::string render(std::string_view content, const NewOptions& o) {
   std::string text(content);
   replace_all(text, "@name@", o.name);
   replace_all(text, "@ident@", identifier(o.name));
   replace_all(text, "@target@", program_name(o.name));
   replace_all(text, "@port@", std::to_string(kNewStationPort));
+  replace_all(text, "@sdk@", sdk_asked());
   return text;
 }
 
