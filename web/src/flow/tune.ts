@@ -2,6 +2,7 @@
 // answers as its table and its plots say them, and what Apply writes and where. Pure; web/test/tune.test.ts runs it.
 import { formatNumber } from "@paperboatlab/ui";
 import { captionValue, isRef, refersTo } from "@paperboatlab/ui/canvas";
+import { tickLabels, tickText } from "@paperboatlab/ui/plot";
 import { say } from "../messages.ts";
 import type { BlockDef, Graph, LoopPlant, ParamValue, ServerMsg, Station, TunedLoop, Variables } from "../protocol.ts";
 import { runTakes } from "../runNotch.ts";
@@ -382,7 +383,7 @@ export function axisFor(values: number[], count: number, was: Axis | null, above
   return { lim, ticks: ticksIn(...lim, count) };
 }
 /** The ticks' labels, as long in both plots (`width`), so that their times stand under each other. */
-export const labelsOf = (ticks: number[]) => ticks.map((v) => formatNumber(v, 6));
+export const labelsOf = (ticks: number[]) => tickLabels(ticks, tickText);
 export const padded = (labels: string[], width: number) => labels.map((l) => l.padStart(width, " "));
 /** The seconds a swing's plot shows: room for what is to come, in steps, so it doesn't crawl. */
 export function swingSpan(last: number, was: number): number {
