@@ -117,6 +117,7 @@ struct Parts {
   std::vector<std::string> values, objects, lines, after, setup;
   std::vector<std::pair<std::string, std::string>> settings;  // VALUES[i]: (node, setting)
   std::vector<std::string> value_names;
+  std::vector<float> value_starts;
   std::size_t states = 0;
   bool reads_seconds = false, reads_time = false, reads_sample = false;
 };
@@ -372,6 +373,7 @@ class BlockCode final : public toolkit::Code {
     parts_.values.push_back("static float " + name + " = " + toolkit::literal(number) + ";" + comment);
     parts_.settings.emplace_back(node_.id, setting);
     parts_.value_names.push_back(name);
+    parts_.value_starts.push_back(static_cast<float>(number));
   }
 
   const Node& node_;
@@ -548,14 +550,16 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   // the program's own number, which the board tells the computer: the same whatever its values are
   std::string names_only;
   for (const auto& value : parts.value_names) names_only += value + " ";
+  const std::uint32_t id = hash(head + names_only + body + steps + frame);
   char program[24];
-  std::snprintf(program, sizeof program, "0x%08lxUL",
-                static_cast<unsigned long>(hash(head + names_only + body + steps + frame)));
+  std::snprintf(program, sizeof program, "0x%08lxUL", static_cast<unsigned long>(id));
   body += std::string("const uint32_t PROGRAM = ") + program + ";\n\n";
 
   return {.sketch = head + values + body + steps + frame,
           .signals = std::move(signals),
-          .values = std::move(parts.settings)};
+          .values = std::move(parts.settings),
+          .starts = std::move(parts.value_starts),
+          .id = id};
 }
 
 }  // namespace paperboat::core

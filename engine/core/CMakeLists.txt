@@ -95,6 +95,7 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   ../boards/src/board_link.cpp
   ../boards/src/serial_port.cpp
   ../boards/src/find_boards.cpp
+  ../board_run/src/board_session.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/station_js.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/simplicial_math_h.cpp
 )
@@ -103,9 +104,11 @@ add_library(paperboat::core ALIAS paperboat_core)
 target_sources(paperboat_toolkit_host PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/${PAPERBOAT_PROCESS_SOURCE})
 target_include_directories(paperboat_toolkit_host PRIVATE include)
 
-# boards/: the computer's end of a board's line, which becomes a library of its own that core doesn't link
+# boards/ and board_run/: the computer's end of a board's line, and a page's target.* on it; both become libraries of
+# their own that core doesn't link
 target_include_directories(paperboat_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../boards/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../boards/include>
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../board_run/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 # A run record says which paperboat wrote it (#277); the tools use the same project version.
 target_compile_definitions(paperboat_core PRIVATE PAPERBOAT_VERSION="${PAPERBOAT_VERSION}")
 set_target_properties(paperboat_core PROPERTIES EXPORT_NAME core)

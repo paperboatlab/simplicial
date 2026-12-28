@@ -3,18 +3,15 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <functional>
-#include <sstream>
 #include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include "fake_board.hpp"
 #include "paperboat/core/board_build.hpp"
-#include "paperboat/toolkit/platform.hpp"
-#include "paperboat/toolkit/target.hpp"
 
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
@@ -23,107 +20,15 @@ using Catch::Matchers::ContainsSubstring;
 
 namespace {
 
-const std::string kUno = R"(
-name = "Arduino Uno R3"
-short = "Uno R3"
-usb = ["2341:0043"]
-flash = 32256
-ram = 2048
-signals = 28
-tools = ["avr-gcc", "avrdude"]
+using fake_board::kUno;
+using fake_board::text_of;
+using fake_board::write;
 
-[step]
-min = 0.001
-max = 60.0
-unit = 0.001
-
-[optimize]
-small = "-Os"
-fast = "-O3"
-
-[library]
-folder = "board"
-main = "simplicial_main.cpp"
-
-[commands]
-compile = ["{avr-gcc}/bin/avr-g++", "{optimize}", "-I{library}", "-c", "{source}", "-o", "{object}"]
-archive = ["{avr-gcc}/bin/avr-gcc-ar", "rcs", "{archive}", "{objects}"]
-link = ["{avr-gcc}/bin/avr-g++", "{optimize}", "{objects}", "{archive}", "-o", "{elf}"]
-image = ["{avr-gcc}/bin/avr-objcopy", "-O", "ihex", "{elf}", "{image}"]
-size = ["{avr-gcc}/bin/avr-size", "{elf}"]
-send = ["{avrdude}/bin/avrdude", "-P", "{port}", "-U", "flash:w:{image}:i"]
-)";
-
-std::string text_of(const fs::path& path) {
-  std::ifstream in(path, std::ios::binary);
-  std::ostringstream text;
-  text << in.rdbuf();
-  return text.str();
-}
-
-void write(const fs::path& path, const std::string& text) {
-  fs::create_directories(path.parent_path());
-  std::ofstream(path, std::ios::binary) << text;
-}
-
-// A package of one board, its tools, and a place to build and to keep, all in a folder that goes with it.
-struct Board {
-  fs::path root = paperboat::platform::new_temp_dir("pb-board-test-");
-  fs::path package = root / "package", tools = root / "tools", folder = root / "build", flows = root / "flows";
-  tk::Target target = tk::read_target(kUno, "blocks-for-arduino", "uno-r3", package);
+struct Board : fake_board::Package {
+  tk::Target target = Package::target();
   std::vector<std::string> said;
   core::BoardLog log = [this](const std::string& line) { said.push_back(line); };
 
-  Board() {
-    fs::create_directories(folder);
-    fs::create_directories(flows);
-    write(package / "board" / "simplicial.h", "#pragma once\n");
-    write(package / "board" / "simplicial_core.cpp", "// the timer\n");
-    write(package / "board" / "simplicial_main.cpp", "// main\n");
-    // Each says what it was given in tools/log, beside the folders of the tools.
-    const std::string head =
-        "#!/bin/sh\ntools=\"$(dirname \"$0\")/../..\"\necho \"$(basename \"$0\") $*\" >> \"$tools/log\"\n";
-    tool("avr-gcc/bin/avr-g++", head + R"(prev=; out=; source=
-for a in "$@"; do
-  [ "$prev" = -o ] && out="$a"
-  [ "$prev" = -c ] && source="$a"
-  prev="$a"
-done
-if [ -n "$source" ] && grep -q FAIL_HERE "$source"; then echo "program.cpp:2: error: no such thing" >&2; exit 1; fi
-if [ -n "$source" ] && grep -q HUGE_HERE "$source"; then echo "ld: region 'text' overflowed by 4 bytes" >&2; exit 1; fi
-: > "$out"
-)");
-    tool("avr-gcc/bin/avr-gcc-ar", head + ": > \"$2\"\n");
-    tool("avr-gcc/bin/avr-objcopy", head + "for a; do last=\"$a\"; done\n: > \"$last\"\n");
-    tool("avr-gcc/bin/avr-size",
-         head + "echo '   text\t   data\t    bss\t    dec\t    hex\tfilename'\ncat \"$tools/sizes\"\n");
-    tool("avrdude/bin/avrdude", head + R"(echo "avrdude: writing" >&2
-[ -e "$tools/unplugged" ] && { echo "avrdude: ser_open(): can't open device" >&2; exit 1; }
-exit 0
-)");
-    sizes(1000, 20, 300);
-  }
-  ~Board() {
-    std::error_code ec;
-    fs::remove_all(root, ec);
-  }
-  Board(const Board&) = delete;
-  Board& operator=(const Board&) = delete;
-
-  void tool(const std::string& path, const std::string& script) {
-    write(tools / path, script);
-    fs::permissions(tools / path, fs::perms::owner_all);
-  }
-  void sizes(int text, int data, int bss) {
-    write(tools / "sizes", std::to_string(text) + "\t" + std::to_string(data) + "\t" + std::to_string(bss) + "\n");
-  }
-  // What the tools were given, a line a call.
-  std::vector<std::string> calls() const {
-    std::istringstream in(text_of(tools / "log"));
-    std::vector<std::string> out;
-    for (std::string line; std::getline(in, line);) out.push_back(line);
-    return out;
-  }
   core::BoardImage build(const std::string& sketch, core::BoardWay way = core::BoardWay::small) {
     fs::remove_all(folder);
     fs::create_directories(folder);

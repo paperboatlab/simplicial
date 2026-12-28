@@ -24,6 +24,7 @@
 #include "paperboat/core/station.hpp"
 #include "paperboat/core/station_manager.hpp"
 #include "paperboat/core/cache.hpp"
+#include "paperboat/board_run/board_session.hpp"
 #include "paperboat/core/record.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/series_file.hpp"
@@ -34,6 +35,7 @@
 #include <paperboat/toolkit/output.hpp>
 #include <paperboat/toolkit/platform.hpp>
 #include <paperboat/toolkit/plugin.hpp>
+#include <paperboat/toolkit/self.hpp>
 #include <paperboat/toolkit/target.hpp>
 #include <paperboat/toolkit/variables.hpp>
 #include <paperboat/toolkit/wasm_plugin.hpp>
@@ -433,6 +435,10 @@ struct Session::State {
   }};
   struct Messages;  // the page's messages' handlers (on_message)
 
+  // The board of target.* (board_session.hpp), made for the first of them.
+  std::unique_ptr<BoardSession> board;
+  BoardSession& the_board();
+
   std::jthread run;  // declared last: destroyed (stopped and joined) before the rest
 
   ~State() {
@@ -440,6 +446,7 @@ struct Session::State {
     // thread (a broadcast's), before the batch and its mutex go. The run first: it gives its place in the queue back.
     if (member.runs) member.runs->leave(member.connection);
     run = {};
+    board.reset();
     toolkit_task = {};
     machine_task = {};
     versions_task = {};
@@ -601,12 +608,16 @@ struct Session::State {
     return told;
   }
   // The targets a flow can be built for: those of the packages the station's computer has
-  json current_targets() {
+  std::vector<toolkit::Target> installed_targets() {
     std::vector<std::filesystem::path> folders = toolkit::plugin_dirs();
     folders.push_back(toolkit::toolkits_dir(repo_root()));
     std::vector<std::string> broken;
-    const auto targets = toolkit::installed_targets(folders, &broken);
+    auto targets = toolkit::installed_targets(folders, &broken);
     for (const auto& why : broken) log("warn", why);
+    return targets;
+  }
+  json current_targets() {
+    const auto targets = installed_targets();
     json all = json::array();
     auto named = guests_toolkits();
     for (const auto& t : targets)
@@ -727,6 +738,11 @@ struct Session::State::Messages {
   void engine_machine(const json& msg);
   void flow_watch(const json& msg);
   void file_get(const json& msg);
+  void target_watch(const json& msg);
+  void target_job(const json& msg);
+  void target_set(const json& msg);
+  // A shared hub's board is its host's alone: says so, and false.
+  bool boards_allowed(const json& msg);
 };
 
 // A run that is asked to measure and doesn't start says why, however it is left: a window waits for that answer.
@@ -793,6 +809,8 @@ void Session::State::Messages::graph_run(const json& msg) try {
     s.pressed.clear();
     return down;
   };
+  // one thing at a time: what a board does stops too, and has said its end
+  if (s.board) s.board->stop();
   // Stop and join the previous run before starting this one. A new jthread starts as soon as it
   // is constructed, while the old one may still be emitting or pruning the cache.
   if (s.run.joinable()) {
@@ -1045,6 +1063,16 @@ void Session::State::Messages::variables_set(const json& msg) {
   // The variables changed (#36): check them, keep them, and show the station they shape.
   try {
     const json edited = msg.at("variables");
+    // While a board runs the flow the page shows, its program takes the tunable ones' values.
+    if (s.board && s.board->busy() && !s.moved) {
+      s.emit({{"type", "variables.values"}, {"values", s.page->values(s.with_live(edited))}});
+      {
+        std::lock_guard lock(s.mutex);
+        s.variables = edited;
+      }
+      s.board->variables(s.with_live(edited));
+      return;
+    }
     // During a run (#75), of the flow the page shows or of another's on it: the run owns the scene, so it isn't shown
     // again. Keep the list for the next run and, when the run is this one's and of this flow, hand it to it: it takes
     // the tunable variables' values. Another flow's variables are no run's but its own.
@@ -1157,6 +1185,8 @@ void Session::State::Messages::flow_watch(const json& msg) {
 void Session::State::Messages::run_cancel(const json& msg) {
   auto& s = state;
   const std::string named = msg.value("run", "");
+  // what a board is doing stops with the same message, and before its run has an id
+  if (s.board && s.board->busy() && (named.empty() || named == s.board->run()) && s.board->cancel()) return;
   const bool own = named.empty() || named == s.run_id;
   // a run others watch: stopped through them, so its end says who
   if (s.member.runs && s.member.runs->stop(own ? s.run_id : named, s.member.connection)) return;
@@ -1184,6 +1214,93 @@ void Session::State::Messages::run_speed(const json& msg) {
   if (s.live_run == 0) return;
   std::lock_guard lock(s.mutex);
   s.speed = asked;
+}
+
+BoardSession& Session::State::the_board() {
+  if (board) return *board;
+  BoardHost host;
+  host.emit = [this](const json& m) { emit(m); };
+  host.log = [this](const std::string& level, const std::string& text) { log(level, text); };
+  host.targets = [this] { return installed_targets(); };
+  host.boards = [] { return find_boards(); };
+  host.open = [](const std::string& path) { return open_serial(path); };
+  host.tools = toolkit::paperboat_home() / "tools";
+  host.remembered = toolkit::paperboat_home() / "cache" / "simplicial" / "boards.json";
+  board = std::make_unique<BoardSession>(std::move(host));
+  return *board;
+}
+
+bool Session::State::Messages::boards_allowed(const json& msg) {
+  if (!shared_station()) return true;
+  state.emit({{"type", "target.state"},
+              {"on", msg.value("on", msg.value(json::json_pointer("/settings/on"), std::string()))},
+              {"state", "ready"},
+              {"plugged", false},
+              {"refused",
+               {{"why", "host"},
+                {"text", "The board is plugged into the host's computer: only the host can run a flow on it."}}}});
+  return false;
+}
+
+void Session::State::Messages::target_watch(const json& msg) {
+  if (!boards_allowed(msg)) return;
+  state.the_board().watch(msg.value("on", ""), msg.value("port", ""));
+}
+
+// target.run, target.upload and target.end.
+void Session::State::Messages::target_job(const json& msg) {
+  auto& s = state;
+  if (!boards_allowed(msg)) return;
+  const std::string type = msg.value("type", "");
+  BoardJob job;
+  job.kind = type == "target.run"      ? BoardJob::Kind::run
+             : type == "target.upload" ? BoardJob::Kind::upload
+                                       : BoardJob::Kind::end;
+  if (job.kind == BoardJob::Kind::end) {
+    job.on = msg.value("on", "");
+    job.port = msg.value("port", "");
+  } else {
+    try {
+      job.settings = with_overrides(s.info.run, msg.value("settings", json()));
+    } catch (const std::invalid_argument& err) {
+      return s.emit({{"type", "target.state"},
+                     {"on", msg.value(json::json_pointer("/settings/on"), std::string())},
+                     {"state", "ready"},
+                     {"plugged", false},
+                     {"refused", {{"why", "flow"}, {"text", err.what()}}}});
+    }
+    job.on = job.settings.on;
+    job.port = job.settings.port;
+    job.graph = s.graph_with_flow_folder(msg);
+    {
+      std::lock_guard lock(s.mutex);
+      if (msg.contains("station")) s.station = msg.at("station");
+      if (msg.contains("variables")) s.variables = msg.at("variables");
+      job.station = s.station;
+      job.variables = s.variables;
+    }
+    job.variables = s.with_live(job.variables);
+    job.spec = s.page->station();
+    // from the flow's own path alone: what a flow file says of folders is nobody's to write beside
+    const std::filesystem::path file = msg.value("flow_file", s.page->initial_flow.string());
+    job.name = file.stem().string();
+    if (file.is_absolute()) job.beside = file.parent_path();
+    job.id = s.next_run_id();
+    ++s.runs;
+    s.run_flow = msg.value("flow_file", "");
+    s.moved = s.shown && *s.shown != s.run_flow;
+  }
+  if (s.run.joinable()) {  // one thing at a time: a simulation stops
+    s.run.request_stop();
+    s.run.join();
+  }
+  s.the_board().start(std::move(job));
+}
+
+void Session::State::Messages::target_set(const json& msg) {
+  auto& s = state;
+  if (!boards_allowed(msg) || !s.board || s.moved) return;
+  s.board->set(msg.value("node", ""), msg.value("setting", ""), msg.value("value", 0.0));
 }
 
 // read by Key and Switch blocks
@@ -1335,6 +1452,12 @@ void Session::on_message(const std::string& text) try {
       {"input", {&State::Messages::input, true}},
       {"flow.watch", {&State::Messages::flow_watch, true}},
       {"file.get", {&State::Messages::file_get, true}},  // only what the station's meshes are in (mesh_files.hpp)
+      // guest_allowed: each answers a guest itself, with target.state's `refused`
+      {"target.watch", {&State::Messages::target_watch, true}},
+      {"target.run", {&State::Messages::target_job, true}},
+      {"target.upload", {&State::Messages::target_job, true}},
+      {"target.end", {&State::Messages::target_job, true}},
+      {"target.set", {&State::Messages::target_set, true}},
       {"station.restart", {&State::Messages::station_restart, false, "restart the station"}},
       {"toolkit.install", {&State::Messages::toolkit_change, false, "install toolkits"}},
       {"toolkit.uninstall", {&State::Messages::toolkit_change, false, "remove toolkits"}},
