@@ -75,11 +75,16 @@ export const OPTION: Record<
 export const solversOf = (defaults: RunSettings): Solver[] =>
   SOLVERS.map(([s]) => s).filter((s) => !defaults.solvers || defaults.solvers.includes(s));
 
-/** The solver a run uses: the flow's, else the station's, else the first the engine has. */
+/** A solver whose steps vary with the tolerances it must meet: a board has no time to try a step twice. */
+export const varies = (s: Solver) => READS[s].includes("rtol");
+
+/** The solver a run uses: the flow's, else the station's, else the first the engine has. On a board, one whose steps vary
+ *  gives way to the first whose steps are fixed, for the board alone: the flow keeps its own for this computer. */
 export function solverOf(value: RunSettings, defaults: RunSettings): Solver {
   const have = solversOf(defaults);
   const asked = value.solver ?? defaults.solver ?? "rk4";
-  return have.includes(asked) ? asked : (have[0] ?? "rk4");
+  const solver = have.includes(asked) ? asked : (have[0] ?? "rk4");
+  return value.on && varies(solver) ? (have.find((s) => !varies(s)) ?? "rk4") : solver;
 }
 
 /** What a flow keeps: only what differs from the station's defaults (an empty solver_options goes too). */

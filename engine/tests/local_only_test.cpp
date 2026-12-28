@@ -355,12 +355,13 @@ TEST_CASE("a copy of an example inside a hub takes the first page load to its fo
   fs::create_directories(root / "engine" / "toolkit");
   fs::create_directories(root / "hub" / "mine" / "a copy");
   fs::create_directories(root / "hub" / "notes");
+  fs::create_directories(root / "hub" / ".paperboat");
+  std::ofstream(root / "hub" / ".paperboat" / "hub.toml") << "id = \"lab\"\nname = \"Lab\"\n";
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
   std::ofstream(root / "hub" / "mine" / "a copy" / "example.toml") << "name = \"Lab\"\n";
   const fs::path cli = root.string() + "-paperboat";  // not in a folder it serves
-  std::ofstream(cli) << "#!/bin/sh\n[ \"$1 $2\" = \"hub list\" ] && echo '[{\"id\":\"lab\",\"name\":\"Lab\",\"path\":\""
-                     << (root / "hub").string() << "\"}]'\n";
+  std::ofstream(cli) << "#!/bin/sh\nexit 1\n";
   fs::permissions(cli, fs::perms::owner_all);
   const std::string browser = "Accept: text/html\r\n";
   const auto first_load = [&](const fs::path& folder) {
@@ -1065,7 +1066,8 @@ TEST_CASE("the page server writes a file only in the folder or hub the window ha
   fs::create_directories(root / "home");
   fs::create_directories(root / "ws" / "sub");
   fs::create_directories(root / "other");
-  fs::create_directories(root / "hub");
+  fs::create_directories(root / "hub" / ".paperboat");
+  std::ofstream(root / "hub" / ".paperboat" / "hub.toml") << "id = \"h1\"\nname = \"Notes\"\n";
   std::ofstream(root / "commands.toml") << "";
   std::ofstream(root / "web" / "dist" / "index.html") << "<!doctype html>";
   std::ofstream(root / "other" / "kept.psf") << "{\"kept\": true}";
@@ -1181,8 +1183,8 @@ TEST_CASE("the page server writes a file only in the folder or hub the window ha
   core::ProcessRunner::kill_pid(pid);
   fs::remove_all(root);
 }
-// A hub whose hub.toml can't be read or is empty (paperboat#751), as `paperboat hub list` says with a `problem`: opened by
-// no way in, with the reason, and nothing kept of it; the hub that is open stays open under its name.
+// A hub whose hub.toml can't be read or is empty (paperboat#751): opened by no way in, with the reason, and nothing kept
+// of it; the hub that is open stays open under its name.
 TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open stays (paperboat#751)") {
   ix::initNetSystem();
   const fs::path root = fs::temp_directory_path() / ("pb_unread_hub_" + std::to_string(::getpid()));
@@ -1195,11 +1197,11 @@ TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open
   const fs::path cli = root / "paperboat", hub = root / "furuta";
   std::ofstream(cli) << "#!/bin/sh\n[ \"$1 $2\" = \"hub list\" ] && cat '" << (root / "hubs.json").string() << "'\n";
   fs::permissions(cli, fs::perms::owner_all);
-  const std::string why = "can't read .paperboat/hub.toml: the file is empty";
-  const auto listed = [&](bool readable) {
-    json h = {{"id", "h1"}, {"name", readable ? "Furuta Lab" : "furuta"}, {"path", hub.string()}};
-    if (!readable) h.update({{"missing", true}, {"problem", why}});
-    std::ofstream(root / "hubs.json") << json::array({h}).dump();
+  std::ofstream(root / "hubs.json") << json::array({{{"id", "h1"}, {"name", "Furuta Lab"}, {"path", hub.string()}}});
+  fs::create_directories(hub / ".paperboat");
+  const std::string why = "hub.toml can't be read: the file is empty";
+  const auto written = [&](bool readable) {  // or emptied, as a sync client's placeholder
+    std::ofstream(hub / ".paperboat" / "hub.toml") << (readable ? "id = \"h1\"\nname = \"Furuta Lab\"\n" : "");
   };
   const std::vector<std::pair<std::string, std::string>> env = {{"PAPERBOAT_ROOT", root.string()},
                                                                 {"PAPERBOAT_NO_SCRATCHPAD", "1"},
@@ -1211,11 +1213,12 @@ TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open
                                     std::to_string(port), "--folder", folder.string()};
   };
 
-  listed(false);
+  written(false);
   // a start on it says why and ends
   const auto refused = core::ProcessRunner::run_sync(start(hub), root, env, std::chrono::seconds(30));
   CHECK(refused.exit_code == 1);
-  CHECK(refused.stderr_text.find("error: " + why) != std::string::npos);
+  CHECK(refused.stderr_text.find("error: ") != std::string::npos);
+  CHECK(refused.stderr_text.find(why) != std::string::npos);
 
   const int pid = core::ProcessRunner::run_detached(start(root / "ws"), root, env, root / "web.log");
   REQUIRE(pid > 0);
@@ -1227,16 +1230,16 @@ TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open
     const std::string said = enter(way);
     INFO(way.dump() << ": " << said);
     CHECK(said.starts_with("HTTP/1.1 502"));
-    CHECK(said.find("X-Paperboat-Msg: simplicial.msg.paperboat-said") != std::string::npos);
+    CHECK(said.find("X-Paperboat-Msg: simplicial.msg.hub-unreadable") != std::string::npos);
     CHECK(said.find(why) != std::string::npos);
   }
   CHECK(answer_of(port, "GET", "/__paperboat/workspace").find((root / "ws").string()) != std::string::npos);
   CHECK(answer_of(port, "GET", "/__paperboat/recent").find(hub.string()) == std::string::npos);
 
   // open, and then its hub.toml can't be read: it stays the hub it is, by every way in
-  listed(true);
+  written(true);
   CHECK(enter(ways[0]).starts_with("HTTP/1.1 200"));
-  listed(false);
+  written(false);
   for (const json& way : ways) {
     const std::string said = enter(way);
     INFO(way.dump() << ": " << said);
