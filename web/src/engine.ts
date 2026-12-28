@@ -1,5 +1,6 @@
 import type { Entity as StageEntity, MeshFiles } from "@paperboatlab/ui/stage";
 import { heardServer, serverFetch, serverReplaced } from "@paperboatlab/ui/workspace";
+import { playOn, startOrStop, usePlayClock } from "@paperboatlab/ui/plot";
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { PAGE_SERVER, GUEST } from "./hubs.ts";
 import { withObjects } from "./variableEdits.ts";
@@ -708,10 +709,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
   "replay.play": (s, m) => {
     const r = replayOf(s);
     if (!r) return s;
-    // Play from where it is; at the end, play the run again from the start.
-    const atEnd = r.time >= r.to;
-    const time = m.playing && atEnd ? r.from : r.time;
-    return { ...s, replay: { ...r, playing: m.playing, time } };
+    return { ...s, replay: { ...r, ...startOrStop(r, r, m.playing) } };
   },
   "replay.speed": (s, m) => {
     const r = replayOf(s);
@@ -727,13 +725,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
     if (!s.replay?.playing) return s;
     const { from, to } = s.replay,
       { speed, loop } = s.playback;
-    const ahead = s.replay.time + Math.max(0, m.dt) * speed;
-    // looping, at or past the end goes on from the start (by as much as it went past): frames of
-    // 1/60 s at 10× land on the end exactly, and stopping there would end the loop
-    if (loop && ahead >= to)
-      return { ...s, replay: { ...s.replay, time: to > from ? from + ((ahead - from) % (to - from)) : from } };
-    const time = clampTime(ahead, from, to);
-    return { ...s, replay: { ...s.replay, time, playing: time < to } };
+    return { ...s, replay: { ...s.replay, ...playOn(s.replay, { from, to, loop }, Math.max(0, m.dt) * speed) } };
   },
 };
 
@@ -985,19 +977,7 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
 
   // Playback (#284): while a replay plays, advance its clock once per frame. The reducer stops it
   // at the end; a scrub or a speed change does not restart the loop.
-  useEffect(() => {
-    if (!state.replay?.active || !state.replay.playing) return;
-    let frame = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.25); // a background tab resumes where it left off
-      last = now;
-      dispatch({ type: "replay.advance", dt });
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [state.replay?.active, state.replay?.playing]);
+  usePlayClock(!!state.replay?.active && state.replay.playing, (dt) => dispatch({ type: "replay.advance", dt }));
 
   const run = useRef(state.run);
   run.current = state.run;
