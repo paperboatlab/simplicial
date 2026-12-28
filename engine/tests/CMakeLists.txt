@@ -73,7 +73,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     set_tests_properties(abitest_plugin_wasm_${_fn} PROPERTIES PASS_REGULAR_EXPRESSION "(^|\n)${_answer}\n")  # after Wasmtime's --invoke warning
   endforeach()
 endif()
-# A flow written as a program (codegen/codegen.hpp), built with this computer's compiler and run: not in a WebAssembly build.
+# A flow written as a program (codegen/codegen.hpp), built with this computer's compiler and run: not in a WASI build.
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
   add_executable(paperboat_codegen_tests codegen_test.cpp)
   target_link_libraries(paperboat_codegen_tests PRIVATE paperboat::codegen Catch2::Catch2WithMain paperboat_warnings)
