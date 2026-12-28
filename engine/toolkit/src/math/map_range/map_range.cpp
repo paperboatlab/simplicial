@@ -42,7 +42,14 @@ void add_map_range(Registry& registry) {
                                 });
                               },
                               "Maps u linearly from [in_min, in_max] to [out_min, out_max].",
-                              {.compact = true, .glyph = "ramp", .value = "{out_min}…{out_max}", .icon = ramp_icon()}));
+                              {.compact = true, .glyph = "ramp", .value = "{out_min}…{out_max}", .icon = ramp_icon()}),
+                [](Code& c) {
+                  const auto bound = [&](const char* id) { return c.wired(id) ? c.in(id) : c.value(id); };
+                  const std::string in_lo = bound("in_min"), in_hi = bound("in_max");
+                  const std::string out_lo = bound("out_min"), out_hi = bound("out_max");
+                  c.out("y", "simplicial::map_range(" + c.in("u") + ", " + in_lo + ", " + in_hi + ", " + out_lo + ", " +
+                                 out_hi + (get_or(c.params(), "clamp") != 0 ? ", true)" : ", false)"));
+                });
 }
 
 }  // namespace paperboat::toolkit::math

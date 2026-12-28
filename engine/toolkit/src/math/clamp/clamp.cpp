@@ -28,7 +28,12 @@ void add_clamp(Registry& registry) {
                                 });
                               },
                               "Restricts u between min and max.",
-                              {.compact = true, .glyph = "clamp", .value = "{min}…{max}", .icon = clamp_icon()}));
+                              {.compact = true, .glyph = "clamp", .value = "{min}…{max}", .icon = clamp_icon()}),
+                [](Code& c) {
+                  const auto bound = [&](const char* id) { return c.wired(id) ? c.in(id) : c.value(id); };
+                  const std::string lo = bound("min"), hi = bound("max");
+                  c.out("y", "simplicial::clamp(" + c.in("u") + ", " + lo + ", " + hi + ")");
+                });
 }
 
 }  // namespace paperboat::toolkit::math

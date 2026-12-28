@@ -462,9 +462,30 @@ for (const [signal, how] of [
     await setValue(host, "a", "101");
     await shows(ada, "a", 101);
     await shows(bo, "a", 101);
-    const enter = await typing(host, "b", "102");
+    await typing(host, "b", "1");
+    // (the window's read of the file waits, so that the next key falls while it changes servers)
+    let read!: () => void;
+    const reading = new Promise<void>((done) => (read = done));
+    await host.route("**/__paperboat/hub/file?*", async (route) => {
+      await reading;
+      await route.continue();
+    });
     await end(signal);
-    await enter();
+    await button(host, "Joining…").waitFor();
+    await host.keyboard.press("0");
+    // (a slow switch: the key is still there when it ends, past the 3 s the kit holds keys unless told)
+    await new Promise((done) => setTimeout(done, 3500));
+    read();
+    // they keep their place: the same field, open, with that key in it and the cursor behind it
+    const field = node(host, "b").locator('[aria-label="value"]');
+    await waitFor("the field typed into", async () => {
+      assert.equal(await field.inputValue(), "10");
+      assert.ok(await field.evaluate((f) => f === document.activeElement));
+      return true;
+    });
+    await host.keyboard.press("2");
+    await host.keyboard.press("Enter");
+    await host.keyboard.press("Escape");
     await type(host, "c", "103");
     await addBlock(host);
     await button(host, "Edit live").waitFor(); // on its own server again

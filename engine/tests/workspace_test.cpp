@@ -87,13 +87,38 @@ TEST_CASE("a folder in a hub is the hub; any other is itself; a typed path") {
   fs::remove_all(dir);
   fs::create_directories(dir / "lab" / "flows");
   fs::create_directories(dir / "lab-2");
-  const json hubs = json::array({{{"id", "h1"}, {"name", "tank-lab"}, {"path", (dir / "lab").string()}}});
+  const auto toml = [&](const fs::path& folder, const std::string& text) {
+    fs::create_directories(folder / ".paperboat");
+    std::ofstream(folder / ".paperboat" / "hub.toml") << text;
+  };
+  // a hub by its own file, whatever any list says
+  toml(dir / "lab", "schema = 3\nid = \"h1\"\nname = \"tank-lab\"\n");
   const auto lab = fs::weakly_canonical(dir / "lab").string();
-  CHECK(ws::place_of(dir / "lab" / "flows", hubs) ==
+  CHECK(ws::place_of(dir / "lab" / "flows") ==
         json{{"kind", "hub"}, {"root", lab}, {"name", "tank-lab"}, {"hub", "h1"}});
-  CHECK(ws::place_of(dir / "lab", hubs)["hub"] == "h1");
-  CHECK(ws::place_of(dir / "lab-2", hubs) ==
-        json{{"kind", "folder"}, {"root", fs::weakly_canonical(dir / "lab-2").string()}, {"name", "lab-2"}});
+  CHECK(ws::place_of(dir / "lab")["hub"] == "h1");
+  const json plain = {{"kind", "folder"}, {"root", fs::weakly_canonical(dir / "lab-2").string()}, {"name", "lab-2"}};
+  CHECK(ws::place_of(dir / "lab-2") == plain);
+  // settings of its own, no id: not a hub
+  toml(dir / "lab-2", "name = \"notes\"\n[packages]\nid = \"not-the-hubs\"\n");
+  CHECK(ws::place_of(dir / "lab-2") == plain);
+  // the nearest hub around a folder, its name the folder's where the file has none
+  toml(dir / "lab" / "flows" / "inner", "id = \"h2\"\n");
+  CHECK(ws::place_of(dir / "lab" / "flows" / "inner")["hub"] == "h2");
+  CHECK(ws::place_of(dir / "lab" / "flows" / "inner")["name"] == "inner");
+  // not strict TOML: its id and name lines, as Paperboat and Malachite read it
+  toml(dir / "lab", "id = \"h1\"\r\nname = \"Tank\"  # ours\r\nkeep = a year\n[packages]\nid = \"x\"\n");
+  CHECK(ws::place_of(dir / "lab") == json{{"kind", "hub"}, {"root", lab}, {"name", "Tank"}, {"hub", "h1"}});
+  // there and can't be read: a hub still, never a plain folder
+  for (const char* text : {"", "  \n", "keep = a year\n"}) {
+    INFO(text);
+    toml(dir / "lab", text);
+    const json at = ws::place_of(dir / "lab" / "flows");
+    CHECK(at["kind"] == "hub");
+    CHECK(at["root"] == lab);
+    CHECK(at["hub"] == "");
+    CHECK(at["problem"].get<std::string>().find("hub.toml can't be read: ") != std::string::npos);
+  }
   CHECK(ws::typed("~/p/x.psf") == fs::path(std::getenv("HOME")) / "p" / "x.psf");
   CHECK(ws::typed("/a/../b") == fs::path("/b"));
   CHECK(ws::typed("~") == fs::path(std::getenv("HOME")));  // no trailing /: the page shows it as ~
