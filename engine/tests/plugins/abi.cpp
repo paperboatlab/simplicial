@@ -9,6 +9,7 @@
 #include <string>
 
 #include <paperboat/toolkit/breaks.hpp>
+#include <paperboat/toolkit/code.hpp>
 #include <paperboat/toolkit/plugin.hpp>
 #include <paperboat/toolkit/registry.hpp>
 
@@ -142,6 +143,14 @@ void add(tk::Registry& r) {
                                                  .params = {{.id = "k", .default_value = 1.0, .unit = "1"}},
                                                  .description = "y = k u",
                                                  .view = {.compact = true, .glyph = "gain", .value = "{k}"}});
+  // in a program: its line, one of setup() and one that runs once a step
+  gain.code = [](tk::Code& c) {
+    const std::string last = c.object("float", "0.0f");
+    c.setup("outputPin(13);");
+    c.out("y", c.value("k") + " * " + c.in("u"));
+    const std::string sample = c.sampling();
+    c.after((sample.empty() ? std::string() : "if (" + sample + ") ") + last + " = " + c.in("u") + ";");
+  };
   r.add(std::move(gain));
   auto integrator = tk::define_block<Integrator>(
       "abitest", {.type = "tank",
