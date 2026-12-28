@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "paperboat/toolkit/registry.hpp"
+#include "paperboat/toolkit/target.hpp"
 
 namespace paperboat::toolkit {
 
@@ -138,6 +139,12 @@ inline constexpr const char* kNoToolkitListSaid = "PAPERBOAT_NO_TOOLKIT_LIST_SAI
 // $PAPERBOAT_HOME/toolkits, where each is built as a plugin against the installed SDK (pb#354).
 std::filesystem::path toolkits_dir(const std::filesystem::path& root);
 std::filesystem::path toolkit_dir(const std::filesystem::path& root, std::string_view name);
+
+// The boards the installed packages declare (target.hpp): each <folder>/<package>/targets/*.toml of the toolkits that
+// are installed in `folders`, the first folder that has a package's winning, sorted by id. `broken` gets a line for
+// each file that doesn't read.
+std::vector<Target> installed_targets(const std::vector<std::filesystem::path>& folders,
+                                      std::vector<std::string>* broken = nullptr);
 
 // A toolkit's web part as the page loads it (simplicial#400): the folder with its bundle (index.js, and index.css when
 // it has styles). An installed toolkit's is its web-dist/ (`toolkit install` bundles it there); a toolkit a station
