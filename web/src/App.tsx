@@ -1643,7 +1643,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   useOpenOnStart(
     OPENING,
     { booted, engine: state.engine, starter: state.starter.graph },
-    { setWs, take, switchTo, done: () => setPending(false), failed },
+    { setWs, take, switchTo, show: (path) => showResults(path), done: () => setPending(false), failed },
   );
   // A shared page has one hub. Keep the opened flow addressable across reloads
   // and app switches, without carrying a transient station port in the URL.
@@ -1867,6 +1867,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     restore,
     trashDialog,
     openHubFile,
+    showResults,
     openSwitcher,
     openAnotherApp,
     chosenFiles,
