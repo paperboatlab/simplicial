@@ -1,7 +1,7 @@
 // The block library (the Flow's Add block key): every block the station offers as a card, under its toolkit, as the
 // Launcher's Toolkits page lists them (the kit's ToolkitList, BlockCard): at the left the toolkits on their shelves (built
 // in, this station's own, installed; a User toolkit later, simplicial#82; optional toolkits not installed, with how to
-// install one), a search over names, descriptions, ports and params. A card says the block's name, kind, what it does
+// install one), a search over names, descriptions, ports, params and packages' words. A card says the block's name, kind, what it does
 // and its ports. Click or Enter adds it to the Flow (as quick add does), or drag it onto the canvas (cardDrop.ts plans
 // the drop). Arrows move between cards; Esc closes. Quick add (/) stays the fast way at the cursor. The Subsystems
 // shelf has the .pss files packages installed (paperboat#259, #282), a card each under the package's name
@@ -32,6 +32,7 @@ import {
   libraryToolkits,
   shelfOf,
   type LibraryToolkit,
+  type PackageNames,
   type SubsystemCard,
 } from "./librarySearch.ts";
 import { HELP } from "../docs.ts";
@@ -52,6 +53,7 @@ export function BlockLibrary({
   blocks,
   toolkits,
   subsystems = [],
+  names,
   used,
   onAdd,
   onPlace,
@@ -63,6 +65,8 @@ export function BlockLibrary({
   toolkits: ToolkitStatus[];
   /** The Subsystems shelf: the .pss files packages installed. */
   subsystems?: SubsystemCard[];
+  /** What packages are called and found by. */
+  names: PackageNames;
   /** How many of each type the Flow has. */
   used: Record<string, number>;
   onAdd: (def: BlockDef) => void;
@@ -76,10 +80,13 @@ export function BlockLibrary({
   const [group, setGroup] = useState(""); // "" every toolkit; else one's key
   const [sel, setSel] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
-  const shelves = useMemo(() => libraryToolkits(blocks, toolkits, subsystems), [blocks, toolkits, subsystems]);
+  const shelves = useMemo(
+    () => libraryToolkits(blocks, toolkits, subsystems, names.label),
+    [blocks, toolkits, subsystems, names],
+  );
   const found = useMemo(
-    (): Item[] => [...findBlocks(blocks, query), ...findSubsystems(subsystems, query)],
-    [blocks, subsystems, query],
+    (): Item[] => [...findBlocks(blocks, query, names.words), ...findSubsystems(subsystems, query)],
+    [blocks, subsystems, query, names],
   );
   const picked = shelves.find((t) => t.key === group);
   const missing = picked && !picked.installed ? picked : undefined;
@@ -249,7 +256,7 @@ export function BlockLibrary({
                     <span>
                       {GUEST
                         ? "Only the host can install toolkits."
-                        : `Install it in Toolkits…, or with paperboat toolkit install ${missing.name}, then restart the station.`}
+                        : `Install it in Toolkits…, or with paperboat toolkit install ${missing.key}, then restart the station.`}
                     </span>
                   }
                 />

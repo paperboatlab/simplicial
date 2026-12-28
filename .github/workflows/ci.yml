@@ -123,21 +123,6 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-engine-tests-${{ github.sha }}
 
-  # the required check under its old name, until the settings require `ready` alone: passes only when both halves did
-  engine:
-    name: Engine (build and tests)
-    needs: engine-tests
-    if: ${{ always() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Both halves passed
-        env:
-          TESTS: ${{ needs.engine-tests.result }}
-        run: |
-          echo "engine tests: $TESTS"
-          [ "$TESTS" = success ]
-
   # end to end: the engine just built, the page, and the runner's Chrome; the test files split in two by Node.
   # A slow job, as are the two below: not on a pull request or in the merge queue, except on a bundle of reviewed
   # changes (branch together/…), which runs them before it goes in

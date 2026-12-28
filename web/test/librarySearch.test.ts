@@ -6,6 +6,7 @@ import {
   groupsOf,
   kindWord,
   libraryToolkits,
+  packageNames,
   SHELVES,
   shelfOf,
   subsystemCards,
@@ -141,6 +142,53 @@ test("the toolkits on their shelves: built in, the station's own, installed, the
       SHELVES.indexOf("User toolkit") < SHELVES.indexOf("Not installed"),
     "a place kept for simplicial#82",
   );
+});
+
+test("a package's blocks go under its label, and are found by its name, its label and both descriptions' aliases", () => {
+  const fan = def("greenhouse_fan", "Greenhouse fan", "greenhouse-kit");
+  const probe = def("soil_probe", "Soil probe", "greenhouse-kit");
+  const blocks = [fan, probe, gain];
+  const row = (id: string, label: string, more: object = {}) => ({
+    id,
+    kind: id.split(":")[0],
+    label,
+    installed: true,
+    ...more,
+  });
+  const rows = [
+    row("package:greenhouse-kit", "Water and Air", { alias: ["horticulture"] }),
+    row("block:greenhouse-kit/soil_probe", "Soil probe", { package: "greenhouse-kit", alias: ["moisture"] }),
+    row("package:math", "Mathematics"),
+  ];
+  const toolkits: ToolkitStatus[] = [
+    { name: "base", repo: "", builtin: true, installed: true, packages: ["math"] },
+    { name: "greenhouse-kit", repo: "", builtin: false, installed: true },
+  ];
+  const names = packageNames(rows, toolkits);
+  const found = (query: string) => findBlocks(blocks, query, names.words).map((b) => b.type);
+  assert.deepEqual(found("water"), ["greenhouse_fan", "soil_probe"], "found by the package's label");
+  assert.deepEqual(found("greenhouse"), ["greenhouse_fan", "soil_probe"], "the block's own name first");
+  assert.deepEqual(found("water and air"), ["greenhouse_fan", "soil_probe"]);
+  assert.deepEqual(found("horticulture"), ["greenhouse_fan", "soil_probe"]);
+  assert.deepEqual(found("moisture"), ["soil_probe"]);
+  assert.deepEqual(found("mathematics"), [], "a built-in package stays as it is");
+  assert.deepEqual(
+    libraryToolkits(blocks, toolkits, [], names.label).map((t) => [t.key, t.name]),
+    [
+      ["math", "math"],
+      ["greenhouse-kit", "Water and Air"],
+    ],
+  );
+  const plain = packageNames([], toolkits);
+  assert.equal(plain.label("greenhouse-kit"), "greenhouse-kit", "no list: the group's own name");
+  assert.deepEqual(findBlocks(blocks, "moisture", plain.words), []);
+  const absent = libraryToolkits(
+    [],
+    [{ name: "greenhouse-kit", repo: "", builtin: false, installed: false }],
+    [],
+    names.label,
+  );
+  assert.deepEqual([absent[0].key, absent[0].name], ["greenhouse-kit", "Water and Air"]);
 });
 
 // A package's subsystems (paperboat#259, P7, #282): on their own shelf, a row per package, each file a card under the

@@ -20,6 +20,7 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 
 const SHOTS = process.env.SIMPLICIAL_E2E_SHOTS;
@@ -90,7 +91,7 @@ async function lab(t: TestContext, shared: boolean) {
     fs.writeFileSync(path.join(hub, name), JSON.stringify(doc));
   fs.writeFileSync(
     cli,
-    `#!/bin/sh\n[ "$*" = "hub list --json" ] || exit 1\necho '${JSON.stringify([{ id: "lab", name: "Lab", path: hub }])}'\n`,
+    `#!/bin/sh\n[ "$*" = "hub list --json" ] || exit 1\necho '${JSON.stringify(makeHubs([{ id: "lab", name: "Lab", path: hub }]))}'\n`,
     { mode: 0o755 },
   );
   const env = testEnv(tmp, { PAPERBOAT_BIN: cli });
