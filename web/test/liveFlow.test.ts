@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   applyGraphEdit,
   applyEdit,
+  carry,
   expandGraph,
   ordinaryDocument,
   ordinaryGraph,
@@ -840,4 +841,69 @@ test("Board arrangements merge independent instruments and undo only our own ges
   assert.deepEqual(history.step(merged, false)?.after, peer);
   assert.deepEqual(history.step(peer, true)?.after, merged);
   assert.throws(() => applyEdit({ before, after }, layout(2, 0)), /another edit/i);
+});
+
+test("steps that may be in the file already go on it without a clash, and lose no block of ours", () => {
+  const block = (id: string, x: number) => ({
+    id,
+    type: "constant",
+    params: { value: x },
+    pos: [0, 0] as [number, number],
+  });
+  const doc = (nodes: ReturnType<typeof block>[], edges: GraphEdge[] = []): LiveDocument => ({
+    flow: { nodes, edges },
+  });
+  const values = (d: LiveDocument) => Object.fromEntries(d.flow.nodes.map((n) => [n.id, n.params!.value]));
+  const wire: GraphEdge = { from: ["a", "y"], to: ["b", "u"] };
+  const base = doc([block("a", 1), block("b", 2), block("c", 3)], [wire]);
+  // the file has our step (its answer was lost), and another's change of a different block on top
+  for (const [name, ours] of [
+    ["a block deleted", doc([block("a", 1), block("b", 2)], [wire])],
+    ["a block added", doc([...base.flow.nodes, block("d", 4)] as ReturnType<typeof block>[], [wire])],
+    ["a block changed", doc([block("a", 1), block("b", 7), block("c", 3)], [wire])],
+  ] as const) {
+    const theirs = structuredClone(ours);
+    theirs.flow.nodes[0]!.params = { value: 9 };
+    assert.deepEqual(carry([{ before: base, after: ours }], theirs), theirs, name);
+  }
+  // another took out a block we changed: ours is there again, with its wire; one we didn't change stays out
+  const changed = doc([block("a", 5), block("b", 2), block("c", 3)], [wire]);
+  const gone = carry([{ before: base, after: changed }], doc([block("c", 3)]));
+  assert.deepEqual(values(gone), { c: 3, a: 5 });
+  assert.deepEqual(gone.flow.edges, []);
+  const back = carry([{ before: base, after: changed }], doc([block("b", 2), block("c", 3)]));
+  assert.deepEqual(values(back), { b: 2, c: 3, a: 5 });
+  assert.deepEqual(back.flow.edges, [wire]);
+  // a wire of ours to a block that was taken out brings it back
+  const other: GraphEdge = { from: ["c", "y"], to: ["b", "w"] };
+  const wired = doc(base.flow.nodes as ReturnType<typeof block>[], [wire, other]);
+  const rewired = carry([{ before: base, after: wired }], doc([block("a", 1), block("b", 2)], [wire]));
+  assert.deepEqual(values(rewired), { a: 1, b: 2, c: 3 });
+  assert.deepEqual(rewired.flow.edges, [wire, other]);
+});
+
+test("a step in the file already brings no second variable, group or card, and keeps another's beside ours", () => {
+  const nodes = [{ id: "a", type: "constant" }];
+  const empty: LiveDocument = { flow: { nodes, edges: [] }, variables: [] };
+  const gain = { name: "k", type: "number" as const, value: 1 },
+    theirGain = { name: "m", type: "number" as const, value: 2 };
+  const added: LiveDocument = { ...empty, variables: [gain] };
+  const file: LiveDocument = { ...empty, variables: [gain, theirGain] };
+  assert.deepEqual(carry([{ before: empty, after: added }], file), file);
+  assert.deepEqual(carry([{ before: empty, after: added }], { ...empty, variables: [theirGain] }), {
+    ...empty,
+    variables: [theirGain, gain],
+  });
+  const named: LiveDocument = { ...added, variables: [{ ...gain, name: "gain" }] };
+  assert.deepEqual(carry([{ before: added, after: named }], named), named);
+  const framed: LiveDocument = {
+    ...added,
+    flow: { nodes, edges: [], groups: [{ id: "f", kind: "story", nodes: ["a"] }] },
+  };
+  assert.deepEqual(carry([{ before: added, after: framed }], framed), framed);
+  const card = { columns: 6, instruments: [{ block: "a", at: [0, 0] as [number, number] }] };
+  assert.deepEqual(carry([{ before: added, after: { ...added, board: card } }], { ...added, board: card }), {
+    ...added,
+    board: card,
+  });
 });

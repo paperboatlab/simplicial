@@ -23,7 +23,8 @@ void add_absolute(Registry& registry) {
                           },
                           1, [](const Context&, std::span<const double> in, std::span<double> g) { g[0] = in[0]; });
                     },
-                    "Computes the absolute value of u.", {.compact = true, .glyph = "abs", .icon = abs_icon()}));
+                    "Computes the absolute value of u.", {.compact = true, .glyph = "abs", .icon = abs_icon()}),
+      [](Code& c) { c.out("y", "fabsf(" + c.in("u") + ")"); });
 }
 
 }  // namespace paperboat::toolkit::math

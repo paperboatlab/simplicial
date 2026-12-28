@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <csignal>
@@ -156,47 +157,6 @@ TEST_CASE("StationManager port inspection and registry") {
   CHECK_FALSE(fs::exists(rec_path));
   CHECK((fs::status(run).permissions() & fs::perms::all) == fs::perms::owner_all);
   fs::remove_all(run);
-  own ? setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : unsetenv("PAPERBOAT_RUNTIME_DIR");
-  xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
-}
-
-TEST_CASE(
-    "StationManager probes the station ports only without a runtime dir of its own: a sandbox sees its own stations (#301)") {
-  const auto kept = [](const char* name) {
-    const char* v = std::getenv(name);
-    return v ? std::optional<std::string>(v) : std::nullopt;
-  };
-  const auto own = kept("PAPERBOAT_RUNTIME_DIR"), xdg = kept("XDG_RUNTIME_DIR");
-  const fs::path tmp = fs::temp_directory_path() / ("pb-test-probe-" + std::to_string(getpid()));
-  fs::remove_all(tmp);
-  fs::create_directories(tmp);
-  // something listening on a station port with no record: a station of the machine's, outside the sandbox
-  const int sock = socket(AF_INET, SOCK_STREAM, 0);
-  REQUIRE(sock >= 0);
-  int port = 0;
-  for (int p = 51301; p <= 51335 && !port; ++p) {
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = htons(static_cast<uint16_t>(p));
-    if (bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) port = p;
-  }
-  if (port) {
-    REQUIRE(listen(sock, 128) == 0);
-    const auto listed = [&] {
-      return std::ranges::count_if(core::StationManager::list_running_stations(),
-                                   [&](const core::RunningStation& r) { return r.port == port; });
-    };
-    setenv("PAPERBOAT_RUNTIME_DIR", (tmp / "own").c_str(), 1);  // a sandbox's (scripts/sandbox.sh), a test's
-    CHECK(listed() == 0);
-    unsetenv("PAPERBOAT_RUNTIME_DIR");  // the user's own session: the fallback finds a station from before the registry
-    setenv("XDG_RUNTIME_DIR", tmp.c_str(), 1);
-    CHECK(listed() == 1);
-  } else {
-    WARN("every port 51301-51335 is taken: the probe isn't checked");
-  }
-  close(sock);
-  fs::remove_all(tmp);
   own ? setenv("PAPERBOAT_RUNTIME_DIR", own->c_str(), 1) : unsetenv("PAPERBOAT_RUNTIME_DIR");
   xdg ? setenv("XDG_RUNTIME_DIR", xdg->c_str(), 1) : unsetenv("XDG_RUNTIME_DIR");
 }
@@ -1649,16 +1609,14 @@ TEST_CASE(
   CHECK_THAT(core::StationManager::list_starting_stations().back().error, ContainsSubstring("paperboat-station"));
   CHECK_THAT(core::StationManager::list_starting_stations().back().error, ContainsSubstring("install Paperboat"));
 
-  // a Paperboat older than this Simplicial's minimum (0.4.0 has no station host): too old, not "install Paperboat"
+  // an older Paperboat (0.4.0 has no station host): the same words say which to install
   fs::create_directories(root / "pb040");
   std::ofstream(root / "pb040" / "paperboat")
       << "#!/bin/sh\n[ \"$1\" = --version ] && echo 'paperboat 0.4.0' && exit 0\nexit 2\n";
   fs::permissions(root / "pb040" / "paperboat", fs::perms::owner_all);
   CHECK(start(root / "pb040" / "paperboat") != 0);
-  const std::string too_old = core::StationManager::list_starting_stations().back().error;
-  CHECK_THAT(too_old, ContainsSubstring("Paperboat 0.4.0 is too old for this Simplicial"));
-  CHECK_THAT(too_old, ContainsSubstring("install Paperboat 0.6.0 or newer"));
-  CHECK_THAT(too_old, !ContainsSubstring("install Paperboat ("));
+  CHECK_THAT(core::StationManager::list_starting_stations().back().error,
+             ContainsSubstring("install Paperboat 0.17.0 or newer"));
 
   ::unsetenv("PAPERBOAT_BIN");
   if (runtime) ::setenv("PAPERBOAT_RUNTIME_DIR", runtime->c_str(), 1);
@@ -2345,16 +2303,6 @@ TEST_CASE("a .pst carries the station's module, station.wasm, with its sha256, A
   fs::remove(pkg.string() + ".tampered.pst", ec);
   fs::remove_all(out, ec);
   fs::remove_all(out.string() + "_tampered", ec);
-}
-
-TEST_CASE("WaveSpinner starts and stops cleanly") {
-  paperboat::tui::WaveSpinner spinner("Building something...");
-  spinner.start();
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  spinner.set_message("Still building...");
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  spinner.stop(true, "Build succeeded");
-  CHECK(true);
 }
 
 TEST_CASE("render_banner non-interactive executes cleanly without exception") {

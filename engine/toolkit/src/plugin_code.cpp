@@ -49,6 +49,7 @@ class Noting final : public Code {
   bool wired(std::string_view port) const override { return wired_.contains(port); }
   std::string value(std::string_view param) override { return mark('n', note({"value", param})); }
   void value_out(std::string_view port, std::string_view param) override { note({"value_out", port, param}); }
+  void variable_out(std::string_view port, std::string_view param) override { note({"variable_out", port, param}); }
   std::size_t choice(std::string_view param) const override {
     const auto def = std::ranges::find(def_.params, param, &ParamDef::id);
     const double at = get_or(params_, std::string(param), -1);
@@ -148,6 +149,7 @@ void write_code(const json& notes, Code& block) {
     std::string gave;
     if (what == "value") gave = block.value(name(note, 1));
     else if (what == "value_out") block.value_out(name(note, 1), name(note, 2));
+    else if (what == "variable_out") block.variable_out(name(note, 1), name(note, 2));
     else if (what == "out") block.out(name(note, 1), text(note, 2));
     else if (what == "object") gave = block.object(name(note, 1), text(note, 2));
     else if (what == "after") block.after(text(note, 1));

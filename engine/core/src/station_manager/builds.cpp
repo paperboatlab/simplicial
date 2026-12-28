@@ -266,42 +266,16 @@ std::string StationManager::paperboat_version() {
   return space == std::string::npos ? line : line.substr(space + 1);
 }
 
-bool StationManager::at_least(std::string_view version, std::string_view minimum) {
-  // x.y.z against x.y.z: a pre-release (0.5.0-dev, a build of what becomes 0.5.0) counts as its release
-  const auto numbers = [](std::string_view v) {
-    std::array<long, 3> n{0, 0, 0};
-    for (std::size_t i = 0; i < n.size() && !v.empty(); ++i) {
-      std::size_t used = 0;
-      while (used < v.size() && std::isdigit(static_cast<unsigned char>(v[used]))) ++used;
-      if (used == 0) break;
-      n[i] = std::stol(std::string(v.substr(0, used)));
-      v.remove_prefix(used);
-      if (v.empty() || v.front() != '.') break;
-      v.remove_prefix(1);
-    }
-    return n;
-  };
-  return numbers(version) >= numbers(minimum);
-}
-
 StationManager::HostCommand StationManager::host_command(const fs::path& dir, const StationManifest& manifest,
                                                          bool build,
                                                          const std::function<void(std::string_view line)>& said) {
   HostCommand out;
   const fs::path host = station_host();
   if (host.empty()) {
-    // a Paperboat older than this Simplicial's minimum has none (0.4.0): too old, not missing
-    const std::string version = paperboat_version();
-    if (!version.empty() && !at_least(version, kMinPaperboat)) {
-      out.error = "Paperboat " + version +
-                  " is too old for this Simplicial, which runs a C++ station in Paperboat's station host "
-                  "(paperboat-station): install Paperboat " +
-                  std::string(kMinPaperboat) + " or newer";
-      return out;
-    }
+    // no Paperboat, or one from before it had a station host
     out.error =
         "a C++ station runs in Paperboat's station host (paperboat-station), and it isn't installed: install Paperboat "
-        "(or set PAPERBOAT_STATION to it)";
+        "0.17.0 or newer (or set PAPERBOAT_STATION to it)";
     return out;
   }
   // Its module, as pack finds it (scripts/package_station.py module): current, else built now

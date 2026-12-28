@@ -2483,20 +2483,6 @@
       "required": ["type", "name"],
       "additionalProperties": false
     },
-    "toolkit.update": {
-      "type": "object",
-      "description": "Update an installed toolkit from its repository and rebuild the engine.",
-      "properties": {
-        "type": {
-          "const": "toolkit.update"
-        },
-        "name": {
-          "type": "string"
-        }
-      },
-      "required": ["type", "name"],
-      "additionalProperties": false
-    },
     "toolkit.uninstall": {
       "type": "object",
       "description": "Remove an installed optional toolkit and rebuild the engine.",
@@ -2999,7 +2985,6 @@
             "toolkit.install",
             "toolkits.list",
             "toolkit.versions",
-            "toolkit.update",
             "toolkit.uninstall",
             "analysis.request",
             "tune.request",
@@ -3218,18 +3203,6 @@
           },
           "then": {
             "$ref": "#/$defs/toolkit.versions"
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "type": {
-                "const": "toolkit.update"
-              }
-            }
-          },
-          "then": {
-            "$ref": "#/$defs/toolkit.update"
           }
         },
         {

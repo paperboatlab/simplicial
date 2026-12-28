@@ -21,6 +21,12 @@ void add_and(Registry& registry) {
         }
         return true;
       },
+      [](Code& c) {
+        const int n = std::clamp(static_cast<int>(get_or(c.params(), "inputs", 2.0)), 1, 26);
+        std::string all = holds(c, "a");
+        for (int i = 1; i < n; ++i) all += " && " + holds(c, std::string(1, static_cast<char>('a' + i)));
+        return all;
+      },
       "Holds when all of its inputs hold.", {.compact = true, .glyph = "&"}, "inputs");
 }
 

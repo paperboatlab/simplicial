@@ -28,7 +28,11 @@ void add_deadband(Registry& registry) {
                                     });
                               },
                               "Suppresses signals within [-width, +width].",
-                              {.compact = true, .glyph = "deadband", .value = "{width}"}));
+                              {.compact = true, .glyph = "deadband", .value = "{width}"}),
+                [](Code& c) {
+                  const std::string width = c.value("width");
+                  c.out("y", "simplicial::deadband(" + c.in("u") + ", " + width + ")");
+                });
 }
 
 }  // namespace paperboat::toolkit::math

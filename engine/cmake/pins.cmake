@@ -1,7 +1,7 @@
 # Every archive the engine's build downloads, each pinned by its SHA256: CMakeLists.txt declares them from here, and CI
 # fetches all of them into a cache before it configures (cmake/download.cmake, .github/actions/cmake-downloads).
 # (Wasmtime's, one per platform, are scripts/wasmtime.sh's.)
-set(PIN_ARCHIVES JSON TOML IXWEBSOCKET SUNDIALS BOOST_MATH EIGEN POCKETFFT PAPERBOAT MINIZ CATCH2)
+set(PIN_ARCHIVES JSON TOML IXWEBSOCKET SUNDIALS BOOST_MATH EIGEN POCKETFFT PAPERBOAT MINIZ HTTPLIB CATCH2)
 
 set(PIN_JSON_URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz)
 set(PIN_JSON_SHA256 42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
@@ -19,15 +19,18 @@ set(PIN_EIGEN_URL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.
 set(PIN_EIGEN_SHA256 e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec)
 set(PIN_POCKETFFT_URL https://raw.githubusercontent.com/mreineck/pocketfft/4d865cba24359b05b37da4e75aee24498c3b78e7/pocketfft_hdronly.h)
 set(PIN_POCKETFFT_SHA256 518a95c552aeaee352aa30122137cd9e135d23c91e2863d9272aaa758744c86d)
-# paperboat at the commit the engine builds the .pbr library, the trash and whose a connection is from (its src/pbr,
-# src/trash and src/local)
-# v0.17.0
-set(PAPERBOAT_PBR_COMMIT 1da23330ccaf33a42626093a85610fe788660d77)
+# paperboat at the commit the engine builds the .pbr library, the trash, whose a connection is and a hub's running share
+# from (its src/pbr, src/trash, src/local and src/shares)
+# paperboat#1101 (src/shares), on main after 0.18.0
+set(PAPERBOAT_PBR_COMMIT 967d8b5b6ed20083cbb29e3780b8437459607be6)
 set(PIN_PAPERBOAT_URL https://github.com/paperboatlab/paperboat/archive/${PAPERBOAT_PBR_COMMIT}.tar.gz)
-set(PIN_PAPERBOAT_SHA256 0ae774f0d79c270f5bfbc3a6c7f191373e63af4b2b049d81086353e605cc1b36)
+set(PIN_PAPERBOAT_SHA256 8822412393e18440cd27aeb26262b08a75b5bac8f1cfd7dd0321c9f60b13b47b)
 # miniz, as that commit's src/pbr pins it
 set(PIN_MINIZ_URL https://github.com/richgel999/miniz/releases/download/3.1.1/miniz-3.1.1.zip)
 set(PIN_MINIZ_SHA256 cb28402bb2af93bdc331b60d16807e89727d1712a2d0a7ba0cac79a3e406fe40)
+# cpp-httplib, as that commit's src/shares pins it
+set(PIN_HTTPLIB_URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.67.0.tar.gz)
+set(PIN_HTTPLIB_SHA256 be711ddaf7a3655d8f23aa5655709250b24d247aedd4b2629989d18b6164e5be)
 set(PIN_CATCH2_URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz)
 set(PIN_CATCH2_SHA256 d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d)
 

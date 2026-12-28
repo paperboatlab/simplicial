@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { askLive } from "../hubs.ts";
 import { WINDOW_ID } from "../presence.ts";
 
-export type Room = { hub: string; path: string; session: string };
+/** A live flow's session, for the others' marks on its canvas; `shared`: the host's window's, at a share of the hub. */
+export type Room = { hub: string; path: string; session: string; shared?: boolean };
 type Peer = {
   window: string;
   name: string;
@@ -15,7 +16,7 @@ type Peer = {
   canvas: { point: [number, number] | null; selection: string[] };
 };
 export function FlowPeers({
-  room: { hub, path, session },
+  room: { hub, path, session, shared },
   level,
   selection,
   wrap,
@@ -59,7 +60,7 @@ export function FlowPeers({
         const response = await askLive(
           hub,
           path,
-          { route: "canvas", window: WINDOW_ID, session, canvas },
+          { route: "canvas", window: WINDOW_ID, session, canvas, ...(shared ? { shared } : {}) },
           false,
           abort.signal,
         );
@@ -86,7 +87,7 @@ export function FlowPeers({
       root.removeEventListener("pointerleave", leave);
       window.removeEventListener("blur", leave);
     };
-  }, [graph, hub, path, session, level, wrap]);
+  }, [graph, hub, path, session, shared, level, wrap]);
   if (!peers.length) return null;
   const wires = new Map<string, string>();
   for (const e of wrap.current?.querySelectorAll<SVGGElement>(".react-flow__edge[data-id]") ?? []) {

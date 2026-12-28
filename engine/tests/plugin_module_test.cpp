@@ -185,6 +185,9 @@ struct Written final : tk::Code {
   void value_out(std::string_view port, std::string_view param) override {
     said.push_back("value_out " + std::string(port) + " " + std::string(param));
   }
+  void variable_out(std::string_view port, std::string_view param) override {
+    said.push_back("variable_out " + std::string(port) + " " + std::string(param));
+  }
   std::size_t choice(std::string_view) const override { return 0; }
   void out(std::string_view port, const std::string& expression) override {
     said.push_back("out " + std::string(port) + " = " + expression);

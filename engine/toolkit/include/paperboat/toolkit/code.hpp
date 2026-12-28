@@ -42,6 +42,9 @@ class Code {
   virtual std::string value(std::string_view param) = 0;
   // What the block gives at `port` is its setting `param` itself: a value of the program under the block's own name.
   virtual void value_out(std::string_view port, std::string_view param) = 0;
+  // What the block gives at `port` is the variable its text setting `param` names: its number, 1 or 0 for a boolean, as
+  // a value of the program under the block's own name. Refused when there is none, or it is neither.
+  virtual void variable_out(std::string_view port, std::string_view param) = 0;
   // Which of the choices the block declares for `param` the flow has: its place among them. Refused when it is none
   // of them, so a block's C++ for a choice is its own.
   virtual std::size_t choice(std::string_view param) const = 0;
