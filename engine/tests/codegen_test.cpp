@@ -28,6 +28,7 @@
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
 using core::json;
+using Catch::Matchers::ContainsSubstring;
 using flow_run::node;
 using flow_run::wire;
 
@@ -48,7 +49,18 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"f", "pow(abs(a), 1.5) + mod(a, 0.7) + pi * e - round(a * 3) + (a == 0) + (b != 0)"}},
       {{"f", "sin(2 * pi * t) + 0.5 * t"}},
       {{"f", "a * cos(b) + max(t, 1)"}}}},
-    {"transfer_fn", {{{"num", "2"}, {"den", "1 0.8 4"}}, {{"num", "1 2"}, {"den", "1 3"}}, {{"den", "0.2 1"}}}},
+    // in z: with and without a direct term, a last state both coefficients leave at 0, no state at all, and sample
+    // times of their own
+    {"transfer_fn",
+     {{{"num", "2"}, {"den", "1 0.8 4"}},
+      {{"num", "1 2"}, {"den", "1 3"}},
+      {{"den", "0.2 1"}},
+      {{"domain", "z"}, {"num", "0.1"}, {"den", "1 -0.9"}},
+      {{"domain", "z"}, {"num", "0.02 0.04 0.02"}, {"den", "1 -1.56 0.64"}},
+      {{"domain", "z"}, {"num", "0.5 0.2 0.1 0"}, {"den", "1 -0.3 0.02 0"}},
+      {{"domain", "z"}, {"num", "3"}, {"den", "1"}},
+      {{"domain", "z"}, {"num", "0.2"}, {"den", "1 -0.8"}, {"sample_time", 0.05}},
+      {{"domain", "z"}, {"num", "0.3 0.1"}, {"den", "1 -0.6"}, {"sample_time", 0.03}}}},
     {"pid",
      {{{"kp", 2}, {"ki", 3}},
       {{"kp", 2}, {"ki", 3}, {"kd", 0.1}, {"n", 20}},
@@ -58,7 +70,9 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"kp", 4}, {"ki", 8}, {"u_min", -0.5}, {"u_max", 0.5}, {"anti_windup", "none"}},
       {{"ki", 2}, {"kd", 0.1}, {"u_min", -1}, {"u_max", 1}},
       {{"kp", 1}, {"ki", 1}, {"kd", 0.1}, {"n", 20}, {"external_gains", true}}}},
-    {"zpk", {{{"zeros", "-2"}, {"poles", "-1 -3+2j -3-2j"}, {"gain", 4}}}},
+    {"zpk",
+     {{{"zeros", "-2"}, {"poles", "-1 -3+2j -3-2j"}, {"gain", 4}},
+      {{"domain", "z"}, {"zeros", "0.5"}, {"poles", "0.8 0.6+0.2j 0.6-0.2j"}, {"gain", 0.1}}}},
     {"arithmetic", {{{"op", "-"}}, {{"op", "*"}}, {{"op", "/"}}, {{"op", "%"}}, {{"op", "^"}}}},
     {"round", {{{"mode", "floor"}}, {{"mode", "ceil"}}, {{"mode", "truncate"}}}},
     {"min_max", {{{"mode", "max"}}, {{"inputs", 3}}, {{"mode", "max"}, {"inputs", 4}}, {{"inputs", 1}}}},
@@ -980,6 +994,36 @@ TEST_CASE("Discrete blocks inside a loop move once a step") {
   }
 }
 
+TEST_CASE("A Transfer function in z keeps a float an order, and none for coefficients of 0") {
+  const auto written = [](const json& params) {
+    json graph = flow({node("go", "step"), node("model", "transfer_fn", params)}, {wire("go.y", "model.u")});
+    watch(graph, {"model.y"});
+    auto spec = station();
+    return core::write_program(spec, graph, spec.run).sketch;
+  };
+  const std::string two = written({{"domain", "z"}, {"num", "1 0 0.5"}, {"den", "1 -1 0.25"}});
+  CHECK_THAT(two, ContainsSubstring("const float model = go + model_state;\n"));
+  CHECK_THAT(two, ContainsSubstring("  model_state = model_state_2 + model;\n"
+                                    "  model_state_2 = 0.5f * go - 0.25f * model;\n"));
+  // z^2 + 0.5 z over z^2 - 0.3 z: the second state stays 0
+  CHECK_THAT(written({{"domain", "z"}, {"num", "1 0.5 0"}, {"den", "1 -0.3 0"}}), !ContainsSubstring("model_state_2"));
+  // at a sample time of its own, its states move at its hits, once though the solver asks in between
+  json graph = flow(
+      {node("go", "step"),
+       node("model", "transfer_fn", {{"domain", "z"}, {"num", "1 0 0.5"}, {"den", "1 -1 0.25"}, {"sample_time", 0.05}}),
+       node("motor", "transfer_fn", {{"den", "0.3 1"}})},
+      {wire("go.y", "model.u"), wire("model.y", "motor.u")});
+  watch(graph, {"motor.y"});
+  auto spec = station();
+  CHECK_THAT(core::write_program(spec, graph, spec.run).sketch,
+             ContainsSubstring("  if (every_5.now) {\n"
+                               "    if (sample) {\n"
+                               "      model_state = model_state_2 + model;\n"
+                               "      model_state_2 = 0.5f * go - 0.25f * model;\n"
+                               "    }\n"
+                               "  }\n"));
+}
+
 TEST_CASE("What the continuous and discrete blocks can't have in a program is refused by the block's name") {
   const json go = node("go", "step");
   const json model = node("model", "state_space", {{"A", "-1"}});
@@ -1013,6 +1057,10 @@ TEST_CASE("A sample time that is no whole number of steps is refused, with the s
         "hold: has a sample offset of 0.005 s, which is no whole number of 0.01 s steps: a step of 0.005 s would do");
   CHECK(held({{"sample_time", 0.002}}) ==
         "hold: has a sample time of 0.002 s, which is no whole number of 0.01 s steps: a step of 0.002 s would do");
+  // a Transfer function's in z too, which a run takes at any time
+  CHECK(refusal(flow({go, node("model", "transfer_fn", {{"domain", "z"}, {"sample_time", 0.025}})},
+                     {wire("go.y", "model.u")})) ==
+        "model: has a sample time of 0.025 s, which is no whole number of 0.01 s steps: a step of 0.0125 s would do");
   // 0.1 / 3 would be nearer, but nobody can type it
   CHECK(held(json::object(), {{"dt", 0.03}}) ==
         "hold: has a sample time of 0.1 s, which is no whole number of 0.03 s steps: a step of 0.025 s would do");
@@ -1143,8 +1191,6 @@ TEST_CASE("A flow that can't be a program is refused, by the block's name, befor
         "note: gives what is no number, which a program can't yet");
   CHECK(refusal(flow({node("many", "constant", {{"form", "matrix"}, {"value", "1; 2"}}), node("twice", "gain")},
                      {wire("many.y", "twice.u")})) != "");
-  CHECK(refusal(flow({go, node("sampled", "transfer_fn", {{"domain", "z"}})}, {wire("go.y", "sampled.u")})) ==
-        "sampled: works in z, which a program can't yet");
   CHECK(refusal(flow({node("first", "sum"), node("second", "gain")},
                      {wire("first.y", "second.u"), wire("second.y", "first.a")}))
             .find("an algebraic loop (") != std::string::npos);

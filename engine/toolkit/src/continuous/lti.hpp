@@ -327,9 +327,36 @@ inline void linear_code(Code& c, const std::vector<double>& A, const std::vector
   }
 }
 
-// An Lti in s in the program, as Lti works it out.
+// An Lti in z in the program, as step_discrete works it out: y = b0 u + s0, then s_i = b_{i+1} u + s_{i+1} - a_{i+1} y.
+// A coefficient of 0 is no term, 1 is no multiplication, and a last state that both its coefficients leave at 0 is none.
+inline void z_code(Code& c, const ProperTransfer& tf) {
+  std::size_t n = tf.order;
+  while (n > 0 && tf.num[n] == 0 && tf.den[n] == 0) --n;
+  std::vector<std::string> s;
+  for (std::size_t i = 0; i < n; ++i) s.push_back(c.object("float", "0.0f"));
+  const std::string u = c.in("u");
+  std::string y;
+  add_term(y, tf.num[0], u);
+  if (n > 0) add_term(y, 1, s[0]);
+  const std::string given = c.out("y", y.empty() ? "0.0f" : y);
+  if (n == 0) return;
+  const std::string when = c.sampling(), indent = when.empty() || n == 1 ? "\n  " : "\n    ";
+  std::string moves;
+  for (std::size_t i = 0; i < n; ++i) {
+    std::string next;
+    add_term(next, tf.num[i + 1], u);
+    if (i + 1 < n) add_term(next, 1, s[i + 1]);
+    add_term(next, -tf.den[i + 1], given);
+    moves += (i ? indent : "") + s[i] + " = " + next + ";";
+  }
+  if (when.empty()) c.after(moves);
+  else if (n == 1) c.after("if (" + when + ") " + moves);
+  else c.after("if (" + when + ") {\n    " + moves + "\n  }");
+}
+
+// An Lti in the program, as Lti works it out.
 inline void lti_code(Code& c, const Design& d) {
-  if (d.domain != "s") throw std::invalid_argument("works in z, which a program can't yet");
+  if (d.domain == "z") return z_code(c, proper_transfer(d.num, d.den));
   const LinearModel m = *Lti(d).linearize({});
   const std::size_t n = m.states;
   // with no state the run holds it between its samples, which only a program without a solver does by itself

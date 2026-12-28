@@ -340,7 +340,7 @@ class BlockCode final : public toolkit::Code {
     return static_cast<std::size_t>(at);
   }
 
-  void out(std::string_view port, const std::string& expression) override {
+  std::string out(std::string_view port, const std::string& expression) override {
     const std::string& name = flow_.names.at({node_.id, std::string(port)});
     std::string value = expression;
     given_.emplace(port);
@@ -355,6 +355,7 @@ class BlockCode final : public toolkit::Code {
       parts_.lines.push_back("  if (" + when + ") " + value + " = " + expression + ";");
     }
     parts_.lines.push_back("  const float " + name + " = " + value + ";" + comment());
+    return name;
   }
   std::string object(std::string_view type, const std::string& arguments) override {
     std::string name = names_.take(base() + "_state");
@@ -376,7 +377,10 @@ class BlockCode final : public toolkit::Code {
            (place_.parts > 1 ? ", " + toolkit::integer_text(place_.parts) : "") + ")";
   }
   void after(const std::string& line) override {
-    parts_.after.push_back(place_.hit.empty() ? "  " + line : "  if (" + place_.hit + ") {\n    " + line + "\n  }");
+    if (place_.hit.empty()) return parts_.after.push_back("  " + line);
+    std::string inner = line;  // its further lines, a level in with the first
+    for (std::size_t at = 0; (at = inner.find('\n', at)) != std::string::npos; at += 3) inner.insert(at + 1, "  ");
+    parts_.after.push_back("  if (" + place_.hit + ") {\n    " + inner + "\n  }");
   }
   void setup(const std::string& line) override { parts_.setup.push_back("  " + line); }
   std::string step_time() override {
