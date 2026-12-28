@@ -1114,7 +1114,8 @@ std::string targets_stamp(const std::vector<fs::path>& folders) {
       for (fs::directory_iterator f(it->path() / "targets", tec), none; !tec && f != none; f.increment(tec)) {
         if (f->path().extension() != ".toml") continue;
         std::error_code sec;
-        const auto time = fs::last_write_time(f->path(), sec).time_since_epoch().count();
+        // as a long long: Apple's count is 128 bits wide, which to_string doesn't take
+        const auto time = static_cast<long long>(fs::last_write_time(f->path(), sec).time_since_epoch().count());
         const auto size = fs::file_size(f->path(), sec);
         lines.push_back(f->path().string() + " " + std::to_string(time) + " " + std::to_string(size));
       }
