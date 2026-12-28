@@ -4,7 +4,7 @@
 // flow keeps only what differs from the station's defaults (runSettings.ts), in its file.
 import { useState } from "react";
 import { Dialog, formatNumber, Key, NumberField, Select, SettingRow, SettingsSection } from "@paperboatlab/ui";
-import type { RunSettings } from "./protocol.ts";
+import type { RunSettings, TargetDef } from "./protocol.ts";
 import {
   changed,
   ENGINE,
@@ -15,10 +15,13 @@ import {
   solverOf,
   solversOf,
   type SolverOption,
+  varies,
 } from "./runSettings.ts";
 import { HELP } from "./docs.ts";
 import { LENGTH_ASKED } from "./runLength.ts";
 import { RunLengthField } from "./RunLengthField.tsx";
+import { seconds, stepRefusal, targetOf, type TargetState } from "./target.ts";
+import { CodeSection, TargetSection } from "./TargetSettings.tsx";
 
 /** A run's pacing, times real time: 0 is as fast as it can (the default: then replay it on the timeline), 1 real time. */
 export const SPEEDS = [0, 0.1, 0.5, 1, 2, 10];
@@ -31,6 +34,9 @@ export function RunSettingsDialog({
   onClose,
   name,
   integrated,
+  targets = [],
+  target = null,
+  flowName,
 }: {
   /** The station's (hello.run). */
   defaults: RunSettings;
@@ -42,9 +48,22 @@ export function RunSettingsDialog({
   name?: string;
   /** How the last run's solver took part (run.finished.integrated): none disables the solver's rows, and says why. */
   integrated?: "none" | "clock" | "solver";
+  /** The boards the station lists (catalog.targets). */
+  targets?: TargetDef[];
+  /** How a board stands (target.state): the flow's, when it names that one. */
+  target?: TargetState | null;
+  /** The flow file's name without .psf; absent: it isn't saved. */
+  flowName?: string;
 }) {
   const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));
   const [refused, setRefused] = useState(false); // the length typed is none
+  // With Target at its head the dialog starts there: its first key is in its foot, and focus there scrolled Target away.
+  const [first] = useState(() => (targets.length || value.on ? 'button[aria-label="Runs on"]' : undefined));
+  // with a board as the target the flow runs there: real time, fixed steps
+  const onBoard = !!value.on;
+  const board = targetOf(targets, value.on);
+  const short = board?.short ?? "board";
+  const state = target?.on === value.on ? target : null;
   const solver = solverOf(value, defaults);
   const clock = defaults.mode !== "once";
   const duration = value.duration ?? defaults.duration ?? 10,
@@ -58,12 +77,14 @@ export function RunSettingsDialog({
   const unused = clock && integrated === "none";
   // an adaptive solver held to the clock (discrete blocks): a max step above the clock step changes nothing
   const held = integrated === "clock" && READS[solver].includes("max_step");
+  const badStep = board ? stepRefusal(board, dt) : "";
   return (
     <Dialog
       help={HELP["run-settings"]}
       title="Run settings"
       tags={[name]}
       className="run-settings"
+      focus={first}
       wide
       onClose={onClose}
       actions={
@@ -79,6 +100,7 @@ export function RunSettingsDialog({
       }
     >
       <p className="settings-note">For the next run; the flow keeps what differs from its station in its file.</p>
+      <TargetSection value={value} set={set} targets={targets} state={state} />
       {clock && (
         <SettingsSection title="Time">
           <SettingRow
@@ -89,8 +111,14 @@ export function RunSettingsDialog({
                   {LENGTH_ASKED}
                 </span>
               ) : (
-                hint("∞ runs until cancelled", value.duration, defaults.duration, " s", (d) =>
-                  d === 0 ? "∞" : `${formatNumber(d)} s`,
+                hint(
+                  onBoard
+                    ? `How long Run stays with the ${short}. An uploaded flow goes on without an end`
+                    : "∞ runs until cancelled",
+                  value.duration,
+                  defaults.duration,
+                  " s",
+                  (d) => (d === 0 ? "∞" : `${formatNumber(d)} s`),
                 )
               )
             }
@@ -105,24 +133,48 @@ export function RunSettingsDialog({
           </SettingRow>
           <SettingRow
             label="Speed"
-            hint={hint(
-              "max: as fast as it can, then replay it on the timeline; or paced, times real time. During a run it changes the run at once. A flow with a Key, a Switch, a Speaker or a tunable variable, or one run until cancelled, runs live, in real time",
-              value.speed,
-              defaults.speed ?? 0,
-              "×",
-            )}
+            hint={
+              onBoard
+                ? `The ${short} runs in real time`
+                : hint(
+                    "max: as fast as it can, then replay it on the timeline; or paced, times real time. During a run it changes the run at once. A flow with a Key, a Switch, a Speaker or a tunable variable, or one run until cancelled, runs live, in real time",
+                    value.speed,
+                    defaults.speed ?? 0,
+                    "×",
+                  )
+            }
           >
             <Select
               label="Speed"
-              value={speed}
+              value={onBoard ? 1 : speed}
+              disabled={onBoard}
               onChange={(speed) => set({ speed })}
-              options={SPEEDS.map((x) => ({ value: x, label: x === 0 ? "max" : x === 1 ? "1× (real time)" : `${x}×` }))}
+              options={
+                onBoard
+                  ? [{ value: 1, label: "real time" }]
+                  : SPEEDS.map((x) => ({ value: x, label: x === 0 ? "max" : x === 1 ? "1× (real time)" : `${x}×` }))
+              }
             />
             <small className="unit" />
           </SettingRow>
           <SettingRow
             label="Clock step"
-            hint={hint("How often blocks run and monitors sample", value.dt, defaults.dt ?? ENGINE.dt, " s")}
+            hint={
+              badStep ? (
+                <span className="field-error" role="alert">
+                  {badStep}
+                </span>
+              ) : (
+                hint(
+                  board
+                    ? `One step every ${seconds(dt)} on the ${short}${state?.step_us === undefined ? "" : `. This flow needs about ${seconds(state.step_us / 1e6)} of it`}`
+                    : "How often blocks run and monitors sample",
+                  value.dt,
+                  defaults.dt ?? ENGINE.dt,
+                  " s",
+                )
+              )
+            }
           >
             <NumberField
               className="well"
@@ -135,7 +187,8 @@ export function RunSettingsDialog({
           </SettingRow>
         </SettingsSection>
       )}
-      {clock && (
+      {/* a board sends what it measures once a step: these only shape how this computer logs a run */}
+      {clock && !onBoard && (
         <SettingsSection title="Output">
           <SettingRow
             label="Refine"
@@ -184,13 +237,26 @@ export function RunSettingsDialog({
             integrates (an Integrator, a PID, a transfer function) and run again.
           </p>
         )}
-        <SettingRow label="Solver" hint={SOLVERS.find(([s]) => s === solver)?.[2]}>
+        <SettingRow
+          label="Solver"
+          hint={
+            onBoard
+              ? `Fixed steps only: the ${short} has no time to try a step twice`
+              : SOLVERS.find(([s]) => s === solver)?.[2]
+          }
+        >
           <Select
             label="Solver"
             value={solver}
             disabled={unused}
             onChange={(solver) => set({ solver })}
-            options={solversOf(defaults).map((s) => ({ value: s, label: SOLVERS.find(([x]) => x === s)![1] }))}
+            options={solversOf(defaults).map((s) => ({
+              value: s,
+              label: SOLVERS.find(([x]) => x === s)![1],
+              ...(onBoard && varies(s)
+                ? { disabled: true, meta: "steps vary", why: `Its steps vary, and the ${short} needs fixed ones` }
+                : {}),
+            }))}
           />
           <small className="unit" />
         </SettingRow>
@@ -227,6 +293,7 @@ export function RunSettingsDialog({
           <p className="settings-note">{SOLVERS.find(([s]) => s === solver)![1]} has no options of its own.</p>
         )}
       </SettingsSection>
+      <CodeSection value={value} set={set} flowName={flowName} />
     </Dialog>
   );
 }

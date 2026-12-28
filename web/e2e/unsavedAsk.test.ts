@@ -19,6 +19,7 @@ import {
   testEnv,
   waitFor,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 import { shortcut } from "./shortcuts.ts";
 import { HOST, packStation, Services, skip as noOtherStation, writeFlow } from "./stationFixture.ts";
@@ -159,7 +160,7 @@ async function editor(t: TestContext, o: { tiny?: boolean; holding?: boolean; wi
   fs.writeFileSync(path.join(folder, "more.psf"), JSON.stringify(flow("other")));
   // Only hub discovery is a fixture.
   const cli = path.join(tmp, "paperboat");
-  const list = JSON.stringify([{ id: "one", path: folder }]);
+  const list = JSON.stringify(makeHubs([{ id: "one", path: folder }]));
   // `other`: and a Malachite at that address, which a click on its file goes to
   const apps = JSON.stringify([
     { name: "malachite", label: "Malachite", installed: {}, opens: ["md"] },

@@ -120,8 +120,9 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
         if (k.value("id", "") == id) h = k;
       }
       const fs::path root = h.is_object() ? fs::path(h.value("path", "")) : fs::path{};
-      if (root.empty() || !fs::is_directory(root, ec)) return refuse(404, say("simplicial.msg.hub-gone"));
-      next = workspace::hub_place(h, root);
+      if (root.empty() || !fs::is_directory(root, ec) || !hubs::of(root))
+        return refuse(404, say("simplicial.msg.hub-gone"));
+      next = workspace::place_of(root);  // its id is the folder's own, as when the folder is opened
     } else if (body.contains("folder") || body.contains("file")) {
       const bool file = body.contains("file");
       const fs::path at = workspace::typed(body.value(file ? "file" : "folder", ""));
@@ -133,13 +134,13 @@ ix::HttpResponsePtr workspace_route(const Ask& a) {
         out["workspace"] = current_workspace;
         return respond(200, "application/json", out.dump());
       }
-      next = workspace::place_of(dir, hubs::known(cli));
+      next = workspace::place_of(dir);
       if (file)
         out["path"] = fs::weakly_canonical(at, ec).lexically_relative(next["root"].get<std::string>()).generic_string();
     }
     if (next.contains("problem")) {  // its hub.toml can't be read: refused, but the hub that is open stays as it is
-      if (!current_workspace.is_object() || next["hub"] != current_workspace.value("hub", ""))
-        return refuse(502, say("simplicial.msg.paperboat-said", {{"why", next["problem"]}}));
+      if (!current_workspace.is_object() || next["root"] != current_workspace.value("root", ""))
+        return refuse(502, say("simplicial.msg.hub-unreadable", {{"why", next["problem"]}}));
       next = current_workspace;
     }
     current_workspace = next;

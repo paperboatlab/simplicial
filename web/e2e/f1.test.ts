@@ -22,6 +22,7 @@ import {
   tempDir,
   testEnv,
   waitForServer,
+  makeHubs,
 } from "./harness.ts";
 import { shortcut, shortcutModifier } from "./shortcuts.ts";
 import { skip as noSolver, SOLVER } from "./solverStation.ts";
@@ -338,7 +339,7 @@ test("F1 for a guest of a shared hub: the docs come from under the share's addre
     base = "/h/one/simplicial",
     token = "x".repeat(48);
   fs.mkdirSync(folder);
-  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  const hubs = JSON.stringify(makeHubs([{ id: "one", name: "Shared hub", path: folder }]));
   fs.writeFileSync(
     cli,
     `#!/bin/sh\ncase "$*" in\n"hub list --json") echo '${hubs}';;\n"settings --json") echo '{}';;\n"app list") echo '[]';;\n*) exit 1;;\nesac\n`,
