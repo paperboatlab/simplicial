@@ -18,12 +18,10 @@ import {
   download,
   AskDialog,
   type Ask,
-  Banner,
   ConsoleWindow,
   DocsScope,
   HelpScope,
   ExampleBanner,
-  Key,
   PageRail,
   Search,
   Split,
@@ -166,6 +164,7 @@ import { useProject } from "./projectSession.ts";
 import { SETTING_PAGES, SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
+import { targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
 import { SaveResultsDialog, type SaveResultsAsk } from "./SaveResultsDialog.tsx";
 import { savedText, whyNoResults, type ResultsChoice } from "./saveResults.ts";
@@ -264,6 +263,7 @@ import {
 } from "./flowNotices.ts";
 import { useWorkspace } from "./workspace.ts";
 import { GUEST, APP_BASE, hubData, hubPage } from "./hubs.ts";
+import { GoneBanner } from "@paperboatlab/ui/files";
 import { folderOf } from "@paperboatlab/ui/hub";
 import { useSharedHub, HubPeople } from "@paperboatlab/ui/workspace";
 import { DocsWindow } from "@paperboatlab/ui/reader";
@@ -2478,25 +2478,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   </div>
                 )}
                 {astray && !showStart && (
-                  <Banner
-                    keys={
-                      <>
-                        {astray.trash && (
-                          <Key size="sm" onClick={() => restore(astray.trash!, file!.path)}>
-                            Restore
-                          </Key>
-                        )}
-                        <Key size="sm" onClick={() => void saveFileAs()}>
-                          Save as…
-                        </Key>
-                        <Key size="sm" onClick={() => void downloadCopy()}>
-                          Download copy
-                        </Key>
-                      </>
-                    }
-                  >
-                    {astray.trash ? "Moved to the trash" : "This file is no longer there"}
-                  </Banner>
+                  <GoneBanner
+                    onRestore={astray.trash ? () => restore(astray.trash!, file!.path) : undefined}
+                    onSaveAs={() => void saveFileAs()}
+                    onDownload={() => void downloadCopy()}
+                  />
                 )}
                 {needsNotices}
                 {showStart && (
@@ -2597,6 +2583,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                               : undefined
                           }
                           locked={lock}
+                          board={targetOf(state.targets, runSettings.on)}
                           onLibrary={() => open("library")}
                           body={flowBody}
                           mouse={mouse}

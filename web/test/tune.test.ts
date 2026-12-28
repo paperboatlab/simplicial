@@ -11,6 +11,7 @@ import {
   keptAt,
   keyOf,
   onlyShows,
+  labelsOf,
   outputsShown,
   ownSpeed,
   padded,
@@ -352,6 +353,16 @@ test("an axis has round ticks and stands still while its data stay in it", () =>
   assert.equal(swingSpan(1, 0), 2);
   assert.equal(swingSpan(1.9, 2), 2);
   assert.equal(swingSpan(2.1, 2), 4);
+});
+
+test("an axis's numbers never read the same, however close its ends are", () => {
+  for (const values of [
+    [101325, 101326],
+    [1766700000, 1766700600],
+  ]) {
+    const labels = labelsOf(axisFor(values, 4, null).ticks);
+    assert.equal(new Set(labels).size, labels.length, labels.join(" "));
+  }
 });
 
 test("a loop that runs away doesn't flatten the other one's output", () => {
