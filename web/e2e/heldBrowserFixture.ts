@@ -9,7 +9,9 @@ test("holds a browser", async () => {
   const child = spawnBrowser(tmp);
   const page = await connect(child);
   await page.run("void setTimeout(() => { for (;;); }, 50)");
-  fs.writeFileSync(process.env.HELD!, JSON.stringify({ pid: process.pid, dir: tmp }));
+  // written beside it and renamed: the test reads the file as soon as it is there
+  fs.writeFileSync(`${process.env.HELD}.new`, JSON.stringify({ pid: process.pid, dir: tmp }));
+  fs.renameSync(`${process.env.HELD}.new`, process.env.HELD!);
   // ends by itself, should the run that would kill it be killed first
   await exited(child, 60_000);
   await stopAll([child], page);
