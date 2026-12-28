@@ -71,10 +71,12 @@ import type { BlockAct } from "../menus.ts";
 import { SelectionDialog } from "./SelectionDialog.tsx";
 import { isPid } from "./tune.ts";
 import { usePortDirections } from "./usePortDirections.ts";
+import { faded, isStandIn, onlySimulated } from "./standIns.ts";
 import { isGhost, newPortType, wireRules } from "./wireRules.ts";
 
 const nodeTypes = { block: Block, frame: GroupBox, boundary: Boundary };
 const edgeTypes = { wire: WireEdge };
+const NONE: ReadonlySet<string> = new Set();
 const NO_CONNECTORS: Connectors = {};
 
 /** What the menus and quick add do on the canvas: the same actions as its keys and the selection dialog. */
@@ -116,6 +118,8 @@ type Props = {
   setLevel: (level: string | null) => void;
   /** Why the flow can't be edited now (a run); "" while it can. */
   lock: string;
+  /** The short name of the board the flow runs on. Absent: this computer. */
+  board?: string;
   controls: MutableRefObject<FlowControls | null>;
   /** Quick add: at a point on the screen (a double-click on empty canvas), else at the cursor (`/`). */
   onQuickAdd: (at?: { x: number; y: number }) => void;
@@ -150,6 +154,7 @@ export function FlowEditor({
   level: wanted,
   setLevel,
   lock,
+  board,
   controls,
   onQuickAdd,
   onMask = () => {},
@@ -394,6 +399,8 @@ export function FlowEditor({
   // ---- The wires: the kit routes and draws them, pulls, branches and moves them; here, what that does to the flow ----
   const commentedOut = useMemo(() => commentedOutIds(nodes), [nodes]);
   const missing = useMemo(() => missingPorts(nodes, edges), [nodes, edges]);
+  // on a board, the blocks that only feed stand-ins are faded: its program has none of them
+  const simulated = useMemo(() => (board ? onlySimulated(nodes, edges) : NONE), [board, nodes, edges]);
   const inserting = hint?.plan.kind === "insert" ? hint.plan.wire.id : null;
   const make = (shownC: Connection) => {
     const c = rules.real(shownC);
@@ -408,7 +415,8 @@ export function FlowEditor({
       bends: w.data?.points,
       look: [
         w.id === inserting && "lit",
-        (commentedOut.has(w.source) || commentedOut.has(w.target)) && "wire-commented",
+        [w.source, w.target].some((n) => commentedOut.has(n) || simulated.has(n)) && "wire-commented",
+        isStandIn(w, defOf) && "wire-stand-in",
         (missing.has(`${w.source}:${w.sourceHandle}`) || missing.has(`${w.target}:${w.targetHandle}`)) &&
           "wire-missing",
       ]
@@ -477,7 +485,7 @@ export function FlowEditor({
               onDrop={(e) => !lock && onDrop(e)}
             >
               <ReactFlow
-                nodes={paged(markUses(shown.nodes, nodes, hoverVar))}
+                nodes={faded(paged(markUses(shown.nodes, nodes, hoverVar)), simulated, board ?? "")}
                 edges={shown.edges}
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}

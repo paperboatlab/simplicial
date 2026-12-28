@@ -165,6 +165,7 @@ import { useProject } from "./projectSession.ts";
 import { SETTING_PAGES, SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
+import { targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
 import { SaveResultsDialog, type SaveResultsAsk } from "./SaveResultsDialog.tsx";
 import { savedText, whyNoResults, type ResultsChoice } from "./saveResults.ts";
@@ -2580,6 +2581,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                               : undefined
                           }
                           locked={lock}
+                          board={targetOf(state.targets, runSettings.on)?.short}
                           onLibrary={() => open("library")}
                           body={flowBody}
                           mouse={mouse}
