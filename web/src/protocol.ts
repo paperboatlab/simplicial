@@ -1371,6 +1371,8 @@ export type ServerMsg =
       flash: number;
       ram: number;
     };
+    /** While sending: how much of the send is done, as the sender's own output says. Absent where the target's file doesn't say how to read it. */
+    sent?: number;
     /** The longest step the board took since the target.state before, µs. */
     step_us?: number;
     /** The steps of this run that started late. */

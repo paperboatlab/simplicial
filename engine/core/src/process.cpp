@@ -338,7 +338,8 @@ ProcessResult ProcessRunner::run_sync(const std::vector<std::string>& args, cons
 }
 
 int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::path& cwd, const Env& env,
-                              ProcessOutputCallback on_output, std::stop_token stop, bool background) {
+                              ProcessOutputCallback on_output, std::stop_token stop, bool background,
+                              ProcessOutputCallback on_chunk) {
   if (args.empty()) return -1;
 
   Pipes pipes;
@@ -379,7 +380,10 @@ int ProcessRunner::run_stream(const std::vector<std::string>& args, const fs::pa
         }
         return true;
       },
-      [&](int stream, std::string_view chunk) { lines.add(stream, chunk); },
+      [&](int stream, std::string_view chunk) {
+        if (on_chunk) on_chunk(Lines::kNames[static_cast<std::size_t>(stream)], chunk);
+        lines.add(stream, chunk);
+      },
       [&] {
         if (waitpid(pid, &status, WNOHANG) != pid) return true;
         reaped = true;  // keep its status: a second waitpid would find no child

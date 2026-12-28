@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -384,6 +385,22 @@ TEST_CASE("An upload leaves the board running alone, remembered until it is ende
   CHECK_FALSE(last.contains("uploaded"));
   CHECK_THAT(fake_board::text_of(rig.package.tools / "program.cpp"),
              Catch::Matchers::ContainsSubstring("nothing runs"));
+}
+
+TEST_CASE("While a program is being sent, the state says how far, as the sender's bars have it") {
+  Rig rig;
+  std::ofstream(rig.package.tools / "bars").put('\n');
+  rig.session->start(rig.job(core::BoardJob::Kind::upload));
+  CHECK_FALSE(rig.done().contains("sent"));
+  std::vector<double> sent;
+  for (const json& state : rig.all("target.state")) {
+    CHECK(state.contains("sent") == (state["state"] == "sending"));
+    if (state.contains("sent")) sent.push_back(state["sent"].get<double>());
+  }
+  REQUIRE(sent.size() > 2);
+  CHECK(sent.front() == 0);
+  CHECK(std::ranges::is_sorted(sent));
+  CHECK(sent.back() == 1);
 }
 
 TEST_CASE("A board job that can't be done is refused in one sentence, with why") {

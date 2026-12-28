@@ -146,7 +146,7 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   }
   only(doc,
        {"name", "short", "usb", "flash", "ram", "mhz", "signals", "tools", "step", "pins", "library", "commands",
-        "optimize", "notice"},
+        "optimize", "notice", "send_progress"},
        "");
   t.name = text_of(doc, "name", "");
   t.short_name = text_of(doc, "short", "");
@@ -164,6 +164,14 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   t.signals = count_of(doc, "signals");
   if (doc.contains("mhz")) t.mhz = above_0(doc, "mhz", "");
   if (doc.contains("notice")) t.notice = text_of(doc, "notice", "");
+  if (doc.contains("send_progress")) {
+    const auto& progress = table_of(doc, "send_progress");
+    only(progress, {"bars", "mark", "full"}, "send_progress.");
+    t.send_progress = {.bars = texts_of(progress, "bars", "send_progress."),
+                       .mark = text_of(progress, "mark", "send_progress."),
+                       .full = count_of(progress, "full")};
+    if (t.send_progress.bars.empty()) refuse("send_progress.bars must name each bar's beginning");
+  }
   t.tools = texts_of(doc, "tools", "");
   if (t.tools.empty() || !std::ranges::all_of(t.tools, plain)) refuse("tools must name the package's tool parts");
 

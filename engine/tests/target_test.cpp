@@ -66,6 +66,11 @@ why = "Wired on the board"
 folder = "lib"
 main = "simplicial_main.cpp"
 
+[send_progress]
+bars = ["Writing |", "Reading |"]
+mark = "#"
+full = 4
+
 [commands]
 compile = ["{rover-gcc}/bin/rover-g++", "-I{library}", "-c", "{source}", "-o", "{object}"]
 archive = ["{rover-gcc}/bin/rover-gcc-ar", "rcs", "{archive}", "{objects}"]
@@ -155,9 +160,21 @@ TEST_CASE("a target file may name a small and a fast way to build") {
   CHECK_THROWS_WITH(tk::read_target(within, "rover", "mk2"), ContainsSubstring("{optimize} stands alone"));
 }
 
+TEST_CASE("a target file may say how its sender draws how far a send is") {
+  const tk::Target mk2 = tk::read_target(kRover, "rover", "mk2");
+  CHECK(mk2.send_progress.bars == std::vector<std::string>{"Writing |", "Reading |"});
+  CHECK(mk2.send_progress.mark == "#");
+  CHECK(mk2.send_progress.full == 4);
+  const std::string without =
+      mk2_with("[send_progress]\nbars = [\"Writing |\", \"Reading |\"]\nmark = \"#\"\nfull = 4\n", "");
+  CHECK(tk::read_target(without, "rover", "mk2").send_progress.bars.empty());
+}
+
 TEST_CASE("a target file that says something else is refused") {
   const std::vector<std::pair<std::string, std::string>> cases = {
       {mk2_with("flash = 32256", "flash = 0"), "flash"},
+      {mk2_with("full = 4", "full = 0"), "full"},
+      {mk2_with("bars = [\"Writing |\", \"Reading |\"]", "bars = []"), "send_progress.bars"},
       {mk2_with("mhz = 16", "mhz = 0"), "mhz must be a number above 0"},
       {mk2_with("signals = 28", "signals = 28\nwires = 3"), "unknown field \"wires\""},
       {mk2_with("\"1209:0001\"", "\"1209\""), "usb"},

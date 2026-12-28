@@ -48,6 +48,11 @@ fast = "-O3"
 folder = "board"
 main = "simplicial_main.cpp"
 
+[send_progress]
+bars = ["Writing |", "Reading |"]
+mark = "#"
+full = 4
+
 [commands]
 compile = ["{rover-gcc}/bin/rover-g++", "{optimize}", "-I{library}", "-c", "{source}", "-o", "{object}"]
 archive = ["{rover-gcc}/bin/rover-gcc-ar", "rcs", "{archive}", "{objects}"]
@@ -101,6 +106,11 @@ if [ -n "$source" ] && grep -q HUGE_HERE "$source"; then echo "ld: region 'text'
          head + "echo '   text\t   data\t    bss\t    dec\t    hex\tfilename'\ncat \"$tools/sizes\"\n");
     tool("rover-send/bin/rover-send", head + R"(echo "rover-send: writing" >&2
 [ -e "$tools/unplugged" ] && { echo "rover-send: ser_open(): can't open device" >&2; exit 1; }
+[ -e "$tools/bars" ] && for bar in Writing Reading; do
+  printf '%s | ' "$bar" >&2
+  for mark in 1 2 3 4; do printf '#' >&2; sleep 0.05; done
+  printf ' | 100%%\n' >&2
+done
 exit 0
 )");
     sizes(1000, 20, 300);

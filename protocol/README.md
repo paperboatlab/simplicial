@@ -48,7 +48,7 @@ Default address: `ws://localhost:51301`.
 | `tune.result` | `id: string`, `pid: string`, `plant?: { num, den, delay }`, `measured?: [node, port]` (what is compared with the set point), `kind?: "PI" \| "PID" \| "PD"`, `step?`, `load?`, `load_at?: number` (from rest, the set point jumps by `step`; at `load_at` a load comes on the PID's output), `t?: number[]`, `now?`, `new?` (a loop: its `gains`, `stable`, `crossover`, `gain_margin`, `phase_margin`, the numbers of its answer `rise_time`, `overshoot`, `settling_time`, `drop`, and at the times `t` what it measures, `y`, and what the PID gives, `u`), `error?: string`, `block?: string` | the answer to `tune.request`: the plant the PID drives, the loop with the gains it has and with new ones, its limits, filter and anti-windup in both; or why there are none and the block that is the reason |
 | `tune.measuring` | `id: string`, `pid: string`, `measured: [node, port]`, `around: number` (where the measured value stood), `held: number` (the PID's output there), `push: number` (how far that goes to each side), `band: number` (how far the measured value may go), `swing?`, `period?: number` (of the last whole period), `done`, `of: number` (periods), `t`, `y`, `u: number[]` (the new points: what is measured and what the PID gave) | while a PID's plant is measured (`tune.measure`), at most ~20 a second |
 | `tune.measured` | `id: string`, `pid: string`, `plant?: { num, den, delay, speed, around, held }`, `fit?: number` (how much of the movement the plant gives back, %), the numbers of `tune.measuring`, `error?: string`, `block?: string` | the measuring is over, once per `tune.measure`: the plant, for `tune.request`, or why there is none (the measured value left its band, `tune.stop`, the run ended, the PID is at its limit) |
-| `target.state` | `on: string`, `state: "ready" \| "writing" \| "building" \| "sending" \| "running"`, `plugged: boolean`, `port?`, `ports?: { port, name, board }[]`, `uploaded?: number`, `size?: { flash, ram }`, `step_us?`, `late?`, `live?: { node, setting }[]`, `refused?: { why, text, node? }` | how a board stands, see [Boards](#boards) |
+| `target.state` | `on: string`, `state: "ready" \| "writing" \| "building" \| "sending" \| "running"`, `plugged: boolean`, `port?`, `ports?: { port, name, board }[]`, `uploaded?: number`, `size?: { flash, ram }`, `sent?: number`, `step_us?`, `late?`, `live?: { node, setting }[]`, `refused?: { why, text, node? }` | how a board stands, see [Boards](#boards) |
 
 ## UI → Station
 
@@ -346,7 +346,8 @@ the target's lists holds them (`"pins": "pwm"`); the target's `pins.taken` says 
 whether only while the flow has a block of some type.
 
 The page says which board it shows with `target.watch` and hears how it stands in `target.state`, again at every
-change. `target.run` and `target.upload` go through `writing`, `building` and `sending`; `run.cancel` stops them. A
+change. `target.run` and `target.upload` go through `writing`, `building` and `sending`; `run.cancel` stops them. While
+sending, `sent` goes from 0 to 1, where the target's file says how to read the sender's progress (`[send_progress]`). A
 run that the station follows is `running`, with `run.started`, `signal` and `run.finished` as any run; an upload ends
 in `ready` with `uploaded`. While a board runs a program, `target.set` changes the numbers `live` lists; any other
 change takes another `target.run`. What can't be done is `refused`: one sentence, the reason as `why`, and the block

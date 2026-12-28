@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <vector>
@@ -145,6 +146,29 @@ TEST_CASE("A board's program that can't be built or sent is refused, and says wh
     fs::remove(board.package / "board" / "simplicial_main.cpp");
     CHECK(refused([&] { board.build(""); }).why == "package");
   }
+}
+
+TEST_CASE("How far a send is comes from the bars the sender draws, one after another") {
+  const tk::Target::SendProgress bars{.bars = {"Writing |", "Reading |"}, .mark = "#", .full = 4};
+  CHECK(core::sent_of(bars, "") == 0);
+  CHECK(core::sent_of(bars, "Writing 8800 bytes to flash\n") == 0);  // not yet a bar
+  CHECK(core::sent_of(bars, "Writing 8800 bytes to flash\nWriting | ##") == 0.25);
+  CHECK(core::sent_of(bars, "Writing | #### | 100% 0.1s\n") == 0.5);
+  CHECK(core::sent_of(bars, "Writing | #### | 100%\nReading | #") == 0.625);
+  CHECK(core::sent_of(bars, "Writing | #### | 100%\nReading | ###### | 100%\n") == 1);
+  CHECK(core::sent_of({}, "Writing | ##") == 0);
+
+  // and a send tells it as it grows, from the sender's lines before they end
+  Board board;
+  const core::BoardImage image = board.build("");
+  std::ofstream(board.tools / "bars").put('\n');
+  std::vector<double> told;
+  core::send_board(board.target, core::board_tools(board.target, board.tools), image.image, "/dev/ttyACM0", board.log,
+                   {}, [&](double done) { told.push_back(done); });
+  REQUIRE(told.size() > 2);
+  CHECK(std::ranges::is_sorted(told));
+  CHECK(told.front() < 0.5);
+  CHECK(told.back() == 1);
 }
 
 TEST_CASE("Keep the sketch writes it beside the flow, and over nothing but its own") {

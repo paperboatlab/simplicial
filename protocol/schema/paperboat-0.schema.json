@@ -2163,6 +2163,12 @@
           "required": ["flash", "ram"],
           "additionalProperties": false
         },
+        "sent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "While sending: how much of the send is done, as the sender's own output says. Absent where the target's file doesn't say how to read it."
+        },
         "step_us": {
           "type": "integer",
           "minimum": 0,

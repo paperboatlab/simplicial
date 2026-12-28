@@ -1,6 +1,7 @@
 #include "paperboat/boards/board_build.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -22,6 +23,8 @@ namespace {
 constexpr std::string_view kProgram = "program.cpp";
 // At most this many of a failed command's lines go to the Console.
 constexpr std::size_t kLines = 200;
+// What is kept of a send's output to read its progress from: a few bars of a few dozen marks.
+constexpr std::size_t kPrinted = 64 * 1024;
 
 struct Ran {
   int code = 0;
@@ -45,7 +48,8 @@ std::string with_places(const std::string& word, const std::map<std::string, std
 }
 
 Ran run(const std::vector<std::string>& command, const std::map<std::string, std::string>& places,
-        const std::vector<std::string>& objects, const fs::path& cwd, std::stop_token stop) {
+        const std::vector<std::string>& objects, const fs::path& cwd, std::stop_token stop,
+        ProcessOutputCallback on_chunk = nullptr) {
   std::vector<std::string> args;
   for (const std::string& word : command) {
     if (word == "{objects}")  // alone: each is an argument of its own
@@ -59,7 +63,7 @@ Ran run(const std::vector<std::string>& command, const std::map<std::string, std
         if (stream == "stdout") ran.out.append(line).push_back('\n');
         if (ran.lines.size() < kLines) ran.lines.emplace_back(line);
       },
-      stop, /*background=*/true);
+      stop, /*background=*/true, std::move(on_chunk));
   return ran;
 }
 
@@ -206,11 +210,40 @@ BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, c
   return image;
 }
 
+double sent_of(const toolkit::Target::SendProgress& progress, std::string_view printed) {
+  if (progress.bars.empty() || progress.mark.empty() || progress.full == 0) return 0;
+  double done = 0;
+  std::size_t from = 0;
+  for (std::size_t i = 0; i < progress.bars.size(); ++i) {
+    std::size_t at = printed.find(progress.bars[i], from);
+    if (at == std::string_view::npos) break;
+    at += progress.bars[i].size();
+    while (at < printed.size() && printed[at] == ' ') ++at;
+    std::size_t marks = 0;
+    for (; printed.substr(at).starts_with(progress.mark); at += progress.mark.size()) ++marks;
+    done = (static_cast<double>(i) +
+            static_cast<double>(std::min(marks, progress.full)) / static_cast<double>(progress.full)) /
+           static_cast<double>(progress.bars.size());
+    from = at;
+  }
+  return done;
+}
+
 void send_board(const toolkit::Target& target, const BoardTools& tools, const fs::path& image, const std::string& port,
-                const BoardLog& log, std::stop_token stop) {
+                const BoardLog& log, std::stop_token stop, const std::function<void(double)>& sent) {
   std::map<std::string, std::string> places = {{"image", image.string()}, {"port", port}};
   for (const auto& [name, at] : tools) places[name] = at.string();
-  const Ran ran = run(target.commands.send, places, {}, image.parent_path(), stop);
+  std::array<std::string, 2> printed;  // stdout, stderr: a sender draws its bars on one of them
+  double told = 0;
+  ProcessOutputCallback progress;
+  if (sent && !target.send_progress.bars.empty())
+    progress = [&](std::string_view stream, std::string_view chunk) {
+      std::string& so_far = printed[stream == "stderr" ? 1 : 0];
+      if (so_far.size() < kPrinted) so_far.append(chunk);
+      const double done = sent_of(target.send_progress, so_far);
+      if (done > told) sent(told = done);
+    };
+  const Ran ran = run(target.commands.send, places, {}, image.parent_path(), stop, std::move(progress));
   if (ran.code == 0) return;
   say(ran, log);
   throw BoardRefusal("send",

@@ -141,6 +141,7 @@ struct BoardSession::State {
   std::string phase = "ready";
   std::map<std::string, std::pair<std::size_t, std::size_t>> sizes;  // by target: the last program's flash and ram
   std::optional<std::pair<std::uint32_t, std::uint32_t>> stats;      // the longest step, µs, and the late ones
+  std::optional<double> sent;  // how far the send is, where the target's file says how to read it
   std::string run;
   std::string said;  // the last target.state: the watch says none twice
   json met;  // what the last job met and the watch can't see, such as a port in use: stands until the next job
@@ -220,6 +221,7 @@ void BoardSession::State::publish(const std::string& target_id, const std::strin
           if (setting != "name") live.push_back({{"node", node}, {"setting", setting}});  // a variable's is the card's
         message["live"] = std::move(live);
       }
+      if (phase == "sending" && sent) message["sent"] = std::floor(*sent * 100) / 100;
       if (stats) {
         message["step_us"] = stats->first;
         message["late"] = stats->second;
@@ -264,6 +266,7 @@ void BoardSession::State::work(BoardJob job, std::stop_token stop) {
     running.reset();
     pending.clear();
     stats.reset();
+    sent.reset();
     run.clear();
     // a port in use, a build that failed: nothing the watch would find, so it stays said
     if (!refused.is_null() && refused["why"] != "rights" && refused["why"] != "unplugged") met = refused;
@@ -324,8 +327,19 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
   }
   {
     const std::shared_ptr<void> held = host.sending ? host.sending() : nullptr;
+    {
+      std::lock_guard lock(mutex);
+      if (!target.send_progress.bars.empty()) sent = 0.0;
+    }
     phase_is("sending");
-    send_board(target, tools, image.image, path, log);  // never stopped midway: half a program is none
+    // never stopped midway: half a program is none
+    send_board(target, tools, image.image, path, log, {}, [this](double done) {
+      {
+        std::lock_guard lock(mutex);
+        sent = done;
+      }
+      publish(on, port, nullptr, false);
+    });
   }
 
   json remember = uploads(host.remembered);

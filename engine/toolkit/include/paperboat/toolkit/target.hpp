@@ -35,6 +35,11 @@
 //   main = "simplicial_main.cpp"  # optional: a source only this build needs, not a kept sketch
 //   reserved = ["millis"]         # optional: names the library and what it includes define, which no block is given
 //
+//   [send_progress]               # optional: how far a send is, read from the bars the sender draws as it goes
+//   bars = ["Writing |"]          # what each bar's line begins with, in the order they are drawn
+//   mark = "#"
+//   full = 50                     # the marks of a full bar
+//
 //   [commands]                    # how a program is built and sent, each a program of one of the tools and its
 //   compile = [...]               # arguments: {source} {object} {library}
 //   archive = [...]               # {archive} {objects}: the library's objects
@@ -86,6 +91,12 @@ struct Target {
   struct Optimize {
     std::string small = {}, fast = {};
   } optimize;
+  // How far a send is, read from the bars the sender draws; no bars: the file says nothing of it.
+  struct SendProgress {
+    std::vector<std::string> bars = {};
+    std::string mark = {};
+    std::size_t full = 0;
+  } send_progress;
   std::string notice;         // the line a written program says in its head; empty: the file says none
   std::filesystem::path dir;  // the package's folder
 };

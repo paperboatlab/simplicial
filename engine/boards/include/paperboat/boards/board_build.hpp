@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <stop_token>
 #include <string>
+#include <string_view>
 
 #include "paperboat/toolkit/target.hpp"
 
@@ -47,9 +48,15 @@ struct BoardImage {
 BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, const std::filesystem::path& folder,
                        BoardWay way, const BoardLog& log, std::stop_token stop = {});
 
-// Sends a built program to the board at `port`, one that this computer lists as a serial port. Refuses "send".
+// How far a send is, 0 to 1, from what the sender has printed so far, by the target's description of its bars: the
+// bars one after another, each an equal part. 0 where the file says nothing of them.
+double sent_of(const toolkit::Target::SendProgress& progress, std::string_view printed);
+
+// Sends a built program to the board at `port`, one that this computer lists as a serial port. Refuses "send". `sent` is
+// told how far it is as that grows, for a target whose file says how to read it.
 void send_board(const toolkit::Target& target, const BoardTools& tools, const std::filesystem::path& image,
-                const std::string& port, const BoardLog& log, std::stop_token stop = {});
+                const std::string& port, const BoardLog& log, std::stop_token stop = {},
+                const std::function<void(double)>& sent = {});
 
 // Keep the sketch: writes <beside>/<name>/<name>.ino with the library and `own`, `name` made from the flow's, and
 // returns the .ino's path. It writes into no folder but one it wrote, and over no sketch a person has changed since:
