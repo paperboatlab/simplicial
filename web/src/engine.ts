@@ -2,7 +2,7 @@ import type { Entity as StageEntity, MeshFiles } from "@paperboatlab/ui/stage";
 import { heardServer, serverFetch, serverReplaced } from "@paperboatlab/ui/workspace";
 import { playOn, startOrStop, usePlayClock } from "@paperboatlab/ui/plot";
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { PAGE_SERVER, GUEST } from "./hubs.ts";
+import { PAGE_SERVER, GUEST, takenOutBy } from "./hubs.ts";
 import { withObjects } from "./variableEdits.ts";
 import { TraceStore } from "./traces.ts";
 import { runRouter } from "./flowRuns.ts";
@@ -826,7 +826,7 @@ export function useEngine(url: string, ours?: () => Promise<boolean>) {
     // Live variables from Julix come on the WebSocket: the station sends them as a client opens and whenever
     // they change (#175).
     const connect = async () => {
-      if (serverReplaced(url)) return;
+      if (serverReplaced(url) || takenOutBy() !== undefined) return; // (nor to a hub they were taken out of)
       if (ours && !greeted && !(await ours())) return again();
       if (stopped) return;
       const ws = new WebSocket(url);

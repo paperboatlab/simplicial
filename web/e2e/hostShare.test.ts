@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { type TestContext, test } from "node:test";
@@ -173,6 +174,26 @@ esac
       const at = pair!.indexOf("=");
       const cookie = { name: pair!.slice(0, at), value: pair!.slice(at + 1), url: `${origin}${base}/` };
       return window(`${origin}${base}/simplicial/?open=${HUB.id}:flow.psf`, cookie);
+    },
+    /** The host takes `name` out of the hub, as their People tab does: by the socket the share keeps for their apps. */
+    async takeOut(name: string) {
+      const shares = path.join(run, "shares");
+      const socketPath = path.join(shares, fs.readdirSync(shares).find((f) => f.endsWith(".sock"))!);
+      const ask = (method: string, url: string) =>
+        new Promise<string>((done, failed) => {
+          const headers = { "content-type": "application/json" };
+          http
+            .request({ socketPath, method, path: url, headers }, (r) => {
+              let said = "";
+              r.on("data", (d) => (said += d)).on("end", () =>
+                r.statusCode! < 300 ? done(said) : failed(new Error(`${method} ${url}: ${r.statusCode} ${said}`)),
+              );
+            })
+            .on("error", failed)
+            .end();
+        });
+      const { people } = JSON.parse(await ask("GET", "/auth/people")) as { people: { id: string; name: string }[] };
+      await ask("DELETE", `/auth/people/${people.find((p) => p.name === name)!.id}`);
     },
     disk: (file = "flow.psf"): StationFlow => JSON.parse(fs.readFileSync(path.join(root, file), "utf8")),
     /** The constants' values in the file. */
@@ -708,4 +729,52 @@ test("without --run-code the host still runs the shared flow, on their own stati
   await host.keyboard.press(shortcut("r"));
   await host.locator(".run-status.status-done").waitFor();
   await shows(host, "d", 202);
+});
+
+test("somebody the host takes out is told so, and takes along what they had typed", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  await w.share();
+  const ada = await w.guest("Ada");
+  await live(ada, 1);
+  // typed and not yet entered
+  await typing(ada, "b", "7");
+  await w.takeOut("Ada");
+  const told = ada.getByRole("dialog", { name: "Taken out of this hub" });
+  await told.waitFor();
+  assert.match(
+    await told.innerText(),
+    /Host has taken you out of this hub\.\s+To come back, ask for a new invitation\./,
+  );
+  await waitFor("no more trying", async () => (await ada.getByText("Lost the station").count()) === 0);
+  // (the kit's own list of people asks once more, and then once a minute)
+  const asked: string[] = [];
+  ada.on("request", (r) => r.url().includes("__paperboat") && asked.push(r.url()));
+  ada.on("websocket", (socket) => asked.push(socket.url()));
+  await new Promise((done) => setTimeout(done, 2500));
+  assert.deepEqual(asked, [], "the host's computer is asked nothing more");
+  const [file] = await Promise.all([
+    ada.waitForEvent("download"),
+    told.getByRole("button", { name: "Download draft" }).click(),
+  ]);
+  const kept = JSON.parse(fs.readFileSync(await file.path(), "utf8")) as { flow: StationFlow["flow"] };
+  assert.deepEqual(kept.flow.nodes.find((n) => n.id === "b")?.params, { value: 7 });
+  assert.equal(w.values().b, 2, "the file is as it was");
+  // closed, the flow is there to read, and takes no change
+  await ada.keyboard.press("Escape");
+  await told.waitFor({ state: "detached" });
+  await drop(ada, "a");
+  await new Promise((done) => setTimeout(done, 1000));
+  assert.equal(await node(ada, "a").count(), 1);
+  await button(ada, "Taken out").click();
+  await told.waitFor();
+  // looking round the hub asks it nothing either
+  await ada.keyboard.press("Escape");
+  await told.waitFor({ state: "detached" });
+  await ada.locator(".ws-well").click();
+  await ada.locator(".hub-fly").waitFor();
+  await new Promise((done) => setTimeout(done, 1500));
+  assert.deepEqual(asked, [], "the host's computer is asked nothing more");
 });
