@@ -348,8 +348,9 @@ change. `target.run` and `target.upload` go through `writing`, `building` and `s
 run that the station follows is `running`, with `run.started`, `signal` and `run.finished` as any run; an upload ends
 in `ready` with `uploaded`. While a board runs a program, `target.set` changes the numbers `live` lists; any other
 change takes another `target.run`. What can't be done is `refused`: one sentence, the reason as `why`, and the block
-it is about, when it is one's. Where the computer stands in the way (`unplugged`, `rights`, `busy`), `text` says it,
-`command` is what clears it where one is needed, and `target.state` has no `refused` once it works. The C++ engine lists targets and reads the run settings; it does not
+it is about, when it is one's. Where the computer stands in the way, `text` says it and
+`command` is what clears it where one is needed: `unplugged` and `rights` stay in `target.state` while they hold, and go
+by themselves; `busy` is what the last `target.run` or `target.upload` met, and the next one takes it away. The C++ engine lists targets and reads the run settings; it does not
 answer the `target.*` messages yet.
 
 ## Station objects

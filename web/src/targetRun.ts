@@ -47,8 +47,11 @@ export function withoutCommand(state: TargetState | null): TargetState | null {
  *  shared hub sees it, and can't use it. */
 export function wellOf(def: TargetDef, state: TargetState | null, guest: boolean): Well {
   const blocked = inTheWay(state);
+  // The station watches a port's rights and whether a board is there, and takes those back by itself: they grey the
+  // keys. Whether another program has the port it learns only by opening it, which starts the board again: that is what
+  // the last press met, and the next one tries again.
   const unplugged = state && !state.plugged ? `No ${def.short} is plugged in` : "";
-  const why = guest ? HOSTS : (blocked?.text ?? unplugged);
+  const why = guest ? HOSTS : blocked?.why === "busy" ? unplugged : (blocked?.text ?? unplugged);
   if (!state) return { state: "away", says: "", busy: false, why };
   if (state.state === "running") return { state: "busy", says: "", busy: true, why };
   if (state.state !== "ready") {

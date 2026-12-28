@@ -61,12 +61,12 @@ export function TargetSection({
               <>
                 {blocked.text}
                 {blocked.command && (
-                  <>
+                  <span className="board-way">
                     <code className="board-command">{blocked.command}</code>
                     <Key size="sm" onClick={() => copy?.(blocked.command!, "Command")}>
                       Copy
                     </Key>
-                  </>
+                  </span>
                 )}
               </>
             ) : !value.port && ports.length && !ports.some((p) => p.board) ? (

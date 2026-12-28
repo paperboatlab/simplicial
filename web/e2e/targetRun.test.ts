@@ -153,13 +153,19 @@ test("a refusal is one sentence over the flow, and one about a block picks it", 
   await node(a, "u").waitFor({ state: "detached" });
   await banner.waitFor({ state: "detached" });
 
-  // one about no block has no key, and goes with the station's next word
-  board.now({ refused: { why: "busy", text: "Another program holds the port /dev/ttyACM0" } });
-  const held = a.locator(".pb-banner").filter({ hasText: "Another program holds the port" });
+  // a busy port is what the last press met: its sentence stands, with no key, and the next press tries again
+  board.now({ refused: { why: "busy", text: "Another program holds /dev/ttyACM0" } });
+  const held = a.locator(".pb-banner").filter({ hasText: "Another program holds" });
   await held.waitFor();
   assert.equal(await held.getByRole("button").count(), 0);
-  board.now({ refused: undefined });
+  await controls(a);
+  await says(a).getByText("Port busy").waitFor();
+  assert.ok(await key(a, "Upload").isEnabled());
+  await key(a, "Run").click();
+  await waitFor("the page to send the flow", () => board.asked.some((m) => m.type === "target.run"));
+  board.now({ state: "writing", refused: undefined });
   await held.waitFor({ state: "detached" });
+  await says(a).getByText("Writing").waitFor();
   assert.deepEqual(errors, []);
 });
 

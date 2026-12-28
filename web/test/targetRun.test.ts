@@ -48,8 +48,11 @@ test("what of the computer stands in the way is said at the board, until it work
   const rights = { why: "rights" as const, text: "Your account may not use /dev/ttyACM0" };
   const no = wellOf(uno, stands({ refused: rights }), false);
   assert.deepEqual([no.state, no.says, no.why], ["away", "No access", rights.text]);
-  const busy = wellOf(uno, stands({ refused: { why: "busy", text: "Another program holds the port" } }), false);
-  assert.deepEqual([busy.says, busy.why], ["Port busy", "Another program holds the port"]);
+  // busy is what the last press met: said at the board, and the keys stay on for the next one
+  const held = { why: "busy" as const, text: "Another program holds /dev/ttyACM0" };
+  const busy = wellOf(uno, stands({ refused: held }), false);
+  assert.deepEqual([busy.says, busy.why], ["Port busy", ""]);
+  assert.equal(wellOf(uno, stands({ refused: held }), true).why, HOSTS);
   // no port at all: the station's sentence over the plain one, and what was uploaded stays said
   const cable = { why: "unplugged" as const, text: "No Uno R3 is found: many USB cables only charge" };
   const none = wellOf(uno, stands({ plugged: false, refused: cable }), false);
