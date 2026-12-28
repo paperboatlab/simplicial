@@ -737,6 +737,35 @@ TEST_CASE("StationManager check_station detects missing block in descriptor") {
   fs::remove_all(tmp_dir, ec);
 }
 
+TEST_CASE("a package whose station object type stands only under [station].objects opens where its code has the type") {
+  const fs::path root = fs::temp_directory_path() / "pb_test_object_type";
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  const fs::path dir = root / "src", package = root / "plant.pst";
+  fs::create_directories(dir);
+  std::ofstream(dir / "station.toml")
+      << "[station]\nformat = 0\nname = \"plant\"\nversion = \"0.1.0\"\nlanguage = \"python\"\nrun = \"server.py\"\n";
+  std::ofstream(dir / "descriptor.toml") << "domain = \"rig\"\nimport = [\"math\"]\n"
+                                            "[station]\nobjects = [{ id = \"p\", type = \"linear-plant\" }]\n";
+  std::ofstream(dir / "server.py") << "PLANT = \"linear-plant\"  # the code registers it\n";
+  REQUIRE(core::StationManager::pack_station(dir, package, /*fast=*/true).ok);
+  CHECK(core::StationManager::unpack_station(package, root / "out", /*verify=*/true).ok);
+
+  // a type nothing has: the check says which, and no more
+  std::ofstream(dir / "server.py") << "\n";
+  const auto packed =
+      core::ProcessRunner::run_sync({"python3", (tk::find_repo_root() / "scripts" / "package_station.py").string(),
+                                     "pack", "--dir", dir.string(), "--out", package.string()});
+  REQUIRE(packed.ok());
+  const std::vector<std::string> missing = {"station.objects[0]: no station object type \"linear-plant\""};
+  const auto refused = core::StationManager::unpack_station(package, root / "out", /*verify=*/true);
+  CHECK_FALSE(refused.ok);
+  CHECK(refused.unverified);
+  CHECK(refused.errors == missing);
+  CHECK(core::StationManager::check_station(package, /*fast=*/true).errors == missing);
+  fs::remove_all(root, ec);
+}
+
 TEST_CASE("StationManager check_station handles toolkit = ['__all__'] importing all built-in blocks") {
   const fs::path tmp_dir = fs::temp_directory_path() / "pb_test_all_toolkits";
   std::error_code ec;
