@@ -132,7 +132,7 @@ test("Run, Upload and End it on a board, the well saying how it stands, at one w
   board.now({ plugged: false });
   await says(a).getByText("Not plugged in").waitFor();
   assert.ok((await key(a, "Run").isDisabled()) && (await key(a, "Upload").isDisabled()));
-  assert.equal(await key(a, "Run").getAttribute("title"), "No Uno R3 is plugged in");
+  assert.equal(await key(a, "Run").getAttribute("title"), "Run: No Uno R3 is plugged in");
   await same("not plugged in");
   assert.deepEqual(errors, []);
 });
@@ -226,7 +226,7 @@ test("a port this account may not use: said at the board and at Port, with the c
     command = "sudo sh /usr/share/paperboat/allow-board.sh 2341 0043";
   board.now({ refused: { why: "rights", text, command } });
   await says(a).getByText("No access").waitFor();
-  assert.equal(await key(a, "Run").getAttribute("title"), text);
+  assert.equal(await key(a, "Run").getAttribute("title"), `Run: ${text}`);
   assert.ok((await key(a, "Run").isDisabled()) && (await key(a, "Upload").isDisabled()));
   const banner = a.locator(".pb-banner").filter({ hasText: text });
   await banner.locator("code").getByText(command).waitFor();
@@ -248,7 +248,7 @@ test("a port this account may not use: said at the board and at Port, with the c
   const cable = "No Uno R3 is plugged in; check the cable, many only charge";
   board.now({ plugged: false, ports: [], refused: { why: "unplugged", text: cable } });
   await says(a).getByText("Not plugged in").waitFor();
-  assert.equal(await key(a, "Run").getAttribute("title"), cable);
+  assert.equal(await key(a, "Run").getAttribute("title"), `Run: ${cable}`);
   assert.equal(await a.locator(".pb-banner").count(), 0);
 
   // it works now: the station says so by itself
@@ -273,6 +273,19 @@ test("on a board the run controls fit a narrow window, 960×600 at 125 %, in eve
         box = c.getBoundingClientRect();
       return c.scrollWidth <= c.clientWidth + 1 && box.left >= room.left - 0.5 && box.right <= room.right + 0.5;
     });
+  // the keys are pictures at this width: each says which it is, in its name and in its title, greyed or not
+  await controls(a);
+  const titled = (name: string, begins: string) =>
+    waitFor(`${name}'s title`, async () =>
+      (await key(a, name).getAttribute("title"))!.startsWith(`${name}: ${begins}`),
+    );
+  for (const name of ["Run", "Upload"]) {
+    assert.equal(await key(a, name).innerText(), "");
+    await titled(name, "sends the flow to the Uno R3");
+  }
+  await a.getByRole("button", { name: /^Arduino Uno R3 on .*Opens the target in Run settings$/ }).waitFor();
+  board.now({ plugged: false });
+  for (const name of ["Run", "Upload"]) await titled(name, "No Uno R3 is plugged in");
   const views = a.locator(".modes [role=radio]");
   for (let view = 0; view < (await views.count()); view++) {
     await views.nth(view).click();
@@ -379,7 +392,7 @@ esac
       assert.ok(await key(a, name).isDisabled(), name);
       assert.equal(
         await key(a, name).getAttribute("title"),
-        "The board is plugged into the host's computer: only the host can run a flow on it.",
+        `${name}: The board is plugged into the host's computer: only the host can run a flow on it.`,
       );
     }
     assert.deepEqual(

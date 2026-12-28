@@ -58,12 +58,12 @@ export function TargetWell({ time, ...p }: TargetControls & { /** The run's time
           icon="arrow-up"
           aria-label="Upload"
           disabled={!!p.cantUpload}
-          title={
+          title={`Upload: ${
             p.cantUpload ||
             (p.live
-              ? `Leaves the flow on the ${def.short} with the values it has now`
-              : `Sends the flow to the ${def.short} and leaves it there: it goes on without this computer`)
-          }
+              ? `leaves the flow on the ${def.short} with the values it has now`
+              : `sends the flow to the ${def.short} and leaves it there, to go on without this computer`)
+          }`}
           onClick={p.onUpload}
         >
           <span className="run-word">Upload</span>

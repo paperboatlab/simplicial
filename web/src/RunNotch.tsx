@@ -289,11 +289,11 @@ export function RunNotch(p: RunNotchProps) {
               icon="play"
               aria-label="Run"
               disabled={!!p.whyNot}
+              // on a board it is a picture in a narrow window, beside another: its title says which it is, greyed too
               title={
-                p.whyNot ||
-                (target
-                  ? `Sends the flow to the ${target.def.short}, plots what it measures and takes new values (${describe("Ctrl R")})`
-                  : `Run (${describe("Ctrl R")})`)
+                target
+                  ? `Run: ${p.whyNot || `sends the flow to the ${target.def.short}, plots what it measures and takes new values (${describe("Ctrl R")})`}`
+                  : p.whyNot || `Run (${describe("Ctrl R")})`
               }
               onClick={p.onRun}
             >
