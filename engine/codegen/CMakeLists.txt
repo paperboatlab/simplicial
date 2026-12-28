@@ -1,5 +1,5 @@
 # engine/codegen: a flow written as a program that a board's compiler takes. codegen.hpp is all that is asked of it.
-# It reads a flow as the run core does; core and the run core don't link it (engine/cmake/direction.cmake): board_run does.
+# It reads a flow as the run core does. board_run links it; core and the run core don't (engine/cmake/direction.cmake).
 
 # What a board's program includes of Simplicial's, embedded so that it can be written beside the program.
 file(READ program/simplicial_math.h PAPERBOAT_SIMPLICIAL_MATH)

@@ -1,6 +1,6 @@
-# Who may link whom, checked at every configure. The run core and core know no board and write no program: a program that
-# serves pages links board_run, which gives core its boards and writes their programs with codegen. What builds and
-# sends to a board knows no flow.
+# Who may link whom, checked at every configure. The run core and core know no board and write no program: a program
+# that serves pages links board_run, which gives core its boards and writes their programs with codegen. What builds
+# and sends to a board knows no flow.
 
 # Every target that `target` links, directly or through another, itself not among them.
 function(paperboat_linked target out)
