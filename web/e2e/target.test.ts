@@ -1,0 +1,151 @@
+// End to end: a flow on a board (protocol/README.md "Boards"), its Run settings. The real engine, station and page,
+// with a stand-in between them for the board (boardStation.ts).
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import type { Page } from "playwright-core";
+import type { StationFlow } from "../src/protocol.ts";
+import { standInBoard, UNO } from "./boardStation.ts";
+import { missing, waitFor } from "./harness.ts";
+import { pairFlow, taken, windows } from "./liveFixture.ts";
+import { shortcut } from "./shortcuts.ts";
+
+const dialog = (p: Page) => p.locator(".run-settings");
+const row = (p: Page, label: string) =>
+  dialog(p)
+    .locator(".set-row")
+    .filter({ has: p.locator(".sl").getByText(label, { exact: true }) });
+const select = (p: Page, label: string) => dialog(p).locator(`button.select[aria-label="${label}"]`);
+const items = (p: Page) => p.locator(".select-menu .menu-item");
+const groups = (p: Page) => dialog(p).locator("h3").allTextContents();
+
+async function settings(p: Page) {
+  await p.locator(".menubar .menu-title").filter({ hasText: "Run" }).click();
+  await p.locator(".menu .menu-item").filter({ hasText: "Run settings" }).click();
+  await dialog(p).waitFor();
+}
+
+async function pick(p: Page, label: string, item: string) {
+  await select(p, label).click();
+  await items(p).filter({ hasText: item }).first().click();
+  await p.locator(".select-menu").waitFor({ state: "detached" });
+}
+
+async function step(p: Page, value: string) {
+  const field = dialog(p).locator('input[aria-label="Clock step, s"]');
+  await field.fill(value);
+  await field.press("Enter");
+}
+
+async function opened(t: TestContext, seed: StationFlow, targets = [UNO]) {
+  const w = await windows(t, seed);
+  const board = await standInBoard(w.a, w.station, targets);
+  await w.a.goto(w.url);
+  await taken(w.a);
+  return { ...w, board };
+}
+
+test("without a board, Run settings is as it was", { skip: missing, timeout: 120_000 }, async (t) => {
+  const { a, board, errors } = await opened(t, pairFlow, []);
+  await settings(a);
+  assert.deepEqual(await groups(a), ["Time", "Output", "Solver"]);
+  assert.ok(await select(a, "Speed").isEnabled());
+  await select(a, "Solver").click();
+  assert.equal(await items(a).and(a.locator('[aria-disabled="true"]')).count(), 0);
+  assert.deepEqual(board.asked, []);
+  assert.deepEqual(errors, []);
+});
+
+test("Run settings take a flow to a board, and the flow's file keeps it", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { a, board, disk, errors } = await opened(t, pairFlow);
+  await settings(a);
+  // a station that lists a board offers it, and a flow that names none is as it was
+  assert.deepEqual(await groups(a), ["Target", "Time", "Output", "Solver"]);
+  assert.equal(await select(a, "Runs on").textContent(), "This computer");
+  await row(a, "Runs on").getByText("Simulates the flow; a stand-in takes the place of the hardware").waitFor();
+  assert.ok(await select(a, "Speed").isEnabled());
+  assert.deepEqual(board.asked, []);
+
+  await pick(a, "Runs on", UNO.name);
+  await waitFor("the page to watch the board", () => board.asked.length === 1);
+  assert.deepEqual(board.asked[0], { type: "target.watch", on: UNO.id });
+  assert.deepEqual(await groups(a), ["Target", "Time", "Output", "Solver", "Code"]);
+  await row(a, "Runs on").getByText("32 KB for the program, 2 KB of memory").waitFor();
+
+  // Automatic says the port it took: of the two, the one that says it is a board
+  await select(a, "Port").getByText("Automatic").waitFor();
+  await select(a, "Port").click();
+  await items(a).filter({ hasText: "Automatic" }).getByText("/dev/ttyACM0").waitFor();
+  await items(a).filter({ hasText: "/dev/ttyUSB0" }).getByText("USB serial").waitFor();
+  await a.keyboard.press("Escape");
+
+  // real time, and fixed steps
+  assert.ok(await select(a, "Speed").isDisabled());
+  assert.equal(await select(a, "Speed").textContent(), "real time");
+  await row(a, "Speed").getByText("The Uno R3 runs in real time").waitFor();
+  assert.equal(await select(a, "Solver").textContent(), "RK4");
+  await select(a, "Solver").click();
+  const varying = items(a).filter({ hasText: "RK45" });
+  assert.equal(await varying.getAttribute("aria-disabled"), "true");
+  assert.equal(await varying.getAttribute("title"), "Its steps vary, and the Uno R3 needs fixed ones");
+  await a.keyboard.press("Escape");
+
+  // a step the board can't take is said where it is typed
+  const clock = row(a, "Clock step");
+  await step(a, "0.0005");
+  await clock.getByText("The Uno R3 takes steps of 1 ms to 60 s, in multiples of 1 ms").waitFor();
+  await step(a, "1");
+  await clock.getByText("A run's step has to be shorter than 500 ms: Upload takes this one").waitFor();
+  await step(a, "0.01");
+  await clock.getByText("One step every 10 ms on the Uno R3").waitFor();
+  board.now({ step_us: 300 });
+  await clock.getByText("One step every 10 ms on the Uno R3. This flow takes 0.3 ms of it").waitFor();
+
+  await pick(a, "Port", "/dev/ttyUSB0");
+  await waitFor("the page to watch that port", () => board.asked.length === 2);
+  assert.deepEqual(board.asked[1], { type: "target.watch", on: UNO.id, port: "/dev/ttyUSB0" });
+  await dialog(a).getByRole("button", { name: "Stop", exact: true }).click();
+  await row(a, "Late step").getByText("A step that takes too long switches every output off").waitFor();
+  await dialog(a).getByRole("switch", { name: "Keep the sketch" }).click();
+  await row(a, "Keep the sketch")
+    .getByText("Writes the folder same beside the flow: the program and the library it calls")
+    .waitFor();
+
+  await a.keyboard.press("Escape");
+  await dialog(a).waitFor({ state: "detached" });
+  await a.keyboard.press(shortcut("s"));
+  await waitFor("the file to name the board", () => disk().run?.on === UNO.id);
+  assert.deepEqual(disk().run, {
+    duration: 0.1,
+    dt: 0.01,
+    on: UNO.id,
+    port: "/dev/ttyUSB0",
+    late: "stop",
+    keep: true,
+  });
+
+  // back on this computer the flow keeps nothing of the board, and the page stops watching it
+  await settings(a);
+  await pick(a, "Runs on", "This computer");
+  await waitFor("the page to stop watching", () => board.asked.length === 3);
+  assert.deepEqual(board.asked[2], { type: "target.watch", on: "" });
+  assert.deepEqual(await groups(a), ["Target", "Time", "Output", "Solver"]);
+  assert.ok(await select(a, "Speed").isEnabled());
+  await a.keyboard.press("Escape");
+  await a.keyboard.press(shortcut("s"));
+  await waitFor("the file to forget the board", () => disk().run?.on === undefined);
+  assert.deepEqual(disk().run, { duration: 0.1, dt: 0.01 });
+  assert.deepEqual(errors, []);
+});
+
+test("a flow that names a board this station lacks says so", { skip: missing, timeout: 120_000 }, async (t) => {
+  const { a, errors } = await opened(t, { ...pairFlow, run: { duration: 1, on: "another-package/board" } }, []);
+  await settings(a);
+  await select(a, "Runs on").getByText("another-package/board").waitFor();
+  await row(a, "Runs on").getByText("No package here has this board").waitFor();
+  await pick(a, "Runs on", "This computer");
+  assert.deepEqual(await groups(a), ["Time", "Output", "Solver"]);
+  assert.deepEqual(errors, []);
+});

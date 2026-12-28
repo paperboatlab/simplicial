@@ -1,0 +1,75 @@
+// A stand-in board (protocol/README.md "Boards"): the engine doesn't act on the target messages yet, so this sits
+// between the page and a real station and says what a station with a board would. It adds the board to the catalog,
+// keeps what the page asks about it from the station, and answers as the test has it stand.
+import type { Page, WebSocketRoute } from "playwright-core";
+import type { ClientMsg, ServerMsg, TargetDef } from "../src/protocol.ts";
+import type { TargetState } from "../src/target.ts";
+
+export const UNO: TargetDef = {
+  id: "blocks-for-arduino/uno-r3",
+  name: "Arduino Uno R3",
+  short: "Uno R3",
+  usb: ["2341:0043"],
+  flash: 32256,
+  ram: 2048,
+  signals: 6,
+  step: { min: 0.001, max: 60, unit: 0.001, run_max: 0.5 },
+  pins: {
+    analog: ["A0", "A1"],
+    digital: ["D2", "D3"],
+    pwm: ["D3"],
+    interrupt: ["D2", "D3"],
+    taken: [],
+  },
+};
+
+/** A board that is plugged in, beside an adapter that says nothing of itself. */
+export const PLUGGED: Omit<TargetState, "type" | "on"> = {
+  state: "ready",
+  plugged: true,
+  port: "/dev/ttyACM0",
+  ports: [
+    { port: "/dev/ttyACM0", name: "Arduino Uno", board: true },
+    { port: "/dev/ttyUSB0", name: "USB serial", board: false },
+  ],
+};
+
+type Asked = Extract<ClientMsg, { type: `target.${string}` }>;
+
+/** Puts the boards `targets` between `page` and the station on `station`. Call before the page is opened. */
+export async function standInBoard(page: Page, station: number, targets: TargetDef[] = [UNO]) {
+  /** What the page asked about a board, in order. */
+  const asked: Asked[] = [];
+  let at: WebSocketRoute | undefined;
+  let watched = "";
+  let stands = PLUGGED;
+  const say = () => {
+    if (watched) at?.send(JSON.stringify({ type: "target.state", on: watched, ...stands } satisfies ServerMsg));
+  };
+  await page.routeWebSocket(new RegExp(`localhost:${station}`), (socket) => {
+    at = socket;
+    const server = socket.connectToServer();
+    socket.onMessage((m) => {
+      const message = typeof m === "string" ? (JSON.parse(m) as ClientMsg) : null;
+      if (!message?.type.startsWith("target.")) return server.send(m);
+      asked.push(message as Asked);
+      if (message.type === "target.watch") {
+        watched = message.on;
+        say();
+      }
+    });
+    server.onMessage((m) => {
+      if (typeof m !== "string" || !targets.length) return socket.send(m);
+      const message = JSON.parse(m) as ServerMsg;
+      socket.send(message.type === "catalog" ? JSON.stringify({ ...message, targets }) : m);
+    });
+  });
+  return {
+    asked,
+    /** Says how the board stands from now on, as a station does by itself when something changes. */
+    now(change: Partial<typeof PLUGGED>) {
+      stands = { ...stands, ...change };
+      say();
+    },
+  };
+}
