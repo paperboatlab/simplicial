@@ -124,9 +124,9 @@ class Expression final : public NumericBlock {
   Breaks breaks_;
 };
 
-// f(t) in a program: its numbers go in as they are, its inputs by what feeds them, and t by its wired input or the
-// time of the step. A step can read that time only where f jumps once (Step) and so holds through each step: a wave
-// (Sine, Ramp, Square) would need the time of each point of the solver's, which a program doesn't have yet.
+// f(t) in a program. Its number settings are values of the program, its choices stand as their numbers, its inputs
+// are what feeds them. t is what feeds its input `t`, else the run's: where the solver asks, and where f jumps
+// (break_at) the step's, which holds through the step as the run holds it.
 void write_code(Code& c) {
   const auto setting = [&](const std::string& key) {
     const auto found = c.config().find(key);
@@ -137,11 +137,13 @@ void write_code(Code& c) {
   std::vector<std::string> names;
   for (const auto& name : f.variables()) {
     if (const auto param = c.params().find(name); param != c.params().end())
-      names.push_back(literal(get_or(c.params(), name)));
+      // a choice is in the config too, under its number here
+      names.push_back(c.config().contains(name) ? literal(get_or(c.params(), name)) : c.value(name));
     else if (name != "t" || c.wired("t")) names.push_back(c.in(name));
-    else if (!setting("break_at").empty() && setting("break_every").empty() && setting("corner_at").empty())
-      names.push_back(c.step_time());
-    else throw std::invalid_argument("reads the time between two steps, which a program can't yet");
+    else if (setting("break_at").empty() || !setting("corner_at").empty()) names.push_back(c.time());
+    else if (!f.only_compares("t"))
+      throw std::invalid_argument("jumps and moves between its jumps, which a program can't yet");
+    else names.push_back("simplicial::past(" + c.step_time() + ")");
   }
   c.out("y", f.cpp(names));
 }

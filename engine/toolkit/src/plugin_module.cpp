@@ -352,6 +352,28 @@ int32_t pb_plugin_check(const uint8_t* in, size_t size) {
   });
 }
 
+int32_t pb_plugin_code(const uint8_t* in, size_t size) {
+  return guarded([&] {
+    g_result.clear();
+    wire::Reader r = reader(in, size);
+    std::string name;
+    try {
+      name = r.text();
+    } catch (const std::invalid_argument& e) {
+      read_error(e);
+    }
+    const tk::Template& t = find(name);
+    try {
+      g_result = wire::note_code(t, r).dump();
+    } catch (const std::invalid_argument& e) {
+      // the code's own refusal is the toolkit's failure; only a short read is the host's
+      if (std::string_view(e.what()).starts_with("plugin wire:")) read_error(e);
+      throw;
+    }
+    return PB_PLUGIN_OK;
+  });
+}
+
 int32_t pb_plugin_make(const uint8_t* in, size_t size) {
   return guarded([&] {
     g_result.clear();

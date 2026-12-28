@@ -15,7 +15,8 @@
 // know, throws std::invalid_argument.
 //
 // The catalog is JSON: template_json gives every field a Template's BlockDef has, so a template read back
-// (template_from_json) shows and checks as the toolkit's own. Its make, make_step and check stay the host's to set.
+// (template_from_json) shows and checks as the toolkit's own. Its make, make_step, check and code stay the host's to
+// set. A block's code (pb_plugin_code) crosses as a list of what it asked of Code, which the host then does.
 
 #include <bit>
 #include <cstdint>
@@ -28,6 +29,7 @@
 #include <nlohmann/json.hpp>
 
 #include "paperboat/toolkit/block.hpp"
+#include "paperboat/toolkit/code.hpp"
 #include "paperboat/toolkit/registry.hpp"
 
 namespace paperboat::toolkit::plugin_wire {
@@ -97,9 +99,17 @@ class Reader {
 nlohmann::json def_json(const BlockDef& def);
 BlockDef def_from_json(const nlohmann::json& j);
 
-// {"name", "def", "config", "extendable", "abstract", "checks", "makes": "block" | "step" | ""}
+// {"name", "def", "config", "extendable", "abstract", "checks", "makes": "block" | "step" | "", "code"}
 nlohmann::json template_json(const Template& t);
-// The template as data: no make, make_step or check (the host's proxies set them, as "makes" and "checks" say).
+// The template as data: no make, make_step, check or code (the host's proxies set them, as "makes", "checks" and "code"
+// say).
 Template template_from_json(const nlohmann::json& j);
+
+// Host side: what the code of template `name` in a module may ask of `block`, for pb_plugin_code.
+std::string code_request(const std::string& name, const Code& block);
+// Module side: what `t`'s code writes for the block `request` describes (its name already read), as a list of notes.
+nlohmann::json note_code(const Template& t, Reader& request);
+// Host side: what the notes say, done on `block`. Throws std::runtime_error for notes that don't read.
+void write_code(const nlohmann::json& notes, Code& block);
 
 }  // namespace paperboat::toolkit::plugin_wire

@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "paperboat/core/codegen.hpp"
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/sample.hpp"
 #include "paperboat/core/server.hpp"
@@ -165,6 +166,7 @@ TEST_CASE("a WebAssembly plugin's templates are the toolkit's own", "[wasm-plugi
     CHECK(static_cast<bool>(t->make) == static_cast<bool>(w->make));
     CHECK(static_cast<bool>(t->make_step) == static_cast<bool>(w->make_step));
     CHECK(static_cast<bool>(t->check) == static_cast<bool>(w->check));
+    CHECK(static_cast<bool>(t->code) == static_cast<bool>(w->code));
   }
   // its check runs in the module, with the toolkit's message
   const tk::Template& tank = *wasm_registry().find("abitest/tank");
@@ -184,6 +186,21 @@ TEST_CASE("a flow with a WebAssembly plugin's blocks gives the native plugin's r
   CHECK(native.records.size() > 100);
   CHECK(wasm.records == native.records);
   CHECK(wasm.logs == native.logs);
+}
+
+TEST_CASE("a flow of a WebAssembly plugin's block is written as the native plugin's program", "[wasm-plugin]") {
+  if (!ready()) return;
+  const json flow = {{"nodes", {node("s", "step"), node("k", "amplify", {{"k", 3}}), node("g", "scope")}},
+                     {"edges", {edge("s", "y", "k", "u"), edge("k", "y", "g", "a")}}};
+  const auto written = [&](const tk::Registry& registry) {
+    const tk::Catalog catalog = tk::load_descriptor(kDescriptor, registry);
+    const core::Station station{.engine = "abi", .catalog = &catalog, .run = {.real_time = false}};
+    return core::write_program(station, flow, station.run).sketch;
+  };
+  const std::string wasm = written(wasm_registry());
+  CHECK(wasm == written(native_registry()));
+  CHECK(wasm.find("outputPin(13);") != std::string::npos);
+  CHECK(wasm.find("static float k_k = 3.0f;") != std::string::npos);
 }
 
 TEST_CASE("a plugin's block reads its jump from the right side, in WebAssembly as natively", "[wasm-plugin]") {
