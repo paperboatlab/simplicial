@@ -246,6 +246,30 @@ test("Save results: the run's results saved and read back; the Scope's settings,
       some.parameters.some((k) => k === "variable" || k === "prop"),
       false,
     );
+
+    // a results file is drawn in the preview window: clicked in the folder's files, and as Paperboat's Launcher opens
+    // one (the app that wrote it, with ?open=; paperboat#512)
+    const inWindow = (name: string) =>
+      `document.querySelector(".pb-preview h2")?.textContent === "${name}" && document.querySelector(".pb-preview .pb-results-figure canvas")`;
+    const said = `[...document.querySelectorAll(".toast")].map((t) => t.textContent).join(" | ")`;
+    await click(".ws-well");
+    await until("the folder's files", `document.querySelector('.hub-fly [data-path="runs"]')`);
+    await click('.hub-fly [data-path="runs"]');
+    await until("its results", `document.querySelector('.hub-fly [data-path="runs/motor.pbr"]')`);
+    await click('.hub-fly [data-path="runs/motor.pbr"]');
+    await until("the file in the window", inWindow("motor.pbr"));
+    assert.ok(await run<boolean>(`!!document.querySelector(".hub-fly")`), "the list stays beside it");
+    assert.match(
+      await run<string>(`document.querySelector(".pb-preview .pb-results-facts").textContent`),
+      /Simplicial/,
+    );
+    assert.doesNotMatch(await run<string>(said), /No app opens/);
+    await shot(page, "results-window");
+
+    await page.cmd("Page.navigate", { url: app.url("runs/motor-detail.pbr") });
+    await until("the file the address names, in the window", inWindow("motor-detail.pbr"));
+    assert.doesNotMatch(await run<string>(said), /Can't open/);
+    assert.doesNotMatch(await run<string>(`location.search`), /open=/, "asked once");
     assert.deepEqual(page.errors, []);
   } finally {
     await app.stop();
