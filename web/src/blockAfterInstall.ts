@@ -1,5 +1,6 @@
 // Ctrl K's "install and add" (the kit's listItems): the block of a toolkit that has just been installed. A station loads
-// its toolkits when it starts, so it starts again, and the block is placed once the station has it.
+// its toolkits when it starts, so it starts again, and the block is placed once the station has it. A station that is
+// away may be doing that by itself already: it is waited for.
 import { type ListRow, type Use } from "@paperboatlab/ui";
 import { useEffect, useRef } from "react";
 import type { BlockDef } from "./protocol.ts";
@@ -15,6 +16,8 @@ export function useBlockAfterInstall(o: {
   ready: boolean;
   /** Why the station can't start again now, or "". */
   restartWhy: string;
+  /** The page lost its station and is looking for it again. */
+  away: boolean;
   restart: () => void;
   place: (b: BlockDef) => void;
 }): Use {
@@ -33,13 +36,14 @@ export function useBlockAfterInstall(o: {
     verb: "add",
     doing: "Adding…",
     does: "adds the block",
-    also: "The station starts again before that.",
+    also: "Its blocks come in a moment.",
     icon: "a-flow",
     run: (row) => {
       const type = typeOf(row);
       const here = now.current.blocks.find((x) => x.type === type);
       if (here && now.current.ready) return now.current.place(here); // it came with the restart of another try
-      if (now.current.restartWhy) throw new Error(now.current.restartWhy);
+      const { away } = now.current;
+      if (now.current.restartWhy && !away) throw new Error(now.current.restartWhy);
       return new Promise<void>((resolve, reject) => {
         const over = (end: () => void) => () => {
           clearTimeout(late);
@@ -51,7 +55,7 @@ export function useBlockAfterInstall(o: {
           WAIT_MS,
         );
         due.current = { type, done: over(resolve) };
-        now.current.restart();
+        if (!away) now.current.restart();
       });
     },
   };

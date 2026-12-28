@@ -99,10 +99,11 @@ export function withNumber(items: SearchItem[], typed: string, blocks: BlockDef[
 
 /** The blocks of installed toolkits that the station doesn't have yet, by Paperboat's list: a toolkit's are loaded when
  *  the station starts. `every`: it loads every toolkit (the scratchpad); another station loads those it imports, so the
- *  rest are no rows here. Each says what is missing: a restart, which in a shared hub is the host's. */
+ *  rest are no rows here. Each says what is missing: a restart, which in a shared hub is the host's. None where the
+ *  station said it starts again by itself (`due`), the row says when its blocks come instead. */
 export const waitingBlocks = (
   rows: ListRow[],
-  o: { blocks: BlockDef[]; toolkits: ToolkitStatus[]; every: boolean; guest: boolean },
+  o: { blocks: BlockDef[]; toolkits: ToolkitStatus[]; every: boolean; guest: boolean; due?: "now" | "after-runs" },
 ): SearchItem[] => {
   const names = packageNames(rows, o.toolkits);
   return rows.flatMap((r) => {
@@ -117,8 +118,15 @@ export const waitingBlocks = (
       group: r.package ? names.label(r.package) : "Blocks",
       icon: "a-flow",
       disabled: true,
-      why: o.guest ? "The station loads it when the host starts it again" : "The station loads it when it starts again",
-      first: o.guest ? undefined : RESTART,
+      why:
+        o.due === "after-runs"
+          ? "Its blocks come when the run ends"
+          : o.due
+            ? "Its blocks come in a moment"
+            : o.guest
+              ? "The station loads it when the host starts it again"
+              : "The station loads it when it starts again",
+      first: o.guest || o.due ? undefined : RESTART,
       run: () => {},
     };
   });
