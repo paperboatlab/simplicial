@@ -1,6 +1,6 @@
 #pragma once
 
-// How a block becomes C++: a flow is written as a program (paperboat/core/codegen.hpp) from what its blocks write here.
+// How a block becomes C++: a flow is written as a program (paperboat/codegen/codegen.hpp) from what its blocks write here.
 // A block type gets its code by setting Template::code, beside `make`. It is called once for each block of that type in
 // a flow, with the block's Code, and writes that block's lines through it. A definition in TOML on a C++ parent (a Step
 // on signal/generator) has its parent's. A block type without code is not in programs.

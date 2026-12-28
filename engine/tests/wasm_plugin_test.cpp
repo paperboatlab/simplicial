@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-#include "paperboat/core/codegen.hpp"
+#include "paperboat/codegen/codegen.hpp"
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/sample.hpp"
 #include "paperboat/core/server.hpp"

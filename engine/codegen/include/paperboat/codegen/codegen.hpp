@@ -3,7 +3,7 @@
 // A flow written as a program: plain C++11 with no standard library, so that a board's compiler takes it. Each block
 // writes its own lines (toolkit/code.hpp), and they stand in the order a run of the flow evaluates the blocks, taken
 // from a Run made as for a run and never stepped. The program calls the board's library, "simplicial.h" (which whoever
-// builds it brings), and Simplicial's "simplicial_math.h" (engine/core/program):
+// builds it brings), and Simplicial's "simplicial_math.h" (engine/codegen/program):
 //
 //   timer.every(DT), timer.due(), timer.seconds()   the steps: the due one's time is its number times DT
 //   computer.begin(PROGRAM, VALUES, n, SIGNALS, m)  what the computer watches and changes: the library sends SIGNALS
@@ -54,5 +54,7 @@ struct ProgramBoard {
 Program write_program(const Station& spec, const json& graph, const RunSettings& settings,
                       const json& station = nullptr, const json& variables = nullptr, std::string_view name = {},
                       const ProgramBoard* board = nullptr);
+
+extern const char* const kSimplicialMath;  // program/simplicial_math.h, to be written beside a program
 
 }  // namespace paperboat::core
