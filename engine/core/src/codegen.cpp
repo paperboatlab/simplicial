@@ -112,11 +112,11 @@ std::string comment_text(std::string_view text) {
 
 // What the blocks write, in the program's parts.
 struct Parts {
-  std::vector<std::string> values, objects, lines, after;
+  std::vector<std::string> values, objects, lines, after, setup;
   std::vector<std::pair<std::string, std::string>> settings;  // VALUES[i]: (node, setting)
   std::vector<std::string> value_names;
   std::size_t states = 0;
-  bool reads_seconds = false, reads_sample = false;
+  bool reads_seconds = false, reads_time = false, reads_sample = false;
 };
 
 // A run's graph, with each output's name and what feeds each input.
@@ -167,6 +167,8 @@ class BlockCode final : public toolkit::Code {
   const toolkit::Values& params() const override { return params_; }
   const toolkit::Config& config() const override { return config_; }
   std::size_t states() const override { return states_; }
+  const toolkit::BlockDef& def() const override { return node_.def; }
+  bool integrates() const override { return integrates_; }
 
   std::string in(std::string_view port) const override {
     const auto from = flow_.source({node_.id, std::string(port)});
@@ -227,9 +229,15 @@ class BlockCode final : public toolkit::Code {
   std::string state(std::size_t i) const override { return "x[" + toolkit::integer_text(first_state_ + i) + "]"; }
   std::string derivative(std::size_t i) const override { return "dx[" + toolkit::integer_text(first_state_ + i) + "]"; }
   void after(const std::string& line) override { parts_.after.push_back("  " + line); }
+  void setup(const std::string& line) override { parts_.setup.push_back("  " + line); }
   std::string step_time() override {
     parts_.reads_seconds = true;
     return "seconds";
+  }
+  std::string time() override {
+    if (!integrates_) return step_time();  // nothing is asked between two steps
+    parts_.reads_time = true;
+    return "time";
   }
   std::string sampling() override {
     if (!integrates_) return {};
@@ -389,7 +397,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   std::string steps;
   if (states > 0) {
     // the solver asks this at its points: x for what is integrated there, dx for how fast it moves
-    steps += "static void blocks(" + seconds + ", float* x, float* dx, " +
+    steps += "static void blocks(" + seconds + (parts.reads_time ? ", float time" : "") + ", float* x, float* dx, " +
              (parts.reads_sample ? "bool sample" : "bool") + ") {\n" + joined(parts.lines) + joined(parts.after) +
              "}\n\n";
     const auto parts_of_step = settings.solver_options.sub_steps;
@@ -400,21 +408,21 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     steps += "void step(" + seconds + ") {\n" + joined(parts.lines) + joined(parts.after) + "}\n\n";
   }
 
+  const auto list = [](const char* array, std::size_t n) {
+    return (n ? std::string(array) : std::string("nullptr")) + ", " + toolkit::integer_text(n);
+  };
+  const std::string frame = "void setup() {\n" + joined(parts.setup) + "  computer.begin(PROGRAM, " +
+                            list("VALUES", parts.settings.size()) + ", " + list("SIGNALS", signals.size()) +
+                            ");\n  timer.every(DT);\n}\n\n"
+                            "void loop() {\n  if (timer.due()) step(timer.seconds());\n}\n";
+
   // the program's own number, which the board tells the computer: the same whatever its values are
   std::string names_only;
   for (const auto& value : parts.value_names) names_only += value + " ";
   char program[24];
   std::snprintf(program, sizeof program, "0x%08lxUL",
-                static_cast<unsigned long>(hash(head + names_only + body + steps)));
+                static_cast<unsigned long>(hash(head + names_only + body + steps + frame)));
   body += std::string("const uint32_t PROGRAM = ") + program + ";\n\n";
-
-  const auto list = [](const char* array, std::size_t n) {
-    return (n ? std::string(array) : std::string("nullptr")) + ", " + toolkit::integer_text(n);
-  };
-  const std::string frame = "void setup() {\n  computer.begin(PROGRAM, " + list("VALUES", parts.settings.size()) +
-                            ", " + list("SIGNALS", signals.size()) +
-                            ");\n  timer.every(DT);\n}\n\n"
-                            "void loop() {\n  if (timer.due()) step(timer.seconds());\n}\n";
 
   return {.sketch = head + values + body + steps + frame,
           .signals = std::move(signals),
