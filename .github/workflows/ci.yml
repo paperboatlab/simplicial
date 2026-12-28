@@ -84,7 +84,9 @@ jobs:
       # the optional toolkits' names, for the bundle check (scripts/check_bundle.py): the package index beside this one
       - name: Package index
         run: git clone -q --depth 1 https://github.com/paperboatlab/paperboat-index.git "$GITHUB_WORKSPACE/../paperboat-index"
-      - run: scripts/test.sh -I ${{ matrix.shard }},,2
+      # with TMPDIR behind a link, as a Mac's sandbox has it: a test that compares its own path with the one the engine
+      # resolved fails here too
+      - run: scripts/sandbox.sh -- bash -c 'mkdir -p "$TMPDIR/r" && ln -sfn r "$TMPDIR/l" && TMPDIR="$TMPDIR/l" exec scripts/test.sh -I ${{ matrix.shard }},,2'
       # an example's read-only lease against a real paperboatd (paperboat#85): native only, so no image to pull
       - name: Read-only example (paperboatd 0.2.0-beta.9)
         if: ${{ matrix.shard == 1 }}

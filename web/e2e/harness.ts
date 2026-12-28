@@ -262,7 +262,7 @@ export async function connect(child: ChildProcess) {
         key,
         code,
         windowsVirtualKeyCode: vk,
-        modifiers: platformModifiers(modifiers),
+        modifiers: platformModifiers(modifiers, process.platform, key),
       });
   };
   /** Where `expr`'s element is, `fx` and `fy` of the way across it, once it holds still (a notch glides to its new room

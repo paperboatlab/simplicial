@@ -807,7 +807,7 @@ TEST_CASE("the page server stopped during an install stops the install and goes"
 // only the folder's own files.
 TEST_CASE("the page server makes a package from the folder's files, installs it and packs it, with the CLI") {
   ix::initNetSystem();
-  const fs::path root = fs::temp_directory_path() / ("pb_make_" + std::to_string(::getpid()));
+  const fs::path root = fs::weakly_canonical(fs::temp_directory_path()) / ("pb_make_" + std::to_string(::getpid()));
   fs::remove_all(root);
   fs::create_directories(root / "web" / "dist");
   fs::create_directories(root / "engine" / "toolkit");
@@ -1187,7 +1187,8 @@ TEST_CASE("the page server writes a file only in the folder or hub the window ha
 // of it; the hub that is open stays open under its name.
 TEST_CASE("a hub whose hub.toml can't be read isn't opened, and one that is open stays (paperboat#751)") {
   ix::initNetSystem();
-  const fs::path root = fs::temp_directory_path() / ("pb_unread_hub_" + std::to_string(::getpid()));
+  const fs::path root =
+      fs::weakly_canonical(fs::temp_directory_path()) / ("pb_unread_hub_" + std::to_string(::getpid()));
   fs::remove_all(root);
   for (const char* dir : {"web/dist", "engine/toolkit", "ws", "home", "furuta/flows"})
     fs::create_directories(root / dir);

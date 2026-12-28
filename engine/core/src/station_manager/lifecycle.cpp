@@ -232,8 +232,9 @@ int StationManager::run_station(const fs::path& path_or_domain, const StationRun
     if (!unpack_res.ok && unpack_res.errors.size() == 1 && unpack_res.errors.front().starts_with("It runs an FMU"))
       return refused(unpack_res.errors.front());  // fmu_refusal, naming the package
     if (!unpack_res.ok) {
-      std::string why = "failed to unpack package: ";
-      for (const auto& err : unpack_res.errors) why += err + "; ";
+      // what the check found says it all: the package itself unpacked
+      std::string why = unpack_res.unverified ? "" : "failed to unpack package: ";
+      for (std::size_t i = 0; i < unpack_res.errors.size(); ++i) why += (i ? "; " : "") + unpack_res.errors[i];
       return refused(why);
     }
     target = unpack_res.destination_dir;

@@ -203,8 +203,8 @@ UnpackResult StationManager::unpack_station(const fs::path& archive_in, const fs
     }
     auto check_res = check_station(target_dir, /*fast=*/true);
     if (!check_res.ok) {
-      res.errors.push_back("post-unpack verification failed:");
-      for (const auto& err : check_res.errors) res.errors.push_back("  " + err);
+      res.errors = check_res.errors;
+      res.unverified = true;
       res.ok = false;
       return res;
     }
