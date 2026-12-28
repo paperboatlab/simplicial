@@ -22,6 +22,7 @@ import {
   waitForServer,
   makeHubs,
 } from "./harness.ts";
+import { shortcut } from "./shortcuts.ts";
 
 const SHOTS = process.env.SIMPLICIAL_E2E_SHOTS;
 
@@ -188,9 +189,9 @@ async function shot(page: Page, name: string) {
   };
   await all("");
   if (!asking) {
-    await page.keyboard.press("Control+."); // the notch, open
+    await page.keyboard.press(shortcut(".")); // the notch, open
     await all("-open");
-    await page.keyboard.press("Control+.");
+    await page.keyboard.press(shortcut("."));
     // the focus is on the notch's key now, which opens it again as it comes back from a dialog: let it go
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   }
@@ -210,7 +211,7 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
   const ada = await window(viaAda),
     bo = await window(viaBo);
 
-  await ada.keyboard.press("Control+r");
+  await ada.keyboard.press(shortcut("r"));
   await until("Ada's run on her page", ada, running);
   await until("Ada's run on Bo's page, by name", bo, (d) => running(d) && d.disc === "Ada's run" && d.value > 0);
   assert.equal((await dock(ada)).disc, ""); // her own, from this window
@@ -241,7 +242,7 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
 
   // Bo's flow of another file waits for Ada's, and says so
   const other = await window(viaBo, "balance.psf");
-  await other.keyboard.press("Control+r");
+  await other.keyboard.press(shortcut("r"));
   await until("Bo's run waits after Ada's", other, (d) => d.words.startsWith("after") && d.disc === "Ada's run");
   await shot(other, "waiting");
   await esc(other);
@@ -257,7 +258,7 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
   await shot(bo, "ended");
 
   // Ada goes while her run goes: Bo's dock counts down; she is back and holds it
-  await ada.keyboard.press("Control+r");
+  await ada.keyboard.press(shortcut("r"));
   await until("the next run", bo, running);
   // a change of his own while it goes is for the next run, and says so
   await bo.getByRole("button", { name: "Variable", exact: true }).click();
@@ -280,7 +281,7 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
 
   // she goes and nobody of hers comes: her run is stopped, and Bo is told why
   await until("and she sees it", back, (d) => d.status === "cancelled");
-  await back.keyboard.press("Control+r");
+  await back.keyboard.press(shortcut("r"));
   await until("a run again", bo, running).catch((e) => {
     const of = (p: Page) => (p as unknown as { frames_: string[] }).frames_.slice(-10).join("\n");
     throw new Error(`${e.message}\nBACK\n${of(back)}\nBO\n${of(bo)}`);
@@ -292,7 +293,7 @@ test("two people of a shared hub: one run of a flow, watched by both, stopped af
 
   // a run that fails is said to both, with whose it was
   const [fails, sees] = [await window(viaAda, "inertia.psf"), await window(viaBo, "inertia.psf")];
-  await fails.keyboard.press("Control+r");
+  await fails.keyboard.press(shortcut("r"));
   await until("failed, for Bo", sees, (d) => d.status === "failed" && d.disc === "Ada's run");
   await toast(sees, "Ada's run failed");
   await shot(sees, "failed");
@@ -314,7 +315,7 @@ test("one person's two windows: the second watches the first's run and stops it 
   const { station, window, errors } = await lab(t, false);
   const first = await window(station),
     second = await window(station);
-  await first.keyboard.press("Control+r");
+  await first.keyboard.press(shortcut("r"));
   await until("the run in the first", first, running);
   await until("in the second", second, (d) => running(d) && d.disc === "Your run in another window" && d.value > 0);
   assert.equal((await dock(first)).disc, "");
@@ -332,7 +333,7 @@ test("in a shared hub a person's keys go to their own run, not to another's they
   const { station, window, errors } = await lab(t, true);
   const ada = await window(await gateway(t, station, "ada", "Ada", 1), "drive.psf"),
     bo = await window(await gateway(t, station, "bo", "Bo", 2), "drive.psf");
-  await ada.keyboard.press("Control+r");
+  await ada.keyboard.press(shortcut("r"));
   await until("Ada's run", ada, (d) => running(d) && d.value === 0);
   await until("Ada's run on Bo's page", bo, (d) => running(d) && d.value === 0);
   await ada.keyboard.down("w");
@@ -354,7 +355,7 @@ test("one person's second window, and theirs after a reload, work the run's keys
   const { station, window, errors } = await lab(t, false);
   const first = await window(station, "drive.psf"),
     second = await window(station, "drive.psf");
-  await first.keyboard.press("Control+r");
+  await first.keyboard.press(shortcut("r"));
   await until("the run in the first", first, (d) => running(d) && d.value === 0);
   const lights = (page: Page) => page.locator('.pg-board [data-card="lights"]').getByRole("switch");
   const works = async (page: Page, on: boolean) => {

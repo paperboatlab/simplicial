@@ -9,6 +9,7 @@ import { test } from "node:test";
 import type { Page } from "playwright-core";
 import { missing, removeTemp, STATION, tempDir } from "./harness.ts";
 import { hubCli, Services, waitFor } from "./stationFixture.ts";
+import { shortcut } from "./shortcuts.ts";
 
 const HUB = "Furuta Lab";
 
@@ -108,7 +109,7 @@ test("Open folder… on a station's folder says that it waits; a station deeper 
     assert.equal(await note.count(), 0);
     await page.goto(`http://127.0.0.1:${web}/?station=ws://localhost:${scratch}`);
     await page.locator(".pg-flow").waitFor();
-    await page.keyboard.press("Control+Shift+O");
+    await page.keyboard.press(shortcut("Shift+O"));
     const field = page.locator('[data-help="simplicial.dialog.open-folder"] input');
     await field.fill(dir);
     await field.press("Enter");

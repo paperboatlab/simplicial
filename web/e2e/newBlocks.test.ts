@@ -21,6 +21,7 @@ import {
   waitForServer,
   makeHubs,
 } from "./harness.ts";
+import { shortcut } from "./shortcuts.ts";
 
 const block = (id: string, more: object = {}) => ({ id, kind: "block", label: id, installed: true, ...more });
 const KALMAN = block("block:control/kalman", {
@@ -234,7 +235,7 @@ esac
     await page.goto(`http://127.0.0.1:${web}/`);
     await page.waitForFunction(() => document.title.includes("scratchpad"));
     await page.locator(".menubar").waitFor();
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press(shortcut("k"));
     await page.locator(".search input").fill("observer");
     await page.locator(".search-row.unavailable").filter({ hasText: "Kalman filter" }).waitFor();
     await page.getByText("The station loads it when the host starts it again.").waitFor();
