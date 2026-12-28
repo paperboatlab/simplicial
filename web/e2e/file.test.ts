@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missing, ROOT, sleep, startApp, tempDir, testEnv, waitFor } from "./harness.ts";
+import { missing, ROOT, sleep, startApp, tempDir, testEnv, waitFor, makeHubs } from "./harness.ts";
 
 /** The stand-in CLI's note (`echo "$*" > file`) is there and whole: the file exists a moment before its line is written (#509). */
 const noted = (file: string) => fs.existsSync(file) && fs.readFileSync(file, "utf8").endsWith("\n");
@@ -221,6 +221,7 @@ test("an example opened where it is is read-only: no save, no edit, a run writes
   fs.writeFileSync(path.join(repo, "golden.py"), "# the golden harness\n");
   fs.writeFileSync(path.join(folder, "example.toml"), 'kind = "simplicial"\napp = "simplicial"\nname = "00 Loop"\n');
   fs.writeFileSync(path.join(hub, "example.toml"), 'kind = "hub"\napp = "malachite"\nname = "Lab"\n');
+  makeHubs([{ id: "h_lab", name: "Lab", path: hub }]); // a hub by its own file too: still not one to work in
   fs.writeFileSync(
     path.join(folder, "loop.psf"),
     `${JSON.stringify(

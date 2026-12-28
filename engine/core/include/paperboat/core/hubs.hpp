@@ -1,8 +1,8 @@
 #pragma once
 
-// The hubs this machine knows (paperboat#16), for the page's File › Open and Save as. No Malachite, no hub:
-// they come from `paperboat hub list --json`, Malachite's command; without it there are none. The page server
-// (serve_files) lists a hub's files and reads and writes its .psf files through here.
+// The hubs this machine knows (paperboat#16), for the page's File › Open and Save as: they come from
+// `paperboat hub list --json`, and without it there are none to pick from. What a folder that is opened is comes from
+// the folder (of). The page server (serve_files) lists a hub's files and reads and writes its .psf files through here.
 
 #include <filesystem>
 #include <optional>
@@ -54,6 +54,12 @@ nlohmann::json files(const std::filesystem::path& root);
 // `rel` (hub-relative, `/`) as a path inside the hub `root`; nothing when it is empty, leaves the hub (`..`, a
 // link out) or goes through a dot entry (`.paperboat/`).
 std::optional<std::filesystem::path> inside(const std::filesystem::path& root, const std::string& rel);
+
+// The hub `folder` is, by its own `.paperboat/hub.toml`: {id, name (else the folder's), path}. The one way the engine
+// learns a hub's id: read from the folder, as the other apps do, never from `hub list` (which may not have it yet).
+// Nothing when there is no such file, or it names no id. A file that can't be read, is empty, or is no TOML and has no
+// `id` line is {id: "", name, path, problem}: a hub still, never a plain folder (paperboat#751).
+std::optional<nlohmann::json> of(const std::filesystem::path& folder);
 
 // The hub `folder` is in: the nearest one with a `.paperboat/hub.toml` (not a bare `.paperboat/`, which
 // `$HOME/.paperboat/stations` also uses), else `folder` itself.

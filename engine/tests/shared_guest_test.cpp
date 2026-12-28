@@ -180,7 +180,8 @@ struct SharedHub {
 
   // `own_runs` false: as a Paperboat that names no folder for the share's runs starts the page server. `run_code`: as
   // `paperboat share --run-code` does. `guests` false: the host's own page server on that hub, and the host's requests.
-  explicit SharedHub(bool own_runs = true, bool run_code = false, bool guests = true) {
+  // `listed` false: the hub is in no list of Paperboat's, as one just copied onto this computer.
+  explicit SharedHub(bool own_runs = true, bool run_code = false, bool guests = true, bool listed = true) {
     root = fs::temp_directory_path() / ("pb_shared_guest_" + std::to_string(::getpid()));
     fs::remove_all(root);
     fs::create_directories(root / "web" / "dist");
@@ -202,8 +203,9 @@ struct SharedHub {
 )";
     const fs::path cli = root / "paperboat";
     std::ofstream(cli)
-        << "#!/bin/sh\ncase \"$*\" in\n  \"hub list --json\") echo '[{\"id\":\"lab\",\"name\":\"Lab\",\"path\":"
-        << json(hub.string()).dump() << "}]' ;;\n"
+        << "#!/bin/sh\ncase \"$*\" in\n  \"hub list --json\") echo '"
+        << (listed ? json::array({{{"id", "lab"}, {"name", "Lab"}, {"path", hub.string()}}}) : json::array()).dump()
+        << "' ;;\n"
         << "  \"example list\"*) echo '" << examples().dump() << "' ;;\n"
         << "  \"list --guest " << hub.string() << " --json\") cat '" << (root / "list.json").string()
         << "' 2>/dev/null || { cat '" << (root / "no-command.json").string() << "'; exit 2; } ;;\n"
@@ -895,6 +897,17 @@ TEST_CASE("what a shared hub doesn't have is said in a guest's words, not the wo
   const Reply chosen = ask(shared.port, "POST", "/__paperboat/workspace", R"({"hub":"lab"})");
   CHECK(chosen.status == 403);
   CHECK(chosen.msg == "simplicial.msg.not-shared");
+}
+
+TEST_CASE("a shared hub that Paperboat doesn't list yet shows its files") {
+  SharedHub shared(true, false, true, /*listed=*/false);
+  shared.flow("flows/sketch.psf");
+  const Reply workspace = ask(shared.port, "GET", "/__paperboat/workspace");
+  REQUIRE(workspace.status == 200);
+  CHECK(json::parse(workspace.body).at("workspace").at("hub") == "lab");
+  const Reply files = ask(shared.port, "GET", "/__paperboat/hub/files?hub=lab");
+  REQUIRE(files.status == 200);
+  CHECK(files.body.find("flows/sketch.psf") != std::string::npos);
 }
 
 TEST_CASE("a guest lists examples with no path of this computer's, and copies one into a new folder of the hub") {
