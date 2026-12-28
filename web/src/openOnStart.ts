@@ -2,8 +2,9 @@
 // A bare path uses the served workspace; a whole path (the file manager's) makes its folder or hub the workspace first
 // when none is open, and with one open is read in it, else refused: a link never moves a window's workspace from under
 // it. The server tells where the file is, by any name of its folder (a link to it, another letter case). Flow links
-// survive a station switch.
-import { isAbsolute } from "@paperboatlab/ui/workspace";
+// survive a station switch. A results file (.pbr), as Paperboat's Launcher opens one, is no flow: it shows in the
+// preview window over what the page opens with.
+import { isAbsolute, isPbr } from "@paperboatlab/ui/workspace";
 import { useEffect, useRef } from "react";
 import {
   findStation,
@@ -56,6 +57,7 @@ export function useOpenOnStart(
     setWs,
     take,
     switchTo,
+    show,
     done,
     failed,
   }: {
@@ -68,6 +70,7 @@ export function useOpenOnStart(
       started?: boolean,
     ) => Promise<unknown>;
     switchTo: (to: Place | Which, open: OpenedFile | null, o?: { use?: boolean }) => Promise<boolean>;
+    show: (path: string) => void;
     done: () => void;
     failed: (id: MessageId, err: unknown, params?: Values) => void;
   },
@@ -85,8 +88,10 @@ export function useOpenOnStart(
         if (whole && served.path === undefined) throw new Error("not in the folder or hub this window has open");
         const target = served.path === undefined ? o : { path: served.path };
         setWs(served.workspace);
+        const results = isPbr(target.path);
         const { station, flow } = startupTarget(target, served.workspace);
-        if (station) {
+        if (results) show(target.path);
+        else if (station) {
           if (await switchTo(station, null)) return;
         } else {
           if (now.first) {

@@ -15,6 +15,7 @@ import {
   type RecentEntry,
 } from "@paperboatlab/ui/workspace";
 import { useFilePreview } from "@paperboatlab/ui/preview";
+import { resultsFacts } from "@paperboatlab/ui/results";
 import { useEffect, useState } from "react";
 import { HELP, toast } from "./docs.ts";
 import {
@@ -24,10 +25,11 @@ import {
   openApp,
   openInApp,
   readPreview,
-  rootOf,
-  TYPES,
+  resultsService,
   type Root,
+  rootOf,
   type Served,
+  TYPES,
 } from "./hubs.ts";
 import { useFileTrash, type FlowInFiles } from "./fileTrash.tsx";
 import { READ_ONLY } from "./locks.ts";
@@ -93,6 +95,9 @@ export function useHubFiles({
     settings: shared,
     openIn: (app, path) => openInApp(root!, app, path),
     read: (path, signal) => readPreview(root!, path, signal),
+    // a results file shows in that window, drawn, unless the app that wrote it takes it
+    originOf: async (path) => resultsFacts((await resultsService.open(path).manifest()).manifest).app,
+    results: resultsService,
     here: (path) => {
       if (root && TYPES.some((t) => path.toLowerCase().endsWith(`.${t}`)))
         guard((asked) => void openIn(root, path, asked));
@@ -162,6 +167,8 @@ export function useHubFiles({
     /** The flyout is open. */
     fly,
     openHubFile,
+    /** The results file of an ?open= (openOnStart.ts), in the preview window. */
+    showResults: (path: string) => void preview.open(path),
     previewWindow: preview.window,
     /** The well's name: the flyout, shown and hidden. */
     showFiles: () => setFly((o) => !o),
