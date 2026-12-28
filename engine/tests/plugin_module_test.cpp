@@ -198,6 +198,11 @@ struct Written final : tk::Code {
   }
   std::string state(std::size_t i) const override { return "x[" + std::to_string(i) + "]"; }
   std::string derivative(std::size_t i) const override { return "dx[" + std::to_string(i) + "]"; }
+  void state_starts(std::size_t i, const std::string& expression) override {
+    said.push_back("state_starts " + std::to_string(i) + " = " + expression);
+  }
+  std::string again() override { return "again"; }
+  std::string by_samples(const std::string&) override { return {}; }
   void after(const std::string& line) override { said.push_back("after " + line); }
   void setup(const std::string& line) override { said.push_back("setup " + line); }
   std::string step_time() override { return "seconds"; }
