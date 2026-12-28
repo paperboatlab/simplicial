@@ -50,6 +50,12 @@ test("what of the computer stands in the way is said at the board, until it work
   assert.deepEqual([no.state, no.says, no.why], ["away", "No access", rights.text]);
   const busy = wellOf(uno, stands({ refused: { why: "busy", text: "Another program holds the port" } }), false);
   assert.deepEqual([busy.says, busy.why], ["Port busy", "Another program holds the port"]);
+  // no port at all: the station's sentence over the plain one, and what was uploaded stays said
+  const cable = { why: "unplugged" as const, text: "No Uno R3 is found: many USB cables only charge" };
+  const none = wellOf(uno, stands({ plugged: false, refused: cable }), false);
+  assert.deepEqual([none.says, none.why], ["Not plugged in", cable.text]);
+  const left = wellOf(uno, stands({ plugged: false, uploaded: 1, refused: cable }), false);
+  assert.deepEqual([left.state, left.why], ["holds", cable.text]);
   // another refusal is about what was asked, not the board
   assert.equal(wellOf(uno, stands({ refused: { why: "build", text: "The build failed" } }), false).says, "Ready");
   assert.equal(wellOf(uno, stands({ refused: rights }), true).why, HOSTS);

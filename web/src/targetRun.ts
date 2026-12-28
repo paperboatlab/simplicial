@@ -28,9 +28,12 @@ const ON_ITS_WAY = {
 export const clockTime = (seconds: number) =>
   new Date(seconds * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-/** What of the computer's stands between the station and a board that is there: the port's rights, another program. */
-export const inTheWay = (state: TargetState | null) =>
-  state?.state === "ready" && (state.refused?.why === "rights" || state.refused?.why === "busy") ? state.refused : null;
+/** What of the computer's stands between the station and the board, as the station says it: no port at all, the port's
+ *  rights, another program. */
+export function inTheWay(state: TargetState | null) {
+  const refused = state?.state === "ready" ? state.refused : undefined;
+  return refused && ["unplugged", "rights", "busy"].includes(refused.why) ? refused : null;
+}
 
 /** A board's state as a guest of a shared hub is shown it. They aren't at the board's computer, so they aren't offered
  *  the command that clears the way there. */
@@ -43,21 +46,17 @@ export function withoutCommand(state: TargetState | null): TargetState | null {
 /** How the board's well stands. `state`: what the station last said of this board, null until it has. A guest of a
  *  shared hub sees it, and can't use it. */
 export function wellOf(def: TargetDef, state: TargetState | null, guest: boolean): Well {
-  const why = guest ? HOSTS : state && !state.plugged ? `No ${def.short} is plugged in` : "";
+  const blocked = inTheWay(state);
+  const unplugged = state && !state.plugged ? `No ${def.short} is plugged in` : "";
+  const why = guest ? HOSTS : (blocked?.text ?? unplugged);
   if (!state) return { state: "away", says: "", busy: false, why };
   if (state.state === "running") return { state: "busy", says: "", busy: true, why };
   if (state.state !== "ready") {
     const [says, progress] = ON_ITS_WAY[state.state];
     return { state: "busy", says, progress, busy: true, why };
   }
-  const blocked = inTheWay(state);
-  if (blocked)
-    return {
-      state: "away",
-      says: blocked.why === "busy" ? "Port busy" : "No access",
-      busy: false,
-      why: why || blocked.text,
-    };
+  if (blocked && blocked.why !== "unplugged")
+    return { state: "away", says: blocked.why === "busy" ? "Port busy" : "No access", busy: false, why };
   if (state.uploaded) return { state: "holds", says: `Uploaded ${clockTime(state.uploaded)}`, busy: false, why };
   if (!state.plugged) return { state: "away", says: "Not plugged in", busy: false, why };
   return { state: "ready", says: "Ready", busy: false, why };
