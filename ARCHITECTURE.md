@@ -138,6 +138,7 @@ the Board ([engine/toolkit/README.md](engine/toolkit/README.md)).
 | `traces.ts`, `replay.ts`, `ReplayBar.tsx` | Each monitor's history, and replaying a run's scene |
 | `RunNotch.tsx`, `runNotch.ts`, `runLength.ts`, `RunSettingsDialog.tsx`, `runSettings.ts` | Starting and stopping a run, its length and its solver settings |
 | `target.ts`, `TargetSettings.tsx`, `useTargetWatch.ts` | A flow on a board: Run settings' Target and Code, and how the board stands (`target.watch`) |
+| `targetRun.ts`, `TargetWell.tsx`, `useLeft.ts` | The run controls of a flow on a board: its well, Run, Upload and End it, and what was left running there |
 | `Review.tsx` | E4's review: a file's changes that don't fit the station it opens on, each kept or removed |
 | `locks.ts` | Why the flow can't be edited (a run, no station, an example, inside a linked group) or run, in the page's words (pure, tested) |
 | `splash.ts` | What the splash says while the window waits for its station: installing toolkits, a failed start, connecting (pure, tested) |

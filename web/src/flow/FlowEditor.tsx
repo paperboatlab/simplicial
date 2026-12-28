@@ -92,6 +92,8 @@ export type FlowControls = {
   /** What can be done to the picked blocks, and doing it (Ctrl K). */
   can: Record<BlockAct, boolean>;
   act: (what: BlockAct) => void;
+  /** Deletes a block and its wires, unless the Flow is locked. */
+  remove: (id: string) => void;
 };
 
 type Props = {
@@ -375,6 +377,7 @@ export function FlowEditor({
       if (what === "comment" || what === "bypass") toggleComment(what === "comment" ? "out" : "through");
       else if (!lock) group(what === "frame" ? "visual" : "subsystem");
     },
+    remove: (id) => void (lock || deleteElements({ nodes: [{ id }] })),
   };
   useEffect(() => () => void (controls.current = null), [controls]);
 

@@ -1,0 +1,261 @@
+// End to end: the run controls of a flow on a board (protocol/README.md "Boards"). The real engine, station and page,
+// with a stand-in between them for the board (boardStation.ts), which plays the states and refusals.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import { chromium, type Page } from "playwright-core";
+import type { ClientMsg, StationFlow } from "../src/protocol.ts";
+import { PLUGGED, standInBoard, UNO } from "./boardStation.ts";
+import {
+  browser,
+  missing,
+  port,
+  removeTemp,
+  spawnServer,
+  stopAll,
+  tempDir,
+  testEnv,
+  waitFor,
+  waitForServer,
+} from "./harness.ts";
+import { node, pairFlow, taken, windows } from "./liveFixture.ts";
+import { shortcut } from "./shortcuts.ts";
+
+const onBoard: StationFlow = { ...pairFlow, run: { on: UNO.id } };
+const well = (p: Page) => p.locator(".notch-content .pb-notch-well");
+const says = (p: Page) => well(p).locator(".pb-notch-well-says");
+const key = (p: Page, name: string) => p.locator(".notch-content").getByRole("button", { name, exact: true });
+
+/** The run controls, open and still. */
+async function controls(p: Page) {
+  if (!(await p.locator(".notch[data-open]").count())) await p.keyboard.press(shortcut("."));
+  await well(p).waitFor();
+  await p.waitForTimeout(600);
+}
+
+/** How wide the run controls are now. */
+const width = (p: Page) =>
+  p.locator(".notch-content").evaluate(async (e) => {
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    return e.getBoundingClientRect().width;
+  });
+
+async function opened(t: TestContext, seed = onBoard) {
+  const w = await windows(t, seed);
+  const board = await standInBoard(w.a, w.station);
+  await w.a.goto(w.url);
+  await taken(w.a);
+  return { ...w, board };
+}
+
+test("Run, Upload and End it on a board, the well saying how it stands, at one width", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { a, url, board, errors } = await opened(t);
+  const asked = (type: string) => board.asked.filter((m) => m.type === type);
+  await controls(a);
+  await says(a).getByText("Ready").waitFor();
+  assert.equal(await well(a).locator(".pb-notch-well-name").textContent(), "Uno R3");
+  // the board stands where the replay, the time and the speed do
+  assert.equal(await a.locator(".notch-content .run-time, .notch-content .run-speed").count(), 0);
+  const wide = await width(a);
+  const same = async (what: string) => {
+    const now = await width(a);
+    assert.ok(Math.abs(now - wide) < 1, `as wide while ${what}: ${now} and ${wide}`);
+  };
+
+  // Run: the program is written, built and sent, then the station follows the board
+  await key(a, "Run").click();
+  await waitFor("the page to send the flow", () => asked("target.run").length === 1);
+  const run = asked("target.run")[0];
+  assert.ok(run.type === "target.run");
+  assert.equal(run.settings?.on, UNO.id);
+  assert.equal(run.settings?.solver, "rk4", "a board is sent a solver with fixed steps");
+  for (const [state, word] of [
+    ["writing", "Writing"],
+    ["building", "Building"],
+    ["sending", "Sending"],
+  ] as const) {
+    board.now({ state });
+    await says(a).getByText(word).waitFor();
+    await well(a).locator(".pb-notch-well-line").waitFor();
+    assert.ok(await key(a, "Upload").isDisabled());
+    await key(a, "Stop").waitFor();
+    await same(word.toLowerCase());
+  }
+  board.send({ type: "run.started", run: "board-1", duration: 5 });
+  board.now({ state: "running" });
+  await says(a).locator(".notch-time").waitFor();
+  assert.ok(await key(a, "Upload").isEnabled(), "a run can be left on the board");
+  await same("running");
+  await key(a, "Stop").click();
+  await waitFor("the page to stop it", () => asked("run.cancel").length === 1);
+  board.send({ type: "run.finished", run: "board-1", status: "cancelled" });
+  board.now({ state: "ready" });
+  await says(a).getByText("Ready").waitFor();
+
+  // Upload: the board keeps it and runs it alone; End it while it is this flow that runs there
+  await key(a, "Upload").click();
+  await waitFor("the page to upload", () => asked("target.upload").length === 1);
+  board.now({ state: "sending" });
+  await says(a).getByText("Sending").waitFor();
+  board.now({ state: "ready", uploaded: new Date(2026, 11, 28, 20, 31).getTime() / 1000 });
+  await says(a).getByText("Uploaded 20:31").waitFor();
+  await key(a, "End it").waitFor();
+  await same("it runs alone");
+
+  // the window remembers it when the flow is opened again, and offers Upload once the flow is another
+  await a.goto(url);
+  await taken(a);
+  await controls(a);
+  await key(a, "End it").waitFor();
+  await node(a, "u").click();
+  await a.keyboard.press("Delete");
+  await node(a, "u").waitFor({ state: "detached" });
+  await controls(a);
+  await key(a, "Upload").waitFor();
+  await says(a).getByText("Uploaded 20:31").waitFor();
+  await a.keyboard.press(shortcut("z"));
+  await node(a, "u").waitFor();
+  await controls(a);
+  await key(a, "End it").click();
+  await waitFor("the page to end it", () => asked("target.end").length === 1);
+  assert.deepEqual(asked("target.end")[0], { type: "target.end", on: UNO.id });
+  board.now({ uploaded: undefined });
+  await says(a).getByText("Ready").waitFor();
+  await same("ready again");
+
+  // pulled out: greyed, with the reason
+  board.now({ plugged: false });
+  await says(a).getByText("Not plugged in").waitFor();
+  assert.ok((await key(a, "Run").isDisabled()) && (await key(a, "Upload").isDisabled()));
+  assert.equal(await key(a, "Run").getAttribute("title"), "No Uno R3 is plugged in");
+  await same("not plugged in");
+  assert.deepEqual(errors, []);
+});
+
+test("a refusal is one sentence over the flow, and one about a block picks it", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a, board, errors } = await opened(t);
+  await controls(a);
+  await says(a).getByText("Ready").waitFor();
+  const text = "The Uno R3 has no screen: Display works on this computer only";
+  board.now({ refused: { why: "block", text, node: "u" } });
+  const banner = a.locator(".pb-banner").filter({ hasText: text });
+  await banner.waitFor();
+  await a.locator('.pg-flow .react-flow__node.selected[data-id="u"]').waitFor();
+  await banner.getByRole("button", { name: "Take it out" }).click();
+  await node(a, "u").waitFor({ state: "detached" });
+  await banner.waitFor({ state: "detached" });
+
+  // one about no block has no key, and goes with the station's next word
+  board.now({ refused: { why: "busy", text: "Another program holds the port /dev/ttyACM0" } });
+  const held = a.locator(".pb-banner").filter({ hasText: "Another program holds the port" });
+  await held.waitFor();
+  assert.equal(await held.getByRole("button").count(), 0);
+  board.now({ refused: undefined });
+  await held.waitFor({ state: "detached" });
+  assert.deepEqual(errors, []);
+});
+
+// a shared hub: the gateway's headers and the station are fixtures, as in guestStation.test.ts
+test("in a shared hub a guest sees the board, and only the host can run a flow on it", {
+  skip: missing,
+  timeout: 90_000,
+}, async () => {
+  const tmp = tempDir("guest-board"),
+    folder = path.join(tmp, "hub"),
+    cli = path.join(tmp, "paperboat");
+  fs.mkdirSync(folder, { recursive: true });
+  const hubs = JSON.stringify([{ id: "one", name: "Shared hub", path: folder }]);
+  fs.writeFileSync(
+    cli,
+    `#!/bin/sh
+case "$*" in
+  "hub list --json") echo '${hubs}';;
+  "settings --json") echo '{}';;
+  "app list") echo '[]';;
+  *) exit 1;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const web = await port(),
+    stationPort = await port(),
+    token = "x".repeat(48);
+  const kids = [spawnServer(web, folder, { ...testEnv(tmp, { PAPERBOAT_BIN: cli }), PAPERBOAT_GATEWAY_TOKEN: token })];
+  let chrome: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  try {
+    await waitForServer(web);
+    const [bin, args] = browser() ?? [];
+    chrome = await chromium.launch({ executablePath: bin, args });
+    const context = await chrome.newContext({
+      extraHTTPHeaders: {
+        "X-Paperboat-Gateway": token,
+        "X-Paperboat-Hub-Id": "one",
+        "X-Paperboat-Hub-Name": "Shared hub",
+        "X-Paperboat-Session-Id": "guest-board-test",
+        "X-Paperboat-Person-Id": "guest-board-test",
+        "X-Paperboat-Person-Name": "Test guest",
+        "X-Paperboat-Station": String(stationPort),
+      },
+      viewport: { width: 1400, height: 900 },
+    });
+    const a = await context.newPage();
+    const asked: string[] = [];
+    await a.routeWebSocket("**/ws/station/*", (socket) => {
+      socket.onMessage((data) => {
+        const message = JSON.parse(String(data)) as ClientMsg;
+        asked.push(message.type);
+        if (message.type === "target.watch")
+          socket.send(JSON.stringify({ type: "target.state", on: message.on, ...PLUGGED }));
+      });
+      for (const message of [
+        {
+          type: "hello",
+          protocol: "paperboat/0",
+          engine: "scratchpad",
+          station: { visible: false },
+          run: { duration: 10 },
+        },
+        { type: "catalog", blocks: [], objects: [], connectors: {}, targets: [UNO] },
+        { type: "scene", entities: [] },
+        { type: "graph.load", graph: { nodes: [], edges: [] } },
+        { type: "variables.load", variables: [] },
+      ])
+        socket.send(JSON.stringify(message));
+    });
+    await a.goto(`http://127.0.0.1:${web}/`);
+    await a.waitForFunction(() => document.title.includes("scratchpad"));
+    await a.locator(".menubar .menu-title").filter({ hasText: /^Run$/ }).click();
+    await a.locator(".menu .menu-item").filter({ hasText: "Run settings" }).click();
+    await a.locator('.run-settings button.select[aria-label="Runs on"]').click();
+    await a.locator(".select-menu .menu-item").filter({ hasText: UNO.name }).click();
+    await a.locator(".select-menu").waitFor({ state: "detached" });
+    await a.keyboard.press("Escape");
+    await a.locator(".run-settings").waitFor({ state: "detached" });
+
+    await controls(a);
+    await says(a).getByText("Ready").waitFor();
+    for (const name of ["Run", "Upload"]) {
+      assert.ok(await key(a, name).isDisabled(), name);
+      assert.equal(
+        await key(a, name).getAttribute("title"),
+        "The board is plugged into the host's computer: only the host can run a flow on it.",
+      );
+    }
+    assert.deepEqual(
+      asked.filter((type) => /^(target\.(run|upload|end|set))$/.test(type)),
+      [],
+    );
+    await context.close();
+  } finally {
+    await chrome?.close();
+    await stopAll(kids);
+    removeTemp(tmp);
+  }
+});

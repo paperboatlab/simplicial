@@ -2,8 +2,9 @@
 // full height. At rest, the run as its key visual (runNotch.ts `peekOf`): a glyph or a ring, a grabber that fills, the
 // time. Open (hover, focus or its key, Ctrl . or Run › Run controls, or a run's start): Run or Stop, the replay's play key, the run's
 // one line (progress while it runs, the replay's timeline after: ReplayBar.tsx), the speed, the fidelity (it opens Run
-// settings) and ⋯ (the next run's length and ∞, loop, Run settings…). It never covers the Flow's canvas tools; the
-// minimap steps aside when there is no room.
+// settings) and ⋯ (the next run's length and ∞, loop, Run settings…). On a board the replay, the time and the speed
+// give way to the board's well (TargetWell.tsx). It never covers the Flow's canvas tools; the minimap steps aside when
+// there is no room.
 import { useEffect, useRef, useState, type Ref } from "react";
 import {
   describe,
@@ -29,6 +30,7 @@ import { LENGTH_ASKED } from "./runLength.ts";
 import { RunLengthField } from "./RunLengthField.tsx";
 import { aheadOf, failureShown, fidelity, ownerOf, peekOf, stopsIn } from "./runNotch.ts";
 import { changed } from "./runSettings.ts";
+import { TargetWell, type TargetControls } from "./TargetWell.tsx";
 import { HELP } from "./docs.ts";
 
 // Lookout's drawers folded to their slim bars in the bay (by hand, or for want of room: the kit's usePanelFit) reach
@@ -146,21 +148,27 @@ export type RunNotchProps = Next & {
   saveResults?: { why: string; run: () => void };
   /** For Run › Run controls (Ctrl ., the page's registry): opens it with focus in, or closes it. */
   handle?: Ref<NotchHandle>;
+  /** The flow is for a board: `running` is then a program on its way there too. */
+  target?: TargetControls;
 };
 
 export function RunNotch(p: RunNotchProps) {
   const duration = Number(p.value.duration ?? p.defaults.duration ?? 0);
-  const timeline = !p.running && !!p.span && p.span[1] > p.span[0];
+  const { target } = p;
+  // a board's run is watched as it goes: there is no replay of it in the controls
+  const timeline = !target && !p.running && !!p.span && p.span[1] > p.span[0];
   const playing = !!p.replay?.playing;
   // the run's own length: another person's isn't this window's next one
   const length = p.run?.duration ?? duration;
   const [from, to] = p.replay ? [p.replay.from, p.replay.to] : timeline ? p.span! : [0, p.running ? length : duration];
+  // (a program on its way to a board is no run yet: there may be none, and the last one's time is not its own)
+  const at = target && p.run?.status !== "running" ? null : p.run;
   const time = timeline
     ? (p.replay?.time ?? to)
     : p.running
       ? length > 0
-        ? p.run!.progress * length
-        : (p.run?.simTime ?? 0)
+        ? (at?.progress ?? 0) * length
+        : (at?.simTime ?? 0)
       : 0;
   const digits = timeline ? digitsOf(from, to) : 1;
   // a run whose starter is gone counts down: the clock is read again as the seconds pass
@@ -176,7 +184,8 @@ export function RunNotch(p: RunNotchProps) {
   const owner = ownerOf(p.run, p.person);
   const ahead = aheadOf(p.run, p.person);
   const left = stopsIn(p.run, now);
-  const theirs = p.running && someoneElses(p.run, p.person) ? p.run!.by! : undefined;
+  // (a program on its way to a board is no run yet: the last one says nothing of whose it is)
+  const theirs = p.running && p.run?.status === "running" && someoneElses(p.run, p.person) ? p.run.by! : undefined;
   // a run this window didn't start never opens its notch
   const opens = useRef(p.run?.by ? undefined : p.run?.id);
   if (!p.run?.by) opens.current = p.run?.id;
@@ -278,7 +287,12 @@ export function RunNotch(p: RunNotchProps) {
               icon="play"
               aria-label="Run"
               disabled={!!p.whyNot}
-              title={p.whyNot || `Run (${describe("Ctrl R")})`}
+              title={
+                p.whyNot ||
+                (target
+                  ? `Sends the flow to the ${target.def.short}, plots what it measures and takes new values (${describe("Ctrl R")})`
+                  : `Run (${describe("Ctrl R")})`)
+              }
               onClick={p.onRun}
             >
               <span className="run-word">Run</span>
@@ -294,8 +308,10 @@ export function RunNotch(p: RunNotchProps) {
             />
           )}
           {/* Pause and Step for a run in progress go here once paperboat/0 has run.pause and run.step (simplicial#204) */}
-          <NotchSep />
-          {failure ? (
+          {!target && <NotchSep />}
+          {target ? (
+            <TargetWell {...target} time={time} />
+          ) : failure ? (
             <>
               {owner && <PersonDisc small {...owner} />}
               <NotchError title={p.failed}>{p.failed ?? "failed"}</NotchError>
@@ -328,8 +344,9 @@ export function RunNotch(p: RunNotchProps) {
               </NotchRider>
             </>
           )}
-          <span className="run-speed">{speed}</span>
-          <NotchSep className="before-fidelity" />
+          {!target && <span className="run-speed">{speed}</span>}
+          {/* the well stands on its own: no rule between it and the fidelity */}
+          {!target && <NotchSep className="before-fidelity" />}
           {p.waits && (
             <NotchChip className="run-waits" title={`Start station: ${p.waits}`} onClick={p.onStart}>
               {p.waits}
