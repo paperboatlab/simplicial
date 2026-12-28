@@ -116,7 +116,7 @@ struct Parts {
   std::vector<std::pair<std::string, std::string>> settings;  // VALUES[i]: (node, setting)
   std::vector<std::string> value_names;
   std::size_t states = 0;
-  bool reads_seconds = false, reads_sample = false;
+  bool reads_seconds = false, reads_time = false, reads_sample = false;
 };
 
 // A run's graph, with each output's name and what feeds each input.
@@ -230,6 +230,11 @@ class BlockCode final : public toolkit::Code {
   std::string step_time() override {
     parts_.reads_seconds = true;
     return "seconds";
+  }
+  std::string time() override {
+    if (!integrates_) return step_time();  // nothing is asked between two steps
+    parts_.reads_time = true;
+    return "time";
   }
   std::string sampling() override {
     if (!integrates_) return {};
@@ -389,7 +394,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   std::string steps;
   if (states > 0) {
     // the solver asks this at its points: x for what is integrated there, dx for how fast it moves
-    steps += "static void blocks(" + seconds + ", float* x, float* dx, " +
+    steps += "static void blocks(" + seconds + (parts.reads_time ? ", float time" : "") + ", float* x, float* dx, " +
              (parts.reads_sample ? "bool sample" : "bool") + ") {\n" + joined(parts.lines) + joined(parts.after) +
              "}\n\n";
     const auto parts_of_step = settings.solver_options.sub_steps;

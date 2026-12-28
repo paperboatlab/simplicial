@@ -58,6 +58,8 @@ class Code {
 
   // The time at the step's start: what a jump reads, which holds through the step.
   virtual std::string step_time() = 0;
+  // The time where the solver asks, between two steps too: what a wave reads.
+  virtual std::string time() = 0;
   // The flag that is true once a step and false where the solver asks in between, for a block that samples: it moves
   // on only then. Empty in a program that integrates nothing, where every line runs once a step.
   virtual std::string sampling() = 0;

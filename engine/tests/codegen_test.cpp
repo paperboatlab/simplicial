@@ -71,6 +71,13 @@ const std::map<std::string, std::vector<json>> kVariants = {
     {"and", {{{"inputs", 3}}, {{"inputs", 1}}}},
     {"or", {{{"inputs", 3}}}},
     {"variable", {{{"name", "on"}}}},
+    {"sine", {{{"amplitude", 2}, {"frequency", 3}, {"phase", 0.5}, {"offset", -0.2}}}},
+    {"ramp", {{{"start", 0.35}, {"slope", -2}}}},
+    // its edges, and a Pulse's, on steps: one between two steps comes a step later on a board
+    {"square", {{{"amplitude", 0.7}, {"frequency", 2.5}}, {{"frequency", 25}}}},
+    {"pulse", {{{"amplitude", 3}, {"period", 0.4}, {"width", 30}, {"delay", 0.1}}, {{"period", 0.04}}}},
+    {"ease", {{{"shape", "in"}}, {{"shape", "out"}}, {{"shape", "linear"}}}},
+    {"function", {{{"f", "sin(2 * pi * t) + 0.5 * t"}}, {{"f", "a * cos(b) + max(t, 1)"}}}},
 };
 
 // What a block type needs to be made at all: in every variant, under the variant's own settings.
@@ -98,11 +105,12 @@ using Rows = std::vector<std::vector<double>>;
 // whole unless `crossings`: it would end one where a Saturation crosses a limit inside a loop, which no board can, and
 // that difference is tried on its own below. A block with a limit or a switching point is compared like every other.
 Rows simulate(const json& graph, const core::RunSettings& settings, const core::Program& program, const json& variables,
-              bool crossings = false) {
+              bool crossings = false, const tk::Catalog* own = nullptr) {
   std::map<std::string, std::vector<double>> shown;
   std::string errors;
   auto spec = station();
   spec.run = settings;
+  if (own) spec.catalog = own;
   const std::stop_source stop;
   core::Run run(
       "r", spec, settings,
@@ -284,6 +292,8 @@ TEST_CASE("A program reads as the flow does: its values, then a line for each bl
 const float DT = 0.01f;  // s, one step
 
 // values you can change while it runs
+static float target_at = 0.2f;
+static float target_value = 1.0f;
 static float knob = 0.5f;
 static float controller_kp = 2.0f;
 static float controller_ki = 5.0f;
@@ -293,13 +303,13 @@ static float volts_k = 1.5f;
 static simplicial::Pid controller_state(0.0f, -3.0f, 3.0f, simplicial::CLAMP, 1.0f);
 static float state[3];  // what the solver integrates
 
-static float* const VALUES[] = {&knob, &controller_kp, &controller_ki, &controller_kd, &volts_k};
+static float* const VALUES[] = {&target_at, &target_value, &knob, &controller_kp, &controller_ki, &controller_kd, &volts_k};
 static float SIGNALS[3];  // 0: motor, 1: controller, 2: volts
 const uint32_t PROGRAM = )" + program.sketch.substr(program.sketch.find("0x"), 12) +
                               R"(;
 
 static void blocks(float seconds, float* x, float* dx, bool sample) {
-  const float target = seconds >= 0.2f ? 1.0f : 0.0f;
+  const float target = simplicial::past(seconds) >= target_at ? target_value : 0.0f;
   const float motor = 2.0f * x[0];
   const float wanted = target + knob;
   const float error = wanted - motor;
@@ -318,7 +328,7 @@ void step(float seconds) {
 }
 
 void setup() {
-  computer.begin(PROGRAM, VALUES, 5, SIGNALS, 3);
+  computer.begin(PROGRAM, VALUES, 7, SIGNALS, 3);
   timer.every(DT);
 }
 
@@ -326,9 +336,13 @@ void loop() {
   if (timer.due()) step(timer.seconds());
 }
 )");
-  CHECK(program.values ==
-        std::vector<std::pair<std::string, std::string>>{
-            {"knob", "value"}, {"controller", "kp"}, {"controller", "ki"}, {"controller", "kd"}, {"volts", "k"}});
+  CHECK(program.values == std::vector<std::pair<std::string, std::string>>{{"target", "at"},
+                                                                           {"target", "value"},
+                                                                           {"knob", "value"},
+                                                                           {"controller", "kp"},
+                                                                           {"controller", "ki"},
+                                                                           {"controller", "kd"},
+                                                                           {"volts", "k"}});
 }
 
 TEST_CASE("A value a computer changes is the value of that block's setting") {
@@ -357,13 +371,13 @@ TEST_CASE("Each block with code gives in a program what it gives in the simulati
       core::StationObjects objects;
       const auto ports = core::prepare_graph(flow({node("it", type, params)}, json::array()), catalog(), objects);
       const auto& it = ports.nodes.at("it");
-      // an input named as a setting takes its place when wired: tried both ways, so the setting is a value too
+      // an input named as a setting takes its place when wired, and a `t` the run's time: tried both ways
       const auto setting = [&](const tk::PortDef& port) {
-        return std::ranges::find(it.def.params, port.id, &tk::ParamDef::id) != it.def.params.end();
+        return port.id == "t" || std::ranges::find(it.def.params, port.id, &tk::ParamDef::id) != it.def.params.end();
       };
       for (const bool wired : {true, false}) {
         if (!wired && std::ranges::none_of(it.def.inputs, setting)) continue;
-        INFO(type << " " << params.dump() << (wired ? "" : ", its settings not wired"));
+        INFO(type << " " << params.dump() << (wired ? "" : ", its settings and t not wired"));
         tried.insert(type);
         // something to feed each input with: a jump, a rise the solver integrates, a constant
         json graph = flow({node("jump", "step", {{"at", 0.5}, {"value", -0.7}}), node("go", "step", {{"at", 0.2}}),
@@ -404,6 +418,7 @@ TEST_CASE("Each block with code gives in a program what it gives in the simulati
         "atan2",         "hypot",     "compare",    "in_range",   "and",        "or",         "not",
         "xor",           "if",        "to_boolean", "variable"})
     CHECK(tried.contains(type));
+  for (const char* type : {"sine", "ramp", "square", "pulse", "clock", "function", "ease"}) CHECK(tried.contains(type));
   for (const auto& [type, _] : kVariants) CHECK(tried.contains(type));
 }
 
@@ -500,6 +515,52 @@ TEST_CASE("A Variable's value is one of the program, which a computer changes by
   refused("word", "the variable \"word\" is no number, which a program can't yet");
 }
 
+// Waves into a loop: each solver asks them at its own points, and a jump holds from the step it falls on.
+TEST_CASE("Waves are read where the solver asks, and a jump holds through its step") {
+  json graph =
+      flow({node("wave", "sine", {{"frequency", 3}}), node("blink", "square", {{"frequency", 2.5}}),
+            node("tick", "pulse", {{"period", 0.3}, {"delay", 0.1}, {"width", 40}}),
+            node("up", "ramp", {{"start", 0.5}}), node("own", "function", {{"f", "cos(5 * t)"}}), node("now", "clock"),
+            node("late", "step", {{"at", 0.7}}), node("shape", "ease"), node("in", "sum", {{"signs", "+++++++-"}}),
+            node("slow", "gain", {{"k", 0.5}}), node("motor", "transfer_fn", {{"num", "2"}, {"den", "0.2 1"}})},
+           {wire("wave.y", "in.a"), wire("blink.y", "in.b"), wire("tick.y", "in.c"), wire("up.y", "in.d"),
+            wire("own.y", "in.e"), wire("now.t", "slow.u"), wire("slow.y", "shape.t"), wire("shape.y", "in.f"),
+            wire("late.y", "in.g"), wire("motor.y", "in.h"), wire("in.y", "motor.u")});
+  watch(graph, {"motor.y", "in.y", "blink.y", "tick.y", "late.y", "shape.y"});
+  for (const json& settings : {json{{"solver", "euler"}}, json{{"solver", "rk2"}}, json{{"solver", "rk4"}},
+                               json{{"solver", "rk4"}, {"sub_steps", 3}}, json{{"solver", "rk4"}, {"dt", 0.002}}}) {
+    INFO(settings.dump());
+    const auto program = compare(graph, settings);
+    CHECK(program.sketch.find("static void blocks(float seconds, float time, float* x") != std::string::npos);
+  }
+}
+
+// A station's own blocks on signal/generator: what jumps reads a time a rounding past the step, so that the jump is
+// taken where the run takes it however it is written; what also moves between its jumps is refused.
+TEST_CASE("A station's own wave is read past its jump, or refused when it also moves between jumps") {
+  const auto own = tk::load_descriptor(
+      "domain = \"f\"\nimport = [\"base\", \"math\", \"signal\", \"continuous\", \"board\"]\n"
+      "[[blocks]]\nuse = \"signal/generator\"\ntype = \"after\"\nparams = { at = 1 }\n"
+      "config = { f = \"t > at ? 1 : 0\", break_at = \"at\" }\n"
+      "[[blocks]]\nuse = \"signal/generator\"\ntype = \"rises\"\nparams = { at = 1 }\n"
+      "config = { f = \"t >= at ? t : 0\", break_at = \"at\" }\n",
+      tk::builtins());
+  auto spec = station();
+  spec.catalog = &own;
+  json graph = flow({node("on", "after", {{"at", 0.5}}), node("tank", "transfer_fn", {{"den", "0.1 1"}})},
+                    {wire("on.y", "tank.u")});
+  watch(graph, {"on.y", "tank.y"});
+  const auto program = core::write_program(spec, graph, spec.run);
+  same(simulate(graph, spec.run, program, nullptr, false, &own), build_and_run(program, 200), program, spec.run.dt);
+
+  try {
+    core::write_program(spec, flow({node("up", "rises")}, {}), spec.run);
+    FAIL("written");
+  } catch (const core::ProgramError& err) {
+    CHECK(std::string(err.what()) == "up: jumps and moves between its jumps, which a program can't yet");
+  }
+}
+
 TEST_CASE("A block commented out is not in the program, and one bypassed passes its input on") {
   json graph =
       flow({node("go", "step", {{"at", 0.3}}), node("off", "gain", {{"k", 3}}), node("over", "gain", {{"k", 7}}),
@@ -592,8 +653,6 @@ TEST_CASE("A flow that can't be a program is refused, by the block's name, befor
   CHECK(refusal(flow({go, node("late", "delay")}, {wire("go.y", "late.in")})) == "late: Delay can't run on a board");
   CHECK(refusal(flow({node("note", "constant", {{"form", "text"}})}, {})) ==
         "note: gives what is no number, which a program can't yet");
-  CHECK(refusal(flow({node("wave", "sine")}, {})) ==
-        "wave: reads the time between two steps, which a program can't yet");
   CHECK(refusal(flow({node("many", "constant", {{"form", "matrix"}, {"value", "1; 2"}}), node("twice", "gain")},
                      {wire("many.y", "twice.u")})) != "");
   CHECK(refusal(flow({go, node("sampled", "transfer_fn", {{"domain", "z"}})}, {wire("go.y", "sampled.u")})) ==
