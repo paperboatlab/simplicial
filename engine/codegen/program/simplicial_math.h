@@ -48,10 +48,12 @@ class Held {
 
 enum Windup { NO_WINDUP, CLAMP, BACK_CALC };
 
-// The PID block. n: the derivative filter's bandwidth (0: none). lo < hi: the output's limits.
+// The PID block. n: the derivative filter's bandwidth (0: none). *lo < *hi: the output's limits; kt: back_calc's, else
+// nullptr. The limits and kt are read where they stand, as a computer may change them between two steps.
 class Pid {
  public:
-  Pid(float n, float lo, float hi, Windup windup, float kt) : n_(n), lo_(lo), hi_(hi), kt_(kt), windup_(windup) {}
+  Pid(float n, const float* lo, const float* hi, Windup windup, const float* kt)
+      : n_(n), lo_(lo), hi_(hi), kt_(kt), windup_(windup) {}
 
   // Integrated by the solver: x[0] is the integral of ki e, x[1] the derivative filter's state.
   float out(float e, float* x, float kp, float kd) {
@@ -89,15 +91,16 @@ class Pid {
   float raw(float e, const float* x, float kp, float kd) const {
     return kp * e + x[0] + (n_ > 0.0f ? kd * n_ * (e - x[1]) : 0.0f);
   }
-  float limited(float u) const { return lo_ >= hi_ ? u : u < lo_ ? lo_ : hi_ < u ? hi_ : u; }
+  float limited(float u) const { return *lo_ >= *hi_ ? u : u < *lo_ ? *lo_ : *hi_ < u ? *hi_ : u; }
   // ki e, less what the anti-windup takes while the limits hold u at other than wanted.
   float rate(float ki_e, float wanted, float u) const {
     if (u == wanted) return ki_e;
     if (windup_ == CLAMP && (wanted - u) * ki_e > 0.0f) return 0.0f;  // e drives it further in
-    return windup_ == BACK_CALC ? ki_e + kt_ * (u - wanted) : ki_e;
+    return windup_ == BACK_CALC ? ki_e + *kt_ * (u - wanted) : ki_e;
   }
 
-  float n_, lo_, hi_, kt_;
+  float n_;
+  const float *lo_, *hi_, *kt_;
   Windup windup_;
   bool started_ = false;
   float i_ = 0.0f, d_ = 0.0f, previous_ = 0.0f, u_ = 0.0f;
