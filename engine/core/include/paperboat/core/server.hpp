@@ -53,6 +53,9 @@ class Session {
   /** Before it, once for every session: a shared station asks Paperboat again what its people may be told of
    *  (guest_list.hpp). It waits for the answer. */
   static void packages_changed();
+  /** A toolkit the station of `info` takes was installed or updated (`change`: toolkits.status's `changed`): it starts
+   *  again by itself, at once ("now") or when no run of it goes ("after-runs"). "": it doesn't. */
+  static std::string restart_for(const PageInfo& info, const json& change);
   /** The engine said something of itself (paperboat#663; `event` is engine_event's, as paperboatd sent it): the page
    *  says it once, in its toasts. */
   void engine_event(const json& event);

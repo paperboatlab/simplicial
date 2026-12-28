@@ -1213,7 +1213,7 @@ export type ServerMsg =
   | {
     type: "toolkits.status";
     toolkits: ToolkitStatus[];
-    /** What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart. Absent: an install or removal this station ran. */
+    /** What a package change made anywhere did to the toolkits (paperboat#258: paperboatd's packages.changed, whoever ran it): sent with the statuses after it, so the page can offer a station restart or say that the station starts again by itself. Absent: an install or removal this station ran and doesn't start again for. */
     changed?: {
       /** The toolkits, and the packages' subsystems, installed or updated, each at its new version. */
       added: ToolkitChange[];
@@ -1227,6 +1227,8 @@ export type ServerMsg =
       } | null;
       /** Where the change was made: launcher, terminal, an app's name. */
       from: string;
+      /** The station takes a toolkit this installed or updated and starts again by itself: at once, or when no run of it goes. Absent: it doesn't. */
+      restart?: "now" | "after-runs";
     };
   }
   | {

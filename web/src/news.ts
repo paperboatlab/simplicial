@@ -65,14 +65,20 @@ function toolkitNews(c: Change, now: Seen, restarts: boolean): News {
   const missing = (now.toolkits ?? [])
     .filter((t) => t.required && c.removed.some((r) => r.name === t.name) && !c.added.some((a) => a.name === t.name))
     .map((t) => t.name);
-  const detail = missing.length
-    ? `${station} needs ${missing.join(", ")} to start again; it keeps the blocks it loaded until then`
-    : uses
-      ? `${station} runs the old blocks until ${restarts ? "it restarts" : "the host restarts it"}`
-      : c.added.length
-        ? "a station that uses it loads it when it starts"
-        : "a station that used it needs it again to start";
-  const offer = restarts && uses && !missing.length;
+  // the station takes it and starts again by itself (the engine's restart_for)
+  const itself = c.restart
+    ? `${station} starts again ${c.restart === "after-runs" ? "when the run ends, to load it" : "to load it"}`
+    : "";
+  const detail = itself
+    ? itself
+    : missing.length
+      ? `${station} needs ${missing.join(", ")} to start again; it keeps the blocks it loaded until then`
+      : uses
+        ? `${station} runs the old blocks until ${restarts ? "it restarts" : "the host restarts it"}`
+        : c.added.length
+          ? "a station that uses it loads it when it starts"
+          : "a station that used it needs it again to start";
+  const offer = !itself && restarts && uses && !missing.length;
   const said = { what: detail, from: fromWords(c.from) };
   const t =
     names.length > 1
@@ -82,7 +88,7 @@ function toolkitNews(c: Change, now: Seen, restarts: boolean): News {
         : updated
           ? toast("simplicial.msg.toolkit-updated", { name: one.name, version: v || " a new version", ...said })
           : toast("simplicial.msg.toolkit-installed", { name: one.name, version: v, ...said });
-  return { about: "toolkit", ...t, state: uses ? "warning" : "done", ...(offer ? { restart: true } : {}) };
+  return { about: "toolkit", ...t, state: uses && !itself ? "warning" : "done", ...(offer ? { restart: true } : {}) };
 }
 
 /** The subsystems of a package installed, updated or removed, but for those whose package brought a toolkit too

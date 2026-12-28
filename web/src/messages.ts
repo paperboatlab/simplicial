@@ -146,7 +146,7 @@ export const MESSAGES = msg([
       from: "where the change started",
     },
     meaning: "Toolkits were installed, updated or removed (from the Launcher, the terminal or another app).",
-    fix: "Restart the station when it offers, to load the new blocks.",
+    fix: "Nothing where the notice says the station starts again; else restart it when it offers.",
   },
   {
     id: "simplicial.msg.toolkit-installed",
@@ -160,8 +160,8 @@ export const MESSAGES = msg([
       what: "what it means for the station",
       from: "where the change started",
     },
-    meaning: "A toolkit was installed; a station that uses it loads it when it starts.",
-    fix: "Restart the station when it offers.",
+    meaning: "A toolkit was installed; a station that takes it starts again by itself, once no run goes, and loads it.",
+    fix: "Nothing where the notice says the station starts again; else restart it when it offers.",
   },
   {
     id: "simplicial.msg.toolkit-updated",
@@ -175,8 +175,9 @@ export const MESSAGES = msg([
       what: "what it means for the station",
       from: "where the change started",
     },
-    meaning: "A toolkit was updated; a running station keeps the blocks it loaded until it restarts.",
-    fix: "Restart the station when it offers.",
+    meaning:
+      "A toolkit was updated; a station keeps the blocks it loaded until it starts again, which it does by itself once no run goes.",
+    fix: "Nothing where the notice says the station starts again; else restart it when it offers.",
   },
   {
     id: "simplicial.msg.toolkit-removed",

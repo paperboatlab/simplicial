@@ -2225,6 +2225,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     blocks: state.blocks,
     ready: state.connection === "open" && !lock,
     restartWhy,
+    away: state.connection !== "open",
     restart: restartStation,
     place: addBlock,
   });
@@ -2256,6 +2257,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     toolkits: state.toolkits,
     every: !!state.workspace, // only the scratchpad has it
     guest: GUEST,
+    due: state.restartDue ? (running ? "after-runs" : "now") : undefined,
   });
   /** A variable, from a param bound to it or from Ctrl K: the Variables card open, its row in view and picked. */
   const [ledTo, setLedTo] = useState<{ name: string } | null>(null);
