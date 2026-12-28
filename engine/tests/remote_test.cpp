@@ -1,5 +1,5 @@
 // Julia and Python stations out of process (remote.cpp): a runtime's definitions read into the
-// engine's, and, where paperboatd is installed, each test station run headless through it.
+// engine's, and, where PAPERBOATD names a paperboatd, each test station run headless through it.
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -192,20 +192,14 @@ bool receive_remote_frame(int fd, json& message, std::chrono::milliseconds timeo
   return !message.is_discarded();
 }
 
-fs::path found() {
-  if (const char* d = std::getenv("PAPERBOATD"); d && *d) return d;
-  for (const char* dir : {"/usr/bin", "/usr/local/bin"})
-    if (fs::is_regular_file(fs::path(dir) / "paperboatd")) return fs::path(dir) / "paperboatd";
-  return {};
-}
-
-// paperboatd, and the podman it starts runtimes in, of a sandbox's own, never the user's: refused outside one
-// (scripts/test.sh runs in one: scripts/sandbox.sh --)
+// The paperboatd PAPERBOATD names, never one installed on this computer; empty without it. It and the podman it starts
+// runtimes in are a sandbox's own, never the user's: refused outside one (scripts/test.sh runs in one: scripts/sandbox.sh --)
 fs::path daemon() {
-  fs::path d = found();
-  if (!d.empty() && std::system("'" SIMPLICIAL_SANDBOX "' --check") != 0)
-    FAIL("paperboatd is here but this is not a sandbox: run scripts/test.sh");
-  return d;
+  const char* named = std::getenv("PAPERBOATD");
+  if (!named || !*named) return {};
+  if (std::system("'" SIMPLICIAL_SANDBOX "' --check") != 0)
+    FAIL("PAPERBOATD is set but this is not a sandbox: run scripts/test.sh");
+  return named;
 }
 
 // <build>/tests/paperboat_tests -> <build>/tools/simplicial-engine
@@ -217,11 +211,11 @@ fs::path fixtures() { return fs::path(__FILE__).parent_path() / "remote-stations
 
 }  // namespace
 
-// Needs paperboatd and a runtime it can start (podman, docker or the language on PATH): skipped
-// without the daemon (CI has none). A daemon of its own, in a short folder (a socket's path has a limit).
+// Needs PAPERBOATD and a runtime it can start (podman, docker or the language on PATH): skipped
+// without PAPERBOATD (CI's ctest sets none). A daemon of its own, in a short folder (a socket's path has a limit).
 TEST_CASE("a Julia and a Python station run out of process and leave no runtime behind", "[remote]") {
   const fs::path paperboatd = daemon();
-  if (paperboatd.empty()) SKIP("no paperboatd: install Paperboat or set PAPERBOATD");
+  if (paperboatd.empty()) SKIP("no PAPERBOATD: set it to a paperboatd (an installed one is not taken)");
   const fs::path home = fs::path("/tmp") / ("pbrt-" + std::to_string(getpid()));
   fs::remove_all(home);
   fs::create_directories(home / "run");
@@ -350,7 +344,7 @@ std::map<std::string, std::string> snapshot(const fs::path& dir) {
 // was (git status clean). Its copy, the user's, is written as before. Needs paperboatd (PAPERBOATD) and python3.
 TEST_CASE("an example's station can't write into the example, even natively by absolute path", "[remote]") {
   const fs::path paperboatd = daemon();
-  if (paperboatd.empty()) SKIP("no paperboatd: install Paperboat or set PAPERBOATD");
+  if (paperboatd.empty()) SKIP("no PAPERBOATD: set it to a paperboatd (an installed one is not taken)");
   if (daemon_version(paperboatd) < std::vector<int>{0, 2, 0, 9})
     SKIP(paperboatd.string() << " is older than 0.2.0-beta.9: no read-only leases");
   if (!core::ProcessRunner::run_sync({"python3", "--version"}).ok()) SKIP("no python3 for the native backend");
