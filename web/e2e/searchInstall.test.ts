@@ -24,6 +24,7 @@ import {
   makeHubs,
 } from "./harness.ts";
 import { skipScratch, TOOLKITS } from "./solverStation.ts";
+import { shortcut } from "./shortcuts.ts";
 
 const row = (id: string, more: object = {}) => ({
   id,
@@ -302,7 +303,7 @@ for (const access of ["edit", "look"] as const)
       await page.waitForFunction(() => document.title.includes("scratchpad"));
       await page.locator(".menubar").waitFor();
       await listed;
-      await page.keyboard.press("Control+k");
+      await page.keyboard.press(shortcut("k"));
       for (const word of ["kalman", "control", "articula", "thesis", "install"]) {
         await page.locator(".search input").fill(word);
         await page.waitForTimeout(100);
