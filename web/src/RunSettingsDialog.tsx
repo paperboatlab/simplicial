@@ -20,7 +20,7 @@ import {
 import { HELP } from "./docs.ts";
 import { LENGTH_ASKED } from "./runLength.ts";
 import { RunLengthField } from "./RunLengthField.tsx";
-import { seconds, stepRefusal, targetOf, type TargetState } from "./target.ts";
+import { stepRefusal, stepSays, targetOf, type TargetState } from "./target.ts";
 import { CodeSection, TargetSection } from "./TargetSettings.tsx";
 
 /** A run's pacing, times real time: 0 is as fast as it can (the default: then replay it on the timeline), 1 real time. */
@@ -170,9 +170,7 @@ export function RunSettingsDialog({
                 </span>
               ) : (
                 hint(
-                  board
-                    ? `One step every ${seconds(dt)} on the ${short}${state?.step_us === undefined ? "" : `. This flow needs about ${seconds(state.step_us / 1e6)} of it`}`
-                    : "How often blocks run and monitors sample",
+                  board ? stepSays(board, dt, state) : "How often blocks run and monitors sample",
                   value.dt,
                   defaults.dt ?? ENGINE.dt,
                   " s",
