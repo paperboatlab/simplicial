@@ -30,15 +30,15 @@ using Catch::Matchers::ContainsSubstring;
 
 namespace {
 
-const std::string kUno = R"(
-name = "Arduino Uno R3"
-short = "Uno R3"
-usb = ["2341:0043", "2A03:0043"]
+const std::string kRover = R"(
+name = "Rover Mk2"
+short = "Mk2"
+usb = ["1209:0001", "1209:000A"]
 flash = 32256
 mhz = 16
 ram = 2048
 signals = 28
-tools = ["avr-gcc", "avrdude"]
+tools = ["rover-gcc", "rover-send"]
 
 [step]
 min = 0.001
@@ -67,17 +67,17 @@ folder = "lib"
 main = "simplicial_main.cpp"
 
 [commands]
-compile = ["{avr-gcc}/bin/avr-g++", "-I{library}", "-c", "{source}", "-o", "{object}"]
-archive = ["{avr-gcc}/bin/avr-gcc-ar", "rcs", "{archive}", "{objects}"]
-link = ["{avr-gcc}/bin/avr-g++", "{objects}", "{archive}", "-o", "{elf}"]
-image = ["{avr-gcc}/bin/avr-objcopy", "-O", "ihex", "{elf}", "{image}"]
-size = ["{avr-gcc}/bin/avr-size", "{elf}"]
-send = ["{avrdude}/bin/avrdude", "-P", "{port}", "-U", "flash:w:{image}:i"]
+compile = ["{rover-gcc}/bin/rover-g++", "-I{library}", "-c", "{source}", "-o", "{object}"]
+archive = ["{rover-gcc}/bin/rover-gcc-ar", "rcs", "{archive}", "{objects}"]
+link = ["{rover-gcc}/bin/rover-g++", "{objects}", "{archive}", "-o", "{elf}"]
+image = ["{rover-gcc}/bin/rover-objcopy", "-O", "ihex", "{elf}", "{image}"]
+size = ["{rover-gcc}/bin/rover-size", "{elf}"]
+send = ["{rover-send}/bin/rover-send", "-P", "{port}", "-U", "flash:w:{image}:i"]
 )";
 
-// kUno with its first `from` said as `to`.
-std::string uno_with(const std::string& from, const std::string& to) {
-  std::string text = kUno;
+// kRover with its first `from` said as `to`.
+std::string mk2_with(const std::string& from, const std::string& to) {
+  std::string text = kRover;
   const auto at = text.find(from);
   REQUIRE(at != std::string::npos);
   return text.replace(at, from.size(), to);
@@ -104,126 +104,126 @@ struct Folder {
 }  // namespace
 
 TEST_CASE("a target file says what a board is and how its programs are built") {
-  const tk::Target uno = tk::read_target(kUno, "arduino", "uno", "/packages/arduino");
-  CHECK(uno.id == "arduino/uno");
-  CHECK(uno.usb == std::vector<std::string>{"2341:0043", "2a03:0043"});  // in small letters
-  CHECK(uno.signals == 28);
-  CHECK(uno.tools == std::vector<std::string>{"avr-gcc", "avrdude"});
-  CHECK(uno.library.folder == "lib");
-  CHECK(uno.commands.send.front() == "{avrdude}/bin/avrdude");
-  CHECK(uno.dir == "/packages/arduino");
+  const tk::Target mk2 = tk::read_target(kRover, "rover", "mk2", "/packages/rover");
+  CHECK(mk2.id == "rover/mk2");
+  CHECK(mk2.usb == std::vector<std::string>{"1209:0001", "1209:000a"});  // in small letters
+  CHECK(mk2.signals == 28);
+  CHECK(mk2.tools == std::vector<std::string>{"rover-gcc", "rover-send"});
+  CHECK(mk2.library.folder == "lib");
+  CHECK(mk2.commands.send.front() == "{rover-send}/bin/rover-send");
+  CHECK(mk2.dir == "/packages/rover");
 
   const json told = json::parse(R"({
-    "id": "arduino/uno", "name": "Arduino Uno R3", "short": "Uno R3", "usb": ["2341:0043", "2a03:0043"],
+    "id": "rover/mk2", "name": "Rover Mk2", "short": "Mk2", "usb": ["1209:0001", "1209:000a"],
     "flash": 32256, "ram": 2048, "mhz": 16, "signals": 28,
     "step": {"min": 0.001, "max": 60.0, "unit": 0.001, "run_max": 0.5},
     "pins": {"analog": ["A0"], "digital": ["2", "3"], "pwm": ["3"], "interrupt": ["2", "3"],
              "taken": [{"pins": ["3"], "why": "A Servo takes their timer", "of": "pwm", "by": "servo"},
                        {"pins": ["2"], "why": "Wired on the board"}]}})");
-  CHECK(tk::target_json(uno) == told);
+  CHECK(tk::target_json(mk2) == told);
 
   // without them: no run limit of its own, no clock rate to say, and no pins
-  std::string less = uno_with("run_max = 0.5", "");
+  std::string less = mk2_with("run_max = 0.5", "");
   less.erase(less.find("mhz = 16\n"), 9);
   const auto pins = less.find("[pins]");
   less.erase(pins, less.find("[library]") - pins);
-  const tk::Target bare = tk::read_target(less, "arduino", "uno");
+  const tk::Target bare = tk::read_target(less, "rover", "mk2");
   CHECK(bare.step.run_max == 60.0);
   CHECK_FALSE(tk::target_json(bare).contains("mhz"));
   CHECK(bare.pins.analog.empty());
 }
 
 TEST_CASE("a target file may give the line a written program says in its head") {
-  const std::string said = uno_with("mhz = 16", "mhz = 16\nnotice = \"For noncommercial use only.\"");
-  CHECK(tk::read_target(said, "arduino", "uno").notice == "For noncommercial use only.");
-  CHECK(tk::read_target(kUno, "arduino", "uno").notice.empty());
-  CHECK_THROWS_WITH(tk::read_target(uno_with("mhz = 16", "mhz = 16\nnotice = 3"), "arduino", "uno"),
+  const std::string said = mk2_with("mhz = 16", "mhz = 16\nnotice = \"For noncommercial use only.\"");
+  CHECK(tk::read_target(said, "rover", "mk2").notice == "For noncommercial use only.");
+  CHECK(tk::read_target(kRover, "rover", "mk2").notice.empty());
+  CHECK_THROWS_WITH(tk::read_target(mk2_with("mhz = 16", "mhz = 16\nnotice = 3"), "rover", "mk2"),
                     ContainsSubstring("notice must be a text"));
 }
 
 TEST_CASE("a target file may name a small and a fast way to build") {
-  std::string both = uno_with("[library]", "[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\n\n[library]");
+  std::string both = mk2_with("[library]", "[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\n\n[library]");
   const std::string flag = "\"-I{library}\"";
   both.replace(both.find(flag), flag.size(), flag + ", \"{optimize}\"");
-  const tk::Target uno = tk::read_target(both, "arduino", "uno");
-  CHECK(uno.optimize.small == "-Os");
-  CHECK(uno.optimize.fast == "-O3");
-  CHECK(tk::read_target(kUno, "arduino", "uno").optimize.small.empty());
+  const tk::Target mk2 = tk::read_target(both, "rover", "mk2");
+  CHECK(mk2.optimize.small == "-Os");
+  CHECK(mk2.optimize.fast == "-O3");
+  CHECK(tk::read_target(kRover, "rover", "mk2").optimize.small.empty());
 
   std::string within = both;
   within.replace(within.find("\"{optimize}\""), 12, "\"-f{optimize}\"");
-  CHECK_THROWS_WITH(tk::read_target(within, "arduino", "uno"), ContainsSubstring("{optimize} stands alone"));
+  CHECK_THROWS_WITH(tk::read_target(within, "rover", "mk2"), ContainsSubstring("{optimize} stands alone"));
 }
 
 TEST_CASE("a target file that says something else is refused") {
   const std::vector<std::pair<std::string, std::string>> cases = {
-      {uno_with("flash = 32256", "flash = 0"), "flash"},
-      {uno_with("mhz = 16", "mhz = 0"), "mhz must be a number above 0"},
-      {uno_with("signals = 28", "signals = 28\nwires = 3"), "unknown field \"wires\""},
-      {uno_with("\"2341:0043\"", "\"2341\""), "usb"},
-      {uno_with("unit = 0.001", "unit = -1"), "step.unit"},
-      {uno_with("max = 60.0", "max = 0.0001"), "step.max is below step.min"},
-      {uno_with("folder = \"lib\"", "folder = \"../lib\""), "library.folder"},
-      {uno_with("folder = \"lib\"", "folder = \"/usr/include\""), "library.folder"},
-      {uno_with("main = \"simplicial_main.cpp\"", "main = \"sub/main.cpp\""), "library.main"},
+      {mk2_with("flash = 32256", "flash = 0"), "flash"},
+      {mk2_with("mhz = 16", "mhz = 0"), "mhz must be a number above 0"},
+      {mk2_with("signals = 28", "signals = 28\nwires = 3"), "unknown field \"wires\""},
+      {mk2_with("\"1209:0001\"", "\"1209\""), "usb"},
+      {mk2_with("unit = 0.001", "unit = -1"), "step.unit"},
+      {mk2_with("max = 60.0", "max = 0.0001"), "step.max is below step.min"},
+      {mk2_with("folder = \"lib\"", "folder = \"../lib\""), "library.folder"},
+      {mk2_with("folder = \"lib\"", "folder = \"/usr/include\""), "library.folder"},
+      {mk2_with("main = \"simplicial_main.cpp\"", "main = \"sub/main.cpp\""), "library.main"},
       // a command is one of the package's tools, never a program of the computer's
-      {uno_with("\"{avr-gcc}/bin/avr-size\"", "\"/bin/sh\""), "commands.size"},
-      {uno_with("\"{avr-gcc}/bin/avr-size\"", "\"avr-size\""), "commands.size"},
-      {uno_with("\"{avr-gcc}/bin/avr-size\"", "\"{avr-gcc}/../../bin/sh\""), "commands.size"},
-      {uno_with("\"{elf}\"]", "\"{home}\"]"), "placeholder"},
-      {uno_with("\"rcs\", \"{archive}\", \"{objects}\"", "\"rcs{objects}\", \"{archive}\""), "stands alone"},
-      {uno_with("interrupt =", "serial ="), "unknown field \"serial\""},
-      {uno_with("\"-I{library}\"", "\"-I{library}\", \"{optimize}\""), "placeholder"},  // without [optimize]
-      {uno_with("[library]", "[optimize]\nsmall = \"-Os\"\n\n[library]"), "optimize.fast"},
-      {uno_with("[library]", "[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\nwide = 1\n\n[library]"), "wide"},
-      {uno_with("why = \"Wired on the board\"", ""), "pins.taken.why"},
-      {uno_with("of = \"pwm\"", "of = \"servo\""), "pins.taken.of"},
-      {uno_with("pins = [\"2\"]", "pins = []"), "pins.taken.pins"},
-      {uno_with("[library]", "[library\n"), "not valid TOML"},
+      {mk2_with("\"{rover-gcc}/bin/rover-size\"", "\"/bin/sh\""), "commands.size"},
+      {mk2_with("\"{rover-gcc}/bin/rover-size\"", "\"rover-size\""), "commands.size"},
+      {mk2_with("\"{rover-gcc}/bin/rover-size\"", "\"{rover-gcc}/../../bin/sh\""), "commands.size"},
+      {mk2_with("\"{elf}\"]", "\"{home}\"]"), "placeholder"},
+      {mk2_with("\"rcs\", \"{archive}\", \"{objects}\"", "\"rcs{objects}\", \"{archive}\""), "stands alone"},
+      {mk2_with("interrupt =", "serial ="), "unknown field \"serial\""},
+      {mk2_with("\"-I{library}\"", "\"-I{library}\", \"{optimize}\""), "placeholder"},  // without [optimize]
+      {mk2_with("[library]", "[optimize]\nsmall = \"-Os\"\n\n[library]"), "optimize.fast"},
+      {mk2_with("[library]", "[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\nwide = 1\n\n[library]"), "wide"},
+      {mk2_with("why = \"Wired on the board\"", ""), "pins.taken.why"},
+      {mk2_with("of = \"pwm\"", "of = \"servo\""), "pins.taken.of"},
+      {mk2_with("pins = [\"2\"]", "pins = []"), "pins.taken.pins"},
+      {mk2_with("[library]", "[library\n"), "not valid TOML"},
   };
   for (const auto& [text, why] : cases) {
     INFO(why);
-    CHECK_THROWS_WITH(tk::read_target(text, "arduino", "uno"), ContainsSubstring(why));
+    CHECK_THROWS_WITH(tk::read_target(text, "rover", "mk2"), ContainsSubstring(why));
   }
-  CHECK_THROWS_AS(tk::read_target(kUno, "arduino", "uno r3"), tk::TargetError);
-  CHECK(tk::is_target_id("arduino/uno"));
-  CHECK_FALSE(tk::is_target_id("uno"));
-  CHECK_FALSE(tk::is_target_id("arduino/../uno"));
-  CHECK_FALSE(tk::is_target_id("arduino/uno/r3"));
+  CHECK_THROWS_AS(tk::read_target(kRover, "rover", "mk 2"), tk::TargetError);
+  CHECK(tk::is_target_id("rover/mk2"));
+  CHECK_FALSE(tk::is_target_id("mk2"));
+  CHECK_FALSE(tk::is_target_id("rover/../mk2"));
+  CHECK_FALSE(tk::is_target_id("rover/mk2/r3"));
 }
 
 TEST_CASE("the targets listed are those of installed packages, the first folder's") {
   const Folder first("first"), second("second");
-  first.write("arduino/toolkit.toml", "");
-  first.write("arduino/targets/uno.toml", kUno);
-  first.write("arduino/targets/broken.toml", "name = 1");
-  first.write("arduino/targets/notes.txt", "not a target");
+  first.write("rover/toolkit.toml", "");
+  first.write("rover/targets/mk2.toml", kRover);
+  first.write("rover/targets/broken.toml", "name = 1");
+  first.write("rover/targets/notes.txt", "not a target");
   first.write("half/toolkit.toml", "");
   first.write("half/.installing", "");  // its install was cut off
-  first.write("half/targets/uno.toml", kUno);
+  first.write("half/targets/mk2.toml", kRover);
   first.write("blocks-only/toolkit.toml", "");
-  second.write("arduino/toolkit.toml", "");  // a package an earlier folder has
-  second.write("arduino/targets/nano.toml", kUno);
+  second.write("rover/toolkit.toml", "");  // a package an earlier folder has
+  second.write("rover/targets/mini.toml", kRover);
   second.write("blocks-only/toolkit.toml", "");  // and one it has without targets
-  second.write("blocks-only/targets/uno.toml", kUno);
+  second.write("blocks-only/targets/mk2.toml", kRover);
   second.write("other/toolkit.toml", "");
-  second.write("other/targets/mega.toml", kUno);
+  second.write("other/targets/mega.toml", kRover);
 
   std::vector<std::string> broken;
   const auto targets = tk::installed_targets({first.path, second.path, second.path / "none"}, &broken);
   std::vector<std::string> ids;
   for (const auto& t : targets) ids.push_back(t.id);
-  CHECK(ids == std::vector<std::string>{"arduino/uno", "other/mega"});
-  CHECK(targets.front().dir == first.path / "arduino");
+  CHECK(ids == std::vector<std::string>{"other/mega", "rover/mk2"});
+  CHECK(targets.back().dir == first.path / "rover");
   REQUIRE(broken.size() == 1);
-  CHECK_THAT(broken.front(), ContainsSubstring("arduino/targets/broken.toml: "));
+  CHECK_THAT(broken.front(), ContainsSubstring("rover/targets/broken.toml: "));
 }
 
 TEST_CASE("target files are read again only when one changed, and a broken one is said once") {
   const Folder folder("cache");
-  folder.write("arduino/toolkit.toml", "");
-  folder.write("arduino/targets/uno.toml", kUno);
-  folder.write("arduino/targets/broken.toml", "name = 1");
+  folder.write("rover/toolkit.toml", "");
+  folder.write("rover/targets/mk2.toml", kRover);
+  folder.write("rover/targets/broken.toml", "name = 1");
   tk::TargetCache cache;
   std::vector<std::string> said;
   const auto ids = [&] {
@@ -231,32 +231,32 @@ TEST_CASE("target files are read again only when one changed, and a broken one i
     for (const auto& t : cache.read({folder.path}, &said)) out.push_back(t.id);
     return out;
   };
-  CHECK(ids() == std::vector<std::string>{"arduino/uno"});
-  CHECK(ids() == std::vector<std::string>{"arduino/uno"});
+  CHECK(ids() == std::vector<std::string>{"rover/mk2"});
+  CHECK(ids() == std::vector<std::string>{"rover/mk2"});
   CHECK(said.size() == 1);
-  folder.write("arduino/targets/nano.toml", kUno);  // read again, the broken one not said again
-  CHECK(ids() == std::vector<std::string>{"arduino/nano", "arduino/uno"});
+  folder.write("rover/targets/mini.toml", kRover);  // read again, the broken one not said again
+  CHECK(ids() == std::vector<std::string>{"rover/mini", "rover/mk2"});
   CHECK(said.size() == 1);
-  folder.write("arduino/targets/broken.toml", kUno);  // mended
+  folder.write("rover/targets/broken.toml", kRover);  // mended
   CHECK(ids().size() == 3);
-  folder.write("arduino/targets/broken.toml", "name = 1");  // and broken again
+  folder.write("rover/targets/broken.toml", "name = 1");  // and broken again
   CHECK(ids().size() == 2);
   CHECK(said.size() == 2);
-  std::filesystem::remove_all(folder.path / "arduino");
+  std::filesystem::remove_all(folder.path / "rover");
   CHECK(ids().empty());
 }
 
 TEST_CASE("a flow's run settings say which board it runs on") {
   const core::RunSettings base{.duration = 10, .real_time = false};
   CHECK(core::with_overrides(base, json::object()).on.empty());
-  const auto s = core::with_overrides(
-      base, json{{"on", "arduino/uno"}, {"port", "/dev/ttyACM0"}, {"late", "stop"}, {"keep", true}});
-  CHECK(s.on == "arduino/uno");
+  const auto s =
+      core::with_overrides(base, json{{"on", "rover/mk2"}, {"port", "/dev/ttyACM0"}, {"late", "stop"}, {"keep", true}});
+  CHECK(s.on == "rover/mk2");
   CHECK(s.port == "/dev/ttyACM0");
   CHECK(s.stop_when_late);
   CHECK(s.keep);
   CHECK_FALSE(core::with_overrides(s, json{{"late", "count"}}).stop_when_late);
-  CHECK_THROWS_WITH(core::with_overrides(base, json{{"on", "uno"}}), ContainsSubstring("run setting on"));
+  CHECK_THROWS_WITH(core::with_overrides(base, json{{"on", "mk2"}}), ContainsSubstring("run setting on"));
   CHECK_THROWS_WITH(core::with_overrides(base, json{{"on", 1}}), ContainsSubstring("run setting on"));
   CHECK_THROWS_WITH(core::with_overrides(base, json{{"port", ""}}), ContainsSubstring("run setting port"));
   CHECK_THROWS_WITH(core::with_overrides(base, json{{"late", "never"}}), ContainsSubstring("run setting late"));
@@ -313,8 +313,8 @@ TEST_CASE("a setting that names a pin says which list, to the page and across th
 
 TEST_CASE("a session's catalog lists the targets the computer has") {
   const Folder packages("session");
-  packages.write("arduino/toolkit.toml", "");
-  packages.write("arduino/targets/uno.toml", kUno);
+  packages.write("rover/toolkit.toml", "");
+  packages.write("rover/targets/mk2.toml", kRover);
   const char* had = std::getenv("PAPERBOAT_TOOLKIT_PATH");
   const std::optional<std::string> was = had ? std::optional<std::string>(had) : std::nullopt;
   ::setenv("PAPERBOAT_TOOLKIT_PATH", packages.path.c_str(), 1);
@@ -330,5 +330,5 @@ TEST_CASE("a session's catalog lists the targets the computer has") {
   REQUIRE(sent.size() > 1);
   REQUIRE(sent[1]["type"] == "catalog");
   REQUIRE(sent[1].contains("targets"));
-  CHECK(sent[1]["targets"] == json::array({tk::target_json(tk::read_target(kUno, "arduino", "uno"))}));
+  CHECK(sent[1]["targets"] == json::array({tk::target_json(tk::read_target(kRover, "rover", "mk2"))}));
 }

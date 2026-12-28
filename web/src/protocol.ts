@@ -207,11 +207,11 @@ export type FlowType = "signal" | "step" | "state" | "model";
 export type TargetDef = {
   /** "<package>/<name>": run.on takes it. */
   id: string;
-  /** What it is called (Arduino Uno R3). */
+  /** What it is called (Rover Mk2). */
   name: string;
-  /** In a few letters (Uno R3). */
+  /** In a few letters (Mk2). */
   short: string;
-  /** The USB ids of the board itself, "2341:0043". */
+  /** The USB ids of the board itself, "1209:0001". */
   usb: string[];
   /** Room for a program, bytes. */
   flash: number;

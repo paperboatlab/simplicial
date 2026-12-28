@@ -600,18 +600,18 @@
         },
         "name": {
           "type": "string",
-          "description": "What it is called (Arduino Uno R3)."
+          "description": "What it is called (Rover Mk2)."
         },
         "short": {
           "type": "string",
-          "description": "In a few letters (Uno R3)."
+          "description": "In a few letters (Mk2)."
         },
         "usb": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "The USB ids of the board itself, \"2341:0043\"."
+          "description": "The USB ids of the board itself, \"1209:0001\"."
         },
         "flash": {
           "type": "integer",

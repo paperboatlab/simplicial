@@ -20,7 +20,7 @@ using Catch::Matchers::ContainsSubstring;
 
 namespace {
 
-using fake_board::kUno;
+using fake_board::kRover;
 using fake_board::text_of;
 using fake_board::write;
 
@@ -67,14 +67,14 @@ TEST_CASE("A board's program is built with the target's commands, in a folder th
   REQUIRE(calls.size() == 7);  // three to compile, the archive, the link, the image, the size
   CHECK_THAT(calls[0], ContainsSubstring("-I" + board.folder.string()));
   // the library's own are archived; the program and main are linked as they are, with the archive after them
-  CHECK(calls[3] ==
-        "avr-gcc-ar rcs " + (board.folder / "board.a").string() + " " + (board.folder / "simplicial_core.o").string());
-  CHECK(calls[4] == "avr-g++ -Os " + (board.folder / "program.o").string() + " " +
+  CHECK(calls[3] == "rover-gcc-ar rcs " + (board.folder / "board.a").string() + " " +
+                        (board.folder / "simplicial_core.o").string());
+  CHECK(calls[4] == "rover-g++ -Os " + (board.folder / "program.o").string() + " " +
                         (board.folder / "simplicial_main.o").string() + " " + (board.folder / "board.a").string() +
                         " -o " + (board.folder / "program.elf").string());
 
   core::send_board(board.target, core::board_tools(board.target, board.tools), image.image, "/dev/ttyACM0", board.log);
-  CHECK(board.calls().back() == "avrdude -P /dev/ttyACM0 -U flash:w:" + image.image.string() + ":i");
+  CHECK(board.calls().back() == "rover-send -P /dev/ttyACM0 -U flash:w:" + image.image.string() + ":i");
   CHECK(board.said.empty());
 }
 
@@ -82,7 +82,7 @@ TEST_CASE("The way a program is built is what stands for {optimize} in the targe
   Board board;
   const auto flags = [&](const std::string& flag) {
     const std::vector<std::string> calls = board.calls();
-    return std::ranges::count_if(calls, [&](const std::string& c) { return c.starts_with("avr-g++ " + flag + " "); });
+    return std::ranges::count_if(calls, [&](const std::string& c) { return c.starts_with("rover-g++ " + flag + " "); });
   };
   board.build("", core::BoardWay::small);
   CHECK(flags("-Os") == 4);  // three to compile and the link
@@ -91,10 +91,10 @@ TEST_CASE("The way a program is built is what stands for {optimize} in the targe
   CHECK(flags("-O3") == 4);
 
   // a file without the table builds with what its commands say
-  std::string plain = kUno;
+  std::string plain = kRover;
   for (const std::string cut : {"[optimize]\nsmall = \"-Os\"\nfast = \"-O3\"\n", "\"{optimize}\", "})
     for (std::size_t at; (at = plain.find(cut)) != std::string::npos;) plain.erase(at, cut.size());
-  board.target = tk::read_target(plain, "blocks-for-arduino", "uno-r3", board.package);
+  board.target = tk::read_target(plain, "blocks-for-rover", "mk2", board.package);
   CHECK(board.build("", core::BoardWay::fast).flash == 1020);
 }
 
@@ -105,9 +105,8 @@ TEST_CASE("A board's program that can't be built or sent is refused, and says wh
     board.sizes(32200, 100, 10);
     core::BoardRefusal no = refused([&] { board.build(""); });
     CHECK(no.why == "size");
-    CHECK(
-        std::string(no.what()) ==
-        "the program is too big for the Uno R3: 32300 of its 32256 bytes of program, 110 of its 2048 bytes of memory");
+    CHECK(std::string(no.what()) ==
+          "the program is too big for the Mk2: 32300 of its 32256 bytes of program, 110 of its 2048 bytes of memory");
     board.sizes(100, 2000, 100);
     CHECK(refused([&] { board.build(""); }).why == "size");
     board.sizes(32200, 56, 1992);  // exactly full
@@ -117,12 +116,12 @@ TEST_CASE("A board's program that can't be built or sent is refused, and says wh
     const core::BoardRefusal no = refused([&] { board.build("HUGE_HERE\n"); });
     CHECK(no.why == "size");
     CHECK(std::string(no.what()) ==
-          "the program is too big for the Uno R3: it has 32256 bytes for a program and 2048 of memory");
+          "the program is too big for the Mk2: it has 32256 bytes for a program and 2048 of memory");
   }
   SECTION("a build that fails, its lines for the Console") {
     const core::BoardRefusal no = refused([&] { board.build("FAIL_HERE\n"); });
     CHECK(no.why == "build");
-    CHECK(std::string(no.what()) == "the program couldn't be built for the Uno R3: see the Console");
+    CHECK(std::string(no.what()) == "the program couldn't be built for the Mk2: see the Console");
     CHECK(board.said == std::vector<std::string>{"program.cpp:2: error: no such thing"});
   }
   SECTION("a send that fails") {
@@ -133,14 +132,14 @@ TEST_CASE("A board's program that can't be built or sent is refused, and says wh
                        board.log);
     });
     CHECK(no.why == "send");
-    CHECK(std::string(no.what()) == "the program couldn't be sent to the Uno R3 at /dev/ttyACM0: see the Console");
-    CHECK(board.said == std::vector<std::string>{"avrdude: writing", "avrdude: ser_open(): can't open device"});
+    CHECK(std::string(no.what()) == "the program couldn't be sent to the Mk2 at /dev/ttyACM0: see the Console");
+    CHECK(board.said == std::vector<std::string>{"rover-send: writing", "rover-send: ser_open(): can't open device"});
   }
   SECTION("a tool that isn't installed") {
-    fs::remove_all(board.tools / "avrdude");
+    fs::remove_all(board.tools / "rover-send");
     const core::BoardRefusal no = refused([&] { core::board_tools(board.target, board.tools); });
     CHECK(no.why == "tools");
-    CHECK(std::string(no.what()) == "the Uno R3 needs avrdude, which isn't installed here");
+    CHECK(std::string(no.what()) == "the Mk2 needs rover-send, which isn't installed here");
   }
   SECTION("a package without its library") {
     fs::remove(board.package / "board" / "simplicial_main.cpp");

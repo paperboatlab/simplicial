@@ -48,16 +48,15 @@ json flow_of(const json& k = 2.0) {
 
 // What the state says when no port is there; a Mac may also ask whether the accessory may connect.
 #ifdef __APPLE__
-const std::string kNoBoard =
-    "No Uno R3 is plugged in; check the cable, many only charge, and press Allow if the Mac asks";
+const std::string kNoBoard = "No Mk2 is plugged in; check the cable, many only charge, and press Allow if the Mac asks";
 #else
-const std::string kNoBoard = "No Uno R3 is plugged in; check the cable, many only charge";
+const std::string kNoBoard = "No Mk2 is plugged in; check the cable, many only charge";
 #endif
 
 struct Rig {
   fake_board::Package package;
   std::shared_ptr<fake_board::Board> board = std::make_shared<fake_board::Board>();
-  std::vector<core::FoundBoard> plugged = {{"/dev/ttyACM0", "2341:0043", "Arduino Uno R3"}};
+  std::vector<core::FoundBoard> plugged = {{"/dev/ttyACM0", "1209:0001", ""}};  // the target names it
   core::PortError open_as = core::PortError::none;
   std::mutex mutex;
   std::vector<json> said;
@@ -114,7 +113,7 @@ struct Rig {
   core::BoardJob job(core::BoardJob::Kind kind, const json& graph = flow_of()) {
     core::BoardJob job;
     job.kind = kind;
-    job.on = "blocks-for-arduino/uno-r3";
+    job.on = "blocks-for-rover/mk2";
     job.graph = graph;
     job.variables = json::array();
     job.settings = station().run;
@@ -159,23 +158,24 @@ struct Rig {
 
 TEST_CASE("A board's state says what is plugged in, and takes a flow's port only for one of this computer's") {
   Rig rig;
+  rig.plugged.push_back({"/dev/ttyACM1", "046d:c52b", ""});  // no target's and no serial chip: something else
   rig.plugged.push_back({"/dev/ttyUSB0", "1a86:7523", "USB serial (CH340)"});
-  rig.session->watch("blocks-for-arduino/uno-r3", "");
+  rig.session->watch("blocks-for-rover/mk2", "");
   REQUIRE(rig.until([&] { return !rig.all("target.state").empty(); }));
   json state = rig.all("target.state").back();
   CHECK(state["state"] == "ready");
   CHECK(state["plugged"] == true);
   CHECK(state["port"] == "/dev/ttyACM0");  // by its numbers, not the chip that could be anything
-  CHECK(state["ports"] == json::parse(R"x([{"port":"/dev/ttyACM0","name":"Arduino Uno R3","board":true},
+  CHECK(state["ports"] == json::parse(R"x([{"port":"/dev/ttyACM0","name":"Rover Mk2","board":true},
                                           {"port":"/dev/ttyUSB0","name":"USB serial (CH340)","board":false}])x"));
-  rig.session->watch("blocks-for-arduino/uno-r3", "/dev/ttyUSB0");
+  rig.session->watch("blocks-for-rover/mk2", "/dev/ttyUSB0");
   CHECK(rig.all("target.state").back()["port"] == "/dev/ttyUSB0");
-  rig.session->watch("blocks-for-arduino/uno-r3", "/dev/sda");  // somebody else's text: only compared
+  rig.session->watch("blocks-for-rover/mk2", "/dev/sda");  // somebody else's text: only compared
   CHECK(rig.all("target.state").back()["plugged"] == false);
   CHECK(rig.board->opens == 0);
 
   // and again when it changes, not otherwise
-  rig.session->watch("blocks-for-arduino/uno-r3", "");
+  rig.session->watch("blocks-for-rover/mk2", "");
   const std::size_t before = rig.all("target.state").size();
   std::this_thread::sleep_for(1300ms);
   CHECK(rig.all("target.state").size() == before);
@@ -193,7 +193,7 @@ TEST_CASE("A board's state says what is plugged in, and takes a flow's port only
 TEST_CASE("What stands in the way of a board is said until it is gone, with the command that clears it") {
   Rig rig;
   rig.no_right = true;
-  rig.session->watch("blocks-for-arduino/uno-r3", "");
+  rig.session->watch("blocks-for-rover/mk2", "");
   REQUIRE(rig.until([&] { return !rig.all("target.state").empty(); }));
   const json standing = {{"why", "rights"}, {"text", "Your account may not use the port."}, {"command", "sudo allow"}};
   CHECK(rig.all("target.state").back()["refused"] == standing);
@@ -212,7 +212,7 @@ TEST_CASE("What stands in the way of a board is said until it is gone, with the 
 TEST_CASE("A port in use is met by a job, not watched, and stays said until the next one") {
   Rig rig;
   rig.holder = "serial-monitor";
-  rig.session->watch("blocks-for-arduino/uno-r3", "");
+  rig.session->watch("blocks-for-rover/mk2", "");
   REQUIRE(rig.until([&] { return !rig.all("target.state").empty(); }));
   CHECK_FALSE(rig.all("target.state").back().contains("refused"));
   rig.session->start(rig.job(core::BoardJob::Kind::run));
@@ -221,7 +221,7 @@ TEST_CASE("A port in use is met by a job, not watched, and stays said until the 
   CHECK(rig.board->opens == 0);  // nothing is sent into another program's line
   // what the watch says meanwhile carries it
   rig.plugged.push_back({"/dev/ttyUSB0", "1a86:7523", "USB serial (CH340)"});
-  rig.session->watch("blocks-for-arduino/uno-r3", "");
+  rig.session->watch("blocks-for-rover/mk2", "");
   CHECK(rig.all("target.state").back()["refused"] == busy);
   // the next job clears it with its first state
   rig.holder.clear();
@@ -234,7 +234,7 @@ TEST_CASE("A port in use is met by a job, not watched, and stays said until the 
 
 TEST_CASE("A run writes, builds, sends and follows the board, and what it shows comes as any run's") {
   Rig rig;
-  rig.session->watch("blocks-for-arduino/uno-r3", "");
+  rig.session->watch("blocks-for-rover/mk2", "");
   core::BoardJob job = rig.job(core::BoardJob::Kind::run);
   job.settings.keep = true;
   job.settings.solver = "rk45";  // gives way to a solver with fixed steps
@@ -265,7 +265,7 @@ TEST_CASE("A run writes, builds, sends and follows the board, and what it shows 
   CHECK(rig.board->stops >= 1);  // the outputs go off
   CHECK(rig.console.empty());
   CHECK(fs::exists(rig.package.flows / "motor_speed" / "motor_speed.ino"));
-  CHECK(rig.package.calls().back().starts_with("avrdude -P /dev/ttyACM0 "));
+  CHECK(rig.package.calls().back().starts_with("rover-send -P /dev/ttyACM0 "));
 }
 
 TEST_CASE("A number changes while the board runs, from its block or from the flow's variables") {
@@ -422,7 +422,7 @@ TEST_CASE("A board job that can't be done is refused in one sentence, with why")
     CHECK(refused()["why"] == "flow");
   }
   SECTION("a tool that isn't there") {
-    fs::remove_all(rig.package.tools / "avrdude");
+    fs::remove_all(rig.package.tools / "rover-send");
     CHECK(refused()["why"] == "tools");
   }
   SECTION("too big, and nothing is sent") {
@@ -441,7 +441,7 @@ TEST_CASE("A board job that can't be done is refused in one sentence, with why")
   SECTION("a send that fails, its lines for the Console") {
     fake_board::write(rig.package.tools / "unplugged", "");
     CHECK(refused()["why"] == "send");
-    CHECK(rig.console.back() == "avrdude: ser_open(): can't open device");
+    CHECK(rig.console.back() == "rover-send: ser_open(): can't open device");
   }
 }
 
@@ -467,7 +467,7 @@ TEST_CASE("What ends a run on the board is said") {
     const json last = rig.done();
     CHECK(last["refused"] == json({{"why", "stopped"},
                                    {"text",
-                                    "the Uno R3 started again in the middle of the run: does what hangs on it "
+                                    "the Mk2 started again in the middle of the run: does what hangs on it "
                                     "take more current than USB gives?"}}));
     CHECK(rig.all("run.finished").back()["status"] == "failed");
     std::lock_guard lock(rig.board->mutex);

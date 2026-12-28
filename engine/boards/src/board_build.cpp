@@ -95,7 +95,7 @@ std::vector<fs::path> library_of(const toolkit::Target& target) {
   return out;
 }
 
-// A flow's name as the Arduino app takes a sketch's: letters, digits, _ and -, at most 63, no - at its start.
+// A flow's name as a sketch's folder and file are named: letters, digits, _ and -, at most 63, no - at its start.
 std::string sketch_name(const std::string& flow_name) {
   std::string name = flow_name.substr(0, 63);
   for (char& c : name)
@@ -192,7 +192,7 @@ BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, c
   step(target.commands.link, linked);
   step(target.commands.image, {});
 
-  // as avr-size and every size of GNU's says it: text, data and bss under a line of their names
+  // as GNU's size says it: text, data and bss under a line of their names
   std::istringstream size(step(target.commands.size, {}).out);
   std::string names;
   std::size_t text = 0, data = 0, bss = 0;

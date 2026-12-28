@@ -26,14 +26,14 @@ namespace fake_board {
 namespace core = paperboat::core;
 namespace fs = std::filesystem;
 
-inline const std::string kUno = R"(
-name = "Arduino Uno R3"
-short = "Uno R3"
-usb = ["2341:0043"]
+inline const std::string kRover = R"(
+name = "Rover Mk2"
+short = "Mk2"
+usb = ["1209:0001"]
 flash = 32256
 ram = 2048
 signals = 28
-tools = ["avr-gcc", "avrdude"]
+tools = ["rover-gcc", "rover-send"]
 
 [step]
 min = 0.001
@@ -49,12 +49,12 @@ folder = "board"
 main = "simplicial_main.cpp"
 
 [commands]
-compile = ["{avr-gcc}/bin/avr-g++", "{optimize}", "-I{library}", "-c", "{source}", "-o", "{object}"]
-archive = ["{avr-gcc}/bin/avr-gcc-ar", "rcs", "{archive}", "{objects}"]
-link = ["{avr-gcc}/bin/avr-g++", "{optimize}", "{objects}", "{archive}", "-o", "{elf}"]
-image = ["{avr-gcc}/bin/avr-objcopy", "-O", "ihex", "{elf}", "{image}"]
-size = ["{avr-gcc}/bin/avr-size", "{elf}"]
-send = ["{avrdude}/bin/avrdude", "-P", "{port}", "-U", "flash:w:{image}:i"]
+compile = ["{rover-gcc}/bin/rover-g++", "{optimize}", "-I{library}", "-c", "{source}", "-o", "{object}"]
+archive = ["{rover-gcc}/bin/rover-gcc-ar", "rcs", "{archive}", "{objects}"]
+link = ["{rover-gcc}/bin/rover-g++", "{optimize}", "{objects}", "{archive}", "-o", "{elf}"]
+image = ["{rover-gcc}/bin/rover-objcopy", "-O", "ihex", "{elf}", "{image}"]
+size = ["{rover-gcc}/bin/rover-size", "{elf}"]
+send = ["{rover-send}/bin/rover-send", "-P", "{port}", "-U", "flash:w:{image}:i"]
 )";
 
 inline std::string text_of(const fs::path& path) {
@@ -84,7 +84,7 @@ struct Package {
     // last given; `FAIL_HERE` and `HUGE_HERE` in it fail the build.
     const std::string head =
         "#!/bin/sh\ntools=\"$(dirname \"$0\")/../..\"\necho \"$(basename \"$0\") $*\" >> \"$tools/log\"\n";
-    tool("avr-gcc/bin/avr-g++", head + R"(prev=; out=; source=
+    tool("rover-gcc/bin/rover-g++", head + R"(prev=; out=; source=
 for a in "$@"; do
   [ "$prev" = -o ] && out="$a"
   [ "$prev" = -c ] && source="$a"
@@ -95,12 +95,12 @@ if [ -n "$source" ] && grep -q FAIL_HERE "$source"; then echo "program.cpp:2: er
 if [ -n "$source" ] && grep -q HUGE_HERE "$source"; then echo "ld: region 'text' overflowed by 4 bytes" >&2; exit 1; fi
 : > "$out"
 )");
-    tool("avr-gcc/bin/avr-gcc-ar", head + ": > \"$2\"\n");
-    tool("avr-gcc/bin/avr-objcopy", head + "for a; do last=\"$a\"; done\n: > \"$last\"\n");
-    tool("avr-gcc/bin/avr-size",
+    tool("rover-gcc/bin/rover-gcc-ar", head + ": > \"$2\"\n");
+    tool("rover-gcc/bin/rover-objcopy", head + "for a; do last=\"$a\"; done\n: > \"$last\"\n");
+    tool("rover-gcc/bin/rover-size",
          head + "echo '   text\t   data\t    bss\t    dec\t    hex\tfilename'\ncat \"$tools/sizes\"\n");
-    tool("avrdude/bin/avrdude", head + R"(echo "avrdude: writing" >&2
-[ -e "$tools/unplugged" ] && { echo "avrdude: ser_open(): can't open device" >&2; exit 1; }
+    tool("rover-send/bin/rover-send", head + R"(echo "rover-send: writing" >&2
+[ -e "$tools/unplugged" ] && { echo "rover-send: ser_open(): can't open device" >&2; exit 1; }
 exit 0
 )");
     sizes(1000, 20, 300);
@@ -113,7 +113,7 @@ exit 0
   Package& operator=(const Package&) = delete;
 
   paperboat::toolkit::Target target() const {
-    return paperboat::toolkit::read_target(kUno, "blocks-for-arduino", "uno-r3", package);
+    return paperboat::toolkit::read_target(kRover, "blocks-for-rover", "mk2", package);
   }
   void tool(const std::string& path, const std::string& script) {
     write(tools / path, script);
@@ -131,7 +131,7 @@ exit 0
   }
 };
 
-// The board's side of the line. It says hello when its port opens (as an Uno restarts), steps once a read while it
+// The board's side of the line. It says hello when its port opens (as many boards restart), steps once a read while it
 // runs, and reports the program it finds in the sketch the compiler was last given.
 struct Board {
   fs::path sketch;  // tools/program.cpp

@@ -106,7 +106,7 @@ std::optional<Hindrance> without_port(const std::vector<FoundBoard>& boards, con
     const std::string vendor = first_line(it->path() / "idVendor"), product = first_line(it->path() / "idProduct");
     unsigned v = 0, p = 0;
     if (std::sscanf(vendor.c_str(), "%x", &v) != 1 || std::sscanf(product.c_str(), "%x", &p) != 1) continue;
-    if (!board_chip(static_cast<std::uint16_t>(v), static_cast<std::uint16_t>(p)).empty())
+    if (!serial_chip(static_cast<std::uint16_t>(v), static_cast<std::uint16_t>(p)).empty())
       ++plugged[vendor + ":" + product];
   }
   for (const auto& [usb, count] : plugged) {

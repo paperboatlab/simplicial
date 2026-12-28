@@ -58,6 +58,19 @@ const FoundBoard* chosen(const std::vector<FoundBoard>& boards, const toolkit::T
   return nullptr;
 }
 
+// Of the computer's ports, those a board can be at: a target's by its numbers, which is called by the target's name, and
+// a known serial chip's.
+std::vector<FoundBoard> named(std::vector<FoundBoard> ports, const std::vector<toolkit::Target>& targets) {
+  for (FoundBoard& port : ports)
+    for (const toolkit::Target& target : targets)
+      if (lists(target, port.usb)) {
+        port.chip = target.name;
+        break;
+      }
+  std::erase_if(ports, [](const FoundBoard& port) { return port.chip.empty(); });
+  return ports;
+}
+
 // Why the state shows no board for this one, when nothing else says why.
 Hindrance no_board(const toolkit::Target& target, const std::vector<FoundBoard>& boards, const std::string& asked) {
   if (!asked.empty()) return {"unplugged", "The flow's port isn't one of this computer's serial ports", {}};
@@ -167,7 +180,7 @@ void BoardSession::State::publish(const std::string& target_id, const std::strin
   std::lock_guard one(say_mutex);
   const std::vector<toolkit::Target> targets = host.targets();
   const auto target = std::ranges::find(targets, target_id, &toolkit::Target::id);
-  const std::vector<FoundBoard> boards = host.boards();
+  const std::vector<FoundBoard> boards = named(host.boards(), targets);
   const FoundBoard* board = chosen(boards, target == targets.end() ? nullptr : &*target, asked_port);
 
   json message = {{"type", "target.state"}, {"on", target_id}, {"state", "ready"}, {"plugged", board != nullptr}};
@@ -279,7 +292,7 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
     program = write_program(*job.spec, job.graph, settings, job.station, job.variables, job.name, &board);
   }
 
-  const std::vector<FoundBoard> boards = host.boards();
+  const std::vector<FoundBoard> boards = named(host.boards(), targets);
   const FoundBoard* board = chosen(boards, &target, job.port);
   if (!board) throw BoardRefusal("unplugged", no_board(target, boards, job.port).text);
   const std::string path = board->path;
@@ -301,7 +314,7 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
   // A program that has the port open would mix its reading with ours, and a system doesn't always keep a second one out.
   if (const std::string other = host.holder ? host.holder(path) : std::string(); !other.empty())
     throw BoardRefusal("busy", other + " holds " + path + ": close it there");
-  // Opened first, so that a port that is busy, or not this account's, is said so: avrdude says it in a page of lines.
+  // Opened first, so that a port that is busy, or not this account's, is said so: the package's sender says it in a page of lines.
   if (const OpenedPort opened = host.open(path); opened.error != PortError::none) {
     if (opened.error == PortError::no_right) throw BoardRefusal("rights", "Your account may not use " + path);
     if (opened.error == PortError::busy)

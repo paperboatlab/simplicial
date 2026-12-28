@@ -156,7 +156,7 @@ Target read_target(std::string_view toml_text, const std::string& package, const
     const auto hex = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); };
     if (id.size() != 9 || id[4] != ':' || !std::ranges::all_of(id.substr(0, 4), hex) ||
         !std::ranges::all_of(id.substr(5), hex))
-      refuse("usb \"" + id + "\" must be a vendor and a product number, as \"2341:0043\"");
+      refuse("usb \"" + id + "\" must be a vendor and a product number, as \"1209:0001\"");
     t.usb.push_back(std::move(id));
   }
   t.flash = count_of(doc, "flash");
@@ -178,7 +178,8 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   if (doc.contains("pins")) t.pins = pins_of(table_of(doc, "pins"));
 
   const auto& library = table_of(doc, "library");
-  only(library, {"folder", "main"}, "library.");
+  only(library, {"folder", "main", "reserved"}, "library.");
+  t.library.reserved = texts_of(library, "reserved", "library.");
   t.library.folder = text_of(library, "folder", "library.");
   if (!inside(t.library.folder)) refuse("library.folder must be a folder inside the package");
   if (library.contains("main")) {

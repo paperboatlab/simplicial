@@ -20,9 +20,10 @@
 namespace paperboat::core {
 namespace {
 
-// Names the program gives no block: C++'s words, what the program itself and the board's library are called, and
-// what Arduino, avr-libc and math.h define, where a macro would be replaced and a second global would not build.
-// A name without a small letter (PI, SREG, PORTB) is put in small letters instead, as those are macros.
+// Names the program gives no block: C++'s words, what the program itself is called, and what math.h, stdlib.h and
+// string.h define, where a macro would be replaced and a second global would not build. A board's own names, its
+// library's and what that includes, are its target's to say.
+// A name without a small letter (PI, TWO_PI) is put in small letters instead, as those are macros.
 constexpr std::string_view kTaken =
     // C++
     "alignas alignof and and_eq asm auto bitand bitor bool break case catch char class co_await co_return co_yield "
@@ -31,16 +32,8 @@ constexpr std::string_view kTaken =
     "new noexcept not not_eq nullptr operator or or_eq private protected public register reinterpret_cast requires "
     "return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true "
     "try typedef typeid typename typeof union unsigned using virtual void volatile while xor xor_eq "
-    // the program and the board's library
-    "setup loop step blocks timer computer stopAll seconds sample state x dx main simplicial analogIn digitalIn "
-    "digitalOut pwmOut inputPin outputPin pwmPin Encoder Servo Distance again "
-    // Arduino
-    "abs constrain round radians degrees sq bit bitRead bitSet bitClear bitToggle bitWrite word byte boolean lowByte "
-    "highByte interrupts noInterrupts clockCyclesPerMicrosecond clockCyclesToMicroseconds microsecondsToClockCycles "
-    "digitalPinToPort digitalPinToBitMask digitalPinToTimer digitalPinToInterrupt analogPinToChannel "
-    "portOutputRegister portInputRegister portModeRegister cli sei pinMode digitalWrite digitalRead analogRead "
-    "analogWrite analogReference millis micros delay delayMicroseconds pulseIn pulseInLong shiftOut shiftIn "
-    "attachInterrupt detachInterrupt tone noTone random randomSeed map makeWord init initVariant yield Serial String "
+    // the program
+    "setup loop step blocks timer computer stopAll seconds sample state x dx main simplicial "
     // math.h, stdlib.h, string.h
     "acos asin atan atan2 cbrt ceil copysign cos cosh drem erf erfc exp exp10 exp2 expm1 fabs fdim finite floor fma "
     "fmax fmin fmod frexp gamma hypot ilogb isfinite isinf isnan j0 j1 jn ldexp lgamma llrint llround log log10 log1p "
@@ -53,12 +46,15 @@ constexpr std::string_view kTaken =
 
 class Names {
  public:
-  Names() {
+  // `board`: the names of the target's, when the program is written for one.
+  explicit Names(const std::vector<std::string>& board) {
     for (std::size_t from = 0; from < kTaken.size();) {
       const std::size_t to = std::min(kTaken.find(' ', from), kTaken.size());
-      taken_.emplace(kTaken.substr(from, to - from));
+      fixed_.emplace(kTaken.substr(from, to - from));
       from = to + 1;
     }
+    fixed_.insert(board.begin(), board.end());
+    taken_ = fixed_;
   }
   // `wanted`, or when something has it already, `wanted_2`, `wanted_3`…
   std::string take(const std::string& wanted) {
@@ -83,16 +79,13 @@ class Names {
       for (char& c : out)
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     // stdint.h's names end in _t; DT, PROGRAM and the rest of the program's capitals can't come out of the above
-    if (taken_initially(out) || out.ends_with("_t")) out += "_block";
+    if (fixed_.contains(out) || out.ends_with("_t")) out += "_block";
     return out;
   }
 
  private:
-  static bool taken_initially(std::string_view name) {
-    const std::string word = " " + std::string(name) + " ";
-    return (" " + std::string(kTaken) + " ").find(word) != std::string::npos;
-  }
-  std::set<std::string, std::less<>> taken_;
+  std::set<std::string, std::less<>> fixed_;  // never a block's
+  std::set<std::string, std::less<>> taken_;  // and what blocks have by now
 };
 
 // Text of the flow's for a // comment: nothing that ends the line, joins the next one to it (\, or ??/ in C++11), or
@@ -528,7 +521,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
 
   const json by_name = toolkit::Variables(variables).values();  // the run took them, so they hold
   Flow flow{.g = g, .names = {}};
-  Names names;
+  Names names(board ? board->target.library.reserved : std::vector<std::string>{});
   std::vector<const Node*> blocks, monitors;
   const std::set<PortRef> listed = lists(g, flow);
   const std::set<std::string> own = pids_fed_by_samples(g, flow, kinds);

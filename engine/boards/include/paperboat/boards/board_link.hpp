@@ -32,8 +32,8 @@ struct OpenedPort {
   std::string why;  // the system's words
 };
 
-// Opens a serial port for one user alone. Opening restarts an Uno: its program starts again, after about a second in
-// its bootloader.
+// Opens a serial port for one user alone. Opening restarts many boards: the program starts again, after about a second
+// in the bootloader.
 OpenedPort open_serial(const std::string& path, std::uint32_t baud = sbp::BAUD);
 
 // What a board says of itself.
@@ -97,15 +97,16 @@ class BoardLink {
   std::chrono::steady_clock::time_point alive_{}, go_sent_{}, stop_sent_{};
 };
 
-// A board, or a USB serial chip that could have one behind it, found by its USB numbers without opening its port.
+// A USB serial port and its USB numbers, found without opening it: a board, or a serial chip that could have one
+// behind it, or something else.
 struct FoundBoard {
   std::string path;  // /dev/ttyACM0, /dev/cu.usbmodem…
-  std::string usb;   // "2341:0043", as a target lists its boards'
-  std::string chip;  // what to call it: "Arduino Uno R3", "USB serial (CH340)"
+  std::string usb;   // "1a86:7523", as a target lists its boards'
+  std::string chip;  // what to call it; empty: no known serial chip, so only a target can name it
 };
 
-// The name of what has these USB numbers; empty: no known board or serial chip.
-std::string board_chip(std::uint16_t vendor, std::uint16_t product);
+// The name of a USB serial chip with these numbers; empty: none known.
+std::string serial_chip(std::uint16_t vendor, std::uint16_t product);
 
 // Those plugged in now, by their paths. `sys_class_tty` and `dev` are for tests (Linux only).
 std::vector<FoundBoard> find_boards(const std::filesystem::path& sys_class_tty = "/sys/class/tty",
