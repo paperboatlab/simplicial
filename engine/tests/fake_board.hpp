@@ -170,7 +170,7 @@ struct Board {
     put32(body, program());
     put32(body, 0);
     put32(body, 0);
-    for (const std::uint8_t b : {std::uint8_t{running ? sbp::FLAG_STEPPING : 0}, std::uint8_t{sbp::RUNNING},
+    for (const std::uint8_t b : {static_cast<std::uint8_t>(running ? sbp::FLAG_STEPPING : 0), std::uint8_t{sbp::RUNNING},
                                  std::uint8_t{10}, std::uint8_t{0}, std::uint8_t{0}, std::uint8_t{0}})
       body.push_back(b);
     say(body);
