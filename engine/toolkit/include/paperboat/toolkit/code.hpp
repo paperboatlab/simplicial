@@ -30,6 +30,10 @@ class Code {
   virtual const Config& config() const = 0;
   // How many numbers of it the run's solver integrates (Block::states).
   virtual std::size_t states() const = 0;
+  // Its ports and settings, as it has them.
+  virtual const BlockDef& def() const = 0;
+  // Whether the program integrates: the solver then asks some lines between two steps (sampling()).
+  virtual bool integrates() const = 0;
 
   // What feeds input `port`, as C++: a name, or 0.0f when nothing does.
   virtual std::string in(std::string_view port) const = 0;
@@ -38,6 +42,9 @@ class Code {
   virtual std::string value(std::string_view param) = 0;
   // What the block gives at `port` is its setting `param` itself: a value of the program under the block's own name.
   virtual void value_out(std::string_view port, std::string_view param) = 0;
+  // What the block gives at `port` is the variable its text setting `param` names: its number, 1 or 0 for a boolean, as
+  // a value of the program under the block's own name. Refused when there is none, or it is neither.
+  virtual void variable_out(std::string_view port, std::string_view param) = 0;
   // Which of the choices the block declares for `param` the flow has: its place among them. Refused when it is none
   // of them, so a block's C++ for a choice is its own.
   virtual std::size_t choice(std::string_view param) const = 0;
@@ -52,9 +59,13 @@ class Code {
   virtual std::string derivative(std::size_t i) const = 0;
   // A line after every block's output: what moves the states, which may read blocks that come later.
   virtual void after(const std::string& line) = 0;
+  // A line of setup(), before the computer is met and the first step is timed: what a pin or a sensor needs once.
+  virtual void setup(const std::string& line) = 0;
 
   // The time at the step's start: what a jump reads, which holds through the step.
   virtual std::string step_time() = 0;
+  // The time where the solver asks, between two steps too: what a wave reads.
+  virtual std::string time() = 0;
   // The flag that is true once a step and false where the solver asks in between, for a block that samples: it moves
   // on only then. Empty in a program that integrates nothing, where every line runs once a step.
   virtual std::string sampling() = 0;

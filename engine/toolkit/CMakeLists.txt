@@ -28,6 +28,7 @@ set(PAPERBOAT_TOOLKIT_CORE_SOURCES
   src/plant_test.cpp
   # The toolkit plugin ABI's wire format (simplicial#412): a host's and a plugin module's, the same code.
   src/plugin_wire.cpp
+  src/plugin_code.cpp
 )
 
 file(GLOB toolkit_manifests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*/toolkit.toml")
