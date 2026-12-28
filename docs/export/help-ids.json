@@ -1179,6 +1179,11 @@
       "title": "no such hub, or its folder is gone"
     },
     {
+      "id": "simplicial.msg.hub-unreadable",
+      "kind": "message",
+      "title": "{why}"
+    },
+    {
       "id": "simplicial.msg.no-folder",
       "kind": "message",
       "title": "no such folder"

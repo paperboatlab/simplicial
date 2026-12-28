@@ -7,6 +7,7 @@ import { TraceStore } from "./traces.ts";
 import { runRouter } from "./flowRuns.ts";
 import { ReplayStore, runSpan, type Playback, type ReplayState } from "./replay.ts";
 import { type FilePiece, filePiece, type StationFiles, stationFiles, stationMeshes } from "./stationFiles.ts";
+import { nextTarget, type TargetState } from "./target.ts";
 import type {
   BlockDef,
   ClientMsg,
@@ -24,6 +25,7 @@ import type {
   StationFlow,
   StationFlow0,
   StationView,
+  TargetDef,
   ToolkitStatus,
   Variables,
   VectorComponent,
@@ -117,6 +119,10 @@ export type EngineState = {
   /** The catalog's connector classes, for blocks' icon ports (§4). */
   connectors: Connectors;
   objects: ObjectDef[];
+  /** The boards a flow can be built for (catalog.targets), from the packages the station's computer has. */
+  targets: TargetDef[];
+  /** How the board the page watches stands (target.state, after target.watch). */
+  target: TargetState | null;
   /** The station's default Board layout (from catalog), if it shipped one. */
   board?: BoardLayout;
   entities: Record<string, Entity>;
@@ -217,6 +223,8 @@ export const initial: EngineState = {
   blocks: [],
   connectors: {},
   objects: [],
+  targets: [],
+  target: null,
   entities: {},
   view: { mode: "3d" },
   loaded: null,
@@ -420,7 +428,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       const lost = (run: RunState | null) => (run?.status === "running" ? { ...run, status: "failed" as const } : run);
       const others = eachRun(s.others, (r) => ({ ...r, run: lost(r.run) }));
       const logs = pushLog(s.logs, { level: "warn", text: "connection lost, reconnecting…" });
-      return { ...s, connection: "closed", run: lost(s.run), others, logs };
+      return { ...s, connection: "closed", run: lost(s.run), others, logs, target: null };
     }
     if (s.connection === "connecting" && s.logs.at(-1)?.text !== "waiting for station, reconnecting…") {
       return {
@@ -482,6 +490,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       blocks: m.blocks,
       connectors: m.connectors ?? {},
       objects: m.objects ?? [],
+      targets: m.targets ?? [],
       board: m.board,
     };
   },
@@ -636,6 +645,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       },
     };
   },
+  "target.state": (s, m) => ({ ...s, target: nextTarget(s.target, m) }),
   "node.state": (s, m) => {
     // A block is in one of active, queued and cached at a time (done: none); failed stays.
     const without = (list: string[]) => list.filter((id) => id !== m.node);
