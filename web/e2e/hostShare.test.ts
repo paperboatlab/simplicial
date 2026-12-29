@@ -672,6 +672,28 @@ for (const [signal, how] of [
     await host.locator(".pg-flow .dirty").waitFor({ state: "detached" });
   });
 
+// as after an update of Paperboat, or `systemctl --user restart paperboat-share` (#976)
+test("a guest's page goes on when the share starts again at its address, with what was changed meanwhile", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const end = await w.share();
+  const ada = await w.guest("Ada");
+  await live(ada, 1);
+  await setValue(ada, "a", "101");
+  await inFile(() => w.values(), { a: 101, b: 2, c: 3 });
+  await end("SIGTERM");
+  await ada.getByText("Live · saved", { exact: true }).waitFor({ state: "detached" });
+  await setValue(ada, "b", "202");
+  await w.share();
+  await inFile(() => w.values(), { a: 101, b: 202, c: 3 });
+  await live(ada, 1);
+  await setValue(ada, "c", "303");
+  await inFile(() => w.values(), { a: 101, b: 202, c: 303 });
+  assert.equal(await ada.getByRole("dialog", { name: "Simplicial stopped" }).count(), 0);
+});
+
 test("a share that ends over a change of a block a guest deleted keeps the block and its wire, unsaved", {
   skip,
   timeout: 120_000,

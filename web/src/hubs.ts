@@ -6,6 +6,7 @@
 import { goneBy, hubGoneWords } from "@paperboatlab/ui/gone-words";
 import {
   browserSettingsIO,
+  SERVER_HEADER,
   serverFetch,
   sharedHubPage,
   type AppEntry,
@@ -242,6 +243,7 @@ export async function askLive(
   });
   return {
     status: r.status,
+    server: r.headers.get(SERVER_HEADER),
     body: r.headers.get("content-type")?.includes("application/json")
       ? await r.json()
       : { why: (await refusal(r)).message },
