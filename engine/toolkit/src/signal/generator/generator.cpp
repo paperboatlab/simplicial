@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -41,7 +42,15 @@ class Expression final : public NumericBlock {
       else if (source.kind == Source::Param) values_[i] = source.value;
       else values_[i] = source.input >= 0 ? ports.in[static_cast<std::size_t>(source.input)] : 0.0;  // unwired: 0
     }
-    ports.out[0] = f_(values_);
+    // f is worked out for new numbers alone, and walking it is most of what the block costs. A solver asks at one
+    // instant more than once: RK4's two middle stages, a step's end and the next one's start.
+    // nan-ok: bits on purpose, the very same numbers give the very same value
+    if (!known_ ||
+        (!values_.empty() && std::memcmp(values_.data(), known_for_.data(), values_.size() * sizeof(double)) != 0)) {
+      known_for_ = values_;
+      known_ = f_(values_);
+    }
+    ports.out[0] = *known_;
   }
   // On the run's clock, its next break: break_at (corner_at: one f has no jump at), then every break_every after
   // (none: only the one), where the run ends a step (#126), as at a Pulse's edge.
@@ -115,7 +124,8 @@ class Expression final : public NumericBlock {
   }
   toolkit::Expression f_;
   Values params_;
-  std::vector<double> values_;
+  std::vector<double> values_, known_for_;
+  std::optional<double> known_;  // f of known_for_
   std::optional<toolkit::Expression> break_at_, break_every_;
   bool jumps_ = true;  // at its breaks; false for a corner, where f(t) itself is right on both sides
   mutable bool breaks_known_ = false;  // break_at_value_ and break_every_value_ are of_params' of them
