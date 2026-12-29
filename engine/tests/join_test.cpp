@@ -54,7 +54,7 @@ const json kRig = station_of({{"rig", "motor_rig"}});
 
 struct Ran {
   std::string status;
-  std::vector<std::string> errors, warnings;
+  std::vector<std::string> errors, warnings, said;  // the log's lines, by level
   std::map<std::string, std::vector<double>> seen;  // "scope.a": each sample
 };
 
@@ -74,6 +74,7 @@ Ran run(const json& graph, const json& station = kRig) {
         if (m.value("type", "") != "log") return;
         if (m.value("level", "") == "error") out.errors.push_back(m.value("text", ""));
         if (m.value("level", "") == "warn") out.warnings.push_back(m.value("text", ""));
+        if (m.value("level", "") == "info") out.said.push_back(m.value("text", ""));
       },
       nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr, records);
   return out;
@@ -177,6 +178,31 @@ TEST_CASE("an input of the station that is a pin and that no block drives is ope
   CHECK(run(both).seen.at("scope.a").back() == 0.5);
 }
 
+TEST_CASE("a button to ground reads behind the pins as on a board, with the pull-up and without it") {
+  const auto with = [](json params) {
+    params["pin"] = "D4";
+    return run(flow({node("button", "digital_in", params), node("rig", "button_rig"), kScope},
+                    {{"button.y", "scope.a"}, {"rig.told", "scope.b"}}),
+               station_of({{"rig", "button_rig"}}));
+  };
+  for (const json& params : {json::object(), json{{"pull_up", true}}}) {  // on by default
+    const Ran up = with(params);
+    INFO(params.dump() << (up.errors.empty() ? std::string() : up.errors.front()));
+    REQUIRE(up.status == "done");
+    CHECK(up.seen.at("scope.b").back() == -2);
+    CHECK(up.seen.at("scope.a").front() == 0);  // released
+    CHECK(up.seen.at("scope.a").back() == 1);  // pressed: the pin is low, and the block gives 1
+    // the block that turns the reading round is none of the flow's: a run doesn't name it
+    REQUIRE_FALSE(up.said.empty());
+    for (const auto& line : up.said) CHECK(line.find("Map Range") == std::string::npos);
+  }
+  // without it nothing holds the pin up: a switch to ground never makes it high
+  const Ran off = with({{"pull_up", false}});
+  REQUIRE(off.status == "done");
+  CHECK(off.seen.at("scope.b").back() == -1);
+  for (const double y : off.seen.at("scope.a")) CHECK(y == 0);
+}
+
 TEST_CASE("a station's block that is commented out is left alone by the pins") {
   json graph = controller();
   graph["nodes"].push_back(out_of_run(node("rig", "motor_rig")));
@@ -253,18 +279,24 @@ TEST_CASE("Tune follows a loop through the pins as it follows one that is wired 
   CHECK(through_pins.dump().find("doesn't come back") == std::string::npos);
 }
 
-TEST_CASE("Tune reads a measured plant's flow with an open pin as any other") {
-  const json graph =
-      flow({node("want", "constant", {{"value", 40}}), node("sum", "sum", {{"signs", "+-"}}), node("pid", "pid"),
-            node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}}), node("lamp", "pwm_out", {{"pin", "D13"}})},
-           {{"want.y", "sum.a"}, {"shaft.speed", "sum.b"}, {"sum.y", "pid.e"}, {"pid.u", "lamp.u"}});
+TEST_CASE("Tune reads a measured plant of a joined flow, with pins that are open or held") {
   const core::Station cfg{.engine = "rigs", .catalog = &catalog(), .run = {.dt = 0.01}};
-  const json answer = core::analyse({{"type", "tune.request"},
-                                     {"id", "t"},
-                                     {"pid", "pid"},
-                                     {"graph", graph},
-                                     {"plant", {{"num", {2}}, {"den", {1, 1}}}}},
-                                    cfg, kRig, json::array());
-  INFO(answer.dump());
-  CHECK_FALSE(answer.contains("error"));
+  const auto asked = [&](const json& reads, const std::string& port, const std::string& rig) {
+    const json graph = flow({node("want", "constant", {{"value", 1}}), node("sum", "sum", {{"signs", "+-"}}),
+                             node("pid", "pid"), reads, node("lamp", "pwm_out", {{"pin", "D13"}})},
+                            {{"want.y", "sum.a"}, {port, "sum.b"}, {"sum.y", "pid.e"}, {"pid.u", "lamp.u"}});
+    return core::analyse({{"type", "tune.request"},
+                          {"id", "t"},
+                          {"pid", "pid"},
+                          {"graph", graph},
+                          {"plant", {{"num", {2}}, {"den", {1, 1}}}}},
+                         cfg, station_of({{"rig", rig}}), json::array());
+  };
+  // the motor's D9 is open; the button's D4 is held, and its reading turned round
+  const json open = asked(node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}}), "shaft.speed", "motor_rig");
+  const json held = asked(node("button", "digital_in", {{"pin", "D4"}}), "button.y", "button_rig");
+  for (const json& answer : {open, held}) {
+    INFO(answer.dump());
+    CHECK_FALSE(answer.contains("error"));
+  }
 }

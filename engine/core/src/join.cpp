@@ -54,6 +54,11 @@ std::optional<PinBlock> pin_block_of(const json& node, const toolkit::Catalog& c
   if (block.pin.empty()) return std::nullopt;
   block.writes = out != entry->def.outputs.end();
   block.port = block.writes ? out->id : in->id;
+  const auto pull_up = std::ranges::find_if(entry->def.params, &toolkit::ParamDef::pull_up);
+  if (!block.writes && pull_up != entry->def.params.end()) {
+    const json said = params.value(pull_up->id, json(pull_up->default_value));
+    block.held_up = said.is_boolean() ? said.get<bool>() : said.is_number() && said.get<double>() != 0;
+  }
   return block;
 }
 
@@ -108,6 +113,7 @@ std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catal
   std::vector<std::pair<PortRef, PortRef>> added;  // from, to
   std::set<std::string, std::less<>> objects;  // the station objects a wire was added to or from
   std::map<std::string, std::string, std::less<>> claimed;  // pin → the block joined to it
+  std::vector<std::string> turned;  // the blocks that turn a held pin's reading round
   const auto join = [&](const PortRef& from, const PortRef& to, const std::string& object) {
     added.emplace_back(from, to);
     objects.insert(object);
@@ -132,18 +138,28 @@ std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catal
       throw GraphError(block.id, found[0]->object + " and " + found[1]->object + " both have an output " + block.pin +
                                      ": wire " + block.id + " to one of them");
     for (const Port* p : found) {
-      if (block.writes) join({block.id, block.port}, {p->object, p->id}, p->object);
-      else join({p->object, p->id}, {block.id, block.port}, p->object);
+      if (block.writes) {
+        join({block.id, block.port}, {p->object, p->id}, p->object);
+      } else if (!block.held_up) {
+        join({p->object, p->id}, {block.id, block.port}, p->object);
+      } else {  // the station gives the pin's level, and the block's stand-in is what it reads of that: the other way
+        const std::string round = std::string(kTurned) + " " + block.id;
+        join({p->object, p->id}, {round, "u"}, p->object);
+        added.push_back({{round, "y"}, {block.id, block.port}});
+        turned.push_back(round);
+      }
     }
   }
-  // An input of the station that is a pin and that nothing drives is open: -1.
+  // An input of the station that is a pin and that nothing drives is open: -1, or -2 with the pin's pull-up on.
   std::set<PortRef> driven = wired;
   for (const auto& [from, to] : added) driven.insert(to);
-  bool open = false;
+  std::map<std::string_view, int> told;  // the Constants that takes: each one's type and value
   for (const auto& p : ports)
     if (p.input && driven.insert({p.object, p.id}).second) {
-      join({std::string(kOpenPins), "y"}, {p.object, p.id}, p.object);
-      open = true;
+      const bool up = std::ranges::any_of(blocks, [&](const PinBlock& b) { return b.held_up && b.pin == p.id; });
+      const std::string_view type = up ? kHeldPins : kOpenPins;
+      told.emplace(type, up ? -2 : -1);
+      join({std::string(type), "y"}, {p.object, p.id}, p.object);
     }
   if (added.empty() && out.notes.empty()) return std::nullopt;
 
@@ -163,16 +179,22 @@ std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catal
     else if (node->second->value("type", "") != type)
       throw GraphError(object, "block " + object + " is called like a station object that the pins join: rename it");
   }
-  if (open) all.push_back({{"id", kOpenPins}, {"type", kOpenPins}, {"params", {{"value", -1}}}});
+  for (const auto& [type, value] : told) all.push_back({{"id", type}, {"type", type}, {"params", {{"value", value}}}});
+  for (const auto& id : turned)  // 1 − u: what is on above a half is off, and what is off is on
+    all.push_back({{"id", id}, {"type", kTurned}, {"params", {{"out_min", 1}, {"out_max", 0}}}});
   return out;
 }
 
-const toolkit::CatalogEntry& open_pins_entry() {
-  static const toolkit::CatalogEntry entry = [] {
-    const auto* constant = toolkit::builtins().find("base/constant");
-    return toolkit::CatalogEntry{.def = constant->def, .from = constant, .config = constant->config, .group = "base"};
-  }();
-  return entry;
+const toolkit::CatalogEntry* joined_entry(std::string_view type) {
+  static const auto entry = [](std::string_view name) {
+    const auto* builtin = toolkit::builtins().find(name);
+    toolkit::CatalogEntry out{.def = builtin->def, .from = builtin, .config = builtin->config, .group = "base"};
+    out.def.label.clear();  // none of the flow's blocks: a run's line of sample times names no block without a name
+    return out;
+  };
+  static const toolkit::CatalogEntry constant = entry("base/constant"), turn = entry("math/map_range");
+  if (type == kOpenPins || type == kHeldPins) return &constant;
+  return type == kTurned ? &turn : nullptr;
 }
 
 }  // namespace paperboat::core
