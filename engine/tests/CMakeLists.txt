@@ -48,7 +48,9 @@ add_executable(paperboat_core_tests
   pid_external_gains_test.cpp
 )
 target_link_libraries(paperboat_core_tests PRIVATE paperboat::run Catch2::Catch2WithMain paperboat_warnings)
-target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_compile_definitions(paperboat_core_tests PRIVATE PAPERBOAT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data" BOOST_MATH_STANDALONE=1)
+# math_signal_test holds the math blocks to what Boost.Math gives in double
+target_include_directories(paperboat_core_tests SYSTEM PRIVATE ${boost_math_SOURCE_DIR}/include)
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")  # Catch2's main(argc, argv) is __main_argc_argv there, in an archive nothing pulls
   target_link_options(paperboat_core_tests PRIVATE -Wl,--undefined=__main_argc_argv)
 endif()
