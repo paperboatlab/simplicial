@@ -63,6 +63,11 @@ TEST_CASE("A board's program is built with the target's commands, in a folder th
   for (const char* file : {"program.cpp", "simplicial.h", "simplicial_core.cpp", "simplicial_main.cpp"})
     CHECK(fs::exists(board.folder / file));
   CHECK_THAT(text_of(board.folder / "simplicial_math.h"), ContainsSubstring("namespace simplicial"));
+  // and the line's protocol, which no package brings
+  CHECK_THAT(text_of(board.folder / "simplicial_protocol.h"), ContainsSubstring("namespace sbp"));
+  // it is built into the program, so it says that the program passes on under its board's terms
+  CHECK_THAT(text_of(board.folder / "simplicial_protocol.h"),
+             ContainsSubstring("under the terms of that board's package"));
 
   const std::vector<std::string> calls = board.calls();
   REQUIRE(calls.size() == 7);  // three to compile, the archive, the link, the image, the size
@@ -180,7 +185,8 @@ TEST_CASE("Keep the sketch writes it beside the flow, and over nothing but its o
   const fs::path ino = keep("// one\n", "motor speed");
   CHECK(ino == board.flows / "motor_speed" / "motor_speed.ino");
   CHECK_THAT(text_of(ino), ContainsSubstring("// Kept by Simplicial") && ContainsSubstring("\n// one\n"));
-  for (const char* file : {"simplicial.h", "simplicial_core.cpp", "simplicial_main.cpp", "simplicial_math.h"})
+  for (const char* file :
+       {"simplicial.h", "simplicial_core.cpp", "simplicial_main.cpp", "simplicial_math.h", "simplicial_protocol.h"})
     CHECK(fs::exists(ino.parent_path() / file));
 
   // written again over what nobody changed, a person's own files beside it left alone

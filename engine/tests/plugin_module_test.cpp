@@ -189,6 +189,7 @@ struct Written final : tk::Code {
     said.push_back("variable_out " + std::string(port) + " " + std::string(param));
   }
   std::size_t choice(std::string_view) const override { return 0; }
+  std::string pin(std::string_view param) const override { return "pin_of_" + std::string(param); }
   std::string out(std::string_view port, const std::string& expression) override {
     said.push_back("out " + std::string(port) + " = " + expression);
     return "it_" + std::string(port);
@@ -205,9 +206,11 @@ struct Written final : tk::Code {
   std::string again() override { return "again"; }
   std::string by_samples(const std::string&) override { return {}; }
   void after(const std::string& line) override { said.push_back("after " + line); }
+  void each_step(const std::string& line) override { said.push_back("each_step " + line); }
   void setup(const std::string& line) override { said.push_back("setup " + line); }
   std::string step_time() override { return "seconds"; }
   std::string time() override { return "time"; }
+  std::string into() override { return "into"; }
   std::string sampling() override { return "sample"; }
 
   tk::BlockDef def_;

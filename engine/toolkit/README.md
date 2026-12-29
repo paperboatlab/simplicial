@@ -1,7 +1,7 @@
 # toolkit
 
 Reusable C++20 block and station-object packages for the [Simplicial](../../README.md) engine.
-Built-in packages (`base`, `continuous`, `discrete`, `signal`, `math`, `string`, `list`, `board`, `step`, `group`)
+Built-in packages (`base`, `continuous`, `discrete`, `signal`, `math`, `string`, `list`, `board`, `pins`, `step`, `group`)
 ship with the engine; optional toolkits (`control`, `optimization`, `opencv`, `meshop`) install into
 `engine/toolkit/<name>/` in a checkout, or `$PAPERBOAT_HOME/toolkits/<name>/` as plugins in an installed app.
 

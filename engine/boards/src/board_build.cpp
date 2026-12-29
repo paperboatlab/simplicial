@@ -18,9 +18,13 @@ namespace files = paperboat::files;
 
 namespace paperboat::core {
 
+extern const char* const kBoardProtocol;  // board_protocol.h
+
 namespace {
 
 constexpr std::string_view kProgram = "program.cpp";
+// What every board's library includes for the line, whatever the package brings.
+constexpr std::string_view kProtocol = "simplicial_protocol.h";
 // At most this many of a failed command's lines go to the Console.
 constexpr std::size_t kLines = 200;
 // What is kept of a send's output to read its progress from: a few bars of a few dozen marks.
@@ -150,7 +154,7 @@ void write_board_folder(const toolkit::Target& target, const std::string& sketch
     fs::copy_file(file, folder / file.filename(), ec);
     if (ec) throw BoardRefusal("build", "the program couldn't be written: " + ec.message());
   }
-  bool written = write_text(folder / kProgram, sketch);
+  bool written = write_text(folder / kProgram, sketch) && write_text(folder / kProtocol, kBoardProtocol);
   for (const auto& [name, text] : own) written = written && write_text(folder / name, text);
   if (!written) throw BoardRefusal("build", "the program couldn't be written: is the disk full?");
 }
@@ -268,6 +272,7 @@ fs::path keep_sketch(const toolkit::Target& target, const std::string& sketch, c
       throw BoardRefusal("flow", name + "/" + file + " isn't as Simplicial wrote it" + turn_off);
     }
     for (const fs::path& from : library) folder.in(from.filename().string()).put(text_of(from));
+    folder.in(std::string(kProtocol)).put(kBoardProtocol);
     for (const auto& [own_name, text] : own) folder.in(own_name).put(text);
     ino.put(std::string(kKept) + hash_of(sketch) + "\n" + sketch);
     return ino.at();

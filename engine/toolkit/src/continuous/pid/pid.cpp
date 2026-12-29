@@ -176,11 +176,13 @@ void add_pid(Registry& registry) {
     if (external && c.wired("kd") && get_or(p, "n") <= 0)
       throw std::invalid_argument("kd by wire needs a derivative filter: set n above 0");
     const auto gain = [&](const std::string& id) { return external && c.wired(id) ? c.in(id) : c.value(id); };
-    const std::string law =
-        c.object("simplicial::Pid", literal(get_or(p, "n")) + ", " + literal(get_or(p, "u_min")) + ", " +
-                                        literal(get_or(p, "u_max")) + ", " + kWindup[c.choice("anti_windup")] + ", " +
-                                        literal(get_or(p, "kt", 1.0)));
     const std::string e = c.in("e"), kp = gain("kp"), ki = gain("ki"), kd = gain("kd");
+    // the limits are values a computer may change, and so is kt where back_calc (2) reads it
+    const std::size_t windup = c.choice("anti_windup");
+    const std::string lo = c.value("u_min"), hi = c.value("u_max");
+    const std::string kt = windup == 2 ? "&" + c.value("kt") : "nullptr";
+    const std::string law = c.object(
+        "simplicial::Pid", literal(get_or(p, "n")) + ", &" + lo + ", &" + hi + ", " + kWindup[windup] + ", " + kt);
     if (c.states() == 0) {  // kd with no filter: it samples, as above
       const std::string when = c.sampling();
       c.out("u", law + ".step(" + (when.empty() ? "" : when + ", ") + e + ", " + kp + ", " + ki + ", " + kd + ", DT)");

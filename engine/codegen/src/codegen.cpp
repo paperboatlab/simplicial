@@ -1,4 +1,4 @@
-#include "paperboat/core/codegen.hpp"
+#include "paperboat/codegen/codegen.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -35,7 +35,7 @@ constexpr std::string_view kTaken =
     "return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true "
     "try typedef typeid typename typeof union unsigned using virtual void volatile while xor xor_eq "
     // the program
-    "setup loop step blocks timer computer stopAll seconds sample state x dx main simplicial "
+    "setup loop step blocks timer computer stopAll seconds into time sample state x dx main simplicial "
     // math.h, stdlib.h, string.h
     "acos asin atan atan2 cbrt ceil copysign cos cosh drem erf erfc exp exp10 exp2 expm1 fabs fdim finite floor fma "
     "fmax fmin fmod frexp gamma hypot ilogb isfinite isinf isnan j0 j1 jn ldexp lgamma llrint llround log log10 log1p "
@@ -116,7 +116,7 @@ struct Parts {
   std::vector<float> value_starts;           // VALUES[i] when the program starts
   std::size_t states = 0;                    // how many numbers the program's solver integrates
   std::map<std::size_t, std::string> starts;  // what each of them is at the start, where that isn't zero
-  bool reads_seconds = false, reads_time = false, reads_sample = false, again = false;
+  bool reads_seconds = false, reads_time = false, reads_into = false, reads_sample = false, again = false;
 };
 
 // How a block stands in a program that integrates.
@@ -130,7 +130,8 @@ struct Place {
 // A run's graph, with each output's name and what feeds each input.
 struct Flow {
   const Graph& g;
-  std::map<PortRef, std::string> names;  // of the program's blocks' outputs
+  std::map<PortRef, std::string> names;     // of the program's blocks' outputs
+  const toolkit::Target* board = nullptr;  // the program is for, when it is for one
 
   static bool out_of_run(const Node& n) { return n.commented && n.comment_mode == "out"; }
   static bool passes(const Node& n) { return n.commented && n.comment_mode == "through"; }
@@ -233,6 +234,20 @@ void check_step(const toolkit::Target& board, double dt, bool upload) {
                                ", and this flow's is " + seconds(dt));
 }
 
+// The pin a flow's block has for setting `p`: "" for none.
+std::string pin_of(const toolkit::Config& config, const toolkit::ParamDef& p) {
+  const auto it = config.find(p.id);
+  return it == config.end() ? p.default_text : it->second;
+}
+
+// Why the board's list for setting `p` hasn't `pin`; "" when it has.
+std::string unlisted(const toolkit::Target& board, const toolkit::ParamDef& p, const std::string& pin) {
+  const auto* list = board.pins.of(p.pins);
+  if (list && std::ranges::find(*list, pin) != list->end()) return {};
+  const std::string kind = p.pins == "digital" ? "" : (p.pins == "pwm" ? "PWM" : p.pins) + " ";
+  return "the " + board.short_name + " has no " + kind + "pin " + pin;
+}
+
 // Each pin a block is put on is one the board has and can give here, and no two settings have the same one.
 void check_pins(const toolkit::Target& board, const std::vector<const Node*>& blocks) {
   std::set<std::string> types;
@@ -242,18 +257,10 @@ void check_pins(const toolkit::Target& board, const std::vector<const Node*>& bl
     const auto [params, config] = n->entry->settings(n->params, n->text);
     for (const auto& p : n->def.params) {
       if (p.pins.empty() || (!p.if_param.empty() && toolkit::get_or(params, p.if_param) == 0)) continue;
-      const double at = toolkit::get_or(params, p.id, -1);
-      if (!(at >= 0 && at < static_cast<double>(p.options.size()))) continue;  // the block's own code refuses it
-      const std::string& pin = p.options[static_cast<std::size_t>(at)];
       const auto refuse = [&](const std::string& why) { throw ProgramError(n->id, n->id + ": " + why); };
-      const auto& pins = p.pins == "analog"    ? board.pins.analog
-                         : p.pins == "digital" ? board.pins.digital
-                         : p.pins == "pwm"     ? board.pins.pwm
-                                               : board.pins.interrupt;
-      if (std::ranges::find(pins, pin) == pins.end()) {
-        const std::string kind = p.pins == "digital" ? "" : (p.pins == "pwm" ? "PWM" : p.pins) + " ";
-        refuse("the " + board.short_name + " has no " + kind + "pin " + pin);
-      }
+      const std::string pin = pin_of(config, p);
+      if (pin.empty()) refuse("pick a pin for it");
+      if (const auto why = unlisted(board, p, pin); !why.empty()) refuse(why);
       for (const auto& taken : board.pins.taken)
         if (std::ranges::find(taken.pins, pin) != taken.pins.end() && (taken.of.empty() || taken.of == p.pins) &&
             (taken.by.empty() || types.contains(taken.by)))
@@ -333,6 +340,18 @@ class BlockCode final : public toolkit::Code {
     return static_cast<std::size_t>(at);
   }
 
+  std::string pin(std::string_view param) const override {
+    const auto def = std::ranges::find(node_.def.params, param, &toolkit::ParamDef::id);
+    if (def == node_.def.params.end() || def->pins.empty())
+      throw std::invalid_argument(std::string(param) + " is no pin");
+    if (!flow_.board) throw std::invalid_argument("a pin is a board's: pick one under Runs on");
+    const auto* list = flow_.board->pins.of(def->pins);
+    const std::string wanted = pin_of(config_, *def);
+    if (list)
+      if (const auto found = std::ranges::find(*list, wanted); found != list->end()) return *found;  // the board's word
+    throw std::invalid_argument(unlisted(*flow_.board, *def, wanted));
+  }
+
   std::string out(std::string_view port, const std::string& expression) override {
     const std::string& name = flow_.names.at({node_.id, std::string(port)});
     std::string value = expression;
@@ -375,6 +394,9 @@ class BlockCode final : public toolkit::Code {
     for (std::size_t at = 0; (at = inner.find('\n', at)) != std::string::npos; at += 3) inner.insert(at + 1, "  ");
     parts_.after.push_back("  if (" + place_.hit + ") {\n    " + inner + "\n  }");
   }
+  void each_step(const std::string& line) override {
+    parts_.counters.push_back(place_.hit.empty() ? "  " + line : "  if (" + place_.hit + ") " + line);
+  }
   void setup(const std::string& line) override { parts_.setup.push_back("  " + line); }
   std::string step_time() override {
     parts_.reads_seconds = true;
@@ -382,8 +404,13 @@ class BlockCode final : public toolkit::Code {
   }
   std::string time() override {
     if (!integrates_) return step_time();  // nothing is asked between two steps
-    parts_.reads_time = true;
+    parts_.reads_seconds = parts_.reads_time = true;
     return "time";
+  }
+  std::string into() override {
+    if (!integrates_) return "0.0f";
+    parts_.reads_into = true;
+    return "into";
   }
   std::string sampling() override {
     if (!integrates_) return {};
@@ -567,8 +594,16 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   }
 
   const json by_name = toolkit::Variables(variables).values();  // the run took them, so they hold
-  Flow flow{.g = g, .names = {}};
-  Names names(board ? board->target.library.reserved : std::vector<std::string>{});
+  Flow flow{.g = g, .names = {}, .board = board ? &board->target : nullptr};
+  // the board's own names, and its pins': a program writes a pin as the target names it
+  std::vector<std::string> theirs;
+  if (board) {
+    theirs = board->target.library.reserved;
+    for (const auto* list : {&board->target.pins.analog, &board->target.pins.digital, &board->target.pins.pwm,
+                             &board->target.pins.interrupt})
+      theirs.insert(theirs.end(), list->begin(), list->end());
+  }
+  Names names(theirs);
   std::vector<const Node*> blocks, monitors;
   const std::set<std::string> own = pids_fed_by_samples(g, flow, kinds);
   std::size_t states = 0, integrated = 0;
@@ -691,6 +726,12 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   if (!parts.values.empty()) values = "// values you can change while it runs\n" + joined(parts.values) + "\n";
 
   std::string body = joined(parts.objects);
+  std::string now = "timer.seconds()";
+  if (parts.reads_seconds) {  // the board's count of milliseconds starts again after 49.7 days: counted on from there
+    const std::string run_time = names.take("run_time");
+    body += "static simplicial::RunTime " + run_time + ";\n";
+    now = run_time + "(" + now + ")";
+  }
   if (integrated > 0) {
     std::string starts;
     if (!parts.starts.empty())
@@ -714,12 +755,14 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   std::string steps;
   if (integrated > 0) {
     // the solver asks this at its points: x for what is integrated there, dx for how fast it moves
-    steps += "static void blocks(" + seconds + (parts.reads_time ? ", float time" : "") + ", float* x, float* dx, " +
-             (parts.reads_sample ? "bool sample" : "bool") + ") {\n" + joined(parts.lines);
+    const bool between = parts.reads_time || parts.reads_into;
+    steps += "static void blocks(" + seconds + (between ? ", float into" : "") + ", float* x, float* dx, " +
+             (parts.reads_sample ? "bool sample" : "bool") + ") {\n" +
+             (parts.reads_time ? "  const float time = seconds + into;\n" : "") + joined(parts.lines);
     if (parts.again) steps += "  bool again = false;\n";
     steps += joined(parts.after);
     if (parts.again)
-      steps += std::string("  if (again) blocks(seconds") + (parts.reads_time ? ", time" : "") + ", x, dx, false);\n";
+      steps += std::string("  if (again) blocks(seconds") + (between ? ", into" : "") + ", x, dx, false);\n";
     steps += "}\n\n";
     const auto parts_of_step = settings.solver_options.sub_steps;
     steps += "void step(float seconds) {\n" + joined(parts.counters) + "  simplicial::" + solver + "<" +
@@ -738,7 +781,8 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
                             (board && board->upload ? ", ALONE" : "") + ");\n  timer.every(DT" +
                             (settings.stop_when_late ? ", STOP_WHEN_LATE" : "") +
                             ");\n}\n\n"
-                            "void loop() {\n  if (timer.due()) step(timer.seconds());\n}\n";
+                            "void loop() {\n  if (timer.due()) step(" +
+                            now + ");\n}\n";
 
   // the program's own number, which the board tells the computer: the same whatever its values are
   std::string names_only;

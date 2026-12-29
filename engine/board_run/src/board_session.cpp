@@ -12,14 +12,12 @@
 #include <utility>
 
 #include "paperboat/boards/board_build.hpp"
-#include "paperboat/core/codegen.hpp"
+#include "paperboat/codegen/codegen.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/self.hpp"
 
 namespace paperboat::core {
-
-extern const char* const kSimplicialMath;  // core/program/simplicial_math.h
 
 namespace {
 

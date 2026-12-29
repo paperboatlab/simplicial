@@ -34,6 +34,7 @@ A parameter takes a value, the name of a variable or a formula. When the variabl
 [[reference/blocks/list/index]]
 [[reference/blocks/string/index]]
 [[reference/blocks/board/index]]
+[[reference/blocks/pins/index]]
 [[reference/blocks/step/index]]
 [[reference/blocks/group/index]]
 ```
@@ -195,6 +196,20 @@ See values on the Board while a flow runs, and work the flow by hand. See [[refe
 | [[reference/blocks/board/scope\|Scope]] | Compare signals over time, with axes, zoom and cursors. |
 | [[reference/blocks/board/speaker\|Speaker]] | Play a signal as sound. |
 | [[reference/blocks/board/switch\|Switch]] | Switch something on and off by hand during a run. |
+
+### Pins blocks
+
+Read the sensors on a board's pins and drive what is wired to them. See [[reference/blocks/pins/index|Pins blocks]].
+
+| Block | What it does |
+| --- | --- |
+| [[reference/blocks/pins/analog_in\|Analog input]] | Read a voltage on a pin of the board. |
+| [[reference/blocks/pins/digital_in\|Digital input]] | Read a button or a switch. |
+| [[reference/blocks/pins/digital_out\|Digital output]] | Switch a light or a relay. |
+| [[reference/blocks/pins/distance\|Distance sensor]] | Measure a distance with an ultrasonic sensor. |
+| [[reference/blocks/pins/encoder\|Encoder]] | Read the angle and the speed of a shaft. |
+| [[reference/blocks/pins/pwm_out\|PWM output]] | Drive a motor driver, a heater or a light by a share of the time. |
+| [[reference/blocks/pins/servo\|Servo]] | Turn a hobby servo to an angle. |
 
 ### Step blocks
 

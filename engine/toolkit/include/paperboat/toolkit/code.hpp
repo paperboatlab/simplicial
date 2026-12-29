@@ -1,6 +1,7 @@
 #pragma once
 
-// How a block becomes C++: a flow is written as a program (paperboat/core/codegen.hpp) from what its blocks write here.
+// How a block becomes C++: a flow is written as a program (paperboat/codegen/codegen.hpp) from what its blocks write
+// here.
 // A block type gets its code by setting Template::code, beside `make`. It is called once for each block of that type in
 // a flow, with the block's Code, and writes that block's lines through it. A definition in TOML on a C++ parent (a Step
 // on signal/generator) has its parent's. A block type without code is not in programs.
@@ -12,7 +13,8 @@
 //
 // What a flow file says never goes into the program as it is (a file may come from someone else, and the program is
 // built on the reader's computer). A block writes its own C++ and what Code gives it, never the text of a setting: a
-// number goes in through value() or literal(), a choice as the block's own C++ for each choice it declares.
+// number goes in through value() or literal(), a choice as the block's own C++ for each choice it declares, a pin
+// through pin().
 
 #include <cstddef>
 #include <string>
@@ -51,6 +53,9 @@ class Code {
   // Which of the choices the block declares for `param` the flow has: its place among them. Refused when it is none
   // of them, so a block's C++ for a choice is its own.
   virtual std::size_t choice(std::string_view param) const = 0;
+  // The pin the setting `param` names (ParamDef::pins), for the program to write as it is: the board's target lists it
+  // for that setting. Refused otherwise, so nothing else of a flow's file reaches the program this way.
+  virtual std::string pin(std::string_view param) const = 0;
 
   // What the block gives at `port`, as a line in its place in the step: the name it has there, which an after() line
   // may read.
@@ -73,6 +78,8 @@ class Code {
   // A line after every block's output: what moves the states, which may read blocks that come later. It may be several
   // lines of C++, each after the first indented by its own two spaces or more.
   virtual void after(const std::string& line) = 0;
+  // A line at the start of every step, before any block's line: what moves on an object that counts the steps.
+  virtual void each_step(const std::string& line) = 0;
   // A line of setup(), before the computer is met and the first step is timed: what a pin or a sensor needs once.
   virtual void setup(const std::string& line) = 0;
 
@@ -80,6 +87,9 @@ class Code {
   virtual std::string step_time() = 0;
   // The time where the solver asks, between two steps too: what a wave reads.
   virtual std::string time() = 0;
+  // How far into the step the solver asks, s: 0.0f in a program that integrates nothing. It stays fine however long
+  // the run, as a time in a float does not.
+  virtual std::string into() = 0;
   // The flag that is true once a step and false where the solver asks in between, for a block that samples: it moves
   // on only then. Empty in a program that integrates nothing, where every line runs once a step.
   virtual std::string sampling() = 0;

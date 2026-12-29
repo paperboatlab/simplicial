@@ -3,6 +3,7 @@
 # t is the block's input `t` when wired (a step's progress, say), else the run clock.
 # break_at (and break_every) say where f jumps, over its params, corner_at where it has a corner: on the
 # run clock a step of the run's solver ends at each, as at a Pulse's edge, so none is stepped over (#126).
+# program (with per_second or on_from) is f as a board's program counts it in whole steps (generator.cpp).
 # Embedded in the engine at build time; a station's descriptor can define more the same way.
 
 [[blocks]]
@@ -12,7 +13,7 @@ description = "A smooth wave: amplitude, frequency, phase."
 label = "Sine"
 params = { amplitude = 1, frequency = 1, phase = 0, offset = 0 }
 units = { frequency = "Hz", phase = "rad" }
-config = { f = "offset + amplitude * sin(2 * pi * frequency * t + phase)" }
+config = { f = "offset + amplitude * sin(2 * pi * frequency * t + phase)", per_second = "frequency", program = "offset + amplitude * sin(2 * pi * cycle + phase)" }
 view = { compact = true, value = "{amplitude} · {frequency} Hz", icon = { w = 1, h = 1, g = [{ t = "line", p = [[10, 50], [90, 50]], stroke = "muted", weight = "thin" }, { t = "line", p = [[10, 50], [15, 35], [20, 20], [25, 15], [30, 10], [35, 15], [40, 20], [45, 35], [50, 50], [55, 65], [60, 80], [65, 85], [70, 90], [75, 85], [80, 80], [85, 65], [90, 50]] }] } }
 
 [[blocks]]
@@ -21,7 +22,7 @@ type = "step"
 description = "Jumps to a value at a time."
 label = "Step"
 params = { at = 1, value = 1 }
-config = { f = "t >= at ? value : 0", break_at = "at" }
+config = { f = "t >= at ? value : 0", break_at = "at", on_from = "at", program = "on ? value : 0" }
 view = { compact = true, value = "at {at} s", icon = { w = 1, h = 1, g = [{ t = "line", p = [[10, 80], [90, 80]], stroke = "muted", weight = "thin" }, { t = "line", p = [[10, 15], [10, 80]], stroke = "muted", weight = "thin" }, { t = "line", p = [[10, 75], [45, 75], [45, 25], [90, 25]] }] } }
 
 [[blocks]]
@@ -40,7 +41,7 @@ description = "Flips between plus and minus its amplitude."
 label = "Square"
 params = { amplitude = 1, frequency = 1 }
 units = { frequency = "Hz" }
-config = { f = "frac(frequency * t) < 0.5 ? amplitude : -amplitude", break_at = "0.5 / frequency", break_every = "0.5 / frequency" }
+config = { f = "frac(frequency * t) < 0.5 ? amplitude : -amplitude", break_at = "0.5 / frequency", break_every = "0.5 / frequency", per_second = "frequency", program = "frac(cycle) < 0.5 ? amplitude : -amplitude" }
 
 # Ease: shapes a progress (0 to 1) so it starts and/or ends gently. Feed it a step's
 # `progress` and wire it back into the step's `curve`. `shape` is an enum: in f it is its

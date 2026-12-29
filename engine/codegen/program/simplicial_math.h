@@ -33,6 +33,152 @@ inline bool pulse(float t, float delay, float period, float width) {
   return t >= delay && frac((t - delay) / period) < width / 100.0f;
 }
 
+// A float of seconds gets coarse as the run goes on: 0.25 ms after an hour, 0.25 s after a month. What must stay fine
+// counts whole steps instead, in the classes below; each is moved on once a step, by step(), before the step's blocks.
+// Whether q is a whole number but for float's rounding, and that number in n.
+inline bool whole(float q, float& n) {
+  n = floorf(q + 0.5f);
+  return fabsf(q - n) <= 2.4e-7f * q;
+}
+// a × b mod m, for m up to 2^31, without a 64-bit product.
+inline uint32_t times_mod(uint32_t a, uint32_t b, uint32_t m) {
+  uint32_t sum = 0;
+  for (a %= m; b != 0; b >>= 1) {
+    if ((b & 1) != 0 && (sum += a) >= m) sum -= m;
+    if ((a += a) >= m) a -= m;
+  }
+  return sum;
+}
+// A wave's place in its period: `at_` of `of_` equal parts of it, moved by `by_` parts a step. Exact for a period of
+// whole steps, a frequency to a thousandth of a Hz or a period to the microsecond; else as close as a float has it.
+class Wave {
+ public:
+  explicit constexpr Wave(float dt) : dt_(dt) {}
+
+  // Moves on by the step that ends here, for a wave `hz` times a second: the first is where the run starts.
+  void step(float hz) {
+    move();
+    if (hz != given_) {  // a setting that a computer changed: the wave goes on from where it is
+      given_ = hz_ = hz;
+      const float cycles = fabsf(hz) * dt_;  // in one step
+      float n, ms;
+      if (whole(dt_ * 1000.0f, ms) && whole(fabsf(hz) * 1000.0f, n) && n <= 4e9f)
+        parts(1000000, times_mod(static_cast<uint32_t>(n), static_cast<uint32_t>(ms), 1000000));
+      else if (whole(1.0f / cycles, n) && n >= 1.0f && n <= 1e9f) parts(static_cast<uint32_t>(n), 1);
+      else parts(1UL << 30, static_cast<uint32_t>(frac(cycles) * 1073741824.0f));
+      if (hz < 0.0f && by_ != 0) by_ = of_ - by_;
+    }
+    place_ = static_cast<float>(at_) * scale_;
+  }
+  // The same for a wave that takes `period` s.
+  void step_period(float period) {
+    move();
+    if (period != given_) {
+      given_ = period;
+      hz_ = 1.0f / period;
+      float n, ms;
+      const bool in_ms = whole(dt_ * 1000.0f, ms);  // a board's step is
+      if (!(period > 0.0f)) parts(1, 0);
+      else if (in_ms && whole(period * 1000.0f, n) && n >= 1.0f && n <= 1e9f)
+        parts(static_cast<uint32_t>(n), static_cast<uint32_t>(ms));
+      else if (whole(period / dt_, n) && n >= 1.0f && n <= 1e9f) parts(static_cast<uint32_t>(n), 1);
+      else if (in_ms && whole(period * 1e6f, n) && n >= 1.0f && n <= 1e9f)
+        parts(static_cast<uint32_t>(n), static_cast<uint32_t>(ms) * 1000);
+      else parts(1UL << 30, static_cast<uint32_t>(frac(dt_ / period) * 1073741824.0f));
+    }
+    place_ = static_cast<float>(at_) * scale_;
+  }
+  // The place, from 0 to 1 and past it for a time `into` s after the step, where a solver asks in between.
+  float at(float into = 0.0f) const { return place_ + hz_ * into; }
+  // Back to the start of its period, where it is next stepped from.
+  void restart() {
+    at_ = 0;
+    started_ = false;
+  }
+
+ private:
+  void move() {
+    if (started_ && (at_ += by_) >= of_) at_ -= of_;
+    started_ = true;
+  }
+  // The period in `of` parts, `by` of them a step, at the place it is at.
+  void parts(uint32_t of, uint32_t by) {
+    if (of != of_) {
+      at_ = static_cast<uint32_t>(static_cast<float>(at_) * scale_ * static_cast<float>(of));
+      if (at_ >= of) at_ = 0;
+      of_ = of;
+      scale_ = 1.0f / static_cast<float>(of);
+    }
+    by_ = by % of;
+  }
+
+  float dt_, given_ = NAN, hz_ = 0.0f, scale_ = 1.0f, place_ = 0.0f;
+  uint32_t at_ = 0, of_ = 1, by_ = 0;
+  bool started_ = false;
+};
+
+// Whether the run is at `at` s or past it, counted in whole seconds and microseconds: a jump that falls on a step is
+// at that step, however long the run.
+class Reached {
+ public:
+  explicit constexpr Reached(float dt) : dt_(dt) {}
+  void step(float at) {
+    if (started_)
+      for (us_ += static_cast<uint32_t>(dt_ * 1e6f + 0.5f); us_ >= 1000000; us_ -= 1000000) ++s_;
+    started_ = true;
+    const float whole_s = floorf(at);
+    since_ = (static_cast<float>(s_) - whole_s) + (static_cast<float>(us_) - (at - whole_s) * 1e6f) * 1e-6f;
+  }
+  bool on() const { return since_ > -1.5e-6f; }  // to within a rounding of `at`
+  float since() const { return since_; }         // how long ago `at` was, s: negative before it
+
+ private:
+  float dt_, since_ = 0.0f;
+  uint32_t s_ = 0, us_ = 0;
+  bool started_ = false;
+};
+
+// The Pulse block on the run's clock: on for `width` % of each `period` from `delay` on.
+class Pulses {
+ public:
+  explicit constexpr Pulses(float dt) : wave_(dt), from_(dt) {}
+  void step(float delay, float period, float width) {
+    from_.step(delay);
+    if (delay != delay_) {  // the pulses start at another time: counted from there
+      delay_ = delay;
+      wave_.restart();
+      running_ = false;
+    }
+    on_ = false;
+    if (!from_.on()) return;
+    wave_.step_period(period);
+    if (!running_) start_ = frac(larger(0.0f, from_.since()) / period);  // how far in the first step is
+    running_ = true;
+    on_ = frac(past(wave_.at() + start_)) < width / 100.0f;
+  }
+  bool on() const { return on_; }
+
+ private:
+  Wave wave_;
+  Reached from_;
+  float delay_ = NAN, start_ = 0.0f;
+  bool running_ = false, on_ = false;
+};
+
+// The run's time for a program that reads it. timer.seconds() starts again at 0 after 49.7 days (2^32 ms): this counts
+// on from there.
+class RunTime {
+ public:
+  float operator()(float seconds) {
+    if (seconds < last_) before_ += 4294967.296f;
+    last_ = seconds;
+    return before_ + seconds;
+  }
+
+ private:
+  float last_ = 0.0f, before_ = 0.0f;
+};
+
 // A choice made where a step starts (`sample`) and held while the solver asks inside it.
 class Held {
  public:
@@ -48,10 +194,12 @@ class Held {
 
 enum Windup { NO_WINDUP, CLAMP, BACK_CALC };
 
-// The PID block. n: the derivative filter's bandwidth (0: none). lo < hi: the output's limits.
+// The PID block. n: the derivative filter's bandwidth (0: none). *lo < *hi: the output's limits; kt: back_calc's, else
+// nullptr. The limits and kt are read where they stand, as a computer may change them between two steps.
 class Pid {
  public:
-  Pid(float n, float lo, float hi, Windup windup, float kt) : n_(n), lo_(lo), hi_(hi), kt_(kt), windup_(windup) {}
+  Pid(float n, const float* lo, const float* hi, Windup windup, const float* kt)
+      : n_(n), lo_(lo), hi_(hi), kt_(kt), windup_(windup) {}
 
   // Integrated by the solver: x[0] is the integral of ki e, x[1] the derivative filter's state.
   float out(float e, float* x, float kp, float kd) {
@@ -89,15 +237,16 @@ class Pid {
   float raw(float e, const float* x, float kp, float kd) const {
     return kp * e + x[0] + (n_ > 0.0f ? kd * n_ * (e - x[1]) : 0.0f);
   }
-  float limited(float u) const { return lo_ >= hi_ ? u : u < lo_ ? lo_ : hi_ < u ? hi_ : u; }
+  float limited(float u) const { return *lo_ >= *hi_ ? u : u < *lo_ ? *lo_ : *hi_ < u ? *hi_ : u; }
   // ki e, less what the anti-windup takes while the limits hold u at other than wanted.
   float rate(float ki_e, float wanted, float u) const {
     if (u == wanted) return ki_e;
     if (windup_ == CLAMP && (wanted - u) * ki_e > 0.0f) return 0.0f;  // e drives it further in
-    return windup_ == BACK_CALC ? ki_e + kt_ * (u - wanted) : ki_e;
+    return windup_ == BACK_CALC ? ki_e + *kt_ * (u - wanted) : ki_e;
   }
 
-  float n_, lo_, hi_, kt_;
+  float n_;
+  const float *lo_, *hi_, *kt_;
   Windup windup_;
   bool started_ = false;
   float i_ = 0.0f, d_ = 0.0f, previous_ = 0.0f, u_ = 0.0f;
@@ -191,18 +340,19 @@ class Every {
 // The blocks of a program that integrates: x is what they keep, dx gets how fast it moves. `sample` is true once a
 // step, where it starts, and false where the solver asks in between; `seconds` is the step's time all through it.
 typedef void (*Blocks)(float seconds, float* x, float* dx, bool sample);
-// The same for a program that reads the time between two steps: `time` is where the solver asks.
-typedef void (*TimedBlocks)(float seconds, float time, float* x, float* dx, bool sample);
+// The same for a program that reads between two steps: `into` is how far into the step the solver asks, s. It is
+// handed over rather than the time there, which after days is too coarse to tell the points of a step apart.
+typedef void (*TimedBlocks)(float seconds, float into, float* x, float* dx, bool sample);
 
 // The solvers, over one step of dt in `sub_steps` parts, as Simplicial's of the same name.
 namespace detail {
 
-// Either kind of blocks, asked at `time`: for one that doesn't read it, the compiler drops the sums for it.
+// Either kind of blocks, asked `into` the step: for one that doesn't read it, the compiler drops the sums for it.
 inline void ask(Blocks blocks, float seconds, float, float* x, float* dx, bool sample) {
   blocks(seconds, x, dx, sample);
 }
-inline void ask(TimedBlocks blocks, float seconds, float time, float* x, float* dx, bool sample) {
-  blocks(seconds, time, x, dx, sample);
+inline void ask(TimedBlocks blocks, float seconds, float into, float* x, float* dx, bool sample) {
+  blocks(seconds, into, x, dx, sample);
 }
 
 template <int N, class F>
@@ -210,8 +360,8 @@ void euler(F blocks, float seconds, float dt, float* x, int sub_steps) {
   const float h = dt / static_cast<float>(sub_steps);
   float k1[N];
   for (int j = 0; j < sub_steps; ++j) {
-    const float t = seconds + static_cast<float>(j) * h;
-    ask(blocks, seconds, t, x, k1, j == 0);
+    const float into = static_cast<float>(j) * h;
+    ask(blocks, seconds, into, x, k1, j == 0);
     for (int i = 0; i < N; ++i) x[i] += h * k1[i];
   }
 }
@@ -221,10 +371,10 @@ void rk2(F blocks, float seconds, float dt, float* x, int sub_steps) {
   const float h = dt / static_cast<float>(sub_steps);
   float k1[N], k2[N], at[N];
   for (int j = 0; j < sub_steps; ++j) {
-    const float t = seconds + static_cast<float>(j) * h;
-    ask(blocks, seconds, t, x, k1, j == 0);
+    const float into = static_cast<float>(j) * h;
+    ask(blocks, seconds, into, x, k1, j == 0);
     for (int i = 0; i < N; ++i) at[i] = x[i] + h * k1[i];
-    ask(blocks, seconds, t + h, at, k2, false);
+    ask(blocks, seconds, into + h, at, k2, false);
     for (int i = 0; i < N; ++i) x[i] += h / 2 * (k1[i] + k2[i]);
   }
 }
@@ -234,14 +384,14 @@ void rk4(F blocks, float seconds, float dt, float* x, int sub_steps) {
   const float h = dt / static_cast<float>(sub_steps);
   float k1[N], k2[N], k3[N], k4[N], at[N];
   for (int j = 0; j < sub_steps; ++j) {
-    const float t = seconds + static_cast<float>(j) * h;
-    ask(blocks, seconds, t, x, k1, j == 0);
+    const float into = static_cast<float>(j) * h;
+    ask(blocks, seconds, into, x, k1, j == 0);
     for (int i = 0; i < N; ++i) at[i] = x[i] + h / 2 * k1[i];
-    ask(blocks, seconds, t + h / 2, at, k2, false);
+    ask(blocks, seconds, into + h / 2, at, k2, false);
     for (int i = 0; i < N; ++i) at[i] = x[i] + h / 2 * k2[i];
-    ask(blocks, seconds, t + h / 2, at, k3, false);
+    ask(blocks, seconds, into + h / 2, at, k3, false);
     for (int i = 0; i < N; ++i) at[i] = x[i] + h * k3[i];
-    ask(blocks, seconds, t + h, at, k4, false);
+    ask(blocks, seconds, into + h, at, k4, false);
     for (int i = 0; i < N; ++i) x[i] += h / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
   }
 }
