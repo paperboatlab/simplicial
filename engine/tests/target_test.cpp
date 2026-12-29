@@ -170,6 +170,15 @@ TEST_CASE("a target file may say how its sender draws how far a send is") {
   CHECK(tk::read_target(without, "rover", "mk2").send_progress.bars.empty());
 }
 
+TEST_CASE("a target file may say what a pin does") {
+  CHECK_NOTHROW(tk::read_target("volts = 3.3\nbits = 12\namps = 0.008\n" + kRover, "rover", "mk2"));
+  for (const auto& [line, why] :
+       std::vector<std::pair<std::string, std::string>>{{"volts = 0", "volts must be a number above 0"},
+                                                        {"bits = 10.5", "bits must be a whole number above 0"},
+                                                        {"amps = \"20 mA\"", "amps must be a number above 0"}})
+    CHECK_THROWS_WITH(tk::read_target(line + "\n" + kRover, "rover", "mk2"), ContainsSubstring(why));
+}
+
 TEST_CASE("a target file may draw its board, with a place for every pin of its lists") {
   const std::string picture = R"(
 [picture]

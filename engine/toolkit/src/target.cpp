@@ -277,7 +277,7 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   }
   only(doc,
        {"name", "short", "usb", "flash", "ram", "mhz", "signals", "tools", "step", "pins", "library", "commands",
-        "optimize", "notice", "send_progress", "picture"},
+        "optimize", "notice", "send_progress", "picture", "volts", "bits", "amps"},
        "");
   t.name = text_of(doc, "name", "");
   t.short_name = text_of(doc, "short", "");
@@ -294,6 +294,10 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   t.ram = count_of(doc, "ram");
   t.signals = count_of(doc, "signals");
   if (doc.contains("mhz")) t.mhz = above_0(doc, "mhz", "");
+  // What a pin does. Articula makes the board's model from them; nothing here needs them.
+  if (doc.contains("volts")) above_0(doc, "volts", "");
+  if (doc.contains("bits")) count_of(doc, "bits");
+  if (doc.contains("amps")) above_0(doc, "amps", "");
   if (doc.contains("notice")) t.notice = text_of(doc, "notice", "");
   if (doc.contains("send_progress")) {
     const auto& progress = table_of(doc, "send_progress");
