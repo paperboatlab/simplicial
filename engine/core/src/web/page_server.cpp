@@ -13,6 +13,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -129,6 +131,29 @@ ix::HttpResponsePtr toolkit_file(const Ask& a) {
   return refuse(404, say("simplicial.msg.not-found"));
 }
 
+// The results service's events for a page's socket: what a request for them is asked, the socket is asked. Null when
+// refused: the socket is closed with 4000 plus the status the request would have had.
+std::unique_ptr<EventRelay> events_on(ix::HttpServer& server, ix::WebSocket& ws, const std::vector<Route>& routes,
+                                      const ix::WebSocketOpenInfo& open, const std::string& remote) {
+  const auto asked = std::make_shared<ix::HttpRequest>(open.uri, "GET", "HTTP/1.1", "", open.headers);
+  const GatewayContext gateway = gateway_context(asked, remote);
+  if (gateway.rejected ||
+      (gateway.active ? gateway.hub_id.empty() || gateway.person_id.empty() || gateway.session_id.empty()
+                      : !this_computer(open.headers))) {
+    ws.close(4403, "not from this server's page");
+    return nullptr;
+  }
+  std::shared_ptr<paperboat::pbr::ServiceAnswer> events;
+  const auto answered = web::answer(routes, std::string(kPbrEvents), asked, remote, gateway, &events);
+  if (!events) {
+    ws.close(static_cast<std::uint16_t>(4000 + answered->statusCode), "refused");
+    return nullptr;
+  }
+  for (const auto& socket : server.getClients())  // the server holds it before it says Open
+    if (socket.get() == &ws) return std::make_unique<EventRelay>(std::move(events), socket);
+  return nullptr;
+}
+
 }  // namespace
 
 namespace {
@@ -205,6 +230,9 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
   // (/__paperboat/variables.remote) and hands them to its station, a later one too.
   std::mutex live_mutex;
   LiveLists live;
+  // the event sockets' relays, by their connection
+  std::mutex events_mutex;
+  std::map<std::string, std::unique_ptr<EventRelay>> events;
   // Every route, in the order they are tried (answer): Julix's variables, the hubs' and their subjects', then what
   // runs and the toolkits' web parts. A path none takes is a file of the page.
   std::vector<Route> routes = {{"/__paperboat/variables.remote", Match::exact, Guard::page, [&](const Ask&) {
@@ -223,6 +251,23 @@ int serve_files(const fs::path& dir, int port, const std::string& host, const fs
         const std::string& id = conn->getId();
         if (msg->type == ix::WebSocketMessageType::Open)
           if (const std::string no = refused(*conn); !no.empty()) return ws.close(4403, no);
+        if (msg->type == ix::WebSocketMessageType::Open &&
+            msg->openInfo.uri.substr(0, msg->openInfo.uri.find('?')) == kPbrEvents) {
+          if (auto relay = events_on(server, ws, routes, msg->openInfo, conn->getRemoteIp())) {
+            std::lock_guard lock(events_mutex);
+            events.emplace(id, std::move(relay));
+          }
+          return;
+        }
+        if (msg->type == ix::WebSocketMessageType::Close) {
+          std::unique_ptr<EventRelay> gone;  // ended outside the lock: its end waits for its thread
+          std::lock_guard lock(events_mutex);
+          if (const auto it = events.find(id); it != events.end()) {
+            gone = std::move(it->second);
+            events.erase(it);
+            return;
+          }
+        }
         // Julix comes to the record's path; anything else is a page taking this server for its station: it isn't one, and
         // the close lets the page say so (Choose a station)
         if (msg->type == ix::WebSocketMessageType::Open && msg->openInfo.uri != kSharePath)
