@@ -653,6 +653,8 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     if (!is_program_block(n)) continue;
     const auto refuse = [&](const std::string& why) { throw ProgramError(id, id + ": " + why); };
     if (n.object) refuse("acts on a station object, which is on this computer");
+    // no ports and no code: it only shows or explains (a Note), so nothing of it runs on a board
+    if (n.def.inputs.empty() && n.def.outputs.empty() && !(n.entry->from && n.entry->from->code)) continue;
     if (n.lanes) refuse("takes a vector, which a program can't yet");
     if (!n.block) {
       if (n.rate_period > 0 && (n.rate_period != settings.dt || n.rate_offset != 0))
