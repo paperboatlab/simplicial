@@ -10,6 +10,7 @@ import {
   openingLayout,
   peekBrowserLayout,
   readLayout,
+  withSpans,
   type Monitor,
   type BoardLayout,
 } from "../src/board/boardLayout.ts";
@@ -242,4 +243,38 @@ test("a readable `board` key opens as it is, whatever else it holds", () => {
     assert.deepEqual(readLayout(ok), ok);
     assert.deepEqual(openingLayout(ok, "scratchpad", MINE), { layout: ok, fromBrowser: false, unreadable: false });
   }
+});
+
+test("a block that opens at cells of its own gets them until the layout says something about it", () => {
+  const monitors: Record<string, Monitor> = {
+    ...MONITORS,
+    picture: { kind: "board_picture", size: "xlarge", span: [3, 4], resizable: true, order: 1, x: 0, y: 0 },
+  };
+  const placed = (layout: BoardLayout | undefined) => arrange(monitors, layout, 6).instruments;
+  const picture = (layout: BoardLayout | undefined) => {
+    const p = placed(layout).find((i) => i.block === "picture")!;
+    return [p.size, p.w, p.h];
+  };
+  assert.deepEqual(picture(withSpans(monitors, undefined)), ["xlarge", 3, 4]);
+  // where the others stand is the automatic order's either way, but for what its height moves
+  assert.deepEqual(
+    placed(withSpans(monitors, undefined)).map((i) => i.block),
+    placed(undefined).map((i) => i.block),
+  );
+  // a saved layout without it takes it too, and keeps what it had
+  const saved: BoardLayout = { columns: 6, instruments: [{ block: "scope", size: "large", at: [0, 0] }] };
+  assert.deepEqual(picture(withSpans(monitors, saved)), ["xlarge", 3, 4]);
+  assert.deepEqual(withSpans(monitors, saved)!.instruments![0], saved.instruments![0]);
+  // a place, a size or a span that is kept for it stays
+  for (const [kept, size] of [
+    [{ block: "picture", at: [0, 0] as [number, number] }, ["xlarge", 3, 3]],
+    [{ block: "picture", size: "large" as const }, ["large", 2, 2]],
+    [{ block: "picture", span: [4, 5] as [number, number] }, ["xlarge", 4, 5]],
+  ] as const) {
+    const layout: BoardLayout = { instruments: [kept] };
+    assert.equal(withSpans(monitors, layout), layout);
+    assert.deepEqual(picture(layout), size);
+  }
+  // no such block: the layout as it was
+  assert.equal(withSpans(MONITORS, undefined), undefined);
 });

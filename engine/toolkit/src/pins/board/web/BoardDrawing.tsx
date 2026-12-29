@@ -98,6 +98,8 @@ export function BoardDrawing({
           key={`${name.block} ${name.side}`}
           className={`use${marked(name.block)}`}
           role="button"
+          // a name cut short is said whole, to a screen reader and in the tooltip
+          aria-label={name.shown === name.text ? undefined : name.text}
           tabIndex={0}
           onClick={() => pick?.(name.block)}
           onKeyDown={(e) => {
@@ -106,16 +108,27 @@ export function BoardDrawing({
             pick?.(name.block);
           }}
         >
+          {name.shown !== name.text && <title>{name.text}</title>}
           {wires(name, picture.size).map((d) => (
             <path key={d} d={d} />
           ))}
-          <text
-            x={name.x}
-            y={name.side === "left" || name.side === "right" ? name.y + 4 : name.y}
-            textAnchor={at[name.side]}
-          >
-            {name.text}
-          </text>
+          {name.turned ? (
+            // reading upwards: from the board over it, up to the board under it
+            <text
+              transform={`translate(${name.x + 4} ${name.y}) rotate(-90)`}
+              textAnchor={name.side === "top" ? "start" : "end"}
+            >
+              {name.shown}
+            </text>
+          ) : (
+            <text
+              x={name.x}
+              y={name.side === "left" || name.side === "right" ? name.y + 4 : name.y}
+              textAnchor={at[name.side]}
+            >
+              {name.shown}
+            </text>
+          )}
         </g>
       ))}
     </svg>
