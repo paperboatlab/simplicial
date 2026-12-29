@@ -33,7 +33,6 @@
 #include "mesh_files.hpp"
 #include "web/page_server.hpp"
 
-#include <paperboat/toolkit/control.hpp>
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/output.hpp>
 #include <paperboat/toolkit/platform.hpp>

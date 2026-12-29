@@ -13,7 +13,6 @@
 
 #include "paperboat/boards/board_build.hpp"
 #include "paperboat/codegen/codegen.hpp"
-#include "paperboat/toolkit/control.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/self.hpp"

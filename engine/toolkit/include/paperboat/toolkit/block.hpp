@@ -360,6 +360,31 @@ struct Value : std::variant<double, Vector, Table, std::string, Handle> {
 using Values = std::map<std::string, Value, std::less<>>;        // port or param id → value
 using KeySet = std::set<std::string, std::less<>>;               // KeyboardEvent.code values
 
+// What a person set a Board control to (a Slider or a Knob: an `input` message with a `value`) is one entry among the
+// keys held, "<node>=<value>", the way a Choice's button is "<node>:<index>": no KeyboardEvent.code has a "=" in it.
+
+// The node whose control an entry sets; "" for a key that is held.
+inline std::string_view control_node(std::string_view entry) {
+  const auto at = entry.rfind('=');
+  return at == std::string_view::npos ? std::string_view() : entry.substr(0, at);
+}
+
+// Sets `node`'s control among `keys`, in place of what it was set to.
+inline void set_control(KeySet& keys, std::string_view node, double value) {
+  std::erase_if(keys, [&](const std::string& entry) { return control_node(entry) == node; });
+  keys.insert(std::string(node) + "=" + nlohmann::json(value).dump());
+}
+
+// What `node`'s control is set to among `keys`.
+inline std::optional<double> control_value(const KeySet& keys, std::string_view node) {
+  const std::string start = std::string(node) + "=";
+  for (auto it = keys.lower_bound(start); it != keys.end() && it->starts_with(start); ++it) {
+    const auto value = nlohmann::json::parse(std::string_view(*it).substr(start.size()), nullptr, false);
+    if (value.is_number()) return value.get<double>();
+  }
+  return std::nullopt;
+}
+
 // The ports its params give a block (see ports_from, outputs_from): a count of inputs
 // ("inputs" = N), a template's placeholders ("template"), names ("names": one port per name,
 // the vector port on the other side gets one component per name; `units` gives their units
