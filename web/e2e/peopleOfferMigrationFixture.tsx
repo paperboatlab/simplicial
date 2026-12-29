@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ExampleOffer, peopleRows } from "@paperboatlab/ui";
+import { peopleRows } from "@paperboatlab/ui";
 import { HubPeople } from "@paperboatlab/ui/workspace";
 import { People } from "../src/People.tsx";
 import { useExampleOffer } from "../src/exampleOffer.ts";
@@ -42,17 +42,7 @@ function Fixture() {
       <button type="button" onClick={() => void offerState.openAnExample("Examples/demo")}>
         Offer example
       </button>
-      {offerState.offer && (
-        <ExampleOffer
-          key={offerState.offer.key}
-          name={offerState.offer.name}
-          pkg={offerState.offer.pkg}
-          version={offerState.offer.version}
-          adds={offerState.offer.adds}
-          adapter={offerState.exampleOfferAdapter(offerState.offer)}
-          onClose={offerState.closeOffer}
-        />
-      )}
+      {offerState.offer}
       <output data-testid="opened">{opened.join("|")}</output>
       <output data-testid="notices">{JSON.stringify(notices)}</output>
       <output data-testid="failures">{failures.join("|")}</output>

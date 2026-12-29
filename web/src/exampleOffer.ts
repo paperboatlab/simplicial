@@ -40,9 +40,7 @@ export function useExampleOffer(
     /** Read the examples again. */
     loadExamples: () => void listExamples().then(setExamples),
     offer: offers.offer,
-    closeOffer: offers.closeOffer,
     offerExample: offers.offerExample,
     openAnExample: offers.openExample,
-    exampleOfferAdapter: offers.adapter,
   };
 }
