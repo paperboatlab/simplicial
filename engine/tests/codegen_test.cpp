@@ -10,6 +10,7 @@
 #include <fstream>
 #include <list>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -203,9 +204,23 @@ Rows simulate(const json& graph, const core::RunSettings& settings, const core::
   INFO(errors);
   REQUIRE(status == "done");
   Rows rows(static_cast<std::size_t>(std::lround(settings.duration / settings.dt)) + 1);
+  // The column of the monitor on what `block` gives, for a block that shows that on the Board too (a Lamp).
+  const auto watched = [&](const std::string& block) -> std::optional<std::size_t> {
+    for (const auto& edge : graph["edges"])
+      for (std::size_t i = 0; i < program.signals.size(); ++i)
+        if (edge["from"][0] == block && edge["to"][0] == program.signals[i].first) return i;
+    return std::nullopt;
+  };
   for (const auto& [monitor, port] : program.signals) {
     const auto& at = shown[monitor];
     REQUIRE_FALSE(at.empty());
+    // A Lamp's own is said at the Board's rate, not at each step: what it said is checked against the monitor on its
+    // output, which hears every step, and the program is compared with that one. A program puts it after those.
+    if (const auto column = watched(monitor)) {
+      for (const auto& [k, v] : at) CHECK(v == rows[k][*column]);
+      for (auto& row : rows) row.push_back(row[*column]);
+      continue;
+    }
     if (!between) REQUIRE(at.size() == rows.size() - at.front().first);  // a sample at each step from its first on
     for (std::size_t k = 0, i = 0; k < rows.size(); ++k) {
       while (i + 1 < at.size() && at[i + 1].first <= k) ++i;
@@ -1277,7 +1292,7 @@ TEST_CASE("A control of the Board is a value of the program, and a constant in o
            {wire("gear.y", "seen.a"), wire("speed.y", "seen.b"), wire("go.y", "seen.c"), wire("valve.y", "seen.d")});
   const auto spec = station();
   const auto followed = core::write_program(spec, graph, spec.run);
-  for (const char* line : {"static float gear = 1.0f;", "static float speed = 2.0f;", "static float go = 0.0f;",
+  for (const char* line : {"static float gear_y = 1.0f;", "static float speed = 2.0f;", "static float go = 0.0f;",
                            "static float valve = 0.0f;"})
     CHECK_THAT(followed.sketch, ContainsSubstring(line));
   CHECK(followed.values.size() == 4);
@@ -1291,7 +1306,7 @@ TEST_CASE("A control of the Board is a value of the program, and a constant in o
   // the slider holds what is confirmed to its step, and a momentary switch is off whatever is said of it
   upload.confirmed = {{"speed", 7.3}, {"gear", 9}, {"valve", 1}, {"go", 1}};
   const auto sent = core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &upload);
-  for (const char* line : {"static const float speed = 7.5f;", "static const float gear = 2.0f;",
+  for (const char* line : {"static const float speed = 7.5f;", "static const float gear_y = 2.0f;",
                            "static const float valve = 1.0f;", "static const float go = 0.0f;"})
     CHECK_THAT(sent.sketch, ContainsSubstring(line));
   CHECK(sent.values.empty());  // nothing a computer changes: no memory is spent on it
