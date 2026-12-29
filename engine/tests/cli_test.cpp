@@ -1305,7 +1305,7 @@ TEST_CASE("pack builds a C++ station's missing or stale module through paperboat
   CHECK_THAT(too_old, ContainsSubstring("for ABI 1, older than this engine's 2"));
   CHECK_THAT(too_old, ContainsSubstring("this Paperboat is too old"));
   CHECK_THAT(too_old, ContainsSubstring("Install a newer Paperboat"));
-  CHECK_THAT(too_old, ContainsSubstring("0.6.0 or newer"));
+  CHECK_THAT(too_old, ContainsSubstring("0.19.0 or newer"));
   CHECK_THAT(too_old, !ContainsSubstring("rebuild it"));
   CHECK(lines_of(root / "released" / "calls.txt").size() == 1);  // built once
 
