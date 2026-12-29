@@ -483,7 +483,7 @@ TEST_CASE("An upload keeps each control at what was confirmed, and refuses one t
   rig.session->start(job);
   CHECK_FALSE(rig.done().contains("refused"));
   CHECK_THAT(rig.board->program_text(), Catch::Matchers::ContainsSubstring("static const float speed = 7.5f;"));
-  CHECK_THAT(rig.board->program_text(), Catch::Matchers::ContainsSubstring("static const float gear = 2.0f;"));
+  CHECK_THAT(rig.board->program_text(), Catch::Matchers::ContainsSubstring("static const float gear_y = 2.0f;"));
   job.confirmed = {{"pump", 1}};
   rig.session->start(job);
   CHECK(rig.done()["refused"] == json({{"why", "flow"}, {"text", "the flow has no control called \"pump\""}}));
