@@ -43,7 +43,7 @@ target_compile_definitions(simplicial-engine PRIVATE PAPERBOAT_VERSION="${PAPERB
 if(PAPERBOAT_STATIC_RUNTIME AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   target_link_options(simplicial-engine PRIVATE -static-libstdc++ -static-libgcc)
 endif()
-target_link_libraries(simplicial-engine PRIVATE simplicial_new paperboat::core paperboat::toolkit nlohmann_json::nlohmann_json tomlplusplus::tomlplusplus paperboat::warnings)
+target_link_libraries(simplicial-engine PRIVATE simplicial_new paperboat::core paperboat::board_run paperboat::toolkit nlohmann_json::nlohmann_json tomlplusplus::tomlplusplus paperboat::warnings)
 if(TARGET paperboat_toolkit_opencv AND NOT PAPERBOAT_SHARED_LIBS)
   target_link_libraries(simplicial-engine PRIVATE paperboat::toolkit_opencv)
   target_compile_definitions(simplicial-engine PRIVATE PAPERBOAT_HAS_OPENCV)

@@ -21,8 +21,10 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -126,6 +128,30 @@ class RunResults {
  private:
   struct State;
   std::unique_ptr<State> state_;
+};
+
+// The results of a run that is computed elsewhere and only said, as one on a board is: started at its run.started, fed
+// its `signal` messages, and named by its run.finished, for Save results…. What was never said is not in them: a signal
+// that didn't come is no row at its time. Never guaranteed.
+class MessageResults {
+ public:
+  // `emit` takes every message on; `warn` hears why a run's results aren't kept.
+  MessageResults(std::function<void(const json&)> emit, std::function<void(const std::string&)> warn);
+
+  // What the next such run's results start from: the one whose run.started names start.run.
+  void next(ResultsStart start);
+  // The settings that run is computed with, in place of those it was asked with. Before its run.started.
+  void written(const std::string& run, json settings);
+  // A message of what computes. Those of a run come from one thread, the others from any.
+  void says(const json& message);
+
+ private:
+  const std::function<void(const json&)> emit_;
+  const std::function<void(const std::string&)> warn_;
+  std::mutex mutex_;
+  std::optional<ResultsStart> next_;  // under `mutex_`
+  std::shared_ptr<RunResults> going_;  // the run's, until its end
+  std::shared_ptr<RunResults> last_;  // held on after it, so its folder stays while the page may save it
 };
 
 }  // namespace paperboat::core

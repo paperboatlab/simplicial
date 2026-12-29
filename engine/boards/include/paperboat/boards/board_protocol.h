@@ -1,5 +1,5 @@
 // The line between the computer and a board. The board's side includes the same file from its library, which its
-// package brings (Blocks for Arduino, board/simplicial_protocol.h): a change goes to both, with a new VERSION.
+// board's package brings (its library's simplicial_protocol.h): a change goes to both, with a new VERSION.
 //
 // A frame is COBS(type, payload, CRC-16) and a zero byte. COBS leaves no zero inside a frame, so a reader that
 // missed bytes finds its feet at the next zero. The CRC (CCITT, start 0xFFFF) throws away what noise changed.
@@ -13,7 +13,7 @@
 namespace sbp {
 
 const uint8_t VERSION = 1;
-const uint32_t BAUD = 500000;  // exact on a 16 MHz AVR; 115200 is 2.1 % off there
+const uint32_t BAUD = 500000;  // exact with a 16 MHz clock, where 115200 is 2.1 % off
 
 // board to computer
 const uint8_t HELLO = 'H';    // u8 version, u32 program, u32 ran_ms, u32 ran_before_ms, u8 flags, u8 why, u16 dt_ms,

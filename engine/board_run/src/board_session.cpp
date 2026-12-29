@@ -1,0 +1,635 @@
+#include "paperboat/board_run/board_session.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <ctime>
+#include <fstream>
+#include <mutex>
+#include <optional>
+#include <thread>
+#include <utility>
+
+#include "paperboat/boards/board_build.hpp"
+#include "paperboat/core/codegen.hpp"
+#include "paperboat/toolkit/installer.hpp"
+#include "paperboat/toolkit/platform.hpp"
+#include "paperboat/toolkit/self.hpp"
+
+namespace paperboat::core {
+
+extern const char* const kSimplicialMath;  // core/program/simplicial_math.h
+
+namespace {
+
+namespace fs = std::filesystem;
+using namespace std::chrono_literals;
+
+// What ends a board's program: nothing runs, and the outputs stay off.
+constexpr const char* kNothing =
+    "// Made by Simplicial: nothing runs.\n#include \"simplicial.h\"\n\nvoid setup() {}\nvoid loop() {}\n";
+
+// How a board's program is built: small, as long as nobody chooses.
+constexpr BoardWay kWay = BoardWay::small;
+
+// What a program includes of Simplicial's, written beside it.
+BoardFiles own_files() { return {{"simplicial_math.h", kSimplicialMath}}; }
+
+// The solvers whose steps vary: a board steps only every clock step.
+bool varies(const std::string& solver) { return solver == "rk45" || solver == "cvode" || solver == "ida"; }
+
+// The board sends its signals every this many steps: about a hundred frames a second, and two where it has none to show.
+std::uint8_t every_for(double dt, bool signals) {
+  const double steps = std::ceil((signals ? 0.01 : 0.5) / dt - 1e-9);
+  return static_cast<std::uint8_t>(std::clamp(steps, 1.0, 255.0));
+}
+
+bool lists(const toolkit::Target& target, const std::string& usb) {
+  return std::ranges::find(target.usb, usb) != target.usb.end();
+}
+
+// The board a setting means: the port it names, when this computer lists it as a serial port; else the first whose USB
+// numbers are the target's own. A port a flow names is only ever compared, never opened unless it is one of these.
+const FoundBoard* chosen(const std::vector<FoundBoard>& boards, const toolkit::Target* target,
+                         const std::string& port) {
+  for (const FoundBoard& board : boards)
+    if (port.empty() ? target && lists(*target, board.usb) : board.path == port) return &board;
+  return nullptr;
+}
+
+// Of the computer's ports, those a board can be at: a target's by its numbers, which is called by the target's name, and
+// a known serial chip's.
+std::vector<FoundBoard> named(std::vector<FoundBoard> ports, const std::vector<toolkit::Target>& targets) {
+  for (FoundBoard& port : ports)
+    for (const toolkit::Target& target : targets)
+      if (lists(target, port.usb)) {
+        port.chip = target.name;
+        break;
+      }
+  std::erase_if(ports, [](const FoundBoard& port) { return port.chip.empty(); });
+  return ports;
+}
+
+// Why the state shows no board for this one, when nothing else says why.
+Hindrance no_board(const toolkit::Target& target, const std::vector<FoundBoard>& boards, const std::string& asked) {
+  if (!asked.empty()) return {"unplugged", "The flow's port isn't one of this computer's serial ports", {}};
+  if (!boards.empty())
+    return {"unplugged",
+            "No " + target.short_name + " is found by itself; choose its port, a copy shows only its serial chip",
+            {}};
+  std::string text = "No " + target.short_name + " is plugged in; check the cable, many only charge";
+#ifdef __APPLE__
+  text += ", and press Allow if the Mac asks";
+#endif
+  return {"unplugged", text, {}};
+}
+
+json refusal(const Hindrance& h) {
+  json out = {{"why", h.why}, {"text", h.text}};
+  if (!h.command.empty()) out["command"] = h.command;
+  return out;
+}
+
+// A folder for one build, gone with this.
+struct BuildFolder {
+  fs::path at = paperboat::platform::new_temp_dir("simplicial-board-");
+  BuildFolder() {
+    if (at.empty()) throw BoardRefusal("build", "no folder can be made to build in");
+  }
+  BuildFolder(const BuildFolder&) = delete;
+  BuildFolder& operator=(const BuildFolder&) = delete;
+  ~BuildFolder() {
+    std::error_code ec;
+    fs::remove_all(at, ec);
+  }
+};
+
+// The uploads this computer remembers, by target and port: the Unix time of each.
+json uploads(const fs::path& file) {
+  std::ifstream in(file);
+  json all = in ? json::parse(in, nullptr, /*allow_exceptions=*/false) : json();
+  return all.is_object() ? all : json::object();
+}
+
+// `list` with the values of its tunable variables as `sent` has them, as a run takes them (Run::tune).
+json tuned(json list, const json& sent) {
+  if (!list.is_array() || !sent.is_array()) return list;
+  for (auto& v : list) {
+    if (!v.value("tunable", false) || v.contains("expr")) continue;
+    const auto now = std::ranges::find_if(
+        sent, [&](const json& x) { return x.value("name", std::string{}) == v.value("name", std::string{}); });
+    if (now != sent.end() && !now->contains("expr") && now->contains("value") &&
+        now->value("type", std::string{}) == v.value("type", std::string{}))
+      v["value"] = now->at("value");
+  }
+  return list;
+}
+
+// What the results of a run on a board keep as its settings: those its program is written with, and the board. A board
+// keeps real time and has nothing between its steps.
+json results_settings(const RunSettings& written, const std::string& on) {
+  json settings = settings_json(written);
+  settings["on"] = on;
+  settings["speed"] = 1;
+  settings.erase("refine");
+  settings.erase("output_step");
+  return settings;
+}
+
+}  // namespace
+
+struct BoardSession::State {
+  explicit State(BoardHost h) : host(std::move(h)) {}
+
+  BoardHost host;
+  mutable std::mutex mutex;
+  // target.watch
+  std::string watched, watched_port;
+  // the job under way and what it says
+  bool working = false;
+  std::string on, port;  // the job's
+  std::string phase = "ready";
+  std::map<std::string, std::pair<std::size_t, std::size_t>> sizes;  // by target: the last program's flash and ram
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> stats;      // the longest step, µs, and the late ones
+  std::optional<double> sent;  // how far the send is, where the target's file says how to read it
+  std::string run;
+  std::string said;  // the last target.state: the watch says none twice
+  json met;  // what the last job met and the watch can't see, such as a port in use: stands until the next job
+  // the program a run follows, for target.set and the flow's variables
+  struct Running {
+    BoardJob job;
+    toolkit::Target target;
+    Program program;  // starts: those of the last writing of the flow
+    std::uint32_t warned = 0;
+  };
+  std::optional<Running> running;
+  std::vector<std::pair<std::uint8_t, float>> pending;  // values to send
+  std::optional<json> latest;  // the flow's variables, when they changed since the job under way was taken
+  std::mutex apply_mutex;      // one change of them at a time, so that the newest is the last to be sent
+  std::condition_variable_any wake;
+  std::mutex say_mutex;  // one target.state at a time, so that the last one said is the newest
+  std::jthread watcher;
+  std::jthread worker;  // declared last: stopped and joined first
+
+  void publish(const std::string& target_id, const std::string& asked_port, const json& refused, bool anyway);
+  void work(BoardJob job, std::stop_token stop);
+  void job_of(const BoardJob& job, std::stop_token stop);
+  void follow(const BoardJob& job, const toolkit::Target& target, Program program, const std::string& path,
+              std::stop_token stop);
+  void send_variables();
+  void phase_is(const char* now) {
+    {
+      std::lock_guard lock(mutex);
+      phase = now;
+    }
+    publish(on, port, nullptr, false);
+  }
+};
+
+void BoardSession::State::publish(const std::string& target_id, const std::string& asked_port, const json& refused,
+                                  bool anyway) {
+  std::lock_guard one(say_mutex);
+  const std::vector<toolkit::Target> targets = host.targets();
+  const auto target = std::ranges::find(targets, target_id, &toolkit::Target::id);
+  const std::vector<FoundBoard> boards = named(host.boards(), targets);
+  const FoundBoard* board = chosen(boards, target == targets.end() ? nullptr : &*target, asked_port);
+
+  json message = {{"type", "target.state"}, {"on", target_id}, {"state", "ready"}, {"plugged", board != nullptr}};
+  if (board) message["port"] = board->path;
+  json ports = json::array();
+  for (const FoundBoard& b : boards)
+    ports.push_back({{"port", b.path}, {"name", b.chip}, {"board", target != targets.end() && lists(*target, b.usb)}});
+  message["ports"] = std::move(ports);
+  if (board) {
+    const json all = uploads(host.remembered);
+    if (const auto at = all.find(target_id + " " + board->path); at != all.end()) message["uploaded"] = *at;
+  }
+  // what stands in the way is said with every state until it is gone; a job under way holds the port itself
+  json standing;
+  bool idle = false;
+  {
+    std::lock_guard lock(mutex);
+    idle = !working;
+  }
+  if (idle && target != targets.end()) {
+    if (board) {
+      if (const auto h = host.in_the_way ? host.in_the_way(*board) : std::nullopt) standing = refusal(*h);
+    } else {
+      const auto taken = host.without_port ? host.without_port(boards) : std::nullopt;
+      standing = refusal(taken ? *taken : no_board(*target, boards, asked_port));
+    }
+  }
+  {
+    std::lock_guard lock(mutex);
+    if (const auto size = sizes.find(target_id); size != sizes.end())
+      message["size"] = {{"flash", size->second.first}, {"ram", size->second.second}};
+    if (working && on == target_id) {
+      message["state"] = phase;
+      if (phase == "running" && running) {
+        json live = json::array();
+        for (const auto& [node, setting] : running->program.values)
+          if (setting != "name") live.push_back({{"node", node}, {"setting", setting}});  // a variable's is the card's
+        message["live"] = std::move(live);
+      }
+      if (phase == "sending" && sent) message["sent"] = std::floor(*sent * 100) / 100;
+      if (stats) {
+        message["step_us"] = stats->first;
+        message["late"] = stats->second;
+      }
+    }
+    // what stands in the way comes before what a job met: it says the command too
+    if (!standing.is_null()) {
+      message["refused"] = standing;
+      met = nullptr;
+    } else if (!refused.is_null()) {
+      message["refused"] = refused;
+    } else if (!working && !met.is_null()) {
+      message["refused"] = met;
+    }
+    const std::string text = message.dump();
+    if (!anyway && text == said) return;
+    said = text;
+  }
+  host.emit(message);
+}
+
+void BoardSession::State::work(BoardJob job, std::stop_token stop) {
+  json refused;
+  const auto refuse = [&](const std::string& why, const std::string& text, const std::string& node) {
+    if (stop.stop_requested()) return;
+    refused = {{"why", why}, {"text", text}};
+    if (!node.empty()) refused["node"] = node;
+  };
+  try {
+    job_of(job, stop);
+  } catch (const BoardRefusal& e) {
+    refuse(e.why, e.what(), {});
+  } catch (const ProgramError& e) {
+    refuse(e.node.empty() ? "flow" : "block", e.what(), e.node);
+  } catch (const std::exception& e) {
+    refuse("build", e.what(), {});
+  }
+  {
+    std::lock_guard lock(mutex);
+    working = false;
+    phase = "ready";
+    running.reset();
+    pending.clear();
+    stats.reset();
+    sent.reset();
+    run.clear();
+    // a port in use, a build that failed: nothing the watch would find, so it stays said
+    if (!refused.is_null() && refused["why"] != "rights" && refused["why"] != "unplugged") met = refused;
+  }
+  publish(job.on, job.port, refused, true);
+}
+
+void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
+  if (job.on.empty()) throw BoardRefusal("flow", "the flow names no board to run on");
+  const std::vector<toolkit::Target> targets = host.targets();
+  const auto found = std::ranges::find(targets, job.on, &toolkit::Target::id);
+  if (found == targets.end())
+    throw BoardRefusal("package",
+                       job.on + " isn't on this computer: install the package " + job.on.substr(0, job.on.find('/')));
+  const toolkit::Target& target = *found;
+
+  Program program;
+  if (job.kind == BoardJob::Kind::end) {
+    program.sketch = kNothing;
+  } else {
+    if (!job.spec) throw BoardRefusal("flow", "this station can't run a flow on a board");
+    RunSettings settings = job.settings;
+    if (varies(settings.solver)) settings.solver = varies(job.spec->run.solver) ? "rk4" : job.spec->run.solver;
+    phase_is("writing");
+    const ProgramBoard board{.target = target, .upload = job.kind == BoardJob::Kind::upload};
+    program = write_program(*job.spec, job.graph, settings, job.station, job.variables, job.name, &board);
+    if (job.kind == BoardJob::Kind::run && host.written) host.written(job.id, results_settings(settings, job.on));
+  }
+
+  const std::vector<FoundBoard> boards = named(host.boards(), targets);
+  const FoundBoard* board = chosen(boards, &target, job.port);
+  if (!board) throw BoardRefusal("unplugged", no_board(target, boards, job.port).text);
+  const std::string path = board->path;
+  const BoardTools tools = board_tools(target, host.tools);
+  if (job.kind != BoardJob::Kind::end && job.settings.keep && !job.beside.empty())
+    keep_sketch(target, program.sketch, own_files(), job.beside, job.name);
+
+  const BuildFolder folder;
+  const BoardLog log = [this](const std::string& line) { host.log("error", line); };
+  phase_is("building");
+  write_board_folder(target, program.sketch, own_files(), folder.at);
+  const BoardImage image = build_board(target, tools, folder.at, kWay, log, stop);
+  {
+    std::lock_guard lock(mutex);
+    if (job.kind != BoardJob::Kind::end) sizes[job.on] = {image.flash, image.ram};
+  }
+  if (stop.stop_requested()) return;
+
+  // A program that has the port open would mix its reading with ours, and a system doesn't always keep a second one out.
+  if (const std::string other = host.holder ? host.holder(path) : std::string(); !other.empty())
+    throw BoardRefusal("busy", other + " holds " + path + ": close it there");
+  // Opened first, so that a port that is busy, or not this account's, is said so: the package's sender says it in a page of lines.
+  if (const OpenedPort opened = host.open(path); opened.error != PortError::none) {
+    if (opened.error == PortError::no_right) throw BoardRefusal("rights", "Your account may not use " + path);
+    if (opened.error == PortError::busy)
+      throw BoardRefusal("busy", "Another program holds " + path + ": close it there");
+    if (opened.error == PortError::missing) throw BoardRefusal("unplugged", "No board is at " + path + " any more");
+    throw BoardRefusal("send", path + " didn't open: " + opened.why);
+  }
+  {
+    const std::shared_ptr<void> held = host.sending ? host.sending() : nullptr;
+    {
+      std::lock_guard lock(mutex);
+      if (!target.send_progress.bars.empty()) sent = 0.0;
+    }
+    phase_is("sending");
+    // never stopped midway: half a program is none
+    send_board(target, tools, image.image, path, log, {}, [this](double done) {
+      {
+        std::lock_guard lock(mutex);
+        sent = done;
+      }
+      publish(on, port, nullptr, false);
+    });
+  }
+
+  json remember = uploads(host.remembered);
+  if (job.kind == BoardJob::Kind::upload) remember[job.on + " " + path] = std::time(nullptr);
+  else remember.erase(job.on + " " + path);  // a run or an end has taken the program that was there
+  std::error_code ec;
+  fs::create_directories(host.remembered.parent_path(), ec);
+  std::ofstream(host.remembered) << remember.dump(1) << '\n';
+
+  if (job.kind == BoardJob::Kind::run && !stop.stop_requested()) follow(job, target, std::move(program), path, stop);
+}
+
+void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& target, Program program,
+                                 const std::string& path, std::stop_token stop) {
+  OpenedPort opened = host.open(path);
+  if (opened.error != PortError::none) throw BoardRefusal("lost", path + " didn't open again: " + opened.why);
+  BoardPort& line = *opened.port;
+  BoardLink link(line);
+  const std::string lost = "the line to the " + target.short_name + " went: is the cable in?";
+
+  // the board starts again as its port opens: about a second in its bootloader
+  std::optional<BoardHello> hello;
+  link.on_hello = [&](const BoardHello& h) { hello = h; };
+  const auto opened_at = line.now();
+  auto asked = opened_at;
+  while (!(hello && (hello->version != sbp::VERSION || hello->program == program.id))) {
+    if (stop.stop_requested()) return;
+    if (!link.poll(50ms)) throw BoardRefusal("lost", lost);
+    if (line.now() - opened_at > 5s)
+      throw BoardRefusal("send", "the " + target.short_name + " doesn't answer after the program was sent");
+    if (line.now() - asked > 1s) {
+      link.ask();
+      asked = line.now();
+    }
+  }
+  if (hello->version != sbp::VERSION)
+    throw BoardRefusal("send",
+                       "the library of " + target.id + " speaks another version of the line: update the package");
+
+  const std::string id = job.id;
+  const double dt = job.settings.dt, duration = job.settings.duration;
+  const std::vector<std::pair<std::string, std::string>> signals = program.signals;
+  host.emit({{"type", "run.started"}, {"run", id}, {"duration", duration}});
+  {
+    std::lock_guard lock(mutex);
+    run = id;
+    phase = "running";
+    running = Running{job, target, std::move(program)};
+    stats.reset();
+  }
+  publish(on, port, nullptr, false);
+  send_variables();  // what changed while the program was written, built and sent
+
+  double reached = 0, counted = 0;  // the run's time the board has said, and what the page was last told of it
+  std::uint32_t step_us = 0, late = 0;
+  std::optional<BoardStopped> ended;
+  link.on_signals = [&](const BoardSignals& s) {
+    const double t = s.step * dt;
+    step_us = std::max<std::uint32_t>(step_us, s.step_us);
+    late = s.late;
+    if (duration > 0 && t > duration + dt / 2) return;
+    reached = t;
+    for (std::size_t i = 0; i < s.values.size() && i < signals.size(); ++i) {
+      json sample = {{"type", "signal"}, {"node", signals[i].first}, {"t", t}, {"v", s.values[i]}};
+      if (signals[i].second != "in") sample["port"] = signals[i].second;
+      host.emit(sample);
+    }
+  };
+  link.on_stopped = [&](const BoardStopped& s) { ended = s; };
+  bool restarted = false;
+  link.on_restarted = [&] { restarted = true; };
+  link.go(every_for(dt, !signals.empty()));
+
+  const auto went = line.now();
+  auto told = went;
+  bool there = true;
+  while (!stop.stop_requested() && !ended && !restarted) {
+    std::vector<std::pair<std::uint8_t, float>> send;
+    {
+      std::lock_guard lock(mutex);
+      send.swap(pending);
+    }
+    for (const auto& [index, value] : send) link.set(index, value);
+    if (!(there = link.poll(50ms))) break;
+    // how far a run with a length is, as a run on this computer says it: the page's clock is the length times this
+    if (duration > 0 && reached > counted) {
+      counted = reached;
+      host.emit({{"type", "run.progress"}, {"run", id}, {"fraction", std::min(1.0, reached / duration)}});
+    }
+    // by the board's steps, or, should none say so, by this computer's clock
+    if (duration > 0 &&
+        (reached >= duration - dt / 2 || line.now() - went > std::chrono::duration<double>(duration) + 1s))
+      break;
+    if (line.now() - told >= 1s && step_us > 0) {
+      {
+        std::lock_guard lock(mutex);
+        stats = {step_us, late};
+      }
+      publish(on, port, nullptr, false);
+      step_us = 0;
+      told = line.now();
+    }
+  }
+
+  const bool cancelled = stop.stop_requested();
+  const bool by_board = ended && ended->why != sbp::BY_COMPUTER;
+  if (there) {
+    link.stop();  // every output off
+    const auto stopping = line.now();
+    while (!ended && line.now() - stopping < 500ms && link.poll(20ms)) {
+    }
+  }
+  const bool failed = !there || by_board || restarted;
+  if (duration > 0 && !cancelled && !failed) host.emit({{"type", "run.progress"}, {"run", id}, {"fraction", 1.0}});
+  host.emit({{"type", "run.finished"}, {"run", id}, {"status", cancelled ? "cancelled" : failed ? "failed" : "done"}});
+  if (cancelled) return;
+  if (!there) throw BoardRefusal("lost", lost);
+  if (restarted)
+    throw BoardRefusal("stopped", "the " + target.short_name +
+                                      " started again in the middle of the run: does what hangs on it take more "
+                                      "current than USB gives?");
+  if (by_board && ended->why == sbp::LATE)
+    throw BoardRefusal("stopped", "a step started late, and the flow's Late step is Stop: the board stopped");
+  if (by_board)
+    throw BoardRefusal("stopped", ended->why == sbp::LOST ? "the board didn't hear the computer, and stopped"
+                                                          : "the board stopped by itself");
+}
+
+// What the flow's variables make of the running program, against what the board has. Nothing while no run follows it
+// yet: the run sends it as it starts.
+void BoardSession::State::send_variables() {
+  std::lock_guard one(apply_mutex);
+  std::unique_lock lock(mutex);
+  if (!running || !latest) return;
+  const Running now = *running;
+  const json list = *latest;
+  lock.unlock();
+
+  RunSettings settings = now.job.settings;
+  if (varies(settings.solver)) settings.solver = varies(now.job.spec->run.solver) ? "rk4" : now.job.spec->run.solver;
+  Program next;
+  try {
+    const ProgramBoard board{.target = now.target};
+    next = write_program(*now.job.spec, now.job.graph, settings, now.job.station, tuned(now.job.variables, list),
+                         now.job.name, &board);
+  } catch (const std::exception& e) {
+    host.log("warn", std::string("the board keeps its values: ") + e.what());
+    return;
+  }
+
+  lock.lock();
+  if (!running || running->program.values != next.values || next.values.size() != running->program.starts.size()) {
+    lock.unlock();
+    host.log("warn", "the board takes this change with the next Run or Upload");
+    return;
+  }
+  // what the flow says now that it didn't before: what target.set changed stays
+  for (std::size_t i = 0; i < next.starts.size(); ++i)
+    if (next.starts[i] != running->program.starts[i])
+      pending.emplace_back(static_cast<std::uint8_t>(i), next.starts[i]);
+  running->program.starts = next.starts;
+  const bool other = next.id != running->program.id && next.id != running->warned;
+  if (other) running->warned = next.id;
+  lock.unlock();
+  // a setting that is written into the program changed with them
+  if (other) host.log("warn", "part of this change needs the next Run or Upload");
+}
+
+BoardSession::BoardSession(BoardHost host) : state_(std::make_unique<State>(std::move(host))) {}
+
+BoardSession::~BoardSession() { stop(); }
+
+void BoardSession::watch(const std::string& on, const std::string& port) {
+  State& s = *state_;
+  {
+    std::lock_guard lock(s.mutex);
+    if (on != s.watched || port != s.watched_port) s.met = nullptr;
+    s.watched = on;
+    s.watched_port = port;
+  }
+  if (on.empty()) return;
+  s.publish(on, port, nullptr, true);
+  if (s.watcher.joinable()) return;
+  s.watcher = std::jthread([&s](std::stop_token stop) {
+    std::mutex tick;
+    std::unique_lock lock(tick);
+    while (!stop.stop_requested()) {
+      s.wake.wait_for(lock, stop, 1s, [] { return false; });
+      if (stop.stop_requested()) return;
+      std::string seen, at;
+      {
+        std::lock_guard held(s.mutex);
+        if (s.working && s.on == s.watched) continue;  // the job says its own
+        seen = s.watched;
+        at = s.watched_port;
+      }
+      if (!seen.empty()) s.publish(seen, at, nullptr, false);
+    }
+  });
+}
+
+void BoardSession::start(BoardJob job) {
+  State& s = *state_;
+  // taken before the job under way ends: between the two there is no moment with neither
+  std::shared_ptr<void> counted = s.host.counted ? s.host.counted() : nullptr;
+  s.worker.request_stop();
+  if (s.worker.joinable()) s.worker.join();
+  {
+    std::lock_guard lock(s.mutex);
+    s.working = true;
+    s.on = job.on;
+    s.port = job.port;
+    s.phase = "ready";
+    s.latest.reset();
+    s.met = nullptr;
+  }
+  s.worker = std::jthread([&s, job = std::move(job), counted = std::move(counted)](std::stop_token stop) mutable {
+    s.work(std::move(job), stop);
+    counted.reset();
+  });
+}
+
+bool BoardSession::cancel() {
+  State& s = *state_;
+  if (!busy()) return false;
+  s.worker.request_stop();
+  return true;
+}
+
+void BoardSession::stop() {
+  state_->worker.request_stop();
+  if (state_->worker.joinable()) state_->worker.join();
+}
+
+bool BoardSession::busy() const {
+  std::lock_guard lock(state_->mutex);
+  return state_->working;
+}
+
+std::string BoardSession::run() const {
+  std::lock_guard lock(state_->mutex);
+  return state_->run;
+}
+
+bool BoardSession::set(const std::string& node, const std::string& setting, double value) {
+  State& s = *state_;
+  std::lock_guard lock(s.mutex);
+  if (!s.running || !std::isfinite(value)) return false;
+  const auto& values = s.running->program.values;
+  const auto at = std::ranges::find(values, std::pair{node, setting});
+  if (at == values.end() || setting == "name") return false;
+  s.pending.emplace_back(static_cast<std::uint8_t>(at - values.begin()), static_cast<float>(value));
+  return true;
+}
+
+void BoardSession::variables(const json& list) {
+  State& s = *state_;
+  {
+    std::lock_guard lock(s.mutex);
+    if (!s.working) return;
+    s.latest = list;
+  }
+  s.send_variables();
+}
+
+void use_boards() {
+  set_boards([](BoardsHost session) -> std::unique_ptr<Boards> {
+    BoardHost host;
+    static_cast<BoardsHost&>(host) = std::move(session);
+    host.boards = [] { return find_boards(); };
+    host.open = [](const std::string& path) { return open_serial(path); };
+    host.in_the_way = [](const FoundBoard& board) { return in_the_way(board); };
+    host.without_port = [](const std::vector<FoundBoard>& boards) { return without_port(boards); };
+    host.holder = [](const std::string& path) { return port_holder(path); };
+    host.tools = toolkit::paperboat_home() / "tools";
+    host.remembered = toolkit::paperboat_home() / "cache" / "simplicial" / "boards.json";
+    return std::make_unique<BoardSession>(std::move(host));
+  });
+}
+
+}  // namespace paperboat::core

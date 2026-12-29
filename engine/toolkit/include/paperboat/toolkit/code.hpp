@@ -7,6 +7,9 @@
 //
 //     t.code = [](Code& c) { c.out("y", c.value("k") + " * " + c.in("u")); };
 //
+// A block with a sample time of its own is written as any other: the program runs what it writes with out() and after()
+// at its hits only, and holds its outputs between them. Its step is then that sample time, not DT.
+//
 // What a flow file says never goes into the program as it is (a file may come from someone else, and the program is
 // built on the reader's computer). A block writes its own C++ and what Code gives it, never the text of a setting: a
 // number goes in through value() or literal(), a choice as the block's own C++ for each choice it declares.
@@ -49,8 +52,9 @@ class Code {
   // of them, so a block's C++ for a choice is its own.
   virtual std::size_t choice(std::string_view param) const = 0;
 
-  // What the block gives at `port`, as a line in its place in the step.
-  virtual void out(std::string_view port, const std::string& expression) = 0;
+  // What the block gives at `port`, as a line in its place in the step: the name it has there, which an after() line
+  // may read.
+  virtual std::string out(std::string_view port, const std::string& expression) = 0;
   // An object the block keeps, named after it, declared at the top as `type name(arguments);`: its name.
   virtual std::string object(std::string_view type, const std::string& arguments) = 0;
   // The i-th number the solver integrates for this block, and how fast it moves: "x[2]", "dx[2]". Both are zero at
@@ -66,7 +70,8 @@ class Code {
   // and moves its two numbers over the step by the run's solver, its inputs held. `arguments` are the object that
   // keeps them (simplicial_math.h's Pid) and the inputs. Empty when the PID is among what the solver integrates.
   virtual std::string by_samples(const std::string& arguments) = 0;
-  // A line after every block's output: what moves the states, which may read blocks that come later.
+  // A line after every block's output: what moves the states, which may read blocks that come later. It may be several
+  // lines of C++, each after the first indented by its own two spaces or more.
   virtual void after(const std::string& line) = 0;
   // A line of setup(), before the computer is met and the first step is timed: what a pin or a sensor needs once.
   virtual void setup(const std::string& line) = 0;
