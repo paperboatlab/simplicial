@@ -757,6 +757,7 @@
             "type": "object",
             "properties": {
               "pin": { "type": "string" },
+              "text": { "type": "string", "description": "What the board prints at the pad. Absent: the pin's name." },
               "at": {
                 "type": "array",
                 "items": { "type": "number" },

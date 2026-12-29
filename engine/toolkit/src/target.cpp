@@ -191,10 +191,11 @@ Target::Picture picture_of(const toml::table& in, const Target::Pins& pins) {
   if (in.contains("light")) picture.light = numbers_of<2>(in, "light", "picture.");
   for (const toml::table* table : tables_of(in, "shapes")) picture.shapes.push_back(shape_of(*table));
   for (const toml::table* table : tables_of(in, "pins")) {
-    only(*table, {"pin", "at"}, "picture.pins.");
+    only(*table, {"pin", "text", "at"}, "picture.pins.");
     Target::Picture::Pin pin{.pin = text_of(*table, "pin", "picture.pins.")};
     if (!pin_name(pin.pin)) refuse("picture.pins.pin is a number or a word: letters, digits and _ only");
     pin.at = numbers_of<2>(*table, "at", "picture.pins.");
+    if (table->contains("text")) pin.text = text_of(*table, "text", "picture.pins.");
     picture.pins.push_back(std::move(pin));
   }
   for (const std::string_view list : {"analog", "digital", "pwm", "interrupt"})
@@ -220,7 +221,11 @@ nlohmann::json picture_json(const Target::Picture& picture) {
     }
     shapes.push_back(std::move(one));
   }
-  for (const auto& pin : picture.pins) pins.push_back({{"pin", pin.pin}, {"at", pin.at}});
+  for (const auto& pin : picture.pins) {
+    nlohmann::json one = {{"pin", pin.pin}, {"at", pin.at}};
+    if (!pin.text.empty()) one["text"] = pin.text;
+    pins.push_back(std::move(one));
+  }
   nlohmann::json out = {{"size", picture.size}, {"shapes", std::move(shapes)}, {"pins", std::move(pins)}};
   if (picture.light) out["light"] = *picture.light;
   return out;

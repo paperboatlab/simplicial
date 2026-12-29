@@ -45,6 +45,7 @@
 //   ]                             # a path or a rect looks board, metal, dark, chip or header; a text name, part
 //   pins = [                      # or small. pins: the middle of each pin's pad, every pin of the lists and whatever
 //     { pin = "D2", at = [315, 7.5] },  # else the board prints (GND, 5V). Names go beside the edge a pin is nearest
+//     { pin = "D3", text = "3", at = [302, 7.5] },  # text: what the board prints there, where it isn't the name
 //   ]
 //
 //   [send_progress]               # optional: how far a send is, read from the bars the sender draws as it goes
@@ -131,6 +132,7 @@ struct Target {
     struct Pin {
       std::string pin;
       std::array<double, 2> at = {};
+      std::string text = {};  // what the board prints at the pad, where that isn't the pin's name
     };
     std::array<double, 2> size = {};
     std::optional<std::array<double, 2>> light;
