@@ -1,6 +1,6 @@
 // Upload, for a flow with a control of the Board: what each one keeps on the board, confirmed first. A value changed here
 // counts for this Upload only and doesn't change the flow.
-import { Dialog, Key, NumberField, Select, SettingRow, SettingsSection, Switch } from "@paperboatlab/ui";
+import { composing, Dialog, Key, NumberField, Select, SettingRow, SettingsSection, Switch } from "@paperboatlab/ui";
 import { useState } from "react";
 import { HELP } from "./docs.ts";
 import { type Control, held } from "./uploadControls.ts";
@@ -45,7 +45,7 @@ export function UploadDialog({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Enter in a field uploads, as on the key that has the focus */}
       <div
         onKeyDown={(e) => {
-          if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
+          if (e.key !== "Enter" || composing(e) || !(e.target instanceof HTMLInputElement)) return;
           e.preventDefault(); // the focus goes back to the Upload key, which this Enter would press next
           upload();
         }}

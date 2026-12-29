@@ -15,6 +15,7 @@ import {
   SettingRow,
   SettingsSection,
   Switch,
+  composing,
 } from "@paperboatlab/ui";
 import type { RunState } from "./engine.ts";
 import { carriesText, everyText, nameProblem, rangeText, resultsName, type ResultsChoice } from "./saveResults.ts";
@@ -143,7 +144,7 @@ export function SaveResultsDialog({
               value={path}
               spellCheck={false}
               onChange={(e) => setPath(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void save()}
+              onKeyDown={(e) => e.key === "Enter" && !composing(e) && void save()}
             />
           </SettingRow>
         </SettingsSection>
