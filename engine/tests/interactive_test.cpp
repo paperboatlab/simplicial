@@ -8,7 +8,7 @@
 
 #include "paperboat/core/run.hpp"
 #include "paperboat/core/station.hpp"
-#include "paperboat/toolkit/control.hpp"
+#include "paperboat/toolkit/block.hpp"
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/registry.hpp"
 
