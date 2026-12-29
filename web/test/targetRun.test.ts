@@ -7,7 +7,7 @@ import { clockTime, HOSTS, programKey, runsAlone, wellOf, overFlow } from "../sr
 const rover = { id: "rover/mk2", short: "Mk2" } as TargetDef;
 const stands = (more: Partial<TargetState> = {}): TargetState => ({
   type: "target.state",
-  on: "kit/rover",
+  on: "rover/mk2",
   state: "ready",
   plugged: true,
   ...more,
@@ -91,7 +91,7 @@ test("the program's key: the blocks, settings, wires, variables and steps, not w
     ],
     edges: [{ from: ["k", "y"], to: ["s", "in"] }],
   };
-  const settings = { on: "kit/rover", dt: 0.01, solver: "rk4" as const };
+  const settings = { on: "rover/mk2", dt: 0.01, solver: "rk4" as const };
   const key = programKey(graph, [], settings);
   const moved: Graph = {
     nodes: [{ ...graph.nodes[0], pos: [80, 40], comment: "the gain" }, graph.nodes[1]],
