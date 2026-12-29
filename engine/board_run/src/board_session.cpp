@@ -169,8 +169,8 @@ struct BoardSession::State {
     ProgramInput of;
     float latest = 0;            // what its block last gave
     float held = 0;              // what the board has of it, as it last acknowledged
-    std::vector<float> to_send;  // not yet sent: at most the first and the newest, so that a tap is seen
-    std::optional<float> sent;   // sent, and not yet acknowledged
+    std::vector<float> to_send{};  // not yet sent: at most the first and the newest, so that a tap is seen
+    std::optional<float> sent{};  // sent, and not yet acknowledged
     std::chrono::steady_clock::time_point acknowledged{};
   };
   toolkit::KeySet keys;
