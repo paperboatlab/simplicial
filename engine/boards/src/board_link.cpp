@@ -71,7 +71,7 @@ void BoardLink::take(const std::uint8_t* body, std::uint16_t n) {
   const std::uint8_t* p = body + 1;
   switch (body[0]) {
     case sbp::HELLO: {
-      if (n != 20 || p[0] != sbp::VERSION) {
+      if (n != 18 || p[0] != sbp::VERSION) {
         if (n >= 2 && on_hello) on_hello(BoardHello{p[0]});  // another version: only that much is known
         return;
       }
@@ -83,9 +83,8 @@ void BoardLink::take(const std::uint8_t* body, std::uint16_t n) {
       h.alone = p[13] & sbp::FLAG_ALONE;
       h.stepping = p[13] & sbp::FLAG_STEPPING;
       h.why = p[14];
-      h.dt_ms = u16(p + 15);
-      h.values = p[17];
-      h.signals = p[18];
+      h.values = p[15];
+      h.signals = p[16];
       if (h.stepping) heard_going_ = true;
       if (h.why != sbp::RUNNING) stopping_ = false;
       // Waiting, and stopped by nobody: our go was lost, or, once a step was heard, the board has started again. It

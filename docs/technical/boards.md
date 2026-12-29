@@ -75,6 +75,8 @@ The library has two halves, and each stays in files of its own: the clock, the s
 | `Servo(pin)` | `begin()`; `write(degrees)`, 0 to 180 |
 | `Distance(trigger, echo)` | `begin()`; `metres()`, the last echo, 0 before the first |
 
+No call in a step waits for a bus. It gives the last reading and starts the next one, as `metres()` gives the last echo.
+
 A program gives no block the names that the library itself defines. List yours under `reserved` in `[library]`. `main` there names a file that only Simplicial's build needs, such as the one with `main()`.
 
 ## The line to the computer
@@ -91,7 +93,7 @@ While a flow runs on the board, the two talk over its serial port. `simplicial_p
 | A run hears nothing for `LOST_MS` | The same |
 | A step starts late, and the program said `STOP_WHEN_LATE` | The same |
 
-The `HELLO` carries `VERSION`. Simplicial refuses a run with a library of another version.
+`HELLO` carries the version of the line that your library was written for. Keep that number as a constant of your own and don't send `sbp::VERSION`: Simplicial writes `simplicial_protocol.h` anew in every build, so its `VERSION` is Simplicial's. Simplicial refuses a run with a library of another version.
 
 The Rover's `computer.begin` does nothing, because no board is there to talk to.
 
