@@ -3,15 +3,12 @@
 // windows collapses to one entry while different people with the same display name stay distinct.
 import { people as groupPeople, type Participant } from "@paperboatlab/collab/presence";
 import type { FilePerson } from "@paperboatlab/ui/files";
-import { filePeople, peopleRows, type PeopleMenuRow } from "@paperboatlab/ui";
+import { filePeople, newId, peopleRows, type PeopleMenuRow } from "@paperboatlab/ui";
 import { useCallback, useEffect, useState } from "react";
 import { postPresence } from "./hubs.ts";
 
 /** One stable window identifier per browser tab, shared by hub presence and live flow editing. */
-export const WINDOW_ID =
-  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `win-${Math.random().toString(36).slice(2)}`;
+export const WINDOW_ID = newId();
 
 export type ServerParticipant = {
   actor: string;

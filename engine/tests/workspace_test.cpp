@@ -1,8 +1,12 @@
 // The workspace and the store every app shares under $PAPERBOAT_HOME (workspace.hpp).
 #include <cstdlib>
 #include <filesystem>
+#include <initializer_list>
+#include <optional>
 #include <string>
 #include <fstream>
+#include <utility>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,9 +16,28 @@ namespace fs = std::filesystem;
 namespace ws = paperboat::core::workspace;
 using nlohmann::json;
 
+namespace {
+
+// Variables as the case found them, put back when this goes, however the case ends.
+struct Kept {
+  std::vector<std::pair<const char*, std::optional<std::string>>> was;
+  explicit Kept(std::initializer_list<const char*> names) {
+    for (const char* name : names) {
+      const char* value = std::getenv(name);
+      was.emplace_back(name, value ? std::optional<std::string>(value) : std::nullopt);
+    }
+  }
+  ~Kept() {
+    for (const auto& [name, value] : was) value ? setenv(name, value->c_str(), 1) : unsetenv(name);
+  }
+  Kept(const Kept&) = delete;
+  Kept& operator=(const Kept&) = delete;
+};
+
+}  // namespace
+
 TEST_CASE("$PAPERBOAT_HOME, else $XDG_DATA_HOME/paperboat, else ~/.local/share/paperboat") {
-  const char* keep = std::getenv("PAPERBOAT_HOME");
-  const std::string kept = keep ? keep : "";
+  const Kept env{"PAPERBOAT_HOME", "XDG_DATA_HOME"};
   setenv("PAPERBOAT_HOME", "/tmp/pb-home", 1);
   CHECK(ws::home() == fs::path("/tmp/pb-home"));
   unsetenv("PAPERBOAT_HOME");
@@ -22,16 +45,14 @@ TEST_CASE("$PAPERBOAT_HOME, else $XDG_DATA_HOME/paperboat, else ~/.local/share/p
   CHECK(ws::home() == fs::path("/tmp/xdg/paperboat"));
   unsetenv("XDG_DATA_HOME");
   CHECK(ws::home() == fs::path(std::getenv("HOME")) / ".local" / "share" / "paperboat");
-  if (keep) setenv("PAPERBOAT_HOME", kept.c_str(), 1);
 }
 
 TEST_CASE("recent.json: newest first, one per kind and path, 40 at most, written whole") {
   const fs::path home = fs::temp_directory_path() / "pb_ws_recent";
   fs::remove_all(home);
+  const Kept env{"PAPERBOAT_HOME", "PAPERBOAT_BIN"};
   setenv("PAPERBOAT_HOME", home.c_str(), 1);
   // no CLI: examples::inside would run `paperboat example list`, which keeps its own files in this home
-  const char* bin = std::getenv("PAPERBOAT_BIN");
-  const std::string had = bin ? bin : "";
   setenv("PAPERBOAT_BIN", "/nonexistent/paperboat", 1);
   CHECK(ws::recent() == json{{"version", 1}, {"recent", json::array()}});  // no file yet
   ws::remember("folder", "/p/tank-level");
@@ -62,8 +83,6 @@ TEST_CASE("recent.json: newest first, one per kind and path, 40 at most, written
   ws::forget();
   CHECK(ws::recent()["recent"].empty());
   fs::remove_all(home);
-  if (bin) setenv("PAPERBOAT_BIN", had.c_str(), 1);
-  else unsetenv("PAPERBOAT_BIN");
 }
 
 TEST_CASE("settings.json as paperboat settings reads it: {} without a CLI or an answer that isn't an object") {

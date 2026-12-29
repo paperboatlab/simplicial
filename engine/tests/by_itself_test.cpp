@@ -39,10 +39,15 @@ void write(const fs::path& file, const std::string& text) {
   std::ofstream(file, std::ios::binary) << text;
 }
 
-// A folder of this test's own with a computer in it (HOME, PAPERBOAT_HOME) and no `paperboat`; put back after.
+// PAPERBOATD on a computer with no paperboatd: without it the engine would look for an installed one.
+constexpr const char* kNoDaemon = "/nonexistent/paperboatd";
+
+// A folder of this test's own with a computer in it (HOME, PAPERBOAT_HOME), no `paperboat`, and no paperboatd unless
+// PAPERBOATD names one; put back after.
 struct Computer {
   static constexpr const char* kNames[] = {
-      "HOME", "PAPERBOAT_HOME", "PAPERBOAT_BIN", "PAPERBOAT_EXAMPLE", "PAPERBOAT_EXAMPLES_DIR", "PAPERBOAT_START"};
+      "HOME",      "PAPERBOAT_HOME", "PAPERBOAT_BIN", "PAPERBOAT_EXAMPLE", "PAPERBOAT_EXAMPLES_DIR", "PAPERBOAT_START",
+      "PAPERBOATD"};
   std::map<std::string, std::optional<std::string>> was;
   fs::path root;
   explicit Computer(const std::string& name)
@@ -58,6 +63,7 @@ struct Computer {
     setenv("PAPERBOAT_BIN", "false", 1);
     unsetenv("PAPERBOAT_EXAMPLE");
     unsetenv("PAPERBOAT_EXAMPLES_DIR");
+    if (const char* named = std::getenv("PAPERBOATD"); !named || !*named) setenv("PAPERBOATD", kNoDaemon, 1);
   }
   ~Computer() {
     for (const auto& [n, v] : was) {
@@ -231,14 +237,13 @@ std::string read(const fs::path& file) {
   return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
-// The computer's paperboatd, where it has one, started by the test so that it ends with it, and its paperboat-pbr too:
-// a station that loads asks for a runtime, and the engine would start a daemon that stays.
+// The paperboatd PAPERBOATD names, where it names one, started by the test so that it ends with it, and its paperboat-pbr
+// too: a station that loads asks for a runtime, and the engine would start a daemon that stays.
 struct Daemon {
   int pid = 0;
   explicit Daemon(const fs::path& root) {
-    std::string program = paperboat::platform::tool_env("PAPERBOATD");
-    if (program.empty()) program = paperboat::platform::find_tool("paperboatd").string();
-    if (program.empty()) return;
+    const std::string program = paperboat::platform::tool_env("PAPERBOATD");
+    if (program.empty() || program == kNoDaemon) return;
     const fs::path socket = paperboat::platform::runtime_dir() / "control.sock";  // where the station looks for it
     pid =
         core::ProcessRunner::run_detached({program, "--socket", socket.string(), "--state", (root / "state").string()},

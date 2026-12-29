@@ -1,6 +1,7 @@
 // What the Flow canvas holds, and the model functions that make and mend it: blocks from the
 // catalog, wires between their ports, and keeping both in step with the station and the catalog.
 
+import { newId } from "@paperboatlab/ui";
 import { addEdge, type Connection, type Edge, type Node } from "@xyflow/react";
 import {
   iconValid,
@@ -217,7 +218,7 @@ export function connect(wires: Wire[], c: Connection, type: string): Wire[] {
 
 /** An id for a new block or group; in a `live` flow one that no other window can take at the same time. */
 export function freeId(type: string, nodes: FlowNode[], live = false): string {
-  if (live) return `${type}-${crypto.randomUUID()}`;
+  if (live) return `${type}-${newId()}`;
   const taken = new Set(nodes.map((n) => n.id));
   let i = 1;
   while (taken.has(`${type}-${i}`)) i++;
