@@ -27,6 +27,17 @@ double y(Block& b, double u) { return get_or(b.step(Context{}, {{"u", u}}), "y")
 
 }  // namespace
 
+// A generator keeps f for the numbers it worked it out for, by their bits: 0 and −0 are different numbers to it.
+TEST_CASE("signal/generator gives f of the numbers it has now, asked once or again") {
+  const Template* generator = builtins().find("signal/generator");
+  REQUIRE(generator != nullptr);
+  const auto angle = generator->make({}, {{"f", "atan2(u, -1)"}});
+  dynamic_cast<NumericBlock&>(*angle).set_ports({"u"}, {"y"});  // as a flow's wires would name them
+  for (const double u : {0.0, 0.0, -0.0, -0.0, 1.0, 0.0}) CHECK(y(*angle, u) == std::atan2(u, -1.0));
+  const auto three = generator->make({}, {{"f", "1 + 2"}});  // of no number at all
+  for (int i = 0; i < 2; ++i) CHECK(y(*three, 0.0) == 3.0);
+}
+
 TEST_CASE("signal/ramp starts at exactly 0") {
   for (const double start : {0.0, 0.25}) {
     auto b = make("signal/ramp", {{"start", start}, {"slope", 1000.0}});
