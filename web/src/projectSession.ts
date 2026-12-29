@@ -5,7 +5,7 @@ import { ago } from "@paperboatlab/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { canonical, ordinaryDocument } from "./flow/liveGraph.ts";
 import { useProjectHistory, type HistoryOptions } from "./flow/projectHistory.ts";
-import { collapseLinks } from "./flow/pssLinks.ts";
+import { collapseLinks, withSources } from "./flow/pssLinks.ts";
 import type { StationFlow } from "./protocol.ts";
 import type { Root } from "./hubs.ts";
 import { holdWindow, isOwn, unlessLiving } from "./keptWindows.ts";
@@ -63,13 +63,12 @@ export function useProject(
   const projection = useMemo(() => {
     const next = collapsed(view);
     if (!original || live) return { file: next };
-    if (!savedView) return { file: original };
+    // A linked file found changed or moved is no edit: the flow stays saved as it was opened, and a Save writes it.
+    const linked = (doc: StationFlow) => ({ ...doc, flow: withSources(doc.flow, next.flow) });
+    if (!savedView) return { file: linked(original) };
     try {
-      const file = ordinaryDocument(
-        original,
-        collapsed(savedView),
-        { ...next, station: original.station },
-        history.source,
+      const file = linked(
+        ordinaryDocument(original, collapsed(savedView), { ...next, station: original.station }, history.source),
       );
       if (copyBoard) file.board = view.board;
       return { file };
