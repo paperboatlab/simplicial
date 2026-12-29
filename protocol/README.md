@@ -61,7 +61,7 @@ Default address: `ws://localhost:51301`.
 | `run.cancel` | `run?: string`: this connection's own run when absent; else one it started, or the one of the flow it shows |
 | `flow.watch` | `flow: string`: the flow the page shows now, as `graph.run`'s `flow_file` says it (empty: not saved); `renamed?: true`: the same flow by another name (Save as); `results?: string`: the run that the page shows of it, by its results' name (`run.finished`'s `results.run`), so that they stay: the station may have restarted since. See [Watching runs](#watching-runs) |
 | `run.speed`  | `speed: number` (as `RunSettings.speed`: times real time, 0 as fast as it can): the speed changed during a run (#219). The run goes on from where it is at the new speed, neither jumping ahead nor stalling, and answers with a `run.speed`. One out of range is refused with a `log` error; between runs (the run ended on the way) it is ignored, as the next `graph.run` brings its own speed. `run?: string`: a watched run of this person's, started by another connection |
-| `input`      | `key: string` (a `KeyboardEvent.code`, e.g. `"Space"`), `down: boolean`, `run?: string` (as `run.speed`'s) |
+| `input`      | `key: string`, `run?: string` (as `run.speed`'s), and either `down: boolean` (`key` is a `KeyboardEvent.code`, e.g. `"Space"`, a Switch's id, or a Choice's button, `"<id>:<place>"`) or `value: number` (`key` is a Slider's or a Knob's id: the run takes the number at its next step and holds it to the block's From, To and Step; every run starts at the block's `initial`) |
 | `file.get` | `name: string`, `at?: number` (0): the file of a mesh, from byte `at` on, to a station whose `hello` says `files: true`. See [Files](#files) |
 | `station.restart` | — (restarts the station process with its startup arguments) |
 | `toolkit.install` | `name: string`, `version?: string` (installs the named toolkit, as Paperboat lists it, and rebuilds the engine; version is tag like `0.1.0` or `dev`) |
@@ -172,6 +172,8 @@ A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `na
   // numbers. A value that reads a variable leaves the port as declared in the UI, which has no
   // values there; the engine has them and takes the port from the value.
   "rows_from": "C",
+  // optional: the id of a text param whose text is the unit of the outputs. A Slider's "unit".
+  "unit_from": "unit",
   // optional: the block works element by element (Gain, Sum, Integrator, PID…). Its signal
   // ports carry "broadcast": true and also join a vector port. With a vector in, the station
   // runs it once per element and its outputs are vectors of that length; with numbers, as

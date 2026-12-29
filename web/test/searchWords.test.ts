@@ -160,3 +160,15 @@ test("every command says what it does and has other words; so has every block of
 test("a name typed whole is the first row", () => {
   for (const it of items) assert.equal(searchRows(index, it.label)[0].row.name, it.label);
 });
+
+test("a dial, a potentiometer, a meter and a tank find the Board's controls and dials", () => {
+  for (const [typed, want] of [
+    ["dial", ["Knob", "Gauge"]],
+    ["potentiometer", ["Knob", "Slider"]],
+    ["meter", ["Gauge", "Level"]],
+    ["tank", ["Level"]],
+  ] as const) {
+    const found = searchRows(index, typed).slice(0, want.length);
+    assert.deepEqual(found.map((f) => f.row.name).sort(), [...want].sort(), typed);
+  }
+});

@@ -567,9 +567,10 @@ struct RunResults::State {
     return list;
   }
 
-  // What the sources' paths are relative to: the folder the results go to, else the flow's hub or folder
+  // What the sources' paths are relative to (paperboat's container.md 2.3): the hub or folder of the results file, else
+  // of the flow
   fs::path source_base() const {
-    if (!start.target.empty()) return start.target.parent_path();
+    if (!start.target.empty()) return hubs::hub_or_folder(start.target.parent_path());
     return start.flow.empty() ? fs::path() : hubs::hub_or_folder(fs::absolute(start.flow).parent_path());
   }
 

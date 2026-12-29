@@ -1,0 +1,16 @@
+{
+  "paperboat": 1,
+  "station": { "name": "scratchpad" },
+  "variables": [],
+  "flow": {
+    "flow": "signal",
+    "nodes": [
+      {"id":"heading","type":"knob","params":{"from":-180,"to":180,"step":"5","initial":0,"unit":"deg"},"pos":[0,0]},
+      {"id":"compass","type":"gauge","params":{"full_turn":true},"pos":[150,0]}
+    ],
+    "edges": [
+      {"from":["heading","y"],"to":["compass","in"]}
+    ]
+  },
+  "run": {"duration":20}
+}
