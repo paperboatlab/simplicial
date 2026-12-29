@@ -20,5 +20,5 @@ pid-position rk45 841dac9a8a4edc49 672
 pid-position-numbers cvode 64af72096785f056 1044
 pid-position-numbers rk4 f42846bd961d6791 12004
 pid-position-numbers rk45 841dac9a8a4edc49 672
-special-functions rk4 5054f1f0240dd0fc 42014
-special-functions rk45 18b16d47b96ece4c 756
+special-functions rk4 ee430a926a140284 42014
+special-functions rk45 f2d70b73736abe88 756
