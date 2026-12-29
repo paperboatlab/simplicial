@@ -154,6 +154,23 @@ export function collapseLinks(graph: Graph): Graph {
   };
 }
 
+/** `flow`, as a file or a live flow holds it, with each linked group's source as `page` has it: the file found, at its
+ *  path and with its sum. Opening learns these from the .pss, so no edit carries them; a Save writes them by this.
+ *  `flow` itself when all are so already. */
+export function withSources(flow: Graph, page: Graph): Graph {
+  const found = new Map(page.groups?.map((g) => [g.id, g.source]));
+  let changed = false;
+  const groups = flow.groups?.map((g) => {
+    const now = found.get(g.id);
+    if (!g.source || !now) return g;
+    const { path, name, version, sha256: sum, ...other } = g.source;
+    if (path === now.path && name === now.name && version === now.version && sum === now.sha256) return g;
+    changed = true;
+    return { ...g, source: { ...other, ...now } };
+  });
+  return changed ? { ...flow, groups } : flow;
+}
+
 /** A group's inside as a new .pss at `to` keeps it (Save as .pss), from a file at `from`: each link collapsed, its path
  *  now from the new file's place (a path that left the hub or folder stays as it was: it is missing either way). */
 export function relinked(flow: Graph, from: string, to: string): Graph {

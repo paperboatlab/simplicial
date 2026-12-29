@@ -121,7 +121,8 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
     const keys = (id: string) =>
       `[...document.querySelectorAll('.react-flow__node[data-id="${id}"] .key')].map((k) => k.textContent.trim())`;
     await until("linked", `${keys("ctl")}.includes("unlink") && !${keys("ctl")}.includes("params")`);
-    const written = async (test: (f: { flow: { groups?: { source?: { path: string } }[] } }) => boolean) => {
+    type Psf = { flow: { nodes: { id: string }[]; groups?: { source?: { path: string; sha256?: string } }[] } };
+    const written = async (test: (f: Psf) => boolean) => {
       let f = JSON.parse("{}");
       await waitFor(
         "ctl.psf saved",
@@ -176,9 +177,14 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
       await key("2", "Digit2", 50, 1);
       await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`);
     };
-    // changed since the flow was saved: said, and both instances take the new file up
-    const controller = fs.readFileSync(path.join(folder, "controller.pss"), "utf8");
-    const pss = JSON.parse(controller);
+    const sums = (f: Psf) => f.flow.groups?.map((g) => g.source?.sha256);
+    const paths = (f: Psf) => f.flow.groups?.map((g) => g.source?.path);
+    const twice = <T>(x: T) => [x, x];
+    const unsaved = `!!document.querySelector(".pg-flow .dirty")`;
+    const kept = `Object.keys(localStorage).some((k) => k.startsWith("simplicial.autosave:"))`;
+
+    // changed since the flow was saved: said, both instances take it up, and the flow stays saved
+    const pss = JSON.parse(fs.readFileSync(path.join(folder, "controller.pss"), "utf8"));
     pss.params[0].label = "Loop gain";
     fs.writeFileSync(path.join(folder, "controller.pss"), JSON.stringify(pss, null, 2));
     await reopen();
@@ -187,14 +193,35 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
       "both take it up",
       `[...document.querySelectorAll(".react-flow__node-frame .param-label")].filter((l) => l.textContent.trim() === "Loop gain").length === 2`,
     );
-    fs.writeFileSync(path.join(folder, "controller.pss"), controller);
+    assert.equal(await run<boolean>(unsaved), false, "nobody edited the flow");
+    assert.equal(await run<boolean>(kept), false, "and nothing is kept to restore");
 
-    // moved: found again by its sha256, the reference follows; it still runs
+    // a Save writes the new sum, and Undo of an edit made before it does not bring the old one back
+    const sine = `document.querySelector('.react-flow__node[data-id="sine"]')`;
+    await mouse(`${sine}.querySelector(".plate")`);
+    await key("Delete", "Delete", 46);
+    await until("sine gone", `!${sine}`);
+    await key("s", "KeyS", 83, 2);
+    const saved2 = await written((f) => !f.flow.nodes.some((n) => n.id === "sine"));
+    assert.deepEqual(sums(saved2), twice(sum("controller.pss")));
+    await until("saved", `!(${unsaved})`);
+    await key("z", "KeyZ", 90, 2);
+    await until("sine back", sine);
+    await until("unsaved", unsaved);
+    await key("s", "KeyS", 83, 2);
+    const undone = await written((f) => f.flow.nodes.some((n) => n.id === "sine"));
+    assert.deepEqual(sums(undone), twice(sum("controller.pss")));
+
+    // changed and then moved: found by the sum that Save wrote, the flow stays saved, and a Save writes the new path
     fs.mkdirSync(path.join(folder, "parts"));
     fs.renameSync(path.join(folder, "controller.pss"), path.join(folder, "parts", "pid.pss"));
     await reopen();
     await until("the moved note", `document.body.innerText.includes("pid.pss moved")`);
     await until("its inside back", `${keys("ctl")}.includes("unlink")`);
+    assert.equal(await run<boolean>(unsaved), false, "nobody edited the flow");
+    assert.deepEqual(paths(JSON.parse(fs.readFileSync(path.join(folder, "ctl.psf"), "utf8"))), twice("controller.pss"));
+    await key("s", "KeyS", 83, 2);
+    await written((f) => !!f.flow.groups?.every((g) => g.source?.path === "parts/pid.pss"));
     await runIt();
 
     // missing: its ports and wires stay, Run says why, its card offers locate
