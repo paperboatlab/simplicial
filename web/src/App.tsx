@@ -167,8 +167,10 @@ import { useProject } from "./projectSession.ts";
 import { SETTING_PAGES, SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
+import { type Control, controlsOf } from "./uploadControls.ts";
+import { UploadDialog } from "./UploadDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
-import { targetOf } from "./target.ts";
+import { pinBoardOf, targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
 import { overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
 import type { TargetControls } from "./TargetWell.tsx";
@@ -399,6 +401,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (library) void listSubsystems().then((s) => setShelf(subsystemCards(s)));
   }, [library]);
   const [maskOf, setMaskOf] = useState<string | null>(null); // the group whose parameters (mask) are shown
+  const [confirming, setConfirming] = useState<Control[] | null>(null); // the Board's controls, before an Upload
   const [tuneOf, setTuneOf] = useState<string | null>(null); // the PID whose Tune window is open
   const stationView = useStationView(state); // 3D or Graph, and the floor grid
   const station = state.stationView.visible !== false;
@@ -1818,11 +1821,19 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const followed = boardState?.state === "running";
   const cantUpload = well?.why || cantRun(underway && !followed);
   const left = useLeft(boardState);
-  const upload = () => {
+  const sendUpload = (controls?: Record<string, number>) => {
+    setConfirming(null);
     if (!board || cantUpload) return;
     const graph = resolveMasks(toGraph(nodes, edges, state.loaded?.flow));
     left.uploading(board.id, programKey(graph, state.variables, sentSettings));
-    send({ type: "target.upload", ...sentWith(graph) });
+    send({ type: "target.upload", ...sentWith(graph), ...(controls ? { controls } : {}) });
+  };
+  // the Board's controls keep a value there: confirmed first, where the flow has one
+  const upload = () => {
+    if (!board || cantUpload) return;
+    const controls = controlsOf(nodes, followed ? state.latest : undefined, state);
+    if (controls.length) setConfirming(controls);
+    else sendUpload();
   };
   // (the graph is put together only where this window left something on the board)
   const alone =
@@ -2237,7 +2248,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   useRunKeys(hears, send);
 
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
-  const blocks = useMemo(() => addableBlocks(state.blocks), [state.blocks]);
+  const hasBoards = state.targets.length > 0;
+  const blocks = useMemo(() => addableBlocks(state.blocks, hasBoards), [state.blocks, hasBoards]);
   // F1 in quick add: the chosen block's page
   const pageOf = useMemo(() => blockPages(state.toolkits), [state.toolkits]);
   const [chosenPage, setChosenPage] = useState<string>();
@@ -2697,6 +2709,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           }
                           locked={lock}
                           board={targetOf(state.targets, runSettings.on)}
+                          pinBoard={pinBoardOf(state.targets, runSettings.on)}
                           onLibrary={() => open("library")}
                           body={flowBody}
                           mouse={mouse}
@@ -2902,6 +2915,14 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           />
         )}
         {askStop && <AskDialog ask={askStop.ask} onClose={() => setAskStop(null)} />}
+        {confirming && board && (
+          <UploadDialog
+            board={board.short}
+            controls={confirming}
+            onUpload={sendUpload}
+            onClose={() => setConfirming(null)}
+          />
+        )}
         {runDialog && (
           <RunSettingsDialog
             defaults={state.runDefaults}

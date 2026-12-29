@@ -880,6 +880,33 @@ TEST_CASE(
   fs::remove_all(tmp, ec);
 }
 
+TEST_CASE("a board's package with no block of its own installs on a computer with no compiler") {
+  const fs::path tmp = fs::temp_directory_path() / "paperboat_toolkit_board";
+  std::error_code ec;
+  fs::remove_all(tmp, ec);
+  const fs::path release = tmp / "simplicial", mine = tmp / "rover";
+  write_file(release / "lib" / "cmake" / "Paperboat" / "PaperboatConfig.cmake", "# an installed SDK\n");
+  write_file(mine / "toolkit.toml", "name = \"rover\"\nversion = \"0.1.0\"\n");
+  write_file(mine / "targets" / "mk2.toml", "name = \"Rover Mk2\"\n");
+  // Paperboat's list names another toolkit: this one is the person's own
+  const stand_in::UsePaperboat listing(
+      stand_in::paperboat(tmp / "listing", "[[toolkits]]\nname = \"solo\"\nkind = \"optional\"\nrepo = \"nowhere\"\n"));
+  fs::create_directories(tmp / "bin");
+  Env env;
+  env.set("PAPERBOAT_HOME", (tmp / "home").string());
+  env.set("PATH", (tmp / "bin").string());
+  env.set("CXX", std::nullopt);
+
+  const auto r = install_toolkit_from(mine.string(), release, HostBuild{}, {});
+  CAPTURE(r.message);
+  REQUIRE(r.ok);
+  const fs::path installed = tmp / "home" / "toolkits" / "rover";
+  CHECK(fs::is_regular_file(installed / "targets" / "mk2.toml"));
+  CHECK_FALSE(fs::exists(installed / ".installing"));
+  CHECK_FALSE(fs::exists(tmp / "home" / "toolkits" / ".build"));
+  fs::remove_all(tmp, ec);
+}
+
 TEST_CASE(
     "a toolkit's plugin is configured asking for the toolkit, so a retry after its dependency is installed builds (#362)") {
   // `option(PAPERBOAT_WITH_OPENCV ... ${OpenCV_FOUND})` keeps its first answer in the build folder's cache: configured

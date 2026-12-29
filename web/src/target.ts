@@ -23,6 +23,9 @@ export function nextTarget(was: TargetState | null, next: TargetState): TargetSt
 }
 
 export const targetOf = (targets: TargetDef[], on: string | undefined) => targets.find((t) => t.id === on);
+/** The board whose pins a setting lists: the flow's, or the only one installed while the flow names none. */
+export const pinBoardOf = (targets: TargetDef[], on: string | undefined) =>
+  on ? targetOf(targets, on) : targets.length === 1 ? targets[0] : undefined;
 
 /** Seconds as a board's numbers are said: "10 ms", "60 s". */
 export const seconds = (s: number) => (s < 1 ? `${formatNumber(s * 1000)} ms` : `${formatNumber(s)} s`);

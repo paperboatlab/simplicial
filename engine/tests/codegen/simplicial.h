@@ -12,10 +12,12 @@ struct Timer {
   uint32_t step;  // the due one's number, from 0
   void every(float seconds, bool = false) { dt = seconds; }
   bool due() { return true; }
-  // the due step's number times DT as the nearest float, never a clock's reading
+  // the due step's number times DT as the nearest float, never a clock's reading; as a board's library has it, its
+  // count of milliseconds is 32 bits and starts again after 49.7 days
   float seconds() const {
-    const long microseconds = static_cast<long>(dt * 1e6f + 0.5f);
-    return static_cast<float>(static_cast<double>(step) * static_cast<double>(microseconds) / 1e6);
+    const uint64_t us = static_cast<uint64_t>(step) * static_cast<uint64_t>(dt * 1e6f + 0.5f) % (4294967296ULL * 1000);
+    if (us % 1000 == 0) return static_cast<float>(static_cast<uint32_t>(us / 1000)) / 1000.0f;
+    return static_cast<float>(static_cast<double>(us) / 1e6);
   }
 };
 

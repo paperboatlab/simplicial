@@ -11,7 +11,7 @@ const PWM: BlockDef = {
   kind: "function",
   inputs: [],
   outputs: [],
-  params: [{ id: "pin", type: "enum", default: "9", options: ["3", "9"], pins: "pwm" }],
+  params: [{ id: "pin", type: "text", default: "9", pins: "pwm" }],
 };
 const BOARD = { id: "kit/board", short: "Board", flash: 100, ram: 20 } as TargetDef;
 const nodes = fromGraph({ nodes: [{ id: "p", type: "pwm" }], edges: [] }, [PWM]).nodes;
@@ -26,8 +26,14 @@ test("the pins the flow uses, and nothing measured before the first build", () =
     target: BOARD,
     plugged: false,
     pins: [{ pin: "9", block: "p", setting: "pin", label: "PWM output" }],
+    picked: [],
     dt: 0.01,
   });
+});
+
+test("the blocks selected on the Flow are told", () => {
+  const selected = nodes.map((n) => ({ ...n, selected: true }));
+  assert.deepEqual(boardPicture(BOARD, null, selected, 0.01)?.picked, ["p"]);
 });
 
 test("the last build's size and the step's time, from the board chosen", () => {

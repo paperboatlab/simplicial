@@ -4,6 +4,8 @@ Give the time of the run.
 
 The Clock block gives the time since the run started, in seconds.
 
+On a board that runs for days, this time gets coarse: after a day it moves in steps of 8 ms, after a month in steps of 0.25 s.
+
 An [[function]] has this time as `t`, so a formula needs no Clock. Use one where a block without a time of its own has to know it.
 
 ## Examples

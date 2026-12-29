@@ -61,7 +61,7 @@ Default address: `ws://localhost:51301`.
 | `run.cancel` | `run?: string`: this connection's own run when absent; else one it started, or the one of the flow it shows |
 | `flow.watch` | `flow: string`: the flow the page shows now, as `graph.run`'s `flow_file` says it (empty: not saved); `renamed?: true`: the same flow by another name (Save as); `results?: string`: the run that the page shows of it, by its results' name (`run.finished`'s `results.run`), so that they stay: the station may have restarted since. See [Watching runs](#watching-runs) |
 | `run.speed`  | `speed: number` (as `RunSettings.speed`: times real time, 0 as fast as it can): the speed changed during a run (#219). The run goes on from where it is at the new speed, neither jumping ahead nor stalling, and answers with a `run.speed`. One out of range is refused with a `log` error; between runs (the run ended on the way) it is ignored, as the next `graph.run` brings its own speed. `run?: string`: a watched run of this person's, started by another connection |
-| `input`      | `key: string` (a `KeyboardEvent.code`, e.g. `"Space"`), `down: boolean`, `run?: string` (as `run.speed`'s) |
+| `input`      | `key: string`, `run?: string` (as `run.speed`'s), and either `down: boolean` (`key` is a `KeyboardEvent.code`, e.g. `"Space"`, a Switch's id, or a Choice's button, `"<id>:<place>"`) or `value: number` (`key` is a Slider's or a Knob's id: the run takes the number at its next step and holds it to the block's From, To and Step; every run starts at the block's `initial`) |
 | `file.get` | `name: string`, `at?: number` (0): the file of a mesh, from byte `at` on, to a station whose `hello` says `files: true`. See [Files](#files) |
 | `station.restart` | — (restarts the station process with its startup arguments) |
 | `toolkit.install` | `name: string`, `version?: string` (installs the named toolkit, as Paperboat lists it, and rebuilds the engine; version is tag like `0.1.0` or `dev`) |
@@ -74,7 +74,7 @@ Default address: `ws://localhost:51301`.
 | `tune.stop` | — (ends the measuring; the PID's gains go on at once) |
 | `target.watch` | `on: string` (a target's id; empty: the page shows no board), `port?: string` |
 | `target.run` | as `graph.run`: `graph`, `flow_file?`, `station?`, `settings?`, `variables?`; `settings.on` says which board |
-| `target.upload` | as `target.run`; the board is then left to run the program by itself |
+| `target.upload` | as `target.run`; the board is then left to run the program by itself. `controls?: {node: number}`: what each control of the Board keeps there, as the person confirmed it; one left out keeps where the flow starts it |
 | `target.end` | `on: string`, `port?: string` (ends the program a board runs by itself) |
 | `target.set` | `node: string`, `setting: string`, `value: number` (one of `target.state.live`, while the board runs) |
 
@@ -172,6 +172,8 @@ A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `na
   // numbers. A value that reads a variable leaves the port as declared in the UI, which has no
   // values there; the engine has them and takes the port from the value.
   "rows_from": "C",
+  // optional: the id of a text param whose text is the unit of the outputs. A Slider's "unit".
+  "unit_from": "unit",
   // optional: the block works element by element (Gain, Sum, Integrator, PID…). Its signal
   // ports carry "broadcast": true and also join a vector port. With a vector in, the station
   // runs it once per element and its outputs are vectors of that length; with numbers, as
@@ -342,20 +344,23 @@ A flow can run on a board instead of on this computer: a station writes it as a 
 package declares each board it knows in `targets/<name>.toml`, with the commands of the package's own tools that build
 and send a program; `catalog.targets` lists those this computer has. A file's `[optimize]` table may name what
 `{optimize}` stands for in its compile and link commands, `small` and `fast`: a station builds small. Its `notice` is
-one line that a written program says in its head. A flow says where it runs in its run settings: `on` (a target's id;
+one line that a written program says in its head. Its `[picture]` draws the board for the page: shapes in the page's
+own colours and where each pin is (`TargetDef.picture`), which the Board picture block puts on the Board with the
+flow's blocks at their pins. A flow says where it runs in its run settings: `on` (a target's id;
 absent: this computer), `port` (absent: the board that is found by itself), `late` (`count` or `stop`) and `keep`. A
 port that counts only in a simulation says `"stand_in": true`, and a block with one is a block for hardware. Such an
 input takes what stands in for the pin on this computer: on a board it takes nothing, and blocks that only feed it are
-not in the program. Such an output gives a model what goes to the pin. A setting whose choices are pins says which of
-the target's lists holds them (`"pins": "pwm"`); the target's `pins.taken` says which pins can't be had, why, and
-whether only while the flow has a block of some type.
+not in the program. Such an output gives a model what goes to the pin. A text setting that names a pin of the board says
+which of the target's lists holds the ones to offer (`"pins": "pwm"`); the target's `pins.taken` says which pins can't
+be had, why, and whether only while the flow has a block of some type.
 
 The page says which board it shows with `target.watch` and hears how it stands in `target.state`, again at every
 change. `target.run` and `target.upload` go through `writing`, `building` and `sending`; `run.cancel` stops them. While
 sending, `sent` goes from 0 to 1, where the target's file says how to read the sender's progress (`[send_progress]`). A
 run that the station follows is `running`, with `run.started`, `signal` and `run.finished` as any run; an upload ends
-in `ready` with `uploaded`. While a board runs a program, `target.set` changes the numbers `live` lists; any other
-change takes another `target.run`. What can't be done is `refused`: one sentence, the reason as `why`, and the block
+in `ready` with `uploaded`. While a board runs a program, `target.set` changes the numbers `live` lists, and `input`
+works the flow's Switch, Choice, Slider, Knob and keys there as in a run here; any other change takes another
+`target.run`. In a program that is uploaded those controls are constants: what they were when it was sent. What can't be done is `refused`: one sentence, the reason as `why`, and the block
 it is about, when it is one's. A board that starts again in the middle of a run ends the run; it isn't told to go on.
 Where the computer stands in the way, `text` says it and `command` is what clears it where one is needed: `unplugged`
 and `rights` stay in `target.state` while they hold, and go by themselves; `busy` is what the last `target.run` or

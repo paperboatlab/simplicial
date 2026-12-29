@@ -153,6 +153,7 @@ struct Board {
   bool running = false, gone = false;
   std::uint16_t late = 0;
   std::uint8_t stops_by_itself = sbp::RUNNING;  // not RUNNING: at the third signals, why
+  std::uint8_t line = sbp::VERSION;             // the version of the line its library was written for
   std::vector<std::pair<int, float>> sets;
   std::set<std::uint32_t> lost;  // the steps whose signals the line had no room for
   int signals_sent = 0, stops = 0;
@@ -178,13 +179,12 @@ struct Board {
     for (int i = 0; i < 4; ++i) body.push_back(static_cast<std::uint8_t>(v >> (8 * i)));
   }
   void hello() {
-    std::vector<std::uint8_t> body = {sbp::HELLO, sbp::VERSION};
+    std::vector<std::uint8_t> body = {sbp::HELLO, line};
     put32(body, program());
     put32(body, 0);
     put32(body, 0);
-    for (const std::uint8_t b :
-         {static_cast<std::uint8_t>(running ? sbp::FLAG_STEPPING : 0), std::uint8_t{sbp::RUNNING}, std::uint8_t{10},
-          std::uint8_t{0}, std::uint8_t{0}, std::uint8_t{0}})
+    for (const std::uint8_t b : {static_cast<std::uint8_t>(running ? sbp::FLAG_STEPPING : 0),
+                                 std::uint8_t{sbp::RUNNING}, std::uint8_t{0}, std::uint8_t{0}})
       body.push_back(b);
     say(body);
   }

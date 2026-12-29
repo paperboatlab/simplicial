@@ -1,4 +1,4 @@
-// A flow written as a program (core/codegen.hpp): built with this computer's compiler and run, it gives what the
+// A flow written as a program (codegen/codegen.hpp): built with this computer's compiler and run, it gives what the
 // simulation gives, block for block and step for step. Every block type with code is tried here on its own, so a new
 // one needs no test of its own: a line in kVariants for each setting that changes its program is enough.
 
@@ -10,6 +10,7 @@
 #include <fstream>
 #include <list>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -17,12 +18,14 @@
 
 #include <unistd.h>  // mkdtemp, where a Mac declares it
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "flow_run.hpp"
-#include "paperboat/core/codegen.hpp"
+#include "paperboat/codegen/codegen.hpp"
 #include "paperboat/core/executor.hpp"
+#include "paperboat/toolkit/number.hpp"
 #include "paperboat/toolkit/plugin_wire.hpp"
 
 namespace core = paperboat::core;
@@ -137,6 +140,19 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"method", "backward"}, {"lower", -0.1}, {"upper", 0.2}, {"initial", 1}}}},
     {"relay",
      {{{"on_at", 0.3}, {"off_at", 0.1}, {"on_value", 2}, {"off_value", -1}}, {{"on_at", -0.1}, {"off_at", -0.5}}}},
+    // the Board's: nothing is pressed here, so each gives what it starts at
+    {"switch", {{{"initial", false}}, {{"mode", "momentary"}}}},
+    {"choice", {{{"options", "a, b, c"}, {"initial", 2}}}},
+    {"slider", {{{"initial", 3}, {"step", "0.5"}}, {{"from", 1}, {"to", 2}, {"initial", 9}}}},
+    {"knob", {{{"from", -5}, {"to", 5}, {"initial", -2}}}},
+    {"lamp",
+     {{{"op", ">="}},
+      {{"op", "<"}},
+      {{"op", "<="}},
+      {{"op", "=="}},
+      {{"op", "!="}},
+      {{"latch", true}},
+      {{"threshold", 0.3}, {"latch", true}}}},
 };
 
 // What a block type needs to be made at all: in every variant, under the variant's own settings.
@@ -190,9 +206,23 @@ Rows simulate(const json& graph, const core::RunSettings& settings, const core::
   INFO(errors);
   REQUIRE(status == "done");
   Rows rows(static_cast<std::size_t>(std::lround(settings.duration / settings.dt)) + 1);
+  // The column of the monitor on what `block` gives, for a block that shows that on the Board too (a Lamp).
+  const auto watched = [&](const std::string& block) -> std::optional<std::size_t> {
+    for (const auto& edge : graph["edges"])
+      for (std::size_t i = 0; i < program.signals.size(); ++i)
+        if (edge["from"][0] == block && edge["to"][0] == program.signals[i].first) return i;
+    return std::nullopt;
+  };
   for (const auto& [monitor, port] : program.signals) {
     const auto& at = shown[monitor];
     REQUIRE_FALSE(at.empty());
+    // A Lamp's own is said at the Board's rate, not at each step: what it said is checked against the monitor on its
+    // output, which hears every step, and the program is compared with that one. A program puts it after those.
+    if (const auto column = watched(monitor)) {
+      for (const auto& [k, v] : at) CHECK(v == rows[k][*column]);
+      for (auto& row : rows) row.push_back(row[*column]);
+      continue;
+    }
     if (!between) REQUIRE(at.size() == rows.size() - at.front().first);  // a sample at each step from its first on
     for (std::size_t k = 0, i = 0; k < rows.size(); ++k) {
       while (i + 1 < at.size() && at[i + 1].first <= k) ++i;
@@ -217,9 +247,10 @@ void shell(const std::string& command, const std::filesystem::path& log) {
   REQUIRE(status == 0);
 }
 
-// The program built as the tools that open a kept sketch build it (gnu++11) and as C++17, warnings as errors and no C++ library, then run for
-// `steps` steps. `changed`: values a computer writes before the first step, as "place number …".
-Rows build_and_run(const core::Program& program, long steps, const std::string& changed = {}) {
+// The program built as the tools that open a kept sketch build it (gnu++11) and as C++17, warnings as errors and no C++
+// library, then run for `steps` steps. `changed`: values a computer writes before the first step, as "place number …".
+// `from`: the first step whose values come back; the ones before it run all the same.
+Rows build_and_run(const core::Program& program, long steps, const std::string& changed = {}, long from = 0) {
   const std::filesystem::path codegen = PAPERBOAT_CODEGEN_DIR;
   std::string name = (std::filesystem::temp_directory_path() / "paperboat-codegen-XXXXXX").string();
   REQUIRE(mkdtemp(name.data()));
@@ -238,7 +269,8 @@ Rows build_and_run(const core::Program& program, long steps, const std::string& 
   shell(quoted(PAPERBOAT_CXX) + " -I" + quoted(codegen) + " " + quoted(dir / "sketch.o") + " " +
             quoted(codegen / "board.cpp") + " -o " + quoted(dir / "program"),
         dir / "log");
-  shell(quoted(dir / "program") + " " + std::to_string(steps) + " " + changed, dir / "out");
+  shell(quoted(dir / "program") + " " + std::to_string(from) + ":" + std::to_string(steps) + " " + changed,
+        dir / "out");
   Rows rows;
   std::ifstream out(dir / "out");
   for (std::string line; std::getline(out, line);) {
@@ -271,6 +303,8 @@ tk::Target a_board(std::size_t signals) {
   board.short_name = "Mk2";
   board.signals = signals;
   board.step = {.min = 0.001, .max = 60, .unit = 0.001, .run_max = 60};
+  // the pins the stand-in blocks for hardware below are on
+  board.pins = {.analog = {"A0", "A1"}, .digital = {"2", "3", "12", "13"}, .pwm = {"3", "9"}, .interrupt = {"2", "3"}};
   return board;
 }
 
@@ -377,23 +411,28 @@ static float knob = 0.5f;
 static float controller_kp = 2.0f;
 static float controller_ki = 5.0f;
 static float controller_kd = 0.0f;
+static float controller_u_min = -3.0f;
+static float controller_u_max = 3.0f;
+static float drive_min = 0.0f;
+static float drive_max = 1.1f;
 static float volts_k = 1.5f;
 
-static simplicial::Pid controller_state(0.0f, -3.0f, 3.0f, simplicial::CLAMP, 1.0f);
+static simplicial::Reached target_state(DT);
+static simplicial::Pid controller_state(0.0f, &controller_u_min, &controller_u_max, simplicial::CLAMP, nullptr);
 static float state[3];  // what the solver integrates
 
-static float* const VALUES[] = {&target_at, &target_value, &knob, &controller_kp, &controller_ki, &controller_kd, &volts_k};
+static float* const VALUES[] = {&target_at, &target_value, &knob, &controller_kp, &controller_ki, &controller_kd, &controller_u_min, &controller_u_max, &drive_min, &drive_max, &volts_k};
 static float SIGNALS[3];  // 0: motor, 1: controller, 2: volts
 const uint32_t PROGRAM = )" + program.sketch.substr(program.sketch.find("0x"), 12) +
                               R"(;
 
-static void blocks(float seconds, float* x, float* dx, bool sample) {
-  const float target = simplicial::past(seconds) >= target_at ? target_value : 0.0f;
+static void blocks(float, float* x, float* dx, bool sample) {
+  const float target = target_state.on() != 0.0f ? target_value : 0.0f;
   const float motor = 2.0f * x[0];
   const float wanted = target + knob;
   const float error = wanted - motor;
   const float controller = controller_state.out(error, &x[1], controller_kp, controller_kd);
-  const float drive = simplicial::limit(controller, 0.0f, 1.1f);
+  const float drive = simplicial::limit(controller, drive_min, drive_max);
   const float volts = volts_k * drive;
   dx[0] = volts - 2.0f * x[0];
   controller_state.rates(error, &x[1], controller_kp, controller_ki, controller_kd, &dx[1]);
@@ -403,11 +442,12 @@ static void blocks(float seconds, float* x, float* dx, bool sample) {
 }
 
 void step(float seconds) {
+  target_state.step(target_at);
   simplicial::rk4<3>(blocks, seconds, DT, state);
 }
 
 void setup() {
-  computer.begin(PROGRAM, VALUES, 7, SIGNALS, 3);
+  computer.begin(PROGRAM, VALUES, 11, SIGNALS, 3);
   timer.every(DT);
 }
 
@@ -421,19 +461,41 @@ void loop() {
                                                                            {"controller", "kp"},
                                                                            {"controller", "ki"},
                                                                            {"controller", "kd"},
+                                                                           {"controller", "u_min"},
+                                                                           {"controller", "u_max"},
+                                                                           {"drive", "min"},
+                                                                           {"drive", "max"},
                                                                            {"volts", "k"}});
 }
 
 TEST_CASE("A value a computer changes is the value of that block's setting") {
   auto spec = station();
-  const auto program = core::write_program(spec, motor_loop(), spec.run);
-  const auto at = std::ranges::find(program.values, std::pair<std::string, std::string>{"volts", "k"});
-  REQUIRE(at != program.values.end());
-  json changed = motor_loop();
-  for (auto& n : changed["nodes"])
-    if (n["id"] == "volts") n["params"]["k"] = 0.25;
-  same(simulate(changed, spec.run, program, nullptr),
-       build_and_run(program, 200, std::to_string(at - program.values.begin()) + " 0.25"), program, spec.run.dt);
+  // the program of `graph` with `param` of `id` written as `value` before its first step, against the simulation of the
+  // flow that has that setting: a gain, a limit, a jump's time and its value
+  const auto changed = [&](json graph, const std::string& id, const std::string& param, double value) {
+    INFO(id << "." << param << " = " << value);
+    const auto program = core::write_program(spec, graph, spec.run);
+    const auto at = std::ranges::find(program.values, std::pair<std::string, std::string>{id, param});
+    REQUIRE(at != program.values.end());
+    const auto built =
+        build_and_run(program, 200, std::to_string(at - program.values.begin()) + " " + tk::number_text(value));
+    const auto before = simulate(graph, spec.run, program, nullptr);
+    for (auto& n : graph["nodes"])
+      if (n["id"] == id) n["params"][param] = value;
+    const auto after = simulate(graph, spec.run, program, nullptr);
+    CHECK(before != after);  // the setting tells on this flow
+    same(after, built, program, spec.run.dt);
+  };
+  changed(motor_loop(), "volts", "k", 0.25);
+  changed(motor_loop(), "drive", "max", 0.6);
+  changed(motor_loop(), "drive", "min", 0.75);
+  changed(motor_loop(), "controller", "u_max", 1.5);
+  changed(motor_loop(), "target", "at", 0.75);
+  changed(motor_loop(), "target", "value", 0.25);
+  changed(motor_loop(), "controller", "u_min", 1.25);
+  // back_calc's gain shows once the output has left its limit again
+  changed(motor_loop({{"kp", 2}, {"ki", 5}, {"u_min", -2}, {"u_max", 2}, {"anti_windup", "back_calc"}, {"kt", 1}}),
+          "controller", "kt", 8);
 }
 
 namespace {
@@ -461,6 +523,7 @@ json alone(const core::Node& it, const std::string& type, const json& params, bo
   std::vector<std::string> outputs;
   for (const auto& port : it.def.outputs) {
     if (port.id == "x" && type == "state_space") continue;  // a program doesn't give them
+    if (port.id == "name" && type == "choice") continue;    // nor a text
     outputs.push_back("it." + port.id);
     if (!integrated) continue;
     const std::string after = "after_" + port.id;
@@ -552,42 +615,37 @@ struct PinStandIn final : tk::Block {
 const tk::Catalog& with_pins() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
-    const auto pin = [](std::string id, std::string pins, std::vector<std::string> options) {
-      return tk::ParamDef{.id = std::move(id),
-                          .type = "enum",
-                          .default_text = options.front(),
-                          .options = options,
-                          .pins = std::move(pins)};
+    const auto pin = [](std::string id, std::string pins, std::string at) {
+      return tk::ParamDef{.id = std::move(id), .type = "text", .default_text = std::move(at), .pins = std::move(pins)};
     };
     auto sense = tk::define_block<PinStandIn<false>>("f", {.type = "sense",
                                                            .label = "Analog pin",
                                                            .inputs = {{.id = "sim", .stand_in = true}},
                                                            .outputs = {{"y"}},
-                                                           .params = {pin("pin", "analog", {"A0", "A1", "A7"})}});
+                                                           .params = {pin("pin", "analog", "A0")}});
     sense.code = [](tk::Code& c) {
       // its stand-in has no wire in a program: one that had it would not build
-      c.out("y", c.wired("sim") ? c.in("sim") + " + no_such" : "analogIn(" + std::to_string(c.choice("pin")) + ")");
+      c.out("y", c.wired("sim") ? c.in("sim") + " + no_such" : "analogIn(" + c.pin("pin") + ")");
     };
     r.add(std::move(sense));
     auto drive = tk::define_block<PinStandIn<true>>("f", {.type = "drive",
                                                           .label = "PWM pin",
                                                           .inputs = {{"u"}},
                                                           .outputs = {{.id = "sim", .stand_in = true}},
-                                                          .params = {pin("pin", "pwm", {"3", "9", "4"})}});
+                                                          .params = {pin("pin", "pwm", "3")}});
     drive.code = [](tk::Code& c) {
-      static const char* const pins[] = {"3", "9", "4"};
       c.out("sim", c.in("u"));
       const std::string sample = c.sampling();
-      c.after((sample.empty() ? std::string() : "if (" + sample + ") ") + "pwmOut(" + pins[c.choice("pin")] + ", " +
-              c.in("u") + ");");
+      c.after((sample.empty() ? std::string() : "if (" + sample + ") ") + "pwmOut(" + c.pin("pin") + ", " + c.in("u") +
+              ");");
     };
     r.add(std::move(drive));
-    auto two = tk::define_block<PinStandIn<false>>(
-        "f", {.type = "two",
-              .label = "Two pins",
-              .inputs = {{.id = "sim", .stand_in = true}},
-              .outputs = {{"y"}},
-              .params = {pin("a", "interrupt", {"2", "3", "4"}), pin("b", "digital", {"3", "2", "4"})}});
+    auto two =
+        tk::define_block<PinStandIn<false>>("f", {.type = "two",
+                                                  .label = "Two pins",
+                                                  .inputs = {{.id = "sim", .stand_in = true}},
+                                                  .outputs = {{"y"}},
+                                                  .params = {pin("a", "interrupt", "2"), pin("b", "digital", "3")}});
     two.code = [](tk::Code& c) { c.out("y", "0.0f"); };
     r.add(std::move(two));
     return r;
@@ -603,8 +661,11 @@ core::Station pin_station() {
   return spec;
 }
 
+// For `board`, or one with their pins.
 core::Program on_pins(const json& graph, const core::RunSettings& settings, const core::ProgramBoard* board = nullptr) {
-  return core::write_program(pin_station(), graph, settings, nullptr, nullptr, {}, board);
+  static const tk::Target any = a_board(28);
+  static const core::ProgramBoard own{.target = any};
+  return core::write_program(pin_station(), graph, settings, nullptr, nullptr, {}, board ? board : &own);
 }
 
 bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
@@ -613,16 +674,15 @@ bool has(const std::string& text, const std::string& part) { return text.find(pa
 const tk::Catalog& with_lamp() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
-    auto lamp = tk::define_block<Lamp>(
-        "f",
-        {.type = "lamp",
-         .label = "Lamp pin",
-         .inputs = {{"u"}},
-         .outputs = {{"y"}},
-         .params = {{.id = "pin", .type = "enum", .default_text = "13", .options = {"13", "12"}, .pins = "digital"},
-                    {.id = "sample_time", .default_value = 0.0, .unit = "s"}}});
+    auto lamp =
+        tk::define_block<Lamp>("f", {.type = "lamp",
+                                     .label = "Lamp pin",
+                                     .inputs = {{"u"}},
+                                     .outputs = {{"y"}},
+                                     .params = {{.id = "pin", .type = "text", .default_text = "13", .pins = "digital"},
+                                                {.id = "sample_time", .default_value = 0.0, .unit = "s"}}});
     lamp.code = [](tk::Code& c) {
-      const std::string pin = c.choice("pin") == 0 ? "13" : "12";
+      const std::string pin = c.pin("pin");
       c.setup("outputPin(" + pin + ");");
       c.out("y", c.in("u"));
       const std::string sample = c.sampling();
@@ -652,6 +712,8 @@ TEST_CASE("Each block with code gives in a program what it gives in the simulati
         "xor",           "if",        "to_boolean", "variable"})
     CHECK(tried.contains(type));
   for (const char* type : {"sine", "ramp", "square", "pulse", "clock", "function", "ease"}) CHECK(tried.contains(type));
+  for (const char* type : {"switch", "choice", "slider", "knob", "key", "key_hold", "lamp"})
+    CHECK(tried.contains(type));
   for (const char* type : {"integrator", "state_space", "derivative", "unit_delay", "zoh", "rate_transition",
                            "discrete_integrator", "relay"})
     CHECK(tried.contains(type));
@@ -694,7 +756,12 @@ TEST_CASE("A block for hardware has its line of setup(), and once a step its own
     watch(graph, {"it.y"});
     return graph;
   };
-  const auto with = [&](const std::string& pin) { return core::write_program(spec, lit(pin, 0), spec.run); };
+  const tk::Target target = a_board(28);
+  const core::ProgramBoard board{.target = target};
+  const auto write = [&](const json& graph) {
+    return core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &board);
+  };
+  const auto with = [&](const std::string& pin) { return write(lit(pin, 0)); };
   const auto program = with("13");
   CHECK(program.sketch.find("void setup() {\n  outputPin(13);\n  computer.begin(") != std::string::npos);
   CHECK(program.sketch.find("\n  if (sample) digitalOut(13, rise > 0.5f);\n") != std::string::npos);
@@ -706,7 +773,7 @@ TEST_CASE("A block for hardware has its line of setup(), and once a step its own
   CHECK(built.back().at(0) > 0.9);
 
   // with a sample time of its own, what it writes runs at its hits, though its code asks nothing about them
-  const auto slow = core::write_program(spec, lit("13", 0.05), spec.run);
+  const auto slow = write(lit("13", 0.05));
   CHECK(slow.sketch.find("static simplicial::Every every_5(5, 0);") != std::string::npos);
   CHECK(slow.sketch.find("\n  if (sample && every_5.now) it_held = rise;\n") != std::string::npos);
   CHECK(slow.sketch.find("\n  if (every_5.now) {\n    if (sample) digitalOut(13, rise > 0.5f);\n  }\n") !=
@@ -825,7 +892,64 @@ TEST_CASE("Waves are read where the solver asks, and a jump holds through its st
                                json{{"solver", "rk4"}, {"sub_steps", 3}}, json{{"solver", "rk4"}, {"dt", 0.002}}}) {
     INFO(settings.dump());
     const auto program = compare(graph, settings);
-    CHECK(program.sketch.find("static void blocks(float seconds, float time, float* x") != std::string::npos);
+    CHECK(program.sketch.find("static void blocks(float seconds, float into, float* x") != std::string::npos);
+  }
+}
+
+// A float's seconds are coarse after days, so what repeats or jumps counts whole steps: after 30 days, and where the
+// board's count of milliseconds starts again (2^32 ms, 49.7 days), a program gives what it gave in its first minute.
+TEST_CASE("Waves and jumps are as fine after a month as at the start, and nothing jumps as the milliseconds wrap") {
+  const double dt = 0.05, month = 30 * 86400.0, wrap = 4294967.296, pi = 3.14159265358979323846;
+  const double late = month + 0.5;  // a Step this far into the run
+  json graph =
+      flow({node("wave", "sine", {{"frequency", 0.5}, {"amplitude", 2}, {"phase", 0.5}, {"offset", 1}}),
+            node("blink", "square", {{"frequency", 2.5}}),
+            node("tick", "pulse", {{"period", 0.6}, {"delay", 0.2}, {"width", 50}}),
+            node("later", "step", {{"at", late}}), node("now", "clock"), node("odd", "sine", {{"frequency", 0.123456}}),
+            node("lag", "transfer_fn", {{"num", "1"}, {"den", "0.2 1"}})},
+           json::array({wire("wave.y", "lag.u")}));
+  watch(graph, {"wave.y", "blink.y", "tick.y", "later.y", "now.t", "odd.y", "lag.y"});
+  auto spec = station();
+  auto run = spec.run;
+  run.solver = "rk4";
+  run.dt = dt;
+  const auto program = core::write_program(spec, graph, run);
+  const auto shown = [&](int i) {  // the i-th watched one's place in a row
+    const auto found =
+        std::ranges::find(program.signals, std::pair<std::string, std::string>{"watch-" + std::to_string(7 + i), "a"});
+    REQUIRE(found != program.signals.end());
+    return static_cast<std::size_t>(found - program.signals.begin());
+  };
+  const std::size_t wave = shown(0), blink = shown(1), tick = shown(2), later = shown(3), now = shown(4),
+                    odd = shown(5), lag = shown(6);
+
+  // The wave, the square, the pulse and what the integrator makes of the wave repeat every 6 s, 120 steps. In the
+  // first minute, after the lag has settled:
+  const long round = 120, first = 10 * round;
+  const auto start = build_and_run(program, first + round - 1, {}, first);
+  REQUIRE(start.size() == static_cast<std::size_t>(round));
+  for (const double about : {month, wrap}) {
+    INFO("about " << about << " s");
+    const long at = std::lround(about / dt), from = at - 300;
+    const auto rows = build_and_run(program, at + 300, {}, from);
+    REQUIRE(rows.size() == 601);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+      const long k = from + static_cast<long>(i);
+      const double t = static_cast<double>(k) * dt;
+      INFO("step " << k);
+      const auto& same_place = start[static_cast<std::size_t>((k - first) % round)];
+      for (const std::size_t signal : {wave, blink, tick, lag})
+        CHECK(rows[i][signal] == Catch::Approx(same_place[signal]).margin(2e-6));
+      CHECK(rows[i][wave] == Catch::Approx(1 + 2 * std::sin(2 * pi * 0.5 * t + 0.5)).margin(2e-6));
+      CHECK(rows[i][blink] == (std::fmod(2.5 * t + 1e-7, 1.0) < 0.5 ? 1 : -1));
+      CHECK(rows[i][tick] == (std::fmod((t - 0.2) / 0.6 + 1e-7, 1.0) < 0.5 ? 1 : 0));
+      CHECK(rows[i][later] == (t + 1e-7 >= late ? 1 : 0));
+      // the clock is a float of seconds, a quarter or half a second apart by now: no jump, at the wrap either
+      CHECK(std::abs(rows[i][now] - t) <= 0.5);
+      // a frequency of no whole steps and of more decimals than a thousandth: as a float has it, and never a jump
+      CHECK(std::abs(rows[i][odd]) <= 1.0);
+      if (i > 0) CHECK(std::abs(rows[i][odd] - rows[i - 1][odd]) <= 1.01 * 2 * pi * 0.123456 * dt);
+    }
   }
 }
 
@@ -1258,6 +1382,58 @@ TEST_CASE("A flow that can't be a program is refused, by the block's name, befor
   CHECK(refusal(flow({go, node("after", "wait")}, {})) != "");
 }
 
+TEST_CASE("A control of the Board is a value of the program, and a constant in one that is uploaded") {
+  const json graph =
+      flow({node("gear", "choice", {{"options", "slow, normal, fast"}, {"initial", 1}}),
+            node("speed", "slider", {{"step", "0.5"}, {"initial", 2}}), node("go", "switch", {{"mode", "momentary"}}),
+            node("valve", "switch", {{"initial", false}}), node("seen", "scope", {{"inputs", 4}})},
+           {wire("gear.y", "seen.a"), wire("speed.y", "seen.b"), wire("go.y", "seen.c"), wire("valve.y", "seen.d")});
+  const auto spec = station();
+  const auto followed = core::write_program(spec, graph, spec.run);
+  for (const char* line : {"static float gear_y = 1.0f;", "static float speed = 2.0f;", "static float go = 0.0f;",
+                           "static float valve = 0.0f;"})
+    CHECK_THAT(followed.sketch, ContainsSubstring(line));
+  CHECK(followed.values.size() == 4);
+  CHECK(followed.inputs.size() == 4);
+
+  const tk::Target any = a_board(28);
+  core::ProgramBoard upload{.target = any, .upload = true};
+  const auto as_they_start = core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &upload);
+  CHECK_THAT(as_they_start.sketch, ContainsSubstring("static const float speed = 2.0f;"));
+
+  // the slider holds what is confirmed to its step, and a momentary switch is off whatever is said of it
+  upload.confirmed = {{"speed", 7.3}, {"gear", 9}, {"valve", 1}, {"go", 1}};
+  const auto sent = core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &upload);
+  for (const char* line : {"static const float speed = 7.5f;", "static const float gear_y = 2.0f;",
+                           "static const float valve = 1.0f;", "static const float go = 0.0f;"})
+    CHECK_THAT(sent.sketch, ContainsSubstring(line));
+  CHECK(sent.values.empty());  // nothing a computer changes: no memory is spent on it
+  CHECK(sent.inputs.empty());
+  const auto rows = build_and_run(sent, 3);
+  REQUIRE_FALSE(rows.empty());
+  CHECK(rows.back() == std::vector<double>{2, 7.5, 0, 1});
+
+  const auto refused = [&](const json& confirmed) {
+    upload.confirmed = confirmed;
+    try {
+      core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &upload);
+    } catch (const core::ProgramError& e) {
+      return std::string(e.what());
+    }
+    return std::string();
+  };
+  CHECK(refused({{"pump", 1}}) == "the flow has no control called \"pump\"");
+  CHECK(refused({{"seen", 1}}) == "the flow has no control called \"seen\"");
+  CHECK(refused({{"speed", "fast"}}) == "speed: its confirmed value is no number");
+  CHECK(refused(json::array({1})) == "the confirmed values aren't {block: number}");
+}
+
+TEST_CASE("A Choice's text is refused, as other text is") {
+  CHECK(refusal(flow({node("gear", "choice"), node("seen", "scope", {{"inputs", 1}})},
+                     json::array({wire("gear.name", "seen.a")}))) ==
+        "seen: reads gear's name, which a program can't yet");
+}
+
 TEST_CASE("What only feeds a stand-in is left out of the program") {
   // the program's drive through a model of the motor into the pin that reads it back: a gain alone would be an
   // algebraic loop in the simulation, and is none on the board
@@ -1276,7 +1452,7 @@ TEST_CASE("What only feeds a stand-in is left out of the program") {
   CHECK_FALSE(has(program.sketch, "boost"));
   CHECK_FALSE(has(program.sketch, "motor"));
   CHECK_FALSE(has(program.sketch, "state["));  // the model's states aren't the program's
-  CHECK(has(program.sketch, "const float back = analogIn(0);"));
+  CHECK(has(program.sketch, "const float back = analogIn(A0);"));
   CHECK(has(program.sketch, "const float error = go - back;"));
   CHECK(has(program.sketch, "pwmOut(3, error);"));
   const auto built = build_and_run(program, 100);

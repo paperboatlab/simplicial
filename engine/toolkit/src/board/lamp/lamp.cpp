@@ -1,11 +1,13 @@
 // board/lamp.
 
 #include <cmath>
+#include <iterator>
 #include <string>
 #include <string_view>
 
 #include "common.hpp"
 #include "board/lamp/icon.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 namespace paperboat::toolkit::board {
 namespace {
@@ -84,6 +86,22 @@ Template lamp_template() {
     int op = config.contains("op") ? ops.option(config.at("op")) : static_cast<int>(get_or(p, "op", 0.0));
     if (op < 0 || op >= static_cast<int>(ops.options.size())) op = 0;
     return std::make_unique<Lamp>(static_cast<Op>(op), get_or(p, "threshold", 0.5), get_or(p, "latch", 0.0) != 0.0);
+  };
+  // as Lamp::step, once a step: the latch stays where the solver asks in between
+  t.code = [](Code& c) {
+    const std::size_t op = c.choice("op");
+    const std::string in = c.in("in"), threshold = c.value("threshold");
+    static constexpr const char* kOps[] = {" > ", " >= ", " < ", " <= ", " == "};
+    // != with NaN lights nothing, so it is above or below
+    std::string met = op < std::size(kOps) ? in + kOps[op] + threshold
+                                           : "(" + in + " < " + threshold + " || " + in + " > " + threshold + ")";
+    if (get_or(c.params(), "latch", 0.0) != 0.0) {
+      const std::string tripped = c.object("bool", "false");
+      const std::string latch = "(" + tripped + " = " + tripped + " || " + met + ")";
+      const std::string when = c.sampling();
+      met = when.empty() ? latch : "(" + when + " ? " + latch + " : " + tripped + ")";
+    }
+    c.out("y", "(" + met + ") ? 1.0f : 0.0f");
   };
   return t;
 }

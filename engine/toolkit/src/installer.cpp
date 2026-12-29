@@ -252,6 +252,12 @@ fs::path toolkit_folder(const fs::path& source, std::string_view name) {
   return {};
 }
 
+// A board's package may be its board alone, the targets and the library they name: no block, so no C++ to compile.
+bool board_only(const fs::path& toolkit_dir) {
+  std::error_code ec;
+  return fs::is_directory(toolkit_dir / "targets", ec) && !fs::exists(toolkit_dir / "CMakeLists.txt", ec);
+}
+
 // Extract the toolkit folder from a cloned repository into `target_dir`.
 ToolkitResult materialize_toolkit(const fs::path& clone_dir, std::string_view name, const fs::path& target_dir) {
   const fs::path src_dir = toolkit_folder(clone_dir, name);
@@ -1903,8 +1909,12 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
   add(*entry);
   if (!error.empty()) return {false, error};
 
-  // An installed paperboat builds each one as a plugin with the host's CMake: say what is missing before writing anything
-  const auto to_build = std::ranges::find_if(order, [&](const ToolkitEntry* e) { return !from_module(*e); });
+  // An installed paperboat builds each one as a plugin with the host's CMake: say what is missing before writing anything.
+  // A board alone in the folder it comes from needs neither.
+  const auto to_build = std::ranges::find_if(order, [&](const ToolkitEntry* e) {
+    const fs::path from = e->name == name && !source.empty() ? toolkit_folder(source, name) : fs::path{};
+    return !from_module(*e) && (from.empty() || !board_only(from));
+  });
   if (!checkout && host.source_dir.empty() && !host.skip_rebuild && to_build != order.end()) {
     if (const std::string missing = plugin_build_tools_missing(
             platform::cmake_command(toolkits_dir(root) / ".build" / (*to_build)->name / "build"));
@@ -1955,7 +1965,8 @@ ToolkitResult install_toolkit(std::string_view name, std::string_view requested_
     for (std::size_t i = 0; i < todo.size(); ++i) {
       if (!rebuilt.insert(todo[i]->name).second) continue;
       // a WebAssembly plugin carries what it requires inside it: nothing to build, now or when a requirement changes
-      if (!from_module(*todo[i]) && plugin_kind(toolkit_dir(root, todo[i]->name), todo[i]->name) != "wasm")
+      if (!from_module(*todo[i]) && !board_only(toolkit_dir(root, todo[i]->name)) &&
+          plugin_kind(toolkit_dir(root, todo[i]->name), todo[i]->name) != "wasm")
         if (const auto r = build_plugin(*todo[i], entries, root, log); !r.ok)
           return {false, "toolkit \"" + todo[i]->name + "\" installed but its plugin did not build: " + r.message};
       bundle_web(*todo[i], root, log);

@@ -49,6 +49,8 @@ export type ParamDef = {
   if?: string;
   type: "text" | "key" | "file" | "variable" | "matrix";
   default: string;
+  /** A text that names a pin of a board: the list of TargetDef.pins that holds the ones to offer. Absent: no pin. */
+  pins?: "analog" | "digital" | "pwm" | "interrupt";
 } | {
   id: string;
   /** Param id (a boolean); the setting is on the card while it is on, and keeps its value while it is off. Absent: always. */
@@ -56,8 +58,6 @@ export type ParamDef = {
   type: "enum";
   default: string;
   options: string[];
-  /** Its choices are pins of a board: the list of TargetDef.pins that holds them. Absent: no pin. */
-  pins?: "analog" | "digital" | "pwm" | "interrupt";
 };
 
 /** ink = --text, muted = --line-strong, signal = --signal (live state only). */
@@ -246,6 +246,43 @@ export type TargetDef = {
       by?: string;
     })[];
   };
+  picture?: TargetPicture;
+};
+
+/** A board as the page draws it (targets/<name>.toml [picture]), in the page's own colours: x to the right and y down, from the board's top left corner. Absent from a target: it has no picture. */
+export type TargetPicture = {
+  /** The board's width and height; five units to a millimetre keep the words readable. */
+  size: [number, number];
+  /** Its power light, lit while the board is plugged in. Absent: none. */
+  light?: [number, number];
+  /** The board and its parts, drawn in this order. */
+  shapes: TargetShape[];
+  /** The middle of each pin's pad; a name may be on the board more than once (GND). */
+  pins: {
+    pin: string;
+    /** What the board prints at the pad. Absent: the pin's name. */
+    text?: string;
+    /** x and y. */
+    at: [number, number];
+  }[];
+};
+
+/** A path, a rectangle or a text of a board's picture; `look` says which of the page's colours and letters. */
+export type TargetShape = {
+  /** An SVG path: commands and numbers only. */
+  path: string;
+  look: "board" | "metal" | "dark" | "chip" | "header";
+} | {
+  /** x, y, width, height. */
+  rect: [number, number, number, number];
+  round?: number;
+  look: "board" | "metal" | "dark" | "chip" | "header";
+} | {
+  text: string;
+  /** Where it starts, or its middle or end (align). */
+  at: [number, number];
+  look: "name" | "part" | "small";
+  align?: "middle" | "end";
 };
 
 export type BlockDef = {
@@ -280,6 +317,8 @@ export type BlockDef = {
   series_from?: string;
   /** The id of a matrix param with a row for each number of the first output: with one row the output is as the block declares it, with several it is a list of numbers. State space's C. */
   rows_from?: string;
+  /** The id of a text param whose text is the unit of the outputs. A Slider's unit. */
+  unit_from?: string;
   /** It works element by element: its signal ports take vectors too (they are marked broadcast), scalars broadcast, and with any vector in, its outputs are vectors of that length, one instance per element. Absent: false. */
   elementwise?: boolean;
   /** false: its outputs this step don't depend on its inputs this step (an integrator, a delay), so a feedback loop may pass through it. Absent: true. */
@@ -1435,9 +1474,13 @@ export type ClientMsg =
   }
   | {
     type: "input";
+    /** A KeyboardEvent.code, or what a block of the run's Board is called by: a Switch's id, a Choice's button ("<id>:<place>"), a Slider's or a Knob's id. */
     key: string;
-    down: boolean;
-    /** The run the key is for, when this connection shows it and did not start it: its starter's alone. */
+    /** A key or a button went down (true) or up. */
+    down?: boolean;
+    /** In place of `down`: what the Slider or Knob called `key` is set to. The run takes it at its next step and holds it to the block's From, To and Step. */
+    value?: number;
+    /** The run it is for, when this connection shows it and did not start it: its starter's alone. */
     run?: string;
   }
   | {
@@ -1563,6 +1606,8 @@ export type ClientMsg =
     settings?: RunSettings;
     /** As graph.run.variables. */
     variables?: Variables;
+    /** What the person confirmed each control of the Board is to keep: {block id: number}. A Switch's is 0 or 1, a Choice's the place of its option. One left out keeps where the flow starts it. */
+    controls?: Record<string, number>;
   }
   | {
     type: "target.end";

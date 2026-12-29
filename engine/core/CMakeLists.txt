@@ -17,7 +17,6 @@ add_library(paperboat_run ${PAPERBOAT_LIB_TYPE}
   src/sample.cpp
   src/system.cpp
   src/flow_file.cpp
-  src/codegen.cpp
   src/page.cpp
 )
 add_library(paperboat::run ALIAS paperboat_run)

@@ -34,6 +34,7 @@ A parameter takes a value, the name of a variable or a formula. When the variabl
 [[reference/blocks/list/index]]
 [[reference/blocks/string/index]]
 [[reference/blocks/board/index]]
+[[reference/blocks/pins/index]]
 [[reference/blocks/step/index]]
 [[reference/blocks/group/index]]
 ```
@@ -190,11 +191,30 @@ See values on the Board while a flow runs, and work the flow by hand. See [[refe
 | [[reference/blocks/board/view3d\|3D view]] | Show the station's scene on the Board. |
 | [[reference/blocks/board/choice\|Choice]] | Pick one of several options by hand during a run. |
 | [[reference/blocks/board/display\|Display]] | Show the latest value of a signal. |
+| [[reference/blocks/board/gauge\|Gauge]] | Show a number on a dial with a needle. |
 | [[reference/blocks/board/graph\|Graph]] | Plot a signal over time. |
+| [[reference/blocks/board/knob\|Knob]] | Set a number by hand during a run, on a knob. |
 | [[reference/blocks/board/lamp\|Lamp]] | Light up when a value passes a limit. |
+| [[reference/blocks/board/level\|Level]] | Show a number as a bar that fills. |
 | [[reference/blocks/board/scope\|Scope]] | Compare signals over time, with axes, zoom and cursors. |
+| [[reference/blocks/board/slider\|Slider]] | Set a number by hand during a run. |
 | [[reference/blocks/board/speaker\|Speaker]] | Play a signal as sound. |
 | [[reference/blocks/board/switch\|Switch]] | Switch something on and off by hand during a run. |
+
+### Pins blocks
+
+Read the sensors on a board's pins and drive what is wired to them. See [[reference/blocks/pins/index|Pins blocks]].
+
+| Block | What it does |
+| --- | --- |
+| [[reference/blocks/pins/analog_in\|Analog input]] | Read a voltage on a pin of the board. |
+| [[reference/blocks/pins/board\|Board picture]] | Show the flow's board on the Board, with the pins its blocks are on. |
+| [[reference/blocks/pins/digital_in\|Digital input]] | Read a button or a switch. |
+| [[reference/blocks/pins/digital_out\|Digital output]] | Switch a light or a relay. |
+| [[reference/blocks/pins/distance\|Distance sensor]] | Measure a distance with an ultrasonic sensor. |
+| [[reference/blocks/pins/encoder\|Encoder]] | Read the angle and the speed of a shaft. |
+| [[reference/blocks/pins/pwm_out\|PWM output]] | Drive a motor driver, a heater or a light by a share of the time. |
+| [[reference/blocks/pins/servo\|Servo]] | Turn a hobby servo to an angle. |
 
 ### Step blocks
 

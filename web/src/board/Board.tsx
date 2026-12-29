@@ -20,7 +20,7 @@ import { Component, useEffect, useMemo } from "react";
 import { consoleLines, latestOf, sceneOf, type EngineState } from "../engine.ts";
 import { GUEST } from "../hubs.ts";
 import type { ClientMsg, ParamValue, Variables } from "../protocol.ts";
-import type { BoardLayout, Monitor } from "./boardLayout.ts";
+import { type BoardLayout, type Monitor, withSpans } from "./boardLayout.ts";
 import { sourcesOf } from "./boardWiring.ts";
 import { fallbackView, missingPart } from "./fallback.ts";
 import type { BoardPicture } from "./boardPicture.ts";
@@ -156,6 +156,8 @@ export function Board({
     for (const [name, v] of Object.entries(state.latest)) if (!(name in out)) out[name] = v;
     return out;
   }, [monitors, state]);
+  // a block that opens at cells of its own, where the layout says nothing about it
+  const drawn = useMemo(() => withSpans(monitors, layout), [monitors, layout]);
   const vars = useMemo(() => varValues(state.variables, state.varValues), [state.variables, state.varValues]);
   const scene = sceneOf(state);
   // At a replay playhead, instruments see the run up to it: a Scope or Graph draws the traces so far, as live.
@@ -173,7 +175,7 @@ export function Board({
   );
   // an instrument's own settings (a Scope's mode) kept in the layout, recorded at the layout's own columns
   const settle = (block: string, next: InstrumentProps["settings"]) =>
-    commit(setSettings(arrange(monitors, layout, layout?.columns ?? DEFAULT_COLUMNS), block, next));
+    commit(setSettings(arrange(monitors, drawn, drawn?.columns ?? DEFAULT_COLUMNS), block, next));
 
   const frame = (d: PlacedDeco) =>
     d.kind === "console" ? (
@@ -188,7 +190,7 @@ export function Board({
   return (
     <KitBoard<Monitor>
       cards={monitors}
-      layout={layout}
+      layout={drawn}
       custom={custom}
       onLayout={commit}
       arrange={arranging}

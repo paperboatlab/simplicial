@@ -1,5 +1,6 @@
-# Who may link whom, checked at every configure. The run core and core know no board: a program that serves pages links
-# board_run, which gives core its boards. What builds and sends to a board knows no flow.
+# Who may link whom, checked at every configure. The run core and core know no board and write no program: a program
+# that serves pages links board_run, which gives core its boards and writes their programs with codegen. What builds
+# and sends to a board knows no flow.
 
 # Every target that `target` links, directly or through another, itself not among them.
 function(paperboat_linked target out)
@@ -45,6 +46,9 @@ function(paperboat_never_links target)
   endforeach()
 endfunction()
 
-paperboat_never_links(paperboat_run paperboat_core paperboat_boards paperboat_board_run)
-paperboat_never_links(paperboat_core paperboat_boards paperboat_board_run)
-paperboat_never_links(paperboat_boards paperboat_run paperboat_core paperboat_board_run)
+paperboat_never_links(paperboat_run paperboat_core paperboat_codegen paperboat_boards paperboat_board_run)
+paperboat_never_links(paperboat_core paperboat_codegen paperboat_boards paperboat_board_run)
+paperboat_never_links(paperboat_codegen paperboat_core paperboat_boards paperboat_board_run)
+paperboat_never_links(paperboat_boards paperboat_run paperboat_core paperboat_codegen paperboat_board_run)
+# a board's package builds the line alone
+paperboat_never_links(paperboat_board_line paperboat_run paperboat_toolkit paperboat_boards)

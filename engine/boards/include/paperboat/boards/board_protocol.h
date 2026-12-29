@@ -1,5 +1,9 @@
-// The line between the computer and a board. The board's side includes the same file from its library, which its
-// board's package brings (its library's simplicial_protocol.h): a change goes to both, with a new VERSION.
+// GPL-3.0-only, as Simplicial. Additional permission under section 7 of the GNU GPL version 3: what Simplicial writes
+// for a board, this file included, may be used, changed and passed on under the terms of that board's package.
+// The line between the computer and a board. A board's library includes it as "simplicial_protocol.h": every build of a
+// program writes it there, and so does a kept sketch. A change comes with a new VERSION.
+// A library says in HELLO the number of the line it was written for, kept as a constant of its own: this file is the
+// building Simplicial's, so its VERSION is the computer's number and nothing about the library.
 //
 // A frame is COBS(type, payload, CRC-16) and a zero byte. COBS leaves no zero inside a frame, so a reader that
 // missed bytes finds its feet at the next zero. The CRC (CCITT, start 0xFFFF) throws away what noise changed.
@@ -16,8 +20,8 @@ const uint8_t VERSION = 1;
 const uint32_t BAUD = 500000;  // exact with a 16 MHz clock, where 115200 is 2.1 % off
 
 // board to computer
-const uint8_t HELLO = 'H';    // u8 version, u32 program, u32 ran_ms, u32 ran_before_ms, u8 flags, u8 why, u16 dt_ms,
-                              // u8 values, u8 signals
+const uint8_t HELLO = 'H';  // u8 version, u32 program, u32 ran_ms, u32 ran_before_ms, u8 flags, u8 why, u8 values,
+// u8 signals
 const uint8_t SIGNALS = 'S';  // u32 step, u16 late steps, u16 the longest step in µs since the last one, f32 × signals
 const uint8_t STOPPED = 'E';  // u8 why, u32 step
 const uint8_t ACK = 'A';  // u8 seq

@@ -79,6 +79,11 @@
       "title": "Toolkits"
     },
     {
+      "id": "simplicial.dialog.upload",
+      "kind": "dialog",
+      "title": "Upload to a board"
+    },
+    {
       "id": "simplicial.dialog.run-settings",
       "kind": "dialog",
       "title": "Run settings"
@@ -314,9 +319,19 @@
       "title": "Display"
     },
     {
+      "id": "simplicial.block.gauge",
+      "kind": "block",
+      "title": "Gauge"
+    },
+    {
       "id": "simplicial.block.graph",
       "kind": "block",
       "title": "Graph"
+    },
+    {
+      "id": "simplicial.block.knob",
+      "kind": "block",
+      "title": "Knob"
     },
     {
       "id": "simplicial.block.lamp",
@@ -324,9 +339,19 @@
       "title": "Lamp"
     },
     {
+      "id": "simplicial.block.level",
+      "kind": "block",
+      "title": "Level"
+    },
+    {
       "id": "simplicial.block.scope",
       "kind": "block",
       "title": "Scope"
+    },
+    {
+      "id": "simplicial.block.slider",
+      "kind": "block",
+      "title": "Slider"
     },
     {
       "id": "simplicial.block.speaker",
@@ -612,6 +637,46 @@
       "id": "simplicial.block.wrap-angle",
       "kind": "block",
       "title": "Wrap Angle"
+    },
+    {
+      "id": "simplicial.block.analog-in",
+      "kind": "block",
+      "title": "Analog input"
+    },
+    {
+      "id": "simplicial.block.board",
+      "kind": "block",
+      "title": "Board picture"
+    },
+    {
+      "id": "simplicial.block.digital-in",
+      "kind": "block",
+      "title": "Digital input"
+    },
+    {
+      "id": "simplicial.block.digital-out",
+      "kind": "block",
+      "title": "Digital output"
+    },
+    {
+      "id": "simplicial.block.distance",
+      "kind": "block",
+      "title": "Distance sensor"
+    },
+    {
+      "id": "simplicial.block.encoder",
+      "kind": "block",
+      "title": "Encoder"
+    },
+    {
+      "id": "simplicial.block.pwm-out",
+      "kind": "block",
+      "title": "PWM output"
+    },
+    {
+      "id": "simplicial.block.servo",
+      "kind": "block",
+      "title": "Servo"
     },
     {
       "id": "simplicial.block.clock",

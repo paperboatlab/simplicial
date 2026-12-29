@@ -63,7 +63,7 @@ struct PortDef {
   std::string if_param = {};
   // A port that counts only in a simulation, drawn dashed, and a block with one is a block for hardware: a pin block's
   // input takes a model's signal in place of the pin, its output gives a model what goes to the pin. On this computer
-  // it is a port like any other; what a board's program leaves of it is in core/codegen.hpp.
+  // it is a port like any other; what a board's program leaves of it is in codegen/codegen.hpp.
   bool stand_in = false;
 };
 
@@ -105,8 +105,9 @@ struct ParamDef {
   std::string unit = {};                  // a number's unit ("N", "m", "rad"…), shown in the UI; "" none
   // The id of a boolean param (a switch): the UI shows this one only while it is on. Off, it keeps its value.
   std::string if_param = {};
-  // An enum whose choices are pins of a board: which of a target's lists holds them ("analog", "digital", "pwm" or
-  // "interrupt"), so that the UI can grey the ones the board doesn't have or can't give here. "": no pin.
+  // A text setting that names a pin of a board: which of a target's lists holds it ("analog", "digital", "pwm" or
+  // "interrupt"). The page offers that list's pins, and a program gets the text only if the list has it (Code::pin).
+  // "": no pin.
   std::string pins = {};
 
   bool is_number() const { return type == "number" || type == "boolean"; }
@@ -217,6 +218,8 @@ struct BlockDef {
   // The id of a matrix param with a row for each number of the first output: with one row that is the number it is
   // declared as, with several a list. State space's `C`.
   std::string rows_from = {};
+  // The id of a text param whose text is the unit of the outputs. A Slider's `unit`.
+  std::string unit_from = {};
   // The block works on numbers one at a time and the engine lifts it to vectors: its signal
   // ports also take a vector wire; scalars broadcast; with any vector in, it runs as N
   // instances ("lanes", one per element, each with its own state) and its outputs are vectors

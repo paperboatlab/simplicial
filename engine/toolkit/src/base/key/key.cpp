@@ -6,6 +6,7 @@
 #include "common.hpp"
 #include "base/key_shared.hpp"
 #include "key_name.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 namespace paperboat::toolkit::base {
 
@@ -26,6 +27,7 @@ void add_key(Registry& registry) {
   };
   t.def.cacheable = false;  // reads the keys held in the UI: never reused from an earlier run
   t.def.interactive = true;
+  t.code = [](Code& c) { c.input_out("pressed", /*confirmed=*/false); };
   t.def.view = {
       .compact = true,
       .icon = nlohmann::json::parse(

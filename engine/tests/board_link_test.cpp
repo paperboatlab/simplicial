@@ -147,7 +147,7 @@ TEST_CASE("A board that starts again in a run is not told to go a second time") 
   core::BoardLink link(port);
   int restarted = 0;
   link.on_restarted = [&] { ++restarted; };
-  const Bytes waiting = {sbp::HELLO, sbp::VERSION, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0};
+  const Bytes waiting = {sbp::HELLO, sbp::VERSION, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   link.go(1);
   port.comes(waiting);  // sent before our go arrived: go again
   REQUIRE(link.poll(milliseconds(1)));
@@ -171,9 +171,9 @@ TEST_CASE("What a board says is read") {
   link.on_hello = [&](const core::BoardHello& h) { hellos.push_back(h); };
   link.on_signals = [&](const core::BoardSignals& s) { signals.push_back(s); };
   link.on_stopped = [&](const core::BoardStopped& s) { stopped.push_back(s); };
-  // version, program, ran, ran before, flags, why, dt, values, signals
-  port.comes({sbp::HELLO, sbp::VERSION,    0x18,         0xB7, 0x51, 0x87, 1, 0, 0, 0, 2, 0, 0,
-              0,          sbp::FLAG_ALONE, sbp::RUNNING, 10,   0,    3,    8});
+  // version, program, ran, ran before, flags, why, values, signals
+  port.comes(
+      {sbp::HELLO, sbp::VERSION, 0x18, 0xB7, 0x51, 0x87, 1, 0, 0, 0, 2, 0, 0, 0, sbp::FLAG_ALONE, sbp::RUNNING, 3, 8});
   port.comes({sbp::SIGNALS, 5, 0, 0, 0, 2, 0, 0x2C, 0x01, 0, 0, 0xC0, 0x3F, 0, 0, 0, 0xC0});  // 1.5 and -2
   port.comes({sbp::STOPPED, sbp::LATE, 7, 1, 0, 0});
   port.comes({sbp::HELLO, 9});  // a board that speaks another version
@@ -182,7 +182,7 @@ TEST_CASE("What a board says is read") {
   CHECK(hellos[0].program == 0x8751b718u);
   CHECK((hellos[0].ran_ms == 1 && hellos[0].ran_before_ms == 2));
   CHECK((hellos[0].alone && !hellos[0].stepping));
-  CHECK((hellos[0].dt_ms == 10 && hellos[0].values == 3 && hellos[0].signals == 8));
+  CHECK((hellos[0].values == 3 && hellos[0].signals == 8));
   CHECK(hellos[1].version == 9);
   REQUIRE(signals.size() == 1);
   CHECK((signals[0].step == 5 && signals[0].late == 2 && signals[0].step_us == 300));
@@ -244,7 +244,7 @@ TEST_CASE("A serial port carries the line both ways, for one user at a time") {
   REQUIRE(got > 0);
   CHECK(Bytes(in, in + got) == framed({sbp::ASK}));
 
-  const Bytes hello = framed({sbp::HELLO, sbp::VERSION, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0});
+  const Bytes hello = framed({sbp::HELLO, sbp::VERSION, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
   REQUIRE(::write(master, hello.data(), hello.size()) == static_cast<ssize_t>(hello.size()));
   for (int i = 0; i < 100 && !hellos; ++i) REQUIRE(link.poll(milliseconds(10)));
   CHECK(hellos == 1);

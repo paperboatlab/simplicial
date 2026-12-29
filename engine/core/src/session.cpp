@@ -33,6 +33,7 @@
 #include "mesh_files.hpp"
 #include "web/page_server.hpp"
 
+#include <paperboat/toolkit/control.hpp>
 #include <paperboat/toolkit/installer.hpp>
 #include <paperboat/toolkit/output.hpp>
 #include <paperboat/toolkit/platform.hpp>
@@ -355,6 +356,12 @@ struct Session::State {
     } else {
       keys.erase(key);
     }
+  }
+  // A Slider or a Knob of the run's, set to `value`: the run takes it at its next step.
+  void set(const std::string& node, double value) {
+    std::lock_guard lock(mutex);
+    if (results && live_run != 0) results->key_held();
+    toolkit::set_control(keys, node, value);
   }
   // Others' runs, as they come to this connection (SharedRuns::Post): queued, and sent on a thread of their own, so
   // a run never waits for somebody watching it. A slow one has only so much waiting (SharedRuns::unsent).
@@ -932,6 +939,8 @@ void Session::State::Messages::graph_run(const json& msg) try {
   {  // the other windows' word went to the previous run alone, and so would their letting go
     std::lock_guard lock(s.mutex);
     for (const auto& key : std::exchange(s.elsewhere, {})) s.keys.erase(key);
+    // and every control starts where its block says
+    std::erase_if(s.keys, [](const auto& key) { return !toolkit::control_node(key).empty(); });
   }
   // What stops the run: its thread's own stop, or anyone who may (SharedRuns::stop).
   std::stop_source stopper;
@@ -948,7 +957,8 @@ void Session::State::Messages::graph_run(const json& msg) try {
                                         std::lock_guard lock(s.mutex);
                                         if (down) s.elsewhere.insert(key);
                                         else s.elsewhere.erase(key);
-                                      }};
+                                      },
+                                  .set = [&s](const std::string& node, double value) { s.set(node, value); }};
     if (!s.member.runs->claim(flow, id, s.member.connection, stopper, std::move(controls))) {
       s.live_run.set(0);  // somebody else's got there first: this connection has no run
       return unstarted(msg, theirs);
@@ -1391,6 +1401,7 @@ void Session::State::Messages::target_job(const json& msg) {
     }
     job.variables = s.with_live(job.variables);
     job.spec = s.page->station();
+    if (job.kind == BoardJob::Kind::upload) job.confirmed = msg.value("controls", json());
     // from the flow's own path alone: what a flow file says of folders is nobody's to write beside
     const std::filesystem::path file = msg.value("flow_file", s.page->initial_flow.string());
     job.name = file.stem().string();
@@ -1427,12 +1438,24 @@ void Session::State::Messages::input(const json& msg) {
   auto& s = state;
   const std::string key = msg.value("key", "");
   const bool down = msg.value("down", false);
+  // a control's, which is set to a number instead of going down and up
+  std::optional<double> value;
+  if (const auto it = msg.find("value"); it != msg.end() && it->is_number()) value = it->get<double>();
+  // a run on a board takes it too; on a shared station there is no board, so a guest reaches none
+  if (s.board && !key.empty()) {
+    if (value) s.board->control(key, *value);
+    else s.board->key(key, down);
+  }
   if (const std::string named = msg.value("run", ""); !named.empty() && named != s.run_id) {
     if (s.member.runs)
-      s.member.runs->control(named, s.member.connection, [&](const auto& run_of) { run_of.input(key, down); });
+      s.member.runs->control(named, s.member.connection, [&](const auto& run_of) {
+        if (value) run_of.set(key, *value);
+        else run_of.input(key, down);
+      });
     return;
   }
-  s.press(key, down);
+  if (value) s.set(key, *value);
+  else s.press(key, down);
 }
 
 void Session::State::Messages::station_restart(const json& /*msg*/) {
