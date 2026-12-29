@@ -1371,4 +1371,140 @@ std::string catalog_message(const Catalog& catalog, int indent) {
   return msg.dump(indent);
 }
 
+namespace {
+
+// What stands where a program hasn't the code of a block or a station object: it does nothing.
+struct NoBlock final : Block {
+  Values step(const Context&, const Values&) override { return {}; }
+};
+struct NoStep final : Step {
+  std::string tick(const Context&, const Values&) override { return {}; }
+};
+struct NoObject final : StationObject {
+  Values read() const override { return {}; }
+  void step(const Context&, const Values&) override {}
+  std::vector<Entity> entities(const std::string&, double) const override { return {}; }
+};
+
+std::vector<PortDef> described_ports(const json& list) {
+  std::vector<PortDef> out;
+  for (const auto& p : list) {
+    PortDef port{.id = p.at("id").get<std::string>(),
+                 .type = p.at("type").get<std::string>(),
+                 .unit = p.value("unit", std::string{}),
+                 .broadcast = p.value("broadcast", false),
+                 .matrix = p.value("matrix", false),
+                 .stand_in = p.value("stand_in", false)};
+    if (p.contains("dimension")) port.dimension = p.at("dimension").get<std::size_t>();
+    for (const auto& c : p.value("components", json::array()))
+      port.components.push_back({.id = c.at("id").get<std::string>(), .unit = c.value("unit", std::string{})});
+    out.push_back(std::move(port));
+  }
+  return out;
+}
+
+void set_default(ParamDef& p, const json& value) {
+  if (value.is_null()) return;
+  if (!p.is_number()) p.default_text = value.get<std::string>();
+  else p.default_value = value.is_boolean() ? (value.get<bool>() ? 1.0 : 0.0) : value.get<double>();
+}
+
+std::vector<ParamDef> described_params(const json& list) {
+  std::vector<ParamDef> out;
+  for (const auto& p : list) {
+    ParamDef param{.id = p.at("id").get<std::string>(),
+                   .type = p.at("type").get<std::string>(),
+                   .options = p.value("options", std::vector<std::string>{}),
+                   .unit = p.value("unit", std::string{}),
+                   .pins = p.value("pins", std::string{})};
+    set_default(param, p.at("default"));
+    out.push_back(std::move(param));
+  }
+  return out;
+}
+
+BlockDef described_block(const json& b) {
+  BlockDef def;
+  def.type = b.at("type").get<std::string>();
+  def.label = b.at("label").get<std::string>();
+  const auto kind = b.at("kind").get<std::string>();
+  for (const Kind k : {Kind::Source, Kind::Probe, Kind::Function, Kind::Monitor})
+    if (to_string(k) == kind) def.kind = k;
+  def.inputs = described_ports(b.at("inputs"));
+  def.outputs = described_ports(b.at("outputs"));
+  def.params = described_params(b.at("params"));
+  def.flows = b.value("flows", std::vector<std::string>{});
+  def.feedthrough = b.value("feedthrough", true);
+  return def;
+}
+
+// The registry's template for a catalog's block of this package and type, or the one added for it that does nothing.
+const Template* template_of(const Registry& registry, const std::string& package, const std::string& type) {
+  for (const auto& from : {package, std::string("elsewhere")})
+    for (const Template* t : registry.package(from))
+      if (t->def.type == type) return t;
+  return nullptr;
+}
+
+}  // namespace
+
+Catalog described_catalog(std::string_view message, Registry& registry) {
+  Catalog out;
+  try {
+    const json said = json::parse(message);
+    // what the registry lacks first: adding one moves the templates it has
+    for (const auto& b : said.at("blocks")) {
+      if (b.value("linked", false) ||
+          template_of(registry, b.value("group", std::string{}), b.at("type").get<std::string>()))
+        continue;
+      Template stub;
+      stub.def = described_block(b);
+      stub.name = "elsewhere/" + stub.def.type;
+      stub.make = [](const Values&, const Config&) -> std::unique_ptr<Block> { return std::make_unique<NoBlock>(); };
+      stub.make_step = [](const Values&, const Config&) -> std::unique_ptr<Step> { return std::make_unique<NoStep>(); };
+      registry.add(std::move(stub));
+    }
+    if (!registry.find_object("elsewhere/object"))
+      registry.add(StationTemplate{.name = "elsewhere/object", .def = {}, .make = [](const Values&) {
+                                     return std::unique_ptr<StationObject>(std::make_unique<NoObject>());
+                                   }});
+
+    for (const auto& b : said.at("blocks")) {
+      CatalogEntry entry{.def = {},
+                         .from = nullptr,
+                         .config = {},
+                         .group = b.value("group", std::string{}),
+                         .linked = b.value("linked", false)};
+      if (entry.linked) {
+        entry.def = described_block(b);
+      } else {
+        entry.from = template_of(registry, entry.group, b.at("type").get<std::string>());
+        entry.def = entry.from->def;
+        entry.config = entry.from->config;
+        for (const auto& p : b.at("params")) {  // the station's own defaults
+          auto it = std::ranges::find(entry.def.params, p.at("id").get<std::string>(), &ParamDef::id);
+          if (it != entry.def.params.end()) set_default(*it, p.at("default"));
+        }
+      }
+      out.entries.push_back(std::move(entry));
+    }
+    for (const auto& o : said.value("objects", json::array())) {
+      ObjectEntry entry{
+          .def = {}, .from = registry.find_object("elsewhere/object"), .group = o.value("group", std::string{})};
+      entry.def.type = o.at("type").get<std::string>();
+      entry.def.label = o.value("label", std::string{});
+      entry.def.links = o.value("links", std::vector<std::string>{});
+      entry.def.props = described_params(o.at("props"));
+      for (auto& p : entry.def.props)
+        if (p.type == "file") p.type = "text";  // its files are where the station is
+      if (const auto* linked = out.find(o.value("block", std::string{}))) entry.def.block = linked->def;
+      out.objects.push_back(std::move(entry));
+    }
+    out.flows = flow_types();
+  } catch (const json::exception& err) {
+    throw DescriptorError(std::string("catalog message: ") + err.what());
+  }
+  return out;
+}
+
 }  // namespace paperboat::toolkit
