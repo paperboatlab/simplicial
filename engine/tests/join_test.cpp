@@ -252,3 +252,19 @@ TEST_CASE("Tune follows a loop through the pins as it follows one that is wired 
   CHECK(through_pins == through_wires);
   CHECK(through_pins.dump().find("doesn't come back") == std::string::npos);
 }
+
+TEST_CASE("Tune reads a measured plant's flow with an open pin as any other") {
+  const json graph =
+      flow({node("want", "constant", {{"value", 40}}), node("sum", "sum", {{"signs", "+-"}}), node("pid", "pid"),
+            node("shaft", "encoder", {{"a", "D2"}, {"b", "D3"}}), node("lamp", "pwm_out", {{"pin", "D13"}})},
+           {{"want.y", "sum.a"}, {"shaft.speed", "sum.b"}, {"sum.y", "pid.e"}, {"pid.u", "lamp.u"}});
+  const core::Station cfg{.engine = "rigs", .catalog = &catalog(), .run = {.dt = 0.01}};
+  const json answer = core::analyse({{"type", "tune.request"},
+                                     {"id", "t"},
+                                     {"pid", "pid"},
+                                     {"graph", graph},
+                                     {"plant", {{"num", {2}}, {"den", {1, 1}}}}},
+                                    cfg, kRig, json::array());
+  INFO(answer.dump());
+  CHECK_FALSE(answer.contains("error"));
+}
