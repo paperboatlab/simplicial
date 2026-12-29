@@ -3,12 +3,13 @@
 // the group's card shows them as its fields. Changes apply as they are made, as on the canvas. Save as .pss writes the
 // group as a subsystem file, or lists what inside comes from outside it (Julix, the flow, a station object) with the
 // two ways out: expose it, or use its value.
-import { type Ask, AskDialog, Dialog, Key } from "@paperboatlab/ui";
+import { type Ask, AskDialog, Dialog, Key, Select } from "@paperboatlab/ui";
 import { freeName, inlineRef, isRef } from "@paperboatlab/ui/canvas";
 import { useRef, useState } from "react";
-import type { ParamDef, ParamValue, Variable, Variables } from "../protocol.ts";
+import type { ParamDef, ParamValue, TargetDef, Variable, Variables } from "../protocol.ts";
 import { isBlock, portsOf, type BlockNode, type FlowNode } from "./flowModel.ts";
 import { descendants, isFrame, type GroupNode } from "./groups.ts";
+import { groupPins, heldPins, pinNote, pinOptions, settingKey } from "./pins.ts";
 import { isPortBlock } from "./portBlocks.ts";
 import { exposeAs, inlineDefault, type Outside } from "./pss.ts";
 import { HELP } from "../docs.ts";
@@ -24,6 +25,8 @@ type Props = {
    *  breaks the self-contained rule, else nothing; null: it failed (said). */
   onSave?: (path: string, replace: boolean) => Promise<Outside[] | "taken" | null>;
   lock: string;
+  /** The board whose pins a default that is a pin is picked from. */
+  board?: TargetDef;
   onClose: () => void;
 };
 
@@ -44,7 +47,7 @@ function blocksOf(id: string, nodes: FlowNode[]): BlockNode[] {
 const typeOf = (p: ParamDef): Variable["type"] => (p.type === "key" || p.type === "variable" ? "text" : p.type);
 const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
 
-export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }: Props) {
+export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, board, onClose }: Props) {
   const group = nodes.find((n): n is GroupNode => n.id === id && isFrame(n));
   const [path, setPath] = useState(`${(group?.data.label || "subsystem").toLowerCase().replace(/[^\w.-]+/g, "-")}.pss`);
   const [refused, setRefused] = useState<Outside[] | null>(null);
@@ -54,6 +57,9 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }
   if (!group) return null;
   const mask = group.data.mask ?? [];
   const blocks = blocksOf(id, nodes);
+  const lists = groupPins(nodes);
+  const held = heldPins(nodes);
+  const types = new Set(nodes.filter(isBlock).map((n) => n.data.def.type));
 
   const setMask = (next: Variables, edit?: (n: BlockNode) => BlockNode) =>
     setNodes((ns) =>
@@ -160,6 +166,28 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }
     }
   };
   now.current = save;
+
+  // a default that is a pin is picked from the same list as on the block and the card
+  const pinDefault = (m: Variable) => {
+    const list = m.type === "text" && m.expr === undefined ? lists[settingKey(id, m.name)] : undefined;
+    if (!list) return null;
+    const set = String(m.value ?? "");
+    const at = { block: id, setting: m.name, list };
+    return (
+      <Select
+        label={`${m.name} default`}
+        size="sm"
+        disabled={!!lock}
+        value={set}
+        options={pinOptions(list, set, board).map((pin) => ({
+          value: pin,
+          label: pin,
+          ...pinNote(pin, at, held, types, board),
+        }))}
+        onChange={(value) => edit(m.name, { value })}
+      />
+    );
+  };
 
   const dialog = (
     <Dialog
@@ -292,21 +320,23 @@ export function MaskDialog({ id, nodes, known, setNodes, onSave, lock, onClose }
                     />
                   </td>
                   <td>
-                    <input
-                      aria-label={`${m.name} default`}
-                      value={m.expr !== undefined ? m.expr : String(m.value ?? "")}
-                      disabled={!!lock}
-                      onChange={(e) =>
-                        edit(m.name, {
-                          value:
-                            m.type === "number"
-                              ? (num(e.target.value) ?? 0)
-                              : m.type === "boolean"
-                                ? e.target.value === "true"
-                                : e.target.value,
-                        })
-                      }
-                    />
+                    {pinDefault(m) ?? (
+                      <input
+                        aria-label={`${m.name} default`}
+                        value={m.expr !== undefined ? m.expr : String(m.value ?? "")}
+                        disabled={!!lock}
+                        onChange={(e) =>
+                          edit(m.name, {
+                            value:
+                              m.type === "number"
+                                ? (num(e.target.value) ?? 0)
+                                : m.type === "boolean"
+                                  ? e.target.value === "true"
+                                  : e.target.value,
+                          })
+                        }
+                      />
+                    )}
                   </td>
                   <td>
                     <input

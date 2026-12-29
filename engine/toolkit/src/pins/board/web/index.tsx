@@ -5,6 +5,7 @@ import type { InstrumentProps, TargetDef, TargetPicture, ToolkitWebHost } from "
 import { Pinout } from "@paperboatlab/ui/pinout";
 import { Instrument } from "@paperboatlab/ui/plot";
 import "./board.css";
+import { sizeWords } from "./size.ts";
 
 /** One bar: what is used of what there is. */
 function Full({ name, value, part }: { name: string; value: string; part: number }) {
@@ -26,10 +27,6 @@ const marked = (target: TargetDef, picture: TargetPicture): TargetPicture => ({
   ...picture,
   pins: picture.pins.map((p) => (target.pins.pwm.includes(p.pin) ? { ...p, text: `~${p.text ?? p.pin}` } : p)),
 });
-
-/** "8.3 of 32 KB", or "of 32 KB" before anything was built. */
-const kilobytes = (used: number | undefined, all: number) =>
-  `${used === undefined ? "" : `${(used / 1024).toFixed(1)} `}of ${Math.round(all / 1024)} KB`;
 
 function BoardPictureInstrument({ name, board, onBlock }: InstrumentProps) {
   const target = board?.target;
@@ -55,12 +52,12 @@ function BoardPictureInstrument({ name, board, onBlock }: InstrumentProps) {
           <dl className="board-full">
             <Full
               name="Program"
-              value={kilobytes(board.size?.flash, target.flash)}
+              value={sizeWords(board.size?.flash, target.flash)}
               part={(board.size?.flash ?? 0) / target.flash}
             />
             <Full
               name="Memory"
-              value={kilobytes(board.size?.ram, target.ram)}
+              value={sizeWords(board.size?.ram, target.ram)}
               part={(board.size?.ram ?? 0) / target.ram}
             />
             <Full
