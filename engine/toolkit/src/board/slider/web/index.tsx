@@ -2,9 +2,11 @@
 import type { InstrumentProps, ToolkitWebHost } from "@paperboat/host";
 import { SliderInstrument } from "@paperboatlab/ui/plot";
 import { dial } from "../../web/dial.tsx";
+import { Unworked } from "../../web/unworked.tsx";
 
 function Slider(props: InstrumentProps) {
-  return <SliderInstrument {...dial(props)} />;
+  const drawn = dial(props);
+  return drawn ? <SliderInstrument {...drawn} /> : <Unworked name={props.name} detail="slider" />;
 }
 
 export function register(host: ToolkitWebHost): void {

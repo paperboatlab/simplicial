@@ -247,3 +247,113 @@ test("in a subsystem a control and a Gauge have the range its parameters give th
     await app.stop();
   }
 });
+
+// a range and a start typed as formulas into the blocks' own settings: only the engine works them out
+const FORMULAS = {
+  paperboat: 1,
+  station: { name: "scratchpad" },
+  run: { duration: 120, speed: 1 },
+  variables: [
+    { name: "rated", type: "number", value: 1500 },
+    { name: "home", type: "number", value: 30 },
+  ],
+  flow: {
+    nodes: [
+      {
+        id: "speed",
+        type: "slider",
+        params: { from: 0, to: { expr: "2 * rated" }, step: "50", initial: { expr: "rated / 5" }, unit: "rpm" },
+        pos: [0, 0],
+      },
+      { id: "measured", type: "gauge", params: { from: 0, to: { expr: "2 * rated" } }, pos: [300, 0] },
+      { id: "heading", type: "knob", params: { from: -180, to: 180, initial: { var: "home" } }, pos: [0, 200] },
+    ],
+    edges: [{ from: ["speed", "y"], to: ["measured", "in"] }],
+  },
+};
+
+test("a formula's range is the engine's, and a start or range changed after a run wins over what it left", {
+  skip: missing,
+  timeout: 180_000,
+}, async () => {
+  const tmp = tempDir("board-dials-formulas");
+  const folder = path.join(tmp, "Furuta Lab"),
+    home = path.join(tmp, "home");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(home);
+  fs.writeFileSync(path.join(folder, "formulas.psf"), JSON.stringify(FORMULAS));
+  fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ version: 1, theme: "light", scale: 1 }));
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+  const { page } = app;
+  try {
+    const { cmd, run, until, settled, key, mouse } = page;
+    const card = (id: string) => `document.querySelector('.pg-board [data-card="${id}"]')`;
+    const control = `${card("speed")}.querySelector(".dial-control")`;
+    const reads = (id: string) => `${card(id)}.querySelector("output")?.textContent.trim()`;
+    const shows = (id: string, text: string, when: string) =>
+      until(`${id} shows ${text} ${when}`, `${reads(id)} === ${JSON.stringify(text)}`);
+    const end = `${card("measured")}.querySelector('[role="meter"]')?.getAttribute("aria-valuemax")`;
+    /** `name`, in the Variables card, to `text`. */
+    const set = async (name: string, text: string) => {
+      await mouse(
+        `[...document.querySelectorAll(".var-row-head")].find((h) => h.querySelector("b").textContent === "${name}")`,
+      );
+      await settled(); // one row is open at a time
+      const value = `[...document.querySelectorAll(".vedit label")].find((l) => l.querySelector("span")?.textContent === "value")?.querySelector("input")`;
+      await until(`${name}'s value`, value);
+      await run(`${value}.focus(), ${value}.select()`);
+      await cmd("Input.insertText", { text });
+      await key("Enter", "Enter", 13);
+    };
+    const unworked = async (when: string) => {
+      for (const id of ["speed", "measured"])
+        await until(
+          `no range on ${id} ${when}`,
+          `${card(id)}.querySelector(".instrument-hint")?.textContent === "Run to work out its formula"`,
+        );
+    };
+
+    await cmd("Page.navigate", { url: app.url("formulas.psf") });
+    await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("formulas.psf")`, 40000);
+    await key("3", "Digit3", 51, 1); // Alt 3: the Board
+    await until("the Board", `document.querySelector('.pg-board [data-card="speed"]')`);
+    await settled();
+    await unworked("before a run");
+
+    await key("r", "KeyR", 82, CTRL);
+    await until("the Slider to work", `${control} && !${control}.inert`, 30000);
+    await shows("speed", "300 rpm", "at the start the engine worked out");
+    await until("the Gauge's end", `${end} === "3000"`);
+    await run(`${control}.focus()`);
+    await key("End", "End", 35);
+    await shows("speed", "3000 rpm", "at the end of the range");
+    await shows("measured", "3000 rpm", "at the end of the range");
+    await run(`${card("heading")}.querySelector(".dial-control").focus()`);
+    await key("End", "End", 35);
+    await shows("heading", "180", "turned to the end");
+
+    // the run stopped: the numbers hold while the variable they were worked out from does
+    await run(`document.activeElement.blur()`);
+    if (await run<boolean>(`!!document.querySelector(".notch[data-open]")`)) await key("Escape", "Escape", 27);
+    await key("Escape", "Escape", 27);
+    await until("the run stopped", `document.querySelector(".run-state").dataset.status === "cancelled"`);
+    await shows("speed", "3000 rpm", "after the run");
+    await until("the Gauge's end after the run", `${end} === "3000"`);
+
+    // the variable changed: the range and the start are others now, which no run has said; the Knob's are as they were
+    await set("rated", "1000");
+    await unworked("after the variable changed");
+    await shows("heading", "180", "another block's variable changed");
+    // its start changed after the run: the newer of the two wins
+    await set("home", "60");
+    await shows("heading", "60", "after its start changed");
+
+    await key("r", "KeyR", 82, CTRL);
+    await until("the Slider to work again", `${control} && !${control}.inert`, 30000);
+    await shows("speed", "200 rpm", "at the new start");
+    await until("the Gauge's new end", `${end} === "2000"`);
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await app.stop();
+  }
+});
