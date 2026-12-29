@@ -50,7 +50,11 @@ The other entries of the file give the board's name, its USB numbers, its memory
 
 ## The library
 
-A written program includes `simplicial.h` from the folder that `[library]` names, and calls only what is in this table. Simplicial adds the headers of the program itself, so your library needs none of Simplicial's.
+A written program includes `simplicial.h` from the folder that `[library]` names, and calls only what is in the two tables below. Simplicial adds the headers of the program itself, so your library needs none of Simplicial's.
+
+The library has two halves, and each stays in files of its own: the clock, the steps and the line to the computer; and what touches the pins. `simplicial.h` declares both. What one half needs from the other goes in a header that no program includes, such as the call that switches every output off when the steps stop. The Rover's halves are `simplicial_core.cpp` and `simplicial_pins.cpp`, and they share `simplicial_board.h`.
+
+### The clock, the steps and the line
 
 | What | Meaning |
 | --- | --- |
@@ -58,6 +62,11 @@ A written program includes `simplicial.h` from the folder that `[library]` names
 | `timer.due()` | `true` once for each step that is due |
 | `timer.seconds()` | The number of the due step times `dt`, a `float`. It only goes back when your count of milliseconds, in 32 bits, starts again at 0 |
 | `computer.begin(program, values, value_count, signals, signal_count)` | Tells the computer what runs. A sixth argument, `ALONE`, says that the program runs without it |
+
+### The pins
+
+| What | Meaning |
+| --- | --- |
 | `inputPin(pin, pullup)`, `outputPin(pin)`, `pwmPin(pin)` | Set a pin up, in `setup()` |
 | `analogIn(pin)` | 0 to 1 |
 | `digitalIn(pin)`, `digitalOut(pin, on)` | `true` is high |
