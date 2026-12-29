@@ -1,5 +1,5 @@
 // What the faces of the Board's blocks, and the Upload dialog, read of their settings.
-import type { ParamValue } from "@paperboat/host";
+import type { InstrumentProps, ParamValue } from "@paperboat/host";
 
 /** The flow's variables as the page has them: each one's own value, and what the engine made of them. */
 type Variables = {
@@ -28,6 +28,15 @@ export function start(initial: number, from: number, to: number, step: number | 
   const last = Math.floor((to - from) / step + 1e-9);
   const onStep = Math.min(from + Math.min(last, Math.max(0, Math.round((inside - from) / step))) * step, to);
   return Math.abs(inside - onStep) <= step * 1e-9 ? inside : onStep;
+}
+
+/** Whether a control can be worked: a run goes, and it is this person's own. The station takes nothing from one who
+ *  watches another's run in a shared hub. */
+export function works(
+  { run, person }: Pick<InstrumentProps["state"], "run" | "person">,
+  send: InstrumentProps["send"],
+) {
+  return !!send && run?.status === "running" && (!run.by || run.by.person === person);
 }
 
 /** The options of a Choice, as its block reads them. */

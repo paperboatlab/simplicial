@@ -4,7 +4,7 @@
 import type { InstrumentProps, ToolkitWebHost } from "@paperboat/host";
 import { ChoiceInstrument } from "@paperboatlab/ui/plot";
 import { useMemo } from "react";
-import { choiceOptions } from "../../web/settings.ts";
+import { choiceOptions, works } from "../../web/settings.ts";
 
 function Choice({ name, latest, state, send, params }: InstrumentProps) {
   const options = useMemo(() => choiceOptions(params?.options), [params?.options]);
@@ -18,7 +18,7 @@ function Choice({ name, latest, state, send, params }: InstrumentProps) {
       name={name}
       options={options}
       index={typeof latest === "number" ? latest : initial}
-      live={!!send && state.run?.status === "running"}
+      live={works(state, send)}
       onChoose={choose}
     />
   );

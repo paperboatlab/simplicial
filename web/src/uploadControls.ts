@@ -1,5 +1,6 @@
 // The Board's controls as an Upload keeps them (UploadDialog.tsx): what each stands at, for a field of its kind.
 import { choiceOptions, number, start } from "../../engine/toolkit/src/board/web/settings.ts";
+import { filledIn } from "./flow/flowGraph.ts";
 import { isBlock, type FlowNode } from "./flow/flowModel.ts";
 import type { ParamValue } from "./protocol.ts";
 
@@ -15,7 +16,8 @@ type Variables = Parameters<typeof number>[1];
  *  `now`: the values of the run the board has, absent without one: then where the flow starts each. A value is absent
  *  where the page can't tell (a formula typed into the setting): the flow's own stays. */
 export function controlsOf(nodes: FlowNode[], now: Record<string, unknown> | undefined, flow: Variables): Control[] {
-  return nodes.filter(isBlock).flatMap((n): Control[] => {
+  const blocks = filledIn(nodes).filter(isBlock);
+  return blocks.flatMap((n): Control[] => {
     if (n.data.commented) return [];
     const param = (id: string): ParamValue | undefined =>
       n.data.params[id] ?? n.data.def.params.find((p) => p.id === id)?.default;

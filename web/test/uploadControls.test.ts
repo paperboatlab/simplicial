@@ -1,6 +1,7 @@
 // What an Upload asks to confirm: a line for each control of the Board, at where it stands.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fromGraph } from "../src/flow/flowGraph.ts";
 import { makeNode } from "../src/flow/flowModel.ts";
 import type { BlockDef, ParamValue } from "../src/protocol.ts";
 import { controlsOf, held } from "../src/uploadControls.ts";
@@ -70,4 +71,29 @@ test("a value is held to the range and the step, where the page knows the range"
   assert.equal(held(7.3, 0, 10, 0.5), 7.5);
   assert.equal(held(99, 0, 10, undefined), 10);
   assert.equal(held(99, undefined, 10, 0.5), 99);
+});
+
+test("a control in a subsystem starts where its parameters say", () => {
+  const { nodes } = fromGraph(
+    {
+      nodes: [{ id: "speed", type: "slider", params: { to: { var: "rated" }, initial: { var: "home" } }, pos: [0, 0] }],
+      edges: [],
+      groups: [
+        {
+          id: "motor",
+          kind: "subsystem",
+          nodes: ["speed"],
+          mask: [
+            { name: "rated", type: "number", value: 1500 },
+            { name: "home", type: "number", value: 300 },
+          ],
+          values: { rated: 2000 },
+        },
+      ],
+    },
+    [slider],
+  );
+  assert.deepEqual(controlsOf(nodes, undefined, flow), [
+    { name: "speed", kind: "number", from: 0, to: 2000, step: undefined, unit: "", value: 300 },
+  ]);
 });

@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { arrange } from "@paperboatlab/ui/board";
 import { monitorIdsOf, monitorsOf, readoutsOf, sourcesOf, tapsOf } from "../src/board/boardWiring.ts";
 import { registerInstrument } from "../src/board/host.ts";
+import { fromGraph } from "../src/flow/flowGraph.ts";
 import { makeNode, makeWire } from "../src/flow/flowModel.ts";
 import type { BlockDef } from "../src/protocol.ts";
 
@@ -174,4 +175,33 @@ test("a saved flow's monitors are the blocks whose type is one, before its canva
   };
   assert.deepEqual(monitorIdsOf(graph, [plant, display]), ["shown", "other"]);
   assert.deepEqual(monitorIdsOf(graph, []), [], "a catalogue without them knows none");
+});
+
+test("an instrument in a subsystem has the settings its parameters give it", () => {
+  const gauge: BlockDef = {
+    ...display,
+    type: "gauge",
+    instrument: "gauge",
+    params: [
+      { id: "from", type: "number", default: 0 },
+      { id: "to", type: "number", default: 10 },
+    ],
+  };
+  const { nodes, edges } = fromGraph(
+    {
+      nodes: [{ id: "measured", type: "gauge", params: { to: { var: "rated" } }, pos: [0, 0] }],
+      edges: [],
+      groups: [
+        {
+          id: "motor",
+          kind: "subsystem",
+          nodes: ["measured"],
+          mask: [{ name: "rated", type: "number", value: 1500 }],
+          values: { rated: 2000 },
+        },
+      ],
+    },
+    [gauge],
+  );
+  assert.equal(monitorsOf(nodes, edges).measured.params?.to, 2000);
 });

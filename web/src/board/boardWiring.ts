@@ -2,6 +2,7 @@
 // what is wired into them), and an instrument's + tap wires a block output into one.
 import { useMemo, type Dispatch, type SetStateAction } from "react";
 import { absolute } from "../flow/groups.ts";
+import { filledIn } from "../flow/flowGraph.ts";
 import { isBlock, makeWire, portsOf, type BlockNode, type FlowNode, type Wire } from "../flow/flowModel.ts";
 import type { Monitor } from "./boardLayout.ts";
 import type { BlockDef, Graph, VectorComponent } from "../protocol.ts";
@@ -9,7 +10,7 @@ import { instrumentMeta, type Sources, type TapPort } from "./host.ts";
 
 /** Every monitor block on the canvas, by id: its instrument kind, the size and order its toolkit asks for, where it sits, what feeds it. */
 export function monitorsOf(nodes: FlowNode[], edges: Wire[]): Record<string, Monitor> {
-  const blocks = nodes.filter(isBlock);
+  const blocks = filledIn(nodes).filter(isBlock);
   const sources = (n: BlockNode): Sources => {
     const out: Sources = {};
     const shows = portsOf(n).outputs.at(0); // an instrument with outputs shows its first
