@@ -2,7 +2,7 @@
 
 A flow runs on a board when an installed package describes that board and brings the C++ that a written program calls. Simplicial knows no board by name. Its pin blocks (PWM output, Analog input, Digital input, Digital output, Encoder, Servo and Distance sensor) take their pins from the board of the flow. In a simulation they need no board at all.
 
-This page makes such a package. The example is the Rover Mk2, a board that does not exist. It is in [engine/tests/boards/rover](https://github.com/paperboatlab/simplicial/tree/main/engine/tests/boards/rover), and Simplicial's tests build every pin block for it. Copy that folder and change it.
+This page makes such a package. The example is the Rover Mk2, a board that does not exist. It is in [engine/tests/boards/rover](https://github.com/paperboatlab/simplicial/tree/main/engine/tests/boards/rover), and Simplicial's tests build every pin block for it. Copy that folder and change it: its files may be copied, changed and passed on under any terms.
 
 ## What the package holds
 

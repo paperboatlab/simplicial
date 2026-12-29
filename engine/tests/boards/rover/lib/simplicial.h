@@ -1,3 +1,4 @@
+// May be copied, changed and passed on under any terms, as a start for your own board.
 // The board's library of the Rover Mk2: what a written program calls (docs/technical/boards.md).
 #pragma once
 #include <math.h>

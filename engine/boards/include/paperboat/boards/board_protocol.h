@@ -1,3 +1,5 @@
+// GPL-3.0-only, as Simplicial. Additional permission under section 7 of the GNU GPL version 3: what Simplicial writes
+// for a board, this file included, may be used, changed and passed on under the terms of that board's package.
 // The line between the computer and a board. A board's library includes it as "simplicial_protocol.h": every build of a
 // program writes it there, and so does a kept sketch. A change comes with a new VERSION.
 //

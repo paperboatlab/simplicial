@@ -62,4 +62,4 @@ npm run e2e                                   # end to end; needs engine/build a
 GNU General Public License version 3 (see [LICENSE](LICENSE)).
 
 Additional permission under section 7 of the GNU GPL version 3: what Simplicial writes for a board, `simplicial_math.h`
-included, may be used, changed and passed on under the terms of that board's package.
+and `simplicial_protocol.h` included, may be used, changed and passed on under the terms of that board's package.

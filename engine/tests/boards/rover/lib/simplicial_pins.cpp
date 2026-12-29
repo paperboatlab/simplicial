@@ -1,3 +1,4 @@
+// May be copied, changed and passed on under any terms, as a start for your own board.
 // What touches the pins: the pins themselves, Encoder, Servo and Distance.
 #include "rover_chip.h"
 #include "simplicial.h"

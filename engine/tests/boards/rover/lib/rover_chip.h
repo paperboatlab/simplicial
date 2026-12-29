@@ -1,3 +1,4 @@
+// May be copied, changed and passed on under any terms, as a start for your own board.
 // The made-up chip of the Rover: on a real board this is the maker's kit, under the library.
 #pragma once
 #include <stdint.h>

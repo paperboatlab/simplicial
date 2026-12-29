@@ -1,3 +1,4 @@
+// May be copied, changed and passed on under any terms, as a start for your own board.
 // The made-up chip does nothing: enough for a program to build.
 #include "rover_chip.h"
 

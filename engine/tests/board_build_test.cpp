@@ -65,6 +65,9 @@ TEST_CASE("A board's program is built with the target's commands, in a folder th
   CHECK_THAT(text_of(board.folder / "simplicial_math.h"), ContainsSubstring("namespace simplicial"));
   // and the line's protocol, which no package brings
   CHECK_THAT(text_of(board.folder / "simplicial_protocol.h"), ContainsSubstring("namespace sbp"));
+  // it is built into the program, so it says that the program passes on under its board's terms
+  CHECK_THAT(text_of(board.folder / "simplicial_protocol.h"),
+             ContainsSubstring("under the terms of that board's package"));
 
   const std::vector<std::string> calls = board.calls();
   REQUIRE(calls.size() == 7);  // three to compile, the archive, the link, the image, the size

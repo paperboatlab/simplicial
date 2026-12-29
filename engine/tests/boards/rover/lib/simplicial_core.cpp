@@ -1,3 +1,4 @@
+// May be copied, changed and passed on under any terms, as a start for your own board.
 // The clock, the steps and the line to the computer. Nothing here touches a pin.
 #include "rover_chip.h"
 #include "simplicial.h"
