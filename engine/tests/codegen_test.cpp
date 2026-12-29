@@ -1245,8 +1245,8 @@ TEST_CASE("A sample time that is no whole number of steps is refused, with the s
 
   // for a board, a step it takes: 12.5 ms is no whole number of its milliseconds
   auto spec = station();
-  const tk::Target uno = a_board(2);
-  const core::ProgramBoard board{.target = uno};
+  const tk::Target mk2 = a_board(2);
+  const core::ProgramBoard board{.target = mk2};
   try {
     core::write_program(
         spec, flow({go, node("hold", "zoh", {{"sample_time", 0.025}})}, json::array({wire("go.y", "hold.u")})),

@@ -5,21 +5,22 @@ import type { Page, WebSocketRoute } from "playwright-core";
 import type { BlockDef, ClientMsg, ServerMsg, TargetDef } from "../src/protocol.ts";
 import type { TargetState } from "../src/target.ts";
 
-export const UNO: TargetDef = {
-  id: "toolkit-for-arduino/uno-r3",
-  name: "Arduino Uno R3",
-  short: "Uno R3",
-  usb: ["2341:0043"],
-  flash: 32256,
-  ram: 2048,
-  mhz: 16,
-  signals: 6,
+/** The made-up Rover Mk2 (engine/tests/boards/rover), with only the pins that these tests need. */
+export const ROVER: TargetDef = {
+  id: "rover/mk2",
+  name: "Rover Mk2",
+  short: "Mk2",
+  usb: ["1209:0001"],
+  flash: 262144,
+  ram: 32768,
+  mhz: 48,
+  signals: 16,
   step: { min: 0.001, max: 60, unit: 0.001, run_max: 0.5 },
   pins: {
-    analog: ["A0", "A1"],
+    analog: ["IN1", "IN2"],
     digital: ["D2", "D3"],
     pwm: ["D3"],
-    interrupt: ["D2", "D3"],
+    interrupt: ["D7", "D8"],
     taken: [],
   },
 };
@@ -30,7 +31,7 @@ export const PLUGGED: Omit<TargetState, "type" | "on"> = {
   plugged: true,
   port: "/dev/ttyACM0",
   ports: [
-    { port: "/dev/ttyACM0", name: "Arduino Uno", board: true },
+    { port: "/dev/ttyACM0", name: "Rover Mk2", board: true },
     { port: "/dev/ttyUSB0", name: "USB serial", board: false },
   ],
 };
@@ -39,7 +40,7 @@ type Asked = Extract<ClientMsg, { type: `target.${string}` | "run.cancel" }>;
 
 /** Puts the boards `targets` between `page` and the station on `station`, and the blocks `more` into its catalog. Call
  *  before the page is opened. */
-export async function standInBoard(page: Page, station: number, targets: TargetDef[] = [UNO], more: BlockDef[] = []) {
+export async function standInBoard(page: Page, station: number, targets: TargetDef[] = [ROVER], more: BlockDef[] = []) {
   /** What the page asked about a board, in order, and each Stop. */
   const asked: Asked[] = [];
   let at: WebSocketRoute | undefined;

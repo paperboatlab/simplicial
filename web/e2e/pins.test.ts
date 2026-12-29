@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { Page } from "playwright-core";
 import type { BlockDef, StationFlow, TargetDef } from "../src/protocol.ts";
-import { standInBoard, UNO } from "./boardStation.ts";
+import { standInBoard, ROVER } from "./boardStation.ts";
 import { missing } from "./harness.ts";
 import { initial, node, taken, windows } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
@@ -21,8 +21,8 @@ const OUTPUT: BlockDef = {
   view: { compact: true, value: "{pin}" },
 };
 const board: TargetDef = {
-  ...UNO,
-  pins: { ...UNO.pins, digital: ["D2", "D3", "D4", "D5"], taken: [{ pins: ["D5"], why: "The display has D5" }] },
+  ...ROVER,
+  pins: { ...ROVER.pins, digital: ["D2", "D3", "D4", "D5"], taken: [{ pins: ["D5"], why: "The display has D5" }] },
 };
 const other: TargetDef = { ...board, id: "kit/other", name: "Other Board", short: "Other" };
 const seed: StationFlow = {
@@ -94,7 +94,7 @@ test("a pin's list says who has the others and why one can't be had, and a new b
     ["D3Level on a pin", true],
     ["D4", false],
     ["D5The display has D5", true],
-    ["D6The Uno R3 has no pin D6", true],
+    ["D6The Mk2 has no pin D6", true],
   ]);
   await (await added(a)).getByText("D4").first().waitFor();
   assert.deepEqual(errors, []);

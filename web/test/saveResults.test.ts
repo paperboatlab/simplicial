@@ -204,8 +204,8 @@ test("the dialog's words, as the mockup's", () => {
     "the flow as it ran, RK45 · dt 0.001 s settings, Simplicial 0.6.0, the run's time",
   );
   assert.equal(
-    carriesText("RK4 · dt 0.01 s", "0.6.0", "Uno R3"),
-    "the flow as it ran, RK4 · dt 0.01 s settings, run on the Uno R3, Simplicial 0.6.0, the run's time",
+    carriesText("RK4 · dt 0.01 s", "0.6.0", "Mk2"),
+    "the flow as it ran, RK4 · dt 0.01 s settings, run on the Mk2, Simplicial 0.6.0, the run's time",
   );
   assert.equal(
     savedText({ path: "r.pbr", monitors: null, range: null, parameters: true }),

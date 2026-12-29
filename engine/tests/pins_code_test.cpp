@@ -71,6 +71,16 @@ std::vector<tk::Target> boards() {
   return out;
 }
 
+// The pin that a package's own tests want for a block of the two programs written for it, from PAPERBOAT_TEST_PINS as
+// "knob=A0 lamp=D8": where its emulator or its wiring has that part. None named: the first free one is taken.
+std::string wanted(const std::string& block) {
+  const char* named = std::getenv("PAPERBOAT_TEST_PINS");
+  std::istringstream pairs(named ? named : "");
+  for (std::string pair; pairs >> pair;)
+    if (pair.starts_with(block + "=")) return pair.substr(block.size() + 1);
+  return {};
+}
+
 // Pins of a board for a flow's blocks, as the page gives a new block a free one. `types`: the flow's blocks, as some
 // pins are only taken while one of a type is there.
 class Free {
@@ -384,7 +394,8 @@ std::map<std::string, Bench> each_block(const tk::Target& board) {
 // A motor's speed held by a PID, the motor a model on the encoder's stand-in: the loop closes through the pins.
 Bench motor_loop(const tk::Target& board) {
   Free free(board, {"pwm_out", "encoder"});
-  const std::string drive = free.take("pwm", "D9"), a = free.take("interrupt", "D2"), b = free.take("digital", "D3");
+  const std::string drive = free.take("pwm", wanted("drive")), a = free.take("interrupt", wanted("a")),
+                    b = free.take("digital", wanted("b"));
   const json nodes = {node("target", "constant", {{"value", 50}}),
                       node("error", "sum", {{"signs", "+-"}}),
                       node("controller", "pid", {{"kp", 0.02}, {"ki", 0.06}, {"u_min", 0}, {"u_max", 1}}),
@@ -411,15 +422,14 @@ Bench motor_loop(const tk::Target& board) {
           {"pwm " + n.at(drive), "encoder " + n.at(a) + " " + n.at(b) + " 360"}};
 }
 
-// Every pin block in one program, with nothing on the stand-ins: what a package's own tests run. The pins an Uno has
-// by these names are taken first.
+// Every pin block in one program, with nothing on the stand-ins: what a package's own tests run.
 json pins_of_a_board(const tk::Target& board) {
   Free free(board, {"analog_in", "pwm_out", "digital_in", "digital_out", "distance_sensor", "encoder", "servo"});
-  const std::string knob = free.take("analog", "A0"), turn = free.take("analog", "A5"), dim = free.take("pwm", "D6"),
-                    a = free.take("interrupt", "D2"), b = free.take("digital", "D3"),
-                    button = free.take("digital", "D7"), lamp = free.take("digital", "D8"),
-                    trigger = free.take("digital", "D12"), echo = free.take("digital", "D4"),
-                    arm = free.take("digital", "D10");
+  const std::string knob = free.take("analog", wanted("knob")), turn = free.take("analog", wanted("turn")),
+                    dim = free.take("pwm", wanted("dim")), a = free.take("interrupt", wanted("a")),
+                    b = free.take("digital", wanted("b")), button = free.take("digital", wanted("button")),
+                    lamp = free.take("digital", wanted("lamp")), trigger = free.take("digital", wanted("trigger")),
+                    echo = free.take("digital", wanted("echo")), arm = free.take("digital", wanted("arm"));
   json nodes = {node("knob", "analog_in", {{"pin", knob}}),
                 node("dim", "pwm_out", {{"pin", dim}}),
                 node("button", "digital_in", {{"pin", button}}),

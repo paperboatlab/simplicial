@@ -22,7 +22,7 @@ test("a flow keeps only what differs from the station's", () => {
   assert.deepEqual(changed({ solver_options: { rtol: 1e-6 } }, station), {}); // an empty solver_options goes
   assert.deepEqual(changed({ duration: undefined, solvers: ["x"] }, station), {});
   // the board a flow runs on is the flow's own: no station has a default for it
-  const board = { on: "arduino/uno", port: "/dev/ttyACM0", late: "stop" as const, keep: true };
+  const board = { on: "rover/mk2", port: "/dev/ttyACM0", late: "stop" as const, keep: true };
   assert.deepEqual(changed({ duration: 10, ...board }, station), board);
 });
 

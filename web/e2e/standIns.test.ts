@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { BlockDef, StationFlow } from "../src/protocol.ts";
-import { standInBoard, UNO } from "./boardStation.ts";
+import { standInBoard, ROVER } from "./boardStation.ts";
 import { missing } from "./harness.ts";
 import { initial, node, taken, windows } from "./liveFixture.ts";
 
@@ -34,7 +34,7 @@ const seed: StationFlow = {
 
 async function opened(t: TestContext, run: StationFlow["run"]) {
   const w = await windows(t, { ...seed, run });
-  await standInBoard(w.a, w.station, [UNO], [KNOB]);
+  await standInBoard(w.a, w.station, [ROVER], [KNOB]);
   await w.a.goto(w.url);
   await taken(w.a);
   await node(w.a, "k").waitFor();
@@ -42,11 +42,11 @@ async function opened(t: TestContext, run: StationFlow["run"]) {
 }
 
 test("on a board, what only feeds a stand-in is faded, with why", { skip: missing, timeout: 120_000 }, async (t) => {
-  const { a, errors } = await opened(t, { on: UNO.id });
+  const { a, errors } = await opened(t, { on: ROVER.id });
   const faded = a.locator(".react-flow__node.sim-only");
   await faded.first().waitFor();
   assert.deepEqual(await faded.evaluateAll((all) => all.map((n) => n.getAttribute("data-id"))), ["c"]);
-  assert.equal(await faded.getAttribute("title"), "Only in a simulation: on the Uno R3 the real thing takes its place");
+  assert.equal(await faded.getAttribute("title"), "Only in a simulation: on the Mk2 the real thing takes its place");
   const paths = a.locator(".react-flow__edge-path");
   assert.equal(await a.locator(".react-flow__edge-path.wire-stand-in").count(), 1);
   assert.equal(await a.locator(".react-flow__edge-path.wire-stand-in.wire-commented").count(), 1);
