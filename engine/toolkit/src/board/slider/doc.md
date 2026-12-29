@@ -8,7 +8,7 @@ Write a `step` to have it go in steps counted from `from`. Where the range is no
 
 You can move it during a run only. The run goes in real time, and takes a new number at its next step. Every run starts at `initial`.
 
-While the flow runs on a board it works the same. A program you upload keeps the number at `initial`.
+While the flow runs on a board it works the same. Before an Upload you confirm the number it keeps there.
 
 ## Examples
 

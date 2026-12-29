@@ -32,6 +32,7 @@ export const INTERFACE = [
   { id: "simplicial.dialog.console", kind: "dialog", title: "Console" },
   { id: "simplicial.dialog.choose-station", kind: "dialog", title: "Choose a station" },
   { id: "simplicial.dialog.toolkits", kind: "dialog", title: "Toolkits" },
+  { id: "simplicial.dialog.upload", kind: "dialog", title: "Upload to a board" },
   { id: "simplicial.dialog.run-settings", kind: "dialog", title: "Run settings" },
   { id: "simplicial.dialog.block-library", kind: "dialog", title: "Block library" },
   { id: "simplicial.dialog.mask", kind: "dialog", title: "A subsystem's parameters (its mask)" },

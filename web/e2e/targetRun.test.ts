@@ -424,3 +424,87 @@ esac
     removeTemp(tmp);
   }
 });
+
+const worked: StationFlow = {
+  ...onBoard,
+  flow: {
+    nodes: [
+      { id: "speed", type: "slider", params: { step: "0.5", initial: 2, unit: "rad/s" }, pos: [0, 0] },
+      { id: "valve", type: "switch", params: { initial: false }, pos: [0, 180] },
+      { id: "horn", type: "switch", params: { mode: "momentary" }, pos: [0, 360] },
+      { id: "gear", type: "choice", params: { options: "slow, normal, fast", initial: 1 }, pos: [0, 540] },
+      { id: "u", type: "display", pos: [360, 0] },
+    ],
+    edges: [{ from: ["speed", "y"], to: ["u", "in"] }],
+  },
+};
+
+test("Upload confirms what each control of the Board keeps, and Cancel changes nothing", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { a, board, errors } = await opened(t, worked);
+  const sent = () => board.asked.flatMap((m) => (m.type === "target.upload" ? [m] : []));
+  const dialog = a.getByRole("dialog", { name: "Upload" });
+  const speed = dialog.getByRole("textbox", { name: "speed" });
+  const open = async () => {
+    await controls(a);
+    await key(a, "Upload").click();
+    await dialog.waitFor();
+  };
+  await controls(a);
+  await says(a).getByText("Ready").waitFor();
+
+  // a line for each control, at where the flow starts it: a momentary switch is off, and has none
+  await open();
+  await dialog.getByText("These stay on the board until the next Upload.").waitFor();
+  assert.deepEqual(await dialog.locator(".set-row b").allTextContents(), ["speed", "valve", "gear"]);
+  assert.equal(await speed.inputValue(), "2");
+  assert.equal(await dialog.getByRole("switch", { name: "valve" }).getAttribute("aria-checked"), "false");
+  await dialog.getByText("normal").waitFor();
+  if (process.env.SIMPLICIAL_E2E_SHOTS)
+    for (const theme of ["light", "dark"]) {
+      await a.evaluate((name) => (document.documentElement.dataset.theme = name), theme);
+      await a.waitForTimeout(400);
+      await a.screenshot({ path: path.join(process.env.SIMPLICIAL_E2E_SHOTS, `upload-dialog-${theme}.png`) });
+    }
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(sent().length, 0);
+
+  // a value changed here goes with this Upload, held to the slider's step, and Enter uploads
+  await open();
+  await speed.fill("7.3");
+  await dialog.getByRole("switch", { name: "valve" }).click();
+  await speed.press("Enter");
+  await dialog.waitFor({ state: "detached" });
+  await waitFor("the page to upload", () => sent().length === 1);
+  assert.deepEqual(sent()[0].controls, { speed: 7.5, valve: 1, gear: 1 });
+
+  // and the flow is as it was
+  await open();
+  assert.equal(await speed.inputValue(), "2");
+  await a.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+
+  // during a run on the board: the values it stands at now, and Cancel leaves the run going
+  board.send({ type: "run.started", run: "board-1", duration: 0 });
+  board.now({ state: "running" });
+  await says(a).locator(".notch-time").waitFor();
+  board.send({ type: "signal", node: "speed", t: 0.1, v: 9 });
+  board.send({ type: "signal", node: "gear", t: 0.1, v: 2 });
+  await a.waitForTimeout(300);
+  await open();
+  assert.equal(await speed.inputValue(), "9");
+  await dialog.getByText("fast").waitFor();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(board.asked.filter((m) => m.type === "run.cancel").length, 0);
+  assert.equal(sent().length, 1);
+  // the focused key: Upload, so Enter alone sends what stands there
+  await open();
+  await a.keyboard.press("Enter");
+  await waitFor("the page to upload again", () => sent().length === 2);
+  assert.deepEqual(sent()[1].controls, { speed: 9, valve: 0, gear: 2 });
+  assert.deepEqual(errors, []);
+});
