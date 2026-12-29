@@ -505,6 +505,10 @@ function start(o: Options, original: StationFlow, render: () => void, calls: Cal
     get dirty() {
       return pending || !!failure;
     },
+    /** It goes on no more: its lock stays. */
+    get failed() {
+      return !!failure;
+    },
     get lock() {
       return (
         failure ||
