@@ -927,7 +927,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     return (await stationOfFolder(opened, INSIDE)) === "goes";
   };
   // the examples, and opening one: one of a package you don't have offered first, with the package to install
-  const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, exampleOfferAdapter, offerKey } =
+  const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, exampleOfferAdapter } =
     useExampleOffer(example ? opened?.to : ws?.root, notes, failed);
   // an example's banner's Copy, and a save refused in its window (exampleCopy.ts)
   const { copyTo, copyToHub, copyExampleTo, refuse } = useExampleCopy({
@@ -2565,7 +2565,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                         },
                       )}
                       folder={opened.to && tilde(opened.to, userHome)}
-                      onCopy={() => void copyExampleTo()}
+                      onCopy={copyExampleTo}
                     />
                   </div>
                 )}
@@ -3062,7 +3062,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           apps={appLabels}
           notes={notices}
           offer={offer}
-          offerKey={offerKey}
           exampleOfferAdapter={exampleOfferAdapter}
           closeOffer={closeOffer}
           copyTo={copyTo}
