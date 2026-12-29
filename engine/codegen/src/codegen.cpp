@@ -12,6 +12,7 @@
 #include <set>
 #include <stop_token>
 
+#include "paperboat/boards/board_protocol.h"
 #include "paperboat/core/executor.hpp"
 #include "paperboat/core/graph.hpp"
 #include "paperboat/toolkit/code.hpp"
@@ -115,6 +116,7 @@ struct Parts {
   std::vector<std::string> value_names;
   std::vector<float> value_starts;           // VALUES[i] when the program starts
   std::vector<ProgramInput> inputs;          // those of VALUES a person changes
+  std::vector<ProgramPin> reads, writes;     // what travels over the line when a model is behind the pins
   std::size_t states = 0;                    // how many numbers the program's solver integrates
   std::map<std::size_t, std::string> starts;  // what each of them is at the start, where that isn't zero
   bool reads_seconds = false, reads_time = false, reads_into = false, reads_sample = false, again = false;
@@ -303,6 +305,7 @@ class BlockCode final : public toolkit::Code {
   }
   // The outputs it gave, by the port's name.
   const std::set<std::string, std::less<>>& given() const { return given_; }
+  bool said_over_line() const { return said_over_line_; }
 
   const toolkit::Values& params() const override { return params_; }
   const toolkit::Config& config() const override { return config_; }
@@ -384,6 +387,12 @@ class BlockCode final : public toolkit::Code {
     if (list)
       if (const auto found = std::ranges::find(*list, wanted); found != list->end()) return *found;  // the board's word
     throw std::invalid_argument(unlisted(*flow_.board, *def, wanted));
+  }
+
+  void over_line(std::string_view param, std::string_view port) override {
+    const bool read = std::ranges::any_of(node_.def.outputs, [&](const toolkit::PortDef& p) { return p.id == port; });
+    (read ? parts_.reads : parts_.writes).push_back({node_.id, std::string(port), pin(param)});
+    said_over_line_ = true;
   }
 
   std::string out(std::string_view port, const std::string& expression) override {
@@ -489,6 +498,7 @@ class BlockCode final : public toolkit::Code {
   double dt_;
   const ProgramBoard* board_;
   std::set<std::string, std::less<>> given_;
+  bool said_over_line_ = false;
   toolkit::Values params_;
   toolkit::Config config_;
   std::size_t states_ = 0, first_state_ = 0;
@@ -584,6 +594,23 @@ std::string joined(const std::vector<std::string>& lines) {
   return out;
 }
 
+// For a model behind the pins: which pins the program reads and writes, in the order their values travel.
+std::string pins_table(const std::vector<ProgramPin>& reads, const std::vector<ProgramPin>& writes) {
+  if (reads.size() > sbp::MAX_PINS || writes.size() > sbp::MAX_PINS)
+    throw ProgramError("", "with a model behind the pins, a flow reads at most " +
+                               toolkit::integer_text(sbp::MAX_PINS) + " values from them and writes at most as many");
+  std::string list;
+  for (const auto* side : {&reads, &writes}) {
+    list += (list.empty() ? "" : ", ") + toolkit::integer_text(side->size());
+    for (const ProgramPin& p : *side) list += ", " + p.pin;
+  }
+  const std::size_t values = std::max<std::size_t>(reads.size() + writes.size(), 1);
+  return "// The pins whose values travel to the model behind them: how many are read and which, then how many are\n"
+         "// written and which. Their values stand in that order.\n"
+         "extern const uint8_t simplicial_pins[] = {" +
+         list + "};\nfloat simplicial_values[" + toolkit::integer_text(values) + "];\n\n";
+}
+
 // FNV-1a, 32 bits.
 std::uint32_t hash(std::string_view text) {
   std::uint32_t h = 2166136261U;
@@ -608,9 +635,10 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     }
   };
   const std::stop_source stop;
+  RunSettings as_run = settings;
+  if (board && board->model) as_run.behind = "real";  // the program's side is the same whatever is behind its pins
   const auto started = [&](const json& flow_graph) {
-    auto run =
-        std::make_unique<Run>("program", spec, settings, emit, [] { return toolkit::KeySet{}; }, stop.get_token());
+    auto run = std::make_unique<Run>("program", spec, as_run, emit, [] { return toolkit::KeySet{}; }, stop.get_token());
     run->on_real_pins();  // a program's pins are the board's
     if (!run->start(flow_graph, station, variables)) throw ProgramError(about, said);
     return run;
@@ -731,6 +759,10 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     try {
       BlockCode code(*n, flow, names, parts, by_name, integrated > 0, place, settings.dt, board);
       n->entry->from->code(code);
+      const auto stands_in = [](const toolkit::PortDef& p) { return p.stand_in; };
+      if (board && board->model && !code.said_over_line() &&
+          (std::ranges::any_of(n->def.inputs, stands_in) || std::ranges::any_of(n->def.outputs, stands_in)))
+        throw std::invalid_argument(n->def.label + " can't run with a model behind the pins");
       for (const auto& port : code.given()) given.insert({n->id, port});
     } catch (const std::exception& err) {
       throw ProgramError(n->id, n->id + ": " + err.what());
@@ -781,6 +813,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   if (!parts.values.empty()) values = "// values you can change while it runs\n" + joined(parts.values) + "\n";
 
   std::string body = joined(parts.objects);
+  if (board && board->model) body = pins_table(parts.reads, parts.writes) + body;
   std::string now = "timer.seconds()";
   if (parts.reads_seconds) {  // the board's count of milliseconds starts again after 49.7 days: counted on from there
     const std::string run_time = names.take("run_time");
@@ -852,6 +885,8 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
           .values = std::move(parts.settings),
           .starts = std::move(parts.value_starts),
           .inputs = std::move(parts.inputs),
+          .reads = std::move(parts.reads),
+          .writes = std::move(parts.writes),
           .id = id};
 }
 

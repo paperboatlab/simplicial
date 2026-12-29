@@ -16,6 +16,7 @@ void add_distance_sensor(Registry& registry) {
     const std::string trigger = c.pin("trigger"), echo = c.pin("echo");
     const std::string sensor = c.object("Distance", trigger + ", " + echo);
     c.setup(sensor + ".begin();");
+    c.over_line("trigger", "y");
     read_once(c, "y", sensor + ".metres()");
   };
   registry.add(std::move(t));

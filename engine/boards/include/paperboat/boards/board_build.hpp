@@ -31,9 +31,11 @@ using BoardTools = std::map<std::string, std::filesystem::path>;
 using BoardFiles = std::map<std::string, std::string>;
 BoardTools board_tools(const toolkit::Target& target, const std::filesystem::path& tools_dir);
 
-// The program, the library's files and `own`, written into `folder`, which is there and empty.
+// The program, the library's files and `own`, written into `folder`, which is there and empty. `model`: a model is
+// behind the program's pins, so Simplicial's file stands in the place of the library's pins' files. Refuses
+// "package" for a target whose file names none.
 void write_board_folder(const toolkit::Target& target, const std::string& sketch, const BoardFiles& own,
-                        const std::filesystem::path& folder);
+                        const std::filesystem::path& folder, bool model = false);
 
 // The way a program is built: what {optimize} in the target's commands stands for, where its file says.
 enum class BoardWay { small, fast };
