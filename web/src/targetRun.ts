@@ -1,7 +1,7 @@
 // The run controls of a flow on a board (protocol/README.md "Boards"): what the board's well says, whether Run and
 // Upload can be pressed and why not, and whether what the board runs alone is still this flow. Pure;
 // web/test/targetRun.test.ts.
-import type { NotchWellState } from "@paperboatlab/ui";
+import { clockTime, type NotchWellState } from "@paperboatlab/ui";
 import type { Graph, RunSettings, TargetDef, Variables } from "./protocol.ts";
 import type { TargetState } from "./target.ts";
 
@@ -23,10 +23,6 @@ const ON_ITS_WAY = {
   building: ["Building", 0.58],
   sending: ["Sending", 0.92],
 } as const;
-
-/** "20:31", the clock time of `seconds` of Unix time. */
-export const clockTime = (seconds: number) =>
-  new Date(seconds * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** What of the computer's stands between the station and the board, as the station says it: no port at all, the port's
  *  rights, another program. */
@@ -68,7 +64,7 @@ export function wellOf(def: TargetDef, state: TargetState | null, guest: boolean
   }
   if (blocked && blocked.why !== "unplugged")
     return { state: "away", says: blocked.why === "busy" ? "Port busy" : "No access", busy: false, why };
-  if (state.uploaded) return { state: "holds", says: `Uploaded ${clockTime(state.uploaded)}`, busy: false, why };
+  if (state.uploaded) return { state: "holds", says: `Uploaded ${clockTime(state.uploaded * 1000)}`, busy: false, why };
   if (!state.plugged) return { state: "away", says: "Not plugged in", busy: false, why };
   return { state: "ready", says: "Ready", busy: false, why };
 }
