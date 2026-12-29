@@ -24,6 +24,7 @@ struct ComputerPlaces {
   std::filesystem::path seat = "/run/systemd/seats/seat0";
   std::filesystem::path rules = "/usr/lib/udev/rules.d";  // the packages'
   std::filesystem::path own_rules = "/etc/udev/rules.d";  // the person's, which count over the packages'
+  std::vector<std::filesystem::path> setfacl = {"/usr/bin/setfacl", "/bin/setfacl"};  // where the tool may be
 };
 
 // A board that is plugged in and that this account has no right to.

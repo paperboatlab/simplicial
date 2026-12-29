@@ -66,23 +66,34 @@ TEST_CASE("A port without a right to it comes with the command for this computer
   CHECK_FALSE(core::in_the_way(pc.board, pc.at));
   fs::permissions(pc.board.path, fs::perms::none);
   const std::string which = "ATTRS{idVendor}==\"1a86\", ATTRS{idProduct}==\"7523\", ";
-  const auto rule = [&](const std::string& gets) {
+  const auto rule = [&](const std::string& file, const std::string& gets) {
     return "printf '%s\\n' '" + which + "ENV{ID_MM_DEVICE_IGNORE}=\"1\"' 'SUBSYSTEM==\"tty\", " + which + gets +
-           "' | sudo tee /etc/udev/rules.d/70-board-1a86-7523.rules >/dev/null && sudo udevadm control --reload && sudo "
-           "udevadm trigger --action=add --name-match=" +
+           "' | sudo tee /etc/udev/rules.d/" + file +
+           ".rules >/dev/null && sudo udevadm control --reload && sudo udevadm trigger --action=add --name-match=" +
            pc.board.path;
   };
-  // over ssh: the station's account is named as the port's owner, which works without signing in again
+  // over ssh: the account gets a right of its own in its own file, which works without signing in again
+  const std::string uid = std::to_string(::getuid()), tool = (pc.root / "setfacl").string();
+  Computer::put(tool, "");
+  fs::permissions(tool, fs::perms::owner_all);
+  pc.at.setfacl = {pc.root / "not-here", tool};
   const auto away = core::in_the_way(pc.board, pc.at);
   REQUIRE(away);
   CHECK(away->why == "rights");
   CHECK(away->text == "Your account may not use " + pc.board.path + "; run this once in a terminal");
-  CHECK(away->command == rule("OWNER=\"" + std::string(::getpwuid(::getuid())->pw_name) + "\""));
+  const std::string run = "ACTION!=\"remove\", RUN+=\"" + tool + " -m u:" + uid + ":rw $devnode\"";
+  CHECK(away->command == rule("74-board-1a86-7523-" + uid, run));
+  // without setfacl: it is named as the port's owner
+  pc.at.setfacl = {pc.root / "not-here"};
+  const auto without = core::in_the_way(pc.board, pc.at);
+  REQUIRE(without);
+  CHECK(without->command ==
+        rule("70-board-1a86-7523", "OWNER=\"" + std::string(::getpwuid(::getuid())->pw_name) + "\""));
   // in front of the computer: whoever sits there
   Computer::put(pc.at.seat, "IS_SEAT0=1\nACTIVE_UID=" + std::to_string(::getuid()) + "\n");
   const auto here = core::in_the_way(pc.board, pc.at);
   REQUIRE(here);
-  CHECK(here->command == rule("TAG+=\"uaccess\""));
+  CHECK(here->command == rule("70-board-1a86-7523", "TAG+=\"uaccess\""));
 }
 
 TEST_CASE("A chip the braille program took, so that it has no port, is said with the command that leaves it alone") {
