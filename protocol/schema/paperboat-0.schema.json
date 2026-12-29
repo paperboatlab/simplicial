@@ -1288,6 +1288,11 @@
         }
       }
     },
+    "Formulas": {
+      "type": "object",
+      "additionalProperties": { "type": "object", "additionalProperties": { "type": "number" } },
+      "description": "The numbers of formulas, {block: {setting: number}}, a boolean as 0 or 1."
+    },
     "Person": {
       "type": "object",
       "description": "Somebody who watches or runs on a station: one of a shared hub's people, or the one person of a station that isn't shared (no name or colour).",
@@ -1619,6 +1624,10 @@
         "by": {
           "$ref": "#/$defs/Person",
           "description": "Who started it."
+        },
+        "formulas": {
+          "$ref": "#/$defs/Formulas",
+          "description": "What the formulas typed into the settings of the Board's blocks came to: a page can't work a formula out. Absent with none."
         }
       },
       "required": ["type", "run"],

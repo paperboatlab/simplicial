@@ -16,6 +16,7 @@
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/self.hpp"
+#include "paperboat/toolkit/variables.hpp"
 
 namespace paperboat::core {
 
@@ -418,7 +419,14 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   const double dt = job.settings.dt, duration = job.settings.duration;
   const std::vector<std::pair<std::string, std::string>> signals = program.signals;
   const bool worked_on = !program.inputs.empty();
-  host.emit({{"type", "run.started"}, {"run", id}, {"duration", duration}});
+  json started = {{"type", "run.started"}, {"run", id}, {"duration", duration}};
+  {  // as a computer's run says them (core/run.hpp); the program was written from these, so they resolve
+    const toolkit::Catalog& catalog = *job.spec->catalog;
+    const json resolved = toolkit::resolve_graph(job.graph, catalog, toolkit::Variables(job.variables));
+    if (json formulas = board_formulas(job.graph, resolved, catalog); !formulas.empty())
+      started["formulas"] = std::move(formulas);
+  }
+  host.emit(started);
   {
     std::lock_guard lock(mutex);
     run = id;

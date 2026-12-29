@@ -272,7 +272,6 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
   last_lag_warn_ = pace_wall_ - std::chrono::seconds(2);  // the first lag warns at once
   json started = {{"type", "run.started"}, {"run", id_}};
   if (settings_.mode == RunSettings::Mode::Clock) started["duration"] = settings_.duration;
-  emit_(started);
   json graph_json, station_json;
   try {  // variables first (#36): blocks and objects get the values they stand for
     vars_ = toolkit::Variables(variables);
@@ -282,17 +281,22 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     station_given_ = station_given;
     variables_given_ = variables;
     live_variables_ = variable_values(vars_);
+    if (json formulas = board_formulas(graph_given, graph_json, *spec_.catalog); !formulas.empty())
+      started["formulas"] = std::move(formulas);
   } catch (const toolkit::VariableError& err) {
+    emit_(started);
     fail(names_node(graph_given, station_given, err.where) ? err.where : "",
          std::string("invalid variables: ") + err.what());
     finish("failed");
     return false;
   } catch (const std::exception&
                err) {  // a graph or a Station of another shape (a node's id a number, #297): never out of the run
+    emit_(started);
     fail("", std::string("invalid flow: ") + err.what());
     finish("failed");
     return false;
   }
+  emit_(started);
   try {
     objects_ = make_station(station_json, *spec_.catalog);
     if (spec_.state) state_ = spec_.state();
@@ -3044,6 +3048,28 @@ json settings_json(const RunSettings& s) {
   j["solver_options"] = {{"rtol", o.rtol},         {"atol", o.atol},           {"min_step", o.min_step},
                          {"max_step", o.max_step}, {"max_steps", o.max_steps}, {"sub_steps", o.sub_steps}};
   return j;
+}
+
+json board_formulas(const json& given, const json& resolved, const toolkit::Catalog& catalog) {
+  json out = json::object();
+  if (!given.is_object() || !given.contains("nodes") || !resolved.contains("nodes")) return out;
+  for (const auto& node : given.at("nodes")) {
+    if (!node.contains("params") || !node["params"].is_object()) continue;
+    const auto id = node.value("id", std::string{});
+    for (const auto& [setting, value] : node["params"].items()) {
+      if (!value.is_object() || !value.contains("expr")) continue;
+      for (const auto& made : resolved.at("nodes")) {
+        if (made.value("id", std::string{}) != id) continue;
+        const auto* entry = catalog.find(made.value("type", std::string{}));
+        if (entry && !entry->def.instrument.empty()) {
+          const json& number = made.at("params").at(setting);
+          out[id][setting] = number.is_boolean() ? json(number.get<bool>() ? 1 : 0) : number;
+        }
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 std::string run(const std::string& id, const json& graph, const json& station, const Station& spec, const Emit& emit,

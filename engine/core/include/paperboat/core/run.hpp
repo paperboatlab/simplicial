@@ -65,6 +65,9 @@ struct RunSettings {
 RunSettings with_overrides(RunSettings base, const json& settings);
 // As hello.run announces them: mode, duration, dt, speed, solver, solver_options.
 json settings_json(const RunSettings& settings);
+// What the formulas typed into the settings of the Board's blocks come to, {block: {setting: number}}, of a flow as it
+// was given and as it was resolved: run.started says them, as the page can't work one out.
+json board_formulas(const json& given, const json& resolved, const toolkit::Catalog& catalog);
 
 class Executor;  // executor.hpp: how a graph runs
 struct Sample;   // sample.hpp: a monitor's sample, as a flat record

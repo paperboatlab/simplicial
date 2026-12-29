@@ -2,11 +2,14 @@
 // calls register(host).
 import type { InstrumentProps, ToolkitWebHost } from "@paperboat/host";
 import { GaugeInstrument } from "@paperboatlab/ui/plot";
-import { number } from "../../web/settings.ts";
+import { number, unworked } from "../../web/settings.ts";
+import { Unworked } from "../../web/unworked.tsx";
 
 function Gauge({ name, latest, idle, state, params, inputs, sources }: InstrumentProps) {
   const source = sources[inputs[0] ?? "in"];
   const read = (id: string) => number(params?.[id], state);
+  if (["from", "to", "full_turn"].some((id) => unworked(params?.[id], state)))
+    return <Unworked name={name} detail={source?.label ?? "gauge"} />;
   return (
     <GaugeInstrument
       name={name}

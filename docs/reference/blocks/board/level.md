@@ -16,6 +16,8 @@ The Level block puts a bar on the Board that fills with what arrives at `in`, fr
 
 Above the range the bar is full and red. Below it the bar is empty, with a red outline; where the range goes over zero, it is full and red to the lower side instead. The number still says what arrived.
 
+A `from` or `to` written as a formula shows once a run has worked it out.
+
 ## Examples
 
 ### A push to both sides
