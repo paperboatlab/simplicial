@@ -44,7 +44,7 @@ function Fixture() {
       </button>
       {offerState.offer && (
         <ExampleOffer
-          key={offerState.offerKey(offerState.offer)}
+          key={offerState.offer.key}
           name={offerState.offer.name}
           pkg={offerState.offer.pkg}
           version={offerState.offer.version}

@@ -402,7 +402,7 @@ class Run {
   void crossings(double t, const toolkit::solve::State& x, toolkit::solve::State& g);
   // advance()'s per step, reused from step to step (#258, E1b): the state at the step's ends, the event functions
   // there and at a bisection's midpoint, whose each is, and which fired
-  toolkit::solve::State step_x0_, step_x1_, step_g0_, step_g1_, step_g_;
+  toolkit::solve::State step_x0_, step_x1_, step_g0_, step_g1_, step_g_, step_ga_, step_gb_;
   std::vector<std::pair<std::size_t, std::size_t>> step_owners_, step_events_;
   std::vector<bool> step_fired_;
   // The continuous states now, in continuous_'s order, into x (#258, E1b: a numeric block's with no vector made)

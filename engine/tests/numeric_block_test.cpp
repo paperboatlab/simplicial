@@ -50,6 +50,22 @@ struct Watch final : tk::NumericBlock {
   static inline std::size_t evaluated = 0;
 };
 
+// y = u, with one zero crossing where u passes `at`, counting the looks the run takes at it: u − at, or with `jump` a
+// function that only says which side of `at` u is on
+struct Cross final : tk::NumericBlock {
+  void step_into(const tk::Context&, tk::Ports ports) override { ports.out[0] = ports.in[0]; }
+  bool stateless() const override { return true; }
+  std::size_t zero_crossing_count() const override { return 1; }
+  void zero_crossings_into(const tk::Context&, std::span<const double> in, std::span<double> g) const override {
+    ++looks;
+    if (jump) g[0] = in[0] < at ? -1.0 : 1.0;
+    else g[0] = in[0] - at;
+  }
+  static inline double at = 0;
+  static inline bool jump = false;
+  static inline std::size_t looks = 0;
+};
+
 // y = u, keeping the times it was evaluated at the solver's minor steps
 struct Tally final : tk::NumericBlock {
   void step_into(const tk::Context& ctx, tk::Ports ports) override {
@@ -111,6 +127,7 @@ const tk::Catalog& catalog() {
     r.add(tk::define_block<Total>(
         "rig", {.type = "total", .label = "Total", .inputs = {{"u"}}, .outputs = {{"y"}}, .feedthrough = false}));
     r.add(tk::define_block<Tally>("rig", {.type = "tally", .label = "Tally", .inputs = {{"u"}}, .outputs = {{"y"}}}));
+    r.add(tk::define_block<Cross>("rig", {.type = "cross", .label = "Cross", .inputs = {{"u"}}, .outputs = {{"y"}}}));
     r.add(tk::define_block<Watch>("rig", {.type = "watch", .label = "Watch", .inputs = {{"u"}}, .outputs = {{"y"}}}));
     r.add(tk::define_block<Late>(
         "rig", {.type = "late",
@@ -321,4 +338,27 @@ TEST_CASE("a clock run names the block that throws, in the pass or at the solver
   const auto [grew, what] = failed(grows);
   CHECK(grew == "k");
   CHECK(what == "k: gave 2 states for 1");
+}
+
+TEST_CASE("an event takes a few looks where its function is smooth, and about as many as halving where it jumps") {
+  // t into an Integrator gives t² / 2, which passes 0.04 at t = √0.08, inside the step from 0.25 to 0.375
+  const json graph = {{"nodes", {node("t", "clock"), node("x", "integrator"), node("c", "cross"), node("g", "graph")}},
+                      {"edges", {wire("t", "t", "x", "u"), wire("x", "y", "c", "u"), wire("c", "y", "g", "in")}}};
+  const auto looks = [&](double at, bool jump) {
+    Cross::at = at;
+    Cross::jump = jump;
+    Cross::looks = 0;
+    const auto seen = run_samples(graph, "g", 0.125, 1, {{"solver", "rk4"}});
+    // a sample where u is `at`, at √0.08 (a sample's time is rounded)
+    const bool stopped_there = std::ranges::any_of(seen, [](const auto& s) {
+      return std::abs(s.second - 0.04) < 1e-12 && std::abs(s.first - std::sqrt(0.08)) < 1e-8;
+    });
+    CHECK(stopped_there == (at < 1));
+    return Cross::looks;
+  };
+  const auto none = looks(100, false);  // one at the start and one at each step's end
+  CHECK(none == 9);
+  // halving the step down to 1e-12 s takes 38 looks; a step ending at the event adds two
+  CHECK(looks(0.04, false) <= none + 2 + 9);
+  CHECK(looks(0.04, true) <= none + 2 + 38 + 8);
 }
