@@ -75,7 +75,7 @@ export function BoardDrawing({
       {picture.light && (
         <circle className={on ? "led on" : "led"} cx={picture.light[0]} cy={picture.light[1]} r={3.5} />
       )}
-      {picture.pins.map(({ pin, at: place }) => {
+      {picture.pins.map(({ pin, text = pin, at: place }) => {
         const used = uses.get(pin);
         return (
           // biome-ignore lint/a11y/noStaticElementInteractions: the name over the pin is this button for the keyboard
@@ -87,7 +87,7 @@ export function BoardDrawing({
             <Pin
               place={place}
               side={sideOf(place, picture.size)}
-              name={target.pins.pwm.includes(pin) ? `~${pin}` : pin}
+              name={target.pins.pwm.includes(pin) ? `~${text}` : text}
             />
           </g>
         );

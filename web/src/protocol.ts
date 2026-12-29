@@ -260,6 +260,8 @@ export type TargetPicture = {
   /** The middle of each pin's pad; a name may be on the board more than once (GND). */
   pins: {
     pin: string;
+    /** What the board prints at the pad. Absent: the pin's name. */
+    text?: string;
     /** x and y. */
     at: [number, number];
   }[];

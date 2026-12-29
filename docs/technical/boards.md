@@ -78,7 +78,7 @@ All numbers are in one unit of your own, with x to the right and y down from the
 
 The colours are the page's own, in the light theme and in the dark one.
 
-`pins` needs a place for every pin of every list under `[pins]`. It may name more, such as `GND` or `5V`, and a name may stand in several places. A block's name is written beside the edge that its pin is nearest to, so keep the pins near an edge.
+`pins` needs a place for every pin of every list under `[pins]`. It may name more, such as `GND` or `5V`, and a name may stand in several places. Where the board prints something else at a pad than the pin's name, give it as `text`, as in `{ pin = "D2", text = "2", at = [40, 14] }`. A block's name is written beside the edge that its pin is nearest to, so keep the pins near an edge.
 
 ## The library
 

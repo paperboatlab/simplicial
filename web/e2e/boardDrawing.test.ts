@@ -24,7 +24,7 @@ const drawn: TargetDef = {
     ],
     pins: [
       { pin: "2", at: [80, 7] },
-      { pin: "3", at: [120, 7] },
+      { pin: "3", text: "D3", at: [120, 7] },
       { pin: "A0", at: [80, 93] },
       { pin: "A1", at: [120, 93] },
       { pin: "GND", at: [160, 93] },
@@ -64,8 +64,8 @@ test("the picture is the board's drawing, with each block's name at its pin", {
   const drawing = tile.locator("svg.board-drawing");
   assert.equal(await drawing.getAttribute("aria-label"), "Example Board. Pin 3: PWM output. Pin A0: Analog input");
   assert.deepEqual(await drawing.locator(".use text").allTextContents(), ["PWM output", "Analog input"]);
-  // a PWM pin is marked so; a pin in no list is written as it is
-  assert.deepEqual(await drawing.locator(".pin text").allTextContents(), ["2", "~3", "A0", "A1", "GND"]);
+  // a PWM pin is marked so; what the file says the board prints at a pad is written in place of the name
+  assert.deepEqual(await drawing.locator(".pin text").allTextContents(), ["2", "~D3", "A0", "A1", "GND"]);
   assert.equal(await drawing.locator(".pin.used").count(), 2);
   await drawing.locator(".led.on").waitFor();
   await tile.getByText("Example", { exact: true }).waitFor();

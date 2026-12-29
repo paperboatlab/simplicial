@@ -17,28 +17,31 @@ export function sideOf([x, y]: At, [w, h]: At): Side {
 /**
  * Where words of these sizes go along a line from `lo` to `hi`, each as near as it can to where it would stand (`at`,
  * in order): pushed apart, pulled back from the end, and half of the first push given back, so that the row stands over
- * its pins.
+ * its pins. A row longer than the line passes it by as much at both ends.
  */
 export function spread(wanted: readonly { at: number; size: number }[], lo: number, hi: number): number[] {
   const out = wanted.map((w) => w.at);
-  let end = lo;
+  const over = Math.max(0, wanted.reduce((a, w) => a + w.size, 0) - (hi - lo)) / 2;
+  let end = lo - over;
   for (const [i, { size }] of wanted.entries()) {
     out[i] = Math.max(out[i], end + size / 2);
     end = out[i] + size / 2;
   }
-  end = hi;
+  end = hi + over;
   for (let i = wanted.length - 1; i >= 0; i--) {
     out[i] = Math.min(out[i], end - wanted[i].size / 2);
     end = out[i] - wanted[i].size / 2;
   }
   if (!wanted.length) return out;
   const pushed = out.reduce((a, v, i) => a + v - wanted[i].at, 0) / out.length;
-  const back = Math.max(0, Math.min(pushed, out[0] - wanted[0].size / 2 - lo));
+  const back = Math.max(0, Math.min(pushed, out[0] - wanted[0].size / 2 - lo + over));
   return out.map((v) => v - back);
 }
 
-/** How wide a block's name is, near enough. */
-const wide = (text: string) => text.length * 6.1 + 12;
+/** How long a block's name is as written, near enough, and with the room it keeps around it. */
+const letters = (text: string) => text.length * 6.1;
+const wide = (text: string) => letters(text) + 12;
+const across = (side: Side) => side === "top" || side === "bottom";
 
 /** A block's name at one side of the board, and where its pins there are. `x`, `y`: where the name stands. */
 export type Name = { block: string; text: string; side: Side; pins: At[]; mid: number; x: number; y: number };
@@ -65,7 +68,6 @@ export function layout(picture: TargetPicture, used: readonly Used[]): Layout {
     if (name) name.pins.push(at);
     else names.push({ block: use.block, text: use.label, side, pins: [at], mid: 0, x: 0, y: 0 });
   }
-  const across = (side: Side) => side === "top" || side === "bottom";
   for (const name of names)
     name.mid = name.pins.reduce((a, p) => a + p[across(name.side) ? 0 : 1], 0) / name.pins.length;
   const widest = (side: Side) => Math.max(0, ...names.filter((n) => n.side === side).map((n) => wide(n.text)));
@@ -88,15 +90,31 @@ export function layout(picture: TargetPicture, used: readonly Used[]): Layout {
       name.y = side === "top" ? -20 : side === "bottom" ? h + 28 : places[i];
     }
   }
-  return { box: [left, -34, right - left, h + 68], names: rows.flat() };
+  // the box, from the names where they stand: as wide and as high as they need, so that none is cut
+  let [x0, y0, x1, y1] = [left, -34, right, h + 34];
+  for (const { side, text, x, y } of rows.flat()) {
+    const from = x - (side === "left" ? wide(text) : side === "right" ? 0 : wide(text) / 2);
+    [x0, x1] = [Math.min(x0, from), Math.max(x1, from + wide(text))];
+    if (!across(side)) [y0, y1] = [Math.min(y0, y - 10), Math.max(y1, y + 10)];
+  }
+  return { box: [x0, y0, x1 - x0, y1 - y0], names: rows.flat() };
 }
 
-/** The wires from a block's name to each of its pins: out of the board first, then to the name. */
+/**
+ * The wires from a block's name to each of its pins: out of the board first, then to the name. Each ends at its own
+ * name: the ends keep the pins' order, drawn together where the pins are further apart than the name is long, or at a
+ * side of the board than it is high.
+ */
 export function wires(name: Name, [w, h]: At): string[] {
-  return name.pins.map(([x, y]) => {
-    if (name.side === "top") return `M${x} ${y - 0.5}V-4L${name.x + (x - name.mid)} ${name.y + 5}`;
-    if (name.side === "bottom") return `M${x} ${y + 0.5}V${h + 4}L${name.x + (x - name.mid)} ${name.y - 12}`;
-    if (name.side === "left") return `M${x - 0.5} ${y}H-4L${name.x + 4} ${name.y + (y - name.mid)}`;
-    return `M${x + 0.5} ${y}H${w + 4}L${name.x - 4} ${name.y + (y - name.mid)}`;
+  const along = across(name.side) ? 0 : 1;
+  const half = across(name.side) ? letters(name.text) / 2 : 6;
+  const held = Math.min(1, half / Math.max(...name.pins.map((p) => Math.abs(p[along] - name.mid))));
+  return name.pins.map((pin) => {
+    const [x, y] = pin;
+    const off = (pin[along] - name.mid) * held || 0;
+    if (name.side === "top") return `M${x} ${y - 0.5}V-4L${name.x + off} ${name.y + 5}`;
+    if (name.side === "bottom") return `M${x} ${y + 0.5}V${h + 4}L${name.x + off} ${name.y - 12}`;
+    if (name.side === "left") return `M${x - 0.5} ${y}H-4L${name.x + 4} ${name.y + off}`;
+    return `M${x + 0.5} ${y}H${w + 4}L${name.x - 4} ${name.y + off}`;
   });
 }

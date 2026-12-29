@@ -183,7 +183,7 @@ shapes = [
 pins = [
   { pin = "A0", at = [10, 45] },
   { pin = "2", at = [20, 5] },
-  { pin = "3", at = [30, 5] },
+  { pin = "3", text = "D3", at = [30, 5] },
   { pin = "GND", at = [40, 5] },
 ]
 )";
@@ -200,13 +200,14 @@ pins = [
     "size": [100, 50], "light": [90, 10],
     "shapes": [{"path": "M0 0H100V50H0Z", "look": "board"}, {"rect": [-10, 20, 20, 10], "round": 2, "look": "metal"},
                {"text": "Mk2", "at": [50, 25], "look": "name", "align": "middle"}],
-    "pins": [{"pin": "A0", "at": [10, 45]}, {"pin": "2", "at": [20, 5]}, {"pin": "3", "at": [30, 5]},
+    "pins": [{"pin": "A0", "at": [10, 45]}, {"pin": "2", "at": [20, 5]}, {"pin": "3", "text": "D3", "at": [30, 5]},
              {"pin": "GND", "at": [40, 5]}]})");
   CHECK(tk::target_json(tk::read_target(drawn(), "rover", "mk2")).at("picture") == told);
   CHECK_FALSE(tk::target_json(tk::read_target(kRover, "rover", "mk2")).contains("picture"));
 
   const std::vector<std::pair<std::string, std::string>> cases = {
-      {drawn("{ pin = \"3\", at = [30, 5] },", ""), "picture.pins has no place for 3, which pins.digital names"},
+      {drawn("{ pin = \"3\", text = \"D3\", at = [30, 5] },", ""),
+       "picture.pins has no place for 3, which pins.digital names"},
       {drawn("M0 0H100V50H0Z", "M0 0 url(#x)"), "path is path commands"},
       {drawn("M0 0H100V50H0Z", "H100"), "path is path commands"},
       {drawn("look = \"board\"", "look = \"wood\""), "look of a shape"},
@@ -218,6 +219,7 @@ pins = [
       {drawn("light = [90, 10]", "light = [90, inf]"), "picture.light must be 2 numbers"},
       {drawn("light = [90, 10]", "colour = \"red\""), "unknown field \"colour\""},
       {drawn("pin = \"GND\"", "pin = \"5 V\""), "picture.pins.pin"},
+      {drawn("text = \"D3\"", "text = 3"), "picture.pins.text must be a text"},
       {std::string(kRover) + "\n[picture]\nsize = [1, 1]\nshapes = []\npins = []\n", "picture.shapes"},
   };
   for (const auto& [text, why] : cases) {
