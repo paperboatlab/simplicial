@@ -173,6 +173,12 @@ endforeach()
 string(REPLACE "\r" "" _pb_text "${_pb_text}")  # the same mark from a checkout with Windows line ends
 string(SHA256 _pb_mark "${_pb_text}")
 string(SUBSTRING "${_pb_mark}" 0 8 PAPERBOAT_SDK_HEADERS)
+# The names of the headers in paperboat/toolkit/: a toolkit brings its own there, so it can't take one of them.
+set(PAPERBOAT_SDK_HEADER_NAMES "\"sdk_headers\"")
+foreach(_pb_header IN LISTS _pb_headers)
+  get_filename_component(_pb_name "${_pb_header}" NAME_WE)
+  string(APPEND PAPERBOAT_SDK_HEADER_NAMES ", \"${_pb_name}\"")
+endforeach()
 # In a header of its own, so that a new mark recompiles only what includes plugin.hpp.
 configure_file(src/sdk_headers.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/include/paperboat/toolkit/sdk_headers.hpp" @ONLY)
 

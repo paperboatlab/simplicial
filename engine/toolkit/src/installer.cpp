@@ -49,6 +49,7 @@ extern char** environ;
 #include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/self.hpp"
 #include "paperboat/toolkit/platform.hpp"
+#include "paperboat/toolkit/sdk_headers.hpp"
 #include "paperboat/toolkit/wasm_plugin.hpp"
 #include "trim.hpp"
 
@@ -1023,6 +1024,10 @@ static std::optional<ToolkitEntry> folder_entry(std::string_view name, const fs:
   const auto packages = builtins().packages();
   if (std::ranges::find(packages, named) != packages.end())
     return refuse("takes the name of a package built into Simplicial: give yours another");
+  // a station includes it as paperboat/toolkit/<name>.hpp, where Simplicial's own headers are
+  static constexpr std::string_view headers[] = {PAPERBOAT_SDK_HEADER_NAMES};
+  if (std::ranges::find(headers, named) != std::end(headers))
+    return refuse("takes the name of one of Simplicial's headers: give yours another");
   if (!parse_version(manifest["version"].value_or(std::string{})))
     return refuse("needs a version, like version = \"0.1.0\"");
   auto needs = needs_of(manifest);

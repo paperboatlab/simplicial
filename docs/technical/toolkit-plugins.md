@@ -203,6 +203,7 @@ The list of toolkits that people can add comes the other way. Simplicial reads n
 | *unknown toolkit "labblocks", and … has no toolkit.toml to say what it is* | The folder isn't the toolkit's. Give the one that holds `toolkit.toml` or `engine/toolkit/labblocks/`. |
 | *… names it "encoders": install it under that name* | The folder and `toolkit.toml` disagree. Add `--name encoders`. |
 | *… takes the name of a package built into Simplicial* | `signal`, `math` and the other built-in toolkits keep their names. Choose another one. |
+| *… takes the name of one of Simplicial's headers* | A toolkit's header is `paperboat/toolkit/<name>.hpp`, where Simplicial's own are, such as `station.hpp` or `model.hpp`. Choose another one. |
 | *cmake build failed* | The lines below it come from the compiler. Correct the code and install again. |
 | *its web part did not bundle; its blocks work, its instruments will not show* | `npx` is missing or `index.tsx` has a mistake. The rest of the message says which. |
 | *plugin ABI …, this Simplicial reads ABI 1* | The WebAssembly plugin was made for another interface. Compile it with the image of your Paperboat. |

@@ -364,6 +364,10 @@ TEST_CASE("a toolkit of your own, that paperboat's list doesn't name, installs f
   const auto built_in = install("math", folder("math", "name = \"math\"\nversion = \"0.1.0\"\n"));
   CHECK(built_in.message.find("built into Simplicial") != std::string::npos);
   CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "math"));
+  // nor the name of a header of Simplicial's, which would stand beside the toolkit's own of that name
+  const auto header = install("station", folder("station", "name = \"station\"\nversion = \"0.1.0\"\n"));
+  CHECK(header.message.find("one of Simplicial's headers") != std::string::npos);
+  CHECK_FALSE(fs::exists(root / "engine" / "toolkit" / "station"));
   const auto spaced = install("my filters", folder("spaced", "name = \"my filters\"\nversion = \"0.1.0\"\n"));
   CHECK(spaced.message.find("needs a name of a-z, 0-9, - and _") != std::string::npos);
 
