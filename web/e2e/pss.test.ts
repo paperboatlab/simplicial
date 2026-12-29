@@ -2,8 +2,10 @@
 // it as its field, labelled; Save as .pss refuses a param bound to the flow's variable and lists it, Expose makes it
 // the group's, and the file is written beside the flow, self-contained. A run fills the group's parameters in, so
 // the station never sees the names. Saved, the group is linked: the .psf keeps only it and its wires; a second
-// instance is placed from the folder's picker; a moved file is found again; a missing one keeps its ports and wires.
+// instance is placed from the folder's picker; a changed file is taken up, a moved one is found again, and a missing one
+// keeps its ports and wires. The page has no crypto.subtle, as over plain http (a hub on a home network).
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -36,7 +38,7 @@ const FLOW = {
   run: { duration: 0.5 },
 };
 
-test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, placed again, moved and missing", {
+test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, placed again, changed, moved, missing", {
   skip: missing,
   timeout: 180_000,
 }, async () => {
@@ -49,9 +51,14 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
   const { page } = app;
   try {
     const { cmd, run, until, click, key, mouse } = page;
+    // as over plain http at an address that isn't this computer's, where a browser gives no crypto.subtle
+    await cmd("Page.addScriptToEvaluateOnNewDocument", {
+      source: `Object.defineProperty(Crypto.prototype, "subtle", { get: () => undefined, configurable: true })`,
+    });
     await cmd("Page.navigate", { url: app.url("ctl.psf") });
     await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("ctl.psf")`, 40000);
     await key("2", "Digit2", 50, 1); // Alt 2: the Flow
+    assert.equal(await run<string>("typeof crypto.subtle"), "undefined");
     const card = `document.querySelector('.react-flow__node[data-id="ctl"]')`;
     await until("the subsystem's card", card);
     await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`);
@@ -128,7 +135,12 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
     const psf = await written((f) => !!f.flow.groups?.[0]?.source);
     const ctl = psf.flow.groups.find((g: { id: string }) => g.id === "ctl");
     assert.equal(ctl.source.path, "controller.pss");
-    assert.match(ctl.source.sha256, /^[0-9a-f]{64}$/);
+    // what a .pss is linked by: the SHA-256 of its bytes, as before
+    const sum = (file: string) =>
+      createHash("sha256")
+        .update(fs.readFileSync(path.join(folder, file)))
+        .digest("hex");
+    assert.equal(ctl.source.sha256, sum("controller.pss"));
     assert.deepEqual(ctl.nodes, []);
     assert.deepEqual(
       psf.flow.nodes.map((n: { id: string }) => n.id),
@@ -158,15 +170,28 @@ test("a subsystem's mask, Save as .pss (refused, then self-contained), linked, p
       ["controller.pss", "controller.pss"],
     );
 
-    // moved: found again by its sha256, the reference follows; it still runs
-    fs.mkdirSync(path.join(folder, "parts"));
-    fs.renameSync(path.join(folder, "controller.pss"), path.join(folder, "parts", "pid.pss"));
     const reopen = async () => {
       await cmd("Page.navigate", { url: app.url("ctl.psf") });
       await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("ctl.psf")`, 40000);
       await key("2", "Digit2", 50, 1);
       await until("the flow taken", `document.querySelector(".pg-flow [data-taken]")`);
     };
+    // changed since the flow was saved: said, and both instances take the new file up
+    const controller = fs.readFileSync(path.join(folder, "controller.pss"), "utf8");
+    const pss = JSON.parse(controller);
+    pss.params[0].label = "Loop gain";
+    fs.writeFileSync(path.join(folder, "controller.pss"), JSON.stringify(pss, null, 2));
+    await reopen();
+    await until("the changed note", `document.body.innerText.includes("controller.pss changed")`);
+    await until(
+      "both take it up",
+      `[...document.querySelectorAll(".react-flow__node-frame .param-label")].filter((l) => l.textContent.trim() === "Loop gain").length === 2`,
+    );
+    fs.writeFileSync(path.join(folder, "controller.pss"), controller);
+
+    // moved: found again by its sha256, the reference follows; it still runs
+    fs.mkdirSync(path.join(folder, "parts"));
+    fs.renameSync(path.join(folder, "controller.pss"), path.join(folder, "parts", "pid.pss"));
     await reopen();
     await until("the moved note", `document.body.innerText.includes("pid.pss moved")`);
     await until("its inside back", `${keys("ctl")}.includes("unlink")`);

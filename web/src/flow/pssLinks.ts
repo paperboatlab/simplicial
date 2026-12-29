@@ -4,6 +4,7 @@
 // the wires that reach it. Pure, but for reading files: expanding one, collapsing all for a save, and resolving them
 // when a flow opens: a moved file found again by its sha256 in the same hub or folder, a missing one kept with its ports and wires, a
 // changed one noticed by its sha256. A .pss holds others by link the same way, their paths relative to it.
+import { sha256Hex } from "@paperboatlab/ui";
 import type { Graph, GraphEdge, GraphGroup, PortSides, SubsystemFile, SubsystemSource } from "../protocol.ts";
 import { besidePath, relPath } from "../project.ts";
 import { PORT_IN, PORT_OUT } from "./portBlocks.ts";
@@ -15,9 +16,10 @@ export type LinkedGroup = GraphGroup & { lost?: string };
 /** An id inside group `gid`. */
 export const under = (gid: string, id: string) => `${gid}/${id}`;
 
+/** A file's sum as its links name it: the SHA-256 of its text, by the kit's own, which a page over plain http has too
+ *  (it has no `crypto.subtle`). */
 export async function sha256(text: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return sha256Hex(new TextEncoder().encode(text));
 }
 
 /** Group `gid`'s blocks and groups at any depth. */
