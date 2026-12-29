@@ -86,6 +86,11 @@ test("Run, Upload and End it on a board, the well saying how it stands, at one w
     await key(a, "Stop").waitFor();
     await same(word.toLowerCase());
   }
+  // a sender that says how far it is takes the line on from there: half of the send is 79 of the line's 100
+  board.now({ state: "sending", sent: 0.5 });
+  await waitFor("the line halfway through the send", async () =>
+    /width: 79(\.\d+)?%/.test((await well(a).locator(".pb-notch-well-line > i").getAttribute("style")) ?? ""),
+  );
   board.send({ type: "run.started", run: "board-1", duration: 5 });
   board.now({ state: "running" });
   await says(a).locator(".notch-time").waitFor();
