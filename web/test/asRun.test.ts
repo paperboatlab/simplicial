@@ -20,13 +20,7 @@ const flow = (top: number) => ({ variables: [{ name: "top", value: top }], varVa
 const range = { expr: "2 * top" };
 const formulas = { speed: { to: 8 }, seen: { to: 8 } };
 const board = (initial = 1) => [at("slider", "speed", { to: range, initial }), at("gauge", "seen", { to: range })];
-const had = () =>
-  stoodAt(
-    board()
-      .filter(isBlock)
-      .map((n) => ({ id: n.id, params: n.data.params })),
-    flow(4),
-  );
+const had = () => stoodAt(board(), flow(4));
 const ends = (nodes: FlowNode[]) => nodes.filter(isBlock).map((n) => n.data.params.to);
 
 test("a formula has the run's number while the formula and its variables are as the run had them", () => {
@@ -55,6 +49,11 @@ test("a control set otherwise than its run had it no longer shows what the run l
   assert.deepEqual(changed(board()), [], "set back");
   // a range does as a start does, through a variable too
   assert.deepEqual(changed(board(), 5), ["speed"]);
+});
+
+test("only the blocks with a card on the Board are noted", () => {
+  const gain = makeNode({ ...block("gain"), instrument: undefined }, "k", 0, 0, { from: 1 });
+  assert.deepEqual(Object.keys(stoodAt([...board(), gain], flow(4))), ["speed", "seen"]);
 });
 
 test("the values of the controls left out, and the same ones where there is none to leave", () => {

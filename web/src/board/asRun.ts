@@ -11,7 +11,7 @@ const SETTINGS = ["from", "to", "step", "initial", "options", "mode", "full_turn
 const CONTROLS = new Set(["slider", "knob", "switch", "choice"]);
 
 type Variables = Parameters<typeof number>[1];
-/** What each of those settings stood at, by block. */
+/** What each of those settings stood at, by block: the blocks with a card on the Board. */
 export type Stood = Record<string, Record<string, string>>;
 
 /** A setting as far as the page can tell what it stands at: a variable by its value, a formula by its text and the values
@@ -22,9 +22,13 @@ function stands(v: ParamValue | undefined, flow: Variables) {
   return JSON.stringify([v.expr, ...namesIn(v.expr).map((name) => number({ var: name }, flow) ?? null)]);
 }
 
-export function stoodAt(blocks: { id: string; params?: Record<string, ParamValue> }[], flow: Variables): Stood {
+/** Where the settings of `blocks`' cards stand; a block without a card on the Board isn't noted. */
+export function stoodAt(blocks: FlowNode[], flow: Variables): Stood {
   return Object.fromEntries(
-    blocks.map((b) => [b.id, Object.fromEntries(SETTINGS.map((s) => [s, stands(b.params?.[s], flow)]))]),
+    blocks
+      .filter(isBlock)
+      .filter((n) => n.data.def.instrument)
+      .map((n) => [n.id, Object.fromEntries(SETTINGS.map((s) => [s, stands(n.data.params[s], flow)]))]),
   );
 }
 
@@ -38,12 +42,7 @@ export function asRun(
   flow: Variables,
   underway: boolean,
 ): { nodes: FlowNode[]; changed: string[] } {
-  const now =
-    stood &&
-    stoodAt(
-      blocks.filter(isBlock).map((n) => ({ id: n.id, params: n.data.params })),
-      flow,
-    );
+  const now = stood && stoodAt(blocks, flow);
   const changed: string[] = [];
   let numbered = false;
   const nodes = blocks.map((n) => {

@@ -507,20 +507,24 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // The Board: its instruments are the monitor blocks; its layout the flow's (in the project: arranging is a change,
   // Save writes it in the .psf), else the station's.
   // The Board's blocks against the run whose values their cards show (board/asRun.ts). What each was set to when the run
-  // took it is kept: what this window sent for a run it asked for; for another's, or another window's (run.by), what
-  // the canvas holds as the run is seen going. One that had ended before this window came has nothing to go by.
-  const stoodRuns = useRef(new Map<string, Stood>());
+  // took it is kept, for the one run each flow holds: what this window sent for a run it asked for; for another's, or
+  // another window's (run.by), what the canvas holds as the run is seen going. One that had ended before this window came
+  // has nothing to go by.
+  const sent = useRef<Stood>(undefined); // as this window last asked for a run
+  const stoodRuns = useRef(new Map<string, { run: string; stood: Stood }>()); // by flow
   const runKey = state.run && `${state.run.id} ${state.run.startedAt}`;
-  if (runKey && !stoodRuns.current.has(runKey)) {
-    const graph = !state.run!.by
-      ? took.current?.graph
-      : state.run!.status === "running"
-        ? resolveMasks(toGraph(nodes, edges, state.loaded?.flow))
-        : undefined;
-    if (graph) stoodRuns.current.set(runKey, stoodAt(graph.nodes, state));
-  }
-  const stood = runKey && !state.run!.past ? stoodRuns.current.get(runKey) : undefined;
   const filled = useMemo(() => filledIn(nodes), [nodes]);
+  if (runKey && stoodRuns.current.get(state.flow)?.run !== runKey) {
+    const stood = !state.run!.by ? sent.current : state.run!.status === "running" ? stoodAt(filled, state) : undefined;
+    if (stood) {
+      stoodRuns.current.set(state.flow, { run: runKey, stood });
+      // a flow that holds no run has no card to go back to
+      for (const flow of stoodRuns.current.keys())
+        if (flow !== state.flow && !state.others[flow]?.run) stoodRuns.current.delete(flow);
+    }
+  }
+  const noted = stoodRuns.current.get(state.flow);
+  const stood = noted && noted.run === runKey && !state.run!.past ? noted.stood : undefined;
   const ran = useMemo(
     () => asRun(filled, state.formulas, stood, { variables: state.variables, varValues: state.varValues }, underway),
     [filled, state.formulas, stood, state.variables, state.varValues, underway],
@@ -1836,6 +1840,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const graph = resolveMasks(toGraph(nodes, edges, state.loaded?.flow));
     // the run has this for as long as it goes, whatever is edited here since: Tune measures no other in it
     took.current = { graph, variables: state.variables, station: state.station, julix: live, unseen: unseenIn(nodes) };
+    sent.current = stoodAt(filled, state);
     if (board) return send({ type: "target.run", ...sentWith(graph) });
     send({ type: "graph.run", ...sentWith(graph), ...(measure ? { measure } : {}) });
   };
