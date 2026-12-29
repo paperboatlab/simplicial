@@ -730,6 +730,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the person's place, kept while the window changes servers (keptPlace.ts); `opened`: the last load it was put on
   const theirPlace = useRef<{ kept: ReturnType<typeof keepPlace>; opened: number }>(undefined);
   const viewNow = useRef<StationFlow>(undefined);
+  /** The open flow was renamed or moved: it goes on as `to`, as it stands. */
+  const goBy = (to: OpenedFile) => {
+    keys.current.saved(state.flow, to);
+    setFile(to);
+  };
   const sharing = useLiveFlow({
     file,
     original,
@@ -751,10 +756,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     retyped,
     edited: () => (editedHere.current = Date.now()),
     shared: atShare,
-    moved: (to) => {
-      keys.current.saved(state.flow, to);
-      setFile(to);
-    },
+    moved: goBy,
     elsewhere: (now) => void carryOn(now),
   });
   const { live: liveFlow } = sharing;
@@ -2009,7 +2011,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // Restored under another name, beside a file that took its own: the window goes on with it
   const movedTo = away?.moved;
   useEffect(() => {
-    if (movedTo && of && !dirty.current) void openIn(of, movedTo);
+    if (!movedTo || !of || dirty.current) return;
+    // Opened anew under a value half typed, its field would enter it into the flow as it is loaded, which takes that
+    // for saved: with the cursor in a field, the window only goes by the new name, as a live one does.
+    const typing = typeof (document.activeElement as HTMLInputElement | null)?.selectionStart === "number";
+    if (typing) goBy({ ...of, path: movedTo });
+    else void openIn(of, movedTo);
   }, [movedTo]); // eslint-disable-line react-hooks/exhaustive-deps -- once for each place it goes to
   const astray = away && !(movedTo && !project.dirty) ? away : undefined;
 
