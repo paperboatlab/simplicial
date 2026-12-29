@@ -403,7 +403,7 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   publish(on, port, nullptr, false);
   send_variables();  // what changed while the program was written, built and sent
 
-  double reached = 0;
+  double reached = 0, counted = 0;  // the run's time the board has said, and what the page was last told of it
   std::uint32_t step_us = 0, late = 0;
   std::optional<BoardStopped> ended;
   link.on_signals = [&](const BoardSignals& s) {
@@ -434,6 +434,11 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
     }
     for (const auto& [index, value] : send) link.set(index, value);
     if (!(there = link.poll(50ms))) break;
+    // how far a run with a length is, as a run on this computer says it: the page's clock is the length times this
+    if (duration > 0 && reached > counted) {
+      counted = reached;
+      host.emit({{"type", "run.progress"}, {"run", id}, {"fraction", std::min(1.0, reached / duration)}});
+    }
     // by the board's steps, or, should none say so, by this computer's clock
     if (duration > 0 &&
         (reached >= duration - dt / 2 || line.now() - went > std::chrono::duration<double>(duration) + 1s))
@@ -458,6 +463,7 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
     }
   }
   const bool failed = !there || by_board || restarted;
+  if (duration > 0 && !cancelled && !failed) host.emit({{"type", "run.progress"}, {"run", id}, {"fraction", 1.0}});
   host.emit({{"type", "run.finished"}, {"run", id}, {"status", cancelled ? "cancelled" : failed ? "failed" : "done"}});
   if (cancelled) return;
   if (!there) throw BoardRefusal("lost", lost);
