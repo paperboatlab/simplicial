@@ -20,6 +20,8 @@ A key of the keyboard does the same as the mouse when you write its name in `key
 
 You can work it during a run only. The run goes in real time. Before and after a run a `toggle` shows `initial`, and a `momentary` switch is off.
 
+While the flow runs on a board it works the same. A program you upload keeps a `toggle` at `initial` and a `momentary` switch off.
+
 ## Examples
 
 ### Fill a tank by hand
