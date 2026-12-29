@@ -1,5 +1,5 @@
-// The line between the computer and a board. The board's side includes the same file from its library, which its
-// board's package brings (its library's simplicial_protocol.h): a change goes to both, with a new VERSION.
+// The line between the computer and a board. A board's library includes it as "simplicial_protocol.h": every build of a
+// program writes it there, and so does a kept sketch. A change comes with a new VERSION.
 //
 // A frame is COBS(type, payload, CRC-16) and a zero byte. COBS leaves no zero inside a frame, so a reader that
 // missed bytes finds its feet at the next zero. The CRC (CCITT, start 0xFFFF) throws away what noise changed.
