@@ -178,6 +178,10 @@ struct Written final : tk::Code {
   bool integrates() const override { return true; }
   std::string in(std::string_view port) const override { return "in_" + std::string(port); }
   bool wired(std::string_view) const override { return true; }
+  std::string input_out(std::string_view port, bool confirmed) override {
+    said.push_back("input_out " + std::string(port) + (confirmed ? " confirmed" : ""));
+    return "it_" + std::string(port);
+  }
   std::string value(std::string_view param) override {
     said.push_back("value " + std::string(param));
     return "it_" + std::string(param);
@@ -189,10 +193,6 @@ struct Written final : tk::Code {
     said.push_back("variable_out " + std::string(port) + " " + std::string(param));
   }
   std::size_t choice(std::string_view) const override { return 0; }
-  std::string input_out(std::string_view port, bool confirmed) override {
-    said.push_back("input_out " + std::string(port) + (confirmed ? " confirmed" : ""));
-    return "it_" + std::string(port);
-  }
   std::string out(std::string_view port, const std::string& expression) override {
     said.push_back("out " + std::string(port) + " = " + expression);
     return "it_" + std::string(port);
