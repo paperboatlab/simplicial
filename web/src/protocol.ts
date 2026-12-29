@@ -1569,6 +1569,8 @@ export type ClientMsg =
     settings?: RunSettings;
     /** As graph.run.variables. */
     variables?: Variables;
+    /** What the person confirmed each control of the Board is to keep: {block id: number}. A Switch's is 0 or 1, a Choice's the place of its option. One left out keeps where the flow starts it. */
+    controls?: Record<string, number>;
   }
   | {
     type: "target.end";

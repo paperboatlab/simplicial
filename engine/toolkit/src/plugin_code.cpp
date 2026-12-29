@@ -50,6 +50,9 @@ class Noting final : public Code {
   std::string value(std::string_view param) override { return mark('n', note({"value", param})); }
   void value_out(std::string_view port, std::string_view param) override { note({"value_out", port, param}); }
   void variable_out(std::string_view port, std::string_view param) override { note({"variable_out", port, param}); }
+  std::string input_out(std::string_view port, bool confirmed) override {
+    return mark('n', note({"input_out", port, confirmed ? "1" : "0"}));
+  }
   std::size_t choice(std::string_view param) const override {
     const auto def = std::ranges::find(def_.params, param, &ParamDef::id);
     const double at = get_or(params_, std::string(param), -1);
@@ -160,6 +163,7 @@ void write_code(const json& notes, Code& block) {
     if (what == "value") gave = block.value(name(note, 1));
     else if (what == "value_out") block.value_out(name(note, 1), name(note, 2));
     else if (what == "variable_out") block.variable_out(name(note, 1), name(note, 2));
+    else if (what == "input_out") gave = block.input_out(name(note, 1), name(note, 2) == "1");
     else if (what == "out") gave = block.out(name(note, 1), text(note, 2));
     else if (what == "object") gave = block.object(name(note, 1), text(note, 2));
     else if (what == "after") block.after(text(note, 1));

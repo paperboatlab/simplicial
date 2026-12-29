@@ -13,6 +13,7 @@
 
 #include "paperboat/boards/board_build.hpp"
 #include "paperboat/codegen/codegen.hpp"
+#include "paperboat/toolkit/control.hpp"
 #include "paperboat/toolkit/installer.hpp"
 #include "paperboat/toolkit/platform.hpp"
 #include "paperboat/toolkit/self.hpp"
@@ -162,6 +163,19 @@ struct BoardSession::State {
     std::uint32_t warned = 0;
   };
   std::optional<Running> running;
+  // What a person does for the job's run: the keys held, with "<node>=<value>" for a control given a number. Each of
+  // the program's inputs has its own block, which makes of them what the board is to have.
+  struct Input {
+    ProgramInput of;
+    float latest = 0;            // what its block last gave
+    std::vector<float> to_send;  // not yet sent: at most the first and the newest, so that a tap is seen
+    std::optional<float> sent;   // sent, and not yet acknowledged
+    std::chrono::steady_clock::time_point acknowledged{};
+  };
+  toolkit::KeySet keys;
+  std::vector<toolkit::KeySet> before;  // what they were at each change while no run followed yet
+  std::vector<Input> inputs;            // of the run that follows
+  bool run_job = false;                 // the job under way is a run's
   std::vector<std::pair<std::uint8_t, float>> pending;  // values to send
   std::optional<json> latest;  // the flow's variables, when they changed since the job under way was taken
   std::mutex apply_mutex;      // one change of them at a time, so that the newest is the last to be sent
@@ -176,6 +190,8 @@ struct BoardSession::State {
   void follow(const BoardJob& job, const toolkit::Target& target, Program program, const std::string& path,
               std::stop_token stop);
   void send_variables();
+  void take_keys(const toolkit::KeySet& held, double dt);  // the inputs' blocks take them; with `mutex` held
+  void keys_changed();                                     // with `mutex` held
   void phase_is(const char* now) {
     {
       std::lock_guard lock(mutex);
@@ -226,8 +242,11 @@ void BoardSession::State::publish(const std::string& target_id, const std::strin
       message["state"] = phase;
       if (phase == "running" && running) {
         json live = json::array();
-        for (const auto& [node, setting] : running->program.values)
-          if (setting != "name") live.push_back({{"node", node}, {"setting", setting}});  // a variable's is the card's
+        for (std::size_t i = 0; i < running->program.values.size(); ++i) {
+          const auto& [node, setting] = running->program.values[i];
+          // a variable's is the card's, and a control's is worked on the Board
+          if (setting != "name" && !running->program.input(i)) live.push_back({{"node", node}, {"setting", setting}});
+        }
         message["live"] = std::move(live);
       }
       if (phase == "sending" && sent) message["sent"] = std::floor(*sent * 100) / 100;
@@ -274,6 +293,10 @@ void BoardSession::State::work(BoardJob job, std::stop_token stop) {
     phase = "ready";
     running.reset();
     pending.clear();
+    inputs.clear();
+    keys.clear();
+    before.clear();
+    run_job = false;
     stats.reset();
     sent.reset();
     run.clear();
@@ -300,7 +323,9 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
     RunSettings settings = job.settings;
     if (varies(settings.solver)) settings.solver = varies(job.spec->run.solver) ? "rk4" : job.spec->run.solver;
     phase_is("writing");
-    const ProgramBoard board{.target = target, .upload = job.kind == BoardJob::Kind::upload};
+    const ProgramBoard board{.target = target,
+                             .upload = job.kind == BoardJob::Kind::upload,
+                             .confirmed = job.kind == BoardJob::Kind::upload ? job.confirmed : json()};
     program = write_program(*job.spec, job.graph, settings, job.station, job.variables, job.name, &board);
     if (job.kind == BoardJob::Kind::run && host.written) host.written(job.id, results_settings(settings, job.on));
   }
@@ -393,11 +418,19 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   const double dt = job.settings.dt, duration = job.settings.duration;
   const std::vector<std::pair<std::string, std::string>> signals = program.signals;
   host.emit({{"type", "run.started"}, {"run", id}, {"duration", duration}});
+  std::vector<std::pair<std::string, float>> shown;  // the controls' values the board now has
   {
     std::lock_guard lock(mutex);
     run = id;
     phase = "running";
+    for (const ProgramInput& input : program.inputs) {
+      const float start = program.starts.at(input.value);
+      inputs.push_back({.of = input, .latest = start});
+      shown.emplace_back(input.node, start);
+    }
     running = Running{job, target, std::move(program)};
+    for (const toolkit::KeySet& held : before) take_keys(held, dt);  // done while the program was written and sent
+    before.clear();
     stats.reset();
   }
   publish(on, port, nullptr, false);
@@ -426,13 +459,34 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   const auto went = line.now();
   auto told = went;
   bool there = true;
+  // a value of an input stays on the board for a step before the next one goes: a tap is seen
+  const auto a_step =
+      std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(dt + 0.005));
   while (!stop.stop_requested() && !ended && !restarted) {
     std::vector<std::pair<std::uint8_t, float>> send;
     {
       std::lock_guard lock(mutex);
       send.swap(pending);
+      const auto now = line.now();
+      for (State::Input& input : inputs) {
+        const auto index = static_cast<std::uint8_t>(input.of.value);
+        if (input.sent) {
+          if (link.unconfirmed(index)) continue;
+          shown.emplace_back(input.of.node, *input.sent);
+          input.sent.reset();
+          input.acknowledged = now;
+        }
+        if (input.to_send.empty() || now - input.acknowledged < a_step) continue;
+        input.sent = input.to_send.front();
+        input.to_send.erase(input.to_send.begin());
+        send.emplace_back(index, *input.sent);
+      }
     }
     for (const auto& [index, value] : send) link.set(index, value);
+    // said by this computer, which knows it: a control takes none of the board's signals
+    for (const auto& [node, value] : shown)
+      host.emit({{"type", "signal"}, {"node", node}, {"t", reached}, {"v", value}});
+    shown.clear();
     if (!(there = link.poll(50ms))) break;
     // how far a run with a length is, as a run on this computer says it: the page's clock is the length times this
     if (duration > 0 && reached > counted) {
@@ -478,6 +532,27 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
                                                           : "the board stopped by itself");
 }
 
+void BoardSession::State::take_keys(const toolkit::KeySet& held, double dt) {
+  for (Input& input : inputs) {
+    toolkit::Context ctx;
+    ctx.dt = dt;
+    ctx.node = input.of.node;
+    ctx.keys_down = &held;
+    const auto value = static_cast<float>(toolkit::get_or(input.of.block->step(ctx, {}), input.of.port, 0.0));
+    if (value == input.latest) continue;
+    input.latest = value;
+    if (input.to_send.size() < 2) input.to_send.push_back(value);
+    else input.to_send.back() = value;
+  }
+}
+
+void BoardSession::State::keys_changed() {
+  if (running) return take_keys(keys, running->job.settings.dt);
+  // no run follows yet: kept in order, so that a switch flipped twice meanwhile is where it was
+  if (before.size() == 64) before.erase(before.begin());
+  before.push_back(keys);
+}
+
 // What the flow's variables make of the running program, against what the board has. Nothing while no run follows it
 // yet: the run sends it as it starts.
 void BoardSession::State::send_variables() {
@@ -506,9 +581,9 @@ void BoardSession::State::send_variables() {
     host.log("warn", "the board takes this change with the next Run or Upload");
     return;
   }
-  // what the flow says now that it didn't before: what target.set changed stays
+  // what the flow says now that it didn't before: what target.set changed stays, and a control is the person's
   for (std::size_t i = 0; i < next.starts.size(); ++i)
-    if (next.starts[i] != running->program.starts[i])
+    if (next.starts[i] != running->program.starts[i] && !running->program.input(i))
       pending.emplace_back(static_cast<std::uint8_t>(i), next.starts[i]);
   running->program.starts = next.starts;
   const bool other = next.id != running->program.id && next.id != running->warned;
@@ -565,6 +640,7 @@ void BoardSession::start(BoardJob job) {
     s.phase = "ready";
     s.latest.reset();
     s.met = nullptr;
+    s.run_job = job.kind == BoardJob::Kind::run;
   }
   s.worker = std::jthread([&s, job = std::move(job), counted = std::move(counted)](std::stop_token stop) mutable {
     s.work(std::move(job), stop);
@@ -600,9 +676,27 @@ bool BoardSession::set(const std::string& node, const std::string& setting, doub
   if (!s.running || !std::isfinite(value)) return false;
   const auto& values = s.running->program.values;
   const auto at = std::ranges::find(values, std::pair{node, setting});
-  if (at == values.end() || setting == "name") return false;
-  s.pending.emplace_back(static_cast<std::uint8_t>(at - values.begin()), static_cast<float>(value));
+  const auto i = static_cast<std::size_t>(at - values.begin());
+  if (at == values.end() || setting == "name" || s.running->program.input(i)) return false;
+  s.pending.emplace_back(static_cast<std::uint8_t>(i), static_cast<float>(value));
   return true;
+}
+
+void BoardSession::key(const std::string& key, bool down) {
+  State& s = *state_;
+  std::lock_guard lock(s.mutex);
+  if (!s.run_job || key.empty()) return;
+  if (down) s.keys.insert(key);
+  else s.keys.erase(key);
+  s.keys_changed();
+}
+
+void BoardSession::control(const std::string& node, double value) {
+  State& s = *state_;
+  std::lock_guard lock(s.mutex);
+  if (!s.run_job || !std::isfinite(value)) return;
+  toolkit::set_control(s.keys, node, value);
+  s.keys_changed();
 }
 
 void BoardSession::variables(const json& list) {

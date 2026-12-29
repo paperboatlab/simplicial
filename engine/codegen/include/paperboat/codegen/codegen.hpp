@@ -15,6 +15,7 @@
 // stand-in input, to one that stays; of the others, those that lead to a stand-in input are left out.
 
 #include <cstdint>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -26,13 +27,28 @@
 
 namespace paperboat::core {
 
+// What a person changes while the program runs: what a block gives from the app's keys and the Board's controls.
+struct ProgramInput {
+  std::string node, port;  // what it gives
+  std::size_t value = 0;   // its place in VALUES
+  // The block, made as the flow has it and stepped once, with nothing held: what a person does is its to take.
+  std::shared_ptr<toolkit::Block> block;
+};
+
 struct Program {
   std::string sketch;  // setup(), loop() and what they call
   std::vector<std::pair<std::string, std::string>> signals;  // SIGNALS[i]: what this monitor's input shows (node, port)
   // VALUES[i]: this block's number setting (node, setting). A Variable's is (node, "name"): the variable of that name.
   std::vector<std::pair<std::string, std::string>> values;
   std::vector<float> starts;  // VALUES[i] when the program starts
+  std::vector<ProgramInput> inputs;  // those of `values` that a person changes
   std::uint32_t id = 0;  // PROGRAM, which the board says: the same whatever the values are
+
+  bool input(std::size_t value) const {
+    for (const ProgramInput& in : inputs)
+      if (in.value == value) return true;
+    return false;
+  }
 };
 
 // Why a flow is no program. what() names the block when it is about one (`node`).
@@ -46,6 +62,9 @@ struct ProgramError : std::runtime_error {
 struct ProgramBoard {
   const toolkit::Target& target;
   bool upload = false;  // it runs alone: it waits for no computer, and its step may be longer than a run's
+  // An upload's: the value of each of the flow's controls as the person confirmed it, {block: number}. Each is written
+  // as a constant; a control with none, at its start. A name that is no control of the flow is refused.
+  json confirmed = nullptr;
 };
 
 // The program of `graph`, a flow as graph.run takes it, with `station`'s scene and the flow's `variables`, stepped as

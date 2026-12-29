@@ -74,7 +74,7 @@ Default address: `ws://localhost:51301`.
 | `tune.stop` | — (ends the measuring; the PID's gains go on at once) |
 | `target.watch` | `on: string` (a target's id; empty: the page shows no board), `port?: string` |
 | `target.run` | as `graph.run`: `graph`, `flow_file?`, `station?`, `settings?`, `variables?`; `settings.on` says which board |
-| `target.upload` | as `target.run`; the board is then left to run the program by itself |
+| `target.upload` | as `target.run`; the board is then left to run the program by itself. `controls?: {node: number}`: what each control of the Board keeps there, as the person confirmed it; one left out keeps where the flow starts it |
 | `target.end` | `on: string`, `port?: string` (ends the program a board runs by itself) |
 | `target.set` | `node: string`, `setting: string`, `value: number` (one of `target.state.live`, while the board runs) |
 
@@ -356,8 +356,9 @@ The page says which board it shows with `target.watch` and hears how it stands i
 change. `target.run` and `target.upload` go through `writing`, `building` and `sending`; `run.cancel` stops them. While
 sending, `sent` goes from 0 to 1, where the target's file says how to read the sender's progress (`[send_progress]`). A
 run that the station follows is `running`, with `run.started`, `signal` and `run.finished` as any run; an upload ends
-in `ready` with `uploaded`. While a board runs a program, `target.set` changes the numbers `live` lists; any other
-change takes another `target.run`. What can't be done is `refused`: one sentence, the reason as `why`, and the block
+in `ready` with `uploaded`. While a board runs a program, `target.set` changes the numbers `live` lists, and `input`
+works the flow's Switch, Choice, Slider, Knob and keys there as in a run here; any other change takes another
+`target.run`. In a program that is uploaded those controls are constants: what they were when it was sent. What can't be done is `refused`: one sentence, the reason as `why`, and the block
 it is about, when it is one's. A board that starts again in the middle of a run ends the run; it isn't told to go on.
 Where the computer stands in the way, `text` says it and `command` is what clears it where one is needed: `unplugged`
 and `rights` stay in `target.state` while they hold, and go by themselves; `busy` is what the last `target.run` or

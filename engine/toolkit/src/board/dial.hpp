@@ -4,6 +4,7 @@
 // look. The range and the step are held here, whoever sends the value.
 
 #include "board/instruments_shared.hpp"
+#include "paperboat/toolkit/code.hpp"
 #include "paperboat/toolkit/control.hpp"
 
 namespace paperboat::toolkit::board {
@@ -56,6 +57,7 @@ inline Template dial(std::string type, std::string label, std::string descriptio
            .description = std::move(description),
            .view = {.compact = true, .value = "{initial}", .icon = std::move(icon)}};
   t.def.interactive = true;
+  t.code = [](Code& c) { c.input_out("y", /*confirmed=*/true); };
   t.make = [](const Values& p, const Config& config) {
     const double from = get_or(p, "from", 0.0), to = get_or(p, "to", 10.0);
     check_range(from, to);

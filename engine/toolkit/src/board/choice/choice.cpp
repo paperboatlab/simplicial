@@ -6,6 +6,7 @@
 
 #include "common.hpp"
 #include "board/instruments_shared.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 #include <algorithm>
 #include <string>
@@ -81,6 +82,8 @@ void add_choice(Registry& registry) {
     return std::make_unique<Choice>(split_options(it == config.end() ? "Negroni, Spritz" : it->second),
                                     static_cast<int>(get_or(p, "initial", 0.0)));
   };
+  // the chosen option's place; its text is no number, so a program has none
+  t.code = [](Code& c) { c.input_out("y", /*confirmed=*/true); };
   t.def.view = {
       .compact = true,
       .icon = nlohmann::json::parse(

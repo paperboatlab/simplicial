@@ -45,6 +45,8 @@ class BoardSession final : public Boards {
   bool busy() const override;
   std::string run() const override;
   bool set(const std::string& node, const std::string& setting, double value) override;
+  void key(const std::string& key, bool down) override;
+  void control(const std::string& node, double value) override;
   void variables(const json& list) override;
 
  private:

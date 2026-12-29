@@ -114,6 +114,7 @@ struct Parts {
   std::vector<std::pair<std::string, std::string>> settings;  // VALUES[i]: (node, setting)
   std::vector<std::string> value_names;
   std::vector<float> value_starts;           // VALUES[i] when the program starts
+  std::vector<ProgramInput> inputs;          // those of VALUES a person changes
   std::size_t states = 0;                    // how many numbers the program's solver integrates
   std::map<std::size_t, std::string> starts;  // what each of them is at the start, where that isn't zero
   bool reads_seconds = false, reads_time = false, reads_sample = false, again = false;
@@ -270,7 +271,7 @@ class BlockCode final : public toolkit::Code {
   // `integrates`: the program has a solver, so a line may be asked in between two steps.
   // `variables`: the run's, by name.
   BlockCode(const Node& node, const Flow& flow, Names& names, Parts& parts, const json& variables, bool integrates,
-            Place place)
+            Place place, double dt, const ProgramBoard* board)
       : node_(node),
         flow_(flow),
         names_(names),
@@ -278,6 +279,8 @@ class BlockCode final : public toolkit::Code {
         variables_(variables),
         integrates_(integrates),
         place_(std::move(place)),
+        dt_(dt),
+        board_(board),
         first_state_(parts.states) {
     std::tie(params_, config_) = node.entry->settings(node.params, node.text);
     states_ = node.block->states();
@@ -324,6 +327,29 @@ class BlockCode final : public toolkit::Code {
     const double number = found->is_boolean() ? (found->get<bool>() ? 1.0 : 0.0) : found->get<double>();
     given_.emplace(port);
     declare(flow_.names.at({node_.id, std::string(port)}), setting, number, comment());
+  }
+  std::string input_out(std::string_view port, bool confirmed) override {
+    const std::string at(port);
+    given_.emplace(at);
+    const std::string& name = flow_.names.at({node_.id, at});
+    const bool alone = board_ && board_->upload;
+    toolkit::Values with = node_.params;
+    if (alone && confirmed && board_->confirmed.contains(node_.id))
+      with["initial"] = board_->confirmed.at(node_.id).get<double>();  // the block's own rule takes it, as a start
+    std::shared_ptr<toolkit::Block> block = node_.entry->make(with, node_.text);
+    const toolkit::KeySet nothing;
+    toolkit::Context ctx;
+    ctx.dt = dt_;
+    ctx.node = node_.id;
+    ctx.keys_down = &nothing;
+    const double start = toolkit::get_or(block->step(ctx, {}), at, 0.0);
+    if (alone) {
+      parts_.objects.push_back("static const float " + name + " = " + toolkit::literal(start) + ";" + comment());
+      return name;
+    }
+    declare(name, at, start, comment());
+    parts_.inputs.push_back({.node = node_.id, .port = at, .value = parts_.settings.size() - 1, .block = block});
+    return name;
   }
   std::size_t choice(std::string_view param) const override {
     const auto def = std::ranges::find(node_.def.params, param, &toolkit::ParamDef::id);
@@ -425,6 +451,8 @@ class BlockCode final : public toolkit::Code {
   const json& variables_;
   bool integrates_;
   Place place_;
+  double dt_;
+  const ProgramBoard* board_;
   std::set<std::string, std::less<>> given_;
   toolkit::Values params_;
   toolkit::Config config_;
@@ -553,6 +581,19 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   };
   auto run = started(graph);
   if (run->graph().has_steps) throw ProgramError("", "a Step flow can't be a program yet");
+  // an upload is confirmed with the flow's own controls, those a simulation alone reads among them
+  if (board && !board->confirmed.is_null()) {
+    if (!board->confirmed.is_object()) throw ProgramError("", "the confirmed values aren't {block: number}");
+    for (const auto& [id, value] : board->confirmed.items()) {
+      const auto node = run->graph().nodes.find(id);
+      const bool control = node != run->graph().nodes.end() && node->second.def.interactive &&
+                           std::ranges::find(node->second.def.params, "initial", &toolkit::ParamDef::id) !=
+                               node->second.def.params.end();
+      if (!control) throw ProgramError("", "the flow has no control called \"" + id + "\"");
+      if (!value.is_number() || !std::isfinite(value.get<double>()))
+        throw ProgramError(id, id + ": its confirmed value is no number");
+    }
+  }
   // what only a simulation has is taken out, and the rest is made again: in its own order, with its own loops
   const auto board_graph = without_simulation(run->graph(), graph);
   if (board_graph) run = started(*board_graph);
@@ -642,7 +683,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
                       .parts = static_cast<std::size_t>(std::max<int>(settings.solver_options.sub_steps, 1)),
                       .hit = hit};
     try {
-      BlockCode code(*n, flow, names, parts, by_name, integrated > 0, place);
+      BlockCode code(*n, flow, names, parts, by_name, integrated > 0, place, settings.dt, board);
       n->entry->from->code(code);
       for (const auto& port : code.given()) given.insert({n->id, port});
     } catch (const std::exception& err) {
@@ -659,18 +700,21 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
 
   std::vector<std::pair<std::string, std::string>> signals;
   std::string shown;  // SIGNALS' comment
+  const auto show = [&](const std::string& value, const std::string& node, const std::string& port) {
+    const std::string index = toolkit::integer_text(signals.size());
+    parts.after.push_back(std::string(integrated > 0 ? "  if (sample) " : "  ") + "SIGNALS[" + index + "] = " + value +
+                          ";");
+    shown += (shown.empty() ? "" : ", ") + index + ": " + value;
+    signals.emplace_back(node, port);
+    parts.reads_sample = parts.reads_sample || integrated > 0;
+  };
   for (const Node* n : monitors)
-    for (const auto& port : n->def.inputs) {
-      const auto from = flow.source({n->id, port.id});
-      if (!from) continue;
-      const std::string& value = flow.names.at(*from);
-      const std::string index = toolkit::integer_text(signals.size());
-      parts.after.push_back(std::string(integrated > 0 ? "  if (sample) " : "  ") + "SIGNALS[" + index +
-                            "] = " + value + ";");
-      shown += (shown.empty() ? "" : ", ") + index + ": " + value;
-      signals.emplace_back(n->id, port.id);
-      parts.reads_sample = parts.reads_sample || integrated > 0;
-    }
+    for (const auto& port : n->def.inputs)
+      if (const auto from = flow.source({n->id, port.id})) show(flow.names.at(*from), n->id, port.id);
+  // a block that shows what it gives on the Board (a Lamp), as a run samples it; what a person works is known here
+  for (const Node* n : blocks)
+    if (!n->def.instrument.empty() && !n->def.outputs.empty() && !n->def.interactive)
+      show(flow.names.at({n->id, n->def.outputs.front().id}), n->id, "in");
   if (board && signals.size() > board->target.signals)
     throw ProgramError("", "the flow shows " + toolkit::integer_text(signals.size()) + " signals, and the " +
                                board->target.short_name + " sends at most " +
@@ -752,6 +796,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
           .signals = std::move(signals),
           .values = std::move(parts.settings),
           .starts = std::move(parts.value_starts),
+          .inputs = std::move(parts.inputs),
           .id = id};
 }
 

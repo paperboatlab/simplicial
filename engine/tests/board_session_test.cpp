@@ -49,6 +49,18 @@ json flow_of(const json& k = 2.0) {
           {"flow", "signal"}};
 }
 
+// A held Switch, a Slider, a Choice and a key, each into a Scope.
+json worked_flow() {
+  return {
+      {"nodes",
+       {node("go", "switch", {{"mode", "momentary"}}), node("speed", "slider", {{"step", "0.5"}, {"initial", 2}}),
+        node("gear", "choice", {{"options", "slow, normal, fast"}}), node("brake", "key", {{"key", "space"}}),
+        node("seen", "scope", {{"inputs", 4}})}},
+      {"edges",
+       {wire("go.y", "seen.a"), wire("speed.y", "seen.b"), wire("gear.y", "seen.c"), wire("brake.pressed", "seen.d")}},
+      {"flow", "signal"}};
+}
+
 // What the state says when no port is there; a Mac may also ask whether the accessory may connect.
 #ifdef __APPLE__
 const std::string kNoBoard = "No Mk2 is plugged in; check the cable, many only charge, and press Allow if the Mac asks";
@@ -389,6 +401,92 @@ TEST_CASE("A variable changed while the program is built reaches the board as th
   }
   rig.session->stop();
   CHECK(rig.console.empty());
+}
+
+TEST_CASE("The Board's controls and a flow's keys work it while it runs on a board") {
+  Rig rig;
+  core::BoardJob job = rig.job(core::BoardJob::Kind::run, worked_flow());
+  job.settings.duration = 0;  // until it is stopped
+  rig.heard = [&](const json& m) {  // done while the program is built: taken as the run starts
+    if (m["type"] == "target.state" && m["state"] == "building") rig.session->control("speed", 7.3);
+  };
+  rig.session->start(job);
+  // what the board was given of the value that is this block's, in the order it got it
+  const auto given = [&](const std::string& node) {
+    const std::string sketch = rig.board->program_text();
+    const auto from = sketch.find("VALUES[] = {");
+    REQUIRE(from != std::string::npos);
+    const std::string list = sketch.substr(from + 12, sketch.find('}', from) - from - 12);
+    const auto at = list.find("&" + node);
+    REQUIRE(at != std::string::npos);
+    const auto index = static_cast<int>(std::count(list.begin(), list.begin() + static_cast<std::ptrdiff_t>(at), ','));
+    std::vector<float> out;
+    std::lock_guard lock(rig.board->mutex);
+    for (const auto& [i, v] : rig.board->sets)
+      if (i == index) out.push_back(v);
+    return out;
+  };
+  // and what the page was told it has
+  const auto shown = [&](const std::string& node) {
+    std::vector<double> out;
+    for (const json& m : rig.all("signal"))
+      if (m["node"] == node) out.push_back(m["v"]);
+    return out;
+  };
+  const auto sets = [&] {
+    std::lock_guard lock(rig.board->mutex);
+    return rig.board->sets.size();
+  };
+  using Values = std::vector<float>;
+  REQUIRE(rig.until([&] { return sets() == 1; }));
+  CHECK(given("speed") == Values{7.5f});  // held to the slider's step
+  CHECK(rig.until([&] { return shown("speed") == std::vector<double>{2.0, 7.5}; }));
+  CHECK(shown("gear") == std::vector<double>{0.0});
+
+  // a tap shorter than the line's answer: the board gets both
+  rig.session->key("go", true);
+  rig.session->key("go", false);
+  REQUIRE(rig.until([&] { return given("go").size() == 2; }));
+  CHECK(given("go") == Values{1.0f, 0.0f});
+  rig.session->key("gear:2", true);
+  rig.session->key("gear:2", false);
+  REQUIRE(rig.until([&] { return !given("gear").empty(); }));
+  CHECK(given("gear") == Values{2.0f});
+  rig.session->key("Space", true);
+  REQUIRE(rig.until([&] { return !given("brake").empty(); }));
+  rig.session->key("Space", false);
+  REQUIRE(rig.until([&] { return given("brake").size() == 2; }));
+  CHECK(given("brake") == Values{1.0f, 0.0f});
+  // moved on and on: the board ends where the slider does, without a line for each place on the way
+  for (const double v : {1.0, 3.0, 4.0, 6.0, 8.0, 99.0}) rig.session->control("speed", v);
+  REQUIRE(rig.until([&] { return given("speed").back() == 10.0f; }));
+  CHECK(given("speed").size() <= 4);  // after the 7.5: the one under way, the first behind it and the newest
+  CHECK_FALSE(rig.session->set("speed", "y", 1.0));  // worked on the Board, not one of target.set's
+  const std::vector<json> states = rig.all("target.state");
+  const auto running = std::ranges::find_if(states, [](const json& m) { return m["state"] == "running"; });
+  REQUIRE(running != states.end());
+  CHECK((*running)["live"] == json::array());
+
+  REQUIRE(rig.session->cancel());
+  CHECK_FALSE(rig.done().contains("refused"));
+  const std::size_t all = sets();
+  rig.session->control("speed", 1);  // no run: nothing to work
+  rig.session->key("go", true);
+  CHECK(sets() == all);
+  CHECK(rig.console.empty());
+}
+
+TEST_CASE("An upload keeps each control at what was confirmed, and refuses one the flow hasn't") {
+  Rig rig;
+  core::BoardJob job = rig.job(core::BoardJob::Kind::upload, worked_flow());
+  job.confirmed = {{"speed", 7.3}, {"gear", 2}};
+  rig.session->start(job);
+  CHECK_FALSE(rig.done().contains("refused"));
+  CHECK_THAT(rig.board->program_text(), Catch::Matchers::ContainsSubstring("static const float speed = 7.5f;"));
+  CHECK_THAT(rig.board->program_text(), Catch::Matchers::ContainsSubstring("static const float gear = 2.0f;"));
+  job.confirmed = {{"pump", 1}};
+  rig.session->start(job);
+  CHECK(rig.done()["refused"] == json({{"why", "flow"}, {"text", "the flow has no control called \"pump\""}}));
 }
 
 TEST_CASE("Each board job is counted from its start until it is over, and one that takes another's place overlaps it") {

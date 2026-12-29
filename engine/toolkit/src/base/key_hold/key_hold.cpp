@@ -6,6 +6,7 @@
 #include "common.hpp"
 #include "base/key_shared.hpp"
 #include "key_name.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 namespace paperboat::toolkit::base {
 namespace {
@@ -49,6 +50,13 @@ void add_key_hold(Registry& registry) {
   };
   hold.def.cacheable = false;  // reads the keys held in the UI: never reused from an earlier run
   hold.def.interactive = true;
+  hold.code = [](Code& c) {
+    const std::string held = c.input_out("held", /*confirmed=*/false);
+    const std::string kept = c.object("float", "0.0f");
+    const std::string count = "(" + kept + " = " + held + " > 0.5f ? " + kept + " + DT : 0.0f)";
+    const std::string when = c.sampling();  // once a step, not again where the solver asks in between
+    c.out("duration", when.empty() ? count : "(" + when + " ? " + count + " : " + kept + ")");
+  };
   registry.add(std::move(hold));
 }
 

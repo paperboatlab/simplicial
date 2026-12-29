@@ -1401,6 +1401,7 @@ void Session::State::Messages::target_job(const json& msg) {
     }
     job.variables = s.with_live(job.variables);
     job.spec = s.page->station();
+    if (job.kind == BoardJob::Kind::upload) job.confirmed = msg.value("controls", json());
     // from the flow's own path alone: what a flow file says of folders is nobody's to write beside
     const std::filesystem::path file = msg.value("flow_file", s.page->initial_flow.string());
     job.name = file.stem().string();
@@ -1440,6 +1441,11 @@ void Session::State::Messages::input(const json& msg) {
   // a control's, which is set to a number instead of going down and up
   std::optional<double> value;
   if (const auto it = msg.find("value"); it != msg.end() && it->is_number()) value = it->get<double>();
+  // a run on a board takes it too; on a shared station there is no board, so a guest reaches none
+  if (s.board && !key.empty()) {
+    if (value) s.board->control(key, *value);
+    else s.board->key(key, down);
+  }
   if (const std::string named = msg.value("run", ""); !named.empty() && named != s.run_id) {
     if (s.member.runs)
       s.member.runs->control(named, s.member.connection, [&](const auto& run_of) {
