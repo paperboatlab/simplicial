@@ -814,7 +814,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the Variables card waits for your run (a tunable one's value still changes), and takes nothing in an example
   const varsLocked = starting || !!onBoard || WITHOUT || example;
   const varsReadOnly = example ? READ_ONLY : out || liveFlow?.lock || undefined;
-  useCanvasSync(state, nodes, edges, setNodes, setEdges, fitFlow, !!liveFlow);
+  const caughtUp = useCanvasSync(state, nodes, edges, setNodes, setEdges, fitFlow, !!liveFlow);
   // an edit of yours while another person's run goes is for the next one: said once for each run
   const theirs = running && someoneElses(going, state.person) ? going! : undefined;
   const takes = useMemo(
@@ -849,6 +849,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     state.engine,
     rootOf(file) ?? (wsKnown ? (rootOf(ws) ?? null) : undefined),
     !!state.starter.graph,
+    caughtUp,
     () => flowFile({ name: state.engine }),
     [nodes, edges, state.loaded, state.engine, changes, kept, saved, runSettings],
     file?.path ?? "Untitled",
