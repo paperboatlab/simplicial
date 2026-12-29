@@ -468,6 +468,36 @@ TEST_CASE("a secret that a variable holds stays out of the block that reads it")
   fs::remove_all(root);
 }
 
+TEST_CASE("a results file names its sources from the hub of the folder it is saved to (#1014)") {
+  const fs::path root = fresh_dir("paperboat_results_source_hub");
+  const fs::path hub = root / "hub", flow = hub / "flows" / "swing.psf", station_dir = hub / "stations" / "rig";
+  write(hub / ".paperboat" / "hub.toml", "");
+  write(root / "other" / ".paperboat" / "hub.toml", "");
+  write(station_dir / "descriptor.toml", "name = \"rig\"\n");
+  const json graph = json::parse(rig::catalog().graph);
+  write(flow, json{{"paperboat", 1}, {"graph", graph}}.dump(2) + "\n");
+  // what the results file at `target` names the flow, and whether it names the station as `station`
+  const auto named = [&](const fs::path& target, const std::string& station) {
+    const Ran ran = run_into(root / "spool", graph, station_dir, flow, target);
+    REQUIRE(ran.status == "done");
+    const auto r = pbr::Results::open(target);
+    bool found = false;
+    for (const auto& s : r.manifest().at("source").items())
+      found = found || s.string_or("path") == station + "/descriptor.toml";
+    CHECK(found);
+    REQUIRE(r.primary_source() != nullptr);
+    return r.primary_source()->string_or("path");
+  };
+  CHECK(named(hub / "runs" / "swing.pbr", "stations/rig") == "flows/swing.psf");
+  CHECK(named(hub / "swing.pbr", "stations/rig") == "flows/swing.psf");
+  // outside every hub: from the folder the file is in, and by their names what isn't under it
+  CHECK(named(root / "swing.pbr", "hub/stations/rig") == "hub/flows/swing.psf");
+  CHECK(named(root / "elsewhere" / "swing.pbr", "rig") == "swing.psf");
+  // in another hub than the flow's
+  CHECK(named(root / "other" / "runs" / "swing.pbr", "rig") == "swing.psf");
+  fs::remove_all(root);
+}
+
 TEST_CASE("parameters.csv records the value a variable or a formula gave, not the reference") {
   const fs::path spool = fresh_dir("paperboat_results_references");
   json graph = json::parse(rig::catalog().graph);

@@ -74,6 +74,17 @@ test("free ids count up from 1", () => {
   assert.equal(freeId("sum", nodes), "sum-1");
 });
 
+// Over plain http at an address that isn't this computer's, a browser has no crypto.randomUUID.
+test("a new block in a live graph gets an id on a page with no crypto.randomUUID", (t) => {
+  const was = Object.getOwnPropertyDescriptor(crypto, "randomUUID");
+  Object.defineProperty(crypto, "randomUUID", { value: undefined, configurable: true });
+  t.after(() => {
+    delete (crypto as { randomUUID?: unknown }).randomUUID;
+    if (was) Object.defineProperty(crypto, "randomUUID", was);
+  });
+  assert.match(freeId("gain", [], true), /^gain-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+});
+
 test("step wires carry their type; ids name both ends", () => {
   const w = makeWire({ source: "a", sourceHandle: "next", target: "b", targetHandle: "go" }, "step");
   assert.equal(w.id, "a.next-b.go");
