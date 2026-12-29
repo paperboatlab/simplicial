@@ -13,6 +13,7 @@ import {
 } from "@paperboatlab/ui/files";
 import { baseName, tilde, type Workspace } from "@paperboatlab/ui/workspace";
 import { useEffect, useReducer, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { HELP } from "./docs.ts";
 import { rootOf, trashIn, type TrashList } from "./hubs.ts";
 import type { MessageId, Values } from "./messages.ts";
@@ -89,8 +90,13 @@ export function useFileTrash({
   };
   const trashed = (path: string) => {
     gone((p) => inPath(p, path));
-    const { path: open, dirty, close } = now.current;
-    if (!open || !inPath(open, path) || dirty()) return; // what was changed since that save stays open
+    const { path: open } = now.current;
+    if (!open || !inPath(open, path)) return;
+    // Typed while the trash was on its way and not entered yet: entered now, as its field is left, and so a change too.
+    const at = document.activeElement as HTMLInputElement | null;
+    if (typeof at?.selectionStart === "number") flushSync(() => at.blur());
+    const { dirty, close } = now.current;
+    if (dirty()) return; // what was changed since that save stays open
     closed.current = open;
     close();
   };
