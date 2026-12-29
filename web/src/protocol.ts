@@ -58,8 +58,6 @@ export type ParamDef = {
   type: "enum";
   default: string;
   options: string[];
-  /** Its choices are pins of a board: the list of TargetDef.pins that holds them. Absent: no pin. */
-  pins?: "analog" | "digital" | "pwm" | "interrupt";
 };
 
 /** ink = --text, muted = --line-strong, signal = --signal (live state only). */

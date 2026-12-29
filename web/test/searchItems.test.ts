@@ -26,10 +26,22 @@ const cmd = (id: string, more: Partial<Command> = {}): Command => ({
 });
 
 test("the blocks one can add: no station object's, sorted by toolkit", () => {
-  const list = addableBlocks([def("b", "zeta"), def("cart", "domain", { linked: true }), def("a", "alpha")]);
+  const list = addableBlocks([def("b", "zeta"), def("cart", "domain", { linked: true }), def("a", "alpha")], false);
   assert.deepEqual(
     list.map((b) => b.type),
     ["a", "b"],
+  );
+});
+
+test("a board's pin blocks can be added only with a board's package installed", () => {
+  const all = [def("pwm_out", "pins"), def("gain", "math")];
+  assert.deepEqual(
+    addableBlocks(all, false).map((b) => b.type),
+    ["gain"],
+  );
+  assert.deepEqual(
+    addableBlocks(all, true).map((b) => b.type),
+    ["gain", "pwm_out"],
   );
 });
 

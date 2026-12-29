@@ -36,7 +36,7 @@ import {
   Tune,
   Vars,
 } from "./flowContexts.ts";
-import { pinNote } from "./pins.ts";
+import { isPinParam, pinNote, pinOptions } from "./pins.ts";
 import { makeRoom, type Rect } from "./flowLayout.ts";
 import { hasStepPorts, inForm, type BlockNode, type Wire } from "./flowModel.ts";
 import { isNote, Note } from "./Note.tsx";
@@ -188,17 +188,20 @@ function BlockFace({ id, data, selected, parentId, latest }: NodeProps<BlockNode
     const ragged = p.type === "matrix" ? raggedRow(params[p.id]) : "";
     // a number the program on a board can take as it runs: one of its own, which a variable's isn't
     const toBoard = typeof params[p.id] === "object" ? undefined : boardLive(id, p.id);
+    // a setting that names a board's pin is a list of them
+    const pin = isPinParam(p) ? p : undefined;
+    const set = String(params[p.id] ?? p.default);
     return (
       <Fragment key={p.id}>
         <ParamRow
           // a text that decides the block's ports is taken when it is finished: each key on the way could take a port
           // away, and its wire with it
           waits={p.type === "text" && portTexts.includes(p.id)}
-          def={p}
-          {...(p.type === "enum" && p.pins
+          def={pin ? { ...pin, type: "enum", options: pinOptions(pin.pins, set, pins.board) } : p}
+          {...(pin
             ? {
-                choice: (pin: string) =>
-                  pinNote(pin, { block: id, setting: p.id, list: p.pins! }, pins.held, pins.types, pins.board),
+                choice: (option: string) =>
+                  pinNote(option, { block: id, setting: p.id, list: pin.pins }, pins.held, pins.types, pins.board),
               }
             : {})}
           label={kind ? "type" : undefined}

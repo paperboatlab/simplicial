@@ -168,7 +168,7 @@ import { SETTING_PAGES, SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
 import { ENGINE } from "./runSettings.ts";
-import { targetOf } from "./target.ts";
+import { pinBoardOf, targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
 import { overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
 import type { TargetControls } from "./TargetWell.tsx";
@@ -2237,7 +2237,8 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   useRunKeys(hears, send);
 
   // Ctrl K: the registry's commands, the catalog's blocks and the variables; quick add: the blocks alone, by toolkit
-  const blocks = useMemo(() => addableBlocks(state.blocks), [state.blocks]);
+  const hasBoards = state.targets.length > 0;
+  const blocks = useMemo(() => addableBlocks(state.blocks, hasBoards), [state.blocks, hasBoards]);
   // F1 in quick add: the chosen block's page
   const pageOf = useMemo(() => blockPages(state.toolkits), [state.toolkits]);
   const [chosenPage, setChosenPage] = useState<string>();
@@ -2697,6 +2698,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           }
                           locked={lock}
                           board={targetOf(state.targets, runSettings.on)}
+                          pinBoard={pinBoardOf(state.targets, runSettings.on)}
                           onLibrary={() => open("library")}
                           body={flowBody}
                           mouse={mouse}

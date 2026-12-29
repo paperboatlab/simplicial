@@ -11,7 +11,7 @@ const PWM: BlockDef = {
   kind: "function",
   inputs: [],
   outputs: [],
-  params: [{ id: "pin", type: "enum", default: "9", options: ["3", "9"], pins: "pwm" }],
+  params: [{ id: "pin", type: "text", default: "9", pins: "pwm" }],
 };
 const BOARD = { id: "kit/board", short: "Board", flash: 100, ram: 20 } as TargetDef;
 const nodes = fromGraph({ nodes: [{ id: "p", type: "pwm" }], edges: [] }, [PWM]).nodes;
