@@ -2,18 +2,11 @@
 // file…, Save as…), Open's asks (Open from where, a typed folder or file, Copy to), Make a package and
 // the folder it asks for, and the offer of an example of a package you don't have. Each does what the page's workflow
 // says (App.tsx), handed in.
-import {
-  ExampleOffer,
-  HelpScope,
-  hubsWindow,
-  type ExampleOfferAdapter,
-  type OfferedExample,
-  type useToasts,
-} from "@paperboatlab/ui";
+import { HelpScope, hubsWindow, type useToasts } from "@paperboatlab/ui";
 import type { FileEntry } from "@paperboatlab/ui/files";
 import { OpenFile, SaveFile, type Hub } from "@paperboatlab/ui/hub";
 import { AskOpen, shell, TypedPath, type Workspace } from "@paperboatlab/ui/workspace";
-import { useRef, type RefObject } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import { HELP } from "./docs.ts";
 import { listHub, rootOf, type HubEntry, type OpenedFile, type Root } from "./hubs.ts";
 import { MakePackage } from "./MakePackage.tsx";
@@ -68,9 +61,8 @@ export function WorkflowDialogs(p: {
   workInFolder: (path: string) => void;
   apps: Record<string, string>;
   notes: ReturnType<typeof useToasts>;
-  offer: OfferedExample | null;
-  exampleOfferAdapter: (o: OfferedExample) => ExampleOfferAdapter;
-  closeOffer: () => void;
+  /** The offer to install an example's package (the kit's useExampleOffer). */
+  offer: ReactNode;
   copyTo: (to: string) => void;
   openPath: (path: string) => void;
 }) {
@@ -206,20 +198,7 @@ export function WorkflowDialogs(p: {
           />
         </HelpScope>
       )}
-      {offer && (
-        <HelpScope id={HELP["example-offer"]}>
-          <ExampleOffer
-            key={offer.key}
-            name={offer.name}
-            pkg={offer.pkg}
-            version={offer.version}
-            index={offer.index}
-            adds={offer.adds}
-            adapter={p.exampleOfferAdapter(offer)}
-            onClose={p.closeOffer}
-          />
-        </HelpScope>
-      )}
+      {offer && <HelpScope id={HELP["example-offer"]}>{offer}</HelpScope>}
       {ask === "copy-to" && (
         <HelpScope id={HELP["copy-example"]}>
           <TypedPath

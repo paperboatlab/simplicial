@@ -61,27 +61,27 @@ test("the picture is the board's drawing, with each block's name at its pin", {
   timeout: 120_000,
 }, async (t) => {
   const { a, board, tile, errors } = await opened(t, seed.run, drawn);
-  const drawing = tile.locator("svg.board-drawing");
+  const drawing = tile.locator("svg.pb-pinout");
   assert.equal(await drawing.getAttribute("aria-label"), "Example Board. Pin 3: PWM output. Pin A0: Analog input");
-  assert.deepEqual(await drawing.locator(".use text").allTextContents(), ["PWM output", "Analog input"]);
+  assert.deepEqual(await drawing.locator(".pb-pinout-name text").allTextContents(), ["PWM output", "Analog input"]);
   // a PWM pin is marked so; what the file says the board prints at a pad is written in place of the name
-  assert.deepEqual(await drawing.locator(".pin text").allTextContents(), ["2", "~D3", "A0", "A1", "GND"]);
-  assert.equal(await drawing.locator(".pin.used").count(), 2);
-  await drawing.locator(".led.on").waitFor();
+  assert.deepEqual(await drawing.locator(".pb-pinout-pin text").allTextContents(), ["2", "~D3", "A0", "A1", "GND"]);
+  assert.equal(await drawing.locator(".pb-pinout-pin.used").count(), 2);
+  await drawing.locator(".pb-pinout-led.lit").waitFor();
   await tile.getByText("Example", { exact: true }).waitFor();
   assert.equal(await tile.locator(".board-full dd").nth(0).textContent(), "of 32 KB");
 
   board.now({ plugged: false, size: { flash: 4700, ram: 410 }, step_us: 900 });
   await tile.getByText("Example · not plugged in").waitFor();
-  assert.equal(await drawing.locator(".led.on").count(), 0);
+  assert.equal(await drawing.locator(".pb-pinout-led.lit").count(), 0);
   assert.equal(await tile.locator(".board-full dd").nth(0).textContent(), "4.6 of 32 KB");
 
   // a name picks its block, and the picked block's name is marked
-  assert.equal(await drawing.locator(".use.picked").count(), 0);
+  assert.equal(await drawing.locator(".pb-pinout-name.picked").count(), 0);
   await drawing.getByRole("button", { name: "PWM output" }).click();
   await a.locator('.react-flow__node[data-id="out"].selected').waitFor();
-  await drawing.locator(".use.picked", { hasText: "PWM output" }).waitFor();
-  assert.equal(await drawing.locator(".use.picked").count(), 1);
+  await drawing.locator(".pb-pinout-name.picked", { hasText: "PWM output" }).waitFor();
+  assert.equal(await drawing.locator(".pb-pinout-name.picked").count(), 1);
   assert.deepEqual(errors, []);
 });
 
@@ -120,7 +120,7 @@ test("the block comes 3 cells wide and 4 high, and names that don't fit level ov
     }),
     ["3", "4"],
   );
-  const names = tile.locator("svg.board-drawing .use");
+  const names = tile.locator("svg.pb-pinout .pb-pinout-name");
   assert.deepEqual(await names.locator("text").allTextContents(), ["Digital output", "Digital output"]);
   for (const text of await names.locator("text").all())
     assert.match((await text.getAttribute("transform"))!, /rotate\(-90\)/);
