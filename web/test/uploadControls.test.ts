@@ -57,7 +57,10 @@ test("during a run a control's line is at what it stands at now", () => {
 
 test("a start the page can't read is left to the flow; a block commented out has no line", () => {
   const off = at(flip, "off");
-  const nodes = [at(slider, "speed", { initial: { expr: "2 * pi" } }), { ...off, data: { ...off.data, commented: true } }];
+  const nodes = [
+    at(slider, "speed", { initial: { expr: "2 * pi" } }),
+    { ...off, data: { ...off.data, commented: true } },
+  ];
   const lines = controlsOf(nodes, undefined, flow);
   assert.equal(lines.length, 1);
   assert.equal(lines[0].value, undefined);

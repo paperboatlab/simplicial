@@ -79,6 +79,11 @@
       "title": "Toolkits"
     },
     {
+      "id": "simplicial.dialog.upload",
+      "kind": "dialog",
+      "title": "Upload to a board"
+    },
+    {
       "id": "simplicial.dialog.run-settings",
       "kind": "dialog",
       "title": "Run settings"
