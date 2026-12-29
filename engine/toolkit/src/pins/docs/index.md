@@ -10,7 +10,7 @@ Each of them has a **stand-in**, a port named `sim`, so that a flow runs in a si
 
 ### Inputs
 
-- `analog_in`, `digital_in`, `encoder`, `distance`
+- `analog_in`, `digital_in`, `encoder`, `distance_sensor`
 
 ### Outputs
 

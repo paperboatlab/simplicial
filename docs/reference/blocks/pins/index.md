@@ -14,7 +14,7 @@ Each of them has a **stand-in**, a port named `sim`, so that a flow runs in a si
 [[reference/blocks/pins/analog_in]]
 [[reference/blocks/pins/digital_in]]
 [[reference/blocks/pins/encoder]]
-[[reference/blocks/pins/distance]]
+[[reference/blocks/pins/distance_sensor]]
 ```
 
 |  | Block | What it does |
@@ -22,7 +22,7 @@ Each of them has a **stand-in**, a port named `sim`, so that a flow runs in a si
 | ![Analog input](analog_in-light.svg) | [[reference/blocks/pins/analog_in\|Analog input]] | Read a voltage on a pin of the board. |
 | ![Digital input](digital_in-light.svg) | [[reference/blocks/pins/digital_in\|Digital input]] | Read a button or a switch. |
 | ![Encoder](encoder-light.svg) | [[reference/blocks/pins/encoder\|Encoder]] | Read the angle and the speed of a shaft. |
-| ![Distance sensor](distance-light.svg) | [[reference/blocks/pins/distance\|Distance sensor]] | Measure a distance with an ultrasonic sensor. |
+| ![Distance sensor](distance_sensor-light.svg) | [[reference/blocks/pins/distance_sensor\|Distance sensor]] | Measure a distance with an ultrasonic sensor. |
 
 ### Outputs
 
