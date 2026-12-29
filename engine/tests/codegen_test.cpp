@@ -451,7 +451,7 @@ json alone(const core::Node& it, const std::string& type, const json& params, bo
   json graph = flow({node("jump", "step", {{"at", 0.5}, {"value", -0.7}}), node("go", "step", {{"at", 0.2}}),
                      node("rise", "transfer_fn", {{"num", "1.5"}, {"den", "0.3 1"}}),
                      node("flat", "constant", {{"value", 0.4}}), node("it", type, params)},
-                    {wire("go.y", "rise.u")});
+                    json::array({wire("go.y", "rise.u")}));
   const std::vector<std::string> feeds = {"rise.y", "jump.y", "flat.y"};
   for (std::size_t i = 0; i < it.def.inputs.size(); ++i)
     if (wired || !takes_over(it, it.def.inputs[i]))
@@ -487,7 +487,8 @@ std::set<std::string> each_block(F&& tried) {
       json params = kNeeded.contains(type) ? kNeeded.at(type) : json::object();
       params.update(variant);
       core::StationObjects objects;
-      const auto ports = core::prepare_graph(flow({node("it", type, params)}, json::array()), catalog(), objects);
+      const auto ports =
+          core::prepare_graph(flow(json::array({node("it", type, params)}), json::array()), catalog(), objects);
       const auto& it = ports.nodes.at("it");
       for (const bool wired : {true, false}) {
         if (!wired &&
@@ -673,7 +674,7 @@ TEST_CASE("A block's code gives the same program through a plugin's line") {
 TEST_CASE("No block is given a name that its board's file keeps for the board's C++") {
   const auto spec = station();
   const json graph = flow({node("millis", "constant", {{"value", 1.0}}), node("seen", "scope", {{"inputs", 1}})},
-                          {wire("millis.y", "seen.a")});
+                          json::array({wire("millis.y", "seen.a")}));
   tk::Target target = a_board(2);
   const core::ProgramBoard board{.target = target};
   const auto written = [&] { return core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &board).sketch; };
@@ -800,7 +801,8 @@ TEST_CASE("A Variable's value is one of the program, which a computer changes by
   same(simulate(graph, spec.run, program, changed), build_and_run(program, 200, "0 0.8"), program, spec.run.dt);
 
   const auto refused = [&](const std::string& name, const std::string& why) {
-    CHECK(refusal(flow({node("speed", "variable", {{"name", name}})}, {}), nullptr, kVariables) == "speed: " + why);
+    CHECK(refusal(flow(json::array({node("speed", "variable", {{"name", name}})}), {}), nullptr, kVariables) ==
+          "speed: " + why);
   };
   refused("", "pick a variable: its name is empty");
   refused("nowhere", "no variable called \"nowhere\"");
@@ -840,13 +842,13 @@ TEST_CASE("A station's own wave is read past its jump, or refused when it also m
   auto spec = station();
   spec.catalog = &own;
   json graph = flow({node("on", "after", {{"at", 0.5}}), node("tank", "transfer_fn", {{"den", "0.1 1"}})},
-                    {wire("on.y", "tank.u")});
+                    json::array({wire("on.y", "tank.u")}));
   watch(graph, {"on.y", "tank.y"});
   const auto program = core::write_program(spec, graph, spec.run);
   same(simulate(graph, spec.run, program, nullptr, false, &own), build_and_run(program, 200), program, spec.run.dt);
 
   try {
-    core::write_program(spec, flow({node("up", "rises")}, {}), spec.run);
+    core::write_program(spec, flow(json::array({node("up", "rises")}), {}), spec.run);
     FAIL("written");
   } catch (const core::ProgramError& err) {
     CHECK(std::string(err.what()) == "up: jumps and moves between its jumps, which a program can't yet");
@@ -887,7 +889,7 @@ TEST_CASE("An Integrator is held within its limits and put back by its reset, as
 // Its first input isn't 0: it starts at rest there, without a spike.
 TEST_CASE("A Derivative starts from its first input") {
   json graph = flow({node("wave", "sine", {{"offset", 2}}), node("rate", "derivative", {{"tau", 0.1}})},
-                    {wire("wave.y", "rate.u")});
+                    json::array({wire("wave.y", "rate.u")}));
   watch(graph, {"rate.y"});
   CHECK(compare(graph).sketch.find("static simplicial::FromInput rate_state(false);") != std::string::npos);
 }
@@ -1026,7 +1028,8 @@ TEST_CASE("Discrete blocks inside a loop move once a step") {
 
 TEST_CASE("A Transfer function in z keeps a float an order, and none for coefficients of 0") {
   const auto written = [](const json& params) {
-    json graph = flow({node("go", "step"), node("model", "transfer_fn", params)}, {wire("go.y", "model.u")});
+    json graph =
+        flow({node("go", "step"), node("model", "transfer_fn", params)}, json::array({wire("go.y", "model.u")}));
     watch(graph, {"model.y"});
     auto spec = station();
     return core::write_program(spec, graph, spec.run).sketch;
@@ -1058,7 +1061,7 @@ TEST_CASE("A State space in z moves its states in place, keeping aside only what
   const auto written = [](const std::string& A) {
     json graph = flow(
         {node("go", "step"), node("model", "state_space", {{"domain", "z"}, {"A", A}, {"B", "0; 1"}, {"C", "1 0"}})},
-        {wire("go.y", "model.u")});
+        json::array({wire("go.y", "model.u")}));
     watch(graph, {"model.y"});
     auto spec = station();
     return core::write_program(spec, graph, spec.run).sketch;
@@ -1082,11 +1085,11 @@ TEST_CASE("What the continuous and discrete blocks can't have in a program is re
   // the states are a list, which a program doesn't give, however many there are
   CHECK(behind_x(node("lag", "transfer_fn"), "lag.u") == "lag: takes a vector, which a program can't yet");
   CHECK(behind_x(node("twice", "gain"), "twice.u") == "twice: takes a vector, which a program can't yet");
-  CHECK(refusal(flow({model, node("see", "scope", {{"inputs", 1}})}, {wire("model.x", "see.a")})) ==
+  CHECK(refusal(flow({model, node("see", "scope", {{"inputs", 1}})}, json::array({wire("model.x", "see.a")}))) ==
         "see: reads model's x, which a program can't yet");
-  CHECK(refusal(flow({node("model", "state_space", {{"B", "1 1"}, {"D", "0 0"}})}, {})) ==
+  CHECK(refusal(flow(json::array({node("model", "state_space", {{"B", "1 1"}, {"D", "0 0"}})}), {})) ==
         "model: takes more than one input or gives more than one output, which a program can't yet");
-  CHECK(refusal(flow({node("model", "state_space", {{"C", "1; 2"}})}, {})) ==
+  CHECK(refusal(flow(json::array({node("model", "state_space", {{"C", "1; 2"}})}), {})) ==
         "model: takes more than one input or gives more than one output, which a program can't yet");
 }
 
@@ -1095,7 +1098,7 @@ TEST_CASE("What the continuous and discrete blocks can't have in a program is re
 TEST_CASE("A sample time that is no whole number of steps is refused, with the step that would do") {
   const json go = node("go", "step");
   const auto held = [&](const json& params, const json& settings = nullptr) {
-    return refusal(flow({go, node("hold", "zoh", params)}, {wire("go.y", "hold.u")}), settings);
+    return refusal(flow({go, node("hold", "zoh", params)}, json::array({wire("go.y", "hold.u")})), settings);
   };
   CHECK(held(json::object()) == "");  // 0.1 s at a step of 0.01 s
   CHECK(held({{"sample_time", 0.025}}) ==
@@ -1106,7 +1109,7 @@ TEST_CASE("A sample time that is no whole number of steps is refused, with the s
         "hold: has a sample time of 0.002 s, which is no whole number of 0.01 s steps: a step of 0.002 s would do");
   // a Transfer function's in z too, which a run takes at any time
   CHECK(refusal(flow({go, node("model", "transfer_fn", {{"domain", "z"}, {"sample_time", 0.025}})},
-                     {wire("go.y", "model.u")})) ==
+                     json::array({wire("go.y", "model.u")}))) ==
         "model: has a sample time of 0.025 s, which is no whole number of 0.01 s steps: a step of 0.0125 s would do");
   // 0.1 / 3 would be nearer, but nobody can type it
   CHECK(held(json::object(), {{"dt", 0.03}}) ==
@@ -1121,8 +1124,9 @@ TEST_CASE("A sample time that is no whole number of steps is refused, with the s
   const tk::Target uno = a_board(2);
   const core::ProgramBoard board{.target = uno};
   try {
-    core::write_program(spec, flow({go, node("hold", "zoh", {{"sample_time", 0.025}})}, {wire("go.y", "hold.u")}),
-                        spec.run, nullptr, nullptr, {}, &board);
+    core::write_program(
+        spec, flow({go, node("hold", "zoh", {{"sample_time", 0.025}})}, json::array({wire("go.y", "hold.u")})),
+        spec.run, nullptr, nullptr, {}, &board);
     FAIL("12.5 ms was taken");
   } catch (const core::ProgramError& err) {
     CHECK(std::string(err.what()).ends_with("0.01 s steps: a step of 0.005 s would do"));
@@ -1206,7 +1210,7 @@ TEST_CASE("What a flow file says never gets into the program as it is") {
   // a choice is one of those the block declares; what is neither a number nor that is refused by the block's name
   const auto with = [](const std::string& type, const json& params) {
     json g = flow({node("go", "step"), node("it", type, params)}, {});
-    g["edges"] = {wire("go.y", type == "pid" ? "it.e" : "it.u")};
+    g["edges"] = json::array({wire("go.y", type == "pid" ? "it.e" : "it.u")});
     return g;
   };
   const auto refused = [&](const std::string& type, const json& params, const std::string& why) {
@@ -1238,18 +1242,19 @@ TEST_CASE("The head of a program says the line its board's package gives, on one
 
 TEST_CASE("A flow that can't be a program is refused, by the block's name, before anything is built") {
   const json go = node("go", "step");
-  CHECK(refusal(flow({go, node("late", "delay")}, {wire("go.y", "late.in")})) == "late: Delay can't run on a board");
-  CHECK(refusal(flow({node("note", "constant", {{"form", "text"}})}, {})) ==
+  CHECK(refusal(flow({go, node("late", "delay")}, json::array({wire("go.y", "late.in")}))) ==
+        "late: Delay can't run on a board");
+  CHECK(refusal(flow(json::array({node("note", "constant", {{"form", "text"}})}), {})) ==
         "note: gives what is no number, which a program can't yet");
   CHECK(refusal(flow({node("many", "constant", {{"form", "matrix"}, {"value", "1; 2"}}), node("twice", "gain")},
-                     {wire("many.y", "twice.u")})) != "");
+                     json::array({wire("many.y", "twice.u")}))) != "");
   CHECK(refusal(flow({node("first", "sum"), node("second", "gain")},
                      {wire("first.y", "second.u"), wire("second.y", "first.a")}))
             .find("an algebraic loop (") != std::string::npos);
   CHECK(refusal(motor_loop(), {{"solver", "rk45"}}) ==
         "a program needs a solver with fixed steps (Euler, RK2 or RK4): rk45 isn't one");
   // with nothing to integrate the solver doesn't matter
-  CHECK(refusal(flow({go}, {}), {{"solver", "rk45"}}) == "");
+  CHECK(refusal(flow(json::array({go}), {}), {{"solver", "rk45"}}) == "");
   CHECK(refusal(flow({go, node("after", "wait")}, {})) != "");
 }
 
@@ -1339,7 +1344,7 @@ TEST_CASE("A flow that asks more of a board than it has is refused in one senten
     }
     return std::string();
   };
-  const json one = flow({node("in", "sense")}, {});
+  const json one = flow(json::array({node("in", "sense")}), {});
   CHECK(said(one, 0.01, run) == "");
 
   // the clock step
@@ -1352,15 +1357,19 @@ TEST_CASE("A flow that asks more of a board than it has is refused in one senten
   CHECK(said(one, 60, upload) == "");
 
   // pins
-  CHECK(said(flow({node("in", "sense", {{"pin", "A7"}})}, {}), 0.01, run) == "in: the Mk2 has no analog pin A7");
-  CHECK(said(flow({node("out", "drive", {{"pin", "4"}})}, {}), 0.01, run) == "out: the Mk2 has no PWM pin 4");
-  CHECK(said(flow({node("it", "two", {{"a", "4"}})}, {}), 0.01, run) == "it: the Mk2 has no interrupt pin 4");
-  CHECK(said(flow({node("it", "two", {{"b", "4"}})}, {}), 0.01, run) == "it: pin 4 isn't free: Wired on the board");
-  CHECK(said(flow({node("it", "two", {{"a", "2"}, {"b", "2"}})}, {}), 0.01, run) ==
+  CHECK(said(flow(json::array({node("in", "sense", {{"pin", "A7"}})}), {}), 0.01, run) ==
+        "in: the Mk2 has no analog pin A7");
+  CHECK(said(flow(json::array({node("out", "drive", {{"pin", "4"}})}), {}), 0.01, run) ==
+        "out: the Mk2 has no PWM pin 4");
+  CHECK(said(flow(json::array({node("it", "two", {{"a", "4"}})}), {}), 0.01, run) ==
+        "it: the Mk2 has no interrupt pin 4");
+  CHECK(said(flow(json::array({node("it", "two", {{"b", "4"}})}), {}), 0.01, run) ==
+        "it: pin 4 isn't free: Wired on the board");
+  CHECK(said(flow(json::array({node("it", "two", {{"a", "2"}, {"b", "2"}})}), {}), 0.01, run) ==
         "it: two of its settings are pin 2");
   CHECK(said(flow({node("out", "drive"), node("it", "two")}, {}), 0.01, run) == "it: pin 3 is used by out");
   // taken only while the flow has the block that takes it
-  CHECK(said(flow({node("out", "drive", {{"pin", "9"}})}, {}), 0.01, run) == "");
+  CHECK(said(flow(json::array({node("out", "drive", {{"pin", "9"}})}), {}), 0.01, run) == "");
   CHECK(said(flow({node("out", "drive", {{"pin", "9"}}), node("it", "two")}, {}), 0.01, run) ==
         "out: pin 9 isn't free: A Servo takes their timer");
 
@@ -1383,7 +1392,7 @@ TEST_CASE("A flow with more numbers than a board's line can name is no program")
 }
 
 TEST_CASE("How a program starts its steps follows the run's settings and whether it is uploaded") {
-  const json graph = flow({node("in", "sense")}, {});
+  const json graph = flow(json::array({node("in", "sense")}), {});
   auto spec = pin_station();
   CHECK(has(on_pins(graph, spec.run).sketch, "\n  timer.every(DT);\n}"));
   CHECK_FALSE(has(on_pins(graph, spec.run).sketch, "ALONE"));
