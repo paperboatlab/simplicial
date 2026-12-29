@@ -358,14 +358,14 @@ std::map<std::string, Bench> each_block(const tk::Target& board) {
                     {"servo " + n.at(pin)}};
   }
   {
-    Free free(board, {"distance"});
+    Free free(board, {"distance_sensor"});
     const std::string trigger = free.take("digital"), echo = free.take("digital");
-    out["distance"] = {scoped({node("far", "step", {{"at", 0.4}, {"value", 1.4}}),
-                               node("eye", "distance", {{"trigger", trigger}, {"echo", echo}})},
-                              {{"far.y", "eye.sim"}}, {"eye.y"}),
-                       {{"metres" + n.at(trigger), "s_eye_y"}},
-                       {},
-                       {"distance " + n.at(trigger) + " " + n.at(echo)}};
+    out["distance_sensor"] = {scoped({node("far", "step", {{"at", 0.4}, {"value", 1.4}}),
+                                      node("eye", "distance_sensor", {{"trigger", trigger}, {"echo", echo}})},
+                                     {{"far.y", "eye.sim"}}, {"eye.y"}),
+                              {{"metres" + n.at(trigger), "s_eye_y"}},
+                              {},
+                              {"distance " + n.at(trigger) + " " + n.at(echo)}};
   }
   {
     Free free(board, {"encoder"});
@@ -413,7 +413,7 @@ Bench motor_loop(const tk::Target& board) {
 // Every pin block in one program, with nothing on the stand-ins: what a package's own tests run. The pins an Uno has
 // by these names are taken first.
 json pins_of_a_board(const tk::Target& board) {
-  Free free(board, {"analog_in", "pwm_out", "digital_in", "digital_out", "distance", "encoder", "servo"});
+  Free free(board, {"analog_in", "pwm_out", "digital_in", "digital_out", "distance_sensor", "encoder", "servo"});
   const std::string knob = free.take("analog", "A0"), turn = free.take("analog", "A5"), dim = free.take("pwm", "D6"),
                     a = free.take("interrupt", "D2"), b = free.take("digital", "D3"),
                     button = free.take("digital", "D7"), lamp = free.take("digital", "D8"),
@@ -423,7 +423,7 @@ json pins_of_a_board(const tk::Target& board) {
                 node("dim", "pwm_out", {{"pin", dim}}),
                 node("button", "digital_in", {{"pin", button}}),
                 node("lamp", "digital_out", {{"pin", lamp}}),
-                node("eye", "distance", {{"trigger", trigger}, {"echo", echo}}),
+                node("eye", "distance_sensor", {{"trigger", trigger}, {"echo", echo}}),
                 node("shaft", "encoder", {{"a", a}, {"b", b}}),
                 node("turn", "analog_in", {{"pin", turn}}),
                 node("degrees", "gain", {{"k", 180}}),
@@ -512,8 +512,8 @@ TEST_CASE("A pin that the board hasn't, or that two settings name, is refused wh
       CHECK_THROWS_WITH(written(node("dim", "pwm_out", {{"pin", "nowhere"}})),
                         "dim: the " + board.short_name + " has no PWM pin nowhere");
       CHECK_THROWS_WITH(written(node("lamp", "digital_out")), "lamp: pick a pin for it");
-      const std::string pin = Free(board, {"distance"}).take("digital");
-      CHECK_THROWS_WITH(written(node("eye", "distance", {{"trigger", pin}, {"echo", pin}})),
+      const std::string pin = Free(board, {"distance_sensor"}).take("digital");
+      CHECK_THROWS_WITH(written(node("eye", "distance_sensor", {{"trigger", pin}, {"echo", pin}})),
                         "eye: two of its settings are pin " + pin);
     }
   }
