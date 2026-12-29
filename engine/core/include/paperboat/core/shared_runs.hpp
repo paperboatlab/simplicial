@@ -52,6 +52,7 @@ class SharedRuns {
   struct Controls {
     std::function<void(double speed)> speed;
     std::function<void(const std::string& key, bool down)> input;
+    std::function<void(const std::string& node, double value)> set;  // one of its Board's controls
   };
 
   // A connection's place among those who see each other's runs; `runs` null: nobody else sees its. `meshes`: what the

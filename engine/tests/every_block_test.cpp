@@ -110,9 +110,11 @@ const std::map<std::string, json> needs = {
     {"fft", {{"size", "64"}}},
     {"from_series", {{"file", "a.pbr"}, {"signal", "u"}, {"form", "columns"}, {"columns", "p"}}},
     {"interval", {{"interval", 100}}},
+    {"knob", {{"initial", 4.4}}},  // off a step of 3
     {"lamp", {{"threshold", 0.0}}},
     {"pid", {{"ki", 2.0}, {"u_min", -0.5}, {"u_max", 0.5}}},
     {"replace", {{"find", "cD"}, {"replace", "-"}}},
+    {"slider", {{"initial", 4.4}}},  // off a step of 2.5
     {"state_space", {{"A", "-1"}, {"B", "1"}, {"C", "1"}, {"D", "0"}}},
     {"switch", {{"key", "KeyA"}}},
     {"timeout", {{"delay", 100}}},
@@ -134,6 +136,8 @@ const std::map<std::string, std::string> another = {
     {"switch.key", "KeyB"},          {"to_series.file", "b.pbr"},   {"to_series.name", "w"},
     {"to_series.unit", "m"},         {"transfer_fn.den", "2 1"},    {"transfer_fn.num", "3"},
     {"variable.name", "w"},          {"zpk.poles", "-2"},           {"zpk.zeros", "-3"},
+    {"knob.unit", "rad/s"},          {"slider.step", "2.5"},        {"knob.step", "3"},
+    {"slider.unit", "rad/s"},
 };
 
 // Blocks that take no other numbers than these.
@@ -143,7 +147,8 @@ const std::map<std::string, std::string> feeds = {
 const std::set<std::string> alike = {"constant.form=boolean",  // on is 1, as the number it starts with
                                      "from_series.interpolation=linear", "to_series.interpolation=linear"};
 // Settings no run reads: the page's, and a group's port names.
-const std::set<std::string> not_in_a_run = {"comment.text", "inport.name", "lamp.color", "lamp.label", "outport.name"};
+const std::set<std::string> not_in_a_run = {"comment.text", "gauge.red_from", "inport.name",
+                                            "lamp.color",   "lamp.label",     "outport.name"};
 // Outputs that stay the same while the inputs change: the feeds keep their type and their size.
 const std::set<std::string> steady = {"list_length.n", "size.cols", "size.rows", "type_of.y"};
 
