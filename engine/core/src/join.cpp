@@ -71,6 +71,8 @@ std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catal
       blocks.push_back(std::move(*block));
     }
   }
+  // A flow without a pin block has nothing to do with pins: a station's D1 is then its disturbance, not a pin.
+  if (blocks.empty()) return std::nullopt;
 
   std::vector<Port> ports;
   std::vector<std::string> names;  // the station's pins, each once, for what a line says

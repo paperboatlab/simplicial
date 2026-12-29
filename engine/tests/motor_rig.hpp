@@ -20,7 +20,7 @@ struct Motor final : tk::Model {
   explicit Motor(const tk::Values&) : Model({0.0}) {}
   tk::solve::State derivatives(double, const tk::solve::State& x, const tk::Values& in) const override {
     duty_ = tk::get_or(in, "D9");
-    load_ = tk::get_or(in, "load");
+    load_ = tk::get_or(in, "load") + tk::get_or(in, "D1");  // the disturbance, by either name
     return {(duty_ < 0 ? 0.0 : (100.0 * duty_ - x[0]) / 0.2) - load_};
   }
   tk::Values outputs(double, const tk::solve::State& x, const tk::Values&) const override {
@@ -33,22 +33,24 @@ struct Motor final : tk::Model {
   mutable double duty_ = 0, load_ = 0;
 };
 
-inline tk::ObjectDef motor(const std::string& type, tk::PortDef d9, std::vector<tk::PortDef> outputs) {
+inline tk::ObjectDef motor(const std::string& type, tk::PortDef d9, std::vector<tk::PortDef> outputs,
+                           const std::string& disturbance = "load") {
   return {.type = type,
           .label = type,
           .block = tk::BlockDef{.type = type,
                                 .label = type,
                                 .kind = tk::Kind::Source,
-                                .inputs = {std::move(d9), {.id = "load"}},
+                                .inputs = {std::move(d9), {.id = disturbance}},
                                 .outputs = std::move(outputs)}};
 }
 
-// "motor_rig", the same with a D9 two numbers wide ("wide_rig"), and one with no port called like a pin
-// ("plain_rig"), in the package "rigs".
+// "motor_rig", the same with a D9 two numbers wide ("wide_rig"), one whose disturbance is called D1, as people name
+// one ("disturbed_rig"), and one with no port called like a pin ("plain_rig"), in the package "rigs".
 inline void add(tk::Registry& r) {
   const std::vector<tk::PortDef> out = {{"D2"}, {"A0"}, {"drive"}, {"pushed"}};
   r.add(tk::define_object<Motor>("rigs", motor("motor_rig", {.id = "D9"}, out)));
   r.add(tk::define_object<Motor>("rigs", motor("wide_rig", tk::vector_port("D9", 2), out)));
+  r.add(tk::define_object<Motor>("rigs", motor("disturbed_rig", {.id = "D9"}, out, "D1")));
   r.add(tk::define_object<Motor>("rigs", motor("plain_rig", {.id = "duty"}, {{"speed"}})));
 }
 
