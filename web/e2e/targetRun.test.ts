@@ -416,7 +416,7 @@ esac
     await a.locator(".menubar .menu-title").filter({ hasText: /^Run$/ }).click();
     await a.locator(".menu .menu-item").filter({ hasText: "Run settings" }).click();
     await a.locator(".run-settings").getByText(text).waitFor();
-    assert.equal(await a.locator(".run-settings code.board-command").count(), 0);
+    assert.equal(await a.locator(".run-settings .pb-command").count(), 0);
     await context.close();
   } finally {
     await chrome?.close();

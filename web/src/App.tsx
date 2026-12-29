@@ -19,6 +19,7 @@ import {
   AskDialog,
   type Ask,
   Banner,
+  CommandLine,
   ConsoleWindow,
   DocsScope,
   HelpScope,
@@ -2632,7 +2633,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                     }
                   >
                     {refused.text}
-                    {refused.command && <code className="board-command">{refused.command}</code>}
+                    {refused.command && <CommandLine command={refused.command} copy={false} />}
                   </Banner>
                 )}
                 {showStart && (
@@ -2961,7 +2962,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             targets={state.targets}
             target={target}
             flowName={file ? stem(file.path) : undefined}
-            copy={notes.copy}
           />
         )}
         {settings && (

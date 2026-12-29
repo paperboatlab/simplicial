@@ -37,7 +37,6 @@ export function RunSettingsDialog({
   targets = [],
   target = null,
   flowName,
-  copy,
 }: {
   /** The station's (hello.run). */
   defaults: RunSettings;
@@ -55,8 +54,6 @@ export function RunSettingsDialog({
   target?: TargetState | null;
   /** The flow file's name without .psf; absent: it isn't saved. */
   flowName?: string;
-  /** Puts a command on the clipboard. */
-  copy?: (text: string, what: string) => void;
 }) {
   const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));
   const [refused, setRefused] = useState(false); // the length typed is none
@@ -104,7 +101,7 @@ export function RunSettingsDialog({
       }
     >
       <p className="settings-note">For the next run; the flow keeps what differs from its station in its file.</p>
-      <TargetSection value={value} set={set} targets={targets} state={state} copy={copy} />
+      <TargetSection value={value} set={set} targets={targets} state={state} />
       {clock && (
         <SettingsSection title="Time">
           <SettingRow
