@@ -192,19 +192,24 @@ toolkit::BlockDef story_def() {
 
 }  // namespace
 
-Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationObjects& station) {
+Graph prepare_graph(const json& saved, const toolkit::Catalog& catalog, StationObjects& station, bool join) {
   Graph out;
   std::vector<std::string> ids;  // in graph order, so ties sort the same way every run
 
   // The host gives the flow file's directory at run time. A descriptor starter
   // or an in-memory graph without a file keeps the station's directory.
-  const std::filesystem::path flow_dir = graph.value("flow_dir", std::string{});
+  const std::filesystem::path flow_dir = saved.value("flow_dir", std::string{});
   const auto& file_base = flow_dir.empty() ? catalog.dir : flow_dir;
   if (!flow_dir.empty() && !HubOnly::allows(flow_dir))
     throw GraphError("this flow is not in the hub, and a shared hub's station runs only the hub's flows");
 
   // The sheet's flow type (#9): each block must work in it.
-  if (auto mismatch = toolkit::flow_mismatch(graph, catalog)) throw GraphError(mismatch->node, mismatch->message);
+  if (auto mismatch = toolkit::flow_mismatch(saved, catalog)) throw GraphError(mismatch->node, mismatch->message);
+
+  // From here on the flow as it runs: its pin blocks wired to the station's ports of their names.
+  auto joined = join ? join_pins(saved, catalog, station) : std::nullopt;
+  if (joined) out.notes = std::move(joined->notes);
+  const json& graph = joined ? joined->graph : saved;
 
   // Story groups first: which blocks belong to which story.
   std::map<std::string, double> story_seconds;
@@ -241,7 +246,7 @@ Graph prepare_graph(const json& graph, const toolkit::Catalog& catalog, StationO
     node.comment = n.value("comment", "");
     const bool commented_out = node.commented && node.comment_mode == "out";
     const auto type = n.at("type").get<std::string>();
-    node.entry = catalog.find(type);
+    node.entry = joined && node.id == kOpenPins ? &open_pins_entry() : catalog.find(type);
     if (!node.entry)
       throw GraphError(node.id, "block " + node.id + " has the unknown type \"" + type +
                                     "\": this station doesn't offer it (anymore); replace or remove it");

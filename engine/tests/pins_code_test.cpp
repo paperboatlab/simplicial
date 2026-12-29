@@ -28,6 +28,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "boards/rig.hpp"
+#include "motor_rig.hpp"
 #include "paperboat/boards/board_build.hpp"
 #include "paperboat/codegen/codegen.hpp"
 #include "paperboat/core/executor.hpp"
@@ -516,6 +517,26 @@ TEST_CASE("A pin that the board hasn't, or that two settings name, is refused wh
       CHECK_THROWS_WITH(written(node("eye", "distance", {{"trigger", pin}, {"echo", pin}})),
                         "eye: two of its settings are pin " + pin);
     }
+  }
+}
+
+TEST_CASE("A program has the real pins: a station with ports of their names is no part of it") {
+  static const tk::Registry registry = [] {
+    tk::Registry r = tk::builtins();
+    motor_rig::add(r);
+    return r;
+  }();
+  static const tk::Catalog catalog = rig::catalog_of(registry);
+  const auto spec = station(catalog, "rk4");
+  const json graph =
+      flow(json::array({node("half", "constant", {{"value", 0.5}}), node("pwm", "pwm_out", {{"pin", "D9"}})}),
+           {{"half.y", "pwm.u"}});
+  const json motor = {{"objects", {{{"id", "rig"}, {"type", "motor_rig"}}}}};
+  for (const tk::Target& board : boards()) {
+    if (std::ranges::find(board.pins.pwm, "D9") == board.pins.pwm.end()) continue;
+    const core::ProgramBoard on{board};
+    const auto alone = core::write_program(spec, graph, spec.run, nullptr, nullptr, "x", &on);
+    CHECK(core::write_program(spec, graph, spec.run, motor, nullptr, "x", &on).sketch == alone.sketch);
   }
 }
 

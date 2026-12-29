@@ -102,6 +102,9 @@ class Run {
              std::vector<SeriesInput> series = {});
   // Where the receivers a host gave nothing get their samples from: the file each names. Set before go().
   void reads(SeriesReader read) { read_ = std::move(read); }
+  // Behind the flow's pins are the real ones, as for a program that is written from it: its pin blocks are joined to
+  // nothing on the station (graph.hpp's join_pins). Set before start().
+  void on_real_pins() { real_pins_ = true; }
   // Give data to a constructed series receiver. Throws std::out_of_range for a missing node and
   // std::invalid_argument for a node that is not an active receiver or has a different width.
   void set_series_data(std::string_view node, uint32_t columns, toolkit::SeriesData data);
@@ -302,6 +305,7 @@ class Run {
   std::map<std::string, std::string, std::less<>> monitor_said_;  // "node\nport" → its last monitor.state
   RunCache* cache_ = nullptr;
   SeriesReader read_;  // reads()
+  bool real_pins_ = false;  // on_real_pins()
   // Gives each receiver that names a file, and none of `given`, what read_ reads from it. Throws GraphError.
   void read_series(const std::set<std::string, std::less<>>& given);
   std::optional<Recording> recording_;

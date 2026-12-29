@@ -603,6 +603,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   const auto started = [&](const json& flow_graph) {
     auto run =
         std::make_unique<Run>("program", spec, settings, emit, [] { return toolkit::KeySet{}; }, stop.get_token());
+    run->on_real_pins();  // a program's pins are the board's
     if (!run->start(flow_graph, station, variables)) throw ProgramError(about, said);
     return run;
   };

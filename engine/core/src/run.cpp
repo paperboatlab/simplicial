@@ -297,7 +297,12 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
     objects_ = make_station(station_json, *spec_.catalog);
     if (spec_.state) state_ = spec_.state();
     ctx_.state = state_.get();
-    g_ = prepare_graph(graph_json, *spec_.catalog, objects_);
+    g_ = prepare_graph(graph_json, *spec_.catalog, objects_, !real_pins_);
+    for (const auto& [node, text] : g_.notes) {
+      json line = log_msg("warn", text);
+      line["node"] = node;
+      emit_(line);
+    }
     std::set<std::string, std::less<>> given;
     for (SeriesInput& input : series) {
       try {
@@ -747,6 +752,10 @@ void Run::sample_times() {
   for (const auto& id : all) {
     Node& n = g_.nodes.at(id);
     if (n.commented && n.comment_mode == "out") continue;
+    if (id == kOpenPins) {  // join_pins' own Constant: not one of the flow's blocks, so nothing is said of it
+      constant.insert(id);
+      continue;
+    }
     if (n.object) {
       if (continuous.contains(id)) {
         evaluated.push_back(id);

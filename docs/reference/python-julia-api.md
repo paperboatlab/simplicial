@@ -199,6 +199,8 @@ When a default says it all, there is a shorter form: `{"low": 0.3, "high": 0.5}`
 | `block` | dictionary | none | The block that stands for the object in a flow, with a `label`, `inputs` and `outputs`. Without it, the Station page draws the object and no flow can use it. |
 | `role` | `"body"`, `"joint"` | `"body"` | A joint is an object that connects others. |
 | `links` | list of names | none | The places for the objects that it connects, such as `["a", "b"]`. |
+
+An object's inputs and outputs may be called like the pins of a board, such as `D9` or `A0`, in any language of station. Each [[reference/blocks/pins/index|pin block]] of a flow is then joined to the one that is called like its pin, with no wire drawn: an encoder or a distance sensor by the first of its two pins. A wire of the flow's own wins. An input with a pin's name that no block drives is open, and reads -1.
 | `solver` | `"discrete"` | none | For a `"model"` that works in steps: once each clock step, `derivatives` gives the next state. Without it, the [[reference/run-settings#solver\|solver]] of the run integrates the object. |
 
 ## Blocks
