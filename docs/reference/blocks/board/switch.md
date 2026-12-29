@@ -18,9 +18,9 @@ With `mode` at `toggle` a click flips it. With `momentary` the instrument has a 
 
 A key of the keyboard does the same as the mouse when you write its name in `key`. The page of the [[reference/blocks/base/key|Key]] block lists the names.
 
-You can work it during a run only. The run goes in real time. Before and after a run a `toggle` shows `initial`, and a `momentary` switch is off.
+You can work it during a run only. The run goes in real time. Before a run a `toggle` shows `initial`, and a `momentary` switch is off. After the run it keeps the last state. In a replay it shows the state at the time you are looking at.
 
-While the flow runs on a board it works the same. Before an Upload you confirm where a `toggle` stays there; a `momentary` switch is off.
+While the flow runs on a board it works the same. Before an Upload you confirm where a `toggle` stays there, filled in as the last run left it, or with `initial` before any run; a `momentary` switch is off.
 
 ## Examples
 

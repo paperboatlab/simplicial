@@ -1,6 +1,7 @@
 // End to end: the Board's Slider and Knob send their number to the run that goes, and its Gauge and Level read numbers:
-// where they stand before a run, under the keys, a drag and a double-click, and after the run. The real engine, station
-// and page. SIMPLICIAL_E2E_SHOTS=<dir> saves the Board during the run, in light and dark.
+// where they stand before a run, under the keys, a drag and a double-click, after the run and in its replay. And the
+// same inside a subsystem that gives them their range. The real engine, station and page.
+// SIMPLICIAL_E2E_SHOTS=<dir> saves the Board during the run, in light and dark.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -142,13 +143,105 @@ test("a Slider and a Knob set numbers during a run, and a Gauge and a Level show
         await shot(page, `board-dials-${theme}`);
       }
 
-    // the run stopped: the controls are back where they start and not to be worked
+    // the run stopped: the controls stand where it left them, and are not to be worked
+    await run(`${control("heading")}.focus()`);
+    await key("End", "End", 35);
+    await shows("heading", "180 °", "turned to the end");
+    await run(`document.activeElement.blur()`);
     if (await run<boolean>(`!!document.querySelector(".notch[data-open]")`)) await key("Escape", "Escape", 27);
     await key("Escape", "Escape", 27);
     await until("the run stopped", `document.querySelector(".run-state").dataset.status === "cancelled"`);
     await until("the Slider still", `${control("speed")}.inert`);
-    await shows("speed", "1200 rpm", "after the run");
-    await shows("heading", "30 °", "after the run");
+    await shows("speed", "2600 rpm", "after the run");
+    await shows("heading", "180 °", "after the run");
+
+    // its replay: where each stood at the time looked at
+    const playhead = `document.querySelector('[aria-label="Replay position, s"]')`;
+    if (!(await run<boolean>(`!!document.querySelector(".notch[data-open]")`))) await key(".", "Period", 190, CTRL);
+    await until("the replay's line", `!!${playhead}`);
+    await run(`${playhead}.focus()`);
+    await key("Home", "Home", 36);
+    await shows("speed", "1200 rpm", "at the replay's start");
+    await shows("heading", "30 °", "at the replay's start");
+    assert.equal(await inert("speed"), true, "the Slider in a replay");
+    await run(`${playhead}.focus()`);
+    await key("End", "End", 35);
+    await shows("speed", "2600 rpm", "at the replay's end");
+    await shows("heading", "180 °", "at the replay's end");
+    assert.equal(await inert("heading"), true, "the Knob in a replay");
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await app.stop();
+  }
+});
+
+// a subsystem with a parameter for its Slider's and its Gauge's end, and one for where the Slider starts
+const MOTOR = {
+  paperboat: 1,
+  station: { name: "scratchpad" },
+  run: { duration: 120, speed: 1 },
+  flow: {
+    nodes: [
+      {
+        id: "speed",
+        type: "slider",
+        params: { from: 0, to: { var: "rated" }, step: "50", initial: { var: "home" }, unit: "rpm" },
+        pos: [0, 0],
+      },
+      { id: "measured", type: "gauge", params: { from: 0, to: { var: "rated" } }, pos: [300, 0] },
+    ],
+    edges: [{ from: ["speed", "y"], to: ["measured", "in"] }],
+    groups: [
+      {
+        id: "motor",
+        kind: "subsystem",
+        nodes: ["speed", "measured"],
+        pos: [0, 0],
+        mask: [
+          { name: "rated", type: "number", value: 1500 },
+          { name: "home", type: "number", value: 300 },
+        ],
+        values: { rated: 2000 },
+      },
+    ],
+  },
+};
+
+test("in a subsystem a control and a Gauge have the range its parameters give them", {
+  skip: missing,
+  timeout: 180_000,
+}, async () => {
+  const tmp = tempDir("board-dials-subsystem");
+  const folder = path.join(tmp, "Furuta Lab"),
+    home = path.join(tmp, "home");
+  fs.mkdirSync(folder);
+  fs.mkdirSync(home);
+  fs.writeFileSync(path.join(folder, "motor.psf"), JSON.stringify(MOTOR));
+  const app = await startApp(tmp, { folder, env: testEnv(tmp, { HOME: home }) });
+  const { page } = app;
+  try {
+    const { cmd, run, until, settled, key } = page;
+    const card = (id: string) => `document.querySelector('.pg-board [data-card="${id}"]')`;
+    const control = `${card("speed")}.querySelector(".dial-control")`;
+    const reads = (id: string) => `${card(id)}.querySelector("output")?.textContent.trim()`;
+    const shows = (id: string, text: string, when: string) =>
+      until(`${id} shows ${text} ${when}`, `${reads(id)} === ${JSON.stringify(text)}`);
+    const end = `${card("measured")}.querySelector('[role="meter"]')?.getAttribute("aria-valuemax")`;
+
+    await cmd("Page.navigate", { url: app.url("motor.psf") });
+    await until("the flow", `document.querySelector(".pg-flow .sum")?.textContent.startsWith("motor.psf")`, 40000);
+    await key("3", "Digit3", 51, 1); // Alt 3: the Board
+    await until("the Board", `document.querySelector('.pg-board [data-card="speed"]')`);
+    await settled();
+    await shows("speed", "300 rpm", "before the run, at the parameter's default");
+    await until("the Gauge's end", `${end} === "2000"`);
+
+    await key("r", "KeyR", 82, CTRL);
+    await until("the Slider to work", `!${control}.inert`, 30000);
+    await run(`${control}.focus()`);
+    await key("End", "End", 35);
+    await shows("speed", "2000 rpm", "after End");
+    await shows("measured", "2000 rpm", "after End");
     assert.deepEqual(page.errors, []);
   } finally {
     await app.stop();

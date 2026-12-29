@@ -336,6 +336,10 @@ test("in a shared hub a person's keys go to their own run, not to another's they
   await ada.keyboard.press(shortcut("r"));
   await until("Ada's run", ada, (d) => running(d) && d.value === 0);
   await until("Ada's run on Bo's page", bo, (d) => running(d) && d.value === 0);
+  // her controls on the Board are hers to work: on Bo's page they are as they are without a run of his
+  const stands = (page: Page) => page.locator('.pg-board [data-card="lights"] .switch-face').getAttribute("inert");
+  await waitFor("the Switch to work for Ada", async () => (await stands(ada)) === null);
+  assert.equal(await stands(bo), "", "Bo can't work the Switch of Ada's run");
   await ada.keyboard.down("w");
   await until("her key, for Ada", ada, (d) => d.value === 1);
   await until("her key, for Bo", bo, (d) => d.value === 1);
