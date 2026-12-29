@@ -14,6 +14,7 @@
 // hardware, the monitors and the blocks with no wire from their outputs stay, as does a block with a wire, not into a
 // stand-in input, to one that stays; of the others, those that lead to a stand-in input are left out.
 
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -30,6 +31,8 @@ struct Program {
   std::vector<std::pair<std::string, std::string>> signals;  // SIGNALS[i]: what this monitor's input shows (node, port)
   // VALUES[i]: this block's number setting (node, setting). A Variable's is (node, "name"): the variable of that name.
   std::vector<std::pair<std::string, std::string>> values;
+  std::vector<float> starts;  // VALUES[i] when the program starts
+  std::uint32_t id = 0;  // PROGRAM, which the board says: the same whatever the values are
 };
 
 // Why a flow is no program. what() names the block when it is about one (`node`).

@@ -602,6 +602,10 @@ defaults = { level = 0.3 }
   CHECK(threshold["kind"] == "function");
   CHECK(threshold["inputs"][0] == nlohmann::json{{"id", "u"}, {"type", "signal"}, {"broadcast", true}});  // elementwise
   CHECK(threshold["params"][0] == nlohmann::json{{"id", "level"}, {"type", "number"}, {"default", 0.3}});
+  // the canvas is told which setting shapes an output by its rows
+  const auto& state_space =
+      *std::ranges::find_if(msg["blocks"], [](const nlohmann::json& b) { return b["type"] == "state_space"; });
+  CHECK(state_space["rows_from"] == "C");
 }
 
 TEST_CASE("descriptor mistakes are reported with where they are") {

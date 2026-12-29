@@ -96,6 +96,8 @@ void add_discrete_integrator(Registry& registry) {
     const std::string initial = reset ? c.value("initial") : literal(get_or(c.params(), "initial"));
     const std::string lower = c.value("lower"), upper = c.value("upper");
     const std::string sum = c.object("simplicial::Accumulator", initial);
+    const double period = get_or(c.params(), "sample_time");
+    const std::string T = period > 0 ? literal(period) : "DT";  // what it sums over at a time
     const auto bounded = [&](const std::string& x) {
       return "simplicial::bounded(" + x + ", " + lower + ", " + upper + ")";
     };
@@ -103,8 +105,8 @@ void add_discrete_integrator(Registry& registry) {
     const auto unless_reset = [&](const std::string& x) { return reset ? high + " ? " + initial + " : " + x : x; };
     // forward gives the sum before this step's input, which it reads only afterwards
     std::string next;
-    if (method == 0) next = sum + ".sum() + DT * " + c.in("u");
-    else next = sum + (method == 1 ? ".backward(" : ".trapezoid(") + c.in("u") + ", DT)";
+    if (method == 0) next = sum + ".sum() + " + T + " * " + c.in("u");
+    else next = sum + (method == 1 ? ".backward(" : ".trapezoid(") + c.in("u") + ", " + T + ")";
     c.out("y", unless_reset(bounded(method == 0 ? sum + ".sum()" : next)));
     const std::string when = c.sampling();
     c.after((when.empty() ? "" : "if (" + when + ") ") + sum + ".keep(" + unless_reset(bounded(next)) + ", " +

@@ -43,6 +43,8 @@ export type RunState = {
   simTime?: number;
   /** How long it goes, s (0: until cancelled): the run's own, whatever this window's next run has. */
   duration?: number;
+  /** The board that computed it, by its target's id (Save results… names it); absent: this computer did. */
+  board?: string;
   /** The speed the run took during it (run.speed, #219); absent: the one it started with. */
   speed?: number;
   /** Where the run was (wall clock, ms, and its own clock) when it took that speed: pacing goes on from there. */
@@ -116,6 +118,8 @@ export type EngineState = {
   toolkits: ToolkitStatus[];
   /** The last toolkit change made anywhere (paperboat#258; toolkits.status' `changed`): a new object for each. */
   toolkitChange?: ToolkitChanged;
+  /** The station said it starts again by itself for a toolkit, and hasn't come back yet. */
+  restartDue?: boolean;
   /** The flow types a sheet may be (from hello, #9); absent: an older station that doesn't say. */
   flows?: FlowType[];
   /** The station hears the folder the page has open (hello.workspace: the scratchpad's, simplicial#412). */
@@ -493,6 +497,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       toolkits: m.toolkits ?? s.toolkits,
       flows: m.flows,
       workspace: m.workspace,
+      restartDue: false,
       logs,
     };
   },
@@ -502,7 +507,8 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       const had = t.versions ? undefined : s.toolkits.find((x) => x.name === t.name);
       return had?.versions ? { ...t, versions: had.versions, default: had.default } : t;
     });
-    return { ...s, toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}) };
+    const due = m.changed?.restart ? { restartDue: true } : {};
+    return { ...s, toolkits, ...(m.changed ? { toolkitChange: { ...m.changed } } : {}), ...due };
   },
   catalog: (s, m) => {
     return {
@@ -615,6 +621,8 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
         startedAt: Date.now(),
         simTime: 0,
         duration: m.duration,
+        // a board's run starts while its program is on its way there; a computer's never does
+        ...(s.target && s.target.state !== "ready" ? { board: s.target.on } : {}),
         ...(m.by ? { by: m.by } : {}),
         ...(m.flow === undefined ? {} : { outlives: true }),
       },

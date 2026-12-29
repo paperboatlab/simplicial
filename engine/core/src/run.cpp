@@ -1394,12 +1394,17 @@ const toolkit::Values& Run::inputs_of(const Node& node) {
       w.slot = nullptr;
       continue;
     }
-    if (w.checked)
-      if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *w.value))
+    const toolkit::Value* value = w.value;
+    toolkit::Value one;  // a number that reaches a list input is a list of one there (State space's one output)
+    if (w.checked) {
+      if (const double* number = std::get_if<double>(value); number && toolkit::is_vector_type(w.port->type))
+        value = &(one = toolkit::Vector{*number});
+      if (const auto mismatch = toolkit::vector_value_mismatch(*w.port, *value))
         throw GraphError(node.id, "input " + node.id + "." + w.port->id + " " + *mismatch);
+    }
     if (w.number) check_number(node, w);
-    if (!w.slot) w.slot = &in.insert_or_assign(w.port->id, *w.value).first->second;
-    else *w.slot = *w.value;
+    if (!w.slot) w.slot = &in.insert_or_assign(w.port->id, *value).first->second;
+    else *w.slot = *value;
   }
   return in;
 }

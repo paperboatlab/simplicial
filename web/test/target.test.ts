@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { initial, reduce } from "../src/engine.ts";
 import type { TargetDef } from "../src/protocol.ts";
 import { solverOf, varies } from "../src/runSettings.ts";
-import { kilobytes, nextTarget, portChoices, seconds, stepRefusal, type TargetState } from "../src/target.ts";
+import { kilobytes, nextTarget, portChoices, seconds, stepRefusal, stepSays, type TargetState } from "../src/target.ts";
 
 const uno: TargetDef = {
   id: "arduino/uno",
@@ -63,12 +63,27 @@ test("the Port setting offers Automatic, this computer's ports, and the flow's o
   ]);
 });
 
+test("the Clock step says how full a step is, and the steps that started late once there are any", () => {
+  const said = (more: Partial<TargetState>) => stepSays(uno, 0.01, state(more));
+  assert.equal(stepSays(uno, 0.01, null), "One step every 10 ms on the Uno R3");
+  assert.equal(
+    said({ step_us: 300, late: 0 }),
+    "One step every 10 ms on the Uno R3. This flow needs about 0.3 ms of it",
+  );
+  assert.equal(
+    said({ step_us: 300, late: 1 }),
+    "One step every 10 ms on the Uno R3. This flow needs about 0.3 ms of it. 1 step started late",
+  );
+  assert.equal(said({ late: 12 }), "One step every 10 ms on the Uno R3. 12 steps started late");
+});
+
 test("the size and the step time stay said until another program is written", () => {
   const built = state({ state: "running", size: { flash: 6200, ram: 496 }, step_us: 320 });
   const after = nextTarget(built, state());
   assert.deepEqual(after.size, { flash: 6200, ram: 496 });
   assert.equal(after.step_us, 320);
   assert.equal(nextTarget(after, state({ step_us: 400 })).step_us, 400);
+  assert.equal(nextTarget(nextTarget(built, state({ state: "running", late: 3 })), state()).late, 3);
   assert.equal(nextTarget(after, state({ state: "writing" })).size, undefined);
   assert.equal(nextTarget(after, { ...state(), on: "arduino/nano" }).step_us, undefined);
 });

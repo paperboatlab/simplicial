@@ -6,13 +6,20 @@ import type { ServerMsg, TargetDef } from "./protocol.ts";
 
 export type TargetState = Extract<ServerMsg, { type: "target.state" }>;
 
-/** How a board stands after `next`. The size and the step time stay said until another program is written: the step
- *  time is only what was measured since the state before, so a state between two has none. */
+/** How a board stands after `next`. The size, the step time and the late steps stay said until another program is
+ *  written: the step time is only what was measured since the state before, so a state between two has none, and the
+ *  late steps are a run's, said no more once it ends. */
 export function nextTarget(was: TargetState | null, next: TargetState): TargetState {
   if (was?.on !== next.on || next.state === "writing") return next;
   const size = next.size ?? was.size,
-    step_us = next.step_us ?? was.step_us;
-  return { ...next, ...(size ? { size } : {}), ...(step_us === undefined ? {} : { step_us }) };
+    step_us = next.step_us ?? was.step_us,
+    late = next.late ?? was.late;
+  return {
+    ...next,
+    ...(size ? { size } : {}),
+    ...(step_us === undefined ? {} : { step_us }),
+    ...(late === undefined ? {} : { late }),
+  };
 }
 
 export const targetOf = (targets: TargetDef[], on: string | undefined) => targets.find((t) => t.id === on);
@@ -22,6 +29,19 @@ export const seconds = (s: number) => (s < 1 ? `${formatNumber(s * 1000)} ms` : 
 
 /** Bytes as a board's memory is called: 32256 is its "32 KB". */
 export const kilobytes = (bytes: number) => `${Math.round(bytes / 1024)} KB`;
+
+/** The Clock step of a flow on a board: how full a step is, once the board has run one, and the steps of that run that
+ *  started late, if any did. */
+export function stepSays({ short }: TargetDef, dt: number, state: TargetState | null): string {
+  const { step_us, late } = state ?? {};
+  return [
+    `One step every ${seconds(dt)} on the ${short}`,
+    step_us === undefined ? "" : `This flow needs about ${seconds(step_us / 1e6)} of it`,
+    late ? `${late} ${late === 1 ? "step" : "steps"} started late` : "",
+  ]
+    .filter(Boolean)
+    .join(". ");
+}
 
 /** Why a board can't take a clock step of `dt`, or "". */
 export function stepRefusal({ short, step }: TargetDef, dt: number): string {

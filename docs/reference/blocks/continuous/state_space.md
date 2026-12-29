@@ -22,7 +22,7 @@ With `domain` at `z` it takes one step each clock step: $x_{k+1} = A\,x_k + B\,u
 
 For $n$ states, $m$ inputs and $p$ outputs, `A` is $n \times n$, `B` is $n \times m$, `C` is $p \times n$ and `D` is $p \times m$. Write a matrix row by row, with spaces between the values and `;` between the rows, as in `-2 0; 1 0`.
 
-With one input, `u` is a number. With several it is a vector with a value for each, and a [[reference/blocks/base/mux|Mux]] in front makes it. `y` and `x` are vectors in any case, and a [[reference/blocks/base/demux|Demux]] behind takes them apart.
+With one input, `u` is a number. With several it is a vector with a value for each, and a [[reference/blocks/base/mux|Mux]] in front makes it. `y` is the same: a number with one output, and with several a vector, which a [[reference/blocks/base/demux|Demux]] behind takes apart. `x` is a vector in any case.
 
 ## Examples
 
@@ -54,7 +54,7 @@ The voltage goes from 0 V to 12 V at 0.5 s. The speed settles at 24 rad/s. The a
 
 | Port | Type | Description |
 | --- | --- | --- |
-| `y` | numbers | The outputs, one value for each row of `C`. |
+| `y` | signal | The outputs, one value for each row of `C`: a number for one, a vector for several. |
 | `x` | numbers | The states, one value for each row of `A`. |
 
 ## Parameters
@@ -74,7 +74,7 @@ The voltage goes from 0 V to 12 V at 0.5 s. The speed settles at 24 rad/s. The a
 | --- | --- |
 | Flows | Signal flows |
 | Direct feedthrough | Yes, except where `D` is all zeros |
-| Signals | A number or a vector in, two vectors out |
+| Signals | A number or a vector in and out; the states go out as a vector |
 | Continuous states | 1 for each row of `A`; none in `z` |
 
 ## See also

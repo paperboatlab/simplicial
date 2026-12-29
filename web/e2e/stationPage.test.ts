@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
-import { blockOf, port, removeTemp, ROOT, tempDir } from "./harness.ts";
+import { blockOf, endsWithUs, port, removeTemp, ROOT, tempDir } from "./harness.ts";
 import { hubCli, listening, packStation, Services, sha256, skip, stop, waitFor, writeFlow } from "./stationFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
@@ -888,11 +888,13 @@ test("simplicial <path>.pst on the command line opens the window on that station
     assert.equal(code, 1);
     assert.match(said, /no-such\.pst is not a file/);
     // from inside the folder, by its bare name (this was `unknown command`)
-    server = spawn(path.join(ROOT, "bin/simplicial"), ["tiny.pst", "--port", String(web)], {
-      cwd: folder,
-      env,
-      stdio: "ignore",
-    });
+    server = endsWithUs(
+      spawn(path.join(ROOT, "bin/simplicial"), ["tiny.pst", "--port", String(web)], {
+        cwd: folder,
+        env,
+        stdio: "ignore",
+      }),
+    );
     base = `http://127.0.0.1:${web}`;
     // readiness as a program asks it, by a plain GET of `/` (no Accept for a page): that load is not the window's
     await waitFor(

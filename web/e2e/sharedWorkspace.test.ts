@@ -8,7 +8,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
-import { browser, port, tempDir, removeTemp, waitFor } from "./harness.ts";
+import { browser, endsWithUs, port, tempDir, removeTemp, waitFor } from "./harness.ts";
 import { shortcut } from "./shortcuts.ts";
 
 if (process.env.SIMPLICIAL_E2E_TMP) process.env.TMPDIR = process.env.SIMPLICIAL_E2E_TMP;
@@ -29,10 +29,12 @@ test("a shared scratchpad joins the saved flow, shows peers and saves the Board"
   const web = await port();
   const url = `http://127.0.0.1:${web}/h/${id}/simplicial/`;
   const disk = path.join(root, "shared.psf");
-  const child = spawn(process.execPath, [gateway!, root], {
-    env: { ...process.env, PAPERBOAT_SHARE_PORT: String(web) },
-    stdio: ["ignore", "ignore", "inherit"],
-  });
+  const child = endsWithUs(
+    spawn(process.execPath, [gateway!, root], {
+      env: { ...process.env, PAPERBOAT_SHARE_PORT: String(web) },
+      stdio: ["ignore", "ignore", "inherit"],
+    }),
+  );
   const exit = once(child, "exit");
   const [bin, args] = browser()!;
   const chrome = await chromium.launch({ executablePath: bin, args });

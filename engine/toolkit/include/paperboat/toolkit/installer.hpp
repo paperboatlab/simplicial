@@ -146,6 +146,20 @@ std::filesystem::path toolkit_dir(const std::filesystem::path& root, std::string
 std::vector<Target> installed_targets(const std::vector<std::filesystem::path>& folders,
                                       std::vector<std::string>* broken = nullptr);
 
+// installed_targets for whoever asks again and again: the files are read only when one of them, or which packages are
+// installed, changed. Any thread.
+class TargetCache {
+ public:
+  // `newly_broken` gets the lines of `broken` that the reading before didn't have: each is said once.
+  std::vector<Target> read(const std::vector<std::filesystem::path>& folders, std::vector<std::string>* newly_broken);
+
+ private:
+  std::mutex mutex_;
+  std::optional<std::string> stamp_;  // of the files read
+  std::vector<Target> targets_;
+  std::vector<std::string> broken_;
+};
+
 // A toolkit's web part as the page loads it (simplicial#400): the folder with its bundle (index.js, and index.css when
 // it has styles). An installed toolkit's is its web-dist/ (`toolkit install` bundles it there); a toolkit a station
 // module links from Paperboat's build image (paperboat#452) has one only where `paperboat module build` put it,

@@ -156,12 +156,14 @@ struct Server::State {
 
   void toolkits_changed(const json& change) {
     Session::packages_changed();
+    json said = change;
+    if (const auto when = Session::restart_for(station, change); !when.empty()) said["restart"] = when;
     std::vector<std::shared_ptr<Session>> targets;
     {
       std::lock_guard lock(mutex);
       targets = each();
     }
-    for (const auto& session : targets) session->toolkits_changed(change);
+    for (const auto& session : targets) session->toolkits_changed(said);
   }
 
   // paperboatd's engine news (Podman starting, its machine missing…): every page says it once

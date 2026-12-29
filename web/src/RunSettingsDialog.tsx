@@ -20,7 +20,7 @@ import {
 import { HELP } from "./docs.ts";
 import { LENGTH_ASKED } from "./runLength.ts";
 import { RunLengthField } from "./RunLengthField.tsx";
-import { seconds, stepRefusal, targetOf, type TargetState } from "./target.ts";
+import { stepRefusal, stepSays, targetOf, type TargetState } from "./target.ts";
 import { CodeSection, TargetSection } from "./TargetSettings.tsx";
 
 /** A run's pacing, times real time: 0 is as fast as it can (the default: then replay it on the timeline), 1 real time. */
@@ -37,6 +37,7 @@ export function RunSettingsDialog({
   targets = [],
   target = null,
   flowName,
+  copy,
 }: {
   /** The station's (hello.run). */
   defaults: RunSettings;
@@ -54,11 +55,14 @@ export function RunSettingsDialog({
   target?: TargetState | null;
   /** The flow file's name without .psf; absent: it isn't saved. */
   flowName?: string;
+  /** Puts a command on the clipboard. */
+  copy?: (text: string, what: string) => void;
 }) {
   const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));
   const [refused, setRefused] = useState(false); // the length typed is none
-  // With Target at its head the dialog starts there: its first key is in its foot, and focus there scrolled Target away.
-  const [first] = useState(() => (targets.length || value.on ? 'button[aria-label="Runs on"]' : undefined));
+  // The dialog opens at its head, on Target's first key or else the ×: left to itself the focus goes to a key in the
+  // foot, and a short window scrolls down to it.
+  const [first] = useState(() => (targets.length || value.on ? 'button[aria-label="Runs on"]' : ".dialog-head button"));
   // with a board as the target the flow runs there: real time, fixed steps
   const onBoard = !!value.on;
   const board = targetOf(targets, value.on);
@@ -100,7 +104,7 @@ export function RunSettingsDialog({
       }
     >
       <p className="settings-note">For the next run; the flow keeps what differs from its station in its file.</p>
-      <TargetSection value={value} set={set} targets={targets} state={state} />
+      <TargetSection value={value} set={set} targets={targets} state={state} copy={copy} />
       {clock && (
         <SettingsSection title="Time">
           <SettingRow
@@ -166,9 +170,7 @@ export function RunSettingsDialog({
                 </span>
               ) : (
                 hint(
-                  board
-                    ? `One step every ${seconds(dt)} on the ${short}${state?.step_us === undefined ? "" : `. This flow needs about ${seconds(state.step_us / 1e6)} of it`}`
-                    : "How often blocks run and monitors sample",
+                  board ? stepSays(board, dt, state) : "How often blocks run and monitors sample",
                   value.dt,
                   defaults.dt ?? ENGINE.dt,
                   " s",

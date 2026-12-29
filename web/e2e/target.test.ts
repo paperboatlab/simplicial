@@ -55,7 +55,19 @@ async function opened(t: TestContext, seed: StationFlow, targets = [UNO]) {
 
 test("without a board, Run settings is as it was", { skip: missing, timeout: 120_000 }, async (t) => {
   const { a, board, errors } = await opened(t, pairFlow, []);
+  // a window too short for all of it: the dialog opens at its head, with the key that has the focus in sight
+  await a.setViewportSize({ width: 1280, height: 480 });
   await settings(a);
+  assert.ok(await dialog(a).evaluate((d) => d.scrollHeight > d.clientHeight), "it scrolls");
+  assert.equal(await dialog(a).evaluate((d) => d.scrollTop), 0);
+  assert.ok(
+    await dialog(a).evaluate((d) => {
+      const has = document.activeElement!.getBoundingClientRect(),
+        box = d.getBoundingClientRect();
+      return d.contains(document.activeElement) && has.top >= box.top && has.bottom <= box.bottom;
+    }),
+    "the focus is in sight",
+  );
   assert.deepEqual(await groups(a), ["Time", "Output", "Solver"]);
   assert.ok(await select(a, "Speed").isEnabled());
   await menu(a, "Solver");
@@ -114,6 +126,8 @@ test("Run settings take a flow to a board, and the flow's file keeps it", {
   await clock.getByText("One step every 10 ms on the Uno R3").waitFor();
   board.now({ step_us: 300 });
   await clock.getByText("One step every 10 ms on the Uno R3. This flow needs about 0.3 ms of it").waitFor();
+  board.now({ step_us: 300, late: 3 });
+  await clock.getByText("about 0.3 ms of it. 3 steps started late").waitFor();
 
   await pick(a, "Port", "/dev/ttyUSB0");
   await waitFor("the page to watch that port", () => board.asked.length === 2);
@@ -153,5 +167,24 @@ test("a flow that names a board this station lacks says so", { skip: missing, ti
   await row(a, "Runs on").getByText("No package here has this board").waitFor();
   await pick(a, "Runs on", "This computer");
   assert.deepEqual(await groups(a), ["Time", "Output", "Solver"]);
+  assert.deepEqual(errors, []);
+});
+
+test("Save results after a run on a board says which board computed them", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { a, board, errors } = await opened(t, { ...pairFlow, run: { on: UNO.id } });
+  await waitFor("the page to watch the board", () => board.asked.length === 1);
+  // a run of the board's, as the station says one: it starts while its program is on the way there
+  board.now({ state: "sending" });
+  board.send({ type: "run.started", run: "board-1", duration: 5 });
+  board.now({ state: "running" });
+  const results = { spool: "simplicial", run: "board-1", guaranteed: false, tables: 1, signals: 1 };
+  board.send({ type: "run.finished", run: "board-1", status: "done", results });
+  board.now({ state: "ready" });
+  await a.locator('.run-state[data-status="done"]').waitFor({ state: "attached" });
+  await a.keyboard.press(shortcut("Alt+s"));
+  await a.locator(".save-run").getByText("settings, run on the Uno R3, Simplicial", { exact: false }).waitFor();
   assert.deepEqual(errors, []);
 });

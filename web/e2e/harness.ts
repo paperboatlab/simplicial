@@ -154,7 +154,7 @@ export const knowBrowser = (child: ChildProcess, said: () => string, port = () =
 
 // `node --test` runs each file in a process of its own, which goes on when its runner is killed (by a memory cap, say).
 // The file's browsers end then, as their pipes close (spawnBrowser), and each test's `finally` stops the rest. The
-// process itself stays: ending it would leave its stations and page servers running.
+// process itself stays, for those `finally`s: they delete the tests' folders too.
 if (process.env.NODE_TEST_CONTEXT) {
   const runner = process.ppid;
   setInterval(() => {
@@ -382,6 +382,18 @@ export async function gateway(t: TestContext, station: number, id: string, name:
   return at;
 }
 
+/** `child` ends with this test's process, however that ends: a SIGKILL reaches no `finally`. A shell beside it reads a
+ *  pipe from here, which closes with the process, and then ends `child`: SIGTERM, and SIGKILL 5 s later. */
+export function endsWithUs<T extends ChildProcess>(child: T): T {
+  if (child.pid === undefined || process.platform === "win32") return child;
+  const script = 'read -r _; kill "$0" && sleep 5 && kill -9 "$0"';
+  const watch = spawn("sh", ["-c", script, String(child.pid)], { stdio: ["pipe", "ignore", "ignore"] });
+  watch.unref();
+  (watch.stdin as net.Socket).unref();
+  child.once("exit", () => watch.kill("SIGKILL"));
+  return child;
+}
+
 /** A station (the scratchpad unless `bin`) on `port`, in `folder`. */
 export const spawnStation = (
   port: number,
@@ -389,7 +401,7 @@ export const spawnStation = (
   env: NodeJS.ProcessEnv,
   bin = STATION,
   args: string[] = [],
-) => spawn(bin, ["--port", String(port), ...args], { cwd: folder, env, stdio: "ignore" });
+) => endsWithUs(spawn(bin, ["--port", String(port), ...args], { cwd: folder, env, stdio: "ignore" }));
 
 /** Paperboat's results service, `paperboat-pbr` (scripts/build_pbr_service.sh builds it and prints this variable), and why a
  *  test that needs it is skipped. */
@@ -400,16 +412,18 @@ export const missingService =
 function spawnService(env: NodeJS.ProcessEnv) {
   const socket = path.join(env.PAPERBOAT_RUNTIME_DIR!, "pbr.sock");
   fs.mkdirSync(path.dirname(socket), { recursive: true });
-  return spawn(PBR_SERVICE, ["--socket", socket], { env, stdio: "ignore" });
+  return endsWithUs(spawn(PBR_SERVICE, ["--socket", socket], { env, stdio: "ignore" }));
 }
 
 /** A page server (`simplicial-engine web start`) on `port`, on `folder`. */
 export const spawnServer = (port: number, folder: string, env: NodeJS.ProcessEnv) =>
-  spawn(ENGINE, ["web", "start", "--port", String(port), "--host", "127.0.0.1", "--folder", folder], {
-    cwd: folder,
-    env,
-    stdio: "ignore",
-  });
+  endsWithUs(
+    spawn(ENGINE, ["web", "start", "--port", String(port), "--host", "127.0.0.1", "--folder", folder], {
+      cwd: folder,
+      env,
+      stdio: "ignore",
+    }),
+  );
 
 /** A headless browser, its profile in `tmp/profile`. Its DevTools take a free port themselves and write it there (given
  *  a taken one, Chromium listens on IPv6 alone, where `connect` doesn't look). The Flatpak's sandbox is given `tmp`. */

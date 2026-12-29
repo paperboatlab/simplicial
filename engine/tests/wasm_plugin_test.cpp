@@ -320,7 +320,8 @@ struct WasmtimeSignals {
 // A module that answers the plugin ABI as a broken or hostile one would: its catalog is one block, "hostile/b", and
 // `alloc` and `call` (an instance's every op) are what each case makes them. Built from WAT by Wasmtime's own wat2wasm.
 fs::path hostile(const std::string& name, const std::string& alloc, const std::string& call,
-                 const std::string& extra = "") {
+                 const std::string& extra = "",
+                 const fs::path& in = fs::temp_directory_path() / "pb-wasm-plugin-hostile") {
   tk::Template t;
   t.name = "hostile/b";
   t.def.type = "b";
@@ -369,7 +370,7 @@ fs::path hostile(const std::string& name, const std::string& alloc, const std::s
     wasmtime_error_delete(e);
     FAIL("the test's WAT: " << why);
   }
-  const fs::path dir = fs::temp_directory_path() / "pb-wasm-plugin-hostile" / name;
+  const fs::path dir = in / name;
   fs::create_directories(dir);
   const fs::path file = dir / "hostile.plugin.wasm";
   std::ofstream(file, std::ios::binary).write(bytes.data, static_cast<std::streamsize>(bytes.size));
@@ -607,7 +608,7 @@ TEST_CASE("a toolkit installs with its WebAssembly plugin, with no compiler, and
 #if defined(PAPERBOAT_HAS_WASMTIME)
   // another toolkit's plugin (its blocks are hostile/…, not abitest/…): refused too, naming what it has
   const auto other = tk::install_toolkit("abitest", "local", release, tk::HostBuild{}, {}, source.string(),
-                                         hostile("other", "i32.const 4096", "unreachable"));
+                                         hostile("other", "i32.const 4096", "unreachable", "", tmp));
   CAPTURE(other.message);
   CHECK_FALSE(other.ok);
   CHECK_THAT(other.message, Catch::Matchers::ContainsSubstring("hostile/b"));

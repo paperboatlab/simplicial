@@ -21,6 +21,7 @@
 
 #include <paperboat/pbr/results.hpp>
 
+#include "paperboat/core/boards.hpp"
 #include "paperboat/core/process.hpp"
 #include "paperboat/core/results.hpp"
 #include "paperboat/core/run.hpp"
@@ -580,6 +581,65 @@ TEST_CASE(
   fs::remove_all(root);
 }
 
+TEST_CASE("a session keeps the results of a run that its boards only say, with the settings they give for it") {
+  const fs::path root = fresh_dir("paperboat_results_said");
+  const Env home("PAPERBOAT_HOME", (root / "home").string());
+
+  // boards that say what a run on one says, and nothing of a board
+  struct Saying final : core::Boards {
+    core::BoardsHost host;
+    explicit Saying(core::BoardsHost h) : host(std::move(h)) {}
+    void watch(const std::string&, const std::string&) override {}
+    void start(core::BoardJob job) override {
+      host.written(job.id, {{"solver", "rk4"}, {"on", job.on}});
+      host.emit({{"type", "run.started"}, {"run", job.id}});
+      for (const double t : {0.0, 0.01, 0.03}) host.emit({{"type", "signal"}, {"node", "shows"}, {"t", t}, {"v", t}});
+      host.emit({{"type", "run.finished"}, {"run", job.id}, {"status", "done"}});
+    }
+    bool cancel() override { return false; }
+    void stop() override {}
+    bool busy() const override { return false; }
+    std::string run() const override { return {}; }
+    bool set(const std::string&, const std::string&, double) override { return false; }
+    void variables(const json&) override {}
+  };
+  core::set_boards([](core::BoardsHost host) { return std::make_unique<Saying>(std::move(host)); });
+
+  tk::Registry registry = rig::registry();
+  const auto catalog = tk::load_descriptor(
+      "domain = \"rig\"\nimport = [\"board\"]\n[graph]\nnodes = [{ id = \"shows\", type = \"display\" }]\n", registry);
+  const core::Station station{.engine = "rig", .catalog = &catalog};
+
+  std::mutex mutex;
+  json finished;
+  {
+    core::Session session(station, [&](const std::string& text) {
+      const json m = json::parse(text, nullptr, false);
+      const std::lock_guard lock(mutex);
+      if (m.is_object() && m.value("type", "") == "run.finished") finished = m;
+    });
+    session.on_message(json{{"type", "target.run"},
+                            {"graph", json::parse(catalog.graph)},
+                            {"settings", {{"on", "maker/board"}, {"solver", "rk45"}}}}
+                           .dump());
+    for (int i = 0; i < 500; ++i) {
+      if (const std::lock_guard lock(mutex); !finished.is_null()) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+  }
+  core::set_boards({});
+
+  REQUIRE(finished.contains("results"));
+  CHECK(finished["results"]["guaranteed"] == false);
+  const auto kept = pbr::Results::open(core::results_spool_dir() / finished["results"]["run"].get<std::string>());
+  const auto& solver = kept.manifest().at("results").at("solver");
+  CHECK(solver.string_or("on") == "maker/board");
+  CHECK(solver.string_or("name") == "rk4");
+  REQUIRE(kept.tables.size() == 1);
+  CHECK(kept.columns(kept.tables.front()->string_or("id")).front().values.size() == 3);
+  fs::remove_all(root);
+}
+
 TEST_CASE("a random flow run again with the seed its results keep gives the same tables (#465)") {
   const fs::path spool = fresh_dir("paperboat_results_seeds");
   const auto tables = [&](double seed) {
@@ -759,10 +819,11 @@ namespace {
 // Paperboat's results service, $PBR_SERVICE (scripts/build_pbr_service.sh), where a run looks for it: its runs are kept
 // in `home`, this process's own or another
 struct Service {
-  fs::path run = fresh_dir("paperboat_results_service");
-  Env runtime{"PAPERBOAT_RUNTIME_DIR", run.string()};
+  fs::path run;  // its socket's folder, one for each `home`: cases run side by side under `ctest -j`
+  Env runtime;
   int pid = 0;
-  explicit Service(const fs::path& home) {
+  explicit Service(const fs::path& home)
+      : run(fresh_dir(home.filename().string() + "_run")), runtime("PAPERBOAT_RUNTIME_DIR", run.string()) {
     const char* bin = std::getenv("PBR_SERVICE");
     if (!bin || !*bin) SKIP("no results service: set PBR_SERVICE (scripts/build_pbr_service.sh)");
     const fs::path socket = run / "pbr.sock";
@@ -790,7 +851,7 @@ std::size_t runs_in(const fs::path& spool) {
 }  // namespace
 
 TEST_CASE("a run's results are the same whether Paperboat's results service writes them or the engine does (#542)") {
-  const fs::path home = fresh_dir("paperboat_results_home");
+  const fs::path home = fresh_dir("paperboat_results_same");
   const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
   const Service service(home);
   const Ran asked = run_into({}, random_flow(7)), alone = run_into(home / "alone", random_flow(7));
@@ -817,7 +878,7 @@ TEST_CASE("a run's results are the same whether Paperboat's results service writ
 }
 
 TEST_CASE("a run whose results service goes away keeps what it had, and says that the rest is lost (#542)") {
-  const fs::path home = fresh_dir("paperboat_results_home");
+  const fs::path home = fresh_dir("paperboat_results_gone");
   const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
   Service service(home);
   core::RunResults going({.run = "run-1", .engine = "rig", .guaranteed = true});
@@ -839,17 +900,17 @@ TEST_CASE("a run whose results service goes away keeps what it had, and says tha
 }
 
 TEST_CASE("without a results service that keeps this home's runs the engine writes them itself (#542)") {
-  const fs::path home = fresh_dir("paperboat_results_home"), other = fresh_dir("paperboat_results_other");
+  const fs::path home = fresh_dir("paperboat_results_alone"), other = fresh_dir("paperboat_results_other");
   const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", "");
   SECTION("none is there") {
-    const fs::path empty = fresh_dir("paperboat_results_service");
+    const fs::path empty = fresh_dir("paperboat_results_empty");
     const Env runtime("PAPERBOAT_RUNTIME_DIR", empty.string());
     for (std::size_t i = 0; i <= core::kKeptRuns; ++i) run_into({}, random_flow(1));
     CHECK(runs_in(core::results_spool_dir()) == core::kKeptRuns);
     fs::remove_all(empty);
   }
   SECTION("a file where its socket would be") {
-    const fs::path empty = fresh_dir("paperboat_results_service");
+    const fs::path empty = fresh_dir("paperboat_results_empty");
     const Env runtime("PAPERBOAT_RUNTIME_DIR", empty.string());
     write(empty / "pbr.sock", "");
     CHECK(run_into({}, random_flow(1)).folder.parent_path() == core::results_spool_dir());
@@ -866,7 +927,7 @@ TEST_CASE("without a results service that keeps this home's runs the engine writ
 }
 
 TEST_CASE("the runs an earlier Simplicial kept in a folder of its own go with the next run") {
-  const fs::path home = fresh_dir("paperboat_results_home");
+  const fs::path home = fresh_dir("paperboat_results_former");
   const Env own("PAPERBOAT_HOME", home.string()), none("PAPERBOAT_SHARE_HOME", ""),
       runtime("PAPERBOAT_RUNTIME_DIR", (home / "run").string());
   const fs::path former = home / "cache" / "simplicial" / "runs";

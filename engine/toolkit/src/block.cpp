@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string_view>
 #include "paperboat/toolkit/number.hpp"
+#include "continuous/matrix.hpp"
 
 namespace paperboat::toolkit {
 
@@ -216,6 +217,18 @@ void series_ports(const BlockDef& def, const Config& text, BlockDef& out) {
   }
 }
 
+// The first output of a block whose matrix param has a row for each of its numbers (BlockDef::rows_from)
+void rows_port(const BlockDef& def, const Config& text, BlockDef& out) {
+  try {
+    if (continuous::parse_matrix(text_param(def, text, def.rows_from), def.rows_from).rows <= 1) return;
+  } catch (const std::invalid_argument&) {
+    return;  // the block says what is wrong with it, as it is made
+  }
+  PortDef& first = out.outputs.front();
+  first.type = "numbers";
+  first.broadcast = false;
+}
+
 BlockDef with_ports_from(const BlockDef& def, const Values& params, const Config& text) {
   BlockDef out = def;
   // The param decides the inputs for values, each like the first of them. Beside those, the one a path comes in by (a
@@ -290,6 +303,7 @@ BlockDef with_dynamic_ports(const BlockDef& def, const Values& params, const Con
   if (def.ports_from == "names") name_ports(def, text, def.ports_from, out.inputs, out.outputs);
   else if (!def.ports_from.empty()) out = with_ports_from(out, params, text);
   if (!def.series_from.empty()) series_ports(def, text, out);
+  if (!def.rows_from.empty()) rows_port(def, text, out);
   if (!def.unit_from.empty())
     for (auto& p : out.outputs) p.unit = text_param(def, text, def.unit_from);
   const auto off = [&](const PortDef& port) {
