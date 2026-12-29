@@ -42,7 +42,6 @@ struct BoardHello {
   std::uint32_t program = 0, ran_ms = 0, ran_before_ms = 0;
   bool alone = false, stepping = false;
   std::uint8_t why = sbp::RUNNING;
-  std::uint16_t dt_ms = 0;
   std::uint8_t values = 0, signals = 0;
 };
 

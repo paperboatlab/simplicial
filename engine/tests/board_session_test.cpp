@@ -526,6 +526,13 @@ TEST_CASE("A board job that can't be done is refused in one sentence, with why")
     CHECK(refused()["why"] == "send");
     CHECK(rig.console.back() == "rover-send: ser_open(): can't open device");
   }
+  SECTION("a library of another version of the line") {
+    rig.board->line = sbp::VERSION + 1;
+    CHECK(
+        refused() ==
+        json({{"why", "send"},
+              {"text", "the library of blocks-for-rover/mk2 speaks another version of the line: update the package"}}));
+  }
 }
 
 TEST_CASE("What ends a run on the board is said") {

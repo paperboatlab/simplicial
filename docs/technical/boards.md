@@ -75,6 +75,8 @@ The library has two halves, and each stays in files of its own: the clock, the s
 | `Servo(pin)` | `begin()`; `write(degrees)`, 0 to 180 |
 | `Distance(trigger, echo)` | `begin()`; `metres()`, the last echo, 0 before the first |
 
+No call in a step waits for a bus. It gives the last reading and starts the next one, as `metres()` gives the last echo.
+
 A program gives no block the names that the library itself defines. List yours under `reserved` in `[library]`. `main` there names a file that only Simplicial's build needs, such as the one with `main()`.
 
 ## The line to the computer
@@ -91,7 +93,7 @@ While a flow runs on the board, the two talk over its serial port. `simplicial_p
 | A run hears nothing for `LOST_MS` | The same |
 | A step starts late, and the program said `STOP_WHEN_LATE` | The same |
 
-The `HELLO` carries `VERSION`. Simplicial refuses a run with a library of another version.
+`HELLO` carries the version of the line that your library was written for. Keep that number as a constant of your own and don't send `sbp::VERSION`: Simplicial writes `simplicial_protocol.h` anew in every build, so its `VERSION` is Simplicial's. Simplicial refuses a run with a library of another version.
 
 The Rover's `computer.begin` does nothing, because no board is there to talk to.
 
@@ -104,7 +106,7 @@ PAPERBOAT_TEST_BOARD=path/to/your/toolkit PAPERBOAT_TEST_TOOLS=path/to/tools \
   engine/build/tests/paperboat_pins_tests
 ```
 
-`PAPERBOAT_TEST_BOARD` is the folder with `toolkit.toml`. `PAPERBOAT_TEST_TOOLS` holds each tool in a folder of its own name, as Paperboat installs them. A function that your library lacks shows as a build that fails and names it. With `PAPERBOAT_TEST_PROGRAMS` set to a folder, the programs are written there, to try on the board or in an emulator.
+`PAPERBOAT_TEST_BOARD` is the folder with `toolkit.toml`. `PAPERBOAT_TEST_TOOLS` holds each tool in a folder of its own name, as Paperboat installs them. A function that your library lacks shows as a build that fails and names it. With `PAPERBOAT_TEST_PROGRAMS` set to a folder, the programs are written there, to try on the board or in an emulator. A test of your own can talk to your library with the computer's end of the line that Simplicial uses, `paperboat::board_line`: it needs only the standard library, and `add_subdirectory` of `engine/boards/line` in a Simplicial checkout builds it.
 
 Then install the toolkit from its folder, as [[technical/toolkit-plugins#install-a-toolkit-from-its-folder|any other]], open a flow with a pin block and pick your board under **Runs on**.
 
