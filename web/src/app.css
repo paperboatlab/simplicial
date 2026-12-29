@@ -441,8 +441,3 @@ body.lib-dragging .dialog-scrim:has(.block-library) { opacity: 0; pointer-events
 
 /* a block only a simulation has, while the flow runs on a board (flow/standIns.ts) */
 .react-flow__node.sim-only { opacity: 0.32; transition: opacity 180ms; }
-/* the command that clears the way to a board: its own line, to select or copy */
-.board-command { display: block; margin-top: 4px; font: var(--size-meta) var(--font-mono); user-select: all; overflow-wrap: anywhere; }
-/* in Run settings, Copy at the end of the command's line, or under it where there is no room */
-.board-way { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
-.board-way > .board-command { margin-top: 0; }
