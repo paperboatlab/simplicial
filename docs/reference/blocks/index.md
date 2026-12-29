@@ -211,7 +211,7 @@ Read the sensors on a board's pins and drive what is wired to them. See [[refere
 | [[reference/blocks/pins/board\|Board picture]] | Show the flow's board on the Board, with the pins its blocks are on. |
 | [[reference/blocks/pins/digital_in\|Digital input]] | Read a button or a switch. |
 | [[reference/blocks/pins/digital_out\|Digital output]] | Switch a light or a relay. |
-| [[reference/blocks/pins/distance\|Distance sensor]] | Measure a distance with an ultrasonic sensor. |
+| [[reference/blocks/pins/distance_sensor\|Distance sensor]] | Measure a distance with an ultrasonic sensor. |
 | [[reference/blocks/pins/encoder\|Encoder]] | Read the angle and the speed of a shaft. |
 | [[reference/blocks/pins/pwm_out\|PWM output]] | Drive a motor driver, a heater or a light by a share of the time. |
 | [[reference/blocks/pins/servo\|Servo]] | Turn a hobby servo to an angle. |
