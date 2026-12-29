@@ -1,4 +1,4 @@
-// What the faces of the Slider, the Knob, the Gauge and the Level read of their blocks' settings.
+// What the faces of the Board's blocks, and the Upload dialog, read of their settings.
 import type { ParamValue } from "@paperboat/host";
 
 /** The flow's variables as the page has them: each one's own value, and what the engine made of them. */
@@ -29,3 +29,10 @@ export function start(initial: number, from: number, to: number, step: number | 
   const onStep = Math.min(from + Math.min(last, Math.max(0, Math.round((inside - from) / step))) * step, to);
   return Math.abs(inside - onStep) <= step * 1e-9 ? inside : onStep;
 }
+
+/** The options of a Choice, as its block reads them. */
+export const choiceOptions = (text: unknown) =>
+  (typeof text === "string" ? text : "")
+    .split(/[,;\n]/)
+    .map((o) => o.trim())
+    .filter(Boolean);

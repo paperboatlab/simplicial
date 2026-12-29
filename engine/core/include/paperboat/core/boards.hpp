@@ -26,6 +26,7 @@ struct BoardJob {
   std::string name;  // the flow's, for the program's first line and the kept sketch
   std::filesystem::path beside;  // the flow's folder; empty: the flow is in no file
   const Station* spec = nullptr;  // null: this station can't write a program
+  json confirmed;  // an upload's: each control's value as the person saw it, {block: number}; null: none
 };
 
 // What the boards need of the session they are asked by.
@@ -55,6 +56,10 @@ class Boards {
   virtual std::string run() const = 0;  // the id of the run that follows a board, else ""
   // A number of a block changed while a run follows the board: false when the program has no such value.
   virtual bool set(const std::string& node, const std::string& setting, double value) = 0;
+  // What a person does in the app for a run on a board (the protocol's input): a key goes down or up, or a control of
+  // the Board is given a number. The blocks that read it say what the board is to have. Nothing without such a job.
+  virtual void key(const std::string& key, bool down) = 0;
+  virtual void control(const std::string& node, double value) = 0;
   // The flow's variables changed while a run follows the board: its tunable ones, and what follows from them, go to the
   // board where the program has a value for them.
   virtual void variables(const json& list) = 0;

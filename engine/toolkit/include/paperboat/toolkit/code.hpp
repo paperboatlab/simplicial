@@ -50,6 +50,12 @@ class Code {
   // What the block gives at `port` is the variable its text setting `param` names: its number, 1 or 0 for a boolean, as
   // a value of the program under the block's own name. Refused when there is none, or it is neither.
   virtual void variable_out(std::string_view port, std::string_view param) = 0;
+  // What the block gives at `port` is what a person does in the app (a Board control, a key): a value of the program
+  // under the block's own name. It starts at what the block gives first with nothing held, and while the program runs
+  // the computer gives what the person does to the block's own step and sets the value to what it answers. An Upload,
+  // which leaves no computer, writes it as a constant: the start, or, where `confirmed`, what the person confirmed, as
+  // the block takes it in its setting `initial`. Its name.
+  virtual std::string input_out(std::string_view port, bool confirmed) = 0;
   // Which of the choices the block declares for `param` the flow has: its place among them. Refused when it is none
   // of them, so a block's C++ for a choice is its own.
   virtual std::size_t choice(std::string_view param) const = 0;

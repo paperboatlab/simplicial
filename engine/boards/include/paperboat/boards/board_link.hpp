@@ -76,6 +76,11 @@ class BoardLink {
   void set(std::uint8_t index, float value);  // a value of the running program
   void stop();                                // every output off
   bool settled() const { return unsure_.empty(); }  // every value set has been acknowledged
+  bool unconfirmed(std::uint8_t index) const {      // the last value set for it hasn't been yet
+    for (const Unsure& u : unsure_)
+      if (u.index == index) return true;
+    return false;
+  }
 
  private:
   struct Unsure {

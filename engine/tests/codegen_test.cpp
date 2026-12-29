@@ -10,6 +10,7 @@
 #include <fstream>
 #include <list>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -139,6 +140,19 @@ const std::map<std::string, std::vector<json>> kVariants = {
       {{"method", "backward"}, {"lower", -0.1}, {"upper", 0.2}, {"initial", 1}}}},
     {"relay",
      {{{"on_at", 0.3}, {"off_at", 0.1}, {"on_value", 2}, {"off_value", -1}}, {{"on_at", -0.1}, {"off_at", -0.5}}}},
+    // the Board's: nothing is pressed here, so each gives what it starts at
+    {"switch", {{{"initial", false}}, {{"mode", "momentary"}}}},
+    {"choice", {{{"options", "a, b, c"}, {"initial", 2}}}},
+    {"slider", {{{"initial", 3}, {"step", "0.5"}}, {{"from", 1}, {"to", 2}, {"initial", 9}}}},
+    {"knob", {{{"from", -5}, {"to", 5}, {"initial", -2}}}},
+    {"lamp",
+     {{{"op", ">="}},
+      {{"op", "<"}},
+      {{"op", "<="}},
+      {{"op", "=="}},
+      {{"op", "!="}},
+      {{"latch", true}},
+      {{"threshold", 0.3}, {"latch", true}}}},
 };
 
 // What a block type needs to be made at all: in every variant, under the variant's own settings.
@@ -192,9 +206,23 @@ Rows simulate(const json& graph, const core::RunSettings& settings, const core::
   INFO(errors);
   REQUIRE(status == "done");
   Rows rows(static_cast<std::size_t>(std::lround(settings.duration / settings.dt)) + 1);
+  // The column of the monitor on what `block` gives, for a block that shows that on the Board too (a Lamp).
+  const auto watched = [&](const std::string& block) -> std::optional<std::size_t> {
+    for (const auto& edge : graph["edges"])
+      for (std::size_t i = 0; i < program.signals.size(); ++i)
+        if (edge["from"][0] == block && edge["to"][0] == program.signals[i].first) return i;
+    return std::nullopt;
+  };
   for (const auto& [monitor, port] : program.signals) {
     const auto& at = shown[monitor];
     REQUIRE_FALSE(at.empty());
+    // A Lamp's own is said at the Board's rate, not at each step: what it said is checked against the monitor on its
+    // output, which hears every step, and the program is compared with that one. A program puts it after those.
+    if (const auto column = watched(monitor)) {
+      for (const auto& [k, v] : at) CHECK(v == rows[k][*column]);
+      for (auto& row : rows) row.push_back(row[*column]);
+      continue;
+    }
     if (!between) REQUIRE(at.size() == rows.size() - at.front().first);  // a sample at each step from its first on
     for (std::size_t k = 0, i = 0; k < rows.size(); ++k) {
       while (i + 1 < at.size() && at[i + 1].first <= k) ++i;
@@ -495,6 +523,7 @@ json alone(const core::Node& it, const std::string& type, const json& params, bo
   std::vector<std::string> outputs;
   for (const auto& port : it.def.outputs) {
     if (port.id == "x" && type == "state_space") continue;  // a program doesn't give them
+    if (port.id == "name" && type == "choice") continue;    // nor a text
     outputs.push_back("it." + port.id);
     if (!integrated) continue;
     const std::string after = "after_" + port.id;
@@ -683,6 +712,8 @@ TEST_CASE("Each block with code gives in a program what it gives in the simulati
         "xor",           "if",        "to_boolean", "variable"})
     CHECK(tried.contains(type));
   for (const char* type : {"sine", "ramp", "square", "pulse", "clock", "function", "ease"}) CHECK(tried.contains(type));
+  for (const char* type : {"switch", "choice", "slider", "knob", "key", "key_hold", "lamp"})
+    CHECK(tried.contains(type));
   for (const char* type : {"integrator", "state_space", "derivative", "unit_delay", "zoh", "rate_transition",
                            "discrete_integrator", "relay"})
     CHECK(tried.contains(type));
@@ -1349,6 +1380,57 @@ TEST_CASE("A flow that can't be a program is refused, by the block's name, befor
   // with nothing to integrate the solver doesn't matter
   CHECK(refusal(flow(json::array({go}), {}), {{"solver", "rk45"}}) == "");
   CHECK(refusal(flow({go, node("after", "wait")}, {})) != "");
+}
+
+TEST_CASE("A control of the Board is a value of the program, and a constant in one that is uploaded") {
+  const json graph =
+      flow({node("gear", "choice", {{"options", "slow, normal, fast"}, {"initial", 1}}),
+            node("speed", "slider", {{"step", "0.5"}, {"initial", 2}}), node("go", "switch", {{"mode", "momentary"}}),
+            node("valve", "switch", {{"initial", false}}), node("seen", "scope", {{"inputs", 4}})},
+           {wire("gear.y", "seen.a"), wire("speed.y", "seen.b"), wire("go.y", "seen.c"), wire("valve.y", "seen.d")});
+  const auto spec = station();
+  const auto followed = core::write_program(spec, graph, spec.run);
+  for (const char* line : {"static float gear_y = 1.0f;", "static float speed = 2.0f;", "static float go = 0.0f;",
+                           "static float valve = 0.0f;"})
+    CHECK_THAT(followed.sketch, ContainsSubstring(line));
+  CHECK(followed.values.size() == 4);
+  CHECK(followed.inputs.size() == 4);
+
+  const tk::Target any = a_board(28);
+  core::ProgramBoard upload{.target = any, .upload = true};
+  const auto as_they_start = core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &upload);
+  CHECK_THAT(as_they_start.sketch, ContainsSubstring("static const float speed = 2.0f;"));
+
+  // the slider holds what is confirmed to its step, and a momentary switch is off whatever is said of it
+  upload.confirmed = {{"speed", 7.3}, {"gear", 9}, {"valve", 1}, {"go", 1}};
+  const auto sent = core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &upload);
+  for (const char* line : {"static const float speed = 7.5f;", "static const float gear_y = 2.0f;",
+                           "static const float valve = 1.0f;", "static const float go = 0.0f;"})
+    CHECK_THAT(sent.sketch, ContainsSubstring(line));
+  CHECK(sent.values.empty());  // nothing a computer changes: no memory is spent on it
+  CHECK(sent.inputs.empty());
+  const auto rows = build_and_run(sent, 3);
+  REQUIRE_FALSE(rows.empty());
+  CHECK(rows.back() == std::vector<double>{2, 7.5, 0, 1});
+
+  const auto refused = [&](const json& confirmed) {
+    upload.confirmed = confirmed;
+    try {
+      core::write_program(spec, graph, spec.run, nullptr, nullptr, {}, &upload);
+    } catch (const core::ProgramError& e) {
+      return std::string(e.what());
+    }
+    return std::string();
+  };
+  CHECK(refused({{"pump", 1}}) == "the flow has no control called \"pump\"");
+  CHECK(refused({{"seen", 1}}) == "the flow has no control called \"seen\"");
+  CHECK(refused({{"speed", "fast"}}) == "speed: its confirmed value is no number");
+  CHECK(refused(json::array({1})) == "the confirmed values aren't {block: number}");
+}
+
+TEST_CASE("A Choice's text is refused, as other text is") {
+  CHECK(refusal(flow({node("gear", "choice"), node("seen", "scope", {{"inputs", 1}})},
+                     {wire("gear.name", "seen.a")})) == "seen: reads gear's name, which a program can't yet");
 }
 
 TEST_CASE("What only feeds a stand-in is left out of the program") {

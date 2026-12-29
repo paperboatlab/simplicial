@@ -4,16 +4,10 @@
 import type { InstrumentProps, ToolkitWebHost } from "@paperboat/host";
 import { ChoiceInstrument } from "@paperboatlab/ui/plot";
 import { useMemo } from "react";
+import { choiceOptions } from "../../web/settings.ts";
 
 function Choice({ name, latest, state, send, params }: InstrumentProps) {
-  const options = useMemo(
-    () =>
-      (typeof params?.options === "string" ? params.options : "")
-        .split(/[,;\n]/)
-        .map((o) => o.trim())
-        .filter(Boolean),
-    [params?.options],
-  );
+  const options = useMemo(() => choiceOptions(params?.options), [params?.options]);
   const initial = Math.min(Math.max(Math.trunc(Number(params?.initial) || 0), 0), Math.max(options.length - 1, 0));
   const choose = (i: number) => {
     send?.({ type: "input", key: `${name}:${i}`, down: true });

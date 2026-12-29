@@ -2058,6 +2058,11 @@
         "variables": {
           "$ref": "#/$defs/Variables",
           "description": "As graph.run.variables."
+        },
+        "controls": {
+          "type": "object",
+          "description": "What the person confirmed each control of the Board is to keep: {block id: number}. A Switch's is 0 or 1, a Choice's the place of its option. One left out keeps where the flow starts it.",
+          "additionalProperties": { "type": "number" }
         }
       },
       "required": ["type", "graph"],
