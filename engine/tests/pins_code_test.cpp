@@ -536,7 +536,12 @@ TEST_CASE("A program has the real pins: a station with ports of their names is n
     if (std::ranges::find(board.pins.pwm, "D9") == board.pins.pwm.end()) continue;
     const core::ProgramBoard on{board};
     const auto alone = core::write_program(spec, graph, spec.run, nullptr, nullptr, "x", &on);
-    CHECK(core::write_program(spec, graph, spec.run, motor, nullptr, "x", &on).sketch == alone.sketch);
+    auto real = spec.run;
+    real.behind = "real";
+    CHECK(core::write_program(spec, graph, real, motor, nullptr, "x", &on).sketch == alone.sketch);
+    // with the model behind them it would be this station in the program, which isn't written yet
+    CHECK_THROWS_WITH(core::write_program(spec, graph, spec.run, motor, nullptr, "x", &on),
+                      Catch::Matchers::ContainsSubstring("choose Real pins"));
   }
 }
 

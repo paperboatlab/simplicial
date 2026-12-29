@@ -219,6 +219,9 @@ struct Joined {
   std::vector<std::pair<std::string, std::string>> notes;
 };
 std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catalog, const StationObjects& station);
+// Whether the station has ports the join takes for pins, for this flow: only then is there a choice of what is
+// behind them.
+bool has_pin_ports(const json& graph, const toolkit::Catalog& catalog, const StationObjects& station);
 
 // The block join_pins adds for the station's open inputs, its id and its type: a Constant, at -1.
 inline constexpr std::string_view kOpenPins = "~open";

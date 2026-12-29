@@ -58,7 +58,7 @@ struct Ran {
   std::map<std::string, std::vector<double>> seen;  // "scope.a": each sample
 };
 
-Ran run(const json& graph, const json& station = kRig) {
+Ran run(const json& graph, const json& station = kRig, const json& settings = nullptr) {
   const core::Station cfg{.engine = "rigs",
                           .catalog = &catalog(),
                           .run = {.dt = 0.01, .duration = 0.5, .emit_every = 1, .real_time = false}};
@@ -75,7 +75,7 @@ Ran run(const json& graph, const json& station = kRig) {
         if (m.value("level", "") == "error") out.errors.push_back(m.value("text", ""));
         if (m.value("level", "") == "warn") out.warnings.push_back(m.value("text", ""));
       },
-      nullptr, {}, nullptr, nullptr, nullptr, nullptr, nullptr, records);
+      nullptr, {}, settings, nullptr, nullptr, nullptr, nullptr, records);
   return out;
 }
 
@@ -209,6 +209,18 @@ TEST_CASE("a station with no port called like a pin, and a board's program, leav
   CHECK(core::prepare_graph(controller(), catalog(), rig).nodes.contains("rig"));
   // a program has the real pins behind them (Run::on_real_pins): nothing on this computer is joined
   CHECK_FALSE(core::prepare_graph(controller(), catalog(), rig, false).nodes.contains("rig"));
+}
+
+TEST_CASE("this computer has no real pins: a run of them is refused where the station has ports called like pins") {
+  const json real = {{"behind", "real"}};
+  const Ran refused = run(controller(), kRig, real);
+  CHECK(refused.status == "failed");
+  CHECK(refused.errors ==
+        std::vector<std::string>{"this computer has no real pins: run the flow on a board, or choose Model"});
+  // a station without such ports has nothing to choose between: the setting changes nothing
+  const json plain = flow({node("half", "constant", {{"value", 0.5}}), node("pwm", "pwm_out", {{"pin", "D9"}})},
+                          {{"half.y", "pwm.u"}});
+  CHECK(run(plain, station_of({{"rig", "plain_rig"}}), real).status == "done");
 }
 
 TEST_CASE("Tune follows a loop through the pins as it follows one that is wired by hand") {

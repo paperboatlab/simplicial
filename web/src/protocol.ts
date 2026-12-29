@@ -689,6 +689,8 @@ export type RunSettings = {
   late?: "count" | "stop";
   /** On a board, the program that is written is also kept beside the flow file. */
   keep?: boolean;
+  /** What is behind the pins of a station whose inputs and outputs are called like pins (D9, A0): absent, the station, a model of what they are wired to; real, a board's own pins. This computer has no real pins and a board doesn't run the model yet: either is refused. A station without such ports takes no notice of it. */
+  behind?: "real";
   /** The run's solver options (#196); each left out keeps the station's. */
   solver_options?: {
     /** Relative tolerance (rk45, cvode, ida). */
