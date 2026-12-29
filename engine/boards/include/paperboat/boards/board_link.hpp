@@ -94,7 +94,7 @@ class BoardLink {
   void keep_up();
 
   BoardPort& port_;
-  sbp::Reader<256> reader_;
+  sbp::Reader<9 + 4 * 255 + 2> reader_;  // the longest frame a board sends: 255 signals and the CRC
   std::vector<Unsure> unsure_;
   std::uint8_t seq_ = 0, every_ = 0;
   bool going_ = false, heard_going_ = false, stopping_ = false, broken_ = false;

@@ -170,6 +170,19 @@ TEST_CASE("a target file may say how its sender draws how far a send is") {
   CHECK(tk::read_target(without, "rover", "mk2").send_progress.bars.empty());
 }
 
+TEST_CASE("a target file may say the speed of the line, and how many signals it sends") {
+  CHECK(!tk::read_target(kRover, "rover", "mk2").baud);  // none: the line's own speed
+  CHECK(tk::read_target("baud = 115200\n" + kRover, "rover", "mk2").baud == 115200);
+  for (const auto& [line, why] :
+       std::vector<std::pair<std::string, std::string>>{{"baud = 0", "baud must be a whole number above 0"},
+                                                        {"baud = 123456", "baud must be a standard speed"},
+                                                        {"baud = \"fast\"", "baud must be a whole number above 0"}})
+    CHECK_THROWS_WITH(tk::read_target(line + "\n" + kRover, "rover", "mk2"), ContainsSubstring(why));
+  CHECK(tk::read_target(mk2_with("signals = 28", "signals = 255"), "rover", "mk2").signals == 255);
+  CHECK_THROWS_WITH(tk::read_target(mk2_with("signals = 28", "signals = 256"), "rover", "mk2"),
+                    ContainsSubstring("signals is at most 255"));
+}
+
 TEST_CASE("a target file may say what a pin does") {
   CHECK_NOTHROW(tk::read_target("volts = 3.3\nbits = 12\namps = 0.008\n" + kRover, "rover", "mk2"));
   for (const auto& [line, why] :

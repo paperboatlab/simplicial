@@ -9,7 +9,8 @@
 //   flash = 32256                 # bytes a program may take
 //   ram = 2048                    # bytes of memory
 //   mhz = 16                      # optional: its clock rate, which the page says
-//   signals = 28                  # signals a running program can send to the computer
+//   signals = 28                  # signals a running program can send to the computer, at most 255
+//   baud = 115200                 # optional: the speed of the line, one that Linux and a Mac can open; else 500000
 //   tools = ["rover-gcc"]         # the package's parts of kind "tool", each in <Paperboat's folder>/tools/<name>/
 //
 //   [step]                        # seconds: the clock step a program may have, a whole number of `unit`
@@ -65,6 +66,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <stdexcept>
@@ -82,6 +84,7 @@ struct Target {
   std::string short_name;  // "Mk2"
   std::vector<std::string> usb;  // "1209:0001", in small letters
   std::size_t flash = 0, ram = 0, signals = 0;
+  std::optional<std::uint32_t> baud;  // the line's speed; none: the line's own (sbp::BAUD)
   double mhz = 0;  // its clock rate; 0: the file says none
   struct Step {
     double min = 0, max = 0, unit = 0, run_max = 0;

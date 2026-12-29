@@ -275,9 +275,8 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   } catch (const toml::parse_error& err) {
     refuse("not valid TOML: line " + integer_text(err.source().begin.line) + ": " + std::string(err.description()));
   }
-  only(doc,
-       {"name", "short", "usb", "flash", "ram", "mhz", "signals", "tools", "step", "pins", "library", "commands",
-        "optimize", "notice", "send_progress", "picture", "volts", "bits", "amps"},
+  only(doc, {"name", "short",   "usb",      "flash",    "ram",    "mhz",           "signals", "baud",  "tools", "step",
+             "pins", "library", "commands", "optimize", "notice", "send_progress", "picture", "volts", "bits",  "amps"},
        "");
   t.name = text_of(doc, "name", "");
   t.short_name = text_of(doc, "short", "");
@@ -293,6 +292,15 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   t.flash = count_of(doc, "flash");
   t.ram = count_of(doc, "ram");
   t.signals = count_of(doc, "signals");
+  if (t.signals > 255) refuse("signals is at most 255: the line counts them in a byte");
+  if (doc.contains("baud")) {
+    // the speeds that open_serial (engine/boards/line) opens
+    constexpr std::array<std::size_t, 14> kSpeeds = {9600,   19200,  38400,  57600,   115200,  230400,  460800,
+                                                     500000, 576000, 921600, 1000000, 1152000, 1500000, 2000000};
+    const std::size_t baud = count_of(doc, "baud");
+    if (std::ranges::find(kSpeeds, baud) == kSpeeds.end()) refuse("baud must be a standard speed, such as 115200");
+    t.baud = static_cast<std::uint32_t>(baud);
+  }
   if (doc.contains("mhz")) t.mhz = above_0(doc, "mhz", "");
   // What a pin does. Articula makes the board's model from them; nothing here needs them.
   if (doc.contains("volts")) above_0(doc, "volts", "");

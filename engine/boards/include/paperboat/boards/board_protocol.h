@@ -17,7 +17,16 @@
 namespace sbp {
 
 const uint8_t VERSION = 1;
-const uint32_t BAUD = 500000;  // exact with a 16 MHz clock, where 115200 is 2.1 % off
+// The speed of the line, and the most signals a program sends, are the board's: its file says them (`baud` and
+// `signals`), and the copy of this file that Simplicial writes for a board begins with them. A copy made without them
+// has the speed that a file which says none means, and as many signals as HELLO can count.
+#ifndef SBP_BAUD
+#define SBP_BAUD 500000
+#endif
+#ifndef SBP_SIGNALS
+#define SBP_SIGNALS 255
+#endif
+const uint32_t BAUD = SBP_BAUD;
 
 // board to computer
 const uint8_t HELLO = 'H';  // u8 version, u32 program, u32 ran_ms, u32 ran_before_ms, u8 flags, u8 why, u8 values,
@@ -39,7 +48,7 @@ const uint8_t FLAG_ALONE = 1, FLAG_STEPPING = 2;
 
 const uint16_t LOST_MS = 500;  // a run switches everything off when it hasn't heard the computer this long
 const uint16_t ALIVE_EVERY_MS = 100;
-const uint8_t MAX_SIGNALS = 28;  // two such signal frames fit the board's send buffer of 256 bytes
+const uint8_t MAX_SIGNALS = SBP_SIGNALS;
 
 inline uint16_t crc_add(uint16_t crc, uint8_t b) {
 #ifdef __AVR__

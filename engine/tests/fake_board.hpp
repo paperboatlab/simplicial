@@ -79,6 +79,7 @@ inline void write(const fs::path& path, const std::string& text) {
 struct Package {
   fs::path root = paperboat::platform::new_temp_dir("pb-fake-board-");
   fs::path package = root / "package", tools = root / "tools", folder = root / "build", flows = root / "flows";
+  std::string more;  // lines of the board's file that stand before kRover's
 
   Package() {
     fs::create_directories(folder);
@@ -124,7 +125,7 @@ exit 0
   Package& operator=(const Package&) = delete;
 
   paperboat::toolkit::Target target() const {
-    return paperboat::toolkit::read_target(kRover, "blocks-for-rover", "mk2", package);
+    return paperboat::toolkit::read_target(more + kRover, "blocks-for-rover", "mk2", package);
   }
   void tool(const std::string& path, const std::string& script) {
     write(tools / path, script);

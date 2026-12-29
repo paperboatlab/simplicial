@@ -68,6 +68,9 @@ TEST_CASE("A board's program is built with the target's commands, in a folder th
   // it is built into the program, so it says that the program passes on under its board's terms
   CHECK_THAT(text_of(board.folder / "simplicial_protocol.h"),
              ContainsSubstring("under the terms of that board's package"));
+  // what the board's file says of the line stands first: its signals, and, as it says no speed, the line's own
+  CHECK(
+      text_of(board.folder / "simplicial_protocol.h").starts_with("#define SBP_BAUD 500000\n#define SBP_SIGNALS 28\n"));
 
   const std::vector<std::string> calls = board.calls();
   REQUIRE(calls.size() == 7);  // three to compile, the archive, the link, the image, the size
@@ -174,6 +177,18 @@ TEST_CASE("How far a send is comes from the bars the sender draws, one after ano
   CHECK(std::ranges::is_sorted(told));
   CHECK(told.front() < 0.5);
   CHECK(told.back() == 1);
+}
+
+TEST_CASE("A board's file says the line's speed, in a build and in a kept sketch") {
+  Board board;
+  std::string said = fake_board::kRover;
+  said.replace(said.find("signals = 28"), 12, "signals = 40\nbaud = 115200");
+  board.target = tk::read_target(said, "blocks-for-rover", "mk2", board.package);
+  const std::string first = "#define SBP_BAUD 115200\n#define SBP_SIGNALS 40\n";
+  board.build("#include \"simplicial.h\"\n");
+  CHECK(text_of(board.folder / "simplicial_protocol.h").starts_with(first));
+  const fs::path ino = core::keep_sketch(board.target, "// one\n", kOwn, board.flows, "motor speed");
+  CHECK(text_of(ino.parent_path() / "simplicial_protocol.h").starts_with(first));
 }
 
 TEST_CASE("Keep the sketch writes it beside the flow, and over nothing but its own") {
