@@ -46,6 +46,16 @@ A pin block offers the pins of one list, and a program gets a pin's name only if
 
 A `[[pins.taken]]` table takes pins away and says why. With `of`, only that list loses them. With `by`, only a flow that has a block of that type does.
 
+Articula makes the board's model from this file: a part with a connector for each pin, which a model wires to a motor or a sensor. It reads `name`, the lists under `[pins]`, `size` and `pins` of `[picture]`, and three keys that Simplicial only checks:
+
+```toml
+volts = 3.3   # of a pin that is on
+bits = 12     # of an analog reading
+amps = 0.008  # that a pin can give
+```
+
+A board without all three has no model in Articula.
+
 The other entries of the file give the board's name, its USB numbers, its memory, the clock steps it can do and the commands that build and send a program. [target.hpp](https://github.com/paperboatlab/simplicial/blob/main/engine/toolkit/include/paperboat/toolkit/target.hpp) lists them all. `notice` is a line that every written program carries in its head, for example about a trademark.
 
 ## The board's picture

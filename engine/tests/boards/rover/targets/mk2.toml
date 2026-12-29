@@ -7,6 +7,9 @@ flash = 262144  # bytes a program may take
 ram = 32768     # bytes of memory
 mhz = 48
 signals = 16    # as many as the library sends to the computer
+volts = 3.3     # of a pin that is on; with bits and amps, for the board's model in Articula
+bits = 12       # of an analog reading
+amps = 0.008    # that a pin can give
 tools = ["rover-gcc"]
 notice = "Made for the Rover Mk2, a board that does not exist."  # every program written for it begins with this line
 
