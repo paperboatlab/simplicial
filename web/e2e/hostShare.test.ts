@@ -860,6 +860,26 @@ test("a share that ends with the open flow in the trash leaves the window on it,
   await host.locator(".pg-flow .dirty").waitFor({ state: "detached" });
 });
 
+test("a value half typed as another app renames the flow is kept, and Save writes it into the renamed flow", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const w = await lab(t);
+  const host = await w.host();
+  const field = await valueOfC(host);
+  await field.click();
+  await host.keyboard.press(shortcut("a"));
+  await host.keyboard.type("45");
+  renameFlow(w.root, "renamed.psf");
+  await waitFor("the new name", async () => (await host.title()).includes("renamed"));
+  await host.keyboard.type("6");
+  await host.keyboard.press("Enter");
+  await host.locator(".pg-flow .dirty").waitFor();
+  await host.keyboard.press(shortcut("s"));
+  await inFile(() => w.values("renamed.psf"), { a: 1, b: 2, c: 456 });
+  assert.ok(!fs.existsSync(path.join(w.root, "flow.psf")), "the old name isn't made anew");
+});
+
 test("a share that ends right after a rename the window hasn't heard of leaves it on the renamed flow", {
   skip,
   timeout: 120_000,
