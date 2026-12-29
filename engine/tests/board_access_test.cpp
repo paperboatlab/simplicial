@@ -81,7 +81,8 @@ TEST_CASE("A port without a right to it comes with the command for this computer
   REQUIRE(away);
   CHECK(away->why == "rights");
   CHECK(away->text == "Your account may not use " + pc.board.path + "; run this once in a terminal");
-  CHECK(away->command == rule("74-board-1a86-7523-" + uid, "RUN+=\"" + tool + " -m u:" + uid + ":rw $devnode\""));
+  const std::string run = "ACTION!=\"remove\", RUN+=\"" + tool + " -m u:" + uid + ":rw $devnode\"";
+  CHECK(away->command == rule("74-board-1a86-7523-" + uid, run));
   // without setfacl: it is named as the port's owner
   pc.at.setfacl = {pc.root / "not-here"};
   const auto without = core::in_the_way(pc.board, pc.at);

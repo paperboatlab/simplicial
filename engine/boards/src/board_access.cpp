@@ -74,10 +74,11 @@ Hindrance no_right(const FoundBoard& board, [[maybe_unused]] const ComputerPlace
   if (at_this_computer(at.seat)) {
     gets = "TAG+=\"uaccess\"";
   } else if (const std::string tool = program_among(at.setfacl); !tool.empty()) {
-    // numbered after 73-seat-late.rules: its uaccess takes every other account's right to a port away
+    // numbered after 73-seat-late.rules: its uaccess takes every other account's right to a port away. Not as the port
+    // goes, when there is nothing left to set a right on and udev would log a failure
     const std::string uid = std::to_string(::getuid());
     file = "74-board-" + vendor + "-" + product + "-" + uid;
-    gets = "RUN+=\"" + tool + " -m u:" + uid + ":rw $devnode\"";
+    gets = "ACTION!=\"remove\", RUN+=\"" + tool + " -m u:" + uid + ":rw $devnode\"";
   } else if (const std::string name = account(); !name.empty()) {
     gets = "OWNER=\"" + name + "\"";
   } else {
