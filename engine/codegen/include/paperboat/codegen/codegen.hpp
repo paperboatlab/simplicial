@@ -12,7 +12,9 @@
 // A port marked stand_in (toolkit/block.hpp) counts only in a simulation, and a block with one is a block for
 // hardware. The program has no wire into a stand-in input, and none of the blocks that only feed one: the blocks for
 // hardware, the monitors and the blocks with no wire from their outputs stay, as does a block with a wire, not into a
-// stand-in input, to one that stays; of the others, those that lead to a stand-in input are left out.
+// stand-in input, to one that stays; of the others, those that lead to a stand-in input are left out. With a block for
+// hardware in the flow, the station's objects are behind the pins and are left out in the same way; one that feeds a
+// block that stays other than through a pin stays, and is refused by its name.
 
 #include <cstdint>
 #include <memory>

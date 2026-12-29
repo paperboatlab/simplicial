@@ -146,4 +146,10 @@ std::optional<FlowMismatch> flow_mismatch(const nlohmann::json& graph, const Cat
 // The protocol's `catalog` message for this catalog, as JSON text (compact when indent < 0).
 std::string catalog_message(const Catalog& catalog, int indent = -1);
 
+// The catalog a catalog_message() was made of, as far as a program without the station's code can have it: a block
+// that `registry` has, of its package and type, is that one with the message's defaults; any other block, and every
+// station object, does nothing and has no code. For a board's program of a station whose code runs elsewhere
+// (codegen.hpp). What the registry lacks is added to it: it outlives the catalog, unchanged. Throws DescriptorError.
+Catalog described_catalog(std::string_view message, Registry& registry);
+
 }  // namespace paperboat::toolkit

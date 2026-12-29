@@ -99,7 +99,8 @@ class Page {
   virtual ~Page() = default;
   // Host path of the flow passed with --psf. Never part of the saved graph or the descriptor.
   std::filesystem::path initial_flow;
-  // The station whose code is here, which writes a board's program; null: the code is in the station's module.
+  // What a board's program is written from: the station whose code is here, or, where it is in the station's module,
+  // one made of the module's catalog (toolkit::described_catalog). Null: no flow of this page runs on a board.
   virtual const Station* station() const { return nullptr; }
   virtual const PageInfo& info() const = 0;
   virtual PageHello hello() = 0;
