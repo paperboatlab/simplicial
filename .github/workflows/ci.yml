@@ -473,6 +473,12 @@ jobs:
         run: |
           python3 -c 'import yaml' 2>/dev/null || pip install --user --break-system-packages pyyaml
           python3 scripts/check_workflows.py
+      # a built-in block type wins over a toolkit's: none may be one a toolkit of the package index has
+      - name: No built-in block has a toolkit's type
+        run: |
+          git clone -q --depth 1 https://github.com/paperboatlab/paperboat "$RUNNER_TEMP/paperboat"
+          git clone -q --depth 1 https://github.com/paperboatlab/paperboat-index "$RUNNER_TEMP/index"
+          python3 scripts/check_block_types.py "$RUNNER_TEMP/paperboat" "$RUNNER_TEMP/index"
 
   # the formatters and the linter (Biome for the page, clang-format for C++) and the type check: `npm run check`,
   # as on your machine, so both give the same answer. Fails on lint errors only; warnings are the baseline to fix.
