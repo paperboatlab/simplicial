@@ -1,0 +1,120 @@
+# Add a board
+
+A flow runs on a board when an installed package describes that board and brings the C++ that a written program calls. Simplicial knows no board by name. Its pin blocks (PWM output, Analog input, Digital input, Digital output, Encoder, Servo and Distance sensor) take their pins from the board of the flow. In a simulation they need no board at all.
+
+This page makes such a package. The example is the Rover Mk2, a board that does not exist. It is in [engine/tests/boards/rover](https://github.com/paperboatlab/simplicial/tree/main/engine/tests/boards/rover), and Simplicial's tests build every pin block for it. Copy that folder and change it.
+
+## What the package holds
+
+A board's package is a toolkit without blocks. Write its parts in this order:
+
+| Part | What it says |
+| --- | --- |
+| `toolkit.toml` | The `name` and `version` of the toolkit |
+| `targets/<name>.toml` | The board: its pins, its memory, and how a program is built and sent |
+| `lib/` | The C++ that a written program calls |
+| `paperboat-package.toml` | For Paperboat: the toolkit and the tools, so that people can install them |
+
+It needs no TypeScript and no `CMakeLists.txt`: Simplicial compiles nothing when it installs the package.
+
+## The board's file
+
+A flow names a board as `<toolkit>/<file>`, so the Rover's `targets/mk2.toml` is `rover/mk2`. This is its part about pins:
+
+```toml
+[pins]  # the names the library's header gives them
+analog = ["IN1", "IN2", "IN3"]
+digital = ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "D12"]
+pwm = ["D2", "D3", "D5", "D9"]
+interrupt = ["D7", "D8"]  # where an encoder's `a` can be
+
+[[pins.taken]]
+pins = ["D3", "D5"]
+of = "pwm"
+by = "servo"
+why = "A Servo takes the timer that gives D3 and D5 their PWM"
+```
+
+A pin block offers the pins of one list, and a program gets a pin's name only if that list has it. Write each name as your library defines it: letters, digits and `_`.
+
+| List | Offered by |
+| --- | --- |
+| `analog` | Analog input |
+| `digital` | Digital input, Digital output, Servo, the two pins of Distance sensor, and `b` of Encoder |
+| `pwm` | PWM output |
+| `interrupt` | `a` of Encoder |
+
+A `[[pins.taken]]` table takes pins away and says why. With `of`, only that list loses them. With `by`, only a flow that has a block of that type does.
+
+The other entries of the file give the board's name, its USB numbers, its memory, the clock steps it can do and the commands that build and send a program. [target.hpp](https://github.com/paperboatlab/simplicial/blob/main/engine/toolkit/include/paperboat/toolkit/target.hpp) lists them all. `notice` is a line that every written program carries in its head, for example about a trademark.
+
+## The library
+
+A written program includes `simplicial.h` from the folder that `[library]` names, and calls only what is in this table. Simplicial adds the headers of the program itself, so your library needs none of Simplicial's.
+
+| What | Meaning |
+| --- | --- |
+| `timer.every(dt)`, `timer.every(dt, STOP_WHEN_LATE)` | A step every `dt` seconds. With `STOP_WHEN_LATE` the board stops when a step starts late |
+| `timer.due()` | `true` once for each step that is due |
+| `timer.seconds()` | The number of the due step times `dt`, a `float`. It only goes back when your count of milliseconds, in 32 bits, starts again at 0 |
+| `computer.begin(program, values, value_count, signals, signal_count)` | Tells the computer what runs. A sixth argument, `ALONE`, says that the program runs without it |
+| `inputPin(pin, pullup)`, `outputPin(pin)`, `pwmPin(pin)` | Set a pin up, in `setup()` |
+| `analogIn(pin)` | 0 to 1 |
+| `digitalIn(pin)`, `digitalOut(pin, on)` | `true` is high |
+| `pwmOut(pin, duty)` | 0 is off, 1 is full |
+| `Encoder(a, b, pulses)` | `begin()`; `angle()` in rad from the start; `speed(dt)` in rad/s since the call before, once a step |
+| `Servo(pin)` | `begin()`; `write(degrees)`, 0 to 180 |
+| `Distance(trigger, echo)` | `begin()`; `metres()`, the last echo, 0 before the first |
+
+A program gives no block the names that the library itself defines. List yours under `reserved` in `[library]`. `main` there names a file that only Simplicial's build needs, such as the one with `main()`.
+
+## The line to the computer
+
+While a flow runs on the board, the two talk over its serial port. `simplicial_protocol.h` lists every message and its fields, and has the code that writes and reads them. Simplicial puts this file beside your library in every build, so include it and keep no copy.
+
+| When | The board |
+| --- | --- |
+| It starts | Has every output off. A program with `ALONE` starts its steps by itself. Without it, the board says `HELLO` again and again until `GO` comes |
+| `ASK` | Says `HELLO` |
+| `GO` | Starts its steps, and sends `SIGNALS` of every so many steps as the message says |
+| `SET` | Writes the number into `values`, between two steps, and answers `ACK` |
+| `STOP` | Switches every output off and says `STOPPED` |
+| A run hears nothing for `LOST_MS` | The same |
+| A step starts late, and the program said `STOP_WHEN_LATE` | The same |
+
+The `HELLO` carries `VERSION`. Simplicial refuses a run with a library of another version.
+
+The Rover's `computer.begin` does nothing, because no board is there to talk to.
+
+## Test it
+
+Simplicial's tests build each pin block, and flows that use several, for the board that you give them. Build Simplicial with its tests ([[technical/development|Work on the code]]), then:
+
+```sh
+PAPERBOAT_TEST_BOARD=path/to/your/toolkit PAPERBOAT_TEST_TOOLS=path/to/tools \
+  engine/build/tests/paperboat_pins_tests
+```
+
+`PAPERBOAT_TEST_BOARD` is the folder with `toolkit.toml`. `PAPERBOAT_TEST_TOOLS` holds each tool in a folder of its own name, as Paperboat installs them. A function that your library lacks shows as a build that fails and names it. With `PAPERBOAT_TEST_PROGRAMS` set to a folder, the programs are written there, to try on the board or in an emulator.
+
+Then install the toolkit from its folder, as [[technical/toolkit-plugins#install-a-toolkit-from-its-folder|any other]], open a flow with a pin block and pick your board under **Runs on**.
+
+## The package
+
+Paperboat installs the toolkit and its tools from one manifest at the root of your repository:
+
+```toml
+[[addon]]
+kind = "toolkit"
+name = "rover"
+source = { path = "engine/toolkit/rover" }
+
+[[addon]]
+kind = "tool"
+name = "rover-gcc"
+source = [
+  { url = "https://example.org/rover-gcc-linux-x86_64.tar.gz", sha256 = "…", platforms = ["linux-x86_64"] },
+]
+```
+
+A tool lands in `tools/<name>/` of Paperboat's folder, where the commands of the board's file find it as `{rover-gcc}`. What else the manifest says is in [the package index](pb:paperboat/develop/package-index).
