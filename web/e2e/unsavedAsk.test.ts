@@ -405,6 +405,45 @@ test("a flow opened again before it is recorded still marks its next edit", { sk
   await unsaved(p).waitFor();
 });
 
+// A flow is recorded as saved only a moment after it is on the page, longer on a slow computer, and a person's hand can
+// be there first. What it does is a change all the same: it was taken as part of the saved flow, so closing lost it
+// without a question, and on a file Save left it out. The record is held here, as long as a press can take to beat it.
+test("a change made before a new or opened flow is recorded is still a change", { skip: missing }, async (t) => {
+  const { p, file, url } = await editor(t, { holding: true, window: true });
+  const block = p.locator('.pg-flow .react-flow__node[data-id="u"]');
+  const where = () => block.evaluate((n) => (n as HTMLElement).style.transform);
+  const saved = () => (JSON.parse(fs.readFileSync(file, "utf8")) as StationFlow).flow.nodes[1].pos;
+  // a block moved on a file just opened: one change, and none that touches a variable
+  const before = await where();
+  await block.locator(".plate").click();
+  await p.keyboard.press("ArrowDown");
+  await waitFor("the block to move", async () => (await where()) !== before);
+  await unsaved(p).waitFor();
+  await names(p, "same.psf");
+  // the page's other short timers run again from here (Save has some)
+  const hold = (holding: boolean) => p.evaluate((on) => ((window as unknown as Held).holding = on), holding);
+  await hold(false);
+  await p.keyboard.press(shortcut("s"));
+  await unsaved(p).waitFor({ state: "detached" });
+  assert.notDeepEqual(saved(), [360, 0], "Save left the change out");
+  // and on a new flow
+  await hold(true);
+  await p.keyboard.press(shortcut("n"));
+  await p.locator(".pg-flow .fname").filter({ hasText: "untitled.psf" }).waitFor();
+  await button(p, "Variable").click();
+  await p.keyboard.press("Escape");
+  await unsaved(p).waitFor();
+  await names(p, "untitled.psf");
+  // and on the new flow a window on a station starts with, which is given longer to settle
+  await p.evaluate(() => localStorage.clear());
+  await p.goto(url);
+  const first = p.locator(".pg-flow .react-flow__node").first();
+  await first.waitFor();
+  await first.locator(".plate").click();
+  await p.keyboard.press("ArrowDown");
+  await unsaved(p).waitFor();
+});
+
 // The window opened on a station starts on its starter, a new flow. Its record as saved waits for all of the starter
 // (graph.load, the last the station sends): taken while a slow one was still on its way, it showed as changed. Nor is
 // there a canvas before it: a block added to one was gone when the starter came.

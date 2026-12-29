@@ -2,7 +2,8 @@
 // as it happens and offered back after a reload. Opening, saving and the word before unsaved work is replaced (the kit's
 // Unsaved) are the page's (App.tsx, hubs.ts); they tell this what happened.
 import { ago } from "@paperboatlab/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { canonical, ordinaryDocument } from "./flow/liveGraph.ts";
 import { useProjectHistory, type HistoryOptions } from "./flow/projectHistory.ts";
 import { collapseLinks, withSources } from "./flow/pssLinks.ts";
@@ -25,6 +26,8 @@ export type Notice = {
 /** How long an opened project's parts stay unchanged before it counts as settled: its own renders take a few ms, an
  *  edit by hand comes later. */
 const SETTLED_MS = 60;
+/** What a person does that can change the flow. Heard before the page's own handlers. */
+const HANDS = ["pointerdown", "keydown", "click", "paste", "drop"];
 /** From an answer about unsaved work to the next question: a double click on Discard is not an answer to both. */
 const NEXT_MS = 400;
 
@@ -134,23 +137,40 @@ export function useProject(
     setChanged(false);
     setOpening(false);
   }, [engine]);
+  // A station's own starter is recorded only once all of it is here, however long it takes (#418).
+  const waits = !!engine && place !== undefined && baseline === null && (opening || started);
+  /** The flow as this render has it is what was opened, unless another has been opened since `of` was. */
+  function record(of: object, kept: string) {
+    if (owner.current !== of) return;
+    setBaseline({ view, key, kept });
+    setOpening(false);
+  }
   useEffect(() => {
-    // A station's own starter is recorded only once all of it is here, however long it takes (#418).
-    if (!engine || place === undefined || baseline !== null || !(opening || started)) return;
+    if (!waits) return;
     // Wait for the loaded canvas, linked blocks and wires to settle. Another flow may be opened before this fires, and
     // before React cancels it: `view` is then the flow before, not to be recorded as the new one's saved state. Read the
     // owner here, not in the render: the effect above may have just reset it.
     const of = owner.current;
-    const t = window.setTimeout(
-      () => {
-        if (owner.current !== of) return;
-        setBaseline({ view, key, kept: place });
-        setOpening(false);
-      },
-      opening ? SETTLED_MS : 500,
-    );
+    const t = window.setTimeout(() => record(of, place), opening ? SETTLED_MS : 500);
     return () => window.clearTimeout(t);
   }, [engine, place, started, key, baseline, opening, openings]);
+  // A person's hand can be there before that wait is over (a slow computer makes it long), and what it does is never
+  // part of what was opened: the flow is then recorded at the press, before anything comes of it.
+  const atPress = useRef<() => void>(undefined);
+  useLayoutEffect(() => {
+    const of = owner.current;
+    atPress.current = waits ? () => record(of, place) : undefined;
+  });
+  useLayoutEffect(() => {
+    // at once, so that the change the press makes is a step after what was recorded
+    const press = () => {
+      if (atPress.current) flushSync(atPress.current);
+    };
+    for (const hand of HANDS) window.addEventListener(hand, press, true);
+    return () => {
+      for (const hand of HANDS) window.removeEventListener(hand, press, true);
+    };
+  }, []);
 
   // Unsaved work is kept as it happens. Coming to a place (after a reload, or in another folder), what it has from
   // before is offered back.
