@@ -2,3 +2,6 @@
 
 // A mark of the toolkit's headers as this SDK was configured (toolkit/CMakeLists.txt), for PAPERBOAT_PLUGIN_ABI.
 #define PAPERBOAT_SDK_HEADERS "@PAPERBOAT_SDK_HEADERS@"
+
+// The names of the headers in paperboat/toolkit/, which no toolkit of your own can take (installer.cpp).
+#define PAPERBOAT_SDK_HEADER_NAMES @PAPERBOAT_SDK_HEADER_NAMES@
