@@ -191,6 +191,21 @@ TEST_CASE("What a board says is read") {
   CHECK((stopped[0].why == sbp::LATE && stopped[0].step == 263));
 }
 
+TEST_CASE("The longest frame a board may send is read: 255 signals") {
+  Silent port;
+  core::BoardLink link(port);
+  std::vector<core::BoardSignals> signals;
+  link.on_signals = [&](const core::BoardSignals& s) { signals.push_back(s); };
+  Bytes body = {sbp::SIGNALS, 1, 0, 0, 0, 0, 0, 0, 0};
+  body.resize(body.size() + 4 * 255);
+  body[body.size() - 2] = 0x80, body[body.size() - 1] = 0x3F;  // the last one is 1
+  port.comes(body);
+  // one poll reads one buffer of the port
+  for (int i = 0; i < 20 && signals.empty(); ++i) REQUIRE(link.poll(milliseconds(10)));
+  REQUIRE(signals.size() == 1);
+  CHECK((signals[0].values.size() == 255 && signals[0].values.back() == 1.0f));
+}
+
 TEST_CASE("Boards are found by their USB numbers, and nothing is opened") {
   const fs::path tmp = paperboat::platform::new_temp_dir("pb-board-sys-");
   const fs::path sys = tmp / "class", devices = tmp / "devices";

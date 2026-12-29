@@ -1,6 +1,6 @@
 // Run settings' two groups for a board (simplicial#229): Target, where the flow runs and on which port, and Code, what
 // the program that goes to the board does. They show once the station lists a board, or the flow names one.
-import { Key, Segmented, Select, SettingRow, SettingsSection, Switch } from "@paperboatlab/ui";
+import { CommandLine, Segmented, Select, SettingRow, SettingsSection, Switch } from "@paperboatlab/ui";
 import type { RunSettings, TargetDef } from "./protocol.ts";
 import { kilobytes, portChoices, targetOf, type TargetState } from "./target.ts";
 import { inTheWay } from "./targetRun.ts";
@@ -12,13 +12,10 @@ export function TargetSection({
   set,
   targets,
   state,
-  copy,
 }: Props & {
   targets: TargetDef[];
   /** How the flow's board stands (target.state). */
   state: TargetState | null;
-  /** Puts a command on the clipboard. */
-  copy?: (text: string, what: string) => void;
 }) {
   if (!targets.length && !value.on) return null;
   const board = targetOf(targets, value.on);
@@ -60,14 +57,7 @@ export function TargetSection({
             blocked ? (
               <>
                 {blocked.text}
-                {blocked.command && (
-                  <span className="board-way">
-                    <code className="board-command">{blocked.command}</code>
-                    <Key size="sm" onClick={() => copy?.(blocked.command!, "Command")}>
-                      Copy
-                    </Key>
-                  </span>
-                )}
+                {blocked.command && <CommandLine command={blocked.command} />}
               </>
             ) : !value.port && ports.length && !ports.some((p) => p.board) ? (
               "Automatic only takes a board that says itself what it is"

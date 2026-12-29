@@ -1,7 +1,7 @@
 // A Note (base/comment) on the Flow canvas: its text on paper, on as many lines as it has, and nothing else.
 // Double-click it, or press Enter on it, and write; Escape leaves the text as it was, Ctrl Enter or a press outside
 // keeps it.
-import { commandKey } from "@paperboatlab/ui";
+import { composing, commandKey } from "@paperboatlab/ui";
 import { isRef } from "@paperboatlab/ui/canvas";
 import { useReactFlow, type NodeProps } from "@xyflow/react";
 import { useContext, useRef, useState } from "react";
@@ -47,7 +47,7 @@ export function Note({ id, data, selected }: NodeProps<BlockNode>) {
           onChange={(e) => write(e.target.value)}
           onBlur={() => setWas(null)}
           onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing || (e.key !== "Escape" && !(e.key === "Enter" && commandKey(e)))) return;
+            if (composing(e) || (e.key !== "Escape" && !(e.key === "Enter" && commandKey(e)))) return;
             if (e.key === "Escape" && !lock) write(was);
             paper.current?.focus(); // the field loses the focus, and goes
           }}

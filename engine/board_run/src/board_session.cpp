@@ -354,7 +354,7 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
   if (const std::string other = host.holder ? host.holder(path) : std::string(); !other.empty())
     throw BoardRefusal("busy", other + " holds " + path + ": close it there");
   // Opened first, so that a port that is busy, or not this account's, is said so: the package's sender says it in a page of lines.
-  if (const OpenedPort opened = host.open(path); opened.error != PortError::none) {
+  if (const OpenedPort opened = host.open(path, target.baud.value_or(sbp::BAUD)); opened.error != PortError::none) {
     if (opened.error == PortError::no_right) throw BoardRefusal("rights", "Your account may not use " + path);
     if (opened.error == PortError::busy)
       throw BoardRefusal("busy", "Another program holds " + path + ": close it there");
@@ -390,13 +390,13 @@ void BoardSession::State::job_of(const BoardJob& job, std::stop_token stop) {
 
 void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& target, Program program,
                                  const std::string& path, std::stop_token stop) {
-  OpenedPort opened = host.open(path);
+  OpenedPort opened = host.open(path, target.baud.value_or(sbp::BAUD));
   if (opened.error != PortError::none) throw BoardRefusal("lost", path + " didn't open again: " + opened.why);
   BoardPort& line = *opened.port;
   BoardLink link(line);
   const std::string lost = "the line to the " + target.short_name + " went: is the cable in?";
 
-  // the board starts again as its port opens: about a second in its bootloader
+  // many boards start again as their port opens, and say nothing for a moment
   std::optional<BoardHello> hello;
   link.on_hello = [&](const BoardHello& h) { hello = h; };
   const auto opened_at = line.now();
@@ -725,7 +725,7 @@ void use_boards() {
     BoardHost host;
     static_cast<BoardsHost&>(host) = std::move(session);
     host.boards = [] { return find_boards(); };
-    host.open = [](const std::string& path) { return open_serial(path); };
+    host.open = [](const std::string& path, std::uint32_t baud) { return open_serial(path, baud); };
     host.in_the_way = [](const FoundBoard& board) { return in_the_way(board); };
     host.without_port = [](const std::vector<FoundBoard>& boards) { return without_port(boards); };
     host.holder = [](const std::string& path) { return port_holder(path); };

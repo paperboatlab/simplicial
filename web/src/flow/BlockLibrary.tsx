@@ -6,7 +6,7 @@
 // the drop). Arrows move between cards; Esc closes. Quick add (/) stays the fast way at the cursor. The Subsystems
 // shelf has the .pss files packages installed (paperboat#259, #282), a card each under the package's name
 // (mytools/tank): click or Enter places a copy of it, or drag it onto the canvas.
-import { Dialog, Icon, Key, Tag } from "@paperboatlab/ui";
+import { composing, Dialog, Icon, Key, Tag } from "@paperboatlab/ui";
 import {
   BlockCard,
   BlockSearch,
@@ -116,6 +116,7 @@ export function BlockLibrary({
     setSel(cardTowards(boxes, at, dir));
   };
   const onKey = (e: KeyboardEvent) => {
+    if (composing(e)) return;
     if (e.target instanceof HTMLButtonElement && e.key === "Enter") return; // a key takes its own Enter
     if (e.target instanceof Element && e.target.closest(".tk-list")) return; // the toolkit list takes its own keys
     const field = e.target instanceof HTMLInputElement ? e.target : null;

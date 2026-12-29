@@ -2,7 +2,7 @@
 // plant the PID drives in the flow, or the PID measures it during a run, and answers with new gains and how the loop does
 // with them and with the present ones. A window over the Flow, not a dialog: the canvas pans, zooms and edits under it.
 // Nothing changes in the flow until Apply.
-import { formatNumber, Key, RemoveKey, Segmented, Slider, Tag } from "@paperboatlab/ui";
+import { composing, formatNumber, Key, RemoveKey, Segmented, Slider, Tag, useThemeVersion } from "@paperboatlab/ui";
 import { isRef } from "@paperboatlab/ui/canvas";
 import { Plot2D, type PlotAxes, type PlotSeries } from "@paperboatlab/ui/plot";
 import { useReactFlow } from "@xyflow/react";
@@ -458,7 +458,7 @@ function useEscape(box: { current: HTMLElement | null }, onClose: () => void) {
   close.current = onClose;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || !box.current?.contains(e.target as Node)) return;
+      if (e.key !== "Escape" || composing(e) || !box.current?.contains(e.target as Node)) return;
       e.preventDefault();
       e.stopPropagation();
       close.current();
@@ -646,17 +646,7 @@ function periodText(s: TuneState, run: Props["run"]) {
 
 /** The colours a canvas needs as values, read again when the theme changes (the plots draw on it themselves). */
 function useInks() {
-  const [, again] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    const seen = new MutationObserver(again);
-    seen.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
-    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-    scheme.addEventListener("change", again);
-    return () => {
-      seen.disconnect();
-      scheme.removeEventListener("change", again);
-    };
-  }, []);
+  useThemeVersion();
   const read = getComputedStyle(document.documentElement);
   const token = (name: string) => read.getPropertyValue(name).trim();
   return {

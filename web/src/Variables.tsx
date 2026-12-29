@@ -18,6 +18,7 @@ import {
   VariableRow,
   typeLine,
   valueText,
+  composing,
 } from "@paperboatlab/ui";
 import { badName, emptyOf } from "@paperboatlab/ui/canvas";
 import { useEffect, useRef, useState } from "react";
@@ -269,6 +270,7 @@ function Editor({
             if (!nameError && name !== v.name) set({ name });
           }}
           onKeyDown={(e) => {
+            if (composing(e)) return;
             if (e.key === "Enter") e.currentTarget.blur();
             if (e.key === "Escape") {
               setName(v.name);

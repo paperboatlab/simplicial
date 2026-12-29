@@ -1271,6 +1271,16 @@ TEST_CASE("A block commented out is not in the program, and one bypassed passes 
   CHECK(program.sketch.find("off") == std::string::npos);
 }
 
+TEST_CASE("What only explains or shows is no part of the program") {
+  json graph = flow({node("why", "comment", {{"text", "Half speed: the \"motor\" gets warm"}}),
+                     node("half", "constant", {{"value", 0.5}}), node("view", "view3d")},
+                    {});
+  watch(graph, {"half.y"});
+  const auto program = compare(graph);
+  CHECK(program.sketch.find("warm") == std::string::npos);
+  CHECK(program.sketch.find("why") == std::string::npos);
+}
+
 TEST_CASE("Names of a flow that are no C++ names, or stand twice, get names that are") {
   const std::vector<std::string> ids = {
       "PID",     "pid",     "min",        "max",   "abs",   "round", "constrain", "bit",     "sq",       "word",

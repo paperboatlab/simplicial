@@ -3,7 +3,7 @@
 // `paperboat hub list --json` (Malachite's command: no Malachite, no hub); a workspace's tree and its .psf files from
 // /__paperboat/hub/files and /hub/file, by `hub=<id>` or `folder=<absolute path>` (engine/core/src/web/hub_routes.cpp). The
 // store every Paperboat app shares (recent.json, settings.json under $PAPERBOAT_HOME) is read and written there too.
-import { hubGoneWords } from "@paperboatlab/ui/gone-words";
+import { goneBy, hubGoneWords } from "@paperboatlab/ui/gone-words";
 import {
   browserSettingsIO,
   serverFetch,
@@ -145,12 +145,14 @@ async function served(url: string, init?: RequestInit): Promise<Response> {
   if (takenBy !== undefined) return new Response(hubGoneWords(takenBy).join(" "), { status: 401 });
   const r = await serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER);
   if (GUEST && r.status === 401 && takenBy === undefined) {
-    const body = (await r
-      .clone()
-      .json()
-      .catch(() => null)) as { gone?: { by?: unknown } } | null;
-    const by = body?.gone?.by;
-    if (typeof by === "string" && takenBy === undefined) {
+    const by = goneBy(
+      r.status,
+      await r
+        .clone()
+        .json()
+        .catch(() => null),
+    );
+    if (by !== undefined && takenBy === undefined) {
       takenBy = by;
       for (const on of waiting) on(by);
     }

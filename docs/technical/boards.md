@@ -123,7 +123,7 @@ A program gives no block the names that the library itself defines. List yours u
 
 ## The line to the computer
 
-While a flow runs on the board, the two talk over its serial port. `simplicial_protocol.h` lists every message and its fields, and has the code that writes and reads them. Simplicial puts this file beside your library in every build, so include it and keep no copy.
+While a flow runs on the board, the two talk over its serial port. `simplicial_protocol.h` lists every message and its fields, and has the code that writes and reads them. Simplicial puts this file beside your library in every build, so include it and keep no copy. `sbp::BAUD` and `sbp::MAX_SIGNALS` there are what the board's file says: `baud`, the speed of the serial port, 500000 unless the file gives another standard speed, and `signals`, how many signals the library can send to the computer, at most 255.
 
 | When | The board |
 | --- | --- |
