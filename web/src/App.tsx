@@ -506,24 +506,24 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   // The Board: its instruments are the monitor blocks; its layout the flow's (in the project: arranging is a change,
   // Save writes it in the .psf), else the station's.
-  // The Board's blocks against the run whose values their cards show (board/asRun.ts). What each was set to is kept for
-  // a run this page asked for.
+  // The Board's blocks against the run whose values their cards show (board/asRun.ts). What each was set to when the run
+  // took it is kept: what this window sent for a run it asked for; for another's, or another window's (run.by), what
+  // the canvas holds as the run is seen going. One that had ended before this window came has nothing to go by.
   const stoodRuns = useRef(new Map<string, Stood>());
   const runKey = state.run && `${state.run.id} ${state.run.startedAt}`;
-  const mine = !state.run?.by || state.run.by.person === state.person;
-  if (runKey && mine && took.current && !stoodRuns.current.has(runKey))
-    stoodRuns.current.set(runKey, stoodAt(took.current.graph.nodes, state));
+  if (runKey && !stoodRuns.current.has(runKey)) {
+    const graph = !state.run!.by
+      ? took.current?.graph
+      : state.run!.status === "running"
+        ? resolveMasks(toGraph(nodes, edges, state.loaded?.flow))
+        : undefined;
+    if (graph) stoodRuns.current.set(runKey, stoodAt(graph.nodes, state));
+  }
+  const stood = runKey && !state.run!.past ? stoodRuns.current.get(runKey) : undefined;
   const filled = useMemo(() => filledIn(nodes), [nodes]);
   const ran = useMemo(
-    () =>
-      asRun(
-        filled,
-        state.formulas,
-        runKey ? stoodRuns.current.get(runKey) : undefined,
-        { variables: state.variables, varValues: state.varValues },
-        underway,
-      ),
-    [filled, state.formulas, state.variables, state.varValues, runKey, underway],
+    () => asRun(filled, state.formulas, stood, { variables: state.variables, varValues: state.varValues }, underway),
+    [filled, state.formulas, stood, state.variables, state.varValues, underway],
   );
   const cards = useMemo(() => {
     const latest = leftOut(state.latest, ran.changed);

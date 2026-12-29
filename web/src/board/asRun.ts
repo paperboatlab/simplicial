@@ -30,8 +30,7 @@ export function stoodAt(blocks: { id: string; params?: Record<string, ParamValue
 
 /** `blocks` (their subsystems' parameters filled in, flowGraph.ts) with the run's numbers where its formulas still hold,
  *  and the controls set otherwise than the run had them, whose values it left no longer show. `stood`: what the run had;
- *  absent for a run this page didn't ask for, whose values it takes as they come. The blocks given where no formula has
- *  a number. */
+ *  absent where the page can't know it, and then no formula has a number. The blocks given where none has. */
 export function asRun(
   blocks: FlowNode[],
   formulas: Formulas,
@@ -54,7 +53,7 @@ export function asRun(
     // while it runs, a control does what the run took, whatever is edited since
     const working = underway && CONTROLS.has(n.data.def.instrument);
     if (!underway && CONTROLS.has(n.data.def.instrument) && SETTINGS.some(differs)) changed.push(n.id);
-    const numbers = Object.entries(formulas[n.id] ?? {}).filter(([setting]) => {
+    const numbers = Object.entries((stood && formulas[n.id]) || {}).filter(([setting]) => {
       const v = n.data.params[setting];
       return isRef(v) && "expr" in v && (working || !differs(setting));
     });

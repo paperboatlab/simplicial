@@ -38,9 +38,11 @@ test("a formula has the run's number while the formula and its variables are as 
   // no number yet: the blocks as they are
   const nodes = board();
   assert.equal(asRun(nodes, {}, stood, flow(4), false).nodes, nodes);
-  // a run this page didn't ask for is taken as it comes
-  const theirs = asRun(board(), formulas, undefined, flow(5), false);
-  assert.deepEqual([ends(theirs.nodes), theirs.changed], [[8, 8], []]);
+  // nothing to go by (the run had ended before this window came): no range rather than a wrong one
+  const unknown = board();
+  const theirs = asRun(unknown, formulas, undefined, flow(4), false);
+  assert.equal(theirs.nodes, unknown);
+  assert.deepEqual(theirs.changed, []);
 });
 
 test("a control set otherwise than its run had it no longer shows what the run left", () => {
