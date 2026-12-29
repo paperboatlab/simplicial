@@ -383,7 +383,7 @@ std::map<std::string, Bench> each_block(const tk::Target& board) {
 // A motor's speed held by a PID, the motor a model on the encoder's stand-in: the loop closes through the pins.
 Bench motor_loop(const tk::Target& board) {
   Free free(board, {"pwm_out", "encoder"});
-  const std::string drive = free.take("pwm", "9"), a = free.take("interrupt", "2"), b = free.take("digital", "3");
+  const std::string drive = free.take("pwm", "D9"), a = free.take("interrupt", "D2"), b = free.take("digital", "D3");
   const json nodes = {node("target", "constant", {{"value", 50}}),
                       node("error", "sum", {{"signs", "+-"}}),
                       node("controller", "pid", {{"kp", 0.02}, {"ki", 0.06}, {"u_min", 0}, {"u_max", 1}}),
@@ -414,10 +414,11 @@ Bench motor_loop(const tk::Target& board) {
 // by these names are taken first.
 json pins_of_a_board(const tk::Target& board) {
   Free free(board, {"analog_in", "pwm_out", "digital_in", "digital_out", "distance", "encoder", "servo"});
-  const std::string knob = free.take("analog", "A0"), turn = free.take("analog", "A5"), dim = free.take("pwm", "6"),
-                    a = free.take("interrupt", "2"), b = free.take("digital", "3"), button = free.take("digital", "7"),
-                    lamp = free.take("digital", "8"), trigger = free.take("digital", "12"),
-                    echo = free.take("digital", "4"), arm = free.take("digital", "10");
+  const std::string knob = free.take("analog", "A0"), turn = free.take("analog", "A5"), dim = free.take("pwm", "D6"),
+                    a = free.take("interrupt", "D2"), b = free.take("digital", "D3"),
+                    button = free.take("digital", "D7"), lamp = free.take("digital", "D8"),
+                    trigger = free.take("digital", "D12"), echo = free.take("digital", "D4"),
+                    arm = free.take("digital", "D10");
   json nodes = {node("knob", "analog_in", {{"pin", knob}}),
                 node("dim", "pwm_out", {{"pin", dim}}),
                 node("button", "digital_in", {{"pin", button}}),
