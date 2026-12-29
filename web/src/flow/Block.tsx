@@ -44,6 +44,7 @@ import { isPortType, OUTER, PORT_IN, portBlocksOf } from "./portBlocks.ts";
 import { useSeriesFile, useSeriesGlyph } from "./seriesFile.ts";
 import { SeriesParams } from "./SeriesParams.tsx";
 import { isPid } from "./tune.ts";
+import { composing } from "@paperboatlab/ui";
 
 /** A card's head: what it sits above its port body, so a plate's ports line up with the card's. */
 const HEAD = 28;
@@ -360,6 +361,7 @@ function PortPill({ id, data, selected }: NodeProps<BlockNode>) {
           size={Math.max(4, name.length)}
           onFocus={(e) => e.currentTarget.select()}
           onKeyDown={(e) => {
+            if (composing(e)) return;
             if (e.key === "Enter") e.currentTarget.blur();
             if (e.key === "Escape") (cancel.current = true), e.currentTarget.blur();
           }}

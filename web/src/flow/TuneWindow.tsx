@@ -2,7 +2,7 @@
 // plant the PID drives in the flow, or the PID measures it during a run, and answers with new gains and how the loop does
 // with them and with the present ones. A window over the Flow, not a dialog: the canvas pans, zooms and edits under it.
 // Nothing changes in the flow until Apply.
-import { formatNumber, Key, RemoveKey, Segmented, Slider, Tag } from "@paperboatlab/ui";
+import { composing, formatNumber, Key, RemoveKey, Segmented, Slider, Tag } from "@paperboatlab/ui";
 import { isRef } from "@paperboatlab/ui/canvas";
 import { Plot2D, type PlotAxes, type PlotSeries } from "@paperboatlab/ui/plot";
 import { useReactFlow } from "@xyflow/react";
@@ -458,7 +458,7 @@ function useEscape(box: { current: HTMLElement | null }, onClose: () => void) {
   close.current = onClose;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || !box.current?.contains(e.target as Node)) return;
+      if (e.key !== "Escape" || composing(e) || !box.current?.contains(e.target as Node)) return;
       e.preventDefault();
       e.stopPropagation();
       close.current();

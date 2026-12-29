@@ -1,6 +1,6 @@
 // A run's length: seconds, and ∞ for a run until cancelled. In the run notch's ⋯ and in Run settings, the same.
 import { useRef, useState } from "react";
-import { Key } from "@paperboatlab/ui";
+import { composing, Key } from "@paperboatlab/ui";
 import { lengthText, parseLength } from "./runLength.ts";
 
 /** The length changes as it is typed, whenever the text is one. Left (or Enter) with a text that isn't, 0 too, it is
@@ -41,7 +41,7 @@ export function RunLengthField({
           if (d !== undefined && d !== duration) onChange(d);
         }}
         onBlur={settle}
-        onKeyDown={(e) => e.key === "Enter" && settle()}
+        onKeyDown={(e) => e.key === "Enter" && !composing(e) && settle()}
       />
       <span className="unit">s</span>
       <Key
