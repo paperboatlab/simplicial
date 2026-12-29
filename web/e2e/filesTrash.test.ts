@@ -193,6 +193,44 @@ test("Move to trash in a row's menu, and a Save that fails stops it", {
   assert.equal(fs.existsSync(path.join(root, ".simplicial/trash")), false);
 });
 
+for (const kind of ["folder", "hub"] as const)
+  test(`A value typed while Delete is on its way is entered and kept, ${kind === "folder" ? "in a folder" : "live in a shared hub"}`, {
+    skip: missing,
+    timeout: 120_000,
+  }, async (t) => {
+    const { host, guest, read, there } = await lab(t, kind);
+    const p = kind === "folder" ? await host() : await guest("Ada");
+    let answer!: () => void;
+    const held = new Promise<void>((r) => (answer = r));
+    let asked = false;
+    await p.route("**/__paperboat/hub/trash?*", async (r) => {
+      if (r.request().method() !== "POST") return r.continue();
+      asked = true;
+      await held;
+      await r.continue();
+    });
+    await files(p);
+    await row(p, "up.psf").focus();
+    await p.keyboard.press("Delete");
+    await waitFor("the trash asked", () => asked);
+    await block(p, "torque").locator(".plate").dblclick();
+    await block(p, "torque").locator('[aria-label="value"]').click();
+    await p.keyboard.press(shortcut("a"));
+    await p.keyboard.type("9");
+    answer();
+    const undo = note(p, "up.psf").getByRole("button", { name: "Undo" });
+    await undo.waitFor();
+    assert.equal(there("swing/up.psf"), false);
+    await block(p, "torque").getByText("9", { exact: true }).waitFor(); // the flow stayed, with it
+    if (kind === "folder") {
+      await p.locator(".pg-flow .dirty").waitFor();
+      await undo.click();
+      await waitFor("the file back", () => there("swing/up.psf"));
+      await p.keyboard.press(shortcut("s"));
+    } else await banner(p).getByRole("button", { name: "Restore" }).click();
+    await waitFor("the value in the file", () => read("swing/up.psf").flow.nodes[0].params.value === 9);
+  });
+
 test("Nothing in an example goes to the trash, and it has none", { skip: missing, timeout: 120_000 }, async (t) => {
   const { host, there } = await lab(t, "folder");
   const p = await host("balance.psf", "&example=simplicial/01-furuta&name=Furuta");
