@@ -7,8 +7,9 @@ import { NodeResizer, Position, type NodeProps } from "@xyflow/react";
 import { useContext } from "react";
 import { Fragment } from "react";
 import { useBinding, useRound } from "./Binding.tsx";
-import { GroupActions, Lock, Vars } from "./flowContexts.ts";
+import { GroupActions, Lock, Pins, Vars } from "./flowContexts.ts";
 import type { ParamValue } from "../protocol.ts";
+import { pinNote, pinOptions, settingKey } from "./pins.ts";
 import { outOfRange, paramDefOf } from "./pss.ts";
 import { GHOST_IN, GHOST_OUT, SEP, STORY_DEF, type BoundaryNode, type GroupNode } from "./groups.ts";
 
@@ -61,6 +62,7 @@ function Subsystem({ id, data, selected, parentId }: NodeProps<GroupNode>) {
   const { update, ungroup, enter, stateOf, mask, locate } = useContext(GroupActions);
   const lock = useContext(Lock);
   const vars = useContext(Vars);
+  const pins = useContext(Pins);
   const story = data.kind === "story";
   const frame = data.kind === "visual";
   const inputs = [...(story ? STORY_DEF.inputs : []), ...(data.ports?.inputs ?? [])];
@@ -213,11 +215,25 @@ function Subsystem({ id, data, selected, parentId }: NodeProps<GroupNode>) {
               const value = valueOf(m.name) ?? m.value;
               const range = outOfRange(m, value);
               const heading = m.group && m.group !== data.mask![i - 1]?.group;
+              const def = paramDefOf(m);
+              // a setting that a pin setting inside reads is a list of the board's pins, as that one is on its block
+              const list = def.type === "text" ? pins.groups[settingKey(id, m.name)] : undefined;
+              const set = typeof value === "string" ? value : "";
               return (
                 <Fragment key={m.name}>
                   {heading && <h5 className="param-heading">{m.group}</h5>}
                   <ParamRow
-                    def={paramDefOf(m)}
+                    def={
+                      list
+                        ? { id: m.name, type: "enum", default: set, options: pinOptions(list, set, pins.board) }
+                        : def
+                    }
+                    {...(list
+                      ? {
+                          choice: (option: string) =>
+                            pinNote(option, { block: id, setting: m.name, list }, pins.held, pins.types, pins.board),
+                        }
+                      : {})}
                     label={m.label || m.name}
                     value={value}
                     disabled={!!lock}

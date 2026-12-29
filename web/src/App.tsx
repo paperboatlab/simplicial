@@ -3030,6 +3030,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             known={boundable}
             setNodes={setNodes}
             lock={lock}
+            board={pinBoardOf(state.targets, runSettings.on)}
             onClose={() => setMaskOf(null)}
             onSave={(path, replace) =>
               savePss(maskOf, path, replace).catch((e) => {
