@@ -8,7 +8,7 @@ namespace paperboat::toolkit::pins {
 void add_digital_in(Registry& registry) {
   Template t = pin_block(
       "digital_in", "Digital input", "Reads a button or a switch: on or off.", {{.id = "sim", .stand_in = true}},
-      {{.id = "y"}}, {pin("pin", "digital"), {.id = "pull_up", .default_value = 1, .type = "boolean"}},
+      {{.id = "y"}}, {pin("pin", "digital"), {.id = "pull_up", .default_value = 1, .type = "boolean", .pull_up = true}},
       R"({"t":"line","p":[[20,45],[40,45],[65,25]],"stroke":"ink"},{"t":"line","p":[[65,45],[80,45]],"stroke":"ink"})",
       "{pin}");
   t.make = once_per_step(on_or_off);

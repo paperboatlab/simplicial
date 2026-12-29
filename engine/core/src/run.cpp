@@ -756,7 +756,8 @@ void Run::sample_times() {
   for (const auto& id : all) {
     Node& n = g_.nodes.at(id);
     if (n.commented && n.comment_mode == "out") continue;
-    if (id == kOpenPins) {  // join_pins' own Constant: not one of the flow's blocks, so nothing is said of it
+    // join_pins' own Constants: not blocks of the flow's, so nothing is said of them
+    if (id == kOpenPins || id == kHeldPins) {
       constant.insert(id);
       continue;
     }

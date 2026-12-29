@@ -246,7 +246,9 @@ Graph prepare_graph(const json& saved, const toolkit::Catalog& catalog, StationO
     node.comment = n.value("comment", "");
     const bool commented_out = node.commented && node.comment_mode == "out";
     const auto type = n.at("type").get<std::string>();
-    node.entry = joined && node.id == kOpenPins ? &open_pins_entry() : catalog.find(type);
+    // join_pins' blocks are in no catalog: one may have come with a part of a flow that was joined as a whole (tune)
+    node.entry = joined_entry(type);
+    if (!node.entry) node.entry = catalog.find(type);
     if (!node.entry)
       throw GraphError(node.id, "block " + node.id + " has the unknown type \"" + type +
                                     "\": this station doesn't offer it (anymore); replace or remove it");
