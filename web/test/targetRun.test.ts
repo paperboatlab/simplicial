@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Graph, TargetDef } from "../src/protocol.ts";
 import type { TargetState } from "../src/target.ts";
-import { clockTime, HOSTS, programKey, runsAlone, wellOf, overFlow } from "../src/targetRun.ts";
+import { HOSTS, programKey, runsAlone, wellOf, overFlow } from "../src/targetRun.ts";
 
 const uno = { id: "kit/uno", short: "Uno R3" } as TargetDef;
 const stands = (more: Partial<TargetState> = {}): TargetState => ({
@@ -43,7 +43,6 @@ test("the well says how the board stands", () => {
 
 test("a program left running: when it was, with the board out too", () => {
   const at = new Date(2026, 11, 28, 20, 31).getTime() / 1000;
-  assert.equal(clockTime(at), "20:31");
   assert.equal(wellOf(uno, stands({ uploaded: at }), false).says, "Uploaded 20:31");
   const out = wellOf(uno, stands({ uploaded: at, plugged: false }), false);
   assert.deepEqual([out.state, out.says, out.why], ["holds", "Uploaded 20:31", "No Uno R3 is plugged in"]);

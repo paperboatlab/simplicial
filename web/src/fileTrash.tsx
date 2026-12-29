@@ -3,15 +3,8 @@
 // Restore, Delete forever and Empty trash. The page's server does each (hubs.ts trashIn). The open flow is saved before it
 // goes, and closes; a run of it goes on. Undo opens it again.
 import { HelpScope, type MenuEntry, type useToasts } from "@paperboatlab/ui";
-import {
-  editUndoLabels,
-  fileStepMenu,
-  TrashDialog,
-  trashMenuItem,
-  undoFocus,
-  useFileHistory,
-} from "@paperboatlab/ui/files";
-import { baseName, tilde, type Workspace } from "@paperboatlab/ui/workspace";
+import { editUndoLabels, fileStepMenu, TrashDialog, trashMenuItem, useFileHistory } from "@paperboatlab/ui/files";
+import { baseName, tilde, under, type Workspace } from "@paperboatlab/ui/workspace";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { HELP } from "./docs.ts";
 import { rootOf, trashIn, type TrashList } from "./hubs.ts";
@@ -30,8 +23,6 @@ export type FlowInFiles = {
   close: () => void;
   open: (path: string) => void;
 };
-
-const inPath = (path: string, at: string) => path === at || path.startsWith(`${at}/`);
 
 /** `readOnly`: why nothing can go to the trash (an example); `shown`: the files are on screen; `gone`: a file went to
  *  the trash; `changed`: the files aren't as they were (after every step). */
@@ -85,18 +76,18 @@ export function useFileTrash({
   const closed = useRef<string>(undefined); // the flow that closed as its file went: it opens again when that comes back
   const settled = async (path: string) => {
     const { path: open, dirty, save } = now.current;
-    if (open && inPath(open, path) && dirty()) await save();
+    if (open && under(open, path) && dirty()) await save();
   };
   const trashed = (path: string) => {
-    gone((p) => inPath(p, path));
+    gone((p) => under(p, path));
     const { path: open, dirty, close } = now.current;
-    if (!open || !inPath(open, path) || dirty()) return; // what was changed since that save stays open
+    if (!open || !under(open, path) || dirty()) return; // what was changed since that save stays open
     closed.current = open;
     close();
   };
   const restored = (path: string) => {
     const was = closed.current;
-    if (!was || !inPath(was, path)) return;
+    if (!was || !under(was, path)) return;
     closed.current = undefined;
     if (now.current.free) now.current.open(was);
   };
@@ -115,13 +106,6 @@ export function useFileTrash({
     steps.clear();
     closed.current = undefined;
   }, [ws?.hub, ws?.root, steps]);
-  // Edit › Undo is Files' while its card shows and had the focus last
-  const [, focused] = useState(undoFocus());
-  useEffect(() => {
-    const look = () => queueMicrotask(() => focused(undoFocus()));
-    addEventListener("focusin", look);
-    return () => removeEventListener("focusin", look);
-  }, []);
   const words = editUndoLabels(steps);
 
   const remove = async (path: string) => {
