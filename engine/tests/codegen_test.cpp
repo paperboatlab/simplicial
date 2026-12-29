@@ -24,6 +24,7 @@
 #include "flow_run.hpp"
 #include "paperboat/codegen/codegen.hpp"
 #include "paperboat/core/executor.hpp"
+#include "paperboat/toolkit/number.hpp"
 #include "paperboat/toolkit/plugin_wire.hpp"
 
 namespace core = paperboat::core;
@@ -380,13 +381,17 @@ static float knob = 0.5f;
 static float controller_kp = 2.0f;
 static float controller_ki = 5.0f;
 static float controller_kd = 0.0f;
+static float controller_u_min = -3.0f;
+static float controller_u_max = 3.0f;
+static float drive_min = 0.0f;
+static float drive_max = 1.1f;
 static float volts_k = 1.5f;
 
 static simplicial::Reached target_state(DT);
-static simplicial::Pid controller_state(0.0f, -3.0f, 3.0f, simplicial::CLAMP, 1.0f);
+static simplicial::Pid controller_state(0.0f, &controller_u_min, &controller_u_max, simplicial::CLAMP, nullptr);
 static float state[3];  // what the solver integrates
 
-static float* const VALUES[] = {&target_at, &target_value, &knob, &controller_kp, &controller_ki, &controller_kd, &volts_k};
+static float* const VALUES[] = {&target_at, &target_value, &knob, &controller_kp, &controller_ki, &controller_kd, &controller_u_min, &controller_u_max, &drive_min, &drive_max, &volts_k};
 static float SIGNALS[3];  // 0: motor, 1: controller, 2: volts
 const uint32_t PROGRAM = )" + program.sketch.substr(program.sketch.find("0x"), 12) +
                               R"(;
@@ -397,7 +402,7 @@ static void blocks(float, float* x, float* dx, bool sample) {
   const float wanted = target + knob;
   const float error = wanted - motor;
   const float controller = controller_state.out(error, &x[1], controller_kp, controller_kd);
-  const float drive = simplicial::limit(controller, 0.0f, 1.1f);
+  const float drive = simplicial::limit(controller, drive_min, drive_max);
   const float volts = volts_k * drive;
   dx[0] = volts - 2.0f * x[0];
   controller_state.rates(error, &x[1], controller_kp, controller_ki, controller_kd, &dx[1]);
@@ -412,7 +417,7 @@ void step(float seconds) {
 }
 
 void setup() {
-  computer.begin(PROGRAM, VALUES, 7, SIGNALS, 3);
+  computer.begin(PROGRAM, VALUES, 11, SIGNALS, 3);
   timer.every(DT);
 }
 
@@ -426,19 +431,41 @@ void loop() {
                                                                            {"controller", "kp"},
                                                                            {"controller", "ki"},
                                                                            {"controller", "kd"},
+                                                                           {"controller", "u_min"},
+                                                                           {"controller", "u_max"},
+                                                                           {"drive", "min"},
+                                                                           {"drive", "max"},
                                                                            {"volts", "k"}});
 }
 
 TEST_CASE("A value a computer changes is the value of that block's setting") {
   auto spec = station();
-  const auto program = core::write_program(spec, motor_loop(), spec.run);
-  const auto at = std::ranges::find(program.values, std::pair<std::string, std::string>{"volts", "k"});
-  REQUIRE(at != program.values.end());
-  json changed = motor_loop();
-  for (auto& n : changed["nodes"])
-    if (n["id"] == "volts") n["params"]["k"] = 0.25;
-  same(simulate(changed, spec.run, program, nullptr),
-       build_and_run(program, 200, std::to_string(at - program.values.begin()) + " 0.25"), program, spec.run.dt);
+  // the program of `graph` with `param` of `id` written as `value` before its first step, against the simulation of the
+  // flow that has that setting: a gain, a limit, a jump's time and its value
+  const auto changed = [&](json graph, const std::string& id, const std::string& param, double value) {
+    INFO(id << "." << param << " = " << value);
+    const auto program = core::write_program(spec, graph, spec.run);
+    const auto at = std::ranges::find(program.values, std::pair<std::string, std::string>{id, param});
+    REQUIRE(at != program.values.end());
+    const auto built =
+        build_and_run(program, 200, std::to_string(at - program.values.begin()) + " " + tk::number_text(value));
+    const auto before = simulate(graph, spec.run, program, nullptr);
+    for (auto& n : graph["nodes"])
+      if (n["id"] == id) n["params"][param] = value;
+    const auto after = simulate(graph, spec.run, program, nullptr);
+    CHECK(before != after);  // the setting tells on this flow
+    same(after, built, program, spec.run.dt);
+  };
+  changed(motor_loop(), "volts", "k", 0.25);
+  changed(motor_loop(), "drive", "max", 0.6);
+  changed(motor_loop(), "drive", "min", 0.75);
+  changed(motor_loop(), "controller", "u_max", 1.5);
+  changed(motor_loop(), "target", "at", 0.75);
+  changed(motor_loop(), "target", "value", 0.25);
+  changed(motor_loop(), "controller", "u_min", 1.25);
+  // back_calc's gain shows once the output has left its limit again
+  changed(motor_loop({{"kp", 2}, {"ki", 5}, {"u_min", -2}, {"u_max", 2}, {"anti_windup", "back_calc"}, {"kt", 1}}),
+          "controller", "kt", 8);
 }
 
 namespace {

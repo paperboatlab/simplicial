@@ -28,8 +28,8 @@ void add_saturation(Registry& registry) {
                                   "Keeps its input between a minimum and a maximum.",
                                   {.compact = true, .glyph = "clamp", .value = "{min}…{max}", .icon = clamp_icon()});
   saturation.code = [](Code& c) {
-    c.out("y", "simplicial::limit(" + c.in("u") + ", " + literal(get_or(c.params(), "min")) + ", " +
-                   literal(get_or(c.params(), "max")) + ")");
+    const std::string lo = c.value("min"), hi = c.value("max");
+    c.out("y", "simplicial::limit(" + c.in("u") + ", " + lo + ", " + hi + ")");
   };
   add_pointwise(registry, std::move(saturation));
 }
