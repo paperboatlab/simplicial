@@ -15,7 +15,7 @@ function Full({ name, value, part }: { name: string; value: string; part: number
         <span className="board-meter" aria-hidden="true">
           <i style={{ width: `${Math.min(1, part) * 100}%` }} />
         </span>
-        {value}
+        <span>{value}</span>
       </dd>
     </div>
   );
@@ -72,5 +72,11 @@ function BoardPictureInstrument({ name, board, onBlock }: InstrumentProps) {
 }
 
 export function register(host: ToolkitWebHost): void {
-  host.registerInstrument("board_picture", BoardPictureInstrument, { size: "xlarge", order: 1, resizable: true });
+  host.registerInstrument("board_picture", BoardPictureInstrument, {
+    size: "xlarge",
+    // taller than XL, so that the board's words can be read as the block comes
+    span: [3, 4],
+    order: 1,
+    resizable: true,
+  });
 }

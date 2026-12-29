@@ -24,10 +24,23 @@ export type Monitor = BoardCard & {
   /** The size its instrument opens at: the toolkit that provides the instrument says (a readout is a card, a plot is
    *  read at a glance, a picture is studied). Absent: normal. */
   size?: Size;
+  /** The cells it opens at instead, when it is resizable and its layout says nothing about it. */
+  span?: [number, number];
   /** Its inputs, and what is wired into each ("plant.θ", its unit). */
   inputs?: string[];
   sources?: Record<string, { label: string; unit?: string }>;
 };
+
+/** `layout` with the cells of each monitor that opens at a span of its own and is not in it yet: the Board's sizes are
+ *  S to XL, so such a one is listed with its cells and no place, and falls in by the automatic order. What the layout
+ *  says about a monitor stays. */
+export function withSpans(monitors: Record<string, Monitor>, layout: BoardLayout | undefined): BoardLayout | undefined {
+  const listed = new Set(layout?.instruments?.map((i) => i.block));
+  const more = Object.entries(monitors).flatMap(([block, { span, resizable }]) =>
+    span && resizable && !listed.has(block) ? [{ block, span }] : [],
+  );
+  return more.length ? { ...layout, instruments: [...(layout?.instruments ?? []), ...more] } : layout;
+}
 
 /** Where the browser kept a station's layout before it moved into the flow file. */
 const browserKey = (station: string) => `paperboat.board:${station}`;

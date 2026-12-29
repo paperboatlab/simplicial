@@ -66,6 +66,9 @@ export type InstrumentRenderer = ComponentType<InstrumentProps>;
 export interface InstrumentMeta {
   /** The size it opens at: a readout is a card, a plot is read at a glance, a picture is studied. Default normal. */
   size?: Size;
+  /** The cells it opens at, [columns, rows], where none of the sizes fits; only a resizable one. A place or a size the
+   *  Board's layout has for it stays. */
+  span?: [number, number];
   /** Where it goes in the automatic order, lowest first (readouts 0, pictures 1, plots 2). Default 2. */
   order?: number;
   /** It may take any span of cells, up to the grid's columns each way: Arrange shows a grip to drag (a plot, a picture). */

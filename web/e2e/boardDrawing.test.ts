@@ -44,8 +44,8 @@ const seed: StationFlow = {
   },
 };
 
-async function opened(t: TestContext, run: StationFlow["run"], target: TargetDef) {
-  const w = await windows(t, { ...seed, run });
+async function opened(t: TestContext, run: StationFlow["run"], target: TargetDef, flow = seed.flow) {
+  const w = await windows(t, { ...seed, run, flow });
   const board = await standInBoard(w.a, w.station, [target]);
   await w.a.goto(w.url);
   await taken(w.a);
@@ -96,4 +96,42 @@ test("a board whose file draws none shows the bars, and without a board the bloc
   const none = await opened(t, {}, drawn);
   await none.tile.getByText("Set a board under Runs on in Run settings to see its pins.").waitFor();
   assert.deepEqual([...bare.errors, ...none.errors], []);
+});
+
+test("the block comes 3 cells wide and 4 high, and names that don't fit level over their pins are written upwards", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  // two pins 40 apart on a board, under names of some 90: level, they would stand far aside of them
+  const two = {
+    ...seed.flow,
+    nodes: [
+      seed.flow.nodes[0],
+      { id: "one", type: "digital_out", params: { pin: "2" }, pos: [260, 0] as [number, number] },
+      { id: "two", type: "digital_out", params: { pin: "3" }, pos: [520, 0] as [number, number] },
+    ],
+  };
+  const { a, tile, errors } = await opened(t, seed.run, drawn, two);
+  const cell = a.locator(".pg-board .board-cell:has(.instrument.board-picture)");
+  assert.deepEqual(
+    await cell.evaluate((e) => {
+      const s = (e as HTMLElement).style;
+      return [s.gridColumn.split("span ")[1], s.gridRow.split("span ")[1]];
+    }),
+    ["3", "4"],
+  );
+  const names = tile.locator("svg.board-drawing .use");
+  assert.deepEqual(await names.locator("text").allTextContents(), ["Digital output", "Digital output"]);
+  for (const text of await names.locator("text").all())
+    assert.match((await text.getAttribute("transform"))!, /rotate\(-90\)/);
+  // the three bars stand in one row under it
+  const tops = await tile
+    .locator(".board-full > div")
+    .evaluateAll((all) => all.map((d) => d.getBoundingClientRect().top));
+  assert.equal(new Set(tops).size, 1);
+  // written upwards, a name is still its block's button
+  await names.nth(1).focus();
+  await a.keyboard.press("Enter");
+  await a.locator('.react-flow__node[data-id="two"].selected, .react-flow__node[data-id="one"].selected').waitFor();
+  assert.deepEqual(errors, []);
 });
