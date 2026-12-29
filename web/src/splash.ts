@@ -13,8 +13,9 @@ export function loadingDetail(seconds: number, url: string) {
   return `It has been running for ${time}. The station starts once the file has run to its end`;
 }
 
-/** The splash's line and the detail under it. `installing`: the toolkits being installed; `stage`: the install's;
- *  `failed`: the station's start, failed; `retrying`: the first try found no station; `url`: the station's. */
+/** The splash's line and the detail under it. `installing`: the toolkits being installed; `stage`: where the start or
+ *  the install is, and none while nothing is under way; `failed`: the station's start, failed; `retrying`: the first
+ *  try found no station; `url`: the station's. */
 export function splashWords(at: {
   installing: string[] | null;
   stage?: string;
@@ -42,6 +43,7 @@ export function splashWords(at: {
     const name = runtime === "python" ? "Python" : runtime === "julia" ? "Julia" : runtime;
     return { say: version ? `Starting ${name} ${version}` : `Starting the ${name} runtime`, detail: at.url };
   }
-  if (at.retrying) return { say: "Waiting for the station", detail: `${at.url} · retrying` };
+  // "retrying" only when nothing is starting the station: a stage with no words of its own is still a start
+  if (at.retrying && !at.stage) return { say: "Waiting for the station", detail: `${at.url} · retrying` };
   return { say: "Connecting to the station", detail: at.url };
 }
