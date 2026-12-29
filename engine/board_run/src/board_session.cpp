@@ -168,6 +168,7 @@ struct BoardSession::State {
   struct Input {
     ProgramInput of;
     float latest = 0;            // what its block last gave
+    float held = 0;              // what the board has of it, as it last acknowledged
     std::vector<float> to_send;  // not yet sent: at most the first and the newest, so that a tap is seen
     std::optional<float> sent;   // sent, and not yet acknowledged
     std::chrono::steady_clock::time_point acknowledged{};
@@ -417,16 +418,15 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   const std::string id = job.id;
   const double dt = job.settings.dt, duration = job.settings.duration;
   const std::vector<std::pair<std::string, std::string>> signals = program.signals;
+  const bool worked_on = !program.inputs.empty();
   host.emit({{"type", "run.started"}, {"run", id}, {"duration", duration}});
-  std::vector<std::pair<std::string, float>> shown;  // the controls' values the board now has
   {
     std::lock_guard lock(mutex);
     run = id;
     phase = "running";
     for (const ProgramInput& input : program.inputs) {
       const float start = program.starts.at(input.value);
-      inputs.push_back({.of = input, .latest = start});
-      shown.emplace_back(input.node, start);
+      inputs.push_back({.of = input, .latest = start, .held = start});
     }
     running = Running{job, target, std::move(program)};
     for (const toolkit::KeySet& held : before) take_keys(held, dt);  // done while the program was written and sent
@@ -439,6 +439,7 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
   double reached = 0, counted = 0;  // the run's time the board has said, and what the page was last told of it
   std::uint32_t step_us = 0, late = 0;
   std::optional<BoardStopped> ended;
+  std::vector<std::pair<std::string, float>> worked;  // each control and what the board has of it
   link.on_signals = [&](const BoardSignals& s) {
     const double t = s.step * dt;
     step_us = std::max<std::uint32_t>(step_us, s.step_us);
@@ -450,11 +451,18 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
       if (signals[i].second != "in") sample["port"] = signals[i].second;
       host.emit(sample);
     }
+    // the controls with them, said by this computer, which knows what the board has: they take none of its signals
+    {
+      std::lock_guard lock(mutex);
+      worked.clear();
+      for (const State::Input& input : inputs) worked.emplace_back(input.of.node, input.held);
+    }
+    for (const auto& [node, value] : worked) host.emit({{"type", "signal"}, {"node", node}, {"t", t}, {"v", value}});
   };
   link.on_stopped = [&](const BoardStopped& s) { ended = s; };
   bool restarted = false;
   link.on_restarted = [&] { restarted = true; };
-  link.go(every_for(dt, !signals.empty()));
+  link.go(every_for(dt, !signals.empty() || worked_on));
 
   const auto went = line.now();
   auto told = went;
@@ -472,7 +480,7 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
         const auto index = static_cast<std::uint8_t>(input.of.value);
         if (input.sent) {
           if (link.unconfirmed(index)) continue;
-          shown.emplace_back(input.of.node, *input.sent);
+          input.held = *input.sent;
           input.sent.reset();
           input.acknowledged = now;
         }
@@ -483,10 +491,6 @@ void BoardSession::State::follow(const BoardJob& job, const toolkit::Target& tar
       }
     }
     for (const auto& [index, value] : send) link.set(index, value);
-    // said by this computer, which knows it: a control takes none of the board's signals
-    for (const auto& [node, value] : shown)
-      host.emit({{"type", "signal"}, {"node", node}, {"t", reached}, {"v", value}});
-    shown.clear();
     if (!(there = link.poll(50ms))) break;
     // how far a run with a length is, as a run on this computer says it: the page's clock is the length times this
     if (duration > 0 && reached > counted) {
