@@ -3123,7 +3123,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           saveAs={() => void saveFileAs()}
           failed={failed}
         />
-        {project.notice && <ProjectNotice notice={project.notice} onClose={project.close} onCopy={notes.copy} />}
+        {project.notice && <ProjectNotice notice={project.notice} onClose={project.close} />}
         {review && (
           <Review
             misfits={kept}

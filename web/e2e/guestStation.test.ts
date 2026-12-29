@@ -228,12 +228,12 @@ esac
       await page.goto(`http://127.0.0.1:${web}/?open=${encodeURIComponent(`one:${at}swing.psf`)}`);
       await page.getByText("furuta is an unpackaged station").waitFor({ timeout: 30_000 });
       await page.getByText("Only the host can use it. To share it, the host runs:").waitFor();
-      assert.equal(await page.locator(".transfer-cli code").textContent(), command);
+      assert.equal(await page.locator(".pb-command code").textContent(), command);
       // the safe keys keep the focus, not Copy
       assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Open without a station");
       await page.getByRole("button", { name: "Copy" }).click();
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command);
-      await page.getByText("Command copied").waitFor();
+      await page.getByRole("button", { name: "Copied" }).waitFor();
       assert.doesNotMatch((await page.locator("body").textContent()) ?? "", /Can't find/);
       await context.close();
     } finally {

@@ -1,19 +1,11 @@
 // A question before the open flow is replaced (projectSession.ts's Notice: E1's Can't find, E5's Open it on its
 // station, and the like), a dialog of its own.
-import { Dialog, Icon, Key } from "@paperboatlab/ui";
+import { CommandLine, Dialog, Icon, Key } from "@paperboatlab/ui";
 import { HELP } from "./docs.ts";
 import type { Notice } from "./projectSession.ts";
 
 /** The notice and its answers: each closes it, then does what it says; Esc is the last answer (the safe one). */
-export function ProjectNotice({
-  notice: n,
-  onClose,
-  onCopy,
-}: {
-  notice: Notice;
-  onClose: () => void;
-  onCopy: (text: string, what: string) => void;
-}) {
+export function ProjectNotice({ notice: n, onClose }: { notice: Notice; onClose: () => void }) {
   const choose = (run?: () => void) => {
     onClose();
     run?.();
@@ -35,15 +27,7 @@ export function ProjectNotice({
       {n.text.map((t) => (
         <p key={t}>{t}</p>
       ))}
-      {n.command && (
-        // the kit's command line (its Export dialog's)
-        <div className="transfer-cli">
-          <code title={n.command}>{n.command}</code>
-          <Key kind="quiet" size="sm" icon="copy" onClick={() => onCopy(n.command!, "Command")}>
-            Copy
-          </Key>
-        </div>
-      )}
+      {n.command && <CommandLine command={n.command} />}
       {n.looked && (
         <ul className="looked">
           {n.looked.map(([w, what]) => (
