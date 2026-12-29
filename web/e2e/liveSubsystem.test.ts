@@ -179,7 +179,6 @@ test("a linked file that changed gets its new sum by a Save, from either of two 
   await b.keyboard.press(shortcut("s"));
   await b.locator(".toast").filter({ hasText: "Saved same.psf" }).waitFor();
   held.resolve();
-  await b.unroute("**/__paperboat/hub/live?*");
   await together(a, b);
 
   // Undo takes back what a did, never the sum

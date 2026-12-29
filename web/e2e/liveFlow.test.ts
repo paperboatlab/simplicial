@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -746,7 +747,10 @@ for (const replace of [false, true]) {
     const response = await refused;
     assert.equal(response.status(), 403);
     const intended = JSON.parse(response.request().postDataJSON().text);
-    assert.deepEqual(intended, linked("changed"));
+    const wanted = linked("changed");
+    // the link had no sum: a Save writes the one of the file it was opened with
+    wanted.flow.groups![0].source!.sha256 = createHash("sha256").update(subsystem).digest("hex");
+    assert.deepEqual(intended, wanted);
     assert.deepEqual(await autosave(a), intended);
     assert.deepEqual(fs.readFileSync(file), bytes);
     fs.chmodSync(file, 0o600);
