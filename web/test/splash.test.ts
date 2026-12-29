@@ -84,6 +84,14 @@ test("a station's file that loads is named, and after a while how long it has ru
   assert.match(loadingDetail(605.4, url), / for 10:05\. /);
 });
 
+test("a start says no retrying at a stage that has no words of its own", () => {
+  for (const stage of ["prepare", "module", "compile"])
+    assert.deepEqual(splashWords({ ...waiting, retrying: true, stage }), {
+      say: "Connecting to the station",
+      detail: url,
+    });
+});
+
 test("a failed start wins over a stale startup phase, and idle still says retrying", () => {
   assert.deepEqual(splashWords({ ...waiting, retrying: true, stage: "podman", failed }), {
     say: "lab didn't start",

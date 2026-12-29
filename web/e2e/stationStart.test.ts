@@ -2,6 +2,7 @@
 // Podman and runtime start without starting or changing a host VM.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { test } from "node:test";
 import { sleep, spawnStation, startApp, tempDir, testEnv } from "./harness.ts";
@@ -14,7 +15,7 @@ test("a slow station start shows Podman and runtime phases, then clears on failu
   const env = testEnv(tmp, { PAPERBOAT_RUNTIME_DIR: runtime });
   const app = await startApp(tmp, { folder, env, station: false });
   const record = path.join(runtime, `starting-${process.pid}.json`);
-  const save = (state: "starting" | "failed", stage: string, error?: string) => {
+  const save = (state: "building" | "starting" | "failed", stage: string, error?: string) => {
     fs.mkdirSync(runtime, { recursive: true });
     const now = Date.now();
     const doc = {
@@ -36,6 +37,13 @@ test("a slow station start shows Podman and runtime phases, then clears on failu
   try {
     await app.page.run(`location.href = ${JSON.stringify(app.url())}`);
     await app.page.until("idle retry text", `document.body.innerText.includes("retrying")`);
+
+    // the stages before a runtime is named have no words of their own, and are a start all the same
+    save("starting", "prepare");
+    await app.page.until("a start with no words yet", `!document.body.innerText.includes("retrying")`);
+    save("building", "compile");
+    await sleep(1500);
+    assert.equal(await app.page.run(`document.body.innerText.includes("retrying")`), false);
 
     save("starting", "podman");
     await app.page.until("Podman startup text", `document.body.innerText.includes("Starting Podman")`);
@@ -64,6 +72,16 @@ test("a slow station start shows Podman and runtime phases, then clears on failu
 
     save("starting", "runtime:python@3.12");
     await app.page.until("recovered startup text", `document.body.innerText.includes("Starting Python 3.12")`);
+    // the station's own record takes the start's place a moment before the window is connected to it
+    const up = net.createServer((socket) => socket.destroy());
+    await new Promise<void>((done) => up.listen(app.station, "127.0.0.1", done));
+    const running = path.join(runtime, `station-${app.station}.json`);
+    fs.writeFileSync(running, JSON.stringify({ port: app.station, pid: process.pid, station_dir: folder }));
+    fs.rmSync(record);
+    await sleep(2500); // the status is read each second
+    assert.equal(await app.page.run(`document.body.innerText.includes("retrying")`), false);
+    fs.rmSync(running);
+    await new Promise((done) => up.close(done));
     const station = spawnStation(app.station, folder, env);
     app.kids.push(station);
     await app.page.until(

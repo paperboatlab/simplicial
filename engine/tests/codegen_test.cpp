@@ -1010,6 +1010,16 @@ TEST_CASE("An Integrator is held within its limits and put back by its reset, as
   }
 }
 
+// A reset writes a flag of that name into the program's step, where each block's output is a name too.
+TEST_CASE("A block called again builds beside an Integrator's reset, and gives what the simulation gives") {
+  json graph =
+      flow({node("again", "sine", {{"frequency", 0.8}}),
+            node("back", "pulse", {{"period", 0.5}, {"delay", 0.3}, {"width", 20}}), node("held", "integrator")},
+           {wire("again.y", "held.u"), wire("back.y", "held.reset")});
+  watch(graph, {"again.y", "held.y"});
+  CHECK(compare(graph).sketch.find("const float again_block = ") != std::string::npos);
+}
+
 // Its first input isn't 0: it starts at rest there, without a spike.
 TEST_CASE("A Derivative starts from its first input") {
   json graph = flow({node("wave", "sine", {{"offset", 2}}), node("rate", "derivative", {{"tau", 0.1}})},
