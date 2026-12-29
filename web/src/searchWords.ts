@@ -244,6 +244,14 @@ export const BLOCK_WORDS: Readonly<Record<string, readonly string[]>> = {
   threshold: ["level", "trigger", "detect", "comparator"],
   transpose: ["flip matrix", "rows to columns", "swap", "a'"],
   wrap_angle: ["normalize angle", "modulo", "-pi to pi", "heading"],
+  // pins
+  analog_in: ["analog read", "adc", "voltage", "potentiometer", "sensor"],
+  pwm_out: ["analog write", "duty cycle", "motor driver", "dimmer"],
+  digital_in: ["digital read", "button", "switch", "limit switch"],
+  digital_out: ["digital write", "led", "relay", "on off"],
+  encoder: ["quadrature", "shaft angle", "wheel speed", "rotary"],
+  servo: ["servomotor", "rc servo", "set angle", "actuator"],
+  distance: ["ultrasonic", "sonar", "range sensor", "hc-sr04"],
   // signal
   clock: ["time", "seconds", "run time", "t"],
   ease: ["smooth", "s curve", "transition", "animation"],
