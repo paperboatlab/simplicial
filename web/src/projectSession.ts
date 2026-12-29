@@ -40,6 +40,8 @@ export function useProject(
   at: Root | null | undefined,
   /** All of the station's starter is here: graph.load, its last message. */
   started: boolean,
+  /** The canvas has what was last read: a flow being opened is on the page a render before it is on the canvas. */
+  caughtUp: boolean,
   /** The project as the page holds it now, and what it is made of (it is taken again when one changes). */
   snapshot: () => StationFlow,
   parts: unknown[],
@@ -155,11 +157,12 @@ export function useProject(
     return () => window.clearTimeout(t);
   }, [engine, place, started, key, baseline, opening, openings]);
   // A person's hand can be there before that wait is over (a slow computer makes it long), and what it does is never
-  // part of what was opened: the flow is then recorded at the press, before anything comes of it.
+  // part of what was opened: the flow is then recorded at the press, before anything comes of it. Not while the
+  // canvas still holds the flow before: that would be taken as the saved state of the one being opened.
   const atPress = useRef<() => void>(undefined);
   useLayoutEffect(() => {
     const of = owner.current;
-    atPress.current = waits ? () => record(of, place) : undefined;
+    atPress.current = waits && caughtUp ? () => record(of, place) : undefined;
   });
   useLayoutEffect(() => {
     // at once, so that the change the press makes is a step after what was recorded
