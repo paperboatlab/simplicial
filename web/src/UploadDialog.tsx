@@ -45,7 +45,9 @@ export function UploadDialog({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Enter in a field uploads, as on the key that has the focus */}
       <div
         onKeyDown={(e) => {
-          if (e.key === "Enter" && e.target instanceof HTMLInputElement) upload();
+          if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
+          e.preventDefault(); // the focus goes back to the Upload key, which this Enter would press next
+          upload();
         }}
       >
         <SettingsSection title="Controls">
