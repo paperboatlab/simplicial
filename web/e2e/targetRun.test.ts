@@ -7,7 +7,7 @@ import { test, type TestContext } from "node:test";
 import { chromium, type Page } from "playwright-core";
 import { ON_BOARD, TO_BOARD } from "../src/locks.ts";
 import type { ClientMsg, StationFlow } from "../src/protocol.ts";
-import { PLUGGED, standInBoard, UNO } from "./boardStation.ts";
+import { PLUGGED, standInBoard, ROVER } from "./boardStation.ts";
 import {
   browser,
   missing,
@@ -23,7 +23,7 @@ import {
 import { node, pairFlow, taken, windows } from "./liveFixture.ts";
 import { shortcut } from "./shortcuts.ts";
 
-const onBoard: StationFlow = { ...pairFlow, run: { on: UNO.id } };
+const onBoard: StationFlow = { ...pairFlow, run: { on: ROVER.id } };
 const well = (p: Page) => p.locator(".notch-content .pb-notch-well");
 const says = (p: Page) => well(p).locator(".pb-notch-well-says");
 const key = (p: Page, name: string) => p.locator(".notch-content").getByRole("button", { name, exact: true });
@@ -58,7 +58,7 @@ test("Run, Upload and End it on a board, the well saying how it stands, at one w
   const asked = (type: string) => board.asked.filter((m) => m.type === type);
   await controls(a);
   await says(a).getByText("Ready").waitFor();
-  assert.equal(await well(a).locator(".pb-notch-well-name").textContent(), "Uno R3");
+  assert.equal(await well(a).locator(".pb-notch-well-name").textContent(), "Mk2");
   // the board stands where the replay, the time and the speed do
   assert.equal(await a.locator(".notch-content .run-time, .notch-content .run-speed").count(), 0);
   const wide = await width(a);
@@ -72,7 +72,7 @@ test("Run, Upload and End it on a board, the well saying how it stands, at one w
   await waitFor("the page to send the flow", () => asked("target.run").length === 1);
   const run = asked("target.run")[0];
   assert.ok(run.type === "target.run");
-  assert.equal(run.settings?.on, UNO.id);
+  assert.equal(run.settings?.on, ROVER.id);
   assert.equal(run.settings?.solver, "rk4", "a board is sent a solver with fixed steps");
   for (const [state, word] of [
     ["writing", "Writing"],
@@ -128,7 +128,7 @@ test("Run, Upload and End it on a board, the well saying how it stands, at one w
   await controls(a);
   await key(a, "End it").click();
   await waitFor("the page to end it", () => asked("target.end").length === 1);
-  assert.deepEqual(asked("target.end")[0], { type: "target.end", on: UNO.id });
+  assert.deepEqual(asked("target.end")[0], { type: "target.end", on: ROVER.id });
   board.now({ uploaded: undefined });
   await says(a).getByText("Ready").waitFor();
   await same("ready again");
@@ -137,7 +137,7 @@ test("Run, Upload and End it on a board, the well saying how it stands, at one w
   board.now({ plugged: false });
   await says(a).getByText("Not plugged in").waitFor();
   assert.ok((await key(a, "Run").isDisabled()) && (await key(a, "Upload").isDisabled()));
-  assert.equal(await key(a, "Run").getAttribute("title"), "Run: No Uno R3 is plugged in");
+  assert.equal(await key(a, "Run").getAttribute("title"), "Run: No Mk2 is plugged in");
   await same("not plugged in");
   assert.deepEqual(errors, []);
 });
@@ -149,7 +149,7 @@ test("a refusal is one sentence over the flow, and one about a block picks it", 
   const { a, board, errors } = await opened(t);
   await controls(a);
   await says(a).getByText("Ready").waitFor();
-  const text = "The Uno R3 has no screen: Display works on this computer only";
+  const text = "The Mk2 has no screen: Display works on this computer only";
   board.now({ refused: { why: "block", text, node: "u" } });
   const banner = a.locator(".pb-banner").filter({ hasText: text });
   await banner.waitFor();
@@ -228,7 +228,7 @@ test("a port this account may not use: said at the board and at Port, with the c
   await controls(a);
   await says(a).getByText("Ready").waitFor();
   const text = "Your account may not use /dev/ttyACM0",
-    command = "sudo sh /usr/share/paperboat/allow-board.sh 2341 0043";
+    command = "sudo sh /usr/share/paperboat/allow-board.sh 1209 0001";
   board.now({ refused: { why: "rights", text, command } });
   await says(a).getByText("No access").waitFor();
   assert.equal(await key(a, "Run").getAttribute("title"), `Run: ${text}`);
@@ -250,7 +250,7 @@ test("a port this account may not use: said at the board and at Port, with the c
   await a.keyboard.press("Escape");
 
   // the cable out: said at the board and at Port, with no line over the flow to stand there for good
-  const cable = "No Uno R3 is plugged in; check the cable, many only charge";
+  const cable = "No Mk2 is plugged in; check the cable, many only charge";
   board.now({ plugged: false, ports: [], refused: { why: "unplugged", text: cable } });
   await says(a).getByText("Not plugged in").waitFor();
   assert.equal(await key(a, "Run").getAttribute("title"), `Run: ${cable}`);
@@ -286,11 +286,11 @@ test("on a board the run controls fit a narrow window, 960×600 at 125 %, in eve
     );
   for (const name of ["Run", "Upload"]) {
     assert.equal(await key(a, name).innerText(), "");
-    await titled(name, "sends the flow to the Uno R3");
+    await titled(name, "sends the flow to the Mk2");
   }
-  await a.getByRole("button", { name: /^Arduino Uno R3 on .*Opens the target in Run settings$/ }).waitFor();
+  await a.getByRole("button", { name: /^Rover Mk2 on .*Opens the target in Run settings$/ }).waitFor();
   board.now({ plugged: false });
-  for (const name of ["Run", "Upload"]) await titled(name, "No Uno R3 is plugged in");
+  for (const name of ["Run", "Upload"]) await titled(name, "No Mk2 is plugged in");
   const views = a.locator(".modes [role=radio]");
   for (let view = 0; view < (await views.count()); view++) {
     await views.nth(view).click();
@@ -374,7 +374,7 @@ esac
           station: { visible: false },
           run: { duration: 10 },
         },
-        { type: "catalog", blocks: [], objects: [], connectors: {}, targets: [UNO] },
+        { type: "catalog", blocks: [], objects: [], connectors: {}, targets: [ROVER] },
         { type: "scene", entities: [] },
         { type: "graph.load", graph: { nodes: [], edges: [] } },
         { type: "variables.load", variables: [] },
@@ -386,7 +386,7 @@ esac
     await a.locator(".menubar .menu-title").filter({ hasText: /^Run$/ }).click();
     await a.locator(".menu .menu-item").filter({ hasText: "Run settings" }).click();
     await a.locator('.run-settings button.select[aria-label="Runs on"]').click();
-    await a.locator(".select-menu .menu-item").filter({ hasText: UNO.name }).click();
+    await a.locator(".select-menu .menu-item").filter({ hasText: ROVER.name }).click();
     await a.locator(".select-menu").waitFor({ state: "detached" });
     await a.keyboard.press("Escape");
     await a.locator(".run-settings").waitFor({ state: "detached" });

@@ -4,16 +4,16 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import type { StationFlow, TargetDef } from "../src/protocol.ts";
-import { standInBoard, UNO } from "./boardStation.ts";
+import { standInBoard, ROVER } from "./boardStation.ts";
 import { missing } from "./harness.ts";
 import { initial, node, taken, windows } from "./liveFixture.ts";
 
 const drawn: TargetDef = {
-  ...UNO,
+  ...ROVER,
   id: "kit/board",
   name: "Example Board",
   short: "Example",
-  pins: { analog: ["A0", "A1"], digital: ["2", "3"], pwm: ["3"], interrupt: ["2", "3"], taken: [] },
+  pins: { analog: ["IN1", "IN2"], digital: ["2", "3"], pwm: ["3"], interrupt: ["2", "3"], taken: [] },
   picture: {
     size: [200, 100],
     light: [180, 50],
@@ -25,8 +25,8 @@ const drawn: TargetDef = {
     pins: [
       { pin: "2", at: [80, 7] },
       { pin: "3", text: "D3", at: [120, 7] },
-      { pin: "A0", at: [80, 93] },
-      { pin: "A1", at: [120, 93] },
+      { pin: "IN1", at: [80, 93] },
+      { pin: "IN2", at: [120, 93] },
       { pin: "GND", at: [160, 93] },
     ],
   },
@@ -38,7 +38,7 @@ const seed: StationFlow = {
     nodes: [
       { id: "picture", type: "board", pos: [0, 0] },
       { id: "out", type: "pwm_out", params: { pin: "3" }, pos: [260, 0] },
-      { id: "in", type: "analog_in", params: { pin: "A0" }, pos: [520, 0] },
+      { id: "in", type: "analog_in", params: { pin: "IN1" }, pos: [520, 0] },
     ],
     edges: [],
   },
@@ -62,19 +62,19 @@ test("the picture is the board's drawing, with each block's name at its pin", {
 }, async (t) => {
   const { a, board, tile, errors } = await opened(t, seed.run, drawn);
   const drawing = tile.locator("svg.pb-pinout");
-  assert.equal(await drawing.getAttribute("aria-label"), "Example Board. Pin 3: PWM output. Pin A0: Analog input");
+  assert.equal(await drawing.getAttribute("aria-label"), "Example Board. Pin 3: PWM output. Pin IN1: Analog input");
   assert.deepEqual(await drawing.locator(".pb-pinout-name text").allTextContents(), ["PWM output", "Analog input"]);
   // a PWM pin is marked so; what the file says the board prints at a pad is written in place of the name
-  assert.deepEqual(await drawing.locator(".pb-pinout-pin text").allTextContents(), ["2", "~D3", "A0", "A1", "GND"]);
+  assert.deepEqual(await drawing.locator(".pb-pinout-pin text").allTextContents(), ["2", "~D3", "IN1", "IN2", "GND"]);
   assert.equal(await drawing.locator(".pb-pinout-pin.used").count(), 2);
   await drawing.locator(".pb-pinout-led.lit").waitFor();
   await tile.getByText("Example", { exact: true }).waitFor();
-  assert.equal(await tile.locator(".board-full dd").nth(0).textContent(), "of 32 KB");
+  assert.equal(await tile.locator(".board-full dd").nth(0).textContent(), "of 256 KB");
 
   board.now({ plugged: false, size: { flash: 4700, ram: 410 }, step_us: 900 });
   await tile.getByText("Example · not plugged in").waitFor();
   assert.equal(await drawing.locator(".pb-pinout-led.lit").count(), 0);
-  assert.equal(await tile.locator(".board-full dd").nth(0).textContent(), "4.6 of 32 KB");
+  assert.equal(await tile.locator(".board-full dd").nth(0).textContent(), "4.6 of 256 KB");
 
   // a name picks its block, and the picked block's name is marked
   assert.equal(await drawing.locator(".pb-pinout-name.picked").count(), 0);

@@ -7,20 +7,20 @@ import type { TargetDef } from "../src/protocol.ts";
 import { solverOf, varies } from "../src/runSettings.ts";
 import { kilobytes, nextTarget, portChoices, seconds, stepRefusal, stepSays, type TargetState } from "../src/target.ts";
 
-const uno: TargetDef = {
-  id: "arduino/uno",
-  name: "Arduino Uno R3",
-  short: "Uno R3",
-  usb: ["2341:0043"],
-  flash: 32256,
-  ram: 2048,
-  signals: 28,
+const rover: TargetDef = {
+  id: "rover/mk2",
+  name: "Rover Mk2",
+  short: "Mk2",
+  usb: ["1209:0001"],
+  flash: 262144,
+  ram: 32768,
+  signals: 16,
   step: { min: 0.001, max: 60, unit: 0.001, run_max: 0.5 },
-  pins: { analog: ["A0"], digital: ["2", "3"], pwm: ["3"], interrupt: ["2"], taken: [] },
+  pins: { analog: ["IN1"], digital: ["D2", "D3"], pwm: ["D3"], interrupt: ["D7"], taken: [] },
 };
 const state = (more: Partial<TargetState> = {}): TargetState => ({
   type: "target.state",
-  on: "arduino/uno",
+  on: "rover/mk2",
   state: "ready",
   plugged: true,
   ...more,
@@ -35,26 +35,26 @@ test("a board's numbers are said as a board is called", () => {
 });
 
 test("a clock step the board can't take is refused with why", () => {
-  assert.equal(stepRefusal(uno, 0.01), "");
-  assert.equal(stepRefusal(uno, 0.001), "");
-  const whole = "The Uno R3 takes steps of 1 ms to 60 s, in multiples of 1 ms";
-  assert.equal(stepRefusal(uno, 0.0005), whole);
-  assert.equal(stepRefusal(uno, 0.0015), whole);
-  assert.equal(stepRefusal(uno, 61), whole);
+  assert.equal(stepRefusal(rover, 0.01), "");
+  assert.equal(stepRefusal(rover, 0.001), "");
+  const whole = "The Mk2 takes steps of 1 ms to 60 s, in multiples of 1 ms";
+  assert.equal(stepRefusal(rover, 0.0005), whole);
+  assert.equal(stepRefusal(rover, 0.0015), whole);
+  assert.equal(stepRefusal(rover, 61), whole);
   // an upload takes it, a run can't: it would not hear the board in time
-  assert.equal(stepRefusal(uno, 0.5), "A run's step has to be shorter than 500 ms: Upload takes this one");
+  assert.equal(stepRefusal(rover, 0.5), "A run's step has to be shorter than 500 ms: Upload takes this one");
   // a board with no shorter limit for a run takes its longest step in one too
-  assert.equal(stepRefusal({ ...uno, step: { ...uno.step, run_max: 60 } }, 60), "");
+  assert.equal(stepRefusal({ ...rover, step: { ...rover.step, run_max: 60 } }, 60), "");
 });
 
 test("the Port setting offers Automatic, this computer's ports, and the flow's own when it is gone", () => {
   const ports = [
-    { port: "/dev/ttyACM0", name: "Arduino Uno", board: true },
+    { port: "/dev/ttyACM0", name: "Rover Mk2", board: true },
     { port: "/dev/ttyUSB0", name: "CH340", board: false },
   ];
   assert.deepEqual(portChoices(state({ ports }), undefined), [
     { value: "", label: "Automatic", meta: "/dev/ttyACM0" },
-    { value: "/dev/ttyACM0", label: "/dev/ttyACM0", meta: "Arduino Uno" },
+    { value: "/dev/ttyACM0", label: "/dev/ttyACM0", meta: "Rover Mk2" },
     { value: "/dev/ttyUSB0", label: "/dev/ttyUSB0", meta: "CH340" },
   ]);
   assert.deepEqual(portChoices(null, "/dev/ttyACM1"), [
@@ -64,17 +64,14 @@ test("the Port setting offers Automatic, this computer's ports, and the flow's o
 });
 
 test("the Clock step says how full a step is, and the steps that started late once there are any", () => {
-  const said = (more: Partial<TargetState>) => stepSays(uno, 0.01, state(more));
-  assert.equal(stepSays(uno, 0.01, null), "One step every 10 ms on the Uno R3");
-  assert.equal(
-    said({ step_us: 300, late: 0 }),
-    "One step every 10 ms on the Uno R3. This flow needs about 0.3 ms of it",
-  );
+  const said = (more: Partial<TargetState>) => stepSays(rover, 0.01, state(more));
+  assert.equal(stepSays(rover, 0.01, null), "One step every 10 ms on the Mk2");
+  assert.equal(said({ step_us: 300, late: 0 }), "One step every 10 ms on the Mk2. This flow needs about 0.3 ms of it");
   assert.equal(
     said({ step_us: 300, late: 1 }),
-    "One step every 10 ms on the Uno R3. This flow needs about 0.3 ms of it. 1 step started late",
+    "One step every 10 ms on the Mk2. This flow needs about 0.3 ms of it. 1 step started late",
   );
-  assert.equal(said({ late: 12 }), "One step every 10 ms on the Uno R3. 12 steps started late");
+  assert.equal(said({ late: 12 }), "One step every 10 ms on the Mk2. 12 steps started late");
 });
 
 test("the size and the step time stay said until another program is written", () => {
@@ -85,15 +82,15 @@ test("the size and the step time stay said until another program is written", ()
   assert.equal(nextTarget(after, state({ step_us: 400 })).step_us, 400);
   assert.equal(nextTarget(nextTarget(built, state({ state: "running", late: 3 })), state()).late, 3);
   assert.equal(nextTarget(after, state({ state: "writing" })).size, undefined);
-  assert.equal(nextTarget(after, { ...state(), on: "arduino/nano" }).step_us, undefined);
+  assert.equal(nextTarget(after, { ...state(), on: "rover/mk1" }).step_us, undefined);
 });
 
 test("on a board a solver whose steps vary gives way to one with fixed steps, for the board alone", () => {
   const station = { solver: "rk45" as const, solvers: ["rk45", "rk4", "cvode", "euler", "discrete"] };
   assert.equal(solverOf({}, station), "rk45");
-  assert.equal(solverOf({ on: "arduino/uno" }, station), "rk4");
-  assert.equal(solverOf({ on: "arduino/uno", solver: "cvode" }, station), "rk4");
-  assert.equal(solverOf({ on: "arduino/uno", solver: "euler" }, station), "euler");
+  assert.equal(solverOf({ on: "rover/mk2" }, station), "rk4");
+  assert.equal(solverOf({ on: "rover/mk2", solver: "cvode" }, station), "rk4");
+  assert.equal(solverOf({ on: "rover/mk2", solver: "euler" }, station), "euler");
   assert.equal(solverOf({ solver: "rk45" }, station), "rk45");
   assert.deepEqual(
     ["rk4", "rk45", "rk2", "euler", "discrete", "cvode", "ida"].filter((s) => varies(s as "rk4")),
@@ -102,8 +99,8 @@ test("on a board a solver whose steps vary gives way to one with fixed steps, fo
 });
 
 test("the page keeps the boards the station lists and how the watched one stands", () => {
-  const listed = reduce(initial, { type: "catalog", blocks: [], objects: [], targets: [uno] });
-  assert.deepEqual(listed.targets, [uno]);
+  const listed = reduce(initial, { type: "catalog", blocks: [], objects: [], targets: [rover] });
+  assert.deepEqual(listed.targets, [rover]);
   assert.deepEqual(reduce(listed, { type: "catalog", blocks: [], objects: [] }).targets, []);
   const open = { ...listed, connection: "open" as const };
   const told = reduce(open, state({ plugged: false }));

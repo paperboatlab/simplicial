@@ -148,7 +148,7 @@ PAPERBOAT_TEST_BOARD=path/to/your/toolkit PAPERBOAT_TEST_TOOLS=path/to/tools \
   engine/build/tests/paperboat_pins_tests
 ```
 
-`PAPERBOAT_TEST_BOARD` is the folder with `toolkit.toml`. `PAPERBOAT_TEST_TOOLS` holds each tool in a folder of its own name, as Paperboat installs them. A function that your library lacks shows as a build that fails and names it. With `PAPERBOAT_TEST_PROGRAMS` set to a folder, the programs are written there, to try on the board or in an emulator. A test of your own can talk to your library with the computer's end of the line that Simplicial uses, `paperboat::board_line`: it needs only the standard library, and `add_subdirectory` of `engine/boards/line` in a Simplicial checkout builds it.
+`PAPERBOAT_TEST_BOARD` is the folder with `toolkit.toml`. `PAPERBOAT_TEST_TOOLS` holds each tool in a folder of its own name, as Paperboat installs them. A function that your library lacks shows as a build that fails and names it. With `PAPERBOAT_TEST_PROGRAMS` set to a folder, the programs are written there, to try on the board or in an emulator. Where those programs must use certain pins, name them in `PAPERBOAT_TEST_PINS`, as in `knob=IN1 lamp=D8`: `knob`, `turn`, `dim`, `button`, `lamp`, `trigger`, `echo`, `arm`, the encoder's `a` and `b`, and the motor's `drive`. A test of your own can talk to your library with the computer's end of the line that Simplicial uses, `paperboat::board_line`: it needs only the standard library, and `add_subdirectory` of `engine/boards/line` in a Simplicial checkout builds it.
 
 Then install the toolkit from its folder, as [[technical/toolkit-plugins#install-a-toolkit-from-its-folder|any other]], open a flow with a pin block and pick your board under **Runs on**.
 
