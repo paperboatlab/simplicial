@@ -48,20 +48,22 @@ struct Result {
 
 Result run_flow(const std::vector<Node>& nodes, const Wires& wires, double dt, double duration) {
   const auto catalog = catalog_of(compiled_in());
-  const core::Station station{
-      .engine = "test", .catalog = &catalog, .run = {.dt = dt, .duration = duration, .emit_every = 1, .real_time = false}};
+  const core::Station station{.engine = "test",
+                              .catalog = &catalog,
+                              .run = {.dt = dt, .duration = duration, .emit_every = 1, .real_time = false}};
   json all = json::array(), edges = json::array();
   for (const auto& n : nodes) all.push_back({{"id", n.id}, {"type", n.type}, {"params", n.params}});
   const auto port = [](const std::string& s) { return json{s.substr(0, s.find('.')), s.substr(s.find('.') + 1)}; };
   for (const auto& [from, to] : wires) edges.push_back({{"from", port(from)}, {"to", port(to)}});
   Result r;
-  r.status = core::run(
-      "r", {{"flow", "signal"}, {"nodes", all}, {"edges", edges}}, nullptr, station,
-      [&](const json& m) {
-        if (m.at("type") == "signal") r.seen[m.at("node").get<std::string>()].push_back(m.at("v").get<double>());
-        if (m.at("type") == "log" && m.value("level", "") == "error") r.errors += m.value("text", "") + "\n";
-      },
-      nullptr, {});
+  r.status = core::run("r", {{"flow", "signal"}, {"nodes", all}, {"edges", edges}}, nullptr, station,
+                       [&](const json& m) {
+                         if (m.at("type") == "signal")
+                           r.seen[m.at("node").get<std::string>()].push_back(m.at("v").get<double>());
+                         if (m.at("type") == "log" && m.value("level", "") == "error")
+                           r.errors += m.value("text", "") + "\n";
+                       },
+                       nullptr, {});
   return r;
 }
 
@@ -84,7 +86,10 @@ TEST_CASE("The pin blocks have the ports and the settings of the design, and no 
   const std::vector<Want> wanted = {
       {"analog_in", "Analog input", {"sim"}, {"y"}, {{"pin", "", "analog"}}},
       {"pwm_out", "PWM output", {"u"}, {"sim"}, {{"pin", "", "pwm"}}},
-      {"encoder", "Encoder", {"sim"}, {"angle", "speed"},
+      {"encoder",
+       "Encoder",
+       {"sim"},
+       {"angle", "speed"},
        {{"a", "", "interrupt"}, {"b", "", "digital"}, {"pulses", 360, ""}}},
       {"digital_in", "Digital input", {"sim"}, {"y"}, {{"pin", "", "digital"}, {"pull_up", true, ""}}},
       {"digital_out", "Digital output", {"u"}, {"sim"}, {{"pin", "", "digital"}}},
@@ -124,12 +129,10 @@ TEST_CASE("In a simulation each pin block works on its stand-in, its values from
     double in, out;
   };
   const std::vector<Case> cases = {
-      {"analog_in", 0.25, 0.25}, {"analog_in", 1.5, 1},   {"analog_in", -1, 0},
-      {"pwm_out", 0.3, 0.3},     {"pwm_out", 2, 1},       {"pwm_out", -1, 0},
-      {"digital_in", 0.6, 1},    {"digital_in", 0.5, 0},
-      {"digital_out", 0.51, 1},  {"digital_out", -3, 0},
-      {"servo", 90, 90},         {"servo", 200, 180},     {"servo", -5, 0},
-      {"distance", 2.5, 2.5},
+      {"analog_in", 0.25, 0.25}, {"analog_in", 1.5, 1},  {"analog_in", -1, 0},   {"pwm_out", 0.3, 0.3},
+      {"pwm_out", 2, 1},         {"pwm_out", -1, 0},     {"digital_in", 0.6, 1}, {"digital_in", 0.5, 0},
+      {"digital_out", 0.51, 1},  {"digital_out", -3, 0}, {"servo", 90, 90},      {"servo", 200, 180},
+      {"servo", -5, 0},          {"distance", 2.5, 2.5},
   };
   std::vector<Node> nodes;
   Wires wires;
@@ -154,11 +157,9 @@ TEST_CASE("In a simulation each pin block works on its stand-in, its values from
 }
 
 TEST_CASE("The encoder's stand-in is the shaft's speed, and its angle how far the shaft has turned") {
-  const auto r = run_flow({{"wanted", "ramp", {{"start", 0}, {"slope", 4}}},
-                           {"shaft", "encoder"},
-                           scope("angle"),
-                           scope("speed")},
-                          {{"wanted.y", "shaft.sim"}, {"shaft.angle", "angle.a"}, {"shaft.speed", "speed.a"}}, 0.01, 1);
+  const auto r =
+      run_flow({{"wanted", "ramp", {{"start", 0}, {"slope", 4}}}, {"shaft", "encoder"}, scope("angle"), scope("speed")},
+               {{"wanted.y", "shaft.sim"}, {"shaft.angle", "angle.a"}, {"shaft.speed", "speed.a"}}, 0.01, 1);
   INFO(r.errors);
   REQUIRE(r.status == "done");
   const auto& angle = r.seen.at("angle");
@@ -174,11 +175,9 @@ TEST_CASE("The encoder's stand-in is the shaft's speed, and its angle how far th
 
 // A board reads and writes its pins once a step: so does a pin block, and what follows it sees the value held.
 TEST_CASE("A pin block takes its stand-in once a step and holds it") {
-  const auto r = run_flow({{"rise", "ramp", {{"start", 0}, {"slope", 1}}},
-                           {"out", "pwm_out"},
-                           {"sum", "integrator"},
-                           scope("see")},
-                          {{"rise.y", "out.u"}, {"out.sim", "sum.u"}, {"sum.y", "see.a"}}, 0.1, 0.5);
+  const auto r = run_flow(
+      {{"rise", "ramp", {{"start", 0}, {"slope", 1}}}, {"out", "pwm_out"}, {"sum", "integrator"}, scope("see")},
+      {{"rise.y", "out.u"}, {"out.sim", "sum.u"}, {"sum.y", "see.a"}}, 0.1, 0.5);
   INFO(r.errors);
   REQUIRE(r.status == "done");
   const auto& seen = r.seen.at("see");

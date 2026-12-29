@@ -583,12 +583,12 @@ const tk::Catalog& with_pins() {
               ");");
     };
     r.add(std::move(drive));
-    auto two = tk::define_block<PinStandIn<false>>(
-        "f", {.type = "two",
-              .label = "Two pins",
-              .inputs = {{.id = "sim", .stand_in = true}},
-              .outputs = {{"y"}},
-              .params = {pin("a", "interrupt", "2"), pin("b", "digital", "3")}});
+    auto two =
+        tk::define_block<PinStandIn<false>>("f", {.type = "two",
+                                                  .label = "Two pins",
+                                                  .inputs = {{.id = "sim", .stand_in = true}},
+                                                  .outputs = {{"y"}},
+                                                  .params = {pin("a", "interrupt", "2"), pin("b", "digital", "3")}});
     two.code = [](tk::Code& c) { c.out("y", "0.0f"); };
     r.add(std::move(two));
     return r;
@@ -617,14 +617,13 @@ bool has(const std::string& text, const std::string& part) { return text.find(pa
 const tk::Catalog& with_lamp() {
   static const tk::Registry registry = [] {
     tk::Registry r = tk::builtins();
-    auto lamp = tk::define_block<Lamp>(
-        "f",
-        {.type = "lamp",
-         .label = "Lamp pin",
-         .inputs = {{"u"}},
-         .outputs = {{"y"}},
-         .params = {{.id = "pin", .type = "text", .default_text = "13", .pins = "digital"},
-                    {.id = "sample_time", .default_value = 0.0, .unit = "s"}}});
+    auto lamp =
+        tk::define_block<Lamp>("f", {.type = "lamp",
+                                     .label = "Lamp pin",
+                                     .inputs = {{"u"}},
+                                     .outputs = {{"y"}},
+                                     .params = {{.id = "pin", .type = "text", .default_text = "13", .pins = "digital"},
+                                                {.id = "sample_time", .default_value = 0.0, .unit = "s"}}});
     lamp.code = [](tk::Code& c) {
       const std::string pin = c.pin("pin");
       c.setup("outputPin(" + pin + ");");

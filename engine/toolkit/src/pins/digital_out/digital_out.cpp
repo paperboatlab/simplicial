@@ -5,10 +5,10 @@
 namespace paperboat::toolkit::pins {
 
 void add_digital_out(Registry& registry) {
-  Template t = pin_block(
-      "digital_out", "Digital output", "Switches a light or a relay: on or off.", {{.id = "u"}}, {{.id = "sim", .stand_in = true}},
-      {pin("pin", "digital")},
-      R"({"t":"line","p":[[20,55],[40,55],[40,25],[60,25],[60,55],[80,55]],"stroke":"ink"})", "{pin}");
+  Template t =
+      pin_block("digital_out", "Digital output", "Switches a light or a relay: on or off.", {{.id = "u"}},
+                {{.id = "sim", .stand_in = true}}, {pin("pin", "digital")},
+                R"({"t":"line","p":[[20,55],[40,55],[40,25],[60,25],[60,55],[80,55]],"stroke":"ink"})", "{pin}");
   t.make = once_per_step(on_or_off);
   t.code = [](Code& c) {
     const std::string at = c.pin("pin");

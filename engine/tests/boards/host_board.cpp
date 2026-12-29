@@ -67,7 +67,8 @@ bool digitalIn(uint8_t pin) { return given(named("d", pin)) != 0.0f; }
 void digitalOut(uint8_t pin, bool on) { on_pins[named("d", pin)] = on ? 1.0f : 0.0f; }
 void pwmOut(uint8_t pin, float duty) { on_pins[named("p", pin)] = duty; }
 
-Encoder::Encoder(uint8_t a_pin, uint8_t b_pin, uint16_t pulses_per_turn) : a(a_pin), b(b_pin), pulses(pulses_per_turn) {}
+Encoder::Encoder(uint8_t a_pin, uint8_t b_pin, uint16_t pulses_per_turn)
+    : a(a_pin), b(b_pin), pulses(pulses_per_turn) {}
 void Encoder::begin() { printf("setup encoder %d %d %d\n", a, b, pulses); }
 float Encoder::angle() const { return given(named("angle", a)); }
 float Encoder::speed(float dt) {

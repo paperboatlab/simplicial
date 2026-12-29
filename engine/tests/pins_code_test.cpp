@@ -190,8 +190,8 @@ Ran build_and_run(const std::string& sketch, const Numbers& pins,
     }
   }
   INFO(sketch);
-  const std::string cxx = quoted(PAPERBOAT_CXX) + " -O2 -ffp-contract=off -I" + quoted(dir) + " -I" +
-                          quoted(tests / "boards" / "host");
+  const std::string cxx =
+      quoted(PAPERBOAT_CXX) + " -O2 -ffp-contract=off -I" + quoted(dir) + " -I" + quoted(tests / "boards" / "host");
   for (const char* standard : {"c++17", "gnu++11"})
     shell(cxx + " -std=" + standard + " -Wall -Wextra -Werror -Wno-unused-variable -Wdouble-promotion -nostdinc++ -I" +
               quoted(PAPERBOAT_PROGRAM_DIR) + " -c " + quoted(dir / "sketch.cpp") + " -o " + quoted(dir / "sketch.o"),
@@ -335,19 +335,19 @@ std::map<std::string, Bench> each_block(const tk::Target& board) {
   for (const bool pull_up : {true, false}) {
     const std::string pin = Free(board, {"digital_in"}).take("digital");
     out[pull_up ? "digital_in" : "digital_in without its pull-up"] = {
-        scoped({press, node("button", "digital_in", {{"pin", pin}, {"pull_up", pull_up}})},
-               {{"press.y", "button.sim"}}, {"button.y"}),
+        scoped({press, node("button", "digital_in", {{"pin", pin}, {"pull_up", pull_up}})}, {{"press.y", "button.sim"}},
+               {"button.y"}),
         {{"d" + n.at(pin), "s_button_y", pull_up}},
         {},
         {"input " + n.at(pin) + (pull_up ? " pullup" : " floating")}};
   }
   {
     const std::string pin = Free(board, {"digital_out"}).take("digital");
-    out["digital_out"] = {scoped({press, node("lamp", "digital_out", {{"pin", pin}})}, {{"press.y", "lamp.u"}},
-                                 {"lamp.sim"}),
-                          {},
-                          {{"d" + n.at(pin), "s_lamp_sim"}},
-                          {"output " + n.at(pin)}};
+    out["digital_out"] = {
+        scoped({press, node("lamp", "digital_out", {{"pin", pin}})}, {{"press.y", "lamp.u"}}, {"lamp.sim"}),
+        {},
+        {{"d" + n.at(pin), "s_lamp_sim"}},
+        {"output " + n.at(pin)}};
   }
   {
     const std::string pin = Free(board, {"servo"}).take("digital");
@@ -360,24 +360,22 @@ std::map<std::string, Bench> each_block(const tk::Target& board) {
   {
     Free free(board, {"distance"});
     const std::string trigger = free.take("digital"), echo = free.take("digital");
-    out["distance"] = {
-        scoped({node("far", "step", {{"at", 0.4}, {"value", 1.4}}),
-                node("eye", "distance", {{"trigger", trigger}, {"echo", echo}})},
-               {{"far.y", "eye.sim"}}, {"eye.y"}),
-        {{"metres" + n.at(trigger), "s_eye_y"}},
-        {},
-        {"distance " + n.at(trigger) + " " + n.at(echo)}};
+    out["distance"] = {scoped({node("far", "step", {{"at", 0.4}, {"value", 1.4}}),
+                               node("eye", "distance", {{"trigger", trigger}, {"echo", echo}})},
+                              {{"far.y", "eye.sim"}}, {"eye.y"}),
+                       {{"metres" + n.at(trigger), "s_eye_y"}},
+                       {},
+                       {"distance " + n.at(trigger) + " " + n.at(echo)}};
   }
   {
     Free free(board, {"encoder"});
     const std::string one = free.take("interrupt"), two = free.take("digital");
-    out["encoder"] = {
-        scoped({node("turning", "step", {{"at", 0.2}, {"value", 12}}),
-                node("shaft", "encoder", {{"a", one}, {"b", two}, {"pulses", 20}})},
-               {{"turning.y", "shaft.sim"}}, {"shaft.angle", "shaft.speed"}),
-        {{"angle" + n.at(one), "s_shaft_angle"}, {"speed" + n.at(one), "s_shaft_speed"}},
-        {},
-        {"encoder " + n.at(one) + " " + n.at(two) + " 20"}};
+    out["encoder"] = {scoped({node("turning", "step", {{"at", 0.2}, {"value", 12}}),
+                              node("shaft", "encoder", {{"a", one}, {"b", two}, {"pulses", 20}})},
+                             {{"turning.y", "shaft.sim"}}, {"shaft.angle", "shaft.speed"}),
+                      {{"angle" + n.at(one), "s_shaft_angle"}, {"speed" + n.at(one), "s_shaft_speed"}},
+                      {},
+                      {"encoder " + n.at(one) + " " + n.at(two) + " 20"}};
   }
   return out;
 }
@@ -487,12 +485,10 @@ TEST_CASE("A program that integrates reads and writes its pins once a step") {
         Free free(board, {"analog_in", "pwm_out"});
         const std::string knob = free.take("analog"), slow = free.take("pwm");
         const Numbers n(board);
-        const json graph = scoped({node("volts", "step", {{"at", 0.3}, {"value", 0.4}}),
-                                   node("knob", "analog_in", {{"pin", knob}}),
-                                   node("charge", "transfer_fn", {{"num", "1"}, {"den", "1 0"}}),
-                                   node("slow", "pwm_out", {{"pin", slow}})},
-                                  {{"volts.y", "knob.sim"}, {"knob.y", "charge.u"}, {"charge.y", "slow.u"}},
-                                  {"knob.y", "slow.sim"});
+        const json graph = scoped(
+            {node("volts", "step", {{"at", 0.3}, {"value", 0.4}}), node("knob", "analog_in", {{"pin", knob}}),
+             node("charge", "transfer_fn", {{"num", "1"}, {"den", "1 0"}}), node("slow", "pwm_out", {{"pin", slow}})},
+            {{"volts.y", "knob.sim"}, {"knob.y", "charge.u"}, {"charge.y", "slow.u"}}, {"knob.y", "slow.sim"});
         compare({graph, {{"a" + n.at(knob), "s_knob_y"}}, {{"p" + n.at(slow), "s_slow_sim"}}, {"pwm " + n.at(slow)}},
                 solver, board);
       }
@@ -532,7 +528,8 @@ TEST_CASE("The target's commands build each block's program with the board's lib
     for (const auto& [name, graph] : flows) {
       DYNAMIC_SECTION(board.id << " " << name) {
         const auto program = write(graph, "rk4", board);
-        const std::filesystem::path dir = temporary(), math = std::filesystem::path(PAPERBOAT_PROGRAM_DIR) / "simplicial_math.h";
+        const std::filesystem::path dir = temporary(),
+                                    math = std::filesystem::path(PAPERBOAT_PROGRAM_DIR) / "simplicial_math.h";
         core::write_board_folder(board, program.sketch, {{"simplicial_math.h", read(math)}}, dir);
         std::string said;  // what the board's tools printed: a function the library lacks is named there
         try {

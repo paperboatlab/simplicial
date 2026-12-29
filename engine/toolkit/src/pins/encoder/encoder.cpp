@@ -32,7 +32,8 @@ class Shaft final : public NumericBlock {  // input sim; outputs angle, speed
 void add_encoder(Registry& registry) {
   Template t = pin_block(
       "encoder", "Encoder", "Counts the pulses of a shaft encoder: its angle and its speed.",
-      {{.id = "sim", .unit = "rad/s", .stand_in = true}}, {{.id = "angle", .unit = "rad"}, {.id = "speed", .unit = "rad/s"}},
+      {{.id = "sim", .unit = "rad/s", .stand_in = true}},
+      {{.id = "angle", .unit = "rad"}, {.id = "speed", .unit = "rad/s"}},
       {pin("a", "interrupt"), pin("b", "digital"), {.id = "pulses", .default_value = 360}},
       R"({"t":"ellipse","x":30,"y":10,"w":40,"h":45,"stroke":"ink"},{"t":"line","p":[[50,10],[50,20]],"stroke":"ink"},{"t":"line","p":[[50,45],[50,55]],"stroke":"ink"},{"t":"line","p":[[30,30],[40,30]],"stroke":"ink"},{"t":"line","p":[[60,30],[70,30]],"stroke":"ink"})",
       "{a}, {b}");
@@ -44,7 +45,8 @@ void add_encoder(Registry& registry) {
   };
   t.code = [](Code& c) {
     const std::string a = c.pin("a"), b = c.pin("b");
-    const std::string pulses = integer_text(static_cast<long long>(get_or(c.params(), "pulses", 360)));  // made: 1…65535
+    const std::string pulses =
+        integer_text(static_cast<long long>(get_or(c.params(), "pulses", 360)));  // made: 1…65535
     const std::string encoder = c.object("Encoder", a + ", " + b + ", " + pulses);
     c.setup(encoder + ".begin();");
     read_once(c, "angle", encoder + ".angle()");

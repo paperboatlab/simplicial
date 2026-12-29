@@ -16,8 +16,8 @@ const uint8_t VERSION = 1;
 const uint32_t BAUD = 500000;  // exact with a 16 MHz clock, where 115200 is 2.1 % off
 
 // board to computer
-const uint8_t HELLO = 'H';    // u8 version, u32 program, u32 ran_ms, u32 ran_before_ms, u8 flags, u8 why, u16 dt_ms,
-                              // u8 values, u8 signals
+const uint8_t HELLO = 'H';  // u8 version, u32 program, u32 ran_ms, u32 ran_before_ms, u8 flags, u8 why, u16 dt_ms,
+// u8 values, u8 signals
 const uint8_t SIGNALS = 'S';  // u32 step, u16 late steps, u16 the longest step in µs since the last one, f32 × signals
 const uint8_t STOPPED = 'E';  // u8 why, u32 step
 const uint8_t ACK = 'A';  // u8 seq

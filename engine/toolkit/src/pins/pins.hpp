@@ -35,9 +35,10 @@ inline Template pin_block(std::string type, std::string label, std::string descr
   t.def.outputs = std::move(outputs);
   t.def.params = std::move(params);
   t.def.description = std::move(description);
-  t.def.view = {.compact = true,
-                .icon = nlohmann::json::parse(R"({"w":1,"h":1,"g":[)" + drawing + R"(,{"t":"text","x":50,"y":80,"s":")" +
-                                              words + R"(","size":12,"font":"mono","stroke":"ink"}]})")};
+  t.def.view = {
+      .compact = true,
+      .icon = nlohmann::json::parse(R"({"w":1,"h":1,"g":[)" + drawing + R"(,{"t":"text","x":50,"y":80,"s":")" + words +
+                                    R"(","size":12,"font":"mono","stroke":"ink"}]})")};
   return t;
 }
 
