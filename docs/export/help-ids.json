@@ -1434,6 +1434,26 @@
       "title": "{name} already exists"
     },
     {
+      "id": "simplicial.msg.drop-exists",
+      "kind": "message",
+      "title": "{name} already exists"
+    },
+    {
+      "id": "simplicial.msg.drop-name",
+      "kind": "message",
+      "title": "{name}: a name Simplicial doesn't take"
+    },
+    {
+      "id": "simplicial.msg.drop-too-large",
+      "kind": "message",
+      "title": "too large: 2 GiB at most"
+    },
+    {
+      "id": "simplicial.msg.drop-broken",
+      "kind": "message",
+      "title": "{name} didn't come whole"
+    },
+    {
       "id": "simplicial.msg.flow-exists",
       "kind": "message",
       "title": "{name} already exists"
@@ -1557,6 +1577,31 @@
       "id": "kit.msg.created",
       "kind": "message",
       "title": "Created {what}"
+    },
+    {
+      "id": "kit.msg.adding",
+      "kind": "message",
+      "title": "Adding {what} to {where}"
+    },
+    {
+      "id": "kit.msg.added",
+      "kind": "message",
+      "title": "{what} added to {where}"
+    },
+    {
+      "id": "kit.msg.added-stopped",
+      "kind": "message",
+      "title": "{what} added to {where}"
+    },
+    {
+      "id": "kit.msg.add-stopped",
+      "kind": "message",
+      "title": "Stopped adding {what}"
+    },
+    {
+      "id": "kit.msg.not-added",
+      "kind": "message",
+      "title": "Couldn't add {what}"
     },
     {
       "id": "kit.msg.restored",

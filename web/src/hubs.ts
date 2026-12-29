@@ -7,6 +7,7 @@ import { goneBy, hubGoneWords } from "@paperboatlab/ui/gone-words";
 import {
   browserSettingsIO,
   serverFetch,
+  serverReplaced,
   sharedHubPage,
   type AppEntry,
   type AppSession,
@@ -14,7 +15,14 @@ import {
   type SettingsIO,
   type Workspace,
 } from "@paperboatlab/ui/workspace";
-import type { FileEntry, FileOpReason, Stamp, TrashItem } from "@paperboatlab/ui/files";
+import {
+  type DropWrite,
+  type FileEntry,
+  type FileOpReason,
+  sendInParts,
+  type Stamp,
+  type TrashItem,
+} from "@paperboatlab/ui/files";
 import { pbrClient } from "@paperboatlab/ui/pbr";
 import { PLACE_NAMES, type Hub, type HubPlace } from "@paperboatlab/ui/hub";
 import { offeredVersion, type Example } from "@paperboatlab/ui";
@@ -143,7 +151,11 @@ export function onTakenOut(on: (by: string) => void) {
 }
 async function served(url: string, init?: RequestInit): Promise<Response> {
   if (takenBy !== undefined) return new Response(hubGoneWords(takenBy).join(" "), { status: 401 });
-  const r = await serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER);
+  return heardOut(await serverFetch(appUrl(url), { cache: "no-store", ...init }, PAGE_SERVER));
+}
+
+/** An answer as it came, after what it says of a guest who was taken out. */
+async function heardOut(r: Response): Promise<Response> {
   if (GUEST && r.status === 401 && takenBy === undefined) {
     const by = goneBy(
       r.status,
@@ -184,6 +196,21 @@ const page = (body?: unknown): RequestInit => ({
   headers: { "Content-Type": "application/json", "X-Paperboat-Page": "1" },
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
+
+// the server holds a request whole in memory, and reads it for 30 s at most: a dropped file comes in parts
+const PART = 2 * 1024 * 1024;
+
+/** A file or folder a drop on Files brought (engine/core/src/web/drop_routes.cpp): a new one, or refused. `file` null:
+ *  the folder. Refused as "taken" where the name is, and the kit takes the next free one. */
+export async function addDropped(r: Root, path: string, file: File | null, job: Parameters<DropWrite>[2]) {
+  const url = `/__paperboat/hub/add${q(r, path)}`;
+  if (serverReplaced(PAGE_SERVER)) throw new Error("another server answers here now");
+  const answer = file
+    ? await heardOut(await sendInParts(appUrl(url), file, { ...job, part: PART, headers: { "X-Paperboat-Page": "1" } }))
+    : await served(`${url}&dir=1`, page());
+  if (!answer.ok) throw Object.assign(await refusal(answer), { reason: answer.status === 412 ? "taken" : "refused" });
+  return (await answer.json()) as { path: string; expect?: Stamp };
+}
 
 /** The hubs this machine knows; none without Malachite, for shared-hub guests, or when the page has no server. */
 export async function listHubs(): Promise<Hub[]> {
