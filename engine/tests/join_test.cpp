@@ -234,6 +234,20 @@ TEST_CASE("a station with no port called like a pin, and a board's program, leav
   CHECK_FALSE(core::prepare_graph(controller(), catalog(), rig, false).nodes.contains("rig"));
 }
 
+TEST_CASE("a flow without a pin block has no choice of what is behind the pins") {
+  const json station = station_of({{"rig", "disturbed_rig"}});  // an input D1, an output A0
+  const json graph = flow({node("rig", "disturbed_rig"), kScope}, {{"rig.pushed", "scope.a"}});
+  auto objects = core::make_station(station, catalog());
+  CHECK_FALSE(core::has_pin_ports(graph, catalog(), objects));
+  const Ran ran = run(graph, station, {{"behind", "real"}});
+  CHECK(ran.status == "done");
+  CHECK(ran.errors.empty());
+
+  json with = graph;
+  with["nodes"].push_back(node("dial", "analog_in", {{"pin", "A0"}}));
+  CHECK(core::has_pin_ports(with, catalog(), objects));
+}
+
 TEST_CASE("this computer has no real pins: a run of them is refused where the station has ports called like pins") {
   const json real = {{"behind", "real"}};
   const Ran refused = run(controller(), kRig, real);

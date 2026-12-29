@@ -204,7 +204,8 @@ A `Person` is `{person, name?, color?}`: `person` as `hello.person` says it, `na
 // changes; any but mode). A value out of range fails the run with a log, not the station.
 // duration: 0 means run indefinitely until cancelled, a Stop block, or every path ending.
 // on, port, late, keep: the board it runs on instead (see Boards). Absent: this computer.
-// behind: what is behind the pins of a station that has ports called like pins (see Boards). Absent: its model.
+// behind: what is behind the pins, for a flow with pin blocks on a station with ports called like pins (see Boards).
+// Absent: the station's model.
 { "mode": "clock", "duration": 10, "dt": 0.01, "speed": 1 }   // mode: clock | once; speed: times real time, 0 as fast as it can
 { "solver": "rk45", "solvers": ["rk4", "rk45", "rk2", "euler", "discrete"] }
 // solver: hello.run's default and graph.run.settings' override; solvers: what this engine has,
@@ -349,11 +350,11 @@ one line that a written program says in its head. Its `[picture]` draws the boar
 own colours and where each pin is (`TargetDef.picture`), which the Board picture block puts on the Board with the
 flow's blocks at their pins. A flow says where it runs in its run settings: `on` (a target's id;
 absent: this computer), `port` (absent: the board that is found by itself), `late` (`count` or `stop`) and `keep`.
-Where the station has inputs or outputs called like pins (`D9`, `A0`), each pin block is joined to the one that is
-called like its pin, and `behind` says what is behind the pins: absent, the station, a model of what they are wired
-to; `real`, a board's own pins, and the station is no part of the program. This computer has no real pins and a
-board doesn't run the model yet: either is refused, in the run's log or in `target.state`. Results keep `behind`
-beside `on`. A station without such ports takes no notice of it.
+In a flow with a pin block, where the station has inputs or outputs called like pins (`D9`, `A0`), each pin block is
+joined to the one that is called like its pin, and `behind` says what is behind the pins: absent, the station, a
+model of what they are wired to; `real`, a board's own pins, and the station is no part of the program. This computer
+has no real pins and a board doesn't run the model yet: either is refused, in the run's log or in `target.state`.
+Results keep `behind` beside `on`. A flow without a pin block, or a station without such ports, takes no notice of it.
 
 A port that counts only in a simulation says `"stand_in": true`, and a block with one is a block for hardware. Such an
 input takes what stands in for the pin on this computer: on a board it takes nothing, and blocks that only feed it are
