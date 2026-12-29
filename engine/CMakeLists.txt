@@ -320,8 +320,8 @@ if(PAPERBOAT_INSTALL)
   # Shared, the libraries are the runtime's (the binary needs them); their link names and archives are the SDK's.
   set(_pb_installed paperboat_run paperboat_toolkit paperboat_solvers paperboat_warnings)
   if(NOT PAPERBOAT_CORE_ONLY)
-    list(APPEND _pb_installed paperboat_core paperboat_codegen paperboat_boards paperboat_board_run paperboat_toolkit_host paperboat_files
-         paperboat_pbr paperboat_trash paperboat_local paperboat_shares)
+    list(APPEND _pb_installed paperboat_core paperboat_codegen paperboat_board_line paperboat_boards paperboat_board_run
+         paperboat_toolkit_host paperboat_files paperboat_pbr paperboat_trash paperboat_local paperboat_shares)
   endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     # The WebAssembly SDK (paperboat#300): what a station module links besides the run core, and the function
