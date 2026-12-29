@@ -14,7 +14,7 @@ Show a number as a bar that fills.
 
 The Level block puts a bar on the Board that fills with what arrives at `in`, from `from` to `to`. Where the range goes over zero, the bar is drawn from zero to either side.
 
-Outside the range the bar is full and red, and the number still says what arrived.
+Above the range the bar is full and red. Below it the bar is empty, with a red outline; where the range goes over zero, it is full and red to the lower side instead. The number still says what arrived.
 
 ## Examples
 
