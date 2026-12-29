@@ -4,9 +4,9 @@
 
 namespace paperboat::toolkit::pins {
 
-void add_distance(Registry& registry) {
+void add_distance_sensor(Registry& registry) {
   Template t = pin_block(
-      "distance", "Distance sensor", "Measures a distance with an ultrasonic sensor (HC-SR04), in metres.",
+      "distance_sensor", "Distance sensor", "Measures a distance with an ultrasonic sensor (HC-SR04), in metres.",
       {{.id = "sim", .unit = "m", .stand_in = true}}, {{.id = "y", .unit = "m"}},
       {pin("trigger", "digital"), pin("echo", "digital")},
       R"({"t":"line","p":[[25,20],[25,55]],"stroke":"ink"},{"t":"line","p":[[40,25],[45,35],[40,50]],"stroke":"ink"},{"t":"line","p":[[55,20],[65,35],[55,55]],"stroke":"ink"})",

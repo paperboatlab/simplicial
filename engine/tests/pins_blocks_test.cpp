@@ -94,7 +94,7 @@ TEST_CASE("The pin blocks have the ports and the settings of the design, and no 
       {"digital_in", "Digital input", {"sim"}, {"y"}, {{"pin", "", "digital"}, {"pull_up", true, ""}}},
       {"digital_out", "Digital output", {"u"}, {"sim"}, {{"pin", "", "digital"}}},
       {"servo", "Servo", {"u"}, {"sim"}, {{"pin", "", "digital"}}},
-      {"distance", "Distance sensor", {"sim"}, {"y"}, {{"trigger", "", "digital"}, {"echo", "", "digital"}}},
+      {"distance_sensor", "Distance sensor", {"sim"}, {"y"}, {{"trigger", "", "digital"}, {"echo", "", "digital"}}},
   };
   // and the picture of the board, a monitor with no ports
   CHECK(blocks.size() == wanted.size() + 1);
@@ -137,10 +137,13 @@ TEST_CASE("In a simulation each pin block works on its stand-in, its values from
     double in, out;
   };
   const std::vector<Case> cases = {
-      {"analog_in", 0.25, 0.25}, {"analog_in", 1.5, 1},  {"analog_in", -1, 0},   {"pwm_out", 0.3, 0.3},
-      {"pwm_out", 2, 1},         {"pwm_out", -1, 0},     {"digital_in", 0.6, 1}, {"digital_in", 0.5, 0},
-      {"digital_out", 0.51, 1},  {"digital_out", -3, 0}, {"servo", 90, 90},      {"servo", 200, 180},
-      {"servo", -5, 0},          {"distance", 2.5, 2.5},
+      {"analog_in", 0.25, 0.25}, {"analog_in", 1.5, 1},
+      {"analog_in", -1, 0},      {"pwm_out", 0.3, 0.3},
+      {"pwm_out", 2, 1},         {"pwm_out", -1, 0},
+      {"digital_in", 0.6, 1},    {"digital_in", 0.5, 0},
+      {"digital_out", 0.51, 1},  {"digital_out", -3, 0},
+      {"servo", 90, 90},         {"servo", 200, 180},
+      {"servo", -5, 0},          {"distance_sensor", 2.5, 2.5},
   };
   std::vector<Node> nodes;
   Wires wires;

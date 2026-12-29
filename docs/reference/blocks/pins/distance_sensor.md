@@ -1,14 +1,14 @@
 ---
-help: ["simplicial.block.distance"]
+help: ["simplicial.block.distance-sensor"]
 ---
 
 # Distance sensor
 
 Measure a distance with an ultrasonic sensor.
 
-![The Distance sensor block](distance-light.svg)
+![The Distance sensor block](distance_sensor-light.svg)
 
-**Toolkit:** [[reference/blocks/pins/index|pins]] · **Type:** `distance`
+**Toolkit:** [[reference/blocks/pins/index|pins]] · **Type:** `distance_sensor`
 
 ## Description
 

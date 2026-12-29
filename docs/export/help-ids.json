@@ -659,7 +659,7 @@
       "title": "Digital output"
     },
     {
-      "id": "simplicial.block.distance",
+      "id": "simplicial.block.distance-sensor",
       "kind": "block",
       "title": "Distance sensor"
     },
