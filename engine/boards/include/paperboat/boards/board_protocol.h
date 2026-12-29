@@ -10,9 +10,6 @@
 // Numbers are little-endian; a float is IEEE 754 single.
 #pragma once
 #include <stdint.h>
-#ifdef __AVR__
-#include <util/crc16.h>
-#endif
 
 namespace sbp {
 
@@ -50,14 +47,11 @@ const uint16_t LOST_MS = 500;  // a run switches everything off when it hasn't h
 const uint16_t ALIVE_EVERY_MS = 100;
 const uint8_t MAX_SIGNALS = SBP_SIGNALS;
 
+// The CRC a byte at a time, without a table: a few shifts, which a small chip does quickly too.
 inline uint16_t crc_add(uint16_t crc, uint8_t b) {
-#ifdef __AVR__
-  return _crc_xmodem_update(crc, b);
-#else
-  crc ^= static_cast<uint16_t>(b << 8);
-  for (uint8_t i = 0; i < 8; ++i) crc = static_cast<uint16_t>(crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1);
-  return crc;
-#endif
+  uint8_t x = static_cast<uint8_t>((crc >> 8) ^ b);
+  x = static_cast<uint8_t>(x ^ (x >> 4));
+  return static_cast<uint16_t>((crc << 8) ^ (static_cast<uint16_t>(x) << 12) ^ (static_cast<uint16_t>(x) << 5) ^ x);
 }
 
 // Writes the frame of `body` (type and payload) into `out`, which holds `frame_size(n)` bytes. Returns its length.
