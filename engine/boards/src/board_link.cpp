@@ -88,8 +88,17 @@ void BoardLink::take(const std::uint8_t* body, std::uint16_t n) {
       h.signals = p[18];
       if (h.stepping) heard_going_ = true;
       if (h.why != sbp::RUNNING) stopping_ = false;
-      // the board is still waiting: our go was lost
-      if (going_ && !h.alone && !h.stepping && h.why == sbp::RUNNING) go(every_);
+      // Waiting, and stopped by nobody: our go was lost, or, once a step was heard, the board has started again. It
+      // is not told to go a second time: its outputs would come on by themselves, its numbers those it was built with.
+      if (going_ && !h.alone && !h.stepping && h.why == sbp::RUNNING) {
+        if (!heard_going_) {
+          go(every_);
+        } else {
+          going_ = false;
+          unsure_.clear();
+          if (on_restarted) on_restarted();
+        }
+      }
       if (on_hello) on_hello(h);
       break;
     }

@@ -20,7 +20,7 @@ import {
 import { HELP } from "./docs.ts";
 import { LENGTH_ASKED } from "./runLength.ts";
 import { RunLengthField } from "./RunLengthField.tsx";
-import { seconds, stepRefusal, targetOf, type TargetState } from "./target.ts";
+import { stepRefusal, stepSays, targetOf, type TargetState } from "./target.ts";
 import { CodeSection, TargetSection } from "./TargetSettings.tsx";
 
 /** A run's pacing, times real time: 0 is as fast as it can (the default: then replay it on the timeline), 1 real time. */
@@ -37,6 +37,7 @@ export function RunSettingsDialog({
   targets = [],
   target = null,
   flowName,
+  copy,
 }: {
   /** The station's (hello.run). */
   defaults: RunSettings;
@@ -54,6 +55,8 @@ export function RunSettingsDialog({
   target?: TargetState | null;
   /** The flow file's name without .psf; absent: it isn't saved. */
   flowName?: string;
+  /** Puts a command on the clipboard. */
+  copy?: (text: string, what: string) => void;
 }) {
   const set = (change: RunSettings) => onChange(changed({ ...value, ...change }, defaults));
   const [refused, setRefused] = useState(false); // the length typed is none
@@ -101,7 +104,7 @@ export function RunSettingsDialog({
       }
     >
       <p className="settings-note">For the next run; the flow keeps what differs from its station in its file.</p>
-      <TargetSection value={value} set={set} targets={targets} state={state} />
+      <TargetSection value={value} set={set} targets={targets} state={state} copy={copy} />
       {clock && (
         <SettingsSection title="Time">
           <SettingRow
@@ -167,9 +170,7 @@ export function RunSettingsDialog({
                 </span>
               ) : (
                 hint(
-                  board
-                    ? `One step every ${seconds(dt)} on the ${short}${state?.step_us === undefined ? "" : `. This flow needs about ${seconds(state.step_us / 1e6)} of it`}`
-                    : "How often blocks run and monitors sample",
+                  board ? stepSays(board, dt, state) : "How often blocks run and monitors sample",
                   value.dt,
                   defaults.dt ?? ENGINE.dt,
                   " s",

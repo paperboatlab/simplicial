@@ -16,6 +16,8 @@ namespace {
 
 class NativePage final : public Page {
  public:
+  const Station* station() const override { return &spec_; }
+
   explicit NativePage(const Station& station) : spec_(station) {
     const auto& c = *station.catalog;
     info_ = {.engine = station.engine,

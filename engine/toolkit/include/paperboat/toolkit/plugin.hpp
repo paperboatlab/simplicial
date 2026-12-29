@@ -10,7 +10,8 @@
 //   PAPERBOAT_TOOLKIT_PLUGIN(paperboat::toolkit::opencv::register_opencv)
 //
 // built as libpaperboat_plugin_<name>.so (.dylib, .dll). The host refuses one built for another
-// paperboat version or C++ standard library: the registry crosses the boundary as C++ objects.
+// paperboat version, on other toolkit headers or with another C++ standard library: the registry
+// crosses the boundary as C++ objects.
 
 #include <filesystem>
 #include <string>
@@ -18,6 +19,7 @@
 #include <version>
 
 #include "paperboat/toolkit/registry.hpp"
+#include "paperboat/toolkit/sdk_headers.hpp"  // PAPERBOAT_SDK_HEADERS, written when the SDK is configured
 #include "paperboat/toolkit/wasm_plugin.hpp"
 
 #if defined(_LIBCPP_VERSION)
@@ -31,7 +33,8 @@
 #endif
 
 // What a plugin and its host must agree on. PAPERBOAT_SDK_VERSION comes from paperboat::toolkit.
-#define PAPERBOAT_PLUGIN_ABI "paperboat " PAPERBOAT_SDK_VERSION ", " PAPERBOAT_PLUGIN_STDLIB
+#define PAPERBOAT_PLUGIN_ABI \
+  "paperboat " PAPERBOAT_SDK_VERSION " (headers " PAPERBOAT_SDK_HEADERS "), " PAPERBOAT_PLUGIN_STDLIB
 
 #if defined(_WIN32)
 #define PAPERBOAT_PLUGIN_EXPORT extern "C" __declspec(dllexport)

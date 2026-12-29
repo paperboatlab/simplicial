@@ -907,3 +907,16 @@ test("a step in the file already brings no second variable, group or card, and k
     board: card,
   });
 });
+
+test("two windows that saw a linked file change write its new source without a clash", () => {
+  const link = (sum: string): LiveDocument => ({
+    flow: {
+      nodes: [],
+      edges: [],
+      groups: [{ id: "c", kind: "subsystem", nodes: [], source: { path: "c.pss", sha256: sum } }],
+    },
+  });
+  const step = { before: link("old"), after: link("new") };
+  assert.deepEqual(applyEdit(step, link("new")), link("new"), "the other's came first");
+  assert.throws(() => applyEdit(step, link("other")), /changed the same/, "two files seen are still two edits");
+});

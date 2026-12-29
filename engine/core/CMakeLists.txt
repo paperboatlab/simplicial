@@ -41,11 +41,6 @@ endif()
 file(READ web/station.js PAPERBOAT_STATION_JS)
 configure_file(src/station_js.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/station_js.cpp @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS web/station.js)
-# What a board's program includes of Simplicial's, embedded so that the engine writes it beside the program.
-file(READ program/simplicial_math.h PAPERBOAT_SIMPLICIAL_MATH)
-configure_file(src/simplicial_math_h.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/simplicial_math_h.cpp @ONLY)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS program/simplicial_math.h)
-
 # The process layer is per platform: fork/poll on POSIX, CreateProcess and job objects on Windows.
 if(WIN32)
   set(PAPERBOAT_PROCESS_SOURCE src/process_win.cpp)
@@ -91,21 +86,15 @@ add_library(paperboat_core ${PAPERBOAT_LIB_TYPE}
   src/station_manager/check.cpp
   src/station_manager/package.cpp
   src/remote.cpp
-  src/board_build.cpp
-  ../boards/src/board_link.cpp
-  ../boards/src/serial_port.cpp
-  ../boards/src/find_boards.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/station_js.cpp
-  ${CMAKE_CURRENT_BINARY_DIR}/simplicial_math_h.cpp
 )
 add_library(paperboat::core ALIAS paperboat_core)
 # The process runner is the toolkit host's (its installer starts git and CMake with it), which core links.
 target_sources(paperboat_toolkit_host PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/${PAPERBOAT_PROCESS_SOURCE})
 target_include_directories(paperboat_toolkit_host PRIVATE include)
 
-# boards/: the computer's end of a board's line, which becomes a library of its own that core doesn't link
 target_include_directories(paperboat_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../boards/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 # A run record says which paperboat wrote it (#277); the tools use the same project version.
 target_compile_definitions(paperboat_core PRIVATE PAPERBOAT_VERSION="${PAPERBOAT_VERSION}")
 set_target_properties(paperboat_core PROPERTIES EXPORT_NAME core)
@@ -115,7 +104,5 @@ target_link_libraries(paperboat_core
           paperboat_shares paperboat_warnings)
 if(WIN32)
   target_link_libraries(paperboat_core PRIVATE ws2_32 iphlpapi)  # port checks in station_manager
-elseif(APPLE)
-  target_link_libraries(paperboat_core PRIVATE "-framework CoreFoundation" "-framework IOKit")  # find_boards
 endif()
 

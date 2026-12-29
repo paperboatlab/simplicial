@@ -50,7 +50,7 @@ flow_run::Result with_text(const std::string& text, std::vector<json> nodes, con
 TEST_CASE("a matrix doesn't join a number's input") {
   for (const auto& in : number_inputs()) {
     INFO(in.block["type"] << "." << in.port);
-    refused(flow_run::run({kMatrix, in.block}, {wire("m.y", "b." + in.port)}),
+    refused(flow_run::run({kMatrix, in.block}, json::array({wire("m.y", "b." + in.port)})),
             "wire m.y -> b." + in.port + " joins a matrix to a number's input");
   }
   // a matrix's input, and one of any type, take it
@@ -67,7 +67,7 @@ TEST_CASE("a text doesn't join a number's input") {
   for (const auto& in : number_inputs()) {
     INFO(in.block["type"] << "." << in.port);
     refused(flow_run::run({node("t", "constant", {{"form", "text"}, {"value", "7"}}), in.block},
-                          {wire("t.y", "b." + in.port)}),
+                          json::array({wire("t.y", "b." + in.port)})),
             "wire t.y -> b." + in.port + " joins a text port to a signal port");
   }
 }

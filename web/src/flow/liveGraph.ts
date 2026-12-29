@@ -82,6 +82,8 @@ function fields<T extends object>(before: T, after: T, onto: T, strict: boolean)
 function groupFields(prev: GraphGroup, change: GraphGroup, current: GraphGroup, strict: boolean): GraphGroup {
   const { nodes: held, values: p, ...from } = prev;
   const { nodes: holds, values: q, ...to } = change;
+  // two windows that saw a linked file change or move write the same source: no clash
+  if (same(current.source, change.source)) from.source = to.source;
   const group = fields<Partial<GraphGroup>>(from, to, current, strict) as GraphGroup;
   const kept = current.nodes.filter((id) => holds.includes(id) || !held.includes(id));
   group.nodes = [...kept, ...holds.filter((id) => !held.includes(id) && !kept.includes(id))];

@@ -9,6 +9,7 @@ import {
   relinked,
   resolveLinks,
   sha256,
+  withSources,
   type Files,
   type LinkedGroup,
 } from "../src/flow/pssLinks.ts";
@@ -339,4 +340,30 @@ test("a stored absolute path goes missing: refused, never joined to the hub", as
     r.notes.map((n) => [n.kind, "why" in n ? n.why : ""]),
     [["missing", "/lib/pid.pss is outside this hub or folder"]],
   );
+});
+
+test("a Save writes a linked group's source as the page has it, and nothing else of the page's", () => {
+  const held = (source: object) => ({
+    id: "c1",
+    kind: "subsystem" as const,
+    nodes: [],
+    pos: [1, 2] as [number, number],
+    source: source as never,
+  });
+  const file: Graph = {
+    nodes: [],
+    edges: [],
+    groups: [
+      held({ path: "pid.pss", version: "0.1.0", sha256: "a", note: "mine" }),
+      { id: "g", kind: "visual", nodes: [] },
+    ],
+  };
+  const at = (source: object): Graph => ({ nodes: [], edges: [], groups: [{ ...held(source), pos: [9, 9] }] });
+  // moved, with another sum and no version any more: what else the file's holds stays, as does the group's place
+  assert.deepEqual(withSources(file, at({ path: "parts/pid.pss", name: "pid", sha256: "b" })).groups, [
+    held({ path: "parts/pid.pss", name: "pid", sha256: "b", note: "mine" }),
+    file.groups![1],
+  ]);
+  assert.equal(withSources(file, at({ path: "pid.pss", version: "0.1.0", sha256: "a" })), file, "nothing found new");
+  assert.equal(withSources(file, { nodes: [], edges: [] }), file, "a group the page doesn't have");
 });

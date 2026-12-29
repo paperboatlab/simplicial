@@ -1,6 +1,7 @@
-#include "paperboat/core/board_build.hpp"
+#include "paperboat/boards/board_build.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -17,15 +18,13 @@ namespace files = paperboat::files;
 
 namespace paperboat::core {
 
-extern const char* const kSimplicialMath;  // core/program/simplicial_math.h
-
 namespace {
 
 constexpr std::string_view kProgram = "program.cpp";
-// What the program includes of Simplicial's: the board's commands have no place for Simplicial's own folder.
-constexpr std::string_view kMath = "simplicial_math.h";
 // At most this many of a failed command's lines go to the Console.
 constexpr std::size_t kLines = 200;
+// What is kept of a send's output to read its progress from: a few bars of a few dozen marks.
+constexpr std::size_t kPrinted = 64 * 1024;
 
 struct Ran {
   int code = 0;
@@ -49,7 +48,8 @@ std::string with_places(const std::string& word, const std::map<std::string, std
 }
 
 Ran run(const std::vector<std::string>& command, const std::map<std::string, std::string>& places,
-        const std::vector<std::string>& objects, const fs::path& cwd, std::stop_token stop) {
+        const std::vector<std::string>& objects, const fs::path& cwd, std::stop_token stop,
+        ProcessOutputCallback on_chunk = nullptr) {
   std::vector<std::string> args;
   for (const std::string& word : command) {
     if (word == "{objects}")  // alone: each is an argument of its own
@@ -63,7 +63,7 @@ Ran run(const std::vector<std::string>& command, const std::map<std::string, std
         if (stream == "stdout") ran.out.append(line).push_back('\n');
         if (ran.lines.size() < kLines) ran.lines.emplace_back(line);
       },
-      stop, /*background=*/true);
+      stop, /*background=*/true, std::move(on_chunk));
   return ran;
 }
 
@@ -99,7 +99,7 @@ std::vector<fs::path> library_of(const toolkit::Target& target) {
   return out;
 }
 
-// A flow's name as the Arduino app takes a sketch's: letters, digits, _ and -, at most 63, no - at its start.
+// A flow's name as a sketch's folder and file are named: letters, digits, _ and -, at most 63, no - at its start.
 std::string sketch_name(const std::string& flow_name) {
   std::string name = flow_name.substr(0, 63);
   for (char& c : name)
@@ -142,15 +142,17 @@ BoardTools board_tools(const toolkit::Target& target, const fs::path& tools_dir)
   return out;
 }
 
-void write_board_folder(const toolkit::Target& target, const std::string& sketch, const fs::path& folder) {
+void write_board_folder(const toolkit::Target& target, const std::string& sketch, const BoardFiles& own,
+                        const fs::path& folder) {
   const std::vector<fs::path> library = library_of(target);
   std::error_code ec;
   for (const fs::path& file : library) {
     fs::copy_file(file, folder / file.filename(), ec);
     if (ec) throw BoardRefusal("build", "the program couldn't be written: " + ec.message());
   }
-  if (!write_text(folder / kProgram, sketch) || !write_text(folder / kMath, kSimplicialMath))
-    throw BoardRefusal("build", "the program couldn't be written: is the disk full?");
+  bool written = write_text(folder / kProgram, sketch);
+  for (const auto& [name, text] : own) written = written && write_text(folder / name, text);
+  if (!written) throw BoardRefusal("build", "the program couldn't be written: is the disk full?");
 }
 
 BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, const fs::path& folder, BoardWay way,
@@ -194,7 +196,7 @@ BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, c
   step(target.commands.link, linked);
   step(target.commands.image, {});
 
-  // as avr-size and every size of GNU's says it: text, data and bss under a line of their names
+  // as GNU's size says it: text, data and bss under a line of their names
   std::istringstream size(step(target.commands.size, {}).out);
   std::string names;
   std::size_t text = 0, data = 0, bss = 0;
@@ -208,19 +210,48 @@ BoardImage build_board(const toolkit::Target& target, const BoardTools& tools, c
   return image;
 }
 
+double sent_of(const toolkit::Target::SendProgress& progress, std::string_view printed) {
+  if (progress.bars.empty() || progress.mark.empty() || progress.full == 0) return 0;
+  double done = 0;
+  std::size_t from = 0;
+  for (std::size_t i = 0; i < progress.bars.size(); ++i) {
+    std::size_t at = printed.find(progress.bars[i], from);
+    if (at == std::string_view::npos) break;
+    at += progress.bars[i].size();
+    while (at < printed.size() && printed[at] == ' ') ++at;
+    std::size_t marks = 0;
+    for (; printed.substr(at).starts_with(progress.mark); at += progress.mark.size()) ++marks;
+    done = (static_cast<double>(i) +
+            static_cast<double>(std::min(marks, progress.full)) / static_cast<double>(progress.full)) /
+           static_cast<double>(progress.bars.size());
+    from = at;
+  }
+  return done;
+}
+
 void send_board(const toolkit::Target& target, const BoardTools& tools, const fs::path& image, const std::string& port,
-                const BoardLog& log, std::stop_token stop) {
+                const BoardLog& log, std::stop_token stop, const std::function<void(double)>& sent) {
   std::map<std::string, std::string> places = {{"image", image.string()}, {"port", port}};
   for (const auto& [name, at] : tools) places[name] = at.string();
-  const Ran ran = run(target.commands.send, places, {}, image.parent_path(), stop);
+  std::array<std::string, 2> printed;  // stdout, stderr: a sender draws its bars on one of them
+  double told = 0;
+  ProcessOutputCallback progress;
+  if (sent && !target.send_progress.bars.empty())
+    progress = [&](std::string_view stream, std::string_view chunk) {
+      std::string& so_far = printed[stream == "stderr" ? 1 : 0];
+      if (so_far.size() < kPrinted) so_far.append(chunk);
+      const double done = sent_of(target.send_progress, so_far);
+      if (done > told) sent(told = done);
+    };
+  const Ran ran = run(target.commands.send, places, {}, image.parent_path(), stop, std::move(progress));
   if (ran.code == 0) return;
   say(ran, log);
   throw BoardRefusal("send",
                      "the program couldn't be sent to the " + target.short_name + " at " + port + ": see the Console");
 }
 
-fs::path keep_sketch(const toolkit::Target& target, const std::string& sketch, const fs::path& beside,
-                     const std::string& flow_name) {
+fs::path keep_sketch(const toolkit::Target& target, const std::string& sketch, const BoardFiles& own,
+                     const fs::path& beside, const std::string& flow_name) {
   const std::vector<fs::path> library = library_of(target);
   const std::string name = sketch_name(flow_name), file = name + ".ino";
   const std::string turn_off = ": rename it, or turn Keep the sketch off";
@@ -237,7 +268,7 @@ fs::path keep_sketch(const toolkit::Target& target, const std::string& sketch, c
       throw BoardRefusal("flow", name + "/" + file + " isn't as Simplicial wrote it" + turn_off);
     }
     for (const fs::path& from : library) folder.in(from.filename().string()).put(text_of(from));
-    folder.in(std::string(kMath)).put(kSimplicialMath);
+    for (const auto& [own_name, text] : own) folder.in(own_name).put(text);
     ino.put(std::string(kKept) + hash_of(sketch) + "\n" + sketch);
     return ino.at();
   } catch (const files::Error& e) {

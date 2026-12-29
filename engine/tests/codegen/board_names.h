@@ -1,5 +1,5 @@
-// What stands before a sketch's first line on an Arduino and a block's name could run into: macros, types and
-// functions of Arduino and AVR. Put in front of each program the test builds (-include).
+// What stands before a program's first line on a board and a block's name could run into: macros, types and functions
+// of a small board's C++. Put in front of each program the test builds (-include).
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>

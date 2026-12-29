@@ -48,6 +48,7 @@ export function SaveResultsDialog({
   monitors,
   flowPath,
   fidelity,
+  board,
   ask,
   onSave,
   onClose,
@@ -58,6 +59,8 @@ export function SaveResultsDialog({
   flowPath?: string | null;
   /** The run's solver and step, as the notch says them ("RK45 · dt 0.01 s"). */
   fidelity: string;
+  /** The board that computed the run, by name; absent: this computer did. */
+  board?: string;
   ask: SaveResultsAsk;
   /** Writes it, over a file already there only with `replace`; a refusal's words are thrown (its message's id as `msg`:
    *  RESULTS_EXISTS for a name that is taken). */
@@ -169,7 +172,7 @@ export function SaveResultsDialog({
               <Switch label="Only the visible range" checked={only} onChange={setOnly} />
             </SettingRow>
           )}
-          <SettingRow label="Carries" hint={carriesText(fidelity, version)}>
+          <SettingRow label="Carries" hint={carriesText(fidelity, version, board)}>
             {run.results?.guaranteed && <Pill label="guaranteed" />}
           </SettingRow>
         </SettingsSection>

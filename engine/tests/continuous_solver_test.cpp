@@ -53,7 +53,7 @@ struct Ran {
 
 // A run of `graph` over `duration` at 0.01 s steps, on the clock.
 Ran ran(const json& graph, const std::string& solver = "rk4", double duration = 1,
-        const tk::Catalog& blocks = catalog(), double dt = 0.01) {
+        const tk::Catalog& blocks = catalog(), double dt = 0.01, const json& variables = nullptr) {
   const core::Station station{
       .engine = "test",
       .catalog = &blocks,
@@ -68,7 +68,7 @@ Ran ran(const json& graph, const std::string& solver = "rk4", double duration = 
     if (m.value("level", "") == "error") out.errors += m.value("text", "") + "\n", out.said += m.value("msg", "");
     if (m.value("level", "") == "warn") out.warnings += m.value("text", "") + "\n";
   };
-  out.status = core::run("r", graph, json{{"objects", json::array()}}, station, emit, nullptr, {});
+  out.status = core::run("r", graph, json{{"objects", json::array()}}, station, emit, nullptr, {}, nullptr, variables);
   return out;
 }
 
@@ -85,7 +85,7 @@ std::vector<double> response(const std::string& type, const json& params, const 
   const tk::BlockDef& def = def_of(type);
   json nodes = {node("one", input), node("b", type, params), node("y", "scope", {{"inputs", 1}})};
   json edges = json::array();
-  if (def.outputs[0].type == "numbers") {  // State space: a number for its one input, a list back
+  if (type == "state_space" && output == "x") {  // the states: a list
     nodes.push_back(node("out", "demux", {{"names", "a"}}));
     edges = {edge("one", "y", "b", "u"), edge("b", output, "out", "u"), edge("out", "a", "y", "a")};
   } else {
@@ -181,6 +181,94 @@ TEST_CASE("a continuous block gives its outputs in time, integrated by the run o
     INFO(entry.def.type);
     CHECK(std::ranges::none_of(entry.def.params, [](const auto& p) { return p.id == "solver"; }));
     if (entry.from->make && entry.make()->states() > 0) CHECK(covered.contains(entry.def.type));
+  }
+}
+
+TEST_CASE("State space with one output gives a number: what follows behaves as behind the same transfer function") {
+  // 5 / (s + 5), written both ways, in a loop with a PID, and what follows it into an Integrator and a Compare
+  const auto with = [](const json& plant) {
+    json nodes = {node("r", "step", {{"at", 0.2}}),
+                  node("error", "sum", {{"signs", "+-"}}),
+                  node("pid", "pid", {{"kp", 2}, {"ki", 4}, {"kd", 0.1}, {"n", 20}}),
+                  plant,
+                  node("area", "integrator"),
+                  node("over", "compare")};
+    json edges = {edge("r", "y", "error", "a"),
+                  edge("plant", "y", "error", "b"),
+                  edge("error", "y", "pid", "e"),
+                  edge("pid", "u", "plant", "u"),
+                  edge("plant", "y", "area", def_of("integrator").inputs[0].id),
+                  edge("plant", "y", "over", "a")};
+    const std::vector<std::pair<std::string, std::string>> shown = {
+        {"plant", "y"}, {"pid", "u"}, {"area", "y"}, {"over", "y"}};
+    for (const auto& [from, port] : shown) {
+      nodes.push_back(node("see_" + from, "scope", {{"inputs", 1}}));
+      edges.push_back(edge(from, port, "see_" + from, "a"));
+    }
+    return json{{"nodes", nodes}, {"edges", edges}};
+  };
+  const Ran model = ran(with(node("plant", "state_space", {{"A", "-5"}, {"B", "1"}, {"C", "5"}})), "rk4", 2),
+            transfer = ran(with(node("plant", "transfer_fn", {{"num", "5"}, {"den", "1 5"}})), "rk4", 2);
+  INFO(model.errors << transfer.errors);
+  REQUIRE(model.status == "done");
+  REQUIRE(transfer.status == "done");
+  for (const char* scope : {"see_plant", "see_pid", "see_area", "see_over"}) {
+    INFO(scope);
+    CHECK(largest_gap(model.seen.at(scope), transfer.seen.at(scope)) < 1e-12);
+  }
+}
+
+TEST_CASE("State space's one output reads as a list of one, and several outputs are a list as before") {
+  const json one = node("plant", "state_space", {{"A", "-5"}, {"B", "1"}, {"C", "5"}});
+  // what reads a list reads the number as one of one, as a flow saved when y was always a list has it
+  const json reads = {
+      {"nodes",
+       {node("in", "step", {{"at", 0.2}}), one, node("item", "item", {{"index", -1}}),
+        node("total", "aggregate", {{"op", "sum"}}), node("count", "list_length"),
+        node("apart", "demux", {{"names", "a"}}), node("see", "scope", {{"inputs", 1}}),
+        node("see_item", "scope", {{"inputs", 1}}), node("see_total", "scope", {{"inputs", 1}}),
+        node("see_count", "scope", {{"inputs", 1}}), node("see_apart", "scope", {{"inputs", 1}})}},
+      {"edges",
+       {edge("in", "y", "plant", "u"), edge("plant", "y", "item", "list"), edge("plant", "y", "total", "list"),
+        edge("plant", "y", "count", "list"), edge("plant", "y", "apart", "u"), edge("plant", "y", "see", "a"),
+        edge("item", "y", "see_item", "a"), edge("total", "y", "see_total", "a"), edge("count", "n", "see_count", "a"),
+        edge("apart", "a", "see_apart", "a")}}};
+  const Ran r = ran(reads);
+  INFO(r.errors);
+  REQUIRE(r.status == "done");
+  for (const char* scope : {"see_item", "see_total", "see_apart"}) {
+    INFO(scope);
+    CHECK(largest_gap(r.seen.at(scope), r.seen.at("see")) == 0);
+  }
+  CHECK(r.seen.at("see_count") == std::vector<double>(r.seen.at("see").size(), 1.0));
+
+  // and so does a list input read the number a Variable gives
+  const Ran level =
+      ran({{"nodes",
+            {node("v", "variable", {{"name", "level"}}), node("item", "item"), node("see", "scope", {{"inputs", 1}})}},
+           {"edges", {edge("v", "y", "item", "list"), edge("item", "y", "see", "a")}}},
+          "rk4", 1, catalog(), 0.01, json::array({{{"name", "level"}, {"type", "number"}, {"value", 2}}}));
+  INFO(level.errors);
+  REQUIRE(level.status == "done");
+  CHECK(level.seen.at("see") == std::vector<double>(101, 2.0));
+
+  // two outputs, however C is written: a list, which a number's input doesn't take
+  for (const char* c : {"5; 1", "[[5], [1]]", "[5\n1]"}) {
+    INFO(c);
+    const json two = node("plant", "state_space", {{"A", "-5"}, {"B", "1"}, {"C", c}});
+    const Ran apart = ran({{"nodes",
+                            {node("in", "step"), two, node("out", "demux", {{"names", "a b"}}),
+                             node("y1", "scope", {{"inputs", 1}}), node("y2", "scope", {{"inputs", 1}})}},
+                           {"edges",
+                            {edge("in", "y", "plant", "u"), edge("plant", "y", "out", "u"), edge("out", "a", "y1", "a"),
+                             edge("out", "b", "y2", "a")}}});
+    INFO(apart.errors);
+    REQUIRE(apart.status == "done");
+    CHECK(std::abs(apart.seen.at("y1").back() - 5 * apart.seen.at("y2").back()) < 1e-12);
+    const Ran refused = ran({{"nodes", {node("in", "step"), two, node("over", "compare")}},
+                             {"edges", {edge("in", "y", "plant", "u"), edge("plant", "y", "over", "a")}}});
+    CHECK(refused.status == "failed");
+    CHECK(refused.errors.find("plant.y -> over.a joins a numbers port to a signal port") != std::string::npos);
   }
 }
 

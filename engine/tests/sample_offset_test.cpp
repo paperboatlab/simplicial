@@ -99,7 +99,8 @@ TEST_CASE("before its first sample a sampled block gives its initial value for e
 }
 
 TEST_CASE("a sample offset below 0 is refused") {
-  const auto run = flow_run::run({node("b", "zoh", {{"sample_time", 0.1}, {"sample_offset", -0.05}})}, json::array());
+  const auto run =
+      flow_run::run(json::array({node("b", "zoh", {{"sample_time", 0.1}, {"sample_offset", -0.05}})}), json::array());
   CHECK(run.status == "failed");
   CHECK(run.said("error").find("b: sample_offset: expected 0 or more") != std::string::npos);
 }

@@ -142,6 +142,26 @@ TEST_CASE("What a board doesn't answer is sent again, and a run is kept alive") 
   CHECK(!link.poll(milliseconds(10)));
 }
 
+TEST_CASE("A board that starts again in a run is not told to go a second time") {
+  Silent port;
+  core::BoardLink link(port);
+  int restarted = 0;
+  link.on_restarted = [&] { ++restarted; };
+  const Bytes waiting = {sbp::HELLO, sbp::VERSION, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0};
+  link.go(1);
+  port.comes(waiting);  // sent before our go arrived: go again
+  REQUIRE(link.poll(milliseconds(1)));
+  CHECK(port.count(sbp::GO) == 2);
+  CHECK(restarted == 0);
+  port.comes({sbp::SIGNALS, 0, 0, 0, 0, 0, 0, 0, 0});  // the first step
+  REQUIRE(link.poll(milliseconds(1)));
+  port.comes(waiting);
+  port.comes(waiting);
+  for (int i = 0; i < 20; ++i) REQUIRE(link.poll(milliseconds(100)));
+  CHECK(restarted == 1);
+  CHECK(port.count(sbp::GO) == 2);
+}
+
 TEST_CASE("What a board says is read") {
   Silent port;
   core::BoardLink link(port);
@@ -182,20 +202,21 @@ TEST_CASE("Boards are found by their USB numbers, and nothing is opened") {
     fs::create_directories(sys / tty);
     fs::create_directory_symlink(interface, sys / tty / "device");
   };
-  plug("ttyACM0", "1-1", "2341", "0043");
+  plug("ttyACM0", "1-1", "1209", "0001");
   plug("ttyUSB0", "1-2", "1a86", "7523");
   plug("ttyACM1", "1-3", "046d", "c52b");  // something else
   fs::create_directories(sys / "ttyS0");
 
 #ifdef __linux__
   const std::vector<core::FoundBoard> found = core::find_boards(sys, "/dev");
-  REQUIRE(found.size() == 2);
-  CHECK((found[0].path == "/dev/ttyACM0" && found[0].usb == "2341:0043" && found[0].chip == "Arduino Uno R3"));
-  CHECK((found[1].path == "/dev/ttyUSB0" && found[1].usb == "1a86:7523" && found[1].chip == "USB serial (CH340)"));
+  REQUIRE(found.size() == 3);  // a board's port has no name of its own: a target gives it one
+  CHECK((found[0].path == "/dev/ttyACM0" && found[0].usb == "1209:0001" && found[0].chip.empty()));
+  CHECK((found[1].path == "/dev/ttyACM1" && found[1].usb == "046d:c52b" && found[1].chip.empty()));
+  CHECK((found[2].path == "/dev/ttyUSB0" && found[2].usb == "1a86:7523" && found[2].chip == "USB serial (CH340)"));
   CHECK(core::find_boards(tmp / "nothing").empty());
 #endif
-  CHECK(core::board_chip(0x2341, 0x0042) == "Arduino Mega 2560 R3");
-  CHECK(core::board_chip(0x2341, 0x8036).empty());  // a Leonardo is no ATmega328P
+  CHECK(core::serial_chip(0x1a86, 0x7523) == "USB serial (CH340)");
+  CHECK(core::serial_chip(0x1209, 0x0001).empty());  // a board's own numbers are its package's to name
   CHECK(core::open_serial((tmp / "no-port").string()).error == core::PortError::missing);
   fs::remove_all(tmp);
 }

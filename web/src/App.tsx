@@ -18,10 +18,12 @@ import {
   download,
   AskDialog,
   type Ask,
+  Banner,
   ConsoleWindow,
   DocsScope,
   HelpScope,
   ExampleBanner,
+  Key,
   PageRail,
   Search,
   Split,
@@ -81,6 +83,7 @@ import { useEdgesState, useNodesState, useReactFlow, type FitViewOptions } from 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import { BoardPanel } from "./board/BoardPanel.tsx";
 import { dropBrowserLayout, openingLayout, useBoardLayout } from "./board/boardLayout.ts";
+import { boardPicture } from "./board/boardPicture.ts";
 import { monitorIdsOf, useBoardWiring } from "./board/boardWiring.ts";
 import { consoleLines, goingRun, nameOf, someoneElses, useEngine } from "./engine.ts";
 import { flowKeys } from "./flowRuns.ts";
@@ -164,8 +167,13 @@ import { useProject } from "./projectSession.ts";
 import { SETTING_PAGES, SettingsWindow } from "./SettingsWindow.tsx";
 import { RunNotch } from "./RunNotch.tsx";
 import { RunSettingsDialog } from "./RunSettingsDialog.tsx";
+import { ENGINE } from "./runSettings.ts";
 import { targetOf } from "./target.ts";
 import { useTargetWatch } from "./useTargetWatch.ts";
+import { overFlow, programKey, runsAlone, wellOf, withoutCommand } from "./targetRun.ts";
+import type { TargetControls } from "./TargetWell.tsx";
+import { useLeft } from "./useLeft.ts";
+import { solverOf } from "./runSettings.ts";
 import { SaveResultsDialog, type SaveResultsAsk } from "./SaveResultsDialog.tsx";
 import { savedText, whyNoResults, type ResultsChoice } from "./saveResults.ts";
 import { fidelity, runTakes } from "./runNotch.ts";
@@ -232,7 +240,7 @@ import {
   versionNote,
   type Note,
 } from "./stationLink.ts";
-import type { Measure, RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
+import type { Graph, Measure, RunSettings, StationFlow, StationFlow0, StationRef } from "./protocol.ts";
 import type { Dialog as PageDialog } from "./state/dialogs.ts";
 import { drawersOf } from "./state/layout.ts";
 import { LOOK_W, PAGES_MIN, rowOf, VARS_W } from "./windowLayout.ts";
@@ -424,6 +432,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // the run the station has going for this window, whichever flow is on the canvas; what it makes is that flow's
   const going = goingRun(state);
   const running = !!going;
+  // the board the flow is for, if its station lists it; a program on its way there is under way as a run is
+  const board = targetOf(state.targets, runSettings.on);
+  const target = GUEST ? withoutCommand(state.target) : state.target;
+  const boardState = board && target?.on === board.id ? target : null;
+  const well = board && wellOf(board, boardState, GUEST);
+  const underway = running || !!well?.busy;
   // why the station can't be restarted now, in the Run menu, Ctrl K, Toolkits… and on a changed toolkit's notice: a
   // restart ends the run, yours or another person's
   const restartWhy = GUEST
@@ -466,7 +480,18 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   }, [state.workspace, state.connection, ws?.root, send]);
   const example = !!EXAMPLE || !!ws?.example;
   const opened = EXAMPLE ?? (ws?.example?.id ? { id: ws.example.id, name: ws.example.name, to: undefined } : null);
-  const editReason = editLock({ running: starting, noStation: WITHOUT, example, waits: WAITS });
+  // this window's flow is on a board, running there or on its way: what runs is what was sent
+  const onBoard =
+    !GUEST && well?.busy ? (boardState?.state === "running" ? ("running" as const) : ("sending" as const)) : undefined;
+  const editReason = editLock({ running: starting, noStation: WITHOUT, example, waits: WAITS, board: onBoard });
+  // while it runs there, the numbers its program can take go to it as they are set
+  const boardLive = useMemo(() => {
+    const live = !GUEST && !example && boardState?.state === "running" ? boardState.live : undefined;
+    return (node: string, setting: string) =>
+      live?.some((l) => l.node === node && l.setting === setting)
+        ? (value: number) => send({ type: "target.set", node, setting, value })
+        : undefined;
+  }, [boardState, example, send]);
   // The Flow canvas: its blocks and wires (what a run sends), the level open on it, undo, and what its menus do.
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Wire>([]);
@@ -754,7 +779,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   const lock =
     out || editReason || liveFlow?.lock || (carry || (GUEST && autoJoin && !liveFlow) ? "Joining the live flow" : "");
   // the Variables card waits for your run (a tunable one's value still changes), and takes nothing in an example
-  const varsLocked = starting || WITHOUT || example;
+  const varsLocked = starting || !!onBoard || WITHOUT || example;
   const varsReadOnly = example ? READ_ONLY : out || liveFlow?.lock || undefined;
   useCanvasSync(state, nodes, edges, setNodes, setEdges, fitFlow, !!liveFlow);
   // an edit of yours while another person's run goes is for the next one: said once for each run
@@ -1749,9 +1774,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   const inLinked = linkedLock(level, nodes);
   // a waiting station's Run starts it
-  const whyNot = WAITS
-    ? ""
-    : whyNoRun({ running, opening: pending || openingFlow, connected: state.connection === "open", nodes });
+  const cantRun = (running: boolean) =>
+    whyNoRun({ running, opening: pending || openingFlow, connected: state.connection === "open", nodes });
+  const whyNot = WAITS ? "" : well?.why || cantRun(underway);
   /** Arrange the Board, in view: its page in Navigator, its drawer open in Commander. */
   const arrangeBoard = () => {
     if (!arranging && mode === "navigator") setPage("board");
@@ -1765,6 +1790,16 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     if (!(await switchTo(OPENING.start!, OPENING.open!, { use: true, asked: true }))) forgetRun(sessionStorage);
   };
   startNow.current = () => void startWaiting(false);
+  // a board takes fixed steps only: it is sent the solver that Run settings shows for it
+  const sentSettings = board ? { ...runSettings, solver: solverOf(runSettings, state.runDefaults) } : runSettings;
+  /** What a run, on a board too, or an upload is sent. */
+  const sentWith = (graph: Graph) => ({
+    flow_file: !file && launchFlow.current ? undefined : stationPath(file),
+    graph,
+    ...(state.station ? { station: state.station } : {}),
+    ...(Object.keys(runSettings).length ? { settings: sentSettings } : {}),
+    variables: state.variables,
+  });
   /** Runs the flow; with `measure`, for the Tune window: one of its PIDs swings what it drives, and then the run ends. */
   const runWith = (measure?: Measure) => {
     if (WAITS) return void startWaiting(true);
@@ -1774,18 +1809,37 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     const graph = resolveMasks(toGraph(nodes, edges, state.loaded?.flow));
     // the run has this for as long as it goes, whatever is edited here since: Tune measures no other in it
     took.current = { graph, variables: state.variables, station: state.station, julix: live, unseen: unseenIn(nodes) };
-    send({
-      type: "graph.run",
-      flow_file: !file && launchFlow.current ? undefined : stationPath(file),
-      graph,
-      ...(state.station ? { station: state.station } : {}),
-      ...(Object.keys(runSettings).length ? { settings: runSettings } : {}),
-      variables: state.variables,
-      ...(measure ? { measure } : {}),
-    });
+    if (board) return send({ type: "target.run", ...sentWith(graph) });
+    send({ type: "graph.run", ...sentWith(graph), ...(measure ? { measure } : {}) });
   };
   const run = () => runWith();
   // Run on a waiting station started it: the flow, now open on it, runs
+  // Upload: the board keeps the program and runs it alone; while the station follows a run, with the values of now
+  const followed = boardState?.state === "running";
+  const cantUpload = well?.why || cantRun(underway && !followed);
+  const left = useLeft(boardState);
+  const upload = () => {
+    if (!board || cantUpload) return;
+    const graph = resolveMasks(toGraph(nodes, edges, state.loaded?.flow));
+    left.uploading(board.id, programKey(graph, state.variables, sentSettings));
+    send({ type: "target.upload", ...sentWith(graph) });
+  };
+  // (the graph is put together only where this window left something on the board)
+  const alone =
+    !!left.left &&
+    runsAlone(
+      left.left,
+      boardState,
+      programKey(resolveMasks(toGraph(nodes, edges, state.loaded?.flow)), state.variables, sentSettings),
+    );
+  // a refusal about a block picks it
+  const refused = boardState?.refused;
+  const refusedNode = refused?.node;
+  // (once for each refusal, not at each word of the station about the board)
+  const refusal = refusedNode && `${refusedNode}\n${refused?.text}`;
+  useEffect(() => {
+    if (refusal) showBlockNow.current?.(refusal.slice(0, refusal.indexOf("\n")));
+  }, [refusal]);
   const [runAfter, setRunAfter] = useState(RUN_AFTER);
   useEffect(() => {
     if (!runAfter || !file || whyNot || openingFlow) return;
@@ -2064,7 +2118,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
         focus: focusMode.on,
         console: consoleOpen,
         theme,
-        running,
+        running: underway,
         whyNot,
         resultsWhy,
         restartWhy,
@@ -2306,10 +2360,23 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   // a finished clock run on the timeline: the notch's line scrubs it (ReplayBar.tsx)
   const span =
     !running && state.runDefaults.mode === "clock" && state.run ? runSpan(state.traces, state.sceneHistory) : null;
+  const targetControls: TargetControls | undefined = board &&
+    well && {
+      def: board,
+      well,
+      port: boardState?.port,
+      live: followed,
+      alone,
+      cantUpload,
+      onUpload: upload,
+      onEnd: () => send({ type: "target.end", on: board.id, ...(runSettings.port ? { port: runSettings.port } : {}) }),
+      onSettings: WITHOUT ? undefined : () => open("runSettings"),
+    };
   const notch = (
     <RunNotch
       run={going ?? state.run ?? null}
-      running={running}
+      running={underway}
+      target={targetControls}
       person={state.person}
       whyNot={whyNot}
       onRun={run}
@@ -2510,6 +2577,25 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                   />
                 )}
                 {needsNotices}
+                {refused && overFlow(refused) && (!refusedNode || nodes.some((n) => n.id === refusedNode)) && (
+                  <Banner
+                    icon="error"
+                    keys={
+                      refused.why === "block" && refusedNode ? (
+                        <Key size="sm" onClick={() => flow.current?.remove(refusedNode)}>
+                          Take it out
+                        </Key>
+                      ) : refused.command ? (
+                        <Key size="sm" onClick={() => notes.copy(refused.command!, "Command")}>
+                          Copy
+                        </Key>
+                      ) : undefined
+                    }
+                  >
+                    {refused.text}
+                    {refused.command && <code className="board-command">{refused.command}</code>}
+                  </Banner>
+                )}
                 {showStart && (
                   <StationPage
                     name={scratchpad ? SCRATCHPAD_NAME : packaged ? home.name : state.engine}
@@ -2619,6 +2705,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                           latest={latest}
                           vars={vars}
                           tune={tuning}
+                          boardLive={boardLive}
                           sampleTimes={sampleOverlay ? state.sampleTimes : undefined}
                           over={
                             tuneOf &&
@@ -2647,7 +2734,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                                   next: Number(runSettings.duration ?? state.runDefaults.duration ?? 0),
                                   took,
                                 }}
-                                whyNot={hears && state.run?.by ? NOT_STARTED_HERE : whyNot}
+                                whyNot={
+                                  board
+                                    ? "Measure runs on this computer: set Runs on to This computer"
+                                    : hears && state.run?.by
+                                      ? NOT_STARTED_HERE
+                                      : whyNot
+                                }
                                 start={runWith}
                                 lock={lock}
                                 variableLock={(v) => variableLock(v, varsLocked, varsReadOnly)}
@@ -2698,6 +2791,12 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                       onBlock={showBlock}
                       taps={taps}
                       onTap={tap}
+                      picture={boardPicture(
+                        targetOf(state.targets, runSettings.on),
+                        state.target,
+                        nodes,
+                        runSettings.dt ?? state.runDefaults.dt ?? ENGINE.dt,
+                      )}
                       saveResults={{
                         why: resultsWhy,
                         run: (monitor, range) => askResults({ monitor, range }),
@@ -2796,6 +2895,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             monitors={Object.keys(monitors)}
             flowPath={file?.path}
             fidelity={fidelity(runSettings, state.runDefaults)}
+            board={targetOf(state.targets, state.run.board ?? "")?.short ?? state.run.board}
             ask={resultsAsk}
             onSave={writeResults}
             onClose={() => setResultsAsk(null)}
@@ -2811,8 +2911,9 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
             name={state.engine || undefined}
             integrated={state.run?.integrated}
             targets={state.targets}
-            target={state.target}
+            target={target}
             flowName={file ? stem(file.path) : undefined}
+            copy={notes.copy}
           />
         )}
         {settings && (
