@@ -876,7 +876,7 @@ TEST_CASE("Waves and jumps are as fine after a month as at the start, and nothin
             node("tick", "pulse", {{"period", 0.6}, {"delay", 0.2}, {"width", 50}}),
             node("later", "step", {{"at", late}}), node("now", "clock"), node("odd", "sine", {{"frequency", 0.123456}}),
             node("lag", "transfer_fn", {{"num", "1"}, {"den", "0.2 1"}})},
-           {wire("wave.y", "lag.u")});
+           json::array({wire("wave.y", "lag.u")}));
   watch(graph, {"wave.y", "blink.y", "tick.y", "later.y", "now.t", "odd.y", "lag.y"});
   auto spec = station();
   auto run = spec.run;
