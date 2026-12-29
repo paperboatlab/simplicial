@@ -40,20 +40,19 @@ test("each control has a line at where the flow starts it; a momentary Switch ha
     at(flip, "horn", { mode: "momentary" }),
     at(choice, "gear", { initial: 7 }),
   ];
-  assert.deepEqual(controlsOf(nodes, undefined, flow), [
+  assert.deepEqual(controlsOf(nodes, {}, flow), [
     { name: "speed", kind: "number", from: 0, to: 4, step: 0.5, unit: "rad/s", value: 4 },
     { name: "valve", kind: "switch", value: 1 },
     { name: "gear", kind: "choice", options: ["Negroni", "Spritz"], value: 1 },
   ]);
 });
 
-test("during a run a control's line is at what it stands at now", () => {
+test("a control's line is at what a run sent for it, held to the range it has now", () => {
   const nodes = [at(slider, "speed"), at(flip, "valve"), at(choice, "gear")];
-  const now = controlsOf(nodes, { speed: 7, valve: 0, gear: 1 }, flow);
-  assert.deepEqual(
-    now.map((c) => c.value),
-    [7, 0, 1],
-  );
+  const values = (shown: Record<string, number>, of = nodes) => controlsOf(of, shown, flow).map((c) => c.value);
+  assert.deepEqual(values({ speed: 7, valve: 0, gear: 1 }), [7, 0, 1]);
+  // the range edited since the run left 7
+  assert.deepEqual(values({ speed: 7 }, [at(slider, "speed", { to: 5 })]), [5]);
 });
 
 test("a start the page can't read is left to the flow; a block commented out has no line", () => {
@@ -62,7 +61,7 @@ test("a start the page can't read is left to the flow; a block commented out has
     at(slider, "speed", { initial: { expr: "2 * pi" } }),
     { ...off, data: { ...off.data, commented: true } },
   ];
-  const lines = controlsOf(nodes, undefined, flow);
+  const lines = controlsOf(nodes, {}, flow);
   assert.equal(lines.length, 1);
   assert.equal(lines[0].value, undefined);
 });
@@ -93,7 +92,7 @@ test("a control in a subsystem starts where its parameters say", () => {
     },
     [slider],
   );
-  assert.deepEqual(controlsOf(nodes, undefined, flow), [
+  assert.deepEqual(controlsOf(nodes, {}, flow), [
     { name: "speed", kind: "number", from: 0, to: 2000, step: undefined, unit: "", value: 300 },
   ]);
 });

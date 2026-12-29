@@ -18,7 +18,7 @@ Write a `step` to have it go in steps counted from `from`. Where the range is no
 
 You can turn it during a run only. The run goes in real time, and takes a new number at its next step. Every run starts at `initial`. After the run it keeps the last number. In a replay it shows the number at the time you are looking at.
 
-While the flow runs on a board it works the same. Before an Upload you confirm the number it keeps there.
+While the flow runs on a board it works the same. Before an Upload you confirm the number it keeps there, filled in with the last run's, or with `initial` before any run.
 
 ## Examples
 

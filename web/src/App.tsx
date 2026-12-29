@@ -1817,7 +1817,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
   };
   const run = () => runWith();
   // Run on a waiting station started it: the flow, now open on it, runs
-  // Upload: the board keeps the program and runs it alone; while the station follows a run, with the values of now
+  // Upload: the board keeps the program and runs it alone
   const followed = boardState?.state === "running";
   const cantUpload = well?.why || cantRun(underway && !followed);
   const left = useLeft(boardState);
@@ -1828,10 +1828,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     left.uploading(board.id, programKey(graph, state.variables, sentSettings));
     send({ type: "target.upload", ...sentWith(graph), ...(controls ? { controls } : {}) });
   };
-  // the Board's controls keep a value there: confirmed first, where the flow has one
+  // the Board's controls keep a value there: confirmed first, where the flow has one, from what each card shows (a
+  // replay aside: `latest` is what the run left, which the card shows again once it is closed)
   const upload = () => {
     if (!board || cantUpload) return;
-    const controls = controlsOf(nodes, followed ? state.latest : undefined, state);
+    const controls = controlsOf(nodes, state.latest, state);
     if (controls.length) setConfirming(controls);
     else sendUpload();
   };

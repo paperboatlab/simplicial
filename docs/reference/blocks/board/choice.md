@@ -16,7 +16,7 @@ The Choice block puts its options on the Board, and you click the one you want. 
 
 You can choose during a run only. The run goes in real time. Before a run the Board marks the option at `initial`, which the run starts with.
 
-While the flow runs on a board you choose the same way, and `y` alone goes there: text stays on this computer. Before an Upload you confirm the option it keeps there.
+While the flow runs on a board you choose the same way, and `y` alone goes there: text stays on this computer. Before an Upload you confirm the option it keeps there, filled in with the last run's, or with `initial` before any run.
 
 ## Examples
 

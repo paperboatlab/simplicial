@@ -506,5 +506,19 @@ test("Upload confirms what each control of the Board keeps, and Cancel changes n
   await a.keyboard.press("Enter");
   await waitFor("the page to upload again", () => sent().length === 2);
   assert.deepEqual(sent()[1].controls, { speed: 9, valve: 0, gear: 2 });
+
+  // turned until it does, stopped, then Upload: the question starts from where the run left them
+  board.send({ type: "signal", node: "speed", t: 0.2, v: 6.5 });
+  board.send({ type: "signal", node: "valve", t: 0.2, v: 1 });
+  board.send({ type: "run.finished", run: "board-1", status: "cancelled" });
+  board.now({ state: "ready" });
+  await says(a).getByText("Ready").waitFor();
+  await open();
+  assert.equal(await speed.inputValue(), "6.5");
+  assert.equal(await dialog.getByRole("switch", { name: "valve" }).getAttribute("aria-checked"), "true");
+  await dialog.getByText("fast").waitFor();
+  await a.keyboard.press("Enter");
+  await waitFor("the page to upload after the run", () => sent().length === 3);
+  assert.deepEqual(sent()[2].controls, { speed: 6.5, valve: 1, gear: 2 });
   assert.deepEqual(errors, []);
 });

@@ -320,7 +320,7 @@ How long the next run takes and how often the blocks run (1), how finely the plo
 
 ## Upload to a board
 
-A flow with a [[reference/blocks/board/switch|Switch]], a [[reference/blocks/board/choice|Choice]], a [[reference/blocks/board/slider|Slider]] or a [[reference/blocks/board/knob|Knob]] asks what each of them keeps on the board before an **Upload**. Each has a line, at where it stands in a run on the board, else where the flow starts it. What you change here counts for this Upload only, and stays on the board until the next one. {kbd}`Enter` uploads.
+A flow with a [[reference/blocks/board/switch|Switch]], a [[reference/blocks/board/choice|Choice]], a [[reference/blocks/board/slider|Slider]] or a [[reference/blocks/board/knob|Knob]] asks what each of them keeps on the board before an **Upload**. Each has a line, filled in with what the last run left it at, or with where the flow starts it before any run. A replay on screen does not count. What you change here counts for this Upload only, and stays on the board until the next one. {kbd}`Enter` uploads.
 
 A flow without such a block uploads at once, and so does one whose only switches are `momentary`: they are off on the board.
 
