@@ -84,6 +84,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSS
 import { BoardPanel } from "./board/BoardPanel.tsx";
 import { dropBrowserLayout, openingLayout, useBoardLayout } from "./board/boardLayout.ts";
 import { boardPicture } from "./board/boardPicture.ts";
+import { asRun, leftOut, type Stood, stoodAt } from "./board/asRun.ts";
 import { monitorIdsOf, useBoardWiring } from "./board/boardWiring.ts";
 import { consoleLines, goingRun, nameOf, someoneElses, useEngine } from "./engine.ts";
 import { flowKeys } from "./flowRuns.ts";
@@ -143,7 +144,7 @@ import { FlowPanel } from "./flow/FlowPanel.tsx";
 import { selectOnly, shownLevel } from "./flow/pickBlock.ts";
 import { BlockLibrary } from "./flow/BlockLibrary.tsx";
 import { packageNames, subsystemCards, type SubsystemCard } from "./flow/librarySearch.ts";
-import { toFlow, toGraph } from "./flow/flowGraph.ts";
+import { filledIn, toFlow, toGraph } from "./flow/flowGraph.ts";
 import { MaskDialog } from "./flow/MaskDialog.tsx";
 import { resolveMasks } from "./flow/pss.ts";
 import { isPid, type Took, unseenIn } from "./flow/tune.ts";
@@ -505,7 +506,30 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
 
   // The Board: its instruments are the monitor blocks; its layout the flow's (in the project: arranging is a change,
   // Save writes it in the .psf), else the station's.
-  const { monitors, taps, tap } = useBoardWiring(nodes, edges, setNodes, setEdges, log);
+  // The Board's blocks against the run whose values their cards show (board/asRun.ts). What each was set to is kept for
+  // a run this page asked for.
+  const stoodRuns = useRef(new Map<string, Stood>());
+  const runKey = state.run && `${state.run.id} ${state.run.startedAt}`;
+  const mine = !state.run?.by || state.run.by.person === state.person;
+  if (runKey && mine && took.current && !stoodRuns.current.has(runKey))
+    stoodRuns.current.set(runKey, stoodAt(took.current.graph.nodes, state));
+  const filled = useMemo(() => filledIn(nodes), [nodes]);
+  const ran = useMemo(
+    () =>
+      asRun(
+        filled,
+        state.formulas,
+        runKey ? stoodRuns.current.get(runKey) : undefined,
+        { variables: state.variables, varValues: state.varValues },
+        underway,
+      ),
+    [filled, state.formulas, state.variables, state.varValues, runKey, underway],
+  );
+  const cards = useMemo(() => {
+    const latest = leftOut(state.latest, ran.changed);
+    return latest === state.latest ? state : { ...state, latest };
+  }, [state, ran]);
+  const { monitors, taps, tap } = useBoardWiring(ran.nodes, edges, setNodes, setEdges, log);
   const { layout, custom, set: setBoard } = useBoardLayout(state.board);
   // a layout from an older file may still name a tile the protocol no longer has: the file keeps what it had
   const saved = custom as StationFlow["board"];
@@ -1829,10 +1853,10 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     send({ type: "target.upload", ...sentWith(graph), ...(controls ? { controls } : {}) });
   };
   // the Board's controls keep a value there: confirmed first, where the flow has one, from what each card shows (a
-  // replay aside: `latest` is what the run left, which the card shows again once it is closed)
+  // replay aside: `cards.latest` is what the run left, which the card shows again once it is closed)
   const upload = () => {
     if (!board || cantUpload) return;
-    const controls = controlsOf(nodes, state.latest, state);
+    const controls = controlsOf(ran.nodes, cards.latest, state);
     if (controls.length) setConfirming(controls);
     else sendUpload();
   };
@@ -2795,7 +2819,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
                       drawer={drawer("bd", mode === "commander")}
                       folded={mode === "commander" && hid("bd")}
                       onArrange={arrangeBoard}
-                      state={state}
+                      state={cards}
                       send={send}
                       monitors={monitors}
                       layout={layout}

@@ -2089,6 +2089,26 @@ TEST_CASE("a board Switch runs from its descriptor params and is sampled as a si
   }
 }
 
+TEST_CASE("run.started says what the formulas typed into the Board's blocks came to") {
+  static const tk::Catalog catalog =
+      tk::load_descriptor("domain = \"formulas\"\nimport = [\"base\", \"signal\", \"board\"]\n", tk::builtins());
+  const core::Station station{
+      .engine = "test", .catalog = &catalog, .run = {.dt = 0.01, .duration = 0.02, .real_time = false}};
+  const json graph = {{"nodes",
+                       {{{"id", "speed"},
+                         {"type", "slider"},
+                         {"params", {{"to", {{"expr", "2 * top"}}}, {"initial", {{"var", "top"}}}}}},
+                        {{"id", "on"}, {"type", "switch"}, {"params", {{"initial", {{"expr", "top > 1"}}}}}},
+                        {{"id", "k"}, {"type", "constant"}, {"params", {{"value", {{"expr", "top"}}}}}}}},
+                      {"edges", json::array()}};
+  const json variables = {{{"name", "top"}, {"type", "number"}, {"value", 1500}}};
+  Collected out;
+  CHECK(core::run("r", graph, nullptr, station, out.emit(), nullptr, {}, nullptr, variables) == "done");
+  REQUIRE(out.messages.front()["type"] == "run.started");
+  // the Board's blocks only, and only their formulas: a variable the page reads itself
+  CHECK(out.messages.front()["formulas"] == json({{"on", {{"initial", 1}}}, {"speed", {{"to", 3000.0}}}}));
+}
+
 TEST_CASE("a board Lamp runs from its descriptor params, is sampled as a signal and can stop a run") {
   static const tk::Catalog catalog =
       tk::load_descriptor("domain = \"lamps\"\nimport = [\"step\", \"signal\", \"board\"]\n", tk::builtins());

@@ -456,6 +456,9 @@ export type ToolkitStatus = {
   busy?: "installing" | "updating" | "uninstalling";
 };
 
+/** The numbers of formulas, {block: {setting: number}}, a boolean as 0 or 1. */
+export type Formulas = Record<string, Record<string, number>>;
+
 /** Somebody who watches or runs on a station: one of a shared hub's people, or the one person of a station that isn't shared (no name or colour). */
 export type Person = {
   /** Who, among this station's connections (hello.person). */
@@ -1094,6 +1097,8 @@ export type ServerMsg =
     flow?: string;
     /** Who started it. */
     by?: Person;
+    /** What the formulas typed into the settings of the Board's blocks came to: a page can't work a formula out. Absent with none. */
+    formulas?: Formulas;
   }
   | {
     type: "run.starter";

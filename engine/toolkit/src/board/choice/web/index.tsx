@@ -4,15 +4,18 @@
 import type { InstrumentProps, ToolkitWebHost } from "@paperboat/host";
 import { ChoiceInstrument } from "@paperboatlab/ui/plot";
 import { useMemo } from "react";
-import { choiceOptions, works } from "../../web/settings.ts";
+import { choiceOptions, number, unworked, works } from "../../web/settings.ts";
+import { Unworked } from "../../web/unworked.tsx";
 
 function Choice({ name, latest, state, send, params }: InstrumentProps) {
   const options = useMemo(() => choiceOptions(params?.options), [params?.options]);
-  const initial = Math.min(Math.max(Math.trunc(Number(params?.initial) || 0), 0), Math.max(options.length - 1, 0));
+  const at = Math.trunc(number(params?.initial, state) ?? 0);
+  const initial = Math.min(Math.max(at, 0), Math.max(options.length - 1, 0));
   const choose = (i: number) => {
     send?.({ type: "input", key: `${name}:${i}`, down: true });
     send?.({ type: "input", key: `${name}:${i}`, down: false });
   };
+  if (typeof latest !== "number" && unworked(params?.initial, state)) return <Unworked name={name} detail="choice" />;
   return (
     <ChoiceInstrument
       name={name}

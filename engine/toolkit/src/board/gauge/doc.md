@@ -6,6 +6,8 @@ The Gauge block puts a dial on the Board. Its needle points at what arrives at `
 
 With `red_from` the dial is red from that number up.
 
+A `from` or `to` written as a formula shows once a run has worked it out.
+
 With `full_turn` on, the dial is a whole circle for an angle in degrees, zero at the top. `from`, `to` and `red_from` don't count then.
 
 ## Examples

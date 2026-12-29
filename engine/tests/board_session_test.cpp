@@ -476,6 +476,17 @@ TEST_CASE("The Board's controls and a flow's keys work it while it runs on a boa
   CHECK(rig.console.empty());
 }
 
+TEST_CASE("A board's run says what the formulas typed into its Board blocks came to, as a computer's does") {
+  Rig rig;
+  json graph = worked_flow();
+  graph["nodes"][1]["params"]["to"] = {{"expr", "2 * 3"}};
+  rig.session->start(rig.job(core::BoardJob::Kind::run, graph));
+  CHECK_FALSE(rig.done().contains("refused"));
+  const std::vector<json> started = rig.all("run.started");
+  REQUIRE(started.size() == 1);
+  CHECK(started[0]["formulas"] == json({{"speed", {{"to", 6.0}}}}));
+}
+
 TEST_CASE("An upload keeps each control at what was confirmed, and refuses one the flow hasn't") {
   Rig rig;
   core::BoardJob job = rig.job(core::BoardJob::Kind::upload, worked_flow());

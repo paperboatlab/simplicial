@@ -2,9 +2,11 @@
 import type { InstrumentProps, ToolkitWebHost } from "@paperboat/host";
 import { KnobInstrument } from "@paperboatlab/ui/plot";
 import { dial } from "../../web/dial.tsx";
+import { Unworked } from "../../web/unworked.tsx";
 
 function Knob(props: InstrumentProps) {
-  return <KnobInstrument {...dial(props)} />;
+  const drawn = dial(props);
+  return drawn ? <KnobInstrument {...drawn} /> : <Unworked name={props.name} detail="knob" />;
 }
 
 export function register(host: ToolkitWebHost): void {
