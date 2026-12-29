@@ -1,7 +1,7 @@
 // An example's window can't be edited or saved, only run (paperboat#75): its banner's Copy puts it in a folder of
 // yours, and a save is refused with Copy offered.
-import type { useToasts } from "@paperboatlab/ui";
-import { shell, tilde } from "@paperboatlab/ui/workspace";
+import { copyExampleTo as copyOrAsk, type useToasts } from "@paperboatlab/ui";
+import { tilde } from "@paperboatlab/ui/workspace";
 import { toast } from "./docs.ts";
 import { copyExample } from "./hubs.ts";
 import { READ_ONLY } from "./locks.ts";
@@ -39,18 +39,18 @@ export function useExampleCopy({
       (path) => notes.show(toast("simplicial.msg.example-in-hub", { path })),
       (e) => failed("simplicial.msg.example-not-copied", e, { name }),
     );
-  const copyExampleTo = async () => {
-    if (opened!.to) return copyTo(opened!.to);
-    const sh = shell();
-    if (!sh) return setAsk("copy-to");
-    const p = await sh.pickFolder("Copy the example to");
-    if (p) copyTo(p);
-  };
+  const copyExampleTo = () =>
+    copyOrAsk({
+      from: opened!.to,
+      copy: copyTo,
+      ask: () => setAsk("copy-to"),
+      failed: (e) => failed("simplicial.msg.example-not-copied", e, { name: opened!.name }),
+    });
   /** A save in an example's window: refused, its Copy offered (the server refuses one too). */
   const refuse = () =>
     notes.show({
       ...toast("simplicial.msg.is-example", { name: opened?.name ?? wsName ?? "This", why: READ_ONLY }),
-      ...(opened ? { actions: [{ label: "Copy it", primary: true, run: () => void copyExampleTo() }] } : {}),
+      ...(opened ? { actions: [{ label: "Copy it", primary: true, run: copyExampleTo }] } : {}),
     });
   return { copyTo, copyToHub, copyExampleTo, refuse };
 }
