@@ -69,6 +69,23 @@ struct Silent final : core::BoardPort {
 
 }  // namespace
 
+// A library built with an older header works out the check sum its own way: it has to stay the one below.
+TEST_CASE("The line's check sum is CRC-16/CCITT from 0xFFFF, for every byte from every state") {
+  const std::string digits = "123456789";
+  std::uint16_t crc = 0xFFFF;
+  for (const char c : digits) crc = sbp::crc_add(crc, static_cast<std::uint8_t>(c));
+  CHECK(crc == 0x29B1);  // the published check value
+  long differ = 0;
+  for (std::uint32_t from = 0; from <= 0xFFFF; ++from)
+    for (std::uint32_t byte = 0; byte <= 0xFF; ++byte) {
+      std::uint16_t bit_by_bit = static_cast<std::uint16_t>(from ^ (byte << 8));
+      for (int i = 0; i < 8; ++i)
+        bit_by_bit = static_cast<std::uint16_t>(bit_by_bit & 0x8000 ? (bit_by_bit << 1) ^ 0x1021 : bit_by_bit << 1);
+      differ += sbp::crc_add(static_cast<std::uint16_t>(from), static_cast<std::uint8_t>(byte)) != bit_by_bit;
+    }
+  CHECK(differ == 0);
+}
+
 TEST_CASE("A frame of the line is read whole or thrown away") {
   std::mt19937 random(7);
   sbp::Reader<256> reader;
