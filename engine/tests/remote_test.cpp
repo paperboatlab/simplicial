@@ -798,8 +798,11 @@ TEST_CASE("a remote startup reads events off the lease and releases it normally"
     CHECK(reaches_stage(station_port, "runtime:python"));
     CHECK(emit({{"event", "runtime.pulling"}, {"runtime", "python@3.12"}}));
     CHECK(reaches_stage(station_port, "runtime:python@3.12"));
+    // a container that runs isn't a runtime that answers: the window goes on naming it, also with no news before this
+    CHECK(emit({{"event", "engine.starting"}, {"engine", "podman"}}));
+    CHECK(reaches_stage(station_port, "podman"));
     CHECK(emit({{"event", "runtime.started"}, {"runtime", "python@3.12"}}));
-    CHECK(reaches_stage(station_port, "connecting"));
+    CHECK(reaches_stage(station_port, "runtime:python@3.12"));
     CHECK(stage(other_port) == "waiting");
   }
 
