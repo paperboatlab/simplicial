@@ -23,6 +23,7 @@ import type { ClientMsg, ParamValue, Variables } from "../protocol.ts";
 import type { BoardLayout, Monitor } from "./boardLayout.ts";
 import { sourcesOf } from "./boardWiring.ts";
 import { fallbackView, missingPart } from "./fallback.ts";
+import type { BoardPicture } from "./boardPicture.ts";
 import { instrumentFor, vectorText, type InstrumentProps, type InstrumentRenderer, type TapPort } from "./host.ts";
 import { reloadParts, usePartsVersion } from "./toolkits.ts";
 
@@ -121,6 +122,8 @@ export type BoardProps = {
   onToolkits?: (toolkit: string) => void;
   /** Save results… from an instrument's Export (a Scope's): its monitor and the time it shows. */
   saveResults?: { why: string; run: (monitor: string, range: [number, number] | null) => void };
+  /** The board the flow runs on, for a package's picture of it. */
+  picture?: BoardPicture;
 };
 
 export function Board({
@@ -138,6 +141,7 @@ export function Board({
   onTap,
   onToolkits,
   saveResults,
+  picture,
 }: BoardProps) {
   // the toolkits' parts placed since the page loaded: a station's hello (its module built) or a toolkit installed says
   // the toolkits again, and the parts are loaded then; the Board draws again with each that registers (QA B1)
@@ -223,6 +227,8 @@ export function Board({
               taps={taps}
               onTap={(id) => onTap(p.block, id)}
               saveResults={saveResults && { why: saveResults.why, run: (range) => saveResults.run(p.block, range) }}
+              board={picture}
+              onBlock={onBlock}
             />
             {missing && <MissingPart {...missing} onToolkits={onToolkits} />}
           </>

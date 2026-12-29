@@ -146,7 +146,7 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   }
   only(doc,
        {"name", "short", "usb", "flash", "ram", "mhz", "signals", "tools", "step", "pins", "library", "commands",
-        "optimize", "notice"},
+        "optimize", "notice", "send_progress"},
        "");
   t.name = text_of(doc, "name", "");
   t.short_name = text_of(doc, "short", "");
@@ -156,7 +156,7 @@ Target read_target(std::string_view toml_text, const std::string& package, const
     const auto hex = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); };
     if (id.size() != 9 || id[4] != ':' || !std::ranges::all_of(id.substr(0, 4), hex) ||
         !std::ranges::all_of(id.substr(5), hex))
-      refuse("usb \"" + id + "\" must be a vendor and a product number, as \"2341:0043\"");
+      refuse("usb \"" + id + "\" must be a vendor and a product number, as \"1209:0001\"");
     t.usb.push_back(std::move(id));
   }
   t.flash = count_of(doc, "flash");
@@ -164,6 +164,14 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   t.signals = count_of(doc, "signals");
   if (doc.contains("mhz")) t.mhz = above_0(doc, "mhz", "");
   if (doc.contains("notice")) t.notice = text_of(doc, "notice", "");
+  if (doc.contains("send_progress")) {
+    const auto& progress = table_of(doc, "send_progress");
+    only(progress, {"bars", "mark", "full"}, "send_progress.");
+    t.send_progress = {.bars = texts_of(progress, "bars", "send_progress."),
+                       .mark = text_of(progress, "mark", "send_progress."),
+                       .full = count_of(progress, "full")};
+    if (t.send_progress.bars.empty()) refuse("send_progress.bars must name each bar's beginning");
+  }
   t.tools = texts_of(doc, "tools", "");
   if (t.tools.empty() || !std::ranges::all_of(t.tools, plain)) refuse("tools must name the package's tool parts");
 
@@ -178,7 +186,8 @@ Target read_target(std::string_view toml_text, const std::string& package, const
   if (doc.contains("pins")) t.pins = pins_of(table_of(doc, "pins"));
 
   const auto& library = table_of(doc, "library");
-  only(library, {"folder", "main"}, "library.");
+  only(library, {"folder", "main", "reserved"}, "library.");
+  t.library.reserved = texts_of(library, "reserved", "library.");
   t.library.folder = text_of(library, "folder", "library.");
   if (!inside(t.library.folder)) refuse("library.folder must be a folder inside the package");
   if (library.contains("main")) {

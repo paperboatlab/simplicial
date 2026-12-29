@@ -1,0 +1,4 @@
+#pragma once
+
+// A mark of the toolkit's headers as this SDK was configured (toolkit/CMakeLists.txt), for PAPERBOAT_PLUGIN_ABI.
+#define PAPERBOAT_SDK_HEADERS "@PAPERBOAT_SDK_HEADERS@"

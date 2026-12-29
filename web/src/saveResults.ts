@@ -151,10 +151,16 @@ export function rangeText(range: readonly [number, number]): string {
 }
 
 /** What the file carries beside the samples, in a line: "the flow as it ran, RK45 · dt 0.01 s settings, Simplicial
- *  0.6.0, the run's time". The flow goes in as the run was given it (a flow in the page has no file to hash), so no
- *  hash is claimed. */
-export function carriesText(fidelity: string, version: string): string {
-  return ["the flow as it ran", fidelity && `${fidelity} settings`, `Simplicial ${version}`, "the run's time"]
+ *  0.6.0, the run's time", and the board a run on one was computed by. The flow goes in as the run was given it (a flow
+ *  in the page has no file to hash), so no hash is claimed. */
+export function carriesText(fidelity: string, version: string, board?: string): string {
+  return [
+    "the flow as it ran",
+    fidelity && `${fidelity} settings`,
+    board && `run on the ${board}`,
+    `Simplicial ${version}`,
+    "the run's time",
+  ]
     .filter(Boolean)
     .join(", ");
 }

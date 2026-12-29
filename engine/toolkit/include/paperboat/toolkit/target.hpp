@@ -3,14 +3,14 @@
 // A board a flow can run on: a package's targets/<name>.toml, named "<package>/<name>" by a flow's run.on. Another board
 // is another file. The engine reads it and tells the page of it (catalog.targets).
 //
-//   name = "Arduino Uno R3"
-//   short = "Uno R3"
-//   usb = ["2341:0043"]           # a board with one of these numbers is this target, so it is found without asking
+//   name = "Rover Mk2"
+//   short = "Mk2"
+//   usb = ["1209:0001"]           # a board with one of these numbers is this target, so it is found without asking
 //   flash = 32256                 # bytes a program may take
 //   ram = 2048                    # bytes of memory
 //   mhz = 16                      # optional: its clock rate, which the page says
 //   signals = 28                  # signals a running program can send to the computer
-//   tools = ["avr-gcc"]           # the package's parts of kind "tool", each in <Paperboat's folder>/tools/<name>/
+//   tools = ["rover-gcc"]         # the package's parts of kind "tool", each in <Paperboat's folder>/tools/<name>/
 //
 //   [step]                        # seconds: the clock step a program may have, a whole number of `unit`
 //   min = 0.001
@@ -33,6 +33,12 @@
 //   [library]                     # the board's C++, which the written program calls (simplicial.h)
 //   folder = "lib"                # its headers and sources, inside the package
 //   main = "simplicial_main.cpp"  # optional: a source only this build needs, not a kept sketch
+//   reserved = ["millis"]         # optional: names the library and what it includes define, which no block is given
+//
+//   [send_progress]               # optional: how far a send is, read from the bars the sender draws as it goes
+//   bars = ["Writing |"]          # what each bar's line begins with, in the order they are drawn
+//   mark = "#"
+//   full = 50                     # the marks of a full bar
 //
 //   [commands]                    # how a program is built and sent, each a program of one of the tools and its
 //   compile = [...]               # arguments: {source} {object} {library}
@@ -42,7 +48,7 @@
 //   size = [...]                  # {elf}: it prints GNU size's "text data bss" table
 //   send = [...]                  # {image} {port}
 //
-// "{avr-gcc}" in a command is that tool's folder. "{objects}" stands alone and becomes one argument for each file.
+// "{rover-gcc}" in a command is that tool's folder. "{objects}" stands alone and becomes one argument for each file.
 
 #include <cstddef>
 #include <filesystem>
@@ -57,9 +63,9 @@ namespace paperboat::toolkit {
 
 struct Target {
   std::string id;          // "<package>/<name>"
-  std::string name;        // "Arduino Uno R3"
-  std::string short_name;  // "Uno R3"
-  std::vector<std::string> usb;  // "2341:0043", in small letters
+  std::string name;        // "Rover Mk2"
+  std::string short_name;  // "Mk2"
+  std::vector<std::string> usb;  // "1209:0001", in small letters
   std::size_t flash = 0, ram = 0, signals = 0;
   double mhz = 0;  // its clock rate; 0: the file says none
   struct Step {
@@ -76,6 +82,7 @@ struct Target {
   std::vector<std::string> tools;
   struct Library {
     std::string folder = {}, main = {};
+    std::vector<std::string> reserved = {};  // names the board's C++ defines, which no block of a program is given
   } library;
   struct Commands {
     std::vector<std::string> compile = {}, archive = {}, link = {}, image = {}, size = {}, send = {};
@@ -84,6 +91,12 @@ struct Target {
   struct Optimize {
     std::string small = {}, fast = {};
   } optimize;
+  // How far a send is, read from the bars the sender draws; no bars: the file says nothing of it.
+  struct SendProgress {
+    std::vector<std::string> bars = {};
+    std::string mark = {};
+    std::size_t full = 0;
+  } send_progress;
   std::string notice;         // the line a written program says in its head; empty: the file says none
   std::filesystem::path dir;  // the package's folder
 };

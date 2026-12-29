@@ -9,6 +9,7 @@
 
 #include "continuous/matrix.hpp"
 #include "discrete/rate.hpp"
+#include "paperboat/toolkit/code.hpp"
 
 namespace paperboat::toolkit::discrete {
 namespace {
@@ -45,6 +46,17 @@ void add_rate_transition(Registry& registry) {
       },
       "Between rates: takes its input at its own hits and holds it, or (delay) gives the one from its previous hit. "
       "initial is what it gives before its first: with hold only when sample_offset is above 0.");
+  // hold is a Zero-order hold's line in the program, delay a Unit delay's
+  t.code = [](Code& c) {
+    if (c.choice("mode") == 0) {
+      c.out("y", c.in("u"));
+      return;
+    }
+    const std::string kept = c.object("float", literal(get_or(c.params(), "initial")));
+    c.out("y", kept);
+    const std::string when = c.sampling();
+    c.after((when.empty() ? "" : "if (" + when + ") ") + kept + " = " + c.in("u") + ";");
+  };
   t.def.elementwise = true;
   t.def.view = {
       .compact = true,

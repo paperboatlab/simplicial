@@ -86,12 +86,14 @@ struct Source {
 };
 const std::vector<Source>& sources() {
   static const std::vector<Source> all = {
-      {"saturation", [](double level) { return json{node("cross", "saturation", {{"min", -1}, {"max", level}})}; },
-       json{wire("ramp.y", "cross.u")}},
-      {"relay", [](double level) { return json{node("cross", "relay", {{"on_at", level}, {"off_at", -1}})}; },
-       json{wire("ramp.y", "cross.u")}},
-      {"signal_switch", [](double level) { return json{node("cross", "signal_switch", {{"threshold", level}})}; },
-       json{wire("ramp.y", "cross.u2")}},
+      {"saturation",
+       [](double level) { return json::array({node("cross", "saturation", {{"min", -1}, {"max", level}})}); },
+       json::array({wire("ramp.y", "cross.u")})},
+      {"relay", [](double level) { return json::array({node("cross", "relay", {{"on_at", level}, {"off_at", -1}})}); },
+       json::array({wire("ramp.y", "cross.u")})},
+      {"signal_switch",
+       [](double level) { return json::array({node("cross", "signal_switch", {{"threshold", level}})}); },
+       json::array({wire("ramp.y", "cross.u2")})},
       {"absolute",
        [](double level) {
          return json{node("cross", "absolute"), node("less", "sum"), node("level", "constant", {{"value", -level}})};
@@ -125,7 +127,7 @@ void add_counter(json& nodes, json& edges, const std::string& id, const json& ra
 }  // namespace
 
 TEST_CASE("a sample is taken once when another block's signal comes to a level at that moment") {
-  json nodes = {node("one", "constant", {{"value", 1}})}, edges = json::array();
+  json nodes = json::array({node("one", "constant", {{"value", 1}})}), edges = json::array();
   add_counter(nodes, edges, "tenth", {{"sample_time", 0.1}});
   add_counter(nodes, edges, "late", {{"sample_time", 0.1}, {"sample_offset", 0.03}});
   add_counter(nodes, edges, "slow", {{"sample_time", 0.25}});
@@ -160,7 +162,7 @@ TEST_CASE("a sample is taken once when another block's signal comes to a level a
 }
 
 TEST_CASE("a run without the clock's hits takes the samples of its rates once") {
-  json nodes = {node("one", "constant", {{"value", 1}})}, edges = json::array();
+  json nodes = json::array({node("one", "constant", {{"value", 1}})}), edges = json::array();
   add_counter(nodes, edges, "tenth", {{"sample_time", 0.1}});
   add_counter(nodes, edges, "late", {{"sample_time", 0.2}, {"sample_offset", 0.1}});
   const std::string solver = GENERATE("rk4", "rk45", "cvode");

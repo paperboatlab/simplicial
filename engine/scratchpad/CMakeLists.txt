@@ -21,7 +21,7 @@ if(TARGET paperboat_toolkit_meshop AND NOT PAPERBOAT_SHARED_LIBS)
 endif()
 
 add_executable(paperboat-scratchpad main.cpp)
-target_link_libraries(paperboat-scratchpad PRIVATE paperboat_scratchpad paperboat_warnings)
+target_link_libraries(paperboat-scratchpad PRIVATE paperboat_scratchpad paperboat::board_run paperboat_warnings)
 if(PAPERBOAT_STATIC_RUNTIME AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   target_link_options(paperboat-scratchpad PRIVATE -static-libstdc++ -static-libgcc)
 endif()

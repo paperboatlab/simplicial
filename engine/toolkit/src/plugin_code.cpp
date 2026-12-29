@@ -57,7 +57,9 @@ class Noting final : public Code {
       throw std::invalid_argument(std::string(param) + " is none of its choices");
     return static_cast<std::size_t>(at);
   }
-  void out(std::string_view port, const std::string& expression) override { note({"out", port, expression}); }
+  std::string out(std::string_view port, const std::string& expression) override {
+    return mark('n', note({"out", port, expression}));
+  }
   std::string object(std::string_view type, const std::string& arguments) override {
     return mark('n', note({"object", type, arguments}));
   }
@@ -158,7 +160,7 @@ void write_code(const json& notes, Code& block) {
     if (what == "value") gave = block.value(name(note, 1));
     else if (what == "value_out") block.value_out(name(note, 1), name(note, 2));
     else if (what == "variable_out") block.variable_out(name(note, 1), name(note, 2));
-    else if (what == "out") block.out(name(note, 1), text(note, 2));
+    else if (what == "out") gave = block.out(name(note, 1), text(note, 2));
     else if (what == "object") gave = block.object(name(note, 1), text(note, 2));
     else if (what == "after") block.after(text(note, 1));
     else if (what == "state_starts") {
