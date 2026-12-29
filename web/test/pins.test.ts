@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromGraph } from "../src/flow/flowGraph.ts";
-import { freePins, heldPins, pinNote, pinOptions } from "../src/flow/pins.ts";
+import type { FlowNode } from "../src/flow/flowModel.ts";
+import { freePins, groupPins, heldPins, pinNote, pinOptions, settingKey } from "../src/flow/pins.ts";
 import type { BlockDef, ParamDef, TargetDef } from "../src/protocol.ts";
 import { pinBoardOf } from "../src/target.ts";
 
@@ -88,6 +89,27 @@ test("a pin says who has it, why it can't be had, or nothing", () => {
   });
   // without a board only the flow's own blocks are known
   assert.deepEqual(pinNote("4", at, held, types), {});
+});
+
+test("a pin set in a subsystem's settings is held by that setting, through one subsystem in another", () => {
+  const [block] = flow([{ id: "p", type: "pwm" }]);
+  const group = (id: string, name: string, value: unknown, parentId?: string) =>
+    ({
+      id,
+      type: "frame",
+      parentId,
+      data: { mask: [{ name, type: "text", value: "9" }], values: { [name]: value } },
+    }) as unknown as FlowNode;
+  const nodes = [
+    group("outer", "drive", "3"),
+    group("inner", "pin", { var: "drive" }, "outer"),
+    { ...block, parentId: "inner", data: { ...block.data, params: { pin: { var: "pin" } } } } as FlowNode,
+  ];
+  assert.deepEqual(
+    heldPins(nodes).map((h) => [h.block, h.setting, h.pin]),
+    [["outer", "drive", "3"]],
+  );
+  assert.deepEqual(groupPins(nodes), { [settingKey("inner", "pin")]: "pwm", [settingKey("outer", "drive")]: "pwm" });
 });
 
 test("a new block takes a free pin of the board: its own default where it can", () => {

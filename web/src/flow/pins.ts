@@ -1,10 +1,12 @@
 // The pins of a board as blocks' settings name them (a setting's `pins`): what a setting's list offers, who has a pin,
 // why one can't be had, and a free one for a new block. Which pins a board has and which are taken comes from its target
 // file, and from nowhere else. Pure; web/test/pins.test.ts.
+import { isRef } from "@paperboatlab/ui/canvas";
 import type { BlockDef, ParamDef, ParamValue, TargetDef } from "../protocol.ts";
 import { type FlowNode, isBlock } from "./flowModel.ts";
+import { isFrame } from "./groups.ts";
 
-type PinList = NonNullable<Extract<ParamDef, { pins?: unknown }>["pins"]>;
+export type PinList = NonNullable<Extract<ParamDef, { pins?: unknown }>["pins"]>;
 /** A setting that names a pin: a text, and which of a board's lists holds it. */
 export type PinParam = ParamDef & { pins: PinList; default: string };
 export const isPinParam = (p: ParamDef): p is PinParam => "pins" in p && !!p.pins;
@@ -20,17 +22,60 @@ const pinParams = (def: BlockDef, params: Record<string, ParamValue>) =>
     .filter(isPinParam)
     .filter((p) => !p.if || !!(params[p.if] ?? def.params.find((q) => q.id === p.if)?.default));
 
-/** The pins the flow's blocks are on, but those of blocks commented out: they aren't in a program. */
+/**
+ * The subsystem settings a name stands for where `node` uses it, from the nearest one outwards (a subsystem's value may
+ * be a name of the one around it), and the pin the last of them holds. None: the name is the flow's or a station's.
+ */
+function settingsOf(node: FlowNode, name: string, byId: ReadonlyMap<string, FlowNode>) {
+  const settings: { group: string; name: string }[] = [];
+  let pin: string | undefined;
+  for (let at = byId.get(node.parentId ?? ""), deep = 0; at && deep < 64; at = byId.get(at.parentId ?? ""), deep++) {
+    if (!isFrame(at)) continue;
+    const own = at.data.mask?.find((m) => m.name === name);
+    if (!own) continue;
+    settings.push({ group: at.id, name });
+    const value = at.data.values?.[name] ?? own.value;
+    if (!isRef(value) || !("var" in value)) {
+      pin = typeof value === "string" ? value : undefined;
+      break;
+    }
+    name = value.var;
+  }
+  return { settings, pin };
+}
+
+/** The pins the flow's blocks are on, but those of blocks commented out: they aren't in a program. A pin that is set in
+ *  a subsystem's settings is held by that setting, so its list there tells it apart from the others. */
 export function heldPins(nodes: FlowNode[]): Held[] {
-  return nodes.filter(isBlock).flatMap(({ id, data }) =>
-    data.commented && data.commentMode !== "through"
-      ? []
-      : pinParams(data.def, data.params).flatMap((p) => {
-          const set = data.params[p.id];
-          const pin = typeof set === "string" ? set : p.default;
-          return pin ? [{ pin, block: id, setting: p.id, label: data.def.label }] : [];
-        }),
-  );
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  return nodes.filter(isBlock).flatMap((node) => {
+    const { id, data } = node;
+    if (data.commented && data.commentMode !== "through") return [];
+    return pinParams(data.def, data.params).flatMap((p) => {
+      const set = data.params[p.id];
+      const from = isRef(set) && "var" in set ? settingsOf(node, set.var, byId) : undefined;
+      const at = from?.settings.at(-1);
+      const pin = typeof set === "string" ? set : (from?.pin ?? p.default);
+      return pin ? [{ pin, block: at?.group ?? id, setting: at?.name ?? p.id, label: data.def.label }] : [];
+    });
+  });
+}
+
+/** How `groupPins` names a subsystem's setting. */
+export const settingKey = (group: string, name: string) => `${group}\n${name}`;
+
+/** The board's list of pins that each subsystem setting takes, by `settingKey`: that of a pin setting inside that reads
+ *  it. A setting none reads isn't there. */
+export function groupPins(nodes: FlowNode[]): Record<string, PinList> {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const lists: Record<string, PinList> = {};
+  for (const node of nodes.filter(isBlock))
+    for (const p of pinParams(node.data.def, node.data.params)) {
+      const set = node.data.params[p.id];
+      if (isRef(set) && "var" in set)
+        for (const s of settingsOf(node, set.var, byId).settings) lists[settingKey(s.group, s.name)] = p.pins;
+    }
+  return lists;
 }
 
 /**

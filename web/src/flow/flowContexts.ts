@@ -4,7 +4,7 @@
 import { createContext } from "react";
 import type { Connectors, TargetDef, Variables } from "../protocol.ts";
 import type { GroupData } from "./groups.ts";
-import type { Held } from "./pins.ts";
+import type { Held, PinList } from "./pins.ts";
 import type { FlowPlace } from "./seriesFile.ts";
 import type { VarHint } from "@paperboatlab/ui/canvas";
 
@@ -33,10 +33,17 @@ export const Latest = createContext<(block: string) => unknown>(() => undefined)
 /** Where the open flow is saved: From series reads its file from there. null for one not saved in a hub or folder. */
 export const SavedAt = createContext<FlowPlace | null>(null);
 
-/** What the pin settings of blocks list (pins.ts): the board the flow runs on, the pins its blocks hold and their types. */
-export const Pins = createContext<{ board?: TargetDef; held: readonly Held[]; types: ReadonlySet<string> }>({
+/** What the pin settings list (pins.ts): the board the flow runs on, the pins its blocks hold, their types, and which of
+ *  a subsystem's settings are pins (`groupPins`). */
+export const Pins = createContext<{
+  board?: TargetDef;
+  held: readonly Held[];
+  types: ReadonlySet<string>;
+  groups: Readonly<Record<string, PinList>>;
+}>({
   held: [],
   types: new Set(),
+  groups: {},
 });
 
 /** Why the flow can't be edited now (a run is in progress); "" while it can. */
