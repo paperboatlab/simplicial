@@ -85,6 +85,28 @@ test("the picture is the board's drawing, with each block's name at its pin", {
   assert.deepEqual(errors, []);
 });
 
+test("a board with much memory says it in megabytes, and no bar's name touches its number", {
+  skip: missing,
+  timeout: 120_000,
+}, async (t) => {
+  const { board, tile } = await opened(t, seed.run, { ...drawn, flash: 4096 * 1024 });
+  board.now({ plugged: true, size: { flash: 14950, ram: 410 }, step_us: 900 });
+  await tile.getByText("15 KB of 4 MB").waitFor();
+  // how far each number begins after its bar's name ends
+  const gaps = await tile.locator(".board-full div").evaluateAll((rows) =>
+    rows.map((row) => {
+      const words = document.createRange();
+      words.selectNodeContents(row.querySelector("dt") as Element);
+      const number = row.querySelector("dd span:last-child") as Element;
+      return number.getBoundingClientRect().left - words.getBoundingClientRect().right;
+    }),
+  );
+  assert.ok(
+    gaps.every((gap) => gap > 0),
+    `gaps ${gaps.join(", ")}`,
+  );
+});
+
 test("a board whose file draws none shows the bars, and without a board the block says where one is set", {
   skip: missing,
   timeout: 120_000,

@@ -16,7 +16,7 @@ import { FlowEditor } from "./FlowEditor.tsx";
 import { BoardLive, Latest, OnBlocks, Pins, RunStates, Tune, Vars } from "./flowContexts.ts";
 import { canArrangeFlow } from "./flowLayout.ts";
 import { isBlock } from "./flowModel.ts";
-import { type Held, heldPins } from "./pins.ts";
+import { groupPins, type Held, heldPins, type PinList } from "./pins.ts";
 import { isPortType } from "./portBlocks.ts";
 import { SampleTimes } from "./SampleTimes.tsx";
 
@@ -74,10 +74,14 @@ export function FlowPanel({
   const blockCount = nodes.filter((n) => isBlock(n) && !isPortType(n.data.def.type)).length;
   // the pins the blocks hold, told to their cards only when one changes
   const { pinBoard } = editor;
-  const onPins = JSON.stringify([heldPins(nodes), [...new Set(nodes.filter(isBlock).map((n) => n.data.def.type))]]);
+  const onPins = JSON.stringify([
+    heldPins(nodes),
+    [...new Set(nodes.filter(isBlock).map((n) => n.data.def.type))],
+    groupPins(nodes),
+  ]);
   const pins = useMemo(() => {
-    const [held, types] = JSON.parse(onPins) as [Held[], string[]];
-    return { board: pinBoard, held, types: new Set(types) };
+    const [held, types, groups] = JSON.parse(onPins) as [Held[], string[], Record<string, PinList>];
+    return { board: pinBoard, held, types: new Set(types), groups };
   }, [pinBoard, onPins]);
   return (
     <div className="pg pg-flow" inert={inert}>
