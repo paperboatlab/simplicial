@@ -344,7 +344,9 @@ A flow can run on a board instead of on this computer: a station writes it as a 
 package declares each board it knows in `targets/<name>.toml`, with the commands of the package's own tools that build
 and send a program; `catalog.targets` lists those this computer has. A file's `[optimize]` table may name what
 `{optimize}` stands for in its compile and link commands, `small` and `fast`: a station builds small. Its `notice` is
-one line that a written program says in its head. A flow says where it runs in its run settings: `on` (a target's id;
+one line that a written program says in its head. Its `[picture]` draws the board for the page: shapes in the page's
+own colours and where each pin is (`TargetDef.picture`), which the Board picture block puts on the Board with the
+flow's blocks at their pins. A flow says where it runs in its run settings: `on` (a target's id;
 absent: this computer), `port` (absent: the board that is found by itself), `late` (`count` or `stop`) and `keep`. A
 port that counts only in a simulation says `"stand_in": true`, and a block with one is a block for hardware. Such an
 input takes what stands in for the pin on this computer: on a board it takes nothing, and blocks that only feed it are

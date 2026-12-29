@@ -11,7 +11,7 @@ A board's package is a toolkit without blocks. Write its parts in this order:
 | Part | What it says |
 | --- | --- |
 | `toolkit.toml` | The `name` and `version` of the toolkit |
-| `targets/<name>.toml` | The board: its pins, its memory, and how a program is built and sent |
+| `targets/<name>.toml` | The board: its pins, its picture, its memory, and how a program is built and sent |
 | `lib/` | The C++ that a written program calls |
 | `paperboat-package.toml` | For Paperboat: the toolkit and the tools, so that people can install them |
 
@@ -47,6 +47,38 @@ A pin block offers the pins of one list, and a program gets a pin's name only if
 A `[[pins.taken]]` table takes pins away and says why. With `of`, only that list loses them. With `by`, only a flow that has a block of that type does.
 
 The other entries of the file give the board's name, its USB numbers, its memory, the clock steps it can do and the commands that build and send a program. [target.hpp](https://github.com/paperboatlab/simplicial/blob/main/engine/toolkit/include/paperboat/toolkit/target.hpp) lists them all. `notice` is a line that every written program carries in its head, for example about a trademark.
+
+## The board's picture
+
+The **Board picture** block draws the board on the Board, with each block's name at its pin. The drawing comes from the board's file too, so it needs no code. A file without `[picture]` shows only how full the board is.
+
+This is a part of the Rover's:
+
+```toml
+[picture]
+size = [300, 200]    # the drawing's width and height
+light = [40, 170]    # optional: the board's own light, lit while the board is plugged in
+shapes = [           # drawn in this order
+  { rect = [262, 68, 58, 44], round = 3, look = "metal" },  # x, y, width, height
+  { text = "Rover Mk2", at = [150, 70], look = "name", align = "middle" },
+]
+pins = [             # the middle of each pin's pad
+  { pin = "D1", at = [40, 8] },
+  { pin = "IN1", at = [8, 60] },
+]
+```
+
+All numbers are in one unit of your own, with x to the right and y down from the board's top left corner. Five units to a millimetre keep the words readable.
+
+| Entry of `shapes` | Fields | `look` |
+| --- | --- | --- |
+| A rectangle | `rect`, and `round` for its corners | `board`, `metal`, `dark`, `chip` or `header` |
+| A path | `path`, with the commands and numbers of an SVG path | The same as a rectangle's |
+| A text | `text`, `at`, and `align` as `middle` or `end` | `name`, `part` or `small` |
+
+The colours are the page's own, in the light theme and in the dark one.
+
+`pins` needs a place for every pin of every list under `[pins]`. It may name more, such as `GND` or `5V`, and a name may stand in several places. Where the board prints something else at a pad than the pin's name, give it as `text`, as in `{ pin = "D2", text = "2", at = [40, 14] }`. A block's name is written beside the edge that its pin is nearest to, so keep the pins near an edge.
 
 ## The library
 

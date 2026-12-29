@@ -35,6 +35,19 @@
 //   main = "simplicial_main.cpp"  # optional: a source only this build needs, not a kept sketch
 //   reserved = ["millis"]         # optional: names the library and what it includes define, which no block is given
 //
+//   [picture]                     # optional: the board as the page draws it, in the page's own colours. Five units
+//   size = [343, 266.5]           # to a millimetre keep its words readable; x to the right and y down, from the
+//   light = [305, 87.5]           # board's top left corner. light (optional): lit while the board is plugged in
+//   shapes = [                    # drawn in this order
+//     { path = "M0 0H343V266.5H0Z", look = "board" },          # path commands and numbers only
+//     { rect = [-30, 47.5, 74, 60], round = 3, look = "metal" },  # x, y, width, height
+//     { text = "Mk2", at = [170, 122.5], look = "name" },      # starts at `at`; align = "middle" or "end"
+//   ]                             # a path or a rect looks board, metal, dark, chip or header; a text name, part
+//   pins = [                      # or small. pins: the middle of each pin's pad, every pin of the lists and whatever
+//     { pin = "D2", at = [315, 7.5] },  # else the board prints (GND, 5V). Names go beside the edge a pin is nearest
+//     { pin = "D3", text = "3", at = [302, 7.5] },  # text: what the board prints there, where it isn't the name
+//   ]
+//
 //   [send_progress]               # optional: how far a send is, read from the bars the sender draws as it goes
 //   bars = ["Writing |"]          # what each bar's line begins with, in the order they are drawn
 //   mark = "#"
@@ -50,8 +63,10 @@
 //
 // "{rover-gcc}" in a command is that tool's folder. "{objects}" stands alone and becomes one argument for each file.
 
+#include <array>
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -105,6 +120,26 @@ struct Target {
     std::string mark = {};
     std::size_t full = 0;
   } send_progress;
+  // The board as a page draws it, [picture]; none: the file has no picture.
+  struct Picture {
+    struct Shape {
+      std::string path = {}, text = {};  // a path or a text; else it is the rectangle
+      std::array<double, 4> rect = {};   // x, y, width, height
+      std::array<double, 2> at = {};     // where a text is
+      double round = 0;                  // a rectangle's corners
+      std::string look = {}, align = {};
+    };
+    struct Pin {
+      std::string pin;
+      std::array<double, 2> at = {};
+      std::string text = {};  // what the board prints at the pad, where that isn't the pin's name
+    };
+    std::array<double, 2> size = {};
+    std::optional<std::array<double, 2>> light;
+    std::vector<Shape> shapes;
+    std::vector<Pin> pins;
+  };
+  std::optional<Picture> picture;
   std::string notice;         // the line a written program says in its head; empty: the file says none
   std::filesystem::path dir;  // the package's folder
 };

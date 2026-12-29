@@ -26,8 +26,14 @@ test("the pins the flow uses, and nothing measured before the first build", () =
     target: BOARD,
     plugged: false,
     pins: [{ pin: "9", block: "p", setting: "pin", label: "PWM output" }],
+    picked: [],
     dt: 0.01,
   });
+});
+
+test("the blocks selected on the Flow are told", () => {
+  const selected = nodes.map((n) => ({ ...n, selected: true }));
+  assert.deepEqual(boardPicture(BOARD, null, selected, 0.01)?.picked, ["p"]);
 });
 
 test("the last build's size and the step's time, from the board chosen", () => {

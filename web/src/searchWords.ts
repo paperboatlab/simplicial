@@ -256,6 +256,7 @@ export const BLOCK_WORDS: Readonly<Record<string, readonly string[]>> = {
   encoder: ["quadrature", "shaft angle", "wheel speed", "rotary"],
   servo: ["servomotor", "rc servo", "set angle", "actuator"],
   distance: ["ultrasonic", "sonar", "range sensor", "hc-sr04"],
+  board: ["pinout", "wiring", "connections", "which pin", "flash and ram"],
   // signal
   clock: ["time", "seconds", "run time", "t"],
   ease: ["smooth", "s curve", "transition", "animation"],

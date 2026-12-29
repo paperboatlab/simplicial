@@ -208,6 +208,7 @@ Read the sensors on a board's pins and drive what is wired to them. See [[refere
 | Block | What it does |
 | --- | --- |
 | [[reference/blocks/pins/analog_in\|Analog input]] | Read a voltage on a pin of the board. |
+| [[reference/blocks/pins/board\|Board picture]] | Show the flow's board on the Board, with the pins its blocks are on. |
 | [[reference/blocks/pins/digital_in\|Digital input]] | Read a button or a switch. |
 | [[reference/blocks/pins/digital_out\|Digital output]] | Switch a light or a relay. |
 | [[reference/blocks/pins/distance\|Distance sensor]] | Measure a distance with an ultrasonic sensor. |
