@@ -58,7 +58,7 @@ import {
 import { checkSaveBindings, renameDefinitions, renameBindings } from "./flow/variableBindings.ts";
 import { canonical } from "./flow/liveGraph.ts";
 import { useLiveFlow } from "./flow/liveFlow.ts";
-import { keepPlace } from "./keptPlace.ts";
+import { keepPlace, lockTakes } from "./keptPlace.ts";
 import { engineListen, forGuest, listListen, makeMachine } from "./engineNotices.ts";
 import { useScreenshot } from "@paperboatlab/ui/annotate";
 import {
@@ -871,8 +871,13 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       // (a Save goes over that file and no other)
       read.current = carry.base;
       setOriginal(carry.base);
-    } else if (autoJoin && !away && !liveFlow && !editReason && localProject.canJoin()) sharing.join();
-    else if (held && !liveFlow?.lock) {
+    } else if (autoJoin && !away && !liveFlow && !editReason && localProject.canJoin()) {
+      // The join locks the canvas until it has the flow. In the host's window a value being typed keeps its place, as
+      // when the window changes servers (carryOn): its keys wait, and go into the field once the flow is joined.
+      if (!GUEST && !held && lockTakes(document.activeElement))
+        theirPlace.current = { kept: keepPlace(nodes, edges), opened: state.opened };
+      sharing.join();
+    } else if (held && (!liveFlow?.lock || liveFlow.failed)) {
       theirPlace.current = undefined;
       held.kept.back();
     }
