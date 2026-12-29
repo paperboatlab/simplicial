@@ -426,11 +426,11 @@ TEST_CASE("The Board's controls and a flow's keys work it while it runs on a boa
       if (i == index) out.push_back(v);
     return out;
   };
-  // and what the page was told it has
+  // and what the page was told it has, with each of the board's signals: each value once, as it changed
   const auto shown = [&](const std::string& node) {
     std::vector<double> out;
     for (const json& m : rig.all("signal"))
-      if (m["node"] == node) out.push_back(m["v"]);
+      if (m["node"] == node && (out.empty() || out.back() != m["v"].get<double>())) out.push_back(m["v"]);
     return out;
   };
   const auto sets = [&] {
@@ -440,6 +440,7 @@ TEST_CASE("The Board's controls and a flow's keys work it while it runs on a boa
   using Values = std::vector<float>;
   REQUIRE(rig.until([&] { return sets() == 1; }));
   CHECK(given("speed") == Values{7.5f});  // held to the slider's step
+  // the change came while the program was built: the first frame has where the flow starts, a later one what it was
   CHECK(rig.until([&] { return shown("speed") == std::vector<double>{2.0, 7.5}; }));
   CHECK(shown("gear") == std::vector<double>{0.0});
 
