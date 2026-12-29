@@ -631,6 +631,8 @@ TEST_CASE("a session keeps the results of a run that its boards only say, with t
     bool busy() const override { return false; }
     std::string run() const override { return {}; }
     bool set(const std::string&, const std::string&, double) override { return false; }
+    void key(const std::string&, bool) override {}
+    void control(const std::string&, double) override {}
     void variables(const json&) override {}
   };
   core::set_boards([](core::BoardsHost host) { return std::make_unique<Saying>(std::move(host)); });
