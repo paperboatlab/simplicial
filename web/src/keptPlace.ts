@@ -13,7 +13,9 @@ export const lockTakes = (at: Element | null) =>
 
 /** Call where what is being typed is to be taken (its field is left): the keys pressed from now on are kept for it. */
 export function keepPlace(nodes: FlowNode[], edges: Wire[]) {
-  const at = document.activeElement as HTMLInputElement | null;
+  const on = document.activeElement as HTMLInputElement | null;
+  // (a note and the name of an In or Out close when left, so they are not: they keep the cursor, nothing held for them)
+  const at = on?.matches(".flow-note textarea, .port-pill-name") ? null : on;
   // (a text field: a button or a checkbox has no cursor)
   const field = typeof at?.selectionStart === "number" ? at : undefined;
   const cursor = field && ([field.selectionStart!, field.selectionEnd!] as const);

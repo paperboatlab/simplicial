@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { type TestContext, test } from "node:test";
 import { chromium, type Locator, type Page } from "playwright-core";
-import type { StationFlow } from "../src/protocol.ts";
+import type { GraphNode, StationFlow } from "../src/protocol.ts";
 import {
   BUILD,
   ENGINE,
@@ -750,6 +750,83 @@ test("a share that ends while a block is dragged leaves it where it is put down"
     return Math.abs(at[0] - put[0]!) <= 1 && Math.abs(at[1] - put[1]!) <= 1;
   });
   assert.equal(w.values().b, 102);
+});
+
+/** Saves until `done`: a Save pressed while the window is still going on from the share isn't taken. */
+const saveUntil = (host: Page, what: string, done: () => boolean) =>
+  waitFor(what, async () => {
+    await host.keyboard.press(shortcut("s"));
+    return done();
+  });
+/** A host window live at a share of the seeded flow with `more` in it, and the share's end, which the window has seen
+ *  only as far as the lock: it reads the file once `release()` is called. */
+async function endingUnder(t: TestContext, more: Partial<StationFlow["flow"]>) {
+  const w = await lab(t);
+  fs.writeFileSync(path.join(w.root, "flow.psf"), JSON.stringify({ ...seed, flow: { ...seed.flow, ...more } }));
+  const end = await w.share();
+  const host = await w.host();
+  await live(host, 1);
+  return {
+    w,
+    host,
+    async end() {
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      let asked = false;
+      await host.route("**/__paperboat/hub/file?*", async (route) => {
+        asked = true;
+        await held;
+        await route.continue();
+      });
+      await end("SIGTERM");
+      await waitFor("the window reading the file", () => asked);
+      return release;
+    },
+  };
+}
+
+// (a note and a port's name close when the cursor leaves them, and nothing opens them again)
+test("a share that ends while the host writes a note leaves it open", { skip, timeout: 120_000 }, async (t) => {
+  const note: GraphNode = { id: "n", type: "comment", params: { text: "Old" }, pos: [320, 240] };
+  const { w, host, end } = await endingUnder(t, { nodes: [...seed.flow.nodes, note] });
+  await node(host, "n").dblclick();
+  const field = host.getByRole("textbox", { name: "Text of the note" });
+  await host.keyboard.type("New");
+  const release = await end();
+  release();
+  await waitFor("the field to take keys again", () => field.evaluate((f) => f.matches(":read-write")));
+  await host.keyboard.type(" words");
+  assert.equal(await field.inputValue(), "New words");
+  await saveUntil(
+    host,
+    "the note in the file",
+    () => w.disk().flow.nodes.find((n) => n.id === "n")?.params?.text === "New words",
+  );
+});
+
+test("a share that ends while the host types a port's name loses none of it", {
+  skip,
+  timeout: 120_000,
+}, async (t) => {
+  const port: GraphNode = { id: "i", type: "inport", params: { name: "Old" }, pos: [640, 0] };
+  const { w, host, end } = await endingUnder(t, {
+    nodes: [...seed.flow.nodes, port],
+    groups: [{ id: "s", kind: "subsystem", label: "Sub", nodes: ["i"] }],
+  });
+  await node(host, "s").locator(".block-name").first().dblclick();
+  await node(host, "i").locator(".port-pill").dblclick();
+  const field = host.getByRole("textbox", { name: "Name of In 1" });
+  await host.keyboard.type("ga");
+  const release = await end();
+  await host.keyboard.type("in");
+  release();
+  await host.keyboard.press("Enter");
+  await field.waitFor({ state: "detached" });
+  await saveUntil(
+    host,
+    "the name in the file",
+    () => w.disk().flow.nodes.find((n) => n.id === "i")?.params?.name === "gain",
+  );
 });
 
 test("a share that ends with the open flow in the trash leaves the window on it, with Restore", {
