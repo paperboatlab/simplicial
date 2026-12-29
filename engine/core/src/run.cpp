@@ -299,6 +299,13 @@ bool Run::start(const json& graph_given, const json& station_given, const json& 
   emit_(started);
   try {
     objects_ = make_station(station_json, *spec_.catalog);
+    // A program has the board's pins behind it and a run here the station: the other way round can't be had (yet).
+    if ((settings_.behind == "real") != real_pins_ && has_pin_ports(graph_json, *spec_.catalog, objects_)) {
+      fail("", real_pins_ ? "the model behind the pins can't run on a board yet: choose Real pins"
+                          : "this computer has no real pins: run the flow on a board, or choose Model");
+      finish("failed");
+      return false;
+    }
     if (spec_.state) state_ = spec_.state();
     ctx_.state = state_.get();
     g_ = prepare_graph(graph_json, *spec_.catalog, objects_, !real_pins_);
@@ -2999,6 +3006,10 @@ RunSettings with_overrides(RunSettings base, const json& settings) {
     if (!settings.at("keep").is_boolean()) throw std::invalid_argument("run setting keep must be true or false");
     base.keep = settings.at("keep").get<bool>();
   }
+  if (settings.contains("behind")) {
+    if (settings.at("behind") != "real") throw std::invalid_argument("run setting behind must be \"real\"");
+    base.behind = "real";
+  }
   if (settings.contains("solver")) {
     if (!settings.at("solver").is_string()) throw std::invalid_argument("run setting solver must be a string");
     const std::string s = settings.at("solver").get<std::string>();
@@ -3053,6 +3064,7 @@ json settings_json(const RunSettings& s) {
   if (!s.solver.empty()) {
     j["solver"] = s.solver;
   }
+  if (!s.behind.empty()) j["behind"] = s.behind;
   j["solvers"] = toolkit::solve::names();
   const auto& o = s.solver_options;
   j["solver_options"] = {{"rtol", o.rtol},         {"atol", o.atol},           {"min_step", o.min_step},

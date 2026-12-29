@@ -222,6 +222,9 @@ struct Joined {
   std::vector<std::pair<std::string, std::string>> notes;
 };
 std::optional<Joined> join_pins(const json& graph, const toolkit::Catalog& catalog, const StationObjects& station);
+// Whether the station has ports the join takes for pins, for this flow: only then is there a choice of what is
+// behind them. Never for a flow without a pin block that runs.
+bool has_pin_ports(const json& graph, const toolkit::Catalog& catalog, const StationObjects& station);
 
 // The types of the blocks join_pins adds, in no catalog: a Constant for the station's open inputs, at -1 (kOpenPins)
 // and at -2 (kHeldPins), each its own id too, and one that turns a held pin's reading round (kTurned).
