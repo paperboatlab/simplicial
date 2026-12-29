@@ -1,8 +1,16 @@
+#include <bit>
+#include <boost/math/distributions/exponential.hpp>
+#include <boost/math/distributions/normal.hpp>
+#include <boost/math/special_functions/bessel.hpp>
+#include <boost/math/special_functions/digamma.hpp>
+#include <boost/math/special_functions/erf.hpp>
+#include <boost/math/special_functions/gamma.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <numbers>
@@ -26,6 +34,17 @@ std::unique_ptr<Block> make(const std::string& name, const Values& params) {
 double y(Block& b, double u) { return get_or(b.step(Context{}, {{"u", u}}), "y"); }
 
 }  // namespace
+
+// A generator keeps f for the numbers it worked it out for, by their bits: 0 and −0 are different numbers to it.
+TEST_CASE("signal/generator gives f of the numbers it has now, asked once or again") {
+  const Template* generator = builtins().find("signal/generator");
+  REQUIRE(generator != nullptr);
+  const auto angle = generator->make({}, {{"f", "atan2(u, -1)"}});
+  dynamic_cast<NumericBlock&>(*angle).set_ports({"u"}, {"y"});  // as a flow's wires would name them
+  for (const double u : {0.0, 0.0, -0.0, -0.0, 1.0, 0.0}) CHECK(y(*angle, u) == std::atan2(u, -1.0));
+  const auto three = generator->make({}, {{"f", "1 + 2"}});  // of no number at all
+  for (int i = 0; i < 2; ++i) CHECK(y(*three, 0.0) == 3.0);
+}
 
 TEST_CASE("signal/ramp starts at exactly 0") {
   for (const double start : {0.0, 0.25}) {
@@ -65,6 +84,48 @@ TEST_CASE("Boost.Math blocks") {
     CHECK_THAT(y(*make("math/distribution", {{"family", 0.0}, {"function", 2.0}, {"a", 0.0}, {"b", 1.0}}), 0.975),
                WithinAbs(1.959963984540054, 1e-9));  // quantile
   }
+}
+
+// Boost.Math takes a double up to long double unless a policy says otherwise. Where long double is wider (x86, Linux
+// arm64, WebAssembly) that gives other last bits and takes longer, in WebAssembly's software 35 to 170 times longer.
+TEST_CASE("Boost.Math blocks compute in double") {
+  namespace p = boost::math::policies;
+  using InDouble = p::policy<p::promote_double<false>>;
+  using Promoted = p::policy<p::promote_double<true>>;
+  const auto bits = [](double v) { return std::bit_cast<std::uint64_t>(v); };
+  // the block gives the double computation's value, bit for bit, over a sweep in which the promoted one differs
+  const auto check = [&](const std::string& name, const Values& params, double from, double to, const auto& f) {
+    INFO(name);
+    const auto block = make(name, params);
+    int differ = 0;
+    for (int i = 0; i <= 200; ++i) {
+      const double u = from + (to - from) * i / 200;
+      const double want = f(u, InDouble{});
+      REQUIRE(bits(y(*block, u)) == bits(want));
+      differ += bits(want) != bits(f(u, Promoted{}));
+    }
+    if constexpr (std::numeric_limits<long double>::digits > std::numeric_limits<double>::digits) CHECK(differ > 0);
+  };
+  namespace bm = boost::math;
+  check("math/erf", {}, -3.0, 3.0, [](double u, auto in) { return bm::erf(u, in); });
+  check("math/gamma", {{"mode", 0.0}}, 0.1, 8.0, [](double u, auto in) { return bm::tgamma(u, in); });
+  check("math/gamma", {{"mode", 1.0}}, 0.1, 8.0, [](double u, auto in) { return bm::lgamma(u, in); });
+  check("math/gamma", {{"mode", 2.0}}, 0.1, 8.0, [](double u, auto in) { return bm::digamma(u, in); });
+  const auto order2 = [](double kind) { return Values{{"order", 2.0}, {"kind", kind}}; };
+  check("math/bessel", order2(0.0), 0.1, 12.0, [](double u, auto in) { return bm::cyl_bessel_j(2.0, u, in); });
+  check("math/bessel", order2(1.0), 0.1, 12.0, [](double u, auto in) { return bm::cyl_neumann(2.0, u, in); });
+  check("math/bessel", order2(2.0), 0.1, 12.0, [](double u, auto in) { return bm::cyl_bessel_i(2.0, u, in); });
+  check("math/bessel", order2(3.0), 0.1, 12.0, [](double u, auto in) { return bm::cyl_bessel_k(2.0, u, in); });
+  const auto normal = [](double function) {
+    return Values{{"family", 0.0}, {"function", function}, {"a", 1.0}, {"b", 2.0}};
+  };
+  const auto exponential = [](double function) { return Values{{"family", 2.0}, {"function", function}, {"a", 1.5}}; };
+  check("math/distribution", normal(1.0), -5.0, 7.0,
+        [](double u, auto in) { return cdf(bm::normal_distribution<double, decltype(in)>(1.0, 2.0), u); });
+  check("math/distribution", normal(2.0), 0.01, 0.99,
+        [](double u, auto in) { return quantile(bm::normal_distribution<double, decltype(in)>(1.0, 2.0), u); });
+  check("math/distribution", exponential(1.0), 0.1, 5.0,
+        [](double u, auto in) { return cdf(bm::exponential_distribution<double, decltype(in)>(1.5), u); });
 }
 
 TEST_CASE("Boost.Math blocks at the end of their range: an infinity, 0, or a reason in words") {

@@ -136,8 +136,31 @@ TEST_CASE("a flow with the station's block on the canvas is joined the same, and
   CHECK(ran.seen.at("scope.a").back() == 0.5);
 }
 
+TEST_CASE("a flow without a pin block is never joined, whatever the station's ports are called") {
+  // D1 is what people call a disturbance, A0 an amplitude: with no pin in the flow they are that
+  const json station = station_of({{"rig", "disturbed_rig"}});
+  const json graph = flow({node("rig", "disturbed_rig"), out_of_run(node("off", "pwm_out", {{"pin", "D9"}})), kScope},
+                          {{"rig.drive", "scope.a"}, {"rig.pushed", "scope.b"}});
+  const Ran ran = run(graph, station);
+  REQUIRE(ran.status == "done");
+  CHECK(ran.warnings.empty());
+  CHECK(ran.seen.at("scope.a").back() == 0);  // D9 isn't open either
+  CHECK(ran.seen.at("scope.b").back() == 0);  // D1 reads what it always read
+  auto objects = core::make_station(station, catalog());
+  CHECK_FALSE(core::join_pins(graph, catalog(), objects).has_value());
+
+  // one pin block and every D and A is a pin: a disturbance beside a real rig needs another name
+  json with = graph;
+  with["nodes"].push_back(node("dial", "analog_in", {{"pin", "A0"}}));
+  const Ran pinned = run(with, station);
+  REQUIRE(pinned.status == "done");
+  CHECK(pinned.seen.at("scope.b").back() == -1);
+}
+
 TEST_CASE("an input of the station that is a pin and that no block drives is open: -1") {
-  const json alone = flow({node("rig", "motor_rig"), kScope}, {{"rig.drive", "scope.a"}, {"rig.pushed", "scope.b"}});
+  const json dial = node("dial", "analog_in", {{"pin", "A0"}});  // a pin block, on another pin than D9
+  const json alone =
+      flow({dial, node("rig", "motor_rig"), kScope}, {{"rig.drive", "scope.a"}, {"rig.pushed", "scope.b"}});
   const Ran open = run(alone);
   REQUIRE(open.status == "done");
   CHECK(open.seen.at("scope.a").back() == -1);
@@ -145,7 +168,7 @@ TEST_CASE("an input of the station that is a pin and that no block drives is ope
 
   // a commented out pin block drives nothing: its pin is open, and another block can have it
   const json off = flow({node("half", "constant", {{"value", 0.5}}),
-                         out_of_run(node("off", "pwm_out", {{"pin", "D9"}})), node("rig", "motor_rig"), kScope},
+                         out_of_run(node("off", "pwm_out", {{"pin", "D9"}})), dial, node("rig", "motor_rig"), kScope},
                         {{"half.y", "off.u"}, {"rig.drive", "scope.a"}});
   CHECK(run(off).seen.at("scope.a").back() == -1);
   json both = off;

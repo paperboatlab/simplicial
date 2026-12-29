@@ -80,6 +80,8 @@ Pins pins_of(const json& graph, const toolkit::Catalog& catalog, const StationOb
       out.blocks.push_back(std::move(*block));
     }
   }
+  // A flow without a pin block has nothing to do with pins: a station's D1 is then its disturbance, not a pin.
+  if (out.blocks.empty()) return out;
 
   for (const auto& item : station) {
     if (!item.entry->def.block) continue;

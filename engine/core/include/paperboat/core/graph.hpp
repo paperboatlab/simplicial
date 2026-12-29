@@ -213,7 +213,8 @@ std::optional<PinBlock> pin_block_of(const json& node, const toolkit::Catalog& c
 // like a block's pin is wired to the block's stand-in, with the object's block added where the flow has none. A wire
 // of the flow's own wins. An input of the station that is called like a pin and that nothing drives is open: it reads
 // -1, from a block added for that. Two blocks on one pin of the station's are refused (GraphError); a block whose pin
-// the station lacks gets a line. None: there is nothing to join and nothing to say, as for a station without pins.
+// the station lacks gets a line. None: there is nothing to join and nothing to say, as for a flow without a pin block
+// that runs, whatever the station's ports are called, or a station without pins.
 struct Joined {
   json graph;
   std::vector<std::pair<std::string, std::string>> notes;
