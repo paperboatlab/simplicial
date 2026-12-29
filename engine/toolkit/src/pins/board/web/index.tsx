@@ -1,9 +1,9 @@
-// The Board picture block's instrument: the flow's board as its target file draws it, with the pins the flow uses, and
-// how full the program, the memory and a step are, nothing before the first build and run. The page bundles this file
-// and calls register(host).
-import type { InstrumentProps, ToolkitWebHost } from "@paperboat/host";
+// The Board picture block's instrument: the flow's board as its target file draws it, with the pins the flow uses (the
+// kit's Pinout), and how full the program, the memory and a step are, nothing before the first build and run. The page
+// bundles this file and calls register(host).
+import type { InstrumentProps, TargetDef, TargetPicture, ToolkitWebHost } from "@paperboat/host";
+import { Pinout } from "@paperboatlab/ui/pinout";
 import { Instrument } from "@paperboatlab/ui/plot";
-import { BoardDrawing } from "./BoardDrawing.tsx";
 import "./board.css";
 
 /** One bar: what is used of what there is. */
@@ -21,6 +21,12 @@ function Full({ name, value, part }: { name: string; value: string; part: number
   );
 }
 
+/** The picture with a PWM pin's name written "~3", as boards print it. */
+const marked = (target: TargetDef, picture: TargetPicture): TargetPicture => ({
+  ...picture,
+  pins: picture.pins.map((p) => (target.pins.pwm.includes(p.pin) ? { ...p, text: `~${p.text ?? p.pin}` } : p)),
+});
+
 /** "8.3 of 32 KB", or "of 32 KB" before anything was built. */
 const kilobytes = (used: number | undefined, all: number) =>
   `${used === undefined ? "" : `${(used / 1024).toFixed(1)} `}of ${Math.round(all / 1024)} KB`;
@@ -37,13 +43,13 @@ function BoardPictureInstrument({ name, board, onBlock }: InstrumentProps) {
       {board && target ? (
         <>
           {target.picture && (
-            <BoardDrawing
-              target={target}
-              picture={target.picture}
-              pins={board.pins}
+            <Pinout
+              picture={marked(target, target.picture)}
+              label={target.name}
+              lit={board.plugged}
+              names={board.pins.map(({ pin, block, label }) => ({ pin, id: block, name: label }))}
               picked={board.picked}
-              on={board.plugged}
-              pick={onBlock}
+              onPick={onBlock}
             />
           )}
           <dl className="board-full">
