@@ -766,10 +766,14 @@ test("a share that ends with the open flow in the trash leaves the window on it,
   await waitFor("the flow in the trash", () => !fs.existsSync(path.join(w.root, "flow.psf")));
   const banner = host.getByText("Moved to the trash", { exact: true });
   await banner.waitFor();
+  // The window goes on from the share with a look for the file, which it doesn't find. Wait for that answer (under the
+  // banner the bar has no live key to say it). A window that hasn't begun that yet takes the cursor from the field as
+  // it is filled, and fill() puts its text in with no key press, so nothing holds it: it goes nowhere.
+  const looked = host.waitForResponse((r) => r.url().includes("/__paperboat/hub/file?") && r.status() === 404);
   await end("SIGTERM");
-  await button(host, "Joining…").waitFor({ state: "detached" });
-  await button(host, "Live · saved").waitFor({ state: "detached" });
+  await looked;
   await type(host, "c", "303");
+  await shows(host, "c", 303);
   await banner.waitFor();
   await host.getByRole("button", { name: "Restore", exact: true }).click();
   await banner.waitFor({ state: "detached" });
