@@ -963,8 +963,11 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
     return (await stationOfFolder(opened, INSIDE)) === "goes";
   };
   // the examples, and opening one: one of a package you don't have offered first, with the package to install
-  const { examples, loadExamples, offer, closeOffer, offerExample, openAnExample, exampleOfferAdapter } =
-    useExampleOffer(example ? opened?.to : ws?.root, notes, failed);
+  const { examples, loadExamples, offer, offerExample, openAnExample } = useExampleOffer(
+    example ? opened?.to : ws?.root,
+    notes,
+    failed,
+  );
   // an example's banner's Copy, and a save refused in its window (exampleCopy.ts)
   const { copyTo, copyToHub, copyExampleTo, refuse } = useExampleCopy({
     opened,
@@ -2229,18 +2232,7 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
       ? guestExampleCommands(examples, copyToHub, (e) =>
           notes.show(toast("simplicial.msg.example-needs-host", { name: e.name, package: e.package! })),
         )
-      : exampleCommands(
-          examples,
-          (id) => void openAnExample(id),
-          (e) =>
-            offerExample({
-              id: e.id,
-              name: e.name,
-              pkg: e.package!,
-              version: e.version ?? undefined,
-              index: e.index ?? undefined,
-            }),
-        )),
+      : exampleCommands(examples, (id) => void openAnExample(id), offerExample)),
     ...(GUEST && !sharedView ? [] : hubCommands({ onFiles: showFiles, onSwitch: openSwitcher })).map((c) => ({
       ...c,
       enabled: !!ws,
@@ -3118,8 +3110,6 @@ export function App({ settings: loaded }: { settings: LoadedSettings }) {
           apps={appLabels}
           notes={notices}
           offer={offer}
-          exampleOfferAdapter={exampleOfferAdapter}
-          closeOffer={closeOffer}
           copyTo={copyTo}
           openPath={openPath}
         />
