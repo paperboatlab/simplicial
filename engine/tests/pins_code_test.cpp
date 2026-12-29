@@ -28,6 +28,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "boards/rig.hpp"
+#include "motor_rig.hpp"
 #include "paperboat/boards/board_build.hpp"
 #include "paperboat/codegen/codegen.hpp"
 #include "paperboat/core/executor.hpp"
@@ -517,6 +518,99 @@ TEST_CASE("A pin that the board hasn't, or that two settings name, is refused wh
                         "eye: two of its settings are pin " + pin);
     }
   }
+}
+
+TEST_CASE("A program has the real pins: a station with ports of their names is no part of it") {
+  static const tk::Registry registry = [] {
+    tk::Registry r = tk::builtins();
+    motor_rig::add(r);
+    return r;
+  }();
+  static const tk::Catalog catalog = rig::catalog_of(registry);
+  const auto spec = station(catalog, "rk4");
+  const json graph =
+      flow(json::array({node("half", "constant", {{"value", 0.5}}), node("pwm", "pwm_out", {{"pin", "D9"}})}),
+           {{"half.y", "pwm.u"}});
+  const json motor = {{"objects", {{{"id", "rig"}, {"type", "motor_rig"}}}}};
+  for (const tk::Target& board : boards()) {
+    if (std::ranges::find(board.pins.pwm, "D9") == board.pins.pwm.end()) continue;
+    const core::ProgramBoard on{board};
+    const auto alone = core::write_program(spec, graph, spec.run, nullptr, nullptr, "x", &on);
+    auto real = spec.run;
+    real.behind = "real";
+    CHECK(core::write_program(spec, graph, real, motor, nullptr, "x", &on).sketch == alone.sketch);
+    // with the model behind them it would be this station in the program, which isn't written yet
+    CHECK_THROWS_WITH(core::write_program(spec, graph, spec.run, motor, nullptr, "x", &on),
+                      Catch::Matchers::ContainsSubstring("choose Real pins"));
+  }
+}
+
+namespace {
+// A block of a station's own, which a program written elsewhere has no code of.
+struct Gust final : tk::Block {
+  tk::Values step(const tk::Context&, const tk::Values&) override { return {{"y", 1.0}}; }
+};
+}  // namespace
+
+TEST_CASE("The station's objects, and what only feeds them, are behind the pins and not in the program") {
+  static const tk::Registry theirs = [] {
+    tk::Registry r = tk::builtins();
+    motor_rig::add(r);
+    r.add(tk::define_block<Gust>("rigs",
+                                 {.type = "gust", .label = "Gust", .kind = tk::Kind::Source, .outputs = {{"y"}}}));
+    return r;
+  }();
+  static const tk::Catalog whole = rig::catalog_of(theirs);
+  // the same station, to a program that has the built-in blocks and the station's catalog message alone
+  static tk::Registry ours = tk::builtins();
+  static const tk::Catalog described = tk::described_catalog(tk::catalog_message(whole), ours);
+
+  const json motor = {{"objects", {{{"id", "rig"}, {"type", "motor_rig"}}}}};
+  const json pins = json::array({node("half", "constant", {{"value", 0.5}}), node("pwm", "pwm_out", {{"pin", "D9"}})});
+  json nodes = pins;
+  nodes.push_back(node("push", "gust"));
+  nodes.push_back(node("rig", "motor_rig"));
+  const json graph = flow(nodes, {{"half.y", "pwm.u"}, {"pwm.sim", "rig.D9"}, {"push.y", "rig.load"}});
+  const json alone = flow(pins, {{"half.y", "pwm.u"}});
+
+  for (const tk::Target& board : boards()) {
+    if (std::ranges::find(board.pins.pwm, "D9") == board.pins.pwm.end()) continue;
+    const core::ProgramBoard on{board};
+    for (const tk::Catalog* catalog : {&whole, &described}) {
+      const auto spec = station(*catalog, "rk4");
+      auto real = spec.run;
+      real.behind = "real";
+      const auto write = [&](const json& of, const core::RunSettings& settings) {
+        return core::write_program(spec, of, settings, motor, nullptr, "x", &on).sketch;
+      };
+      CHECK(write(graph, real) == write(alone, real));
+      CHECK_THROWS_WITH(write(graph, spec.run), Catch::Matchers::ContainsSubstring("choose Real pins"));
+
+      // what the board would need of them is refused by its name
+      const json watched = flow(json::array({pins[0], pins[1], node("rig", "motor_rig"), scope("see")}),
+                                {{"half.y", "pwm.u"}, {"pwm.sim", "rig.D9"}, {"rig.drive", "see.a"}});
+      CHECK_THROWS_WITH(write(watched, real), "rig: acts on a station object, which is on this computer");
+
+      // without a pin block the flow is as it was
+      const json none = flow(json::array({node("k", "constant"), node("rig", "motor_rig")}), {{"k.y", "rig.load"}});
+      CHECK_THROWS_WITH(write(none, spec.run), "rig: acts on a station object, which is on this computer");
+    }
+    // the station's own block has no code where only its catalog is
+    const json own = flow(json::array({pins[0], pins[1], node("push", "gust"), scope("see")}),
+                          {{"half.y", "pwm.u"}, {"push.y", "see.a"}});
+    const auto spec = station(described, "rk4");
+    CHECK_THROWS_WITH(core::write_program(spec, own, spec.run, nullptr, nullptr, "x", &on),
+                      "push: Gust can't run on a board");
+  }
+  // a built-in block with the station's own default keeps it, and its code
+  static tk::Registry plain = tk::builtins();
+  static const tk::Catalog tuned = tk::described_catalog(
+      tk::catalog_message(
+          tk::load_descriptor("domain = \"t\"\n[[blocks]]\nuse = \"math/gain\"\ndefaults = { k = -1 }\n")),
+      plain);
+  REQUIRE(tuned.find("gain"));
+  CHECK(tuned.find("gain")->def.params.front().default_value == -1);
+  CHECK(static_cast<bool>(tuned.find("gain")->from->code));
 }
 
 TEST_CASE("The target's commands build each block's program with the board's library") {

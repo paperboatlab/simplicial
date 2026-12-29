@@ -166,8 +166,8 @@ struct Flow {
   }
 };
 
-// `graph`, which `g` was made from, as a board has it: without the wires into stand-in inputs, and without the blocks
-// that only feed those (codegen.hpp). None: there is nothing to take out.
+// `graph`, which `g` was made from, as a board has it: without the wires into stand-in inputs, without the blocks
+// that only feed those, and without what is behind the pins (codegen.hpp). None: there is nothing to take out.
 std::optional<json> without_simulation(const Graph& g, const json& graph) {
   const Flow flow{.g = g, .names = {}};
   struct Wire {
@@ -188,12 +188,18 @@ std::optional<json> without_simulation(const Graph& g, const json& graph) {
       }
     }
   }
-  if (!stands_in) return std::nullopt;
-
   const auto for_hardware = [](const Node& n) {
     return std::ranges::any_of(n.def.inputs, &toolkit::PortDef::stand_in) ||
            std::ranges::any_of(n.def.outputs, &toolkit::PortDef::stand_in);
   };
+  const auto runs = [](const Node& n) { return !Flow::out_of_run(n) && !Flow::passes(n); };
+  // With a block for hardware in the flow, the station's objects are behind the pins: the board hasn't them.
+  std::set<std::string> behind;
+  if (std::ranges::any_of(g.nodes, [&](const auto& at) { return runs(at.second) && for_hardware(at.second); }))
+    for (const auto& [id, n] : g.nodes)
+      if (n.object && runs(n)) behind.insert(id);
+  if (!stands_in && behind.empty()) return std::nullopt;
+
   // back along the wires until nothing more is added
   const auto grow = [&](std::set<std::string>& set, const auto& takes) {
     for (bool more = true; more;) {
@@ -204,8 +210,10 @@ std::optional<json> without_simulation(const Graph& g, const json& graph) {
   };
   std::set<std::string> kept, left;
   for (const auto& [id, n] : g.nodes)
-    if (for_hardware(n) || !fed.contains(id)) kept.insert(id);
+    if (!behind.contains(id) && (for_hardware(n) || !fed.contains(id))) kept.insert(id);
   grow(kept, [&](const Wire& w) { return !w.stand_in && kept.contains(w.to); });
+  for (const auto& id : behind)
+    if (!kept.contains(id)) left.insert(id);  // one that feeds the board stays, and is refused by its name
   grow(left, [&](const Wire& w) { return !kept.contains(w.from) && (w.stand_in || left.contains(w.to)); });
 
   json out = graph, nodes = json::array(), edges = json::array();
@@ -603,6 +611,7 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
   const auto started = [&](const json& flow_graph) {
     auto run =
         std::make_unique<Run>("program", spec, settings, emit, [] { return toolkit::KeySet{}; }, stop.get_token());
+    run->on_real_pins();  // a program's pins are the board's
     if (!run->start(flow_graph, station, variables)) throw ProgramError(about, said);
     return run;
   };
@@ -653,6 +662,8 @@ Program write_program(const Station& spec, const json& graph, const RunSettings&
     if (!is_program_block(n)) continue;
     const auto refuse = [&](const std::string& why) { throw ProgramError(id, id + ": " + why); };
     if (n.object) refuse("acts on a station object, which is on this computer");
+    // no ports and no code: it only shows or explains (a Note), so nothing of it runs on a board
+    if (n.def.inputs.empty() && n.def.outputs.empty() && !(n.entry->from && n.entry->from->code)) continue;
     if (n.lanes) refuse("takes a vector, which a program can't yet");
     if (!n.block) {
       if (n.rate_period > 0 && (n.rate_period != settings.dt || n.rate_offset != 0))

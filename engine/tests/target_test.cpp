@@ -170,6 +170,15 @@ TEST_CASE("a target file may say how its sender draws how far a send is") {
   CHECK(tk::read_target(without, "rover", "mk2").send_progress.bars.empty());
 }
 
+TEST_CASE("a target file may say what a pin does") {
+  CHECK_NOTHROW(tk::read_target("volts = 3.3\nbits = 12\namps = 0.008\n" + kRover, "rover", "mk2"));
+  for (const auto& [line, why] :
+       std::vector<std::pair<std::string, std::string>>{{"volts = 0", "volts must be a number above 0"},
+                                                        {"bits = 10.5", "bits must be a whole number above 0"},
+                                                        {"amps = \"20 mA\"", "amps must be a number above 0"}})
+    CHECK_THROWS_WITH(tk::read_target(line + "\n" + kRover, "rover", "mk2"), ContainsSubstring(why));
+}
+
 TEST_CASE("a target file may draw its board, with a place for every pin of its lists") {
   const std::string picture = R"(
 [picture]
@@ -336,6 +345,12 @@ TEST_CASE("a flow's run settings say which board it runs on") {
   CHECK_THROWS_WITH(core::with_overrides(base, json{{"port", ""}}), ContainsSubstring("run setting port"));
   CHECK_THROWS_WITH(core::with_overrides(base, json{{"late", "never"}}), ContainsSubstring("run setting late"));
   CHECK_THROWS_WITH(core::with_overrides(base, json{{"keep", "yes"}}), ContainsSubstring("run setting keep"));
+  // what is behind the pins: absent, the station; a results file and a written program carry what was asked
+  const auto real = core::with_overrides(base, json{{"behind", "real"}});
+  CHECK(real.behind == "real");
+  CHECK(core::settings_json(real)["behind"] == "real");
+  CHECK_FALSE(core::settings_json(base).contains("behind"));
+  CHECK_THROWS_WITH(core::with_overrides(base, json{{"behind", "model"}}), ContainsSubstring("run setting behind"));
 }
 
 TEST_CASE("a stand-in port is said to the page and crosses the plugin line") {

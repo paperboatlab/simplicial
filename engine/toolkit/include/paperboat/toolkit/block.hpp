@@ -109,6 +109,9 @@ struct ParamDef {
   // "interrupt"). The page offers that list's pins, and a program gets the text only if the list has it (Code::pin).
   // "": no pin.
   std::string pins = {};
+  // A boolean setting that puts on the pull-up of the pin its block reads: on, the pin is held high and the block gives
+  // 1 while it is low. A station behind the pins is told, and its reading is turned round (core::join_pins).
+  bool pull_up = false;
 
   bool is_number() const { return type == "number" || type == "boolean"; }
   // An enum's choice by name, or -1.

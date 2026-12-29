@@ -368,17 +368,24 @@ json tune(const json& msg, const Station& cfg, const json& station, const json& 
   bool measurable = false;  // what a run needs to measure the plant (Measuring): a PID in a Signal flow, e wired
   try {
     const auto& catalog = *cfg.catalog;
-    const json graph = msg.value("graph", json{{"nodes", json::array()}});
+    json graph = msg.value("graph", json{{"nodes", json::array()}});
     const toolkit::Variables vars(msg.contains("variables") ? msg.at("variables") : variables);
     StationObjects objects;
+    const auto make_objects = [&] {
+      if (objects.empty()) objects = make_station(toolkit::resolve_station(station, catalog, vars), catalog);
+    };
+    // A loop may close through the station behind the flow's pins: the wires of that are followed too.
+    if (std::ranges::any_of(graph.at("nodes"), [&](const json& n) { return pin_block_of(n, catalog).has_value(); })) {
+      make_objects();
+      if (auto joined = join_pins(graph, catalog, objects)) graph = std::move(joined->graph);
+    }
     const Prepare prepare = [&](const json& part) {
       const bool of_station = std::ranges::any_of(part.at("nodes"), [&](const json& n) {
         const auto* entry = catalog.find(n.value("type", ""));
         return entry && entry->linked;
       });
-      if (of_station && objects.empty())
-        objects = make_station(toolkit::resolve_station(station, catalog, vars), catalog);
-      return prepare_graph(toolkit::resolve_graph(part, catalog, vars), catalog, objects);
+      if (of_station) make_objects();
+      return prepare_graph(toolkit::resolve_graph(part, catalog, vars), catalog, objects, false);
     };
 
     // Its plant as it was measured (tune.measured), or as the wires have it: then only the blocks a loop around the PID
