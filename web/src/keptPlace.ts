@@ -5,12 +5,23 @@ import type { Dispatch, SetStateAction } from "react";
 import type { FlowNode, Wire } from "./flow/flowModel.ts";
 import { selected } from "./flow/liveFlow.ts";
 
+/** A field whose cursor the canvas takes as it locks: a setting of a block or a subsystem, a frame's or a subsystem's
+ *  name, a variable's. Not a note (it turns read-only) nor the name of an In or Out (not locked): both close when
+ *  left, so they stay as they are. */
+export const lockTakes = (at: Element | null) =>
+  !!at?.matches("input.param-well, textarea.param-well, .frame-label, .crumb-here, .vedit input");
+
 /** Call where what is being typed is to be taken (its field is left): the keys pressed from now on are kept for it. */
 export function keepPlace(nodes: FlowNode[], edges: Wire[]) {
-  const at = document.activeElement as HTMLInputElement | null;
+  const on = document.activeElement as HTMLInputElement | null;
+  // (a note and the name of an In or Out close when left, so they are not: they keep the cursor, nothing held for them)
+  const at = on?.matches(".flow-note textarea, .port-pill-name") ? null : on;
   // (a text field: a button or a checkbox has no cursor)
   const field = typeof at?.selectionStart === "number" ? at : undefined;
   const cursor = field && ([field.selectionStart!, field.selectionEnd!] as const);
+  // (a variable's row goes by its name: a name or a group taken as its field is left makes the row anew, still open)
+  const variableFields = () => document.querySelectorAll<HTMLInputElement>(".vedit input");
+  const nth = field ? [...variableFields()].indexOf(field) : -1;
   at?.blur();
   // (the switch reads files: on a slow machine it outlasts the kit's 3 s, and what was typed is not to be dropped)
   const release = field && holdKeys({ ms: 15_000 });
@@ -26,11 +37,13 @@ export function keepPlace(nodes: FlowNode[], edges: Wire[]) {
       // (two frames on, the loaded flow is on the canvas and in the field)
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-          if (field.isConnected) {
-            field.focus({ preventScroll: true });
-            field.setSelectionRange(...cursor!);
+          const now = field.isConnected ? field : variableFields()[nth];
+          if (now) {
+            now.focus({ preventScroll: true });
+            now.setSelectionRange(...cursor!);
           }
-          release!(field.isConnected);
+          // (a field that can't take the focus, as after a refused join: its keys don't go to the page's shortcuts)
+          release!(!!now && document.activeElement === now);
         }),
       );
     },

@@ -77,6 +77,22 @@ const driven = {
   },
 };
 
+/** A Knob that starts at a variable's value, and a Gauge that ends at a formula. */
+const dials = {
+  ...flow,
+  variables: [
+    { name: "home", type: "number", value: 30 },
+    { name: "rated", type: "number", value: 1500 },
+  ],
+  flow: {
+    nodes: [
+      { id: "heading", type: "knob", pos: [0, 0], params: { from: -180, to: 180, initial: { var: "home" } } },
+      { id: "measured", type: "gauge", pos: [220, 0], params: { from: 0, to: { expr: "2 * rated" } } },
+    ],
+    edges: [{ from: ["heading", "y"], to: ["measured", "in"] }],
+  },
+};
+
 /** A hub "lab" with its flows, its station and page server, and a browser. */
 async function lab(t: TestContext, shared: boolean) {
   const tmp = tempDir("shared-run");
@@ -88,6 +104,7 @@ async function lab(t: TestContext, shared: boolean) {
     "balance.psf": flow,
     "inertia.psf": failing,
     "drive.psf": driven,
+    "dials.psf": dials,
   }))
     fs.writeFileSync(path.join(hub, name), JSON.stringify(doc));
   fs.writeFileSync(
@@ -323,6 +340,64 @@ test("one person's two windows: the second watches the first's run and stops it 
   await esc(second);
   await until("stopped from the second", first, (d) => d.status === "cancelled");
   assert.equal(await second.locator(".dialog").count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test("after another window's run, what is changed here since wins over what that run left and worked out", {
+  skip: missing,
+  timeout: 180_000,
+}, async (t) => {
+  const { station, window, errors } = await lab(t, false);
+  const first = await window(station, "dials.psf"),
+    second = await window(station, "dials.psf");
+  /** The Knob's number, and the Gauge's end or what its card says instead. */
+  const cards = async (when: string, page: Page, knob: string, end: string) => {
+    let seen: unknown;
+    const check = async () => {
+      const now = await page.evaluate(() => {
+        const card = (id: string) => document.querySelector(`.pg-board [data-card="${id}"]`);
+        return [
+          card("heading")?.querySelector("output")?.textContent?.trim(),
+          card("measured")?.querySelector('[role="meter"]')?.getAttribute("aria-valuemax") ??
+            card("measured")?.querySelector(".instrument-hint")?.textContent,
+        ];
+      });
+      seen = now;
+      return now[0] === knob && now[1] === end;
+    };
+    await waitFor(when, check).catch((e) => {
+      throw new Error(`${e.message}: ${JSON.stringify(seen)}`);
+    });
+  };
+  const unworked = "Run to work out its formula";
+  await cards("before a run", second, "30", unworked);
+
+  await first.keyboard.press(shortcut("r"));
+  await cards("the run, in the second window", second, "30", "3000");
+  const knob = first.locator('.pg-board [data-card="heading"] .dial-control');
+  await waitFor("the Knob to work", async () => (await knob.getAttribute("inert")) === null);
+  await knob.press("End");
+  await cards("turned in the first window", second, "180", "3000");
+  await esc(first);
+  await until("stopped", second, (d) => d.status === "cancelled");
+  await cards("after the run", second, "180", "3000");
+
+  const set = async (name: string, text: string) => {
+    await second.locator(".var-row-head").filter({ hasText: name }).click();
+    const value = second.locator(".vedit label").filter({ hasText: "value" }).locator("input");
+    await value.fill(text);
+    await value.press("Enter");
+  };
+  await set("rated", "1000");
+  await cards("the formula's variable changed", second, "180", unworked);
+  await set("home", "60");
+  await cards("the start changed", second, "60", unworked);
+
+  // a window that comes after the run has what it left, and nothing to tell whether its formulas' numbers still hold
+  const late = await window(station, "dials.psf");
+  await until("the ended run, for one who comes later", late, (d) => d.status === "cancelled");
+  await late.waitForTimeout(1000); // nothing marks that no number will come
+  await cards("after the run had ended", late, "180", unworked);
   assert.deepEqual(errors, []);
 });
 

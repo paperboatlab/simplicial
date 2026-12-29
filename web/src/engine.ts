@@ -16,6 +16,7 @@ import type {
   BoardLayout,
   Entity,
   FlowType,
+  Formulas,
   Graph,
   ObjectDef,
   Person,
@@ -178,6 +179,8 @@ export type EngineState = {
   traceVersion: number;
   /** The latest value each monitor sent: what a Display or Image view shows. */
   latest: Record<string, number | string | number[]>;
+  /** What the run says the formulas of the Board's blocks came to (run.started). */
+  formulas: Formulas;
   /** Component labels for a vector a monitor shows (a Display's readout, a Graph's legend). */
   vectorComponents: Record<string, VectorComponent[]>;
   /** Blocks whose last `node.state` was running (where a Step flow run is). */
@@ -211,6 +214,7 @@ const RUN_FIELDS = [
   "sceneHistory",
   "replay",
   "latest",
+  "formulas",
   "vectorComponents",
   "active",
   "sampleTimes",
@@ -254,6 +258,7 @@ export const initial: EngineState = {
   playback: { speed: 1, loop: false },
   traceVersion: 0,
   latest: {},
+  formulas: {},
   vectorComponents: {},
   active: [],
   sampleTimes: {},
@@ -628,6 +633,7 @@ const handlers: { [K in Action["type"]]?: (s: EngineState, m: Extract<Action, { 
       },
       traceVersion: s.traceVersion + 1,
       latest: {},
+      formulas: m.formulas ?? {},
       vectorComponents: {},
       active: [],
       failed: [],

@@ -3,13 +3,16 @@
 // it is held). The page bundles this file and calls register(host).
 import type { InstrumentProps, ToolkitWebHost } from "@paperboat/host";
 import { SwitchInstrument } from "@paperboatlab/ui/plot";
-import { works } from "../../web/settings.ts";
+import { unworked, works } from "../../web/settings.ts";
+import { Unworked } from "../../web/unworked.tsx";
 
 function Switch({ name, latest, state, send, params }: InstrumentProps) {
   const live = works(state, send);
   const momentary = params?.mode === "momentary";
   const initialOn = !momentary && (params?.initial === undefined ? true : !!params.initial);
   const on = typeof latest === "number" ? latest > 0.5 : initialOn;
+  if (typeof latest !== "number" && !momentary && unworked(params?.initial, state))
+    return <Unworked name={name} detail="switch" />;
   // The engine latches a press until its next pass, so the kit sends a flip as a press and a release.
   return (
     <SwitchInstrument

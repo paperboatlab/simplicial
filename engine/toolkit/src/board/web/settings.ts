@@ -20,6 +20,11 @@ export function number(value: ParamValue | undefined, flow?: Variables): number 
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
+/** A setting whose number the page doesn't have: a formula no run has said (the app fills the others in, board/asRun.ts),
+ *  or a variable the station hasn't said yet. A card shows no range or start then, rather than a default. */
+export const unworked = (value: ParamValue | undefined, flow?: Variables) =>
+  typeof value === "object" && number(value, flow) === undefined;
+
 /** Where a Slider or a Knob stands before a run, as the engine starts one (board/dial.hpp): `initial` inside the range
  *  and on a step counted from `from`. */
 export function start(initial: number, from: number, to: number, step: number | undefined): number {

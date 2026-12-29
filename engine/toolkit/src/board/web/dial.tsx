@@ -1,11 +1,13 @@
 // What the Slider's and the Knob's instruments share: the block's settings for the kit's control, and the `input` each
 // move sends. The control shows only what the run latched (after it and in a replay too), before a run the number it
-// starts at.
+// starts at. Nothing to draw while its range, or the start it would show, isn't known.
 import type { InstrumentProps } from "@paperboat/host";
 import type { SliderInstrumentProps } from "@paperboatlab/ui/plot";
-import { number, start, works } from "./settings.ts";
+import { number, start, unworked, works } from "./settings.ts";
 
-export function dial({ name, latest, state, send, params }: InstrumentProps): SliderInstrumentProps {
+export function dial({ name, latest, state, send, params }: InstrumentProps): SliderInstrumentProps | undefined {
+  const needed = typeof latest === "number" ? ["from", "to"] : ["from", "to", "initial"];
+  if (needed.some((id) => unworked(params?.[id], state))) return;
   const live = works(state, send);
   const read = (id: string) => number(params?.[id], state);
   const from = read("from") ?? 0,
