@@ -82,6 +82,7 @@ struct Rig {
   std::string holder;                      // the program that has its port open
   std::atomic<int> counted{0}, ran_out{0};  // jobs counted now, and how often the last one stopped being
   std::atomic<int> sending{0};              // programs being sent now
+  std::atomic<std::uint32_t> speed{0};     // the speed its port was last opened at
   std::unique_ptr<core::BoardSession> session;
 
   Rig() {
@@ -103,7 +104,8 @@ struct Rig {
       if (written) written(run, std::move(settings));
     };
     host.boards = [this] { return plugged; };
-    host.open = [this](const std::string&) {
+    host.open = [this](const std::string&, std::uint32_t baud) {
+      speed = baud;
       core::OpenedPort opened;
       opened.error = open_as;
       if (open_as == core::PortError::none) opened.port = std::make_unique<fake_board::Port>(board);
@@ -249,6 +251,19 @@ TEST_CASE("A port in use is met by a job, not watched, and stays said until the 
   CHECK_FALSE(rig.done().contains("refused"));
   for (std::size_t i = before; i < rig.all("target.state").size(); ++i)
     CHECK_FALSE(rig.all("target.state")[i].contains("refused"));
+}
+
+TEST_CASE("A board's port is opened at the speed its file says, else at the line's own") {
+  Rig rig;
+  rig.session->start(rig.job(core::BoardJob::Kind::upload));
+  rig.done();
+  CHECK(rig.speed == sbp::BAUD);
+  Rig other;
+  other.package.more = "baud = 115200\n";
+  other.session->start(other.job(core::BoardJob::Kind::run));
+  REQUIRE(other.until([&] { return other.speed == 115200; }));
+  other.session->stop();
+  other.done();
 }
 
 TEST_CASE("A run writes, builds, sends and follows the board, and what it shows comes as any run's") {

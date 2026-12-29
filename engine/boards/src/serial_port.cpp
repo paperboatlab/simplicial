@@ -64,14 +64,25 @@ OpenedPort failed(PortError error, int system) { return {nullptr, error, std::st
 OpenedPort open_serial(const std::string& path, std::uint32_t baud) {
 #ifndef __APPLE__
   speed_t first;
-  switch (baud) {
+  switch (baud) {  // the speeds a board's file may say (target.cpp)
+    case 9600: first = B9600; break;
+    case 19200: first = B19200; break;
+    case 38400: first = B38400; break;
+    case 57600: first = B57600; break;
     case 115200: first = B115200; break;
+    case 230400: first = B230400; break;
+    case 460800: first = B460800; break;
     case 500000: first = B500000; break;
+    case 576000: first = B576000; break;
+    case 921600: first = B921600; break;
     case 1000000: first = B1000000; break;
+    case 1152000: first = B1152000; break;
+    case 1500000: first = B1500000; break;
+    case 2000000: first = B2000000; break;
     default: return failed(PortError::other, EINVAL);
   }
 #else
-  const speed_t first = B115200;  // termios has no 500000 here; IOSSIOSPEED sets it below
+  const speed_t first = B115200;  // IOSSIOSPEED sets any speed below, such as 500000, which termios lacks here
 #endif
   const int fd = ::open(path.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
   if (fd < 0) {
